@@ -10,7 +10,9 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
 ## 1. Tooling gaps
-- Windows: Safe (Fil-C is Linux-only), `gamma debug`, gdb printers are Linux-only. ARM64
+- Safe on Windows/macOS: Peregrine Fil-C evaluated s88 (decisions/078): blocked on its
+  missing ucontext (fibers); re-test when a new Fil-C release lands, then the 078 gap list.
+- Windows: Safe (Fil-C is Linux-only; see above), `gamma debug`, gdb printers are Linux-only. ARM64
   Windows: builds, CI job added s84 (gotchas/platforms.md). (Quoting is
   done: runtime gm_win_cmdline + rt_test.c; cache root made 0700 on POSIX only, Windows
   relies on %LOCALAPPDATA%'s ACL.) Windows-only code paths (spawn, install.ps1,

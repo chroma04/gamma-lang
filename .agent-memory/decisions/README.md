@@ -38,6 +38,8 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
   · 053 Gamma test harness, SpawnOptions env + process groups · 059 playground root stack
   · 070 s74: tests in the interpreter, LSP supervisor, package C object cache; one
     revision per repository stays
+- 078 Peregrine Fil-C (Cosmopolitan APEs) for Safe on Windows/macOS: tested 845/891
+  conformance; WAIT for ucontext upstream; gaps list + repro recipe
 
 ## Performance rounds (measured; each lists what was tried and dropped)
 - 032 Safe new/destroy (Fil-C blob typing lesson) · 055 compiler perf baseline ·
