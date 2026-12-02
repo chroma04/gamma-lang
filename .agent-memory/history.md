@@ -70,3 +70,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   the perf entries folded per area, Documentation, Fixed; no Breaking), versions bumped,
   `scripts/*.sh` moved to `tools/`, stale "tree walker" wording fixed (README, interp/word.gm,
   lir.gm `Tir` = internal error in both back ends), architecture.md rows for tools/, bench/.
+- s88: Peregrine Fil-C (v0.687, Cosmopolitan APEs) tested for Safe on Windows/macOS
+  (decisions/078): 845/891 conformance as plain ELF; blocked on missing ucontext; no code change.
