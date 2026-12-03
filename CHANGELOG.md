@@ -59,6 +59,11 @@ Versions and what each kind of change means are described in
   and a reason (`position` gives line and column); it passes the 1.0 cases of the
   toml-test suite. `get` takes dotted keys, and `get_int`, `get_string`, … give `null`
   for a missing or mistyped setting, so defaults follow with `else`.
+- **`std/big`**: arbitrary-precision integers. An `Int` owns its limbs and its operations
+  work in place (`x.mul(y)`, `x.add_i64(1)`), so loops reuse memory: add, sub, mul
+  (Karatsuba above 40 limbs), div/rem truncating as `/` and `%` do, `pow`, `pow_mod`,
+  `gcd`, `sqrt`, shifts that round as `>>` does, comparisons, conversion to and from the
+  built-in integers and to the nearest `f64`, and text in bases 2 to 36.
 - **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
   wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
   joins gzip members, reports malformed data with its offset and takes a limit on the
@@ -91,8 +96,8 @@ Versions and what each kind of change means are described in
 - New examples, each the reference implementation of a starter program:
   `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `search.gm`
   (a grep with highlighted matches); `tidy.gm` (a checker configured by a TOML file);
-  `logscan.gm` (plain or gzip-compressed logs); `fractal.gm`, `plot.gm` and
-  `imgconvert.gm` (images).
+  `factorial.gm` (exact factorials); `logscan.gm` (plain or gzip-compressed logs);
+  `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 

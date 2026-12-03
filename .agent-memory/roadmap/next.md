@@ -45,8 +45,9 @@ them only with a profile that shows them.
 ## 4. Standard library: finish the domains (spec §22, decisions/080)
 Track in examples/README.md "Starter programs" (each row: a tested example using std only).
 Next modules, roughly by value (starter route; keep the ceilings):
-- `std/big` (arbitrary-precision Int; compiler/bigint is arena/trap style, needs std
-  conventions): factorial-of-1000 starter. `std/glob` (fnmatch + walk via fs.entries).
+- `std/glob` (fnmatch + walk via fs.entries): glob-and-total-size starter.
+- std/big follow-ups if a program needs them: subquadratic `to_string` (D&C by 10^(9·2^k);
+  now O(n²): 77k digits 107 ms, 456k digits ~4 s in Fast), bitwise ops on negatives.
 - Follow-up: compiler/load/toml.gm (partial reader, line-based errors) could be replaced by
   std/toml (Entry.at → toml.position for lines); touches load/manifest.gm, pkg/lock.gm,
   pkg/edit.gm and their message tests. Not started.

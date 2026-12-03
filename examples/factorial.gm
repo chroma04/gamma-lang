@@ -1,0 +1,144 @@
+//! factorial: compute the factorial of a number exactly, however large, and describe it.
+//!
+//!     factorial [--summary] N
+//!
+//! Prints N! (1 × 2 × … × N) in full, then how many digits it has, how many of them are
+//! trailing zeros, and their sum. `--summary` prints only the description. 1000! has
+//! 2568 digits, far beyond the 39 of `u128`; N is at most 100000, whose factorial has
+//! 456574 digits.
+//!
+//! Shows: `std/big` (an `Int` multiplied in place, `to_string`, `compare_i64`), checked
+//! against a formula that needs no big numbers: the trailing zeros of N! are
+//! N/5 + N/25 + N/125 + … (Legendre's formula).
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run factorial.gm 1000
+//!     gamma run factorial.gm --summary 20000
+//!     gamma test factorial.gm
+big :: import "std/big"
+cli :: import "std/cli"
+str :: import "std/str"
+
+/// N!, in memory from the current allocator.
+factorial :: fn(n: u32) -> AllocError!big.Int needs Alloc {
+    f := try big.from_i64(1)
+    for i in 2..=n {
+        f.mul_i64(i64(i)) else e => {
+            f.deinit()
+            return !e
+        }
+    }
+    return f
+}
+
+/// The number of trailing zeros of N!, from Legendre's formula: the number of factors 5
+/// among 1 … N (there are always more factors 2).
+legendre_zeros :: fn(n: u32) -> u64 {
+    count: u64 = 0
+    p: u64 = 5
+    while p <= u64(n) {
+        count += u64(n) / p
+        p *= 5
+    }
+    return count
+}
+
+Description :: struct {
+    digits: usize
+    zeros: usize
+    sum: u64
+}
+
+describe :: fn(decimal: string) -> Description {
+    d := Description(digits: decimal.len, zeros: 0, sum: 0)
+    for c in decimal { d.sum += u64(c - '0') }
+    i := decimal.len
+    while i > 1 and decimal[i - 1] is '0' {
+        d.zeros += 1
+        i -= 1
+    }
+    return d
+}
+
+usage :: fn() needs Err => eprint("usage: factorial [--summary] N   (N from 0 to 100000)\n")
+
+main :: fn() -> u8 needs Alloc + Out + Err + Env {
+    opts := [_]cli.Opt(cli.Opt(long: "summary", help: "print only the description"))
+    summary := false
+    number: ?u32 = null
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        match a {
+            .Opt(_) => { summary = true }
+            .Pos(p) => {
+                v := str.parse_int(u32, p) else {
+                    usage()
+                    return 2
+                }
+                if number is not null {
+                    usage()
+                    return 2
+                }
+                number = v
+            }
+            _ => {
+                usage()
+                return 2
+            }
+        }
+    }
+    n := number else {
+        usage()
+        return 2
+    }
+    if n > 100_000 {
+        usage()
+        return 2
+    }
+    f := factorial(n) else {
+        eprint("factorial: out of memory\n")
+        return 1
+    }
+    defer f.deinit()
+    text := f.to_string() else {
+        eprint("factorial: out of memory\n")
+        return 1
+    }
+    defer free(text)
+    if not summary { print("{}! = {}\n", n, text) }
+    d := describe(text)
+    print("{}! has {} digits, {} trailing zeros (Legendre: {}), digit sum {}\n", n, d.digits, d.zeros, legendre_zeros(n), d.sum)
+    // A sanity check that needs no big numbers.
+    if u64(d.zeros) is not legendre_zeros(n) {
+        eprint("factorial: the trailing zeros disagree with Legendre's formula\n")
+        return 1
+    }
+    return 0
+}
+
+test "small factorials agree with u128 arithmetic" {
+    exact: u128 = 1
+    for n in 0..=u32(34) {
+        if n > 0 { exact *= u128(n) }
+        f := ok(factorial(n))
+        defer f.deinit()
+        expect_eq(f.to_u128(), exact)
+    }
+    f35 := ok(factorial(35))
+    defer f35.deinit()
+    expect(f35.to_u128() is null)               // 35! no longer fits
+    expect_eq(f35.compare_i64(0), 1)
+}
+
+test "descriptions" {
+    f := ok(factorial(100))
+    defer f.deinit()
+    s := ok(f.to_string())
+    defer free(s)
+    d := describe(s)
+    expect_eq(d.digits, 158)
+    expect_eq(d.sum, 648)
+    expect_eq(u64(d.zeros), legendre_zeros(100))
+    expect_eq(legendre_zeros(1000), 249)
+    expect_eq(describe("0").zeros, 0)
+}

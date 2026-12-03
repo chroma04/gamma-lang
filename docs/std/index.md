@@ -4,6 +4,7 @@
 | --- | --- |
 | [`std/arena`](arena.md) | An allocator that takes memory from a parent allocator in growing chunks and gives it all back at once (§15.2). |
 | [`std/ascii`](ascii.md) | Classification and case of single bytes. |
+| [`std/big`](big.md) | Arbitrary-precision integers: exact arithmetic on integers of any size, such as the factorial of 1000. |
 | [`std/bytes`](bytes.md) | Reading and writing binary data. |
 | [`std/c`](c.md) | C's platform-dependent types (§19.1), for declaring foreign functions. |
 | [`std/cli`](cli.md) | Command-line parsing as an iterator, getopt style. |

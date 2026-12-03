@@ -1020,6 +1020,46 @@ name,note
 "grace, h",78.0%
 ```
 
+### Big integers: `std/big`
+
+`std/big` computes exactly with integers of any size. An `Int` owns its memory, and its operations change it in place, as the compound assignments do: `x.mul(y)` makes `x` the product, and a value that is still needed is copied first with `clone`. Division truncates toward zero and the remainder takes the sign of the dividend, as `/` and `%` do on the built-in integers:
+
+```gamma
+big :: import "std/big"
+
+main :: fn() -> big.ParseError!() needs Alloc + Out {
+    // 2^200, built in place: the operations change their receiver, as `*=` does.
+    x := try big.from_i64(2)
+    defer x.deinit()
+    try x.pow(200)
+    s := try x.to_string()
+    defer free(s)
+    print("2^200 = {}\n", s)
+
+    // Numbers too large for any integer type, from text, in any base.
+    y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16)
+    defer y.deinit()
+    q := try x.clone()                      // keep x: copy it first
+    defer q.deinit()
+    r := big.new()
+    defer r.deinit()
+    try q.div_rem(y, &r)                    // q = x / y, r = x % y
+    print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len())
+    print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64())
+    if !e := big.parse("12x4") { print("{}\n", e) }
+    return ()
+}
+```
+
+```
+2^200 = 1606938044258990275541962092341162602522202993782792835301376
+quotient 72057594037927936, remainder has 57 bits
+x > y: true, x as f64: 1.6069380442589903e60
+.Syntax(2)
+```
+
+Multiplication switches to Karatsuba's method for large numbers. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
+
 ## URLs, HTTP and the terminal
 
 `std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
@@ -1182,4 +1222,4 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/regex`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash`, `std/json`, `std/toml`, `std/csv` and `std/compress` cover checksums, digests, JSON, TOML, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.
+- `std/hash`, `std/json`, `std/toml`, `std/csv` and `std/compress` cover checksums, digests, JSON, TOML, CSV and gzip; `std/stats` descriptive statistics; `std/big` integers of any size; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.

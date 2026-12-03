@@ -101,3 +101,18 @@ finite. Decided design (all in gamma-spec.md §22):
   12k cases, 0 accept/reject mismatches, values equal on 426 accepted. Scratch driver:
   scratchpad tt/{drv.gm,run.py,fuzz.py,fuzzv.py}. ~5 MB/s parse+JSON emit (Debug);
   nesting bombs → TooDeep in ms.
+
+## Batch 6 (s91): big + example factorial
+- In-place API (Go's big style, but `z.op(b)` means z op= b): `Int{negative, limbs:
+  List(u32), alloc}`, operands by value (`b: Int` shares the buffer; alias cases handled:
+  add/sub detect `b.ptr is z.limbs.items.ptr`; mul/div build a new list then `replace`).
+  Every op returns AllocError!() and leaves z unchanged on failure. Lists carry their own
+  allocator, so swapping limbs between Ints (gcd, sqrt) is safe.
+- No generic `from(T)`: the type is named `Int`, which would collide with the `Int(T)`
+  constraint, so from_i64/u64/i128/u128 + to_* returning `?T`. `to_f64` correctly rounded
+  (top 64 bits + sticky, then math.ldexp).
+- Karatsuba at ≥ 40 limbs (measured Fast: 20k bits 147 vs 306 µs, 200k 3.4 vs 30 ms, 1M
+  43 vs 686 ms; thresholds 24–64 equal, 96 worse). Division Knuth D (from compiler/bigint).
+- Verified: differential vs Python ints, 17k random ops (sizes 0–6000 bits, edge widths
+  31/32/33/63/64/127/128, all ops incl. alias, bases 2–36) and 16 Karatsuba stress cases
+  up to 300k bits: 0 mismatches. Scratch: scratchpad bg/{drv.gm,diff.py,bench.gm}.

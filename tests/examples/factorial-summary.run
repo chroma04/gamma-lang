@@ -1,0 +1,2 @@
+example: factorial.gm
+args: --summary 1000
