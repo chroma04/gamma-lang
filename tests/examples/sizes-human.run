@@ -1,0 +1,2 @@
+example: sizes.gm
+args: --sort --human data/sha-*

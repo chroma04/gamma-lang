@@ -1,0 +1,2 @@
+example: sizes.gm
+args: data/*.csv data/cities*

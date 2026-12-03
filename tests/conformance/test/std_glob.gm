@@ -1,0 +1,143 @@
+//! stage: test
+// std/glob: wildcards, sets, alternatives, `**`, escapes and the rule for hidden names in
+// `matches`, and `glob` over a directory tree (the memory file system of tests): sorted
+// results, relative and absolute patterns, literal components, hidden entries, a final
+// `**`, and patterns that reach no directory.
+fs :: import "std/fs"
+glob :: import "std/glob"
+
+test "wildcards and sets" {
+    cases := [_](pattern: string, path: string, want: bool)(
+        (pattern: "*.gm", path: "main.gm", want: true),
+        (pattern: "*.gm", path: "main.gmx", want: false),
+        (pattern: "*.gm", path: "src/main.gm", want: false),
+        (pattern: "?ain.gm", path: "main.gm", want: true),
+        (pattern: "m?in", path: "mäin", want: true),
+        (pattern: "[mn]ain", path: "nain", want: true),
+        (pattern: "[!mn]ain", path: "main", want: false),
+        (pattern: "[^mn]ain", path: "rain", want: true),
+        (pattern: "[a-c]x", path: "bx", want: true),
+        (pattern: "[a-c]x", path: "dx", want: false),
+        (pattern: "[]]", path: "]", want: true),
+        (pattern: "[!]]", path: "a", want: true),
+        (pattern: "[a-]", path: "-", want: true),
+        (pattern: "[à-ÿ]", path: "é", want: true),
+        (pattern: "[ab", path: "[ab", want: true),
+        (pattern: "a*b*c", path: "aXbYbZc", want: true),
+        (pattern: "a*b*c", path: "aXbYbZ", want: false),
+        (pattern: "*", path: "anything at all", want: true),
+        (pattern: "\\*", path: "*", want: true),
+        (pattern: "\\*", path: "x", want: false),
+        (pattern: "a\\", path: "a\\", want: true),
+    )
+    for c in cases {
+        expect_eq((c.pattern, c.path, glob.matches(c.pattern, c.path)), (c.pattern, c.path, c.want))
+    }
+}
+
+test "alternatives" {
+    expect(glob.matches("*.{gm,md}", "a.md"))
+    expect(glob.matches("*.{gm,md}", "a.gm"))
+    expect(not glob.matches("*.{gm,md}", "a.txt"))
+    expect(glob.matches("{a,b{c,d}}x", "bdx"))
+    expect(glob.matches("{,pre}fix", "fix"))
+    expect(glob.matches("{*.gm,README}", "README"))
+    expect(glob.matches("{a,b", "{a,b"))
+    expect(glob.matches("\\{a,b}", "{a,b}"))
+}
+
+test "components and **" {
+    expect(glob.matches("src/*/x.gm", "src/a/x.gm"))
+    expect(not glob.matches("src/*/x.gm", "src/a/b/x.gm"))
+    expect(glob.matches("src/**/x.gm", "src/x.gm"))
+    expect(glob.matches("src/**/x.gm", "src/a/b/x.gm"))
+    expect(glob.matches("**/x.gm", "x.gm"))
+    expect(glob.matches("**", "a/b/c"))
+    expect(glob.matches("a/**/**/b", "a/x/b"))
+    expect(glob.matches("a//b/", "a/b"))
+    expect(glob.matches("/etc/*", "/etc/hosts"))
+    expect(not glob.matches("/etc/*", "etc/hosts"))
+    expect(not glob.matches("etc/*", "/etc/hosts"))
+    expect(not glob.matches("a**b", "a/b"))                  // `**` inside a component is `*`
+    expect(glob.matches("a**b", "axxb"))
+}
+
+test "hidden names" {
+    expect(not glob.matches("*", ".profile"))
+    expect(glob.matches(".*", ".profile"))
+    expect(glob.matches("*", ".profile", hidden: true))
+    expect(not glob.matches("?profile", ".profile"))
+    expect(not glob.matches("**/x", ".git/x"))
+    expect(glob.matches("**/x", ".git/x", hidden: true))
+    expect(glob.matches(".git/**", ".git/a"))
+    expect(not glob.matches("**", "a/.b/c"))
+}
+
+// The paths `glob` finds, one per line.
+found :: fn(pattern: string, hidden: bool = false) -> []u8 needs Alloc + Fs + Test {
+    out := list(u8)
+    for r in glob.glob(pattern, hidden: hidden) {
+        e := ok(r)
+        ok(out.write("{}{}\n", e.path, if e.kind is .Dir { "/" } else { "" }))
+    }
+    return ok(out.into_slice())
+}
+
+make_tree :: fn() needs Fs + Test {
+    for d in [_]string("p/src/util", "p/src/.cache", "p/docs", "p/.git") { ok(fs.make_dir_all(d)) }
+    for f in [_]string("p/src/main.gm", "p/src/b.gm", "p/src/util/str.gm", "p/src/util/str.md", "p/src/.cache/x.gm", "p/docs/guide.md", "p/README.md", "p/.git/config", "p/src/a*b.gm") {
+        ok(fs.write_all(f, "data"))
+    }
+}
+
+test "finding files" {
+    make_tree()
+    cases := [_](pattern: string, want: string)(
+        (pattern: "p/src/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\n"),
+        (pattern: "p/**/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/util/str.gm\n"),
+        (pattern: "p/*/*.md", want: "p/docs/guide.md\n"),
+        (pattern: "p/**/*.{gm,md}", want: "p/README.md\np/docs/guide.md\np/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/util/str.gm\np/src/util/str.md\n"),
+        (pattern: "p/src/a\\*b.gm", want: "p/src/a*b.gm\n"),
+        (pattern: "p/src/util", want: "p/src/util/\n"),
+        (pattern: "p/s*", want: "p/src/\n"),
+        (pattern: "p/docs/**", want: "p/docs/guide.md\n"),
+        (pattern: "p/src/**", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/util/\np/src/util/str.gm\np/src/util/str.md\n"),
+        (pattern: "p/.*", want: "p/.git/\n"),
+        (pattern: "p/nothing/*.gm", want: ""),
+        (pattern: "p/README.md/*", want: ""),
+        (pattern: "missing", want: ""),
+        (pattern: "p//src///b.gm", want: "p/src/b.gm\n"),
+    )
+    for c in cases {
+        got := found(c.pattern)
+        defer free(got)
+        expect_eq((c.pattern, string(got)), (c.pattern, c.want))
+    }
+    all := found("p/**/*.gm", hidden: true)
+    defer free(all)
+    expect_eq(string(all), "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/.cache/x.gm\np/src/util/str.gm\n")
+}
+
+test "absolute patterns" {
+    make_tree()
+    buf: [512]u8 = ---
+    n := ok(Fs.cwd(buf[..]))
+    cwd := buf[0..n]
+    pattern := list(u8)
+    defer pattern.deinit()
+    ok(pattern.write("{}/p/*.md", if cwd is "/" { "" } else { cwd }))
+    got := found(pattern.items)
+    defer free(got)
+    want := list(u8)
+    defer want.deinit()
+    ok(want.write("{}/p/README.md\n", if cwd is "/" { "" } else { cwd }))
+    expect_eq(string(got), string(want.items))
+}
+
+test "a matching path is checked by matches too" {
+    make_tree()
+    for r in glob.glob("p/**/*.gm") {
+        e := ok(r)
+        expect(glob.matches("p/**/*.gm", e.path))
+    }
+}

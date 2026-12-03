@@ -385,7 +385,7 @@ main :: fn() -> regex.Error!() needs Alloc + Out {
 }
 ```
 
-```
+```output
 ada@lovelace.org at 9
 alan@turing.org at 29
 user ada
@@ -482,6 +482,54 @@ main :: fn() needs Out {
 `io.describe(e)` turns an `IoError` into a short message for `error: ...` lines.
 
 `fs.make_dir_all(path)` creates a directory and its parents, and `fs.remove_all(path)` removes a tree, never following a symbolic link out of it. For scratch space, `fs.temp_dir()` is the system's directory for temporary files, and `fs.create_temp(dir, prefix, buf)` and `fs.make_temp_dir(dir, prefix, buf)` create a file or directory under a fresh random name, never one that already exists, writing its path into `buf` (`dir.len + prefix.len + fs.TEMP_EXTRA` bytes are enough).
+
+### Glob patterns: `std/glob`
+
+`std/glob` matches paths against shell wildcards: `*` and `?` within a component, sets such as `[a-z]`, alternatives `{gm,md}`, and `**` for any number of directories. `matches` compares a pattern with a path, and `glob` finds the files that match, reading only the directories the pattern can reach and yielding them in a fixed, sorted order:
+
+```gamma
+fs :: import "std/fs"
+glob :: import "std/glob"
+path :: import "std/path"
+
+main :: fn() -> IoError!() needs Fs + Alloc + Rand + Env + Out {
+    print("{} {}\n", glob.matches("src/**/*.gm", "src/net/http.gm"), glob.matches("*.{png,jpg}", "photo.gif"))
+    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc"))   // as in shells
+
+    // A small tree in a temporary directory, then the files that match.
+    buf: [512]u8 = ---
+    root := try fs.make_temp_dir(fs.temp_dir(), "guide-", buf[..])
+    defer fs.remove_all(root) else {}
+    for name in [_]string("src/main.gm", "src/net/http.gm", "src/net/notes.md", "README.md") {
+        file := path.join_alloc([_]string(root, name)) else return !.NoSpace
+        defer free(file)
+        try fs.make_dir_all(path.dir_name(file))
+        try fs.write_all(file, name)
+    }
+    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}")) else return !.NoSpace
+    defer free(pattern)
+    total: u64 = 0
+    for r in glob.glob(pattern) {
+        e := try r
+        size := (try Fs.stat(e.path)).size
+        total += size
+        print("{:>3}  {}\n", size, path.relative_to(e.path, root) else e.path)
+    }
+    print("{:>3}  in all\n", total)
+}
+```
+
+```output
+true false
+false true
+  9  README.md
+ 11  src/main.gm
+ 15  src/net/http.gm
+ 16  src/net/notes.md
+ 51  in all
+```
+
+As in shells, wildcards do not match names that start with a dot unless the pattern has the dot, or `hidden: true` is passed. The example [`sizes.gm`](../../examples/sizes.gm) totals the sizes of the files its patterns match.
 
 ### Running programs: `std/process`
 
@@ -969,7 +1017,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
 }
 ```
 
-```
+```output
 inventory on port 9000, timeout 2.5 s
 host alpha
 host beta
@@ -1051,7 +1099,7 @@ main :: fn() -> big.ParseError!() needs Alloc + Out {
 }
 ```
 
-```
+```output
 2^200 = 1606938044258990275541962092341162602522202993782792835301376
 quotient 72057594037927936, remainder has 57 bits
 x > y: true, x as f64: 1.6069380442589903e60
@@ -1220,6 +1268,6 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Text and bytes go into your buffers or `List(u8)`; allocation shows in signatures; failures are values with positions.
 - `print`, `@write`, `List.write` and `str.format` share one template language; `std/fmt` adds presentations the templates leave out.
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/regex`, `std/path` and `std/bytes` cover the rest of text and data.
-- Files, time, randomness, logging and standard input are effects, so tests substitute them.
+- Files, time, randomness, logging and standard input are effects, so tests substitute them; `std/glob` finds files by pattern.
 - Containers capture their allocator; sequences are iterators.
 - `std/hash`, `std/json`, `std/toml`, `std/csv` and `std/compress` cover checksums, digests, JSON, TOML, CSV and gzip; `std/stats` descriptive statistics; `std/big` integers of any size; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.

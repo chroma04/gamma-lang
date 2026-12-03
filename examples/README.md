@@ -28,6 +28,7 @@ which also show what each example prints.
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
 | [`csv_to_json.gm`](csv_to_json.gm) | converts CSV to a JSON array of objects | `std/csv` with a header, `std/json` writing, numbers recognized with `str.parse_float` |
 | [`colstats.gm`](colstats.gm) | summary statistics of a CSV column | `std/stats`: a `Summary`, quantiles, a confidence interval; aligned columns |
+| [`sizes.gm`](sizes.gm) | the files that match glob patterns, with their sizes and the total | `std/glob` with `**` and alternatives, `Fs.stat`, a hash map as a set, `std/fmt` grouped digits and padding |
 | [`factorial.gm`](factorial.gm) | the factorial of a number in full, with its digit count, trailing zeros and digit sum | `std/big`: an `Int` multiplied in place, `to_string`; checked against Legendre's formula |
 | [`tidy.gm`](tidy.gm) | checks text files for long lines, trailing blanks, tabs and a final newline, by rules from a TOML file | `std/toml`: settings with defaults, `[[override]]` sections, errors at the setting's line and column, writing TOML |
 | [`logscan.gm`](logscan.gm) | counts the levels of server logs, plain or gzip-compressed, and finds the slowest request | `std/compress` on a file read whole, errors with offsets, `str.lines` and `str.fields` |
@@ -53,7 +54,7 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Collections | shortest paths in a weighted graph | not yet |
 | Collections | scheduler driven by a priority queue | not yet |
 | Collections | index with ordered range queries | not yet |
-| System | files matching a glob, with their total size | not yet (`std/glob`) |
+| System | files matching a glob, with their total size | [`sizes.gm`](sizes.gm) |
 | System | run a command, capture its output and status | not yet |
 | System | timestamped log of events and durations | not yet |
 | Command-line tools | subcommands, flags and `--help` | not yet |

@@ -64,6 +64,10 @@ Versions and what each kind of change means are described in
   (Karatsuba above 40 limbs), div/rem truncating as `/` and `%` do, `pow`, `pow_mod`,
   `gcd`, `sqrt`, shifts that round as `>>` does, comparisons, conversion to and from the
   built-in integers and to the nearest `f64`, and text in bases 2 to 36.
+- **`std/glob`**: shell wildcards (`*`, `?`, sets, `{a,b}` alternatives, `**`, escapes)
+  with the shells' rule for hidden names. `matches(pattern, path)` compares, and
+  `glob(pattern)` yields the files that match in a fixed sorted order, reading only the
+  directories the pattern can reach and never looping through symbolic links.
 - **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
   wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
   joins gzip members, reports malformed data with its offset and takes a limit on the
@@ -96,7 +100,8 @@ Versions and what each kind of change means are described in
 - New examples, each the reference implementation of a starter program:
   `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `search.gm`
   (a grep with highlighted matches); `tidy.gm` (a checker configured by a TOML file);
-  `factorial.gm` (exact factorials); `logscan.gm` (plain or gzip-compressed logs);
+  `factorial.gm` (exact factorials); `sizes.gm` (the total size of the files
+  matching glob patterns); `logscan.gm` (plain or gzip-compressed logs);
   `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling

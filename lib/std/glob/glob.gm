@@ -1,0 +1,506 @@
+//! Glob patterns: the wildcards of shells (`*.txt`, `src/**/*.gm`), to match paths and to
+//! find the files that match.
+//!
+//! ```gamma test
+//! fs :: import "std/fs"
+//! glob :: import "std/glob"
+//!
+//! test "match names and find files" {
+//!     expect(glob.matches("*.gm", "main.gm"))
+//!     expect(glob.matches("src/**/*.{gm,md}", "src/a/b/notes.md"))
+//!     expect(not glob.matches("*.gm", ".hidden.gm"))           // as in shells
+//!
+//!     ok(fs.make_dir_all("src/util"))                         // tests use a memory file system
+//!     for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") { ok(fs.write_all(name, "x")) }
+//!     found := list(string)
+//!     defer {
+//!         for p in found.items { free(p) }
+//!         found.deinit()
+//!     }
+//!     for r in glob.glob("src/**/*.gm") { ok(found.push(ok(dupe(ok(r).path)))) }
+//!     expect_eq(found.items.len, 2)
+//!     expect_eq(found.items[0], "src/main.gm")                // in sorted order
+//!     expect_eq(found.items[1], "src/util/str.gm")
+//! }
+//! ```
+//!
+//! **Patterns.** A pattern is a path whose components may hold wildcards:
+//!
+//!   - `*` matches any run of characters within a component, `?` any one character;
+//!   - `[abc]`, `[a-z]` match one character of a set, `[!a-z]` (or `[^a-z]`) one outside
+//!     it; a `]` right after the `[` or the `!` belongs to the set;
+//!   - `{a,b,c}` matches any of the alternatives, which may hold wildcards and nest, but
+//!     not `/`;
+//!   - `**` as a whole component matches any number of components, none included:
+//!     `a/**/b` matches `a/b` and `a/x/y/b`;
+//!   - `\` makes the next character literal.
+//!
+//! A `[` or `{` without its closing bracket, and a `\` at the end, stand for themselves.
+//! Characters are UTF-8; an ill-formed byte counts as one character. Matching is case
+//! sensitive, and `/` is the only separator. As in shells, a name that starts with `.`
+//! is matched only by a component that starts with a literal `.`, and `**` does not enter
+//! such directories, unless `hidden` is true.
+//!
+//! **Finding files.** `glob` yields the paths that match, reading only the directories
+//! the pattern can reach (`src/*.gm` reads `src` alone). The order is fixed: the entries
+//! of each directory in sorted (byte) order, depth first, and for `**` the matches in a
+//! directory before those in its subdirectories. Paths are written as the pattern writes them (`src/a.gm`, `/etc/hosts`; a
+//! relative pattern gives relative paths). `**` does not follow symbolic links to
+//! directories, so a cycle of links cannot make it loop; other components do.
+
+fs :: import "std/fs"
+unicode :: import "std/text"
+
+/// A path that `glob` found, and what it is. `path` is valid until the next entry is
+/// produced.
+pub Entry :: struct {
+    pub path: string
+    pub kind: fs.FileKind
+}
+
+// ---------------------------------------------------------------------------------
+// Matching one component
+// ---------------------------------------------------------------------------------
+
+// The character at `s[i..]` and its length (an ill-formed byte is one character).
+char_at :: fn(s: string, i: usize) -> (rune: u32, len: usize) {
+    if s[i] < 0x80 { return (rune: u32(s[i]), len: 1) }
+    if d := unicode.decode_rune(s[i..]) { return (rune: d.rune, len: d.len) }
+    return (rune: 0xFFFD, len: 1)
+}
+
+// The index after the `]` that closes the set opening at `p[i]` (a `[`), or null if
+// there is none.
+set_end :: fn(p: string, i: usize) -> ?usize {
+    j := i + 1
+    if j < p.len and (p[j] is '!' or p[j] is '^') { j += 1 }
+    if j < p.len and p[j] is ']' { j += 1 }
+    while j < p.len {
+        if p[j] is '\\' and j + 1 < p.len {
+            j += 2
+            continue
+        }
+        if p[j] is ']' { return j + 1 }
+        j += 1
+    }
+    return null
+}
+
+// Whether the set `p[i..end]` (from its `[` to after its `]`) contains `c`.
+in_set :: fn(p: string, i: usize, end: usize, c: u32) -> bool {
+    j := i + 1
+    negated := j < end and (p[j] is '!' or p[j] is '^')
+    if negated { j += 1 }
+    found := false
+    first := true
+    while j < end - 1 {
+        if p[j] is ']' and not first { break }
+        first = false
+        if p[j] is '\\' and j + 1 < end - 1 { j += 1 }
+        lo := char_at(p, j)
+        j += lo.len
+        hi := lo.rune
+        if j + 1 < end - 1 and p[j] is '-' and p[j + 1] is not ']' {
+            j += 1
+            if p[j] is '\\' and j + 1 < end - 1 { j += 1 }
+            h := char_at(p, j)
+            j += h.len
+            hi = h.rune
+        }
+        if c >= lo.rune and c <= hi { found = true }
+    }
+    return found is not negated
+}
+
+// The index of the first `{` of `p` that has a closing `}`, its alternatives' bounds
+// being found by `alternatives`; null if there is none.
+first_brace :: fn(p: string) -> ?(open: usize, close: usize) {
+    i: usize = 0
+    while i < p.len {
+        c := p[i]
+        if c is '\\' {
+            i += 2
+            continue
+        }
+        if c is '[' {
+            if e := set_end(p, i) {
+                i = e
+                continue
+            }
+        }
+        if c is '{' {
+            if close := brace_end(p, i) { return (open: i, close: close) }
+        }
+        i += 1
+    }
+    return null
+}
+
+// The index of the `}` closing the `{` at `p[i]`, or null.
+brace_end :: fn(p: string, i: usize) -> ?usize {
+    depth: usize = 0
+    j := i
+    while j < p.len {
+        c := p[j]
+        if c is '\\' {
+            j += 2
+            continue
+        }
+        if c is '[' {
+            if e := set_end(p, j) {
+                j = e
+                continue
+            }
+        }
+        if c is '{' { depth += 1 }
+        if c is '}' {
+            depth -= 1
+            if depth is 0 { return j }
+        }
+        j += 1
+    }
+    return null
+}
+
+// Whether the component pattern `p`, which has no braces, matches all of `s`. The usual
+// greedy algorithm with one backtracking point (the last `*`): time O(p.len × s.len).
+match_simple :: fn(p: string, s: string) -> bool {
+    pi: usize = 0
+    si: usize = 0
+    star_p: ?usize = null
+    star_s: usize = 0
+    while si < s.len {
+        if pi < p.len {
+            c := p[pi]
+            if c is '*' {
+                pi += 1
+                star_p = pi
+                star_s = si
+                continue
+            }
+            ch := char_at(s, si)
+            if c is '?' {
+                pi += 1
+                si += ch.len
+                continue
+            }
+            if c is '[' {
+                if end := set_end(p, pi) {
+                    if in_set(p, pi, end, ch.rune) {
+                        pi = end
+                        si += ch.len
+                        continue
+                    }
+                } else if s[si] is '[' {
+                    pi += 1
+                    si += 1
+                    continue
+                }
+            } else {
+                lit := pi
+                if c is '\\' and pi + 1 < p.len { lit = pi + 1 }
+                l := char_at(p, lit)
+                if l.rune is ch.rune and l.len is ch.len and p[lit..lit + l.len] is s[si..si + ch.len] {
+                    pi = lit + l.len
+                    si += ch.len
+                    continue
+                }
+            }
+        }
+        // Mismatch: let the last `*` take one more character.
+        sp := star_p else return false
+        star_s += char_at(s, star_s).len
+        si = star_s
+        pi = sp
+    }
+    while pi < p.len and p[pi] is '*' { pi += 1 }
+    return pi is p.len
+}
+
+// Whether the component pattern `p` matches all of `s`.
+match_part :: fn(p: string, s: string) -> bool {
+    b := first_brace(p) else return match_simple(p, s)
+    prefix := p[0..b.open]
+    rest := p[b.close + 1..]
+    // Each alternative, between the commas at depth 1.
+    start := b.open + 1
+    i := start
+    depth: usize = 0
+    while i <= b.close {
+        c := p[i]
+        if c is '\\' and i < b.close {
+            i += 2
+            continue
+        }
+        if c is '[' {
+            if e := set_end(p, i) {
+                if e <= b.close {
+                    i = e
+                    continue
+                }
+            }
+        }
+        if c is '{' { depth += 1 }
+        if c is '}' and i < b.close { depth -= 1 }
+        if (c is ',' and depth is 0) or i is b.close {
+            alt := p[start..i]
+            // prefix, then the alternative, then the rest, over three parts of s.
+            for k1 in 0..=s.len {
+                if not match_part(prefix, s[0..k1]) { continue }
+                for k2 in k1..=s.len {
+                    if match_part(alt, s[k1..k2]) and match_part(rest, s[k2..]) { return true }
+                }
+            }
+            start = i + 1
+        }
+        i += 1
+    }
+    return false
+}
+
+// Whether a component pattern may match a hidden name: it starts with a literal `.`.
+dot_ok :: fn(p: string) -> bool => p.starts_with(".") or p.starts_with("\\.")
+
+// Whether component pattern `p` matches the name `s`, with the rule for hidden names.
+match_name :: fn(p: string, s: string, hidden: bool) -> bool {
+    if not hidden and s.len > 0 and s[0] is '.' and not dot_ok(p) { return false }
+    return match_part(p, s)
+}
+
+// Whether `p` holds a wildcard (and so is not a literal name).
+has_wildcard :: fn(p: string) -> bool {
+    i: usize = 0
+    while i < p.len {
+        c := p[i]
+        if c is '\\' {
+            i += 2
+            continue
+        }
+        if c is '*' or c is '?' { return true }
+        if c is '[' and set_end(p, i) is not null { return true }
+        if c is '{' and brace_end(p, i) is not null { return true }
+        i += 1
+    }
+    return false
+}
+
+// ---------------------------------------------------------------------------------
+// Matching paths
+// ---------------------------------------------------------------------------------
+
+// The component of `t` starting at `i` (after skipping slashes), and the index after it.
+next_part :: fn(t: string, i: usize) -> ?(part: string, next: usize) {
+    j := i
+    while j < t.len and t[j] is '/' { j += 1 }
+    if j >= t.len { return null }
+    k := j
+    while k < t.len and t[k] is not '/' { k += 1 }
+    return (part: t[j..k], next: k)
+}
+
+/// Whether the path `path` matches `pattern` as a whole. The two are compared component
+/// by component, so `a//b/` is the same path as `a/b`; an absolute pattern matches only an
+/// absolute path and a relative one only a relative path.
+pub matches :: fn(pattern: string, path: string, hidden: bool = false) -> bool {
+    if pattern.starts_with("/") is not path.starts_with("/") { return false }
+    return match_from(pattern, 0, path, 0, hidden)
+}
+
+match_from :: fn(pattern: string, pi: usize, path: string, si: usize, hidden: bool) -> bool {
+    pp := next_part(pattern, pi) else return next_part(path, si) is null
+    if pp.part is "**" {
+        // Skip further `**`; then try every number of components.
+        rest := pp.next
+        while next := next_part(pattern, rest) and next.part is "**" { rest = next.next }
+        if next_part(pattern, rest) is null {
+            // A final `**` matches whatever is left, without hidden components.
+            i := si
+            while sp := next_part(path, i) {
+                if not hidden and sp.part[0] is '.' { return false }
+                i = sp.next
+            }
+            return true
+        }
+        i := si
+        while true {
+            if match_from(pattern, rest, path, i, hidden) { return true }
+            sp := next_part(path, i) else return false
+            if not hidden and sp.part[0] is '.' { return false }
+            i = sp.next
+        }
+    }
+    sp := next_part(path, si) else return false
+    if not match_name(pp.part, sp.part, hidden) { return false }
+    return match_from(pattern, pp.next, path, sp.next, hidden)
+}
+
+// ---------------------------------------------------------------------------------
+// Finding files
+// ---------------------------------------------------------------------------------
+
+Walker :: struct {
+    pattern: string
+    // The current path: the directory being read, then a name in it.
+    path: List(u8)
+    hidden: bool
+    // Set when memory ran out, which ends the search.
+    stopped: bool = false
+}
+
+// One name of a directory, kept while the directory is sorted.
+Name :: struct {
+    start: usize
+    len: usize
+    kind: fs.FileKind
+}
+
+/// The paths that match `pattern`, in the order the module documentation gives. A
+/// directory that cannot be read yields its error and the search goes on with the rest;
+/// a directory that does not exist yields nothing. Running out of memory yields
+/// `.NoSpace` and ends the search.
+pub glob :: fn(pattern: string, hidden: bool = false) needs Yield(IoError!Entry) + Fs + Alloc {
+    w := Walker(pattern: pattern, path: list(u8), hidden: hidden)
+    defer w.path.deinit()
+    start: usize = 0
+    if pattern.starts_with("/") {
+        w.path.push('/') else {
+            yield(!.NoSpace)
+            return
+        }
+        start = 1
+    }
+    visit(&w, start)
+}
+
+// Appends `/name` (or `name` at the start of a relative path) to the path.
+push_name :: fn(w: ^Walker, name: string) -> bool {
+    if w.path.items.len > 0 and w.path.items[w.path.items.len - 1] is not '/' {
+        w.path.push('/') else {
+            w.stopped = true
+            return false
+        }
+    }
+    w.path.extend(name) else {
+        w.stopped = true
+        return false
+    }
+    return true
+}
+
+// Appends the literal component `p` without its escapes.
+push_literal :: fn(w: ^Walker, p: string) -> bool {
+    if not push_name(w, "") { return false }
+    i: usize = 0
+    while i < p.len {
+        if p[i] is '\\' and i + 1 < p.len { i += 1 }
+        w.path.push(p[i]) else {
+            w.stopped = true
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+// Whether the path names a directory, following symbolic links.
+is_dir :: fn(w: ^Walker, kind: fs.FileKind) -> bool needs Fs {
+    if kind is .Dir { return true }
+    if kind is not .Symlink { return false }
+    info := Fs.stat(w.path.items) else return false
+    return info.kind is .Dir
+}
+
+// Matches the pattern from byte `pi` against the directory in the path.
+visit :: fn(w: ^Walker, pi: usize) needs Yield(IoError!Entry) + Fs + Alloc {
+    if w.stopped { return }
+    part := next_part(w.pattern, pi) else return
+    dir_len := w.path.items.len
+    last := next_part(w.pattern, part.next) is null
+    if part.part is "**" {
+        rest := part.next
+        while next := next_part(w.pattern, rest) and next.part is "**" { rest = next.next }
+        if next_part(w.pattern, rest) is null {
+            // A final `**`: everything below.
+            each_below(w)
+            return
+        }
+        visit(w, rest)
+        for_each(w, fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc {
+            if kind is .Dir and (w.hidden or name[0] is not '.') {
+                if push_name(w, name) { visit(w, pi) }
+            }
+        })
+        return
+    }
+    if not has_wildcard(part.part) {
+        if not push_literal(w, part.part) { return }
+        defer w.path.truncate(dir_len)
+        info := Fs.lstat(w.path.items) else e => {
+            if e is not .NotFound { yield(!e) }
+            return
+        }
+        if last {
+            yield(Entry(path: w.path.items, kind: info.kind))
+        } else if is_dir(w, info.kind) {
+            visit(w, part.next)
+        }
+        return
+    }
+    for_each(w, fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc {
+        if not match_name(part.part, name, w.hidden) { return }
+        if not push_name(w, name) { return }
+        if last {
+            yield(Entry(path: w.path.items, kind: kind))
+        } else if is_dir(w, kind) {
+            visit(w, part.next)
+        }
+    })
+}
+
+// Every entry below the directory in the path, depth first in sorted order, without
+// hidden ones unless asked; directories are not followed through symbolic links.
+each_below :: fn(w: ^Walker) needs Yield(IoError!Entry) + Fs + Alloc {
+    for_each(w, fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc {
+        if not w.hidden and name[0] is '.' { return }
+        if not push_name(w, name) { return }
+        yield(Entry(path: w.path.items, kind: kind))
+        if kind is .Dir { each_below(w) }
+    })
+}
+
+// Calls `body` for each entry of the directory in the path, in sorted order, with the
+// path restored to the directory before each call.
+for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc) needs Yield(IoError!Entry) + Fs + Alloc {
+    if w.stopped { return }
+    dir_len := w.path.items.len
+    names := list(u8)
+    defer names.deinit()
+    found := list(Name)
+    defer found.deinit()
+    dir := if dir_len is 0 { "." } else { w.path.items }
+    for r in fs.entries(dir) {
+        e := r else err => {
+            if err is not .NotFound { yield(!err) }
+            return
+        }
+        start := names.items.len
+        names.extend(e.name) else {
+            w.stopped = true
+            yield(!.NoSpace)
+            return
+        }
+        found.push(Name(start: start, len: e.name.len, kind: e.kind)) else {
+            w.stopped = true
+            yield(!.NoSpace)
+            return
+        }
+    }
+    all := names.items
+    found.items.sort_by(fn(a, b: ^const Name) -> bool => all[a.start..a.start + a.len] < all[b.start..b.start + b.len])
+    for n in found.items {
+        if w.stopped { return }
+        w.path.truncate(dir_len)
+        body(names.items[n.start..n.start + n.len], n.kind)
+    }
+    w.path.truncate(dir_len)
+}

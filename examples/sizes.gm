@@ -1,0 +1,168 @@
+//! sizes: list the files that match glob patterns, with their sizes and the total.
+//!
+//!     sizes [--human] [--sort] [--hidden] PATTERN...
+//!
+//! Each PATTERN is a glob (`*.log`, `src/**/*.gm`, `data/{a,b}*`), expanded by the
+//! program itself, so quote it to keep the shell from expanding it first. A file that
+//! several patterns match is counted once; directories are left out. `--human` writes
+//! sizes as `1.5 KiB`, `--sort` lists the largest files first, and `--hidden` lets the
+//! wildcards match names that start with a dot. Exit status: 0 if a file matched, 1 if
+//! none did, 2 on an error.
+//!
+//! Shows: `std/glob` (patterns with `**` and alternatives, the files found in sorted
+//! order), file sizes from `Fs.stat`, a hash map as a set of paths, and `std/fmt` for
+//! grouped digits.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run sizes.gm "data/*.csv" "data/cities*"
+//!     gamma run sizes.gm --sort --human "**/*.gm"
+//!     gamma test sizes.gm
+cli :: import "std/cli"
+fmt :: import "std/fmt"
+fs :: import "std/fs"
+glob :: import "std/glob"
+hm :: import "std/collections/hash_map"
+io :: import "std/io"
+
+/// A file found, with its size.
+Found :: struct {
+    path: string
+    size: u64
+}
+
+/// The files that match `patterns`, each once, in the order the patterns find them.
+/// The paths are allocated; `release` frees them.
+collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoError!() needs Fs + Alloc {
+    seen := hm.hash_map(string, bool)
+    defer seen.deinit()
+    for pattern in patterns {
+        for r in glob.glob(pattern, hidden: hidden) {
+            e := try r
+            if e.kind is .Dir or seen.contains(e.path) { continue }
+            // Symbolic links count as what they point to.
+            info := try Fs.stat(e.path)
+            if info.kind is not .File { continue }
+            path := dupe(e.path) else return !.NoSpace
+            seen.put(path, true) else return !.NoSpace
+            out.push(Found(path: path, size: info.size)) else return !.NoSpace
+        }
+    }
+    return ()
+}
+
+release :: fn(files: ^List(Found)) needs Alloc {
+    for f in files.items { free(f.path) }
+    files.deinit()
+}
+
+/// `n` bytes for people: `512 B`, `1.5 KiB`, `20.0 MiB`.
+human :: fn(n: u64, buf: []u8) -> string {
+    units := [_]string("B", "KiB", "MiB", "GiB", "TiB", "PiB", "EiB")
+    len: usize = 0
+    sink :: fn(b: []const u8) {
+        buf[len..len + b.len].copy_from(b)
+        len += b.len
+    }
+    if n < 1024 {
+        @write(sink, "{} B", n)
+        return buf[0..len]
+    }
+    // Tenths of the unit, rounded.
+    unit: usize = 0
+    scaled := n
+    while scaled >= 1024 * 1024 and unit < units.len - 2 {
+        scaled /= 1024
+        unit += 1
+    }
+    tenths := (scaled * 10 + 512) / 1024
+    @write(sink, "{}.{} {}", tenths / 10, tenths % 10, units[unit + 1])
+    return buf[0..len]
+}
+
+usage :: fn() needs Err => eprint("usage: sizes [--human] [--sort] [--hidden] PATTERN...\n")
+
+main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
+    opts := [_]cli.Opt(
+        cli.Opt(long: "human", help: "sizes in KiB, MiB, …"),
+        cli.Opt(long: "sort", help: "largest files first"),
+        cli.Opt(long: "hidden", help: "match names that start with a dot"),
+    )
+    readable := false
+    by_size := false
+    hidden := false
+    patterns := list(string)
+    defer patterns.deinit()
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        match a {
+            .Opt(o) => match o.index {
+                0 => { readable = true }
+                1 => { by_size = true }
+                _ => { hidden = true }
+            }
+            .Pos(p) => patterns.push(p)!
+            _ => {
+                usage()
+                return 2
+            }
+        }
+    }
+    if patterns.items.len is 0 {
+        usage()
+        return 2
+    }
+    files := list(Found)
+    defer release(&files)
+    collect(patterns.items, hidden, &files) else e => {
+        eprint("sizes: {}\n", io.describe(e))
+        return 2
+    }
+    if files.items.len is 0 {
+        eprint("sizes: no file matches\n")
+        return 1
+    }
+    if by_size { files.items.stable_sort_by(fn(a, b: ^const Found) -> bool => a.size > b.size) }
+    total: u64 = 0
+    for f in files.items { total += f.size }
+    buf: [32]u8 = ---
+    padded: [64]u8 = ---
+    // The total is the widest number: align the sizes to it.
+    width := (if readable { human(total, buf[..]) } else { fmt.grouped(total, ',', buf[..]) }).len
+    for f in files.items {
+        text := if readable { human(f.size, buf[..]) } else { fmt.grouped(f.size, ',', buf[..]) }
+        print("{}  {}\n", fmt.pad_left(text, width, ' ', padded[..]), f.path)
+    }
+    text := if readable { human(total, buf[..]) } else { fmt.grouped(total, ',', buf[..]) }
+    print("{}  total in {} {}\n", text, files.items.len, if files.items.len is 1 { "file" } else { "files" })
+    return 0
+}
+
+test "each file once, directories left out" {
+    ok(fs.make_dir_all("logs/old"))
+    ok(fs.write_all("logs/a.log", "12345"))
+    ok(fs.write_all("logs/b.txt", "1"))
+    ok(fs.write_all("logs/old/c.log", "123"))
+    ok(fs.write_all("logs/.d.log", "1234567"))
+    files := list(Found)
+    defer release(&files)
+    ok(collect([_]string("logs/**/*.log", "logs/*", "logs/**"), false, &files))
+    expect_eq(files.items.len, 3)
+    expect_eq(files.items[0].path, "logs/a.log")
+    expect_eq(files.items[1].path, "logs/old/c.log")
+    expect_eq(files.items[2].path, "logs/b.txt")
+    expect_eq(files.items[0].size + files.items[1].size + files.items[2].size, 9)
+    hidden := list(Found)
+    defer release(&hidden)
+    ok(collect([_]string("logs/*.log"), true, &hidden))
+    expect_eq(hidden.items.len, 2)
+    expect_eq(hidden.items[0].path, "logs/.d.log")
+}
+
+test "sizes for people" {
+    buf: [32]u8 = ---
+    expect_eq(human(0, buf[..]), "0 B")
+    expect_eq(human(1023, buf[..]), "1023 B")
+    expect_eq(human(1536, buf[..]), "1.5 KiB")
+    expect_eq(human(10 * 1024 * 1024, buf[..]), "10.0 MiB")
+    expect_eq(human(@max_value(u64), buf[..]), "16.0 EiB")
+}

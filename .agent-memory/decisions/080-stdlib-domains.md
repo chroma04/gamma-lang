@@ -116,3 +116,18 @@ finite. Decided design (all in gamma-spec.md §22):
 - Verified: differential vs Python ints, 17k random ops (sizes 0–6000 bits, edge widths
   31/32/33/63/64/127/128, all ops incl. alias, bases 2–36) and 16 Karatsuba stress cases
   up to 300k bits: 0 mismatches. Scratch: scratchpad bg/{drv.gm,diff.py,bench.gm}.
+
+## Batch 7 (s91): glob + example sizes
+- No pattern errors: unclosed `[`/`{` and a trailing `\` are literal (as fnmatch/shells).
+  Component matcher: greedy single-backtrack star (O(p·s), no exponential blowup); braces
+  by splitting s into prefix/alt/rest (no string building). `**` only as a whole
+  component; `a**b` is `*`. Hidden rule as shells: needs a literal leading `.`; `**`
+  skips hidden dirs; `hidden: true` turns it off. Empty path never matches.
+- `glob` walks only what the pattern reaches: literal components via lstat, wildcard
+  components by listing; each directory's names collected and sorted (deterministic
+  output); `**` = the dir's own matches, then sorted subdirs; `**` doesn't follow
+  symlinked dirs (no cycles), other components do (stat). NotFound → nothing; other
+  errors yielded, search goes on; alloc failure → `.NoSpace`, stops. Recursion passes an
+  effectful closure `body: fn(name, kind) needs Yield(..) + Fs + Alloc` to `for_each`.
+- Verified: component matcher vs Python fnmatch.fnmatchcase, 24k random cases, 0 diff;
+  glob vs `find` on the repo (lib/**/*.gm, compiler/*/*.gm, **/*.md): identical.

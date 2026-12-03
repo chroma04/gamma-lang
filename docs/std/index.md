@@ -26,6 +26,7 @@
 | [`std/fixed_buffer`](fixed_buffer.md) | An allocator over a buffer the caller owns (§15.2). |
 | [`std/fmt`](fmt.md) | Number formatting into caller-provided buffers. |
 | [`std/fs`](fs.md) | Whole-file operations over the `Fs` effect (§21.7). |
+| [`std/glob`](glob.md) | Glob patterns: the wildcards of shells (`*.txt`, `src/**/*.gm`), to match paths and to find the files that match. |
 | [`std/hash`](hash.md) | Fixed, unkeyed digests and checksums for integrity checks. |
 | [`std/hash/adler32`](hash/adler32.md) | The Adler-32 checksum of RFC 1950, as used by zlib: two sums modulo 65521, the first of the bytes plus one and the second of the first's running values. |
 | [`std/hash/crc32`](hash/crc32.md) | The CRC-32 of ISO-HDLC (ISO 3309, ITU-T V.42), as used by zlib, gzip, PNG and Ethernet: reflected polynomial 0xEDB88320, initial value 0xFFFFFFFF, final exclusive-or 0xFFFFFFFF. |
