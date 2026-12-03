@@ -52,6 +52,12 @@ Versions and what each kind of change means are described in
   joins gzip members, reports malformed data with its offset and takes a limit on the
   output's size; compression has zlib's levels 0 to 9, with lazy matching and a choice of
   stored, fixed or dynamic Huffman codes for each block. Data is held in memory.
+- **`std/image`**: an RGBA pixel buffer with clipped, blended drawing of lines and
+  outlined or filled rectangles and circles, grayscale conversion and area-averaging
+  scaling; PNG reading (every color type and bit depth, palettes, transparency, Adam7
+  interlacing) and writing (filtered rows, RGB or RGBA), and the Netpbm formats (`P1`–`P6`
+  read, PPM and PGM written, raw or plain). `read` recognizes the format; `write` takes
+  the one a file name's extension names.
 - **`std/hash/adler32`**: the Adler-32 checksum of zlib, in one call or streaming.
 - **`std/stats`**: one-pass summaries (count, mean, sample and population variance,
   standard deviation and error, extremes) that merge, compensated sums, quantiles and
@@ -71,7 +77,8 @@ Versions and what each kind of change means are described in
   standard error only when it is a terminal, unless the environment says otherwise
   (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`).
 - New examples, each the reference implementation of a starter program:
-  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server).
+  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `logscan.gm`
+  (plain or gzip-compressed logs); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 

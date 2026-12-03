@@ -30,6 +30,7 @@
 | [`std/hash/crc32`](hash/crc32.md) | The CRC-32 of ISO-HDLC (ISO 3309, ITU-T V.42), as used by zlib, gzip, PNG and Ethernet: reflected polynomial 0xEDB88320, initial value 0xFFFFFFFF, final exclusive-or 0xFFFFFFFF. |
 | [`std/hash/sha256`](hash/sha256.md) | SHA-256 as in FIPS 180-4. |
 | [`std/http`](http.md) | HTTP/1.1 (RFC 9110, RFC 9112) over plain TCP: a client that sends a request and reads the reply, and a server that answers requests with a function of yours. |
+| [`std/image`](image.md) | Images in memory and on disk: a buffer of RGBA pixels, drawing of lines, rectangles and circles, conversion to grayscale and scaling, and the PNG and Netpbm file formats. |
 | [`std/io`](io.md) | Reading lines from `In`, and handlers that connect `In` and `Out` to files and strings, so code written against the ambient effects works on any of them. |
 | [`std/json`](json.md) | JSON as in RFC 8259 (and ECMA-404): a parser into a value tree, and a writer. |
 | [`std/log`](log.md) | Logging as an effect. |

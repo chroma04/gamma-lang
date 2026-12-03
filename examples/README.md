@@ -62,9 +62,9 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Concurrency | process files in parallel on threads | [`threads.gm`](threads.gm) |
 | Concurrency | producer-consumer pipeline over channels | [`fibers.gm`](fibers.gm) |
 | Concurrency | generator streaming values lazily | [`generators.gm`](generators.gm) |
-| Images | fractal rendered to an image file | not yet (`std/image`) |
-| Images | data plotted as a line chart image | not yet (`std/image`) |
-| Images | load, convert and save an image | not yet (`std/image`) |
+| Images | fractal rendered to an image file | [`fractal.gm`](fractal.gm) |
+| Images | data plotted as a line chart image | [`plot.gm`](plot.gm) |
+| Images | load, convert and save an image | [`imgconvert.gm`](imgconvert.gm) |
 
 ## Effects and memory
 
@@ -93,6 +93,9 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | [`life.gm`](life.gm) | Conway's Game of Life on a torus | fixed-size arrays, tables computed at compile time, `@static_assert`, methods |
 | [`mandelbrot.gm`](mandelbrot.gm) | the Mandelbrot set in ASCII | floating point, loops, `--backend=c` for speed |
 | [`julia.gm`](julia.gm) | a Julia set in ASCII | `Complex(f64)`: operators, `abs()` |
+| [`fractal.gm`](fractal.gm) | the Mandelbrot set rendered to a PNG or Netpbm file | `std/image`: pixels set directly, a format chosen by the file name; smooth coloring with `std/math` |
+| [`plot.gm`](plot.gm) | the columns of a CSV file drawn as a line chart | `std/image` drawing: lines, circles, a translucent grid; `std/csv`, `std/stats` |
+| [`imgconvert.gm`](imgconvert.gm) | converts an image to grayscale, scales it and saves it in another format | `std/image`: reading PNG or Netpbm, `grayscale`, area-averaging `scale`, `write` |
 | [`nbody.gm`](nbody.gm) | a leapfrog simulation of a sun and three planets | math vectors (`#vec [3]f64`): operators, `dot`, `norm` |
 | [`rosetta.gm`](rosetta.gm) | classic small tasks in the style of Rosetta Code: FizzBuzz, a sieve, GCD, Ackermann, Hanoi, Levenshtein, Roman numerals, N-queens, Collatz, Caesar, binary search | everyday Gamma idioms side by side: generic functions with `where`, closures passed as `fn` parameters, recursion, bit sets, lists, `?T` results, one test per task |
 

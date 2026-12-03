@@ -1,0 +1,2 @@
+example: imgconvert.gm
+args: --width 6 data/badge.png -

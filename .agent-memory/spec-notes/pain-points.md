@@ -9,6 +9,14 @@ Before flagging, check "Settled" below: those are decided.
   common case by `header()` (own copy); general rule for std: a reader that reuses its
   buffer must say "valid until the next call" in the first sentence and offer a keeping
   form for the record users keep. Watch for it in future readers (TOML, regex captures).
+- `?E!T` is `(?E)!T` (s91, examples/fractal.gm, once): I wrote `-> ?AllocError!()` meaning
+  "maybe a result"; returning an `AllocError!()` then failed with "expected
+  `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
+  types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
+  around by passing `?Format` instead. Small; do it if it recurs.
+- Choosing an output format by file extension (s91): all three image starter programs had
+  the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
+  most programs of its domain"). Done.
 - Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
   worker); procedure now in docs/contributing.md. Watch.
 

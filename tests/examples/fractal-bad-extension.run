@@ -1,0 +1,3 @@
+example: fractal.gm
+args: out.jpg
+exit: 2

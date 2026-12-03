@@ -1,0 +1,2 @@
+example: imgconvert.gm
+args: --gray --height 2 data/badge.png -

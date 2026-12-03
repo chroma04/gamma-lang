@@ -1,0 +1,3 @@
+test "target sizes keep the aspect ratio" ... ok
+test "convert a PPM to a gray, half-size PNG and back" ... ok
+2 passed, 0 failed

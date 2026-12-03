@@ -50,3 +50,20 @@ finite. Decided design (all in gamma-spec.md §22):
   length limiting. Sizes ≈ gzip's at every level (3.4 MB text: L6 864,008 vs 863,992);
   ~0.3 s/3.4 MB at L6 in a Debug build, inflate 85 ms. Fuzzed 40k corrupt inputs: no traps.
   Bug found while testing: fixed-Huffman codes must be computed over all 288 lengths.
+
+## Batch 3 (s91): image + fractal, plot, imgconvert (domain 9 complete)
+- One module in four files (image.gm buffer/draw/convert/format_of/write/read, png.gm,
+  netpbm.gm). `Image{width,height,pixels: []Color, alloc}`; `new` → `Error!Image`
+  (TooLarge on w*h overflow). Drawing takes i64 coords, clips, source-over blends when
+  a < 255; `set` traps outside. `scale` = exact area averaging (alpha-weighted) in integer
+  units; `grayscale`/`luma` = BT.601. PNG write: RGB if all opaque else RGBA, per-row
+  min-sum-abs filter, IDAT ≤ 1 MiB. PNG read: all types/depths, PLTE, tRNS, Adam7;
+  16-bit → high byte; ancillary chunks skipped, unknown critical → Unsupported.
+- Decoders allocate pixels only after the data proves the size (PNG: inflate with
+  limit = exact expected size first; Netpbm: byte count check). Found by fuzzing: a
+  mutated header made `new` touch GBs (OOM-kill). Fuzz recipe: mutate + recompute chunk
+  CRCs (scratch fuzz.gm), run under `ulimit -v 4000000`.
+- Verified against PIL/ImageMagick both ways (all color types, 1/2/4/8/16-bit, Adam7,
+  tRNS; hand-written 16-bit files), PNGs viewed.
+- Examples write by extension; `-` = plain PPM on stdout so .run goldens are text.
+  plot.gm has no run golden (≥ 42×42 plain PPM ≈ 20 KB): unit tests + an error case.

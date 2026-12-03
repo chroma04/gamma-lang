@@ -994,6 +994,49 @@ true
 
 Everything happens in memory: read a file with `fs.read_all` and decompress the result. Since a small input can expand enormously, give the decompressors a `limit` when the data comes from someone else. The example [`logscan.gm`](../../examples/logscan.gm) summarizes server logs whether or not they are compressed.
 
+## Images: `std/image`
+
+`std/image` is a buffer of RGBA pixels with the drawing a chart or a rendering needs (lines, outlined and filled rectangles and circles, clipped to the image, blended when translucent), conversion to grayscale, scaling, and two file formats: PNG and Netpbm. `read` recognizes either from the first bytes; `write` produces the format a file name's extension asks for, and `write_png`, `write_ppm` and `write_pgm` take options:
+
+```gamma
+image :: import "std/image"
+
+main :: fn() -> image.Error!() needs Alloc + Out {
+    img := try image.new(8, 5, image.WHITE)
+    defer img.deinit()
+    img.rect(0, 0, 8, 5, image.BLACK)
+    img.line(1, 3, 6, 1, image.rgb(200, 0, 0))
+    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128))   // blended over what is there
+
+    png := list(u8)
+    defer png.deinit()
+    try img.write(&png, image.format_of("chart.png")?)     // the bytes of a .png file
+    back := try image.read(png.items)
+    defer back.deinit()
+    print("{} bytes, same pixels: {}\n", png.items.len, back.pixels is img.pixels)
+
+    small := try img.scale(4, 3)
+    defer small.deinit()
+    small.grayscale()
+    text := list(u8)
+    defer text.deinit()
+    try small.write_pgm(&text, plain: true)
+    print("{}", string(text.items))
+}
+```
+
+```
+114 bytes, same pixels: true
+P2
+4 3
+255
+51 102 63 12
+108 177 116 63
+12 63 66 32
+```
+
+Like the other formats, files are bytes in memory, read with `fs.read_all` and written with `fs.write_all`. The image has no text: label a chart in the program's output, as [`plot.gm`](../../examples/plot.gm) does. [`fractal.gm`](../../examples/fractal.gm) renders the Mandelbrot set and [`imgconvert.gm`](../../examples/imgconvert.gm) converts and scales image files.
+
 ## The rest of the tour
 
 | Module | For |
@@ -1042,4 +1085,4 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash`, `std/json`, `std/csv` and `std/compress` cover checksums, digests, JSON, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; cryptography proper stays in packages.
+- `std/hash`, `std/json`, `std/csv` and `std/compress` cover checksums, digests, JSON, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.
