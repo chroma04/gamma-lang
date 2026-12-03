@@ -740,3 +740,38 @@ NAMES :: [Dir]string(N: "n")
             (identifier)
             (string_literal
               (string_content))))))))
+
+================================================================================
+Union spreads and namespaced functions
+================================================================================
+
+LoadError :: union { ..ReadError, ..fs.Error, Missing }
+
+Queue.deinit :: fn(q: ^Queue) {}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (union_type
+      (variant_list
+        (variant_spread
+          (identifier))
+        (variant_spread
+          (scoped_type
+            (identifier)
+            (identifier)))
+        (variant
+          (identifier)))))
+  (const_declaration
+    (field_expression
+      (identifier)
+      (identifier))
+    (function_expression
+      (parameters
+        (parameter
+          (identifier)
+          (pointer_type
+            (identifier))))
+      (block))))

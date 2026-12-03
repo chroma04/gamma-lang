@@ -231,9 +231,9 @@ io_result :: fn(n: i64) -> IoError!usize {
     return !io_error(n)
 }
 
-/// The result of a system call that opens something: a handle, which uses all 63 bits
-/// (it is never truncated to `usize`), or an error code.
-io_handle :: fn(n: i64) -> IoError!i64 {
+/// The result of a system call as it is: a handle or a value that uses all 63 bits (a file
+/// offset, or fields packed above the low 32 bits), never narrowed to `usize`; or an error.
+io_value :: fn(n: i64) -> IoError!i64 {
     if n >= 0 { return n }
     return !io_error(n)
 }
@@ -283,7 +283,7 @@ handler Rand for SystemIo {
 
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
-    _ = try io_result(n)
+    _ = try io_value(n)
     return ()
 }
 
@@ -312,24 +312,24 @@ handler Fs for SystemIo {
         if o.create { flags |= 8 }
         if o.truncate { flags |= 16 }
         if o.exclusive { flags |= 32 }
-        h := try io_handle(@fs_open(path, flags))
+        h := try io_value(@fs_open(path, flags))
         return File(handle: h)
     }
     close(self, f) => { _ = @fs_close(f.handle) }
     read(self, f, buf) => io_result(@fs_read(f.handle, buf))
     write(self, f, bytes) => io_result(@fs_write(f.handle, bytes))
     seek(self, f, offset, from) => {
-        n := try io_result(@fs_seek(f.handle, offset, from.tag().to(u32)))
+        n := try io_value(@fs_seek(f.handle, offset, from.tag().to(u32)))
         return n.to(u64)
     }
     stat(self, path) => {
         out: [4]i64 = ---
-        _ = try io_result(@fs_stat(path, out[..]))
+        _ = try io_value(@fs_stat(path, out[..]))
         return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
     lstat(self, path) => {
         out: [4]i64 = ---
-        _ = try io_result(@fs_lstat(path, out[..]))
+        _ = try io_value(@fs_lstat(path, out[..]))
         return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
     remove(self, path) => io_unit(@fs_remove(path))
@@ -337,13 +337,13 @@ handler Fs for SystemIo {
     make_dir(self, path) => io_unit(@fs_make_dir(path))
     remove_dir(self, path) => io_unit(@fs_remove_dir(path))
     open_dir(self, path) => {
-        h := try io_handle(@fs_open_dir(path))
+        h := try io_value(@fs_open_dir(path))
         return Dir(handle: h)
     }
     next_entry(self, d, buf) => {
         // The length in the low 32 bits, the kind above them.
         r := @fs_next_entry(d.handle, buf)
-        _ = try io_result(r)
+        if r < 0 { return !io_error(r) }
         if r is 0 { return null }
         return DirEntry(len: (r & 0xffff_ffff).wrap(usize), kind: kind_from(r >> 32))
     }
@@ -360,11 +360,11 @@ handler Fs for SystemIo {
 
 handler Net for SystemIo {
     connect(self, host, port) => {
-        h := try io_handle(@net_connect(host, port))
+        h := try io_value(@net_connect(host, port))
         return Socket(handle: h)
     }
     listen(self, host, port) => {
-        h := try io_handle(@net_listen(host, port))
+        h := try io_value(@net_listen(host, port))
         return Listener(handle: h)
     }
     local_port(self, l) => {
@@ -372,7 +372,7 @@ handler Net for SystemIo {
         return p.to(u16)
     }
     accept(self, l) => {
-        h := try io_handle(@net_accept(l.handle))
+        h := try io_value(@net_accept(l.handle))
         return Socket(handle: h)
     }
     send(self, s, bytes) => io_result(@net_send(s.handle, bytes))
@@ -400,24 +400,24 @@ handler Proc for SystemIo {
         if argv.len is 0 { return !.InvalidInput }
         dir := o.dir else ""
         program := o.program else ""
-        h := try io_handle(@proc_launch(argv, o.env, dir, program, stdio_flags(o)))
+        h := try io_value(@proc_launch(argv, o.env, dir, program, stdio_flags(o)))
         return Child(handle: h)
     }
     write(self, c, bytes) => io_result(@proc_write_in(c.handle, bytes))
     close_in(self, c) => { _ = @proc_close_in(c.handle) }
     read(self, c, buf) => {
-        n := try io_result(@proc_read_out(c.handle, buf))
+        n := try io_value(@proc_read_out(c.handle, buf))
         if n is 0 { return null }
         from: Stream = if (n >> 32) is 0 { .Stdout } else { .Stderr }
-        return Chunk(from: from, len: n & 0xffff_ffff)
+        return Chunk(from: from, len: (n & 0xffff_ffff).to(usize))
     }
     wait(self, c) => {
-        n := try io_result(@proc_wait(c.handle))
+        n := try io_value(@proc_wait(c.handle))
         status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
         return status
     }
     try_wait(self, c) => {
-        n := try io_result(@proc_try_wait(c.handle))
+        n := try io_value(@proc_try_wait(c.handle))
         if (n >> 33) is not 0 { return null }
         status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
         return status
