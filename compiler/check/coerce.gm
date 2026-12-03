@@ -17,10 +17,6 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         return e
     }
     if c := cx.soa_coerce(e, src, target) { return c }
-    // `z: Complex(f64) = 1`: a real constant where a complex number is expected (§6.4).
-    if elem := cx.s.complex_of(target) {
-        if p := cx.promote_real_constant(e, target, elem) { return p }
-    }
     if tys.kind(src) is .Never { return tir.mk(target, .Coerce(.FromNever, e), e.span) }
     if tys.kind(src) is .Infer(_) {
         // Decided after inference: the literal's type becomes the target, or the target's

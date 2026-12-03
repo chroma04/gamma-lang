@@ -236,15 +236,6 @@ float_suffix = 'f16' | 'f32' | 'f64'
 
 Both sides of the `.` are required (`1.` and `.5` are not float literals). This keeps `1..10` a range and `x.0` a field access. A decimal integer with a float suffix is a float literal (`1f32` is `1.0f32`); in a hexadecimal literal `f` is a digit, so `0x1f32` is the integer `0x1f32`. A hexadecimal float needs the `p` exponent but not a fraction (`0x1p4` is 16.0); in a hexadecimal literal a `.` begins a fraction only when hex digits and a `p` exponent follow, so `0xFF.abs()` is a member access on an integer. The value of a float literal is an exact rational number; it is rounded only when it receives a type (§6.1).
 
-**Imaginary literals.** A decimal integer or float literal followed by `j`, `j16`, `j32` or `j64` is an **imaginary literal**: a complex number (§5.3.1) whose real part is zero and whose imaginary part is the literal's value.
-
-```
-imag_lit    = ( dec_lit | dec_lit '.' dec_lit [ exponent ] | dec_lit exponent ) imag_suffix
-imag_suffix = 'j' | 'j16' | 'j32' | 'j64'
-```
-
-`jN` fixes the type to `Complex(fN)`: `2j32` is a `Complex(f32)`. Without a width the literal is untyped and takes its type by literal inference (§6.1). `j` follows a decimal literal only (`0x1j` is ill-formed) and replaces a float suffix (`1.5f32j` is ill-formed). There is no implicit multiplication, so `2j` is never `2 * j`.
-
 #### 2.5.3 Character literals
 
 `'c'` is an **integer literal** whose value is the Unicode code point of `c`. `c` is a single Unicode scalar value or one escape sequence (§2.5.5). `''` is ill-formed. A character literal is untyped and receives its type like any integer literal; `'€'` (U+20AC) does not fit `u8` and is a compile error at type `u8`, while `'é'` (U+00E9) fits.
@@ -605,37 +596,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 `f16`, `f32` and `f64` are IEEE 754 binary16, binary32 and binary64. Arithmetic is correctly rounded with round-to-nearest-even; no contraction (fused multiply-add), reassociation or flush-to-zero is performed unless the program opts in per function with `#fast_math` (§20.2). NaN payloads are unspecified except as preserved by `bits` (§6.6).
 
-#### 5.3.1 Complex numbers
-
-`Complex(T)`, for a float type `T`, is a complex number with real part `re` and imaginary part `im`. It is a struct of the core library (§21.1) on which the language defines arithmetic operators (§7.4.7):
-
-```
-Complex :: struct(T: type) where Float(T) { pub re, im: T }
-```
-
-```
-C64 :: Complex(f64)
-
-mandelbrot_steps :: fn(c: C64, limit: u32) -> u32 {
-    z: C64 = 0
-    for n in 0..limit {
-        if z.abs() > 2 { return n }
-        z = z * z + c
-    }
-    return limit
-}
-
-ROOT :: -0.5 + 0.5j                    // an untyped complex constant (§6.2)
-steps := mandelbrot_steps(ROOT, 100)
-```
-
-- **Values.** Constants are written with imaginary literals (§2.5.2): `3 + 4j` is one untyped complex constant, `1.5j32` a `Complex(f32)`. A value made of run-time parts is constructed by name: `C64(re: x, im: y)`. A real constant is a complex number where one is expected (§6.4) and beside one in `+`, `-`, `/` and `is` (§7.4.7): `z: C64 = 1`, `z + 1`, `1 / z`, `z is 0`. A real *variable* does not convert implicitly.
-- **A struct in every other respect.** Its parts are fields (`z.im = 0`), and `is`, `@hash` and formatting are those of a struct (§7.6, §16.8, §21.6.1): `is` compares the parts as floats. It is not ordered.
-- **Layout.** That of the struct: `re`, then `im`, aligned as `T`. This is the layout of C's `float _Complex` and `double _Complex`, and since a struct of two floats is classified like them on the x86-64 System V and AArch64 ABIs, `Complex(f32)` and `Complex(f64)` may stand for them in foreign signatures there (§19.1).
-- **Methods** (functions of its core module, §7.10): `z.conj()` is `re - im·i`; `z.abs()` is \|z\| = √(re² + im²), computed as C's `hypot` is, without overflow or underflow in intermediate steps (not necessarily correctly rounded). The functions of complex analysis (`exp`, `log`, `sqrt`, `pow`, polar form) are in `std/complex`.
-- **In generic code** `Complex(T)` needs `Float(T)` (§16.4), and its operators are available wherever the type is.
-
-*Rationale:* complex arithmetic is written as formulas, and a library type could only offer `a.mul(b).add(c)`, since operators never call library code (C.3). Its operators are a fixed handful of float operations with no loop and no call to user code, so they keep P2. It is a struct, not a new kind of type, so everything except the operators is the struct's ordinary behavior.
+*Rationale:* complex numbers are not built in. `std/complex` declares `Complex(T)`, an ordinary struct with the layout of C's `_Complex` types, whose arithmetic is methods (`a.mul(b).add(c)`), like any library type's: operators never call library code (C.3), and giving one library struct operators would be a privilege no other type could have.
 
 ### 5.4 `bool`
 
@@ -946,9 +907,9 @@ A type is **plain-data** if every bit pattern of its size is a valid value: inte
 
 ### 6.1 Typing literals
 
-An integer, float, imaginary or character literal without a suffix is **untyped**: it denotes an exact number, and its type is determined by **literal inference** within the enclosing function body (or the enclosing top-level declaration).
+An integer, float or character literal without a suffix is **untyped**: it denotes an exact number, and its type is determined by **literal inference** within the enclosing function body (or the enclosing top-level declaration).
 
-**Literal inference.** Each untyped literal *L* is given a fresh type variable α\_L, restricted to integer types (for integer and character literals), to numeric types (for float literals: float types only), or to complex types `Complex(T)` (for imaginary literals and the untyped complex constants of §6.2). Type variables are unified with each other and with concrete types by the ordinary typing rules, wherever a type equality is required:
+**Literal inference.** Each untyped literal *L* is given a fresh type variable α\_L, restricted to integer types (for integer and character literals), or to float types (for float literals). Type variables are unified with each other and with concrete types by the ordinary typing rules, wherever a type equality is required:
 
 - a variable binding `x := L` gives `x` the type α\_L, so later uses of `x` constrain it (an immutable `x :: L` is an untyped constant instead, §6.2);
 - the two operands of a binary operator (other than a shift), the two bounds of a range, both sides of an assignment and of a comparison, the arms of an `if`/`match` expression, and the operand of `in` and its element type must have equal types;
@@ -956,14 +917,12 @@ An integer, float, imaginary or character literal without a suffix is **untyped*
 - the amount operand of a shift (§7.4.3), an index (§7.9) and a slicing bound need not equal any other type; a variable used there is restricted to unsigned integer types.
 - a `match` scrutinee (or part of one) that integer literal or range patterns test is restricted to integer types; the patterns' values and the `match`'s exhaustiveness are checked against the final type, so a later statement may still fix it (`a := 1; match a { … }; n: u8 = a` makes `a` a `u8`).
 
-Inference considers the whole function body at once; the order of statements does not matter. After unification, every variable that is still unresolved takes its **fallback**: `usize` if it was created for, or unified with, a range bound, an array length, an index, a slicing bound or a shift amount (anything that counts or positions); otherwise `i32` for an integer variable, `f64` for a float variable and `Complex(f64)` for a complex variable. A few constructs need a variable's type while the body is still being checked, and there the variable takes its fallback early, from the constraints met so far: `@type_of` (§20.3), an intrinsic whose operation depends on the type a pointer points to (`@atomic_add(&x, …)`, `@volatile_load`), a format argument whose placeholder has a spec (`{:x}`, §21.6.1; `{}` formats by the final type), the handler value of `with` (§12.7), `expect_eq` (§21.6) and a type parameter that only literals determine (§16.2). Later uses must then agree with that type, and the program is rejected, not reinterpreted, wherever the whole-body rule would have chosen differently: `x := 0; T :: @type_of(x); y: u8 = x` is an error because `x` is already `i32`, and so is `n := 0; print("{:x}", n); for i in 0..n { … }`, where the range bound would have made `n` a `usize`. The error names the place that fixed the type; annotating the variable (`n: usize = 0`) resolves it. Then each literal is checked against its final type:
+Inference considers the whole function body at once; the order of statements does not matter. After unification, every variable that is still unresolved takes its **fallback**: `usize` if it was created for, or unified with, a range bound, an array length, an index, a slicing bound or a shift amount (anything that counts or positions); otherwise `i32` for an integer variable and `f64` for a float variable. A few constructs need a variable's type while the body is still being checked, and there the variable takes its fallback early, from the constraints met so far: `@type_of` (§20.3), an intrinsic whose operation depends on the type a pointer points to (`@atomic_add(&x, …)`, `@volatile_load`), a format argument whose placeholder has a spec (`{:x}`, §21.6.1; `{}` formats by the final type), the handler value of `with` (§12.7), `expect_eq` (§21.6) and a type parameter that only literals determine (§16.2). Later uses must then agree with that type, and the program is rejected, not reinterpreted, wherever the whole-body rule would have chosen differently: `x := 0; T :: @type_of(x); y: u8 = x` is an error because `x` is already `i32`, and so is `n := 0; print("{:x}", n); for i in 0..n { … }`, where the range bound would have made `n` a `usize`. The error names the place that fixed the type; annotating the variable (`n: usize = 0`) resolves it. Then each literal is checked against its final type:
 
 - An integer literal must be exactly representable in its type. If the type is a float type, the integer must convert exactly: the float holds the integer itself, whatever its size (`x: f32 = 16777216` and `x: f64 = 1 << 60` are fine; `x: f32 = 16777217` is a compile error, and `16777217.0` is how to ask for the nearest `f32`).
 - A float literal at a float type is rounded to nearest-even; it is a compile error if the result is infinite. A float literal can never have an integer type (`3.0` cannot be an `i32`).
 
-A complex variable that meets a `Complex(T)` takes that type, and one that a float `x: T` scales (`x * 2j`) becomes `Complex(T)`; where an operator needs the type of a complex variable that nothing else fixes (`z := 2j; w := z * z`), it takes its fallback there. An untyped complex constant at `Complex(T)` has each part rounded to `T` as a float literal is.
-
-A suffix (`200u8`, `1.5f32`, `2j32`) fixes the type directly.
+A suffix (`200u8`, `1.5f32`) fixes the type directly.
 
 ```
 count := 0                     // usize: fixed by the comparison below
@@ -987,7 +946,7 @@ PI   :: 3.14159265358979323846
 TAU  :: 2 * PI
 ```
 
-Its value is computed exactly (integers are unbounded in principle, but an integer, or the numerator or denominator of a rational, of more than 2^22 bits is a compile error; float-valued expressions are exact rationals; `/` on two integer values is truncating integer division; mixing an integer and a float value makes a float value). A float value also has a sign when it is zero, as in IEEE arithmetic: unary `-` flips it, so `-0.0` is negative zero; a product or quotient whose exact value is zero is negative when exactly one operand is negative (counting negative zero); a sum or difference whose exact value is zero is negative zero only when it is `-0.0 + -0.0` or `-0.0 - 0.0`. Comparisons treat both zeros as equal. An imaginary literal makes a **complex value**, an exact pair of rationals; mixing it with an integer or float value takes that value as its real part, and `+ - * /`, unary `-`, `is` and `is not` apply to complex values with the formulas of exact complex arithmetic (division by zero is an error, as is any other operator). The zero parts of a complex value have no sign. The same rules evaluate a constant expression that mentions an imaginary literal wherever it appears, so `3 + 4j` is one untyped complex constant even inside an expression. Each *use* of the constant is treated as if its exact value were written there as a literal, typed by literal inference (§6.1). `x: u8 = PAGE` is a compile error (4096 doesn't fit).
+Its value is computed exactly (integers are unbounded in principle, but an integer, or the numerator or denominator of a rational, of more than 2^22 bits is a compile error; float-valued expressions are exact rationals; `/` on two integer values is truncating integer division; mixing an integer and a float value makes a float value). A float value also has a sign when it is zero, as in IEEE arithmetic: unary `-` flips it, so `-0.0` is negative zero; a product or quotient whose exact value is zero is negative when exactly one operand is negative (counting negative zero); a sum or difference whose exact value is zero is negative zero only when it is `-0.0 + -0.0` or `-0.0 - 0.0`. Comparisons treat both zeros as equal. Each *use* of the constant is treated as if its exact value were written there as a literal, typed by literal inference (§6.1). `x: u8 = PAGE` is a compile error (4096 doesn't fit).
 
 Untyped constants are permitted at top level and as locals. A typed constant is written `MAX: usize : 4096`.
 
@@ -1007,7 +966,6 @@ Gamma has no implicit conversions between different numeric types in expressions
 | `uN`, N ≤ 32 | `usize` | see note |
 | `uN`, N ≤ 31; `iN`, N ≤ 32 | `isize` | see note |
 | `fN` | `fM`, M > N | exact |
-| a real untyped constant | `Complex(T)` | the constant as the real part, the imaginary part zero (§5.3.1) |
 | `T` | `?T` | wrap present |
 | `T` | `E!T` | wrap success |
 | `never` | any | |
@@ -1166,26 +1124,13 @@ On vectors (§5.6.2) every operator applies lane by lane, with the rules and che
 | `& \| ~`, unary `~`; `<< >>` (and `<<%`) by a scalar amount | integer; `& \| ~` also `bool` | the vector type |
 
 `/` and `%` on integer lanes do not exist: no target divides integer lanes in one instruction, so the cost would be hidden (P2); divide lanes one by one. The `?` flavors do not exist, since a lane cannot be absent, and `and`, `or`, `not` and `in` take `bool` values, not masks: combine masks with `&`, `|` and `~`. `is` and `is not` compare whole vectors (§7.6); lanes are compared by the `lanes_*` methods (§5.6.2), so that a word always gives `bool` (§1).
-#### 7.4.7 Complex and math-vector operators
+#### 7.4.7 Math-vector operators
 
-On complex numbers (§5.3.1) and math vectors (§5.6.3), the operands of `+`, `-`, `*` and `/` have the same type, except that `*` also takes a scalar of the element type on either side and `/` one on the right (an untyped literal takes the element type: `2 * v`, `z / 2`). Beside a complex number, a real untyped constant in `+`, `-`, on the left of `/`, or in `is` and `is not`, is a complex number with a zero imaginary part (`z + 1`, `1 / z`, `z is 0`); a real constant on the right of `/` or either side of `*` is the scalar (`z / 2`).
+On math vectors (§5.6.3), the operands of `+`, `-`, `*` and `/` have the same type, except that `*` also takes a scalar of the element type on either side and `/` one on the right (an untyped literal takes the element type: `2 * v`, `v / 2`).
 
 **Math vectors** apply each operator element by element, with the rules and checks of the scalar operator for each element (§7.4.1–§7.4.5), and give the math vector type: `+ - *` and their `%` and `|` flavors, unary `-`, `/` and `%`, and for integer elements the bitwise operators and shifts by one scalar amount. A scalar operand of `*` or `/` takes part in every element's operation. The `?` flavors do not exist, since an element cannot be absent.
 
-**Complex numbers** have `+`, `-`, `*`, `/` and unary `-`, each a fixed sequence of float operations of `T` (no contraction, §5.3). For `a = p + q·i` and `b = r + s·i`:
-
-| Operation | Real part | Imaginary part |
-| --- | --- | --- |
-| `a + b`, `a - b` | `p ± r` | `q ± s` |
-| `-a` | `-p` | `-q` |
-| `a * b` | `p·r - q·s` | `p·s + q·r` |
-| `a * x`, `x * a`, `a / x` (scalar `x`) | `p·x`, `p/x` | `q·x`, `q/x` |
-| `a / b`, when \|r\| ≥ \|s\| | with `t = s/r`, `d = r + s·t`: `(p + q·t)/d` | `(q - p·t)/d` |
-| `a / b`, otherwise | with `t = r/s`, `d = r·t + s`: `(p·t + q)/d` | `(q·t - p)/d` |
-
-Division is Smith's algorithm, which avoids the overflow of the textbook formula for large divisors. A NaN or infinity in an operand propagates through these formulas as IEEE arithmetic does; unlike C's Annex G, nothing tries to recover an infinite result from a NaN one.
-
-Compound assignment works as for scalars (§4.7): `v *= 2`, `z /= w`.
+Compound assignment works as for scalars (§4.7): `v *= 2`, `v += w`.
 
 ### 7.5 Comparison
 
@@ -2629,7 +2574,7 @@ A type is **C-compatible** if it is one of:
 | `^T`, `^const T`, `[^]T`, `[^]const T`, `rawptr`, `cstring`, and `?` of each | `T *`, `const T *`, `void *`, `const char *` (nullable only when `?`) |
 | `^fn(…) -> R` with C-compatible parameters and result, empty effect set or `Sys` | function pointer |
 | `[N]T` and `#vec [N]T` of a C-compatible `T` (as a struct field) | `T[N]` |
-| `Complex(f32)`, `Complex(f64)` (on x86-64 System V and AArch64, also as parameters and results) | `float _Complex`, `double _Complex` (§5.3.1) |
+| `std/complex`'s `Complex(f32)`, `Complex(f64)` (on x86-64 System V and AArch64, also as parameters and results) | `float _Complex`, `double _Complex`: a struct of two floats has their layout and is classified like them there |
 | `struct` whose fields are all C-compatible (including `#packed`, `#align`) | `struct` with the same layout |
 | `#c_union` whose fields are all C-compatible | `union` |
 | `#bits(U)` struct | `U` (C bitfields have implementation-defined layout, so Gamma exposes the underlying integer instead) |
@@ -2833,7 +2778,7 @@ The universe holds the **effects** but not their **operations**, with one except
 | Category | Names |
 | --- | --- |
 | reserved type names | `u1`…`u128`, `i1`…`i128`, `usize`, `isize`, `f16`, `f32`, `f64`, `bool`, `never`, `type`, `rawptr`, `cont` |
-| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Complex`, `Allocator`, `AllocVtable`, `AllocError`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `TermSize`, `MemoryOrder`, `List` |
+| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Allocator`, `AllocVtable`, `AllocError`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `TermSize`, `MemoryOrder`, `List` |
 | effects | `Yield`, `Alloc`, `Out`, `Err`, `In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, `Env`, `Sys`, `Test` |
 | operations | `yield` only; the others are reached through their effects |
 | functions | `range`, `range_incl`, `each`, `each_ptr`, `enumerate`, `reversed`, `zip`, `collect`, `count`, `nth`, `bytes`, `runes`, `empty_slice`, `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `free`, `free_aligned`, `destroy`, `list`, `print`, `eprint`, `trap`, `assert`, `expect`, `expect_eq`, `ok`, and the default handlers `heap_allocator`, `system_io` and `system_output` (§19.4) |
@@ -2875,8 +2820,6 @@ Builtin methods are resolved by §7.10 rule 2. `T` is a type argument.
 **Vectors** (§5.6.2) have none of the array methods; they have `reduce_sum()`, `reduce_min()`, `reduce_max()` (in lane order, with the scalar `+`, `min` and `max`), `min(w)`, `max(w)`, `abs()`, `sqrt()`, `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)`, `sat(I)` (lane by lane, as the scalar methods), `to(F)`, `shuffle(i0, …)`, `shuffle(w, i0, …)`, `store(dst: []T)` (checked: long enough), and on the type `load(xs: []const T)` (checked). Masks have `all()`, `any()`, `count() -> usize` and `select(a, b)`.
 
 **Math vectors** (§5.6.3) have none of the array methods; they have `dot(w)`, `cross(w)` (three elements), `norm()` (float elements), and element by element `min(w)`, `max(w)` and `abs()` (as the scalar methods).
-
-**Complex numbers** (§5.3.1) are a struct of the core library, whose module gives them `conj()` and `abs()`.
 
 **Strings** additionally: `cstr_len()` on `cstring`, `utf8_valid()`.
 
@@ -3573,7 +3516,6 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 - **C layout by default** for structs, unions and pointers; `?^T` is a nullable C pointer (§5.10.4, §5.12). Tagged unions, optionals of non-pointers, slices and tuples stay out of foreign signatures, where their layouts would be a promise to C (§19.1).
 - **Values copy bitwise and own nothing.** There are no destructors, move semantics or copy constructors (§15.4); cleanup is explicit, structured by `defer` and `errdefer` (§8.8). Ownership tracking would make Gamma a different language; Debug builds tag allocations, poison freed memory and detect leaks instead (§18.3).
 - **Vectors are arrays with lane-wise operators** (§5.6.2). Their layout is fixed (the array of the lanes, aligned to its size), so they are plain data like any array. They are the way to apply an operator to many values in one instruction; ordinary arrays have no arithmetic, since `+` on an array of any length would be a loop (P2). Lane comparisons are methods that give masks, so `is` keeps its one meaning (C.5).
-- **Complex numbers are a struct with operators** (§5.3.1): the layout of C's `_Complex`, the behavior of a struct, and operators that are fixed float formulas. Division is Smith's algorithm rather than C's Annex G, whose recovery of infinities makes a multiplication a library call.
 - **Math vectors are arrays with element-wise operators** (§5.6.3): the layout of `[N]T`, so they belong in C structs and buffers, and at most four elements, so an operator is at most four scalar operations. They differ from vectors in what they promise: a vector promises one instruction and an alignment, a math vector a C layout. Both follow the same operator rules.
 - **Structure-of-arrays is a layout of arrays and slices** (§5.6.4): one array per field, the layout of the parallel arrays a C program would declare. Indexing gives the element by value and fields of elements as places, so no element needs an address it does not have.
 - **Arbitrary-width integers** (`u1` … `u128`, as C23's `_BitInt` up to the widths machines compute with) make protocol fields and bit manipulation exact, with storage rules that keep them addressable; packing is opt-in through `#bits` structs, whose layout is fully specified, unlike C bitfields (§5.2, §5.10.5).
@@ -3584,7 +3526,7 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 ### C.3 P2 — Cost is visible where it is paid
 
 - **No hidden allocation.** No construct allocates (§15.3). The current allocator comes from the `Alloc` effect; long-lived structures capture their allocator when constructed, so memory is freed through the allocator that produced it (§15.2).
-- **No hidden calls.** An operator never calls user code, so `a + b` costs what it looks like it costs; there is no operator overloading. `is` and `in` are the operators whose cost grows with the data: `is` compares slices by content, so that `name is "admin"` means what it says (§7.6), and `x in xs` scans an array or slice (§7.7). Both are loops over values, never user code, and both are words, which mark logic rather than a machine operation (C.5). No sigil operator hides a loop: arithmetic applies to scalars, vectors, math vectors and complex numbers, each a fixed number of operations, never to arrays (§7.4.6, §7.4.7).
+- **No hidden calls.** An operator never calls user code, so `a + b` costs what it looks like it costs; there is no operator overloading. `is` and `in` are the operators whose cost grows with the data: `is` compares slices by content, so that `name is "admin"` means what it says (§7.6), and `x in xs` scans an array or slice (§7.7). Both are loops over values, never user code, and both are words, which mark logic rather than a machine operation (C.5). No sigil operator hides a loop: arithmetic applies to scalars, vectors and math vectors, each a fixed number of operations, never to arrays (§7.4.6, §7.4.7).
 - **The kind of an effect operation is its cost** (§12.2): `fn` operations always return (a call), `esc` operations may exit (a return-flag check), `ctl` operations may suspend (a stack switch). Programs pay only for the kind they use, and `with … on stack` makes the program provide the stack a suspension needs (§14.1).
 - **No hidden conversions.** Lossless widening happens only at coercion sites and on the right of a compound assignment; `T(x)` converts only when lossless for every value of the source *type*; lossy conversions are named methods (`trunc`, `round`, `checked`, `sat`, `bits`, §6). The one implicit conversion between two distinct nominal types is error lifting (§10.6): a `try` or `return` wraps an error in the one variant of the function's error union that carries it. It is allowed because it is decided at the site, by one unambiguous variant, and is a compile error when ambiguous.
 - **Second-class closures.** `fn(…)` values capture by reference, cost no allocation, and can be passed down but never stored or returned; `^fn(…)` is a plain code pointer, first-class and C-compatible (§11.6, §11.7). Between them they cover callbacks and stored function pointers without closures that allocate or dangle.
@@ -3683,8 +3625,8 @@ The first four already exist, each with its cost and its code visible where it i
 | Fibers that migrate between threads (a `Send`-like rule) | P1, P5 | values own nothing, so no rule on types can tell whether the memory a fiber reaches is shared with its old thread; and its handlers live on that thread (§14.9). Threads exchange data explicitly (§19.6) |
 | Matrix types with a `*` that multiplies them | P2, P4 | `*` would be a matrix product on matrices and an element-wise product on math vectors; an `M×N` product costs `M·N·K` multiplications behind one sigil; storage order and the algorithms of inversion are policies. A library type built on math vectors (§5.6.3) states them |
 | Quaternion types | admission (§1) | no word asks for them, and nothing they would replace is broken; `p / q` would have to choose between `p·q⁻¹` and `q⁻¹·p`. A library type over `#vec [4]T` serves them |
-| A scalar added to a math vector (`v + 1`) | P4 | adding a number to every element is not an operation of the vector space; `*` and `/` by a scalar are. (Complex numbers differ: the real numbers are among them, so a real constant is a complex number, §7.4.7; a real *variable* still converts only explicitly) |
-| An imaginary suffix `i` (`2i`) | P4 | `2i` is one character from the integer `2i8`; `j` is free, and `jN` fixes the part type as `fN` does for floats |
+| A scalar added to a math vector (`v + 1`) | P4 | adding a number to every element is not an operation of the vector space; `*` and `/` by a scalar are. |
+| Complex numbers with operators and imaginary literals (`3 + 4j`) | P2, C.3 | operators never call library code, so a built-in complex type would be a core struct with a privilege no library type has (as `in` would be, C.8); `std/complex` gives `Complex(T)` methods, and complex arithmetic is too rare in systems code to earn literals and a fourth kind of literal inference |
 | Arithmetic on arrays of any length up to some bound | P4 | an arbitrary cliff (`[4]f32` adds, `[5]f32` does not); math vectors are marked, so a reader sees which arrays have arithmetic |
 | Relational constraints over several types (`Contains(C, T)`, `Iterable(C, T)`), to make `in` or `for` generic over containers | P5, one feature per job | with no traits (C.6) a relation can only cover built-in types, where it buys little: a generic body that scans takes the elements as a slice or an iterator, and one that tests membership takes a predicate. Opening it to library containers needs associated types and implementations found by type — the trait machinery C.6 omits |
 | `in` on library containers (`k in m`) | P5, one feature per job | a privilege the core's containers would have and no library container could; `m.contains(k)` reads as well and works the same way for every container |

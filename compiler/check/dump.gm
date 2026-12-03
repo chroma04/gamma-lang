@@ -130,7 +130,6 @@ write_expr :: fn(d: ^Dump, depth: usize, e: ^Expr) needs Alloc {
             for i in 0..x.args.len { kids.push(&x.args[i])! }
             str.format("soa {}", soa_op_text(x.op))!
         }
-        .UntypedComplex(c) => str.format("untyped-complex {} {}", show_rat(c.re), show_rat(c.im))!
         .Bool(b) => str.format("bool {}", b)!
         .Str(b) => escaped("str ", b)
         .CStr(b) => escaped("cstr ", b)

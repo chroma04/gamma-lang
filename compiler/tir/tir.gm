@@ -28,8 +28,6 @@ pub ExprKind :: union {
     Float: f64
     /// A float literal whose type is still being inferred (or a type parameter).
     UntypedFloat: ^const ratio.Rat
-    /// An imaginary or complex constant whose type is still being inferred: its parts.
-    UntypedComplex: ^const (re: ratio.Rat, im: ratio.Rat)
     Bool: bool
     Str: []const u8
     CStr: []const u8
@@ -590,9 +588,6 @@ pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc => 
 
 /// The untyped float constant `r`.
 pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(new(r)!)
-
-/// The untyped complex constant with the parts `re` and `im`.
-pub untyped_complex :: fn(re, im: ratio.Rat) -> ExprKind needs Alloc => .UntypedComplex(new((re: re, im: im))!)
 
 /// Calls `f` on each direct sub-expression, including those inside statements and
 /// conditions.

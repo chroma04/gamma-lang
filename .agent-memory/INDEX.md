@@ -41,13 +41,15 @@
   modules); examples harness `os:` key; spec §10.4 `else null` on `E!?S` clarified.
   s92 refactor sweep: compiler's own TOML reader replaced by std/toml (load/toml.gm is a
   bridge); duplicate fmt helpers removed; what stays duplicated and why: roadmap/next.md.
-  s93 design review (user-requested, report in chat): decisions/082, nothing implemented.
+  s93 design review (user-requested, report in chat): decisions/082. User approved the
+  five big proposals + dropping complex, all in PR #153 (branch
+  claude/gamma-language-review-hgm71k); progress is tracked in 082 "Status".
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- First ask the user which decisions/082 proposals to take (OOM-as-esc and int
-  narrowing names are the big two); its "Hygiene" list needs no decision.
+- Finish decisions/082 "Status" in PR #153 (order: narrowing, union spread, using on a
+  slice, type namespaces, OOM-as-esc). Its "Hygiene" list needs no decision.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager

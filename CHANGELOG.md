@@ -8,6 +8,13 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Complex numbers are a library type.** Imaginary literals (`2j`, `1.5j32`), untyped
+  complex constants and the operators on `Complex(T)` are removed, and `Complex` leaves
+  the universe scope. `std/complex` declares `Complex(T)`, an ordinary generic struct with
+  the same layout, whose arithmetic is methods: `add`, `sub`, `mul`, `div` (Smith's
+  algorithm), `neg`, `scale`, `conj` and `abs`; `z * z + c` is now `z.mul(z).add(c)`.
+  Operators never call library code, so a built-in complex type was a privilege no
+  library type could have (spec §5.3, C.8).
 - Integer types have no members: `i64.MAX`, `u8.min` and the like are compile errors that
   name the limit, `@max_value(i64)` or `@min_value(u8)` (spec §5.2), and `gamma fix`
   rewrites them. Before, the error said the type was not a union. The limits written as
@@ -498,7 +505,7 @@ interpreter and playground.
 
 - **Complex numbers**: `Complex(T)` for a float type `T`, a core struct `{ re, im }` with the
   layout of C's `_Complex`, and the operators `+ - * /`, unary `-`, and scaling by a scalar;
-  methods `conj()` and `abs()`. Division is Smith's algorithm (§5.3.1, §7.4.7).
+  methods `conj()` and `abs()`. Division is Smith's algorithm (§5.3, §7.4.7).
   Imaginary literals write complex constants: `3 + 4j` is one untyped complex constant,
   computed exactly and typed by inference (falling back to `Complex(f64)`); `2.5j32` fixes
   the part type. A real constant is a complex number where one is expected and beside one

@@ -712,9 +712,6 @@ prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
     return e
 }
 
-/// `T` if `t` is `Complex(T)` (§5.3.1).
-pub complex_of :: fn(s: ^Sema, t: Ty) -> ?Ty needs Load => s.prelude_instance_arg(t, "Complex")
-
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
 pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
     if e := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }

@@ -13,7 +13,6 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
         if cx.infer.unify(tys, src, core) is !_ and cx.infer.unify(tys, src, p.target) is !_ {
             kind := match cx.infer.var_kind(tys, src) {
                 .Float => "a float"
-                .Complex => "a complex"
                 _ => "an integer"
             }
             hint: string = ""
@@ -21,8 +20,7 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
                 c := if kind is "a float" { "Float" } else { "Num" }
                 hint = str.format(" (a literal at `{}` needs `where {}({})`)", cx.show(core), c, cx.show(core))!
             }
-            what := if kind is "a complex" { "constant" } else { "literal" }
-            cx.error(p.span, str.format("expected `{}`, found {} {}{}", cx.show(p.target), kind, what, hint)!)
+            cx.error(p.span, str.format("expected `{}`, found {} literal{}", cx.show(p.target), kind, hint)!)
             cx.failed_coercions.push(p.span)!
         }
     }
@@ -158,22 +156,6 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
             } else {
                 cx.fin_float(e, r^, false)
             }
-        }
-        // An untyped complex constant: the struct of its parts (§5.3.1).
-        .UntypedComplex(c) => {
-            elem := cx.s.complex_of(e.ty) else {
-                cx.error(e.span, str.format("expected `{}`, found a complex constant", cx.show(e.ty))!)
-                e^ = error_expr(cx.s, e.span)^
-                return
-            }
-            span := e.span
-            fields := list(Expr)
-            for r in [2]ratio.Rat(c.re, c.im) {
-                x := tir.mk(elem, tir.untyped_float(r), span)
-                if tys.kind(elem) is not .Param(_) { cx.fin_float(x, r, false) }
-                fields.push(x^)!
-            }
-            e.kind = .Aggregate(fields.items)
         }
         .Coerce(kind, inner) => if kind is .Unresolved {
             target := e.ty

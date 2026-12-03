@@ -2,12 +2,13 @@
 
 [All modules](index.md)
 
-Functions of a complex variable on `Complex(f64)`, written entirely in Gamma.
+Complex numbers: the type `Complex(T)` with its arithmetic, and the functions of a
+complex variable on `Complex(f64)`, written entirely in Gamma.
 
-The type, its operators, `conj` and `abs` are in the core library; this
-module adds the polar form and the transcendental functions. Everything is
-built on `std/math`, so results are bit-identical on every back end and
-during compile-time evaluation.
+`Complex` is an ordinary struct: arithmetic is spelled with methods, as for any
+library type (`z.mul(z).add(c)`), and `z.abs()` is the magnitude. Everything is built
+on `std/math`, so results are bit-identical on every back end and during
+compile-time evaluation.
 
 All functions return the principal value. `log` and `sqrt` have their branch
 cut along the negative real axis, and the sign of a zero imaginary part
@@ -34,7 +35,85 @@ nor lose accuracy close to the branch cuts or the points +-1 and +-i.
 `tanh` is Kahan's formula as in FreeBSD's `s_ctanh.c`, `sinh` and `cosh`
 follow `s_csinh.c` and `s_ccosh.c`.
 
+## Structs
+
+### `Complex`
+
+```gamma
+Complex :: struct(T: type) where Float(T) {
+    pub re: T
+    pub im: T
+}
+```
+
+A complex number `re + im·i` with parts of the float type `T`.
+
 ## Functions
+
+### `add`
+
+```gamma
+add :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The sum `a + b`.
+
+### `sub`
+
+```gamma
+sub :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The difference `a - b`.
+
+### `neg`
+
+```gamma
+neg :: fn(T: type, a: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The negation `-a`.
+
+### `mul`
+
+```gamma
+mul :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The product `a * b`.
+
+### `scale`
+
+```gamma
+scale :: fn(T: type, a: Complex(T), x: T) -> Complex(T) where Float(T)
+```
+
+The product of `a` and the real number `x`.
+
+### `div`
+
+```gamma
+div :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The quotient `a / b`, by Smith's algorithm, which avoids most intermediate overflow.
+
+### `conj`
+
+```gamma
+conj :: fn(T: type, z: Complex(T)) -> Complex(T) where Float(T)
+```
+
+The complex conjugate `re - im·i`.
+
+### `abs`
+
+```gamma
+abs :: fn(T: type, z: Complex(T)) -> T where Float(T)
+```
+
+The magnitude √(re² + im²), without overflow or underflow in intermediate steps:
+infinite if either part is, else NaN if either part is.
 
 ### `arg`
 

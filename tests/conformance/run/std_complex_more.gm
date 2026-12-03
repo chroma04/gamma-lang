@@ -10,38 +10,38 @@ inf: f64 : math.inf
 nan: f64 : math.nan
 huge: f64 : 1.7976931348623157e308
 
-c :: fn(re, im: f64) -> Complex(f64) => Complex(f64)(re: re, im: im)
+c :: fn(re, im: f64) -> cx.Complex(f64) => cx.Complex(f64)(re: re, im: im)
 
-show :: fn(name: string, z: Complex(f64), r: Complex(f64)) needs Out {
+show :: fn(name: string, z: cx.Complex(f64), r: cx.Complex(f64)) needs Out {
     print("{}({} {}i) = {} {}i\n", name, z.re, z.im, r.re, r.im)
 }
 
 // Ordinary points: all four quadrants, small and moderate magnitudes.
-ordinary :: fn() -> [12]Complex(f64) =>
-    [_]Complex(f64)(
+ordinary :: fn() -> [12]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(0.5, 0.25), c(-0.5, 0.25), c(-0.5, -0.25), c(0.5, -0.25), c(1.0, 1.0), c(-2.0, 3.0),
     c(-3.0, -4.0), c(2.5, -0.75), c(0.1, 7.0), c(-9.0, 0.5), c(1e-5, -2e-5), c(30.0, -25.0),
 )
 
 // Points on the real axis, on and next to the cuts of the inverse functions.
-axis :: fn() -> [16]Complex(f64) =>
-    [_]Complex(f64)(
+axis :: fn() -> [16]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(0.5, 0.0), c(0.5, NZ), c(-0.5, 0.0), c(-0.5, NZ), c(1.0, 0.0), c(1.0, NZ), c(-1.0, 0.0),
     c(-1.0, NZ), c(2.0, 0.0), c(2.0, NZ), c(-2.0, 0.0), c(-2.0, NZ), c(1e10, 0.0), c(1e10, NZ),
     c(-1e10, 0.0), c(-1e10, NZ),
 )
 
 // Points on the imaginary axis, on and next to the cuts of asin/atan... (via the identities).
-imag_axis :: fn() -> [16]Complex(f64) =>
-    [_]Complex(f64)(
+imag_axis :: fn() -> [16]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(0.0, 0.5), c(NZ, 0.5), c(0.0, -0.5), c(NZ, -0.5), c(0.0, 1.0), c(NZ, 1.0), c(0.0, -1.0),
     c(NZ, -1.0), c(0.0, 2.0), c(NZ, 2.0), c(0.0, -2.0), c(NZ, -2.0), c(0.0, 1e10), c(NZ, 1e10),
     c(0.0, -1e10), c(NZ, -1e10),
 )
 
 // Close to the cuts, to +-1 and to +-i, where naive formulas lose all their digits.
-near :: fn() -> [20]Complex(f64) =>
-    [_]Complex(f64)(
+near :: fn() -> [20]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(2.0, 1e-20), c(2.0, -1e-20), c(-2.0, 1e-20), c(-2.0, -1e-20), c(1.0, 1e-20), c(1.0, -1e-9),
     c(-1.0, 1e-9), c(1.0 + 1e-8, 1e-8), c(1.0 - 1e-8, -1e-8), c(0.5, 1e-300), c(1e-20, 1.0),
     c(-1e-20, 1.0), c(1e-9, 1.0 + 1e-9), c(1e-9, -1.0 - 1e-9), c(1e-9, 1.0 - 1e-9),
@@ -50,8 +50,8 @@ near :: fn() -> [20]Complex(f64) =>
 
 // Huge parts: the inverse functions must not overflow, the others overflow exactly where the
 // true value does.
-big :: fn() -> [20]Complex(f64) =>
-    [_]Complex(f64)(
+big :: fn() -> [20]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(1e10, 1e10), c(-1e10, 1e10), c(1e20, -3.0), c(3.0, 1e20), c(1e100, 1e100), c(-1e100, 2.0),
     c(1e200, -1e150), c(1e300, 1e300), c(huge, huge), c(-huge, huge), c(huge, 1.0), c(1.0, huge),
     c(-huge, -1.0), c(1.0, -huge), c(huge, 1e-300), c(1e-300, huge), c(1e154, 1e154),
@@ -59,8 +59,8 @@ big :: fn() -> [20]Complex(f64) =>
 )
 
 // The special values of Annex G: zeros, infinities and NaN in every combination.
-specials :: fn() -> [49]Complex(f64) =>
-    [_]Complex(f64)(
+specials :: fn() -> [49]cx.Complex(f64) =>
+    [_]cx.Complex(f64)(
     c(0.0, 0.0), c(NZ, 0.0), c(0.0, NZ), c(NZ, NZ), c(0.0, inf), c(NZ, -inf), c(0.0, nan),
     c(NZ, nan), c(1.0, inf), c(-1.0, -inf), c(1.0, nan), c(-1.0, nan), c(inf, 0.0),
     c(-inf, 0.0), c(inf, NZ), c(-inf, NZ), c(inf, 1.0), c(-inf, 1.0), c(inf, -1.0), c(-inf, -1.0),
@@ -71,7 +71,7 @@ specials :: fn() -> [49]Complex(f64) =>
     c(NZ, -1.0), c(0.0, 2.0), c(NZ, -2.0),
 )
 
-all_funcs :: fn(z: Complex(f64)) needs Out {
+all_funcs :: fn(z: cx.Complex(f64)) needs Out {
     show("sin", z, cx.sin(z))
     show("cos", z, cx.cos(z))
     show("tan", z, cx.tan(z))
@@ -110,7 +110,7 @@ test_specials :: fn() needs Out {
 // Large real or imaginary parts: the hyperbolic functions overflow only where they must, even
 // when e^x alone would overflow.
 test_overflow_edge :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(709.0, 1.0), c(710.0, 1.0), c(711.0, 0.5), c(720.0, 1.5707963267948966), c(750.0, 1.5707963267948966),
         c(760.0, 1.5707963267948966), c(-760.0, 1.5707963267948966), c(1000.0, 1e-300), c(1400.0, 1e-300),
         c(1450.0, 5e-324), c(1500.0, 5e-324), c(1500.0, 1.0), c(-1500.0, -1.0), c(1e300, 1.0),
@@ -129,7 +129,7 @@ test_overflow_edge :: fn() needs Out {
 
 // The identities that define the functions through each other, up to rounding.
 test_identities :: fn() needs Out {
-    for z in [_]Complex(f64)(c(0.3, 0.7), c(-1.2, 2.0), c(2.5, -0.4), c(-0.1, -3.0)) {
+    for z in [_]cx.Complex(f64)(c(0.3, 0.7), c(-1.2, 2.0), c(2.5, -0.4), c(-0.1, -3.0)) {
         // sin(asin z) = z, cos(acos z) = z, tan(atan z) = z
         a := cx.sin(cx.asin(z))
         b := cx.cos(cx.acos(z))
@@ -147,7 +147,7 @@ test_identities :: fn() needs Out {
         // cosh^2 - sinh^2 = 1
         s := cx.sinh(z)
         k := cx.cosh(z)
-        t := k * k - s * s
+        t := k.mul(k).sub(s.mul(s))
         print("cosh^2-sinh^2({} {}i) = {} {}i\n", z.re, z.im, t.re, t.im)
     }
 }

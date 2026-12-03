@@ -1,8 +1,16 @@
-# 082 Design review (s93, 2026-12-03): PROPOSED, nothing implemented, awaiting the user
+# 082 Design review (s93, 2026-12-03): ACCEPTED in part, being implemented in PR #153
 User asked for an opinionated whole-language review (spec + all Gamma in the repo). The
 report went to the user in chat; this is its actionable record. Counts are from
 `grep -rE --include=*.gm` over compiler/ lib/ examples/ (tests/ excluded unless noted) at
 commit 6cfff94. Re-run the greps before acting; a count is the evidence.
+
+## Status (PR #153)
+User: "get started with the five big ones (1-5 below), and drop complex numbers".
+- DONE complex dropped: no `j` literals, no `Untyped.Complex`/`VarKind.Complex`, no
+  core/complex; `std/complex` declares generic `Complex(T)` + add/sub/mul/div/neg/scale/
+  conj/abs methods. Seed refreshed for it (the old seed loads core/complex.gm: to build
+  with an old seed, restore that file temporarily; gamma1 no longer needs it).
+- TODO 2 narrowing, 5 union spread, 4 using slice, 3 type namespaces, 1 OOM-as-esc.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

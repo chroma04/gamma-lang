@@ -70,7 +70,6 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         }
         .Float(lit) => {
             if suffix := lit.suffix {
-                if lit.imag { return null }
                 t := s.tys.intern(.Float(match suffix {
                     .F16 => 16
                     .F32 => 32
@@ -233,7 +232,6 @@ untyped_fits :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, t: Ty) -> bool n
         .Float(q) => return s.tys.kind(inner) is .Float(_) and s.float_finite(q, inner)
         .NegZero => return s.tys.kind(inner) is .Float(_)
         .Bool(_) => return s.tys.kind(inner) is .Bool
-        .Complex(_) => return false
     }
 }
 

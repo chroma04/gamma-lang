@@ -4,53 +4,6 @@
 /// Checks an expression whose value is used. `expect` is a hint from the context (the
 /// caller still coerces to it where the context is a coercion site).
 expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
-    // `3 + 4j`: an untyped complex constant expression is evaluated exactly (§6.2). The
-    // operands of an operator that mentions no complex constant mention none either, so the
-    // question is asked once per tree of operators, not once per operator.
-    // Within a tree that mentions one, each operator node is classified once, when the
-    // outermost operator is reached (`classify_complex`), so a long chain such as
-    // `1j + y + y + …` is not walked again at every operator.
-    if e.kind is .Binary(_) or e.kind is .Unary(_) {
-        if cx.complex_free { return cx.expr_kind(e, expect) }
-        constant := false
-        outermost := false
-        if c := cx.complex_nodes.get(e) {
-            constant = c
-        } else {
-            if not cx.mentions_complex_constant(e) {
-                cx.complex_free = true
-                r := cx.expr_kind(e, expect)
-                cx.complex_free = false
-                return r
-            }
-            outermost = cx.complex_nodes.len() is 0
-            constant = cx.classify_complex(e, false).constant
-        }
-        r: ?^Expr = null
-        if constant and (e.kind is .Binary(_) or e.kind is .Unary(.Neg, _)) {
-            if u := cx.try_untyped(e) {
-                r = match u {
-                    .Ok(v) => cx.untyped_literal(&v, e.span)
-                    .Failed => error_expr(cx.s, e.span)
-                }
-            }
-        }
-        result := r else cx.expr_kind(e, expect)
-        // The nodes are named by address, so they are forgotten once their tree is done.
-        if outermost { cx.complex_nodes.clear() }
-        return result
-    }
-    if cx.complex_free and e.kind is not .Paren(_) {
-        cx.complex_free = false
-        r := cx.expr_kind(e, expect)
-        cx.complex_free = true
-        return r
-    }
-    return cx.expr_kind(e, expect)
-}
-
-/// Checks `e` by its kind (see `expr`).
-expr_kind :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     span := e.span
     tys := &cx.s.tys
     match e.kind {
@@ -59,7 +12,6 @@ expr_kind :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load 
             return tir.mk(ty, .Int(lit.value), span)
         }
         .Float(lit) => {
-            if lit.imag { return cx.imaginary_literal(lit, span) }
             ty: Ty = cx.infer.new_var(tys, .Float)
             if suffix := lit.suffix {
                 ty = tys.intern(.Float(match suffix {
@@ -437,7 +389,6 @@ untyped_literal :: fn(cx: ^FnCx, v: ^const sema.Untyped, span: source.Span) -> ^
             return tir.mk(zero.ty, .Unary(.Neg, zero), span)
         }
         .Bool(b) => return tir.mk(tys.bool_ty(), .Bool(b), span)
-        .Complex(c) => return tir.mk(cx.literal_var(.Complex), tir.untyped_complex(c.re, c.im), span)
     }
 }
 
@@ -739,7 +690,7 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
     tys := &cx.s.tys
     lt := cx.infer.resolve(cx.s, lhs.ty)
     if cx.s.tys.is_vector(lt) and op not in (ast.BinOp.Is, ast.BinOp.IsNot) { return cx.vector_binary(op, lhs, rhs, span) }
-    // Math vectors and complex numbers (§7.4.7): the right operand may be a scalar.
+    // Math vectors (§7.4.7): the right operand may be a scalar.
     if op not in (ast.BinOp.Is, ast.BinOp.IsNot, ast.BinOp.And, ast.BinOp.Or, ast.BinOp.In, ast.BinOp.NotIn, ast.BinOp.Range, ast.BinOp.RangeIncl) and cx.is_compound_number(lhs.ty) {
         r := cx.expr(rhs, null)
         return cx.compound_number_binary(op, lhs, r, span)
@@ -801,7 +752,7 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
                 if .Optional(inner) := tys.kind(lt) { expect = inner }
             }
             r := cx.expr(rhs, expect)
-            // `2 * v`: a scalar times a math vector or a complex number (§7.4.7).
+            // `2 * v`: a scalar times a math vector (§7.4.7).
             if cx.is_compound_number(r.ty) { return cx.compound_number_binary(op, lhs, r, span) }
             return cx.arith_op(op, lhs, r, span)
         }
@@ -1008,13 +959,6 @@ equalize :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, span: source.Span) -> (l: ^Expr, r
     wraps :: fn(t: Ty) -> bool => tys.kind(t) in (.Optional(_), .Result(_)) and not tys.has_infer(t)
     if tys.kind(rt) is .Infer(_) and wraps(lt) { return (l: l, r: cx.coerce(r, lt)) }
     if tys.kind(lt) is .Infer(_) and wraps(rt) { return (l: cx.coerce(l, rt), r: r) }
-    // `z is 0`: a real constant compared with a complex number (§7.4.7).
-    if elem := cx.s.complex_of(lt) {
-        if p := cx.promote_real_constant(r, lt, elem) { return (l: l, r: p) }
-    }
-    if elem := cx.s.complex_of(rt) {
-        if p := cx.promote_real_constant(l, rt, elem) { return (l: p, r: r) }
-    }
     if tys.has_infer(lt) or tys.has_infer(rt) or lt is rt {
         _ = cx.unify_operands(l.ty, r.ty, span, "the operands of `is`")
         return (l: l, r: r)

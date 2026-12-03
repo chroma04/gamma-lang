@@ -362,7 +362,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             l.value.write(&text)
             v.push(.Atom(text.items))!
             if s := l.suffix { v.push(.Atom(float_suffix(s)))! }
-            return node(if l.imag { "imag" } else { "float" }, v)
+            return node("float", v)
         }
         .Str(s) => return str_lit(s)
         .Bool(b) => return node1("bool", .Atom(if b { "true" } else { "false" }))

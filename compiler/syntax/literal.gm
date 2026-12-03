@@ -97,20 +97,10 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
 
     // Suffix: any identifier characters directly after the literal.
     suffix := lx.scan_ident()
-    // `j`, `j16`, `j32` or `j64` makes an imaginary literal (§2.5.2).
-    imag := is_imag_suffix(suffix)
-    if imag {
-        if radix is not 10 and err is null { err = "imaginary literals are decimal" }
-        is_float = true
-    } else if suffix.starts_with("j") and all_digits(suffix[1..]) and radix is 10 and err is null {
-        err = str.format("invalid suffix `{}` for an imaginary literal; expected j, j16, j32 or j64", suffix)!
-    }
     int_sfx: ?IntSuffix = null
     float_sfx: ?FloatSuffix = null
     if suffix.len is 0 {
         // No suffix.
-    } else if imag {
-        float_sfx = imag_width(suffix)
     } else if is_float {
         float_sfx = float_suffix(suffix)
         if float_sfx is null and err is null {
@@ -132,7 +122,7 @@ lex_number :: fn(lx: ^Lexer) needs Alloc {
     }
     if is_float {
         value := lx.float_value(radix, int_part, frac_part, exp else 0)
-        lx.emit(.Float(new(FloatLit(value: value, suffix: float_sfx, imag: imag))!), lo, lx.pos)
+        lx.emit(.Float(new(FloatLit(value: value, suffix: float_sfx))!), lo, lx.pos)
     } else {
         value := lx.int_value(int_part, radix)
         lx.emit(.Int(new(IntLit(value: value, suffix: int_sfx, is_char: false))!), lo, lx.pos)
@@ -540,17 +530,6 @@ int_suffix :: fn(s: string) -> string!IntSuffix needs Alloc {
         return !str.format("invalid suffix `{}` for a binary or octal literal; only decimal and hexadecimal floats exist", s)!
     }
     return !str.format("invalid suffix `{}` for integer literal", s)!
-}
-
-/// True if `s` is the suffix of an imaginary literal (§2.5.2).
-is_imag_suffix :: fn(s: string) -> bool => s in ("j", "j16", "j32", "j64")
-
-/// The part type of an imaginary literal's suffix (`j` leaves it to inference).
-imag_width :: fn(s: string) -> ?FloatSuffix => match s {
-    "j16" => .F16
-    "j32" => .F32
-    "j64" => .F64
-    _ => null
 }
 
 float_suffix :: fn(s: string) -> ?FloatSuffix => match s {

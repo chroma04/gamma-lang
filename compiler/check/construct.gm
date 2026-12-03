@@ -347,7 +347,7 @@ default_value :: fn(cx: ^FnCx, module: usize, d: ^const ast.Expr, ty: Ty) -> ^Ex
             if tys.is_integer(ty) { return tir.mk(ty, .Int(v), d.span) }
             return cx.float_value(ratio.from_int(v), ty, d.span)
         }
-        .Float(lit) => if tys.kind(ty) is .Float(_) and lit.suffix is null and not lit.imag {
+        .Float(lit) => if tys.kind(ty) is .Float(_) and lit.suffix is null {
             r := lit.value
             if negative {
                 if r.is_zero() {

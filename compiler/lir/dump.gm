@@ -232,7 +232,7 @@ variant_text :: fn(A: type, x: A) -> string needs Alloc {
 
 /// The name of the kind of a TIR expression.
 tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
-    .Int(_), .Float(_), .UntypedFloat(_), .UntypedComplex(_), .Bool(_), .Null => "constant"
+    .Int(_), .Float(_), .UntypedFloat(_), .Bool(_), .Null => "constant"
     .Str(_), .CStr(_) => "string"
     .Uninit => "uninit"
     .ValueParam(_), .SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_) => "generic"
