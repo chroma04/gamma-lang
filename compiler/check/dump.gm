@@ -441,6 +441,8 @@ flavor_text :: fn(f: ast.Flavor) -> string => @variant_name(f)
 
 coercion_text :: fn(c: tir.Coercion) -> string needs Alloc => match c {
     .LiftErr(v) => str.format("LiftErr {{ variant: {} }}", v)!
+    .Spread => "Spread"
+    .SpreadErr => "SpreadErr"
     _ => @variant_name(c)
 }
 

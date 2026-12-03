@@ -205,6 +205,25 @@ pick_first :: fn(s: string) -> Both!u16 {
 }
 ```
 
+Nesting keeps the step that failed: `.Parse(.BadDigit(2))` says the parse failed, not the read. When the extra level only gets in the way, a union can instead **include** the variants of another with `..E`. The included variants become variants of the new union, after the ones written before them, and an `E` lifts into it variant by variant, so `try` needs no wrapping at all:
+
+```gamma
+ReadError :: union { NotFound: string, Denied }
+LoadError :: union { ..ReadError, ..ParseError, Missing }
+
+read :: fn(name: string) -> ReadError!string {
+    if name.len is 0 { return !.NotFound(name) }
+    return "8080"
+}
+
+load :: fn(name: string) -> LoadError!u16 {
+    text := try read(name)              // ReadError.NotFound becomes LoadError.NotFound
+    return try parse_u16(text)          // ParseError.Empty becomes LoadError.Empty
+}
+```
+
+A handler then matches `.NotFound`, `.BadDigit` and `.Missing` side by side. The names of all included unions share one namespace, so two that both declare `Empty` cannot be included together; nest them instead. A union that includes `E` and also has a variant carrying an `E` is ambiguous to lift into, and a compile error at the `try`. Including is not a conversion between the unions themselves: a `ParseError` value lifts into a `LoadError` only where an error is expected.
+
 Only a union is lifted into. An error type that is a struct, such as one carrying a position next to a kind, gets no lifting: the other fields are information the lift would have to invent. Write a small function that builds the error from what the call site knows, and use it after `else`:
 
 ```gamma fragment
@@ -301,7 +320,7 @@ Gamma has algebraic effects, so you might expect failure to be one. It is not, a
 ## Summary
 
 - `?T` for absence, `E!T` for failure. Both wrap implicitly; both unwrap via `if`/`while` binding, `else`, `try`, `match`, or the trapping `x?` / `x!`.
-- `try` propagates and runs cleanup; error types lift into unions with one matching variant.
+- `try` propagates and runs cleanup; error types lift into unions with one matching variant, or that include them with `..E`.
 - Overflow, conversions and lookups come in forms that return optionals, so "can fail" is part of the type.
 - Ignoring a result takes an explicit `_ =`.
 

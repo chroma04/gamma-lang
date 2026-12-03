@@ -14,6 +14,7 @@ new_adt_info :: fn(name: string, module: usize, kind: AdtKind, span: source.Span
     params: empty_slice(u32),
     param_defaults: empty_slice(?^ast.Expr),
     explicit_tag: false,
+    spreads: empty_slice(Ty),
     span: span,
     decl: decl,
 )
@@ -143,7 +144,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
         }
         .Union(u) => {
             if u.tag_type is not null { s.adts.items[usize(id)].explicit_tag = true }
-            kind = s.union_kind(module, u, attrs)
+            kind = s.union_kind(module, id, u, attrs)
             wheres = u.where_
         }
         _ => {
@@ -337,7 +338,7 @@ pub bits_layout :: fn(s: ^Sema, t: Ty) -> ?BitsLayout needs Alloc {
     return BitsLayout(int_ty: u, fields: out.items)
 }
 
-union_kind :: fn(s: ^Sema, module: usize, u: ^const ast.UnionLit, attrs: []const ast.Attribute) -> AdtKind needs Load {
+union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs: []const ast.Attribute) -> AdtKind needs Load {
     c_union := false
     for a in attrs {
         match a.name.name {
@@ -357,9 +358,45 @@ union_kind :: fn(s: ^Sema, module: usize, u: ^const ast.UnionLit, attrs: []const
     variants := list(VariantDef)
     spans := list(source.Span)
     next := bigint.zero()
-    members := list(ast.Variant)
+    members := list(ast.UnionMember)
     s.taken_union_members(module, u.members, &members)
-    for v in members.items {
+    spreads := list(Ty)
+    for m in members.items {
+        // `..E`: the variants of `E`, with their payloads, tagged in order (§5.11).
+        if .Spread(sp) := m {
+            e := s.resolve_type(module, sp.ty)
+            if s.tys.is_error(e) { continue }
+            uv := s.union_variants(e) else {
+                why := if .Adt(eid, _) := s.tys.kind(e) and eid in s.adts_in_progress.items { ": a union cannot include itself" } else { "" }
+                s.error(sp.span, str.format("`..` includes the variants of a union, and `{}` is not one{}", s.show(e), why)!)
+                continue
+            }
+            if e not in spreads.items { spreads.push(e)! }
+            if .Adt(eid, _) := s.tys.kind(e) {
+                for t in s.adts.items[usize(eid)].spreads {
+                    if t not in spreads.items { spreads.push(t)! }
+                }
+            }
+            dups := list(string)
+            for x in uv.variants {
+                dup := false
+                for y in variants.items {
+                    if y.name is x.name { dup = true }
+                }
+                if dup {
+                    dups.push(str.format("`{}`", x.name)!)!
+                    continue
+                }
+                variants.push(VariantDef(name: x.name, payload: x.payload, tag: next))!
+                spans.push(sp.span)!
+                next = next.add(bigint.one())
+            }
+            if dups.items.len > 0 {
+                s.error(sp.span, str.format("duplicate variant {}: `{}` declares it too", str.join(dups.items, ", ")!, s.show(e))!)
+            }
+            continue
+        }
+        .Variant(v) := m else continue
         for x in variants.items {
             if x.name is v.name.name {
                 s.error(v.name.span, str.format("duplicate variant `{}`", v.name.name)!)
@@ -398,6 +435,7 @@ union_kind :: fn(s: ^Sema, module: usize, u: ^const ast.UnionLit, attrs: []const
         }
         return .CUnion(fields.items)
     }
+    s.adts.items[usize(id)].spreads = spreads.items
     n := variants.items.len
     tag := explicit_tag else (if n <= 256 { s.tys.u8_ty() } else if n <= 65536 { s.tys.int(false, 16) } else { s.tys.int(false, 32) })
     for i, v in enumerate(variants.items) {
@@ -511,6 +549,23 @@ pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?(variants: []VariantDef, ta
     return (variants: variants, tag: tag)
 }
 
+/// Whether the union `f` includes the variants of the union `e` by spread (§5.11).
+pub spreads :: fn(s: ^const Sema, f: Ty, e: Ty) -> bool {
+    .Adt(id, _) := s.tys.kind(f) else return false
+    return e in s.adts.items[usize(id)].spreads
+}
+
+/// The variant of the union `f` that variant `i` of the union `e`, which `f` includes by
+/// spread, became: the one with the same name.
+pub spread_variant :: fn(s: ^const Sema, e: Ty, f: Ty, i: usize) -> u32 {
+    ev := s.union_variants(e) else return 0
+    fv := s.union_variants(f) else return 0
+    for j, v in enumerate(fv.variants) {
+        if v.name is ev.variants[i].name { return j.to(u32) }
+    }
+    return 0
+}
+
 /// The fields of a struct body, with each `when` replaced by its taken branch (§3.6).
 taken_struct_members :: fn(s: ^Sema, module: usize, members: []const ast.StructMember, out: ^List(ast.FieldDecl)) needs Load {
     for m in members {
@@ -525,11 +580,12 @@ taken_struct_members :: fn(s: ^Sema, module: usize, members: []const ast.StructM
     }
 }
 
-/// The variants of a union body, with each `when` replaced by its taken branch.
-taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMember, out: ^List(ast.Variant)) needs Load {
+/// The variants and spreads of a union body, with each `when` replaced by its taken
+/// branch.
+taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMember, out: ^List(ast.UnionMember)) needs Load {
     for m in members {
         match m {
-            .Variant(v) => out.push(v)!
+            .Variant(_), .Spread(_) => out.push(m)!
             .When(w) => match s.l.when_cond(module, w.cond) {
                 true => s.taken_union_members(module, w.then, out)
                 false => s.taken_union_members(module, w.else_ else empty_slice(ast.UnionMember), out)
@@ -571,11 +627,14 @@ pub instantiate_adt :: fn(s: ^Sema, template: u32, args: []const Ty) -> Ty needs
     inst_info.has_using = info.has_using
     inst_info.explicit_tag = info.explicit_tag
     s.adts.push(inst_info)!
+    inst_spreads := list(Ty)
     map := list(Subst)
     for i, p in enumerate(info.params) {
         if i < args.len { map.push(Subst(param: p, ty: args[i]))! }
     }
     s.check_len_exprs(map.items, null)
+    for t in info.spreads { inst_spreads.push(s.subst(t, map.items))! }
+    s.adts.items[usize(inst)].spreads = inst_spreads.items
     s.adt_inst_depth += 1
     kind: AdtKind = match info.kind {
         .Struct(def) => AdtKind.Struct(StructDef(fields: s.subst_fields(def.fields, map.items), packed: def.packed, align: def.align, bits: def.bits))

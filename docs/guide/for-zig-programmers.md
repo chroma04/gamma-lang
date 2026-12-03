@@ -199,7 +199,7 @@ true
 true
 ```
 
-Where Zig merges error sets with `||`, Gamma nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
+Where Zig merges error sets with `||`, Gamma usually nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. When the step does not matter, `LoadError :: union { ..IoError, ..ParseError }` merges them instead: the union includes both sets of variants, and each error lifts into it variant by variant. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
 
 Error return traces have no equivalent. A trap (`x!` on an error, a failed bounds check) prints a backtrace in Debug builds; a propagated error is just a value.
 

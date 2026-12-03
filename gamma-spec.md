@@ -848,6 +848,14 @@ for d in @variants(Dir) { print("{} ", @variant_name(d)) }    // N E S W
 ```
 
 - **Layout.** A tagged union is laid out as a struct `{ tag: TagType, payload: P }` where `P` is an untagged union of all payload types (size = maximum payload size, alignment = maximum payload alignment). An enum is just its tag.
+- **Spread.** `..E` in a union body, for a tagged union type `E`, declares every variant of `E` there, in `E`'s order, with the same names and payload types; they take the next tag values (`E`'s explicit tag values are not carried over). A name that `E` and the union both declare is a compile error, and so is a union that includes itself. The union **includes** `E`, and every union that `E` includes, so that a value of `E` lifts into it variant by variant (§10.6). It is still a distinct nominal type: a spread copies variants, not identity.
+
+```
+ReadError :: union { NotFound: string, Denied, Io: IoError }
+LoadError :: union { ..ReadError, ..ParseError, Missing }   // NotFound, Denied, Io, the variants of ParseError, Missing
+```
+
+*Rationale:* an error type that composes others either nests them (`Read: ReadError`), so that a caller matches two levels and the variants of `ParseError` are no longer at hand, or repeats their variants and converts by hand. Spreading keeps one flat union, written once, whose values the inner errors lift into by name.
 
 #### 5.11.1 Untagged unions
 
@@ -1506,12 +1514,17 @@ Inside a handler clause or a function literal, `try` returns from the function t
 
 ### 10.6 Error lifting
 
-If `F` is a union type that has **exactly one** variant whose payload type is `E`, then a value `e: E` lifts to `F` as that variant: `F.V(e)`. Lifting applies:
+A value `e: E` lifts to a union type `F`:
+
+- **by payload**, if `F` has **exactly one** variant whose payload type is `E`: as that variant, `F.V(e)`;
+- **by spread**, if `F` includes `E` (§5.11): variant by variant, so `E.V(p)` becomes `F.V(p)`, the variant of the same name with the same payload.
+
+If both apply, lifting is ambiguous and a compile error. Lifting applies:
 
 - in `try` (§10.5);
 - in `return !e` and at any coercion site where an `E!T` is converted to `F!T` (this is a coercion, §6.4).
 
-Lifting is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x else e => return !.Which(e)`.
+Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x else e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
 
 Only a union is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) else e => return !calc_error(.Memory(e), pos)` (C.8).
 
@@ -1521,6 +1534,14 @@ LoadError :: union { Parse: ParseError, Io: IoError, Missing }
 load_config :: fn(path: string) -> LoadError!Config needs Alloc + Fs {
     text := try read_file(path)        // IoError lifts to .Io
     port := try parse_u16(text)        // ParseError lifts to .Parse
+    …
+}
+
+FlatError :: union { ..ParseError, Io: IoError, Missing }
+
+load_flat :: fn(path: string) -> FlatError!Config needs Alloc + Fs {
+    text := try read_file(path)        // IoError lifts to .Io
+    port := try parse_u16(text)        // ParseError.BadDigit(i) lifts to FlatError.BadDigit(i)
     …
 }
 ```
@@ -3309,6 +3330,7 @@ field_decl    = [ visibility ] [ 'using' ] IDENT { ',' IDENT } ':' type [ '=' ex
 union_lit     = { attribute } 'union' [ '(' type ')' | '(' param_list ')' ] [ where_clause ]
                 '{' { NL } [ variant { ( ',' | NL ) { NL } variant } ] { NL } [ ',' ] { NL } '}'
 variant       = IDENT [ ':' type ] [ '=' expr ]
+              | '..' type
               | 'when' expr '{' { variant ( ',' | NL ) } '}' [ 'else' '{' { variant ( ',' | NL ) } '}' ]
 effect_lit    = 'effect' [ '(' param_list ')' ] '{' { NL } { op_decl NL { NL } } '}'
 op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->' type ] [ '=' expr ]

@@ -48,7 +48,7 @@
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- Finish decisions/082 "Status" in PR #153 (order: narrowing, union spread, using on a
+- Finish decisions/082 "Status" in PR #153 (done: complex, narrowing, union spread; next: using on a
   slice, type namespaces, OOM-as-esc). Its "Hygiene" list needs no decision.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.

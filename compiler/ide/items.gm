@@ -180,6 +180,7 @@ union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(Doc
                     children: empty_slice(DocSymbol),
                 ))!
             }
+            .Spread(sp) => w.expr(sp.ty)
             .When(x) => {
                 w.expr(x.cond)
                 w.union_members(x.then, out)

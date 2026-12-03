@@ -107,9 +107,16 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
     tys := &cx.s.tys
     // Error lifting `E!T` → `F!T` (§10.6).
     if lift and .Result(e, o1) := tys.kind(src) and .Result(f, o2) := tys.kind(target) and o1 is o2 {
-        if .Ok(i) := cx.lift_variant(e, f) {
-            out.push(Step(kind: .LiftErr(i), ty: target))!
-            return true
+        match cx.lift_variant(e, f) {
+            .Ok(i) => {
+                out.push(Step(kind: .LiftErr(i), ty: target))!
+                return true
+            }
+            .Spread => {
+                out.push(Step(kind: .SpreadErr, ty: target))!
+                return true
+            }
+            .Err(_) => {}
         }
     }
     match tys.kind(target) {

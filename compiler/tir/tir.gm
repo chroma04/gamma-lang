@@ -375,6 +375,11 @@ pub Coercion :: union {
     WrapOptional
     WrapOk
     LiftErr: u32
+    /// A value of a union `E` as the union `F` that includes `E`'s variants by spread: the
+    /// variant of the same name, with the same payload (§10.6).
+    Spread
+    /// `E!T` → `F!T` where `F` includes `E` by spread.
+    SpreadErr
     FromNever
     PtrToPtr
     ArrayPtrToSlice

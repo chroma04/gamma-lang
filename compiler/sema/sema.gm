@@ -276,6 +276,9 @@ pub AdtInfo :: struct {
     pub param_defaults: []?^ast.Expr
     /// Declared with an explicit tag type (`union(u8) { … }`).
     pub explicit_tag: bool
+    /// For a union: the unions whose variants it includes by spread (`..E`), directly or
+    /// through another spread, so that their values lift into it by name (§10.6).
+    pub spreads: []Ty
     /// The literal, for errors found when instantiating a generic type.
     pub span: source.Span
     /// The top-level declaration that names it.

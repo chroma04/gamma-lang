@@ -1,0 +1,10 @@
+!.NotFound("cfg")
+!.Denied
+43
+!.BadDigit(0) !.Empty !.Empty
+!.NotFound("cfg") "42"
+.Missing 5 3
+!.Y(3) !.X 5
+!.Y(3) .Last("end")
+!.Y(3)
+!.Some(9) !.None

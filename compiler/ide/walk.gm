@@ -306,6 +306,7 @@ find_variant :: fn(members: []const ast.UnionMember, name: string, found: ^?Foun
                     if found^ is null { found^ = Found(name_span: v.name.span, whole: v.span, is_variant: true) }
                 }
             }
+            .Spread(_) => {}
             .When(wh) => {
                 find_variant(wh.then, name, found)
                 if e := wh.else_ { find_variant(e, name, found) }
@@ -333,6 +334,7 @@ find_payload_field :: fn(members: []const ast.UnionMember, variant, field: strin
                     }
                 }
             }
+            .Spread(_) => {}
             .When(wh) => {
                 find_payload_field(wh.then, variant, field, found)
                 if e := wh.else_ { find_payload_field(e, variant, field, found) }

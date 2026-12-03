@@ -8,6 +8,12 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **A union can include the variants of another.** `LoadError :: union { ..ReadError,
+  ..ParseError, Missing }` declares the variants of both unions as its own, numbered after
+  the variants before them, and an included error lifts into it variant by variant: in
+  `try`, in `return !e` and wherever an `E!T` converts to an `F!T`. Names must not repeat
+  across the included unions, a union cannot include itself, and a union that both
+  includes `E` and carries it is ambiguous to lift into (spec §5.11, §10.6, Appendix A).
 - **Integer narrowing says what happens to a value that does not fit.** Between integer
   types `x.to(T)` gives the same value and traps if it does not fit (an unspecified value in
   Fast builds), and `x.wrap(T)` keeps the low bits, as `x.trunc(T)` did. The methods mirror

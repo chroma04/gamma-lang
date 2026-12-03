@@ -175,6 +175,7 @@ variants :: fn(w: ^Walk, members: []const ast.UnionMember) needs Alloc {
     for m in members {
         match m {
             .Variant(v) => w.check_name(v.name, .Upper, "variant")
+            .Spread(_) => {}
             .When(wh) => {
                 w.variants(wh.then)
                 w.variants(wh.else_ else empty_slice(ast.UnionMember))

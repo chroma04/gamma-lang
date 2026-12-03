@@ -215,6 +215,19 @@ is_packed :: fn(m: ^const Machine, t: Ty) -> bool {
     return def.packed
 }
 
+/// The value `b` of the union `e` as the union `f`, which includes `e`'s variants by
+/// spread: the variant of the same name, with the same payload (§10.6).
+spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Alloc {
+    i := m.variant_index(e, b) else return ()
+    u := m.union_def(e) else return ()
+    payload: []const u8 = empty_slice(u8)
+    if pt := u.variants[us(i)].payload {
+        off := us(m.payload_offset(e))
+        payload = b[off..off + us(m.size(pt))]
+    }
+    m.make_variant(f, dst, m.s.spread_variant(e, f, us(i)), payload)
+}
+
 /// The index of the variant of the union value `b` of type `t`.
 variant_index :: fn(m: ^Machine, t: Ty, b: []const u8) -> ?u32 needs Alloc {
     u := m.union_def(t) else return null

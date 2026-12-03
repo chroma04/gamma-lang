@@ -600,6 +600,13 @@ pub UnionLit :: struct {
 pub UnionMember :: union {
     Variant: Variant
     When: MemberWhen(UnionMember)
+    /// `..E`: every variant of the union `E`, in its order (§5.11).
+    Spread: Spread
+}
+
+pub Spread :: struct {
+    pub ty: ^Expr
+    pub span: source.Span
 }
 
 pub Variant :: struct {

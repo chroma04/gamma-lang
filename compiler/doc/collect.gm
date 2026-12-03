@@ -422,6 +422,7 @@ variants :: fn(cx: ^const Cx, ms: []const ast.UnionMember, body: ^List(string), 
                 body.push(cx.text(v.span))!
                 cx.member_doc(docs, cx.text(v.name.span), v.span.lo)
             }
+            .Spread(sp) => body.push(cx.text(sp.span))!
             .When(w) => {
                 cx.variants(w.then, body, docs)
                 if e := w.else_ { cx.variants(e, body, docs) }

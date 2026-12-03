@@ -641,6 +641,7 @@ dump_union_member :: fn(m: ^const UnionMember) -> Sx needs Alloc {
             if x := var.value { v.push(node1("value", dump_expr(x)))! }
             return node("variant", v)
         }
+        .Spread(sp) => return node1("spread", dump_expr(sp.ty))
         .When(w) => {
             v.push(dump_expr(w.cond))!
             th := list(Sx)

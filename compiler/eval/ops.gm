@@ -276,6 +276,17 @@ coerce :: fn(m: ^Machine, kind: tir.Coercion, x: ^Expr, e: ^Expr) -> Flow!Value 
             .Err(p) => return .Err(new(Value.Variant(i, p))!)
             _ => return v
         }
+        .Spread => {
+            .Variant(i, p) := v else return v
+            return .Variant(m.s.spread_variant(x.ty, e.ty, usize(i)), p)
+        }
+        .SpreadErr => {
+            .Err(p) := v else return v
+            .Variant(i, q) := p^ else return v
+            .Result(ef, _) := m.s.tys.kind(x.ty) else return v
+            .Result(et, _) := m.s.tys.kind(e.ty) else return v
+            return .Err(new(Value.Variant(m.s.spread_variant(ef, et, usize(i)), q))!)
+        }
         .ArrayPtrToSlice => {
             .Ptr(pl) := v else return !m.unsupported(e.span, "this coercion")
             .Ptr(_, pointee) := m.s.tys.kind(x.ty) else return !m.unsupported(e.span, "this coercion")

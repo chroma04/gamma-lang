@@ -148,6 +148,8 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
             if err is not f {
                 match cx.lift_variant(err, f) {
                     .Ok(i) => { lift = i }
+                    // A spread union takes the error variant by variant: convert the result.
+                    .Spread => { v = tir.mk(tys.result(f, ok), .Coerce(.SpreadErr, v), v.span) }
                     .Err(msg) => cx.error(span, msg)
                 }
             }
@@ -176,9 +178,11 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     return error_expr(cx.s, span)
 }
 
-/// The variant of union `f` whose payload is `e`, for error lifting (§10.6).
+/// How an error of type `e` lifts into the union `f` (§10.6): as the variant whose payload
+/// is `e`, or variant by variant when `f` includes the variants of `e` by spread.
 LiftResult :: union {
     Ok: u32
+    Spread
     Err: string
 }
 
@@ -191,6 +195,10 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
             if count is 0 { found = i.to(u32) }
             count += 1
         }
+    }
+    if cx.s.spreads(f, e) {
+        if count is 0 { return .Spread }
+        return .Err(str.format("`{}` both includes the variants of `{}` and has a variant carrying it, so lifting is ambiguous; handle the error explicitly", cx.show(f), cx.show(e))!)
     }
     if count is 1 { return .Ok(found else 0) }
     if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so the error cannot be lifted (§10.6)", cx.show(f), cx.show(e))!) }
@@ -209,6 +217,7 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
             if not tys.has_infer(vt) and vt is not err and cx.coercion_steps(vt, err) is null {
                 match cx.lift_variant(vt, err) {
                     .Ok(i) => { v = tir.mk(err, .Variant(tir.VariantExpr(variant: i, payload: v)), span) }
+                    .Spread => { v = tir.mk(err, .Coerce(.Spread, v), span) }
                     .Err(_) => { v = cx.coerce(v, err) }
                 }
             } else {

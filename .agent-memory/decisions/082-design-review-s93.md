@@ -19,7 +19,14 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   compiler`): +3.0% Ir (2.020G vs 1.961G for an all-`wrap` build) after `#inline` on
   parse `bump` (one check had tipped gcc's inlining there: +5.1% before); wall clock min
   0.570-0.575s vs 0.576-0.578s, no measurable difference. Kept.
-- TODO 5 union spread, 4 using slice, 3 type namespaces, 1 OOM-as-esc.
+- DONE 5 union spread: grammar `variant | '..' type` (ast.UnionMember.Spread, parse/lits.gm);
+  sema/adt.gm `union_kind` expands spreads transitively (tags sequential, duplicates named
+  in one error per spread), AdtInfo.spreads (substituted in instantiate_adt),
+  `spreads(f, e)`/`spread_variant(e, f, i)` (by name). Lifting: check/optionals.gm
+  `LiftResult.Spread` (ambiguous if a variant also carries E), TIR Coercion
+  `Spread`/`SpreadErr`; cgen/interp/eval switch on the tag. Not a value conversion. No
+  seed refresh (compiler doesn't use it). Tests conformance/{run,check}/union_spread*.
+- TODO 4 using slice, 3 type namespaces, 1 OOM-as-esc.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

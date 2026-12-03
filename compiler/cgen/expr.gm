@@ -259,6 +259,30 @@ make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string need
 
 adt_def :: fn(fg: ^FnGen, t: Ty) -> ^const sema.AdtInfo => fg.g.ty.adt_of(t)
 
+/// The value `v` of the union `e` as the union `f`, which includes `e`'s variants by spread:
+/// the variant of the same name, with the same payload (§10.6).
+spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Load {
+    .Union(tag, variants) := fg.adt_def(e).kind else @unreachable()
+    a := fg.addr_of(e, v)
+    offs := fg.g.ty.offsets(e)
+    res := fg.tmp_uninit(f)
+    tv := fg.load(tag, str.format("({} + {})", a, offs[0])!)
+    fg.linef("switch ({}) {{", tv)
+    for i, var in enumerate(variants) {
+        fg.linef("case {}: {{", fg.int_lit(tag, var.tag))
+        fg.indent += 1
+        payload: ?string = null
+        if pt := var.payload { payload = fg.load(pt, str.format("({} + {})", a, offs[1])!) }
+        b := fg.make_variant(f, usize(fg.g.ty.s.spread_variant(e, f, i)), payload)
+        fg.linef("{} = {};", res, b)
+        fg.line("break;")
+        fg.indent -= 1
+        fg.line("}")
+    }
+    fg.line("}")
+    return res
+}
+
 // --- literals ---------------------------------------------------------------------------------
 
 /// A C literal of integer type `t` with value `v` (floats accept integer literals too).
@@ -693,6 +717,29 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             ev := fg.load(e1, str.format("({} + {})", a, off)!)
             wrapped := fg.make_variant(e2, usize(variant), ev)
             r := fg.make_res(t, true, e2, wrapped)
+            fg.linef("{} = {};", res, r)
+            fg.indent -= 1
+            fg.line("} else {")
+            fg.indent += 1
+            ov := fg.load(ok, str.format("({} + {})", a, off)!)
+            r2 := fg.make_res(t, false, ok, ov)
+            fg.linef("{} = {};", res, r2)
+            fg.indent -= 1
+            fg.line("}")
+            return res
+        }
+        .Spread => return fg.spread_value(xt, t, v)
+        .SpreadErr => {
+            a := fg.addr_of(xt, v)
+            .Result(e1, ok) := fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting")
+            .Result(e2, _) := fg.g.ty.kind(t) else return !unsupported(span, "this error lifting")
+            res := fg.tmp_uninit(t)
+            bad := fg.res_is_err(xt, a)
+            off := fg.g.ty.offsets(xt)[1]
+            fg.linef("if ({}) {{", bad)
+            fg.indent += 1
+            ev := fg.load(e1, str.format("({} + {})", a, off)!)
+            r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev))
             fg.linef("{} = {};", res, r)
             fg.indent -= 1
             fg.line("} else {")

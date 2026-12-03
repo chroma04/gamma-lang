@@ -20,6 +20,17 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         }
         .WrapOptional => m.make_some(to, dst, b)
         .WrapOk => m.make_res(to, dst, false, b)
+        .Spread => m.spread_value(from, to, b, dst)
+        .SpreadErr => {
+            if m.res_is_err(from, b) {
+                derr := m.res_types(to).err
+                lifted := m.tmp(m.size(derr))
+                m.spread_value(m.res_types(from).err, derr, m.res_payload(from, b), lifted)
+                m.make_res(to, dst, true, lifted)
+            } else {
+                m.make_res(to, dst, false, m.res_payload(from, b))
+            }
+        }
         .LiftErr(variant) => {
             if m.res_is_err(from, b) {
                 derr := m.res_types(to).err
