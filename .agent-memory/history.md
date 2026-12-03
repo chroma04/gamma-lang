@@ -87,3 +87,8 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   1.0, toml-test clean), std/big (Karatsuba, Knuth D), std/glob, std/cli `Command`; 18 new
   examples so every §22.2 starter row has one; examples harness `os:`; spec §10.4
   clarification. Pain points logged: no optional chaining; `else null` on `E!?S`.
+- s92: user asked for a general refactor; done as an evidence-driven sweep (roadmap
+  "Small cleanups" notes what stayed and why): compiler/load/toml.gm's 566-line TOML reader
+  replaced by std/toml (now a ~40-line bridge: offsets → lines, literal `find`); manifest,
+  lock and edit ported; error wording now std/toml's; trailing comma in inline tables now
+  rejected (TOML 1.0). fmt/command.gm's copies of load.join/describe_read_error deleted.

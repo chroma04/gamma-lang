@@ -215,7 +215,7 @@ cannot be caught.
 module its imports name, and collects each module's top-level names, including those of the
 taken branches of top-level `when`s (`when.gm` evaluates the conditions, which decide what a
 module declares and therefore what it imports). Package roots come from `gamma.toml`
-(`manifest.gm`, on the TOML reader `toml.gm`); version requirements are in `semver.gm`.
+(`manifest.gm`, which reads it with `std/toml`; `toml.gm` turns byte offsets into lines); version requirements are in `semver.gm`.
 `gamma modules` prints the module graph. The loader accepts *overlays* (the text of open
 editor buffers stands in for files on disk) and can `keep_going` past syntax errors; the
 language server uses both.

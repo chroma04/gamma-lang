@@ -10,6 +10,7 @@ ascii :: import "std/ascii"
 source :: import "../source"
 str :: import "std/str"
 syntax :: import "../syntax"
+toml :: import "std/toml"
 
 pub ManifestError :: struct {
     pub line: usize
@@ -277,59 +278,60 @@ pub is_subdir :: fn(s: string) -> bool needs Alloc {
 pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
     doc := parse_toml(text) else e => { return !mfail(e.line, e.message) }
     m := Manifest(deps: list(Dependency), profiles: list(Profile), lint: list(LintSetting))
-    if pkg := doc.get("package") {
-        t := as_table(pkg.value) else return !mfail(pkg.line, "`package` must be a table")
-        if item := t.get("name") {
-            n := as_str(item.value) else return !mfail(item.line, "the package name must be a string")
-            if problem := name_problem(n, "package") { return !mfail(item.line, problem) }
+    if pkg := find(doc, "package") {
+        t := toml.as_table(pkg.value) else return !mfail(line_of(text, pkg), "`package` must be a table")
+        if item := find(t, "name") {
+            n := toml.as_string(item.value) else return !mfail(line_of(text, item), "the package name must be a string")
+            if problem := name_problem(n, "package") { return !mfail(line_of(text, item), problem) }
             m.name = n
         }
-        if item := t.get("version") {
-            v := as_str(item.value) else return !mfail(item.line, "the package version must be a string")
+        if item := find(t, "version") {
+            v := toml.as_string(item.value) else return !mfail(line_of(text, item), "the package version must be a string")
             _ = parse_version(v) else e => {
-                return !mfail(item.line, str.format("invalid package version `{}`: {}", v, e)!)
+                return !mfail(line_of(text, item), str.format("invalid package version `{}`: {}", v, e)!)
             }
             m.version = v
         }
     }
-    if deps := doc.get("dependencies") {
-        t := as_table(deps.value) else return !mfail(deps.line, "`dependencies` must be a table")
-        for e in t.entries.items {
-            if problem := name_problem(e.key, "dependency") { return !mfail(e.line, problem) }
-            source := try parse_dependency(e.key, e.value, e.line)
-            m.deps.push(Dependency(name: e.key, line: e.line, source: source))!
+    if deps := find(doc, "dependencies") {
+        t := toml.as_table(deps.value) else return !mfail(line_of(text, deps), "`dependencies` must be a table")
+        for e in t {
+            line := line_of(text, e)
+            if problem := name_problem(e.key, "dependency") { return !mfail(line, problem) }
+            source := try parse_dependency(text, e.key, e.value, line)
+            m.deps.push(Dependency(name: e.key, line: line, source: source))!
         }
     }
-    if b := doc.get("build") {
-        t := as_table(b.value) else return !mfail(b.line, "`build` must be a table")
-        m.build = try parse_build(t, "[build]")
+    if b := find(doc, "build") {
+        t := toml.as_table(b.value) else return !mfail(line_of(text, b), "`build` must be a table")
+        m.build = try parse_build(text, t, "[build]")
     }
-    if l := doc.get("lint") {
-        t := as_table(l.value) else return !mfail(l.line, "`lint` must be a table of rule names and levels")
-        for e in t.entries.items {
+    if l := find(doc, "lint") {
+        t := toml.as_table(l.value) else return !mfail(line_of(text, l), "`lint` must be a table of rule names and levels")
+        for e in t {
             if e.key is not "all" and lint_rule(e.key) is null {
-                return !mfail(e.line, str.format("unknown lint rule `{}` in [lint] (`gamma lint --rules` lists them)", e.key)!)
+                return !mfail(line_of(text, e), str.format("unknown lint rule `{}` in [lint] (`gamma lint --rules` lists them)", e.key)!)
             }
-            level := as_str(e.value) else ""
+            level := toml.as_string(e.value) else ""
             if level not in ("allow", "warn", "deny") {
-                return !mfail(e.line, str.format("the level of `{}` in [lint] must be \"allow\", \"warn\" or \"deny\"", e.key)!)
+                return !mfail(line_of(text, e), str.format("the level of `{}` in [lint] must be \"allow\", \"warn\" or \"deny\"", e.key)!)
             }
-            m.lint.push(LintSetting(rule: e.key, level: level, line: e.line))!
+            m.lint.push(LintSetting(rule: e.key, level: level, line: line_of(text, e)))!
         }
     }
-    if ps := doc.get("profile") {
-        t := as_table(ps.value) else return !mfail(ps.line, "`profile` must be a table of `[profile.<name>]` tables")
-        for e in t.entries.items {
+    if ps := find(doc, "profile") {
+        t := toml.as_table(ps.value) else return !mfail(line_of(text, ps), "`profile` must be a table of `[profile.<name>]` tables")
+        for e in t {
             ok := e.key.len > 0
             for c in e.key {
                 if not (c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('_', '-')) { ok = false }
             }
             if not ok {
-                return !mfail(e.line, str.format("invalid profile name `{}`: use letters, digits, `-` and `_`", e.key)!)
+                return !mfail(line_of(text, e), str.format("invalid profile name `{}`: use letters, digits, `-` and `_`", e.key)!)
             }
-            pt := as_table(e.value) else return !mfail(e.line, str.format("profile `{}` must be a table", e.key)!)
-            settings := try parse_build(pt, str.format("[profile.{}]", e.key)!)
-            m.profiles.push(Profile(name: e.key, line: e.line, settings: settings))!
+            pt := toml.as_table(e.value) else return !mfail(line_of(text, e), str.format("profile `{}` must be a table", e.key)!)
+            settings := try parse_build(text, pt, str.format("[profile.{}]", e.key)!)
+            m.profiles.push(Profile(name: e.key, line: line_of(text, e), settings: settings))!
         }
     }
     return m
@@ -399,20 +401,20 @@ pub build_settings :: fn(m: ^const Manifest, profile: ?string) -> string!BuildSe
 BUILD_KEYS :: [8]string("mode", "debug-info", "cflags", "ldflags", "c-sources", "include-dirs", "libs", "lib-dirs")
 
 /// The strings of the array value `v`, or `null` if it is not an array of strings.
-string_array :: fn(v: Value) -> ?[]const string needs Alloc {
+string_array :: fn(v: toml.Value) -> ?[]const string needs Alloc {
     .Array(items) := v else return null
     out := list(string)
-    for it in items.items {
-        s := as_str(it) else return null
+    for it in items {
+        s := toml.as_string(it) else return null
         out.push(s)!
     }
     return out.items
 }
 
-parse_build :: fn(t: ^const Table, what: string) -> ManifestError!BuildSettings needs Alloc {
+parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> ManifestError!BuildSettings needs Alloc {
     b := BuildSettings()
-    for e in t.entries.items {
-        line := e.line
+    for e in t {
+        line := line_of(text, e)
         k := e.key
         known := false
         for x in BUILD_KEYS {
@@ -423,7 +425,7 @@ parse_build :: fn(t: ^const Table, what: string) -> ManifestError!BuildSettings 
         }
         match k {
             "mode" => {
-                s := as_str(e.value) else return !mfail(line, str.format("`mode` in {} must be a string", what)!)
+                s := toml.as_string(e.value) else return !mfail(line, str.format("`mode` in {} must be a string", what)!)
                 b.mode = match s {
                     "debug" => BuildMode.Debug
                     "checked" => BuildMode.Checked
@@ -436,10 +438,10 @@ parse_build :: fn(t: ^const Table, what: string) -> ManifestError!BuildSettings 
                 .Bool(v) := e.value else return !mfail(line, str.format("`debug-info` in {} must be true or false", what)!)
                 b.debug_info = v
             }
-            "cflags" => { b.cflags = try build_list(e, what) }
-            "ldflags" => { b.ldflags = try build_list(e, what) }
+            "cflags" => { b.cflags = try build_list(text, e, what) }
+            "ldflags" => { b.ldflags = try build_list(text, e, what) }
             "c-sources", "include-dirs", "lib-dirs" => {
-                l := try build_list(e, what)
+                l := try build_list(text, e, what)
                 for p in l {
                     if p.len is 0 { return !mfail(line, str.format("`{}` in {} holds an empty path", k, what)!) }
                 }
@@ -450,7 +452,7 @@ parse_build :: fn(t: ^const Table, what: string) -> ManifestError!BuildSettings 
                 }
             }
             _ => {
-                l := try build_list(e, what)
+                l := try build_list(text, e, what)
                 for n in l {
                     bad := n.len is 0 or n.starts_with("-")
                     for c in n {
@@ -467,40 +469,40 @@ parse_build :: fn(t: ^const Table, what: string) -> ManifestError!BuildSettings 
     return b
 }
 
-build_list :: fn(e: Entry, what: string) -> ManifestError![]const string needs Alloc {
-    return string_array(e.value) else !mfail(e.line, str.format("`{}` in {} must be an array of strings", e.key, what)!)
+build_list :: fn(text: string, e: toml.Entry, what: string) -> ManifestError![]const string needs Alloc {
+    return string_array(e.value) else !mfail(line_of(text, e), str.format("`{}` in {} must be an array of strings", e.key, what)!)
 }
 
 DEP_KEYS :: [9]string("path", "git", "url", "sha256", "version", "tag", "branch", "rev", "subdir")
 
 /// The string value of `key` in `t`, `null` if absent; a value of another type is an error.
-dep_string :: fn(t: ^const Table, key, name: string) -> ManifestError!?string needs Alloc {
-    e := t.get(key) else return null
-    s := as_str(e.value) else return !mfail(e.line, str.format("`{}` of dependency `{}` must be a string", key, name)!)
+dep_string :: fn(text: string, t: []const toml.Entry, key, name: string) -> ManifestError!?string needs Alloc {
+    e := find(t, key) else return null
+    s := toml.as_string(e.value) else return !mfail(line_of(text, e), str.format("`{}` of dependency `{}` must be a string", key, name)!)
     return s
 }
 
-parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!Source needs Alloc {
-    t := as_table(item) else {
+parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize) -> ManifestError!Source needs Alloc {
+    t := toml.as_table(item) else {
         return !mfail(line, str.format("dependency `{}` must be a table: `{{ path = \"…\" }}` or `{{ git = \"…\" }}`", name)!)
     }
-    for e in t.entries.items {
+    for e in t {
         known := false
         for k in DEP_KEYS {
             if k is e.key { known = true }
         }
-        if not known { return !mfail(e.line, str.format("dependency `{}` has an unknown key `{}`", name, e.key)!) }
+        if not known { return !mfail(line_of(text, e), str.format("dependency `{}` has an unknown key `{}`", name, e.key)!) }
     }
     sources := list(string)
     for k in ("path", "git", "url") {
-        if t.get(k) is not null { sources.push(k)! }
+        if find(t, k) is not null { sources.push(k)! }
     }
     if sources.items.len > 1 {
         return !mfail(line, str.format("dependency `{}` has both `{}` and `{}`; use one of them", name, sources.items[0], sources.items[1])!)
     }
-    if url0 := try dep_string(t, "url", name) {
+    if url0 := try dep_string(text, t, "url", name) {
         for k in ("version", "tag", "branch", "rev") {
-            if t.get(k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)!) }
+            if find(t, k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)!) }
         }
         if trim_ascii(url0).len is 0 { return !mfail(line, str.format("the `url` of dependency `{}` is empty", name)!) }
         url := trim_ascii(url0)
@@ -508,7 +510,7 @@ parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!
             return !mfail(line, str.format("invalid `url` of dependency `{}`: {}", name, p)!)
         }
         sha: ?string = null
-        if h0 := try dep_string(t, "sha256", name) {
+        if h0 := try dep_string(text, t, "sha256", name) {
             h1 := trim_ascii(h0)
             h1 = str.strip_prefix(h1, "sha256:") else h1
             h := lower_ascii(h1)
@@ -517,26 +519,26 @@ parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!
                 if not is_hex_digit(c) { ok = false }
             }
             if not ok {
-                return !mfail(t.get("sha256")?.line, str.format("`sha256` of dependency `{}` must be 64 hexadecimal digits", name)!)
+                return !mfail(line_of(text, find(t, "sha256")?), str.format("`sha256` of dependency `{}` must be 64 hexadecimal digits", name)!)
             }
             sha = h
         }
-        subdir := try dep_string(t, "subdir", name)
+        subdir := try dep_string(text, t, "subdir", name)
         try check_subdir(name, subdir, line)
         return Source.Url(UrlSource(url: url, sha256: sha, subdir: subdir))
     }
-    if t.get("sha256") is not null { return !mfail(line, str.format("`sha256` of dependency `{}` needs `url`", name)!) }
-    path := try dep_string(t, "path", name)
-    git_url := try dep_string(t, "git", name)
+    if find(t, "sha256") is not null { return !mfail(line, str.format("`sha256` of dependency `{}` needs `url`", name)!) }
+    path := try dep_string(text, t, "path", name)
+    git_url := try dep_string(text, t, "git", name)
     if path is null and git_url is null {
         return !mfail(line, str.format("dependency `{}` needs a `path = \"…\"`, a `git = \"…\"` or a `url = \"…\"`", name)!)
     }
     if p := path {
         for k in ("tag", "branch", "rev", "subdir") {
-            if t.get(k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)!) }
+            if find(t, k) is not null { return !mfail(line, str.format("`{}` of dependency `{}` needs `git`", k, name)!) }
         }
         // A `version` next to a path is informational.
-        _ = try dep_string(t, "version", name)
+        _ = try dep_string(text, t, "version", name)
         if p.len is 0 { return !mfail(line, str.format("the `path` of dependency `{}` is empty", name)!) }
         return Source.Path(p)
     }
@@ -547,7 +549,7 @@ parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!
     }
     present := list(string)
     for k in ("version", "tag", "branch", "rev") {
-        if t.get(k) is not null { present.push(k)! }
+        if find(t, k) is not null { present.push(k)! }
     }
     if present.items.len > 1 {
         return !mfail(line, str.format(
@@ -558,16 +560,16 @@ parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!
         )!)
     }
     spec := GitSpec.Default
-    if v := try dep_string(t, "version", name) {
+    if v := try dep_string(text, t, "version", name) {
         req := parse_version_req(trim_ascii(v)) else e => {
-            return !mfail(t.get("version")?.line, str.format("invalid version requirement `{}`: {}", v, e)!)
+            return !mfail(line_of(text, find(t, "version")?), str.format("invalid version requirement `{}`: {}", v, e)!)
         }
         spec = .Version(req)
-    } else if v := try dep_string(t, "tag", name) {
+    } else if v := try dep_string(text, t, "tag", name) {
         spec = .Tag(v)
-    } else if v := try dep_string(t, "branch", name) {
+    } else if v := try dep_string(text, t, "branch", name) {
         spec = .Branch(v)
-    } else if v := try dep_string(t, "rev", name) {
+    } else if v := try dep_string(text, t, "rev", name) {
         ok := v.len > 0
         for c in v {
             if not is_hex_digit(c) { ok = false }
@@ -575,7 +577,7 @@ parse_dependency :: fn(name: string, item: Value, line: usize) -> ManifestError!
         if not ok { return !mfail(line, str.format("`rev` of dependency `{}` must be a hexadecimal commit id", name)!) }
         spec = .Rev(lower_ascii(v))
     }
-    subdir := try dep_string(t, "subdir", name)
+    subdir := try dep_string(text, t, "subdir", name)
     try check_subdir(name, subdir, line)
     return Source.Git(GitSource(url: url, spec: spec, subdir: subdir))
 }
@@ -742,20 +744,19 @@ test "identifiers and urls" {
     }
 }
 
-test "syntax errors are worded like the compiler's" {
+test "syntax errors come from std/toml, with their lines" {
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
-        expect_eq(fails("[package").msg, "unclosed table, expected `]`")
-        expect_eq(fails("name = ").msg, "string values must be quoted, expected literal string")
-        expect_eq(fails("x == 1").msg, "extra `=`, expected nothing")
-        expect_eq(fails("a = 01").msg, "unexpected leading zero, expected nothing")
-        expect_eq(fails("x = [1,").msg, "unclosed array, expected `]`")
-        expect_eq(fails("[package]\nname = \"x\n").msg, "invalid basic string, expected `\"`")
+        expect_eq(fails("[package").msg, "expected `]` after a table name")
+        expect_eq(fails("name = ").msg, "expected a value")
+        expect_eq(fails("a = 01").msg, "a number cannot have leading zeros")
+        expect_eq(fails("[package]\nname = \"x\n").msg, "unterminated string")
+        expect_eq(fails("[package]\nname = \"x\n").line, 2)
         expect_eq(fails("a = 1\na = 2").msg, "duplicate key")
-        expect_eq(fails("[a]\n[a]").msg, "duplicate key")
         expect_eq(fails("a = 1\na = 2").line, 2)
-        // Floats, dates and trailing commas are valid TOML that a manifest ignores.
-        expect(fails("a = 1.5\nb = 1979-05-27\nc = { x = 1, }\nd = 1e5\n").msg.len is 0)
+        expect_eq(fails("[a]\n[a]").msg, "the table is already defined")
+        // Floats and dates are valid TOML that a manifest ignores.
+        expect(fails("a = 1.5\nb = 1979-05-27\nc = { x = 1 }\nd = 1e5\n").msg.len is 0)
     }
 }
