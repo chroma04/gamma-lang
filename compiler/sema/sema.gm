@@ -171,7 +171,11 @@ pub TemplateInstance :: struct {
 /// A clause of a handler declaration whose body is still to be checked.
 pub PendingClause :: struct {
     pub module: usize
-    pub clause: ^const ast.Clause
+    /// The clause, or for an operation the handler leaves to its default result (§12.1),
+    /// a clause-less entry with `default` set.
+    pub clause: ?^const ast.Clause
+    /// The default result and the module of its effect, for a clause the handler omits.
+    pub default: ?(value: ^const ast.Expr, module: usize) = null
     pub fn_id: u32
     pub kind: ast.OpKind
     pub effect_: EffectRef
@@ -212,6 +216,9 @@ pub OpInfo :: struct {
     pub kind: ast.OpKind
     pub params: []ParamInfo
     pub ret: Ty
+    /// The result a handler without a clause for the operation gives (§12.1): a constant
+    /// expression of the effect's module.
+    pub default: ?^ast.Expr = null
 }
 
 /// An effect declaration (§12.1).

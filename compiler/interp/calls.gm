@@ -132,8 +132,26 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
     }
 }
 
+/// `terminal()` of the native `Out` or `Err` handler: the host's answer for its own stream,
+/// written to `dst` as a `?TermSize`.
+native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
+    dst.fill(0)
+    eff := (if kind is .Out { m.p.ambient.out } else { m.p.ambient.err }) else return
+    t := m.s.effects.items[us(eff)].ops[1].ret
+    size := m.host_terminal(kind is .Err) else return
+    offs := m.offsets(m.opt_inner(t))
+    m.put_uint(dst[us(offs[0])..us(offs[0]) + 4], u128(size.columns))
+    m.put_uint(dst[us(offs[1])..us(offs[1]) + 4], u128(size.rows))
+    dst[us(m.offsets(t)[1])] = 1
+}
+
+/// Whether the interpreter's own standard output (or error) is a terminal, and its size: the
+/// interpreted program's output goes there (`host_write`).
+host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run => if err { Err.terminal() } else { Out.terminal() }
+
 perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     match kind {
+        .Out, .Err if op is 1 => m.native_terminal(kind, dst)
         .Out, .Err => {
             data := try m.read_string(span, args[0])
             m.host_write(if kind is .Out { 1 } else { 2 }, data)

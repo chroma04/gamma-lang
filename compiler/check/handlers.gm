@@ -299,13 +299,18 @@ handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expe
     info := cx.s.effects.items[usize(eref.eff)]
     clauses := list(u32)
     for o in info.ops {
-        c := find_clause(lit, o.name) else {
+        found := find_clause(lit, o.name)
+        if found is null and o.default is null {
             cx.error(span, str.format("this handler has no clause for the operation `{}`", o.name)!)
             continue
         }
         sig := clause_signature(cx.s, &eref, &o)
         info_ := ClauseInfo(op_kind: o.kind, handler_: hid, decl_clause: null, with_expect: with_expect, effect_: cx.s.handlers.items[usize(hid)].effect_)
-        clauses.push(cx.clause_fn(c, sig.params, sig.ret, info_))!
+        if c := found {
+            clauses.push(cx.clause_fn(c, sig.params, sig.ret, info_))!
+        } else if d := o.default {
+            clauses.push(cx.default_clause_fn(o.name, span, sig.params, sig.ret, info_, d, info.module))!
+        }
     }
     cx.s.handlers.items[usize(hid)].clauses = clauses.items
 }
@@ -432,6 +437,36 @@ clause_fn :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []sema.ParamInfo, ret: 
     cx.s.defs.items[usize(fn_id)].parent = cx.fn_id
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body))!
     return fn_id
+}
+
+/// The clause a handler literal leaves out for an operation with a default result
+/// (§12.1): a function of the operation's parameters that gives `d`, a constant expression
+/// of the effect's module `module`.
+default_clause_fn :: fn(cx: ^FnCx, name: string, span: source.Span, params: []sema.ParamInfo, ret: Ty, info: ClauseInfo, d: ^const ast.Expr, module: usize) -> u32 needs Load {
+    fn_id := cx.s.new_nested_fn(.Clause, name, span, cx.module, params, ret, types.empty_effects())
+    cx.enter_fn(fn_id, ret, types.empty_effects())
+    cx.clause = info
+    ids := cx.default_clause_params(params, span)
+    body := cx.default_clause_value(d, module, ret)
+    frame := cx.exit_fn()
+    cx.performed.extend(frame.performed)!
+    cx.s.defs.items[usize(fn_id)].parent = cx.fn_id
+    cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body))!
+    return fn_id
+}
+
+/// The parameters of a clause left to its default result, as unnamed locals.
+default_clause_params :: fn(cx: ^FnCx, params: []const sema.ParamInfo, span: source.Span) -> []u32 needs Load {
+    ids := list(u32)
+    for p in params { ids.push(cx.new_local("_", p.ty, false, span))! }
+    return ids.items
+}
+
+/// The body of a clause left to its default result `d`, of the effect's module `module`.
+default_clause_value :: fn(cx: ^FnCx, d: ^const ast.Expr, module: usize, ret: Ty) -> ^Expr needs Load {
+    body := cx.default_value(module, d, ret)
+    body = cx.clause_body(body, .Fn, ret)
+    return cx.declare_temps(0, body)
 }
 
 /// Declares the parameters of clause `c` as locals of the clause being checked, named as

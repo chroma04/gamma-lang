@@ -1749,14 +1749,20 @@ Async :: effect {
     suspend: ctl(what: Waitable)
     spawn:   ctl(task: Task)
 }
+Screen :: effect {
+    draw: fn(text: string)
+    size: fn() -> ?Size = null                  // a handler may leave it out
+}
 ```
 
 ```
 effect_lit = 'effect' [ '(' param % ',' ')' ] '{' { op_decl terminator } '}'
-op_decl    = ident ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param % ',' ] ')' [ '->' type ]
+op_decl    = ident ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param % ',' ] ')' [ '->' type ] [ '=' expr ]
 ```
 
 An `effect` literal creates a nominal effect type. Its parameters, if any, are types (`effect(T: type)`) or effect sets (`effect(E: effects)`, §16.6); an effect is instantiated by applying it to arguments. Each **operation** has a name, a **kind** (`fn`, `esc` or `ctl`), parameters, and a result type (default `()`).
+
+**Default results.** A `fn` operation may declare a **default result** `= e`, where `e` is a constant expression (§7.15) of the operation's result type, under the rules of parameter defaults (§11.2): it is evaluated once, at compile time, in the declaring module, and a default that traps or cannot be evaluated is a compile error at the default whether or not any handler uses it. A handler may leave out the clause of such an operation (§12.4); performing the operation then gives the default result, as a clause `op(…) => e` would. A default cannot refer to the operation's parameters, which are run-time values. In a generic effect, a default whose type mentions the effect's parameters (`get: fn() -> ?T = null`) is checked for each instance whose handler uses it. An `esc` or `ctl` operation has no default result: what its clause does is the point of declaring it so. Defaults let an effect offer an optional capability that most handlers do not have, such as whether output reaches a terminal (`Out.terminal`, §21.7), without every handler spelling out that it lacks it.
 
 Each operation `op` of an effect `E` is a function in `E`'s namespace, written `E.op`, with the operation's parameters (preceded by `E`'s parameters as inferable type parameters, §16.2), its result type, and the effect set `needs E(…)`. Calling it **performs** the operation. The call always names the effect, so it shows at the call which context it reaches into: `Log.log(.Warn, msg)`, `Clock.now()`, `Out.write(bytes)`; outside the declaring module `M`, `m.E.op` (with `m` the import of `M`). Operations are not top-level names of `M`, so operations of different effects may share a name (`Out.write` and `Err.write`), and none clashes with a function of `M`. The one exception is `yield` (§13.1), which every iterator performs: it is also in the universe scope (§21.1), so iterators write `yield(x)`.
 
@@ -1796,7 +1802,7 @@ An effect set `E1 + E2 + …` lists effect types, each possibly instantiated (`Y
 
 ### 12.4 Handlers
 
-A **handler** for effect `E` provides one **clause** for each operation of `E`; a handler missing a clause, or with a clause for a name that is not an operation of `E`, is a compile error. Handlers come from two sources:
+A **handler** for effect `E` provides one **clause** for each operation of `E`, except that it may leave out the clause of an operation with a default result (§12.1); a handler missing any other clause, or with a clause for a name that is not an operation of `E`, is a compile error. Handlers come from two sources:
 
 - a **handler literal** (§12.5), a second-class value; or
 - a value of a type `T` for which a **handler declaration** `handler E for T` exists (§12.6).
@@ -1904,8 +1910,8 @@ The following effects are predeclared. `main` and tests may perform any of them;
 | Effect | Operations (summary; signatures in §21.7) | Default handler | Test handler |
 | --- | --- | --- | --- |
 | `Alloc` | `current: fn() -> Allocator` | the system heap | leak-checking heap; a leak fails the test |
-| `Out`, `Err` | `write: fn(bytes: []const u8)` | stdout, stderr | captured to buffers |
-| `In` | `read: fn(buf: []u8) -> IoError!usize` | stdin | empty input |
+| `Out`, `Err` | `write: fn(bytes: []const u8)`, `terminal: fn() -> ?TermSize` | stdout, stderr | captured to buffers (not terminals) |
+| `In` | `read: fn(buf: []u8) -> IoError!usize`, `terminal: fn() -> ?TermSize` | stdin | empty input (not a terminal) |
 | `Clock` | `now: fn() -> Instant`, `wall: fn() -> i64`, `sleep: fn(d: Duration)` | system clock | fake clock; `sleep` advances it |
 | `Rand` | `fill: fn(buf: []u8)` | OS-seeded generator | fixed seed |
 | `Fs` | file-system operations (§21.7) | real file system | in-memory file system |
@@ -2827,7 +2833,7 @@ The universe holds the **effects** but not their **operations**, with one except
 | Category | Names |
 | --- | --- |
 | reserved type names | `u1`…`u128`, `i1`…`i128`, `usize`, `isize`, `f16`, `f32`, `f64`, `bool`, `never`, `type`, `rawptr`, `cont` |
-| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Complex`, `Allocator`, `AllocVtable`, `AllocError`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `MemoryOrder`, `List` |
+| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Complex`, `Allocator`, `AllocVtable`, `AllocError`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `TermSize`, `MemoryOrder`, `List` |
 | effects | `Yield`, `Alloc`, `Out`, `Err`, `In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, `Env`, `Sys`, `Test` |
 | operations | `yield` only; the others are reached through their effects |
 | functions | `range`, `range_incl`, `each`, `each_ptr`, `enumerate`, `reversed`, `zip`, `collect`, `count`, `nth`, `bytes`, `runes`, `empty_slice`, `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `free`, `free_aligned`, `destroy`, `list`, `print`, `eprint`, `trap`, `assert`, `expect`, `expect_eq`, `ok`, and the default handlers `heap_allocator`, `system_io` and `system_output` (§19.4) |
@@ -3033,10 +3039,11 @@ Duration :: struct { pub ns: u64 }
 // d.plus(d2), d.minus(d2) (checked), d.to_ms() -> u64 (whole milliseconds);
 // std/time constructs them: time.ns(n), time.us(n), time.ms(n), time.secs(n) -> Duration (n: u64; checked)
 SourceLocation :: struct { pub file: string; pub line, column: u32; pub function: string }
+TermSize :: struct { pub columns, rows: u32 }    // character cells; both 0 if the terminal does not say
 
-Out   :: effect { write: fn(bytes: []const u8) }
-Err   :: effect { write: fn(bytes: []const u8) }
-In    :: effect { read: fn(buf: []u8) -> IoError!usize }      // 0 at end of input
+Out   :: effect { write: fn(bytes: []const u8); terminal: fn() -> ?TermSize = null }
+Err   :: effect { write: fn(bytes: []const u8); terminal: fn() -> ?TermSize = null }
+In    :: effect { read: fn(buf: []u8) -> IoError!usize; terminal: fn() -> ?TermSize = null }  // read: 0 at end of input
 Clock :: effect { now: fn() -> Instant; wall: fn() -> i64; sleep: fn(d: Duration) }
 Rand  :: effect { fill: fn(buf: []u8) }
 Env   :: effect {
@@ -3045,6 +3052,8 @@ Env   :: effect {
     exit: esc(code: u8) -> never
 }
 ```
+
+`terminal` tells whether a standard stream is an interactive terminal, and its size: the default handlers give `null` for a stream redirected to a file, a pipe or nothing, and a handler that captures or redirects a stream (a test handler, a `std/io` buffer or file) leaves the clause out, so that output to it is never taken for a terminal. A program uses it to choose plain output for other programs and files (no colors, no progress bars, no prompts) and to fit lines to the terminal's width. On Windows, the default `Out` and `Err` handlers also turn on the console's processing of escape sequences (ECMA-48) when `terminal` first finds a console.
 
 `Clock.wall` gives Unix time in nanoseconds. `Fs`, `Net` and `Proc` are declared by the core library with operations for files, directories, sockets and child processes whose exact set is outside the scope of this specification; the language requires only that they exist, report failures as `IoError`, and have the default and test handlers of §12.9. The reference core library's `Fs` is:
 
@@ -3353,7 +3362,7 @@ union_lit     = { attribute } 'union' [ '(' type ')' | '(' param_list ')' ] [ wh
 variant       = IDENT [ ':' type ] [ '=' expr ]
               | 'when' expr '{' { variant ( ',' | NL ) } '}' [ 'else' '{' { variant ( ',' | NL ) } '}' ]
 effect_lit    = 'effect' [ '(' param_list ')' ] '{' { NL } { op_decl NL { NL } } '}'
-op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->' type ]
+op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->' type ] [ '=' expr ]
 where_clause  = 'where' ( IDENT '(' type ')' ) % ','
 ```
 

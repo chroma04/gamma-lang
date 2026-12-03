@@ -34,7 +34,8 @@
   checked by doc_examples. `## Unreleased` started in CHANGELOG.
   s90 std admission by domains (080, user-requested): spec §22 = 9 closed domains with
   starter programs + ceilings; batch 1 std/csv, stats, url, http, term + 3 examples;
-  progress table in examples/README.md "Starter programs".
+  progress table in examples/README.md "Starter programs". Then default op results +
+  `Out/Err/In.terminal()` + per-stream std/term (081), seed refreshed.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 

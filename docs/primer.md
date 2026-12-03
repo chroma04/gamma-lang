@@ -375,7 +375,10 @@ true 1
   get default handlers; tests get fakes (in-memory files, a fake clock, captured output).
   `Sys` marks unchecked low-level operations, such as C calls.
 - An operation is `fn` (returns), `esc` (may leave the `with`, running `defer`s) or `ctl`
-  (may suspend; §14).
+  (may suspend; §14). A `fn` operation may declare a constant default result
+  (`terminal: fn() -> ?TermSize = null`); handlers may then omit its clause.
+- `Out.terminal()`, `Err.terminal()`, `In.terminal()`: `?TermSize` (columns, rows), `null`
+  when the stream is a file, a pipe or captured.
 - Core iterators: `range each enumerate reversed zip bytes runes`. Consumers:
   `collect(it)`, `count(it)`, `nth(it, n)`. `break` stops an iterator and runs its
   cleanup. `str.lines`, `str.split`, `str.fields`, `fs.entries` are iterators.

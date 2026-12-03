@@ -410,11 +410,30 @@ calls_native_set :: fn(fg: ^FnGen, res: ?string, v: string) needs sema.Load {
     if r := res { fg.linef("{} = {};", r, v) }
 }
 
+/// `terminal()` of the runtime's `Out` or `Err` handler, for standard stream `fd`: a
+/// `?TermSize` (of type `ret`) from `gm_term_size`.
+native_terminal :: fn(fg: ^FnGen, fd: u32, ret: Ty) -> string needs sema.Load {
+    .Optional(inner) := fg.g.ty.kind(ret) else @unreachable()
+    k := fg.fresh()
+    fg.linef("int64_t ts{} = gm_term_size({});", k, fd)
+    b := fg.blob(ret)
+    offs := fg.g.ty.offsets(inner)
+    tag := fg.g.ty.offsets(ret)[1]
+    fg.linef("if (ts{} >= 0) {{", k)
+    fg.linef("    GM_ST(uint32_t, (uint8_t *)&{} + {}, (uint32_t)(ts{} >> 32));", b, offs[0], k)
+    fg.linef("    GM_ST(uint32_t, (uint8_t *)&{} + {}, (uint32_t)ts{});", b, offs[1], k)
+    fg.linef("    ((uint8_t *)&{})[{}] = 1;", b, tag)
+    fg.line("}")
+    return b
+}
+
 /// The runtime's handlers for the ambient `Out`, `Err` and `Env` (§12.9).
 native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const string, res: ?string, ret: Ty) -> Unsup!() needs sema.Load {
     amb := fg.g.prog.ambient
     p := fg.ptr_bytes()
-    if amb.out is effect_.eff or amb.err is effect_.eff {
+    if (amb.out is effect_.eff or amb.err is effect_.eff) and op is 1 {
+        fg.calls_native_set(res, fg.native_terminal(if amb.out is effect_.eff { 1 } else { 2 }, ret))
+    } else if amb.out is effect_.eff or amb.err is effect_.eff {
         f := if amb.out is effect_.eff { "gm_write_out" } else { "gm_write_err" }
         fg.linef("{}(GM_LD(void *, &{}), GM_LD(uintptr_t, (uint8_t *)&{} + {}));", f, vals[0], vals[0], p)
         u := fg.unit()

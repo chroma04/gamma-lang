@@ -135,6 +135,29 @@ ids_demo :: fn() needs Out {
 
 A clause body is an expression or a block. A block's value is its last expression, and that is the value the perform returns. Statements such as assignments are not expressions, so a clause that needs them uses a block, as here.
 
+A `fn` operation may also declare a **default result**, a constant after `=`. A handler can then leave its clause out, and performing the operation gives the default:
+
+```gamma
+Screen :: effect {
+    draw: fn(text: string)
+    width: fn() -> ?u32 = null              // most screens do not know
+}
+
+banner :: fn() needs Screen {
+    w := Screen.width() else 40
+    for _ in 0..w { Screen.draw("=") }
+}
+
+screen_demo :: fn() needs Out {
+    plain :: handler Screen {
+        draw(t) => print("{}", t)           // no `width` clause: it gives null
+    }
+    with plain { banner() }
+}
+```
+
+This suits a capability that only some handlers have. The standard `Out`, `Err` and `In` effects use it for `terminal()`, which says whether the stream is a terminal; handlers of your own that capture output need not mention it. A default is a constant expression of the result type, like a parameter default, and is checked where the effect is declared; `esc` and `ctl` operations cannot have one.
+
 ### `esc`: exit early
 
 An `esc` clause can `break` out of the `with` that installed the handler. This is Gamma's replacement for exceptions and `setjmp`/`longjmp`, and unlike them it runs cleanup code and is visible in types:
@@ -245,8 +268,8 @@ Some effects are predeclared, and the runtime installs a default handler for eac
 | Effect | Operations | Default handler | In tests |
 | --- | --- | --- | --- |
 | `Alloc` | `Alloc.current()` gives the current allocator | the system heap | leak-checking heap |
-| `Out`, `Err` | `Out.write(b)` / `Err.write(b)` write bytes | stdout, stderr | captured |
-| `In` | `In.read(buf)` reads into a buffer | stdin | empty input |
+| `Out`, `Err` | `Out.write(b)` / `Err.write(b)` write bytes; `Out.terminal()` gives the terminal's size, or `null` for a file or pipe | stdout, stderr | captured |
+| `In` | `In.read(buf)` reads into a buffer; `In.terminal()` as for `Out` | stdin | empty input |
 | `Clock` | `Clock.now()`, `Clock.wall()`, `Clock.sleep(d)` | system clock | fake clock |
 | `Rand` | `Rand.fill(buf)` fills a buffer | OS-seeded generator | fixed seed |
 | `Fs`, `Net` | `Fs.open(path, opts)`, `Net.connect(host, port)` and so on: files, sockets | the real ones | in-memory fakes |
@@ -325,7 +348,7 @@ Effects may be generic. `Yield(T)` in the next chapter is a generic effect, and 
 
 - **Forgetting the effect annotation** on a function that calls `print`, `new`, or a function of yours that performs an effect.
 - **Putting a handler literal directly in a `with` head** without parentheses.
-- **Missing or extra clauses.** A handler must have exactly one clause for each operation of its effect.
+- **Missing or extra clauses.** A handler must have exactly one clause for each operation of its effect, except that it may leave out operations with a default result.
 - **Expecting a clause to handle its own performs.** It does not; a clause runs in the context outside its handler.
 - **Calling an operation by its bare name.** `log(.Info, "x")` is an error; write `Log.log(.Info, "x")`. Only `yield` is also a bare name.
 - **Using statements as a clause body.** `log(l, m) => count += 1` is not valid, because assignment is not an expression; write `=> { count += 1 }`.

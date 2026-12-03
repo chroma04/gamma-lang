@@ -8,20 +8,23 @@ as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal acc
 ```gamma
 term :: import "std/term"
 
-main :: fn() needs Env + Out {
-    p := term.painter()                         // colors unless NO_COLOR, TERM=dumb, …
+main :: fn() needs Env + Err + Out {
+    p := term.painter()                         // colors only on a terminal
     p.print(term.Style(fg: .Green, bold: true), "ok")
     print(" 3 tests passed\n")
-    warn :: term.Style(fg: .Yellow)
-    p.print(warn, "warning: {} skipped\n", 1)
+    e := term.error_painter()                   // standard error may go elsewhere
+    e.eprint(term.Style(fg: .Yellow), "warning: {} skipped\n", 1)
 }
 ```
 
-Whether to use color is the program's choice. `painter()` makes the usual one from the
-environment (`color_enabled`); `term.Painter(enabled: flag)` makes any other, such as
+Whether to use color is the program's choice. `painter()` and `error_painter()` make the
+usual one for standard output and standard error: colors when the stream is a terminal
+and the environment does not say otherwise (`color_enabled`), so that output redirected
+to a file or a pipe stays plain. `term.Painter(enabled: flag)` makes any other, such as
 one set by a `--color` option. A disabled painter prints the same text without escape
 sequences. The lower-level functions (`write_sgr`, `sgr`, `RESET`, `move_to`, …) give the
-sequences themselves for output of your own.
+sequences themselves for output of your own; `Out.terminal()` gives the size of the
+terminal, for output that fits it.
 
 ## Structs
 
@@ -164,22 +167,30 @@ Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
 ### `color_enabled`
 
 ```gamma
-color_enabled :: fn() -> bool needs Env
+color_enabled :: fn(terminal: bool) -> bool needs Env
 ```
 
-Whether the environment asks for colored output, by the common conventions: not if
-`NO_COLOR` is set to anything but the empty string (no-color.org) or `TERM` is `dumb` or
-unset, unless `FORCE_COLOR` or `CLICOLOR_FORCE` is set to something other than the empty
-string or `0`, which wins. It does not detect output redirected to a file or a pipe;
-programs whose output is often piped should offer an option such as `--color=never`.
+Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
+conventions: if `FORCE_COLOR` or `CLICOLOR_FORCE` is set to something other than the
+empty string or `0`, yes; otherwise not if `NO_COLOR` is set to anything but the empty
+string (no-color.org), not if the output is not a terminal, and not if `TERM` is `dumb`.
 
 ### `painter`
 
 ```gamma
-painter :: fn() -> Painter needs Env
+painter :: fn() -> Painter needs Env + Out
 ```
 
-The painter the environment asks for (`color_enabled`).
+The usual painter for standard output: enabled if `color_enabled` says so for it.
+
+### `error_painter`
+
+```gamma
+error_painter :: fn() -> Painter needs Env + Err
+```
+
+The usual painter for standard error, which is often a terminal when standard output is
+not: enabled if `color_enabled` says so for it.
 
 ### `print`
 

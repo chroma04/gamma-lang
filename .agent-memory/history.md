@@ -80,4 +80,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
 - s90: std admission rewritten at the user's request (decisions/080): 9 closed domains with
   starter programs and ceilings, foundation + starter routes, completeness via examples.
   Batch 1: std/csv, std/stats, std/url, std/http, std/term; examples csv_to_json, colstats,
-  todo_api; examples/README "Starter programs" table; guide ch. 16 section.
+  todo_api; examples/README "Starter programs" table; guide ch. 16 section. Then (081):
+  default results for `fn` operations; `terminal()` on Out/Err/In; std/term per stream.

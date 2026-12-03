@@ -123,6 +123,7 @@ static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
 #include <sched.h>
 #include <poll.h>
 #include <sys/wait.h>
+#include <sys/ioctl.h>
 #if defined(__linux__) && !defined(__FILC__)
 #include <sys/syscall.h>
 #endif
@@ -604,6 +605,7 @@ GM_API int64_t gm_futex_wake(uint32_t *addr, uint32_t n);   /* UINT32_MAX: all *
 GM_API uint32_t gm_cpu_count(void);
 /* Writes to standard output (fd 1, buffered like Out) or standard error (fd 2). */
 GM_API void gm_sys_write(int32_t fd, const void *p, size_t n);
+GM_API int64_t gm_term_size(int32_t fd);
 
 /* ---- heap (behind the core library's @heap_alloc / @heap_free) ------------------ */
 

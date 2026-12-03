@@ -53,8 +53,6 @@ Next modules, roughly by value (starter route; keep the ceilings):
   alloc); a std version could replace it (then the compiler imports std/toml).
 - `std/big` (arbitrary-precision Int; compiler/bigint is arena/trap style, needs std
   conventions): factorial-of-1000 starter. `std/glob` (fnmatch + walk via fs.entries).
-- term: pipe detection needs a core op (e.g. `Out`/`Err` is-a-terminal, or an `Env` op);
-  adding an op to an ambient effect breaks user handlers of it: design first (§12.9).
 - Examples still to write with existing modules: Monte Carlo + CI (stats+random),
   Dijkstra/scheduler/range index (collections), run a command (process), timestamped log
   (log+time), subcommands CLI (cli), interactive prompt (io), HTTP fetch + JSON client

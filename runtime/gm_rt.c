@@ -5072,6 +5072,35 @@ GM_API void gm_sys_write(int32_t fd, const void *p, size_t n) {
     else gm_write_out((const uint8_t *)p, n);
 }
 
+/* Whether standard stream `fd` (0, 1 or 2) is a terminal, and its size: columns << 32 | rows,
+ * 0 for a terminal whose size is unknown, -1 for anything else (a file, a pipe, nothing). */
+#if defined(GM_WASI)
+GM_API int64_t gm_term_size(int32_t fd) { return isatty(fd) ? 0 : -1; }
+#elif !defined(_WIN32)
+GM_API int64_t gm_term_size(int32_t fd) {
+    if (!isatty(fd)) return -1;
+    struct winsize w;
+    if (ioctl(fd, TIOCGWINSZ, &w) != 0 || w.ws_col == 0 || w.ws_row == 0) return 0;
+    return (int64_t)w.ws_col << 32 | (int64_t)w.ws_row;
+}
+#else
+#ifndef ENABLE_VIRTUAL_TERMINAL_PROCESSING
+#define ENABLE_VIRTUAL_TERMINAL_PROCESSING 0x0004
+#endif
+/* A console output stream also gets virtual-terminal processing, so that the escape sequences
+ * of colors and cursor movement work rather than print. */
+GM_API int64_t gm_term_size(int32_t fd) {
+    HANDLE h = GetStdHandle(fd == 0 ? STD_INPUT_HANDLE : fd == 2 ? STD_ERROR_HANDLE : STD_OUTPUT_HANDLE);
+    DWORD mode;
+    if (h == NULL || h == INVALID_HANDLE_VALUE || !GetConsoleMode(h, &mode)) return -1;
+    if (fd != 0 && !(mode & ENABLE_VIRTUAL_TERMINAL_PROCESSING)) SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    if (!GetConsoleScreenBufferInfo(fd == 0 ? GetStdHandle(STD_OUTPUT_HANDLE) : h, &info)) return 0;
+    int64_t cols = info.srWindow.Right - info.srWindow.Left + 1, rows = info.srWindow.Bottom - info.srWindow.Top + 1;
+    return cols < 1 || rows < 1 ? 0 : cols << 32 | rows;
+}
+#endif
+
 #ifndef GM_WASI
 GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx) { return gm_run_main(f, cx); }
 #endif

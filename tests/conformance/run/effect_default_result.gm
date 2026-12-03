@@ -1,0 +1,55 @@
+// A `fn` operation may declare a default result, a constant; a handler that leaves out its
+// clause gives that value (§12.1, §12.4).
+Size :: struct { w, h: u16 }
+
+LIMIT :: 7
+
+Screen :: effect {
+    draw: fn(s: string)
+    size: fn() -> ?Size = null
+    limit: fn(n: u32) -> u32 = LIMIT * 2
+    scale: fn() -> f64 = -0.5
+}
+
+Ask :: effect(T: type) {
+    get: fn() -> ?T = null
+    count: fn() -> u32 = 3
+}
+
+Recorder :: struct { n: u32 }
+
+handler Screen for ^Recorder needs Out {
+    draw(self, s) => {
+        self.n += 1
+        print("[{}]\n", s)
+    }
+}
+
+report :: fn() needs Screen + Out {
+    Screen.draw("hi")
+    print("{} {} {}\n", Screen.size(), Screen.limit(3), Screen.scale())
+}
+
+ask :: fn() needs Out + Ask(i64) {
+    print("{} {}\n", Ask(i64).get(), Ask(i64).count())
+}
+
+main :: fn() needs Out {
+    plain :: handler Screen {
+        draw(s) => print("{}\n", s)
+    }
+    with plain { report() }
+    sized :: handler Screen {
+        draw(s) => print("<{}>\n", s)
+        size() => Size(w: 80, h: 24)
+        limit(n) => n
+    }
+    with sized { report() }
+    r := Recorder(n: 0)
+    with &r { report() }
+    print("{}\n", r.n)
+    given :: handler Ask(i64) { get() => 5 }
+    with given { ask() }
+    none :: handler Ask(i64) {}
+    with none { ask() }
+}

@@ -925,7 +925,7 @@ name,note
 
 ## URLs, HTTP and the terminal
 
-`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter` that the program, or the environment's conventions (`NO_COLOR`), switch off:
+`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter`. `term.painter()` (standard output) and `term.error_painter()` (standard error) turn colors on only when their stream is a terminal (`Out.terminal()`, `Err.terminal()`) and the environment's conventions (`NO_COLOR`, `TERM=dumb`) do not switch them off, so output piped to another program or a file stays plain:
 
 ```gamma
 url :: import "std/url"
@@ -942,13 +942,13 @@ serve :: fn() -> IoError!() needs Alloc + Net {
     return http.serve(l, hello)                 // checked, not run here
 }
 
-main :: fn() needs Alloc + Out {
+main :: fn() needs Alloc + Env + Out {
     u := url.parse("http://example.com:8080/a%20b?lang=en#top")!
     print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query?)
     for key, value in url.query_pairs("q=gamma+lang&page=2") { print("{}={} ", key, value) }
     buf: [32]u8 = ---
     print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!)
-    p := term.Painter(enabled: false)           // term.painter() asks the environment
+    p := term.painter()                         // plain here: the output is captured
     p.print(term.Style(fg: .Green, bold: true), "ok\n")
 }
 ```

@@ -105,7 +105,8 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
     }
     clauses := list(u32)
     for o in info.ops {
-        ci := decl_clause(h, o.name) else {
+        found := decl_clause(h, o.name)
+        if found is null and o.default is null {
             s.error(h.span, str.format("this handler has no clause for the operation `{}`", o.name)!)
             continue
         }
@@ -115,11 +116,17 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         cparams.extend(params.items)!
         cparams.push(sema.ParamInfo(name: "self", ty: for_ty, span: h.for_ty.span, default: null, generic: null, rest: false))!
         cparams.extend(sig.params)!
-        fn_id := s.new_nested_fn(.Clause, o.name, h.clauses[ci].span, module, cparams.items, sig.ret, effects)
+        at := if ci := found { h.clauses[ci].span } else { h.span }
+        fn_id := s.new_nested_fn(.Clause, o.name, at, module, cparams.items, sig.ret, effects)
         // A generic handler's clauses are generic functions of its parameters.
         s.fns.items[usize(fn_id)].generics = generics.items
         clauses.push(fn_id)!
-        s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))!
+        if ci := found {
+            s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))!
+        } else if d := o.default {
+            // No clause: the operation gives its default result (§12.1).
+            s.pending_clauses.push(sema.PendingClause(module: module, clause: null, default: (value: d, module: info.module), fn_id: fn_id, kind: o.kind, effect_: eref))!
+        }
     }
     if generics.items.len is 0 {
         s.handler_decls.push(sema.HandlerDeclInfo(effect_: eref, for_ty: for_ty, effects: effects, clauses: clauses.items))!
@@ -269,7 +276,6 @@ check_pending_clause :: fn(s: ^Sema, f: u32) -> bool needs Load {
 /// Checks one clause of a handler declaration and stores its body.
 check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
     sig := s.fns.items[usize(p.fn_id)]
-    c := p.clause
     outer := s.enter_module_scope()
     // A generic handler's parameters are in scope in its clauses.
     scope := s.scope_type_params(sig.params)
@@ -280,11 +286,18 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
     cx := fn_cx(s, p.module, sig.ret, sig.effects)
     cx.fn_id = p.fn_id
     cx.clause = ClauseInfo(op_kind: p.kind, handler_: null, decl_clause: p.fn_id, with_expect: null, effect_: p.effect_)
-    if c.params.len is not runtime.items.len {
-        cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.items.len)!)
+    ids: []u32 = empty_slice(u32)
+    body := error_expr(s, sig.span)
+    if c := p.clause {
+        if c.params.len is not runtime.items.len {
+            cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.items.len)!)
+        }
+        ids = cx.declare_clause_params(c, runtime.items)
+        body = cx.clause_value(c, p.kind, sig.ret)
+    } else if d := p.default {
+        ids = cx.default_clause_params(runtime.items, sig.span)
+        body = cx.default_clause_value(d.value, d.module, sig.ret)
     }
-    ids := cx.declare_clause_params(c, runtime.items)
-    body := cx.clause_value(c, p.kind, sig.ret)
     // The types of untyped literals given to `break` are known now.
     for j in 0..s.decl_clause_breaks.items.len {
         b := &s.decl_clause_breaks.items[j]

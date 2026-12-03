@@ -16,6 +16,18 @@ Versions and what each kind of change means are described in
 - The specification states that `Env.args()` starts with the program's name, so the first
   argument is `Env.args()[1]` (spec §21.7). This is what implementations did; it was
   unstated.
+- **Default results for effect operations.** A `fn` operation may declare a constant
+  result, `size: fn() -> ?Size = null`, and a handler may then leave out its clause:
+  performing the operation gives the constant (spec §12.1, §12.4). The default follows the
+  rules of parameter defaults and is checked where the effect is declared, whether or not
+  a handler uses it; `esc` and `ctl` operations cannot have one.
+
+- **Standard streams say whether they are terminals.** `Out`, `Err` and `In` have a
+  `terminal()` operation giving a `TermSize` (columns and rows) for an interactive terminal
+  and `null` for a file, a pipe or captured output (spec §12.9, §21.7). It has a default
+  result, so handlers that capture or redirect output need no change and are never taken
+  for terminals. On Windows, the first query of a console turns on its processing of escape
+  sequences.
 
 ### Standard library
 
@@ -48,9 +60,10 @@ Versions and what each kind of change means are described in
   `Expect: 100-continue`, interim replies, size limits, and answers of its own to
   malformed requests (400, 413, 431, 501, 505). No TLS, one request per connection.
 - **`std/term`**: ANSI text styles (the sixteen palette colors, 256-color and 24-bit
-  colors, bold, dim, italic, underline, inverse, strike) through a `Painter` that the
-  program or the environment (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`) switches off, and
-  cursor and screen control.
+  colors, bold, dim, italic, underline, inverse, strike) through a `Painter`, and cursor
+  and screen control. `term.painter()` and `term.error_painter()` color standard output or
+  standard error only when it is a terminal, unless the environment says otherwise
+  (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`).
 - New examples, each the reference implementation of a starter program:
   `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server).
 

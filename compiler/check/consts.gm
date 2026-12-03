@@ -267,8 +267,8 @@ pub check_consts :: fn(s: ^Sema) needs Load {
     }
 }
 
-/// Evaluates the defaults of declared parameters, so that a default that fails is an
-/// error even if no call omits its argument.
+/// Evaluates the defaults of declared parameters and the default results of operations,
+/// so that a default that fails is an error even if no call or handler omits it.
 check_declared_defaults :: fn(s: ^Sema) needs Load {
     for i in 0..s.fns.items.len {
         f := s.fns.items[i]
@@ -277,6 +277,15 @@ check_declared_defaults :: fn(s: ^Sema) needs Load {
             d := p.default else continue
             if sema.is_site(&p) or s.tys.has_param(p.ty) or p.generic is not null { continue }
             _ = default_const(s, f.module, d, p.ty)
+        }
+    }
+    // Likewise the default results of operations (§12.1).
+    for i in 0..s.effects.items.len {
+        e := s.effects.items[i]
+        if s.l.modules.items[e.module].is_prelude or e.params.len > 0 { continue }
+        for o in e.ops {
+            d := o.default else continue
+            if o.kind is .Fn { _ = default_const(s, e.module, d, o.ret) }
         }
     }
 }

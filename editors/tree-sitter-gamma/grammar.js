@@ -746,6 +746,7 @@ module.exports = grammar({
       field('kind', choice('fn', 'esc', 'ctl')),
       field('parameters', $.parameters),
       optional(seq('->', field('return_type', $._type))),
+      optional(seq('=', field('default', $._expression))),
     ),
 
     // ------------------------------------------------------------------

@@ -37,5 +37,5 @@ finite. Decided design (all in gamma-spec.md §22):
   (needs Clock; could add). Client: `get`/`request`; `send_request` + `read_reply` for
   own connections — that split is what makes single-thread loopback tests possible
   (tests/conformance/test/std_http.gm; examples/todo_api.gm tests). Checked with curl.
-- term: `Painter{enabled}`; `color_enabled()` = FORCE_COLOR/CLICOLOR_FORCE > NO_COLOR >
-  TERM. Cannot detect a pipe: needs a core op (roadmap/next.md §4).
+- term: `Painter{enabled}`; per-stream `painter()`/`error_painter()` over `Out/Err.terminal()`
+  (decisions/081).

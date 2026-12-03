@@ -803,6 +803,7 @@ pub SysOp :: union {
     FutexWake
     CpuCount
     SysWrite
+    TermSize
 }
 
 /// The name of a system operation: the core library calls it as `@name(..)` and the C
@@ -863,4 +864,5 @@ pub sys_name :: fn(op: SysOp) -> string => match op {
     .FutexWake => "futex_wake"
     .CpuCount => "cpu_count"
     .SysWrite => "sys_write"
+    .TermSize => "term_size"
 }

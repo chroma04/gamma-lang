@@ -115,4 +115,5 @@
 - s86: §17.3 calls nest to an implementation-defined depth (≥ 10⁴); deeper is a stack overflow, a compile error in every evaluation (compiler: eval.gm EVAL_STACK = 512 MiB of host stack).
 - s89: §21.7 `Env.args()` starts with the program name (`argv[0]`; the source path when run from source); test handler: empty. Found by the cold-agent primer trial (decisions/079).
 - s89: §5.2 integer limits are intrinsics, no members; §23.4 adds `T.MAX`/`T.MIN` (any case) to the recognized foreign notations; checker reports with fix (construct.gm integer_limit). User decision.
+- s90: §12.1 default results of `fn` operations (`= const`, grammar + App. A), §12.4 omitted clauses; §12.9/§21.7/§21.1 `terminal: fn() -> ?TermSize = null` on Out/Err/In, `TermSize` (decisions/081).
 - s90: §22 rewritten (decisions/080): 22.2 domains table, 22.3 completeness, 22.4 two routes, 22.5 conventions (+ world-facing modules use ambient effects), 22.6 exclusions (compression/HTTP/images now partly in). Refs moved: precondition §22.2→§22.4 (ch. 23), conventions §22.3→§22.5 (§21.5, docs/versioning.md).
