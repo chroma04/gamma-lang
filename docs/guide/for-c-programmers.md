@@ -191,7 +191,7 @@ main :: fn() needs Out {
 
 `int` is whatever the platform says; `i32` is 32 bits everywhere. `usize` and `isize` are the pointer-sized types, and they are distinct from `u64` and `i64` on purpose, so code that is right on a 64-bit machine does not silently break on a 32-bit one. Any width from `u1` to `u128` exists, which makes protocol fields exact. When you need C's own platform-dependent types (`int`, `long`, `size_t`, `char`), `std/c` provides them as aliases: `c.c_int`, `c.c_long`, and so on.
 
-There is no `char` type. A character literal like `'a'` is an integer literal whose value is the code point, usable as a `u8` or a `rune` (`u32`) as long as it fits.
+There is no `char` type. A character literal like `'a'` is an integer literal whose value is the code point, usable as a `u8` or a `rune` (`u32`) as long as it fits; as a `u8` it must be ASCII.
 
 ### No implicit conversions
 

@@ -146,6 +146,8 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                     d.add_label(span, str.format("this conversion gives the literal's variable the type `{}` (§6.5); `.trunc({})` or `.checked({})` would convert from its own type", t, t, t)!)
                 }
                 cx.s.emit(d)
+            } else if cx.wide_chars.len > 0 and .Int(_, 8) := tys.kind(e.ty) and e.span in cx.wide_chars {
+                cx.byte_char_error(e.span, v, e.ty)
             }
         }
         .UntypedFloat(r) => {
@@ -181,6 +183,20 @@ fin_cond :: fn(cx: ^FnCx, cond: []const tir.CondPart) needs Load {
     for c in cond {
         if .Match(p, _) := c { cx.fin_pat(p) }
     }
+}
+
+/// Records a character literal beyond ASCII, to check its final type.
+note_char :: fn(cx: ^FnCx, lit: ^const syntax.IntLit, span: source.Span) needs Alloc {
+    if lit.is_char and lit.value.cmp(bigint.from_u64(0x80)) >= 0 { cx.wide_chars.push(span)! }
+}
+
+/// A character literal beyond ASCII at an 8-bit type fits, but never equals a byte of
+/// UTF-8 text (§2.5.3).
+byte_char_error :: fn(cx: ^FnCx, span: source.Span, v: bigint.Int, ty: Ty) needs Alloc {
+    code := v.to_u64() else 0
+    d := diag.error(span, str.format("a character literal of type `{}` must be ASCII", cx.show(ty))!)
+    d.add_note(str.format("this is U+{:04X}, which UTF-8 encodes in more than one byte, so no byte of UTF-8 text equals it; compare a decoded `u32` code point instead, or write `0x{:02x}` if the byte value is meant", code, code)!)
+    cx.s.emit(d)
 }
 
 /// Patterns carry types (and literal constants) that need final types too.

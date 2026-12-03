@@ -209,7 +209,10 @@ literal_pattern :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty, span: source.Span) 
 pattern_int :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?bigint.Int needs Load {
     v := bigint.zero()
     match e.kind {
-        .Int(l) => { v = l.value }
+        .Int(l) => {
+            cx.note_char(l, e.span)
+            v = l.value
+        }
         .Unary(.Neg, operand) => {
             .Int(l) := operand.kind else {
                 cx.error(operand.span, "expected an integer literal")

@@ -238,7 +238,9 @@ Both sides of the `.` are required (`1.` and `.5` are not float literals). This 
 
 #### 2.5.3 Character literals
 
-`'c'` is an **integer literal** whose value is the Unicode code point of `c`. `c` is a single Unicode scalar value or one escape sequence (§2.5.5). `''` is ill-formed. A character literal is untyped and receives its type like any integer literal; `'€'` (U+20AC) does not fit `u8` and is a compile error at type `u8`, while `'é'` (U+00E9) fits.
+`'c'` is an **integer literal** whose value is the Unicode code point of `c`. `c` is a single Unicode scalar value or one escape sequence (§2.5.5). `''` is ill-formed. A character literal is untyped and receives its type like any integer literal; `'€'` (U+20AC) does not fit `u8` and is a compile error at type `u8`. A character literal beyond ASCII (U+0080 and above) at an 8-bit type (`u8`, `i8`) is a compile error even when its value fits, as `'é'` (U+00E9) does: an 8-bit integer usually holds a byte of UTF-8 text, where such a character takes two or more bytes, so no byte equals it; the byte value is written as an integer (`0xe9`). Wider types hold any code point that fits: `c: u16 = 'é'` is a UTF-16 code unit.
+
+*Rationale:* `b is 'é'` with `b: u8` would compile and always be false on UTF-8 input.
 
 #### 2.5.4 String literals
 

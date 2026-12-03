@@ -109,6 +109,9 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
    DONE s94: parse/types.gm `check_optional_error` (type and expression `Bang` positions).
 8. **Non-ASCII character literal at a type narrower than 21 bits is an error**: `b is 'é'`
    over string bytes compiles and never matches (verified). Rust rejects `b'é'`.
+   DONE s94, narrowed to 8-bit types: u16 legitimately holds a UTF-16 code unit ('é').
+   check/finalize.gm `note_char` (spans in `FnCx.wide_chars`) + `byte_char_error`. Misses
+   only `B: u8 : 'é'` (that form goes with item 11).
 9. **Second-class `fn(sink)` values as format arguments** (rest tuples live only for the
    call): 376 `s.show(ty)` in compiler/ allocate a string just to be formatted again.
 10. **`with` should show which effects it installs** when a type handles several:

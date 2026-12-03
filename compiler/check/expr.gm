@@ -8,6 +8,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     tys := &cx.s.tys
     match e.kind {
         .Int(lit) => {
+            cx.note_char(lit, span)
             ty := if suffix := lit.suffix { cx.s.suffix_type(suffix) } else { cx.infer.new_var(tys, .Int) }
             return tir.mk(ty, .Int(lit.value), span)
         }

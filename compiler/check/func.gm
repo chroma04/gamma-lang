@@ -185,6 +185,8 @@ pub FnCx :: struct {
     pending: List(PendingCoercion)
     obligations: List(Obligation)
     failed_coercions: List(source.Span)
+    /// Character literals beyond ASCII, which may not have an 8-bit type (§2.5.3).
+    wide_chars: List(source.Span)
     fn_id: ?u32
     needs_at: ?NeedsAt
     label_breaks: List(LabelBreak)
@@ -291,6 +293,7 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         pending: list(PendingCoercion),
         obligations: list(Obligation),
         failed_coercions: list(source.Span),
+        wide_chars: list(source.Span),
         fn_id: null,
         needs_at: null,
         label_breaks: list(LabelBreak),

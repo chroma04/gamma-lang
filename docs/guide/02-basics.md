@@ -126,7 +126,7 @@ typed   :: 200u8           // suffixes: u8, i16, u128, usize, isize, ...
 
 There is no octal-by-accident: a decimal literal may not have a leading `0` (`017` is an error). Underscores may separate digits. An integer literal has an exact, unbounded mathematical value, and it only gets a type when it is used.
 
-A character literal such as `'a'` is also an *integer literal* whose value is the Unicode code point. Gamma has no character type; `'a'` is a number that you can use as a `u8` or a `rune` (an alias for `u32`) as long as it fits.
+A character literal such as `'a'` is also an *integer literal* whose value is the Unicode code point. Gamma has no character type; `'a'` is a number that you can use as a `u8` or a `rune` (an alias for `u32`) as long as it fits. As a `u8`, a character literal must be ASCII: `'é'` is U+00E9, which takes two bytes in UTF-8 text, so comparing a byte with it would never succeed and the compiler rejects it. Compare a decoded `rune` instead.
 
 ### Floats
 

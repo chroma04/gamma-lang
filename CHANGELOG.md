@@ -8,6 +8,10 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- A character literal beyond ASCII at `u8` or `i8` is a compile error even when its value
+  fits: `b is 'é'` compared a byte of UTF-8 text with U+00E9, which takes two bytes there,
+  so it was always false. Wider types are unchanged; the byte value is written `0xe9`
+  (spec §2.5.3).
 - `?E!T` is a compile error: write `?(E!T)` for an optional result or `(?E)!T` for a
   result whose error is optional. It meant the latter, which is rarely what was meant;
   `gamma fix` adds the parentheses that keep that meaning (spec §5.13).
