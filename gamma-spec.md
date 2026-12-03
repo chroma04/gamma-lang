@@ -595,7 +595,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 ### 5.2 Integer types
 
-`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width.
+`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width. The limits of an integer type `T` are the intrinsics `@min_value(T)` and `@max_value(T)` (§20.3), which work for every width and for type parameters alike; integer types have no members, so `i64.MAX`, `i64.MIN` and their lowercase forms are compile errors that name the intrinsic (§23.4).
 
 **Storage.** An integer of width N occupies the smallest of 1, 2, 4, 8, 16 bytes that holds N bits. Alignment equals the size up to 8 bytes; 16-byte integers have the alignment the target C ABI gives `__int128` (or 16 if none). Byte order is the target's. The bits above N in the storage are **padding**: they have unspecified content, and loads ignore them. There is no implicit bit-packing of integers in arrays or ordinary structs; use `#bits` structs (§5.10.5) for that.
 
@@ -3232,7 +3232,7 @@ A compile error is reported by a diagnostic, written for the programmer in the t
 
 A diagnostic explains the program in terms of Gamma. Its suggestions come from the program (its declarations, the names in scope, the expected type, the import that would make a name resolve) and from this specification (the rule broken and the alternative it states). Nothing else is consulted:
 
-- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5) and octal by leading zero (§2.5.1). Any other foreign syntax gets the diagnostic the text earns as Gamma.
+- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5), octal by leading zero (§2.5.1) and integer limits written as members of the type, `T.MAX` and `T.MIN` in any case (§5.2). Any other foreign syntax gets the diagnostic the text earns as Gamma.
 - **Characters.** A character that is not part of the language is reported by its code point (§2.1). A diagnostic does not say what it looks like (a Greek question mark for `;`, a typographic quote, a non-breaking space): the code point identifies it, and what it resembles depends on the font.
 
 *Rationale.* Guesses from outside the language need tables that are never complete (every look-alike character, every other language's syntax), must be maintained forever, and mislead when they guess wrong. The rules of this specification are finite, and a diagnostic that rests on one can be checked against it.

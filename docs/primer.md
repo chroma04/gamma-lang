@@ -95,7 +95,7 @@ Each of these is a compile error, not a warning. Checking early saves a round tr
   fits (`i64(an_i32)`); otherwise say what happens: `x.trunc(u8)`, `x.checked(u8)`
   (`?u8`), `x.sat(u8)`; `n.to(f64)` for int to float. `usize` is not `u64`. Literals take
   the type the context needs. A type's limits are `@min_value(T)` and `@max_value(T)`
-  (there is no `i64.MAX`).
+  (`i64.MAX` is an error that names them).
 - **Overflow traps** (in Debug and Checked builds). Wrapping is `+%`, saturating `+|`,
   and `+?` gives `null` on overflow (also `-`, `*`, `<<`). `/` and `%` have no such forms:
   division by zero and `@min_value(T) / -1` always trap, so test the divisor first. XOR is
@@ -487,9 +487,10 @@ test "initials of a name" {
 
 - `gamma spec` lists the specification; the chapters most worth reading first are §4
   (bindings), §7 (expressions), §10 (optionals and results), §12 (effects) and §15
-  (memory). `gamma spec --search "effect set"` finds a rule by its words.
-- `gamma spec --search` matches one phrase, literally and in any case; search for words
-  the specification would use ("smallest", "trap", "discard"), and `gamma spec 21.3`
-  lists the built-in methods.
+  (memory).
+- `gamma spec --search "minimum value"` finds a rule by its words: the best lines first,
+  those with every word (in any order, as the start of longer words, or as a common
+  synonym: minimum finds smallest), else the closest ones. A query with symbols
+  (`--search "args:"`) is matched exactly. `gamma spec 21.3` lists the built-in methods.
 - Outside the tool, the Gamma repository's `docs/guide/` is the tutorial, with pages for C,
   Rust and Zig programmers listing the habits that do not carry over.

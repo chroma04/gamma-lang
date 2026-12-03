@@ -27,10 +27,15 @@ cites by section (§N.M) are printed by gamma spec N.M.
 SPEC_USAGE :: `usage: gamma spec                    list the chapters and sections of the specification
        gamma spec SECTION...         print sections: 12, 12.3, §10.2, C.5, A
        gamma spec --toc SECTION      list the sections inside a section
-       gamma spec --search TEXT      the lines that contain TEXT (any case), by section
+       gamma spec --search TEXT      the lines about TEXT, by section (see below)
 
 Prints the language specification, or parts of it, as Markdown. Diagnostics cite the
 rule they apply by its section (§N.M); this prints that rule.
+
+A search of plain words finds the lines that contain them all, in any order and case;
+a word also matches longer words it starts (trap: traps) and words with the same meaning
+(minimum: smallest). Without such a line it prints the closest lines. A search with other
+characters (==, args:) finds that text exactly, in any case.
 `
 
 /// A numbered heading of the specification and the text it covers.
@@ -181,31 +186,6 @@ inside :: fn(secs: []const Section, s: Section) -> []const Section {
     return secs[first..last + 1]
 }
 
-/// The lines of `text` that contain `phrase` in any case, each under the innermost section
-/// it belongs to, which is written once before its lines. Returns how many lines matched.
-search :: fn(out: ^List(u8), text: string, secs: []const Section, phrase: string) -> usize needs Alloc {
-    matches: usize = 0
-    current: ?usize = null
-    pos: usize = 0
-    while pos < text.len {
-        eol := line_end(text, pos)
-        line := text[pos..eol]
-        if at := str.find_ignore_case(line, phrase) {
-            if i := innermost(secs, pos) {
-                if current is not i {
-                    if matches > 0 { out.push('\n')! }
-                    out.write("§{} {}\n", secs[i].id, secs[i].title)!
-                    current = i
-                }
-            }
-            out.write("  {}\n", excerpt(line, at, phrase.len))!
-            matches += 1
-        }
-        pos = eol + 1
-    }
-    return matches
-}
-
 /// The index of the innermost section that contains the offset `pos`.
 innermost :: fn(secs: []const Section, pos: usize) -> ?usize {
     found: ?usize = null
@@ -312,7 +292,7 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
         if p := phrase {
             if str.trim(p).len is 0 { return usage_error("`--search` needs a text") }
             if search(&out, text, secs.items, p) is 0 {
-                eprint("gamma: no line of the specification contains `{}`\n", p)
+                eprint("gamma: nothing in the specification matches `{}`\n", p)
                 return 1
             }
             Out.write(out.items)

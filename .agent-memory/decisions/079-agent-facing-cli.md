@@ -41,10 +41,24 @@ unused results vs unused bindings, pointer receivers, `sort_by`, string ordering
 `Env.args()[1]`, how to phrase `--search`. Spec §21.7 now states argv[0].
 Re-run the trial after big primer edits; harder tasks (fibers, generics, C interop) untried.
 
+## Concept search (s89, user asked)
+`--search` (compiler/manual/search.gm): a query of letters/digits/`_`/`-`/spaces is words;
+anything else is a literal phrase (all matching lines, text order). Words: stopwords
+dropped (unless all are), final plural `s` dropped, each matches word starts in a line, or
+any word of its `SYNONYMS` group (a hand-kept table of reader vocabulary, not foreign
+syntax). Lines with every word are ranked: score = Σ 3·lines/(df+1), synonym hits ×2/3,
+headings ×3; ties: shorter line, text order. Top 20 shown, with a count of the rest. No
+complete line → "No line contains all of: …" + the 20 closest (most words, then score).
+Checked queries: "minimum value" → §20.3 row; "interface" → §16.3/§16.9; "exception" →
+§18.5; "string concatenation" → §C.5. Grow SYNONYMS from trial evidence only.
+
+## Integer limits (s89, user decision)
+§5.2: limits are `@min_value/@max_value`, types have no members; §23.4 lists `T.MAX`/`T.MIN`
+(any case) as a recognized foreign notation. check/construct.gm `integer_limit` (called
+from expr.gm `field` for `U.V` on an integer type): error + fix `@max_value(T)` (source
+text of the type). Conformance check/integer_limits_are_intrinsics.gm; fix suite BROKEN.
+
 ## Not done (candidates, in order of expected value)
-1. Concept search: `--search` is one literal phrase; the agent's slowest lookup was "the
-   minimum of i64" (tried "minimum value", "@min", "MIN" before "smallest"). Options:
-   several words that must all appear; an index of intrinsics in the contents.
-2. `--diag-format=json`: add the cited sections as a field (`"spec": ["7.6"]`) so tools
+1. `--diag-format=json`: add the cited sections as a field (`"spec": ["7.6"]`) so tools
    need not parse the message.
-3. `gamma doc --brief` (signatures only) for token economy; the page of std/str is ~10 KB.
+2. `gamma doc --brief` (signatures only) for token economy; the page of std/str is ~10 KB.

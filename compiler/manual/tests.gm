@@ -1,6 +1,7 @@
 // Tests of the specification reader.
 
 arena :: import "std/arena"
+str :: import "std/str"
 
 SPEC :: "# Title\n\nintro\n\n## 1. One\n\nfirst\n\n### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep\n\n### 1.2 Next\n\n```\n## 2. in a code block\n```\n\n---\n\n## Appendix C. Rationale\n\n### C.5 Words\n\nwords\n"
 
@@ -59,9 +60,40 @@ test "contents and search" {
         out.clear()
         expect_eq(search(&out, SPEC, secs.items, "TEXT"), 1)
         expect_eq(string(out.items), "§1.1 Inner\n  inner text\n")
+        // A heading ranks first; a plural finds the singular.
         out.clear()
         expect_eq(search(&out, SPEC, secs.items, "words"), 2)
         expect_eq(string(out.items), "§C.5 Words\n  ### C.5 Words\n  words\n")
+        // A phrase with other characters is matched as written, in the order of the text.
+        out.clear()
+        expect_eq(search(&out, SPEC, secs.items, "r text"), 1)
+        out.clear()
+        expect_eq(search(&out, SPEC, secs.items, "## 2."), 1)
+        expect_eq(string(out.items), "§1.2 Next\n  ## 2. in a code block\n")
+    }
+}
+
+CONCEPTS :: "## 1. One\n\nThe smallest value of a type.\n\nA value of no interest, with many values about it.\n\nThe largest one.\n"
+
+test "concept search: synonyms, prefixes, closest lines" {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        secs := sections(CONCEPTS)
+        out := list(u8)
+        expect_eq(search(&out, CONCEPTS, secs.items, "minimum value"), 1)
+        expect_eq(string(out.items), "§1 One\n  The smallest value of a type.\n")
+        out.clear()
+        // No line has both words: the closest ones, the rarer word first.
+        expect_eq(search(&out, CONCEPTS, secs.items, "Maximum interest"), 2)
+        expect(string(out.items).starts_with("No line contains all of: maximum, interest. The closest lines:\n\n§1 One\n  A value of no interest"))
+        out.clear()
+        expect_eq(search(&out, CONCEPTS, secs.items, "zebra"), 0)
+        for q in ("plain words", "compile-time", "x_1") { expect(is_word_query(q)) }
+        for q in ("==", "args:", "/?", "a.b") { expect(not is_word_query(q)) }
+        expect_eq(terms("how do the errors").items.len, 1)
+        expect_eq(terms("how do the errors").items[0].word, "error")
+        expect_eq(terms("the").items.len, 1)
     }
 }
 

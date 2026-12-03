@@ -1109,7 +1109,10 @@ field :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, span: source.Span
         return cx.decl_expr(d, name.name, null, span)
     }
     // `U.V`: a payload-less variant of a union type.
-    if t := cx.type_of_name(base) { return cx.construct_variant(t, name, null, span) }
+    if t := cx.type_of_name(base) {
+        if e := cx.integer_limit(t, base, name, span) { return e }
+        return cx.construct_variant(t, name, null, span)
+    }
     // `a[i].f` on a `#soa`: element `i` of column `f`, without gathering the element.
     if .Index(inner, index) := base.kind {
         ib := cx.soa_deref(cx.expr(inner, null))

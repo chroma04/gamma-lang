@@ -114,3 +114,4 @@
 - s84: §18.4 case 2 = misaligned or past-the-object access only; new paragraph "Memory has no declared type" (no strict aliasing) + rationale; §5.10 `downcast_unchecked` wording follows. §5.6.2/§21.3 vector `sqrt`, `trunc/round/floor/ceil/sat(I)`, `shuffle(w, …)`.
 - s86: §17.3 calls nest to an implementation-defined depth (≥ 10⁴); deeper is a stack overflow, a compile error in every evaluation (compiler: eval.gm EVAL_STACK = 512 MiB of host stack).
 - s89: §21.7 `Env.args()` starts with the program name (`argv[0]`; the source path when run from source); test handler: empty. Found by the cold-agent primer trial (decisions/079).
+- s89: §5.2 integer limits are intrinsics, no members; §23.4 adds `T.MAX`/`T.MIN` (any case) to the recognized foreign notations; checker reports with fix (construct.gm integer_limit). User decision.

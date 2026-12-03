@@ -8,6 +8,11 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- Integer types have no members: `i64.MAX`, `u8.min` and the like are compile errors that
+  name the limit, `@max_value(i64)` or `@min_value(u8)` (spec §5.2), and `gamma fix`
+  rewrites them. Before, the error said the type was not a union. The limits written as
+  members of the type join the other languages' notations the diagnostics recognize
+  (§23.4).
 - The specification states that `Env.args()` starts with the program's name, so the first
   argument is `Env.args()[1]` (spec §21.7). This is what implementations did; it was
   unstated.
@@ -17,7 +22,9 @@ Versions and what each kind of change means are described in
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
   chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
   `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`
-  prints the lines that contain a phrase under their sections. Diagnostics cite rules by
+  finds the lines about a subject, best first: every word, in any order, as the start of
+  a longer word or as a common synonym (`minimum` finds `smallest`), or else the closest
+  lines; a query with symbols is matched exactly. Diagnostics cite rules by
   section, so a citation is one command away from the rule.
 - **`gamma primer`** prints a few pages on the language and the tool for a programmer, or a
   coding agent, starting on Gamma code: the rules that differ from other languages, the

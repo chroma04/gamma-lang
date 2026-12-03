@@ -1,0 +1,18 @@
+//! stage: check
+// Integer types have no members: the limits are `@min_value(T)` and `@max_value(T)` (§5.2),
+// and the members other languages use are reported with the intrinsic (§23.4).
+Mode :: union { MAX, Other }
+
+lo :: fn(T: type) -> T where Int(T) => @min_value(T)
+
+main :: fn() {
+    a: i64 = i64.MAX //~ ERROR the largest `i64` is `@max_value(i64)`
+    b := u8.min //~ ERROR the smallest `u8` is `@min_value(u8)`
+    c := usize.Max //~ ERROR integer types have no member `Max`
+    d := i32.LIMIT //~ ERROR needs a union type
+    // A union's variants are unaffected, and the intrinsics work.
+    m := Mode.MAX
+    e: i64 = @max_value(i64)
+    f := lo(i8)
+    _ = (a, b, c, d, m, e, f)
+}
