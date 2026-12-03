@@ -45,7 +45,6 @@ them only with a profile that shows them.
 ## 4. Standard library: finish the domains (spec §22, decisions/080)
 Track in examples/README.md "Starter programs" (each row: a tested example using std only).
 Next modules, roughly by value (starter route; keep the ceilings):
-- `std/regex` (RE2-like Pike VM, linear time, no backrefs): search-and-highlight starter.
 - `std/toml` (TOML 1.0): compiler/load/toml.gm is a partial reader (pub(package), traps on
   alloc); a std version could replace it (then the compiler imports std/toml).
 - `std/big` (arbitrary-precision Int; compiler/bigint is arena/trap style, needs std

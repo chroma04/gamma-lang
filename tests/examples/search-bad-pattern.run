@@ -1,0 +1,3 @@
+example: search.gm
+args: -i a(b data/cities.csv
+exit: 2

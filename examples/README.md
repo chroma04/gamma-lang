@@ -22,6 +22,7 @@ which also show what each example prints.
 | --- | --- | --- |
 | [`hello.gm`](hello.gm) | prints a greeting | `main`, `needs Out` |
 | [`wordfreq.gm`](wordfreq.gm) | the most frequent words of standard input | `hash_map` and `entry`, `sort_by`, an arena, a `Yield` iterator, `std/cli`, exit statuses |
+| [`search.gm`](search.gm) | lines that match a regular expression, matches highlighted (`-i`, `-n`, `-c`, `-o`) | `std/regex`, `std/term` painters that turn off for pipes and `NO_COLOR`, pattern errors with a caret |
 | [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, error unions and `match` on them, tests on the in-memory file system |
 | [`sha256sum.gm`](sha256sum.gm) | prints or checks SHA-256 digests | streaming `std/hash`, `std/encoding/hex`, reading in fixed-size pieces, a `fn` parameter as a reader |
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
@@ -38,7 +39,7 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Domain | Starter program | Reference |
 | --- | --- | --- |
 | Text | word-frequency counter | [`wordfreq.gm`](wordfreq.gm) |
-| Text | search with a regular expression, highlighting matches | not yet (`std/regex`) |
+| Text | search with a regular expression, highlighting matches | [`search.gm`](search.gm) |
 | Text | report with aligned, padded columns | [`colstats.gm`](colstats.gm) |
 | Data formats | CSV to JSON | [`csv_to_json.gm`](csv_to_json.gm) |
 | Data formats | a program configured by a TOML file | not yet (`std/toml`) |
@@ -54,7 +55,7 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | System | run a command, capture its output and status | not yet |
 | System | timestamped log of events and durations | not yet |
 | Command-line tools | subcommands, flags and `--help` | not yet |
-| Command-line tools | colors that turn off when they should | not yet (`std/term` cannot see a pipe yet) |
+| Command-line tools | colors that turn off when they should | [`search.gm`](search.gm) |
 | Command-line tools | interactive questions with validated answers | not yet |
 | Network and web | JSON API server | [`todo_api.gm`](todo_api.gm) |
 | Network and web | fetch a resource over HTTP and decode its JSON | not yet |

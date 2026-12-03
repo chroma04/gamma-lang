@@ -67,3 +67,17 @@ finite. Decided design (all in gamma-spec.md §22):
   tRNS; hand-written 16-bit files), PNGs viewed.
 - Examples write by extension; `-` = plain PPM on stdout so .run goldens are text.
   plot.gm has no run golden (≥ 42×42 plain PPM ≈ 20 KB): unit tests + an error case.
+
+## Batch 4 (s91): regex + example search
+- One file. Parser → Node AST → Inst program (Char, Class ranges, Any(nl), Split, Jmp,
+  Save, Assert, Match) → Pike VM: two sparse-set queues with per-thread capture slots, an
+  explicit Step stack (no recursion), all allocated in `compile`, so matching is
+  allocation-free and takes `^Regex`. Leftmost-first (Perl priority); `first: ?u8`
+  skips to a required first byte. Limits: 50,000 insts (`TooBig`), repeat ≤ 1000.
+- Flags i/m/s, ASCII folding and classes (as RE2's \w); no \p{..}; lookaround and
+  backrefs rejected with a Syntax error. `matches` follows RE2's empty-match rule.
+- Differential vs Python `re` (ASCII), 3000 random cases × several seeds: only 2–8
+  mismatches, all empty-iteration repetitions (`(a|)+`): RE2 never takes an empty
+  iteration, Python does once. Documented in the module doc. Scratch: re/diff.py, drv.gm.
+- Debug build: pathological patterns on 30,000 'a's 10–130 ms; ~6 MB/s general,
+  ~60 MB/s with a literal first byte. A DFA/literal prefilter is possible later if needed.

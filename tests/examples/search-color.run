@@ -1,0 +1,2 @@
+example: search.gm
+args: --color=always -o \d+(\.\d+)? data/cities.csv

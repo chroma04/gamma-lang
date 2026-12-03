@@ -39,6 +39,7 @@
 | [`std/path`](path.md) | POSIX path strings, with `/` as the separator. |
 | [`std/process`](process.md) | Running other programs over the `Proc` effect (§21.7). |
 | [`std/random`](random.md) | A fast seedable generator, and helpers that draw from `Rand`. |
+| [`std/regex`](regex.md) | Regular expressions in the syntax of RE2 (and of Go's `regexp`), matched in time linear in the length of the text: no pattern makes matching slow. |
 | [`std/stats`](stats.md) | Descriptive statistics of `f64` samples: a running summary (count, mean, variance, extremes), quantiles, histograms, correlation and least-squares lines, and the normal distribution's CDF and quantile function for confidence intervals. |
 | [`std/str`](str.md) | Byte-oriented string utilities. |
 | [`std/term`](term.md) | Terminal text styles (colors, bold, underline, …) and basic cursor and screen control, as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal accepts. |

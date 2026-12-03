@@ -360,6 +360,41 @@ main :: fn() needs Out {
 
 For Windows APIs, JavaScript and JSON `\u` escapes, `std/text` also speaks UTF-16: `text.encode_utf16(s, buf)` and `text.append_utf16(&units, s)` encode (size the buffer with `text.utf16_len(s)`), and `for r in text.decode_utf16(units)` yields the scalar values back, an unpaired surrogate as U+FFFD; `text.append_rune` turns them into UTF-8.
 
+### Regular expressions: `std/regex`
+
+`std/regex` compiles patterns in the syntax of RE2 and Go: classes, anchors, groups (also named), alternation, greedy and lazy repetition, and the flags `i`, `m` and `s`. Matching takes time linear in the text, whatever the pattern, because the syntax leaves out what would need backtracking (backreferences and lookaround). A compiled `Regex` holds all the memory matching needs, so `find`, `captures`, `matches` and `replace_all` never allocate, apart from the output list you pass:
+
+```gamma
+regex :: import "std/regex"
+
+main :: fn() -> regex.Error!() needs Alloc + Out {
+    re := try regex.compile("(?P<user>[a-z]+)@(?P<host>[a-z]+\\.org)")
+    defer re.deinit()
+    text := "write to ada@lovelace.org or alan@turing.org"
+    for m in re.matches(text) { print("{} at {}\n", m.text(text), m.start) }
+
+    groups: [3]?regex.Match = [3]?regex.Match(fill: null)
+    if re.captures(text, groups[..]) { print("user {}\n", groups[1]?.text(text)) }
+
+    out := list(u8)
+    defer out.deinit()
+    try re.replace_all(text, "${user} (at ${host})", &out)
+    print("{}\n", out.items)
+
+    if !e := regex.compile("[0-9") { print("{}\n", e) }
+}
+```
+
+```
+ada@lovelace.org at 9
+alan@turing.org at 29
+user ada
+write to ada (at lovelace.org) or alan (at turing.org)
+.Syntax(at: 0, what: "missing ']'")
+```
+
+Offsets are byte offsets into the text, and `m.text(text)` slices it. The example [`search.gm`](../../examples/search.gm) is a small grep that highlights its matches.
+
 ## Files, paths and standard input
 
 File access goes through the `Fs` effect, so a test can swap in an in-memory file system. The helpers in `std/fs` cover whole files and directory walks; the raw operations are the operations of the `Fs` effect itself, reached through it (`Fs.open(path, opts)`, `Fs.stat(path)`, `Fs.lstat(path)`, `Fs.canonical(path, buf)`, `Fs.read_link(path, buf)`, `Fs.symlink(target, path)`, `Fs.set_mode(path, mode)`, `Fs.set_modified(path, ns)`, ...), and the files they return are `fs.File` values with the methods `f.read(buf)`, `f.write(bytes)` and `f.seek(offset, from)`. The file types (`File`, `Dir`, `OpenOptions`, `FileInfo`, ...) come from `std/fs`:
@@ -1082,7 +1117,7 @@ When you reach for something the library does not have, check [§22](../../gamma
 - The core is in every module; everything else is `import "std/<module>"`, one subject per module.
 - Text and bytes go into your buffers or `List(u8)`; allocation shows in signatures; failures are values with positions.
 - `print`, `@write`, `List.write` and `str.format` share one template language; `std/fmt` adds presentations the templates leave out.
-- Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/path` and `std/bytes` cover the rest of text and data.
+- Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/regex`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
 - `std/hash`, `std/json`, `std/csv` and `std/compress` cover checksums, digests, JSON, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.

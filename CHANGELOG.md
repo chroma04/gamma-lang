@@ -47,6 +47,12 @@ Versions and what each kind of change means are described in
   byte order mark, empty lines skipped, errors with line and column) and keeps a header
   record for the whole read; a writer quotes fields that need it, field by field or a
   record at a time, and formats numbers into fields.
+- **`std/regex`**: regular expressions in RE2's syntax (classes, POSIX classes, anchors,
+  word boundaries, named groups, greedy and lazy counted repetition, the flags `i`, `m`
+  and `s`), matched in linear time by a Pike VM with leftmost-first semantics on UTF-8
+  text. `find`, `captures`, `matches` (an iterator) and `replace_all` with `$1` and
+  `${name}`; syntax errors give their offset. A compiled regex holds all its matching
+  memory, so matching never allocates.
 - **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
   wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
   joins gzip members, reports malformed data with its offset and takes a limit on the
@@ -77,7 +83,8 @@ Versions and what each kind of change means are described in
   standard error only when it is a terminal, unless the environment says otherwise
   (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`).
 - New examples, each the reference implementation of a starter program:
-  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `logscan.gm`
+  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `search.gm`
+  (a grep with highlighted matches); `logscan.gm`
   (plain or gzip-compressed logs); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
