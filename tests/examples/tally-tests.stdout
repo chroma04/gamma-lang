@@ -1,0 +1,4 @@
+test "counts by extension" ... ok
+test "the log has the time, the elapsed time and the level" ... ok
+test "lines without a final newline count" ... ok
+3 passed, 0 failed

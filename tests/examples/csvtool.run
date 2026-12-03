@@ -1,0 +1,2 @@
+example: csvtool.gm
+args: sort -c population --numeric --reverse data/cities.csv

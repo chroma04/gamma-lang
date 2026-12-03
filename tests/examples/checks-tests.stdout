@@ -1,0 +1,5 @@
+test "words, with quotes" ... ok
+test "the checks file" ... ok
+test "a failed check shows its errors" ... ok
+test "a command that ran too long fails" ... ok
+4 passed, 0 failed

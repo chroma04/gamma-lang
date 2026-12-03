@@ -14,6 +14,9 @@ Before flagging, check "Settled" below: those are decided.
   `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
   types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
   around by passing `?Format` instead. Small; do it if it recurs.
+- Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
+  `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
+  options and positionals, so the program takes `args[0]` as the command itself).
 - No optional chaining (s91, std/toml design + doc test, twice): I wrote
   `doc.root.get("server")?.get("port")?.as_int() else 8080` expecting `?.` to chain; `x?`
   is a trapping unwrap (§10.3), so a missing table trapped. Methods can't take a `?S`

@@ -248,3 +248,45 @@ pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) -> AllocError!(
         try out.push('\n')
     }
 }
+
+/// A subcommand of a program that has several (`tool add …`, `tool list …`): its name and
+/// a description for `commands_help`. The program reads the command from its first
+/// argument, finds it with `find_command`, and parses the rest with the command's own
+/// option table.
+pub Command :: struct {
+    pub name: string
+    pub help: string = ""
+}
+
+/// The index of the command called `name` in `commands`, or null if there is none.
+pub find_command :: fn(commands: []const Command, name: string) -> ?usize {
+    for i, c in enumerate(commands) {
+        if c.name is name { return i }
+    }
+    return null
+}
+
+/// Appends a list of `commands` to `out`, to follow the text of `help`: a blank line,
+/// `commands:` and one line per command, with the descriptions aligned in a column two
+/// spaces after the longest name:
+///
+/// ```text
+///
+/// commands:
+///   add   add an item
+///   list  show the items
+/// ```
+pub commands_help :: fn(out: ^List(u8), commands: []const Command) -> AllocError!() {
+    try out.extend("\ncommands:\n")
+    width: usize = 0
+    for c in commands { width = width.max(c.name.len) }
+    for c in commands {
+        try out.extend("  ")
+        try out.extend(c.name)
+        if c.help.len > 0 {
+            try spaces(out, width - c.name.len + 2)
+            try out.extend(c.help)
+        }
+        try out.push('\n')
+    }
+}

@@ -1,0 +1,3 @@
+example: csvtool.gm
+args: frob
+exit: 2

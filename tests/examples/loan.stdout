@@ -1,0 +1,38 @@
+Amount borrowed: 250,000
+Yearly interest rate in % [5]: 4.5%
+Term in years [25]: 
+Payments: 1) monthly  2) every two weeks  3) weekly
+Choose [1]: every week
+  Choose 1, 2 or 3.
+Choose [1]: 3
+Show the balance at the end of each year? [n]: y
+
+1300 payments of 320.42
+total paid 416549.69, of which interest 166549.69
+
+ year     balance
+    1   244466.84
+    2   238679.12
+    3   232625.12
+    4   226292.59
+    5   219668.71
+    6   212740.09
+    7   205492.69
+    8   197911.87
+    9   189982.27
+   10   181687.84
+   11   173011.82
+   12   163936.62
+   13   154443.91
+   14   144514.45
+   15   134128.17
+   16   123264.04
+   17   111900.08
+   18   100013.29
+   19    87579.62
+   20    74573.90
+   21    60969.83
+   22    46739.87
+   23    31855.22
+   24    16285.77
+   25        0.00

@@ -1,0 +1,248 @@
+//! checks: run a list of commands and report which succeeded, with what they printed.
+//!
+//!     checks [--timeout DURATION] [--verbose] FILE
+//!
+//! FILE has a check per line: a name, a colon and a command; `#` starts a comment. The
+//! command is run directly, without a shell: its words are separated by blanks, and a word
+//! in double quotes may contain blanks. A check passes if its command exits with status 0.
+//! For a check that fails, the program shows the status and what the command wrote to its
+//! standard error (or, if nothing, to its standard output). A command still running after
+//! `--timeout` (10s by default; a duration like `500ms` or `2m`) is killed and fails.
+//! `--verbose` also shows the output of the checks that pass. Exit status: 0 if every check
+//! passed, 1 if one failed, 2 on an error.
+//!
+//! Shows: `std/process` (`output_within` captures both output streams and the exit status
+//! under a time limit; a missing program is `NotFound`), matching on `ExitStatus`,
+//! `std/time` durations, and words split from a line without allocating.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run checks.gm --timeout 1s data/checks.txt
+//!     gamma run checks.gm --verbose --timeout 1s data/checks.txt
+//!     gamma test checks.gm
+cli :: import "std/cli"
+fs :: import "std/fs"
+io :: import "std/io"
+process :: import "std/process"
+str :: import "std/str"
+time :: import "std/time"
+
+/// One line of the checks file.
+Check :: struct {
+    name: string
+    // The command's words, slices of the file's text.
+    argv: []string
+}
+
+/// Splits `line` into words: separated by blanks, or between double quotes. Gives the
+/// number of words, or null for an unclosed quote. Words beyond `out.len` are counted but
+/// not stored.
+split_words :: fn(line: string, out: []string) -> ?usize {
+    n: usize = 0
+    i: usize = 0
+    while i < line.len {
+        c := line[i]
+        if c is ' ' or c is '\t' {
+            i += 1
+            continue
+        }
+        start := i
+        end := i
+        if c is '"' {
+            close := line[i + 1..].index_of('"') else return null
+            start = i + 1
+            end = start + close
+            i = end + 1
+        } else {
+            while i < line.len and line[i] is not ' ' and line[i] is not '\t' { i += 1 }
+            end = i
+        }
+        if n < out.len { out[n] = line[start..end] }
+        n += 1
+    }
+    return n
+}
+
+/// The most words a command may have.
+MAX_WORDS :: 64
+
+/// Reads the checks in `text`, or gives the number of a line it cannot read. The words of
+/// all the checks are in `words`.
+parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> usize!() needs Alloc {
+    // The word lists are slices of `words`, which grows: remember where each starts and
+    // slice once it is complete.
+    spans := list((start: usize, len: usize))
+    defer spans.deinit()
+    number: usize = 0
+    for line in str.lines(text) {
+        number += 1
+        content := str.trim(if i := line.index_of('#') { line[0..i] } else { line })
+        if content.len is 0 { continue }
+        colon := content.index_of(':') else return !number
+        name := str.trim(content[0..colon])
+        buf: [MAX_WORDS]string = [MAX_WORDS]string(fill: "")
+        n := split_words(content[colon + 1..], buf[..]) else return !number
+        if name.len is 0 or n is 0 or n > MAX_WORDS { return !number }
+        spans.push((start: words.items.len, len: n))!
+        words.extend(buf[0..n])!
+        checks.push(Check(name: name, argv: empty_slice(string)))!
+    }
+    for i, s in enumerate(spans.items) { checks.items[i].argv = words.items[s.start..s.start + s.len] }
+    return ()
+}
+
+/// How many lines of output to show for a failed check.
+SHOWN_LINES :: 5
+
+/// Prints `text` indented, at most `limit` lines of it (no limit if null).
+show :: fn(text: []const u8, limit: ?usize) needs Out {
+    shown: usize = 0
+    total: usize = 0
+    for line in str.lines(string(text)) {
+        total += 1
+        if limit is null or shown < limit? {
+            print("    | {}\n", line)
+            shown += 1
+        }
+    }
+    if total > shown { print("    | … {} more lines\n", total - shown) }
+}
+
+/// Prints the result of check `name`, which ran with result `out` and limit `limit`;
+/// returns whether it passed.
+report :: fn(name: string, out: process.Output, limit: Duration, verbose: bool) -> bool needs Out {
+    if process.success(out.status) and not out.timed_out {
+        print("ok    {}\n", name)
+        if verbose { show(out.out.items, null) }
+        return true
+    }
+    buf: [time.DURATION_LEN]u8 = ---
+    if out.timed_out {
+        print("FAIL  {}: killed after {}\n", name, time.format_duration(limit, buf[..]))
+    } else {
+        match out.status {
+            .Exited(code) => print("FAIL  {}: exit status {}\n", name, code)
+            .Signaled(signal) => print("FAIL  {}: killed by signal {}\n", name, signal)
+        }
+    }
+    show(if out.err.items.len > 0 { out.err.items } else { out.out.items }, SHOWN_LINES)
+    return false
+}
+
+usage :: fn() needs Err => eprint("usage: checks [--timeout DURATION] [--verbose] FILE\n")
+
+main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
+    opts := [_]cli.Opt(
+        cli.Opt(long: "timeout", value: "DURATION", help: "kill a command after this long (default 10s)"),
+        cli.Opt(short: 'v', long: "verbose", help: "show the output of passing checks too"),
+    )
+    limit := time.secs(10)
+    verbose := false
+    file: ?string = null
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        good := match a {
+            .Opt(o) => if o.index is 1 {
+                verbose = true
+                true
+            } else if d := time.parse_duration(o.value) and d.ns > 0 {
+                limit = d
+                true
+            } else {
+                false
+            }
+            .Pos(p) => if file is null {
+                file = p
+                true
+            } else {
+                false
+            }
+            _ => false
+        }
+        if not good {
+            usage()
+            return 2
+        }
+    }
+    path := file else {
+        usage()
+        return 2
+    }
+    text := fs.read_all(path) else e => {
+        match e {
+            .Io(err) => eprint("checks: {}: {}\n", path, io.describe(err))
+            .Alloc(_) => eprint("checks: out of memory\n")
+        }
+        return 2
+    }
+    defer free(text)
+    checks := list(Check)
+    defer checks.deinit()
+    words := list(string)
+    defer words.deinit()
+    parse_checks(text, &checks, &words) else line => {
+        eprint("checks: {}:{}: expected a name, a colon and a command\n", path, line)
+        return 2
+    }
+    passed: usize = 0
+    for c in checks.items {
+        out := process.output_within(c.argv, limit) else e => {
+            match e {
+                .Io(.NotFound) => print("FAIL  {}: no program named {}\n", c.name, c.argv[0])
+                .Io(err) => print("FAIL  {}: cannot run {}: {}\n", c.name, c.argv[0], io.describe(err))
+                .Alloc(_) => print("FAIL  {}: out of memory\n", c.name)
+            }
+            continue
+        }
+        defer out.deinit()
+        if report(c.name, out, limit, verbose) { passed += 1 }
+    }
+    print("{} of {} checks passed\n", passed, checks.items.len)
+    return if passed is checks.items.len { 0 } else { 1 }
+}
+
+test "words, with quotes" {
+    words: [4]string = [4]string(fill: "")
+    expect_eq(split_words(`  sh -c "echo a  b" x`, words[..]), 4)
+    expect_eq((words[0], words[2], words[3]), ("sh", "echo a  b", "x"))
+    expect_eq(split_words(`echo ""`, words[..]), 2)
+    expect_eq(words[1], "")
+    expect(split_words(`echo "open`, words[..]) is null)
+    expect_eq(split_words(" \t", words[..]), 0)
+}
+
+test "the checks file" {
+    checks := list(Check)
+    defer checks.deinit()
+    words := list(string)
+    defer words.deinit()
+    ok(parse_checks("# comment\n\nfirst: echo one\nsecond : printf \"%s\\n\" a b  # trailing\n", &checks, &words))
+    expect_eq(checks.items.len, 2)
+    expect_eq(checks.items[0].name, "first")
+    expect_eq(checks.items[0].argv.len, 2)
+    expect_eq(checks.items[1].name, "second")
+    expect_eq(checks.items[1].argv.len, 4)
+    expect_eq(checks.items[1].argv[1], "%s\\n")
+    expect(parse_checks("no colon here\n", &checks, &words) is !1)
+    expect(parse_checks("ok: echo\nempty:\n", &checks, &words) is !2)
+}
+
+test "a failed check shows its errors" {
+    out := process.Output(status: .Exited(3), out: list(u8), err: list(u8))
+    defer out.deinit()
+    ok(out.err.extend("one\ntwo\nthree\nfour\nfive\nsix\nseven\n"))
+    buf: [512]u8 = ---
+    cap := io.Capture(buf: buf[..])
+    passed := with &cap { report("disk", out, time.secs(1), false) }
+    expect(not passed)
+    expect_eq(cap.text(), "FAIL  disk: exit status 3\n    | one\n    | two\n    | three\n    | four\n    | five\n    | … 2 more lines\n")
+}
+
+test "a command that ran too long fails" {
+    out := process.Output(status: .Signaled(9), out: list(u8), err: list(u8), timed_out: true)
+    defer out.deinit()
+    buf: [128]u8 = ---
+    cap := io.Capture(buf: buf[..])
+    passed := with &cap { report("slow", out, time.ms(500), true) }
+    expect(not passed)
+    expect_eq(cap.text(), "FAIL  slow: killed after 500ms\n")
+}

@@ -26,7 +26,7 @@
 //!
 //! Run it from the examples/ directory:
 //!
-//!     gamma run tidy.gm --config data/tidy.toml data/tidy-sample.txt data/tidy-notes.md
+//!     gamma run tidy.gm --config data/tidy.toml data/tidy-sample.txt data/tidy-readme.md
 //!     gamma run tidy.gm --config data/tidy.toml --show-config
 //!     gamma test tidy.gm
 cli :: import "std/cli"

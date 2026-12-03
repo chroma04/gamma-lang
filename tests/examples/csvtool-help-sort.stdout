@@ -1,0 +1,9 @@
+order the rows by a column
+
+usage: csvtool sort -c COLUMN [--numeric] [--reverse] FILE
+
+options:
+  -h, --help             show this help
+  -c, --column <COLUMN>  a name or a number
+      --numeric          compare as numbers (text sorts after them)
+  -r, --reverse          reverse the order

@@ -1,0 +1,335 @@
+//! csvtool: look at and reshape CSV files, one subcommand at a time.
+//!
+//!     csvtool <command> [options] FILE
+//!     csvtool help [COMMAND]
+//!
+//! The commands: `columns` lists the columns, `head` prints the first rows, `select` keeps
+//! some columns, and `sort` orders the rows by a column. Columns are named by their header
+//! or numbered from 1. Every command has its own options and its own help (`csvtool sort
+//! --help`, or `csvtool help sort`); `csvtool --help` lists the commands. Output is CSV,
+//! quoted where needed. Exit status: 0 on success, 2 on a usage error, 1 on any other
+//! error.
+//!
+//! Shows: `std/cli` for a program with subcommands: a table of `Command` for the first
+//! argument, then an option table per command, all parsed by `cli.parse`, with help text
+//! generated from the tables (`cli.help`, `cli.commands_help`). Also `std/csv` reading and
+//! writing, and an arena that holds a whole file's fields.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run csvtool.gm --help
+//!     gamma run csvtool.gm sort -c population --numeric --reverse data/cities.csv
+//!     gamma run csvtool.gm select -c city,founded data/cities.csv
+//!     gamma test csvtool.gm
+arena :: import "std/arena"
+cli :: import "std/cli"
+csv :: import "std/csv"
+fs :: import "std/fs"
+io :: import "std/io"
+str :: import "std/str"
+
+COMMANDS :: [_]cli.Command(
+    cli.Command(name: "columns", help: "list the columns, numbered"),
+    cli.Command(name: "head", help: "print the first rows"),
+    cli.Command(name: "select", help: "keep some columns, in the order given"),
+    cli.Command(name: "sort", help: "order the rows by a column"),
+    cli.Command(name: "help", help: "explain a command"),
+)
+
+/// How each command is called, in the order of `COMMANDS`.
+USAGES :: [_]string(
+    "csvtool columns FILE",
+    "csvtool head [-n N] FILE",
+    "csvtool select -c COLUMNS FILE",
+    "csvtool sort -c COLUMN [--numeric] [--reverse] FILE",
+    "csvtool help [COMMAND]",
+)
+
+HELP :: cli.Opt(short: 'h', long: "help", help: "show this help")
+
+HEAD_OPTIONS :: [_]cli.Opt(HELP, cli.Opt(short: 'n', value: "N", help: "how many rows (default 10)"))
+SELECT_OPTIONS :: [_]cli.Opt(HELP, cli.Opt(short: 'c', long: "columns", value: "COLUMNS", help: "names or numbers, separated by commas"))
+SORT_OPTIONS :: [_]cli.Opt(
+    HELP,
+    cli.Opt(short: 'c', long: "column", value: "COLUMN", help: "a name or a number"),
+    cli.Opt(long: "numeric", help: "compare as numbers (text sorts after them)"),
+    cli.Opt(short: 'r', long: "reverse", help: "reverse the order"),
+)
+HELP_ONLY :: [_]cli.Opt(HELP)
+
+/// The options of each command, in the order of `COMMANDS`.
+options :: fn(command: usize) -> []const cli.Opt {
+    return match command {
+        1 => HEAD_OPTIONS[..]
+        2 => SELECT_OPTIONS[..]
+        3 => SORT_OPTIONS[..]
+        _ => HELP_ONLY[..]
+    }
+}
+
+/// Prints the help of `command`, or the list of commands if it is null.
+print_help :: fn(command: ?usize) needs Out + Alloc {
+    out := list(u8)
+    defer out.deinit()
+    if c := command {
+        out.write("{}\n\n", COMMANDS[c].help)!
+        cli.help(&out, USAGES[c], options(c))!
+    } else {
+        cli.help(&out, "csvtool <command> [options] FILE", HELP_ONLY[..])!
+        cli.commands_help(&out, COMMANDS[..])!
+        out.extend("\n`csvtool help COMMAND` explains a command.\n")!
+    }
+    print("{}", out.items)
+}
+
+/// A CSV file read whole: its header and its rows.
+Table :: struct {
+    header: []const string
+    rows: List([]const string)
+}
+
+/// A copy of `fields` and their text.
+copy_fields :: fn(fields: []const string) -> csv.Error![]const string needs Alloc {
+    copy := make_fill(fields.len, "") else return !.Alloc(.OutOfMemory)
+    for i, f in enumerate(fields) { copy[i] = string(dupe(f) else return !.Alloc(.OutOfMemory)) }
+    return copy
+}
+
+/// Reads the CSV `text`. Everything it allocates comes from `Alloc`: run it in an arena.
+load :: fn(text: string) -> csv.Error!Table needs Alloc {
+    r := csv.reader(text)
+    defer r.deinit()
+    header := try r.header()
+    t := Table(header: header, rows: list([]const string))
+    while fields := try r.next() {
+        t.rows.push(try copy_fields(fields)) else return !.Alloc(.OutOfMemory)
+    }
+    // The header's fields last only until `r.deinit()`.
+    t.header = try copy_fields(header)
+    return t
+}
+
+/// The index of the column `name`: a header, or a number from 1.
+column :: fn(t: ^const Table, name: string) -> ?usize {
+    for i, h in enumerate(t.header) {
+        if h is name { return i }
+    }
+    n := str.parse_int(usize, name) else return null
+    if n >= 1 and n <= t.header.len { return n - 1 }
+    return null
+}
+
+/// Writes `fields` as one CSV record to standard output.
+emit :: fn(fields: []const string) needs Out + Alloc {
+    line := list(u8)
+    defer line.deinit()
+    w := csv.writer(&line, csv.Options(crlf: false))
+    w.record(fields)!
+    print("{}", line.items)
+}
+
+/// Orders `rows` by column `col`: as text, or as numbers with `numeric` (rows whose field
+/// is not a number come after the others, in text order).
+sort_rows :: fn(rows: []([]const string), col: usize, numeric, reverse: bool) {
+    less :: fn(a, b: ^const []const string) -> bool {
+        x := a^[col]
+        y := b^[col]
+        if numeric {
+            nx := str.parse_float(f64, x) else null
+            ny := str.parse_float(f64, y) else null
+            if nx is not null or ny is not null {
+                if nx is null { return false }
+                if ny is null { return true }
+                return if reverse { nx? > ny? } else { nx? < ny? }
+            }
+        }
+        return if reverse { x > y } else { x < y }
+    }
+    rows.stable_sort_by(less)
+}
+
+/// The settings of one command line.
+Request :: struct {
+    command: usize
+    file: ?string = null
+    count: usize = 10
+    columns: string = ""
+    numeric: bool = false
+    reverse: bool = false
+    help: bool = false
+}
+
+/// Reads the command line `args` (without the program's name). On a usage error, prints
+/// what is wrong to standard error and gives null.
+parse_args :: fn(args: []const string) -> ?Request needs Err {
+    if args.len is 0 or args[0] is "-h" or args[0] is "--help" {
+        return Request(command: COMMANDS.len - 1, help: args.len > 0)
+    }
+    command := cli.find_command(COMMANDS[..], args[0]) else {
+        eprint("csvtool: unknown command `{}` (`csvtool --help` lists them)\n", args[0])
+        return null
+    }
+    req := Request(command: command)
+    opts := options(command)
+    for a in cli.parse(args[1..], opts) {
+        match a {
+            .Opt(o) => match opts[o.index].short {
+                'h' => { req.help = true }
+                'n' => {
+                    req.count = str.parse_int(usize, o.value) else {
+                        eprint("csvtool: -n needs a number, not `{}`\n", o.value)
+                        return null
+                    }
+                }
+                'c' => { req.columns = o.value }
+                'r' => { req.reverse = true }
+                _ => { req.numeric = true }
+            }
+            .Pos(p) => {
+                if req.file is not null {
+                    eprint("csvtool {}: one file at a time\n", COMMANDS[command].name)
+                    return null
+                }
+                req.file = p
+            }
+            .Unknown(u) => {
+                eprint("csvtool {}: unknown option {}\n", COMMANDS[command].name, u)
+                return null
+            }
+            .MissingValue(i) => {
+                eprint("csvtool {}: {} needs a value\n", COMMANDS[command].name, opts[i].long)
+                return null
+            }
+            .UnexpectedValue(i) => {
+                eprint("csvtool {}: {} takes no value\n", COMMANDS[command].name, opts[i].long)
+                return null
+            }
+        }
+    }
+    return req
+}
+
+/// Runs the command of `req` on the table `t`; false (with a message) if a column is wrong.
+run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
+    match COMMANDS[req.command].name {
+        "columns" => {
+            for i, h in enumerate(t.header) { print("{:>3}  {}\n", i + 1, h) }
+        }
+        "head" => {
+            emit(t.header)
+            for row in t.rows.items[0..req.count.min(t.rows.items.len)] { emit(row) }
+        }
+        "select" => {
+            picked := list(usize)
+            defer picked.deinit()
+            for name in str.split(req.columns, ",") {
+                picked.push(column(t, name) else {
+                    eprint("csvtool: no column `{}`\n", name)
+                    return false
+                })!
+            }
+            fields := list(string)
+            defer fields.deinit()
+            for i in 0..t.rows.items.len + 1 {
+                row := if i is 0 { t.header } else { t.rows.items[i - 1] }
+                fields.clear()
+                for c in picked.items { fields.push(if c < row.len { row[c] } else { "" })! }
+                emit(fields.items)
+            }
+        }
+        _ => {
+            col := column(t, req.columns) else {
+                eprint("csvtool: no column `{}`\n", req.columns)
+                return false
+            }
+            sort_rows(t.rows.items, col, req.numeric, req.reverse)
+            emit(t.header)
+            for row in t.rows.items { emit(row) }
+        }
+    }
+    return true
+}
+
+main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
+    req := parse_args(Env.args()[1..]) else return 2
+    if req.help {
+        print_help(if COMMANDS[req.command].name is "help" { null } else { req.command })
+        return 0
+    }
+    if COMMANDS[req.command].name is "help" {
+        // `csvtool help` and `csvtool help COMMAND`.
+        topic := req.file else {
+            print_help(null)
+            return 0
+        }
+        c := cli.find_command(COMMANDS[..], topic) else {
+            eprint("csvtool: unknown command `{}`\n", topic)
+            return 2
+        }
+        print_help(c)
+        return 0
+    }
+    path := req.file else {
+        eprint("usage: {}\n", USAGES[req.command])
+        return 2
+    }
+    if COMMANDS[req.command].name in ("select", "sort") and req.columns.len is 0 {
+        eprint("csvtool {}: -c is required\n", COMMANDS[req.command].name)
+        return 2
+    }
+    text := fs.read_all(path) else e => {
+        match e {
+            .Io(err) => eprint("csvtool: {}: {}\n", path, io.describe(err))
+            .Alloc(_) => eprint("csvtool: out of memory\n")
+        }
+        return 1
+    }
+    defer free(text)
+    fields := arena.new()
+    defer fields.deinit()
+    t := with fields.allocator() { load(text) } else e => {
+        match e {
+            .Parse(p) => eprint("csvtool: {}: malformed CSV: {}\n", path, p)
+            .Alloc(_) => eprint("csvtool: out of memory\n")
+        }
+        return 1
+    }
+    return if run(req, &t) { 0 } else { 1 }
+}
+
+test "columns by name or number" {
+    fields := arena.new()
+    defer fields.deinit()
+    t := with fields.allocator() { ok(load("name,age\nada,36\n")) }
+    expect_eq(column(&t, "age"), 1)
+    expect_eq(column(&t, "1"), 0)
+    expect(column(&t, "3") is null)
+    expect(column(&t, "height") is null)
+}
+
+test "numeric sort puts text last" {
+    fields := arena.new()
+    defer fields.deinit()
+    t := with fields.allocator() { ok(load("k,v\na,10\nb,9\nc,n/a\nd,-1\n")) }
+    sort_rows(t.rows.items, 1, true, false)
+    expect_eq((t.rows.items[0][0], t.rows.items[1][0], t.rows.items[2][0], t.rows.items[3][0]), ("d", "b", "a", "c"))
+    sort_rows(t.rows.items, 1, true, true)
+    expect_eq((t.rows.items[0][0], t.rows.items[3][0]), ("a", "c"))
+    sort_rows(t.rows.items, 1, false, false)
+    expect_eq(t.rows.items[0][1], "-1")                       // as text, "-" < "1"
+}
+
+test "command lines" {
+    a := [_]string("sort", "-rc", "age", "--numeric", "people.csv")
+    req := parse_args(a[..])?
+    expect_eq(COMMANDS[req.command].name, "sort")
+    expect_eq((req.columns, req.reverse, req.numeric, req.file), ("age", true, true, "people.csv"))
+    b := [_]string("head", "-n", "3", "x.csv")
+    expect_eq(parse_args(b[..])?.count, 3)
+    errors := list(u8)
+    defer errors.deinit()
+    err := io.ListOut(list: &errors)
+    c := [_]string("frobnicate")
+    expect(with &err { parse_args(c[..]) } is null)
+    expect_eq(string(errors.items), "csvtool: unknown command `frobnicate` (`csvtool --help` lists them)\n")
+}

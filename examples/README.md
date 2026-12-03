@@ -36,6 +36,10 @@ which also show what each example prints.
 | [`routes.gm`](routes.gm) | the shortest route between two places on a map of roads, or the distances to all of them | Dijkstra's algorithm on a `std/collections/heap` of tuples, a hash map from names to indices, adjacency lists |
 | [`scheduler.gm`](scheduler.gm) | simulates one worker that runs jobs by priority as they arrive | two heaps, one ordered by `<` and one by its own comparison (`heap_by`), a discrete-event loop |
 | [`readings.gm`](readings.gm) | the sensor readings of a CSV file between two moments, with their summary | `std/collections/ordered_map` range queries with open bounds, `std/time` RFC 3339 parsing and formatting |
+| [`checks.gm`](checks.gm) | runs a list of commands and reports which succeeded, with their output | `std/process`: `output_within` captures output and exit status under a time limit; a missing program |
+| [`tally.gm`](tally.gm) | files, lines and bytes under directories by extension, with a timestamped log | `std/log` with a handler of its own, `Clock` for times of day and durations, `fs.walk`, the fake clock in tests |
+| [`csvtool.gm`](csvtool.gm) | `columns`, `head`, `select` and `sort` for CSV files | `std/cli` subcommands: a `Command` table, an option table per command, generated help |
+| [`loan.gm`](loan.gm) | asks about a loan, checks each answer, and works out the payments | reading answers from `In`, re-asking with an explanation, `In.terminal`, tests that answer from a string |
 
 ## Starter programs
 
@@ -59,11 +63,11 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Collections | scheduler driven by a priority queue | [`scheduler.gm`](scheduler.gm) |
 | Collections | index with ordered range queries | [`readings.gm`](readings.gm) |
 | System | files matching a glob, with their total size | [`sizes.gm`](sizes.gm) |
-| System | run a command, capture its output and status | not yet |
-| System | timestamped log of events and durations | not yet |
-| Command-line tools | subcommands, flags and `--help` | not yet |
+| System | run a command, capture its output and status | [`checks.gm`](checks.gm) |
+| System | timestamped log of events and durations | [`tally.gm`](tally.gm) |
+| Command-line tools | subcommands, flags and `--help` | [`csvtool.gm`](csvtool.gm) |
 | Command-line tools | colors that turn off when they should | [`search.gm`](search.gm) |
-| Command-line tools | interactive questions with validated answers | not yet |
+| Command-line tools | interactive questions with validated answers | [`loan.gm`](loan.gm) |
 | Network and web | JSON API server | [`todo_api.gm`](todo_api.gm) |
 | Network and web | fetch a resource over HTTP and decode its JSON | not yet |
 | Network and web | line-based TCP chat server | not yet ([`echo.gm`](echo.gm) is a one-client echo server) |

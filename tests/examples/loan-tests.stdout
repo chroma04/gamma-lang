@@ -1,0 +1,4 @@
+test "answers are checked and asked again" ... ok
+test "the payment" ... ok
+test "the input can end early" ... ok
+3 passed, 0 failed

@@ -14,6 +14,9 @@
 //! - `backend: interp` runs the case only on the interpreter. By default it also
 //!   runs through the C back end (`--backend=c`), where a C compiler is available
 //!   and `GAMMA_TEST_C` is not 0, and both must give the same result.
+//! - `os: unix` (or `windows`, `wasi`) runs the case only when compiling for that kind
+//!   of operating system, as the conformance tests' `//! os:` does: for an example
+//!   that runs other programs, which differ between systems.
 //!
 //! The expected standard output is `tests/examples/<case>.stdout` (empty if the
 //! file does not exist). Programs run with `examples/` as their working directory,
@@ -61,6 +64,7 @@ Case :: struct {
     stdin: ?string = null
     exit: u32 = 0
     c_backend: bool = true
+    os: ?string = null
 }
 
 examples_dir :: fn(t: ^const kit.T) -> string needs Alloc => t.repo("examples")
@@ -90,6 +94,7 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
                 case.exit = str.parse_int(u32, value) else return !t.fail("{}:{}: `exit` takes a number", file, n)
             }
             "backend" if value is "interp" => { case.c_backend = false }
+            "os" if value in ("unix", "windows", "wasi") => { case.os = value }
             _ => return !t.fail("{}:{}: unknown setting", file, n)
         }
     }
@@ -105,6 +110,7 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
 /// output becomes the expected one first.
 examples_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     case := try parse_case(t, t.param)
+    if os := case.os and os is not t.cfg.os_kind { return !t.skip("for {} only", os) }
     problems := list(u8)
     try run_lane(t, &case, false, &problems)
     if t.cfg.c and case.c_backend { try run_lane(t, &case, true, &problems) }

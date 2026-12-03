@@ -50,8 +50,7 @@ Next modules, roughly by value (starter route; keep the ceilings):
 - Follow-up: compiler/load/toml.gm (partial reader, line-based errors) could be replaced by
   std/toml (Entry.at → toml.position for lines); touches load/manifest.gm, pkg/lock.gm,
   pkg/edit.gm and their message tests. Not started.
-- Examples still to write with existing modules: run a command (process), timestamped log
-  (log+time), subcommands CLI (cli), interactive prompt (io), HTTP fetch + JSON client
+- Examples still to write with existing modules: HTTP fetch + JSON client
   (http — needs a test server: use send_request/read_reply over loopback in its tests),
   TCP chat (net + fibers or threads).
 - http follow-ups if evidence: `Date` header, keep-alive, concurrent serve on threads.

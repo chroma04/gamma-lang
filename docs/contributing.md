@@ -334,7 +334,9 @@ expected output `<case>.stdout`; the format is described in the header of
 [`tests/harness/examples/examples.gm`](../tests/harness/examples/examples.gm). A new example
 needs at least one case (a test checks this) and must be formatted with `gamma fmt`. Programs
 run with `examples/` as their working directory, so a case's paths are the ones the example's
-doc comment tells readers to type. `BLESS=1` rewrites the `.stdout` files:
+doc comment tells readers to type. A case for an example that runs other programs (`sh`,
+`sleep`) takes `os: unix`, and is skipped on other systems. `BLESS=1` rewrites the `.stdout`
+files:
 
 ```sh
 tools/test.sh --filter wordfreq examples/

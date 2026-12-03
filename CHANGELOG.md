@@ -92,6 +92,9 @@ Versions and what each kind of change means are described in
   handler function (`serve`, `handle_connection`). Bodies by length or chunked, `HEAD`,
   `Expect: 100-continue`, interim replies, size limits, and answers of its own to
   malformed requests (400, 413, 431, 501, 505). No TLS, one request per connection.
+- **`std/cli`: subcommands.** A `Command` table names a program's subcommands;
+  `find_command` looks one up by name and `commands_help` appends the list of commands,
+  aligned, after the text of `help`.
 - **`std/term`**: ANSI text styles (the sixteen palette colors, 256-color and 24-bit
   colors, bold, dim, italic, underline, inverse, strike) through a `Painter`, and cursor
   and screen control. `term.painter()` and `term.error_painter()` color standard output or
@@ -104,7 +107,10 @@ Versions and what each kind of change means are described in
   matching glob patterns); `logscan.gm` (plain or gzip-compressed logs);
   `montecarlo.gm` (π with a confidence interval); `routes.gm` (shortest paths);
   `scheduler.gm` (a priority-queue simulation); `readings.gm` (range queries over
-  timestamped readings); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
+  timestamped readings); `checks.gm` (runs commands, captures their output and
+  status); `tally.gm` (a timestamped log of events and durations); `csvtool.gm`
+  (subcommands with generated help); `loan.gm` (interactive questions with validated
+  answers); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 

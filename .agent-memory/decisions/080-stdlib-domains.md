@@ -138,3 +138,13 @@ finite. Decided design (all in gamma-spec.md §22):
   so goldens are stable; montecarlo's golden uses `--seed 7 --points 100000`.
 - Adding data/readings.csv changed sizes.run's `data/*.csv` golden (re-blessed): new
   files in examples/data/ can break other goldens; run the whole examples/ suite.
+
+## Batch 9 (s91): examples checks, tally, csvtool, loan (+ cli.Command)
+- checks (process.output_within): goldens need real `sh`/`sleep`, so the examples harness
+  gained `os: unix` in .run files (skips elsewhere, like conformance `//! os:`).
+- tally: own `Log` handler (wall time to ms + elapsed since start); its test runs on the
+  test runner's fake clock (stands still unless `Clock.sleep`), Err captured by
+  io.ListOut. Golden covers only stdout (data/tally-tree, a fixed tree).
+- loan: echoes answers when `In.terminal()` is null, so piped transcripts read naturally;
+  `ask(T, …, parse: fn(string) -> string!T)` with the explanation as the error.
+- Renamed examples/data/tidy-notes.md → tidy-readme.md (repo hygiene word rule).

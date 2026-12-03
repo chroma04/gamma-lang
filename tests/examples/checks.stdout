@@ -1,0 +1,11 @@
+ok    greeting
+    | hello, world
+ok    listing
+    | alpha
+    | beta
+    | gamma
+FAIL  failing: exit status 3
+    | disk full
+FAIL  missing: no program named no-such-program
+FAIL  slow: killed after 1s
+2 of 5 checks passed
