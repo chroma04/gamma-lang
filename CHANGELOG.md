@@ -8,6 +8,9 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- `?E!T` is a compile error: write `?(E!T)` for an optional result or `(?E)!T` for a
+  result whose error is optional. It meant the latter, which is rarely what was meant;
+  `gamma fix` adds the parentheses that keep that meaning (spec §5.13).
 - **Types are namespaces for functions.** `T.f :: fn(…)` declares a function named `T.f` in
   the module that declares the struct or union `T`; it is called `T.f(…)` (or `m.T.f(…)`)
   and, if it takes a `T` first, it is a method of `T`. It does not take the module's name

@@ -15,11 +15,6 @@ Before flagging, check "Settled" below: those are decided.
   common case by `header()` (own copy); general rule for std: a reader that reuses its
   buffer must say "valid until the next call" in the first sentence and offer a keeping
   form for the record users keep. Watch for it in future readers (TOML, regex captures).
-- `?E!T` is `(?E)!T` (s91, examples/fractal.gm, once): I wrote `-> ?AllocError!()` meaning
-  "maybe a result"; returning an `AllocError!()` then failed with "expected
-  `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
-  types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
-  around by passing `?Format` instead. Small; do it if it recurs.
 - `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
   `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
   bare `null` fallback always discards the error (uniform whatever T is); conformance

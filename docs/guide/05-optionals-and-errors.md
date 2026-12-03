@@ -105,7 +105,7 @@ Wrapping is one level at a time. `??i32` has two distinct absent values: the out
 
 ## Results and errors
 
-A result type is written `E!T`: success holds a `T`, failure holds an `E`. The error type can be anything, but the convention is a union with one variant per kind of failure, so callers can `match` on it exhaustively:
+A result type is written `E!T`: success holds a `T`, failure holds an `E`. `!` binds looser than the prefix type operators, so `E!?T` is a result holding an optional; an optional *result* is written `?(E!T)`, and plain `?E!T` is an error that asks for the parentheses. The error type can be anything, but the convention is a union with one variant per kind of failure, so callers can `match` on it exhaustively:
 
 ```gamma
 ParseError :: union { Empty, BadDigit: usize, TooBig }

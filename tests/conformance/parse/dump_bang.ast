@@ -30,7 +30,7 @@
   (item
     (binding const b15 (binary + (res-unwrap (ident x)) (int 1))))
   (item
-    (binding const b16 (bang (optional-type (ident u8)) (ident bool))))
+    (binding const b16 (bang (paren (optional-type (ident u8))) (ident bool))))
   (item
     (binding const b17 (bang (ident x) (field (ident y) z))))
   (item
@@ -41,6 +41,7 @@
     (binding const f
       (fn
         (params (param (names r) (ty (error-union-type (ident IoError) (ident usize))))
-          (param (names s) (ty (error-union-type (optional-type (ident E)) (ident T)))))
+          (param (names s)
+            (ty (optional-type (paren (error-union-type (ident E) (ident T)))))))
         (ret (error-union-type (ident E) (ident T)))
         (block)))))

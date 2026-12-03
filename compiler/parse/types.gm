@@ -21,7 +21,20 @@ parse_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     lhs := try p.parse_prefix_type()
     if not p.eat(.Bang) { return lhs }
     ok := try p.parse_type()
+    p.check_optional_error(&lhs, &ok)
     return p.mk_expr(.ErrorUnionType(err: box(lhs), ok: box(ok)), lhs.span.to(ok.span))
+}
+
+/// `?E!T` could mean an optional result or a result with an optional error, so the error
+/// side of `!` is not an unparenthesized optional (§5.8).
+check_optional_error :: fn(p: ^Parser, err: ^const ast.Expr, ok: ^const ast.Expr) needs Alloc {
+    if err.kind is not .OptionalType(_) { return }
+    d := diag.error(err.span.to(ok.span), "an optional error type needs parentheses: `?(E!T)` is an optional result, `(?E)!T` a result whose error is optional")
+    edits := list(diag.Edit)
+    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.lo, hi: err.span.lo), text: "("))!
+    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.hi, hi: err.span.hi), text: ")"))!
+    d.add_fix_edits("write `(?E)!T`, its meaning before parentheses were required", edits.items)
+    p.report_diag(d)
 }
 
 /// A.2 `prefix_type`.

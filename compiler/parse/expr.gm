@@ -486,7 +486,10 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
             _ = p.bump()
             return p.parse_type()
         })
-        if r := rhs { return p.mk_expr(.Bang(lhs: box(lhs), rhs: box(r)), p.span_from(start)) }
+        if r := rhs {
+            p.check_optional_error(&lhs, &r)
+            return p.mk_expr(.Bang(lhs: box(lhs), rhs: box(r)), p.span_from(start))
+        }
     }
     _ = p.bump()
     return p.mk_expr(.ResUnwrap(box(lhs)), p.span_from(start))

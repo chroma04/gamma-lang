@@ -920,7 +920,7 @@ LoadError :: union { ..ReadError, ..ParseError, Missing }   // NotFound, Denied,
 
 ### 5.13 Results
 
-`E!T` holds either a success value of type `T` or an error value of type `E`. `E` may be any type, though it is conventionally a union. `!` in a type is right-associative and binds looser than prefix type operators: `E!?^T` is `E!(?(^T))`. Layout is unspecified.
+`E!T` holds either a success value of type `T` or an error value of type `E`. `E` may be any type, though it is conventionally a union. `!` in a type is right-associative and binds looser than prefix type operators: `E!?^T` is `E!(?(^T))`. The error side may not be an optional without parentheses: `?E!T` is a compile error, written `?(E!T)` for an optional result or `(?E)!T` for a result whose error is optional, since either reading is natural (as with mixing `and` and `or`, §7.8). Layout is unspecified.
 
 ### 5.14 Function types
 
@@ -3353,7 +3353,7 @@ attribute     = ATTR [ '(' [ expr % ',' ] ')' ]
 Types are expressions (§5); this production lists the type-forming syntax.
 
 ```
-type          = prefix_type [ '!' type ]                        // E!T, right-assoc
+type          = prefix_type [ '!' type ]                        // E!T, right-assoc; E not '?' prefix_type (§5.13)
 prefix_type   = '?' prefix_type
               | '^' [ 'const' ] prefix_type
               | '[' ']' [ 'const' ] prefix_type

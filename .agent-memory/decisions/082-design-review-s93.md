@@ -106,6 +106,7 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
    propagating member access (pain point logged twice, s91); bare postfix `?` becomes an
    error naming `try` (Rust's `f()?` today compiles and traps instead of propagating).
 7. **`?E!T` without parentheses is an error** (P4, like mixing `and`/`or`); pain point s91.
+   DONE s94: parse/types.gm `check_optional_error` (type and expression `Bang` positions).
 8. **Non-ASCII character literal at a type narrower than 21 bits is an error**: `b is 'é'`
    over string bytes compiles and never matches (verified). Rust rejects `b'é'`.
 9. **Second-class `fn(sink)` values as format arguments** (rest tuples live only for the
