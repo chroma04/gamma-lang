@@ -56,7 +56,7 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
     counted := counted_fns(s)
     for f in 0..s.fns.items.len {
         if not counted.items[f] { continue }
-        body := s.def_of(f.trunc(u32)).body else continue
+        body := s.def_of(f.to(u32)).body else continue
         if body.kind is not .Block(_) {
             // An expression body: `fn(x) => x + 1`.
             span := body.span
@@ -70,7 +70,7 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
         }
         cx.visit(body)
     }
-    s.cover_counters = cx.map.points.items.len.trunc(u32)
+    s.cover_counters = cx.map.points.items.len.to(u32)
     return cx.map
 }
 
@@ -82,7 +82,7 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
     tests := list(source.Span)
     for i in 0..s.fns.items.len {
         if not is_test(s.fns.items[i].name) { continue }
-        b := s.def_of(i.trunc(u32)).body else continue
+        b := s.def_of(i.to(u32)).body else continue
         tests.push(b.span)!
     }
     out := list(bool)
@@ -94,7 +94,7 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
         for t in tests.items {
             if t.file is sig.span.file and t.lo <= sig.span.lo and sig.span.hi <= t.hi { in_test = true }
         }
-        has_body := s.def_of(i.trunc(u32)).body is not null
+        has_body := s.def_of(i.to(u32)).body is not null
         out.push(has_body and not generated and not is_test(name) and not in_test)!
     }
     return out
@@ -114,7 +114,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     line := cx.s.l.sm.file(span.file).line_col(span.lo).line
     key := (span.file, line)
     if id := cx.ids.get(key) { return id }
-    id := cx.map.points.items.len.trunc(u32)
+    id := cx.map.points.items.len.to(u32)
     cx.map.points.push((file: span.file, line: line))!
     cx.ids.put(key, id)!
     return id

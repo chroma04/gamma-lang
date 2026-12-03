@@ -46,7 +46,7 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     // Jobs not yet arrived, earliest first; their index breaks ties.
     pending := hp.heap((arrives: u64, index: u32))
     defer pending.deinit()
-    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.trunc(u32)))! }
+    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32)))! }
     ready := hp.heap_by(sooner)
     defer ready.deinit()
     now: u64 = 0
@@ -83,7 +83,7 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
         arrives := str.parse_int(u64, fields[1]) else return !number
         takes := str.parse_int(u64, fields[2]) else return !number
         priority := str.parse_int(u32, fields[3]) else return !number
-        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.items.len.trunc(u32)))!
+        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.items.len.to(u32)))!
     }
     return ()
 }

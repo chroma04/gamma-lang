@@ -26,7 +26,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show(&l)
     big := list(u8)
     defer big.deinit()
-    for i in 0..100 { try big.insert(0, i.trunc(u8)) }
+    for i in 0..100 { try big.insert(0, i.to(u8)) }
     print("{} {} {}\n", big.items.len, big.items[0], big.items[99])
     return ()
 }

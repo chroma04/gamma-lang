@@ -146,12 +146,12 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     seed: u64 = 2024
     for u in 1..n {
         // A spanning chain keeps it connected, then extra random edges.
-        try add_edge(&big, (u - 1).trunc(u32), u.trunc(u32), (next_random(&seed) % 50).trunc(u32) + 1)
+        try add_edge(&big, (u - 1).wrap(u32), u.wrap(u32), (next_random(&seed) % 50).wrap(u32) + 1)
     }
     for _ in 0..900 {
-        a := (next_random(&seed) % 300).trunc(u32)
-        b := (next_random(&seed) % 300).trunc(u32)
-        try add_edge(&big, a, b, (next_random(&seed) % 100).trunc(u32) + 1)
+        a := (next_random(&seed) % 300).wrap(u32)
+        b := (next_random(&seed) % 300).wrap(u32)
+        try add_edge(&big, a, b, (next_random(&seed) % 100).wrap(u32) + 1)
     }
     fast := try make(u32, n)
     defer free(fast)

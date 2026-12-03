@@ -161,7 +161,7 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
 
 /// A `usize` expression converted to `t`.
 usize_to :: fn(g: ^Gen, e: string, t: It) -> string needs Alloc {
-    if g.rng.chance(50) { return format("({}).trunc({})", e, t.it_name())! }
+    if g.rng.chance(50) { return format("({}).wrap({})", e, t.it_name())! }
     return format("({}).sat({})", e, t.it_name())!
 }
 

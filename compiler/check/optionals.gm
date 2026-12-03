@@ -188,7 +188,7 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
     count := 0
     for i, v in enumerate(uv.variants) {
         if p := v.payload and p is e {
-            if count is 0 { found = i.trunc(u32) }
+            if count is 0 { found = i.to(u32) }
             count += 1
         }
     }

@@ -23,7 +23,7 @@ pub tir_dump :: fn(s: ^Sema) -> string needs Alloc {
         sig := &s.fns.items[i]
         if sig.span is source.DUMMY or sig.name is "<entry>" or sig.instance is not null { continue }
         if s.l.sm.file(sig.span.file).path.starts_with("<core>") { continue }
-        order.push(i.trunc(u32))!
+        order.push(i.to(u32))!
     }
     order.items.sort_by(fn(a, b: ^const u32) -> bool {
         x := s.fns.items[usize(a^)].span
@@ -86,7 +86,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
     if p := def.parent { head = str.format("{} in {}", head, fn_label(s, p))! }
     d.write_line(0, head)
     for i, l in enumerate(def.locals) {
-        param := def.params.index_of(i.trunc(u32)) is not null
+        param := def.params.index_of(i.to(u32)) is not null
         d.write_line(1, str.format("{} {} {}: {}{}", if param { "param" } else { "local" }, i, l.name, s.show(l.ty), if l.mutable { " mut" } else { "" })!)
     }
     d.write_line(1, str.format("ret {}", s.show(sig.ret))!)

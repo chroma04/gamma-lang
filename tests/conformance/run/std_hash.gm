@@ -8,7 +8,7 @@ sha256 :: hash.sha256
 
 // The input of length `n` used for the boundary cases: byte i is (7 i + 3) mod 256.
 pattern :: fn(buf: []u8, n: usize) -> []u8 {
-    for i in 0..n { buf[i] = ((i * 7 + 3) % 256).trunc(u8) }
+    for i in 0..n { buf[i] = ((i * 7 + 3) % 256).to(u8) }
     return buf[0..n]
 }
 

@@ -78,7 +78,7 @@ v4_at :: fn(s: string, at: usize) -> ParseError!Ipv4 {
             pos += 1
         }
         if v > 255 { return !.Range(start) }
-        out[i] = v.trunc(u8)
+        out[i] = v.to(u8)
     }
     if pos < s.len { return !.Syntax(pos) }
     return Ipv4(octets: out)
@@ -132,7 +132,7 @@ pub parse_ipv6 :: fn(s: string) -> ParseError!Ipv6 {
         }
         if pos - start > 4 { return !.Range(start) }
         if n >= 8 { return !.Syntax(start) }
-        g[n] = v.trunc(u16)
+        g[n] = v.to(u16)
         n += 1
         if pos >= s.len { break }
         if s[pos] is not ':' { return !.Syntax(pos) }
@@ -159,13 +159,13 @@ pub parse_ipv6 :: fn(s: string) -> ParseError!Ipv6 {
     out: [16]u8 = ---
     for i in 0..16 { out[i] = 0 }
     for i in 0..gap_at {
-        out[2 * i] = (g[i] >> 8).trunc(u8)
-        out[2 * i + 1] = (g[i] & 0xff).trunc(u8)
+        out[2 * i] = (g[i] >> 8).wrap(u8)
+        out[2 * i + 1] = (g[i] & 0xff).wrap(u8)
     }
     for j in 0..tail {
         k := 8 - tail + j
-        out[2 * k] = (g[gap_at + j] >> 8).trunc(u8)
-        out[2 * k + 1] = (g[gap_at + j] & 0xff).trunc(u8)
+        out[2 * k] = (g[gap_at + j] >> 8).wrap(u8)
+        out[2 * k + 1] = (g[gap_at + j] & 0xff).wrap(u8)
     }
     return Ipv6(octets: out)
 }

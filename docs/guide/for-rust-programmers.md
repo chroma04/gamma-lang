@@ -223,7 +223,8 @@ Rust's `as` does several jobs at once: widening, truncation, float-to-int satura
 | Rust | Gamma |
 | --- | --- |
 | `x as u64` where `x: u32` | `u64(x)` |
-| `x as u8` where `x: u32` (keeps low bits) | `x.trunc(u8)` |
+| `x as u8` where `x: u32` (keeps low bits) | `x.wrap(u8)` |
+| `u8::try_from(x).unwrap()` | `x.to(u8)` (traps if it does not fit) |
 | `u8::try_from(x).ok()` | `x.checked(u8)`, a `?u8` |
 | `x.min(255) as u8` | `x.sat(u8)` |
 | `f as i32` (saturates, NaN is 0) | `f.sat(i32)` |
@@ -234,7 +235,7 @@ Rust's `as` does several jobs at once: widening, truncation, float-to-int satura
 ```gamma
 main :: fn() needs Out {
     big: u32 = 300
-    print("{} {} {} {}\n", u64(big), big.trunc(u8), big.checked(u8), big.sat(u8))
+    print("{} {} {} {}\n", u64(big), big.wrap(u8), big.checked(u8), big.sat(u8))
     f: f64 = 3.7
     print("{} {} {}\n", f.trunc(i32), f.round(i32), f.to(f32))
 }
@@ -1324,7 +1325,7 @@ test "no leaks" {
 }
 ```
 
-Tests are compiled through C and run in parallel with `-j`. Because the ambient effects are replaced during tests (captured output, in-memory file system, fixed clock and seed), tests are deterministic with no mocking code of your own. There is no `#[should_panic]`: a trap ends the process, so a test cannot expect one. Test a condition that would trap by checking it first, for example with `x.checked(u8)` instead of `x.trunc(u8)`.
+Tests are compiled through C and run in parallel with `-j`. Because the ambient effects are replaced during tests (captured output, in-memory file system, fixed clock and seed), tests are deterministic with no mocking code of your own. There is no `#[should_panic]`: a trap ends the process, so a test cannot expect one. Test a condition that would trap by checking it first, for example with `x.checked(u8)` instead of `x.to(u8)`.
 
 ## Rust habits to unlearn
 
@@ -1340,7 +1341,7 @@ check :: fn(x: i32) -> bool {
 }
 ```
 
-**`as` casts.** There are none. Use `T(x)` when the conversion is lossless and a named method (`trunc`, `checked`, `sat`) otherwise. `T(x)` also replaces `T::from(x)` and `.into()` for numbers, and it rejects lossy conversions at compile time:
+**`as` casts.** There are none. Use `T(x)` when the conversion is lossless and a named method (`to`, `wrap`, `checked`, `sat`) otherwise. `T(x)` also replaces `T::from(x)` and `.into()` for numbers, and it rejects lossy conversions at compile time:
 
 ```gamma error
 narrow :: fn(x: u32) -> u8 {

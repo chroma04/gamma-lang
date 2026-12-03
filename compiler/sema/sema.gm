@@ -631,7 +631,7 @@ pub const_id :: fn(s: ^const Sema, span: source.Span, ty: Ty) -> ?u32 => s.const
 
 /// Registers a constant to evaluate when its value is needed.
 pub add_const :: fn(s: ^Sema, c: tir.ConstDef) -> u32 needs Alloc {
-    id := s.consts.items.len.trunc(u32)
+    id := s.consts.items.len.to(u32)
     s.consts.push(c)!
     s.const_ids.put((c.span, c.ty), id)!
     return id

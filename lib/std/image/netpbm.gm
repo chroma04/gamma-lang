@@ -68,7 +68,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
     if kind is 4 {
         for y in 0..height {
             for x in 0..width {
-                bit := (data[p.pos + y * stride + x / 8] >> (7 - (x % 8).trunc(u32))) & 1
+                bit := (data[p.pos + y * stride + x / 8] >> (7 - (x % 8).wrap(u32))) & 1
                 img.pixels[y * width + x] = if bit is 1 { BLACK } else { WHITE }
             }
         }
@@ -97,7 +97,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
                 // PBM: 1 is black.
                 s[c] = if v is 1 { 0 } else { 255 }
             } else {
-                s[c] = ((v * 255 + maxval / 2) / maxval).trunc(u8)
+                s[c] = ((v * 255 + maxval / 2) / maxval).to(u8)
             }
         }
         img.pixels[i] = if channels is 3 { rgb(s[0], s[1], s[2]) } else { rgb(s[0], s[0], s[0]) }

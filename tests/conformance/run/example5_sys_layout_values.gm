@@ -20,14 +20,14 @@ line :: fn(k: u64) -> Line {
     return l
 }
 
-align_of_param :: fn(l: Line) -> u64 => (&l).addr().trunc(u64) % 64
+align_of_param :: fn(l: Line) -> u64 => (&l).addr().wrap(u64) % 64
 
 through :: fn(l: Line, p: ^Line) -> u64 {
     p.data[0] = 999
-    return l.data[0] + p.addr().trunc(u64) % 64 + align_of_param(l) * 1000
+    return l.data[0] + p.addr().to(u64) % 64 + align_of_param(l) * 1000
 }
 
-page_param :: fn(p: Page) -> u64 => (&p).addr().trunc(u64) % 4096
+page_param :: fn(p: Page) -> u64 => (&p).addr().wrap(u64) % 4096
 
 ret_page :: fn(k: u8) -> Page {
     p := Page(bytes: [64]u8(fill: k))

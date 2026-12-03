@@ -207,7 +207,7 @@ declare_foreign_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, sig: ^const a
     locals := list(tir.LocalDecl)
     for i, p in enumerate(r.params) {
         locals.push(tir.LocalDecl(name: p.name, ty: p.ty, mutable: false, span: p.span))!
-        params.push(i.trunc(u32))!
+        params.push(i.to(u32))!
     }
     f := s.add_fn(
         FnSig(name: name.name, span: name.span, module: module, params: r.params, ret: ret, effects: effects, generics: empty_slice(u32)),

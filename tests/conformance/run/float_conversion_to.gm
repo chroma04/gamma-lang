@@ -2,7 +2,7 @@
 // integer in the unsigned type of the same width (§6.6, §21.3).
 mean :: fn(T: type, xs: []const T) -> f64 where Int(T) {
     s: i64 = 0
-    for x in xs { s += x.trunc(i64) }
+    for x in xs { s += x.to(i64) }
     return s.to(f64) / xs.len.to(f64)
 }
 

@@ -10,7 +10,16 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   core/complex; `std/complex` declares generic `Complex(T)` + add/sub/mul/div/neg/scale/
   conj/abs methods. Seed refreshed for it (the old seed loads core/complex.gm: to build
   with an old seed, restore that file temporarily; gamma1 no longer needs it).
-- TODO 2 narrowing, 5 union spread, 4 using slice, 3 type namespaces, 1 OOM-as-esc.
+- DONE 2 narrowing: int→int `to` = TIR `Builtin.Narrow` (cgen `narrow_fits` 64-bit
+  compares, skipped when the source range is within; interp/eval trap "integer conversion
+  out of range"); `wrap` = old `Trunc`; int `trunc/round/floor/ceil` error, fix → `wrap`
+  (check/methods.gm integer_rounding). Migration: `gamma fix` + scripts; `to` where it
+  fits, `wrap` near `>>`/`&`/hash/bytes and in bigint/interp word code/eval/std hash,
+  random, big, math, compress. Two-stage build + seed refresh. Measured (callgrind, `check
+  compiler`): +3.0% Ir (2.020G vs 1.961G for an all-`wrap` build) after `#inline` on
+  parse `bump` (one check had tipped gcc's inlining there: +5.1% before); wall clock min
+  0.570-0.575s vs 0.576-0.578s, no measurable difference. Kept.
+- TODO 5 union spread, 4 using slice, 3 type namespaces, 1 OOM-as-esc.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

@@ -58,7 +58,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
     if not finish_const(s, id) { return .Failed }
     cell := s.consts.items[usize(id)].cell else return .Failed
     .Int(n) := cell.v else return .Failed
-    return .Known(n.trunc(u64))
+    return .Known(n.to(u64))
 }
 
 /// The length type of a constant `usize` expression over compile-time value parameters,
@@ -364,7 +364,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
     msg: ?[]u8 = null
     if args.len > 1 and .Positional(m) := args[1].kind { msg = const_string(s, module, &m) }
     if depends_on_params(s, ex) {
-        id := s.deferred_asserts.items.len.trunc(u32)
+        id := s.deferred_asserts.items.len.to(u32)
         s.deferred_asserts.push(msg)!
         return tir.mk(s.tys.unit(), .Builtin(.StaticAssert(id), one_expr(ex)), span)
     }

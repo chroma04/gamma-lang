@@ -211,8 +211,8 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
         .Ptr(_, _), .ManyPtr(_, _), .Rawptr, .FnPtr(_) => return m.ptr_of(x) < m.ptr_of(y)
         .Tuple(elems, _) => {
             for i in 0..elems.len {
-                fa := m.field_bytes(t, x, i.trunc(u32))
-                fb := m.field_bytes(t, y, i.trunc(u32))
+                fa := m.field_bytes(t, x, i.to(u32))
+                fb := m.field_bytes(t, y, i.to(u32))
                 if not try m.equal(span, elems[i], fa, fb) { return m.less(span, elems[i], fa, fb) }
             }
             return false
@@ -261,7 +261,7 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
         .Never => return true
         .Tuple(elems, _) => {
             for i in 0..elems.len {
-                if not try m.equal(span, elems[i], m.field_bytes(t, x, i.trunc(u32)), m.field_bytes(t, y, i.trunc(u32))) { return false }
+                if not try m.equal(span, elems[i], m.field_bytes(t, x, i.to(u32)), m.field_bytes(t, y, i.to(u32))) { return false }
             }
             return true
         }
@@ -314,7 +314,7 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
             a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t))!)
             .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t))!)
             for i in 0..def.fields.len {
-                fl := m.field_layout(t, i.trunc(u32))
+                fl := m.field_layout(t, i.to(u32))
                 off := us(fl.off)
                 n := us(m.size(fl.ty))
                 if not try m.equal(span, fl.ty, x[off..off + n], y[off..off + n]) { return false }
@@ -367,7 +367,7 @@ contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c
         }
         .Tuple(elems, _) => {
             for i in 0..elems.len {
-                if try m.equal(span, elems[i], m.field_bytes(cty, c, i.trunc(u32)), x) { return true }
+                if try m.equal(span, elems[i], m.field_bytes(cty, c, i.to(u32)), x) { return true }
             }
             return false
         }

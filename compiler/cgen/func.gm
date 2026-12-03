@@ -312,7 +312,7 @@ call_depth :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
     depth := u32(DEPTH_UNKNOWN)
     def := g.prog.func(f)
     if b := def.body and def.kind is not .Foreign(_) { depth = expr_call_depth(g, b) }
-    g.depth_memo.items[i] = if depth > SHALLOW_DEPTH { DEPTH_UNKNOWN } else { depth.trunc(u8) + 2 }
+    g.depth_memo.items[i] = if depth > SHALLOW_DEPTH { DEPTH_UNKNOWN } else { depth.to(u8) + 2 }
     return depth
 }
 
@@ -818,7 +818,7 @@ frame_locals :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
         set := captured_locals(g)
         filc := g.ty.lay.target.filc
         for i, l in enumerate(def.locals) {
-            out.push((not filc and g.ty.size(l.ty) > MAX_C_LOCAL) or set.get((f, i.trunc(u32))) is not null)!
+            out.push((not filc and g.ty.size(l.ty) > MAX_C_LOCAL) or set.get((f, i.to(u32))) is not null)!
         }
     }
     g.frame_memo.items[at] = out.items
@@ -831,8 +831,8 @@ captured_locals :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc
     set := hash_map.hash_map((u32, u32), bool)
     n := g.prog.fn_count()
     for i in 0..n {
-        d := g.prog.func(i.trunc(u32))
-        if b := d.body { collect_upvars(g.prog, i.trunc(u32), b, &set) }
+        d := g.prog.func(i.wrap(u32))
+        if b := d.body { collect_upvars(g.prog, i.wrap(u32), b, &set) }
     }
     g.captured = set
     return set

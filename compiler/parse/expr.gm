@@ -468,7 +468,7 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
             _ = p.bump()
             index: u32 = 0
             if v := l.value.to_u64() and v <= 0xFFFF_FFFF and l.suffix is null {
-                index = v.trunc(u32)
+                index = v.to(u32)
             } else {
                 p.report(at, "invalid tuple index")
             }

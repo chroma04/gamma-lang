@@ -46,7 +46,7 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
         refs: list(Ref),
     )
     for i in 0..s.defs.items.len {
-        f := i.trunc(u32)
+        f := i.to(u32)
         // Instances repeat the generic definition's spans with concrete types.
         if s.fns.items[i].instance is not null or is_core_file(s, s.fns.items[i].span) { continue }
         def := &s.defs.items[i]

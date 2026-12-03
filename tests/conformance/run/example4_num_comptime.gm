@@ -84,7 +84,7 @@ prime_list :: fn() -> [PRIME_COUNT]u16 {
     k: usize = 0
     for i in 0..SIEVE_N {
         if PRIMES_FLAGS[i] {
-            out[k] = i.trunc(u16)
+            out[k] = i.to(u16)
             k += 1
         }
     }

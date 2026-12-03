@@ -143,7 +143,7 @@ Numbers, arrays, slices, strings and pointers have methods built into the langua
 main :: fn() needs Out {
     // Integers: conversions say what they do on overflow.
     big: i32 = 300
-    print("{} {} {}\n", big.trunc(u8), big.checked(u8), big.sat(u8))
+    print("{} {} {}\n", big.wrap(u8), big.checked(u8), big.sat(u8))
     print("{} {} {}\n", big.min(7), big.clamp(0, 255), (-5).abs())
     print("{}\n", big.to(f64) / 7)
 
@@ -175,7 +175,7 @@ main :: fn() needs Out {
 }
 ```
 
-`checked(T)` gives `null` when the value does not fit, `trunc(T)` drops the high bits, `sat(T)` clamps. The comparison operators order strings and slices by element, and `is` compares them by value.
+`to(T)` traps when the value does not fit, `checked(T)` gives `null`, `wrap(T)` drops the high bits, `sat(T)` clamps. The comparison operators order strings and slices by element, and `is` compares them by value.
 
 ## Memory: `List`, hash maps, arenas
 
@@ -231,7 +231,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {
         small := list(u8)
-        for i in 0..100 { try small.push(i.trunc(u8)) }
+        for i in 0..100 { try small.push(i.to(u8)) }
         print("{} of {} bytes used\n", fb.bytes_used() > 100, store.len)
         r := make(u8, 1000)
         print("a 1000-byte block: {}\n", r)

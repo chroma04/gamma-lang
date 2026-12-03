@@ -486,28 +486,32 @@ lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
 
 | Method | Meaning |
 | --- | --- |
-| `x.trunc(T)` | integers: keep the low bits. Floats: round toward zero, checked to fit |
-| `x.round(T)`, `x.floor(T)`, `x.ceil(T)` | float to integer, rounding as named (checked) |
-| `x.to(F)` | integer or float to the float type `F`: the nearest value, never traps (`i.to(f64)` for an index `i`) |
+| `x.to(T)` | integer to integer: the same value, **checked** (traps if it does not fit). Integer or float to a float type: the nearest value, never traps (`i.to(f64)` for an index `i`) |
+| `x.wrap(T)` | integer to integer: keep the low bits (C's cast), always defined |
+| `x.trunc(T)`, `x.round(T)`, `x.floor(T)`, `x.ceil(T)` | float to integer, rounding as named (checked) |
 | `x.checked(T)` | `?T`: `null` if the value does not fit |
 | `x.sat(T)` | clamp to `T`'s range (NaN becomes 0) |
 | `x.bits(T)` | reinterpret the bytes of one plain-data type as another of the same size |
 
 ```gamma
 lossy_demo :: fn(big: u32, f: f64, g: f32) needs Out {
-    a := big.trunc(u8)                    // low 8 bits, always defined
+    a := big.wrap(u8)                     // low 8 bits, always defined
     b := big.checked(u8) else 255         // 255 if it does not fit
     c := big.sat(u8)                      // clamps to 255
     d := f.trunc(i32)                     // 3.7 -> 3 (traps if out of range or NaN)
     e := f.round(i32)                     // 3.7 -> 4
     raw := g.bits(u32)                    // the IEEE bit pattern of an f32
     print("{} {} {} {} {} {}\n", a, b, c, d, e, raw)
+    n := (big / 2).to(u16)                // traps if the value does not fit
+    print("{}\n", n)
 }
 ```
 
+`to` is the conversion for "I know it fits": it says so, and a Debug or Checked build tells you when you were wrong. Choose `wrap` only when the low bits are what you want, as in hashing or encoding bytes; the two read differently in code review, which is the point.
+
 There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to unions (use `from_tag`), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
 
-> **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.trunc(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
+> **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.to(u8)`, `x.wrap(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
 
 ## Type aliases
 

@@ -56,7 +56,7 @@ hash_text :: fn(text: []const u8, digits: usize) -> string needs Alloc {
     out := list(u8)
     out.reserve(digits.min(12))!
     for _ in 0..digits.min(12) {
-        out.push(HASH_DIGITS[(h & 31).trunc(usize)])!
+        out.push(HASH_DIGITS[(h & 31).wrap(usize)])!
         h >>= 5
     }
     return out.items

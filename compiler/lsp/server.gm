@@ -699,7 +699,7 @@ target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
 component :: fn(v: Value) -> u32 {
     n := as_u64(v) else return 0
     if n > 0xFFFF_FFFF { return 0xFFFF_FFFF }
-    return n.trunc(u32)
+    return n.to(u32)
 }
 
 language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!Value needs Fx {
@@ -769,7 +769,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
     items := list(Value)
     if mc := member_context(t, off) {
         cx := Ctx(a: a, enc: srv.enc, uris: &uris)
-        if found := members(&cx, file, mc.start.trunc(u32), mc.dot.trunc(u32)) {
+        if found := members(&cx, file, mc.start.wrap(u32), mc.dot.wrap(u32)) {
             items = found
         } else {
             // The text up to the dot did not check as a receiver: check it again without
@@ -787,7 +787,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
             b := check_module(dir, ovs.items, path)
             if f := b.file_id(path) {
                 bcx := Ctx(a: b, enc: srv.enc, uris: &uris)
-                if found := members(&bcx, f, mc.start.trunc(u32), mc.dot.trunc(u32)) { items = found }
+                if found := members(&bcx, f, mc.start.wrap(u32), mc.dot.wrap(u32)) { items = found }
             }
             release(b)
         }

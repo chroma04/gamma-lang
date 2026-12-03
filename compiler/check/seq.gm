@@ -99,7 +99,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
             items := list(Expr)
             jts := list(Ty)
             for k in 0..es.len {
-                field := tir.mk(es[k], .Field(tir.mk(ct, .Local(t), span), k.trunc(u32)), span)
+                field := tir.mk(es[k], .Field(tir.mk(ct, .Local(t), span), k.to(u32)), span)
                 items.push(cx.coerce(field, j)^)!
                 jts.push(j)!
             }
@@ -368,7 +368,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             t := cx.temp(st, span)
             items := list(Expr)
             for k in 0..elems.len {
-                field := tir.mk(elems[k], .Field(tir.mk(st, .Local(t), span), k.trunc(u32)), span)
+                field := tir.mk(elems[k], .Field(tir.mk(st, .Local(t), span), k.to(u32)), span)
                 items.push(cx.coerce(field, e0)^)!
             }
             arr := tir.mk(tys.array(u64(elems.len), e0), .Array(items.items), span)

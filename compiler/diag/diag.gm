@@ -225,7 +225,7 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
         pad := spaces(gutter)
         out.write("{}--> {}:{}:{}\n", pad, f.path, line, col)!
         text := f.line_text(line)
-        len := if f.is_ascii() { text.len.trunc(u32) } else { source.char_count(text).trunc(u32) }
+        len := if f.is_ascii() { text.len.to(u32) } else { source.char_count(text).to(u32) }
         end := f.line_col(d.span.hi)
         width := if end.line is line { (end.col - col).max(1) } else { (len + 1 - col).max(1) }
         shown := list(u8)

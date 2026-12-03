@@ -275,7 +275,7 @@ new_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit) -> ?u32 needs L
         cx.error(lit.effect_.span, str.format("`{}` needs {} type argument(s)", info.name, info.params.len)!)
         return null
     }
-    hid := cx.s.handlers.items.len.trunc(u32)
+    hid := cx.s.handlers.items.len.to(u32)
     cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)))!
     for c in lit.clauses {
         known := false

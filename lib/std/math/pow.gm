@@ -49,11 +49,11 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
         } else if iy >= 0x3ff00000 {
             ke := (iy >> 20) - 0x3ff
             if ke > 20 {
-                jj := ly >> (52 - ke).trunc(u32)
-                if (jj <<% (52 - ke).trunc(u32)) is ly { yisint = 2 - (jj & 1).trunc(i32) }
+                jj := ly >> (52 - ke).wrap(u32)
+                if (jj <<% (52 - ke).wrap(u32)) is ly { yisint = 2 - (jj & 1).wrap(i32) }
             } else if ly is 0 {
-                jj := iy >> (20 - ke).trunc(u32)
-                if (jj <<% (20 - ke).trunc(u32)) is iy { yisint = 2 - (jj & 1) }
+                jj := iy >> (20 - ke).wrap(u32)
+                if (jj <<% (20 - ke).wrap(u32)) is iy { yisint = 2 - (jj & 1) }
             }
         }
     }
@@ -182,7 +182,7 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
         if p_lo + POW_OVT > zz - p_hi { return s * inf }
     } else if (j & 0x7fffffff) >= 0x4090cc00 {
         // z <= -1075
-        if j.trunc(u32) is not 0xc090cc00 or i is not 0 { return s * 0.0 }
+        if j.wrap(u32) is not 0xc090cc00 or i is not 0 { return s * 0.0 }
         if p_lo <= zz - p_hi { return s * 0.0 }
     }
 

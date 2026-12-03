@@ -132,7 +132,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         shift := MIN_SHIFT
         while (u64(1) << shift) < need { shift += 1 }
         c := us(shift - MIN_SHIFT)
-        per := (PAGE >> shift).trunc(u32)
+        per := (PAGE >> shift).wrap(u32)
         if m.open[c] is 0 or m.pages.items[m.open[c] - 1].count is per {
             addr := m.next_pages(1) else {
                 free(data)
@@ -272,7 +272,7 @@ kill :: fn(m: ^Memory, base: u64) -> bool needs Alloc {
     pi := us((base - m.base) >> PAGE_BITS)
     pg := &m.pages.items[pi]
     pg.dead += 1
-    full := if pg.shift is LARGE { 1 } else { (PAGE >> pg.shift).trunc(u32) }
+    full := if pg.shift is LARGE { 1 } else { (PAGE >> pg.shift).wrap(u32) }
     if pg.dead is full {
         // Every slot is dead: no allocation will be made in the page again.
         m.retired.push(pi)!

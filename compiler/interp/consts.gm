@@ -181,7 +181,7 @@ const_bits :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty) -> Flow!u1
         .Agg(a) => {
             raw: u128 = 0
             for k, x in enumerate(a.elems) {
-                bf := m.bits_field(t, k.trunc(u32))
+                bf := m.bits_field(t, k.to(u32))
                 raw |= (try m.const_bits(span, x, bf.ty)) << u128(bf.off)
             }
             return raw

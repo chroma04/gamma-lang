@@ -38,7 +38,7 @@ main :: fn() needs Out + Alloc {
     l := squares(5)
     defer l.deinit()
     sum: u32 = 0
-    for i, s in enumerate(l.items) { sum += s * u32(i.trunc(u32)) }
+    for i, s in enumerate(l.items) { sum += s * u32(i.to(u32)) }
     print("{}\n", sum)
     // Nested, with a label on the outer loop.
     grid := [2][3]u8([3]u8(1, 2, 3), [3]u8(4, 5, 6))

@@ -109,7 +109,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
                 if lit := effect_lit(s, yd) {
                     for i in 0..lit.ops.len {
                         if lit.ops[i].name.name is "yield" {
-                            w.yield_ref = DeclRef.Op(yd, i.trunc(u32))
+                            w.yield_ref = DeclRef.Op(yd, i.to(u32))
                             break
                         }
                     }
@@ -524,7 +524,7 @@ operation_use :: fn(w: ^Walker, d: usize, name: ast.Ident) needs Alloc {
     lit := effect_lit(w.s, d) else return
     for i in 0..lit.ops.len {
         if lit.ops[i].name.name is name.name {
-            w.use_decl(name.span, DeclRef.Op(d, i.trunc(u32)))
+            w.use_decl(name.span, DeclRef.Op(d, i.to(u32)))
             return
         }
     }

@@ -176,7 +176,7 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
         src.extend(t.suffix)!
     }
     src.extend("}\n")!
-    c := check_source(src.items, r.opts.mode, lo.trunc(u32), input)
+    c := check_source(src.items, r.opts.mode, lo.to(u32), input)
     src.deinit()
     return c
 }

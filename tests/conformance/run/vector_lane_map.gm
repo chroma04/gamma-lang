@@ -18,9 +18,9 @@ main :: fn() needs Out {
     print("{}\n", g.floor(i32))
     print("{}\n", g.ceil(i64))
     print("{}\n", F4(300.0, -5.0, 1.0e10, 0.0 / 0.0).sat(u8))
-    // Integer lanes: `trunc` keeps the low bits, `sat` clamps.
+    // Integer lanes: `wrap` keeps the low bits, `sat` clamps.
     i := I4(-1, 256, 255, -129)
-    print("{}\n", i.trunc(u8))
+    print("{}\n", i.wrap(u8))
     print("{}\n", i.sat(i8))
 
     a := I4(0, 1, 2, 3)

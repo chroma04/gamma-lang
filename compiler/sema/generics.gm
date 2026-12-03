@@ -356,7 +356,7 @@ pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs
             .Array(n, y, .Plain) => {
                 if .Param(p) := tys.kind(len) and bound_to(binds.items, p) is null {
                     bytes := list(u8)
-                    for i in 0..8 { bytes.push((n >> u64(i * 8)).trunc(u8))! }
+                    for i in 0..8 { bytes.push((n >> u64(i * 8)).wrap(u8))! }
                     v := tys.intern(.Value(.Bytes(tys.int(false, 64), bytes.items)))
                     binds.push(Subst(param: p, ty: v))!
                 }
@@ -473,7 +473,7 @@ pub int_key :: fn(s: ^Sema, ty: Ty, i: bigint.Int) -> types.ConstKey needs Load 
     x := i
     for _ in 0..size {
         low := x.bit_and(bigint.from_u64(255)).to_u64() else 0
-        bytes.push(low.trunc(u8))!
+        bytes.push(low.wrap(u8))!
         x = x.shr(8)
     }
     return .Bytes(ty, bytes.items)
@@ -507,14 +507,14 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
                     s.error(span, "this compile-time string points outside its data (§17.4)")
                     return null
                 }
-                bytes.push(b.trunc(u8))!
+                bytes.push(b.to(u8))!
             }
             return .Str(bytes.items)
         }
         .Float(_), .Agg(_) => {
             // Plain data by its bytes, so that values equal with `is` have one key.
             bytes := list(u8)
-            for _ in 0..s.layout(ty).size.trunc(usize) { bytes.push(0)! }
+            for _ in 0..s.layout(ty).size.to(usize) { bytes.push(0)! }
             if s.canonical_bytes(v, ty, bytes.items) { return .Bytes(ty, bytes.items) }
         }
         _ => {}
@@ -531,7 +531,7 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
     tys := &s.tys
     match v {
         .Int(bits) => {
-            for i in 0..out.len { out[i] = (bits >> u128(i * 8)).trunc(u8) }
+            for i in 0..out.len { out[i] = (bits >> u128(i * 8)).wrap(u8) }
             return tys.is_integer(ty)
         }
         .Bool(b) => {
@@ -553,12 +553,12 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
                 }
                 _ => return false
             }
-            for i in 0..out.len { out[i] = (raw >> u64(i * 8)).trunc(u8) }
+            for i in 0..out.len { out[i] = (raw >> u64(i * 8)).wrap(u8) }
             return true
         }
         .Agg(a) => match tys.kind(ty) {
             .Array(_, elem, _) => {
-                size := s.layout(elem).size.trunc(usize)
+                size := s.layout(elem).size.to(usize)
                 for i, x in enumerate(a.elems) {
                     if (i + 1) * size > out.len or not s.canonical_bytes(x, elem, out[i * size..(i + 1) * size]) { return false }
                 }
@@ -588,8 +588,8 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
 
 /// `canonical_bytes` for a field at byte `offset` of `out`.
 canonical_field :: fn(s: ^Sema, v: tir.Value, ty: Ty, offset: u64, out: []u8) -> bool needs Load {
-    start := offset.trunc(usize)
-    end := start + s.layout(ty).size.trunc(usize)
+    start := offset.to(usize)
+    end := start + s.layout(ty).size.to(usize)
     if end > out.len { return false }
     return s.canonical_bytes(v, ty, out[start..end])
 }
@@ -603,7 +603,7 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
         .Agg(a) := v else return null
         j := if i + 1 is p.path.len { x + k } else { x }
         if j >= u64(a.elems.len) { return null }
-        v = a.elems[j.trunc(usize)]
+        v = a.elems[j.to(usize)]
     }
     return v
 }

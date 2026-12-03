@@ -8,7 +8,7 @@ Pair :: struct { x: Big, y: Big }
 Stop :: effect { stop: esc(code: i64) -> never }
 Fail :: union { Bad: i64 }
 
-big :: fn(k: i64) -> Big => Big(a: [6]i64(k, k + 1, k + 2, k + 3, k + 4, k + 5), tag: (k % 7).trunc(u8))
+big :: fn(k: i64) -> Big => Big(a: [6]i64(k, k + 1, k + 2, k + 3, k + 4, k + 5), tag: (k % 7).to(u8))
 
 sum :: fn(b: Big) -> i64 {
     s: i64 = 0

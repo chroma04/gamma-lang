@@ -87,7 +87,7 @@ Parser :: struct {
 
 new_node :: fn(p: ^Parser) -> u32 needs Alloc {
     p.graph.nodes.push(fresh())!
-    return p.graph.nodes.items.len.trunc(u32) - 1
+    return p.graph.nodes.items.len.to(u32) - 1
 }
 
 new_nested :: fn(p: ^Parser) -> u32 needs Alloc {

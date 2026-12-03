@@ -61,8 +61,8 @@ isqrt :: fn(n: u64) -> u64 {
 
 sqrt_fx :: fn(F :: u32, a: Fx(F)) -> Fx(F) {
     if a.raw <= 0 { return Fx(F)(raw: 0) }
-    wide := a.raw.trunc(u64) << F
-    return Fx(F)(raw: isqrt(wide).trunc(i32))
+    wide := a.raw.wrap(u64) << F
+    return Fx(F)(raw: isqrt(wide).to(i32))
 }
 
 // Quarter-wave sine table in Q16.16, built at compile time from std/math.
@@ -82,12 +82,12 @@ sin_quarter :: fn(angle: Fx(16)) -> Fx(16) {
     // index = angle / (pi/2/64) in Q16.16; pi/2/64 = 0.0245436... = 1608.5 raw
     step: i64 = 1608
     pos := i64(angle.raw) * 65536 / step
-    idx := (pos >> 16).trunc(usize)
+    idx := (pos >> 16).wrap(usize)
     frac := pos & 0xFFFF
     if idx >= TABLE_N - 1 { return Fx(16)(raw: SIN_TABLE[TABLE_N - 1]) }
     lo := i64(SIN_TABLE[idx])
     hi := i64(SIN_TABLE[idx + 1])
-    return Fx(16)(raw: (lo + (((hi - lo) * frac) >> 16)).trunc(i32))
+    return Fx(16)(raw: (lo + (((hi - lo) * frac) >> 16)).wrap(i32))
 }
 
 Q16 :: Fx(16)

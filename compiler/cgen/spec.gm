@@ -78,7 +78,7 @@ nested_spec_of :: fn(fg: ^FnGen, hid: u32, on: bool) -> ?u32 needs sema.Load {
     prog := fg.g.prog
     lit := prog.handler_lit(hid)
     for op in 0..lit.clauses.len {
-        if prog.is_ctl(lit.effect_.eff, op.trunc(u32)) { return null }
+        if prog.is_ctl(lit.effect_.eff, op.to(u32)) { return null }
     }
     effect_ := prog.handler_lit(fg.g.spec_key(s).hid).effect_
     for c in lit.clauses {

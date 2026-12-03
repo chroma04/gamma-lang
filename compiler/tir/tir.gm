@@ -403,8 +403,10 @@ pub lane_scalar :: fn(op: LaneOp) -> Builtin => match op {
 pub Builtin :: union {
     /// `T(x)`: a lossless conversion (§6.5).
     Convert
-    /// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat` (§6.6).
+    /// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat` (§6.6). `Trunc` on
+    /// an integer is `x.wrap(T)`, the low bits; `Narrow` is the integer `x.to(T)`, checked.
     Trunc
+    Narrow
     Round
     Floor
     Ceil

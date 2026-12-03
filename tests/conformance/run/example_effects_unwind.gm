@@ -48,7 +48,7 @@ run_fail :: fn(depth: u32) -> i32 needs Out {
         log(m) => print("  {}\n", m)
     }
     r := with printer, (handler Fail { fail(c) => break c }) {
-        middle(depth).trunc(i32)
+        middle(depth).to(i32)
     }
     return r
 }

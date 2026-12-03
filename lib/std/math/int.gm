@@ -11,14 +11,14 @@
 is_signed :: fn(T: type) -> bool where Int(T) => (T(0) -% 1) < 0
 
 // The magnitude of `x` as a `u128`; never overflows.
-magnitude :: fn(T: type, x: T) -> u128 where Int(T) => x.unsigned_abs().trunc(u128)
+magnitude :: fn(T: type, x: T) -> u128 where Int(T) => x.unsigned_abs().wrap(u128)
 
 // A `u128` magnitude `m` as a non-negative `T`, overflowing (checked) when it does not
 // fit. `who` is the trap message.
 from_magnitude :: fn(T: type, m: u128, who: string) -> T where Int(T) {
     r := m.checked(T) else {
         assert(false, who)
-        return m.trunc(T)
+        return m.wrap(T)
     }
     return r
 }
@@ -65,7 +65,7 @@ pub lcm :: fn(T: type, a, b: T) -> T where Int(T) {
 /// Checked builds).
 pub isqrt :: fn(T: type, n: T) -> T where Int(T) {
     assert(n >= 0, "math.isqrt: n must not be negative")
-    v := n.trunc(u128)
+    v := n.wrap(u128)
     if v < 2 { return n }
     // Newton's iteration from a starting point that is at least the root; it decreases
     // strictly until it reaches the floor of the root.
@@ -75,21 +75,21 @@ pub isqrt :: fn(T: type, n: T) -> T where Int(T) {
         if y >= x { break }
         x = y
     }
-    return x.trunc(T)
+    return x.wrap(T)
 }
 
 /// The floor of the base-2 logarithm of `n`, that is the index of its highest set bit.
 /// `n` must be greater than 0; otherwise it traps (Debug and Checked builds).
 pub ilog2 :: fn(T: type, n: T) -> u32 where Int(T) {
     assert(n > 0, "math.ilog2: n must be greater than 0")
-    return 127 - @clz(n.trunc(u128))
+    return 127 - @clz(n.wrap(u128))
 }
 
 /// The floor of the base-10 logarithm of `n`: the number of decimal digits of `n` minus
 /// one. `n` must be greater than 0; otherwise it traps (Debug and Checked builds).
 pub ilog10 :: fn(T: type, n: T) -> u32 where Int(T) {
     assert(n > 0, "math.ilog10: n must be greater than 0")
-    v := n.trunc(u128)
+    v := n.wrap(u128)
     bits := 127 - @clz(v)
     // 1233 / 4096 approximates log10(2) from below, so `t` is the answer or one less.
     t := (bits * 1233) >> 12

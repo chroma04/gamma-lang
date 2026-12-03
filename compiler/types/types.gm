@@ -159,7 +159,7 @@ pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
         _ => 0
     }
     for_each_component(&k, fn(c: Ty) { flags |= t.flags.items[usize(c.id)] })
-    id := t.kinds.items.len.trunc(u32)
+    id := t.kinds.items.len.to(u32)
     // The table keeps the kind: its slices may be the caller's temporaries.
     owned := owned_kind(k)
     t.kinds.push(owned)!
@@ -259,7 +259,7 @@ pub mentions_error :: fn(t: ^const Types, ty: Ty) -> bool => t.flags.items[usize
 // ---------------------------------------------------------------------------------
 
 pub fresh_adt :: fn(t: ^Types, name: string) -> u32 needs Alloc {
-    id := t.adt_names.items.len.trunc(u32)
+    id := t.adt_names.items.len.to(u32)
     t.adt_names.push(name)!
     t.adt_templates.push(id)!
     return id
@@ -277,14 +277,14 @@ pub template :: fn(t: ^const Types, id: u32) -> u32 => t.adt_templates.items[usi
 
 pub fresh_effect :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.effect_names.push(name)!
-    return (t.effect_names.items.len - 1).trunc(u32)
+    return (t.effect_names.items.len - 1).to(u32)
 }
 
 pub effect_name :: fn(t: ^const Types, id: u32) -> string => t.effect_names.items[usize(id)]
 
 pub fresh_param :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.param_names.push(name)!
-    return (t.param_names.items.len - 1).trunc(u32)
+    return (t.param_names.items.len - 1).to(u32)
 }
 
 pub param_name :: fn(t: ^const Types, id: u32) -> string => t.param_names.items[usize(id)]
@@ -329,7 +329,7 @@ pub len_expr :: fn(t: ^Types, op: LenOp, lhs, rhs: Ty) -> Ty needs Alloc {
 /// The key of the `usize` value `n`.
 pub usize_key :: fn(t: ^Types, n: u64) -> ConstKey needs Alloc {
     bytes := list(u8)
-    for i in 0..8 { bytes.push((n >> u64(i * 8)).trunc(u8))! }
+    for i in 0..8 { bytes.push((n >> u64(i * 8)).wrap(u8))! }
     return .Bytes(t.usize_ty(), bytes.items)
 }
 

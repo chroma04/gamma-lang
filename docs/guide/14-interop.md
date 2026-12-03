@@ -84,7 +84,7 @@ c_len :: fn(n: usize) -> c.c_uint {
 }
 ```
 
-(`T(x)` checks the *type's* range, never a proven value range, so whether a conversion is legal never depends on how clever the compiler's analysis is. Use `trunc`, `checked` or `sat`, as in [chapter 4](04-types.md).)
+(`T(x)` checks the *type's* range, never a proven value range, so whether a conversion is legal never depends on how clever the compiler's analysis is. Use `to`, `wrap`, `checked` or `sat`, as in [chapter 4](04-types.md).)
 
 ### Callbacks
 
@@ -364,7 +364,7 @@ Everything in this chapter that crosses into C or bypasses the checks puts a con
 >
 > - **Forgetting `Sys`** on a function that calls a foreign function or touches a `#global`.
 > - **Passing a Gamma `string` as a `cstring`.** Use a `c"..."` literal, or a buffer you have NUL-terminated.
-> - **Implicit narrowing** (`usize` to `c_uint`). Use `.checked(...)`, `.trunc(...)` or `.sat(...)`.
+> - **Implicit narrowing** (`usize` to `c_uint`). Use `.to(...)`, `.checked(...)`, `.wrap(...)` or `.sat(...)`.
 > - **Putting a slice, tuple, optional or result in a foreign signature.** Pass a `[^]T` pointer and a `usize` length instead.
 > - **Variadic arguments of the wrong width.** Convert integers to at least `c_int` width and floats to `f64` yourself.
 > - **Annotating a foreign function `needs not` when it is not pure.** The compiler trusts you.

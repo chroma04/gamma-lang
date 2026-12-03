@@ -208,7 +208,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
             if site.param is t.param { _ = check_template(s, req.span, parsed, site.args) }
         }
         index := list(u32)
-        for k in 0..parsed.specs.len { index.push(if parsed.indices.len > 0 { parsed.indices[k].trunc(u32) } else { k.trunc(u32) })! }
+        for k in 0..parsed.specs.len { index.push(if parsed.indices.len > 0 { parsed.indices[k].to(u32) } else { k.to(u32) })! }
         table := new(tir.TemplateTable(pieces: parsed.pieces, specs: parsed.specs, index: index.items))!
         tables.push(tir.mk(s.tys.intern(.Rawptr), .Template(table), req.span)^)!
         tables.push(tir.mk(s.tys.string_ty(), .Str(t.text), req.span)^)!
@@ -283,7 +283,7 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     ps := list(u32)
     ps.extend(def.params)!
     for g in tps {
-        l := locals.items.len.trunc(u32)
+        l := locals.items.len.to(u32)
         locals.push(tir.LocalDecl(name: "template", ty: raw, mutable: false, span: gsig.span))!
         locals.push(tir.LocalDecl(name: "template_text", ty: s.tys.string_ty(), mutable: false, span: gsig.span))!
         hidden.push((param: g, table: l, text: l + 1))!

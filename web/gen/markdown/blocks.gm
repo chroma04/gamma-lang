@@ -575,7 +575,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             p.advance_offset(after, false)
             p.close_unmatched_blocks()
             h := p.add_child(.Heading)
-            p.t.nodes.items[h].level = n.trunc(u8)
+            p.t.nodes.items[h].level = n.to(u8)
             text := p.line[p.offset..]
             // A closing sequence of `#`s, with the spaces around it, is not part of the text.
             p.t.nodes.items[h].content.extend(strip_closing_hashes(text))!
@@ -601,7 +601,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
     // HTML block.
     if not p.indented and rest.starts_with("<") {
         for kind in 1..=7 {
-            if not html_block_start(rest, kind.trunc(u8)) { continue }
+            if not html_block_start(rest, kind.to(u8)) { continue }
             if kind is 7 {
                 // Type 7 cannot interrupt a paragraph.
                 if cont_kind is .Paragraph { continue }
@@ -610,7 +610,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             p.close_unmatched_blocks()
             // The offset stays where it is: the indentation belongs to the block.
             b := p.add_child(.HtmlBlock)
-            p.t.nodes.items[b].html_type = kind.trunc(u8)
+            p.t.nodes.items[b].html_type = kind.to(u8)
             return 2
         }
     }

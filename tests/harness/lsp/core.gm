@@ -18,7 +18,7 @@ definition_in_the_core_library_points_into_the_source_tree :: fn(t: ^kit.T) -> k
     try t.check(str.strip_suffix(target, "/lib/core/list.gm") is not null, "{}", show(d))
     try t.expect_text("the file of the definition", list_src, try t.read(uri_path(target)))
     line := try as_int(t, dig(d, "range.start.line"))
-    try t.check(str.strip_prefix(nth_line(list_src, line.trunc(usize)), "pub list ::") is not null, "{}", show(d))
+    try t.check(str.strip_prefix(nth_line(list_src, line.to(usize)), "pub list ::") is not null, "{}", show(d))
     // Hover shows the documentation of the core declaration.
     h := try l.result("textDocument/hover", at(main, 1, 11))
     value := try as_text(t, dig(h, "contents.value"))
@@ -53,7 +53,7 @@ definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn
     try t.expect_text("the copy", list_src, try t.read(target))
     try expect_read_only(t, target)
     line := try as_int(t, dig(d, "range.start.line"))
-    try t.check(str.strip_prefix(nth_line(list_src, line.trunc(usize)), "pub list ::") is not null, "{}", show(d))
+    try t.check(str.strip_prefix(nth_line(list_src, line.to(usize)), "pub list ::") is not null, "{}", show(d))
     // A second request finds the file in place.
     again := try l.result("textDocument/definition", at(main, 1, 11))
     try t.check(same(again, d), "the second answer differs: {}", show(again))

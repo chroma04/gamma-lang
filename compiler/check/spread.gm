@@ -134,7 +134,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
     base := cx.bind_temp(v, stmts)
     parts := list(SpreadPart)
     for k, t in enumerate(elems) {
-        proj := tir.mk(t, .Field(base, k.trunc(u32)), e.span)
+        proj := tir.mk(t, .Field(base, k.to(u32)), e.span)
         name: ?string = if names.len > 0 { names[k] } else { null }
         parts.push(SpreadPart(name: name, value: proj))!
     }
@@ -277,7 +277,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
                 id := ast.Ident(name: n, span: e.span)
                 written.push(ast.Arg(kind: .Named(id, synthetic(.Field(new(base)!, id), e.span)), span: e.span))!
             } else {
-                written.push(ast.Arg(kind: .Positional(synthetic(.TupleField(new(base)!, i.trunc(u32), e.span), e.span)), span: e.span))!
+                written.push(ast.Arg(kind: .Positional(synthetic(.TupleField(new(base)!, i.to(u32), e.span), e.span)), span: e.span))!
             }
         }
     }

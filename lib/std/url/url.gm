@@ -149,7 +149,7 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
             port = port * 10 + u32(c - '0')
             if port > 65535 { return !.BadPort(host_end + 1) }
         }
-        u.port = port.trunc(u16)
+        u.port = port.to(u16)
     }
     return ()
 }

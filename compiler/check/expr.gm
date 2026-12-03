@@ -1076,7 +1076,7 @@ field_of :: fn(cx: ^FnCx, b0: ^Expr, name: ast.Ident, span: source.Span) -> ^Exp
     match tys.kind(bt) {
         .Tuple(elems, names) => {
             for i, n in enumerate(names) {
-                if n is name.name { return tir.mk(elems[i], .Field(b, i.trunc(u32)), span) }
+                if n is name.name { return tir.mk(elems[i], .Field(b, i.to(u32)), span) }
             }
         }
         .Slice(c, e) => {
@@ -1121,7 +1121,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
     for i, f in enumerate(fields) {
         if f.name is not name { continue }
         if not cx.field_visible_here(f.vis, bt) { cx.error(span, hidden_field_message(cx, name, bt, f.vis)) }
-        return tir.mk(f.ty, .Field(b, i.trunc(u32)), span)
+        return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
     .Adt(id, _) := cx.s.tys.kind(bt) else return null
     if not cx.s.adts.items[usize(id)].has_using { return null }

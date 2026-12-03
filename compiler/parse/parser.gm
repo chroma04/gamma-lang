@@ -130,6 +130,7 @@ span :: fn(p: ^const Parser) -> source.Span => p.tok().span
 lo :: fn(p: ^const Parser) -> u32 => p.span().lo
 
 /// Consumes the current token (never moves past `Eof`) and returns it.
+#inline
 bump :: fn(p: ^Parser) -> syntax.Token {
     t := p.tok()^
     if t.kind is not .Eof {

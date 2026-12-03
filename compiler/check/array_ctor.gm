@@ -156,7 +156,7 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
     }
     arms := list(tir.Arm)
     for i in 0..uv.variants.len {
-        arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.trunc(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))!
+        arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.to(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))!
     }
     return tir.mk(tys.usize_ty(), .Match(v, arms.items), span)
 }

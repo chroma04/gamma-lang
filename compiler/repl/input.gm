@@ -196,7 +196,7 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
             if .Binding(b) := tree.items[0].kind {
                 if .Fn(f) := b.init.kind {
                     if .Block(block) := f.body {
-                        off := STMT_PREFIX.len.trunc(u32)
+                        off := STMT_PREFIX.len.to(u32)
                         bindings := list(Bound)
                         for st in block.stmts {
                             if .Binding(bd) := st.kind {
@@ -213,8 +213,8 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
         }
     }
     if c.items is null and c.stmts is null {
-        end := str.trim_end(text).len.trunc(u32)
-        stmts_at_end := (stmts_parse.first_err else 0) >= STMT_PREFIX.len.trunc(u32) + end and stmts_parse.first_err is not null
+        end := str.trim_end(text).len.to(u32)
+        stmts_at_end := (stmts_parse.first_err else 0) >= STMT_PREFIX.len.to(u32) + end and stmts_parse.first_err is not null
         items_at_end := (items_parse.first_err else 0) >= end and items_parse.first_err is not null
         c.incomplete = stmts_at_end or items_at_end
     }
@@ -347,10 +347,10 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
     stray := scan(text).stray
     items_err := parse_items(text).first_err
     stmts_err := parse_stmts(text).first_err
-    pre := STMT_PREFIX.len.trunc(u32)
+    pre := STMT_PREFIX.len.to(u32)
     if not stray and items_err is not null {
         if p := stmts_err {
-            if p >= pre + str.trim_end(text).len.trunc(u32) { return "error: the input ends where more is expected\n" }
+            if p >= pre + str.trim_end(text).len.to(u32) { return "error: the input ends where more is expected\n" }
         }
     }
     use_stmts := false

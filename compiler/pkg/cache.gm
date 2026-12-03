@@ -108,7 +108,7 @@ subdirs :: fn(p: string) -> List(string) needs Alloc + Fs {
 age :: fn(c: ^const Cleaner, t: ?i64) -> u64 {
     v := t else return 0
     if c.now <= v { return 0 }
-    return (c.now - v).trunc(u64)
+    return (c.now - v).to(u64)
 }
 
 stale :: fn(c: ^const Cleaner, t: ?i64) -> bool => c.policy.all or age(c, t) >= c.policy.older_than

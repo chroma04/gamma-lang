@@ -304,8 +304,8 @@ pub(package) bit_width :: fn(s: ^const Sema, t: Ty) -> ?u64 {
 /// The width in bits of a value of `t` as a `#bits` field (§5.10.5), or for any other
 /// type its size in bits.
 pub field_bits :: fn(s: ^Sema, t: Ty) -> u32 needs Alloc {
-    if w := s.bit_width(t) { return w.trunc(u32) }
-    return (8 * s.layout(t).size).trunc(u32)
+    if w := s.bit_width(t) { return w.to(u32) }
+    return (8 * s.layout(t).size).to(u32)
 }
 
 /// A field of a `#bits` struct: bit offset, width and type.

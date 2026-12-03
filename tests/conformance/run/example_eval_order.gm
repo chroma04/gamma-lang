@@ -2,7 +2,7 @@ Counter :: struct { n: u32 = 0 }
 
 next :: fn(c: ^Counter) -> usize {
     c.n += 1
-    return (c.n - 1).trunc(usize)
+    return (c.n - 1).to(usize)
 }
 
 trace :: fn(c: ^Counter, label: string, v: i32) -> i32 needs Out {

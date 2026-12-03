@@ -68,7 +68,7 @@ pub world :: fn() -> World needs Alloc {
 
 pub deinit :: fn(w: ^World) {
     for i in 0..w.rooms.len() {
-        r := w.rooms.get(i.trunc(u16))?
+        r := w.rooms.get(i.to(u16))?
         r.items.deinit()
     }
     w.rooms.deinit()

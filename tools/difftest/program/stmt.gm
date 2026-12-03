@@ -9,7 +9,7 @@ push_var :: fn(g: ^Gen, name: string, ty: Ty, assignable: bool) needs Alloc {
     g.vars.push(Var(name: name, ty: ty, assignable: assignable))!
 }
 
-expr_depth :: fn(g: ^Gen) -> u32 => 1 + g.rng.below(4).trunc(u32)
+expr_depth :: fn(g: ^Gen) -> u32 => 1 + g.rng.below(4).wrap(u32)
 
 block :: fn(g: ^Gen, out: ^List(u8), level: usize, count: usize) needs Alloc {
     mark := g.vars.items.len

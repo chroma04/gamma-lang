@@ -4,11 +4,11 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
-- s93 review (decisions/082, all PROPOSED, awaiting the user): measured recurring pain:
-  OOM as `!` (3,437 line-final `)!` in compiler/), `trunc` as "fits" (957 vs 0 trapping
-  narrowings), `.items` (4,953), one-function-per-name splitting modules (Waiters,
-  WaitGroup), `b is 'é'` never matching bytes, `s.show(t)` strings only to format again
-  (376). Act only on the user's choice.
+- s93 review (decisions/082; user accepted 1-5 + dropping complex, PR #153, progress in
+  082 "Status"): OOM as `!` (3,437 line-final `)!` in compiler/), `.items` (4,953),
+  one-function-per-name splitting modules (Waiters, WaitGroup), error unions one level
+  deep. Fixed: `trunc` as "fits" (now `to`/`wrap`). Still only proposed: `b is 'é'` never
+  matching bytes, `s.show(t)` strings only to format again (376).
 - Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
   header fields from `next()` and they were overwritten by later rows. Fixed for the
   common case by `header()` (own copy); general rule for std: a reader that reuses its

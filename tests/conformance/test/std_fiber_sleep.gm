@@ -240,7 +240,7 @@ sender :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
 receiver :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
     while x := h.c.recv() {
         rec(h.log, x)
-        rec(h.log, Clock.now().since(h.t0).to_ms().trunc(u32))
+        rec(h.log, Clock.now().since(h.t0).to_ms().to(u32))
     }
     rec(h.log, 0)
 }
@@ -249,7 +249,7 @@ ticker :: fn(h: ^Chat) needs fiber.Sched(Clock) + Clock {
     // Sleeps on a different rhythm, between the sends.
     for i in 0..3 {
         fiber.sleep(time.ms(15))
-        rec(h.log, 100 + Clock.now().since(h.t0).to_ms().trunc(u32))
+        rec(h.log, 100 + Clock.now().since(h.t0).to_ms().to(u32))
     }
 }
 

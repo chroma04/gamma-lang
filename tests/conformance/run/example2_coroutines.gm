@@ -18,7 +18,7 @@ risky :: fn(n: i64) needs Gen + Abort + Out {
     defer print("  risky cleanup\n")
     for i in 1..=n {
         Gen.next(i * i)
-        if i is 3 { Abort.abort(40 + i.trunc(i32)) }
+        if i is 3 { Abort.abort(40 + i.to(i32)) }
     }
 }
 

@@ -100,7 +100,7 @@ render :: fn(key: u32, value: i64, out: []u8) -> usize {
         n += 1
         v = -v
     }
-    n += put_num(v.trunc(u64), out[n..])
+    n += put_num(v.to(u64), out[n..])
     out[n] = '\n'
     return n + 1
 }
@@ -110,7 +110,7 @@ put_num :: fn(x: u64, out: []u8) -> usize {
     k: usize = 0
     v := x
     while true {
-        tmp[k] = '0' + (v % 10).trunc(u8)
+        tmp[k] = '0' + (v % 10).to(u8)
         k += 1
         v /= 10
         if v is 0 { break }

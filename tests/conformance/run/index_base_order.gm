@@ -22,15 +22,15 @@ geta :: fn(p: ^[3]i32) -> ^[3]i32 needs Out {
 }
 main :: fn() needs Out {
     m := M(v: [3]i32(0, 0, 0))
-    getm(&m).v[o("idx", 1).trunc(usize)] = o("rhs", 5)
+    getm(&m).v[o("idx", 1).wrap(usize)] = o("rhs", 5)
     print("\n")
     arr := [3]i32(0, 0, 0)
-    gets(arr[..])[o("idx", 2).trunc(usize)] = o("rhs", 7)
+    gets(arr[..])[o("idx", 2).to(usize)] = o("rhs", 7)
     print("\n")
-    getp(arr[..].ptr)[o("idx", 0).trunc(usize)] = o("rhs", 9)
+    getp(arr[..].ptr)[o("idx", 0).to(usize)] = o("rhs", 9)
     print("\n")
-    geta(&arr)[o("idx", 1).trunc(usize)] = o("rhs", 8)
+    geta(&arr)[o("idx", 1).wrap(usize)] = o("rhs", 8)
     print("\n")
-    y := [3]i32(o("a", 0), o("b", 1), o("c", 2))[o("d", 1).trunc(usize)]
+    y := [3]i32(o("a", 0), o("b", 1), o("c", 2))[o("d", 1).to(usize)]
     print("\n{} {} {}\n", m.v, arr, y)
 }

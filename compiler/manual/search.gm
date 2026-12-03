@@ -221,7 +221,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
 /// At most this many query words count.
 MAX_TERMS: usize : 32
 
-bit :: fn(k: usize) -> u64 => u64(1) << k.trunc(u6)
+bit :: fn(k: usize) -> u64 => u64(1) << k.wrap(u6)
 
 /// Whether `a` is a better match than `b`.
 closer :: fn(a, b: ^const Hit) -> bool {

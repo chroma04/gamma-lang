@@ -32,7 +32,7 @@ format_value :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, top: bool) -> st
                     out.extend(names[i])!
                     out.extend(": ")!
                 }
-                try format_value(m, out, et, m.field_bytes(t, b, i.trunc(u32)), false)
+                try format_value(m, out, et, m.field_bytes(t, b, i.to(u32)), false)
             }
             if elems.len is 1 and names.len is 0 { out.push(',')! }
             out.push(')')!
@@ -76,9 +76,9 @@ fmt_adt :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8) -> string!() needs Al
                 fb: []u8 = empty_slice(u8)
                 if m.bits_struct_ty(t) is not null {
                     fb = m.tmp(m.size(f.ty))
-                    m.read_field(t, b, i.trunc(u32), fb)
+                    m.read_field(t, b, i.to(u32), fb)
                 } else {
-                    fb = m.field_bytes(t, b, i.trunc(u32))
+                    fb = m.field_bytes(t, b, i.to(u32))
                 }
                 r := format_value(m, out, f.ty, fb, false)
                 m.release(mk)
@@ -101,7 +101,7 @@ fmt_adt :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8) -> string!() needs Al
                             out.extend(names[i])!
                             out.extend(": ")!
                         }
-                        try format_value(m, out, et, m.field_bytes(pt, pb, i.trunc(u32)), false)
+                        try format_value(m, out, et, m.field_bytes(pt, pb, i.to(u32)), false)
                     }
                 } else {
                     try format_value(m, out, pt, pb, false)
@@ -191,14 +191,14 @@ fmt_int :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8) needs Alloc {
 // ---------------------------------------------------------------------------------
 
 /// 2^k as an `f64`, for k in the normal range.
-fmt_pow2 :: fn(k: i32) -> f64 => ((k + 1023).trunc(u64) << 52).bits(f64)
+fmt_pow2 :: fn(k: i32) -> f64 => ((k + 1023).wrap(u64) << 52).bits(f64)
 
 /// The value of the float of `bits` width in `b`, widened exactly to `f64`.
 fmt_float_bits :: fn(m: ^const Machine, bits: u16, b: []const u8) -> f64 {
     raw := m.get_uint(b)
-    if bits is 64 { return raw.trunc(u64).bits(f64) }
-    if bits is 32 { return raw.trunc(u32).bits(f32).to(f64) }
-    h := raw.trunc(u16)
+    if bits is 64 { return raw.wrap(u64).bits(f64) }
+    if bits is 32 { return raw.wrap(u32).bits(f32).to(f64) }
+    h := raw.wrap(u16)
     neg := h & 0x8000 is not 0
     e := i32((h >> 10) & 0x1f)
     man := h & 0x3ff
@@ -250,7 +250,7 @@ fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> (n: usize, exp: i32) needs A
 fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
     h := x.bits(u64)
     // x = c * 2^q exactly, in binary16's terms.
-    be := ((h >> 52) & 0x7ff).trunc(i32) - 1023 // the exponent of x
+    be := ((h >> 52) & 0x7ff).wrap(i32) - 1023 // the exponent of x
     low := be < -14
     q: i32 = if low { -24 } else { be - 10 }
     c := x / fmt_pow2(q)
@@ -261,11 +261,11 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
     incl := cu & 1 is 0
     buf := [32]u8(fill: 0)
     for digits in 1..=17 {
-        text := fmtlib.sci(x, (digits - 1).trunc(u32), buf[..])
+        text := fmtlib.sci(x, (digits - 1).to(u32), buf[..])
         sp := fmt_split_exp(text, dig)
         d: i64 = 0
         for k in 0..sp.n { d = d * 10 + i64(dig[k] - '0') }
-        e10 := sp.exp - (digits - 1).trunc(i32)
+        e10 := sp.exp - (digits - 1).to(i32)
         // The correctly rounded candidate, then its neighbours: a tie in the rounding can
         // fall outside the interval while a neighbour is inside.
         for delta in [3]i64(0, -1, 1) {
@@ -278,7 +278,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
             if ok {
                 nb := fmtlib.dec(cand, buf[..])
                 for k in 0..nb.len { dig[k] = nb[k] }
-                return (n: nb.len, exp: e10 + nb.len.trunc(i32) - 1)
+                return (n: nb.len, exp: e10 + nb.len.to(i32) - 1)
             }
         }
     }
@@ -307,7 +307,7 @@ fmt_float :: fn(out: ^List(u8), x: f64, bits: u16) needs Alloc {
     exp := sh.exp
     if exp >= -6 and exp <= 20 {
         if exp >= 0 {
-            int_len := exp.trunc(usize) + 1
+            int_len := exp.to(usize) + 1
             if n <= int_len {
                 out.extend(dig[0..n])!
                 for _ in 0..int_len - n { out.push('0')! }
@@ -318,7 +318,7 @@ fmt_float :: fn(out: ^List(u8), x: f64, bits: u16) needs Alloc {
             }
         } else {
             out.extend("0.")!
-            for _ in 0..(0 - exp - 1).trunc(usize) { out.push('0')! }
+            for _ in 0..(0 - exp - 1).to(usize) { out.push('0')! }
             out.extend(dig[0..n])!
         }
     } else {

@@ -93,7 +93,7 @@ check_module :: fn(dir: string, overlays: []const load.Overlay, primary: string)
         for i in 0..a.sm.files.items.len {
             p := a.sm.files.items[i].path
             if p.starts_with("<") { continue }
-            a.files.put(load.canonical_path(p), i.trunc(u32))!
+            a.files.put(load.canonical_path(p), i.to(u32))!
         }
     }
     return a

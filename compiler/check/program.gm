@@ -360,7 +360,7 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
 mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     if n := find_pair(&mc.handler_map, h) { return n }
     lit := s.handlers.items[usize(h)]
-    new_h := s.handlers.items.len.trunc(u32)
+    new_h := s.handlers.items.len.to(u32)
     s.handlers.push(tir.HandlerLit(effect_: subst_eref(s, &lit.effect_, mc.map), clauses: empty_slice(u32)))!
     mc.handler_map.push(FnPair(from: h, to: new_h))!
     clauses := list(u32)

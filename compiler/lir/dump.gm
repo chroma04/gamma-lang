@@ -271,7 +271,7 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
 pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
     order := list(u32)
     for i in 0..s.fns.items.len {
-        f := i.trunc(u32)
+        f := i.to(u32)
         sig := &s.fns.items[i]
         if sig.name is "<entry>" { continue }
         span := sig.span

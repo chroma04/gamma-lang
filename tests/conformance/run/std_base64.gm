@@ -119,7 +119,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     print("-- every byte\n")
     all: [256]u8 = ---
-    for i in 0..256 { all[i] = i.trunc(u8) }
+    for i in 0..256 { all[i] = i.to(u8) }
     enc: [344]u8 = ---
     dec: [258]u8 = ---
     bad := 0

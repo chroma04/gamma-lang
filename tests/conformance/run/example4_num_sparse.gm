@@ -103,7 +103,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer triplets.deinit()
     for i in 0..K {
         for j in 0..K {
-            row := (i * K + j).trunc(u32)
+            row := (i * K + j).to(u32)
             // split the diagonal over two entries to exercise duplicate summation
             try triplets.push(Entry(row: row, col: row, val: 3.0))
             try triplets.push(Entry(row: row, col: row, val: 1.0))

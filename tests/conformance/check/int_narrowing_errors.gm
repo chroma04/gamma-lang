@@ -1,0 +1,18 @@
+//! stage: check
+// An integer narrows with `.to(T)` (checked) or `.wrap(T)` (the low bits); the roundings
+// `trunc`, `round`, `floor` and `ceil` convert floats, and `wrap` does not (§6.6).
+main :: fn() {
+    n: u32 = 300
+    f := 2.5
+    _ = n.to(u8)
+    _ = n.wrap(u8)
+    _ = n.checked(u8)
+    _ = n.sat(u8)
+    _ = f.trunc(i32)
+    _ = n.trunc(u8)                   //~ ERROR `.trunc` rounds a float; an integer converts with `.to(T)`, which traps if the value does not fit, or `.wrap(T)`, which keeps the low bits
+    _ = n.floor(u8)                   //~ ERROR `.floor` rounds a float
+    _ = f.wrap(i32)                   //~ ERROR `.wrap` keeps the low bits of an integer; a float converts with `.trunc`
+    v := #simd [4]i32(fill: 300)
+    _ = v.wrap(u8)
+    _ = v.trunc(u8)                   //~ ERROR `.trunc` rounds float lanes; the integer lanes of `#simd [4]i32` convert with `.wrap(T)`
+}

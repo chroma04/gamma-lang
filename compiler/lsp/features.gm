@@ -9,7 +9,7 @@ pub Ctx :: struct {
 
 offset_at :: fn(cx: ^const Ctx, file: source.FileId, line, character: u32) -> u32 needs Alloc {
     ix := cx.a.lines(file)
-    return offset(&ix, line, character, cx.enc).trunc(u32)
+    return offset(&ix, line, character, cx.enc).wrap(u32)
 }
 
 location :: fn(cx: ^const Ctx, span: source.Span) -> ?Value needs Alloc + Env + Fs + Proc + Rand {
@@ -323,7 +323,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     t := cx.a.source_text(file)
     cc := call_context(t, usize(off)) else return NULL
     active := cc.active
-    h := cx.a.index.hover_at(file, (cc.end - 1).trunc(u32)) else return NULL
+    h := cx.a.index.hover_at(file, (cc.end - 1).to(u32)) else return NULL
     code := h.hover.code
     sp := split_signature(code) else return NULL
     params := sp.params
@@ -376,7 +376,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     o := obj()
     o.put("signatures", array([1]Value(sig.value())[..]))
     o.put("activeSignature", int(0))
-    o.put("activeParameter", int(active.trunc(i64)))
+    o.put("activeParameter", int(active.to(i64)))
     return o.value()
 }
 

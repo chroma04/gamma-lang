@@ -17,7 +17,7 @@ main :: fn() needs Out {
     f: u48 = 0x1234_5678_9ABC
     print("{} {}\n", f, @rotr(f, 8))
     g: i7 = -64
-    print("{} {}\n", g -% 1, g.trunc(i4))
+    print("{} {}\n", g -% 1, g.wrap(i4))
     h: u128 = 0x0123_4567_89AB_CDEF_0123_4567_89AB_CDEF
     print("{} {}\n", @bswap(h), @rotl(h, 100))
     print("{}\n", @bitreverse(u16(0x0001)))

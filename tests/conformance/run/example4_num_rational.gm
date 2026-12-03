@@ -59,7 +59,7 @@ neg :: fn(T: type, a: Ratio(T)) -> Ratio(T) where Neg(T) => Ratio(T)(num: -a.num
 
 // Compares by cross-multiplying in 128 bits, which cannot overflow for 64-bit parts.
 less :: fn(T: type, a, b: Ratio(T)) -> bool where Int(T), Neg(T) {
-    return a.num.trunc(i128) * b.den.trunc(i128) < b.num.trunc(i128) * a.den.trunc(i128)
+    return a.num.to(i128) * b.den.to(i128) < b.num.to(i128) * a.den.to(i128)
 }
 
 to_f64 :: fn(T: type, a: Ratio(T)) -> f64 where Int(T) => a.num.to(f64) / a.den.to(f64)
@@ -128,7 +128,7 @@ main :: fn() needs Out {
     // Harmonic numbers H_n exactly: H_20 = 55835135/15519504.
     h := whole(T: i64, 0)
     for k in 1..=20 {
-        term := make_ratio(T: i64, 1, k.trunc(i64)) else { return }
+        term := make_ratio(T: i64, 1, k.to(i64)) else { return }
         h = add(h, term) else { print("overflow at {}\n", k)
             return }
         if k in (1, 2, 3, 10, 20) {
@@ -143,7 +143,7 @@ main :: fn() needs Out {
     h32 := whole(T: i32, 0)
     reached: u32 = 0
     for k in 1..=40 {
-        term := make_ratio(T: i32, 1, k.trunc(i32)) else { return }
+        term := make_ratio(T: i32, 1, k.to(i32)) else { return }
         h32 = add(h32, term) else {
             print("i32 harmonic sum overflows at k={}\n", k)
             break

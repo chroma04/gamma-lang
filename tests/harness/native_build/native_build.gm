@@ -487,7 +487,7 @@ closed_pipe :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         st := status else e => return !t.fail("{}: cannot wait for the program: {}", backend, e)
         shell_status: u32 = match st {
             .Exited(code) => code
-            .Signaled(sig) => 128 + sig.trunc(u32)
+            .Signaled(sig) => 128 + sig.to(u32)
         }
         err := try t.read(errfile)
         try t.check(shell_status is 141, "{}: the program ended with status {} ({})", backend, shell_status, err)

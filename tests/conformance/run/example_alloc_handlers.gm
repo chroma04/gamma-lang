@@ -94,7 +94,7 @@ two_matrices :: fn(n: usize) -> AllocError!i64 needs Alloc {
     defer free_matrix(a)
     b := try make_matrix(n, n)     // may fail: `a` is released by the defer
     defer free_matrix(b)
-    for i in 0..n { a.cells[i * n + i] = 1; b.cells[i * n + i] = i64(i.trunc(u32)) + 2 }
+    for i in 0..n { a.cells[i * n + i] = 1; b.cells[i * n + i] = i64(i.to(u32)) + 2 }
     total: i64 = 0
     for x in a.cells { total += x }
     for x in b.cells { total += x }

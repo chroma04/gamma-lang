@@ -48,7 +48,7 @@ deinit :: fn(m: ^Map) {
 /// The index of place `name`, added if it is new.
 place :: fn(m: ^Map, name: string) -> u32 needs Alloc {
     if i := m.index.get(name) { return i }
-    i := m.names.items.len.trunc(u32)
+    i := m.names.items.len.to(u32)
     m.names.push(name)!
     m.index.put(name, i)!
     m.roads.push(list(Road))!
@@ -164,7 +164,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         order := list(u32)
         defer order.deinit()
         for i in 0..m.names.items.len {
-            if p.dist[i] is not null { order.push(i.trunc(u32))! }
+            if p.dist[i] is not null { order.push(i.to(u32))! }
         }
         order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]?, m.names.items[i^]))
         for i in order.items { print("{:>5}  {}\n", p.dist[i]?, m.names.items[i]) }

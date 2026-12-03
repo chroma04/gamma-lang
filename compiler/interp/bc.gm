@@ -267,32 +267,32 @@ ld4 :: fn(p: [^]const u8) -> u64 => u64(p[0]) | (u64(p[1]) << 8) | (u64(p[2]) <<
 ld8 :: fn(p: [^]const u8) -> u64 => u64(p[0]) | (u64(p[1]) << 8) | (u64(p[2]) << 16) | (u64(p[3]) << 24) | (u64(p[4]) << 32) | (u64(p[5]) << 40) | (u64(p[6]) << 48) | (u64(p[7]) << 56)
 
 #inline
-st1 :: fn(p: [^]u8, v: u64) { p[0] = v.trunc(u8) }
+st1 :: fn(p: [^]u8, v: u64) { p[0] = v.to(u8) }
 
 #inline
 st2 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.trunc(u8)
-    p[1] = (v >> 8).trunc(u8)
+    p[0] = v.wrap(u8)
+    p[1] = (v >> 8).wrap(u8)
 }
 
 #inline
 st4 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.trunc(u8)
-    p[1] = (v >> 8).trunc(u8)
-    p[2] = (v >> 16).trunc(u8)
-    p[3] = (v >> 24).trunc(u8)
+    p[0] = v.wrap(u8)
+    p[1] = (v >> 8).wrap(u8)
+    p[2] = (v >> 16).wrap(u8)
+    p[3] = (v >> 24).wrap(u8)
 }
 
 #inline
 st8 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.trunc(u8)
-    p[1] = (v >> 8).trunc(u8)
-    p[2] = (v >> 16).trunc(u8)
-    p[3] = (v >> 24).trunc(u8)
-    p[4] = (v >> 32).trunc(u8)
-    p[5] = (v >> 40).trunc(u8)
-    p[6] = (v >> 48).trunc(u8)
-    p[7] = (v >> 56).trunc(u8)
+    p[0] = v.wrap(u8)
+    p[1] = (v >> 8).wrap(u8)
+    p[2] = (v >> 16).wrap(u8)
+    p[3] = (v >> 24).wrap(u8)
+    p[4] = (v >> 32).wrap(u8)
+    p[5] = (v >> 40).wrap(u8)
+    p[6] = (v >> 48).wrap(u8)
+    p[7] = (v >> 56).wrap(u8)
 }
 
 /// The little-endian word of `size` (1, 2, 4 or 8) bytes at `p`.
@@ -353,7 +353,7 @@ bc_cmp :: fn(op: tir.BinOp, lt: BcOp, le: BcOp, jump: bool, a: u32, b: u32, r: u
 /// as little-endian words.
 bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
     match i^ {
-        .Const(r, v) => return bc3(.K, r, (v & 0xFFFF_FFFF).trunc(u32), (v >> 32).trunc(u32))
+        .Const(r, v) => return bc3(.K, r, (v & 0xFFFF_FFFF).wrap(u32), (v >> 32).wrap(u32))
         .Mov(r, x) => return bc3(.Mov, r, x, 0)
         .Arith64(x) => {
             op := if x.wrap { pick(x.op, .AddW, .SubW, .MulW) } else if x.signed { pick(x.op, .AddI, .SubI, .MulI) } else { pick(x.op, .AddU, .SubU, .MulU) }
@@ -361,7 +361,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
         }
         .Arith32(x) => {
             op := if x.wrap { pick(x.op, .AddM, .SubM, .MulM) } else if x.signed { pick(x.op, .AddS, .SubS, .MulS) } else { pick(x.op, .AddN, .SubN, .MulN) }
-            return Bc(op: op, f: 0, w: x.bits.trunc(u16), a: x.r, b: x.a, c: x.b)
+            return Bc(op: op, f: 0, w: x.bits.to(u16), a: x.r, b: x.a, c: x.b)
         }
         .FloatOp(x) => {
             if not x.wide { return bc_free() }
@@ -374,18 +374,18 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             return bc3(op, x.r, x.a, x.b)
         }
         .Bit(op, r, a, b) => return bc3(if op is 0 { BcOp.And } else if op is 1 { .Or } else { .Xor }, r, a, b)
-        .AddK(r, k) => return bc3(.AddK, r, (k & 0xFFFF_FFFF).trunc(u32), (k >> 32).trunc(u32))
+        .AddK(r, k) => return bc3(.AddK, r, (k & 0xFFFF_FFFF).wrap(u32), (k >> 32).wrap(u32))
         .Not(r, x) => return bc3(.Not, r, x, 0)
         .IntConv(x) => {
             if x.op is .Sat { return bc_free() }
-            if x.from.signed { return Bc(op: .Sext, f: x.from.bits.trunc(u8), w: x.to.bits.trunc(u16), a: x.r, b: x.a, c: 0) }
-            return Bc(op: .Mask, f: 0, w: x.to.bits.trunc(u16), a: x.r, b: x.a, c: 0)
+            if x.from.signed { return Bc(op: .Sext, f: x.from.bits.to(u8), w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0) }
+            return Bc(op: .Mask, f: 0, w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0)
         }
         .Cmp(x) => match x.how {
             .Unsigned => return bc_cmp(x.op, .LtU, .LeU, false, x.a, x.b, x.r, 0)
             .Signed(bits) => {
                 if bits is 64 { return bc_cmp(x.op, .LtI, .LeI, false, x.a, x.b, x.r, 0) }
-                return bc_cmp(x.op, .LtS, .LeS, false, x.a, x.b, x.r, bits.trunc(u16))
+                return bc_cmp(x.op, .LtS, .LeS, false, x.a, x.b, x.r, bits.to(u16))
             }
             .F64 => return bc_cmp(x.op, .LtF, .LeF, false, x.a, x.b, x.r, 0)
             _ => return bc_free()
@@ -394,7 +394,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             .Unsigned => return bc_cmp(x.op, .JLtU, .JLeU, true, x.a, x.b, x.to, 0)
             .Signed(bits) => {
                 if bits is 64 { return bc_cmp(x.op, .JLtI, .JLeI, true, x.a, x.b, x.to, 0) }
-                return bc_cmp(x.op, .JLtS, .JLeS, true, x.a, x.b, x.to, bits.trunc(u16))
+                return bc_cmp(x.op, .JLtS, .JLeS, true, x.a, x.b, x.to, bits.to(u16))
             }
             .F64 => return bc_cmp(x.op, .JLtF, .JLeF, true, x.a, x.b, x.to, 0)
             _ => return bc_free()
@@ -430,79 +430,79 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
         }
         .LocalAtD(r, at, d, size) => {
             if not words or not word_size(u64(size)) { return bc_free() }
-            return Bc(op: .FrD, f: size.trunc(u8), w: 0, a: r, b: at, c: d)
+            return Bc(op: .FrD, f: size.to(u8), w: 0, a: r, b: at, c: d)
         }
         .SetLocalAtD(at, d, size, v) => {
             if not words or not word_size(u64(size)) { return bc_free() }
-            return Bc(op: .FrSetD, f: size.trunc(u8), w: 0, a: at, b: d, c: v)
+            return Bc(op: .FrSetD, f: size.to(u8), w: 0, a: at, b: d, c: v)
         }
         .Load(x) => {
             if not words or not word_size(u64(x.size)) or not bc_align(x.align) { return bc_free() }
-            return Bc(op: if x.size is 8 { BcOp.Ld8 } else if x.size is 4 { .Ld4 } else if x.size is 1 { .Ld1 } else { .Ld2 }, f: 0, w: x.align.trunc(u16), a: x.r, b: x.base, c: x.off)
+            return Bc(op: if x.size is 8 { BcOp.Ld8 } else if x.size is 4 { .Ld4 } else if x.size is 1 { .Ld1 } else { .Ld2 }, f: 0, w: x.align.to(u16), a: x.r, b: x.base, c: x.off)
         }
         .Store(x) => {
             if not words or not word_size(u64(x.size)) or not bc_align(x.align) { return bc_free() }
-            return Bc(op: if x.size is 8 { BcOp.St8 } else if x.size is 4 { .St4 } else if x.size is 1 { .St1 } else { .St2 }, f: 0, w: x.align.trunc(u16), a: x.base, b: x.v, c: x.off)
+            return Bc(op: if x.size is 8 { BcOp.St8 } else if x.size is 4 { .St4 } else if x.size is 1 { .St1 } else { .St2 }, f: 0, w: x.align.to(u16), a: x.base, b: x.v, c: x.off)
         }
         .SliceLd(x) => {
             if not words or not word_size(u64(x.size)) or x.align is not x.size or x.len is not x.p + 1 or not fits16(x.esz) { return bc_free() }
-            return Bc(op: .SliceLd, f: x.size.trunc(u8), w: x.esz.trunc(u16), a: x.r, b: x.p, c: x.i)
+            return Bc(op: .SliceLd, f: x.size.to(u8), w: x.esz.to(u16), a: x.r, b: x.p, c: x.i)
         }
         .SliceSt(x) => {
             if not words or not word_size(u64(x.size)) or x.align is not x.size or x.len is not x.p + 1 or not fits16(x.esz) { return bc_free() }
-            return Bc(op: .SliceSt, f: x.size.trunc(u8), w: x.esz.trunc(u16), a: x.p, b: x.v, c: x.i)
+            return Bc(op: .SliceSt, f: x.size.to(u8), w: x.esz.to(u16), a: x.p, b: x.v, c: x.i)
         }
         .StepLd(x) => {
             if not words or not word_size(u64(x.size)) or x.align is not x.size or not fits16(x.esz) { return bc_free() }
-            return Bc(op: .StepLd, f: x.size.trunc(u8), w: x.esz.trunc(u16), a: x.r, b: x.p, c: x.i)
+            return Bc(op: .StepLd, f: x.size.to(u8), w: x.esz.to(u16), a: x.r, b: x.p, c: x.i)
         }
         .StepSt(x) => {
             if not words or not word_size(u64(x.size)) or x.align is not x.size or not fits16(x.esz) { return bc_free() }
-            return Bc(op: .StepSt, f: x.size.trunc(u8), w: x.esz.trunc(u16), a: x.p, b: x.v, c: x.i)
+            return Bc(op: .StepSt, f: x.size.to(u8), w: x.esz.to(u16), a: x.p, b: x.v, c: x.i)
         }
         .PtrIdx(x) => {
             if not fits32(x.esz) { return bc_free() }
-            return bc3(.PtrIdx, x.p, x.i, x.esz.trunc(u32))
+            return bc3(.PtrIdx, x.p, x.i, x.esz.to(u32))
         }
-        .Shr(x) => return Bc(op: if x.t.signed { BcOp.ShrS } else { .ShrU }, f: 0, w: x.t.bits.trunc(u16), a: x.r, b: x.a, c: x.b)
+        .Shr(x) => return Bc(op: if x.t.signed { BcOp.ShrS } else { .ShrU }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b)
         .Shl(x) => {
             if not x.wrap and x.t.signed { return bc_free() }
-            return Bc(op: if x.wrap { BcOp.ShlM } else { .ShlN }, f: 0, w: x.t.bits.trunc(u16), a: x.r, b: x.a, c: x.b)
+            return Bc(op: if x.wrap { BcOp.ShlM } else { .ShlN }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b)
         }
         .IntOp(x) => {
-            if x.op is .Div { return Bc(op: if x.t.signed { BcOp.DivS } else { .DivU }, f: 0, w: x.t.bits.trunc(u16), a: x.r, b: x.a, c: x.b) }
-            if x.op is .Rem { return Bc(op: if x.t.signed { BcOp.RemS } else { .RemU }, f: 0, w: x.t.bits.trunc(u16), a: x.r, b: x.a, c: x.b) }
+            if x.op is .Div { return Bc(op: if x.t.signed { BcOp.DivS } else { .DivU }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b) }
+            if x.op is .Rem { return Bc(op: if x.t.signed { BcOp.RemS } else { .RemU }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b) }
             return bc_free()
         }
         .SliceMake(x) => {
             if not words or not fits16(u64(x.lo)) or not fits16(u64(x.hi)) or not fits16(x.esz) or (x.has_len and x.len is not x.p + 1) { return bc_free() }
             flags: u8 = (if x.has_len { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 })
-            return Bc(op: .SliceMake, f: flags, w: x.esz.trunc(u16), a: x.at, b: x.p, c: x.lo | (x.hi << 16))
+            return Bc(op: .SliceMake, f: flags, w: x.esz.wrap(u16), a: x.at, b: x.p, c: x.lo | (x.hi << 16))
         }
         .Bounds(ri, len, _) => return bc3(.Bnd, ri, len, 0)
         .RangeChk(x) => return Bc(op: .Rng, f: (if x.len is not NO_REG { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 }), w: 0, a: x.lo, b: x.hi, c: if x.len is NO_REG { 0 } else { x.len })
         .AlignCheck(r, align, _) => {
             if align is 0 or align & (align - 1) is not 0 or not fits32(align) { return bc_free() }
-            return bc3(.AlignChk, r, (align - 1).trunc(u32), 0)
+            return bc3(.AlignChk, r, (align - 1).to(u32), 0)
         }
         .MemGet(x) => {
             if not fits16(u64(x.size)) or not bc_align(x.align) { return bc_free() }
-            return Bc(op: .MemGet, f: log2(x.align), w: x.size.trunc(u16), a: x.at, b: x.base, c: x.off)
+            return Bc(op: .MemGet, f: log2(x.align), w: x.size.to(u16), a: x.at, b: x.base, c: x.off)
         }
         .MemPut(x) => {
             if not fits16(u64(x.size)) or not bc_align(x.align) { return bc_free() }
-            return Bc(op: .MemPut, f: log2(x.align), w: x.size.trunc(u16), a: x.base, b: x.at, c: x.off)
+            return Bc(op: .MemPut, f: log2(x.align), w: x.size.to(u16), a: x.base, b: x.at, c: x.off)
         }
         .CopySlot(d, src, size) => return bc3(.CopySlot, d, src, size)
         .ZeroSlot(at, size) => return bc3(.ZeroSlot, at, size, 0)
         .Call(_), .Perform(_), .CallValue(_) => return bc3(.Call, NO_REG, 0, 0)
         .UpvarAt(x) => {
             if not words or x.levels is not 1 or not word_size(u64(x.size)) { return bc_free() }
-            return Bc(op: .Up, f: x.size.trunc(u8), w: 0, a: x.r, b: x.local, c: x.rel)
+            return Bc(op: .Up, f: x.size.to(u8), w: 0, a: x.r, b: x.local, c: x.rel)
         }
         .SetUpvarAt(x) => {
             if not words or x.levels is not 1 or not word_size(u64(x.size)) { return bc_free() }
-            return Bc(op: .UpSet, f: x.size.trunc(u8), w: 0, a: x.local, b: x.v, c: x.rel)
+            return Bc(op: .UpSet, f: x.size.to(u8), w: 0, a: x.local, b: x.v, c: x.rel)
         }
         .RetW(r) => return bc3(.RetW, r, 0, 0)
         .Ret => return bc3(.Ret, 0, 0, 0)
@@ -559,7 +559,7 @@ vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs All
     code.frameless = frameless
     // The frame a body captures is reached through a register after the others.
     if reads_upvars(code) {
-        code.env_reg = (code.size / 8).trunc(u32)
+        code.env_reg = (code.size / 8).to(u32)
         code.size += 8
     }
     if not frameless { return () }
@@ -567,7 +567,7 @@ vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs All
     n: u64 = 0
     for l in 0..info.addressed.len {
         if info.addressed[l] {
-            hidden[l] = (code.size / 8 + n).trunc(u32)
+            hidden[l] = (code.size / 8 + n).to(u32)
             n += 1
         }
     }

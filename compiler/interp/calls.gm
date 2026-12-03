@@ -14,7 +14,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
     if .Fn(sig) := m.kind(cty) {
         f := m.fn_from_addr(m.word(cv, 0)) else return !m.trap(span, "internal error: a function value without code")
         env := m.frame_of(m.word(cv, 1))
-        ctx := m.word(cv, 2).trunc(u32)
+        ctx := m.word(cv, 2).to(u32)
         // Effects listed in the function type are handled where it is called (§11.6).
         base := ctx
         for eff in sig.effects.effects {

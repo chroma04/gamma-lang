@@ -68,7 +68,7 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
             methods: []const string = if not numeric(from) or not numeric(to) {
                 empty_slice(string)
             } else if not ff and not tf {
-                [3]string("trunc", "checked", "sat")
+                [4]string("to", "wrap", "checked", "sat")
             } else if ff and not tf {
                 [4]string("trunc", "round", "checked", "sat")
             } else {

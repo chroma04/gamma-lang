@@ -468,5 +468,5 @@ bodiless_def :: fn(kind: tir.FnKind) -> tir.FnDef => tir.FnDef(kind: kind, param
 add_fn :: fn(s: ^Sema, sig: FnSig, def: tir.FnDef) -> u32 needs Alloc {
     s.fns.push(sig)!
     s.defs.push(def)!
-    return (s.fns.items.len - 1).trunc(u32)
+    return (s.fns.items.len - 1).to(u32)
 }

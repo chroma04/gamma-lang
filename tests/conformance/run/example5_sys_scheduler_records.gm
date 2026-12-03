@@ -100,7 +100,7 @@ main :: fn() needs Out {
                   mailbox: Rec(owner: 99, round: 0, cells: [10]i64(fill: 1)), switches: 0)
     slots := [NTASKS]Slot(fill: Slot(id: 0, mine: Rec(owner: 0, round: 0, cells: [10]i64(fill: 0)), history: [4]u32(fill: 0), done: false))
     for i in 0..NTASKS {
-        slots[i] = Slot(id: i.trunc(u32) + 1, mine: Rec(owner: i.trunc(u32) + 1, round: 0, cells: [10]i64(fill: i.trunc(i64) + 2)), history: [4]u32(fill: 0), done: false)
+        slots[i] = Slot(id: i.to(u32) + 1, mine: Rec(owner: i.to(u32) + 1, round: 0, cells: [10]i64(fill: i.to(i64) + 2)), history: [4]u32(fill: 0), done: false)
     }
     main_stack: [32768]u8 = ---
     print("task stack ok {}\n", TASK_STACK >= @min_stack)

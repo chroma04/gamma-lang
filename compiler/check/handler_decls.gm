@@ -338,7 +338,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
     declare_handlers(s)
     out := list(u32)
     for i, d in enumerate(s.handler_decls.items) {
-        if d.for_ty is t { out.push(i.trunc(u32))! }
+        if d.for_ty is t { out.push(i.to(u32))! }
     }
     for k in 0..s.handler_templates.items.len {
         tpl := s.handler_templates.items[k]
@@ -367,7 +367,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         }
         clauses := list(u32)
         for c in tpl.clauses { clauses.push(s.instantiate(c, args, tpl.span))! }
-        id := s.handler_decls.items.len.trunc(u32)
+        id := s.handler_decls.items.len.to(u32)
         s.handler_decls.push(sema.HandlerDeclInfo(effect_: subst_eref(s, &tpl.effect_, map), for_ty: t, effects: s.subst_effects(&tpl.effects, map), clauses: clauses.items))!
         s.handler_instances.push(sema.TemplateInstance(template: k, args: args, decl: id))!
         out.push(id)!

@@ -144,7 +144,7 @@ main :: fn() needs Out {
 
     // A bigger one: squaring a number written in base 10 digits, 1..=9 repeated.
     digits: [12]i64 = ---
-    for i in 0..12 { digits[i] = (i % 9).trunc(i64) + 1 }
+    for i in 0..12 { digits[i] = (i % 9).to(i64) + 1 }
     big_fast: [24]i64 = ---
     big_slow: [24]i64 = ---
     convolve(32, digits[..], digits[..], big_fast[..23])

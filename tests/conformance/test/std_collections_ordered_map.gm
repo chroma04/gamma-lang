@@ -50,7 +50,7 @@ test "put, get, replace and remove" {
 test "first, last and iteration are in key order" {
     m := om.ordered_map(i32, i32)
     defer m.deinit()
-    for i in 0..50 { ok(m.put(((i * 17) % 50).trunc(i32) - 25, i.trunc(i32))) }
+    for i in 0..50 { ok(m.put(((i * 17) % 50).to(i32) - 25, i.to(i32))) }
     expect_eq(m.len(), 50)
     f := m.first() else return ()
     l := m.last() else return ()
@@ -132,7 +132,7 @@ test "ascending and descending insertion, removal in several orders" {
     }
     expect_eq(m.len(), 3000)
     for i in 0..3000 {
-        key := i.trunc(u32) * 2
+        key := i.to(u32) * 2
         expect(m.remove(key) is key * 2)
         expect_eq(m.len(), 3000 - i - 1)
     }
@@ -203,7 +203,7 @@ Rng :: struct { state: u64 }
 
 next :: fn(r: ^Rng) -> u32 {
     r.state = r.state *% 6364136223846793005 +% 1442695040888963407
-    return (r.state >> 33).trunc(u32)
+    return (r.state >> 33).wrap(u32)
 }
 
 test "random operations agree with a hash map and a sort" {

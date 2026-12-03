@@ -41,7 +41,7 @@ infer_table :: fn() -> InferTable needs Alloc => InferTable(vars: list(Var), num
 pub Mismatch :: struct {}
 
 new_var :: fn(t: ^InferTable, tys: ^types.Types, kind: VarKind) -> Ty needs Alloc {
-    v := t.vars.items.len.trunc(u32)
+    v := t.vars.items.len.to(u32)
     t.vars.push(Var(parent: v, kind: kind, unsigned: false, integer: false, fallback: .I32, resolved: null, settled_at: null))!
     return tys.intern(.Infer(v))
 }
@@ -290,7 +290,7 @@ settle_vars :: fn(t: ^InferTable, s: ^Sema, ty: Ty, at: source.Span) -> Ty needs
 /// Gives every unresolved variable its fallback type (§6.1).
 apply_fallbacks :: fn(t: ^InferTable, tys: ^types.Types) needs Alloc {
     for i in 0..t.vars.items.len {
-        r := usize(t.root(i.trunc(u32)))
+        r := usize(t.root(i.to(u32)))
         if t.vars.items[r].resolved is null {
             t.vars.items[r].resolved = fallback_type(tys, &t.vars.items[r])
         }

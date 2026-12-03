@@ -517,7 +517,7 @@ deinit :: fn(m: ^Machine) needs Alloc {
 exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     int_status :: fn(ty: Ty, v: []const u8) -> u8 {
         if m.int_info(ty) is null { return 0 }
-        return m.get_uint(v).trunc(u8)
+        return m.get_uint(v).to(u8)
     }
     .Result(err, ok) := m.kind(t) else return int_status(t, b)
     payload := m.res_payload(t, b)
@@ -577,4 +577,4 @@ location :: fn(p: ^Prog, span: source.Span) -> ?string needs Alloc {
 
 /// `x` as a `usize` (sizes and offsets of the interpreter's own buffers fit).
 #inline
-us :: fn(x: u64) -> usize => x.trunc(usize)
+us :: fn(x: u64) -> usize => x.to(usize)

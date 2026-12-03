@@ -96,7 +96,7 @@ havoc :: fn(e: ^Elider, l: u32) {
 }
 
 havoc_all :: fn(e: ^Elider) {
-    for l in 0..e.gen.len { e.havoc(l.trunc(u32)) }
+    for l in 0..e.gen.len { e.havoc(l.to(u32)) }
 }
 
 sym_of :: fn(e: ^Elider, v: Value) -> Sym => match v {

@@ -32,7 +32,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         if known := texts.get(text) {
             id = known
         } else {
-            id = texts.len().trunc(u32)
+            id = texts.len().to(u32)
             texts.put(text, id)!
             ix.type_texts.push(text)!
         }
@@ -51,7 +51,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         if not in_module and f.path.ends_with(".gm") {
             if p := load.parent(f.path) { in_module = p is root }
         }
-        if in_module { files.push(ModuleFile(id: i.trunc(u32), text: f.text))! }
+        if in_module { files.push(ModuleFile(id: i.to(u32), text: f.text))! }
     }
     ix.module_items = module_scope_items(s, module).items
     ids: ast.NodeId = 0

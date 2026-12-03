@@ -28,7 +28,7 @@ main :: fn() needs Out + Alloc {
     print("\n")
     l := list(u32)
     defer l.deinit()
-    for i in 0..5 { l.push(i.trunc(u32) * 3) else trap("oom") }
+    for i in 0..5 { l.push(i.to(u32) * 3) else trap("oom") }
     cur := l.items.cursor()
     while x := cur.next() { print("{} ", x) }
     print("\n")

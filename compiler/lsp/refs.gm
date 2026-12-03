@@ -140,7 +140,7 @@ narrow :: fn(t: string, lo, hi: u32, name: string) -> ?(lo: u32, hi: u32) {
         from = at + 1
     }
     at := best else return null
-    return (lo: lo + at.trunc(u32), hi: lo + (at + name.len).trunc(u32))
+    return (lo: lo + at.to(u32), hi: lo + (at + name.len).to(u32))
 }
 
 /// The identifier at `off` that a rename would start from: the use or declaration of the

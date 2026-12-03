@@ -258,7 +258,7 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             if s.struct_fields(ty) is not null {
                 out.push(.Single)!
             } else if uv := s.union_variants(ty) {
-                for i in 0..uv.variants.len { out.push(.Variant(i.trunc(u32)))! }
+                for i in 0..uv.variants.len { out.push(.Variant(i.to(u32)))! }
             } else {
                 return null
             }

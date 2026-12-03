@@ -21,7 +21,7 @@ spread :: fn(hashes: []const u64, bits: u6) -> usize needs Alloc {
     for _ in 0..usize(1) << bits { seen.push(false)! }
     count: usize = 0
     for x in hashes {
-        i := (x & ((u64(1) << bits) - 1)).trunc(usize)
+        i := (x & ((u64(1) << bits) - 1)).wrap(usize)
         if not seen.items[i] {
             seen.items[i] = true
             count += 1
@@ -64,7 +64,7 @@ main :: fn() needs Alloc + Out {
         name := str.format("name{}", i)!
         defer free(name)
         names.push(h(string(name)))!
-        pairs.push(h(((i / 32).trunc(u16), (i % 32).trunc(u16))))!
+        pairs.push(h(((i / 32).to(u16), (i % 32).to(u16))))!
     }
     print("{} {} {}\n", spread(ints.items, 10), spread(names.items, 10), spread(pairs.items, 10))
     print("{} {} {}\n", spread(ints.items, 4), spread(names.items, 4), spread(pairs.items, 4))

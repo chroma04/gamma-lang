@@ -23,7 +23,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
         // A nested function that captures `k` may consume it at any time.
         captured := false
         for f in s.defs.items {
-            if f.parent is i.trunc(u32) and fb := f.body and mentions_upvar(fb, k) { captured = true }
+            if f.parent is i.to(u32) and fb := f.body and mentions_upvar(fb, k) { captured = true }
         }
         if captured or not only_consumed(body, k) { continue }
         cx := ContCheck(tys: &s.tys, k: k, loops: list(LoopState), errors: list(ContError))

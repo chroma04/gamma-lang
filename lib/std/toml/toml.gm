@@ -286,7 +286,7 @@ pub utc :: fn(d: Datetime) -> ?time.DateTime {
     rest := secs - days * 86400
     shifted := time.add_days(date, days)
     if shifted.year < 0 or shifted.year > 9999 { return null }
-    return time.DateTime(date: shifted, hour: (rest / 3600).trunc(u8), minute: (rest % 3600 / 60).trunc(u8), second: (rest % 60).trunc(u8), nanosecond: c.nanosecond)
+    return time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
 }
 
 /// Releases the document's memory. The root and everything reached from it are invalid
@@ -365,7 +365,7 @@ find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
 }
 
 add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() {
-    try p.index.put((t.id, key.name), t.entries.items.len.trunc(u32))
+    try p.index.put((t.id, key.name), t.entries.items.len.to(u32))
     try t.entries.push(Slot(key: key.name, at: key.at, node: node))
     return ()
 }
@@ -1003,7 +1003,7 @@ clock :: fn(p: ^Parser) -> Error!Time {
         if n is 0 { return !fail(p.pos, "expected a digit after the decimal point") }
         for _ in n.min(9)..9 { nanos *= 10 }
     }
-    return Time(hour: hour.trunc(u8), minute: minute.trunc(u8), second: second.trunc(u8), nanosecond: nanos)
+    return Time(hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos)
 }
 
 datetime :: fn(p: ^Parser) -> Error!Value {
@@ -1015,7 +1015,7 @@ datetime :: fn(p: ^Parser) -> Error!Value {
     day := digits(t, at + 8, 2) else return !fail(at, "expected a date as YYYY-MM-DD")
     if t[at + 7] is not '-' { return !fail(at, "expected a date as YYYY-MM-DD") }
     if month < 1 or month > 12 or day < 1 { return !fail(at, "the date is not valid") }
-    date := time.Date(year: year.trunc(i32), month: month.trunc(u8), day: day.trunc(u8))
+    date := time.Date(year: year.to(i32), month: month.to(u8), day: day.to(u8))
     if not time.is_valid(date) { return !fail(at, "the date is not valid") }
     p.pos = at + 10
     sep := peek(p)
@@ -1035,7 +1035,7 @@ datetime :: fn(p: ^Parser) -> Error!Value {
         minutes := digits(t, o + 4, 2) else return !fail(o, "expected an offset as +HH:MM")
         if t[o + 3] is not ':' { return !fail(o, "expected an offset as +HH:MM") }
         if hours > 23 or minutes > 59 { return !fail(o, "the offset is out of range") }
-        off := (hours * 60 + minutes).trunc(i16)
+        off := (hours * 60 + minutes).to(i16)
         p.pos = o + 6
         return .Datetime(Datetime(date: date, clock: c, offset: if z is '-' { -off } else { off }))
     }
@@ -1218,7 +1218,7 @@ write_datetime :: fn(out: ^List(u8), d: Datetime) -> AllocError!() {
             try out.push('.')
             buf: [9]u8 = ---
             for k in 0..width {
-                buf[width - 1 - k] = '0' + (frac % 10).trunc(u8)
+                buf[width - 1 - k] = '0' + (frac % 10).to(u8)
                 frac /= 10
             }
             try out.extend(buf[0..width])

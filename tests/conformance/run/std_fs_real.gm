@@ -77,14 +77,14 @@ scenario :: fn(root: string) -> IoError!() needs Out + Fs + Rand + Alloc {
         rel := e.path[root.len + 1..e.path.len]
         found: i32 = -1
         for i in 0..order.len {
-            if rel is order[i] { found = i.trunc(i32) }
+            if rel is order[i] { found = i.to(i32) }
         }
         if found < 0 {
             print("unexpected path {}\n", rel)
             ok = false
             continue
         }
-        k := found.trunc(usize)
+        k := found.to(usize)
         at_index[k] = seen
         seen += 1
         if e.depth is not depths[k] { ok = false }

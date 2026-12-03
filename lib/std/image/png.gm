@@ -12,13 +12,13 @@ be32 :: fn(b: []const u8, i: usize) -> u32 {
 }
 
 put32 :: fn(out: ^List(u8), v: u32) -> AllocError!() {
-    for k in 0..4 { try out.push((v >> (24 - 8 * k.trunc(u32))).trunc(u8)) }
+    for k in 0..4 { try out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
     return ()
 }
 
 // Appends a chunk: its length, type, data and the CRC of type and data.
 chunk :: fn(out: ^List(u8), kind: string, data: []const u8) -> AllocError!() {
-    try put32(out, data.len.trunc(u32))
+    try put32(out, data.len.to(u32))
     start := out.items.len
     try out.extend(kind)
     try out.extend(data)
@@ -82,7 +82,7 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
                     0 => 0
                     1 => a
                     2 => b
-                    3 => ((u32(a) + u32(b)) / 2).trunc(u8)
+                    3 => ((u32(a) + u32(b)) / 2).to(u8)
                     _ => paeth(a, b, c)
                 }
                 v := cur[i] -% pred
@@ -92,7 +92,7 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
             }
             if cost < best_cost {
                 best_cost = cost
-                row[0] = f.trunc(u8)
+                row[0] = f.to(u8)
                 row[1..].copy_from(trial)
             }
         }
@@ -105,8 +105,8 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
     try out.extend(PNG_SIGNATURE[..])
     ihdr: [13]u8 = [13]u8(fill: 0)
     for k in 0..4 {
-        ihdr[k] = (img.width.trunc(u32) >> (24 - 8 * k.trunc(u32))).trunc(u8)
-        ihdr[4 + k] = (img.height.trunc(u32) >> (24 - 8 * k.trunc(u32))).trunc(u8)
+        ihdr[k] = (img.width.wrap(u32) >> (24 - 8 * k.wrap(u32))).wrap(u8)
+        ihdr[4 + k] = (img.height.wrap(u32) >> (24 - 8 * k.wrap(u32))).wrap(u8)
     }
     ihdr[8] = 8
     ihdr[9] = if opaque { 2 } else { 6 }
@@ -147,16 +147,16 @@ sample :: fn(row: []const u8, i: usize, depth: u32) -> u16 {
     if depth is 8 { return u16(row[i]) }
     if depth is 16 { return (u16(row[2 * i]) << 8) | u16(row[2 * i + 1]) }
     bit := i * usize(depth)
-    shift := (8 - usize(depth) - bit % 8).trunc(u32)
+    shift := (8 - usize(depth) - bit % 8).to(u32)
     return u16((row[bit / 8] >> shift) & ((u8(1) << depth) - 1))
 }
 
 // A sample scaled to 8 bits.
 to8 :: fn(v: u16, depth: u32) -> u8 {
-    if depth is 16 { return (v >> 8).trunc(u8) }
-    if depth is 8 { return v.trunc(u8) }
+    if depth is 16 { return (v >> 8).wrap(u8) }
+    if depth is 8 { return v.wrap(u8) }
     top := (u32(1) << depth) - 1
-    return (u32(v) * 255 / top).trunc(u8)
+    return (u32(v) * 255 / top).to(u8)
 }
 
 // The color of pixel `x` of a defiltered row.
@@ -202,7 +202,7 @@ unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, im
                 0 => 0
                 1 => a
                 2 => b
-                3 => ((u32(a) + u32(b)) / 2).trunc(u8)
+                3 => ((u32(a) + u32(b)) / 2).to(u8)
                 4 => paeth(a, b, c)
                 _ => return !.Malformed(at)
             }

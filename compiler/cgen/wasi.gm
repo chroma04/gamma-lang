@@ -100,7 +100,7 @@ import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
     modules := list(string)
     while r.at < wasm.len {
         id := try r.wasm_byte()
-        size := (try r.wasm_uleb()).trunc(usize)
+        size := (try r.wasm_uleb()).to(usize)
         body := try r.wasm_bytes(size)
         if id is not 2 { continue }
         s := WasmReader(b: body, at: 0)
@@ -163,7 +163,7 @@ wasm_uleb :: fn(r: ^WasmReader) -> string!u64 {
 }
 
 wasm_name :: fn(r: ^WasmReader) -> string!string {
-    n := (try r.wasm_uleb()).trunc(usize)
+    n := (try r.wasm_uleb()).to(usize)
     return string(try r.wasm_bytes(n))
 }
 

@@ -4,7 +4,7 @@ fmt :: import "std/fmt"
 crc_table :: fn(poly: u32) -> [256]u32 {
     table: [256]u32 = ---
     for n in 0..256 {
-        c := n.trunc(u32)
+        c := n.to(u32)
         for _ in 0..8 {
             c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 }
         }
@@ -77,10 +77,10 @@ main :: fn() needs Out {
 
     // Conversions between widths.
     wide: u32 = 0x1234_5678
-    print("trunc: {} {} {}\n", wide.trunc(u8), wide.trunc(u12), wide.trunc(u20))
+    print("trunc: {} {} {}\n", wide.wrap(u8), wide.wrap(u12), wide.wrap(u20))
     print("checked: {} {}\n", wide.checked(u16), (wide >> 16).checked(u16))
     print("sat: {} {}\n", wide.sat(u8), wide.sat(i16))
-    print("sign: {} {} {}\n", i8(-1).trunc(u8), u8(200).trunc(i8), i16(-2).trunc(u32))
+    print("sign: {} {} {}\n", i8(-1).wrap(u8), u8(200).wrap(i8), i16(-2).wrap(u32))
     print("widening: {} {}\n", i64(i8(-100)), u64(u32(4000000000)))
 
     // Bit intrinsics.

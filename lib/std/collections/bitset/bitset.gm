@@ -47,19 +47,19 @@ pub capacity :: fn(b: ^const BitSet) -> usize => b.cap
 /// Adds `i`. Traps if `i` is not below the capacity.
 pub insert :: fn(b: ^BitSet, i: usize) {
     if i >= b.cap { trap("bitset insert: index out of bounds") }
-    b.words[i / 64] |= u64(1) << (i % 64).trunc(u32)
+    b.words[i / 64] |= u64(1) << (i % 64).wrap(u32)
 }
 
 /// Removes `i`, if it is a member.
 pub remove :: fn(b: ^BitSet, i: usize) {
     if i >= b.cap { return }
-    b.words[i / 64] &= ~(u64(1) << (i % 64).trunc(u32))
+    b.words[i / 64] &= ~(u64(1) << (i % 64).wrap(u32))
 }
 
 /// Whether `i` is a member. Integers at or above the capacity are not.
 pub contains :: fn(b: ^const BitSet, i: usize) -> bool {
     if i >= b.cap { return false }
-    return b.words[i / 64] & (u64(1) << (i % 64).trunc(u32)) is not 0
+    return b.words[i / 64] & (u64(1) << (i % 64).wrap(u32)) is not 0
 }
 
 /// The number of members.
@@ -106,7 +106,7 @@ pub next_member :: fn(b: ^const BitSet, from: usize) -> ?usize {
     if from >= b.cap { return null }
     wi := from / 64
     // Drop the bits below `from` in its word, then scan the words from there.
-    w := b.words[wi] & (~u64(0) <<% (from % 64).trunc(u32))
+    w := b.words[wi] & (~u64(0) <<% (from % 64).wrap(u32))
     while true {
         if w is not 0 { return wi * 64 + usize(@ctz(w)) }
         wi += 1

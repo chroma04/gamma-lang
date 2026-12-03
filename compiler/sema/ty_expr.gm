@@ -9,7 +9,7 @@ int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
         bits = bits * 10 + u32(c - '0')
     }
     if bits not in 1..=128 { return null }
-    return (signed: name[0] is 'i', bits: bits.trunc(u16))
+    return (signed: name[0] is 'i', bits: bits.to(u16))
 }
 
 /// Whether `name` looks like an integer type but is wider than 128 bits (`u256`).
@@ -606,7 +606,7 @@ enum_array_type :: fn(s: ^Sema, index, elem: Ty, span: source.Span) -> Ty needs 
             return tys.error()
         }
     }
-    return tys.intern(.Array(u.variants.len.trunc(u64), elem, .Enum(index)))
+    return tys.intern(.Array(u.variants.len.to(u64), elem, .Enum(index)))
 }
 
 /// The length of an array type.

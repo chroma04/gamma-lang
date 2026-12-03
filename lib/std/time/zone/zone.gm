@@ -169,9 +169,9 @@ pub datetime_from_secs :: fn(s: i64, nanosecond: u32 = 0) -> time.DateTime {
     rem := fmod(s, 86400)
     return time.DateTime(
         date: time.civil_from_days(fdiv(s, 86400)),
-        hour: (rem / 3600).trunc(u8),
-        minute: (rem / 60 % 60).trunc(u8),
-        second: (rem % 60).trunc(u8),
+        hour: (rem / 3600).to(u8),
+        minute: (rem / 60 % 60).to(u8),
+        second: (rem % 60).to(u8),
         nanosecond: nanosecond,
     )
 }
@@ -241,7 +241,7 @@ read_hms :: fn(s: string, p: ^usize, max_hours: u32) -> usize!i32 {
             sec = try read_num(s, p, 2, 59)
         }
     }
-    total := (h * 3600 + m * 60 + sec).trunc(i32)
+    total := (h * 3600 + m * 60 + sec).to(i32)
     return sign * total
 }
 
@@ -253,23 +253,23 @@ read_spec :: fn(s: string, p: ^usize) -> usize!Spec {
     if c is 'M' {
         p^ += 1
         sp.kind = 2
-        sp.month = (try read_num(s, p, 2, 12)).trunc(u8)
+        sp.month = (try read_num(s, p, 2, 12)).to(u8)
         if sp.month is 0 { return !(p^ - 1) }
         if p^ >= s.len or s[p^] is not '.' { return !p^ }
         p^ += 1
-        sp.week = (try read_num(s, p, 1, 5)).trunc(u8)
+        sp.week = (try read_num(s, p, 1, 5)).to(u8)
         if sp.week is 0 { return !(p^ - 1) }
         if p^ >= s.len or s[p^] is not '.' { return !p^ }
         p^ += 1
-        sp.wday = (try read_num(s, p, 1, 6)).trunc(u8)
+        sp.wday = (try read_num(s, p, 1, 6)).to(u8)
     } else if c is 'J' {
         p^ += 1
         sp.kind = 0
-        sp.day = (try read_num(s, p, 3, 365)).trunc(u16)
+        sp.day = (try read_num(s, p, 3, 365)).to(u16)
         if sp.day is 0 { return !(p^ - 1) }
     } else {
         sp.kind = 1
-        sp.day = (try read_num(s, p, 3, 365)).trunc(u16)
+        sp.day = (try read_num(s, p, 3, 365)).to(u16)
     }
     sp.at = 7200
     if p^ < s.len and s[p^] is '/' {
@@ -471,7 +471,7 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
     tw: usize = if wide { 8 } else { 4 }
     for i in 0..h.timecnt {
         p := body + i * tw
-        t: i64 = if wide { be64(d, p).trunc(i64) } else { i64(be32(d, p).trunc(i32)) }
+        t: i64 = if wide { be64(d, p).wrap(i64) } else { i64(be32(d, p).wrap(i32)) }
         if i > 0 and t <= z.times[i - 1] { return !.Invalid(p) }
         z.times[i] = t
     }
@@ -486,7 +486,7 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
     z.abbrs[0..h.charcnt].copy_from(d[cpos..cpos + h.charcnt])
     for i in 0..h.typecnt {
         p := tpos + i * 6
-        off := be32(d, p).trunc(i32)
+        off := be32(d, p).wrap(i32)
         if off is @min_value(i32) { return !.Invalid(p) }
         if d[p + 4] > 1 { return !.Invalid(p + 4) }
         ai := usize(d[p + 5])
@@ -494,7 +494,7 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
         e := ai
         while e < h.charcnt and z.abbrs[e] is not 0 { e += 1 }
         if e >= h.charcnt { return !.Invalid(cpos + ai) }
-        z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.trunc(u32), abbr_len: (e - ai).trunc(u32))
+        z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.to(u32), abbr_len: (e - ai).to(u32))
     }
     return ()
 }
@@ -744,10 +744,10 @@ pub format_rfc3339_local :: fn(t: LocalTime, buf: []u8) -> string {
     mins := (mag + 30) / 60
     assert(mins < 6000, "zone: offset of 100 hours or more")
     buf[p] = if off < 0 and mins > 0 { '-' } else { '+' }
-    buf[p + 1] = '0' + (mins / 600).trunc(u8)
-    buf[p + 2] = '0' + (mins / 60 % 10).trunc(u8)
+    buf[p + 1] = '0' + (mins / 600).to(u8)
+    buf[p + 2] = '0' + (mins / 60 % 10).to(u8)
     buf[p + 3] = ':'
-    buf[p + 4] = '0' + (mins % 60 / 10).trunc(u8)
-    buf[p + 5] = '0' + (mins % 10).trunc(u8)
+    buf[p + 4] = '0' + (mins % 60 / 10).to(u8)
+    buf[p + 5] = '0' + (mins % 10).to(u8)
     return buf[0..p + 6]
 }

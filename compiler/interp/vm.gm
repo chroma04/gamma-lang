@@ -461,7 +461,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 .ShrS => {
                     q := regs[usize(i.c)]
                     if q >= u64(i.w) { break }
-                    regs[usize(i.a)] = (sext(regs[usize(i.b)], u32(i.w)) >> q.trunc(u32)).bits(u64) & mask64(u32(i.w))
+                    regs[usize(i.a)] = (sext(regs[usize(i.b)], u32(i.w)) >> q.wrap(u32)).bits(u64) & mask64(u32(i.w))
                 }
                 .ShlM => {
                     q := regs[usize(i.c)]
@@ -520,7 +520,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     hi := regs[usize(i.c >> 16)]
                     if i.f & 2 is not 0 { hi = hi +| 1 }
                     if lo > hi or (i.f & 1 is not 0 and hi > regs[usize(i.b) + 1]) { break }
-                    pb := m.ptr_bytes.trunc(u8)
+                    pb := m.ptr_bytes.to(u8)
                     stn(fat(regs, usize(i.a)), pb, regs[usize(i.b)] +% lo *% u64(i.w))
                     stn(fat(regs, usize(i.a) + usize(pb)), pb, hi - lo)
                 }
@@ -839,7 +839,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
     if .Fn(_) := m.kind(x.callee.ty) {
         f = m.fn_from_addr(m.word(cv, 0)) else return false
         env = m.frame_of(m.word(cv, 1))
-        cx = m.word(cv, 2).trunc(u32)
+        cx = m.word(cv, 2).to(u32)
     } else {
         f = m.fn_from_addr(m.ptr_of(cv)) else return false
     }
@@ -904,18 +904,18 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
             s.ret_reg = NO_REG
         }
     }
-    if first is 1 { s.self_off = info.offsets[us(info.params[0])].trunc(u32) }
+    if first is 1 { s.self_off = info.offsets[us(info.params[0])].to(u32) }
     moves := list(Move)
     for i in 0..args.len {
         p := usize(info.params[i + first])
-        off := info.offsets[p].trunc(u32)
+        off := info.offsets[p].to(u32)
         match args[i] {
             .Reg(r) => {
                 // A word parameter kept in the frame's storage is a register there.
                 if m.word_locals and not info.addressed[p] and info.sizes[p] > 0 {
                     moves.push(Move(kind: 0, src: r, dst: off / 8, size: 8))!
                 } else {
-                    moves.push(Move(kind: 2, src: r, dst: off, size: info.sizes[p].trunc(u32)))!
+                    moves.push(Move(kind: 2, src: r, dst: off, size: info.sizes[p].to(u32)))!
                 }
             }
             .Slot(at, size) => moves.push(Move(kind: 1, src: at, dst: off, size: size))!
@@ -924,7 +924,7 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
     if s.moves.len > 0 { free(s.moves) }
     s.moves = moves.items
     s.f = f
-    s.out_size = n.size.trunc(u32)
+    s.out_size = n.size.to(u32)
     s.callee = callee
     s.frame_size = us(info.frame_size)
     return true
@@ -1015,7 +1015,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             if .Fn(sig) := m.kind(x.callee.ty) {
                 if sig.effects.effects.len is not 0 { return null }
                 f := m.fn_from_addr(m.word(cv, 0)) else return null
-                return m.vm_push_fn(cur, pc, f, m.frame_of(m.word(cv, 1)), m.word(cv, 2).trunc(u32), null, false, null, x.args, x.dst, x.node)
+                return m.vm_push_fn(cur, pc, f, m.frame_of(m.word(cv, 1)), m.word(cv, 2).to(u32), null, false, null, x.args, x.dst, x.node)
             }
             f := m.fn_from_addr(m.ptr_of(cv)) else return null
             return m.vm_push_fn(cur, pc, f, null, cx, null, false, null, x.args, x.dst, x.node)
@@ -1227,8 +1227,8 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
             if lo > hi or (x.has_len and hi > regs[usize(x.len)]) { return !m.slice_trap(x.n, lo, hi, if x.has_len { regs[usize(x.len)] } else { null }) }
             o := usize(x.at)
             pb := us(m.ptr_bytes)
-            st_wr(m, regs, o, pb.trunc(u32), regs[usize(x.p)] +% lo * x.esz)
-            st_wr(m, regs, o + pb, pb.trunc(u32), hi - lo)
+            st_wr(m, regs, o, pb.wrap(u32), regs[usize(x.p)] +% lo * x.esz)
+            st_wr(m, regs, o + pb, pb.wrap(u32), hi - lo)
         }
         .ConstSlot(at, b) => fat(regs, usize(at))[0..b.len].copy_from(b)
         _ => return m.vm_free_other(cx, code, regs, pc, dst)
@@ -1310,12 +1310,12 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
         .SlotPutD(at, d, src, size) => slot_d(regs, at, d, size).copy_from(fat(regs, usize(src))[0..usize(size)])
         .UpvarGet(x) => {
             up := try m.gen_up(code, regs, x.levels, x.n)
-            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].trunc(u32) })
+            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].to(u32) })
             try m.up_get(up, x.local, rel, fat(regs, usize(x.at))[0..usize(x.size)], x.n)
         }
         .UpvarPut(x) => {
             up := try m.gen_up(code, regs, x.levels, x.n)
-            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].trunc(u32) })
+            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].to(u32) })
             try m.up_put(up, x.local, rel, fat(regs, usize(x.src))[0..usize(x.size)], x.n)
         }
         .UpvarAddr(r, levels, local, n) => {
@@ -1378,7 +1378,7 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
             if at is not NO_REG {
                 o := usize(at)
                 hb := fr.store[o..o + us(2 * m.ptr_bytes)]
-                inst = .Lit(id, m.frame_of(m.word(hb, 0)), m.word(hb, 1).trunc(u32))
+                inst = .Lit(id, m.frame_of(m.word(hb, 0)), m.word(hb, 1).to(u32))
             }
             act.cx = m.push_ctx(a.cx, m.p.handler_lit(id).effect_, inst, fr.id, label, fr)
         }
@@ -1435,7 +1435,7 @@ arith32 :: fn(op: u8, signed: bool, wrap: bool, bits: u32, p, q: u64) -> ?u64 {
 #inline
 shr_fast :: fn(t: IntW, shift: IntW, p, q: u64) -> ?u64 {
     if q >= u64(t.bits) or (shift.signed and sext(q, shift.bits) < 0) { return null }
-    return if t.signed { (sext(p, t.bits) >> q.trunc(u32)).bits(u64) & mask64(t.bits) } else { p >> q.trunc(u32) }
+    return if t.signed { (sext(p, t.bits) >> q.wrap(u32)).bits(u64) & mask64(t.bits) } else { p >> q.wrap(u32) }
 }
 
 /// `<<` of integer words, checked (`null` if it overflows) or wrapping; `null` if the shift
@@ -1450,7 +1450,7 @@ shl_fast :: fn(t: IntW, shift: IntW, wrap: bool, p, q: u64) -> ?u64 {
         return low
     }
     w := sext(low, t.bits)
-    if not wrap and (w >> q.trunc(u32)) is not sext(p, t.bits) { return null }
+    if not wrap and (w >> q.wrap(u32)) is not sext(p, t.bits) { return null }
     return low
 }
 
@@ -1513,7 +1513,7 @@ vm_with_decl :: fn(m: ^Machine, fr: ^Frame, cx: u32, decls: []const u32, at: u32
 
 /// Goes back to the handler context in register `r` (`CxSave`), uninstalling the handlers
 /// installed since.
-vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc => m.vm_cx_leave(act, regs[usize(r)].trunc(u32))
+vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc => m.vm_cx_leave(act, regs[usize(r)].to(u32))
 
 /// Uninstalls the handlers installed since context `cx`, which becomes the current one.
 vm_cx_leave :: fn(m: ^Machine, act: ^Act, cx: u32) needs Alloc {
@@ -1645,7 +1645,7 @@ vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: 
     if .Fn(sig) := m.kind(callee.ty) {
         f := m.fn_from_addr(m.word(cv, 0)) else return !m.trap(n.span, "internal error: a function value without code")
         env := m.frame_of(m.word(cv, 1))
-        ctx := m.word(cv, 2).trunc(u32)
+        ctx := m.word(cv, 2).to(u32)
         // Effects listed in the function type are handled where it is called (§11.6).
         base := ctx
         for eff in sig.effects.effects {

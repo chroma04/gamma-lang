@@ -349,7 +349,7 @@ queue_spec :: fn(g: ^Gen, f: u32, s: u32) -> string needs Alloc {
 spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
     k := (key.hid, key.eff, spec_slot(key.outer))
     if s := g.spec_ids.get(k) { return s }
-    s := g.spec_keys.items.len.trunc(u32)
+    s := g.spec_keys.items.len.to(u32)
     g.spec_keys.push(key)!
     g.spec_ids.put(k, s)!
     return s
@@ -424,7 +424,7 @@ owner_of :: fn(g: ^Gen, f: u32) -> Owner needs Alloc {
     span := g.prog.func(root).span
     if span is source.DUMMY { return NO_OWNER }
     group: u32 = 0
-    if g.prog.s.fns.items[usize(root)].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).trunc(u32) }
+    if g.prog.s.fns.items[usize(root)].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32) }
     return Owner(file: span.file, group: group)
 }
 
@@ -493,7 +493,7 @@ frame_done :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
     key := g.prog.s.tys.show_ref(e)
     if id := g.effect_ids.get(key) { return id }
-    n := (hash64(key) & 0x7fff_ffff).trunc(u32)
+    n := (hash64(key) & 0x7fff_ffff).wrap(u32)
     while g.effect_texts.get(n) is not null { n = (n + 1) & 0x7fff_ffff }
     g.effect_ids.put(key, n)!
     g.effect_texts.put(n, key)!

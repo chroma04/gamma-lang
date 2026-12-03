@@ -274,7 +274,7 @@ main :: fn() needs Out {
             n64 += 1
             if not round_trip64(x) { ok64 = false }
         }
-        y := state.trunc(u32).bits(f32)
+        y := state.wrap(u32).bits(f32)
         if y.is_finite() {
             n32 += 1
             if not round_trip32(y) { ok32 = false }

@@ -30,7 +30,7 @@ in_clause :: fn(x: i32) -> E!i32 needs Out {
 
 big :: fn(k: usize) -> u64 needs Out {
     buf: [100000]u64 = ---
-    for i in 0..buf.len { buf[i] = i.trunc(u64) * 3 }
+    for i in 0..buf.len { buf[i] = i.wrap(u64) * 3 }
     s: u64 = 0
     for i in 0..buf.len { if i % k is 0 { s += buf[i] } }
     return s
@@ -47,13 +47,13 @@ counter :: fn() -> i32 {
 
 convert :: fn() needs Out {
     a: i8 = -1
-    print("{} {} {}\n", a.trunc(u32), a.trunc(u8), a.trunc(i64))
+    print("{} {} {}\n", a.wrap(u32), a.wrap(u8), a.wrap(i64))
     b: u32 = 0x1_2345
-    print("{} {} {}\n", b.trunc(u8), b.trunc(i16), u64(b))
+    print("{} {} {}\n", b.wrap(u8), b.wrap(i16), u64(b))
     c: i16 = -300
-    print("{} {}\n", i64(c), c.trunc(u16))
+    print("{} {}\n", i64(c), c.wrap(u16))
     d: u64 = 0xFFFF_FFFF_FFFF_FFFF
-    print("{} {}\n", d.trunc(i64), d.trunc(u8))
+    print("{} {}\n", d.wrap(i64), d.wrap(u8))
 }
 
 fib :: fn(n: u32) -> u64 {

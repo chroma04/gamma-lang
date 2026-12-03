@@ -145,7 +145,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         good := match a {
             .Opt(o) => if n := str.parse_int(usize, o.value) {
                 size[o.index] = n
-                n >= 2 * MARGIN.trunc(usize) + 2
+                n >= 2 * MARGIN.to(usize) + 2
             } else {
                 false
             }

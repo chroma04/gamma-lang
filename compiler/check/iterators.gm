@@ -69,7 +69,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         label_name = l.name
     }
     label := cx.new_label(label_name, true, .Loop(result_ty))
-    hid := cx.s.handlers.items.len.trunc(u32)
+    hid := cx.s.handlers.items.len.to(u32)
     cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)))!
     // The clause `yield(x) => { p :: x; B }`.
     params := list(sema.ParamInfo)

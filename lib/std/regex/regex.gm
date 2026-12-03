@@ -185,7 +185,7 @@ fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
 
 add_node :: fn(p: ^Parser, n: Node) -> Error!u32 {
     try p.nodes.push(n)
-    return (p.nodes.items.len - 1).trunc(u32)
+    return (p.nodes.items.len - 1).to(u32)
 }
 
 // Consumes the next character.
@@ -212,9 +212,9 @@ parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc 
         try branches.push(try parse_concat(p, flags, depth))
     }
     if branches.items.len is 1 { return branches.items[0] }
-    first := p.kids.items.len.trunc(u32)
+    first := p.kids.items.len.to(u32)
     try p.kids.extend(branches.items)
-    return add_node(p, .Alt(first: first, count: branches.items.len.trunc(u32)))
+    return add_node(p, .Alt(first: first, count: branches.items.len.to(u32)))
 }
 
 // concat := repeat*, up to `|` or `)`.
@@ -235,9 +235,9 @@ parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs All
     }
     if items.items.len is 0 { return add_node(p, .Empty) }
     if items.items.len is 1 { return items.items[0] }
-    first := p.kids.items.len.trunc(u32)
+    first := p.kids.items.len.to(u32)
     try p.kids.extend(items.items)
-    return add_node(p, .Concat(first: first, count: items.items.len.trunc(u32)))
+    return add_node(p, .Concat(first: first, count: items.items.len.to(u32)))
 }
 
 // Whether the `(?` at `pos` is a bare flag setting `(?flags)`.
@@ -343,7 +343,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
 // A literal character, as a class of both cases when folding.
 char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 {
     if flags.fold and ((c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')) {
-        first := p.ranges.items.len.trunc(u32)
+        first := p.ranges.items.len.to(u32)
         lower := c | 0x20
         try p.ranges.push(Range(lo: lower - 32, hi: lower - 32))
         try p.ranges.push(Range(lo: lower, hi: lower))
@@ -528,7 +528,7 @@ fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() {
 finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
-    return add_node(p, .Class(first: first.trunc(u32), count: (p.ranges.items.len - first).trunc(u32)))
+    return add_node(p, .Class(first: first.to(u32), count: (p.ranges.items.len - first).to(u32)))
 }
 
 // An escape that stands for one character, at `p.pos` (the `\`).
@@ -620,10 +620,10 @@ Compiler :: struct {
 emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 {
     if c.prog.items.len >= MAX_PROGRAM { return !.TooBig }
     try c.prog.push(i)
-    return (c.prog.items.len - 1).trunc(u32)
+    return (c.prog.items.len - 1).to(u32)
 }
 
-here :: fn(c: ^const Compiler) -> u32 => c.prog.items.len.trunc(u32)
+here :: fn(c: ^const Compiler) -> u32 => c.prog.items.len.to(u32)
 
 // Sets the targets of the split at `at`; `body` is preferred when `greedy`.
 patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
@@ -737,7 +737,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     source := try make(u8, pattern.len)
     source.copy_from(pattern)
     first: ?u8 = null
-    if .Char(ch) := prog.items[1] and ch < 0x80 { first = ch.trunc(u8) }
+    if .Char(ch) := prog.items[1] and ch < 0x80 { first = ch.wrap(u8) }
     return Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current())
 }
 
@@ -808,7 +808,7 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
         }
         pc := st.pc
         if contains(q, pc) { continue }
-        q.sparse[usize(pc)] = q.len.trunc(u32)
+        q.sparse[usize(pc)] = q.len.to(u32)
         q.dense[q.len] = pc
         q.len += 1
         match re.prog.items[usize(pc)] {

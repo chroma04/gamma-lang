@@ -339,7 +339,7 @@ lex_escape :: fn(lx: ^Lexer) -> ?Escape needs Alloc {
             low := lx.peek_at(1) else 0
             if ascii.is_hex_digit(hi) and ascii.is_hex_digit(low) {
                 lx.pos += 2
-                return .Byte((bigint.digit_value(hi) * 16 + bigint.digit_value(low)).trunc(u8))
+                return .Byte((bigint.digit_value(hi) * 16 + bigint.digit_value(low)).wrap(u8))
             }
             while lx.pos < lo + 4 and lx.pos < lx.src.len and ascii.is_hex_digit(lx.src[lx.pos]) { lx.pos += 1 }
             lx.error(lo, lx.pos, "invalid `\\x` escape: expected exactly two hexadecimal digits")
@@ -391,19 +391,19 @@ lex_unicode_escape :: fn(lx: ^Lexer, lo: usize) -> ?Escape needs Alloc {
 /// Appends the UTF-8 encoding of the scalar value `c`.
 push_utf8 :: fn(out: ^List(u8), c: u32) {
     if c < 0x80 {
-        out.push(c.trunc(u8))!
+        out.push(c.wrap(u8))!
     } else if c < 0x800 {
-        out.push((0xC0 | (c >> 6)).trunc(u8))!
-        out.push((0x80 | (c & 0x3F)).trunc(u8))!
+        out.push((0xC0 | (c >> 6)).wrap(u8))!
+        out.push((0x80 | (c & 0x3F)).wrap(u8))!
     } else if c < 0x10000 {
-        out.push((0xE0 | (c >> 12)).trunc(u8))!
-        out.push((0x80 | ((c >> 6) & 0x3F)).trunc(u8))!
-        out.push((0x80 | (c & 0x3F)).trunc(u8))!
+        out.push((0xE0 | (c >> 12)).wrap(u8))!
+        out.push((0x80 | ((c >> 6) & 0x3F)).wrap(u8))!
+        out.push((0x80 | (c & 0x3F)).wrap(u8))!
     } else {
-        out.push((0xF0 | (c >> 18)).trunc(u8))!
-        out.push((0x80 | ((c >> 12) & 0x3F)).trunc(u8))!
-        out.push((0x80 | ((c >> 6) & 0x3F)).trunc(u8))!
-        out.push((0x80 | (c & 0x3F)).trunc(u8))!
+        out.push((0xF0 | (c >> 18)).wrap(u8))!
+        out.push((0x80 | ((c >> 12) & 0x3F)).wrap(u8))!
+        out.push((0x80 | ((c >> 6) & 0x3F)).wrap(u8))!
+        out.push((0x80 | (c & 0x3F)).wrap(u8))!
     }
 }
 

@@ -306,7 +306,7 @@ sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names
             }
         }
         p := cx.pattern(&a.pat, elems[idx], ctx, binds)
-        out.push(tir.FieldPat(index: idx.trunc(u32), pat: p))!
+        out.push(tir.FieldPat(index: idx.to(u32), pat: p))!
     }
     if not partial and out.items.len < elems.len and all_positional {
         cx.error(span, str.format("this pattern has {} elements, but the value has {}", out.items.len, elems.len)!)
@@ -429,7 +429,7 @@ variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, t
         return wild
     }
     payload := cx.payload_pattern(uv.variants[i].payload, vname, args, ctx, binds, span)
-    return tir.mk_pat(ty, .Variant(i.trunc(u32), payload), span)
+    return tir.mk_pat(ty, .Variant(i.to(u32), payload), span)
 }
 
 /// The sub-pattern for the payload (of type `payload_ty`, if the variant has one) of

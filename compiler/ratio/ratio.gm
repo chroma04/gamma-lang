@@ -38,11 +38,11 @@ pub from_int :: fn(i: bigint.Int) -> Rat needs Alloc => Rat(num: i, den: bigint.
 /// The non-negative rational `mantissa * base^scale`, where `base` is 2 or 10: the value
 /// of a float literal (§2.5.2).
 pub scaled :: fn(mantissa: bigint.Int, base: u32, scale: i64) -> Rat needs Alloc {
-    if scale >= 0 { return from_int(mantissa.mul(bigint.from_u64(u64(base)).pow(scale.trunc(u32)))) }
+    if scale >= 0 { return from_int(mantissa.mul(bigint.from_u64(u64(base)).pow(scale.wrap(u32)))) }
     if mantissa.is_zero() { return zero() }
     // The denominator is base^k. Cancel the factors 2 (and 5) that the numerator shares
     // with it; they are the only primes in it.
-    k := (-scale).trunc(u32)
+    k := (-scale).wrap(u32)
     num := mantissa
     twos := k
     while twos > 0 and num.is_even() {
@@ -152,27 +152,27 @@ round_scaled :: fn(r: Rat, p: u32, emin: i64, emax: i64) -> Scaled needs Alloc {
     d := r.den
     if n.is_zero() { return Scaled(m: 0, ue: 0) }
     // The value is in (2^(a-b-1), 2^(a-b+1)) where a and b are the bit lengths.
-    e0 := n.bits().trunc(i64) - d.bits().trunc(i64)
+    e0 := n.bits().wrap(i64) - d.bits().wrap(i64)
     if e0 > emax + 3 { return Scaled(m: 0, ue: 0, overflow: true) }
     if e0 < emin - i64(p) - 3 { return Scaled(m: 0, ue: 0) }
     // Scale by 2^k so that the quotient q has p + 2 or p + 3 bits.
     k := i64(p) + 2 - e0
     num := n
     den := d
-    if k > 0 { num = n.shl(k.trunc(u64)) } else if k < 0 { den = d.shl((-k).trunc(u64)) }
+    if k > 0 { num = n.shl(k.wrap(u64)) } else if k < 0 { den = d.shl((-k).wrap(u64)) }
     qi, ri := num.div_rem(den)
     q := qi.to_u64()?
     sticky := not ri.is_zero()
-    len := qi.bits().trunc(i64)
+    len := qi.bits().wrap(i64)
     // The leading bit of the value has exponent e; below emin the significand shrinks.
     e := len - 1 - k
     drop := len - i64(p)
     if e < emin { drop += emin - e }
     ue := drop - k
     if drop >= 64 { return Scaled(m: 0, ue: ue) }
-    m := q >> drop.trunc(u64)
-    rest := q - (m << drop.trunc(u64))
-    half: u64 = u64(1) << (drop - 1).trunc(u64)
+    m := q >> drop.wrap(u64)
+    rest := q - (m << drop.wrap(u64))
+    half: u64 = u64(1) << (drop - 1).wrap(u64)
     up := rest > half or (rest is half and (sticky or (m & 1) is 1))
     if up { m += 1 }
     if m is 0 { return Scaled(m: 0, ue: ue) }
@@ -201,7 +201,7 @@ pub to_f64 :: fn(r: Rat) -> f64 needs Alloc {
         // Subnormal: the exponent field is 0.
         return (sign | m).bits(f64)
     }
-    field := (ue + 52 + 1023).trunc(u64)
+    field := (ue + 52 + 1023).wrap(u64)
     return (sign | (field << 52) | (m - (u64(1) << 52))).bits(f64)
 }
 
@@ -218,9 +218,9 @@ pub to_f32 :: fn(r: Rat) -> f32 needs Alloc {
         m >>= 1
         ue += 1
     }
-    if m < (u64(1) << 23) { return (sign | m.trunc(u32)).bits(f32) }
-    field := (ue + 23 + 127).trunc(u32)
-    return (sign | (field <<% 23) | (m.trunc(u32) - (u32(1) <<% 23))).bits(f32)
+    if m < (u64(1) << 23) { return (sign | m.wrap(u32)).bits(f32) }
+    field := (ue + 23 + 127).wrap(u32)
+    return (sign | (field <<% 23) | (m.wrap(u32) - (u32(1) <<% 23))).bits(f32)
 }
 
 /// The exact value of the finite float `x`.
@@ -230,11 +230,11 @@ pub from_f64 :: fn(x: f64) -> Rat needs Alloc {
     frac := b & 0xF_FFFF_FFFF_FFFF
     // A subnormal has no implicit leading bit and the exponent of the smallest normal.
     m := if field is 0 { frac } else { frac | (u64(1) << 52) }
-    e := (if field is 0 { 1 } else { field }).trunc(i64) - 1075
+    e := (if field is 0 { 1 } else { field }).wrap(i64) - 1075
     num := bigint.from_u64(m)
     if (b >> 63) is 1 { num = num.neg() }
-    if e >= 0 { return from_int(bigint.shl(num, e.trunc(u64))) }
-    return new(num, bigint.shl(bigint.one(), (-e).trunc(u64)))
+    if e >= 0 { return from_int(bigint.shl(num, e.wrap(u64))) }
+    return new(num, bigint.shl(bigint.one(), (-e).wrap(u64)))
 }
 
 /// `r` rounded to the float type of `bits` bits (16, 32 or 64), as the `f64` that holds
@@ -284,36 +284,36 @@ pub f16_value :: fn(h: u16) -> f64 {
 /// The bits of the binary16 number nearest `x` (ties to even).
 pub f16_bits :: fn(x: f64) -> u16 {
     bits := x.bits(u64)
-    sign := (bits >> 63).trunc(u16) << 15
+    sign := (bits >> 63).wrap(u16) << 15
     exp := ((bits >> 52) & 0x7ff).bits(i64)
     man := bits & 0xF_FFFF_FFFF_FFFF
     if exp is 0x7ff {
         // A NaN keeps its sign and the top of its payload, and is quiet.
         if man is 0 { return sign | 0x7c00 }
-        return sign | 0x7e00 | (man >> 42).trunc(u16)
+        return sign | 0x7e00 | (man >> 42).wrap(u16)
     }
     if exp is 0 { return sign }
     e := exp - 1023
     he := e + 15
     if he >= 1 {
         if he >= 0x1f { return sign | 0x7c00 }
-        keep := (man >> 42).trunc(u32)
+        keep := (man >> 42).wrap(u32)
         rem := man & ((u64(1) << 42) - 1)
         half := u64(1) << 41
-        r := (he.trunc(u32) << 10) | keep
+        r := (he.wrap(u32) << 10) | keep
         if rem > half or (rem is half and keep & 1 is 1) { r += 1 }
-        return sign | r.trunc(u16)
+        return sign | r.wrap(u16)
     }
     mm := (u128(1) << 52) | u128(man)
     shift := 28 - e
     if shift >= 120 { return sign }
-    s := u128(shift.trunc(u32))
+    s := u128(shift.wrap(u32))
     q := mm >> s
     rem := mm & ((u128(1) << s) - 1)
     half := u128(1) << (s - 1)
-    r := q.trunc(u32)
+    r := q.wrap(u32)
     if rem > half or (rem is half and r & 1 is 1) { r += 1 }
-    return sign | r.trunc(u16)
+    return sign | r.wrap(u16)
 }
 
 // ---------------------------------------------------------------------------

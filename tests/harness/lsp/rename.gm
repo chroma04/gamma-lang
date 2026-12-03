@@ -93,8 +93,8 @@ apply_edit :: fn(t: ^kit.T, edit: json.Value, root: string) -> kit.Fail!Edited n
 
 /// The byte offset of the position `pos` in a text whose lines start at `starts`.
 offset :: fn(t: ^kit.T, starts: []const usize, pos: json.Value) -> kit.Fail!usize needs Alloc {
-    line := (try as_int(t, field(pos, "line"))).trunc(usize)
-    character := (try as_int(t, field(pos, "character"))).trunc(usize)
+    line := (try as_int(t, field(pos, "line"))).to(usize)
+    character := (try as_int(t, field(pos, "character"))).to(usize)
     start := starts.get(line) else return !t.fail("no line {}", line)
     return start + character
 }

@@ -71,7 +71,7 @@ report :: fn(index: ^const Index, lo, hi: ?i64) -> usize needs Out {
     } else {
         print("no readings\n")
     }
-    return s.count.trunc(usize)
+    return s.count.to(usize)
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {

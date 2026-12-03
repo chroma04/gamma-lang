@@ -155,7 +155,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
             print("node {}: unreachable\n", i)
         } else {
             print("node {}: dist {} via ", i, d)
-            print_path(prev[..], i.trunc(u32))
+            print_path(prev[..], i.to(u32))
         }
     }
     return ()

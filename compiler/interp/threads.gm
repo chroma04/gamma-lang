@@ -96,7 +96,7 @@ switch_thread :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
             if not m.runnable(t, now) { continue }
             t.state = .Ready
             if i is usize(me) { return m.check_fatal() }
-            th.cur = i.trunc(u32)
+            th.cur = i.to(u32)
             _ = m.handoff(t.coro, .None)
             m.threads.cur = me
             if m.threads.list.items[usize(me)].state is .Ready { return m.check_fatal() }
@@ -150,7 +150,7 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
             f := m.fn_from_addr(addr) else return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr)!)
             arg := make(u8, vals[1].len.max(1))!
             arg[0..vals[1].len].copy_from(vals[1])
-            id := m.threads.list.items.len.trunc(u32)
+            id := m.threads.list.items.len.to(u32)
             c := m.new_coro(.Thread(f, arg[0..vals[1].len], span), id)
             m.threads.list.push(ThreadRec(coro: c, state: .Ready, joined: false))!
             m.put_uint(res, u128(id))
@@ -158,11 +158,11 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
         .ThreadJoin => {
             h := m.get_int(m.s.tys.int(true, 64), vals[0]).bits(i128)
             // An unknown thread is `IoError.Other(ESRCH)`.
-            if h <= 0 or h >= i128(m.threads.list.items.len) or m.threads.list.items[usize(h.trunc(u32))].joined {
+            if h <= 0 or h >= i128(m.threads.list.items.len) or m.threads.list.items[usize(h.to(u32))].joined {
                 m.put_uint(res, 0 -% u128(1003))
                 return ()
             }
-            t := h.trunc(u32)
+            t := h.to(u32)
             m.threads.list.items[usize(t)].joined = true
             if m.threads.list.items[usize(t)].state is not .Done {
                 m.threads.list.items[usize(m.threads.cur)].state = .Join(t)
@@ -173,11 +173,11 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
         }
         .ThreadDetach => {
             h := m.get_int(m.s.tys.int(true, 64), vals[0]).bits(i128)
-            if h <= 0 or h >= i128(m.threads.list.items.len) or m.threads.list.items[usize(h.trunc(u32))].joined {
+            if h <= 0 or h >= i128(m.threads.list.items.len) or m.threads.list.items[usize(h.to(u32))].joined {
                 m.put_uint(res, 0 -% u128(1003))
                 return ()
             }
-            m.threads.list.items[usize(h.trunc(u32))].joined = true
+            m.threads.list.items[usize(h.to(u32))].joined = true
             m.put_uint(res, 0)
         }
         .ThreadYield => try m.switch_thread(span)
@@ -190,7 +190,7 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
             if m.get_uint(word[..]) is expected {
                 timeout := m.get_int(m.s.tys.int(true, 64), vals[2]).bits(i128)
                 deadline: ?u64 = null
-                if timeout >= 0 { deadline = Clock.now().ns +| timeout.trunc(u64) }
+                if timeout >= 0 { deadline = Clock.now().ns +| timeout.wrap(u64) }
                 m.threads.list.items[usize(m.threads.cur)].state = .Futex(m.threads.futex_seq, deadline)
                 try m.switch_thread(span)
             }

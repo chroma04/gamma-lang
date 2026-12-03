@@ -372,7 +372,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
 le_bytes :: fn(n: usize) -> [8]u8 {
     b: [8]u8 = ---
     v := u64(n)
-    for i in 0..8 { b[i] = (v >> u64(8 * i)).trunc(u8) }
+    for i in 0..8 { b[i] = (v >> u64(8 * i)).wrap(u8) }
     return b
 }
 

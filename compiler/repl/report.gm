@@ -21,7 +21,7 @@ render_region :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics,
 }
 
 region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
-    hi := lo + input.len.trunc(u32)
+    hi := lo + input.len.to(u32)
     view := source.source_map()
     _ = view.add("<repl>", input)
     _ = view.add("<session>", sm.file(file).text)
@@ -70,7 +70,7 @@ remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, 
     if inside {
         a := s.lo.max(lo)
         b := s.hi.min(hi + 1).max(a)
-        return source.Span(file: 0, lo: a - lo, hi: (b - lo).min(input_len.trunc(u32)))
+        return source.Span(file: 0, lo: a - lo, hi: (b - lo).min(input_len.to(u32)))
     }
     return source.Span(file: 1, lo: s.lo, hi: s.hi)
 }
@@ -83,7 +83,7 @@ trap_report :: fn(c: ^const Compiled, t: ^const interp.Trap) -> string needs All
     if span is source.DUMMY { return out.items }
     f := c.sm.file(span.file)
     at := f.line_col(span.lo)
-    if span.file is c.file and span.lo >= c.lo and span.lo <= c.lo + c.input.len.trunc(u32) {
+    if span.file is c.file and span.lo >= c.lo and span.lo <= c.lo + c.input.len.to(u32) {
         start := c.sm.file(c.file).line_col(c.lo)
         col := if at.line is start.line { at.col + 1 - start.col } else { at.col }
         out.write("  at <repl>:{}:{}\n", at.line - start.line + 1, col)!

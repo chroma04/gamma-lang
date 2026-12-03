@@ -776,7 +776,7 @@ target_text :: fn(t: load.Target) -> string needs Alloc => str.format("{}/{}/{}/
 /// number of the signal that ended it. A trap gives 134 (`SIGABRT`), including one raised
 /// by a trap instruction (`SIGILL`, `SIGTRAP`).
 exit_code :: fn(status: process.ExitStatus) -> u8 => match status {
-    .Exited(c) => c.trunc(u8)
+    .Exited(c) => c.to(u8)
     .Signaled(4), .Signaled(5) => 134
-    .Signaled(sig) => (128 + sig).trunc(u8)
+    .Signaled(sig) => (128 + sig).to(u8)
 }

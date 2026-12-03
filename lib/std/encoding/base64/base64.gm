@@ -72,25 +72,25 @@ pub encoded_len :: fn(n: usize, o: Options) -> usize {
 // returns how many characters that took, `=` padding included when `o.pad` is set.
 encode_group :: fn(src: []const u8, i: usize, t: string, o: Options, out: []u8) -> usize {
     left := src.len - i
-    b0 := src[i].trunc(u32)
-    b1: u32 = if left > 1 { src[i + 1].trunc(u32) } else { 0 }
-    b2: u32 = if left > 2 { src[i + 2].trunc(u32) } else { 0 }
+    b0 := src[i].to(u32)
+    b1: u32 = if left > 1 { src[i + 1].to(u32) } else { 0 }
+    b2: u32 = if left > 2 { src[i + 2].to(u32) } else { 0 }
     v := (b0 << 16) | (b1 << 8) | b2
-    out[0] = t[(v >> 18).trunc(usize)]
-    out[1] = t[((v >> 12) & 63).trunc(usize)]
+    out[0] = t[(v >> 18).wrap(usize)]
+    out[1] = t[((v >> 12) & 63).wrap(usize)]
     if left is 1 {
         if not o.pad { return 2 }
         out[2] = '='
         out[3] = '='
         return 4
     }
-    out[2] = t[((v >> 6) & 63).trunc(usize)]
+    out[2] = t[((v >> 6) & 63).wrap(usize)]
     if left is 2 {
         if not o.pad { return 3 }
         out[3] = '='
         return 4
     }
-    out[3] = t[(v & 63).trunc(usize)]
+    out[3] = t[(v & 63).wrap(usize)]
     return 4
 }
 
@@ -173,16 +173,16 @@ check :: fn(src: string, o: Options) -> DecodeError!usize {
 // `out` and returns how many.
 decode_group :: fn(src: string, data: usize, i: usize, a: Alphabet, out: []u8) -> usize {
     left := data - i
-    v0 := value(src[i], a).trunc(u32)
-    v1 := value(src[i + 1], a).trunc(u32)
-    v2: u32 = if left > 2 { value(src[i + 2], a).trunc(u32) } else { 0 }
-    v3: u32 = if left > 3 { value(src[i + 3], a).trunc(u32) } else { 0 }
+    v0 := value(src[i], a).to(u32)
+    v1 := value(src[i + 1], a).to(u32)
+    v2: u32 = if left > 2 { value(src[i + 2], a).to(u32) } else { 0 }
+    v3: u32 = if left > 3 { value(src[i + 3], a).to(u32) } else { 0 }
     v := (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
-    out[0] = (v >> 16).trunc(u8)
+    out[0] = (v >> 16).wrap(u8)
     if left is 2 { return 1 }
-    out[1] = (v >> 8).trunc(u8)
+    out[1] = (v >> 8).wrap(u8)
     if left is 3 { return 2 }
-    out[2] = v.trunc(u8)
+    out[2] = v.wrap(u8)
     return 3
 }
 

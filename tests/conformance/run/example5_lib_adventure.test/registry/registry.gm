@@ -18,7 +18,7 @@ pub deinit :: fn(T: type, r: ^Registry(T)) {
 /// Adds `v` under `name` and returns its id; adding a name twice traps.
 pub add :: fn(T: type, r: ^Registry(T), name: string, v: T) -> AllocError!u16 {
     if r.names.contains(name) { trap("duplicate registry name") }
-    id := r.items.items.len.trunc(u16)
+    id := r.items.items.len.to(u16)
     try r.items.push(v)
     try r.names.put(name, id)
     return id

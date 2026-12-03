@@ -415,7 +415,7 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
     }
     elems := list(Expr)
     for i in 0..uv.variants.len {
-        elems.push(tir.mk(t, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: null)), span)^)!
+        elems.push(tir.mk(t, .Variant(tir.VariantExpr(variant: i.to(u32), payload: null)), span)^)!
     }
     return tir.mk(tys.array(u64(elems.items.len), t), .Array(elems.items), span)
 }
@@ -438,7 +438,7 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
     }
     arms := list(tir.Arm)
     for i in 0..uv.variants.len {
-        pat := tir.mk_pat(t, .Variant(i.trunc(u32), null), span)
+        pat := tir.mk_pat(t, .Variant(i.to(u32), null), span)
         body := tir.mk(tys.string_ty(), .Str(uv.variants[i].name), span)
         arms.push(tir.Arm(pat: pat, guard: null, body: body))!
     }

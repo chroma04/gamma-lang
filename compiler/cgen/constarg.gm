@@ -29,7 +29,7 @@ pub SiteConst :: struct {
 new_site_const :: fn(g: ^Gen, t: Ty) -> SiteConst needs sema.Load {
     size := g.ty.size(t)
     v := SiteConst(ty: t, bytes: list(u8), relocs: list(SiteReloc))
-    v.bytes.reserve(size.trunc(usize))!
+    v.bytes.reserve(size.to(usize))!
     for _ in 0..size { v.bytes.push(0)! }
     return v
 }
@@ -126,7 +126,7 @@ const_into :: fn(g: ^Gen, e: ^Expr, off: u64, v: ^SiteConst) -> bool needs sema.
             lo, hi := split_u128(n)
             g.store_int(v.bytes.items, off, lo | (hi << 64), size.min(16))
         }
-        .Bool(b) => { v.bytes.items[off.trunc(usize)] = if b { 1 } else { 0 } }
+        .Bool(b) => { v.bytes.items[off.to(usize)] = if b { 1 } else { 0 } }
         .Float(x) => match g.ty.kind(e.ty) {
             .Float(32) => g.store_int(v.bytes.items, off, u128(x.to(f32).bits(u32)), 4)
             .Float(64) => g.store_int(v.bytes.items, off, u128(x.bits(u64)), 8)

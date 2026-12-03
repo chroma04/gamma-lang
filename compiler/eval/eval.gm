@@ -431,7 +431,7 @@ string_of :: fn(m: ^Machine, v: Value) -> ?[]u8 needs Alloc {
     out := list(u8)
     for i in 0..sl.len {
         .Int(b) := m.load(offset(sl.start, i)) else return null
-        out.push(b.trunc(u8))!
+        out.push(b.wrap(u8))!
     }
     return out.items
 }
@@ -533,7 +533,7 @@ place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
                 .ManyPtr(_) => {
                     .Ptr(pl) := (try m.eval(base)) else return !m.unsupported(e.span, "this pointer")
                     .Int(i) := (try m.eval(index)) else return !m.unsupported(e.span, "this index")
-                    return offset(pl, i.trunc(u64))
+                    return offset(pl, i.wrap(u64))
                 }
                 _ => return !m.unsupported(e.span, "indexing this type at compile time")
             }
@@ -551,7 +551,7 @@ index_value :: fn(m: ^Machine, index: ^Expr, len: u64, span: source.Span) -> Flo
     .Int(bits) := v else return !m.unsupported(span, "this index")
     i := m.int_value(bits, index.ty)
     if i < 0 or i >= i128(len) { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)!) }
-    return u64(i.trunc(u64))
+    return u64(i.wrap(u64))
 }
 
 append :: fn(path: []const u64, i: u64) -> []const u64 needs Alloc {
@@ -576,7 +576,7 @@ load :: fn(m: ^Machine, pl: Place) -> Value {
     for i in pl.path {
         .Agg(a) := v else return .Null
         if i >= u64(a.elems.len) { return .Null }
-        v = a.elems[i.trunc(usize)]
+        v = a.elems[i.wrap(usize)]
     }
     return v
 }
@@ -592,10 +592,10 @@ store :: fn(m: ^Machine, pl: Place, v: Value, span: source.Span) -> Flow!() need
         .Agg(a) := cur else return !m.unsupported(span, "this store")
         if i >= u64(a.elems.len) { return !m.unsupported(span, "a store outside an object") }
         if k + 1 is pl.path.len {
-            a.elems[i.trunc(usize)] = v
+            a.elems[i.wrap(usize)] = v
             return ()
         }
-        cur = a.elems[i.trunc(usize)]
+        cur = a.elems[i.wrap(usize)]
     }
 }
 
@@ -645,7 +645,7 @@ slice :: fn(m: ^Machine, sl: tir.SliceExpr, span: source.Span) -> Flow!Value nee
     if lo < 0 or hi < lo or (hi > i128(len) and not unbounded) {
         return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, len)!)
     }
-    return .Slice(offset(start, lo.trunc(u64)), (hi - lo).trunc(u64))
+    return .Slice(offset(start, lo.wrap(u64)), (hi - lo).wrap(u64))
 }
 
 // ---------------------------------------------------------------------------------

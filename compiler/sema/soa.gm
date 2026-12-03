@@ -243,7 +243,7 @@ pub usize_lit :: fn(s: ^Sema, v: u64, span: source.Span) -> ^Expr needs Alloc =>
 /// A new compiler temporary among `locals`.
 soa_temp :: fn(locals: ^List(tir.LocalDecl), ty: Ty, span: source.Span) -> u32 needs Alloc {
     locals.push(tir.LocalDecl(name: "<tmp>", ty: ty, mutable: true, span: span))!
-    return (locals.items.len - 1).trunc(u32)
+    return (locals.items.len - 1).to(u32)
 }
 
 /// True for an expression that can be evaluated twice: it reads a variable or constant.
@@ -256,10 +256,10 @@ pub soa_fields :: fn(s: ^const Sema, info: SoaInfo) -> []const FieldDef => s.str
 pub soa_column :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, k: usize, span: source.Span) -> ^Expr needs Alloc {
     fields := s.struct_fields(v.ty) else empty_slice(FieldDef)
     ft := fields[k].ty
-    col := tir.mk(ft, .Field(tir.clone_expr(v), k.trunc(u32)), span)
+    col := tir.mk(ft, .Field(tir.clone_expr(v), k.to(u32)), span)
     if info.len is not null { return col }
     .ManyPtr(is_const, elem) := s.tys.kind(ft) else return col
-    len := tir.mk(s.tys.usize_ty(), .Field(tir.clone_expr(v), (fields.len - 1).trunc(u32)), span)
+    len := tir.mk(s.tys.usize_ty(), .Field(tir.clone_expr(v), (fields.len - 1).to(u32)), span)
     return tir.mk(s.tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: col, lo: s.usize_lit(0, span), hi: len, inclusive: false)), span)
 }
 
@@ -268,7 +268,7 @@ pub soa_len_of :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, span: source.Span)
     if n := info.len { return s.usize_lit(n, span) }
     fields := s.struct_fields(v.ty) else empty_slice(FieldDef)
     k := if fields.len is 0 { 0 } else { fields.len - 1 }
-    return tir.mk(s.tys.usize_ty(), .Field(tir.clone_expr(v), k.trunc(u32)), span)
+    return tir.mk(s.tys.usize_ty(), .Field(tir.clone_expr(v), k.to(u32)), span)
 }
 
 /// Element `i` of every column of `v`, gathered into the element struct.
@@ -289,7 +289,7 @@ pub soa_scatter :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, i: ^const Expr, x
     for k, f in enumerate(fields) {
         col := s.soa_column(v, info, k, span)
         place := tir.mk(f.ty, .Index(col, tir.clone_expr(i), true), span)
-        part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.trunc(u32)), span)
+        part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)
         stmts.push(.Assign(place, part))!
     }
     return stmts.items
@@ -325,7 +325,7 @@ pub soa_to_const :: fn(s: ^Sema, v: ^const Expr, src: Ty, target: Ty, span: sour
     target_fields := s.struct_fields(target) else empty_slice(FieldDef)
     parts := list(Expr)
     for k in 0..fields.len.min(target_fields.len) {
-        part := tir.mk(fields[k].ty, .Field(tir.clone_expr(v), k.trunc(u32)), span)
+        part := tir.mk(fields[k].ty, .Field(tir.clone_expr(v), k.to(u32)), span)
         if fields[k].ty is target_fields[k].ty {
             parts.push(part^)!
         } else {
@@ -343,7 +343,7 @@ soa_core :: fn(s: ^Sema, name: string, info: SoaInfo, span: source.Span) -> ?(f:
         return null
     }
     layouts := s.soa_layout(info, span)
-    k := s.tys.intern(.Value(s.int_key(s.tys.usize_ty(), bigint.from_u64(s.soa_fields(info).len.trunc(u64)))))
+    k := s.tys.intern(.Value(s.int_key(s.tys.usize_ty(), bigint.from_u64(s.soa_fields(info).len.to(u64)))))
     // Errors waiting for the instantiation being produced are reported there, not here.
     pending := s.soa_errors
     s.soa_errors = list(string)
@@ -385,7 +385,7 @@ pub soa_make_columns :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), t: Ty, info: 
     fields := s.struct_fields(t) else empty_slice(FieldDef)
     parts := list(Expr)
     for k in 0..fields.len - 1 {
-        raw := tir.mk(tys.intern(.Rawptr), .Index(tir.mk(ok, .Local(p), span), s.usize_lit(k.trunc(u64), span), false), span)
+        raw := tir.mk(tys.intern(.Rawptr), .Index(tir.mk(ok, .Local(p), span), s.usize_lit(k.to(u64), span), false), span)
         parts.push(tir.mk(fields[k].ty, .Builtin(.Cast, one_arg(raw)), span)^)!
     }
     parts.push(n^)!

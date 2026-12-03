@@ -8,13 +8,13 @@
 pub frexp :: fn(x: f64) -> (frac: f64, exp: i32) {
     bits := x.bits(u64)
     if (bits <<% 1) is 0 { return (x, 0) }
-    e := ((bits >> 52) & 0x7ff).trunc(i32)
+    e := ((bits >> 52) & 0x7ff).wrap(i32)
     if e is 0x7ff { return (x, 0) }
     adjust: i32 = 0
     if e is 0 {
         // Subnormal: scale into the normal range (exactly) and correct the exponent.
         bits = (x * 0x1.0p64).bits(u64)
-        e = ((bits >> 52) & 0x7ff).trunc(i32)
+        e = ((bits >> 52) & 0x7ff).wrap(i32)
         adjust = -64
     }
     frac := ((bits & 0x800f_ffff_ffff_ffff) | 0x3fe0_0000_0000_0000).bits(f64)

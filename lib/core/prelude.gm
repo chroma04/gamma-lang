@@ -227,7 +227,7 @@ SystemIo :: struct {}
 
 /// The result of a system read or write: a count, or an error code.
 io_result :: fn(n: i64) -> IoError!usize {
-    if n >= 0 { return n.trunc(usize) }
+    if n >= 0 { return n.to(usize) }
     return !io_error(n)
 }
 
@@ -240,7 +240,7 @@ io_handle :: fn(n: i64) -> IoError!i64 {
 
 /// The error of the negative result `n` of a system call.
 io_error :: fn(n: i64) -> IoError {
-    if n <= -1000 { return .Other((-1000 - n).trunc(i32)) }
+    if n <= -1000 { return .Other((-1000 - n).to(i32)) }
     e: IoError = match -1 - n {
         0 => .NotFound
         1 => .PermissionDenied
@@ -268,7 +268,7 @@ handler In for SystemIo {
 system_terminal :: fn(fd: i32) -> ?TermSize {
     n := @term_size(fd)
     if n < 0 { return null }
-    return TermSize(columns: (n >> 32).trunc(u32), rows: (n & 0xffff_ffff).trunc(u32))
+    return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
 }
 
 handler Clock for SystemIo {
@@ -319,18 +319,18 @@ handler Fs for SystemIo {
     read(self, f, buf) => io_result(@fs_read(f.handle, buf))
     write(self, f, bytes) => io_result(@fs_write(f.handle, bytes))
     seek(self, f, offset, from) => {
-        n := try io_result(@fs_seek(f.handle, offset, from.tag().trunc(u32)))
-        return n.trunc(u64)
+        n := try io_result(@fs_seek(f.handle, offset, from.tag().to(u32)))
+        return n.to(u64)
     }
     stat(self, path) => {
         out: [4]i64 = ---
         _ = try io_result(@fs_stat(path, out[..]))
-        return FileInfo(size: out[0].trunc(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].trunc(u32))
+        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
     lstat(self, path) => {
         out: [4]i64 = ---
         _ = try io_result(@fs_lstat(path, out[..]))
-        return FileInfo(size: out[0].trunc(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].trunc(u32))
+        return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
     remove(self, path) => io_unit(@fs_remove(path))
     rename(self, from, to) => io_unit(@fs_rename(from, to))
@@ -345,7 +345,7 @@ handler Fs for SystemIo {
         r := @fs_next_entry(d.handle, buf)
         _ = try io_result(r)
         if r is 0 { return null }
-        return DirEntry(len: (r & 0xffff_ffff).trunc(usize), kind: kind_from(r >> 32))
+        return DirEntry(len: (r & 0xffff_ffff).wrap(usize), kind: kind_from(r >> 32))
     }
     close_dir(self, d) => { _ = @fs_close_dir(d.handle) }
     truncate(self, f, size) => io_unit(@fs_truncate(f.handle, size))
@@ -369,7 +369,7 @@ handler Net for SystemIo {
     }
     local_port(self, l) => {
         p := try io_result(@net_local_port(l.handle))
-        return p.trunc(u16)
+        return p.to(u16)
     }
     accept(self, l) => {
         h := try io_handle(@net_accept(l.handle))
@@ -379,7 +379,7 @@ handler Net for SystemIo {
     recv(self, s, buf) => io_result(@net_recv(s.handle, buf))
     close(self, s) => { _ = @net_close(s.handle) }
     close_listener(self, l) => { _ = @net_close(l.handle) }
-    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().trunc(u32)))
+    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().to(u32)))
     set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send)))
     peer(self, s, buf) => io_result(@net_peer(s.handle, buf))
 }
@@ -388,7 +388,7 @@ handler Net for SystemIo {
 /// stdout from bit 2, stderr from bit 4: 0 inherit, 1 null, 2 pipe), 64 if the environment
 /// starts empty, 128 for a process group and 256 if `program` names the file to run.
 stdio_flags :: fn(o: SpawnOptions) -> u32 {
-    flags := o.stdin.tag().trunc(u32) | (o.stdout.tag().trunc(u32) << 2) | (o.stderr.tag().trunc(u32) << 4)
+    flags := o.stdin.tag().wrap(u32) | (o.stdout.tag().wrap(u32) << 2) | (o.stderr.tag().wrap(u32) << 4)
     if o.clear_env { flags |= 64 }
     if o.group { flags |= 128 }
     if o.program is not null { flags |= 256 }
@@ -413,13 +413,13 @@ handler Proc for SystemIo {
     }
     wait(self, c) => {
         n := try io_result(@proc_wait(c.handle))
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).trunc(u32)) } else { .Signaled((n & 0xffff_ffff).trunc(i32)) }
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
         return status
     }
     try_wait(self, c) => {
         n := try io_result(@proc_try_wait(c.handle))
         if (n >> 33) is not 0 { return null }
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).trunc(u32)) } else { .Signaled((n & 0xffff_ffff).trunc(i32)) }
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
         return status
     }
     kill(self, c) => io_unit(@proc_kill(c.handle))
@@ -748,13 +748,13 @@ pub RangeIncl :: struct(T: type) {
 // the type's positive half.
 range_len :: fn(T: type, r: Range(T)) -> usize where Int(T) {
     if r.hi <= r.lo { return 0 }
-    return (r.hi.trunc(u128) -% r.lo.trunc(u128)).trunc(usize)
+    return (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize)
 }
 
 // `r.len()` of an inclusive range: the number of values in `lo..=hi`, 0 when `hi < lo`.
 range_incl_len :: fn(T: type, r: RangeIncl(T)) -> usize where Int(T) {
     if r.hi < r.lo { return 0 }
-    return (r.hi.trunc(u128) -% r.lo.trunc(u128)).trunc(usize) + 1
+    return (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize) + 1
 }
 
 /// Where a piece of source code is (§21.7): the result of `@location()`.
@@ -872,7 +872,7 @@ TestIo :: struct {
 }
 
 /// The test handler's wall-clock time, in Unix nanoseconds.
-test_wall :: fn(io: ^TestIo) -> i64 => 1_700_000_000_000_000_000 + io.clock.trunc(i64)
+test_wall :: fn(io: ^TestIo) -> i64 => 1_700_000_000_000_000_000 + io.clock.to(i64)
 
 handler In for ^TestIo {
     read(self, buf) => 0
@@ -899,7 +899,7 @@ handler Rand for ^TestIo {
             z := self.seed
             z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9
             z = (z ~ (z >> 27)) *% 0x94d049bb133111eb
-            buf[i] = (z ~ (z >> 31)).trunc(u8)
+            buf[i] = (z ~ (z >> 31)).wrap(u8)
         }
     }
 }
@@ -1148,7 +1148,7 @@ mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!Fil
     h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append)
     m.files.push(h) else return !.NoSpace
     node.opens += 1
-    return File(handle: m.files.items.len.trunc(i64))
+    return File(handle: m.files.items.len.to(i64))
 }
 
 mem_close :: fn(m: ^MemFs, f: File) {
@@ -1160,8 +1160,8 @@ mem_close :: fn(m: ^MemFs, f: File) {
 }
 
 get_open :: fn(m: ^MemFs, f: File) -> IoError!^MemOpen {
-    if f.handle < 1 or f.handle > m.files.items.len.trunc(i64) { return !.Other(9) }
-    p := &m.files.items[(f.handle - 1).trunc(usize)]
+    if f.handle < 1 or f.handle > m.files.items.len.to(i64) { return !.Other(9) }
+    p := &m.files.items[(f.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
     return p
 }
@@ -1172,11 +1172,11 @@ mem_read :: fn(m: ^MemFs, f: File, buf: []u8) -> IoError!usize {
     n := &m.nodes.items[p.node]
     if n.is_dir { return !.Other(21) }
     size := n.data.items.len
-    if p.pos >= size.trunc(u64) { return 0 }
-    start := p.pos.trunc(usize)
+    if p.pos >= size.to(u64) { return 0 }
+    start := p.pos.to(usize)
     count := buf.len.min(size - start)
     buf[0..count].copy_from(n.data.items[start..start + count])
-    p.pos += count.trunc(u64)
+    p.pos += count.to(u64)
     return count
 }
 
@@ -1184,10 +1184,10 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
     p := try get_open(m, f)
     if not p.can_write { return !.Other(9) }
     n := &m.nodes.items[p.node]
-    if p.append { p.pos = n.data.items.len.trunc(u64) }
+    if p.append { p.pos = n.data.items.len.to(u64) }
     if bytes.len is 0 { return 0 }
-    if p.pos > MEM_FILE_MAX or bytes.len > MEM_FILE_MAX - p.pos.trunc(usize) { return !.NoSpace }
-    start := p.pos.trunc(usize)
+    if p.pos > MEM_FILE_MAX or bytes.len > MEM_FILE_MAX - p.pos.to(usize) { return !.NoSpace }
+    start := p.pos.to(usize)
     // Seeking past the end and writing leaves a gap of zeros.
     while n.data.items.len < start {
         n.data.push(0) else return !.NoSpace
@@ -1203,7 +1203,7 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
         written += 1
     }
     if written is 0 { return !.NoSpace }
-    p.pos += written.trunc(u64)
+    p.pos += written.to(u64)
     n.modified = now
     return written
 }
@@ -1212,19 +1212,19 @@ mem_seek :: fn(m: ^MemFs, f: File, offset: i64, from: SeekFrom) -> IoError!u64 {
     p := try get_open(m, f)
     base: i64 = match from {
         .Start => 0
-        .Current => p.pos.trunc(i64)
-        .End => m.nodes.items[p.node].data.items.len.trunc(i64)
+        .Current => p.pos.to(i64)
+        .End => m.nodes.items[p.node].data.items.len.to(i64)
     }
     target := base +? offset else return !.InvalidInput
     if target < 0 { return !.InvalidInput }
-    p.pos = target.trunc(u64)
+    p.pos = target.to(u64)
     return p.pos
 }
 
 mem_stat :: fn(m: ^MemFs, path: string) -> IoError!FileInfo {
     n := &m.nodes.items[try resolve(m, path)]
     kind: FileKind = if n.is_dir { .Dir } else { .File }
-    return FileInfo(size: n.data.items.len.trunc(u64), kind: kind, modified: n.modified, mode: n.mode)
+    return FileInfo(size: n.data.items.len.to(u64), kind: kind, modified: n.modified, mode: n.mode)
 }
 
 /// `canonical`: the absolute path of the node, from the root `/`. There are no links to
@@ -1271,9 +1271,9 @@ mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
 mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
     p := try get_open(m, f)
     if not p.can_write { return !.Other(9) }
-    if size > MEM_FILE_MAX.trunc(u64) { return !.NoSpace }
+    if size > MEM_FILE_MAX.to(u64) { return !.NoSpace }
     n := &m.nodes.items[p.node]
-    want := size.trunc(usize)
+    want := size.to(usize)
     while n.data.items.len > want { _ = n.data.pop() }
     while n.data.items.len < want {
         n.data.push(0) else return !.NoSpace
@@ -1364,12 +1364,12 @@ mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
     if not m.nodes.items[id].is_dir { return !.Other(20) }
     m.dirs.push(MemDir(open: true, node: id, next: 1)) else return !.NoSpace
     m.nodes.items[id].opens += 1
-    return Dir(handle: m.dirs.items.len.trunc(i64))
+    return Dir(handle: m.dirs.items.len.to(i64))
 }
 
 get_dir :: fn(m: ^MemFs, d: Dir) -> IoError!^MemDir {
-    if d.handle < 1 or d.handle > m.dirs.items.len.trunc(i64) { return !.Other(9) }
-    p := &m.dirs.items[(d.handle - 1).trunc(usize)]
+    if d.handle < 1 or d.handle > m.dirs.items.len.to(i64) { return !.Other(9) }
+    p := &m.dirs.items[(d.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
     return p
 }
@@ -1512,15 +1512,15 @@ free_port :: fn(n: ^MemNet) -> IoError!u16 {
 }
 
 get_sock :: fn(n: ^MemNet, s: Socket) -> IoError!^MemSock {
-    if s.handle < 1 or s.handle > n.socks.items.len.trunc(i64) { return !.Other(9) }
-    p := &n.socks.items[(s.handle - 1).trunc(usize)]
+    if s.handle < 1 or s.handle > n.socks.items.len.to(i64) { return !.Other(9) }
+    p := &n.socks.items[(s.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
     return p
 }
 
 get_listener :: fn(n: ^MemNet, l: Listener) -> IoError!^MemListener {
-    if l.handle < 1 or l.handle > n.listeners.items.len.trunc(i64) { return !.Other(9) }
-    p := &n.listeners.items[(l.handle - 1).trunc(usize)]
+    if l.handle < 1 or l.handle > n.listeners.items.len.to(i64) { return !.Other(9) }
+    p := &n.listeners.items[(l.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
     return p
 }
@@ -1538,7 +1538,7 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
         MemListener(open: true, port: p, backlog: list(usize), head: 0)
     }
     n.listeners.push(l) else return !.NoSpace
-    return Listener(handle: n.listeners.items.len.trunc(i64))
+    return Listener(handle: n.listeners.items.len.to(i64))
 }
 
 mem_local_port :: fn(n: ^MemNet, l: Listener) -> IoError!u16 {
@@ -1565,7 +1565,7 @@ mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
         _ = n.socks.pop()
         return !.NoSpace
     }
-    return Socket(handle: (client + 1).trunc(i64))
+    return Socket(handle: (client + 1).to(i64))
 }
 
 mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
@@ -1577,7 +1577,7 @@ mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
         p.backlog.clear()
         p.head = 0
     }
-    return Socket(handle: (i + 1).trunc(i64))
+    return Socket(handle: (i + 1).to(i64))
 }
 
 mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
@@ -1649,7 +1649,7 @@ mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
     count: usize = 0
     v := p.peer_port
     while true {
-        digits[count] = '0' + (v % 10).trunc(u8)
+        digits[count] = '0' + (v % 10).to(u8)
         count += 1
         v /= 10
         if v is 0 { break }

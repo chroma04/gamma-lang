@@ -246,7 +246,7 @@ binding_op :: fn(w: ^const Walk, between: source.Span) -> ?source.Span {
     while off < t.len and ascii.is_space(t[off]) { off += 1 }
     if off >= t.len { return null }
     len: u32 = if t[off..].starts_with(":=") or t[off..].starts_with("::") { 2 } else { 1 }
-    lo := between.lo + off.trunc(u32)
+    lo := between.lo + off.to(u32)
     return source.Span(file: between.file, lo: lo, hi: lo + len)
 }
 
@@ -302,7 +302,7 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
         k: usize = 0
         while k < rest.len and rest[k] in (' ', '\t') { k += 1 }
         end := src.len - (rest.len - k)
-        fix = (at: source.Span(file: name.span.file, lo: name.span.lo, hi: name.span.hi + end.trunc(u32)), to: "")
+        fix = (at: source.Span(file: name.span.file, lo: name.span.lo, hi: name.span.hi + end.to(u32)), to: "")
     }
     w.facts.sites.put(name.span, Site.Pattern(fix: fix))!
 }
@@ -452,7 +452,7 @@ pop_label :: fn(w: ^Walk, label: ?ast.Ident) needs Alloc {
     colon := rest.index_of(':') else 0
     after: usize = 0
     while colon + 1 + after < rest.len and rest[colon + 1 + after] in (' ', '\t') { after += 1 }
-    end := l.span.hi + (colon + 1 + after).trunc(u32)
+    end := l.span.hi + (colon + 1 + after).to(u32)
     d := lint_diag(l.span, "unused-label", str.format("the label `{}` is never used", l.name)!)
     d.add_fix("remove the label", source.Span(file: file, lo: l.span.lo, hi: end), "")
     w.push(d)

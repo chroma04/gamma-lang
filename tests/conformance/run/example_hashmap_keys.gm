@@ -104,11 +104,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
                 start = j + 1
                 if p := index.get(w) {
                     l := p
-                    try l.push(i.trunc(u32))
+                    try l.push(i.to(u32))
                     try index.put(w, l)
                 } else {
                     l := list(u32)
-                    try l.push(i.trunc(u32))
+                    try l.push(i.to(u32))
                     try index.put(w, l)
                 }
             }

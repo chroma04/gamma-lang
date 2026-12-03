@@ -71,12 +71,12 @@ test "walk visits every entry in pre-order" {
         e := ok(r)
         found: i32 = -1
         for i in 0..order.len {
-            if e.path is order[i] { found = i.trunc(i32) }
+            if e.path is order[i] { found = i.to(i32) }
         }
         expect(found >= 0, "an unexpected path")
-        at[found.trunc(usize)] = count
+        at[found.to(usize)] = count
         count += 1
-        expect(e.depth is depths[found.trunc(usize)])
+        expect(e.depth is depths[found.to(usize)])
         if found is 1 or found is 3 or found is 6 {
             expect(e.kind is .Dir)
         } else {

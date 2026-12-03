@@ -11,7 +11,7 @@ parse_port :: fn(s: string) -> ParseError!u16 {
         n = n * 10 + u32(c - '0')
         if n > 65535 { return !.TooLarge }
     }
-    return n.trunc(u16)
+    return n.to(u16)
 }
 
 ConfigError :: union { Parse: ParseError, Missing }

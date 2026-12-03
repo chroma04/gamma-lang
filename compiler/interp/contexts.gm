@@ -8,7 +8,7 @@ push_ctx :: fn(m: ^Machine, parent: u32, effect_: types.EffectRef, installed: In
         return h
     }
     m.ctxs.push(node)!
-    return (m.ctxs.items.len - 1).trunc(u32)
+    return (m.ctxs.items.len - 1).to(u32)
 }
 
 /// Frees the contexts `from` and its parents up to (not including) `until`.

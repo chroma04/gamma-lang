@@ -14,7 +14,7 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     cx := Ctx(s: s, nested: list(List(u32)))
     for _ in 0..s.defs.items.len { cx.nested.push(list(u32))! }
     for g in 0..s.defs.items.len {
-        if p := s.defs.items[g].parent { cx.nested.items[usize(p)].push(g.trunc(u32))! }
+        if p := s.defs.items[g].parent { cx.nested.items[usize(p)].push(g.to(u32))! }
     }
     return cx
 }
@@ -29,7 +29,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     lw := Lw(s: s, f: f, locals: list(Local), temps: list(Ty), cur: list(Inst), labels: 0, loops: list(LoopLabels), escapes: 0, results: list(?u32))
     for i, l in enumerate(def.locals) {
         lay := s.layout(l.ty)
-        lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.trunc(u32)) is not null))!
+        lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.to(u32)) is not null))!
     }
     mark_captured(cx, f, 1, f, lw.locals.items)
     ret := s.fns.items[usize(f)].ret
@@ -70,7 +70,7 @@ emit :: fn(lw: ^Lw, op: Op, span: source.Span) needs Alloc {
 
 temp :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lw.temps.push(t)!
-    return (lw.temps.items.len - 1).trunc(u32)
+    return (lw.temps.items.len - 1).to(u32)
 }
 
 label :: fn(lw: ^Lw) -> u32 {
@@ -82,7 +82,7 @@ label :: fn(lw: ^Lw) -> u32 {
 synthetic :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lay := lw.s.layout(t)
     lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true))!
-    return (lw.locals.items.len - 1).trunc(u32)
+    return (lw.locals.items.len - 1).to(u32)
 }
 
 /// The instructions `body` emits, as a list of their own.
@@ -753,7 +753,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             for i, x in enumerate(locals) {
                 l := x else continue
                 if lw.s.layout(elems[i]).size is 0 { continue }
-                v := lw.load(project(p, .Field(i.trunc(u32), offs[i])), elems[i], init.span)
+                v := lw.load(project(p, .Field(i.to(u32), offs[i])), elems[i], init.span)
                 lw.emit(.Store(local_place(l), v), init.span)
             }
         }
@@ -832,7 +832,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             for i, x in enumerate(ps.items) {
                 q := x else continue
                 if lw.s.layout(elems[i]).size is 0 { continue }
-                f := lw.load(project(local_place(l), .Field(i.trunc(u32), offs[i])), elems[i], value.span)
+                f := lw.load(project(local_place(l), .Field(i.to(u32), offs[i])), elems[i], value.span)
                 lw.emit(.Store(q, f), value.span)
             }
         }
@@ -1110,7 +1110,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
 }
 
 /// The low 64 bits of `i` in two's complement: an integer of at most 64 bits as a word.
-int_bits :: fn(i: bigint.Int) -> ?u64 => bigint.bits128(i).trunc(u64)
+int_bits :: fn(i: bigint.Int) -> ?u64 => bigint.bits128(i).wrap(u64)
 
 /// The offset of the payload in an optional, result or union of type `t`.
 payload_off :: fn(lw: ^Lw, t: Ty) -> u64 needs Alloc {

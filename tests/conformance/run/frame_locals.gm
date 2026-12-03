@@ -19,7 +19,7 @@ Bad :: union { Empty }
 
 parse :: fn(s: string) -> Bad!u32 {
     if s.len is 0 { return !.Empty }
-    return s.len.trunc(u32)
+    return s.len.to(u32)
 }
 
 bump :: fn(p: ^i32) { p^ += 10 }
@@ -42,7 +42,7 @@ mixed :: fn(n: u32) -> u32 needs Out {
     }
     q, r := (n / 3, n % 3)
     pt := Pt(x: 1, y: 2)
-    pt.y += q.trunc(i32)
+    pt.y += q.to(i32)
     z: i32 = 7
     bump(&z)
     tag: u32 = if v := parse("abc") { v } else e => 0

@@ -181,7 +181,8 @@ conv :: fn(g: ^Gen, src: It, to: It, e: string) -> string needs Alloc {
     if src is to { return e }
     if to.widens_from(src) { return format("{}({})", to.it_name(), e)! }
     return match g.rng.below(3) {
-        0 => format("{}.trunc({})", e, to.it_name())!
+        0 if g.rng.chance(g.trap_bias) => format("{}.to({})", e, to.it_name())!
+        0 => format("{}.wrap({})", e, to.it_name())!
         1 => format("{}.sat({})", e, to.it_name())!
         _ => {
             fb := g.lit(to)

@@ -120,8 +120,8 @@ expect_type :: fn(s: ^const Sema, t: Ty, expected: ?Ty) -> ?Ty {
 }
 
 pub(package) suffix_type :: fn(s: ^Sema, suffix: syntax.IntSuffix) -> Ty needs Alloc => match suffix {
-    .U(bits) => s.tys.int(false, bits.trunc(u16))
-    .I(bits) => s.tys.int(true, bits.trunc(u16))
+    .U(bits) => s.tys.int(false, bits.to(u16))
+    .I(bits) => s.tys.int(true, bits.to(u16))
     .Usize => s.tys.usize_ty()
     .Isize => s.tys.intern(.Isize)
 }

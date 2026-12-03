@@ -39,7 +39,7 @@ take_u128 :: fn(lo, hi: u64) -> u64 => lo + hi * 3
 ret_pair :: fn(a, b: u64) -> Pair64 => Pair64(lo: a + 1, hi: b + 2)
 
 #export("abi_mixed_pair")
-mixed_pair :: fn(packed: u64, c, extra: i64) -> i64 => (packed & 0xffff_ffff).trunc(i64) + (packed >> 32).trunc(i64) * 10 + c * 100 + extra * 10000
+mixed_pair :: fn(packed: u64, c, extra: i64) -> i64 => (packed & 0xffff_ffff).wrap(i64) + (packed >> 32).wrap(i64) * 10 + c * 100 + extra * 10000
 
 lib :: foreign "c" {
     #link_name("abi_sum9")
@@ -79,7 +79,7 @@ main :: fn() needs Out {
     v: u128 = (u128(7) << 64) | u128(100)
     print("u128 {}\n", lib.take_u128_s(v))
     r := lib.ret_pair_s(40, 50)
-    print("ret pair {} {}\n", (r & 0xffff_ffff_ffff_ffff).trunc(u64), (r >> 64).trunc(u64))
+    print("ret pair {} {}\n", (r & 0xffff_ffff_ffff_ffff).wrap(u64), (r >> 64).wrap(u64))
     // A struct of 16 bytes: INTEGER, INTEGER.
     print("mixed pair {}\n", lib.mixed_pair_s(Mixed(a: 3, b: 4, c: 9), 2))
     d := lib.ldiv(-17, 5)

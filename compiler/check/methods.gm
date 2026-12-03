@@ -30,7 +30,7 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
     if fields := cx.s.struct_fields(derefed_ty) {
         for i, f in enumerate(fields) {
             if f.name is name.name {
-                field := tir.mk(f.ty, .Field(cx.auto_deref(recv), i.trunc(u32)), span)
+                field := tir.mk(f.ty, .Field(cx.auto_deref(recv), i.to(u32)), span)
                 return cx.call_value(field, args, span)
             }
         }
@@ -104,7 +104,7 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
     // A type parameter constrained `Int` or `Float` has the methods of its types (§16.3).
     is_int := tys.is_integer(rty) or cx.infer.var_kind(tys, rty) is .Int or cx.param_with(rty, .Int)
     is_float := tys.kind(rty) is .Float(_) or cx.infer.var_kind(tys, rty) is .Float or cx.param_with(rty, .Float)
-    if is_int or is_float { return cx.numeric_method(recv, rty, n, is_int, is_float, args, span) }
+    if is_int or is_float { return cx.numeric_method(recv, rty, name, is_int, is_float, args, span) }
     k := tys.kind(rty)
     if n is "addr" and k in (.Ptr(_), .ManyPtr(_), .Rawptr, .FnPtr(_)) {
         _ = cx.arity(args, 0, n, span)
@@ -140,19 +140,29 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
 }
 
 /// The builtin methods of integers and floats.
-numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, n: string, is_int, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
+numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, is_int, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
+    n := name.name
     one := [1]^Expr(recv)
     match n {
-        "trunc", "round", "floor", "ceil", "checked", "sat" => return cx.numeric_conversion(recv, n, is_float, args, span)
-        // `x.to(F)`: the nearest value of float type `F` (§6.6).
+        "trunc", "round", "floor", "ceil" => {
+            if is_int and not is_float { return cx.integer_rounding(recv, name, args, span) }
+            return cx.numeric_conversion(recv, n, is_float, args, span)
+        }
+        "wrap", "checked", "sat" => return cx.numeric_conversion(recv, n, is_float, args, span)
+        // `x.to(T)`: the same value at the integer type `T`, checked; the nearest value of
+        // the float type `T` (§6.6).
         "to" => {
             if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
             t := cx.type_arg(args, 0, span) else return null
-            if tys.kind(t) is not .Float(_) and not cx.param_with(t, .Float) {
-                cx.error(span, str.format("`.to` converts to a float type, not `{}`; use `.trunc`, `.round`, `.checked` or `.sat` for integers", cx.show(t))!)
+            if tys.kind(t) is .Float(_) or cx.param_with(t, .Float) { return builtin(.Round, t, one[..], span) }
+            if is_int and (tys.is_integer(t) or cx.param_with(t, .Int)) { return builtin(.Narrow, t, one[..], span) }
+            if is_float {
+                cx.error(span, str.format("`.to` converts a float to a float type, not to `{}`; use `.trunc`, `.round`, `.floor`, `.ceil`, `.checked` or `.sat` for an integer", cx.show(t))!)
+            } else {
+                cx.error(span, str.format("`.to` converts to an integer or float type, not `{}`", cx.show(t))!)
             }
-            return builtin(.Round, t, one[..], span)
+            return error_expr(cx.s, span)
         }
         "unsigned_abs" => if is_int {
             _ = cx.arity(args, 0, n, span)
@@ -215,23 +225,46 @@ numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, n: string, is_int, is_floa
     return null
 }
 
-/// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat`: conversions to an
-/// integer type (§6.6).
+/// `x.trunc(T)`, `.round`, `.floor` or `.ceil` on an integer: the roundings convert
+/// floats, and an integer converts with `.to` (checked) or `.wrap` (modular) (§6.6).
+/// Reports the error with the fix that keeps the old meaning of `trunc`, `.wrap`.
+integer_rounding :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    n := name.name
+    if args.len is 1 {
+        if t := cx.type_arg(args, 0, span) and (cx.s.tys.kind(t) is .Float(_) or cx.param_with(t, .Float)) {
+            cx.error(span, str.format("`.{}` converts a float to an integer; for the nearest `{}` use `.to({})`", n, cx.show(t), cx.show(t))!)
+            return error_expr(cx.s, span)
+        }
+    }
+    d := diag.error(span, str.format("`.{}` rounds a float; an integer converts with `.to(T)`, which traps if the value does not fit, or `.wrap(T)`, which keeps the low bits (§6.6)", n)!)
+    if n is "trunc" { d.add_fix("write `.wrap`, which keeps the meaning `.trunc` had on integers", name.span, "wrap") }
+    cx.s.emit(d)
+    _ = recv
+    _ = args
+    return error_expr(cx.s, span)
+}
+
+/// `x.trunc(T)`, `.round`, `.floor`, `.ceil` (floats), `x.wrap(T)` (integers), `.checked`
+/// and `.sat`: conversions to an integer type (§6.6).
 numeric_conversion :: fn(cx: ^FnCx, recv: ^Expr, n: string, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
     if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
     t := cx.type_arg(args, 0, span) else return null
     op: tir.Builtin = match n {
-        "trunc" => .Trunc
+        "trunc", "wrap" => .Trunc
         "round" => .Round
         "floor" => .Floor
         "ceil" => .Ceil
         "checked" => .Checked
         _ => .Sat
     }
+    if n is "wrap" and is_float {
+        cx.error(span, "`.wrap` keeps the low bits of an integer; a float converts with `.trunc`, `.round`, `.floor`, `.ceil`, `.checked` or `.sat` (§6.6)")
+        return error_expr(cx.s, span)
+    }
     t_int := tys.is_integer(t) or cx.param_with(t, .Int)
     t_float := tys.kind(t) is .Float(_) or cx.param_with(t, .Float)
-    ok := if op in (tir.Builtin.Trunc, tir.Builtin.Checked, tir.Builtin.Sat, tir.Builtin.Round) { t_int } else { t_int and is_float }
+    ok := if op in (tir.Builtin.Checked, tir.Builtin.Sat) or n is "wrap" { t_int } else { t_int and is_float }
     if op is .Round and t_float and not t_int {
         cx.error(span, str.format("`.round` converts to an integer; for the nearest `{}` use `.to({})`", cx.show(t), cx.show(t))!)
     } else if not ok {
@@ -587,7 +620,7 @@ op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast
             eref := types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
             cx.performed.push(Performed(effect_: eref, span: span))!
             if o.kind is .Fn { cx.fn_performs.push(span)! }
-            call := tir.mk(o.ret, .Call(.Perform(eref, op_i.trunc(u32)), vals.items), span)
+            call := tir.mk(o.ret, .Call(.Perform(eref, op_i.to(u32)), vals.items), span)
             return cx.finish_call(bound.pre, call, true)
         }
     }
@@ -651,8 +684,8 @@ perform_named :: fn(cx: ^FnCx, named: EffectNamed, name: ast.Ident, args: []cons
     info := cx.s.effects.items[usize(eff)]
     for i, o in enumerate(info.ops) {
         if o.name is not name.name { continue }
-        if r := inst { return cx.perform_op_as(r, i.trunc(u32), args, span) }
-        return cx.perform_op(eff, i.trunc(u32), args, span)
+        if r := inst { return cx.perform_op_as(r, i.to(u32), args, span) }
+        return cx.perform_op(eff, i.to(u32), args, span)
     }
     cx.error(name.span, str.format("the effect `{}` has no operation `{}`", info.name, name.name)!)
     return error_expr(cx.s, span)

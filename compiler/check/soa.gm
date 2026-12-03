@@ -268,7 +268,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             x := cx.field_value(&a.value, info.elem)
             x = cx.bind_temp(x, &stmts)
             for k, f in enumerate(fields) {
-                part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.trunc(u32)), span)
+                part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)
                 columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)!
             }
         }
@@ -293,7 +293,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
         }
         for k, f in enumerate(fields) {
             parts := list(Expr)
-            for x in elems.items { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.trunc(u32)), span)^)! }
+            for x in elems.items { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)^)! }
             columns.push(tir.mk(tys.array(n, f.ty), .Array(parts.items), span)^)!
         }
     }

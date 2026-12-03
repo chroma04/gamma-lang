@@ -42,7 +42,7 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
         if .Tuple(elems, names) := cx.s.tys.kind(pt) {
             if a.len is not 1 or elems.len is not 1 or a[0].kind is .Named(_) {
                 payload = cx.construct_tuple(pt, elems, names, a, span)
-                return tir.mk(u, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: payload)), span)
+                return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
             }
         }
         if a.len is not 1 or a[0].kind is not .Positional(_) {
@@ -55,7 +55,7 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
         cx.error(span, str.format("variant `{}` has no payload", name.name)!)
         return error_expr(cx.s, span)
     }
-    return tir.mk(u, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: payload)), span)
+    return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
 }
 
 /// The named fields a spread of a value of type `vt` supplies to a construction.
@@ -267,7 +267,7 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
                         continue
                     }
                     if slots.items[i] is not null { cx.error(e.span, str.format("field `{}` is supplied by two spreads", sf.name)!) }
-                    proj := tir.mk(sf.ty, .Field(base, k.trunc(u32)), e.span)
+                    proj := tir.mk(sf.ty, .Field(base, k.to(u32)), e.span)
                     slots.items[i] = cx.coerce(proj, fields[i].ty)
                 }
             }

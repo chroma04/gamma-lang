@@ -123,7 +123,7 @@ age_stamp :: fn(w: ^const World, dir: string, days: u64) -> kit.Fail!() needs ki
 }
 
 touch_ago :: fn(t: ^kit.T, p: string, days: u64) -> kit.Fail!() needs kit.Run {
-    secs := Clock.wall() / 1_000_000_000 - days.trunc(i64) * 86400
+    secs := Clock.wall() / 1_000_000_000 - days.to(i64) * 86400
     // A civil date from the days since 1970-01-01.
     z := secs / 86400 + 719468
     era := z / 146097

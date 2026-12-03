@@ -30,14 +30,14 @@ advance :: fn(f: Frame, n: u32) -> Frame {
     big: [256]u32 = [256]u32(fill: n)
     cur := f
     for i in 0..usize(n) {
-        cur = step(cur, i64(big[i]) + i.trunc(i64))
+        cur = step(cur, i64(big[i]) + i.to(i64))
     }
     return cur
 }
 
 make_chunk :: fn(seed: u8) -> Chunk {
     c := Chunk(data: [96]u8(fill: seed), len: 40)
-    for i in 0..96 { c.data[i] = seed +% i.trunc(u8) }
+    for i in 0..96 { c.data[i] = seed +% i.wrap(u8) }
     return c
 }
 
@@ -47,9 +47,9 @@ worker :: fn(rounds: u32) -> u32 needs Gen + Log {
     for r in 0..rounds {
         f = advance(f, r + 2)
         f = Gen.emit(f)
-        total = total +% Log.log(make_chunk(r.trunc(u8)))
+        total = total +% Log.log(make_chunk(r.wrap(u8)))
     }
-    return total + f.regs[0].trunc(u32) + f.pc
+    return total + f.regs[0].to(u32) + f.pc
 }
 
 // The fiber's entry: the Log handler is installed on the fiber, so its clause is part of the bound.

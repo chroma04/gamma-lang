@@ -430,7 +430,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
 
 new_local :: fn(cx: ^FnCx, name: string, ty: Ty, mutable: bool, span: source.Span) -> u32 needs Alloc {
     cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span))!
-    return (cx.locals.items.len - 1).trunc(u32)
+    return (cx.locals.items.len - 1).to(u32)
 }
 
 /// A compiler-generated local that is never named by the program.
@@ -550,7 +550,7 @@ lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?(binding: LocalBinding,
 // ---------------------------------------------------------------------------------
 
 /// The depth of the function being checked: 0 for the outermost.
-depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.items.len.trunc(u32)
+depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.items.len.to(u32)
 
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {

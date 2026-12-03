@@ -306,13 +306,13 @@ test "many small messages keep their order" {
     total: usize = 0
     for i in 0..200 {
         b: [1]u8 = ---
-        b[0] = (i % 251).trunc(u8)
+        b[0] = (i % 251).to(u8)
         expect(ok(c.send(b[..])) is 1)
     }
     while total < 200 {
         n := ok(s.recv(buf[..]))
         for j in 0..n {
-            want := ((total + j) % 251).trunc(u8)
+            want := ((total + j) % 251).to(u8)
             expect(buf[j] is want)
         }
         total += n

@@ -54,7 +54,7 @@ growth_summaries :: fn(s: ^sema.Sema) -> List(List(Growth)) needs Alloc + Fs {
     // is carried over once, when it is found.
     incoming := list(List(u32))
     for _ in 0..s.fns.items.len { incoming.push(list(u32))! }
-    for i, e in enumerate(edges.items) { incoming.items[e.callee].push(i.trunc(u32))! }
+    for i, e in enumerate(edges.items) { incoming.items[e.callee].push(i.to(u32))! }
     work := list((f: usize, k: usize))
     for f in 0..sums.items.len {
         for k in 0..sums.items[f].items.len { work.push((f: f, k: k))! }

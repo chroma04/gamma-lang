@@ -68,7 +68,7 @@ fmt_port :: fn(port: u16, out: []u8) -> string {
     count: usize = 0
     v := port
     while true {
-        digits[count] = '0' + (v % 10).trunc(u8)
+        digits[count] = '0' + (v % 10).to(u8)
         count += 1
         v /= 10
         if v is 0 { break }

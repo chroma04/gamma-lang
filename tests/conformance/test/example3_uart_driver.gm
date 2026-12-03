@@ -42,7 +42,7 @@ recv_into :: fn(buf: []u8) -> DriverError!usize needs Mmio + Clock {
     n: usize = 0
     while n < buf.len {
         wait_status(STATUS_RX_AVAIL, 3) else { break }
-        buf[n] = (Mmio.read(REG_DATA) & 0xFF).trunc(u8)
+        buf[n] = (Mmio.read(REG_DATA) & 0xFF).wrap(u8)
         n += 1
     }
     return n
@@ -89,7 +89,7 @@ handler Mmio for ^Fake {
     }
     write(f, reg, v) => {
         if reg is REG_DATA {
-            f.log[f.logged] = v.trunc(u8)
+            f.log[f.logged] = v.to(u8)
             f.logged += 1
         }
     }

@@ -9,7 +9,7 @@ types :: import "../types"
 HOVER_LINES :: 24
 
 /// The builtin methods of numbers (§6.6, §21.3).
-NUMBER_METHODS :: [12]string("abs_diff", "bits", "ceil", "checked", "floor", "max", "min", "round", "sat", "to", "trunc", "unsigned_abs")
+NUMBER_METHODS :: [13]string("abs_diff", "bits", "ceil", "checked", "floor", "max", "min", "round", "sat", "to", "trunc", "unsigned_abs", "wrap")
 
 /// The builtin methods of arrays and slices (§21.3).
 SEQUENCE_METHODS :: [6]string("first", "get", "get_ptr", "last", "len", "ptr")

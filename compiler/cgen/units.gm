@@ -580,7 +580,7 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
         d := str.format("extern {};", head)!
         name := declared_name(d)
         decls.push(Decl(text: str.format("{}\n", d)!, name: name, refs: gm_names(d), rank: RANK_DATA))!
-        groups.items[(hash64(name) % u64(DATA_GROUPS)).trunc(usize)].push(def)!
+        groups.items[(hash64(name) % u64(DATA_GROUPS)).wrap(usize)].push(def)!
     }
     by_name := hash_map.hash_map(string, List(usize))
     defer by_name.deinit()

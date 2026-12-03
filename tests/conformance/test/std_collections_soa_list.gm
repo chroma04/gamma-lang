@@ -6,7 +6,7 @@ fixed_buffer :: import "std/fixed_buffer"
 
 P :: struct { a: u8; b: u64; c: u16 }
 
-p :: fn(i: usize) -> P => P(a: i.trunc(u8), b: i.trunc(u64) * 10, c: i.trunc(u16) + 1)
+p :: fn(i: usize) -> P => P(a: i.to(u8), b: i.to(u64) * 10, c: i.to(u16) + 1)
 
 test "an unused list takes nothing" {
     l := sl.soa_list(P)

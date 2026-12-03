@@ -96,7 +96,7 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     s := c.s
-    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.trunc(u32) and scoped[usize(span.file)]
+    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
     fn_decl := list(?usize)
     for _ in 0..s.fns.items.len { fn_decl.push(null)! }
     for i in 0..s.l.decls.items.len {
@@ -108,7 +108,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     }
     // The function each literal or clause belongs to.
     for i in 0..s.defs.items.len {
-        f := i.trunc(u32)
+        f := i.to(u32)
         if s.fns.items[i].instance is not null { continue }
         body := s.defs.items[i].body else continue
         calls := list(u32)
@@ -134,7 +134,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     // Locals and parameters.
     growth := growth_summaries(s)
     for i in 0..s.defs.items.len {
-        f := i.trunc(u32)
+        f := i.to(u32)
         if s.fns.items[i].instance is not null or s.defs.items[i].body is null or not file_ok(s.fns.items[i].span) { continue }
         dangling := check.possible_dangling_addresses(s, i)
         for d in dangling.items {
@@ -145,7 +145,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         def := &s.defs.items[i]
         own_params := def.kind is .Named and not c.as_value.items[i] and s.fns.items[i].name is not "main"
         for j, l in enumerate(def.locals) {
-            lid := j.trunc(u32)
+            lid := j.to(u32)
             if l.span is source.DUMMY or l.name.starts_with("<") or l.name.starts_with("_") or not file_ok(l.span) { continue }
             param := lid in def.params
             if param and not own_params { continue }
@@ -228,7 +228,7 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
         .Public => c.program
     }
     span := decl.name.span
-    file_ok := span is not source.DUMMY and span.file < scoped.len.trunc(u32) and scoped[usize(span.file)]
+    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
     if not candidate or name is "main" or s.l.modules.items[decl.module].is_prelude or not file_ok or s.is_used_outside(d) {
         return null
     }

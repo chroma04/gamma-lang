@@ -43,8 +43,8 @@ per line. A program is a `.gm` file or a directory (a module); `main` is the ent
   and patterns): pick a new name.
 - **No implicit numeric conversion, no `as`.**
   - `T(x)` converts only when every value fits: `i64(an_i32)`.
-  - Otherwise choose what happens: `x.trunc(u8)`, `x.checked(u8)` (gives `?u8`),
-    `x.sat(u8)`. Int to float is `n.to(f64)`.
+  - Otherwise choose what happens: `x.to(u8)` (traps if it does not fit), `x.wrap(u8)`
+    (low bits), `x.checked(u8)` (gives `?u8`), `x.sat(u8)`. Int to float is `n.to(f64)`.
   - `usize` is not `u64`. Literals take the type the context needs.
   - Limits are `@min_value(T)` and `@max_value(T)`; `i64.MAX` does not exist.
 - **Overflow traps** (Debug and Checked builds).

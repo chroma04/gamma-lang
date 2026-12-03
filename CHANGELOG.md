@@ -8,6 +8,16 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Integer narrowing says what happens to a value that does not fit.** Between integer
+  types `x.to(T)` gives the same value and traps if it does not fit (an unspecified value in
+  Fast builds), and `x.wrap(T)` keeps the low bits, as `x.trunc(T)` did. The methods mirror
+  the overflow flavors: `to` is checked like `+`, `wrap` is `%`, `sat` is `|`, `checked` is
+  `?`. `trunc`, `round`, `floor` and `ceil` now convert floats only; on an integer they are an
+  error, and `gamma fix` rewrites an integer `trunc` to `wrap`. Vectors with integer lanes
+  have `wrap(I)` in place of `trunc(I)` (spec §6.6, §18.2, §21.3). The compiler and the
+  standard library use `to` wherever a value was known to fit, and `wrap` for bit and byte
+  manipulation; the checks found a narrowing of a frame size in the interpreter that wrapped
+  silently.
 - **Complex numbers are a library type.** Imaginary literals (`2j`, `1.5j32`), untyped
   complex constants and the operators on `Complex(T)` are removed, and `Complex` leaves
   the universe scope. `std/complex` declares `Complex(T)`, an ordinary generic struct with

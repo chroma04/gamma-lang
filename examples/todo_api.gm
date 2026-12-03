@@ -58,7 +58,7 @@ add :: fn(store: ^Store, body: []const u8, res: ^http.Response) -> AllocError!()
         .String(s) => s
         _ => return fail(res, 400, "expected {\\\"text\\\": string}")
     }
-    n := Todo(id: store.todos.items.len.trunc(u32) + 1, text: try dupe(text))
+    n := Todo(id: store.todos.items.len.to(u32) + 1, text: try dupe(text))
     try store.todos.push(n)
     res.status = 201
     return write_json(res, n)

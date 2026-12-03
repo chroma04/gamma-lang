@@ -216,7 +216,7 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
 exit_code :: fn(status: ?process.ExitStatus) -> u8 {
     st := status else return 1
     .Exited(c) := st else return 1
-    return c.trunc(u8)
+    return c.to(u8)
 }
 
 /// Starts a child; false if it cannot be started.

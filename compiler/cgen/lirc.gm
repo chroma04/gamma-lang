@@ -80,7 +80,7 @@ lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -
 
 /// Whether builtin `op` is generated from its values (`builtin_values`) here.
 lir_builtin :: fn(op: tir.Builtin) -> bool => match op {
-    .Convert, .Trunc, .Round, .Floor, .Ceil, .Checked, .Sat, .Bits, .Cast, .Addr, .ToPtr, .PtrAdd, .PtrSub, .PtrDiff => true
+    .Convert, .Trunc, .Narrow, .Round, .Floor, .Ceil, .Checked, .Sat, .Bits, .Cast, .Addr, .ToPtr, .PtrAdd, .PtrSub, .PtrDiff => true
     .Tag, .FromTag, .Min, .Max, .Clamp, .Abs, .AbsDiff, .IsNan, .IsInf, .IsFinite, .SignBit, .Sqrt, .Fma => true
     .Rotl, .Rotr, .Clz, .Ctz, .Popcount, .Bswap, .Bitreverse, .Pow(_), .CstrLen, .Fence, .BlackBox, .Hash, .Fiber => true
     .Unreachable, .Cover(_), .HeapAlloc, .HeapFree, .CopyElems, .Sys(_), .AllocTag, .AllocCheck => true
@@ -271,7 +271,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
         if fg.in_frame[i] { continue }
         l := &func.locals[i]
         fg.temp_bytes += l.size
-        fg.linef("{} {};", fg.g.ty.cty(l.ty), fg.local_lv(i.trunc(u32)))
+        fg.linef("{} {};", fg.g.ty.cty(l.ty), fg.local_lv(i.to(u32)))
     }
     temps := make_fill(func.temps.len, "")!
     labels := list(string)
@@ -853,7 +853,7 @@ lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
         }
         .Big(t, bits) => {
             .Int(signed, _, storage) := fg.g.ty.repr(t) else return fg.zero(t)
-            return str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).trunc(u64), bits.trunc(u64))!
+            return str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).wrap(u64), bits.wrap(u64))!
         }
     }
 }
@@ -941,8 +941,8 @@ word_lit :: fn(fg: ^FnGen, t: Ty, bits: u64) -> string needs sema.Load {
         }
         .Float(w) => {
             x: f64 = match w {
-                16 => ratio.f16_value(bits.trunc(u16))
-                32 => f64(bits.trunc(u32).bits(f32))
+                16 => ratio.f16_value(bits.wrap(u16))
+                32 => f64(bits.wrap(u32).bits(f32))
                 _ => bits.bits(f64)
             }
             return float_lit(w, x)

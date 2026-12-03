@@ -8,7 +8,7 @@ fn_from_addr :: fn(m: ^const Machine, addr: u64) -> ?u32 {
     if addr < CODE_BASE or (addr - CODE_BASE) % 16 is not 0 { return null }
     id := (addr - CODE_BASE) / 16
     if id >= u64(m.s.fns.items.len) { return null }
-    return id.trunc(u32)
+    return id.to(u32)
 }
 
 /// What the interpreter needs to know about function `f`.
@@ -135,7 +135,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
         fr.handle = h + 1
     } else {
         m.frames.push(fr)!
-        fr.handle = m.frames.items.len.trunc(u32)
+        fr.handle = m.frames.items.len.to(u32)
     }
     return fr.handle
 }

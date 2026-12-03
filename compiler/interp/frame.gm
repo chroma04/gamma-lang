@@ -24,9 +24,9 @@ nested_head :: fn(m: ^Machine, f: u32) -> u32 needs Alloc {
         i := m.next_nested.items.len
         m.next_nested.push(0)!
         while m.first_nested.items.len < n { m.first_nested.push(0)! }
-        if p := m.s.def_of(i.trunc(u32)).parent {
+        if p := m.s.def_of(i.to(u32)).parent {
             m.next_nested.items[i] = m.first_nested.items[us(p)]
-            m.first_nested.items[us(p)] = i.trunc(u32) + 1
+            m.first_nested.items[us(p)] = i.to(u32) + 1
         }
     }
     return m.first_nested.items[us(f)]

@@ -68,7 +68,7 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     escaping := list(bool)
     for _ in 0..n { escaping.push(false)! }
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         if b := d.body { fn_refs(b, escaping.items) }
     }
     seen := hash_map.hash_map(usize, bool)
@@ -86,15 +86,15 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     written := list([]u32)
     for i in 0..n {
         w := list(u32)
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         if b := d.body { mutated_locals(g, b, &w) }
         written.push(w.items)!
     }
     captured := captured_locals(g)
     steady := list([]bool)
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
-        f := i.trunc(u32)
+        d := prog.func(i.to(u32))
+        f := i.to(u32)
         eligible := not debug_info and d.kind is .Named and d.parent is null and d.body is not null and not escaping.items[i]
         row := list(bool)
         for p in d.params {
@@ -104,9 +104,9 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     }
     // Every call must pass a value that stays as it is during the call.
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         b := d.body else continue
-        caller := i.trunc(u32)
+        caller := i.to(u32)
         calls := list(DirectCall)
         direct_calls(b, &calls)
         for c in calls.items {

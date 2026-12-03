@@ -136,12 +136,12 @@ blob_var :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 /// does for its temporary; `dest` is cleared whole where that is cheaper, so the parts
 /// are stored after this.
 clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) needs sema.Load {
-    size := fg.g.ty.size(t).trunc(usize)
+    size := fg.g.ty.size(t).to(usize)
     covered := list(bool)
     for _ in 0..size { covered.push(false)! }
     for p in parts {
-        i := p.off.trunc(usize)
-        end := (p.off + p.len).trunc(usize)
+        i := p.off.to(usize)
+        end := (p.off + p.len).to(usize)
         while i < end and i < size {
             covered.items[i] = true
             i += 1
@@ -269,19 +269,19 @@ int_lit :: fn(fg: ^FnGen, t: Ty, v: bigint.Int) -> string needs sema.Load {
             c := int_cty(signed, storage)
             lo, hi := split_u128(v)
             if storage is 16 {
-                return str.format("(({})(((unsigned __int128){}u << 64) | {}u))", c, hi.trunc(u64), lo.trunc(u64))!
+                return str.format("(({})(((unsigned __int128){}u << 64) | {}u))", c, hi.wrap(u64), lo.wrap(u64))!
             } else if signed {
                 x := v.to_i128() else i128(0)
                 if x is -9223372036854775808 { return str.format("(({})(-9223372036854775807LL - 1))", c)! }
                 return str.format("(({}){}LL)", c, x)!
             } else {
-                return str.format("(({}){}ULL)", c, lo.trunc(u64))!
+                return str.format("(({}){}ULL)", c, lo.to(u64))!
             }
         }
         .Bool => return if v.is_zero() { "0" } else { "1" }
         .Ptr => {
             lo, _ := split_u128(v)
-            return str.format("((void *)(uintptr_t){}ULL)", lo.trunc(u64))!
+            return str.format("((void *)(uintptr_t){}ULL)", lo.to(u64))!
         }
         _ => return "0"
     }

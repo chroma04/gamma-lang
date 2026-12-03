@@ -20,7 +20,7 @@ pub next :: fn(r: ^Rng) -> u64 {
 }
 
 /// A number in `0..n` (`n > 0`).
-pub below :: fn(r: ^Rng, n: usize) -> usize => (r.next() % u64(n)).trunc(usize)
+pub below :: fn(r: ^Rng, n: usize) -> usize => (r.next() % u64(n)).wrap(usize)
 
 /// True with probability `percent`/100.
 pub chance :: fn(r: ^Rng, percent: usize) -> bool => r.below(100) < percent

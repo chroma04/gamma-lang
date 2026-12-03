@@ -30,7 +30,7 @@ pub ConstsText :: struct {
 const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup!string needs sema.Load {
     s := g.prog.s
     id := s.const_id(span, t) else return !unsupported(at, "a constant that was not evaluated")
-    def := &s.consts.items[(id).trunc(usize)]
+    def := &s.consts.items[(id).wrap(usize)]
     cell := def.cell else return !unsupported(at, "a constant without a compile-time value")
     return g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t))!)
 }
@@ -39,7 +39,7 @@ const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup
 cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs Alloc {
     addr := usize(cell.addr())
     if i := g.cell_ids.get(addr) { return g.statics_cells.items[usize(i)].name }
-    i := g.statics_cells.items.len.trunc(u32)
+    i := g.statics_cells.items.len.to(u32)
     name := g.names.keyed("gm_c", key)
     g.statics_cells.push(StaticCell(cell: cell, ty: t, name: name))!
     g.cell_ids.put(addr, i)!
@@ -165,7 +165,7 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             n := g.ty.size(t)
             for k in 0..n {
                 at := if g.ty.lay.target.little_endian { k } else { n - 1 - k }
-                out[(off + at).trunc(usize)] = (bits >> u128(8 * k)).trunc(u8)
+                out[(off + at).wrap(usize)] = (bits >> u128(8 * k)).wrap(u8)
             }
         }
         .Float(x) => {
@@ -175,12 +175,12 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
                 _ => return !unsupported(source.DUMMY, "a compile-time value of this float type")
             }
         }
-        .Bool(b) => { out[off.trunc(usize)] = if b { 1 } else { 0 } }
+        .Bool(b) => { out[off.to(usize)] = if b { 1 } else { 0 } }
         .Null => {}
         .Some(x) => {
             .Optional(inner) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time optional")
             try g.value_bytes(x^, inner, out, off, relocs)
-            if not nullable_pointer(g.prog.s, inner) { out[(off + g.ty.offsets(t)[1]).trunc(usize)] = 1 }
+            if not nullable_pointer(g.prog.s, inner) { out[(off + g.ty.offsets(t)[1]).to(usize)] = 1 }
         }
         .Ok(x) => {
             .Result(_, ok) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result")
@@ -190,16 +190,16 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
         .Err(x) => {
             .Result(err, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time result")
             offs := g.ty.offsets(t)
-            out[(off + offs[0]).trunc(usize)] = 1
+            out[(off + offs[0]).to(usize)] = 1
             try g.value_bytes(x^, err, out, off + offs[1], relocs)
         }
         .Variant(index, ?payload) => {
             .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time union value")
             .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this compile-time union value")
-            vd := variants[(index).trunc(usize)]
+            vd := variants[(index).to(usize)]
             offs := g.ty.offsets(t)
             tag := bigint.to_i128(vd.tag) else 0
-            try g.value_bytes(.Int(u128(tag.trunc(u128))), tag_ty, out, off + offs[0], relocs)
+            try g.value_bytes(.Int(u128(tag.to(u128))), tag_ty, out, off + offs[0], relocs)
             if x := payload {
                 pt := vd.payload else return !unsupported(source.DUMMY, "this compile-time union value")
                 try g.value_bytes(x^, pt, out, off + offs[1], relocs)
@@ -291,13 +291,13 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
                 if i < len { cur = elem }
             }
             .Tuple(elems, _) => {
-                addend += g.ty.offsets(cur)[(i).trunc(usize)]
-                cur = elems[(i).trunc(usize)]
+                addend += g.ty.offsets(cur)[(i).to(usize)]
+                cur = elems[(i).to(usize)]
             }
             .Adt(id, _) => {
                 .Struct(sd) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "a compile-time pointer into this value")
-                addend += g.ty.offsets(cur)[(i).trunc(usize)]
-                cur = sd.fields[(i).trunc(usize)].ty
+                addend += g.ty.offsets(cur)[(i).to(usize)]
+                cur = sd.fields[(i).to(usize)].ty
             }
             _ => return !unsupported(source.DUMMY, "a compile-time pointer into this value")
         }
@@ -308,14 +308,14 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
 /// The type of the value in `cell` if it already has storage.
 cell_type :: fn(g: ^Gen, cell: ^tir.Cell) -> ?Ty {
     i := g.cell_ids.get(usize(cell.addr())) else return null
-    return g.statics_cells.items[(i).trunc(usize)].ty
+    return g.statics_cells.items[(i).to(usize)].ty
 }
 
 /// Stores the `n` low bytes of `v` at `off`, in the target's byte order.
 store_int :: fn(g: ^const Gen, out: []u8, off: u64, v: u128, n: u64) {
     for k in 0..n {
         at := if g.ty.lay.target.little_endian { k } else { n - 1 - k }
-        out[(off + at).trunc(usize)] = (v >> u128(8 * k)).trunc(u8)
+        out[(off + at).wrap(usize)] = (v >> u128(8 * k)).wrap(u8)
     }
 }
 
@@ -332,7 +332,7 @@ bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
             .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value")
             .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value")
             tag := bigint.to_i128(variants[usize(index)].tag) else 0
-            return g.bits_of(.Int(u128(tag.trunc(u128))), tag_ty)
+            return g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
         }
         .Agg(a) => {
             bl := g.ty.bits_layout(t) else return !unsupported(source.DUMMY, "this `#bits` field value")

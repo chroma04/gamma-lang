@@ -7,7 +7,7 @@ builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
     v0 := vals[0]
     at := tys[0]
     match op {
-        .Convert, .Trunc, .Round, .Floor, .Ceil, .Checked, .Sat => return try fg.convert(span, t, op, at, v0)
+        .Convert, .Trunc, .Narrow, .Round, .Floor, .Ceil, .Checked, .Sat => return try fg.convert(span, t, op, at, v0)
         .Bits => {
             a := fg.addr_of(at, v0)
             r := fg.tmp_uninit(t)
@@ -339,6 +339,29 @@ black_box :: fn(fg: ^FnGen, t: Ty, v0: string) -> Unsup!string needs sema.Load {
 }
 
 /// The numeric conversions `T(x)`, `.trunc`, `.round`, `.floor`, `.ceil`, `.checked`, `.sat`.
+/// Whether every value of an integer type described by `src` (signed `si`; null for a
+/// `bool` or a tag) is a value of the integer type `dst`.
+int_range_within :: fn(src: ?IntInfo, si: bool, dst: IntInfo) -> bool {
+    s := src else return false
+    if si and not dst.signed { return false }
+    if si is dst.signed { return s.bits <= dst.bits }
+    return s.bits < dst.bits
+}
+
+/// The C condition that `v`, an integer of `sbits` bits (signed `si`), is a value of the
+/// integer type `d`: in 64-bit arithmetic when both fit in it, which a C compiler turns into
+/// one or two compares, and `arith_fits` otherwise.
+narrow_fits :: fn(sbits: u32, si: bool, d: IntInfo, v: string) -> string needs Alloc {
+    if sbits > 64 or d.bits > 64 { return arith_fits(d, v, si) }
+    dmax: u64 = if d.signed { (u64(1) << (d.bits - 1)) - 1 } else if d.bits is 64 { ~u64(0) } else { (u64(1) << d.bits) - 1 }
+    if not si { return str.format("((uint64_t)({}) <= {}ULL)", v, dmax)! }
+    lo: string = if not d.signed { str.format("(int64_t)({}) >= 0", v)! } else if d.bits >= sbits { "" } else { str.format("(int64_t)({}) >= -{}LL - 1", v, dmax)! }
+    hi: string = if dmax >= u64(1) << 63 or (d.signed and d.bits >= sbits) { "" } else { str.format("(int64_t)({}) <= {}LL", v, dmax)! }
+    if lo.len is 0 { return str.format("({})", hi)! }
+    if hi.len is 0 { return str.format("({})", lo)! }
+    return str.format("({} && {})", lo, hi)!
+}
+
 convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v: string) -> Unsup!string needs sema.Load {
     target := t
     if op is .Checked {
@@ -399,6 +422,15 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
                         max := fg.int_lit(target, ii_max(ii))
                         neg: string = if si { str.format("({} < 0)", src_val)! } else { "0" }
                         return fg.tmp(t, str.format("{} ? {} : ({} ? {} : {})", fits, wrapped, neg, min, max)!)
+                    }
+                    // `x.to(T)`: the check is needed only where the source's range is not
+                    // within the target's.
+                    .Narrow => {
+                        if fg.g.opts.checks and not int_range_within(fg.int_info(src), si, ii) {
+                            sbits: u32 = if s := fg.int_info(src) { s.bits } else { 64 }
+                            fg.linef("if (!{}) gm_trap(\"integer conversion out of range\", {});", narrow_fits(sbits, si, ii, src_val), loc)
+                        }
+                        return fg.tmp(t, wrapped)
                     }
                     _ => return fg.tmp(t, wrapped)
                 }

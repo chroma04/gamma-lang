@@ -65,10 +65,10 @@ mag_add :: fn(a, b: []const u32) -> List(u32) needs Alloc {
     for i in 0..x.len {
         s := u64(x[i]) + carry
         if i < y.len { s += u64(y[i]) }
-        r.push(s.trunc(u32))!
+        r.push(s.wrap(u32))!
         carry = s >> 32
     }
-    if carry > 0 { r.push(carry.trunc(u32))! }
+    if carry > 0 { r.push(carry.wrap(u32))! }
     return r
 }
 
@@ -81,7 +81,7 @@ mag_sub :: fn(a, b: []const u32) -> List(u32) needs Alloc {
         s: u64 = 0
         if i < b.len { s = u64(b[i]) }
         t := u64(a[i]) + 0x1_0000_0000 - s - borrow
-        r.push(t.trunc(u32))!
+        r.push(t.wrap(u32))!
         borrow = 1 - (t >> 32)
     }
     trim(&r)
@@ -97,10 +97,10 @@ mag_mul :: fn(a, b: []const u32) -> List(u32) needs Alloc {
         carry: u64 = 0
         for j in 0..b.len {
             t := ai * u64(b[j]) + u64(r.items[i + j]) + carry
-            r.items[i + j] = t.trunc(u32)
+            r.items[i + j] = t.wrap(u32)
             carry = t >> 32
         }
-        r.items[i + b.len] = carry.trunc(u32)
+        r.items[i + b.len] = carry.wrap(u32)
     }
     trim(&r)
     return r
@@ -114,11 +114,11 @@ mag_divrem_small :: fn(a: []const u32, d: u32) -> (q: List(u32), r: u32) needs A
     while i > 0 {
         i -= 1
         cur := (rem <<% 32) | u64(a[i])
-        q.items[i] = (cur / u64(d)).trunc(u32)
+        q.items[i] = (cur / u64(d)).wrap(u32)
         rem = cur % u64(d)
     }
     trim(&q)
-    return (q, rem.trunc(u32))
+    return (q, rem.wrap(u32))
 }
 
 /// The limbs of `a <<% s` for `s` below 32, with one limb more than `a` when `extra`.
@@ -179,11 +179,11 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
             p := qhat * u64(v.items[i]) + carry
             carry = p >> 32
             t := u64(u.items[i + j]) + base - (p & 0xFFFF_FFFF) - borrow
-            u.items[i + j] = t.trunc(u32)
+            u.items[i + j] = t.wrap(u32)
             borrow = 1 - (t >> 32)
         }
         t := u64(u.items[j + n]) + base - carry - borrow
-        u.items[j + n] = t.trunc(u32)
+        u.items[j + n] = t.wrap(u32)
         borrow = 1 - (t >> 32)
         if borrow > 0 {
             // qhat was one too large: add the divisor back.
@@ -191,12 +191,12 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
             c: u64 = 0
             for i in 0..n {
                 sum := u64(u.items[i + j]) + u64(v.items[i]) + c
-                u.items[i + j] = sum.trunc(u32)
+                u.items[i + j] = sum.wrap(u32)
                 c = sum >> 32
             }
-            u.items[j + n] = u.items[j + n] +% c.trunc(u32)
+            u.items[j + n] = u.items[j + n] +% c.wrap(u32)
         }
-        q.items[j] = qhat.trunc(u32)
+        q.items[j] = qhat.wrap(u32)
     }
     trim(&q)
     // The remainder is u[0..n] >> s.
@@ -218,8 +218,8 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
 /// `a <<% n`.
 mag_shl :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
     if a.len is 0 { return list(u32) }
-    limbs := (n >> 5).trunc(usize)
-    bits := (n & 31).trunc(u32)
+    limbs := (n >> 5).wrap(usize)
+    bits := (n & 31).wrap(u32)
     r := zeros(limbs)
     r.reserve(a.len + 1)!
     if bits is 0 {
@@ -240,8 +240,8 @@ mag_shr :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
     r := list(u32)
     skip := n >> 5
     if skip >= u64(a.len) { return r }
-    limbs := skip.trunc(usize)
-    bits := (n & 31).trunc(u32)
+    limbs := skip.wrap(usize)
+    bits := (n & 31).wrap(u32)
     r.reserve(a.len - limbs)!
     for i in limbs..a.len {
         x := a[i]
@@ -263,10 +263,10 @@ mag_low_bits_set :: fn(a: []const u32, n: u64) -> bool {
         if u64(i) >= whole { break }
         if a[i] is not 0 { return true }
     }
-    bits := (n & 31).trunc(u32)
+    bits := (n & 31).wrap(u32)
     if bits > 0 and whole < u64(a.len) {
         mask := (u32(1) <<% bits) - 1
-        if (a[whole.trunc(usize)] & mask) is not 0 { return true }
+        if (a[whole.wrap(usize)] & mask) is not 0 { return true }
     }
     return false
 }
@@ -292,7 +292,7 @@ pub from_u64 :: fn(v: u64) -> Int needs Alloc {
     l := list(u32)
     m := v
     while m > 0 {
-        l.push(m.trunc(u32))!
+        l.push(m.wrap(u32))!
         m >>= 32
     }
     return Int(negative: false, mag: l)
@@ -310,7 +310,7 @@ pub from_u128 :: fn(v: u128) -> Int needs Alloc {
     l := list(u32)
     m := v
     while m > 0 {
-        l.push(m.trunc(u32))!
+        l.push(m.wrap(u32))!
         m >>= 32
     }
     return Int(negative: false, mag: l)
@@ -540,7 +540,7 @@ to_twos :: fn(a: Int, len: usize) -> List(u32) needs Alloc {
         carry: u64 = 1
         for i in 0..len {
             t := u64(~r.items[i]) + carry
-            r.items[i] = t.trunc(u32)
+            r.items[i] = t.wrap(u32)
             carry = t >> 32
         }
     }
@@ -556,7 +556,7 @@ from_twos :: fn(t: List(u32)) -> Int needs Alloc {
         carry: u64 = 1
         for i in 0..n {
             x := u64(~l.items[i]) + carry
-            l.items[i] = x.trunc(u32)
+            l.items[i] = x.wrap(u32)
             carry = x >> 32
         }
     }
@@ -665,10 +665,10 @@ pub parse :: fn(text: string, radix: u32) -> Int needs Alloc {
         carry := u64(chunk)
         for i in 0..l.items.len {
             t := u64(l.items[i]) * u64(weight) + carry
-            l.items[i] = t.trunc(u32)
+            l.items[i] = t.wrap(u32)
             carry = t >> 32
         }
-        if carry > 0 { l.push(carry.trunc(u32))! }
+        if carry > 0 { l.push(carry.wrap(u32))! }
         start = end
     }
     return make(false, l)

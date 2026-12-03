@@ -92,7 +92,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `inline for` | none | see [below](#compile-time-type-parameters-not-type-functions) |
 | `std.mem.Allocator` parameter | `needs Alloc` | the caller installs the allocator with `with` |
 | `anytype` writer | `needs Out`, or a `fn(bytes: []const u8)` parameter | |
-| `@intCast`, `@truncate` | `T(x)` (lossless only), `x.checked(T)`, `x.trunc(T)` | |
+| `@intCast`, `@truncate` | `T(x)` (lossless only), `x.to(T)` (checked, like `@intCast`), `x.wrap(T)` (like `@truncate`), `x.checked(T)` | |
 | `+%`, `+|` | `+%`, `+|` | and `+?`, which gives `null` on overflow |
 | `unreachable` | `@unreachable()` or `trap()` | |
 | `test "name" { … }` | `test "name" { … }` | run with `gamma test` |

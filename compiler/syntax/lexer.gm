@@ -224,7 +224,7 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
             next += 1
             while lx.byte(next) in (' ', '\t') { next += 1 }
         }
-        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.trunc(u32)))!
+        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.to(u32)))!
     }
     lx.pos = i
 }

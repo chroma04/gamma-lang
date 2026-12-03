@@ -63,7 +63,7 @@ array_ptr_to_slice :: fn(m: ^Machine, ptr_ty: Ty, b: []const u8, dst: []u8) need
 // Conversions
 // ---------------------------------------------------------------------------------
 
-/// `Convert`, `Trunc`, `Round`, `Floor`, `Ceil`, `Checked` and `Sat`: the value `b` of type
+/// `Convert`, `Trunc`, `Narrow`, `Round`, `Floor`, `Ceil`, `Checked` and `Sat`: the value `b` of type
 /// `src_ty` converted to `dst_ty` (the optional of the target for `Checked`).
 convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: Ty, b: []const u8, dst: []u8) -> Flow!() needs Alloc {
     target := if op is .Checked { m.opt_inner(dst_ty) } else { dst_ty }
@@ -108,6 +108,8 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
                 }
             } else if op is .Sat {
                 m.put_uint(dst, num_ext(signed, bits, num_bits(num_sat(sv, signed, bits))))
+            } else if op is .Narrow and not num_fits(sv, signed, bits) {
+                return !m.trap(span, "integer conversion out of range")
             } else {
                 m.put_uint(dst, num_ext(signed, bits, num_bits(sv)))
             }
@@ -189,7 +191,7 @@ int_text :: fn(m: ^Machine, t: Ty, b: []const u8) -> string needs Alloc {
 /// `t0` and `t1`, giving a value of type `res_ty` in `dst`.
 apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0, t1: Ty, v: [][]u8, dst: []u8) -> Flow!() needs Run {
     match op {
-        .Convert, .Trunc, .Round, .Floor, .Ceil, .Checked, .Sat => return m.convert(span, op, t0, res_ty, v[0], dst)
+        .Convert, .Trunc, .Narrow, .Round, .Floor, .Ceil, .Checked, .Sat => return m.convert(span, op, t0, res_ty, v[0], dst)
         .Bits => {
             dst.fill(0)
             n := dst.len.min(v[0].len)
@@ -211,9 +213,9 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             pbits := m.ptr_bytes * 8
             mask: u64 = if pbits >= 64 { ~u64(0) } else { (u64(1) << pbits) - 1 }
             if op is .PtrDiff {
-                d := (p - i128(m.ptr_of(v[1]))).trunc(i64)
-                q: i64 = if stride is 0 { 0 } else { d / stride.trunc(i64) }
-                m.put_uint(dst, q.trunc(u128))
+                d := (p - i128(m.ptr_of(v[1]))).to(i64)
+                q: i64 = if stride is 0 { 0 } else { d / stride.to(i64) }
+                m.put_uint(dst, q.wrap(u128))
                 return ()
             }
             info := m.int_info(t1) else return !m.trap(span, "internal error: pointer arithmetic by a value that is not an integer")
@@ -226,7 +228,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             }
             off := n *% stride
             r := if op is .PtrAdd { p +% off } else { p -% off }
-            m.put_uint(dst, u128(r.trunc(u64) & mask))
+            m.put_uint(dst, u128(r.wrap(u64) & mask))
         }
         .Tag => {
             u := m.union_def(t0) else return !m.trap(span, "tag() of a non-union")
@@ -246,7 +248,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                     if mag is x.mag {
                         mk := m.mark()
                         vb := m.tmp(m.size(u))
-                        m.make_variant(u, vb, i.trunc(u32), empty_slice(u8))
+                        m.make_variant(u, vb, i.to(u32), empty_slice(u8))
                         m.make_some(res_ty, dst, vb)
                         m.release(mk)
                         return ()
@@ -349,7 +351,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             x := m.get_uint(v[0][0..us(m.size(t0))]) & num_mask(n)
             araw := m.get_int(t1, v[1])
             k: u32 = 0
-            if not (ainfo.signed and (araw >> 127) is 1) { k = (araw % u128(n)).trunc(u32) }
+            if not (ainfo.signed and (araw >> 127) is 1) { k = (araw % u128(n)).wrap(u32) }
             if op is .Rotr { k = (n - k) % n }
             r := if k is 0 { x } else { ((x <<% u128(k)) | (x >> u128(n - k))) & num_mask(n) }
             m.put_uint(dst, num_ext(info.signed, n, r))
@@ -387,7 +389,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         .Hash => {
             info := m.int_info(t1) else return !m.trap(span, "internal error: `@hash` seed that is not an integer")
             seed := num_val(info.signed, m.get_int(t1, v[1]))
-            h := 0xcbf29ce484222325 ~ seed.mag.trunc(u64)
+            h := 0xcbf29ce484222325 ~ seed.mag.wrap(u64)
             try m.hash_val(span, t0, v[0], &h)
             m.put_uint(dst, u128(h))
         }
@@ -404,7 +406,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
 /// the C back end's `gm_mix64` (`cgen/helpers.gm`) computes the same way.
 hash_u64 :: fn(h: ^u64, x: u64) {
     m := u128(h^ ~ x) *% 0x9E3779B97F4A7C15
-    h^ = m.trunc(u64) ~ (m >> 64).trunc(u64)
+    h^ = m.wrap(u64) ~ (m >> 64).wrap(u64)
 }
 
 /// Mixes `bytes` into `h` as little-endian words of eight, the last one of the bytes that
@@ -423,8 +425,8 @@ hash_bytes :: fn(h: ^u64, bytes: []const u8) {
 /// bits, or the two words of a wider one, low first.
 hash_int :: fn(h: ^u64, x: NumVal, bits: u32) {
     low := num_bits(x)
-    hash_u64(h, low.trunc(u64))
-    if bits > 64 { hash_u64(h, (low >> 64).trunc(u64)) }
+    hash_u64(h, low.wrap(u64))
+    if bits > 64 { hash_u64(h, (low >> 64).wrap(u64)) }
 }
 
 /// Mixes the value `b` of type `t` into `h`, consistently with `equal`.
@@ -443,7 +445,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
         .Ptr(_, _), .ManyPtr(_, _), .Rawptr, .FnPtr(_) => hash_u64(h, m.ptr_of(b))
         .Never => {}
         .Tuple(elems, _) => {
-            for i in 0..elems.len { try m.hash_val(span, elems[i], m.field_bytes(t, b, i.trunc(u32)), h) }
+            for i in 0..elems.len { try m.hash_val(span, elems[i], m.field_bytes(t, b, i.wrap(u32)), h) }
         }
         .Array(n, elem, _) => {
             esz := us(m.size(elem))
@@ -494,7 +496,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t))!)
             .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t))!)
             for i in 0..def.fields.len {
-                fl := m.field_layout(t, i.trunc(u32))
+                fl := m.field_layout(t, i.to(u32))
                 off := us(fl.off)
                 try m.hash_val(span, fl.ty, b[off..off + us(m.size(fl.ty))], h)
             }
