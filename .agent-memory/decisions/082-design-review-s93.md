@@ -1,0 +1,74 @@
+# 082 Design review (s93, 2026-12-03): PROPOSED, nothing implemented, awaiting the user
+User asked for an opinionated whole-language review (spec + all Gamma in the repo). The
+report went to the user in chat; this is its actionable record. Counts are from
+`grep -rE --include=*.gm` over compiler/ lib/ examples/ (tests/ excluded unless noted) at
+commit 6cfff94. Re-run the greps before acting; a count is the evidence.
+
+## Proposals, ranked (each: evidence → change → cost)
+1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).
+   3,437 lines in compiler/ end in `)!` (~4% of lines; push 768, extend 463, format 253);
+   156 `AllocError!` signatures; a zoo of `{X, Alloc: AllocError}` unions with three
+   spellings (json.WriteError.Memory, csv.Error.Alloc, examples' Failure.Mem); 19
+   `else return !.OutOfMemory`; calc example wraps OOM 3×. Change: `Alloc` gains
+   `exhausted: esc(size, align: usize) -> never`; allocating fns and container growth
+   become infallible `needs Alloc` (push then needs Alloc: honest); default handler traps;
+   local recovery = a local `handler Alloc { current() => Alloc.current(); exhausted(_, _) =>
+   break !.OutOfMemory }`. Cost: big migration (std + compiler), §15.2/§21.2/§21.5/§22.5.
+2. **Integer narrowing vocabulary mirrors the overflow flavors.** 957 `.trunc(` vs 0
+   `.checked(T)?` and 4 `.checked(T) else`: `trunc` is used as "I know it fits" and wraps
+   silently (`5_000_000_000u64.trunc(u32)` = 705032704, verified); `fs.read_all` does
+   `size.trunc(usize)` (wrong on 32-bit). `x.trunc(T)` on floats is checked, on ints it
+   wraps: same name, opposite safety. Change: int→int `x.to(T)` checked (traps, §18.2),
+   `x.wrap(T)` modular, `x.sat(T)`, `x.checked(T)` → `?T`; float `trunc/round/floor/ceil`
+   unchanged. Then audit every `.trunc(` (most become `.to(`).
+3. **Types are namespaces, like effects.** Method rule + one function per name per module
+   forced std/fiber `Waiters` and std/thread `WaitGroup` into their own modules (comments
+   at fiber.gm:123, thread.gm:176) and names like `close_dir`/`close_listener`. Builtins
+   already have `Dir.from_tag`, `B16.load`, `T.make`. Change: declare `Waiters.deinit :: fn(…)`;
+   methods = functions in the type's namespace; free functions stop being method candidates
+   by first-parameter type. Also lets §7.10 rule 2 fold into rule 3 (builtin methods are
+   already plain Gamma in lib/core/slice.gm).
+4. **`using` on a slice field** promotes indexing, `len`, slicing, `for`, slice methods.
+   4,953 `.items` (1,502 `.items[`, 987 `.items.len`, 517 `for … in x.items`). List and
+   user containers get `l[i]`, `l.len`, `for x in l` with the cost visible in the decl.
+5. **Union spread for error composition**: `LoadError :: union { ..fs.ReadError, Parse: P }`;
+   a spread union's value lifts by variant name. `try fs.read_all()` into a program union
+   fails today (§10.6 is one level). Do after 1 (it removes most Alloc unions first).
+6. **Unwrap/chain sigils**: one force-unwrap `x!` for `?T` and `E!T`; `e?.f(…)` null-
+   propagating member access (pain point logged twice, s91); bare postfix `?` becomes an
+   error naming `try` (Rust's `f()?` today compiles and traps instead of propagating).
+7. **`?E!T` without parentheses is an error** (P4, like mixing `and`/`or`); pain point s91.
+8. **Non-ASCII character literal at a type narrower than 21 bits is an error**: `b is 'é'`
+   over string bytes compiles and never matches (verified). Rust rejects `b'é'`.
+9. **Second-class `fn(sink)` values as format arguments** (rest tuples live only for the
+   call): 376 `s.show(ty)` in compiler/ allocate a string just to be formatted again.
+10. **`with` should show which effects it installs** when a type handles several:
+    `with &lo` (io.ListOut) takes Out and Err; `system_io()` six. Adding a `handler E for T`
+    silently changes distant `with` sites (P5). Candidate: `with Out: &lo`, required only
+    when the type has more than one declaration.
+11. Small: `resume k, v` / `k.cancel()` instead of A.7 rule 10 (scheduler example binds
+    `r := self.next()` first); drop `x: T : e` (`X :: usize(4096)` already types it; 130
+    uses); patterns' `:=` binds immutable names while statement `:=` is mutable.
+
+## Drops proposed (unused or privileged)
+- Complex numbers as a language feature (`j` literals, complex untyped constants, complex
+  literal inference, operators on a core struct): 1 example (julia.gm) + std/complex; the
+  checker's hottest entry (`check/expr.gm` `expr`) special-cases complex constants; and it
+  is the core privilege C.8 refuses `in` ("a privilege no library type could have").
+- `[E]T` enum-indexed arrays: 0 uses outside tests/. `#simd`: 0 uses in lib/ or examples/
+  (keep: table stakes for a C replacement, but dogfood it in std/str, hash, compress).
+- `?x` pattern + `present-only-binding` lint, if implicit unwrap is limited to the top of a
+  binding condition (consider only).
+
+## Hygiene (no design question; any session may do these)
+- 1,020 `[usize(x)]` index conversions in compiler/ are redundant (§7.9 takes any unsigned
+  type); 375 `return ()` where `return` or falling off the end does. A `gamma lint` rule
+  with a fix, then run it. Inline-tuple `in` members qualified needlessly (`ast.BinOp.Range`).
+- Spec says "Version 1.0" (§1, §1.1) while releases are 0.4.x; §20.3 cites §5.1 for
+  `@min_value` (it is §5.2); §20.1 says intrinsics are closed but lib/core uses ~60
+  private ones (`@fs_open`, `@copy_elems`, …): say core may use implementation intrinsics.
+- Spec is 353 KB; §21.7's OS API detail and §22's governance belong in a library spec.
+
+## Settled, so not proposed (reasons in the report)
+Traits, operator overloading, shadowing, effect inference for private functions, string
+`+`, implicit widening in expressions, exceptions, `is` for equality, `~` XOR, `^` pointers.

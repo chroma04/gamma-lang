@@ -18,6 +18,7 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 054 pain-point sweep · 060 stale-element-pointer through struct pointers
 - 071 struct-typed errors: no lifting, no variant shorthand (REJECTED)
 - 061 spreads in tuple expressions
+- 082 s93 whole-language review: ranked proposals with counts (PROPOSED, awaiting the user)
 
 ## Compiler architecture
 - 002 pipeline · 074 LLVM back end / LLVM JIT revisited with measurements: stay on C;
