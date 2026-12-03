@@ -8,8 +8,18 @@ Every function takes one byte and answers for the 128 ASCII characters; bytes of
 and above are not letters, digits, spaces or anything else here. Nothing allocates and
 nothing performs effects.
 
-    ascii :: import "std/ascii"
-    if ascii.is_alpha(c) { out.push(ascii.to_lower(c)) }
+```gamma test
+ascii :: import "std/ascii"
+
+test "letters folded to lower case" {
+    out := list(u8)
+    defer out.deinit()
+    for c in "Hi, 2 U!" {
+        if ascii.is_alpha(c) { out.push(ascii.to_lower(c))! }
+    }
+    expect_eq(out.items, "hiu")
+}
+```
 
 ## Functions
 

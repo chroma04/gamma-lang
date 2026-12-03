@@ -9,13 +9,17 @@ happens to them by installing a handler for `Log`: print them to standard error,
 them in a list, or drop them. A record is formatted like `print` does, piece by piece
 into the handler, so logging allocates nothing, truncates nothing and keeps no global state.
 
-    log :: import "std/log"
+```gamma
+log :: import "std/log"
 
+main :: fn() needs Err {
     sink := log.ErrLog(min: .Warn)              // records of level Warn and up
     with &sink {                                // installed by address, since it has state
         log.info("starting")                    // dropped: below the minimum
         log.warn("slow request: {} ms", 250)    // WARN slow request: 250 ms
     }
+}
+```
 
 A handler decides in `begin` whether it wants a record of a given level. Only if it does
 is the message formatted, so a filtered-out record costs next to nothing.

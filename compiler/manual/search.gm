@@ -1,0 +1,271 @@
+// `gamma spec --search`: finding the lines of the specification that a query is about.
+//
+// A query of plain words is a concept search. Each word matches a word of a line that
+// starts with it (`trap` matches `traps`), or with a word a reader uses for the same idea
+// (`SYNONYMS`: `minimum` finds `smallest`). The best lines are printed, best first: those
+// with the most query words, then those whose words are rarer in the specification, found
+// as written rather than through a synonym, in a heading, or in a shorter line. A query
+// with other characters (`==`, `args:`, `/?`) is a phrase: every line that contains it, in
+// any case, is printed in the order of the text.
+
+str :: import "std/str"
+
+/// Groups of words a reader may use for one idea; a query word in a group matches every
+/// word of the group. The words are the reader's and the specification's, not other
+/// languages' syntax: this is a search aid, not a diagnostic (spec §23.4).
+SYNONYMS :: [_]string(
+    "min minimum smallest least lowest",
+    "max maximum largest greatest highest",
+    "limit bound",
+    "error failure fail",
+    "exception trap panic abort",
+    "null nil none absent optional",
+    "cast convert conversion coerce",
+    "loop iterate iteration iterator",
+    "interface trait constraint predicate",
+    "closure lambda capture",
+    "async coroutine fiber continuation suspend",
+    "pointer reference address",
+    "enum union variant tag",
+    "struct record",
+    "package module import",
+    "global static",
+    "macro comptime",
+    "destructor cleanup defer raii",
+    "generic template polymorphism",
+    "equal equality",
+    "unsigned uint",
+    "signed int",
+    "size sizeof",
+    "length len",
+    "print format output",
+    "ffi foreign extern interop",
+)
+
+/// Words dropped from a query of several words: they match nearly every line.
+STOPWORDS :: [_]string("a", "an", "the", "of", "to", "how", "do", "does", "what", "with", "my", "can", "i")
+
+/// How many lines a word search prints.
+SHOWN_LINES: usize : 20
+
+/// A word of the query and the words that it matches the start of.
+Term :: struct {
+    word: string
+    alternatives: List(string)
+}
+
+/// Whether `query` is plain words (letters, digits, `_`, `-`, spaces), searched as words.
+is_word_query :: fn(query: string) -> bool {
+    for c in query {
+        if not (is_word_char(c) or c is ' ' or c is '-') { return false }
+    }
+    return true
+}
+
+is_word_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
+
+lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c - 'A' + 'a' } else { c }
+
+/// `s` in lower case (ASCII), allocated.
+lowered :: fn(s: string) -> string needs Alloc {
+    out := list(u8)
+    for c in s { out.push(lower(c))! }
+    return out.items
+}
+
+/// The terms of a word query: its words in lower case, without stopwords unless that would
+/// leave none, a final plural `s` dropped, each with its synonyms.
+terms :: fn(query: string) -> List(Term) needs Alloc {
+    words := list(string)
+    for w in str.split_any(query, " -") {
+        if w.len > 0 { words.push(lowered(w))! }
+    }
+    content := list(string)
+    for w in words.items {
+        if w not in STOPWORDS { content.push(w)! }
+    }
+    chosen := if content.items.len > 0 { content.items } else { words.items }
+    out := list(Term)
+    for w0 in chosen {
+        w := w0
+        if w.len > 3 and w.ends_with("s") and not w.ends_with("ss") { w = w[0..w.len - 1] }
+        alts := list(string)
+        alts.push(w)!
+        for group in SYNONYMS {
+            in_group := false
+            for g in str.fields(group) {
+                if g is w { in_group = true }
+            }
+            if in_group {
+                for g in str.fields(group) {
+                    if g is not w { alts.push(g)! }
+                }
+            }
+        }
+        out.push(Term(word: w, alternatives: alts))!
+    }
+    return out
+}
+
+/// Where in `line` a word starts with one of the term's alternatives (equals one, for an
+/// alternative of one or two letters), and whether it is the query's own word; or null.
+term_at :: fn(line: string, t: ^const Term) -> ?(at: usize, own: bool) {
+    i: usize = 0
+    while i < line.len {
+        if not is_word_char(line[i]) {
+            i += 1
+            continue
+        }
+        start := i
+        while i < line.len and is_word_char(line[i]) { i += 1 }
+        word := line[start..i]
+        for n, a in enumerate(t.alternatives.items) {
+            if word.len < a.len or (a.len <= 2 and word.len is not a.len) { continue }
+            same := true
+            for k in 0..a.len {
+                if lower(word[k]) is not a[k] {
+                    same = false
+                    break
+                }
+            }
+            if same { return (at: start, own: n is 0) }
+        }
+    }
+    return null
+}
+
+/// A line of the specification that matched some terms.
+Hit :: struct {
+    pos: usize
+    line: string
+    /// How many terms it contains, their weight, and where the first one is.
+    count: usize
+    score: usize
+    at: usize
+}
+
+/// Searches `text` for `query` and writes what it finds to `out`. Returns how many lines it
+/// printed.
+search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string) -> usize needs Alloc {
+    if not is_word_query(query) { return search_phrase(out, text, secs, query) }
+    ts := terms(query)
+    n := ts.items.len.min(MAX_TERMS)
+    if n is 0 { return 0 }
+    // Each line's terms (bit k: term k, bit k + MAX_TERMS: found as written), and how many
+    // lines contain each term.
+    hits := list(Hit)
+    found := list(u64)
+    df := make_fill(n, usize(0))!
+    pos: usize = 0
+    while pos < text.len {
+        eol := line_end(text, pos)
+        line := text[pos..eol]
+        bits: u64 = 0
+        count: usize = 0
+        first: usize = line.len
+        for k in 0..n {
+            if m := term_at(line, &ts.items[k]) {
+                bits = bits | bit(k)
+                if m.own { bits = bits | bit(k + MAX_TERMS) }
+                count += 1
+                df[k] += 1
+                first = first.min(m.at)
+            }
+        }
+        if count > 0 {
+            hits.push(Hit(pos: pos, line: line, count: count, score: 0, at: first))!
+            found.push(bits)!
+        }
+        pos = eol + 1
+    }
+    if hits.items.len is 0 { return 0 }
+    total := count_lines(text)
+    for i in 0..hits.items.len {
+        s: usize = 0
+        for k in 0..n {
+            if found.items[i] & bit(k) is 0 { continue }
+            w := 3 * total / (df[k] + 1)
+            // A synonym's match counts two thirds of the word's own.
+            s += if found.items[i] & bit(k + MAX_TERMS) is not 0 { w } else { w * 2 / 3 }
+        }
+        if hits.items[i].line.starts_with("#") { s *= 3 }
+        hits.items[i].score = s
+    }
+    hits.items.sort_by(closer)
+    complete := 0usize
+    for h in hits.items {
+        if h.count is n { complete += 1 }
+    }
+    words := list(string)
+    for t in ts.items[0..n] { words.push(t.word)! }
+    if complete is 0 { out.write("No line contains all of: {}. The closest lines:\n\n", str.join(words.items, ", ")!)! }
+    // Complete matches come first in the order; without any, the closest lines.
+    candidates := if complete > 0 { complete } else { hits.items.len }
+    shown := hits.items[0..candidates.min(SHOWN_LINES)]
+    current: ?usize = null
+    for h in shown {
+        if i := innermost(secs, h.pos) {
+            if current is not i {
+                out.write("§{} {}\n", secs[i].id, secs[i].title)!
+                current = i
+            }
+        }
+        out.write("  {}\n", excerpt(h.line, h.at, 0))!
+    }
+    if complete > shown.len {
+        out.write("\n{} more lines contain all of: {}; add words to narrow the search.\n", complete - shown.len, str.join(words.items, ", ")!)!
+    }
+    return shown.len
+}
+
+/// At most this many query words count.
+MAX_TERMS: usize : 32
+
+bit :: fn(k: usize) -> u64 => u64(1) << k.trunc(u6)
+
+/// Whether `a` is a better match than `b`.
+closer :: fn(a, b: ^const Hit) -> bool {
+    if a.count is not b.count { return a.count > b.count }
+    if a.score is not b.score { return a.score > b.score }
+    if a.line.len is not b.line.len { return a.line.len < b.line.len }
+    return a.pos < b.pos
+}
+
+count_lines :: fn(text: string) -> usize {
+    n: usize = 1
+    for c in text {
+        if c is '\n' { n += 1 }
+    }
+    return n
+}
+
+/// Writes `hits`, which are in the order of the text, each under the innermost section it
+/// belongs to.
+print_in_order :: fn(out: ^List(u8), secs: []const Section, hits: []const Hit) -> usize needs Alloc {
+    current: ?usize = null
+    for n, h in enumerate(hits) {
+        if i := innermost(secs, h.pos) {
+            if current is not i {
+                if n > 0 { out.push('\n')! }
+                out.write("§{} {}\n", secs[i].id, secs[i].title)!
+                current = i
+            }
+        }
+        out.write("  {}\n", excerpt(h.line, h.at, 0))!
+    }
+    return hits.len
+}
+
+/// The lines of `text` that contain `phrase` in any case, each under the innermost section
+/// it belongs to, which is written once before its lines. Returns how many lines matched.
+search_phrase :: fn(out: ^List(u8), text: string, secs: []const Section, phrase: string) -> usize needs Alloc {
+    hits := list(Hit)
+    pos: usize = 0
+    while pos < text.len {
+        eol := line_end(text, pos)
+        line := text[pos..eol]
+        if at := str.find_ignore_case(line, phrase) { hits.push(Hit(pos: pos, line: line, count: 1, score: 0, at: at))! }
+        pos = eol + 1
+    }
+    return print_in_order(out, secs, hits.items)
+}

@@ -17,6 +17,8 @@
 //!     gamma doc [--format=markdown|html] [-o PATH] [--all] [--missing] MODULE
 //!     gamma repl [--quiet] [--mode=debug|checked|safe|fast] [FILE]
 //!     gamma lsp
+//!     gamma primer
+//!     gamma spec [--toc] [SECTION...] | --search TEXT
 //!     gamma help | version
 //!
 //! The commands that load a program also take `--offline`, `--locked` and
@@ -43,6 +45,7 @@ linting :: import "./linting"
 lir :: import "./lir"
 load :: import "./load"
 lsp :: import "./lsp"
+manual :: import "./manual"
 parse :: import "./parse"
 pkg :: import "./pkg"
 repl :: import "./repl"
@@ -83,6 +86,10 @@ commands:
   repl    interactive read-eval-print loop on the interpreter: gamma repl [--quiet] [file]
           (loads the file's declarations)
   lsp     run the language server on standard input and output
+  primer  print a short briefing on the language and the tool, for a programmer or a
+          coding agent starting on Gamma code
+  spec    print the language specification's contents, a section (gamma spec 12.3), or
+          the lines that contain a text (gamma spec --search TEXT)
   help    print this message
   version print the compiler version
 
@@ -177,6 +184,8 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
         help := [1]string("--help")
         if topic is "doc" { Env.exit(doc.command(help[..])) }
         if topic is "fmt" { Env.exit(fmt.command(help[..])) }
+        if topic is "primer" { Env.exit(manual.primer_command(help[..])) }
+        if topic is "spec" { Env.exit(manual.spec_command(help[..])) }
     }
     if pkg.is_package_command(command) { Env.exit(pkg.run_command("gamma", command, args[2..])) }
     if command in ("help", "--help", "-h") {
@@ -188,6 +197,8 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
         return true
     }
     if command is "doc" { Env.exit(doc.command(args[2..])) }
+    if command is "primer" { Env.exit(manual.primer_command(args[2..])) }
+    if command is "spec" { Env.exit(manual.spec_command(args[2..])) }
     if command is "lsp" {
         if args.len > 2 and args[2] in ("--help", "-h") {
             Out.write(usage())

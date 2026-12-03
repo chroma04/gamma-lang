@@ -7,21 +7,34 @@ A cooperative round-robin scheduler for fibers (§14).
 Tasks are fibers that run one at a time on the thread that installed the scheduler and
 take turns when they call `Sched.yield_now`. The scheduler is a handler for the `Sched` effect:
 
-    fiber :: import "std/fiber"
+```gamma test
+fiber :: import "std/fiber"
 
-    worker :: fn(c: ^Counter) needs Sched {
-        c.ticks += 1
-        fiber.Sched.yield_now()               // let the other tasks run
-        c.ticks += 1
-    }
+Counter :: struct { ticks: u32 }
 
+worker :: fn(c: ^Counter) needs fiber.Sched {
+    c.ticks += 1
+    fiber.Sched.yield_now()               // let the other tasks run
+    c.ticks += 1
+}
+
+STACK :: 64 * 1024
+
+test "two tasks take turns" {
+    stacks := ok(make(u8, 3 * STACK))
+    defer free(stacks)
+    a := Counter(ticks: 0)
+    b := Counter(ticks: 0)
     s := fiber.scheduler()
     defer s.deinit()
-    with &s on main_stack {
-        fiber.spawn(Counter, worker, &a, stack_a)
-        fiber.spawn(Counter, worker, &b, stack_b)
-        fiber.Sched.join()                    // returns once both tasks have exited
+    with &s on stacks[0..STACK] {         // the code under `with` needs a stack too
+        fiber.spawn(worker, &a, stacks[STACK..2 * STACK])
+        fiber.spawn(worker, &b, stacks[2 * STACK..])
+        fiber.Sched.join()                // returns once both tasks have exited
     }
+    expect_eq(a.ticks + b.ticks, 4)
+}
+```
 
 Every task needs a stack of its own (§14.1), and the code running under `with` needs one
 too. A task ends when its function returns; its `defer`s run then. The `with` cannot
@@ -46,13 +59,36 @@ queue, and it does not run again until a task calls `wake(&w)`, which makes it r
 `Clock.sleep` blocks the whole thread. `sleep` and `sleep_until` suspend only the calling
 task, so the others keep running meanwhile:
 
-    napper :: fn(arg: ^Job) needs fiber.Sched(Clock) + Clock + Out {
-        fiber.sleep(time.ms(10))            // `E` comes from the caller's `Sched(Clock)`
-        print("awake\n")
-    }
+```gamma
+fiber :: import "std/fiber"
+time :: import "std/time"
 
-    s := fiber.scheduler(Clock)             // tasks that sleep need `Clock` in `E`
+Job :: struct { done: bool }
+
+napper :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock {
+    fiber.sleep(time.ms(10))            // `E` comes from the caller's `Sched(Clock)`
+    j.done = true
+}
+
+STACK :: 64 * 1024
+
+main :: fn() -> AllocError!() needs Alloc + Clock + Out {
+    stacks := try make(u8, 2 * STACK)
+    defer free(stacks)
+    job := Job(done: false)
+    s := fiber.scheduler(Clock)         // tasks that sleep need `Clock` in `E`
     defer s.deinit()
+    with &s on stacks[0..STACK] {
+        fiber.spawn(napper, &job, stacks[STACK..])
+        fiber.Sched.join()
+    }
+    print("{}\n", job.done)
+}
+```
+
+```output
+true
+```
 
 Only the sleeping tasks perform `Clock`: the scheduler never reads the clock itself, so a
 program whose tasks never sleep pays nothing for it. Sleeping tasks wait in a heap ordered

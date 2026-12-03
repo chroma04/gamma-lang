@@ -1,9 +1,8 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-02, s88)
-- `main` = PRs #1–#146 merged. s87 prepared 0.4.0 (CHANGELOG section `0.4.0`, versions
-  bumped; the user tags `v0.4.0` on the merge commit). No `## Unreleased` yet: start it
-  above `## 0.4.0` with the first change after it. Release recipe: docs/versioning.md;
+## State (2026-12-03, s89)
+- `main` = PRs #1–#148 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
+  above it). Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
   editors/* (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
   src/parser.c metadata), docs/editors.md (`git grep` the old version).
@@ -30,11 +29,14 @@
   s86 bug sweep (history.md): six small fixes; how to sweep: gotchas/bug-sweeps.md.
   s87 0.4.0 release prep + cleanup (`scripts/` folded into `tools/`).
   s88 Peregrine Fil-C evaluated for Safe on Windows/macOS (078): wait for ucontext.
+  s89 agent-facing CLI (079): `gamma primer` (docs/primer.md, examples harness-checked),
+  `gamma spec` (compiler/manual), `gamma doc std/X`, AGENTS.md in `gamma new`; std doc-comment examples
+  checked by doc_examples. `## Unreleased` started in CHANGELOG.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-1. roadmap/next.md, top down: tooling gaps (`test --backend=interp`, package manager
+1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
    gaps), testing, language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
 3. spec-notes/pain-points.md "Open": flag to the user before acting on the big one.
@@ -52,7 +54,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s88
+- history.md      compact project history, s1–s89
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

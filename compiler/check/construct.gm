@@ -384,3 +384,17 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     stmts.push(.Let(t, v))!
     return tir.mk(v.ty, .Local(t), v.span)
 }
+
+/// `T.MAX`, `T.min` and the like for an integer type `T`: integer types have no members,
+/// and the limits are the intrinsics (spec §5.2, a replacement §23.4 names). Reports the
+/// error with the fix and returns the error expression, or null if `name` is not a limit.
+integer_limit :: fn(cx: ^FnCx, t: Ty, base: ^const ast.Expr, name: ast.Ident, span: source.Span) -> ?^Expr needs Alloc {
+    if not cx.s.tys.is_integer(t) { return null }
+    lower: string = if name.name in ("MAX", "max", "Max") { "max" } else if name.name in ("MIN", "min", "Min") { "min" } else { return null }
+    text := cx.s.l.sm.file(span.file).text[usize(base.span.lo)..usize(base.span.hi)]
+    word := if lower is "max" { "largest" } else { "smallest" }
+    d := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `@{}_value({})` (§5.2)", name.name, word, text, lower, text)!)
+    d.add_fix(str.format("write `@{}_value({})`", lower, text)!, span, str.format("@{}_value({})", lower, text)!)
+    cx.s.emit(d)
+    return error_expr(cx.s, span)
+}

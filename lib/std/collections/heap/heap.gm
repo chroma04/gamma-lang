@@ -1,12 +1,16 @@
 //! A binary heap, used as a priority queue.
 //!
-//!     hp :: import "std/collections/heap"
+//! ```gamma test
+//! hp :: import "std/collections/heap"
 //!
+//! test "a heap" {
 //!     h := hp.heap(u32)                    // smallest first
 //!     defer h.deinit()
-//!     try h.push(5)
-//!     try h.push(2)
-//!     print("{}\n", h.pop())               // 2
+//!     ok(h.push(5))
+//!     ok(h.push(2))
+//!     expect_eq(h.pop(), 2)
+//! }
+//! ```
 //!
 //! The element that comes first is the one for which no other element is `less`.
 //! `heap(T)` orders by `<`; `heap_by` takes the comparison as a function pointer, so a

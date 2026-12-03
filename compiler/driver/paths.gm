@@ -1,7 +1,8 @@
 //! Where gamma finds the libraries and the runtime.
 //!
-//! An installation is a prefix with `bin/gamma` and `lib/gamma/{std,core,runtime}`; the
-//! repository has `lib/std`, `lib/core` and `runtime`. Both work without environment
+//! An installation is a prefix with `bin/gamma` and `lib/gamma/{std,core,runtime,doc}`; the
+//! repository has `lib/std`, `lib/core`, `runtime`, and the documents in its root and `docs/`
+//! (`manual.doc_path`). Both work without environment
 //! variables.
 
 load :: import "../load"

@@ -1,9 +1,18 @@
 //! Running other programs over the `Proc` effect (§21.7).
 //!
-//!     process :: import "std/process"
-//!     out := try process.output([_]string("git", "rev-parse", "HEAD"))
+//! ```gamma
+//! process :: import "std/process"
+//!
+//! main :: fn() -> process.RunError!() needs Proc + Alloc + Out {
+//!     out := try process.output([_]string("echo", "hello"))
 //!     defer out.deinit()
 //!     if process.success(out.status) { print("{}", string(out.out.items)) }
+//! }
+//! ```
+//!
+//! ```output
+//! hello
+//! ```
 //!
 //! `Proc.spawn` starts a program without a shell: the first element of `argv` is the program
 //! (a name without a path separator is searched for in `PATH`), the others are its arguments.

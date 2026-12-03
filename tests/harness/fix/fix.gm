@@ -46,6 +46,7 @@ main :: fn() needs Out {
     if s.len() > 2 && limit > 1 {
         print("{}\n", area(.Dot))
     }
+    print("{}\n", i64.MAX)
 }
 `
 
@@ -72,6 +73,7 @@ main :: fn() needs Out {
     if s.len > 2 and limit > 1 {
         print("{}\n", area(.Dot))
     }
+    print("{}\n", @max_value(i64))
 }
 `
 
@@ -81,7 +83,7 @@ fix_applies_every_single_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(main_gm, BROKEN)
     out := try run_in(t, d, [_]string("fix", "main.gm"))
     try t.check(out.success(), "{}", out.err)
-    try t.expect_text("stderr", "gamma: applied 8 fixes in 1 file\n", out.err)
+    try t.expect_text("stderr", "gamma: applied 9 fixes in 1 file\n", out.err)
     try t.expect_text("the fixed program", FIXED, try t.read(main_gm))
     // Nothing is left to do.
     again := try run_in(t, d, [_]string("fix", "main.gm"))

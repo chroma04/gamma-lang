@@ -106,6 +106,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/testing/` | `gamma test` and `gamma bench`: running, reporting, coverage |
 | `compiler/fmt/` | the source formatter behind `gamma fmt` |
 | `compiler/doc/` | the API documentation generator behind `gamma doc` |
+| `compiler/manual/` | `gamma primer` and `gamma spec`: the primer, and the specification's sections by number and its contents (`manual.gm`); the search, by words with synonyms and ranking or by exact phrase (`search.gm`) |
 | `compiler/lint/` | the lint rules and their levels |
 | `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |

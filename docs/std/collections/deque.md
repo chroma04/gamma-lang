@@ -4,13 +4,19 @@
 
 A double-ended queue in a growable ring buffer.
 
-    dq :: import "std/collections/deque"
+```gamma test
+dq :: import "std/collections/deque"
 
+test "a deque" {
     d := dq.deque(u32)                   // captures the current allocator
     defer d.deinit()
-    try d.push_back(2)
-    try d.push_front(1)
-    for x in d.items() { print("{}\n", x) }     // 1, 2
+    ok(d.push_back(2))
+    ok(d.push_front(1))
+    got := ok(collect(d.items()))
+    defer got.deinit()
+    expect_eq(got.items, [_]u32(1, 2)[..])
+}
+```
 
 Like `List`, a deque keeps the allocator it was created with, performs no `Alloc`
 afterwards, and reports a failed growth as `AllocError`. Operations at either end

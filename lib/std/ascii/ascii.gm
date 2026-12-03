@@ -4,8 +4,18 @@
 //! and above are not letters, digits, spaces or anything else here. Nothing allocates and
 //! nothing performs effects.
 //!
-//!     ascii :: import "std/ascii"
-//!     if ascii.is_alpha(c) { out.push(ascii.to_lower(c)) }
+//! ```gamma test
+//! ascii :: import "std/ascii"
+//!
+//! test "letters folded to lower case" {
+//!     out := list(u8)
+//!     defer out.deinit()
+//!     for c in "Hi, 2 U!" {
+//!         if ascii.is_alpha(c) { out.push(ascii.to_lower(c))! }
+//!     }
+//!     expect_eq(out.items, "hiu")
+//! }
+//! ```
 
 /// Whether `c` is `A`-`Z` or `a`-`z`.
 pub is_alpha :: fn(c: u8) -> bool => is_upper(c) or is_lower(c)

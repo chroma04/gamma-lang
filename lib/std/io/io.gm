@@ -1,14 +1,32 @@
 //! Reading lines from `In`, and handlers that connect `In` and `Out` to files
 //! and strings, so code written against the ambient effects works on any of them.
 //!
-//!     with io.FileIn(f: file) { count_words() }      // `In` reads the file
-//!     out := io.file_out(file)                        // `print` writes to the file, buffered
-//!     with &out { report() }
-//!     try out.flush()                                  // ... so flush before closing the file
+//! ```gamma
+//! io :: import "std/io"
+//!
+//! count_lines :: fn() -> IoError!usize needs In {
+//!     r := io.reader()
+//!     n: usize = 0
+//!     while (try r.next_line()) is not null { n += 1 }
+//!     return n
+//! }
+//!
+//! report :: fn(n: usize) needs Out { print("{} lines\n", n) }
+//!
+//! main :: fn() -> IoError!() needs Alloc + Out {
 //!     src := io.StringIn(data: "a\nb\n")
-//!     with &src { … }                                  // `In` reads a string
-//!     lo := io.ListOut(list: &text)                    // `print` appends to a list
-//!     with &lo { report() }
+//!     n := with &src { try count_lines() }   // `In` reads a string
+//!     text := list(u8)
+//!     defer text.deinit()
+//!     lo := io.ListOut(list: &text)          // `print` appends to a list
+//!     with &lo { report(n) }
+//!     print("{}", text.items)
+//! }
+//! ```
+//!
+//! ```output
+//! 2 lines
+//! ```
 fs :: import "std/fs"
 
 /// Reads from `In` through a buffer, a line at a time. `reader` reads through a buffer
@@ -163,9 +181,20 @@ handler In for FileIn needs Fs {
 /// `Out` cannot fail, so the first error is kept in `err` and later output is dropped;
 /// `flush` reports it. Create one with `file_out` and install it by address:
 ///
+/// ```gamma
+/// fs :: import "std/fs"
+/// io :: import "std/io"
+///
+/// report :: fn() needs Out { print("written through a buffer\n") }
+///
+/// main :: fn() -> IoError!() needs Fs {
+///     f := try Fs.open("/dev/null", fs.OpenOptions(write: true))
+///     defer Fs.close(f)
 ///     out := io.file_out(f)
 ///     with &out { report() }
-///     try out.flush()
+///     try out.flush()                     // before the file is closed
+/// }
+/// ```
 pub FileOut :: struct {
     pub f: fs.File
     pub err: ?IoError = null

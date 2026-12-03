@@ -5,11 +5,17 @@
 Base64 as in RFC 4648, with the standard alphabet (section 4)
 or the URL and filename safe one (section 5), with or without `=` padding.
 
-    base64 :: import "std/encoding/base64"
+```gamma test
+base64 :: import "std/encoding/base64"
+
+test "base64" {
     buf: [64]u8 = ---
-    text := base64.encode("foobar", buf[..], base64.Options())      // "Zm9vYmFy"
+    text := base64.encode("foobar", buf[..], base64.Options())
+    expect_eq(text, "Zm9vYmFy")
     raw: [48]u8 = ---
-    data := try base64.decode(text, raw[..], base64.Options())      // "foobar"
+    expect_eq(string(ok(base64.decode(text, raw[..], base64.Options()))), "foobar")
+}
+```
 
 Encoding and decoding write into a buffer you supply and return the part of it that was
 written, or append to a `List(u8)`. Nothing else allocates, and nothing performs

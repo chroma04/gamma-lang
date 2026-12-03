@@ -4,6 +4,47 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+### Language
+
+- Integer types have no members: `i64.MAX`, `u8.min` and the like are compile errors that
+  name the limit, `@max_value(i64)` or `@min_value(u8)` (spec §5.2), and `gamma fix`
+  rewrites them. Before, the error said the type was not a union. The limits written as
+  members of the type join the other languages' notations the diagnostics recognize
+  (§23.4).
+- The specification states that `Env.args()` starts with the program's name, so the first
+  argument is `Env.args()[1]` (spec §21.7). This is what implementations did; it was
+  unstated.
+
+### Tooling
+
+- **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
+  chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
+  `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`
+  finds the lines about a subject, best first: every word, in any order, as the start of
+  a longer word or as a common synonym (`minimum` finds `smallest`), or else the closest
+  lines; a query with symbols is matched exactly. Diagnostics cite rules by
+  section, so a citation is one command away from the rule.
+- **`gamma primer`** prints a terse briefing (about 4,000 tokens) for a programmer, or a
+  coding agent, starting on Gamma code: the rules that differ from other languages, the
+  everyday idioms and library calls, and the commands, leaving rarer topics to
+  `gamma spec --search` and `gamma doc`. Its examples are compiled and run by the test
+  suite.
+- `gamma new` and `gamma init` also write an `AGENTS.md` that points coding agents at
+  `gamma primer`, `gamma spec` and the commands that check their work.
+- Release archives include the specification and the primer in `lib/gamma/doc/`.
+
+### Documentation
+
+- Every example in the doc comments of the standard library is now a complete program or
+  test that the test suite compiles and runs, and so is each example `gamma doc` prints.
+  Doc comments must fence code blocks and name their language.
+- The examples of `std/fiber` and `std/thread`, and guide chapter 12, passed the task's
+  type to `spawn` positionally, which is an error: it is inferred (`spawn(worker, &a,
+  stack)`). Spec §14 now names `std/fiber` and `std/fiber/channel` as the usual way to run
+  tasks.
+
 ## 0.4.0 - 2026-11-22
 
 This release gives both back ends one lowered form (LIR) that the interpreter compiles

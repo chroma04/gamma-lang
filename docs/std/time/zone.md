@@ -11,18 +11,25 @@ instant, `to_local` turns a UTC `DateTime` into the local one, and `from_local` 
 back, reporting a local time that happens twice (the clocks went back) or never (they
 went forward) rather than guessing.
 
-    zone :: import "std/time/zone"
-    time :: import "std/time"
+```gamma
+zone :: import "std/time/zone"
+time :: import "std/time"
 
-    paris := try zone.load("Europe/Paris")                  // needs Fs + Env + Alloc
+main :: fn() needs Fs + Env + Alloc + Out {
+    paris := zone.load("Europe/Paris") else {
+        print("no time zone database here\n")
+        return
+    }
     defer zone.deinit(&paris)
-    local := zone.to_local(&paris, time.now())              // needs Clock
+    local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000))
     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---
     print("{}\n", zone.format_rfc3339_local(local, buf[..]))   // 2024-05-17T11:30:00+02:00
     match zone.from_local(&paris, local.time) {
         .Unique(secs) => print("{}\n", secs)
         _ => print("ambiguous or missing\n")
     }
+}
+```
 
 Instants are Unix seconds (`i64`), so every conversion works over the whole range of
 `DateTime` and not only the years that `time.to_unix`'s nanoseconds reach;

@@ -39,6 +39,17 @@ gitignore :: fn(name: string) -> string needs Alloc {
     return str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)!
 }
 
+/// Guidance for coding agents (the `AGENTS.md` convention): Gamma's rules differ from the
+/// languages such agents know best, so it points them at `gamma primer` before they write
+/// code, and at the commands that check their work.
+agents_text :: fn(name: string) -> string needs Alloc {
+    return str.format(
+        "# Working on {}\n\n{} is a Gamma package (`gamma.toml`). Gamma's rules differ from other languages (effects after\n`needs`, `is` for equality, no shadowing, no implicit conversions), so read `gamma primer` before\nwriting code, and look up a rule a diagnostic cites (§N.M) with `gamma spec N.M`.\n\n- Check after every edit: `gamma check .`\n- Run the tests: `gamma test .`\n- Format: `gamma fmt .`\n- Run: `gamma run .`\n- The API of a library module: `gamma doc std/str` (or `std/fs`, `std/io`, ...)\n",
+        name,
+        name,
+    )!
+}
+
 /// What a scaffold did.
 pub ScaffoldReport :: struct {
     pub created: List(string)
@@ -49,9 +60,9 @@ pub ScaffoldReport :: struct {
 /// Writes the package files into `dir` (which exists), leaving existing files alone.
 scaffold :: fn(dir, name: string, git: bool) -> string!ScaffoldReport needs Alloc + Fs + Proc {
     report := ScaffoldReport(created: list(string), skipped: list(string))
-    names := [3]string("gamma.toml", "main.gm", ".gitignore")
-    texts := [3]string(manifest_text(name), main_source(name), gitignore(name))
-    for i in 0..3 {
+    names := [4]string("gamma.toml", "main.gm", ".gitignore", "AGENTS.md")
+    texts := [4]string(manifest_text(name), main_source(name), gitignore(name), agents_text(name))
+    for i in 0..names.len {
         path := join(dir, names[i])
         f := Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, exclusive: true)) else e => {
             if e is .AlreadyExists {
@@ -106,6 +117,8 @@ test "templates" {
         expect(str.contains(manifest_text("app"), "name = \"app\""))
         expect(str.contains(main_source("app"), "hello from app\\n"))
         expect_eq(gitignore("app"), "/main\n/main.exe\n/app\n/app.exe\n/.gamma/\n")
+        expect(str.contains(agents_text("app"), "# Working on app\n"))
+        expect(str.contains(agents_text("app"), "`gamma primer`"))
     }
 }
 

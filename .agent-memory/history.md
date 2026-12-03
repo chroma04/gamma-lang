@@ -72,3 +72,8 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   lir.gm `Tir` = internal error in both back ends), architecture.md rows for tools/, bench/.
 - s88: Peregrine Fil-C (v0.687, Cosmopolitan APEs) tested for Safe on Windows/macOS
   (decisions/078): 845/891 conformance as plain ELF; blocked on missing ucontext; no code change.
+- s89: agent-facing CLI (decisions/079): `gamma primer` (docs/primer.md, tested examples),
+  `gamma spec` (contents / section / --toc / --search; compiler/manual), `gamma doc std/X`
+  and `core`, AGENTS.md from `gamma new`/`init`, release archives ship lib/gamma/doc, harness
+  check that all §N.M citations resolve (2,086). Concept search, `T.MAX` diagnostic, std
+  doc-comment examples all checked (39 blocks), primer compressed 635 → 424 lines.

@@ -1,12 +1,16 @@
 //! Universally unique identifiers as in RFC 9562: the 128-bit value, its canonical text
 //! form, and generators for versions 4 (random) and 7 (time-ordered).
 //!
-//!     uuid :: import "std/uuid"
-//!     id := uuid.v7()                                  // needs Clock + Rand
+//! ```gamma test
+//! uuid :: import "std/uuid"
+//!
+//! test "format and parse" {
+//!     // uuid.v7() needs Clock + Rand; uuid.v4() needs Rand.
+//!     id := ok(uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F"))
 //!     buf: [uuid.LEN]u8 = ---
-//!     print("{}\n", uuid.format(id, buf[..]))          // 017f22e2-79b0-7cc3-98c4-dc0c0c07398f
-//!     back := try uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F")
-//!     print("{}\n", back is id)
+//!     expect_eq(uuid.format(id, buf[..]), "017f22e2-79b0-7cc3-98c4-dc0c0c07398f")
+//! }
+//! ```
 //!
 //! Text is always the canonical form: 36 characters, lowercase hexadecimal in groups of
 //! 8-4-4-4-12 separated by hyphens. `parse` accepts digits of either case and nothing else:

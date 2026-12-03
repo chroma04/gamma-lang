@@ -5,8 +5,8 @@
 #
 # It starts gamma through PATH from an unrelated directory, without GAMMA_STD,
 # GAMMA_CORE or GAMMA_RUNTIME, so that everything it needs must be found from its own
-# location: the libraries and the runtime in lib/gamma next to bin. It checks the version,
-# runs a program that imports `std/...` on the interpreter and through C, and builds an
+# location: the libraries, the runtime and the documents in lib/gamma next to bin. It checks
+# the version and that the specification and the primer are found, runs a program that imports `std/...` on the interpreter and through C, and builds an
 # executable. The last two need a C compiler (cc, gcc or clang; MinGW-w64 on Windows).
 set -eu
 
@@ -43,6 +43,8 @@ check() {
 }
 
 "$name" version
+"$name" spec 10.2 | grep -q '^### 10.2 ' || { echo "smoke test: gamma spec 10.2 failed" >&2; exit 1; }
+"$name" primer | grep -q '^# Gamma primer' || { echo "smoke test: gamma primer failed" >&2; exit 1; }
 check "$name" run --backend=interp hello.gm
 check "$name" run --backend=c hello.gm
 "$name" build hello.gm -o hello

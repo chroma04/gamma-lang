@@ -4,13 +4,19 @@
 
 A set of small unsigned integers, one bit each.
 
-    bs :: import "std/collections/bitset"
+```gamma test
+bs :: import "std/collections/bitset"
 
-    s := try bs.bitset(100)              // members are 0..100
+test "a bitset" {
+    s := ok(bs.bitset(100))              // members are 0..100
     defer s.deinit()
     s.insert(3)
     s.insert(64)
-    for i in s.items() { print("{}\n", i) }     // 3, 64
+    got := ok(collect(s.items()))
+    defer got.deinit()
+    expect_eq(got.items, [_]usize(3, 64)[..])
+}
+```
 
 The universe is fixed when the set is created: it holds the integers below the
 capacity `n` given to `bitset`. The bits live in a block of 64-bit words from the

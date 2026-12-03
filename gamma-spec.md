@@ -595,7 +595,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 ### 5.2 Integer types
 
-`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width.
+`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width. The limits of an integer type `T` are the intrinsics `@min_value(T)` and `@max_value(T)` (§20.3), which work for every width and for type parameters alike; integer types have no members, so `i64.MAX`, `i64.MIN` and their lowercase forms are compile errors that name the intrinsic (§23.4).
 
 **Storage.** An integer of width N occupies the smallest of 1, 2, 4, 8, 16 bytes that holds N bits. Alignment equals the size up to 8 bytes; 16-byte integers have the alignment the target C ABI gives `__int128` (or 16 if none). Byte order is the target's. The bits above N in the storage are **padding**: they have unspecified content, and loads ignore them. There is no implicit bit-packing of integers in arrays or ordinary structs; use `#bits` structs (§5.10.5) for that.
 
@@ -2058,6 +2058,8 @@ names.collect(m.keys())                      // List.collect appends
 
 `ctl` operations suspend the code that performs them. This is how Gamma expresses coroutines, async I/O and schedulers. Suspended code needs a stack of its own, so `ctl` handlers are installed together with a stack, and suspension is a stack switch. Nothing is allocated implicitly.
 
+*Note:* this chapter defines the mechanism. Programs that want concurrent tasks on one thread usually take them from the standard library: `std/fiber` is a round-robin scheduler built on it (`scheduler()`, `with &s on stack { spawn(f, &arg, task_stack) … Sched.join() }`, `Sched.yield_now()`, sleeping), and `std/fiber/channel` a bounded channel between its tasks. §14.7 sketches such a scheduler.
+
 ### 14.1 `with … on`
 
 ```
@@ -2783,9 +2785,9 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 
 | Intrinsic | Result | Compile-time | § |
 | --- | --- | --- | --- |
-| `@size_of(T)`, `@align_of(T)` | `usize` | yes | 5 |
+| `@size_of(T)`, `@align_of(T)` | `usize`, the size or alignment of type `T` in bytes | yes | 5 |
 | `@min_value(T)`, `@max_value(T)` | `T`, the smallest or largest value of integer type `T` (a type parameter needs `Int(T)`) | yes | 5.1 |
-| `@offset_of(S, field)` | `usize` | yes | 5.10.4 |
+| `@offset_of(S, field)` | `usize`, the offset of the field in bytes | yes | 5.10.4 |
 | `@type_of(e)` | `type` (`e` is not evaluated) | yes | — |
 | `@type_name(T)` | `string` | yes | — |
 | `@variants(T)` | `[N]T`; every variant of the enum `T` in declaration order | yes | 5.11 |
@@ -3134,7 +3136,7 @@ A `File`, `Dir`, `Socket`, `Listener` or `Child` is a number: its meaning belong
 
 `Proc.read` waits on the child's piped output streams together, so a child that fills one while the parent reads the other cannot deadlock them. A program that never imports `std/process` and never performs `Proc` pays nothing for it.
 
-Operations whose first parameter is a `File`, `Dir`, `Socket`, `Listener` or `Child` are called as methods (`f.read(buf)`, `sock.close()`, `child.write(bytes)`), by §7.10 rule 3. Where one effect has an operation of the same job for two handle types, the second carries the type in its name (`close_dir`, `close_listener`), since operation names within an effect are distinct (§12.1). `Env.exit`'s default handler unwinds to `main` (running `defer`s) and exits with the code. A thread started with `std/thread` gets `Env` from `thread.defaults` too: `args` and `var` answer as in `main`, and `exit` ends the thread body (running its `defer`s) and then the whole process with the code, without unwinding the frames of other threads.
+Operations whose first parameter is a `File`, `Dir`, `Socket`, `Listener` or `Child` are called as methods (`f.read(buf)`, `sock.close()`, `child.write(bytes)`), by §7.10 rule 3. Where one effect has an operation of the same job for two handle types, the second carries the type in its name (`close_dir`, `close_listener`), since operation names within an effect are distinct (§12.1). `Env.args()` is the program's command line, starting with the name the program was started by (C's `argv[0]`; the source path when an implementation runs a source file directly), so the first argument after it is `Env.args()[1]`; the test handler gives an empty slice. `Env.exit`'s default handler unwinds to `main` (running `defer`s) and exits with the code. A thread started with `std/thread` gets `Env` from `thread.defaults` too: `args` and `var` answer as in `main`, and `exit` ends the thread body (running its `defer`s) and then the whole process with the code, without unwinding the frames of other threads.
 
 ---
 
@@ -3232,7 +3234,7 @@ A compile error is reported by a diagnostic, written for the programmer in the t
 
 A diagnostic explains the program in terms of Gamma. Its suggestions come from the program (its declarations, the names in scope, the expected type, the import that would make a name resolve) and from this specification (the rule broken and the alternative it states). Nothing else is consulted:
 
-- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5) and octal by leading zero (§2.5.1). Any other foreign syntax gets the diagnostic the text earns as Gamma.
+- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5), octal by leading zero (§2.5.1) and integer limits written as members of the type, `T.MAX` and `T.MIN` in any case (§5.2). Any other foreign syntax gets the diagnostic the text earns as Gamma.
 - **Characters.** A character that is not part of the language is reported by its code point (§2.1). A diagnostic does not say what it looks like (a Greek question mark for `;`, a typographic quote, a non-breaking space): the code point identifies it, and what it resembles depends on the font.
 
 *Rationale.* Guesses from outside the language need tables that are never complete (every look-alike character, every other language's syntax), must be maintained forever, and mislead when they guess wrong. The rules of this specification are finite, and a diagnostic that rests on one can be checked against it.

@@ -7,11 +7,25 @@ Threads and the synchronization built on futexes (§19.6).
 A thread runs a plain function `^fn(arg: ^T) needs Sys` and starts with no handlers
 installed; `defaults` installs the usual ones (`Env` included):
 
-    work :: fn(arg: ^State) needs Sys {
-        thread.defaults(fn() needs Out + Alloc { print("hello from a thread\n") })
-    }
-    t := try thread.spawn(State, work, &state)
+```gamma
+thread :: import "std/thread"
+
+State :: struct { greeting: string }
+
+work :: fn(s: ^State) needs Sys {
+    thread.defaults(fn() needs Out + Alloc { print("{}\n", s.greeting) })
+}
+
+main :: fn() -> IoError!() needs Sys {
+    state := State(greeting: "hello from a thread")
+    t := try thread.spawn(work, &state)
     t.join()
+}
+```
+
+```output
+hello from a thread
+```
 
 A thread is either joined (`join`) or detached (`detach`), once. Threads that are still
 running when `main` returns are stopped with the process.

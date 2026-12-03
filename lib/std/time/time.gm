@@ -7,12 +7,17 @@
 //! performs an effect. Text goes into a buffer the caller supplies and the result is the
 //! slice written; each kind of output has a constant giving a size that always suffices.
 //!
-//!     time :: import "std/time"
-//!     t := time.now()                                    // needs Clock
+//! ```gamma test
+//! time :: import "std/time"
+//!
+//! test "dates and times" {
+//!     t := time.from_unix(1_715_938_200 * 1_000_000_000)     // time.now() needs Clock
 //!     buf: [time.RFC3339_LEN]u8 = ---
-//!     print("{}\n", time.format_rfc3339(t, buf[..]))     // 2024-05-17T09:30:00Z
-//!     d := try time.parse_date("2024-02-29")
-//!     next := time.add_months(d, 12)                     // 2025-02-28
+//!     expect_eq(time.format_rfc3339(t, buf[..]), "2024-05-17T09:30:00Z")
+//!     d := ok(time.parse_date("2024-02-29"))
+//!     expect_eq(time.add_months(d, 12), time.Date(year: 2025, month: 2, day: 28))
+//! }
+//! ```
 
 // ---------------------------------------------------------------------------------
 // Calendar

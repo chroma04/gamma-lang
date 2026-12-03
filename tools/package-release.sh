@@ -13,6 +13,7 @@
 #     lib/gamma/core/...     the core library
 #     lib/gamma/runtime/...  the C runtime that gamma compiles programs with, and the
 #                            debugger helper scripts it copies next to `-g` builds
+#     lib/gamma/doc/         the specification and the primer (`gamma spec`, `gamma primer`)
 #     LICENSE, README.md
 #
 # gamma finds all of these relative to its own executable, so the installation needs no
@@ -33,7 +34,7 @@ name="gamma-$version-$asset"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/$name/bin" "$work/$name/lib/gamma/runtime"
+mkdir -p "$work/$name/bin" "$work/$name/lib/gamma/runtime" "$work/$name/lib/gamma/doc"
 case "$asset" in
     windows-*) exe=gamma.exe ;;
     *) exe=gamma ;;
@@ -44,6 +45,7 @@ cp -R "$root/lib/core" "$work/$name/lib/gamma/core"
 for f in gm_rt.c gm_rt.h gdb_printers.py lldb_formatters.py; do
     cp "$root/runtime/$f" "$work/$name/lib/gamma/runtime/$f"
 done
+cp "$root/gamma-spec.md" "$root/docs/primer.md" "$work/$name/lib/gamma/doc/"
 cp "$root/LICENSE" "$root/README.md" "$work/$name/"
 
 mkdir -p "$out"

@@ -9,8 +9,15 @@ each maximal ill-formed subsequence as one U+FFFD, exactly like `runes`. They ne
 allocate, and the strings they return are slices of their argument, so ill-formed
 bytes come back unchanged.
 
-    text :: import "std/text"
-    for g in text.graphemes("e\u{301}🇫🇷") { … }   // "e\u{301}", then "🇫🇷"
+```gamma test
+text :: import "std/text"
+
+test "graphemes" {
+    gs := ok(collect(text.graphemes("e\u{301}🇫🇷")))
+    defer gs.deinit()
+    expect_eq(gs.items, [_]string("e\u{301}", "🇫🇷")[..])
+}
+```
 
 Grapheme clusters are the extended grapheme clusters of Unicode Standard Annex #29,
 "Unicode Text Segmentation", for the Unicode version in `UNICODE_VERSION`.
@@ -161,6 +168,14 @@ followed by a low one is one value above U+FFFF; every unpaired surrogate (a lon
 one, or a pair in the wrong order) yields U+FFFD, so the values are always scalar
 values and `append_rune` accepts them. Building UTF-8 from UTF-16 is that call:
 
+```gamma test
+text :: import "std/text"
+
+test "UTF-16 to UTF-8" {
+    units := [_]u16(0x48, 0xd83d, 0xde00)      // "H😀"
     out := list(u8)
     defer out.deinit()
-    for r in text.decode_utf16(units) { try text.append_rune(&out, r) }
+    for r in text.decode_utf16(units[..]) { ok(text.append_rune(&out, r)) }
+    expect_eq(string(out.items), "H😀")
+}
+```
