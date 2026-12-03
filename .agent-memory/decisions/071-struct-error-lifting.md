@@ -5,7 +5,7 @@ shorthand through a struct's union field (`!.Memory(e)` for
 `CalcError(kind: .Memory(e), pos: 0)`).
 
 Evidence counted: across lib/, compiler/, examples/, tools/ only 4 sites wrap an error into
-a struct error after `else e =>` (3 in examples/calc/eval.gm, 1 in compiler/load/toml.gm).
+a struct error after `else e =>` (3 in examples/calc/eval.gm, 1 in compiler/load/toml.gm, since replaced by std/toml).
 Struct errors in the repo (TomlError, ManifestError, FormatError, ReqError, ContError,
 TemplateError, CalcError, json SyntaxError) all carry a position/message next to the kind.
 

@@ -47,9 +47,6 @@ Every starter row of examples/README.md has a tested reference example (s91): th
 domains are complete. New modules only with evidence (keep the ceilings). Follow-ups:
 - std/big follow-ups if a program needs them: subquadratic `to_string` (D&C by 10^(9·2^k);
   now O(n²): 77k digits 107 ms, 456k digits ~4 s in Fast), bitwise ops on negatives.
-- Follow-up: compiler/load/toml.gm (partial reader, line-based errors) could be replaced by
-  std/toml (Entry.at → toml.position for lines); touches load/manifest.gm, pkg/lock.gm,
-  pkg/edit.gm and their message tests. Not started.
 - http follow-ups if evidence: `Date` header, keep-alive, concurrent serve on threads.
 
 ## 5. Language (only with evidence)
@@ -63,5 +60,10 @@ domains are complete. New modules only with evidence (keep the ceilings). Follow
 
 ## Small cleanups (only when touching the code)
 - check: generic_call_packed's per-argument loop; write_expr's big match.
-- lir: `Tir` escapes (lower.gm `escape`) are only an internal-error path in both back ends
-  now; could become a lowering error with the `Tir` instruction deleted.
+- lir: `Tir` escapes (lower.gm `escape`) are NOT dead (checked s92): interp turns one into a
+  runtime "left over from generic checking" failure, cgen into an unsupported message, so
+  code generic checking leaves behind still compiles. Removing it is a behaviour change.
+- Duplication left on purpose (s92 refactor sweep): compiler/bigint (value API, used by
+  const eval in 15 modules) vs std/big (in-place API): porting is perf-sensitive, needs a
+  measured plan; pkg/support.gm's one-line aliases of load (40 callers) are a facade;
+  the two dump `target_text`s differ in output (dumps are tested).

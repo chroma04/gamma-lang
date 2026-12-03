@@ -130,6 +130,11 @@ Versions and what each kind of change means are described in
 - `gamma new` and `gamma init` also write an `AGENTS.md` that points coding agents at
   `gamma primer`, `gamma spec` and the commands that check their work.
 - Release archives include the specification and the primer in `lib/gamma/doc/`.
+- `gamma.toml` and `gamma.lock` are read with `std/toml` instead of the compiler's own
+  partial TOML reader. They accept all of TOML 1.0 (floats, dates and the rest, which a
+  manifest ignores) and reject what it forbids, such as a trailing comma in an inline
+  table, which the old reader allowed. Syntax errors are worded as `std/toml` words them
+  (`expected a value`, `the table is already defined`) and keep their line and column.
 
 ### Documentation
 

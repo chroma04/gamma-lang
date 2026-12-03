@@ -57,7 +57,7 @@ filter :: fn() -> u8 needs Alloc + Err + In + Out {
     defer a.deinit()
     with a.allocator() {
         data := io.read_all() else e => {
-            eprint("gamma: <stdin>: {}\n", read_message(e))
+            eprint("gamma: <stdin>: {}\n", load.describe_read_error(e))
             return 1
         }
         if not data.utf8_valid() {
@@ -80,7 +80,7 @@ format_file :: fn(path: string, check: bool) -> bool needs Alloc + Err + Fs + Ou
     defer a.deinit()
     with a.allocator() {
         src := fs.read_all(path) else e => {
-            eprint("gamma: {}: {}\n", path, read_message(e))
+            eprint("gamma: {}: {}\n", path, load.describe_read_error(e))
             return false
         }
         if not src.utf8_valid() {
@@ -123,9 +123,9 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
         names.push(copy)!
     }
     names.items.sort()
-    package_root := load.is_file(join(dir, "gamma.toml"))
+    package_root := load.is_file(load.join(dir, "gamma.toml"))
     for name in names.items {
-        entry := join(dir, name)
+        entry := load.join(dir, name)
         if load.is_dir(entry) {
             if name.starts_with(".") or (package_root and name is "target") { continue }
             try collect_dir(entry, out)
@@ -149,21 +149,4 @@ extension :: fn(name: string) -> string {
     return ""
 }
 
-/// `dir` and `name` as a path, joined with `/`, or with `\` on
-/// Windows, where `/` also ends a directory name.
-join :: fn(dir, name: string) -> string needs Alloc {
-    when target.os is .Windows {
-        if dir.len is 0 or dir[dir.len - 1] in ('/', '\\') { return str.format("{}{}", dir, name)! }
-        return str.format("{}\\{}", dir, name)!
-    } else {
-        if dir.len is 0 or dir[dir.len - 1] is '/' { return str.format("{}{}", dir, name)! }
-        return str.format("{}/{}", dir, name)!
-    }
-}
-
 INVALID_UTF8 :: "stream did not contain valid UTF-8"
-
-read_message :: fn(e: fs.ReadError) -> string needs Alloc => match e {
-    .Io(io_err) => load.os_error_text(io_err)
-    .Alloc(_) => "out of memory"
-}

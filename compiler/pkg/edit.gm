@@ -3,6 +3,7 @@
 arena :: import "std/arena"
 load :: import "../load"
 str :: import "std/str"
+toml :: import "std/toml"
 
 /// A dependency to add.
 pub NewDep :: union {
@@ -136,9 +137,9 @@ inline_value :: fn(dep: NewDep) -> string needs Alloc {
 add_dependency :: fn(original: string, name: string, dep: NewDep) -> string!string needs Alloc {
     text := normalize_newlines(original)
     doc := load.parse_toml(text) else e => { return !str.format("gamma.toml: {}", e.message)! }
-    if d := doc.get("dependencies") {
-        t := load.as_table(d.value) else return !"`dependencies` in gamma.toml is not a table"
-        if t.get(name) is not null { return !str.format("dependency `{}` already exists in gamma.toml", name)! }
+    if d := load.find(doc, "dependencies") {
+        t := toml.as_table(d.value) else return !"`dependencies` in gamma.toml is not a table"
+        if load.find(t, name) is not null { return !str.format("dependency `{}` already exists in gamma.toml", name)! }
     }
     entry := str.format("{} = {}\n", name, inline_value(dep))!
     lines := split_lines(text)
