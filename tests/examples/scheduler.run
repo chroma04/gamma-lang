@@ -1,0 +1,2 @@
+example: scheduler.gm
+args: data/jobs.txt

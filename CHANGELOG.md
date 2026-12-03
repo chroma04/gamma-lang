@@ -102,7 +102,9 @@ Versions and what each kind of change means are described in
   (a grep with highlighted matches); `tidy.gm` (a checker configured by a TOML file);
   `factorial.gm` (exact factorials); `sizes.gm` (the total size of the files
   matching glob patterns); `logscan.gm` (plain or gzip-compressed logs);
-  `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
+  `montecarlo.gm` (π with a confidence interval); `routes.gm` (shortest paths);
+  `scheduler.gm` (a priority-queue simulation); `readings.gm` (range queries over
+  timestamped readings); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 

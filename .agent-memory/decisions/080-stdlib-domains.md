@@ -131,3 +131,10 @@ finite. Decided design (all in gamma-spec.md §22):
   effectful closure `body: fn(name, kind) needs Yield(..) + Fs + Alloc` to `for_each`.
 - Verified: component matcher vs Python fnmatch.fnmatchcase, 24k random cases, 0 diff;
   glob vs `find` on the repo (lib/**/*.gm, compiler/*/*.gm, **/*.md): identical.
+
+## Batch 8 (s91): examples montecarlo, routes, scheduler, readings
+- Starter rows Numbers/Monte Carlo and the three Collections rows done with std only.
+  Each prints from a checked-in data file (examples/data/{roads,jobs}.txt, readings.csv)
+  so goldens are stable; montecarlo's golden uses `--seed 7 --points 100000`.
+- Adding data/readings.csv changed sizes.run's `data/*.csv` golden (re-blessed): new
+  files in examples/data/ can break other goldens; run the whole examples/ suite.

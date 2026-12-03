@@ -1,0 +1,3 @@
+test "shortest routes" ... ok
+test "unreachable places and bad lines" ... ok
+2 passed, 0 failed

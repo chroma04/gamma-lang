@@ -1,0 +1,2 @@
+example: readings.gm
+args: data/readings.csv 2026-12-01T06:00:00Z 2026-12-01T12:00:00Z

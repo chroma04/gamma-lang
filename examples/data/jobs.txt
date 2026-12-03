@@ -1,0 +1,8 @@
+# name     arrives  takes  priority (1 is the most urgent)
+backup          0      8   3
+email           1      2   1
+report          2      5   2
+thumbnails      3      3   3
+alert           9      1   1
+cleanup        10      4   4
+invoice        11      2   2

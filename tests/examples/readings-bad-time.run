@@ -1,0 +1,3 @@
+example: readings.gm
+args: data/readings.csv soon
+exit: 2
