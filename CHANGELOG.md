@@ -186,6 +186,10 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- An unknown intrinsic is reported as one, and an intrinsic that only the core and standard
+  libraries may use says so, instead of "gamma cannot check intrinsic" (spec §20.1). The
+  specification no longer calls itself version 1.0: it defines the language of the release
+  it ships with.
 - Builds running at the same time that compiled the same cached C unit could fail on
   Windows with `Permission denied`: one replaced the unit's source in the cache while the
   other's C compiler was reading it. Each build now compiles a private copy and moves it

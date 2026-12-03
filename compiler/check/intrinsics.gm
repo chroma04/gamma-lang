@@ -64,7 +64,15 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
         "prefetch" => return cx.prefetch_intrinsic(args, span)
         "variants" => return cx.variants_intrinsic(n, args, span)
         "variant_name" => return cx.variant_name_intrinsic(args, span)
-        _ => return cx.unsupported(span, str.format("intrinsic `@{}`", n)!)
+        _ => {
+            internal := n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "copy_elems") or sys_sig(&cx.s.tys, n) is not null
+            if internal {
+                cx.error(i.name.span, str.format("`@{}` is internal to the core and standard libraries (§20.1)", n)!)
+            } else {
+                cx.error(i.name.span, str.format("unknown intrinsic `@{}` (§20.3 lists them)", n)!)
+            }
+            return error_expr(cx.s, span)
+        }
     }
 }
 

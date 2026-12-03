@@ -132,9 +132,9 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 - 1,020 `[usize(x)]` index conversions in compiler/ are redundant (§7.9 takes any unsigned
   type); 375 `return ()` where `return` or falling off the end does. A `gamma lint` rule
   with a fix, then run it. Inline-tuple `in` members qualified needlessly (`ast.BinOp.Range`).
-- Spec says "Version 1.0" (§1, §1.1) while releases are 0.4.x; §20.3 cites §5.1 for
-  `@min_value` (it is §5.2); §20.1 says intrinsics are closed but lib/core uses ~60
-  private ones (`@fs_open`, `@copy_elems`, …): say core may use implementation intrinsics.
+- DONE (s94): spec version wording (§1, §1.1), §20.3 cite, §20.1 library intrinsics;
+  check/intrinsics.gm now says "unknown intrinsic" / "internal to the core and standard
+  libraries" instead of "gamma cannot check intrinsic".
 - Spec is 353 KB; §21.7's OS API detail and §22's governance belong in a library spec.
 
 ## Settled, so not proposed (reasons in the report)

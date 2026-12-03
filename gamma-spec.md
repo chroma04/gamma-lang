@@ -1,6 +1,6 @@
 # The Gamma Language Specification
 
-Version 1.0. Gamma is a systems programming language intended to replace C: C in which everything a function depends on appears in its signature, with algebraic effects carrying the context that C leaves implicit — allocation, I/O, iteration, early exit and coroutines.
+Gamma is a systems programming language intended to replace C: C in which everything a function depends on appears in its signature, with algebraic effects carrying the context that C leaves implicit — allocation, I/O, iteration, early exit and coroutines.
 
 This specification is self-contained. Chapters 1–23 and Appendices A–B are normative; [Appendix C](#appendix-c-design-rationale) explains the reasoning behind the design, and [Appendix D](#appendix-d-implementation-notes) sketches the intended implementation.
 
@@ -103,7 +103,7 @@ test "counts TODO lines" {                   // tests run on an in-memory file s
 
 ### 1.1 Status of this document
 
-This document is the complete, normative definition of Gamma version 1. Sections and paragraphs marked *Note*, *Example*, *Rationale* or *Implementation note* are non-normative.
+This document is the complete, normative definition of Gamma as of the release it ships with. The language is versioned with its releases ([`docs/versioning.md`](docs/versioning.md)): releases before 1.0 are previews, and a minor one may change the language incompatibly, with each such change listed in the changelog. Sections and paragraphs marked *Note*, *Example*, *Rationale* or *Implementation note* are non-normative.
 
 ### 1.2 Notation
 
@@ -2787,7 +2787,7 @@ attribute = attribute_name [ '(' [ expr % ',' ] ')' ]     // attribute_name is t
 intrinsic = intrinsic_name [ '(' [ arg % ',' ] ')' ]     // intrinsic_name is the token `@name` (§2.7)
 ```
 
-Attributes precede the declaration, field, or type literal they modify. Intrinsics are expressions. Both sets are closed; an unknown name is a compile error.
+Attributes precede the declaration, field, or type literal they modify. Intrinsics are expressions. Both sets are closed; an unknown name is a compile error. The exception is the implementation's own libraries: the core and standard libraries (§21, §22) may use further intrinsics that reach the runtime (opening a file, copying elements). They are not part of the language, and naming one anywhere else is a compile error.
 
 ### 20.2 Attributes
 
@@ -2817,7 +2817,7 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | Intrinsic | Result | Compile-time | § |
 | --- | --- | --- | --- |
 | `@size_of(T)`, `@align_of(T)` | `usize`, the size or alignment of type `T` in bytes | yes | 5 |
-| `@min_value(T)`, `@max_value(T)` | `T`, the smallest or largest value of integer type `T` (a type parameter needs `Int(T)`) | yes | 5.1 |
+| `@min_value(T)`, `@max_value(T)` | `T`, the smallest or largest value of integer type `T` (a type parameter needs `Int(T)`) | yes | 5.2 |
 | `@offset_of(S, field)` | `usize`, the offset of the field in bytes | yes | 5.10.4 |
 | `@type_of(e)` | `type` (`e` is not evaluated) | yes | — |
 | `@type_name(T)` | `string` | yes | — |
