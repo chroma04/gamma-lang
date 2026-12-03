@@ -61,6 +61,8 @@ spec_search :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Words find their synonyms; the best line comes first.
     concept := try t.run_ok(t.gamma([_]string("spec", "--search", "minimum value")))
     try t.expect_contains("the search", concept.out, "`@min_value(T)`")
+    size := try t.run_ok(t.gamma([_]string("spec", "--search", "size of a type")))
+    try t.check(size.out.starts_with("§20.3 Intrinsics\n  | `@size_of(T)`"), "{}", kit.quote(size.out))
     traits := try t.run_ok(t.gamma([_]string("spec", "--search", "interface")))
     try t.expect_contains("the search", traits.out, "### 16.9 No user-defined traits")
     none := try t.run(t.gamma([_]string("spec", "--search", "zqxjvw")))

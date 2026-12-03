@@ -383,13 +383,15 @@ true 1
   - Each task, and the code under `with &s on stack`, needs its own stack.
   - `fiber.spawn(f, &arg, stack)` starts a task; the `with` body ends with
     `fiber.Sched.join()`.
-  - Tasks that print need `fiber.scheduler(Out)` and `needs fiber.Sched(Out) + Out`.
+  - Tasks that print need `fiber.scheduler(Out)` and `needs fiber.Sched(Out) + Out`;
+    bare `fiber.Sched` is for tasks with no other effects.
 - OS threads: `std/thread`.
 - C: see §19. A `foreign "c" { f :: fn(...) }` block declares C functions; calling one
   performs `Sys` unless declared `needs not`. C types and helpers:
   - `std/c` (`c.c_int`), `cstring`, `rawptr` (`p.cast(^T)`), `xs.ptr`;
   - `#export("name")` gives a function a C symbol.
-  C calls do not run in the interpreter.
+  C calls run through the C back end (`gamma run`, `test`, `build`; tests and `main` may
+  perform `Sys`), not `--backend=interp`.
 
 ## Modules, tests, library
 

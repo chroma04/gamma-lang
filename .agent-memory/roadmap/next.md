@@ -20,8 +20,8 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
   gm_fs_open_dir) are exercised only by Windows CI.
 
 - Agent-facing CLI follow-ups (decisions/079 "Not done"): cited sections in JSON
-  diagnostics, `gamma doc --brief`; re-run the cold-agent trial on the compressed primer
-  (fibers/C now only pointers to `gamma doc std/fiber` / §19).
+  diagnostics, `gamma doc --brief`. Re-run the cold-agent trial after big primer edits (trial 3
+  validated the compressed one).
 
 ## 2. Performance (measure first; callgrind recipe in docs/contributing.md)
 Empty: s85 (decisions/077) did or dropped every follow-up. Leftovers noted there (payload

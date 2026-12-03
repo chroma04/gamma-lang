@@ -60,7 +60,14 @@ conformance tests cover them), the fiber and C examples (now 6 bullet lines poin
 `gamma doc std/fiber`, whose examples are checked, and §19), "Where to read more" (moved
 to the top as lookup commands), tables → `text` blocks, control-flow example merged into
 "Basics", Stack example merged into functions. Kept every trial-1/2 lesson as a bullet.
-Not re-trialled yet (roadmap/next.md).
+Trial 3 (s89, same tasks as trial 2, compressed primer): all passed, 38 calls (most were
+re-checks), 1 compile error in 172 lines (`i64(usize)`, message sufficed), 77 s, 92k
+tokens (trial 2: 2 errors, 113k, ~3 min). Fibers via `gamma doc std/fiber/channel`
+(its example ~ the task), C via `gamma spec 19`: both found in 1–2 calls, so the cuts
+hold. Acted on: §20.3 rows for `@size_of`/`@offset_of` got words (`--search "size of a
+type"` found nothing); primer: C calls need the C back end (tests may call C), bare
+`fiber.Sched` = no other effects. Declined (user: rare things may need a search): FFI
+snippet in the primer, `^fn` from a top-level fn note, lint success output.
 
 ## Doc-comment examples checked (s89, user asked)
 doc_examples (tests/harness/doc_examples) also reads every lib/**/*.gm: `doc_comments`
