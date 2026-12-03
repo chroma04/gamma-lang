@@ -222,8 +222,8 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.push("grace")
     try names.extend([_]string("ada", "alan"))
-    names.items.sort()
-    print("{} {}\n", names.items.len, names.items)
+    names.sort()
+    print("{} {}\n", names.len, names.items)
 
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
@@ -251,8 +251,9 @@ x-42 ....
 - Allocation is the `Alloc` effect: the system heap in `main`, a leak-checking heap in
   tests.
   - One value: `new(v)` / `destroy(p)`. Slices: `make(T, n)` / `free(s)`.
-  - Growable: `list(T)`, whose `.items` is the slice. It has `push`, `extend`, `pop`,
-    `insert`, `remove`, `truncate`, `deinit`.
+  - Growable: `list(T)`. It embeds its slice `.items` (`using`), so `l[i]`, `l.len`,
+    `l[a..b]`, `for x in l` and slice methods work on it, and it passes for a slice. It
+    has `push`, `extend`, `pop`, `insert`, `remove`, `truncate`, `deinit`.
 - Allocating calls return `AllocError!…`: use `try`, or `!` to trap on out-of-memory.
 - Values copy bitwise and own nothing. Put `defer x.deinit()` right after acquiring.
   `std/str` results point into their argument.

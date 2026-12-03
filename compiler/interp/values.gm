@@ -6,10 +6,10 @@ kind :: fn(m: ^const Machine, t: Ty) -> TyKind => m.s.tys.kind(t)
 /// The size of `t`, cached by type (most operations ask for it).
 size :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     i := usize(t.id)
-    if i < m.sizes.items.len and m.sizes.items[i] is not ~u64(0) { return m.sizes.items[i] }
-    while m.sizes.items.len <= i { m.sizes.push(~u64(0))! }
+    if i < m.sizes.len and m.sizes[i] is not ~u64(0) { return m.sizes[i] }
+    while m.sizes.len <= i { m.sizes.push(~u64(0))! }
     n := m.lay.size_of(t)
-    m.sizes.items[i] = n
+    m.sizes[i] = n
     return n
 }
 
@@ -193,13 +193,13 @@ make_res :: fn(m: ^Machine, t: Ty, dst: []u8, is_err: bool, payload: []const u8)
 /// The tag type and variants of the union `t`.
 union_def :: fn(m: ^const Machine, t: Ty) -> ?(tag: Ty, variants: []sema.VariantDef) {
     .Adt(id, _) := m.kind(t) else return null
-    .Union(tag, variants) := m.s.adts.items[us(id)].kind else return null
+    .Union(tag, variants) := m.s.adts[us(id)].kind else return null
     return (tag: tag, variants: variants)
 }
 
 adt_of :: fn(m: ^const Machine, t: Ty) -> ?^const sema.AdtInfo {
     .Adt(id, _) := m.kind(t) else return null
-    return &m.s.adts.items[us(id)]
+    return &m.s.adts[us(id)]
 }
 
 /// The underlying integer type of the `#bits` struct `t`.
@@ -261,7 +261,7 @@ make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const
 field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> (ty: Ty, off: u64) needs Alloc {
     match m.kind(t) {
         .Tuple(elems, _) => return (ty: elems[us(i)], off: m.offsets(t)[us(i)])
-        .Adt(id, _) => match m.s.adts.items[us(id)].kind {
+        .Adt(id, _) => match m.s.adts[us(id)].kind {
             .Struct(def) => return (ty: def.fields[us(i)].ty, off: m.offsets(t)[us(i)])
             .CUnion(fields) => return (ty: fields[us(i)].ty, off: 0)
             .Union(_, variants) => return (ty: variants[us(i)].payload else t, off: m.payload_offset(t))

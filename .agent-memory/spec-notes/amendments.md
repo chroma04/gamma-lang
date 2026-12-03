@@ -121,3 +121,4 @@
 - s93: complex numbers removed (user decision, decisions/082): §2.5.2 imaginary literals, §5.3.1 (now a rationale: std/complex), §6.1/§6.2 complex inference and constants, §6.4 row, §7.4.7 now math vectors only, §19.1 row names std/complex, §21.1/§21.3 entries, C.2 bullet; C.8 row "complex numbers with operators" replaces the `2i` row.
 - s93: §6.6 int→int `to(T)` (checked) and `wrap(T)` replace int `trunc`; roundings float-only; flavor paragraph + rationale; §18.2 row; §16.2, §19.4, §21.3 (ints, vectors `wrap(I)`), C.2/C.3 wording (decisions/082).
 - s93: union spread `..E` (decisions/082): Appendix A `variant | '..' type`; §5.11 "Spread" bullet + example + rationale; §10.6 lifting split into "by payload" and "by spread" (ambiguity when both apply; one level).
+- s93: `using` on a slice field (decisions/082): §5.10.3 slice embedding + example + rationale; §6.4 row; §7.7 row; §7.10 rule 4; §21.5 List `pub using items`.

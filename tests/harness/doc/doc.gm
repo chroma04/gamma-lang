@@ -231,7 +231,7 @@ check_page :: fn(t: ^kit.T, n: usize, html: string) -> kit.Fail!() needs kit.Run
     }
     found := list(string)
     urls(html, &found)
-    for url in found.items {
+    for url in found {
         ok := true
         for i in 0..url.len {
             c := url[i]
@@ -372,7 +372,7 @@ std_reference_is_current :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     expected := list(string)
     try files_below(t, generated, &expected)
     stale := list(u8)
-    for rel in expected.items {
+    for rel in expected {
         want := try t.read(kit.join(generated, rel))
         have := try t.read_if_exists(kit.join(dir, rel))
         if text := have {
@@ -383,13 +383,13 @@ std_reference_is_current :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     present := list(string)
     if fs.exists(dir) { try files_below(t, dir, &present) }
-    for p in present.items {
+    for p in present {
         found := false
-        for rel in expected.items {
+        for rel in expected {
             if rel is p { found = true }
         }
         if not found { stale.write("obsolete: docs/std/{}\n", p)! }
     }
-    try t.check(stale.items.len is 0, "{}\n\n{}", how, string(stale.items))
+    try t.check(stale.len is 0, "{}\n\n{}", how, string(stale.items))
     return ()
 }

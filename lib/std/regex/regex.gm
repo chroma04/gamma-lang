@@ -185,7 +185,7 @@ fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
 
 add_node :: fn(p: ^Parser, n: Node) -> Error!u32 {
     try p.nodes.push(n)
-    return (p.nodes.items.len - 1).to(u32)
+    return (p.nodes.len - 1).to(u32)
 }
 
 // Consumes the next character.
@@ -211,10 +211,10 @@ parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc 
         p.pos += 1
         try branches.push(try parse_concat(p, flags, depth))
     }
-    if branches.items.len is 1 { return branches.items[0] }
-    first := p.kids.items.len.to(u32)
+    if branches.len is 1 { return branches[0] }
+    first := p.kids.len.to(u32)
     try p.kids.extend(branches.items)
-    return add_node(p, .Alt(first: first, count: branches.items.len.to(u32)))
+    return add_node(p, .Alt(first: first, count: branches.len.to(u32)))
 }
 
 // concat := repeat*, up to `|` or `)`.
@@ -233,11 +233,11 @@ parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs All
         atom = try parse_repeat(p, atom)
         try items.push(atom)
     }
-    if items.items.len is 0 { return add_node(p, .Empty) }
-    if items.items.len is 1 { return items.items[0] }
-    first := p.kids.items.len.to(u32)
+    if items.len is 0 { return add_node(p, .Empty) }
+    if items.len is 1 { return items[0] }
+    first := p.kids.len.to(u32)
     try p.kids.extend(items.items)
-    return add_node(p, .Concat(first: first, count: items.items.len.to(u32)))
+    return add_node(p, .Concat(first: first, count: items.len.to(u32)))
 }
 
 // Whether the `(?` at `pos` is a bare flag setting `(?flags)`.
@@ -291,7 +291,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
                 while p.pos < p.pat.len and is_word(u32(p.pat[p.pos])) { p.pos += 1 }
                 if p.pos >= p.pat.len or p.pat[p.pos] is not '>' or p.pos is name_start { return !fail(name_start, "bad group name") }
                 name := p.pat[name_start..p.pos]
-                for other in p.names.items {
+                for other in p.names {
                     if p.pat[other.start..other.end] is name { return !fail(name_start, "duplicate group name") }
                 }
                 try p.names.push(Match(start: name_start, end: p.pos))
@@ -330,7 +330,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         if e is 'b' { return add_node(p, .Assert(.WordBoundary)) }
         if e is 'B' { return add_node(p, .Assert(.NotWordBoundary)) }
         p.pos = start
-        first := p.ranges.items.len
+        first := p.ranges.len
         if try class_escape(p) {
             return finish_class(p, first, false, flags)
         }
@@ -343,7 +343,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
 // A literal character, as a class of both cases when folding.
 char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 {
     if flags.fold and ((c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')) {
-        first := p.ranges.items.len.to(u32)
+        first := p.ranges.len.to(u32)
         lower := c | 0x20
         try p.ranges.push(Range(lo: lower - 32, hi: lower - 32))
         try p.ranges.push(Range(lo: lower, hi: lower))
@@ -415,7 +415,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 {
             greedy = false
             p.pos += 1
         }
-        if p.nodes.items[usize(node)] is .Repeat(_) {
+        if p.nodes[usize(node)] is .Repeat(_) {
             // `a**` is an error, as in RE2; `(a*)*` is fine.
             return !fail(start, "repetition of a repetition")
         }
@@ -432,7 +432,7 @@ class_escape :: fn(p: ^Parser) -> Error!bool {
     lower := e | 0x20
     if lower is not 'd' and lower is not 'w' and lower is not 's' { return false }
     p.pos += 2
-    from := p.ranges.items.len
+    from := p.ranges.len
     try add_named(p, if lower is 'd' { "digit" } else if lower is 'w' { "word" } else { "perl_space" })
     if e is not lower { try negate(p, from) }
     return true
@@ -479,7 +479,7 @@ POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "
 
 // Sorts and merges the ranges from `from` on.
 normalize :: fn(p: ^Parser, from: usize) {
-    rs := p.ranges.items[from..]
+    rs := p.ranges[from..]
     rs.sort_by(fn(a, b) => a.lo < b.lo)
     n: usize = 0
     for i in 0..rs.len {
@@ -496,25 +496,25 @@ normalize :: fn(p: ^Parser, from: usize) {
 // Replaces the ranges from `from` on with their complement in 0..=0x10FFFF.
 negate :: fn(p: ^Parser, from: usize) -> Error!() {
     normalize(p, from)
-    count := p.ranges.items.len - from
+    count := p.ranges.len - from
     next: u32 = 0
     for i in 0..count {
-        r := p.ranges.items[from + i]
+        r := p.ranges[from + i]
         if r.lo > next { try p.ranges.push(Range(lo: next, hi: r.lo - 1)) }
         next = r.hi +| 1
     }
     if next <= 0x10ffff { try p.ranges.push(Range(lo: next, hi: 0x10ffff)) }
     // Move the complement down over the original ranges.
-    for i in 0..p.ranges.items.len - from - count { p.ranges.items[from + i] = p.ranges.items[from + count + i] }
-    p.ranges.truncate(p.ranges.items.len - count)
+    for i in 0..p.ranges.len - from - count { p.ranges[from + i] = p.ranges[from + count + i] }
+    p.ranges.truncate(p.ranges.len - count)
     return ()
 }
 
 // Adds the other case of the ASCII letters in the ranges from `from` on.
 fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() {
-    end := p.ranges.items.len
+    end := p.ranges.len
     for i in from..end {
-        r := p.ranges.items[i]
+        r := p.ranges[i]
         lo := r.lo.max('a')
         hi := r.hi.min('z')
         if lo <= hi { try p.ranges.push(Range(lo: lo - 32, hi: hi - 32)) }
@@ -528,7 +528,7 @@ fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() {
 finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
-    return add_node(p, .Class(first: first.to(u32), count: (p.ranges.items.len - first).to(u32)))
+    return add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
 }
 
 // An escape that stands for one character, at `p.pos` (the `\`).
@@ -574,7 +574,7 @@ hex_value :: fn(c: u8) -> ?u32 {
 parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 {
     negated := p.pos < p.pat.len and p.pat[p.pos] is '^'
     if negated { p.pos += 1 }
-    first := p.ranges.items.len
+    first := p.ranges.len
     at_start := true
     while true {
         if p.pos >= p.pat.len { return !fail(start, "missing ']'") }
@@ -618,16 +618,16 @@ Compiler :: struct {
 }
 
 emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 {
-    if c.prog.items.len >= MAX_PROGRAM { return !.TooBig }
+    if c.prog.len >= MAX_PROGRAM { return !.TooBig }
     try c.prog.push(i)
-    return (c.prog.items.len - 1).to(u32)
+    return (c.prog.len - 1).to(u32)
 }
 
-here :: fn(c: ^const Compiler) -> u32 => c.prog.items.len.to(u32)
+here :: fn(c: ^const Compiler) -> u32 => c.prog.len.to(u32)
 
 // Sets the targets of the split at `at`; `body` is preferred when `greedy`.
 patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
-    c.prog.items[usize(at)] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
+    c.prog[usize(at)] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
 }
 
 gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
@@ -658,7 +658,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
                     patch_split(c, split, split + 1, here(c), true)
                 }
             }
-            for j in ends.items { c.prog.items[usize(j)] = .Jmp(here(c)) }
+            for j in ends { c.prog[usize(j)] = .Jmp(here(c)) }
         }
         .Repeat(child, min, ?max, greedy) => {
             if hi := max {
@@ -670,7 +670,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
                     try splits.push(try emit(c, .Jmp(0)))
                     try gen(c, child)
                 }
-                for s in splits.items { patch_split(c, s, s + 1, here(c), greedy) }
+                for s in splits { patch_split(c, s, s + 1, here(c), greedy) }
             } else if min is 0 {
                 loop := try emit(c, .Jmp(0))
                 try gen(c, child)
@@ -722,7 +722,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     try gen(&c, root)
     _ = try emit(&c, .Save(1))
     _ = try emit(&c, .Match)
-    n := prog.items.len
+    n := prog.len
     ncap := 2 * (usize(p.ngroups) + 1)
     a := try new_queue(n, ncap)
     errdefer free_queue(&a)
@@ -737,7 +737,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     source := try make(u8, pattern.len)
     source.copy_from(pattern)
     first: ?u8 = null
-    if .Char(ch) := prog.items[1] and ch < 0x80 { first = ch.wrap(u8) }
+    if .Char(ch) := prog[1] and ch < 0x80 { first = ch.wrap(u8) }
     return Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current())
 }
 
@@ -811,7 +811,7 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
         q.sparse[usize(pc)] = q.len.to(u32)
         q.dense[q.len] = pc
         q.len += 1
-        match re.prog.items[usize(pc)] {
+        match re.prog[usize(pc)] {
             .Jmp(x) => {
                 re.stack[top] = Step(pc: x, slot: 0, old: 0, restore: 0)
                 top += 1
@@ -847,7 +847,7 @@ step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
         .Char(c) => c is r
         .Any(dotall) => dotall or r is not '\n'
         .Class(first, count) => {
-            rs := re.ranges.items[usize(first)..usize(first + count)]
+            rs := re.ranges[usize(first)..usize(first + count)]
             // Binary search over the sorted, disjoint ranges.
             lo: usize = 0
             hi := rs.len
@@ -905,7 +905,7 @@ run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
         for i in 0..clist.len {
             pc := clist.dense[i]
             base := usize(pc) * ncap
-            inst := re.prog.items[usize(pc)]
+            inst := re.prog[usize(pc)]
             if inst is .Match {
                 // An empty match where the caller asked for none is not a match.
                 if clist.caps[base] is at and at is not_empty_at { continue }

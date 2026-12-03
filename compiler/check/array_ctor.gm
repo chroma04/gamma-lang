@@ -66,13 +66,13 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     if uv := cx.s.union_variants(index) {
         for v in uv.variants { names.push(v.name)! }
     }
-    if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" and n.name not in names.items {
+    if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" and n.name not in names {
         v := cx.field_value(&x, elem)
         return tir.mk(ty, .ArrayFill(v), span)
     }
     stmts := list(tir.Stmt)
     slots := list(?^Expr)
-    for _ in names.items { slots.push(null)! }
+    for _ in names { slots.push(null)! }
     written := list(usize)
     bad_args := false
     for a in args {
@@ -85,14 +85,14 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
                     bad_args = true
                     continue
                 }
-                if slots.items[i] is not null { cx.error(name.span, str.format("the element for `{}` is given twice", name.name)!) }
+                if slots[i] is not null { cx.error(name.span, str.format("the element for `{}` is given twice", name.name)!) }
                 v := cx.field_value(&x, elem)
                 written.push(i)!
-                slots.items[i] = v
+                slots[i] = v
             }
             _ => {
                 if not bad_args {
-                    first := if names.items.len > 0 { names.items[0] } else { "A" }
+                    first := if names.len > 0 { names[0] } else { "A" }
                     cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or with `fill:`", cx.show(ty), cx.show(index), cx.show(ty), first)!)
                 }
                 bad_args = true
@@ -100,28 +100,28 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
         }
     }
     out_of_order := false
-    for k in 1..written.items.len.max(1) {
-        if written.items[k - 1] > written.items[k] { out_of_order = true }
+    for k in 1..written.len.max(1) {
+        if written[k - 1] > written[k] { out_of_order = true }
     }
     if out_of_order {
-        for w in written.items {
-            if v := slots.items[w] { slots.items[w] = cx.bind_temp(v, &stmts) }
+        for w in written {
+            if v := slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
         }
     }
     missing := list(u8)
     for i, n in enumerate(names.items) {
-        if slots.items[i] is null {
-            if missing.items.len > 0 { missing.extend(", ")! }
+        if slots[i] is null {
+            if missing.len > 0 { missing.extend(", ")! }
             missing.extend(str.format("`{}`", n)!)!
         }
     }
-    if missing.items.len > 0 and not bad_args {
+    if missing.len > 0 and not bad_args {
         cx.error(span, str.format("`{}` needs an element for every variant: missing {}", cx.show(ty), missing.items)!)
     }
     values := list(Expr)
-    for s in slots.items { values.push((s else error_expr(cx.s, span))^)! }
+    for s in slots { values.push((s else error_expr(cx.s, span))^)! }
     arr := tir.mk(ty, .Array(values.items), span)
-    if stmts.items.len is 0 { return arr }
+    if stmts.len is 0 { return arr }
     return block_typed(ty, stmts.items, arr, span)
 }
 
@@ -229,14 +229,14 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
             _ => cx.error(a.span, "array elements are written positionally")
         }
     }
-    if n := len and n is not u64(values.items.len) {
+    if n := len and n is not u64(values.len) {
         t := ty else tys.array(n, elem)
-        cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.items.len))!)
+        cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.len))!)
         return error_expr(cx.s, span)
     }
-    t := ty else tys.array(u64(values.items.len), elem)
+    t := ty else tys.array(u64(values.len), elem)
     arr := tir.mk(t, .Array(values.items), span)
-    if stmts.items.len is 0 { return arr }
+    if stmts.len is 0 { return arr }
     return block_typed(t, stmts.items, arr, span)
 }
 

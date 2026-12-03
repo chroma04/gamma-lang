@@ -320,7 +320,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
         x := cx.shuffle_index(v, vt, len, second is not null) else return error_expr(cx.s, span)
         idx.push(tir.mk(usize_t, .Int(bigint.from_u64(x)), v.span)^)!
     }
-    m := u64(idx.items.len)
+    m := u64(idx.len)
     if msg := cx.s.vector_shape_error(m, parts.elem) {
         cx.error(span, str.format("`.shuffle` makes a vector of one lane per index: {}", msg)!)
         return error_expr(cx.s, span)
@@ -328,7 +328,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
     all := list(Expr)
     all.push(recv^)!
     if w := second { all.push(w^)! }
-    for i in idx.items { all.push(i)! }
+    for i in idx { all.push(i)! }
     nv: u8 = if second is null { 1 } else { 2 }
     return tir.mk(tys.simd(m, parts.elem), .Builtin(.Shuffle(nv), all.items), span)
 }

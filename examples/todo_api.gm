@@ -58,7 +58,7 @@ add :: fn(store: ^Store, body: []const u8, res: ^http.Response) -> AllocError!()
         .String(s) => s
         _ => return fail(res, 400, "expected {\\\"text\\\": string}")
     }
-    n := Todo(id: store.todos.items.len.to(u32) + 1, text: try dupe(text))
+    n := Todo(id: store.todos.len.to(u32) + 1, text: try dupe(text))
     try store.todos.push(n)
     res.status = 201
     return write_json(res, n)
@@ -80,7 +80,7 @@ handle :: fn(store: ^Store, req: http.Request, res: ^http.Response) -> AllocErro
         try res.add_header("Content-Type", "application/json")
         w := json.writer(&res.body)
         w.begin_array() else return !.OutOfMemory
-        for n in store.todos.items { write_todo(&w, n) else return !.OutOfMemory }
+        for n in store.todos { write_todo(&w, n) else return !.OutOfMemory }
         w.end_array() else return !.OutOfMemory
         try res.body.push('\n')
         return ()
@@ -88,12 +88,12 @@ handle :: fn(store: ^Store, req: http.Request, res: ^http.Response) -> AllocErro
     id_text := str.strip_prefix(req.path, "/todos/") else return fail(res, 404, "not found")
     id := str.parse_int(u32, id_text) else return fail(res, 404, "not found")
     if req.method is not "GET" { return fail(res, 405, "method not allowed") }
-    if id is 0 or usize(id) > store.todos.items.len { return fail(res, 404, "no such todo") }
-    return write_json(res, store.todos.items[id - 1])
+    if id is 0 or usize(id) > store.todos.len { return fail(res, 404, "no such todo") }
+    return write_json(res, store.todos[id - 1])
 }
 
 deinit :: fn(store: ^Store) needs Alloc {
-    for n in store.todos.items { free(n.text) }
+    for n in store.todos { free(n.text) }
     store.todos.deinit()
 }
 

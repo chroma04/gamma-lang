@@ -11,14 +11,14 @@ Escape :: struct {
 
 check_escapes :: fn(s: ^Sema) needs Alloc {
     found := list(Escape)
-    for def in s.defs.items {
+    for def in s.defs {
         body := def.body else continue
         returned(body, fn(e: ^Expr) { escaping(s, &def, e, &found) })
         returns(body, fn(v: ^Expr) {
             returned(v, fn(e: ^Expr) { escaping(s, &def, e, &found) })
         })
     }
-    for def in s.defs.items {
+    for def in s.defs {
         body := def.body else continue
         unaligned(s, body, fn(e: ^Expr, t: Ty) {
             if s.layout(t).align > 1 {
@@ -27,7 +27,7 @@ check_escapes :: fn(s: ^Sema) needs Alloc {
         })
     }
     seen := list(source.Span)
-    for x in found.items {
+    for x in found {
         if seen.items.index_of(x.span) is not null { continue }
         seen.push(x.span)!
         s.error(x.span, x.message)
@@ -107,7 +107,7 @@ unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
 packed_place :: fn(s: ^Sema, e: ^Expr) -> bool {
     match e.kind {
         .Field(base, _) => {
-            if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts.items[usize(id)].kind and def.packed { return true }
+            if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[usize(id)].kind and def.packed { return true }
             return packed_place(s, base)
         }
         .Index(base, _, _) => return s.tys.kind(base.ty) is .Array(_) and packed_place(s, base)

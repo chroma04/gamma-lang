@@ -17,6 +17,10 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         return e
     }
     if c := cx.soa_coerce(e, src, target) { return c }
+    // A struct embedding a slice, where a slice is expected: a read of the field (§5.10.3).
+    if tys.kind(target) is .Slice(_) and tys.kind(src) in (.Adt(_), .Ptr(_)) {
+        if s := cx.using_slice(e) { return cx.coerce(s, target) }
+    }
     if tys.kind(src) is .Never { return tir.mk(target, .Coerce(.FromNever, e), e.span) }
     if tys.kind(src) is .Infer(_) {
         // Decided after inference: the literal's type becomes the target, or the target's

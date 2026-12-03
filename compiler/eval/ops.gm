@@ -814,7 +814,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             for i, x in enumerate(a.elems) { try m.hash_value(x, elems[i], h, span) }
             return ()
         }
-        .Adt(id, _) => match m.s.adts.items[usize(id)].kind {
+        .Adt(id, _) => match m.s.adts[usize(id)].kind {
             .Struct(def) => {
                 // A `#bits` struct is hashed as the integer that holds it.
                 if bt := def.bits {
@@ -850,7 +850,7 @@ big_float :: fn(m: ^const Machine, i: bigint.Int) -> f64 needs Alloc => ratio.fr
 /// The tag value of variant `i` of union type `t`.
 variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
     .Adt(id, _) := m.s.tys.kind(t) else return null
-    .Union(_, variants) := m.s.adts.items[usize(id)].kind else return null
+    .Union(_, variants) := m.s.adts[usize(id)].kind else return null
     if usize(i) >= variants.len { return null }
     return variants[usize(i)].tag
 }
@@ -989,7 +989,7 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
             return out.items
         }
         .Adt(id, _) => {
-            .Struct(def) := m.s.adts.items[usize(id)].kind else return null
+            .Struct(def) := m.s.adts[usize(id)].kind else return null
             out := list(Ty)
             for f in def.fields { out.push(f.ty)! }
             return out.items
@@ -1001,7 +1001,7 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
 /// The payload type of variant `i` of union type `t`.
 payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
     .Adt(id, _) := m.s.tys.kind(t) else return null
-    .Union(_, variants) := m.s.adts.items[usize(id)].kind else return null
+    .Union(_, variants) := m.s.adts[usize(id)].kind else return null
     if usize(i) >= variants.len { return null }
     return variants[usize(i)].payload
 }
@@ -1013,7 +1013,7 @@ display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
         .Bool(b) => return str.format("{}", b)!
         .Variant(index, null) => {
             .Adt(id, _) := m.s.tys.kind(t) else return null
-            .Union(_, variants) := m.s.adts.items[usize(id)].kind else return null
+            .Union(_, variants) := m.s.adts[usize(id)].kind else return null
             return str.format(".{}", variants[usize(index)].name)!
         }
         _ => {}
@@ -1029,7 +1029,7 @@ display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
 /// before the evaluation began (or is being evaluated: then it depends on itself).
 const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) -> Flow!^Cell needs Alloc {
     id := m.s.const_id(span, ty) else return !m.unsupported(use_span, "this constant at compile time")
-    c := m.s.consts.items[usize(id)]
+    c := m.s.consts[usize(id)]
     match c.state {
         .Done => return c.cell?
         .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name)!)
@@ -1069,7 +1069,7 @@ offsets :: fn(m: ^Machine, t: Ty) -> ?(tys: []const Ty, offs: []const u64) needs
         }
         .Tuple(elems, _) => return (tys: elems, offs: s.layout(t).offsets)
         .Adt(id, _) => {
-            .Struct(def) := s.adts.items[usize(id)].kind else return null
+            .Struct(def) := s.adts[usize(id)].kind else return null
             if def.bits is not null { return null }
             tys := list(Ty)
             for f in def.fields { tys.push(f.ty)! }

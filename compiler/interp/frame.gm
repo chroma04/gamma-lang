@@ -19,17 +19,17 @@ mark_addressed :: fn(m: ^Machine, e: ^Expr, addressed: []bool) {
 /// The first function nested in `f` (plus one; 0 for none), the functions created since
 /// last time being added to the lists.
 nested_head :: fn(m: ^Machine, f: u32) -> u32 needs Alloc {
-    n := m.s.fns.items.len
-    while m.next_nested.items.len < n {
-        i := m.next_nested.items.len
+    n := m.s.fns.len
+    while m.next_nested.len < n {
+        i := m.next_nested.len
         m.next_nested.push(0)!
-        while m.first_nested.items.len < n { m.first_nested.push(0)! }
+        while m.first_nested.len < n { m.first_nested.push(0)! }
         if p := m.s.def_of(i.to(u32)).parent {
-            m.next_nested.items[i] = m.first_nested.items[us(p)]
-            m.first_nested.items[us(p)] = i.to(u32) + 1
+            m.next_nested[i] = m.first_nested[us(p)]
+            m.first_nested[us(p)] = i.to(u32) + 1
         }
     }
-    return m.first_nested.items[us(f)]
+    return m.first_nested[us(f)]
 }
 
 /// Marks in `addressed` the locals of a function whose address the functions nested in
@@ -41,7 +41,7 @@ mark_captured_addressed :: fn(m: ^Machine, g: u32, depth: u32, addressed: []bool
         id := c - 1
         if b := m.s.def_of(id).body { mark_upvar_addressed(m, b, depth + 1, addressed) }
         mark_captured_addressed(m, id, depth + 1, addressed)
-        c = m.next_nested.items[us(id)]
+        c = m.next_nested[us(id)]
     }
 }
 

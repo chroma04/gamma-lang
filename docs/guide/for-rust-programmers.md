@@ -562,7 +562,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer ages.deinit()
     try ages.put("ada", 36)
 
-    for name in names.items {
+    for name in names {
         age := ages.get(name) else 0
         print("{} is {}, p.x = {}\n", name, age, p.x)
     }
@@ -1321,7 +1321,7 @@ test "no leaks" {
     names := list(string)
     defer names.deinit()
     ok(names.push("ada"))
-    expect_eq(names.items.len, 1)
+    expect_eq(names.len, 1)
 }
 ```
 

@@ -71,7 +71,7 @@ pub Walker :: struct {
 
 /// The effect literal that declaration `d` binds.
 effect_lit :: fn(s: ^const sema.Sema, d: usize) -> ?^ast.EffectLit {
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     .Binding(b) := decl.item.kind else return null
     .Effect(lit) := b.init.kind else return null
     return lit
@@ -96,7 +96,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
         fn_decls: hash_map.hash_map(u32, usize),
         yield_ref: null,
     )
-    for i in 0..s.l.decls.items.len {
+    for i in 0..s.l.decls.len {
         if .Done(v) := s.state(i) {
             if .Fn(f) := v {
                 if not w.fn_decls.contains(f) { w.fn_decls.put(f, i)! }
@@ -105,7 +105,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
     }
     if p := s.l.prelude {
         if yd := s.l.lookup(p, "Yield") {
-            if s.l.decls.items[yd].item.vis is .Public {
+            if s.l.decls[yd].item.vis is .Public {
                 if lit := effect_lit(s, yd) {
                     for i in 0..lit.ops.len {
                         if lit.ops[i].name.name is "yield" {
@@ -131,14 +131,14 @@ pop_scope :: fn(w: ^Walker) {
 }
 
 lookup_local :: fn(w: ^Walker, name: string) -> ?Span {
-    i := w.scopes.items.len
+    i := w.scopes.len
     while i > 0 {
         i -= 1
-        names := &w.scopes.items[i].names
-        j := names.items.len
+        names := &w.scopes[i].names
+        j := names.len
         while j > 0 {
             j -= 1
-            if names.items[j].name is name { return names.items[j].span }
+            if names[j].name is name { return names[j].span }
         }
     }
     return null
@@ -151,8 +151,8 @@ def_once :: fn(w: ^Walker, span: Span, h: Hover) needs Alloc {
 
 /// Declares a local that is visible from offset `from` to the end of the scope.
 declare :: fn(w: ^Walker, id: ast.Ident, kind: Kind, from: u32) needs Alloc {
-    if id.name is "_" or w.scopes.items.len is 0 { return }
-    last := &w.scopes.items[w.scopes.items.len - 1]
+    if id.name is "_" or w.scopes.len is 0 { return }
+    last := &w.scopes[w.scopes.len - 1]
     end := last.end
     last.names.push(ScopeName(name: id.name, span: id.span))!
     code := id.name
@@ -176,7 +176,7 @@ add_ref :: fn(w: ^Walker, from, to: Span) needs Alloc {
 /// The span of the name that declaration `d` declares.
 decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span {
     match d {
-        .Decl(x) => return w.s.l.decls.items[x].name.span
+        .Decl(x) => return w.s.l.decls[x].name.span
         .Op(x, i) => {
             if lit := effect_lit(w.s, x) { return lit.ops[usize(i)].name.span }
             return source.DUMMY
@@ -218,7 +218,7 @@ note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
     .Decl(x) := d else return
     v := decl_done(w.s, x) else return
     items: List(Item) = match v {
-        .Module(m) => module_members(w.s, m, w.s.l.decls.items[x].module)
+        .Module(m) => module_members(w.s, m, w.s.l.decls[x].module)
         .Type(t) => variant_members(w.s, t)
         .Effect(_) => operation_members(w.s, x)
         _ => return
@@ -345,7 +345,7 @@ find_payload_field :: fn(members: []const ast.UnionMember, variant, field: strin
 
 /// The span of the field or variant `name` declared by type `d`; registers its hover text.
 member_def :: fn(w: ^Walker, d: usize, name: string) -> ?Span needs Alloc {
-    decl := &w.s.l.decls.items[d]
+    decl := &w.s.l.decls[d]
     owner := decl.name.name
     .Binding(b) := decl.item.kind else return null
     found: ?Found = null
@@ -379,7 +379,7 @@ field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
     t := ty
     while .Ptr(_, pointee) := w.s.tys.kind(t) { t = pointee }
     if .Adt(id, _) := w.s.tys.kind(t) {
-        info := &w.s.adts.items[usize(id)]
+        info := &w.s.adts[usize(id)]
         if info.has_using {
             if .Struct(def) := info.kind {
                 if def.fields.len > 0 { return w.field_use(def.fields[0].ty, name) }
@@ -392,7 +392,7 @@ field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
 /// The variant `name` of one of the union types of the expressions at `span`.
 variant_at :: fn(w: ^Walker, span: Span, name: ast.Ident) -> ?usize needs Alloc {
     tys := w.facts.all_types.get(span) else return null
-    for t in tys.items {
+    for t in tys {
         if d := w.variant_use(t, name) { return d }
     }
     return null
@@ -420,7 +420,7 @@ variant_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> ?usize needs Alloc {
 
 /// The name `field` in the tuple payload of variant `variant` of union `d`.
 payload_field :: fn(w: ^Walker, d: usize, variant: string, field: ast.Ident) needs Alloc {
-    decl := &w.s.l.decls.items[d]
+    decl := &w.s.l.decls[d]
     .Binding(b) := decl.item.kind else return
     .Union(lit) := b.init.kind else return
     found: ?Span = null
@@ -573,7 +573,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
             if v := variant {
                 w.payload_field(v.decl, v.name, n)
             } else if f := target {
-                for p in w.s.fns.items[usize(f)].params {
+                for p in w.s.fns[usize(f)].params {
                     if p.name is n.name {
                         w.add_ref(n.span, p.span)
                         w.def_once(p.span, Hover(code: str.format("{}: {}", p.name, w.s.show(p.ty))!, doc: null))
@@ -590,7 +590,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
 
 /// A use of the function `f` at `from`: a method or an imported function.
 fn_use :: fn(w: ^Walker, from: Span, f: u32) needs Alloc {
-    to := w.s.fns.items[usize(f)].span
+    to := w.s.fns[usize(f)].span
     // The function's name is its declaration's name, when it is a top-level one.
     if d := w.fn_decls.get(f) {
         w.use_decl(from, DeclRef.Decl(d))
@@ -737,11 +737,11 @@ pop_label :: fn(w: ^Walker, label: ?ast.Ident) {
 /// The label named by a `break` or `continue`.
 label_use :: fn(w: ^Walker, label: ?ast.Ident) needs Alloc {
     l := label else return
-    i := w.labels.items.len
+    i := w.labels.len
     while i > 0 {
         i -= 1
-        if w.labels.items[i].name is l.name {
-            w.add_ref(l.span, w.labels.items[i].span)
+        if w.labels[i].name is l.name {
+            w.add_ref(l.span, w.labels[i].span)
             return
         }
     }
@@ -830,7 +830,7 @@ variant_payload :: fn(w: ^Walker, ty: Ty, name: string) -> ?Ty {
         }
     }
     .Adt(id, _) := w.s.tys.kind(t) else return null
-    .Union(_, variants) := w.s.adts.items[usize(id)].kind else return null
+    .Union(_, variants) := w.s.adts[usize(id)].kind else return null
     for v in variants {
         if v.name is name { return v.payload }
     }

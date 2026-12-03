@@ -265,12 +265,12 @@ load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs
     } else if (try gm_files(path)).len > 0 {
         dirs.push(ModuleDir(dir: path, rel: ""))!
     }
-    if dirs.items.len is 0 {
+    if dirs.len is 0 {
         hint := if all { "" } else { " (`--all` documents the modules below a directory)" }
         return !fail(str.format("gamma: {} has no `.gm` files{}", path, hint)!)
     }
     modules := list(Module)
-    for d in dirs.items {
+    for d in dirs {
         name: string = root
         out_path: string = root
         if d.rel.len > 0 and all {
@@ -300,7 +300,7 @@ module_dirs :: fn(dir, rel: string, out: ^List(ModuleDir)) -> Failure!() needs A
         if load.is_dir(load.join(dir, e.name)) { subs.push(str.format("{}", e.name)!)! }
     }
     subs.items.sort()
-    for s in subs.items {
+    for s in subs {
         if load.skipped_dir(s) { continue }
         sub_rel := if rel.len is 0 { s } else { str.format("{}/{}", rel, s)! }
         try module_dirs(load.join(dir, s), sub_rel, out)

@@ -184,17 +184,17 @@ lower_product :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
             for f in fs {
                 options := lower_product(s, f.pat)
                 next := list(Row)
-                for c in combos.items {
+                for c in combos {
                     for o in options {
                         c2 := list(DPat)
                         c2.extend(c)!
-                        if usize(f.index) < c2.items.len { c2.items[usize(f.index)] = o }
+                        if usize(f.index) < c2.len { c2[usize(f.index)] = o }
                         next.push(c2.items)!
                     }
                 }
                 combos = next
             }
-            for subs in combos.items { out.push(.Ctor(ty, .Single, subs))! }
+            for subs in combos { out.push(.Ctor(ty, .Single, subs))! }
         }
     }
     return out.items
@@ -278,12 +278,12 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             }
             cuts.items.sort_by(fn(a, b: ^const Int) -> bool => a.cmp(b^) < 0)
             uniq := list(Int)
-            for c in cuts.items {
-                if uniq.items.len is 0 or uniq.items[uniq.items.len - 1].cmp(c) is not 0 { uniq.push(c)! }
+            for c in cuts {
+                if uniq.len is 0 or uniq[uniq.len - 1].cmp(c) is not 0 { uniq.push(c)! }
             }
-            for k in 1..uniq.items.len {
-                a := uniq.items[k - 1]
-                b := uniq.items[k]
+            for k in 1..uniq.len {
+                a := uniq[k - 1]
+                b := uniq[k]
                 if a.cmp(min) >= 0 and b.cmp(end) <= 0 and a.cmp(b) < 0 { out.push(.Range(a, b.sub(bigint.one())))! }
             }
         }
@@ -375,7 +375,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             } else {
                 pieces.push(c)!
             }
-            for piece in pieces.items {
+            for piece in pieces {
                 tys := sub_types(s, ty, &piece)
                 spec_rows := list(Row)
                 for r in rows {
@@ -436,10 +436,10 @@ first_uncovered :: fn(column: []const DPat, cs: []const Ctor) -> ?usize needs Al
     defer seen.deinit()
     for _ in 0..n { seen.push(false)! }
     for d in column {
-        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen.items[usize(v)] = true }
+        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen[usize(v)] = true }
     }
     for i, c in enumerate(cs) {
-        covered := if .Variant(v) := c { seen.items[usize(v)] } else { column_covers(column, &c) }
+        covered := if .Variant(v) := c { seen[usize(v)] } else { column_covers(column, &c) }
         if not covered { return i }
     }
     return null
@@ -491,10 +491,10 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
                 parts := list(string)
                 if fields := s.struct_fields(ty) {
                     for i, f in enumerate(fields) {
-                        if i < inner.items.len and inner.items[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner.items[i])!)! }
+                        if i < inner.len and inner[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner[i])!)! }
                     }
                 }
-                return str.format("{}({})", s.adts.items[usize(id)].name, str.join(parts.items, ", ")!)!
+                return str.format("{}({})", s.adts[usize(id)].name, str.join(parts.items, ", ")!)!
             }
             return str.format("({})", str.join(inner.items, ", ")!)!
         }

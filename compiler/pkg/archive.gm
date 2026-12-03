@@ -142,8 +142,8 @@ place :: fn(tmp, dest: string) -> string!() needs Alloc + Fs {
         names.push(dupe(e.name)!)!
     }
     src := tmp
-    if names.items.len is 1 {
-        one := join(tmp, names.items[0])
+    if names.len is 1 {
+        one := join(tmp, names[0])
         if info := Fs.lstat(one) {
             if info.kind is .Dir { src = one }
         }

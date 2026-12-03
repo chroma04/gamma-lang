@@ -38,5 +38,5 @@ main :: fn() needs Alloc + Out {
     keep(&h, nodes[0])
     w := Walk()
     scoped(&w, nodes[1])
-    print("{} {}\n", ptrs.items.len, ok.items.len)
+    print("{} {}\n", ptrs.len, ok.len)
 }

@@ -8,6 +8,14 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **A struct can embed a slice.** The first field may be `using items: []T` (or `[]const T`),
+  and the struct is then used as its elements: `c[i]`, `c[a..b]`, `for x in c`, `x in c`,
+  `c.len` and the slice's builtin methods are those of `c.items`, and `c` coerces to the
+  slice, so it passes for a slice argument. The struct's own fields and methods come first.
+  The core `List(T)` embeds its `items` this way, so `l[i]`, `l.len` and `for x in l` work
+  on a list (spec §5.10.3, §6.4, §7.7, §7.10). A new lint, `needless-embedded-field`,
+  reports `l.items[i]` and the like, and `gamma lint --fix` removes the `.items`; the
+  compiler, the standard library and the examples are migrated.
 - **A union can include the variants of another.** `LoadError :: union { ..ReadError,
   ..ParseError, Missing }` declares the variants of both unions as its own, numbered after
   the variants before them, and an included error lifts into it variant by variant: in

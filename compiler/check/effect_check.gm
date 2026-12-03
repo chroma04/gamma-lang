@@ -2,10 +2,10 @@
 
 check_effects :: fn(cx: ^FnCx) needs Load {
     reported := list(EffectRef)
-    for p in cx.performed.items {
+    for p in cx.performed {
         if set_contains(&cx.declared, &p.effect_) { continue }
         seen := false
-        for r in reported.items {
+        for r in reported {
             if types.cmp_ref(&r, &p.effect_) is 0 { seen = true }
         }
         if seen { continue }
@@ -26,7 +26,7 @@ check_effects :: fn(cx: ^FnCx) needs Load {
 undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, declared: ^const EffectSet) -> (msg: string, plain: bool) needs Alloc {
     name := cx.s.tys.show_ref(e)
     if y := cx.s.yield_effect {
-        if e.eff is y and span in cx.iterator_calls.items {
+        if e.eff is y and span in cx.iterator_calls {
             has_yield := false
             for d in declared.effects {
                 if d.eff is y { has_yield = true }
@@ -47,14 +47,14 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
     for d in declared.effects {
         if d.eff is e.eff and types.cmp_ref(&d, e) is not 0 { others.push(str.format("`{}`", cx.s.tys.show_ref(&d))!)! }
     }
-    what: string = if others.items.len is 0 { "an enclosing `with` handles" } else { "the function declares" }
-    for nm in cx.near_misses.items {
+    what: string = if others.len is 0 { "an enclosing `with` handles" } else { "the function declares" }
+    for nm in cx.near_misses {
         if nm.span is span and nm.effect_.eff is e.eff {
             h: string = str.format("`{}`", cx.s.tys.show_ref(&nm.effect_))!
-            if h not in others.items { others.push(h)! }
+            if h not in others { others.push(h)! }
         }
     }
-    if others.items.len > 0 {
+    if others.len > 0 {
         return (msg: str.format("this performs the effect `{}`, but {} {}: instantiations with different arguments are different effects (§12.3)", name, what, str.join(others.items, " and ")!)!, plain: false)
     }
     return (msg: str.format("this performs the effect `{}`, which the function does not declare (add `needs {}`)", name, name)!, plain: true)
@@ -71,7 +71,7 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?(span: source.Span, text: st
     if types.cmp_ref(&bare, e) is not 0 { return null }
     // `main` performs only ambient effects; the others must be handled inside it.
     if f := cx.fn_id {
-        if cx.s.fns.items[usize(f)].name is "main" and not cx.s.is_ambient(e.eff) { return null }
+        if cx.s.fns[usize(f)].name is "main" and not cx.s.is_ambient(e.eff) { return null }
     }
     text := if at.has_needs { str.format(" + {}", name)! } else { str.format(" needs {}", name)! }
     return (span: at.span, text: text)

@@ -38,29 +38,29 @@ new_site_const :: fn(g: ^Gen, t: Ty) -> SiteConst needs sema.Load {
 /// shared with every other argument of the same value.
 site_const_storage :: fn(g: ^Gen, sc: SiteConst) -> string needs sema.Load {
     v := sc
-    i := g.site_consts.items.len
-    for k in 0..g.site_consts.items.len {
-        if same_site_const(&g.site_consts.items[k], &v) {
+    i := g.site_consts.len
+    for k in 0..g.site_consts.len {
+        if same_site_const(&g.site_consts[k], &v) {
             i = k
             break
         }
     }
-    if i is g.site_consts.items.len {
+    if i is g.site_consts.len {
         key := list(u8)
-        key.write("{}|{}|", g.ty.show(v.ty), v.bytes.items.len)!
+        key.write("{}|{}|", g.ty.show(v.ty), v.bytes.len)!
         key.extend(v.bytes.items)!
-        for r in v.relocs.items { key.write("|{}:{}", r.offset, r.data)! }
+        for r in v.relocs { key.write("|{}:{}", r.offset, r.data)! }
         v.name = g.names.keyed("gm_k", key.items)
         g.site_consts.push(v)!
     }
-    return str.format("((uint8_t *){})", g.site_consts.items[i].name)!
+    return str.format("((uint8_t *){})", g.site_consts[i].name)!
 }
 
 same_site_const :: fn(a, b: ^const SiteConst) -> bool {
-    if a.ty is not b.ty or a.bytes.items is not b.bytes.items or a.relocs.items.len is not b.relocs.items.len { return false }
-    for i in 0..a.relocs.items.len {
-        x := a.relocs.items[i]
-        y := b.relocs.items[i]
+    if a.ty is not b.ty or a.bytes.items is not b.bytes.items or a.relocs.len is not b.relocs.len { return false }
+    for i in 0..a.relocs.len {
+        x := a.relocs[i]
+        y := b.relocs[i]
         if x.offset is not y.offset or x.data is not y.data { return false }
     }
     return true
@@ -126,7 +126,7 @@ const_into :: fn(g: ^Gen, e: ^Expr, off: u64, v: ^SiteConst) -> bool needs sema.
             lo, hi := split_u128(n)
             g.store_int(v.bytes.items, off, lo | (hi << 64), size.min(16))
         }
-        .Bool(b) => { v.bytes.items[off.to(usize)] = if b { 1 } else { 0 } }
+        .Bool(b) => { v.bytes[off.to(usize)] = if b { 1 } else { 0 } }
         .Float(x) => match g.ty.kind(e.ty) {
             .Float(32) => g.store_int(v.bytes.items, off, u128(x.to(f32).bits(u32)), 4)
             .Float(64) => g.store_int(v.bytes.items, off, u128(x.bits(u64)), 8)

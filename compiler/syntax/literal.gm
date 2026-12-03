@@ -29,8 +29,8 @@ Digits :: struct {
 /// Lexes an integer or float literal starting at the digit at the lexer's position.
 lex_number :: fn(lx: ^Lexer) needs Alloc {
     lo := lx.pos
-    n := lx.tokens.items.len
-    if n > 0 and lx.tokens.items[n - 1].kind is .Punct(.Dot) {
+    n := lx.tokens.len
+    if n > 0 and lx.tokens[n - 1].kind is .Punct(.Dot) {
         lx.lex_field_index(lo)
         return
     }
@@ -444,7 +444,7 @@ lex_string :: fn(lx: ^Lexer, lo: usize, kind: StrKind) needs Alloc {
             lx.pos += 1
         }
     }
-    if kind is .C and 0 in bytes.items {
+    if kind is .C and 0 in bytes {
         lx.error(lo, lx.pos, "C string literals may not contain NUL bytes")
     }
     lx.emit(.Str(StrLit(bytes: bytes.items, kind: kind)), lo, lx.pos)

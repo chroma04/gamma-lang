@@ -102,7 +102,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
             }
         }
     }
-    if allowed.items.len > 0 { w.facts.allows.push(Allow(item: it.span, rules: allowed))! }
+    if allowed.len > 0 { w.facts.allows.push(Allow(item: it.span, rules: allowed))! }
     match it.kind {
         .Binding(b) => {
             foreign_ := b.init.kind is .Foreign(_)
@@ -461,11 +461,11 @@ pop_label :: fn(w: ^Walk, label: ?ast.Ident) needs Alloc {
 
 use_label :: fn(w: ^Walk, label: ?ast.Ident) {
     l := label else return
-    i := w.labels.items.len
+    i := w.labels.len
     while i > 0 {
         i -= 1
-        if w.labels.items[i].name is l.name {
-            w.labels.items[i].used = true
+        if w.labels[i].name is l.name {
+            w.labels[i].used = true
             return
         }
     }
@@ -745,7 +745,7 @@ identical_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
 normalize_space :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     for word in str.fields(s) {
-        if out.items.len > 0 { out.push(' ')! }
+        if out.len > 0 { out.push(' ')! }
         out.extend(word)!
     }
     return out.items
@@ -820,7 +820,7 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
                 if is_upper(c) {
                     prev_lower := i > 0 and (is_lower(s[i - 1]) or s[i - 1] in '0'..='9')
                     next_lower := i + 1 < s.len and is_lower(s[i + 1])
-                    ends_us := out.items.len > 0 and out.items[out.items.len - 1] is '_'
+                    ends_us := out.len > 0 and out[out.len - 1] is '_'
                     if i > 0 and not ends_us and (prev_lower or next_lower) { out.push('_')! }
                     out.push(c + 32)!
                 } else {

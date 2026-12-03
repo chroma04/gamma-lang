@@ -723,8 +723,8 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
     }
     _ = try p.expect(.RParen, "to close the parenthesis")
     whole := p.span_from(start)
-    if elems.items.len is 1 and not comma and elems.items[0].name is null and not elems.items[0].spread {
-        return p.mk_expr(.Paren(box(elems.items[0].value)), whole)
+    if elems.len is 1 and not comma and elems[0].name is null and not elems[0].spread {
+        return p.mk_expr(.Paren(box(elems[0].value)), whole)
     }
     return p.mk_expr(.Tuple(elems.items), whole)
 }
@@ -760,7 +760,7 @@ parse_return :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 /// Consumes an identifier naming an enclosing label, if the current token is one.
 eat_label :: fn(p: ^Parser) -> ?ast.Ident {
     .Ident(sym) := p.kind() else return null
-    if sym not in p.labels.items { return null }
+    if sym not in p.labels { return null }
     return ast.Ident(name: sym, span: p.bump().span)
 }
 

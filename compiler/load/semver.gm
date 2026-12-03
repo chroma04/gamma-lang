@@ -306,7 +306,7 @@ pub version_string :: fn(v: Version) -> string needs Alloc {
 
 /// `req` as Cargo prints it: `^1.2, <3` (`*` if empty).
 req_string :: fn(req: ^const VersionReq) -> string needs Alloc {
-    if req.comparators.items.len is 0 { return "*" }
+    if req.comparators.len is 0 { return "*" }
     out := list(u8)
     for i, c in enumerate(req.comparators.items) {
         if i > 0 { out.extend(", ")! }
@@ -503,11 +503,11 @@ cmp_caret :: fn(c: ^const Comparator, v: Version) -> bool {
 /// Whether `v` satisfies every comparator of `req`; a pre-release version only does if
 /// a comparator with the same `major.minor.patch` is itself a pre-release.
 pub req_matches :: fn(req: ^const VersionReq, v: Version) -> bool {
-    for c in req.comparators.items {
+    for c in req.comparators {
         if not cmp_matches(&c, v) { return false }
     }
     if v.pre.len is 0 { return true }
-    for c in req.comparators.items {
+    for c in req.comparators {
         if c.major is v.major and c.minor is v.minor and c.patch is v.patch and c.pre.len > 0 { return true }
     }
     return false
@@ -515,9 +515,9 @@ pub req_matches :: fn(req: ^const VersionReq, v: Version) -> bool {
 
 /// Whether two requirements are written alike.
 req_equal :: fn(a, b: ^const VersionReq) -> bool {
-    if a.comparators.items.len is not b.comparators.items.len { return false }
+    if a.comparators.len is not b.comparators.len { return false }
     for i, x in enumerate(a.comparators.items) {
-        y := b.comparators.items[i]
+        y := b.comparators[i]
         if not (x.op is y.op and x.major is y.major and x.minor is y.minor and x.patch is y.patch and x.pre is y.pre) { return false }
     }
     return true

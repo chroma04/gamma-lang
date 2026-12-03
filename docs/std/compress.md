@@ -13,7 +13,7 @@ test "a round trip through gzip" {
     packed := list(u8)
     defer packed.deinit()
     ok(compress.gzip_compress(text, &packed))
-    expect(packed.items.len < text.len)
+    expect(packed.len < text.len)
 
     back := list(u8)
     defer back.deinit()

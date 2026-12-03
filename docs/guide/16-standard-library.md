@@ -189,8 +189,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer names.deinit()
     try names.push("ada")
     try names.extend([_]string("grace", "alan"))
-    names.items.sort()
-    print("{} {}\n", names.items.len, names.items)
+    names.sort()
+    print("{} {}\n", names.len, names.items)
 
     last := names.pop()
     print("{} {}\n", last, names.remove(0))
@@ -207,7 +207,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Maps are unordered; sort the keys when the order matters.
     keys := try collect(fn() => counts.keys())
     defer keys.deinit()
-    keys.items.sort()
+    keys.sort()
     print("{}\n", keys.items)
 }
 ```
@@ -224,7 +224,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     with a.allocator() {
         words := list(u32)                 // no deinit needed: the arena owns the memory
         for i in 0..1000 { try words.push(i) }
-        print("{}\n", words.items.len)
+        print("{}\n", words.len)
     }
 
     store: [256]u8 = ---
@@ -262,7 +262,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     text := "alpha beta  gamma\ndelta"
     fields := try collect(str.fields(text))         // an iterator is passed as a call
     defer fields.deinit()
-    print("{} fields, the third is {}\n", fields.items.len, fields.items[2])
+    print("{} fields, the third is {}\n", fields.len, fields[2])
     print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1))
 
     // Early exit: the iterator stops and runs its cleanup.
@@ -1048,7 +1048,7 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     defer scores.deinit()
     while row := try r.next() { try scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items)
-    scores.items.sort()
+    scores.sort()
     print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?)
 
     out := list(u8)
@@ -1159,14 +1159,14 @@ main :: fn() -> compress.Error!() needs Alloc + Out {
     packed := list(u8)
     defer packed.deinit()
     try compress.gzip_compress(text, &packed, 9)
-    print("{} -> {} bytes\n", text.len, packed.items.len)
+    print("{} -> {} bytes\n", text.len, packed.len)
 
     back := list(u8)
     defer back.deinit()
     try compress.gzip_decompress(packed.items, &back)
     print("{}\n", back.items is text)
 
-    packed.items[10] ~= 0xff                        // damage the first block's header
+    packed[10] ~= 0xff                        // damage the first block's header
     if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
 }
 ```
@@ -1198,7 +1198,7 @@ main :: fn() -> image.Error!() needs Alloc + Out {
     try img.write(&png, image.format_of("chart.png")?)     // the bytes of a .png file
     back := try image.read(png.items)
     defer back.deinit()
-    print("{} bytes, same pixels: {}\n", png.items.len, back.pixels is img.pixels)
+    print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels)
 
     small := try img.scale(4, 3)
     defer small.deinit()

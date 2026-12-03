@@ -294,7 +294,7 @@ pub write :: fn(out: ^List(u8), u: Url) -> AllocError!() {
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
 remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
-    base := out.items.len
+    base := out.len
     i: usize = 0
     while i < path.len {
         rest := path[i..]
@@ -309,9 +309,9 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
             i = path.len
         } else if rest.starts_with("/../") or rest is "/.." {
             // Drop the last segment written, and its `/`.
-            while out.items.len > base {
-                c := out.items[out.items.len - 1]
-                out.truncate(out.items.len - 1)
+            while out.len > base {
+                c := out[out.len - 1]
+                out.truncate(out.len - 1)
                 if c is '/' { break }
             }
             if rest is "/.." {

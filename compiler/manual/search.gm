@@ -81,10 +81,10 @@ terms :: fn(query: string) -> List(Term) needs Alloc {
         if w.len > 0 { words.push(lowered(w))! }
     }
     content := list(string)
-    for w in words.items {
+    for w in words {
         if w not in STOPWORDS { content.push(w)! }
     }
-    chosen := if content.items.len > 0 { content.items } else { words.items }
+    chosen := if content.len > 0 { content.items } else { words.items }
     out := list(Term)
     for w0 in chosen {
         w := w0
@@ -149,7 +149,7 @@ Hit :: struct {
 search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string) -> usize needs Alloc {
     if not is_word_query(query) { return search_phrase(out, text, secs, query) }
     ts := terms(query)
-    n := ts.items.len.min(MAX_TERMS)
+    n := ts.len.min(MAX_TERMS)
     if n is 0 { return 0 }
     // Each line's terms (bit k: term k, bit k + MAX_TERMS: found as written), and how many
     // lines contain each term.
@@ -164,7 +164,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
         count: usize = 0
         first: usize = line.len
         for k in 0..n {
-            if m := term_at(line, &ts.items[k]) {
+            if m := term_at(line, &ts[k]) {
                 bits = bits | bit(k)
                 if m.own { bits = bits | bit(k + MAX_TERMS) }
                 count += 1
@@ -178,30 +178,30 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
         }
         pos = eol + 1
     }
-    if hits.items.len is 0 { return 0 }
+    if hits.len is 0 { return 0 }
     total := count_lines(text)
-    for i in 0..hits.items.len {
+    for i in 0..hits.len {
         s: usize = 0
         for k in 0..n {
-            if found.items[i] & bit(k) is 0 { continue }
+            if found[i] & bit(k) is 0 { continue }
             w := 3 * total / (df[k] + 1)
             // A synonym's match counts two thirds of the word's own.
-            s += if found.items[i] & bit(k + MAX_TERMS) is not 0 { w } else { w * 2 / 3 }
+            s += if found[i] & bit(k + MAX_TERMS) is not 0 { w } else { w * 2 / 3 }
         }
-        if hits.items[i].line.starts_with("#") { s *= 3 }
-        hits.items[i].score = s
+        if hits[i].line.starts_with("#") { s *= 3 }
+        hits[i].score = s
     }
     hits.items.sort_by(closer)
     complete := 0usize
-    for h in hits.items {
+    for h in hits {
         if h.count is n { complete += 1 }
     }
     words := list(string)
-    for t in ts.items[0..n] { words.push(t.word)! }
+    for t in ts[0..n] { words.push(t.word)! }
     if complete is 0 { out.write("No line contains all of: {}. The closest lines:\n\n", str.join(words.items, ", ")!)! }
     // Complete matches come first in the order; without any, the closest lines.
-    candidates := if complete > 0 { complete } else { hits.items.len }
-    shown := hits.items[0..candidates.min(SHOWN_LINES)]
+    candidates := if complete > 0 { complete } else { hits.len }
+    shown := hits[0..candidates.min(SHOWN_LINES)]
     current: ?usize = null
     for h in shown {
         if i := innermost(secs, h.pos) {

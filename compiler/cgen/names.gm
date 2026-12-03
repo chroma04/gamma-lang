@@ -68,10 +68,10 @@ sanitized :: fn(name: string, max: usize) -> string needs Alloc {
     out := list(u8)
     out.reserve(name.len.min(max))!
     for c in name {
-        if out.items.len >= max { break }
+        if out.len >= max { break }
         if (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_' {
             out.push(c)!
-        } else if c is ' ' and out.items.len > 0 and out.items[out.items.len - 1] is not '_' {
+        } else if c is ' ' and out.len > 0 and out[out.len - 1] is not '_' {
             out.push('_')!
         }
     }
@@ -108,7 +108,7 @@ test "names are stable and unique" {
 
 /// The text naming module `m` in keys: its directory and name, as written (`<std>/str/str`).
 module_key :: fn(g: ^const Gen, m: usize) -> string needs Alloc {
-    md := &g.prog.s.l.modules.items[m]
+    md := &g.prog.s.l.modules[m]
     return str.format("{}/{}", md.dir, md.name)!
 }
 
@@ -124,10 +124,10 @@ place_key :: fn(g: ^const Gen, span: source.Span, outer: ?source.Span) -> string
 /// function.
 fn_key :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     i := usize(f)
-    while g.fn_keys.items.len <= i { g.fn_keys.push(null)! }
-    if k := g.fn_keys.items[i] { return k }
+    while g.fn_keys.len <= i { g.fn_keys.push(null)! }
+    if k := g.fn_keys[i] { return k }
     s := g.prog.s
-    sig := &s.fns.items[i]
+    sig := &s.fns[i]
     def := g.prog.func(f)
     key := ""
     if inst := sig.instance {
@@ -141,20 +141,20 @@ fn_key :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     } else {
         key = str.format("{}/{}", g.place_key(def.span, null), def.name)!
     }
-    g.fn_keys.items[i] = key
+    g.fn_keys[i] = key
     return key
 }
 
 /// The C name of function `f`: `gm_f_<name>_<hash of its key>`.
 fn_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     i := usize(f)
-    while g.fn_names.items.len <= i { g.fn_names.push(null)! }
-    if n := g.fn_names.items[i] { return n }
+    while g.fn_names.len <= i { g.fn_names.push(null)! }
+    if n := g.fn_names[i] { return n }
     def := g.prog.func(f)
     base := str.format("gm_f_{}_{}", sanitized(def.name, 24), hash_text(g.fn_key(f), 7))!
     if def.kind is .Foreign(_) { base = str.format("gm_x_{}_{}", sanitized(def.name, 24), hash_text(g.fn_key(f), 7))! }
     n := g.names.unique(base)
-    g.fn_names.items[i] = n
+    g.fn_names[i] = n
     return n
 }
 
@@ -171,12 +171,12 @@ frame_name :: fn(g: ^Gen, f: u32) -> string needs Alloc => str.format("gm_fr{}",
 /// The key of specialization `s`: its handler, effect and enclosing specialization.
 spec_text :: fn(g: ^Gen, s: u32) -> string needs Alloc {
     i := usize(s)
-    while g.spec_texts.items.len <= i { g.spec_texts.push(null)! }
-    if t := g.spec_texts.items[i] { return t }
+    while g.spec_texts.len <= i { g.spec_texts.push(null)! }
+    if t := g.spec_texts[i] { return t }
     key := g.spec_key(s)
     outer := if o := key.outer { g.spec_text(o) } else { "" }
     t := str.format("{}|{}|{}", g.handler_key(key.hid), g.effect_texts.get(key.eff) else "", outer)!
-    g.spec_texts.items[i] = t
+    g.spec_texts[i] = t
     return t
 }
 
@@ -217,10 +217,10 @@ decl_name :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 /// What distinguishes the C names of `#global` variable `gi` and its accessors: a hash of
 /// its module and name.
 global_tag :: fn(g: ^Gen, gi: usize) -> string needs Alloc {
-    while g.global_tags.items.len <= gi { g.global_tags.push(null)! }
-    if t := g.global_tags.items[gi] { return t }
-    gl := &g.prog.s.globals.items[gi]
+    while g.global_tags.len <= gi { g.global_tags.push(null)! }
+    if t := g.global_tags[gi] { return t }
+    gl := &g.prog.s.globals[gi]
     t := g.names.keyed("gm_g", str.format("{}.{}", g.module_key(gl.module), gl.name)!)["gm_g".len..]
-    g.global_tags.items[gi] = t
+    g.global_tags[gi] = t
     return t
 }

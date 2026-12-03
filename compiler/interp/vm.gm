@@ -275,7 +275,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // keeps only them and the index of the instruction in variables of its own; the rest
     // of what is running is in its record `cur`: this one for the body, and one in
     // scratch memory for each call made in the loop.
-    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(fill: 0), mark: Mark(cur: 0, top: 0), dbase: if body.sub { a.fr.defers.items.len } else { 0 })
+    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(fill: 0), mark: Mark(cur: 0, top: 0), dbase: if body.sub { a.fr.defers.len } else { 0 })
     cur := &base
     regs := cur.regs
     bc := body.bc.ptr
@@ -394,7 +394,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                 }
                 .Loop => {
                     // Other threads run first (`vm_free`).
-                    if m.threads.list.items.len > 1 { break }
+                    if m.threads.list.len > 1 { break }
                     ip = bc_at(bc, usize(i.a))
                     continue
                 }
@@ -621,7 +621,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     }
     // The body returns, its result in `ret` (a sub-code just ends).
     if body.sub { return () }
-    if a.fr.defers.items.len is 0 and base.cx is a.cx { return () }
+    if a.fr.defers.len is 0 and base.cx is a.cx { return () }
     return m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
 }
 
@@ -636,7 +636,7 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
     if fr := r.fr {
         if word { m.wr_word(r.dst, v) }
         res: Flow!() = ()
-        if fr.defers.items.len is not 0 or r.cx is not r.base_cx { res = m.vm_return(Act(fr: fr, cx: r.cx), r.base_cx, r.dst) }
+        if fr.defers.len is not 0 or r.cx is not r.base_cx { res = m.vm_return(Act(fr: fr, cx: r.cx), r.base_cx, r.dst) }
         m.end_frame(fr)
         m.vm_pop(r)
         res else g => {
@@ -746,7 +746,7 @@ vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec nee
             }
         } else if s.state is 3 {
             cx := cur.cx
-            if s.cx is not cx or s.gen is not m.ctxs.items.ptr[us(cx)].gen { m.vm_perform_site(cur.code, pc, s, cx) }
+            if s.cx is not cx or s.gen is not m.ctxs.ptr[us(cx)].gen { m.vm_perform_site(cur.code, pc, s, cx) }
             if s.callee is not null {
                 if n := m.vm_push_site(cur, pc, s, s.callee_cx) { return n }
             }
@@ -790,13 +790,13 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
 /// of another kind is made the general way from then on (`vm_push_rec`).
 vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, cx: u32) needs Alloc {
     s.cx = cx
-    s.gen = m.ctxs.items[us(cx)].gen
+    s.gen = m.ctxs[us(cx)].gen
     .Perform(x) := code.ins.ptr[pc] else return ()
     .Perform(p) := x.node.op else return ()
     k := m.find_ctx(cx, &p.effect_)
     f := NO_REG
     if k is not 0 and not m.p.is_ctl(p.effect_.eff, p.op) {
-        node := &m.ctxs.items[us(k)]
+        node := &m.ctxs[us(k)]
         match node.installed {
             .Lit(h, ?env, lcx) => {
                 f = m.p.handler_lit(h).clauses[us(p.op)]
@@ -935,10 +935,10 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
 /// room in the scratch chunk).
 #inline
 vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx: u32) -> ?^CallRec {
-    if m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.items.len > 1 { return null }
+    if m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 { return null }
     callee := s.callee else return null
     sc := &m.scratch
-    chunk := sc.chunks.items.ptr[sc.cur]
+    chunk := sc.chunks.ptr[sc.cur]
     base := chunk.ptr.addr()
     top := ((base +% sc.top +% 7) & ~us(7)) -% base
     head := (@size_of(CallRec) + 7) / 8 * 8
@@ -994,7 +994,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             .Perform(p) := x.node.op else return null
             k := m.find_ctx(cx, &p.effect_)
             if k is 0 or m.p.is_ctl(p.effect_.eff, p.op) { return null }
-            node := &m.ctxs.items[us(k)]
+            node := &m.ctxs[us(k)]
             installing: ?(frame: ^Frame, label: u32) = null
             if fr := node.with_fr { installing = (frame: fr, label: node.with_label) }
             match node.installed {
@@ -1032,7 +1032,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     info := m.fn_info(f)
     callee := info.vm else return null
     first: usize = if self_ is null { 0 } else { 1 }
-    if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.items.len > 1 { return null }
+    if args.len + first is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 { return null }
     regs := cur.regs
     mk := m.mark()
     // The storage stays aligned to 8 bytes after the record.
@@ -1217,7 +1217,7 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
         .Jnz(r, to) => if regs[usize(r)] is not 0 { return usize(to) }
         .Mov(r, x) => { regs[usize(r)] = regs[usize(x)] }
         .Loop(to) => {
-            if m.threads.list.items.len > 1 { try m.tick(source.DUMMY) }
+            if m.threads.list.len > 1 { try m.tick(source.DUMMY) }
             return usize(to)
         }
         .SliceMake(x) => {
@@ -1358,7 +1358,7 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
             }
         }
         .LocalAddr(r, local, n) => { regs[usize(r)] = try m.local_addr(n.span, fr, local) }
-        .DeferHeight(r) => { regs[usize(r)] = u64(fr.defers.items.len) }
+        .DeferHeight(r) => { regs[usize(r)] = u64(fr.defers.len) }
         .DeferCode(is_err, sub) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx))!
         .GenF(g) => try m.vm_gen(act.cx, fr, regs, g)
         .Exit(x) => try m.vm_exit(a, regs, x)
@@ -1496,7 +1496,7 @@ vm_flow :: fn(m: ^Machine, act: ^Act, base: u32, dbase: usize, code: ^Code, regs
         }
         _ => {}
     }
-    if fr.defers.items.len > dbase { try m.vm_unwind(act^, dbase, errdefers_run(fr, f)) }
+    if fr.defers.len > dbase { try m.vm_unwind(act^, dbase, errdefers_run(fr, f)) }
     m.vm_cx_leave(act, base)
     return !f
 }
@@ -1527,7 +1527,7 @@ vm_cx_leave :: fn(m: ^Machine, act: ^Act, cx: u32) needs Alloc {
 /// since the body's context `base`.
 vm_return :: fn(m: ^Machine, a: Act, base: u32, dst: []u8) -> Flow!() needs Run {
     fr := a.fr
-    if fr.defers.items.len > 0 {
+    if fr.defers.len > 0 {
         is_err := if o := fr.info.err_flag { dst[us(o)] is not 0 } else { false }
         r := m.vm_unwind(a, 0, is_err)
         if a.cx is not base { m.pop_ctx(a.cx, base) }
@@ -1540,7 +1540,7 @@ vm_return :: fn(m: ^Machine, a: Act, base: u32, dst: []u8) -> Flow!() needs Run 
 /// only if `run_err`), each in the context it was pushed in, and drops them.
 vm_unwind :: fn(m: ^Machine, a: Act, height: usize, run_err: bool) -> Flow!() needs Run {
     fr := a.fr
-    while fr.defers.items.len > height {
+    while fr.defers.len > height {
         d := fr.defers.pop() else break
         if d.is_err and not run_err { continue }
         mk := m.mark()
@@ -1562,7 +1562,7 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
     info := m.fn_info(f)
     marker: u8 = 0
     code := info.vm else return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
-    if info.addressed_params or args.len is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor or m.fiber_stack is not ~u64(0) or m.threads.list.items.len > 1 {
+    if info.addressed_params or args.len is not info.params.len or info.cost > sema.MAX_FRAME or m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor or m.fiber_stack is not ~u64(0) or m.threads.list.len > 1 {
         return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
     }
     mk := m.mark()
@@ -1651,7 +1651,7 @@ vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: 
         for eff in sig.effects.effects {
             k := m.find_ctx(cx, &eff)
             if k is 0 { continue }
-            node := m.ctxs.items[us(k)]
+            node := m.ctxs[us(k)]
             ctx = m.push_ctx(ctx, node.effect_, node.installed, node.with_frame, node.with_label, node.with_fr)
         }
         r := m.vm_invoke(caller, f, env, ctx, null, false, null, args, dst, n, regs, ret)
@@ -1675,7 +1675,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
     k := m.find_ctx(cx, &x.effect_)
     if k is 0 { return !m.trap(n.span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(x.effect_.eff))!) }
     if not m.p.is_ctl(x.effect_.eff, x.op) {
-        node := &m.ctxs.items[us(k)]
+        node := &m.ctxs[us(k)]
         installing: ?(frame: ^Frame, label: u32) = null
         if fr := node.with_fr { installing = (frame: fr, label: node.with_label) }
         match node.installed {
@@ -1689,7 +1689,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
         }
     }
     mk := m.mark()
-    base := m.argv.items.len
+    base := m.argv.len
     i: usize = 0
     while i < args.len {
         match args[i] {
@@ -1709,7 +1709,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
         .Slot(at) => fat(regs, usize(at))[0..us(n.size)]
         .Ret => ret
     }
-    res := m.perform(cx, n.span, &x.effect_, x.op, m.argv.items[base..m.argv.items.len], d)
+    res := m.perform(cx, n.span, &x.effect_, x.op, m.argv[base..m.argv.len], d)
     m.argv.truncate(base)
     m.release(mk)
     try res

@@ -277,15 +277,15 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
             fg.linef("*(volatile {} *){} = {};", c, v0, vals[1])
             return fg.unit()
         }
-        .AtomicLoad => return fg.tmp(t, str.format("__atomic_load_n({}, {})", p, ords.items[0])!)
+        .AtomicLoad => return fg.tmp(t, str.format("__atomic_load_n({}, {})", p, ords[0])!)
         .AtomicStore => {
-            fg.linef("__atomic_store_n({}, {}, {});", p, vals[1], ords.items[0])
+            fg.linef("__atomic_store_n({}, {}, {});", p, vals[1], ords[0])
             return fg.unit()
         }
-        .AtomicSwap => return fg.tmp(t, str.format("__atomic_exchange_n({}, {}, {})", p, vals[1], ords.items[0])!)
+        .AtomicSwap => return fg.tmp(t, str.format("__atomic_exchange_n({}, {}, {})", p, vals[1], ords[0])!)
         .AtomicCas => {
             exp := fg.tmp(elem, vals[1])
-            ok := fg.tmp(fg.g.ty.bool_ty(), str.format("__atomic_compare_exchange_n({}, &{}, {}, 0, {}, {})", p, exp, vals[2], ords.items[0], ords.items[1])!)
+            ok := fg.tmp(fg.g.ty.bool_ty(), str.format("__atomic_compare_exchange_n({}, &{}, {}, 0, {}, {})", p, exp, vals[2], ords[0], ords[1])!)
             res := fg.tmp_uninit(t)
             none := fg.make_none(t)
             some := fg.make_some(t, exp)
@@ -302,12 +302,12 @@ atomic :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const
                 .Max, .Min => null
             }
             if fname := f {
-                return fg.tmp(t, str.format("{}({}, {}, {})", fname, p, vals[1], ords.items[0])!)
+                return fg.tmp(t, str.format("{}({}, {}, {})", fname, p, vals[1], ords[0])!)
             }
             cmp := if rmw is .Max { ">" } else { "<" }
             old := fg.tmp(elem, str.format("__atomic_load_n({}, __ATOMIC_RELAXED)", p)!)
             v := vals[1]
-            fg.linef("while (!__atomic_compare_exchange_n({}, &{}, {} {} {} ? {} : {}, 1, {}, __ATOMIC_RELAXED)) {{}}", p, old, v, cmp, old, v, old, ords.items[0])
+            fg.linef("while (!__atomic_compare_exchange_n({}, &{}, {} {} {} ? {} : {}, 1, {}, __ATOMIC_RELAXED)) {{}}", p, old, v, cmp, old, v, old, ords[0])
             return old
         }
         _ => @unreachable()

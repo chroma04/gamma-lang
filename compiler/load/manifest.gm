@@ -349,7 +349,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [23]LintRule(
+pub LINT_RULES :: [24]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -371,6 +371,7 @@ pub LINT_RULES :: [23]LintRule(
     rule_def("collapsible-else-if", "`else { if … }`, which is `else if …`"),
     rule_def("empty-branch", "an `if` with an empty body and no `else`, or an empty `else`"),
     rule_def("identical-branches", "an `if` whose branches are all the same"),
+    rule_def("needless-embedded-field", "`l.items[i]`, `l.items.len` and the like, where the struct embeds the slice and `l[i]` means the same"),
     rule_def("unnecessary-parens", "parentheses around a whole condition, initializer, assigned or returned value"),
     rule_def("naming", "names not written in the usual case: types and variants in UpperCamelCase, the rest in snake_case"),
 )
@@ -387,14 +388,14 @@ pub lint_rule :: fn(name: string) -> ?usize {
 /// An unknown profile is an error naming the known ones.
 pub build_settings :: fn(m: ^const Manifest, profile: ?string) -> string!BuildSettings needs Alloc {
     name := profile else return m.build
-    for p in m.profiles.items {
+    for p in m.profiles {
         if p.name is name { return overlay(m.build, p.settings) }
     }
-    if m.profiles.items.len is 0 {
+    if m.profiles.len is 0 {
         return !str.format("unknown profile `{}`: gamma.toml defines no `[profile.<name>]` tables", name)!
     }
     known := list(string)
-    for p in m.profiles.items { known.push(p.name)! }
+    for p in m.profiles { known.push(p.name)! }
     return !str.format("unknown profile `{}` (known profiles: {})", name, str.join(known.items, ", ")!)!
 }
 
@@ -497,8 +498,8 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     for k in ("path", "git", "url") {
         if find(t, k) is not null { sources.push(k)! }
     }
-    if sources.items.len > 1 {
-        return !mfail(line, str.format("dependency `{}` has both `{}` and `{}`; use one of them", name, sources.items[0], sources.items[1])!)
+    if sources.len > 1 {
+        return !mfail(line, str.format("dependency `{}` has both `{}` and `{}`; use one of them", name, sources[0], sources[1])!)
     }
     if url0 := try dep_string(text, t, "url", name) {
         for k in ("version", "tag", "branch", "rev") {
@@ -551,12 +552,12 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     for k in ("version", "tag", "branch", "rev") {
         if find(t, k) is not null { present.push(k)! }
     }
-    if present.items.len > 1 {
+    if present.len > 1 {
         return !mfail(line, str.format(
             "dependency `{}` combines `{}` and `{}`; use only one of version, tag, branch, rev",
             name,
-            present.items[0],
-            present.items[1],
+            present[0],
+            present[1],
         )!)
     }
     spec := GitSpec.Default
@@ -607,7 +608,7 @@ settings_error :: fn(m: ^const Manifest, profile: string) -> string needs Alloc 
 
 dep_source :: fn(text: string) -> Source needs Alloc {
     m := parse_manifest(str.format("[dependencies]\n{}\n", text)!) else e => { return Source.Path(e.msg) }
-    return m.deps.items[0].source
+    return m.deps[0].source
 }
 
 dep_spec :: fn(text: string) -> GitSpec needs Alloc {
@@ -627,10 +628,10 @@ test "path dependencies" {
         }
         expect_eq(m.name, "app")
         expect_eq(m.version, "0.1.0")
-        expect_eq(m.deps.items.len, 1)
-        .Path(p) := m.deps.items[0].source else return
+        expect_eq(m.deps.len, 1)
+        .Path(p) := m.deps[0].source else return
         expect_eq(p, "../json")
-        expect_eq(m.deps.items[0].line, 6)
+        expect_eq(m.deps[0].line, 6)
     }
 }
 
@@ -651,7 +652,7 @@ test "git dependencies" {
         expect_eq(g.subdir, "a/b")
         // The table form.
         m := parse_manifest("[dependencies.h]\ngit = \"u\"\ntag = \"t\"\n") else return
-        .Git(tg) := m.deps.items[0].source else return
+        .Git(tg) := m.deps[0].source else return
         .Tag(tt) := tg.spec else return
         expect_eq(tt, "t")
     }
@@ -692,9 +693,9 @@ test "build tables and profiles" {
         m := parse_manifest("[build]\nmode = \"checked\"\ndebug-info = true\ncflags = [\"-O2\"]\nlibs = [\"z\"]\nc-sources = [\"c/a.c\"]\n\n[profile.release]\nmode = \"fast\"\ncflags = [\"-DX\"]\n") else return
         expect(m.build.mode? is .Checked)
         expect_eq(m.build.debug_info, true)
-        expect_eq(m.profiles.items.len, 1)
-        expect_eq(m.profiles.items[0].name, "release")
-        expect_eq(m.profiles.items[0].line, 8)
+        expect_eq(m.profiles.len, 1)
+        expect_eq(m.profiles[0].name, "release")
+        expect_eq(m.profiles[0].line, 8)
         // No profile: [build] alone. A profile replaces the keys it writes.
         plain := build_settings(&m, null) else return
         expect(plain.mode? is .Checked)

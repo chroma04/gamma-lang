@@ -23,12 +23,12 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
         if path.extension(e.name) is "gm" { golden.push(str.format("{}", e.name)!)! }
     }
     golden.items.sort()
-    for name in golden.items { out.push(kit.Test(name: str.format("golden/{}", name)!, run: golden_one, param: name))! }
+    for name in golden { out.push(kit.Test(name: str.format("golden/{}", name)!, run: golden_one, param: name))! }
     programs := list(string)
     programs_in(kit.join(cfg.root, "tests/conformance/run"), &programs)
     programs_in(kit.join(cfg.root, "examples"), &programs)
     programs.items.sort()
-    for p in programs.items {
+    for p in programs {
         rel := path.relative_to(p, cfg.root) else p
         out.push(kit.Test(name: str.format("lowers/{}", rel)!, run: lowers_one, param: rel))!
     }
@@ -72,6 +72,6 @@ lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         x := str.trim_start(l)
         if x.starts_with("tir ") or str.contains(x, "= tir ") { faults.push(str.format("not lowered: {}", x)!)! }
     }
-    try t.check(faults.items.len is 0, "the verifier found:\n{}", str.join(faults.items, "\n")!)
+    try t.check(faults.len is 0, "the verifier found:\n{}", str.join(faults.items, "\n")!)
     return ()
 }

@@ -119,7 +119,7 @@ fill :: fn(c: ^Conn) -> Error!usize needs Net {
 
 // Waits until at least `n` unused bytes are buffered; false if the peer closed first.
 want :: fn(c: ^Conn, n: usize) -> Error!bool needs Net {
-    while c.buf.items.len - c.pos < n {
+    while c.buf.len - c.pos < n {
         if try fill(c) is 0 { return false }
     }
     return true
@@ -172,7 +172,7 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
     if end > limit { return !.TooLarge }
     h := Head(raw: c.buf, start: "", fields: list(Header), leftover: end)
     errdefer h.fields.deinit()
-    text := string(h.raw.items[0..end])
+    text := string(h.raw[0..end])
     first := true
     for line0 in str.split(text, "\n") {
         line := str.strip_suffix(line0, "\r") else line0
@@ -249,13 +249,13 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
         .None => {}
         .Length(n) => {
             if not try want(c, n) { return !.Io(.UnexpectedEof) }
-            try body.extend(c.buf.items[c.pos..c.pos + n])
+            try body.extend(c.buf[c.pos..c.pos + n])
         }
         .UntilClose => {
             while try fill(c) > 0 {
-                if c.buf.items.len - c.pos > limit { return !.TooLarge }
+                if c.buf.len - c.pos > limit { return !.TooLarge }
             }
-            try body.extend(c.buf.items[c.pos..])
+            try body.extend(c.buf[c.pos..])
         }
         .Chunked => {
             while true {
@@ -263,9 +263,9 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
                 size_text := line[0..(line.index_of(';') else line.len)]
                 size := str.parse_radix(usize, str.trim(size_text), 16) else return !.BadMessage("a malformed chunk size")
                 if size is 0 { break }
-                if body.items.len + size > limit { return !.TooLarge }
+                if body.len + size > limit { return !.TooLarge }
                 if not try want(c, size + 1) { return !.Io(.UnexpectedEof) }
-                try body.extend(c.buf.items[c.pos..c.pos + size])
+                try body.extend(c.buf[c.pos..c.pos + size])
                 c.pos += size
                 if (try chunk_line(c)).len > 0 { return !.BadMessage("chunk data longer than its size") }
             }
@@ -280,7 +280,7 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
 body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u8)) -> Error!() needs Alloc + Net {
     c := Conn(s: s, buf: list(u8), pos: 0)
     defer c.buf.deinit()
-    try c.buf.extend(h.raw.items[h.leftover..])
+    try c.buf.extend(h.raw[h.leftover..])
     try read_body(&c, how, limit, body)
     return ()
 }
@@ -375,7 +375,7 @@ pub read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -
         if status >= 100 and status < 200 {
             // An interim reply (100 Continue, 103 Early Hints): the real one follows.
             carry.clear()
-            try carry.extend(h.raw.items[h.leftover..])
+            try carry.extend(h.raw[h.leftover..])
             deinit_head(&h)
             continue
         }
@@ -491,8 +491,8 @@ send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() ne
     defer out.deinit()
     try out.write("HTTP/1.1 {} {}\r\n", r.status, reason(r.status))
     try out.extend(r.fields.items)
-    if r.body.items.len > 0 and not r.has_type { try out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
-    try out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.items.len)
+    if r.body.len > 0 and not r.has_type { try out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
+    try out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len)
     if not head_only { try out.extend(r.body.items) }
     net.send_all(s, out.items) else e => return !.Io(e)
     return ()

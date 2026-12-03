@@ -6,7 +6,7 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
     tys := &cx.s.tys
     // Coercions from literal types: the literal takes the target type, or the type the
     // target wraps (`T` for `?T` and `E!T`).
-    for p in cx.pending.items {
+    for p in cx.pending {
         src := cx.infer.resolve(cx.s, p.source)
         if tys.kind(src) is not .Infer(_) { continue }
         core := literal_core(tys, p.target)
@@ -26,14 +26,14 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
     }
     cx.pending.clear()
     cx.infer.apply_fallbacks(tys)
-    for o in cx.obligations.items { cx.check_obligation(o) }
+    for o in cx.obligations { cx.check_obligation(o) }
     cx.obligations.clear()
     cx.fin_expr(body)
 }
 
 /// Gives the unresolved literal variables in `ty` their types now (§6.1).
 settle :: fn(cx: ^FnCx, ty: Ty, at: source.Span) -> Ty needs Load {
-    for p in cx.pending.items {
+    for p in cx.pending {
         src := cx.infer.resolve(cx.s, p.source)
         if cx.s.tys.kind(src) is not .Infer(_) { continue }
         mentioned := false
@@ -124,7 +124,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
         .Match(_, arms) => {
             for a in arms { cx.fin_pat(a.pat) }
             // A pattern that does not fit the final type was reported already.
-            if cx.deferred_matches.items.len > 0 and cx.s.l.diags.error_count() is errors { cx.check_deferred_match(e) }
+            if cx.deferred_matches.len > 0 and cx.s.l.diags.error_count() is errors { cx.check_deferred_match(e) }
         }
         .If(x) => cx.fin_cond(x.cond)
         .Loop(x) => cx.fin_cond(x.cond)
@@ -167,7 +167,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 e^ = apply_steps(inner, steps)^
                 return
             }
-            if inner.span not in cx.failed_coercions.items {
+            if inner.span not in cx.failed_coercions {
                 cx.error(inner.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(inner.ty))!)
             }
             // Nothing may evaluate a value of the wrong type.

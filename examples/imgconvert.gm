@@ -86,12 +86,12 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
             return 2
         }
     }
-    if names.items.len is not 2 {
+    if names.len is not 2 {
         usage()
         return 2
     }
-    input := names.items[0]
-    output := names.items[1]
+    input := names[0]
+    output := names[1]
     format: ?image.Format = null
     if output is not "-" {
         format = image.format_of(output) else {

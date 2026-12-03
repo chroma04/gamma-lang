@@ -12,7 +12,7 @@ push_var :: fn(g: ^Gen, name: string, ty: Ty, assignable: bool) needs Alloc {
 expr_depth :: fn(g: ^Gen) -> u32 => 1 + g.rng.below(4).wrap(u32)
 
 block :: fn(g: ^Gen, out: ^List(u8), level: usize, count: usize) needs Alloc {
-    mark := g.vars.items.len
+    mark := g.vars.len
     g.block_depth += 1
     for _ in 0..count { g.stmt(out, level) }
     g.block_depth -= 1
@@ -75,7 +75,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             out.write("{}    {} += 1\n", ind, counter)!
             g.push_var(counter, .Int(U8), false)
             g.loop_body(out, level + 1, u64(k))
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}}}\n", ind)!
         }
         77..=82 if loop_ok => {
@@ -86,16 +86,16 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             out.write("{}for {} in {} {{\n", ind, i, range)!
             g.push_var(i, .Int(t), false)
             g.loop_body(out, level + 1, u64(k))
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}}}\n", ind)!
         }
         83..=86 if loop_ok => {
             arrs := list(usize)
-            for i in 0..g.vars.items.len {
-                if g.vars.items[i].ty is .Arr(_, _) { arrs.push(i)! }
+            for i in 0..g.vars.len {
+                if g.vars[i].ty is .Arr(_, _) { arrs.push(i)! }
             }
-            if arrs.items.len is 0 { return }
-            v := g.vars.items[g.rng.pick(arrs.items)]
+            if arrs.len is 0 { return }
+            v := g.vars[g.rng.pick(arrs.items)]
             t := U8
             n: usize = 0
             if .Arr(et, len) := v.ty {
@@ -106,7 +106,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             out.write("{}for {} in {} {{\n", ind, x, v.name)!
             g.push_var(x, .Int(t), false)
             g.loop_body(out, level + 1, u64(n))
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}}}\n", ind)!
         }
         87..=90 if nested_ok => {
@@ -117,7 +117,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             g.push_var(b, .Int(t), false)
             n := 1 + g.rng.below(2)
             g.block(out, level + 1, n)
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             if g.rng.chance(50) {
                 out.write("{}}} else {{\n", ind)!
                 n2 := 1 + g.rng.below(2)
@@ -135,13 +135,13 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             g.push_var(c, .Int(g.sh_circle), false)
             n := 1 + g.rng.below(2)
             g.block(out, level + 2, n)
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}    }}\n{}    .Rect({}, {}) => {{\n", ind, ind, w, h)!
             g.push_var(w, .Int(g.sh_rect[0]), false)
             g.push_var(h, .Int(g.sh_rect[1]), false)
             n2 := 1 + g.rng.below(2)
             g.block(out, level + 2, n2)
-            g.vars.truncate(g.vars.items.len - 2)
+            g.vars.truncate(g.vars.len - 2)
             out.write("{}    }}\n{}    .Empty => {{\n", ind, ind)!
             g.block(out, level + 2, 1)
             out.write("{}    }}\n{}}}\n", ind, ind)!
@@ -156,14 +156,14 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             g.push_var(b, .Int(g.er_bad), false)
             n := 1 + g.rng.below(2)
             g.block(out, level + 2, n)
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}    }}\n{}    !.Worse => {{\n", ind, ind)!
             g.block(out, level + 2, 1)
             out.write("{}    }}\n{}    {} => {{\n", ind, ind, v)!
             g.push_var(v, .Int(t), false)
             n2 := 1 + g.rng.below(2)
             g.block(out, level + 2, n2)
-            g.vars.truncate(g.vars.items.len - 1)
+            g.vars.truncate(g.vars.len - 1)
             out.write("{}    }}\n{}}}\n", ind, ind)!
         }
         98 if nested_ok => {
@@ -207,8 +207,8 @@ pick_loop_int :: fn(g: ^Gen) -> It {
 assign_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
     ind := indent(level)
     cands := g.assignable_vars()
-    if cands.items.len is 0 { return }
-    v := g.vars.items[g.rng.pick(cands.items)]
+    if cands.len is 0 { return }
+    v := g.vars[g.rng.pick(cands.items)]
     name := v.name
     d := g.expr_depth()
     match v.ty {
@@ -384,13 +384,13 @@ function :: fn(g: ^Gen, index: usize) -> string needs Alloc {
             for _ in 0..reps {
                 args := list(string)
                 args.push("d - 1")!
-                for pi in 1..params.items.len { args.push(g.expr(params.items[pi], 3))! }
+                for pi in 1..params.len { args.push(g.expr(params[pi], 3))! }
                 r := g.fresh("rec")
                 text.write("    {}: {} = {}({})\n", r, t.it_name(), name, join(args.items, ", "))!
                 acc.push(r)!
             }
             combined := g.int_expr(t, 2)
-            for r in acc.items { combined = format("({} +% {})", combined, r)! }
+            for r in acc { combined = format("({} +% {})", combined, r)! }
             text.write("    return {}\n", combined)!
             return finish_function(g, &text, name, params, ret, recursive, ev, co)
         }
@@ -408,7 +408,7 @@ finish_function :: fn(g: ^Gen, text: ^List(u8), name: string, params: List(Ty), 
 }
 
 main_fn :: fn(g: ^Gen) -> string needs Alloc {
-    n := g.funcs.items.len
+    n := g.funcs.len
     g.begin_function(null, n, false, false)
     g.in_main = true
     eff := g.effect_set(false, false)
@@ -419,7 +419,7 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
     g.fiber_blocks(&text)
     // Print the result of every function at least once.
     for i in 0..n {
-        f := g.funcs.items[i]
+        f := g.funcs[i]
         // A function that performs effects is called under handlers for them.
         w := g.open_with(&text, 1, f.ev, f.co, f.ret)
         g.ev = f.ev

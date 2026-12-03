@@ -315,6 +315,30 @@ player_demo :: fn() {
 
 The embedded field is at offset 0, so the coercion costs nothing. Going the other way, from `^Entity` back to `^Player`, uses `e.downcast_unchecked(Player)`, which is exactly as unchecked as its name says.
 
+The first field can also embed a *slice*. Then the struct is used as its elements: indexing, slicing, `for`, `in`, `len` and the slice methods all apply to the slice, and the struct passes where a slice is expected. The struct's own fields and methods come first.
+
+```gamma
+Ring :: struct {
+    using slots: []u32
+    next: usize = 0
+}
+
+put :: fn(r: ^Ring, x: u32) {
+    r[r.next] = x                   // `r[i]` means `r.slots[i]`
+    r.next = (r.next + 1) % r.len   // `r.len` means `r.slots.len`
+}
+
+ring_demo :: fn() needs Out {
+    buf := [3]u32(fill: 0)
+    r := Ring(slots: buf[..])
+    for x in 1..=4 { put(&r, x) }
+    print("{} {}\n", r[..], 4 in r)  // [4, 2, 3] true
+    r.sort()                        // a slice method
+}
+```
+
+That is how the core `List(T)` is declared, `pub using items: []T` followed by its capacity and allocator, so `l[i]`, `l.len` and `for x in l` work on a list. Each one costs what the slice operation costs, and nothing more.
+
 ## Unions and enums
 
 A `union` is a tagged union: each variant has a name and either a payload type or none. A union with no payloads is an enum.
@@ -547,7 +571,7 @@ A local type is private to its function and cannot be generic or have methods. I
 ## Summary
 
 - Arrays are values, slices are `(ptr, len)`, strings are `[]const u8`, and none of them converts implicitly to a pointer.
-- Structs are constructed by name; `using` gives embedding; unions are tagged and matched exhaustively.
+- Structs are constructed by name; `using` embeds a struct or a slice; unions are tagged and matched exhaustively.
 - `[E]T` is an array indexed by an enum, built by naming every variant.
 - Pointers are never null unless spelled `?`; `[^]T` is for C-style arithmetic.
 - `T(x)` is lossless, and everything lossy is a named method.

@@ -41,11 +41,11 @@ pub Run :: struct {
 /// file's comment).
 long_body :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     i := usize(f)
-    while g.long_memo.items.len <= i { g.long_memo.push(null)! }
-    if known := g.long_memo.items[i] { return known }
+    while g.long_memo.len <= i { g.long_memo.push(null)! }
+    if known := g.long_memo[i] { return known }
     long := false
     if b := g.prog.func(f).body { long = weight(b, LONG_BODY + 1) > LONG_BODY }
-    g.long_memo.items[i] = long
+    g.long_memo[i] = long
     return long
 }
 
@@ -61,19 +61,19 @@ weight :: fn(e: ^Expr, cap: u32) -> u32 {
 /// Jumps to C label `label`, whose scope has index `scope` in the scope stack (`null` for a
 /// label of the function itself: the ladder's last rung, the return).
 jump :: fn(fg: ^FnGen, label: string, scope: ?usize) needs Alloc {
-    if fg.runs.items.len > 0 {
-        run := &fg.runs.items[fg.runs.items.len - 1]
+    if fg.runs.len > 0 {
+        run := &fg.runs[fg.runs.len - 1]
         outside := true
         if i := scope { outside = i < run.depth }
         if outside {
-            k := run.exits.items.len
-            for j in 0..run.exits.items.len {
-                if run.exits.items[j].label is label {
+            k := run.exits.len
+            for j in 0..run.exits.len {
+                if run.exits[j].label is label {
                     k = j
                     break
                 }
             }
-            if k is run.exits.items.len { run.exits.push(RunExit(label: label, scope: scope))! }
+            if k is run.exits.len { run.exits.push(RunExit(label: label, scope: scope))! }
             fg.linef("return {};", k + 1)
             return ()
         }
@@ -115,7 +115,7 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
     saved_names := fg.names
     fg.names = 0
     if not own_cx { fg.cx = "gm_hcx" }
-    fg.runs.push(Run(depth: fg.scopes.items.len, exits: list(RunExit)))!
+    fg.runs.push(Run(depth: fg.scopes.len, exits: list(RunExit)))!
     r := emit()
     fg.end_lines()
     run := fg.runs.pop()?
@@ -178,7 +178,7 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
     fg.g.bodies.extend(text.items)!
 
     call := str.format("{}({})", name, str.join(args.items, ", ")!)!
-    if run.exits.items.len is 0 {
+    if run.exits.len is 0 {
         fg.linef("{};", call)
     } else {
         fg.linef("switch ({}) {{", call)

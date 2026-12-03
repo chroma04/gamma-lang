@@ -134,7 +134,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     target := cx.return_target()
     levels := target.levels
     cx.check_fn_clause_exit(levels, "try", span)
-    if levels > 0 and cx.outer.items[cx.outer.items.len - usize(levels)].open_ret {
+    if levels > 0 and cx.outer[cx.outer.len - usize(levels)].open_ret {
         return cx.unsupported(span, "`try` from a handler clause to a function literal")
     }
     ret := target.ret
@@ -162,7 +162,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     }
     if tys.kind(ret) in (.Optional(_), .Result(_)) {
         cx.error(span, "`try` does not convert between optionals and results; give the absent value an error: `try (x else !.Missing)`")
-    } else if cx.s.in_test and usize(levels) is cx.outer.items.len {
+    } else if cx.s.in_test and usize(levels) is cx.outer.len {
         d := diag.error(span, "a test returns no value, so `try` cannot propagate from it; write `ok(x)` to fail the test on an error (§3.8)")
         // `try x` becomes `ok(x)` (only `ok` of a result is defined).
         if tys.kind(vt) is .Result(_) {

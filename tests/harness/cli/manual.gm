@@ -115,14 +115,14 @@ section_citations_name_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             if first := nth(str.fields(line), 0) { ids.push(first)! }
         }
     }
-    try t.check(ids.items.len > 200, "only {} sections", ids.items.len)
+    try t.check(ids.len > 200, "only {} sections", ids.len)
     bad := list(u8)
     checked: usize = 0
     for root in ("compiler", "lib", "docs", "gamma-spec.md", "README.md", "CHANGELOG.md") {
         try check_citations(t, t.repo(root), ids.items, &bad, &checked)
     }
     try t.check(checked > 1000, "only {} citations found", checked)
-    try t.check(bad.items.len is 0, "citations of sections the specification does not have:\n{}", bad.items)
+    try t.check(bad.len is 0, "citations of sections the specification does not have:\n{}", bad.items)
     return ()
 }
 

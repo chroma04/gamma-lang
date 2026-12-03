@@ -83,11 +83,11 @@ parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> 
         buf: [MAX_WORDS]string = [MAX_WORDS]string(fill: "")
         n := split_words(content[colon + 1..], buf[..]) else return !number
         if name.len is 0 or n is 0 or n > MAX_WORDS { return !number }
-        spans.push((start: words.items.len, len: n))!
+        spans.push((start: words.len, len: n))!
         words.extend(buf[0..n])!
         checks.push(Check(name: name, argv: empty_slice(string)))!
     }
-    for i, s in enumerate(spans.items) { checks.items[i].argv = words.items[s.start..s.start + s.len] }
+    for i, s in enumerate(spans.items) { checks[i].argv = words[s.start..s.start + s.len] }
     return ()
 }
 
@@ -125,7 +125,7 @@ report :: fn(name: string, out: process.Output, limit: Duration, verbose: bool) 
             .Signaled(signal) => print("FAIL  {}: killed by signal {}\n", name, signal)
         }
     }
-    show(if out.err.items.len > 0 { out.err.items } else { out.out.items }, SHOWN_LINES)
+    show(if out.err.len > 0 { out.err.items } else { out.out.items }, SHOWN_LINES)
     return false
 }
 
@@ -184,7 +184,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
         return 2
     }
     passed: usize = 0
-    for c in checks.items {
+    for c in checks {
         out := process.output_within(c.argv, limit) else e => {
             match e {
                 .Io(.NotFound) => print("FAIL  {}: no program named {}\n", c.name, c.argv[0])
@@ -196,8 +196,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
         defer out.deinit()
         if report(c.name, out, limit, verbose) { passed += 1 }
     }
-    print("{} of {} checks passed\n", passed, checks.items.len)
-    return if passed is checks.items.len { 0 } else { 1 }
+    print("{} of {} checks passed\n", passed, checks.len)
+    return if passed is checks.len { 0 } else { 1 }
 }
 
 test "words, with quotes" {
@@ -216,12 +216,12 @@ test "the checks file" {
     words := list(string)
     defer words.deinit()
     ok(parse_checks("# comment\n\nfirst: echo one\nsecond : printf \"%s\\n\" a b  # trailing\n", &checks, &words))
-    expect_eq(checks.items.len, 2)
-    expect_eq(checks.items[0].name, "first")
-    expect_eq(checks.items[0].argv.len, 2)
-    expect_eq(checks.items[1].name, "second")
-    expect_eq(checks.items[1].argv.len, 4)
-    expect_eq(checks.items[1].argv[1], "%s\\n")
+    expect_eq(checks.len, 2)
+    expect_eq(checks[0].name, "first")
+    expect_eq(checks[0].argv.len, 2)
+    expect_eq(checks[1].name, "second")
+    expect_eq(checks[1].argv.len, 4)
+    expect_eq(checks[1].argv[1], "%s\\n")
     expect(parse_checks("no colon here\n", &checks, &words) is !1)
     expect(parse_checks("ok: echo\nempty:\n", &checks, &words) is !2)
 }

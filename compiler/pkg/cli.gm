@@ -44,14 +44,14 @@ Parsed :: struct {
 }
 
 value_of :: fn(p: ^const Parsed, name: string) -> ?string {
-    for v in p.values.items {
+    for v in p.values {
         if v.name is name { return v.value }
     }
     return null
 }
 
 has_flag :: fn(p: ^const Parsed, name: string) -> bool {
-    for f in p.flags.items {
+    for f in p.flags {
         if f is name { return true }
     }
     return false
@@ -153,9 +153,9 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [2]string("offline", "locked")[..]))
     // The directory may also be given as `--dir`, as for the other commands.
     given := list(string)
-    for d in p.pos.items { given.push(d)! }
+    for d in p.pos { given.push(d)! }
     if d := value_of(&p, "dir") { given.push(d)! }
-    if given.items.len > 1 { return !Failure.Usage("more than one directory given") }
+    if given.len > 1 { return !Failure.Usage("more than one directory given") }
     dir := given.items.first() else "."
     root := root_of(dir) else e => { return !fail(e) }
     opts := Options(offline: has_flag(&p, "offline"), locked: has_flag(&p, "locked"))
@@ -166,7 +166,7 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
 update :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [0]string()[..]))
     root := root_of(value_of(&p, "dir") else ".") else e => { return !fail(e) }
-    refresh := if p.pos.items.len is 0 { Refresh.All } else { Refresh.Names(p.pos.items) }
+    refresh := if p.pos.len is 0 { Refresh.All } else { Refresh.Names(p.pos.items) }
     _ = sync(root, Options(), refresh, true) else e => { return !fail(e) }
     return ()
 }
@@ -176,19 +176,19 @@ relative_path :: fn(from, target: string) -> string needs Alloc {
     f := load.split(from).names
     t := load.split(target).names
     common: usize = 0
-    while common < f.items.len and common < t.items.len and f.items[common] is t.items[common] { common += 1 }
+    while common < f.len and common < t.len and f[common] is t[common] { common += 1 }
     parts := list(string)
-    for _ in common..f.items.len { parts.push("..")! }
-    for x in t.items[common..] { parts.push(x)! }
-    if parts.items.len is 0 { return "." }
+    for _ in common..f.len { parts.push("..")! }
+    for x in t[common..] { parts.push(x)! }
+    if parts.len is 0 { return "." }
     return str.join(parts.items, "/")!
 }
 
 add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     keys := [10]string("path", "git", "url", "sha256", "tag", "branch", "rev", "version", "subdir", "dir")
     p := try usage_failure(parse_args(args, keys[..], [0]string()[..]))
-    if p.pos.items.len is not 1 { return !Failure.Usage("`add` needs exactly one dependency name") }
-    name := p.pos.items[0]
+    if p.pos.len is not 1 { return !Failure.Usage("`add` needs exactly one dependency name") }
+    name := p.pos[0]
     if problem := load.name_problem(name, "dependency") { return !fail(problem) }
     root := root_of(value_of(&p, "dir") else ".") else e => { return !fail(e) }
     refs := list(string)
@@ -205,10 +205,10 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     }
     dep: NewDep = .Path("")
     if url := value_of(&p, "url") {
-        if refs.items.len > 0 { return !Failure.Usage("`--tag`, `--branch`, `--rev` and `--version` need `--git`") }
+        if refs.len > 0 { return !Failure.Usage("`--tag`, `--branch`, `--rev` and `--version` need `--git`") }
         dep = NewDep.Url(url: url, sha256: value_of(&p, "sha256"), subdir: value_of(&p, "subdir"))
     } else if path := value_of(&p, "path") {
-        if refs.items.len > 0 or value_of(&p, "subdir") is not null {
+        if refs.len > 0 or value_of(&p, "subdir") is not null {
             return !Failure.Usage("`--tag`, `--branch`, `--rev`, `--version` and `--subdir` need `--git`")
         }
         abs := canonicalize(path) else {
@@ -217,10 +217,10 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         dep = NewDep.Path(relative_path(root, abs))
     } else if url := value_of(&p, "git") {
         if problem := load.url_problem(url) { return !Failure.Usage(problem) }
-        if refs.items.len > 1 { return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`") }
+        if refs.len > 1 { return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`") }
         reference: ?(key: string, value: string) = null
-        if refs.items.len is 1 {
-            k := refs.items[0]
+        if refs.len is 1 {
+            k := refs[0]
             v := value_of(&p, k)?
             if k is "version" {
                 _ = load.parse_version_req(load.trim_ascii(v)) else e => {
@@ -258,7 +258,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
 newest_version :: fn(url: string) -> Failure!?load.Version needs Alloc + Proc {
     tags := remote_tags(url) else e => { return !fail(e) }
     best: ?load.Version = null
-    for t in tags.items {
+    for t in tags {
         v := tag_version(t) else continue
         if v.pre.len > 0 { continue }
         if b := best {
@@ -271,8 +271,8 @@ newest_version :: fn(url: string) -> Failure!?load.Version needs Alloc + Proc {
 
 remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [0]string()[..]))
-    if p.pos.items.len is not 1 { return !Failure.Usage("`remove` needs exactly one dependency name") }
-    name := p.pos.items[0]
+    if p.pos.len is not 1 { return !Failure.Usage("`remove` needs exactly one dependency name") }
+    name := p.pos[0]
     root := root_of(value_of(&p, "dir") else ".") else e => { return !fail(e) }
     manifest_path := join(root, "gamma.toml")
     old_text := read_text(manifest_path) else e => { return !fail(e) }
@@ -302,7 +302,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
         }
         "clean" => {
             p := try usage_failure(parse_args(rest, [1]string("older-than")[..], [2]string("all", "dry-run")[..]))
-            if p.pos.items.len > 0 { return !Failure.Usage("`cache clean` takes no arguments") }
+            if p.pos.len > 0 { return !Failure.Usage("`cache clean` takes no arguments") }
             days: u64 = 30
             if v := value_of(&p, "older-than") {
                 days = str.parse_int(u64, v) else {
@@ -321,7 +321,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             )
             report := clean(d, policy)
             print("{} in {}\n", summary(&report, policy.dry_run), d)
-            if report.failures.items.len > 0 { return !fail(str.join(report.failures.items, "\n")!) }
+            if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")!) }
             return ()
         }
         _ => return !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)!)
@@ -331,9 +331,9 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
 new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc + Fs + Out + Proc {
     p := try usage_failure(parse_args(args, [2]string("name", "vcs")[..], [0]string()[..]))
     dir := "."
-    if p.pos.items.len is 1 {
-        dir = p.pos.items[0]
-    } else if p.pos.items.len is 0 {
+    if p.pos.len is 1 {
+        dir = p.pos[0]
+    } else if p.pos.len is 0 {
         if create { return !Failure.Usage("`new` needs a directory") }
     } else {
         return !Failure.Usage("more than one directory given")
@@ -391,13 +391,13 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         if name is not dir_name { derived_from = dir_name }
     }
     report := scaffold(dir, name, git_init) else e => { return !fail(e) }
-    for f in report.skipped.items { print("     Skipped {} (already exists)\n", f) }
-    if report.created.items.len is 0 {
+    for f in report.skipped { print("     Skipped {} (already exists)\n", f) }
+    if report.created.len is 0 {
         print("     Nothing to create in {}\n", dir)
         return ()
     }
     existing_manifest := false
-    for f in report.skipped.items {
+    for f in report.skipped {
         if f is "gamma.toml" { existing_manifest = true }
     }
     if existing_manifest {

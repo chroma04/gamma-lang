@@ -26,7 +26,7 @@ pub Extras :: struct {
 pub extras :: fn() -> Extras needs Alloc => Extras(sources: list(CSource), libs: list(string), lib_dirs: list(string))
 
 /// Whether the packages add nothing to the build.
-pub is_empty :: fn(e: ^const Extras) -> bool => e.sources.items.len is 0 and e.libs.items.len is 0 and e.lib_dirs.items.len is 0
+pub is_empty :: fn(e: ^const Extras) -> bool => e.sources.len is 0 and e.libs.len is 0 and e.lib_dirs.len is 0
 
 /// The build settings of the package that contains `input`, for `profile`: the profile over
 /// `[build]`. `null` if `input` is not in a package. A profile needs a package.
@@ -75,14 +75,14 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
             return !str.format("{}: c-sources of package `{}` lists `{}`, which is not a file", join(dir, "gamma.toml"), name, s)!
         }
         dup := false
-        for x in c.extras.sources.items {
+        for x in c.extras.sources {
             if x.path is path and same_strings(x.include_dirs, include_dirs.items) { dup = true }
         }
         if not dup { c.extras.sources.push(CSource(path: path, include_dirs: include_dirs.items))! }
     }
     for l in settings.libs else empty_slice(string) {
         dup := false
-        for x in c.extras.libs.items {
+        for x in c.extras.libs {
             if x is l { dup = true }
         }
         if not dup { c.extras.libs.push(l)! }
@@ -90,17 +90,17 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
     for d in settings.lib_dirs else empty_slice(string) {
         p := try resolve_path(dir, d, "lib-dirs", name, root)
         dup := false
-        for x in c.extras.lib_dirs.items {
+        for x in c.extras.lib_dirs {
             if x is p { dup = true }
         }
         if not dup { c.extras.lib_dirs.push(p)! }
     }
-    for dep in manifest.deps.items {
+    for dep in manifest.deps {
         target := ""
         resolved: ?string = null
         if res := c.resolution {
             if deps := load.deps_of(&res, dir) {
-                for d in deps.items {
+                for d in deps {
                     if d.name is dep.name { resolved = d.dir }
                 }
             }
@@ -116,7 +116,7 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
         canon := canonicalize(target) else continue
         if not is_file(join(canon, "gamma.toml")) { continue }
         seen := false
-        for s in c.seen.items {
+        for s in c.seen {
             if s is canon { seen = true }
         }
         if seen { continue }

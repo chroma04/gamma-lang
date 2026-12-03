@@ -90,7 +90,7 @@ show_place :: fn(d: ^Dumper, p: Place) -> string needs Alloc {
 }
 
 show_callee :: fn(d: ^Dumper, c: Callee) -> string needs Alloc => match c {
-    .Fn(f) => str.format("fn {}", d.s.fns.items[usize(f)].name)!
+    .Fn(f) => str.format("fn {}", d.s.fns[usize(f)].name)!
     .Value(v) => d.show_value(v)
     .Perform(eff, op) => str.format("perform {}.{}", d.s.tys.show_ref(&eff), op)!
 }
@@ -120,8 +120,8 @@ show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
             p: string = if x := v { str.format(" {}", d.show_value(x))! } else { "" }
             str.format("%{} = wrap {}{}", t, variant_text(kind), p)!
         }
-        .FnRef(t, f, second) => str.format("%{} = fn-ref {}{}", t, d.s.fns.items[usize(f)].name, if second { " second" } else { "" })!
-        .Closure(t, f) => str.format("%{} = closure {}", t, d.s.fns.items[usize(f)].name)!
+        .FnRef(t, f, second) => str.format("%{} = fn-ref {}{}", t, d.s.fns[usize(f)].name, if second { " second" } else { "" })!
+        .Closure(t, f) => str.format("%{} = closure {}", t, d.s.fns[usize(f)].name)!
         .HandlerRef(t, h) => str.format("%{} = handler {}", t, h)!
         .IsPresent(t, p, result) => str.format("%{} = {} {}", t, if result { "is-ok" } else { "is-some" }, d.show_place(p))!
         .TagIs(t, p, v) => str.format("%{} = tag-is {} {}", t, d.show_place(p), v)!
@@ -270,21 +270,21 @@ tir_kind :: fn(e: ^const Expr) -> string => match e.kind {
 /// `verify` finds wrong with a function follows it, each fault on a line starting `!`.
 pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
     order := list(u32)
-    for i in 0..s.fns.items.len {
+    for i in 0..s.fns.len {
         f := i.to(u32)
-        sig := &s.fns.items[i]
+        sig := &s.fns[i]
         if sig.name is "<entry>" { continue }
         span := sig.span
-        if inst := sig.instance { span = s.fns.items[usize(inst.template)].span }
+        if inst := sig.instance { span = s.fns[usize(inst.template)].span }
         if span is source.DUMMY { continue }
         if s.l.sm.file(span.file).path.starts_with("<core>") { continue }
         if generic_context(s, f) { continue }
-        if i >= s.defs.items.len or s.defs.items[i].body is null { continue }
+        if i >= s.defs.len or s.defs[i].body is null { continue }
         order.push(f)!
     }
     order.items.sort_by(fn(a, b: ^const u32) -> bool {
-        x := s.fns.items[usize(a^)].span
-        y := s.fns.items[usize(b^)].span
+        x := s.fns[usize(a^)].span
+        y := s.fns[usize(b^)].span
         if x.file is not y.file { return x.file < y.file }
         if x.lo is not y.lo { return x.lo < y.lo }
         if x.hi is not y.hi { return x.hi < y.hi }
@@ -292,7 +292,7 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
     })
     cx := context(s)
     out := list(u8)
-    for f in order.items {
+    for f in order {
         func := cx.lower(f)
         out.extend(dump(s, &func, fn_label(s, f)))!
         for e in verify(s, &func) { out.write("! {}\n", e)! }
@@ -305,10 +305,10 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
 generic_context :: fn(s: ^Sema, f: u32) -> bool {
     at: ?u32 = f
     while g := at {
-        sig := &s.fns.items[usize(g)]
+        sig := &s.fns[usize(g)]
         if sig.instance is not null { return false }
         if sig.generics.len > 0 { return true }
-        at = if usize(g) < s.defs.items.len { s.defs.items[usize(g)].parent } else { null }
+        at = if usize(g) < s.defs.len { s.defs[usize(g)].parent } else { null }
     }
     return false
 }
@@ -316,7 +316,7 @@ generic_context :: fn(s: ^Sema, f: u32) -> bool {
 /// How the dump names function `f`: its name and where it is declared, and an instance
 /// by its generic function and type arguments, as `gamma tir` names them.
 fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
-    sig := &s.fns.items[usize(f)]
+    sig := &s.fns[usize(f)]
     if inst := sig.instance {
         args := list(string)
         for a in inst.args { args.push(s.show(a))! }

@@ -47,7 +47,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
         }
         if s.tys.kind(t) is .LenExpr(_) {
             known := false
-            for le in s.len_exprs.items {
+            for le in s.len_exprs {
                 if le.t is t and le.span is e.span { known = true }
             }
             if not known { s.len_exprs.push((t: t, span: e.span))! }
@@ -56,7 +56,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
     }
     id := s.add_const(tir.ConstDef(name: "<length>", span: e.span, ty: ex.ty, module: module, ast: e, expected: s.tys.usize_ty(), fuel: s.fuel, init: ex, state: .Evaluating))
     if not finish_const(s, id) { return .Failed }
-    cell := s.consts.items[usize(id)].cell else return .Failed
+    cell := s.consts[usize(id)].cell else return .Failed
     .Int(n) := cell.v else return .Failed
     return .Known(n.to(u64))
 }
@@ -120,29 +120,29 @@ check_const_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?T
     cx.const_init = true
     ex := cx.expr(e, expected)
     if t := expected { ex = cx.coerce(ex, t) }
-    if cx.performed.items.len > 0 { cx.error(cx.performed.items[0].span, "a constant's initializer may not perform effects") }
+    if cx.performed.len > 0 { cx.error(cx.performed[0].span, "a constant's initializer may not perform effects") }
     cx.finish(ex)
     if s.l.diags.error_count() is not errors { return null }
-    if cx.locals.items.len is 0 { return ex }
+    if cx.locals.len is 0 { return ex }
     // An initializer that needs locals (such as one with a spread) becomes the body of a
     // function without parameters, called where the value is needed.
     f := s.new_nested_fn(.Named, "<constant>", ex.span, module, empty_slice(sema.ParamInfo), ex.ty, types.empty_effects())
-    s.defs.items[usize(f)] = tir.FnDef(kind: .Named, params: empty_slice(u32), locals: cx.locals.items, body: ex)
+    s.defs[usize(f)] = tir.FnDef(kind: .Named, params: empty_slice(u32), locals: cx.locals.items, body: ex)
     return tir.mk(ex.ty, .Call(.Fn(f), empty_slice(Expr)), ex.span)
 }
 
 /// Evaluates constant `id`, whose initializer is checked, and records its value; reports
 /// and returns `false` if that fails.
 finish_const :: fn(s: ^Sema, id: u32) -> bool needs Load {
-    c := s.consts.items[usize(id)]
+    c := s.consts[usize(id)]
     ex := c.init else return false
-    s.consts.items[usize(id)].state = .Evaluating
+    s.consts[usize(id)].state = .Evaluating
     state: tir.ConstState = .Failed
     if v := evaluate(s, ex, c.fuel) {
-        s.consts.items[usize(id)].cell = new(Cell(v: v, is_static: true))!
+        s.consts[usize(id)].cell = new(Cell(v: v, is_static: true))!
         state = .Done
     }
-    s.consts.items[usize(id)].state = state
+    s.consts[usize(id)].state = state
     return state is .Done
 }
 
@@ -188,19 +188,19 @@ report_trap :: fn(s: ^Sema, e: ^const Expr, t: ^eval.EvalTrap) needs Alloc {
     if t.span is not source.DUMMY and t.span is not e.span { d.add_label(t.span, "the evaluation stopped here") }
     // The compile-time call stack, innermost call first.
     shown: usize = 12
-    for c in t.trace.items[0..t.trace.items.len.min(shown)] {
+    for c in t.trace[0..t.trace.len.min(shown)] {
         if c.span is source.DUMMY or c.span is e.span { continue }
         what: string = if name := backtrace_name(s, c.fn_id) { str.format("`{}`", name)! } else { "a core library function" }
         d.add_label(c.span, str.format("{} was called here", what)!)
     }
-    if t.trace.items.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.items.len - shown)!) }
+    if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)!) }
     s.emit(d)
 }
 
 /// How a call stack names function `f`; `null` for a function of the core library.
 backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
-    sig := &s.fns.items[usize(f)]
-    if s.l.modules.items[sig.module].is_prelude or sig.name is "<entry>" { return null }
+    sig := &s.fns[usize(f)]
+    if s.l.modules[sig.module].is_prelude or sig.name is "<entry>" { return null }
     def := s.def_of(f)
     parent: ?string = null
     if p := def.parent { parent = backtrace_name(s, p) }
@@ -220,18 +220,18 @@ backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
 /// not yet: `null` if it has no value.
 pub const_value :: fn(s: ^Sema, span: source.Span, ty: Ty) -> ?^Cell needs Load {
     id := s.const_id(span, ty) else return null
-    c := s.consts.items[usize(id)]
+    c := s.consts[usize(id)]
     match c.state {
         .Done => return c.cell
         .Unchecked => {
-            s.consts.items[usize(id)].state = .Evaluating
+            s.consts[usize(id)].state = .Evaluating
             ex := check_const_expr(s, c.module, c.ast, c.expected) else {
-                s.consts.items[usize(id)].state = .Failed
+                s.consts[usize(id)].state = .Failed
                 return null
             }
-            s.consts.items[usize(id)].init = ex
+            s.consts[usize(id)].init = ex
             if not finish_const(s, id) { return null }
-            return s.consts.items[usize(id)].cell
+            return s.consts[usize(id)].cell
         }
         _ => return null
     }
@@ -242,7 +242,7 @@ pub const_value :: fn(s: ^Sema, span: source.Span, ty: Ty) -> ?^Cell needs Load 
 /// reported once, at the default.
 default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool needs Load {
     if id := s.const_id(d.span, ty) {
-        c := s.consts.items[usize(id)]
+        c := s.consts[usize(id)]
         if c.state is .Unchecked { return const_value(s, d.span, ty) is not null }
         if c.state is .Evaluating {
             s.error(d.span, "this default depends on itself; the cycle cannot be evaluated (§3.4)")
@@ -256,9 +256,9 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
 /// Checks the initializers left to the body checker: the defaults of fields of generic
 /// types, checked once as expressions (gamma does not evaluate them per use yet).
 pub check_consts :: fn(s: ^Sema) needs Load {
-    for i in 0..s.pending_consts.items.len {
-        c := s.pending_consts.items[i]
-        if s.l.modules.items[c.module].is_prelude { continue }
+    for i in 0..s.pending_consts.len {
+        c := s.pending_consts[i]
+        if s.l.modules[c.module].is_prelude { continue }
         if s.tys.has_param(c.ty) {
             s.unsupported(c.init.span, "defaults of fields of generic types")
             continue
@@ -270,9 +270,9 @@ pub check_consts :: fn(s: ^Sema) needs Load {
 /// Evaluates the defaults of declared parameters and the default results of operations,
 /// so that a default that fails is an error even if no call or handler omits it.
 check_declared_defaults :: fn(s: ^Sema) needs Load {
-    for i in 0..s.fns.items.len {
-        f := s.fns.items[i]
-        if f.instance is not null or s.l.modules.items[f.module].is_prelude { continue }
+    for i in 0..s.fns.len {
+        f := s.fns[i]
+        if f.instance is not null or s.l.modules[f.module].is_prelude { continue }
         for p in f.params {
             d := p.default else continue
             if sema.is_site(&p) or s.tys.has_param(p.ty) or p.generic is not null { continue }
@@ -280,9 +280,9 @@ check_declared_defaults :: fn(s: ^Sema) needs Load {
         }
     }
     // Likewise the default results of operations (§12.1).
-    for i in 0..s.effects.items.len {
-        e := s.effects.items[i]
-        if s.l.modules.items[e.module].is_prelude or e.params.len > 0 { continue }
+    for i in 0..s.effects.len {
+        e := s.effects[i]
+        if s.l.modules[e.module].is_prelude or e.params.len > 0 { continue }
         for o in e.ops {
             d := o.default else continue
             if o.kind is .Fn { _ = default_const(s, e.module, d, o.ret) }
@@ -332,7 +332,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
         .Blocked => return null
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: init, expected: annot, fuel: s.fuel, init: ex, state: .Done))
-    s.consts.items[usize(id)].cell = new(Cell(v: v, is_static: true))!
+    s.consts[usize(id)].cell = new(Cell(v: v, is_static: true))!
     return id
 }
 
@@ -364,7 +364,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
     msg: ?[]u8 = null
     if args.len > 1 and .Positional(m) := args[1].kind { msg = const_string(s, module, &m) }
     if depends_on_params(s, ex) {
-        id := s.deferred_asserts.items.len.to(u32)
+        id := s.deferred_asserts.len.to(u32)
         s.deferred_asserts.push(msg)!
         return tir.mk(s.tys.unit(), .Builtin(.StaticAssert(id), one_expr(ex)), span)
     }

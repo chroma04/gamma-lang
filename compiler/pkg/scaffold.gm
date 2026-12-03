@@ -14,11 +14,11 @@ sanitize_name :: fn(dir_name: string) -> string needs Alloc {
         out.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' { c } else { '_' })!
     }
     all_underscores := true
-    for c in out.items {
+    for c in out {
         if c is not '_' { all_underscores = false }
     }
-    if out.items.len is 0 or all_underscores { return "app" }
-    if out.items[0] in '0'..='9' { out.insert(0, '_')! }
+    if out.len is 0 or all_underscores { return "app" }
+    if out[0] in '0'..='9' { out.insert(0, '_')! }
     return out.items
 }
 

@@ -35,7 +35,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
         }
     }
     inputs.items.sort()
-    for input in inputs.items {
+    for input in inputs {
         out.push(kit.Test(name: str.format("library_and_examples_lint_clean/{}", input)!, run: library_and_examples_lint_clean, param: input))!
     }
 }
@@ -55,7 +55,7 @@ modules :: fn(cfg: ^const kit.Config, rel: string, out: ^List(string)) needs All
         }
     }
     if has_gm { out.push(rel)! }
-    for s in subs.items { modules(cfg, s, out) }
+    for s in subs { modules(cfg, s, out) }
 }
 
 /// Runs `gamma` with `args` in `dir`.

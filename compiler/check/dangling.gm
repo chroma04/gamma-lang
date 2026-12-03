@@ -13,17 +13,17 @@ UNKNOWN :: -2i64
 /// but the instances of generic ones, which repeat their template's.
 check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
     found := list(Dangling)
-    for i in 0..s.defs.items.len {
-        if s.fns.items[i].instance is not null { continue }
-        def := &s.defs.items[i]
+    for i in 0..s.defs.len {
+        if s.fns[i].instance is not null { continue }
+        def := &s.defs[i]
         body := def.body else continue
         depth := list(i64)
         for _ in def.locals { depth.push(UNKNOWN)! }
-        for p in def.params { depth.items[usize(p)] = 0 }
+        for p in def.params { depth[usize(p)] = 0 }
         w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
         w.d_expr(body, true)
     }
-    for f in found.items {
+    for f in found {
         if not f.certain { continue }
         d := diag.error(f.span, dangling_message(f.name, f.why))
         add_dangling_notes(&d, f.name, f.local)
@@ -35,11 +35,11 @@ check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
 /// `dangling-address` lint reports.
 pub possible_dangling_addresses :: fn(s: ^Sema, f: usize) -> List(Dangling) needs Alloc {
     found := list(Dangling)
-    def := &s.defs.items[f]
+    def := &s.defs[f]
     body := def.body else return found
     depth := list(i64)
     for _ in def.locals { depth.push(UNKNOWN)! }
-    for p in def.params { depth.items[usize(p)] = 0 }
+    for p in def.params { depth[usize(p)] = 0 }
     w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
     w.d_expr(body, true)
     return found
@@ -104,7 +104,7 @@ Storage :: struct {
     certain: bool
 }
 
-d_declare :: fn(w: ^DWalk, l: u32) { w.depth.items[usize(l)] = w.cur }
+d_declare :: fn(w: ^DWalk, l: u32) { w.depth[usize(l)] = w.cur }
 
 d_declare_pat :: fn(w: ^DWalk, p: ^tir.Pat) {
     match p.kind {
@@ -131,7 +131,7 @@ d_root :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
 d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage {
     match p.kind {
         .Local(l) => {
-            d := w.depth.items[usize(l)]
+            d := w.depth[usize(l)]
             if d is UNKNOWN { return null }
             return Storage(depth: d, certain: true)
         }
@@ -174,7 +174,7 @@ d_held :: fn(s: ^Sema, e: ^Expr, inside: bool, out: ^List(Held)) needs Alloc {
 d_report :: fn(w: ^DWalk, at: source.Span, l: u32, why: string, certain: bool) needs Alloc {
     local := w.def.locals[usize(l)]
     hidden := local.name.starts_with("<") and local.name is not TEMP_ARRAY
-    if at is source.DUMMY or hidden or at in w.reported.items { return }
+    if at is source.DUMMY or hidden or at in w.reported { return }
     w.reported.push(at)!
     w.out.push(Dangling(span: at, name: local.name, local: local.span, why: why, certain: certain))!
 }
@@ -184,19 +184,19 @@ d_report :: fn(w: ^DWalk, at: source.Span, l: u32, why: string, certain: bool) n
 d_check_store :: fn(w: ^DWalk, value: ^Expr, target: i64, why: string, certain: bool) needs Alloc {
     held := list(Held)
     d_held(w.s, value, false, &held)
-    for h in held.items {
+    for h in held {
         // Returning the address itself is rejected by `check_escapes`.
         if why is "returned" and not h.inside { continue }
-        d := w.depth.items[usize(h.local)]
+        d := w.depth[usize(h.local)]
         if d is not UNKNOWN and target < d { w.d_report(h.span, h.local, why, certain) }
     }
 }
 
 d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
     template := c
-    if inst := w.s.fns.items[usize(c)].instance { template = inst.template }
+    if inst := w.s.fns[usize(c)].instance { template = inst.template }
     params := list(Ty)
-    for p in w.s.fns.items[usize(template)].params {
+    for p in w.s.fns[usize(template)].params {
         if p.generic is null { params.push(p.ty)! }
     }
     // The longest-lived storage that the call may write to, through a mutable pointer.
@@ -219,8 +219,8 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
         }
     }
     t := target else return
-    for i in 0..args.len.min(params.items.len) {
-        if w.s.tys.kind(params.items[i]) is .Param(_) { w.d_check_store(&args[i], t, "passed to be stored", false) }
+    for i in 0..args.len.min(params.len) {
+        if w.s.tys.kind(params[i]) is .Param(_) { w.d_check_store(&args[i], t, "passed to be stored", false) }
     }
 }
 

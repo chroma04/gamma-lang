@@ -38,7 +38,7 @@ bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List
 }
 
 bound :: fn(binds: ^const List(PatBind), name: string) -> bool {
-    for b in binds.items {
+    for b in binds {
         if b.name is name { return true }
     }
     return false
@@ -144,10 +144,10 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
         }
         .Path(pp) => {
             errors := cx.s.l.diags.error_count()
-            nbinds := binds.items.len
+            nbinds := binds.len
             r := cx.path_pattern(pp.path, pp.args, ty, ctx, binds, span)
             // After an error, still bind the names so that uses of them don't cascade.
-            if r.kind is .Wild and cx.s.l.diags.error_count() > errors and binds.items.len is nbinds {
+            if r.kind is .Wild and cx.s.l.diags.error_count() > errors and binds.len is nbinds {
                 if args := pp.args {
                     for i in 0..args.len { cx.bind_unchecked(&args[i].pat, ctx, binds) }
                 }
@@ -308,8 +308,8 @@ sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names
         p := cx.pattern(&a.pat, elems[idx], ctx, binds)
         out.push(tir.FieldPat(index: idx.to(u32), pat: p))!
     }
-    if not partial and out.items.len < elems.len and all_positional {
-        cx.error(span, str.format("this pattern has {} elements, but the value has {}", out.items.len, elems.len)!)
+    if not partial and out.len < elems.len and all_positional {
+        cx.error(span, str.format("this pattern has {} elements, but the value has {}", out.len, elems.len)!)
     }
     return out.items
 }
@@ -349,7 +349,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
             args.push(a)!
         }
     }
-    for a in args.items {
+    for a in args {
         if a.name is null {
             cx.error(a.span, "struct patterns name their fields: `S(field: pattern)`")
             break
@@ -465,13 +465,13 @@ payload_pattern :: fn(cx: ^FnCx, payload_ty: ?Ty, vname: ast.Ident, args0: ?[]as
 
 /// Declares the names bound by a pattern in the current scope.
 declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
-    for b in binds.items { cx.declare(b.name, .Var(b.local), b.span) }
+    for b in binds { cx.declare(b.name, .Var(b.local), b.span) }
 }
 
 /// Whether `t` is a `#c_union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
     .Adt(id, _) := cx.s.tys.kind(t) else return false
-    return cx.s.adts.items[usize(id)].kind is .CUnion(_)
+    return cx.s.adts[usize(id)].kind is .CUnion(_)
 }
 
 /// The error for matching a value of `#c_union` type `t` (§5.11.1).

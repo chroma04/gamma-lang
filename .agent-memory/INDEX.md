@@ -48,8 +48,8 @@
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- Finish decisions/082 "Status" in PR #153 (done: complex, narrowing, union spread; next: using on a
-  slice, type namespaces, OOM-as-esc). Its "Hygiene" list needs no decision.
+- Finish decisions/082 "Status" in PR #153 (done: complex, narrowing, union spread, using on a
+  slice; next: type namespaces, OOM-as-esc). Its "Hygiene" list needs no decision.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager

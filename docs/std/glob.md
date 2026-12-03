@@ -18,13 +18,13 @@ test "match names and find files" {
     for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") { ok(fs.write_all(name, "x")) }
     found := list(string)
     defer {
-        for p in found.items { free(p) }
+        for p in found { free(p) }
         found.deinit()
     }
     for r in glob.glob("src/**/*.gm") { ok(found.push(ok(dupe(ok(r).path)))) }
-    expect_eq(found.items.len, 2)
-    expect_eq(found.items[0], "src/main.gm")                // in sorted order
-    expect_eq(found.items[1], "src/util/str.gm")
+    expect_eq(found.len, 2)
+    expect_eq(found[0], "src/main.gm")                // in sorted order
+    expect_eq(found[1], "src/util/str.gm")
 }
 ```
 

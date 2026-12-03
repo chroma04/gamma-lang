@@ -22,7 +22,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
         if s.tys.kind(def.locals[usize(k)].ty) is not .Cont(_) { continue }
         // A nested function that captures `k` may consume it at any time.
         captured := false
-        for f in s.defs.items {
+        for f in s.defs {
             if f.parent is i.to(u32) and fb := f.body and mentions_upvar(fb, k) { captured = true }
         }
         if captured or not only_consumed(body, k) { continue }
@@ -32,9 +32,9 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
         errors.extend(cx.errors.items)!
     }
     seen := list(ContError)
-    for e in errors.items {
+    for e in errors {
         dup := false
-        for x in seen.items {
+        for x in seen {
             if x.span is e.span and x.message is e.message { dup = true }
         }
         if dup { continue }
@@ -207,10 +207,10 @@ k_children :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
 
 k_jump :: fn(cx: ^ContCheck, target: tir.Target, st: u8, is_break: bool, span: source.Span) needs Alloc {
     if .Label(levels, label) := target and levels is 0 {
-        i := cx.loops.items.len
+        i := cx.loops.len
         while i > 0 {
             i -= 1
-            l := &cx.loops.items[i]
+            l := &cx.loops[i]
             if l.label is not label { continue }
             if is_break {
                 l.brk |= st
@@ -247,7 +247,7 @@ k_cond :: fn(cx: ^ContCheck, cond: []tir.CondPart, st: u8) -> (pass: u8, fail: u
 k_loop :: fn(cx: ^ContCheck, label: u32, cond: []tir.CondPart, body: ^tir.Block, step: ?^Expr, st: u8) -> u8 needs Alloc {
     entry := st
     while true {
-        saved := cx.errors.items.len
+        saved := cx.errors.len
         r := cx.k_cond(cond, entry)
         cx.loops.push(LoopState(label: label, cont: 0, brk: 0))!
         b := cx.k_block(body, r.pass)

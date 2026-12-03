@@ -85,11 +85,11 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
 /// (the run time, the C library) count nothing, and a call back into the chain ends it.
 deepest :: fn(g: ^CallGraph, f: string, path: ^List(string), memo: ^hash_map.HashMap(string, u64)) -> u64 needs Alloc {
     if m := memo.get(f) { return m }
-    if f in path.items { return 0 }
+    if f in path { return 0 }
     path.push(f)!
     below: u64 = 0
     if callees := g.calls.get(f) {
-        for c in callees.items { below = below.max(deepest(g, c, path, memo)) }
+        for c in callees { below = below.max(deepest(g, c, path, memo)) }
     }
     _ = path.pop()
     total := (g.frames.get(f) else 0) + below

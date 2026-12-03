@@ -177,9 +177,9 @@ run :: fn() -> u8 needs Effects {
         }
         workers.push(w)!
     }
-    for w in workers.items { thread.join(w) }
+    for w in workers { thread.join(w) }
     configs := list(u8)
-    for cc in ccs.items { configs.write(", {}", cc)! }
+    for cc in ccs { configs.write(", {}", cc)! }
     print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements; configurations: interp{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, string(configs.items))
     return if shared.mismatches > 0 or shared.invalid > 0 { 1 } else { 0 }
 }
@@ -187,7 +187,7 @@ run :: fn() -> u8 needs Effects {
 /// The compilers of `ccs` that run; a missing one is reported if `say` is set.
 installed_only :: fn(ccs: List(string), say: bool) -> List(string) needs Alloc + Err + Proc {
     out := list(string)
-    for cc in ccs.items {
+    for cc in ccs {
         if installed(cc) {
             out.push(cc)!
         } else if say {
@@ -242,7 +242,7 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
             return
         }
         results := runner.run_all(cfg, file)
-        base := &results.items[0].outcome
+        base := &results[0].outcome
         // A program the compiler rejects is a bug of the generator (or of the compiler).
         if runner.rejected(base) {
             _ = @atomic_add(&s.invalid, 1, .SeqCst)

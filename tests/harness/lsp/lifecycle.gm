@@ -66,7 +66,7 @@ an_internal_error_restarts_the_server :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     try expect_int(t, "the error code", dig(r, "error.code"), -32603)
     try expect_contains_text(t, "the error", dig(r, "error.message"), "internal error in the Gamma language server: gamma/debugTrap")
     shown := false
-    for m in l.queued.items {
+    for m in l.queued {
         if text_is(field(m, "method"), "window/showMessage") {
             try expect_contains_text(t, "the message", dig(m, "params.message"), "gamma/debugTrap")
             shown = true

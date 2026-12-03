@@ -57,7 +57,7 @@ Config :: struct {
 /// The rules for the file `name`: those of the last override whose suffix it has.
 rules_for :: fn(c: ^const Config, name: string) -> Rules {
     r := c.base
-    for o in c.overrides.items {
+    for o in c.overrides {
         if name.ends_with(o.suffix) { r = o.rules }
     }
     return r
@@ -148,17 +148,17 @@ show_config :: fn(c: ^const Config, out: ^List(u8)) needs Alloc {
     defer tables.deinit()
     lists := list(List(toml.Entry))
     defer {
-        for i in 0..lists.items.len { lists.items[i].deinit() }
+        for i in 0..lists.len { lists[i].deinit() }
         lists.deinit()
     }
-    for o in c.overrides.items {
+    for o in c.overrides {
         fields := list(toml.Entry)
         fields.push(toml.Entry(key: "suffix", value: .String(o.suffix)))!
         rule_entries(o.rules, &fields)
         lists.push(fields)!
     }
-    for l in lists.items { tables.push(.Table(l.items))! }
-    if tables.items.len > 0 { entries.push(toml.Entry(key: "override", value: .Array(tables.items)))! }
+    for l in lists { tables.push(.Table(l.items))! }
+    if tables.len > 0 { entries.push(toml.Entry(key: "override", value: .Array(tables.items)))! }
     toml.write(out, entries.items)!
 }
 
@@ -238,7 +238,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
             }
         }
     }
-    if files.items.len is 0 and not show {
+    if files.len is 0 and not show {
         usage()
         return 2
     }
@@ -277,7 +277,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         print("{}", out.items)
     }
     found: usize = 0
-    for f in files.items {
+    for f in files {
         content := fs.read_all(f) else e => {
             match e {
                 .Io(err) => eprint("tidy: {}: {}\n", f, io.describe(err))

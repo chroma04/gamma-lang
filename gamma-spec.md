@@ -794,13 +794,44 @@ A `struct` literal creates a new nominal type. Fields are declared `name: Type`,
 
 #### 5.10.3 Embedding
 
-The first field of a struct may be declared `using name: S` where `S` is a struct type. Then:
+The first field of a struct may be declared `using name: S` where `S` is a struct type, or `using name: []T` (or `[]const T`), a slice. Embedding a struct:
 
 - The fields of `S` (recursively through `S`'s own `using` field) are accessible directly: `p.pos` means `p.base.pos`. A name declared in the outer struct takes precedence over a promoted one.
 - `^Outer` coerces to `^S` and `^const Outer` to `^const S`. The embedded field is at offset 0, so the coercion is free.
 - `p.downcast_unchecked(Outer)` on a `^S` gives `^Outer` (and on `^const S`, `^const Outer`). It is never checked; if `p` does not point at the first field of an `Outer`, the result reads and writes whatever bytes follow `p^` as an `Outer` (§18.4), which is undefined behavior where the access runs past the object or the bytes are not a valid value.
 
+Embedding a slice makes the struct usable as its elements. For a value `c` of the struct, or a pointer to one (seen through once, as in §7.10):
+
+- Indexing `c[i]` and slicing `c[a..b]`, in every form (§7.9), are those of `c.name`; so is `c[i] = x`.
+- `for x in c` iterates `c.name` (§8.4), and `x in c` tests it (§7.7).
+- A name that the struct does not declare, as a field or a method candidate (§7.10), is looked up on the slice: `c.len` is `c.name.len`, and `c.sort()` and `c.index_of(x)` are the slice's builtin methods (§21.3).
+- `c` coerces to `[]T` and `[]const T` (§6.4), which reads the field, so it passes for a slice argument: `str.join(names, ", ")`. A slice parameter of a generic function binds its type parameters from the slice's type (§16.2).
+
+The struct's own fields and methods take precedence over the slice's. If the first field is a struct that embeds a slice itself, the slice is reached through it. The pointer coercion and `downcast_unchecked` are for embedded structs only. Promotion does not depend on the visibility of the `using` field: declaring it says how the type is used.
+
+```gamma
+Stack :: struct {
+    using items: []u32
+    top_name: string
+}
+
+sum :: fn(xs: []const u32) -> u32 {
+    t: u32 = 0
+    for x in xs { t += x }
+    return t
+}
+
+main :: fn() needs Out {
+    buf := [3]u32(4, 5, 6)
+    s := Stack(items: buf[..], top_name: "six")
+    s[0] = 1
+    print("{} {} {} {}\n", s.len, s[1..], 5 in s, sum(s))    // 3 [5, 6] true 12
+}
+```
+
 Only the first field can be `using`, so there is no ambiguity and no multiple embedding.
+
+*Rationale:* a container is used through its elements far more often than through its bookkeeping. The core `List(T)` embeds its `items`, so `l[i]`, `l.len` and `for x in l` work on a list, and the cost of each is the slice operation it stands for. The declaration says so once, instead of each use writing `.items`.
 
 #### 5.10.4 Layout
 
@@ -981,6 +1012,7 @@ Gamma has no implicit conversions between different numeric types in expressions
 | `?S`, `E!S` | `?T`, `E!T` | when `S` becomes `T` only by gaining `const` (§5.5), at any depth of `?` and `!`: `?[]u8` → `?string`, `E!^T` → `E!^const T`. The two have one representation, so nothing is converted |
 | `[N]T` | `[]const T` | a slice of the whole array; a temporary array is held as in §15.1 |
 | `^Outer` | `^S` | embedding (§5.10.3) |
+| struct embedding a `[]T`, or a pointer to one | `[]T`, `[]const T` | the embedded slice (§5.10.3) |
 | tuple | tuple | name erasure (§5.9) |
 | named or nested function | function, function pointer | §5.14 |
 | `^fn(...) needs A` | `^fn(...) needs A + B` | effect subsumption (§12.3) |
@@ -1185,7 +1217,7 @@ Comparing slices by content is the one place where `is` looks through a value to
 | --- | --- |
 | `Range(T)` `lo..hi` | `lo <= x and x < hi` |
 | `RangeIncl(T)` `lo..=hi` | `lo <= x and x <= hi` |
-| array, slice | some element `e` has `e is x` |
+| array, slice, struct embedding a slice (§5.10.3) | some element `e` has `e is x` |
 | tuple | some element `e` has `e is x` |
 
 The tuple form is written inline: `c in ('\n', '\r')`, `d in (.N, .S)`. `x` and the members are compared at one type, found as for the branches of an `if` (§7.12): for an array or slice, the element type, to which `x` must coerce (§6.4); for an inline tuple, the first of `x`'s type and the members' types to which all the others coerce; for a tuple value, the type of its elements, or their join to which every element converts as in `for` (§8.4), so that with `p: []u8` both `p in ("get", "put")` and `p in names` (`names: []string`) compare `string`s. When `x` is an optional or a result, the members of an inline tuple convert to its type as the right operand of `is` does (§7.6): with `c: ?u8`, `c in (' ', '\t')` is true only for a present space or tab, and `null` may be a member. A member may also be a pattern form as on the right of `is` (§7.6): `k in (.Fn(_), .Handler(_), .Type)` is `k is .Fn(_) or k is .Handler(_) or k is .Type`, with `k` evaluated once. When one member is such a pattern, every member must have the shape of a pattern (a variant, a literal, `null`, `_`, an error pattern or a tuple of these), and none may bind a name.
@@ -1213,6 +1245,7 @@ Indexing a `string` gives a `u8`.
 1. If `e` has (after at most one auto-dereference of `^S`/`^const S`) a struct or tuple type with a field `name` — including a field promoted by `using` — it is that field.
 2. If `e` is a slice, array, integer, float, pointer, union, optional, result, or range value and `name` is a builtin method of that type (§21.3), it is that method.
 3. Otherwise, `e.name(args)` is a **method call**: let `S` be `e`'s type with at most one pointer level removed, and `M` the module that declares `S` (for a generic instantiation, the module declaring the generic). The **method candidates** named `name` are the top-level function `name` of `M`, and each operation `name` of an effect declared in `M` whose first parameter has type `S`, `^S` or `^const S` (§12.1). If the candidate is visible at the call site, the call means calling it with `e'` first, where `e'` is `e` adjusted by the receiver rules below: `f.read(buf)` is `Fs.read(f, buf)`. Otherwise it is a compile error.
+4. If no field or candidate is found and `e` is a struct embedding a slice, `name` is looked up on that slice by rules 1 and 2 (§5.10.3).
 
 A type has at most one method candidate of each name, and a struct type may not have both a field and a method candidate with the same name: declaring a function or operation `f` in `S`'s module whose first run-time parameter has type `S`, `^S` or `^const S` is a compile error if `S` has a field `f` or already has a method candidate `f`. Finding a method is therefore a lookup, never a choice.
 
@@ -2884,7 +2917,7 @@ nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 
 ```
 // core/list
-List   :: struct(T: type) { pub items: []T; cap: usize; alloc: Allocator }    // items.len is the length
+List   :: struct(T: type) { pub using items: []T; cap: usize; alloc: Allocator }    // l.len is the length
 list   :: fn(T: type) -> List(T) needs Alloc                        // captures Alloc.current()
 push   :: fn(T: type, l: ^List(T), x: T) -> AllocError!()
 extend :: fn(T: type, l: ^List(T), xs: []const T) -> AllocError!()
@@ -2901,7 +2934,7 @@ collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) -> AllocError!()   
 write  :: fn(A: type, l: ^List(u8), template :: string, args: ..A) -> AllocError!()  // @write into the list
 ```
 
-The list captures `Alloc.current()` at construction and never performs `Alloc` afterwards (§15.2). To grow, it first asks that allocator to `resize` its block in place and allocates a larger one only if that fails. `for x in l.items` iterates it. `into_slice` leaves the list empty; the slice is released with `free` under the allocator the list captured.
+The list captures `Alloc.current()` at construction and never performs `Alloc` afterwards (§15.2). To grow, it first asks that allocator to `resize` its block in place and allocates a larger one only if that fails. It embeds its `items` (§5.10.3): `l[i]`, `l.len`, `l[a..b]` and `for x in l` are those of the slice, and a list passes where a slice is expected. `into_slice` leaves the list empty; the slice is released with `free` under the allocator the list captured.
 
 ### 21.6 Diagnostics and output
 

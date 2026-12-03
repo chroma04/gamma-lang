@@ -104,7 +104,7 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
         }
     }
     pieces.push(cur.items)!
-    if plain > 0 and indices.items.len > 0 {
+    if plain > 0 and indices.len > 0 {
         return .Bad(TemplateError(message: "a template numbers all its placeholders or none: `{}` and `{0}` cannot be mixed", stray: null))
     }
     return .Ok(Template(pieces: pieces.items, specs: specs.items, indices: indices.items))
@@ -268,7 +268,7 @@ const_template :: fn(cx: ^FnCx, e: ^const ast.Expr, module: usize, depth: u32) -
             d := cx.s.lookup_module_name(module, id.name) else return null
             .Const(ty) := cx.s.resolve_decl(d) else return null
             if ty is not cx.s.tys.string_ty() { return null }
-            item := &cx.s.l.decls.items[d]
+            item := &cx.s.l.decls[d]
             .Binding(b) := item.item.kind else return null
             if b.names.len is not 1 { return null }
             return cx.const_template(b.init, item.module, depth + 1)
@@ -409,31 +409,31 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
             vals.push(e)!
         }
         if numbered {
-            if msg := numbered_error(parsed, vals.items.len) {
+            if msg := numbered_error(parsed, vals.len) {
                 cx.error(span, msg)
                 return null
             }
             // A value may be written several times or out of order: each is evaluated
             // once, in order, into a temporary that the placeholders read.
             reads := list(Expr)
-            for k in 0..vals.items.len {
-                v := cx.expr(&vals.items[k], null)
+            for k in 0..vals.len {
+                v := cx.expr(&vals[k], null)
                 reads.push(cx.bind_temp(v, &stmts)^)!
             }
-            for ix in parsed.indices { values.push(reads.items[ix])! }
-        } else if vals.items.len is not n {
-            given := if vals.items.len is 1 { "1 value is" } else { str.format("{} values are", vals.items.len)! }
+            for ix in parsed.indices { values.push(reads[ix])! }
+        } else if vals.len is not n {
+            given := if vals.len is 1 { "1 value is" } else { str.format("{} values are", vals.len)! }
             cx.error(span, str.format("the template has {}, but {} given", placeholders_text(n), given)!)
             return null
         }
         if not numbered {
-            for k in 0..vals.items.len { values.push(cx.expr(&vals.items[k], null)^)! }
+            for k in 0..vals.len { values.push(cx.expr(&vals[k], null)^)! }
         }
     }
     for k in 0..n {
         spec := &parsed.specs[k]
         if tir.is_default_spec(spec) { continue }
-        v := &values.items[k]
+        v := &values[k]
         // An untyped literal takes the type the spec asks for, or its fallback.
         wants_float := spec.kind is .Exp or spec.precision is not null
         if wants_float and cx.infer.var_kind(tys, v.ty) is .Int {
@@ -464,10 +464,10 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
                 return error_expr(cx.s, span)
             }
             elems.push(cx.expr(&e, null)^)!
-            cx.fn_written(&elems.items[elems.items.len - 1])
+            cx.fn_written(&elems[elems.len - 1])
         }
         ts := list(Ty)
-        for x in elems.items { ts.push(cx.infer.resolve(cx.s, x.ty))! }
+        for x in elems { ts.push(cx.infer.resolve(cx.s, x.ty))! }
         ty := tys.intern(.Tuple(ts.items, empty_slice(string)))
         args = tir.mk(ty, .Aggregate(elems.items), span)
     }

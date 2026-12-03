@@ -46,7 +46,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     for e in entries {
         if stem := str.strip_suffix(e.name, ".run") { names.push(stem)! }
     }
-    for name in names.items {
+    for name in names {
         out.push(kit.Test(name: str.format("examples_run/{}", name)!, run: examples_run, param: name))!
     }
     out.push(kit.Test(name: "every_example_has_a_case", run: every_example_has_a_case))!
@@ -114,7 +114,7 @@ examples_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     problems := list(u8)
     try run_lane(t, &case, false, &problems)
     if t.cfg.c and case.c_backend { try run_lane(t, &case, true, &problems) }
-    if problems.items.len > 0 { return !t.fail("{}", string(problems.items)) }
+    if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
     return ()
 }
 
@@ -173,13 +173,13 @@ every_example_has_a_case :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         }
         if not is_example { continue }
         found := false
-        for c in covered.items {
+        for c in covered {
             if c is e.name { found = true }
         }
         if not found { missing.push(dupe(e.name)!)! }
     }
     missing.items.sort()
-    try t.check(missing.items.len is 0, "examples without a case in tests/examples/: {}", str.join(missing.items, ", ")!)
+    try t.check(missing.len is 0, "examples without a case in tests/examples/: {}", str.join(missing.items, ", ")!)
     return ()
 }
 

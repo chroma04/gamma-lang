@@ -14,13 +14,13 @@
 //!     for name in [_]string("src/main.gm", "src/util/str.gm", "src/util/str.md") { ok(fs.write_all(name, "x")) }
 //!     found := list(string)
 //!     defer {
-//!         for p in found.items { free(p) }
+//!         for p in found { free(p) }
 //!         found.deinit()
 //!     }
 //!     for r in glob.glob("src/**/*.gm") { ok(found.push(ok(dupe(ok(r).path)))) }
-//!     expect_eq(found.items.len, 2)
-//!     expect_eq(found.items[0], "src/main.gm")                // in sorted order
-//!     expect_eq(found.items[1], "src/util/str.gm")
+//!     expect_eq(found.len, 2)
+//!     expect_eq(found[0], "src/main.gm")                // in sorted order
+//!     expect_eq(found[1], "src/util/str.gm")
 //! }
 //! ```
 //!
@@ -374,7 +374,7 @@ pub glob :: fn(pattern: string, hidden: bool = false) needs Yield(IoError!Entry)
 
 // Appends `/name` (or `name` at the start of a relative path) to the path.
 push_name :: fn(w: ^Walker, name: string) -> bool {
-    if w.path.items.len > 0 and w.path.items[w.path.items.len - 1] is not '/' {
+    if w.path.len > 0 and w.path[w.path.len - 1] is not '/' {
         w.path.push('/') else {
             w.stopped = true
             return false
@@ -414,7 +414,7 @@ is_dir :: fn(w: ^Walker, kind: fs.FileKind) -> bool needs Fs {
 visit :: fn(w: ^Walker, pi: usize) needs Yield(IoError!Entry) + Fs + Alloc {
     if w.stopped { return }
     part := next_part(w.pattern, pi) else return
-    dir_len := w.path.items.len
+    dir_len := w.path.len
     last := next_part(w.pattern, part.next) is null
     if part.part is "**" {
         rest := part.next
@@ -472,7 +472,7 @@ each_below :: fn(w: ^Walker) needs Yield(IoError!Entry) + Fs + Alloc {
 // path restored to the directory before each call.
 for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield(IoError!Entry) + Fs + Alloc) needs Yield(IoError!Entry) + Fs + Alloc {
     if w.stopped { return }
-    dir_len := w.path.items.len
+    dir_len := w.path.len
     names := list(u8)
     defer names.deinit()
     found := list(Name)
@@ -483,7 +483,7 @@ for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield
             if err is not .NotFound { yield(!err) }
             return
         }
-        start := names.items.len
+        start := names.len
         names.extend(e.name) else {
             w.stopped = true
             yield(!.NoSpace)
@@ -497,10 +497,10 @@ for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield
     }
     all := names.items
     found.items.sort_by(fn(a, b: ^const Name) -> bool => all[a.start..a.start + a.len] < all[b.start..b.start + b.len])
-    for n in found.items {
+    for n in found {
         if w.stopped { return }
         w.path.truncate(dir_len)
-        body(names.items[n.start..n.start + n.len], n.kind)
+        body(names[n.start..n.start + n.len], n.kind)
     }
     w.path.truncate(dir_len)
 }

@@ -5,7 +5,7 @@
 /// The address of the constant declared at `span` with type `t`, used at `at`.
 const_addr :: fn(m: ^Machine, span: source.Span, t: Ty, at: source.Span) -> Flow!u64 needs Run {
     id := m.s.const_id(span, t) else return !m.unsupported(at, "a constant that was not evaluated")
-    cell := m.s.consts.items[us(id)].cell else return !m.unsupported(at, "a constant without a compile-time value")
+    cell := m.s.consts[us(id)].cell else return !m.unsupported(at, "a constant without a compile-time value")
     return m.cell_addr(at, cell, t, m.align(t), false)
 }
 
@@ -28,13 +28,13 @@ cell_addr :: fn(m: ^Machine, span: source.Span, cell: ^tir.Cell, t: Ty, align: u
 /// The address of the `#global` variable declared by `decl`.
 global_addr :: fn(m: ^Machine, span: source.Span, decl: usize) -> Flow!u64 needs Run {
     i := m.p.global_index(decl) else return !m.trap(span, "internal error: an unknown global variable")
-    gl := m.s.globals.items[i]
+    gl := m.s.globals[i]
     // A `#thread_local` variable has an instance per thread (§19.3).
     key := (i, if gl.thread_local { m.threads.cur } else { 0 })
     if gl.thread_local {
         if a := m.thread_globals.get(key) { return a }
-    } else if m.globals.items[i] is not 0 {
-        return m.globals.items[i]
+    } else if m.globals[i] is not 0 {
+        return m.globals[i]
     }
     if gl.link_name is not null { return !m.unsupported(span, str.format("the foreign variable `{}`", gl.name)!) }
     al := m.align(gl.ty).max(gl.align else 1)
@@ -51,7 +51,7 @@ global_addr :: fn(m: ^Machine, span: source.Span, decl: usize) -> Flow!u64 needs
     } else {
         addr = try m.alloc_mem(span, m.size(gl.ty), al, .Global, true)
     }
-    if gl.thread_local { m.thread_globals.put(key, addr)! } else { m.globals.items[i] = addr }
+    if gl.thread_local { m.thread_globals.put(key, addr)! } else { m.globals[i] = addr }
     return addr
 }
 
@@ -93,7 +93,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
                 offs := m.offsets(t)
                 for k, x in enumerate(a.elems) { try m.value_bytes(span, x, elems[k], out, off + offs[k]) }
             }
-            .Adt(id, _) => match m.s.adts.items[us(id)].kind {
+            .Adt(id, _) => match m.s.adts[us(id)].kind {
                 .Struct(sd) => {
                     if u := sd.bits {
                         raw := try m.const_bits(span, v, t)
@@ -156,7 +156,7 @@ place_addr :: fn(m: ^Machine, span: source.Span, pl: tir.Place, pointee: Ty) -> 
                 cur = elems[us(i)]
             }
             .Adt(id, _) => {
-                .Struct(sd) := m.s.adts.items[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value")
+                .Struct(sd) := m.s.adts[us(id)].kind else return !m.unsupported(span, "a compile-time pointer into this value")
                 addend += m.offsets(cur)[us(i)]
                 cur = sd.fields[us(i)].ty
             }

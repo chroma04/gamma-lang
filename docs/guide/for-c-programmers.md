@@ -817,7 +817,7 @@ demo :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.push("ada")
     try names.push("grace")
-    print("{} {} {} {}\n", p.x, buf.len, names.items.len, names.items)
+    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
     return ()
 }
 
@@ -846,7 +846,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     with a.allocator() {
         words := list(u32)               // no deinit: the arena owns the memory
         for i in 0..1000 { try words.push(i) }
-        print("{}\n", words.items.len)
+        print("{}\n", words.len)
     }
 
     store: [256]u8 = ---
@@ -855,7 +855,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
         small := list(u8)
         for i in 0..100 { try small.push(i.to(u8)) }
         r := make(u8, 1000)
-        print("{} {}\n", small.items.len, r)
+        print("{} {}\n", small.len, r)
     }
 }
 ```
@@ -1290,7 +1290,7 @@ test "no leaks" {
     names := list(string)
     defer names.deinit()
     ok(names.push("ada"))
-    expect_eq(names.items.len, 1)
+    expect_eq(names.len, 1)
 }
 ```
 

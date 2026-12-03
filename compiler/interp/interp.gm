@@ -282,16 +282,16 @@ host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out
             p.extend(data)!
             at := str.find(p.items, f.marker) else {
                 // Only the end can still be part of the marker.
-                if p.items.len > f.marker.len {
-                    keep := p.items.len - f.marker.len
-                    tail := p.items[keep..p.items.len]
-                    for k in 0..tail.len { p.items[k] = tail[k] }
+                if p.len > f.marker.len {
+                    keep := p.len - f.marker.len
+                    tail := p[keep..p.len]
+                    for k in 0..tail.len { p[k] = tail[k] }
                     p.truncate(f.marker.len)
                 }
                 return ()
             }
             f.hiding[i] = false
-            shown = p.items[at + f.marker.len..p.items.len]
+            shown = p[at + f.marker.len..p.len]
         }
     }
     if shown.len is 0 { return () }
@@ -310,7 +310,7 @@ AllocTag :: struct {
 
 machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc {
     s := p.s
-    code_end := CODE_BASE + 16 * (u64(s.fns.items.len) + 1)
+    code_end := CODE_BASE + 16 * (u64(s.fns.len) + 1)
     data_base := (code_end + 0x10000 + 0xFFFF) / 0x10000 * 0x10000
     m := Machine(
         p: p,
@@ -354,7 +354,7 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
     m.scratch.chunks.push(make_fill(CHUNK, u8(0))!)!
     // Handle 0 is the empty context.
     m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null))!
-    for _ in s.globals.items { m.globals.push(0)! }
+    for _ in s.globals { m.globals.push(0)! }
     return m
 }
 
@@ -384,7 +384,7 @@ release :: fn(m: ^Machine, mk: Mark) {
 #inline
 tmp :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
     sc := &m.scratch
-    chunk := sc.chunks.items[sc.cur]
+    chunk := sc.chunks[sc.cur]
     // Buffers are 8-byte aligned in memory (a chunk itself may be aligned to 4 only, on
     // 32-bit hosts): the register machine reads its registers as `u64`s.
     base := chunk.ptr.addr()
@@ -405,7 +405,7 @@ tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
     size := us(n)
     top := sc.top
     while true {
-        chunk := sc.chunks.items[sc.cur]
+        chunk := sc.chunks[sc.cur]
         // Buffers are 8-byte aligned in memory (a chunk itself may be aligned to 4 only,
         // on 32-bit hosts): the register machine reads its registers as `u64`s.
         base := chunk.ptr.addr()
@@ -418,12 +418,12 @@ tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
         }
         sc.cur += 1
         top = 0
-        if sc.cur is sc.chunks.items.len {
+        if sc.cur is sc.chunks.len {
             sc.chunks.push(make_fill(size.max(CHUNK) + 8, u8(0))!)!
-        } else if sc.chunks.items[sc.cur].len < size {
+        } else if sc.chunks[sc.cur].len < size {
             // A chunk too small for this buffer is replaced.
-            free(sc.chunks.items[sc.cur])
-            sc.chunks.items[sc.cur] = make_fill(size.max(CHUNK) + 8, u8(0))!
+            free(sc.chunks[sc.cur])
+            sc.chunks[sc.cur] = make_fill(size.max(CHUNK) + 8, u8(0))!
         }
     }
 }
@@ -483,7 +483,7 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
 /// Frees what the machine holds (the trap of an outcome is kept).
 deinit :: fn(m: ^Machine) needs Alloc {
     m.mem.mem_deinit()
-    for c in m.scratch.chunks.items { free(c) }
+    for c in m.scratch.chunks { free(c) }
     m.scratch.chunks.deinit()
     m.infos.deinit()
     while fr := m.frame_pool {
@@ -507,7 +507,7 @@ deinit :: fn(m: ^Machine) needs Alloc {
     m.cells.deinit()
     m.alloc_tags.deinit()
     m.templates.deinit()
-    for s in m.fib.free_stacks.items { libc.free(s.ptr) }
+    for s in m.fib.free_stacks { libc.free(s.ptr) }
     m.fib.free_stacks.deinit()
     m.fib.coros.deinit()
     m.fib.withs.deinit()
@@ -548,15 +548,15 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
     }
     // Each call site lies in the function that the next (outer) entry called.
     callers := list(string)
-    for i in 0..t.trace.items.len {
-        at := location(p, t.trace.items[i].span) else continue
+    for i in 0..t.trace.len {
+        at := location(p, t.trace[i].span) else continue
         n := name(i + 1) else continue
         callers.push(str.format("  called from {} in {}\n", at, n)!)!
     }
     // Past 20 callers, only the first and last 10, with a line that does not count the
     // calls in between (a stack overflow reaches different depths on different back ends).
     max: usize = 20
-    n := callers.items.len
+    n := callers.len
     for i, line in enumerate(callers.items) {
         if n <= max or i < max / 2 or i >= n - max / 2 {
             out.extend(line)!

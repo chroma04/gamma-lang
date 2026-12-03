@@ -8,8 +8,8 @@ declare_handlers :: fn(s: ^Sema) needs Load {
     if s.handlers_declared { return }
     s.handlers_declared = true
     // Declaring a handler may load modules, which adds items: index the list each time.
-    for i in 0..s.l.other_items.items.len {
-        o := s.l.other_items.items[i]
+    for i in 0..s.l.other_items.len {
+        o := s.l.other_items[i]
         .Handler(h) := o.item.kind else continue
         declare_handler(s, o.module, h)
     }
@@ -48,41 +48,41 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
     eref := r else return
     if s.tys.is_error(for_ty) { return }
     generics := list(u32)
-    for p in params.items {
+    for p in params {
         if g := p.generic { generics.push(g)! }
     }
-    if generics.items.len > 0 {
+    if generics.len > 0 {
         seen := list(u32)
         s.walk(for_ty, fn(t: Ty) {
             if .Param(p) := s.tys.kind(t) { seen.push(p)! }
         })
-        for p in params.items {
+        for p in params {
             g := p.generic else continue
-            if g not in seen.items {
+            if g not in seen {
                 s.error(h.span, str.format("the parameter `{}` must appear in the type the handler is for", p.name)!)
                 return
             }
         }
     }
-    info := s.effects.items[usize(eref.eff)]
+    info := s.effects[usize(eref.eff)]
     // No type may match two declarations of one effect (§12.6): neither two for the same
     // type, nor a specific one that a generic one also matches.
     duplicate := false
-    if generics.items.len is 0 {
-        for d in s.handler_decls.items {
+    if generics.len is 0 {
+        for d in s.handler_decls {
             if types.cmp_ref(&d.effect_, &eref) is 0 and d.for_ty is for_ty { duplicate = true }
         }
         if not duplicate {
-            for k in 0..s.handler_templates.items.len {
+            for k in 0..s.handler_templates.len {
                 if template_instance_is(s, k, &eref, for_ty) { duplicate = true }
             }
         }
     } else {
         probe := sema.HandlerTemplate(generics: generics.items, effect_: eref, for_ty: for_ty, effects: effects, clauses: empty_slice(u32), span: h.span)
-        for d in s.handler_decls.items {
+        for d in s.handler_decls {
             if template_probe_is(s, &probe, &d.effect_, d.for_ty) { duplicate = true }
         }
-        for t in s.handler_templates.items {
+        for t in s.handler_templates {
             if t.effect_.eff is eref.eff and may_unify(s, t.for_ty, for_ty) and t.effect_.args.len is eref.args.len {
                 all := true
                 for i, x in enumerate(t.effect_.args) {
@@ -119,7 +119,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         at := if ci := found { h.clauses[ci].span } else { h.span }
         fn_id := s.new_nested_fn(.Clause, o.name, at, module, cparams.items, sig.ret, effects)
         // A generic handler's clauses are generic functions of its parameters.
-        s.fns.items[usize(fn_id)].generics = generics.items
+        s.fns[usize(fn_id)].generics = generics.items
         clauses.push(fn_id)!
         if ci := found {
             s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))!
@@ -128,7 +128,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
             s.pending_clauses.push(sema.PendingClause(module: module, clause: null, default: (value: d, module: info.module), fn_id: fn_id, kind: o.kind, effect_: eref))!
         }
     }
-    if generics.items.len is 0 {
+    if generics.len is 0 {
         s.handler_decls.push(sema.HandlerDeclInfo(effect_: eref, for_ty: for_ty, effects: effects, clauses: clauses.items))!
     } else {
         s.handler_templates.push(sema.HandlerTemplate(generics: generics.items, effect_: eref, for_ty: for_ty, effects: effects, clauses: clauses.items, span: h.span))!
@@ -158,7 +158,7 @@ template_map :: fn(tpl: ^const sema.HandlerTemplate, args: []const Ty) -> []sema
 
 /// Whether instantiating template `k` for the type `t` gives a handler of `eref`.
 template_instance_is :: fn(s: ^Sema, k: usize, eref: ^const EffectRef, t: Ty) -> bool needs Load {
-    tpl := s.handler_templates.items[k]
+    tpl := s.handler_templates[k]
     return template_probe_is(s, &tpl, eref, t)
 }
 
@@ -254,7 +254,7 @@ check_handler_clauses :: fn(s: ^Sema) needs Load {
     for p in taken {
         // The core library's clauses are checked only when a compile-time evaluation
         // runs them.
-        if s.l.modules.items[p.module].is_prelude {
+        if s.l.modules[p.module].is_prelude {
             s.pending_clauses.push(p)!
         } else {
             check_clause(s, p)
@@ -275,7 +275,7 @@ check_pending_clause :: fn(s: ^Sema, f: u32) -> bool needs Load {
 
 /// Checks one clause of a handler declaration and stores its body.
 check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
-    sig := s.fns.items[usize(p.fn_id)]
+    sig := s.fns[usize(p.fn_id)]
     outer := s.enter_module_scope()
     // A generic handler's parameters are in scope in its clauses.
     scope := s.scope_type_params(sig.params)
@@ -289,8 +289,8 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
     ids: []u32 = empty_slice(u32)
     body := error_expr(s, sig.span)
     if c := p.clause {
-        if c.params.len is not runtime.items.len {
-            cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.items.len)!)
+        if c.params.len is not runtime.len {
+            cx.error(c.span, str.format("the clause for `{}` takes {} parameters (the first is the handler value)", c.name.name, runtime.len)!)
         }
         ids = cx.declare_clause_params(c, runtime.items)
         body = cx.clause_value(c, p.kind, sig.ret)
@@ -299,12 +299,12 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
         body = cx.default_clause_value(d.value, d.module, sig.ret)
     }
     // The types of untyped literals given to `break` are known now.
-    for j in 0..s.decl_clause_breaks.items.len {
-        b := &s.decl_clause_breaks.items[j]
+    for j in 0..s.decl_clause_breaks.len {
+        b := &s.decl_clause_breaks[j]
         if b.fn_id is p.fn_id { b.ty = cx.settle(b.ty, b.span) }
     }
     cx.finish(body)
-    def := &s.defs.items[usize(p.fn_id)]
+    def := &s.defs[usize(p.fn_id)]
     def.params = ids
     def.locals = cx.locals.items
     def.body = body
@@ -316,12 +316,12 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
 /// handler, so its value must have that `with`'s type (§12.7).
 check_decl_breaks :: fn(s: ^Sema) needs Load {
     reported := list(source.Span)
-    for w in s.decl_with_checks.items {
+    for w in s.decl_with_checks {
         for d in w.decls {
-            for f in s.handler_decls.items[usize(d)].clauses {
-                for b in s.decl_clause_breaks.items {
+            for f in s.handler_decls[usize(d)].clauses {
+                for b in s.decl_clause_breaks {
                     if b.fn_id is not f or b.ty is w.ty { continue }
-                    if s.tys.kind(b.ty) is .Never or s.tys.is_error(b.ty) or b.span in reported.items { continue }
+                    if s.tys.kind(b.ty) is .Never or s.tys.is_error(b.ty) or b.span in reported { continue }
                     reported.push(b.span)!
                     e := diag.error(b.span, str.format("this `break` gives a `with` a `{}`, but the `with` has the type `{}` (§12.7)", s.show(b.ty), s.show(w.ty))!)
                     e.add_label(w.span, "the `with` that installs the handler")
@@ -340,19 +340,19 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
     for i, d in enumerate(s.handler_decls.items) {
         if d.for_ty is t { out.push(i.to(u32))! }
     }
-    for k in 0..s.handler_templates.items.len {
-        tpl := s.handler_templates.items[k]
+    for k in 0..s.handler_templates.len {
+        tpl := s.handler_templates[k]
         args := handler_template_args(s, &tpl, t) else continue
         map := template_map(&tpl, args)
         if s.subst(tpl.for_ty, map) is not t { continue }
         // Declarations never overlap (§12.6), so this only skips a repeated match.
         repeated := false
-        for d in out.items {
-            if s.handler_decls.items[usize(d)].effect_.eff is tpl.effect_.eff { repeated = true }
+        for d in out {
+            if s.handler_decls[usize(d)].effect_.eff is tpl.effect_.eff { repeated = true }
         }
         if repeated { continue }
         found: ?u32 = null
-        for inst in s.handler_instances.items {
+        for inst in s.handler_instances {
             if inst.template is k and inst.args.len is args.len {
                 same := true
                 for i, a in enumerate(args) {
@@ -367,7 +367,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         }
         clauses := list(u32)
         for c in tpl.clauses { clauses.push(s.instantiate(c, args, tpl.span))! }
-        id := s.handler_decls.items.len.to(u32)
+        id := s.handler_decls.len.to(u32)
         s.handler_decls.push(sema.HandlerDeclInfo(effect_: subst_eref(s, &tpl.effect_, map), for_ty: t, effects: s.subst_effects(&tpl.effects, map), clauses: clauses.items))!
         s.handler_instances.push(sema.TemplateInstance(template: k, args: args, decl: id))!
         out.push(id)!

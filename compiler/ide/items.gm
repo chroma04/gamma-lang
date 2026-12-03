@@ -251,7 +251,7 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
     name := b.names[0]
     decl: ?usize = null
     if d := w.s.l.lookup(w.module, name.name) {
-        if w.s.l.decls.items[d].name.span is name.span { decl = d }
+        if w.s.l.decls[d].name.span is name.span { decl = d }
     }
     kind := Kind.Const
     detail := ""
@@ -330,10 +330,10 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
 
 /// The first file of module `m`, by file id.
 first_file_of :: fn(w: ^Walker, m: usize) -> ?source.FileId needs Alloc {
-    dir := w.s.l.modules.items[m].dir
+    dir := w.s.l.modules[m].dir
     sm := w.s.l.sm
-    for i in 0..sm.files.items.len {
-        if load.parent(sm.files.items[i].path) is dir { return i.to(u32) }
+    for i in 0..sm.files.len {
+        if load.parent(sm.files[i].path) is dir { return i.to(u32) }
     }
     return null
 }

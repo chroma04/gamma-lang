@@ -143,12 +143,12 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
         i := p.off.to(usize)
         end := (p.off + p.len).to(usize)
         while i < end and i < size {
-            covered.items[i] = true
+            covered[i] = true
             i += 1
         }
     }
     gaps: usize = 0
-    for c in covered.items {
+    for c in covered {
         if not c { gaps += 1 }
     }
     if gaps > 32 {
@@ -158,7 +158,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
     stores := list((at: usize, len: usize))
     i: usize = 0
     while i < size {
-        if covered.items[i] {
+        if covered[i] {
             i += 1
             continue
         }
@@ -169,7 +169,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
             if i % s is 0 and i + s <= size {
                 all_free := true
                 for j in i..i + s {
-                    if covered.items[j] { all_free = false }
+                    if covered[j] { all_free = false }
                 }
                 if all_free {
                     k = s
@@ -180,11 +180,11 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
         stores.push((at: i, len: k))!
         i += k
     }
-    if fg.g.opts.debug and stores.items.len > 1 and size <= MAX_MEMSET_CLEAR and not fg.g.ty.lay.target.filc {
+    if fg.g.opts.debug and stores.len > 1 and size <= MAX_MEMSET_CLEAR and not fg.g.ty.lay.target.filc {
         fg.linef("memset(&{}, 0, sizeof {});", dest, dest)
         return
     }
-    for st in stores.items { fg.linef("GM_ST(uint{}_t, (uint8_t *)&{} + {}, 0);", st.len * 8, dest, st.at) }
+    for st in stores { fg.linef("GM_ST(uint{}_t, (uint8_t *)&{} + {}, 0);", st.len * 8, dest, st.at) }
 }
 
 /// The size up to which `blob_over` clears a value with several gaps whole.
@@ -671,7 +671,7 @@ target_ret :: fn(fg: ^FnGen, levels: u32) -> Ty needs sema.Load {
 /// The address (`uint8_t *`) of the global variable declared by `decl`.
 global_addr :: fn(g: ^Gen, decl: usize, span: source.Span) -> Unsup!string needs Alloc {
     i := g.prog.global_index(decl) else return !unsupported(span, "this variable")
-    gl := g.prog.s.globals.items[i]
+    gl := g.prog.s.globals[i]
     t := g.global_tag(i)
     if gl.thread_local and gl.link_name is null { return str.format("gm_ga{}()", t)! }
     return str.format("((uint8_t *)gm_g{})", t)!

@@ -64,7 +64,7 @@ run_exe :: fn(cmd: []const string, selector: Selector, j: usize, timeout: ?f64, 
     argv.extend(cmd)!
     match selector {
         .Native => argv.push(str.format("{}", j)!)!
-        .Interp => { argv.items[2] = str.format("--run-test={}", j)! }
+        .Interp => { argv[2] = str.format("--run-test={}", j)! }
     }
     if dir := cover_dir { argv.push(cover_file(dir, j))! }
     exe := cmd[cmd.len - 1]

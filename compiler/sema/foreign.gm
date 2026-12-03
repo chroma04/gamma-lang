@@ -61,8 +61,8 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
         s.error(name.span, str.format("`{}` is not a library name: use letters, digits and `_ . + -`", escape_debug(lib))!)
     }
     m := s.l.add_module(name.name, empty_slice(ast.File))
-    s.l.modules.items[m].dir = s.l.modules.items[module].dir
-    s.l.modules.items[m].package = s.l.modules.items[module].package
+    s.l.modules[m].dir = s.l.modules[module].dir
+    s.l.modules[m].package = s.l.modules[module].package
     for member in block.members {
         link_name: ?string = null
         callconv: ?(win64: bool, span: source.Span) = null
@@ -175,10 +175,10 @@ escape_debug :: fn(name: string) -> string needs Alloc {
 
 /// The library and symbol of foreign function `f`.
 pub foreign_info :: fn(s: ^const Sema, f: u32) -> ForeignFn {
-    for x in s.foreign_fns.items {
+    for x in s.foreign_fns {
         if x.fn_id is f { return x }
     }
-    return ForeignFn(fn_id: f, lib: "c", link_name: s.fns.items[usize(f)].name)
+    return ForeignFn(fn_id: f, lib: "c", link_name: s.fns[usize(f)].name)
 }
 
 /// Reports that gamma cannot check `what` yet; the declaration has no value.
@@ -250,13 +250,13 @@ apply_callconv :: fn(s: ^Sema, f: u32, win64: bool, span: source.Span) needs Loa
     if not win64 { return }
     // Resolving `Sys` may add functions, which moves `s.fns`: no pointer into it is kept
     // across `within_sys`.
-    effects := s.fns.items[usize(f)].effects
-    if s.fns.items[usize(f)].generics.len > 0 {
+    effects := s.fns[usize(f)].effects
+    if s.fns[usize(f)].generics.len > 0 {
         s.error(span, "a generic function cannot have a calling convention other than C")
     } else if not s.within_sys(&effects) {
         s.error(span, "a function with a calling convention other than C must have effects at most `{Sys}`: it cannot take hidden parameters (§19.2)")
     } else {
-        s.fns.items[usize(f)].win64 = true
+        s.fns[usize(f)].win64 = true
     }
 }
 
@@ -287,7 +287,7 @@ callconv_fn_ptr :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
 /// `#export("sym")` on the function `f` (§19.4): its signature must be C-compatible and its
 /// effects at most `{Sys}`.
 export_fn :: fn(s: ^Sema, f: u32, sym: string, span: source.Span) needs Load {
-    sig := s.fns.items[usize(f)]
+    sig := s.fns[usize(f)]
     // The symbol is a C identifier, unique among exports, and not the program's own entry
     // point (§19.4).
     ident := sym.len > 0 and (ascii.is_alpha(sym[0]) or sym[0] is '_')
@@ -306,7 +306,7 @@ export_fn :: fn(s: ^Sema, f: u32, sym: string, span: source.Span) needs Load {
         s.error(span, str.format("`{}` is a symbol of this implementation's runtime, so it cannot be exported (§23.5)", sym)!)
         return
     }
-    if sym in s.exports.items {
+    if sym in s.exports {
         s.error(span, str.format("another function is already exported as `{}`", sym)!)
         return
     }
@@ -334,7 +334,7 @@ trap_hook_fn :: fn(s: ^Sema, f: u32, span: source.Span) needs Load {
         s.error(span, "`#trap_hook` applies only on a freestanding target (§3.7.1)")
         return
     }
-    sig := s.fns.items[usize(f)]
+    sig := s.fns[usize(f)]
     loc := s.source_location_ty()
     params_ok := sig.params.len is 2 and sig.params[0].ty is s.tys.string_ty() and sig.generics.len is 0
     if params_ok {
@@ -381,7 +381,7 @@ is_c_compatible :: fn(s: ^Sema, t: Ty, in_struct: bool) -> bool needs Load {
             if info := s.soa.get(id) {
                 if info.len is null { return false }
             }
-            match s.adts.items[usize(id)].kind {
+            match s.adts[usize(id)].kind {
                 .Struct(def) => {
                     if def.bits is not null { return true }
                     fs := s.struct_fields(t) else return false

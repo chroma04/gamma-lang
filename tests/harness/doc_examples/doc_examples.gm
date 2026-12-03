@@ -42,7 +42,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     for doc in all_documents(cfg.root) {
         text := document_text(cfg.root, doc) else continue
         bs := blocks(doc, text) else continue
-        for b in bs.items {
+        for b in bs {
             out.push(kit.Test(name: b.name, run: doc_example, param: b.name))!
         }
     }
@@ -116,7 +116,7 @@ doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     text := doc_comments(src) else e => return !t.fail("{}", e)
     try t.expect_text("the document", "Module.\n\n```gamma test\ntest \"x\" {}\n```\n\nA thing.\n\n", text)
     bs := blocks("m.gm", text) else e => return !t.fail("{}", e)
-    try t.check(bs.items.len is 1 and bs.items[0].name is "m.gm:3", "{} blocks", bs.items.len)
+    try t.check(bs.len is 1 and bs[0].name is "m.gm:3", "{} blocks", bs.len)
     for bad in ("//! ```\n//! x\n//! ```\n", "//! Text.\n//!\n//!     code\n", "//! ```gamma\n//! x\nx :: 1\n") {
         if doc_comments(bad) is not !_ { return !t.fail("accepted {}", kit.quote(bad)) }
     }
@@ -178,7 +178,7 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
 blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
     found := try fences(text)
     out := list(Block)
-    for f in found.items {
+    for f in found {
         name := str.format("{}:{}", doc, f.line)!
         lang := ""
         kind_word: ?string = null
@@ -196,7 +196,7 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
             if last.kind is not .Run or last.expected is not null {
                 return !str.format("{}: an `output` block must follow a `gamma` program block", name)!
             }
-            out.items[out.items.len - 1].expected = f.body
+            out[out.len - 1].expected = f.body
             continue
         }
         if lang is not "gamma" { continue }
@@ -217,11 +217,11 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
 fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     text := "intro\n```gamma\nmain :: fn() {}\n```\n\n```output\nhi\n```\n  ```c\n  int x;\n  ```\n"
     f := fences(text) else e => return !t.fail("cannot parse: {}", e)
-    try t.check(f.items.len is 3, "{} blocks", f.items.len)
-    try t.check(f.items[0].line is 2 and f.items[0].info is "gamma", "first block at line {}: {}", f.items[0].line, kit.quote(f.items[0].info))
-    try t.expect_text("the first block", "main :: fn() {}\n", f.items[0].body)
-    try t.expect_text("the second block's info", "output", f.items[1].info)
-    try t.expect_text("the indented block", "int x;\n", f.items[2].body)
+    try t.check(f.len is 3, "{} blocks", f.len)
+    try t.check(f[0].line is 2 and f[0].info is "gamma", "first block at line {}: {}", f[0].line, kit.quote(f[0].info))
+    try t.expect_text("the first block", "main :: fn() {}\n", f[0].body)
+    try t.expect_text("the second block's info", "output", f[1].info)
+    try t.expect_text("the indented block", "int x;\n", f[2].body)
     match fences("```gamma\nx\n") {
         !_ => {}
         _ => return !t.fail("an unclosed block was accepted")
@@ -240,7 +240,7 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             continue
         }
     }
-    if problems.items.len > 0 { return !t.fail("{}", string(problems.items)) }
+    if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
     return ()
 }
 
@@ -250,7 +250,7 @@ find_block :: fn(t: ^kit.T, name: string) -> kit.Fail!Block needs Alloc + Fs {
     doc := name[0..colon]
     text := document_text(t.cfg.root, doc) else return !t.fail("cannot read the examples of {}", doc)
     bs := blocks(doc, text) else e => return !t.fail("{}: {}", doc, e)
-    for b in bs.items {
+    for b in bs {
         if b.name is name { return b }
     }
     return !t.fail("{} has no block {}", doc, name)
@@ -275,7 +275,7 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try check_lane(t, dir, &block, "[interpreter]", [_]string("run", "--backend=interp"), &problems)
         if t.cfg.c { try check_lane(t, dir, &block, "[C back end]", [_]string("run", "--backend=c"), &problems) }
     }
-    if problems.items.len > 0 { return !t.fail("{}", string(problems.items)) }
+    if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
     return ()
 }
 
@@ -324,7 +324,7 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
         n += 1
         if str.contains(line, "// error:") { marked.push(n)! }
     }
-    if marked.items.len is 0 { return !t.fail("an `error` block needs at least one line with a `// error:` comment") }
+    if marked.len is 0 { return !t.fail("an `error` block needs at least one line with a `// error:` comment") }
     reported := list(usize)
     problems := list(u8)
     for text in (out.err, out.out) {
@@ -336,19 +336,19 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
             l := str.parse_int(usize, first.before) else return !t.fail("cannot read diagnostic `{}`", line)
             reported.push(l)!
             found := false
-            for m in marked.items {
+            for m in marked {
                 if m is l { found = true }
             }
             if not found { problems.write("error on a line not marked `// error:`: {}\n", line)! }
         }
     }
-    for m in marked.items {
+    for m in marked {
         found := false
-        for r in reported.items {
+        for r in reported {
             if r is m { found = true }
         }
         if not found { problems.write("line {} is marked `// error:` but gets no error\n", m)! }
     }
-    if problems.items.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
+    if problems.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
     return ()
 }

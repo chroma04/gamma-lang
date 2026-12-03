@@ -24,7 +24,7 @@ ModuleFile :: struct {
 pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs Alloc {
     facts := collect_facts(s)
     ix := index()
-    for r in facts.refs.items { ix.refs.push(r)! }
+    for r in facts.refs { ix.refs.push(r)! }
     texts := hash_map.hash_map(string, u32)
     for kv in facts.types.entries() {
         text := s.show(kv.value.ty)
@@ -45,8 +45,8 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
     }
     // The files of the analyzed module.
     files := list(ModuleFile)
-    for i in 0..s.l.sm.files.items.len {
-        f := &s.l.sm.files.items[i]
+    for i in 0..s.l.sm.files.len {
+        f := &s.l.sm.files[i]
         in_module := f.path is root
         if not in_module and f.path.ends_with(".gm") {
             if p := load.parent(f.path) { in_module = p is root }
@@ -56,7 +56,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
     ix.module_items = module_scope_items(s, module).items
     ids: ast.NodeId = 0
     w := walker(s, &facts, &ix, module)
-    for f in files.items {
+    for f in files {
         diags := diag.diagnostics()
         lexed := syntax.lex_recovering(f.id, f.text, &diags)
         tree := parse.parse_file(f.id, &lexed, &ids, &diags)
@@ -84,8 +84,8 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         }
         if members.len > 0 and not ix.receivers.contains(kv.key) { ix.receivers.put(kv.key, members)! }
     }
-    for i in 0..ix.scopes.items.len {
-        sc := &ix.scopes.items[i]
+    for i in 0..ix.scopes.len {
+        sc := &ix.scopes[i]
         if sc.item.detail.len is 0 {
             if f := facts.locals.get(sc.def) { sc.item.detail = s.show(f.ty) }
         }

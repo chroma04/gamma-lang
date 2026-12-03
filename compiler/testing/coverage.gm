@@ -54,8 +54,8 @@ Instrument :: struct {
 instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + Fs {
     cx := Instrument(s: s, scope: scope, ids: hash_map.hash_map((source.FileId, u32), u32), in_scope: hash_map.hash_map(source.FileId, bool), map: CoverMap(points: list((file: source.FileId, line: u32))))
     counted := counted_fns(s)
-    for f in 0..s.fns.items.len {
-        if not counted.items[f] { continue }
+    for f in 0..s.fns.len {
+        if not counted[f] { continue }
         body := s.def_of(f.to(u32)).body else continue
         if body.kind is not .Block(_) {
             // An expression body: `fn(x) => x + 1`.
@@ -70,7 +70,7 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
         }
         cx.visit(body)
     }
-    s.cover_counters = cx.map.points.items.len.to(u32)
+    s.cover_counters = cx.map.points.len.to(u32)
     return cx.map
 }
 
@@ -80,18 +80,18 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
 counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
     is_test :: fn(name: string) -> bool => name.starts_with("test \"") or name.starts_with("bench \"")
     tests := list(source.Span)
-    for i in 0..s.fns.items.len {
-        if not is_test(s.fns.items[i].name) { continue }
+    for i in 0..s.fns.len {
+        if not is_test(s.fns[i].name) { continue }
         b := s.def_of(i.to(u32)).body else continue
         tests.push(b.span)!
     }
     out := list(bool)
-    for i in 0..s.fns.items.len {
-        sig := &s.fns.items[i]
+    for i in 0..s.fns.len {
+        sig := &s.fns[i]
         name := sig.name
         generated := name.starts_with("<") and name is not "<fn>" and name is not "<for body>"
         in_test := false
-        for t in tests.items {
+        for t in tests {
             if t.file is sig.span.file and t.lo <= sig.span.lo and sig.span.hi <= t.hi { in_test = true }
         }
         has_body := s.def_of(i.to(u32)).body is not null
@@ -114,7 +114,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     line := cx.s.l.sm.file(span.file).line_col(span.lo).line
     key := (span.file, line)
     if id := cx.ids.get(key) { return id }
-    id := cx.map.points.items.len.to(u32)
+    id := cx.map.points.len.to(u32)
     cx.map.points.push((file: span.file, line: line))!
     cx.ids.put(key, id)!
     return id
@@ -166,8 +166,8 @@ add_counts :: fn(counts: ^List(u32), text: string) needs Alloc {
     i: usize = 0
     for l in str.lines(text) {
         n := str.parse_int(u32, str.trim(l)) else 0
-        while counts.items.len <= i { counts.push(0)! }
-        counts.items[i] = counts.items[i] +% n
+        while counts.len <= i { counts.push(0)! }
+        counts[i] = counts[i] +% n
         i += 1
     }
 }
@@ -185,11 +185,11 @@ path_less :: fn(a, b: string) -> bool needs Alloc {
     for c in str.split(a, "/") { x.push(c)! }
     y := list(string)
     for c in str.split(b, "/") { y.push(c)! }
-    n := x.items.len.min(y.items.len)
+    n := x.len.min(y.len)
     for i in 0..n {
-        if x.items[i] is not y.items[i] { return bytes_less(x.items[i], y.items[i]) }
+        if x[i] is not y[i] { return bytes_less(x[i], y[i]) }
     }
-    return x.items.len < y.items.len
+    return x.len < y.len
 }
 
 /// Whether `a` sorts before `b`, byte by byte.
@@ -237,10 +237,10 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
     })
     // One entry per line of a file, with the most any of its counters counted.
     lines := list(Hit)
-    for h in all.items {
-        n := lines.items.len
-        if n > 0 and lines.items[n - 1].path is h.path and lines.items[n - 1].line is h.line {
-            lines.items[n - 1].hits = lines.items[n - 1].hits.max(h.hits)
+    for h in all {
+        n := lines.len
+        if n > 0 and lines[n - 1].path is h.path and lines[n - 1].line is h.line {
+            lines[n - 1].hits = lines[n - 1].hits.max(h.hits)
         } else {
             lines.push(h)!
         }
@@ -248,16 +248,16 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
     // The files, as the ranges of their lines.
     files := list((lo: usize, hi: usize))
     for i, h in enumerate(lines.items) {
-        if i is 0 or lines.items[i - 1].path is not h.path { files.push((lo: i, hi: i + 1))! } else { files.items[files.items.len - 1].hi = i + 1 }
+        if i is 0 or lines[i - 1].path is not h.path { files.push((lo: i, hi: i + 1))! } else { files[files.len - 1].hi = i + 1 }
     }
     print("\n")
-    if files.items.len is 0 {
+    if files.len is 0 {
         print("coverage: no code of the package ran\n")
     } else {
         names := list(string)
         width := "total".len
-        for f in files.items {
-            path := lines.items[f.lo].path
+        for f in files {
+            path := lines[f.lo].path
             rel := path
             if under(path, scope.root) and path.len > scope.root.len {
                 rel = path[scope.root.len..]
@@ -271,22 +271,22 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         total_all: usize = 0
         for i, f in enumerate(files.items) {
             hit: usize = 0
-            for h in lines.items[f.lo..f.hi] {
+            for h in lines[f.lo..f.hi] {
                 if h.hits > 0 { hit += 1 }
             }
             n := f.hi - f.lo
             total_hit += hit
             total_all += n
-            print("  {} {:>5}/{:<5} {:>6}%\n", pad(names.items[i], width), hit, n, str.format("{:.1}", percent(hit, n))!)
+            print("  {} {:>5}/{:<5} {:>6}%\n", pad(names[i], width), hit, n, str.format("{:.1}", percent(hit, n))!)
         }
         print("  {} {:>5}/{:<5} {:>6}%\n", pad("total", width), total_hit, total_all, str.format("{:.1}", percent(total_hit, total_all))!)
     }
     out := lcov else return true
     text := list(u8)
-    for f in files.items {
-        text.write("TN:\nSF:{}\n", lines.items[f.lo].path)!
+    for f in files {
+        text.write("TN:\nSF:{}\n", lines[f.lo].path)!
         hit: usize = 0
-        for h in lines.items[f.lo..f.hi] {
+        for h in lines[f.lo..f.hi] {
             text.write("DA:{},{}\n", h.line, h.hits)!
             if h.hits > 0 { hit += 1 }
         }
@@ -320,9 +320,9 @@ test "adding up counts" {
         counts := list(u32)
         add_counts(&counts, "1\n2\n")
         add_counts(&counts, "3\n0\n5\n")
-        expect_eq(counts.items.len, 3)
-        expect_eq(counts.items[0], 4)
-        expect_eq(counts.items[1], 2)
-        expect_eq(counts.items[2], 5)
+        expect_eq(counts.len, 3)
+        expect_eq(counts[0], 4)
+        expect_eq(counts[1], 2)
+        expect_eq(counts[2], 5)
     }
 }

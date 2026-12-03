@@ -114,23 +114,23 @@ facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
                 facts.texts.push(TextEntry(path: dupe(kv.key)!, text: dupe(a.source_text(kv.value))!))!
             }
         }
-        for r in a.index.refs.items {
+        for r in a.index.refs {
             from := loc_of(a, r.from) else continue
             to := loc_of(a, r.to) else continue
             if dir_of(from.path) is dir { facts.refs.push(RefPair(from: from, to: to))! }
         }
-        for s in a.index.scopes.items {
+        for s in a.index.scopes {
             def := loc_of(a, s.def) else continue
             if dir_of(def.path) is dir {
                 facts.locals.push(LocalName(label: dupe(s.item.label)!, def: def, from: s.from, to: s.to))!
             }
         }
         top := list(string)
-        for o in a.index.outlines.items {
+        for o in a.index.outlines {
             for i in 0..o.symbols.len { top.push(dupe(o.symbols[i].name)!)! }
         }
-        for n in top.items { facts.top_level.put(n, true)! }
-        for o in a.index.outlines.items {
+        for n in top { facts.top_level.put(n, true)! }
+        for o in a.index.outlines {
             path := a.real_path(o.file) else continue
             facts.add_siblings(path, o.symbols, top.items)
         }
@@ -151,7 +151,7 @@ add_siblings :: fn(f: ^ModuleFacts, path: string, syms: []const ide.DocSymbol, g
 
 /// The text of the file at `path` among the module's files.
 text_in :: fn(f: ^const ModuleFacts, path: string) -> ?string {
-    for t in f.texts.items {
+    for t in f.texts {
         if t.path is path { return t.text }
     }
     return null
@@ -180,7 +180,7 @@ stamp :: fn(dirs: []const string, overlays: []const load.Overlay) -> u64 needs A
         h = fnv(h, dir)
         names := module_files_in(dir, overlays)
         names.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
-        for f in names.items {
+        for f in names {
             h = fnv(h, f)
             if t := load.overlay_text(overlays, f) {
                 h = fnv(h, t)
@@ -230,8 +230,8 @@ find_module_dirs :: fn(root: string, out: ^List(string)) needs Alloc + Fs {
     }
     if has_gm { out.push(load.canonical_path(root))! }
     subdirs.items.sort_by(fn(x, y: ^const string) -> bool => x^ < y^)
-    for d in subdirs.items {
-        if out.items.len >= MAX_DIRS { return }
+    for d in subdirs {
+        if out.len >= MAX_DIRS { return }
         find_module_dirs(d, out)
     }
 }
@@ -244,10 +244,10 @@ package_root :: fn(dir: string) -> string needs Alloc + Fs => load.find_package_
 path_dependencies :: fn(root: string, seen: ^List(string)) needs Alloc + Fs {
     body := fs.read_all(load.join(root, "gamma.toml")) else return
     manifest := load.parse_manifest(body) else return
-    for dep in manifest.deps.items {
+    for dep in manifest.deps {
         if .Path(p) := dep.source {
             d := load.canonical_path(load.join(root, p))
-            if d not in seen.items {
+            if d not in seen {
                 seen.push(d)!
                 path_dependencies(d, seen)
             }
@@ -278,10 +278,10 @@ module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List
         }
         if not under { continue }
         skip := false
-        for name in load.split(d).names.items {
+        for name in load.split(d).names {
             if load.skipped_dir(name) { skip = true }
         }
-        if skip or d in dirs.items { continue }
+        if skip or d in dirs { continue }
         dirs.push(d)!
     }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
@@ -291,7 +291,7 @@ module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List
 
 /// Whether some file of module directory `dir` mentions `name`.
 mentions :: fn(dir: string, name: string, overlays: []const load.Overlay) -> bool needs Alloc + Fs {
-    for f in module_files_in(dir, overlays).items {
+    for f in module_files_in(dir, overlays) {
         if t := load.overlay_text(overlays, f) {
             if str.contains(t, name) { return true }
         } else if bytes := fs.read_all(f) {
@@ -307,7 +307,7 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
         if stamp(e.dirs, overlays) is e.stamp { return e.facts }
     }
     primary: ?string = null
-    for f in module_files_in(dir, overlays).items {
+    for f in module_files_in(dir, overlays) {
         if p := primary {
             if path_less(f, p) { primary = f }
         } else {
@@ -329,11 +329,11 @@ store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Ov
     dirs := list(string)
     for kv in a.files.entries() {
         d := dir_of(kv.key)
-        if d not in dirs.items { dirs.push(dupe(d)!)! }
+        if d not in dirs { dirs.push(dupe(d)!)! }
     }
-    if dir not in dirs.items { dirs.push(dir)! }
+    if dir not in dirs { dirs.push(dir)! }
     kept := list(string)
-    for d in dirs.items {
+    for d in dirs {
         if not load.starts_with(d, std) { kept.push(d)! }
     }
     s := stamp(kept.items, overlays)
@@ -350,7 +350,7 @@ pub Found :: struct {
 
 /// The text of a file of one of the modules found.
 found_text :: fn(f: ^const Found, path: string) -> ?string {
-    for m in f.modules.items {
+    for m in f.modules {
         if t := text_in(m, path) { return t }
     }
     return null

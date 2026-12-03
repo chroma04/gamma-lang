@@ -92,8 +92,8 @@ Open :: struct {
 
 /// Marks the end of a statement or argument at the innermost level.
 reset_colon :: fn(stack: ^List(Open), top_colon: ^bool) {
-    if stack.items.len > 0 {
-        stack.items[stack.items.len - 1].colon = false
+    if stack.len > 0 {
+        stack[stack.len - 1].colon = false
     } else {
         top_colon^ = false
     }
@@ -141,7 +141,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             .Underscore, .Int(_), .Float(_), .Str(_), .Intrinsic(_) => { ends = true }
             .Attribute(_) => { ends = false }
             .Keyword(k) => {
-                if k is .Match { pending_matches.push(stack.items.len)! }
+                if k is .Match { pending_matches.push(stack.len)! }
                 ends = k in (Keyword.True, Keyword.False, Keyword.Null)
             }
             .Punct(p) => match p {
@@ -150,24 +150,24 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ta = true
                     open = true
                     attr := prev_kind is .Attribute(_)
-                    stack.push(Open(info: infos.items.len, prefix: false, attr: attr, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: attr, colon: false))!
                     ends = false
                 }
                 .LBracket => {
                     tb = ends
                     ta = true
                     open = true
-                    stack.push(Open(info: infos.items.len, prefix: not ends, attr: false, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: not ends, attr: false, colon: false))!
                     ends = false
                 }
                 .LBrace => {
-                    if pending_matches.items.len > 0 and pending_matches.items[pending_matches.items.len - 1] is stack.items.len {
+                    if pending_matches.len > 0 and pending_matches[pending_matches.len - 1] is stack.len {
                         _ = pending_matches.pop()
                         match_body = true
                     }
                     ta = adjacent_close(src, toks, i)
                     open = true
-                    stack.push(Open(info: infos.items.len, prefix: false, attr: false, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: false, colon: false))!
                     ends = false
                 }
                 .RParen, .RBracket, .RBrace => {
@@ -182,7 +182,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                             ends = false
                         }
                         if p is .RBrace {
-                            tb = o.info + 1 is infos.items.len and all_white(src[infos.items[o.info].hi..lo])
+                            tb = o.info + 1 is infos.len and all_white(src[infos[o.info].hi..lo])
                         }
                     }
                 }
@@ -203,7 +203,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     // spacing: `1.` written next to `5`, or to a name that reads as an
                     // exponent or as hexadecimal digits, would be a float.
                     if p is .Dot and prev_kind is .Int(_) {
-                        tb = infos.items.len > 0 and infos.items[infos.items.len - 1].hi is lo
+                        tb = infos.len > 0 and infos[infos.len - 1].hi is lo
                         ta = usize(toks[i + 1].span.lo) is hi
                     }
                     ends = false
@@ -214,10 +214,10 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                         ends = false
                     } else {
                         // `name: T : value` binds a constant; the second colon is spaced.
-                        seen := if stack.items.len > 0 { stack.items[stack.items.len - 1].colon } else { top_colon }
+                        seen := if stack.len > 0 { stack[stack.len - 1].colon } else { top_colon }
                         tb = not seen
                         ta = false
-                        if stack.items.len > 0 { stack.items[stack.items.len - 1].colon = true } else { top_colon = true }
+                        if stack.len > 0 { stack[stack.len - 1].colon = true } else { top_colon = true }
                         ends = false
                     }
                 }

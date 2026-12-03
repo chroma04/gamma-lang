@@ -71,7 +71,7 @@ ranking :: fn(counts: ^hm.HashMap(string, u32), top: usize) -> AllocError!List(C
     errdefer all.deinit()
     for e in counts.entries() { try all.push(Count(word: e.key, n: e.value)) }
     all.items.sort_by(more_frequent)
-    if all.items.len > top { all.truncate(top) }
+    if all.len > top { all.truncate(top) }
     return all
 }
 
@@ -88,7 +88,7 @@ run :: fn(top: usize) -> Failure!() needs In + Alloc + Out {
 
     table := try ranking(&counts, top)
     defer table.deinit()
-    for c in table.items { print("{:<12} {:>5}\n", c.word, c.n) }
+    for c in table { print("{:<12} {:>5}\n", c.word, c.n) }
 }
 
 // Reads `--top N`; returns null after reporting a problem on standard error.
@@ -150,10 +150,10 @@ test "ranking breaks ties alphabetically and truncates" {
     ok(count_words(&counts, &keys, "b a c b a d"))
     table := ok(ranking(&counts, 3))
     defer table.deinit()
-    expect_eq(table.items.len, 3)
-    expect(table.items[0].word is "a" and table.items[0].n is 2)
-    expect(table.items[1].word is "b")
-    expect(table.items[2].word is "c")
+    expect_eq(table.len, 3)
+    expect(table[0].word is "a" and table[0].n is 2)
+    expect(table[1].word is "b")
+    expect(table[2].word is "c")
 }
 
 test "words splits on everything but letters, digits and apostrophes" {

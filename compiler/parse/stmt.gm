@@ -177,7 +177,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     } else {
         return !p.expected("`::`, `:=` or `:` in a binding")
     }
-    init := box(try p.parse_rhs(names.items.len))
+    init := box(try p.parse_rhs(names.len))
     return ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
 }
 
@@ -189,7 +189,7 @@ parse_rhs :: fn(p: ^Parser, targets: usize) -> Abort!ast.Expr needs Alloc {
     elems := list(ast.TupleElem)
     elems.push(ast.TupleElem(name: null, value: first))!
     while p.eat(.Comma) { elems.push(ast.TupleElem(name: null, value: try p.parse_expr()))! }
-    last := elems.items[elems.items.len - 1].value.span
+    last := elems[elems.len - 1].value.span
     return p.mk_expr(.Tuple(elems.items), first.span.to(last))
 }
 
@@ -200,11 +200,11 @@ parse_expr_or_assign :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
     while p.eat(.Comma) { places.push(try p.parse_expr())! }
     if op := assign_op(p.kind()) {
         _ = p.bump()
-        value := box(try p.parse_rhs(places.items.len))
+        value := box(try p.parse_rhs(places.len))
         return .Assign(places: places.items, op: op, value: value)
     }
-    if places.items.len > 1 { return !p.expected("an assignment operator after the list of places") }
-    return .Expr(box(places.items[0]))
+    if places.len > 1 { return !p.expected("an assignment operator after the list of places") }
+    return .Expr(box(places[0]))
 }
 
 /// The statement after `defer` or `errdefer`: a block, an expression or an assignment.
@@ -241,8 +241,8 @@ parse_cond :: fn(p: ^Parser) -> Abort!ast.Cond needs Alloc {
     try p.parse_cond_parts(&parts)
     // The parts are joined by `and`, so an `or` directly inside one of them mixes the
     // two operators (§7.8).
-    if parts.items.len > 1 {
-        for part in parts.items {
+    if parts.len > 1 {
+        for part in parts {
             e := match part {
                 .Expr(x) => x
                 .Bind(_, value) => value

@@ -46,21 +46,21 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         }
     }
     packed := ast.Arg(kind: .Positional(synthetic(.Underscore, span)), span: span)
-    if rest.items.len is 1 and .Spread(e) := args[rest.items[0]].kind {
+    if rest.len is 1 and .Spread(e) := args[rest[0]].kind {
         inner := new(e)!
-        packed = ast.Arg(kind: .Positional(synthetic(.Elements(inner), e.span)), span: args[rest.items[0]].span)
+        packed = ast.Arg(kind: .Positional(synthetic(.Elements(inner), e.span)), span: args[rest[0]].span)
     } else {
         elems := list(ast.TupleElem)
-        for k in rest.items {
+        for k in rest {
             match args[k].kind {
                 .Positional(e) => elems.push(ast.TupleElem(name: null, value: e))!
                 _ => return .Error(span: args[k].span, message: "a spread passes the rest arguments only on its own: `f(a, ..t)`")
             }
         }
         sp := span
-        if rest.items.len > 0 {
-            first := args[rest.items[0]].span
-            last := args[rest.items[rest.items.len - 1]].span
+        if rest.len > 0 {
+            first := args[rest[0]].span
+            last := args[rest[rest.len - 1]].span
             sp = source.Span(file: first.file, lo: first.lo, hi: last.hi)
         } else {
             at := span.hi.max(1) - 1
@@ -70,16 +70,16 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
     }
     // The rest arguments go where the first of them stood (named arguments keep their
     // places).
-    pos := out.items.len
-    if rest.items.len > 0 {
-        first := rest.items[0]
+    pos := out.len
+    if rest.len > 0 {
+        first := rest[0]
         n: usize = 0
         for k in 0..first {
-            if k not in rest.items { n += 1 }
+            if k not in rest { n += 1 }
         }
         pos = n
     }
-    out.insert(pos.min(out.items.len), packed)!
+    out.insert(pos.min(out.len), packed)!
     return .Args(out.items)
 }
 
@@ -184,7 +184,7 @@ elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Loa
             }
             ty := tys.intern(.Tuple(ts.items, empty_slice(string)))
             agg := tir.mk(ty, .Aggregate(elems.items), span)
-            if stmts.items.len is 0 { return agg }
+            if stmts.len is 0 { return agg }
             return block_typed(ty, stmts.items, agg, span)
         }
         // Anything else is passed on as it is, for the caller to check.
@@ -235,7 +235,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         }
         v := cx.expr(&e, null)
         vt := cx.infer.resolve(cx.s, v.ty)
-        name := str.format("<arg{}>", cx.locals.items.len)!
+        name := str.format("<arg{}>", cx.locals.len)!
         local := cx.new_local(name, vt, false, e.span)
         stmts.push(.Let(local, v))!
         cx.declare(name, .Var(local), e.span)

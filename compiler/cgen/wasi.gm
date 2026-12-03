@@ -54,7 +54,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     bytes := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_error(e))! }
     modules := import_modules(bytes) else e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e)! }
     asyncified := false
-    for m in modules.items {
+    for m in modules {
         if m is "asyncify" { asyncified = true }
     }
     if not asyncified { return () }
@@ -191,8 +191,8 @@ test "the imports of a module are read" {
             expect_eq(e, "")
             return
         }
-        expect_eq(mods.items.len, 1)
-        expect_eq(mods.items[0], "env")
+        expect_eq(mods.len, 1)
+        expect_eq(mods[0], "env")
         bad := [4]u8(1, 2, 3, 4)
         expect(modules_error(import_modules(bad[..])).len > 0)
     }

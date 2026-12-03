@@ -89,7 +89,7 @@ pub Lock :: struct {
 
 /// The entry for the source `url` (and `subdir`), if the lock has it.
 find_locked :: fn(l: ^const Lock, url: string, subdir: ?string) -> ?LockedPackage {
-    for p in l.packages.items {
+    for p in l.packages {
         if p.url is url and p.subdir is subdir { return p }
     }
     return null
@@ -209,11 +209,11 @@ option_less :: fn(a, b: ?string) -> bool {
 #allow("needless-pub")
 pub render_lock :: fn(l: ^const Lock) -> string needs Alloc {
     pkgs := list(LockedPackage)
-    for p in l.packages.items { pkgs.push(p)! }
+    for p in l.packages { pkgs.push(p)! }
     pkgs.items.sort_by(package_less)
     out := list(u8)
     out.write("{}\nversion = 1\n", LOCK_HEADER)!
-    for p in pkgs.items {
+    for p in pkgs {
         out.write("\n[[package]]\nname = {}\n", toml_string(p.name))!
         source := if is_archive(&p) { p.url } else { str.format("git+{}", p.url)! }
         out.write("source = {}\n", toml_string(source))!
@@ -231,7 +231,7 @@ pub render_lock :: fn(l: ^const Lock) -> string needs Alloc {
         deps.items.sort()
         quoted := list(string)
         for i, d in enumerate(deps.items) {
-            if i > 0 and deps.items[i - 1] is d { continue }
+            if i > 0 and deps[i - 1] is d { continue }
             quoted.push(toml_string(d))!
         }
         out.write("dependencies = [{}]\n", str.join(quoted.items, ", ")!)!
@@ -387,7 +387,7 @@ test "a lock round trips and is ordered" {
             return
         }
         expect_eq(render_lock(&back), text)
-        expect_eq(back.packages.items.len, 3)
+        expect_eq(back.packages.len, 3)
         expect(find_locked(&back, "https://h/z", "pkg/http") is not null)
         expect(find_locked(&back, "https://h/z", null) is null)
     }
@@ -425,7 +425,7 @@ test "bad files are rejected" {
         expect(parse_lock("version = 1\n[[package]]\nname = \"a\"\n") is !_)
         empty := Lock(packages: list(LockedPackage))
         back := parse_lock(render_lock(&empty)) else return
-        expect_eq(back.packages.items.len, 0)
+        expect_eq(back.packages.len, 0)
         expect_eq(
             lock_error("garbage = ["),
             "TOML parse error at line 1, column 12\n  |\n1 | garbage = [\n  |            ^\nexpected a value",

@@ -75,11 +75,11 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     }
     ascii := bits < 0x80
     sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii))!
-    return (sm.files.items.len - 1).to(u32)
+    return (sm.files.len - 1).to(u32)
 }
 
 /// The file with id `id`.
-pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files.items[usize(id)]
+pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[usize(id)]
 
 /// The line and column of byte `offset` (an offset past the end is the end).
 pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {

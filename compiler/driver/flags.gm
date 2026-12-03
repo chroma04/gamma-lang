@@ -299,10 +299,10 @@ pub scan :: fn(args: []const string, at: usize, repl: bool) -> Scan needs Alloc 
 /// Why `value` is not one that `spec` accepts, if it is not.
 value_error :: fn(spec: ^const OptionSpec, value: string) -> ?string needs Alloc {
     if spec.refuse.len > 0 and value is spec.refuse { return spec.refuse_message }
-    name := words(spec.names).items[0]
+    name := words(spec.names)[0]
     if spec.choices.len > 0 {
         choices := words(spec.choices)
-        if value not in choices.items { return str.format("invalid value `{}` for {} (expected {})", value, name, choice_list(choices.items))! }
+        if value not in choices { return str.format("invalid value `{}` for {} (expected {})", value, name, choice_list(choices.items))! }
     }
     if spec.nonempty and value.len is 0 { return str.format("`{}=` needs {}", name, spec.needs)! }
     return null

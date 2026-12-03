@@ -7,7 +7,7 @@ fn_addr :: fn(m: ^const Machine, f: u32) -> u64 => CODE_BASE + 16 * u64(f)
 fn_from_addr :: fn(m: ^const Machine, addr: u64) -> ?u32 {
     if addr < CODE_BASE or (addr - CODE_BASE) % 16 is not 0 { return null }
     id := (addr - CODE_BASE) / 16
-    if id >= u64(m.s.fns.items.len) { return null }
+    if id >= u64(m.s.fns.len) { return null }
     return id.to(u32)
 }
 
@@ -15,8 +15,8 @@ fn_from_addr :: fn(m: ^const Machine, addr: u64) -> ?u32 {
 #inline
 fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     i := us(f)
-    if i < m.infos.items.len {
-        if x := m.infos.items[i] { return x }
+    if i < m.infos.len {
+        if x := m.infos[i] { return x }
     }
     return m.make_fn_info(f)
 }
@@ -25,8 +25,8 @@ fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
 #noinline
 make_fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     i := us(f)
-    while m.infos.items.len <= i { m.infos.push(null)! }
-    if x := m.infos.items[i] { return x }
+    while m.infos.len <= i { m.infos.push(null)! }
+    if x := m.infos[i] { return x }
     def := m.func(f)
     made := m.make_info(f, def.locals, def.body)
     made.cost = m.s.frame_cost(def.locals, def.body)
@@ -37,7 +37,7 @@ make_fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     if m.kind(def.ret) is .Result(_, _) { made.err_flag = m.offsets(def.ret)[0] }
     made.ret_ty = def.ret
     // Registered before its body is lowered.
-    m.infos.items[i] = made
+    m.infos[i] = made
     made.frame_size = made.store_size
     if def.body is not null {
         // Compiled from the body's LIR, which gives the frame its own locals first.
@@ -65,7 +65,7 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
     for i, l in enumerate(locals) {
         n := m.size(l.ty)
         a := m.align(l.ty).max(1).min(8)
-        word := n > 0 and n <= 8 and not addressed.items[i]
+        word := n > 0 and n <= 8 and not addressed[i]
         if word { a = 8 }
         top = (top + a - 1) / a * a
         offs.push(top)!
@@ -78,8 +78,8 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
 
 /// The frame with handle `h`.
 frame_of :: fn(m: ^const Machine, h: u64) -> ?^Frame {
-    if h is 0 or h > u64(m.frames.items.len) { return null }
-    return m.frames.items[us(h - 1)]
+    if h is 0 or h > u64(m.frames.len) { return null }
+    return m.frames[us(h - 1)]
 }
 
 /// A new frame for a call of `fn_id` (with `info`) whose result goes to `ret`, with its
@@ -131,11 +131,11 @@ grow_mem_buf :: fn(m: ^Machine, fr: ^Frame, n: usize) needs Alloc {
 frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
     if fr.handle is not 0 { return fr.handle }
     if h := m.free_frames.pop() {
-        m.frames.items[us(h)] = fr
+        m.frames[us(h)] = fr
         fr.handle = h + 1
     } else {
         m.frames.push(fr)!
-        fr.handle = m.frames.items.len.to(u32)
+        fr.handle = m.frames.len.to(u32)
     }
     return fr.handle
 }
@@ -143,7 +143,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
 /// Ends frame `fr`: its allocations die and its handle is free again.
 #inline
 end_frame :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
-    if fr.allocs.items.len > 0 or fr.defers.items.len > 0 or fr.handle is not 0 or m.pooled >= 256 {
+    if fr.allocs.len > 0 or fr.defers.len > 0 or fr.handle is not 0 or m.pooled >= 256 {
         m.end_frame_slow(fr)
         return ()
     }
@@ -155,14 +155,14 @@ end_frame :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
 /// `end_frame` for a frame with something to undo, or when the pool is full.
 #noinline
 end_frame_slow :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
-    if fr.allocs.items.len > 0 {
-        for a in fr.allocs.items { _ = m.mem.kill(a) }
+    if fr.allocs.len > 0 {
+        for a in fr.allocs { _ = m.mem.kill(a) }
         fr.allocs.clear()
         fr.mem.fill(0)
     }
-    if fr.defers.items.len > 0 { fr.defers.clear() }
+    if fr.defers.len > 0 { fr.defers.clear() }
     if fr.handle is not 0 {
-        m.frames.items[us(fr.handle - 1)] = null
+        m.frames[us(fr.handle - 1)] = null
         m.free_frames.push(fr.handle - 1)!
     }
     if m.pooled < 256 {

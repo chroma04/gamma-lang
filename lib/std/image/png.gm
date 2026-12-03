@@ -19,10 +19,10 @@ put32 :: fn(out: ^List(u8), v: u32) -> AllocError!() {
 // Appends a chunk: its length, type, data and the CRC of type and data.
 chunk :: fn(out: ^List(u8), kind: string, data: []const u8) -> AllocError!() {
     try put32(out, data.len.to(u32))
-    start := out.items.len
+    start := out.len
     try out.extend(kind)
     try out.extend(data)
-    try put32(out, crc32.checksum(out.items[start..]))
+    try put32(out, crc32.checksum(out[start..]))
     return ()
 }
 
@@ -113,10 +113,10 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
     try chunk(out, "IHDR", ihdr[..])
     i: usize = 0
     while true {
-        n := (packed.items.len - i).min(IDAT_SIZE)
-        try chunk(out, "IDAT", packed.items[i..i + n])
+        n := (packed.len - i).min(IDAT_SIZE)
+        try chunk(out, "IDAT", packed[i..i + n])
         i += n
-        if i is packed.items.len { break }
+        if i is packed.len { break }
     }
     try chunk(out, "IEND", "")
     return ()
@@ -311,7 +311,7 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
         if e is .TooLarge { return !.Malformed(pos) }
         return !.Compressed(e)
     }
-    if raw.items.len is not expected { return !.Malformed(pos) }
+    if raw.len is not expected { return !.Malformed(pos) }
     img := try new(info.width, info.height)
     errdefer img.deinit()
     if info.interlaced {
@@ -319,7 +319,7 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
         for p in ADAM7 {
             w := (info.width - info.width.min(p[0]) + p[2] - 1) / p[2]
             h := (info.height - info.height.min(p[1]) + p[3] - 1) / p[3]
-            if w > 0 and h > 0 { used += try unfilter(&info, raw.items[used..], w, h, p, &img, pos) }
+            if w > 0 and h > 0 { used += try unfilter(&info, raw[used..], w, h, p, &img, pos) }
         }
     } else {
         _ = try unfilter(&info, raw.items, info.width, info.height, [_]usize(0, 0, 1, 1), &img, pos)

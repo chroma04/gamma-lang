@@ -59,7 +59,7 @@ architecture_names_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if e.kind is not .Dir { continue }
         if not str.contains(doc, str.format("compiler/{}/", e.name)!) { missing.write(" compiler/{}/", e.name)! }
     }
-    try t.check(missing.items.len is 0, "docs/architecture.md does not mention:{}", missing.items)
+    try t.check(missing.len is 0, "docs/architecture.md does not mention:{}", missing.items)
     return ()
 }
 
@@ -138,12 +138,12 @@ split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     try t.check(fs.exists(kit.join(dir, "life.rt.c")), "life.rt.c was not written")
     try t.check(fs.exists(kit.join(dir, "life.c")), "life.c was not written")
-    try t.check(sources.items.len >= 4, "expected the runtime and a unit per source file, found {}", sources.items)
+    try t.check(sources.len >= 4, "expected the runtime and a unit per source file, found {}", sources.items)
     ahead := kit.join(dir, "ahead")
     fs.make_dir_all(ahead) else e => return !t.fail("cannot make {}: {}", ahead, e)
     tc := driver.from_env() else e => return !t.fail("{}", e)
     objects := list(string)
-    for name in sources.items {
+    for name in sources {
         text := try t.read(kit.join(dir, name))
         object := kit.join(ahead, str.format("{}.o", pkg.sha256_hex(text)[0..16])!)
         cc := cc_command(&tc)
@@ -178,7 +178,7 @@ split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(not e.name.ends_with(".c"), "the build compiled {} though its object was at hand", e.name)
         if e.name.ends_with(".o") { taken += 1 }
     }
-    try t.check(taken is sources.items.len, "the build took {} of {} objects", taken, sources.items.len)
+    try t.check(taken is sources.len, "the build took {} of {} objects", taken, sources.len)
     again := try t.run(kit.command(built))
     try t.expect_text("the output of the build", expected, again.out)
     return ()

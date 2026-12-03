@@ -50,7 +50,7 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
         .Ident(id) => {
             // A constant of the module: `DEBUG :: true`.
             d := l.lookup(module, id.name) else return null
-            .Binding(b) := l.decls.items[d].item.kind else return null
+            .Binding(b) := l.decls[d].item.kind else return null
             if b.kind is .Var or b.ty is not null { return null }
             return l.eval(module, b.init, depth + 1)
         }

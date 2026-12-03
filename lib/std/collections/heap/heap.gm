@@ -97,31 +97,31 @@ sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
 /// Adds `x`.
 pub push :: fn(T: type, h: ^Heap(T), x: T) -> AllocError!() {
     try h.data.push(x)
-    sift_up(h, h.data.items.len - 1)
+    sift_up(h, h.data.len - 1)
     return ()
 }
 
 /// Removes and returns the element that comes first, or `null` if the heap is empty.
 pub pop :: fn(T: type, h: ^Heap(T)) -> ?T {
     last := h.data.pop() else return null
-    if h.data.items.len is 0 { return last }
-    top := h.data.items[0]
-    h.data.items[0] = last
+    if h.data.len is 0 { return last }
+    top := h.data[0]
+    h.data[0] = last
     sift_down(h, 0)
     return top
 }
 
 /// The element that comes first, without removing it.
 pub peek :: fn(T: type, h: ^const Heap(T)) -> ?T {
-    if h.data.items.len is 0 { return null }
-    return h.data.items[0]
+    if h.data.len is 0 { return null }
+    return h.data[0]
 }
 
 /// The number of elements.
-pub len :: fn(T: type, h: ^const Heap(T)) -> usize => h.data.items.len
+pub len :: fn(T: type, h: ^const Heap(T)) -> usize => h.data.len
 
 /// Whether the heap has no elements.
-pub is_empty :: fn(T: type, h: ^const Heap(T)) -> bool => h.data.items.len is 0
+pub is_empty :: fn(T: type, h: ^const Heap(T)) -> bool => h.data.len is 0
 
 /// Removes every element, keeping the storage.
 pub clear :: fn(T: type, h: ^Heap(T)) {

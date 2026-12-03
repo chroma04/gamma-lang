@@ -287,14 +287,14 @@ write_float :: fn(x: f64, out: ^List(u8)) needs Alloc {
         out.extend("0.")!
         for _ in 0..(-point).bits(u64).wrap(usize) { out.push('0')! }
         out.extend(digits.items)!
-    } else if point >= digits.items.len.wrap(i64) {
+    } else if point >= digits.len.wrap(i64) {
         out.extend(digits.items)!
-        for _ in 0..(point - digits.items.len.wrap(i64)).bits(u64).wrap(usize) { out.push('0')! }
+        for _ in 0..(point - digits.len.wrap(i64)).bits(u64).wrap(usize) { out.push('0')! }
     } else {
         k := point.bits(u64).wrap(usize)
-        out.extend(digits.items[..k])!
+        out.extend(digits[..k])!
         out.push('.')!
-        out.extend(digits.items[k..])!
+        out.extend(digits[k..])!
     }
 }
 

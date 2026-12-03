@@ -336,7 +336,7 @@ kernel_main :: fn() needs Sys {
     with uart, fb.allocator() {
         names := list(string)
         _ = names.push("boot")
-        print("hello from {} ({} entries)\n", "the kernel", names.items.len)
+        print("hello from {} ({} entries)\n", "the kernel", names.len)
     }
 }
 

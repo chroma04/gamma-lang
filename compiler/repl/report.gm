@@ -27,19 +27,19 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
     _ = view.add("<session>", sm.file(file).text)
     // Stable order by position.
     order := list(usize)
-    for i in 0..diags.list.items.len {
-        k := (diags.list.items[i].span.file, diags.list.items[i].span.lo)
-        at := order.items.len
+    for i in 0..diags.list.len {
+        k := (diags.list[i].span.file, diags.list[i].span.lo)
+        at := order.len
         while at > 0 {
-            p := diags.list.items[order.items[at - 1]].span
+            p := diags.list[order[at - 1]].span
             if (p.file, p.lo) <= k { break }
             at -= 1
         }
         order.insert(at, i)!
     }
     out := list(u8)
-    for i in order.items {
-        d := &diags.list.items[i]
+    for i in order {
+        d := &diags.list[i]
         if d.span is source.DUMMY or d.span.file is not file {
             if d.severity is .Error { diag.render(sm, d, format, &out) }
             continue
@@ -47,7 +47,7 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
         inside := (d.span.lo >= lo or d.span.hi > lo) and d.span.lo <= hi
         if not inside and d.severity is not .Error { continue }
         labels := list(diag.Label)
-        for l in d.labels.items {
+        for l in d.labels {
             if s := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message))! }
         }
         nd := diag.Diagnostic(

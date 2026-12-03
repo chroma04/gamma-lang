@@ -74,7 +74,7 @@ arguments_as_bytes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     backends := list(string)
     backends.push("--backend=interp")!
     if t.cfg.c { backends.push("--backend=c")! }
-    for backend in backends.items {
+    for backend in backends {
         out := try t.run(t.gamma([_]string("run", backend, file, "a\xff\xfeb", "plain")))
         try t.check(out.success(), "{}: {}", backend, out.err)
         // Both back ends give the program the source path as its name.

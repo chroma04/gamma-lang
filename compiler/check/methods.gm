@@ -48,6 +48,10 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
     }
     // 3. A function of the module that declares the receiver's type.
     if e := cx.module_method(recv, mname, internal, args, span) { return e }
+    // 4. A builtin method of the slice the struct embeds (§5.10.3).
+    if s := cx.using_slice(recv) and (name.name in ("get", "get_ptr", "first", "last") or name.name in SLICE_FNS) {
+        if e := cx.builtin_method(s, cx.infer.resolve(cx.s, s.ty), name, args, span) { return e }
+    }
     d := diag.error(name.span, str.format("type `{}` has no method `{}`", cx.show(cx.infer.resolve(cx.s, rty)), name.name)!)
     cx.emit_with_continuation_note(d, base.span, name.span)
     return error_expr(cx.s, span)
@@ -468,8 +472,8 @@ slice_fn :: fn(cx: ^FnCx, base: ^Expr, n: string, args: []const ast.Arg, span: s
 /// Function `name` of the core module `core/<module>`.
 core_fn :: fn(cx: ^FnCx, module: string, name: string) -> ?u32 needs Load {
     mname := str.format("core/{}", module)!
-    for m in cx.s.l.core_modules.items {
-        if cx.s.l.modules.items[m].name is not mname { continue }
+    for m in cx.s.l.core_modules {
+        if cx.s.l.modules[m].name is not mname { continue }
         d := cx.s.l.lookup(m, name) else return null
         .Fn(f) := cx.s.resolve_decl(d) else return null
         return f
@@ -542,7 +546,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     s := rty
     if .Ptr(_, p) := tys.kind(rty) { s = p }
     .Adt(id, _) := tys.kind(s) else return null
-    module := cx.s.adts.items[usize(id)].module
+    module := cx.s.adts[usize(id)].module
     d := cx.s.l.lookup(module, name.name) else return cx.op_method(recv, rty, s, module, name, args, span)
     .Fn(f) := cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span)
     if not internal and not cx.s.decl_visible(d, cx.module) {
@@ -550,7 +554,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
         return error_expr(cx.s, span)
     }
     cx.s.note_use_from(d, cx.module)
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     // A function whose first parameter is not the receiver's type leaves the name to an
     // operation that takes it (§7.10).
     first: ?sema.ParamInfo = null
@@ -601,9 +605,9 @@ fits_receiver :: fn(tys: ^const types.Types, p: Ty, a: Ty) -> bool {
 /// whose first parameter takes `e` (by value or as a pointer to it): a perform.
 op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
-    for n in cx.s.l.modules.items[module].scope.items {
+    for n in cx.s.l.modules[module].scope {
         .Effect(eff) := cx.s.resolve_decl(n.decl) else continue
-        info := cx.s.effects.items[usize(eff)]
+        info := cx.s.effects[usize(eff)]
         if info.module is not module or info.params.len > 0 { continue }
         if not cx.s.decl_visible(n.decl, cx.module) { continue }
         for op_i, o in enumerate(info.ops) {
@@ -681,7 +685,7 @@ perform_named :: fn(cx: ^FnCx, named: EffectNamed, name: ast.Ident, args: []cons
             inst = r
         }
     }
-    info := cx.s.effects.items[usize(eff)]
+    info := cx.s.effects[usize(eff)]
     for i, o in enumerate(info.ops) {
         if o.name is not name.name { continue }
         if r := inst { return cx.perform_op_as(r, i.to(u32), args, span) }

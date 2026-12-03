@@ -83,7 +83,7 @@ declaration_ids :: fn(m: ^const Module) -> []string needs Alloc {
         }
         id: string = base.items
         n: u32 = 2
-        while id in seen.items or id is "contents" {
+        while id in seen or id is "contents" {
             id = str.format("{}-{}", base.items, n)!
             n += 1
         }

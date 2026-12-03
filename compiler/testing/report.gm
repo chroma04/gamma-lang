@@ -123,13 +123,13 @@ summarize :: fn(output: string) -> ?(line: string, rest: string) needs Alloc {
     }
     n_iters := iters else return null
     if samples is 0 or n_iters <= 0.0 { return null }
-    for i in 0..per_run.items.len { per_run.items[i] = per_run.items[i] / n_iters }
+    for i in 0..per_run.len { per_run[i] = per_run[i] / n_iters }
     n := samples.to(f64)
     total: f64 = 0.0
-    for x in per_run.items { total += x }
+    for x in per_run { total += x }
     mean := total / n
     squares: f64 = 0.0
-    for x in per_run.items { squares += (x - mean) * (x - mean) }
+    for x in per_run { squares += (x - mean) * (x - mean) }
     var := squares / n
     rel: f64 = if mean > 0.0 { math.sqrt(var) / mean * 100.0 } else { 0.0 }
     summary := str.format("{} (± {:.1}%, {} samples of {} runs)", fmt_per_run(mean), rel, samples, n_iters.sat(u64))!

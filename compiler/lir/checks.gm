@@ -134,10 +134,10 @@ comparison :: fn(op: tir.BinOp, a, b: Sym) -> ?Cmp => match op {
 
 /// The comparison temporary `t` holds the result of, if it does.
 cmp_of :: fn(e: ^Elider, t: u32) -> ?Cmp {
-    i := e.cmps.items.len
+    i := e.cmps.len
     while i > 0 {
         i -= 1
-        if e.cmps.items[i].temp is t { return e.cmps.items[i].cmp }
+        if e.cmps[i].temp is t { return e.cmps[i].cmp }
     }
     return null
 }
@@ -163,11 +163,11 @@ plain :: fn(a, b: Sym, strict: bool) -> bool {
 /// (`a < c <= b`, `a <= c < b`, ...).
 holds :: fn(e: ^Elider, a, b: Sym, strict: bool) -> bool {
     if plain(a, b, strict) { return true }
-    for f in e.facts.items {
+    for f in e.facts {
         if not same(f.a, a) { continue }
         rest := strict and not f.strict
         if plain(f.b, b, rest) { return true }
-        for g in e.facts.items {
+        for g in e.facts {
             if same(g.a, f.b) and plain(g.b, b, rest and not g.strict) { return true }
         }
     }
@@ -197,7 +197,7 @@ range_proven :: fn(e: ^Elider, lo, hi: Value, len: ?Value, inclusive: bool) -> b
 
 /// Walks the list `insts`, removing the checks it proves; returns what is left of it.
 walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
-    mark := e.facts.items.len
+    mark := e.facts.len
     n: usize = 0
     for i in 0..insts.len {
         if e.step(&insts[i]) {
@@ -214,8 +214,8 @@ walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
 /// Walks a list nested in an instruction, with the fact `cond` (if any) learnt first;
 /// afterwards the locals stored in it are no longer known.
 nested :: fn(e: ^Elider, insts: []Inst, cond: ?Value, truth: bool) -> []Inst needs Alloc {
-    mark := e.facts.items.len
-    log := e.log.items.len
+    mark := e.facts.len
+    log := e.log.len
     if c := cond { e.learn(c, truth) }
     out := e.walk(insts)
     e.facts.truncate(mark)
@@ -225,7 +225,7 @@ nested :: fn(e: ^Elider, insts: []Inst, cond: ?Value, truth: bool) -> []Inst nee
 
 /// Starts new generations of the locals stored since the log was `log` long.
 forget_since :: fn(e: ^Elider, log: usize) {
-    for i in log..e.log.items.len { e.havoc(e.log.items[i]) }
+    for i in log..e.log.len { e.havoc(e.log[i]) }
 }
 
 /// Records a store to local `l` holding `v` as a whole (or, `whole` false, in part).
@@ -296,14 +296,14 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
         }
         .Block(l, body) => { inst.op = .Block(l, e.nested(body, null, false)) }
         .Loop(l, body) => {
-            log := e.log.items.len
+            log := e.log.len
             if e.note_stores(body) { e.havoc_all() }
             inst.op = .Loop(l, e.nested(body, null, false))
             e.forget_since(log)
         }
         .DebugOnly(body) => { inst.op = .DebugOnly(e.nested(body, null, false)) }
         .With(l, tl, install, on, body) => {
-            log := e.log.items.len
+            log := e.log.len
             a := e.nested(install, null, false)
             b := e.nested(body, null, false)
             inst.op = .With(l, tl, a, on, b)

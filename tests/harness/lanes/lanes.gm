@@ -23,11 +23,11 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env 
         if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)!)! }
     }
     found.items.sort()
-    for f in found.items {
+    for f in found {
         out.push(kit.Test(name: str.format("{}/{}", name, f)!, run: run_in_lane, param: f))!
     }
     // A check that the lane exists and finds the tests.
-    out.push(kit.Test(name: str.format("{}/(lane)", name)!, run: lane_finds_tests, param: str.format("{}", found.items.len)!))!
+    out.push(kit.Test(name: str.format("{}/(lane)", name)!, run: lane_finds_tests, param: str.format("{}", found.len)!))!
 }
 
 /// A way of building the run tests other than for the host in their own mode.
@@ -121,7 +121,7 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         files.push(p)!
     }
     exp := try conformance.parse_expectations(t, files.items)
-    if exp.diags.items.len > 0 { return !t.skip("expects diagnostics") }
+    if exp.diags.len > 0 { return !t.skip("expects diagnostics") }
     if exp.stage is not .Run { return !t.skip("not a run test") }
     if d := exp.arch { if d is not ln.arch { return !t.skip("for arch: {}", d) } }
     if d := exp.endian { if d is not ln.endian { return !t.skip("for endian: {}", d) } }

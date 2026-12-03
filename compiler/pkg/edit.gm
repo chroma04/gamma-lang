@@ -147,22 +147,22 @@ add_dependency :: fn(original: string, name: string, dep: NewDep) -> string!stri
     if r := table_range(lines.items, "dependencies") {
         // After the last line of the table that holds an entry.
         last := r.end
-        while last > r.header + 1 and is_blank_or_comment(lines.items[last - 1]) { last -= 1 }
-        for l in lines.items[0..last] { out.extend(l)! }
-        if last > 0 and not lines.items[last - 1].ends_with("\n") { out.push('\n')! }
+        while last > r.header + 1 and is_blank_or_comment(lines[last - 1]) { last -= 1 }
+        for l in lines[0..last] { out.extend(l)! }
+        if last > 0 and not lines[last - 1].ends_with("\n") { out.push('\n')! }
         out.extend(entry)!
-        for l in lines.items[last..] { out.extend(l)! }
+        for l in lines[last..] { out.extend(l)! }
         return out.items
     }
     // Only subtables of `dependencies`: the table's own entries come first.
     for i, l in enumerate(lines.items) {
         if h := header_of(l) {
             if h.starts_with("dependencies.") {
-                for x in lines.items[0..i] { out.extend(x)! }
-                if i > 0 and not is_blank_or_comment(lines.items[i - 1]) { out.push('\n')! }
+                for x in lines[0..i] { out.extend(x)! }
+                if i > 0 and not is_blank_or_comment(lines[i - 1]) { out.push('\n')! }
                 out.extend("[dependencies]\n")!
                 out.extend(entry)!
-                for x in lines.items[i..] { out.extend(x)! }
+                for x in lines[i..] { out.extend(x)! }
                 return out.items
             }
         }
@@ -187,22 +187,22 @@ remove_dependency :: fn(original: string, name: string) -> string!string needs A
         keep := list(string)
         found := false
         i: usize = 0
-        while i < lines.items.len {
-            if i > r.header and i < r.end and not is_blank_or_comment(lines.items[i]) {
+        while i < lines.len {
+            if i > r.header and i < r.end and not is_blank_or_comment(lines[i]) {
                 n := entry_lines(lines.items, i)
-                k := key_of(lines.items[i]) else ""
+                k := key_of(lines[i]) else ""
                 if k is name {
                     // The entry goes, and the comments right above it.
                     found = true
-                    while keep.items.len > r.header + 1 and is_blank_or_comment(keep.items[keep.items.len - 1]) { _ = keep.pop() }
+                    while keep.len > r.header + 1 and is_blank_or_comment(keep[keep.len - 1]) { _ = keep.pop() }
                     i += n
                     continue
                 }
-                for j in 0..n { keep.push(lines.items[i + j])! }
+                for j in 0..n { keep.push(lines[i + j])! }
                 i += n
                 continue
             }
-            keep.push(lines.items[i])!
+            keep.push(lines[i])!
             i += 1
         }
         if found { return join_without(keep.items, 0, 0) }
@@ -211,7 +211,7 @@ remove_dependency :: fn(original: string, name: string) -> string!string needs A
     wanted := str.format("dependencies.{}", name)!
     if r := table_range(lines.items, wanted) {
         first := r.header
-        while first > 0 and is_blank_or_comment(lines.items[first - 1]) { first -= 1 }
+        while first > 0 and is_blank_or_comment(lines[first - 1]) { first -= 1 }
         return join_without(lines.items, first, r.end)
     }
     return !missing

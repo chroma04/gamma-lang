@@ -42,7 +42,7 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
             if b := cx.lookup_local(id.name) {
                 // A nested named function is called directly.
                 if .NestedFn(f) := b {
-                    if f in cx.open_fns.items {
+                    if f in cx.open_fns {
                         cx.recursive_without_ret(id.name, id.span)
                         return error_expr(cx.s, span)
                     }
@@ -141,10 +141,10 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
 
 /// A direct call of function `f`.
 call_fn :: fn(cx: ^FnCx, f: u32, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     if sig.generics.len > 0 { return cx.generic_call(f, null, args, span) }
     n := sig.params.len
-    variadic := f in cx.s.variadic_fns.items and args.len > n
+    variadic := f in cx.s.variadic_fns and args.len > n
     fixed := if variadic { args[..n] } else { args }
     bound := cx.bind_args(sig.params, sig.module, fixed, span, "function") else return error_expr(cx.s, span)
     all := bound.args
@@ -209,7 +209,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
     positional := list(bool)
     max: usize = 0
     for p in params {
-        ok := not sema.is_site(&p) and p.name not in named_here.items
+        ok := not sema.is_site(&p) and p.name not in named_here
         positional.push(ok)!
         if ok { max += 1 }
     }
@@ -247,7 +247,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
                 v := cx.arg_value(&e, params[i].ty)
                 if spreading { v = cx.bind_temp(v, &stmts) }
                 cx.place_iter_pre(&b.bound, &written, i, &stmts)
-                b.bound.items[i] = v
+                b.bound[i] = v
                 b.next += 1
             }
             .Named(n, e) => {
@@ -256,15 +256,15 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
                     _ = cx.expr(&e, null)
                     continue
                 }
-                if b.explicit.items[i] or (b.bound.items[i] is not null and not has_spread) {
+                if b.explicit[i] or (b.bound[i] is not null and not has_spread) {
                     cx.error(n.span, str.format("parameter `{}` is given more than once", n.name)!)
                 }
-                b.explicit.items[i] = true
+                b.explicit[i] = true
                 // A later explicit named argument overrides one supplied by a spread.
                 v := cx.arg_value(&e, params[i].ty)
                 if spreading { v = cx.bind_temp(v, &stmts) }
                 cx.place_iter_pre(&b.bound, &written, i, &stmts)
-                b.bound.items[i] = v
+                b.bound[i] = v
             }
             .Spread(e) => {
                 parts := cx.spread_parts(&e, &stmts) else {
@@ -286,7 +286,7 @@ argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (
     order := list(usize)
     for a in args {
         match a.kind {
-            .Positional(_) => order.push(order.items.len)!
+            .Positional(_) => order.push(order.len)!
             .Named(n, _) => {
                 if i := param_index(params, n.name) { order.push(i)! }
             }
@@ -294,8 +294,8 @@ argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (
         }
     }
     spreading := has_spread
-    for k in 1..order.items.len.max(1) {
-        if order.items[k - 1] > order.items[k] { spreading = true }
+    for k in 1..order.len.max(1) {
+        if order[k - 1] > order[k] { spreading = true }
     }
     return (has_spread: has_spread, spreading: spreading)
 }
@@ -312,7 +312,7 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
                 b.spread_failed = true
                 break
             }
-            if b.explicit.items[j] or b.bound.items[j] is not null {
+            if b.explicit[j] or b.bound[j] is not null {
                 cx.error(at, str.format("parameter `{}` is given more than once", n)!)
                 b.spread_failed = true
                 break
@@ -333,7 +333,7 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
             i = j
             b.next += 1
         }
-        b.bound.items[i] = cx.coerce(part.value, b.params[i].ty)
+        b.bound[i] = cx.coerce(part.value, b.params[i].ty)
     }
 }
 
@@ -403,7 +403,7 @@ is_const_ref_arg :: fn(s: ^Sema, e: ^const ast.Expr, ty: Ty) -> bool needs Alloc
 conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
     if .Adt(id, _) := tys.kind(t) {
-        match cx.s.adts.items[usize(id)].kind {
+        match cx.s.adts[usize(id)].kind {
             .Struct(def) => {
                 // `Mode(u)`: a `#bits` struct from its underlying integer (§5.10.5).
                 one_positional := args.len is 1 and args[0].kind is .Positional(_)

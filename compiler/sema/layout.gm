@@ -49,13 +49,13 @@ pub is_nullable_pointer :: fn(s: ^const Sema, t: Ty) -> bool => s.tys.kind(t) in
 /// trees can be exponentially large.
 pub layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
     i := usize(t.id)
-    if i < s.layout_cache.items.len {
-        c := s.layout_cache.items[i]
+    if i < s.layout_cache.len {
+        c := s.layout_cache[i]
         if c.gen is s.layout_gen { return c.layout }
     }
     l := s.compute_layout(t)
-    while s.layout_cache.items.len <= i { s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1)))! }
-    s.layout_cache.items[i] = CachedLayout(gen: s.layout_gen, layout: l)
+    while s.layout_cache.len <= i { s.layout_cache.push(CachedLayout(gen: 0, layout: Layout(size: 0, align: 1)))! }
+    s.layout_cache[i] = CachedLayout(gen: s.layout_gen, layout: l)
     return l
 }
 
@@ -104,7 +104,7 @@ compute_layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
 }
 
 adt_layout :: fn(s: ^Sema, id: u32) -> Layout needs Alloc {
-    match s.adts.items[usize(id)].kind {
+    match s.adts[usize(id)].kind {
         .Struct(def) => {
             if u := def.bits {
                 l := s.layout(u)

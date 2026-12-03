@@ -119,12 +119,12 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
             }
         }
     }
-    if files.items.len is 0 {
+    if files.len is 0 {
         eprint("usage: logscan [--show LEVEL] FILE...\n")
         return 2
     }
     status: u8 = 0
-    for name in files.items {
+    for name in files {
         if not scan(name, show) { status = 1 }
     }
     return status
@@ -140,7 +140,7 @@ test "plain and compressed logs read the same" {
     defer out.deinit()
     expect_eq(ok(text_of(packed.items, &out)), LOG)
     expect_eq(ok(text_of(LOG, &out)), LOG)
-    packed.items[packed.items.len - 8] ~= 1                  // damage the checksum
+    packed[packed.len - 8] ~= 1                  // damage the checksum
     expect(text_of(packed.items, &out) is !.Checksum)
 }
 

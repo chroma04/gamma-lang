@@ -82,9 +82,9 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         .Field(base, name) => {
             // `E.V`: a variant without a payload, named through its type.
             if s.module_named(module, base) is null and s.syntax_is_type(module, base, 0) {
-                errors := s.l.diags.list.items.len
+                errors := s.l.diags.list.len
                 t := s.resolve_type(module, base)
-                if s.l.diags.list.items.len is not errors or s.tys.is_error(t) { return null }
+                if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
                 u := s.union_variants(t) else return null
                 for v in u.variants {
                     if v.name is name.name {
@@ -154,9 +154,9 @@ construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -
     match e.kind {
         .Call(callee, _, _) => {
             if not s.syntax_is_type(module, callee, 0) { return null }
-            errors := s.l.diags.list.items.len
+            errors := s.l.diags.list.len
             t := s.resolve_type(module, callee)
-            if s.l.diags.list.items.len is not errors or s.tys.is_error(t) { return null }
+            if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
             return t
         }
         .ArrayType(a) => {
@@ -164,12 +164,12 @@ construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -
             len := u64(n)
             if l := a.len {
                 if .Ident(_) := l.kind and s.length_is_type(module, l) { return null }
-                errors := s.l.diags.list.items.len
+                errors := s.l.diags.list.len
                 match s.array_len(module, l) {
                     .Known(k) => { len = k }
                     _ => return null
                 }
-                if s.l.diags.list.items.len is not errors { return null }
+                if s.l.diags.list.len is not errors { return null }
             }
             return s.tys.array(len, elem)
         }
@@ -180,13 +180,13 @@ construction_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, n: usize) -
 /// A construction `S(args)` of a struct.
 const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args: []const ast.Arg, expected: ?Ty) -> ?Ty needs Load {
     if calls_on_value(callee) or not s.syntax_is_type(module, callee, 0) { return null }
-    errors := s.l.diags.list.items.len
+    errors := s.l.diags.list.len
     t := s.resolve_type(module, callee)
-    if s.l.diags.list.items.len is not errors or s.tys.is_error(t) { return null }
+    if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
     .Adt(id, gargs) := s.tys.kind(t) else return null
     if gargs.len > 0 { return null }
-    .Struct(def) := s.adts.items[usize(id)].kind else return null
-    if s.adts.items[usize(id)].has_using { return null }
+    .Struct(def) := s.adts[usize(id)].kind else return null
+    if s.adts[usize(id)].has_using { return null }
     // Every field by name, once; the others have defaults.
     given := list(bool)
     for _ in def.fields { given.push(false)! }
@@ -200,11 +200,11 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
             }
         }
         i := found else return null
-        if given.items[i] or not s.field_visible(module, id, &def.fields[i]) { return null }
-        given.items[i] = true
+        if given[i] or not s.field_visible(module, id, &def.fields[i]) { return null }
+        given[i] = true
         if s.const_check(module, &x, def.fields[i].ty) is null { return null }
     }
-    defaults := s.adts.items[usize(id)].defaults
+    defaults := s.adts[usize(id)].defaults
     for i, g in enumerate(given.items) {
         if not g and not (i < defaults.len and defaults[i]) { return null }
     }
@@ -212,7 +212,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
 }
 
 /// Whether field `f` of struct `id` may be named in `module` (§3.3).
-field_visible :: fn(s: ^const Sema, module: usize, id: u32, f: ^const FieldDef) -> bool => s.visible(f.vis, s.adts.items[usize(id)].module, module)
+field_visible :: fn(s: ^const Sema, module: usize, id: u32, f: ^const FieldDef) -> bool => s.visible(f.vis, s.adts[usize(id)].module, module)
 
 /// Whether `e` is an untyped constant expression whose value is a valid value of type
 /// `t` (or of the type an optional `t` holds).
@@ -238,12 +238,12 @@ untyped_fits :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, t: Ty) -> bool n
 /// The untyped value of `e`, if it is an untyped constant expression whose evaluation
 /// reports nothing.
 untyped_if_plain :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedResult needs Load {
-    errors := s.l.diags.list.items.len
+    errors := s.l.diags.list.len
     was := s.quiet_untyped
     s.quiet_untyped = true
     r := s.try_untyped(module, e)
     s.quiet_untyped = was
-    if s.l.diags.list.items.len is not errors or r is .Failed { return null }
+    if s.l.diags.list.len is not errors or r is .Failed { return null }
     return r
 }
 

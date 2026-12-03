@@ -155,7 +155,7 @@ offer :: fn(n: ^Narrowest, s: Span) -> bool {
 
 /// The outline of `file`.
 pub outline_of :: fn(ix: ^const IdeIndex, file: FileId) -> []const DocSymbol {
-    for o in ix.outlines.items {
+    for o in ix.outlines {
         if o.file is file { return o.symbols }
     }
     return empty_slice(DocSymbol)
@@ -167,7 +167,7 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     by_use: ?(range: Span, hover: Hover) = null
     narrowest: ?Ref = null
     use := narrowest_around(file, off)
-    for r in ix.refs.items {
+    for r in ix.refs {
         if use.offer(r.from) { narrowest = r }
     }
     if r := narrowest {
@@ -196,13 +196,13 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     if n := named {
         if t := typed {
             if width(t.span) < width(n.range) {
-                return HoverResult(range: t.span, hover: Hover(code: ix.type_texts.items[usize(t.info.text)], doc: null))
+                return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[usize(t.info.text)], doc: null))
             }
         }
         return HoverResult(range: n.range, hover: n.hover)
     }
     if t := typed {
-        return HoverResult(range: t.span, hover: Hover(code: ix.type_texts.items[usize(t.info.text)], doc: null))
+        return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[usize(t.info.text)], doc: null))
     }
     return null
 }
@@ -212,7 +212,7 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
 pub definition_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?Span {
     best: ?Ref = null
     use := narrowest_around(file, off)
-    for r in ix.refs.items {
+    for r in ix.refs {
         if use.offer(r.from) { best = r }
     }
     if b := best { return b.to }
@@ -226,10 +226,10 @@ declared_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?Span {
     consider :: fn(s: Span) {
         if s.hi > s.lo { _ = n.offer(s) }
     }
-    for r in ix.refs.items { consider(r.to) }
-    for sc in ix.scopes.items { consider(sc.def) }
+    for r in ix.refs { consider(r.to) }
+    for sc in ix.scopes { consider(sc.def) }
     for kv in ix.defs.entries() { consider(kv.key) }
-    for o in ix.outlines.items {
+    for o in ix.outlines {
         if o.file is file { consider_symbols(o.symbols, consider) }
     }
     return n.best
@@ -245,7 +245,7 @@ consider_symbols :: fn(syms: []const DocSymbol, consider: fn(s: Span)) {
 /// All uses of the declaration whose name is at `def`, sorted by position.
 pub uses_of :: fn(ix: ^const IdeIndex, def: Span) -> List(Span) needs Alloc {
     out := list(Span)
-    for r in ix.refs.items {
+    for r in ix.refs {
         if r.to is def { out.push(r.from)! }
     }
     out.items.sort_by(fn(a, b: ^const Span) -> bool => (a.file, a.lo, a.hi) < (b.file, b.lo, b.hi))
@@ -257,7 +257,7 @@ pub uses_of :: fn(ix: ^const IdeIndex, def: Span) -> List(Span) needs Alloc {
 /// The locals visible at `off`, in the order they were declared.
 pub locals_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> List(LocalScope) needs Alloc {
     out := list(LocalScope)
-    for s in ix.scopes.items {
+    for s in ix.scopes {
         if s.def.file is file and s.from <= off and off <= s.to { out.push(s)! }
     }
     return out

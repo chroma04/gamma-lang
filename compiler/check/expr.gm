@@ -156,7 +156,7 @@ type_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
 resolve_ty :: fn(cx: ^FnCx, e: ^const ast.Expr) -> Ty needs Load {
     if .Intrinsic(i) := e.kind and i.name.name is "type_of" {
         if args := i.args and args.len is 1 and .Positional(x) := args[0].kind {
-            performed := cx.performed.items.len
+            performed := cx.performed.len
             v := cx.expr(&x, null)
             cx.performed.truncate(performed)
             // The type is needed now, so an untyped literal takes its fallback (§6.1).
@@ -243,7 +243,7 @@ name :: fn(cx: ^FnCx, name: string, expect: ?Ty, span: source.Span) -> ^Expr nee
                 return tir.mk(ty, .Local(id), span)
             }
             .NestedFn(f) => {
-                if f in cx.open_fns.items {
+                if f in cx.open_fns {
                     cx.recursive_without_ret(name, span)
                     return error_expr(cx.s, span)
                 }
@@ -341,7 +341,7 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
 
 /// A named function used as a value; a generic one needs its compile-time arguments.
 named_fn_value :: fn(cx: ^FnCx, f: u32, name: string, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
-    if cx.s.fns.items[usize(f)].generics.len > 0 {
+    if cx.s.fns[usize(f)].generics.len > 0 {
         if e := cx.generic_fn_from_expected(f, expect, span) { return e }
         cx.error(span, str.format("`{}` is generic, so it needs its compile-time arguments to be a function value: write `{}(…)` with only the types and `::` values, or give a function pointer type that determines them (§16.7)", name, name)!)
         return error_expr(cx.s, span)
@@ -354,7 +354,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
     cx.s.check_deprecated(d, span)
     match cx.s.resolve_decl(d) {
         .Fn(f) => return cx.named_fn_value(f, name, expect, span)
-        .Const(ty) => return tir.mk(ty, .Const(name, cx.s.l.decls.items[d].name.span), span)
+        .Const(ty) => return tir.mk(ty, .Const(name, cx.s.l.decls[d].name.span), span)
         .Untyped(v) => return cx.untyped_literal(&v, span)
         .Type(_), .GenericType(_) => cx.error(span, str.format("expected a value, found the type `{}`", name)!)
         .Effect(_), .EffectInst(_) => cx.error(span, str.format("expected a value, found the effect `{}`", name)!)
@@ -365,7 +365,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
         .Global(ty) => {
             sys := cx.s.sys_set()
             cx.record_effects(&sys, span)
-            return tir.mk(ty, .Global(name: cx.s.l.decls.items[d].name.name, decl: d), span)
+            return tir.mk(ty, .Global(name: cx.s.l.decls[d].name.name, decl: d), span)
         }
         .Error => {}
     }
@@ -374,7 +374,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
 
 /// A named function used as a value: a function pointer (§5.14).
 fn_ref :: fn(cx: ^FnCx, f: u32, span: source.Span) -> ^Expr needs Alloc {
-    ty := cx.s.tys.intern(.FnPtr(cx.s.fn_ty(&cx.s.fns.items[usize(f)])))
+    ty := cx.s.tys.intern(.FnPtr(cx.s.fn_ty(&cx.s.fns[usize(f)])))
     return tir.mk(ty, .FnRef(f), span)
 }
 
@@ -428,7 +428,7 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
     if named {
         for i, el in enumerate(elems) {
             if n := el.name {
-                if n.name in names.items {
+                if n.name in names {
                     cx.error(span, str.format("duplicate tuple element name `{}`", n.name)!)
                 }
                 names.push(n.name)!
@@ -436,7 +436,7 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
         }
     }
     ts := list(Ty)
-    for v in vals.items { ts.push(v.ty)! }
+    for v in vals { ts.push(v.ty)! }
     return tir.mk(tys.intern(.Tuple(ts.items, names.items)), .Aggregate(vals.items), span)
 }
 
@@ -495,37 +495,37 @@ spread_tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, want: ?Ty, span: sou
         if n := el.name {
             at = n.span
             if i := index_of_part(parts.items, n.name) {
-                if not spread.items[i] {
+                if not spread[i] {
                     cx.error(n.span, str.format("duplicate tuple element name `{}`", n.name)!)
                     continue
                 }
                 // A replacement keeps the element's type.
-                t := parts.items[i].value.ty
+                t := parts[i].value.ty
                 v := cx.coerce(cx.expr(&el.value, t), t)
                 _ = cx.reject_second_class(v, "a tuple element")
-                parts.items[i] = TuplePart(name: n.name, value: cx.bind_temp(v, &stmts), at: n.span)
-                spread.items[i] = false
+                parts[i] = TuplePart(name: n.name, value: cx.bind_temp(v, &stmts), at: n.span)
+                spread[i] = false
                 continue
             }
             if i := want_names.index_of(n.name) { exp = want_elems[i] }
-        } else if parts.items.len < want_elems.len {
-            exp = want_elems[parts.items.len]
+        } else if parts.len < want_elems.len {
+            exp = want_elems[parts.len]
         }
         v := cx.coerce_element(cx.expr(&el.value, exp), exp)
         _ = cx.reject_second_class(v, "a tuple element")
         parts.push(TuplePart(name: if n := el.name { n.name } else { null }, value: cx.bind_temp(v, &stmts), at: at))!
         spread.push(false)!
     }
-    named := parts.items.len > 0 and parts.items[0].name is not null
-    for p in parts.items {
+    named := parts.len > 0 and parts[0].name is not null
+    for p in parts {
         if (p.name is not null) is not named {
             cx.error(p.at, "a tuple must be either fully named or fully unnamed")
             return error_expr(cx.s, span)
         }
     }
     // The elements a spread supplied convert to the expected type as written ones do.
-    fits := want_elems.len is parts.items.len and (want_names.len is 0 or not named)
-    if named and want_names.len is parts.items.len {
+    fits := want_elems.len is parts.len and (want_names.len is 0 or not named)
+    if named and want_names.len is parts.len {
         fits = true
         for i, p in enumerate(parts.items) {
             if p.name is not want_names[i] { fits = false }
@@ -536,14 +536,14 @@ spread_tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, want: ?Ty, span: sou
     names := list(string)
     for i, p in enumerate(parts.items) {
         v := p.value
-        if fits and spread.items[i] { v = cx.coerce_element(v, want_elems[i]) }
+        if fits and spread[i] { v = cx.coerce_element(v, want_elems[i]) }
         values.push(v^)!
         ts.push(v.ty)!
         if n := p.name { names.push(n)! }
     }
     ty := tys.intern(.Tuple(ts.items, names.items))
     agg := tir.mk(ty, .Aggregate(values.items), span)
-    if stmts.items.len is 0 { return agg }
+    if stmts.len is 0 { return agg }
     return block_typed(ty, stmts.items, agg, span)
 }
 
@@ -648,7 +648,7 @@ addr_of_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sourc
     if t := expect and .Ptr(_, pointee) := cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, t)) { hint = pointee }
     v := cx.expr(operand, hint)
     if cx.reject_second_class(v, "the target of `&`") { return error_expr(cx.s, span) }
-    if v.span in cx.s.soa_gathers.items {
+    if v.span in cx.s.soa_gathers {
         cx.error(span, "an element of a `#soa` has no address, since its fields are stored apart (§5.6.4); take the address of a field: `&a[i].f`")
         return error_expr(cx.s, span)
     }
@@ -858,8 +858,8 @@ chained_opt_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs, r: ^Expr, span: source.Span)
             operands.push(value)!
         }
     }
-    l := operands.items[0]
-    rv := operands.items[1]
+    l := operands[0]
+    rv := operands[1]
     then: ^Expr = rv
     if op is .Shl(_) {
         cx.obligations.push(.Numeric(NumericObligation(ty: l.ty, span: span, op: ast.binop_text(op), int_only: true, signed_only: false)))!
@@ -1080,6 +1080,7 @@ field_of :: fn(cx: ^FnCx, b0: ^Expr, name: ast.Ident, span: source.Span) -> ^Exp
             }
         }
         .Slice(c, e) => {
+            if name.name in ("len", "ptr") { cx.note_embedded_read(b, name.name) }
             if name.name is "len" { return tir.mk(tys.usize_ty(), .SliceLen(b), span) }
             if name.name is "ptr" { return tir.mk(tys.many_ptr(c, e), .SlicePtr(b), span) }
         }
@@ -1089,6 +1090,8 @@ field_of :: fn(cx: ^FnCx, b0: ^Expr, name: ast.Ident, span: source.Span) -> ^Exp
         _ => {}
     }
     if e := cx.struct_field(b, name.name, span, 0) { return e }
+    // A name the struct does not have is looked up on the slice it embeds (§5.10.3).
+    if s := cx.using_slice(b) { return cx.field_of(s, name, span) }
     d := diag.error(name.span, str.format("type `{}` has no field `{}`", cx.show(bt), name.name)!)
     cx.emit_with_continuation_note(d, b0.span, name.span)
     return error_expr(cx.s, span)
@@ -1105,13 +1108,67 @@ embeds :: fn(cx: ^FnCx, src, target: Ty) -> bool {
     cur := outer
     for _ in 0..64 {
         .Adt(id, _) := tys.kind(cur) else return false
-        if not cx.s.adts.items[usize(id)].has_using { return false }
+        if not cx.s.adts[usize(id)].has_using { return false }
         fields := cx.s.struct_fields(cur) else return false
         if fields.len is 0 { return false }
         cur = fields[0].ty
+        if tys.kind(cur) is not .Adt(_) { return false }
         if cur is inner { return true }
     }
     return false
+}
+
+/// Notes `b` for `gamma lint` if it is a read of the slice that a struct embeds, written out
+/// as `s.name` where `s` would mean the same (§5.10.3).
+/// `member` is the field of the slice that is read, if any: the struct must not have one of
+/// that name itself.
+note_embedded_read :: fn(cx: ^FnCx, b: ^const Expr, member: ?string) needs Load {
+    .Field(inner, 0) := b.kind else return
+    if b.span.file is not inner.span.file or b.span.hi <= inner.span.hi or b.span.lo > inner.span.lo { return }
+    s := cx.using_slice(inner) else return
+    if s.ty is not b.ty { return }
+    if m := member {
+        t := cx.infer.resolve(cx.s, inner.ty)
+        if .Ptr(_, p) := cx.s.tys.kind(t) { t = p }
+        for _ in 0..64 {
+            fields := cx.s.struct_fields(t) else break
+            for f in fields {
+                if f.name is m { return }
+            }
+            if fields.len is 0 { break }
+            t = fields[0].ty
+        }
+    }
+    at := source.Span(file: b.span.file, lo: inner.span.hi, hi: b.span.hi)
+    text := cx.s.l.sm.file(at.file).text[usize(at.lo)..usize(at.hi)]
+    if not text.starts_with(".") { return }
+    for c in text[1..] {
+        if not (c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_') { return }
+    }
+    if at not in cx.s.needless_embedded { cx.s.needless_embedded.push(at)! }
+}
+
+/// The slice that the struct value `b` (or the struct `b` points to) embeds with `using`,
+/// directly or through its embedded structs' own `using` fields, as a read of those
+/// fields (§5.10.3).
+using_slice :: fn(cx: ^FnCx, b: ^Expr) -> ?^Expr needs Load {
+    tys := &cx.s.tys
+    t := cx.infer.resolve(cx.s, b.ty)
+    cur := b
+    if .Ptr(_, p) := tys.kind(t) {
+        t = p
+        cur = tir.mk(p, .Deref(b), b.span)
+    }
+    for _ in 0..64 {
+        .Adt(id, _) := tys.kind(t) else return null
+        if not cx.s.adts[usize(id)].has_using { return null }
+        fields := cx.s.struct_fields(t) else return null
+        if fields.len is 0 { return null }
+        t = fields[0].ty
+        cur = tir.mk(t, .Field(cur, 0), b.span)
+        if tys.kind(t) is .Slice(_) { return cur }
+    }
+    return null
 }
 
 /// Field `name` of a struct or `#c_union` value, looking through `using` fields (§5.10.3).
@@ -1124,7 +1181,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
         return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
     .Adt(id, _) := cx.s.tys.kind(bt) else return null
-    if not cx.s.adts.items[usize(id)].has_using { return null }
+    if not cx.s.adts[usize(id)].has_using { return null }
     // A `using` chain that contains itself is an error already; do not follow it forever.
     if depth >= 64 or fields.len is 0 { return null }
     inner := tir.mk(fields[0].ty, .Field(b, 0), span)
@@ -1135,7 +1192,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
 field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
     if vis is .Public { return true }
     .Adt(id, _) := cx.s.tys.kind(t) else return true
-    return cx.s.visible(vis, cx.s.adts.items[usize(id)].module, cx.module)
+    return cx.s.visible(vis, cx.s.adts[usize(id)].module, cx.module)
 }
 
 /// The first field of struct type `t` that is not visible here, if any, with what the
@@ -1217,17 +1274,17 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
             ty = x
         } else {
             branches := list(Ty)
-            for t in thens.items { branches.push(t.ty)! }
+            for t in thens { branches.push(t.ty)! }
             if c := captured { branches.push(c.then.ty)! }
             if e := else_ { branches.push(e.ty)! }
             ty = cx.join_type(branches.items)
         }
-        for k in 0..thens.items.len { thens.items[k] = cx.join_branch(thens.items[k], ty) }
+        for k in 0..thens.len { thens[k] = cx.join_branch(thens[k], ty) }
         if e := else_ { else_ = cx.join_branch(e, ty) }
     } else {
         all_never := false
         if e := else_ { all_never = tys.kind(e.ty) is .Never }
-        for t in thens.items {
+        for t in thens {
             if tys.kind(t.ty) is not .Never { all_never = false }
         }
         if c := captured and tys.kind(c.then.ty) is not .Never { all_never = false }
@@ -1242,11 +1299,11 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
         else_ = tir.mk(ty, .Match(c.value, arms.items), then.span)
     }
     // Build the chain from the end.
-    k := thens.items.len
+    k := thens.len
     while k > 0 {
         k -= 1
-        then := thens.items[k]
-        else_ = tir.mk(ty, .If(tir.IfExpr(cond: conds.items[k], then: then, else_: else_)), then.span)
+        then := thens[k]
+        else_ = tir.mk(ty, .If(tir.IfExpr(cond: conds[k], then: then, else_: else_)), then.span)
     }
     r := else_ else unit(cx.s, i.span)
     r.span = i.span
@@ -1272,12 +1329,12 @@ join_type :: fn(cx: ^FnCx, branches: []const Ty) -> Ty needs Load {
     for t in branches {
         if tys.kind(t) is not .Never { live.push(t)! }
     }
-    if live.items.len is 0 { return tys.never_ty() }
-    for t in live.items {
+    if live.len is 0 { return tys.never_ty() }
+    for t in live {
         rt := cx.infer.resolve(cx.s, t)
         if tys.has_infer(rt) { continue }
         joins := true
-        for u0 in live.items {
+        for u0 in live {
             u := cx.infer.resolve(cx.s, u0)
             if u is not rt and (tys.has_infer(u) or cx.coercion_steps(u, rt) is null) { joins = false }
         }
@@ -1285,7 +1342,7 @@ join_type :: fn(cx: ^FnCx, branches: []const Ty) -> Ty needs Load {
     }
     // Arrays of one element type join as a slice of it (§7.12).
     if elem := cx.array_elem_join(live.items) { return tys.slice(true, elem) }
-    return live.items[0]
+    return live[0]
 }
 
 /// The element type of `types` if they are all positional arrays of it.
@@ -1309,4 +1366,4 @@ join_branch :: fn(cx: ^FnCx, b: ^Expr, ty: Ty) -> ^Expr needs Load {
 
 /// Whether `is` applies to values of type `t`: types with equality, and in the core
 /// library also types that mention a type parameter.
-eq_allowed :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc => cx.s.has_eq(t) or (cx.s.l.modules.items[cx.module].is_prelude and cx.s.tys.has_param(t))
+eq_allowed :: fn(cx: ^FnCx, t: Ty) -> bool needs Alloc => cx.s.has_eq(t) or (cx.s.l.modules[cx.module].is_prelude and cx.s.tys.has_param(t))

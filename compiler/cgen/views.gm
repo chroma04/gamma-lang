@@ -240,7 +240,7 @@ define_view :: fn(ty: ^CTypes, t: Ty) needs Alloc {
             } else {
                 for k in 0..elems.len { labels.push(str.format("_{}", k)!)! }
             }
-            for k, e in enumerate(elems) { ty.push_member(&members, offs[k], e, labels.items[k]) }
+            for k, e in enumerate(elems) { ty.push_member(&members, offs[k], e, labels[k]) }
         }
         .Slice(_, elem) => {
             target := ty.target_view(elem)
@@ -301,7 +301,7 @@ define_view :: fn(ty: ^CTypes, t: Ty) needs Alloc {
     }
     body := list(u8)
     at: u64 = 0
-    for m in members.items {
+    for m in members {
         pad(&body, m.offset - at)
         body.write(" {}", m.decl)!
         at = m.offset + m.size

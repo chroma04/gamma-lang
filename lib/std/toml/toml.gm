@@ -361,11 +361,11 @@ new_table :: fn(p: ^Parser, kind: Kind) -> Error!^Table needs Alloc {
 
 find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
     i := p.index.get((t.id, key)) else return null
-    return &t.entries.items[i]
+    return &t.entries[i]
 }
 
 add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() {
-    try p.index.put((t.id, key.name), t.entries.items.len.to(u32))
+    try p.index.put((t.id, key.name), t.entries.len.to(u32))
     try t.entries.push(Slot(key: key.name, at: key.at, node: node))
     return ()
 }
@@ -373,7 +373,7 @@ add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() {
 // Marks `t` and every table inside it complete.
 seal :: fn(t: ^Table) {
     t.kind = .Inline
-    for s in t.entries.items {
+    for s in t.entries {
         if .Table(sub) := s.node { seal(sub) }
     }
 }
@@ -419,14 +419,14 @@ freeze :: fn(n: Node) -> Error!Value needs Alloc {
         .Leaf(v) => return v
         .Table(t) => {
             entries := list(Entry)
-            try entries.reserve(t.entries.items.len)
-            for s in t.entries.items { try entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
+            try entries.reserve(t.entries.len)
+            for s in t.entries { try entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
             return .Table(entries.items)
         }
         .Array(a) => {
             items := list(Value)
-            try items.reserve(a.items.items.len)
-            for x in a.items.items { try items.push(try freeze(x)) }
+            try items.reserve(a.items.len)
+            for x in a.items { try items.push(try freeze(x)) }
             return .Array(items.items)
         }
     }
@@ -498,7 +498,7 @@ is_bare :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z
 key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
     parts := list(Key)
     while true {
-        if parts.items.len >= p.max_depth { return !.TooDeep(p.pos) }
+        if parts.len >= p.max_depth { return !.TooDeep(p.pos) }
         at := p.pos
         c := peek(p)
         name := if c is '"' {
@@ -527,7 +527,7 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
     if peek(p) is not '=' { return !fail(p.pos, "expected `=` after a key") }
     p.pos += 1
     skip_space(p)
-    node := try value(p, depth + path.items.len)
+    node := try value(p, depth + path.len)
     keys := path.items
     target := t
     for k in keys[0..keys.len - 1] {
@@ -575,7 +575,7 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
                 }
                 .Array(a) => {
                     if not a.of_tables { return !fail(k.at, "an array value cannot be extended") }
-                    t = match a.items.items[a.items.items.len - 1] {
+                    t = match a.items[a.items.len - 1] {
                         .Table(sub) => sub
                         _ => trap("an array of tables holds tables")
                     }
@@ -1084,7 +1084,7 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) -> Alloc
         here := Path(key: e.key, parent: path)
         match e.value {
             .Table(sub) => {
-                if out.items.len > 0 { try out.push('\n') }
+                if out.len > 0 { try out.push('\n') }
                 try out.push('[')
                 try write_path(out, &here)
                 try out.extend("]\n")
@@ -1093,7 +1093,7 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) -> Alloc
             .Array(items) => {
                 if not is_section(e.value) { continue }
                 for x in items {
-                    if out.items.len > 0 { try out.push('\n') }
+                    if out.len > 0 { try out.push('\n') }
                     try out.extend("[[")
                     try write_path(out, &here)
                     try out.extend("]]\n")
@@ -1164,10 +1164,10 @@ write_value :: fn(out: ^List(u8), v: Value) -> AllocError!() {
             } else if x.is_inf() {
                 try out.extend(if x < 0.0 { "-inf" } else { "inf" })
             } else {
-                start := out.items.len
+                start := out.len
                 try out.write("{}", x)
                 plain := true
-                for c in out.items[start..] {
+                for c in out[start..] {
                     if c is '.' or c is 'e' { plain = false }
                 }
                 if plain { try out.extend(".0") }

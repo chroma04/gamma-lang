@@ -89,11 +89,11 @@ test "tokenize an expression" {
     toks := list(Spanned)
     defer toks.deinit()
     ok(tokenize("x = 2.5*(y+1)", &toks))
-    expect_eq(toks.items.len, 9)
-    expect(toks.items[0].tok is .Ident("x"))
-    expect(toks.items[2].tok is .Num(2.5))
-    expect_eq(toks.items[3].pos, 7)
-    expect(toks.items[8].tok is .RParen)
+    expect_eq(toks.len, 9)
+    expect(toks[0].tok is .Ident("x"))
+    expect(toks[2].tok is .Num(2.5))
+    expect_eq(toks[3].pos, 7)
+    expect(toks[8].tok is .RParen)
 }
 
 test "tokenize errors" {

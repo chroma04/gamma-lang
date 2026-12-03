@@ -24,7 +24,7 @@ LiteralArg :: struct {
 /// A call of generic function `f`; `receiver`, if given, is the method receiver bound to
 /// the first run-time parameter (§7.10).
 generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     written := args
     // A rest parameter's arguments become one tuple argument (§11.3).
     rest := false
@@ -46,7 +46,7 @@ generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, s
             if .Named(n, _) := a.kind { named.push(n.name)! }
         }
         slot := list(bool)
-        for i, p in enumerate(sig.params) { slot.push(recv is not i and not inferable_param(cx.s, &sig, i) and not sema.is_site(&p) and p.name not in named.items)! }
+        for i, p in enumerate(sig.params) { slot.push(recv is not i and not inferable_param(cx.s, &sig, i) and not sema.is_site(&p) and p.name not in named)! }
         if packed := pack_rest_args(sig.params, slot.items, args, span) {
             match packed {
                 .Args(a) => { written = a }
@@ -74,7 +74,7 @@ generic_call :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, s
 
 /// A generic call whose rest arguments are packed and whose spreads are expanded.
 generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     tys := &cx.s.tys
     recv_index: ?usize = null
     if receiver is not null {
@@ -101,18 +101,18 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
     // order.
     targets := list(usize)
     for i, p in enumerate(sig.params) {
-        if inferable_param(cx.s, &sig, i) or p.name in named.items or recv_index is i or sema.is_site(&p) { continue }
+        if inferable_param(cx.s, &sig, i) or p.name in named or recv_index is i or sema.is_site(&p) { continue }
         targets.push(i)!
     }
-    if positional.items.len > targets.items.len {
-        cx.too_many_generic_args(&sig, receiver is not null, named.items, positional.items, targets.items.len, span)
+    if positional.len > targets.len {
+        cx.too_many_generic_args(&sig, receiver is not null, named.items, positional.items, targets.len, span)
         return error_expr(cx.s, span)
     }
     // Inferable parameters written by name fix their arguments' types: the run-time
     // arguments are then coerced to them rather than inferring.
     explicit := false
     for i, p in enumerate(sig.params) {
-        if inferable_param(cx.s, &sig, i) and p.name in named.items { explicit = true }
+        if inferable_param(cx.s, &sig, i) and p.name in named { explicit = true }
     }
     binds := list(Subst)
     literal_args := list(LiteralArg)
@@ -121,7 +121,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
     values := list(?^Expr)
     for _ in sig.params { values.push(null)! }
     sources := list(ArgSource)
-    for k, e in enumerate(positional.items) { sources.push(ArgSource(param: targets.items[k], e: e, rank: 0))! }
+    for k, e in enumerate(positional.items) { sources.push(ArgSource(param: targets[k], e: e, rank: 0))! }
     for a in args {
         .Named(nm, e) := a.kind else continue
         i := param_index(sig.params, nm.name) else {
@@ -131,11 +131,11 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
         sources.push(ArgSource(param: i, e: e, rank: 0))!
     }
     source_order := list(usize)
-    for src in sources.items { source_order.push(src.param)! }
+    for src in sources { source_order.push(src.param)! }
     // The statements that evaluate the call arguments of iterator arguments (§13.5).
     iter_pre := list(IterPre)
-    for k in 0..sources.items.len {
-        src := &sources.items[k]
+    for k in 0..sources.len {
+        src := &sources[k]
         src.rank = if g := sig.params[src.param].generic {
             if cx.s.param_kind(g) is .Value(_) { 3 } else { 0 }
         } else if src.e.kind is .Fn(_) {
@@ -149,15 +149,15 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
     if i := recv_index {
         if r := receiver {
             cx.s.match_params(sig.params[i].ty, cx.infer.resolve(cx.s, r.ty), &binds)
-            values.items[i] = r
+            values[i] = r
         }
     }
     // Type parameters the receiver fixes: arguments are coerced to them (§16.2).
     fixed := list(u32)
-    for b in binds.items { fixed.push(b.param)! }
-    for k in 0..sources.items.len {
-        i := sources.items[k].param
-        e := &sources.items[k].e
+    for b in binds { fixed.push(b.param)! }
+    for k in 0..sources.len {
+        i := sources[k].param
+        e := &sources[k].e
         p := sig.params[i]
         if pid := p.generic {
             if cx.s.param_kind(pid) is .Value(_) {
@@ -185,7 +185,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
         // for a type parameter that is written by name (§16.2).
         if tys.kind(p.ty) is not .Type and not cx.clearly_value(e) and e.kind is not .Tuple(_) and e.kind is not .Paren(_) and cx.denotes_type(e) {
             for j, q in enumerate(sig.params) {
-                if q.generic is not null and inferable_param(cx.s, &sig, j) and q.name not in named.items {
+                if q.generic is not null and inferable_param(cx.s, &sig, j) and q.name not in named {
                     cx.error(e.span, str.format("expected a value for `{}`, found a type; a type parameter that the arguments determine is written by name, if at all: `{}: {}`", p.name, q.name, cx.span_text(e.span))!)
                     return error_expr(cx.s, span)
                 }
@@ -193,11 +193,11 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
         }
         // `---` for a parameter whose type is known: `new(T, ---)`.
         if e.kind is .Uninit and not unbound {
-            values.items[i] = cx.arg_value(e, expect)
+            values[i] = cx.arg_value(e, expect)
             continue
         }
         lit := cx.iterator_arg(e, expect)
-        if cx.iter_pre.items.len > 0 {
+        if cx.iter_pre.len > 0 {
             iter_pre.push(IterPre(param: i, stmts: cx.iter_pre.items))!
             cx.iter_pre = list(tir.Stmt)
         }
@@ -208,20 +208,24 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
         if unbound and not partial { cx.no_inference_from_fn(&arg, v) }
         if lit is null and cx.iterator_call_as_value(&arg, v, p.ty) { return error_expr(cx.s, span) }
         v = cx.array_as_slice(v, p.ty)
+        // A struct embedding a slice, for a slice parameter: the slice (§5.10.3, §16.2).
+        if tys.kind(p.ty) is .Slice(_) and tys.kind(cx.infer.resolve(cx.s, v.ty)) in (.Adt(_), .Ptr(_)) {
+            if sl := cx.using_slice(v) { v = sl }
+        }
         mentions_free := false
         cx.s.walk(p.ty, fn(x: Ty) {
-            if .Param(q) := cx.s.tys.kind(x) and q not in fixed.items { mentions_free = true }
+            if .Param(q) := cx.s.tys.kind(x) and q not in fixed { mentions_free = true }
         })
-        if fixed.items.len > 0 and not mentions_free and not tys.has_param(expect) {
+        if fixed.len > 0 and not mentions_free and not tys.has_param(expect) {
             // Coerced to `expect` with the others below.
-            values.items[i] = v
+            values[i] = v
             continue
         }
         t := cx.infer.resolve(cx.s, v.ty)
         if tys.has_infer(t) { literal_args.push(LiteralArg(param_ty: p.ty, arg_ty: v.ty, span: v.span))! }
         found := list(Subst)
         cx.s.match_params(p.ty, t, &found)
-        for b in found.items {
+        for b in found {
             prev := sema.bound_to(binds.items, b.param) else {
                 binds.push(b)!
                 continue
@@ -230,7 +234,7 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
             conflict = true
             cx.error(e.span, str.format("`{}` is inferred as both `{}` and `{}`; write it explicitly", tys.param_name(b.param), cx.show(prev), cx.show(b.ty))!)
         }
-        values.items[i] = v
+        values[i] = v
     }
     if conflict { return error_expr(cx.s, span) }
     cx.bind_literal_fallbacks(&sig, &binds, literal_args.items)
@@ -244,8 +248,8 @@ generic_call_packed :: fn(cx: ^FnCx, f: u32, receiver: ?^Expr, args: []const ast
     // The run-time arguments in the order written (the receiver first).
     written := list(usize)
     if i := recv_index { written.push(i)! }
-    for src in sources.items {
-        if sig.params[src.param].generic is null and values.items[src.param] is not null { written.push(src.param)! }
+    for src in sources {
+        if sig.params[src.param].generic is null and values[src.param] is not null { written.push(src.param)! }
     }
     coerced := cx.coerce_generic_args(&sig, values.items, map.items, span)
     out := &coerced.out
@@ -316,7 +320,7 @@ bind_literal_fallbacks :: fn(cx: ^FnCx, sig: ^const sema.FnSig, binds: ^List(Sub
             t := cx.settle(la.arg_ty, la.span)
             found := list(Subst)
             cx.s.match_params(la.param_ty, t, &found)
-            for b in found.items {
+            for b in found {
                 if sema.bound_to(binds.items, b.param) is null { binds.push(b)! }
             }
         }
@@ -455,7 +459,7 @@ coerce_generic_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, values: []const ?^E
     // The position in `out` of each parameter's argument.
     slot := list(usize)
     for i, p in enumerate(sig.params) {
-        slot.push(out.items.len)!
+        slot.push(out.len)!
         if p.generic is not null { continue }
         pty := cx.s.subst(p.ty, map)
         if v := values[i] {
@@ -482,7 +486,7 @@ order_generic_args :: fn(cx: ^FnCx, out: ^List(Expr), slot: []const usize, writt
     for k in 1..written.len.max(1) {
         if written[k - 1] > written[k] { reordered = true }
     }
-    if iter_pre.items.len > 0 {
+    if iter_pre.len > 0 {
         // An iterator's call arguments are evaluated at its place among the arguments.
         order := written
         order.stable_sort_by(fn(a, b: ^const usize) -> bool => source_position(source_order, a^) < source_position(source_order, b^))
@@ -492,17 +496,17 @@ order_generic_args :: fn(cx: ^FnCx, out: ^List(Expr), slot: []const usize, writt
                 if ip.param is i { found = n }
             }
             if n := found {
-                pre.extend(iter_pre.items[n].stmts)!
+                pre.extend(iter_pre[n].stmts)!
                 _ = iter_pre.remove(n)
             } else {
-                v := new(out.items[slot[i]])!
-                out.items[slot[i]] = cx.bind_temp(v, &pre)^
+                v := new(out[slot[i]])!
+                out[slot[i]] = cx.bind_temp(v, &pre)^
             }
         }
     } else if reordered {
         for i in written {
-            v := new(out.items[slot[i]])!
-            out.items[slot[i]] = cx.bind_temp(v, &pre)^
+            v := new(out[slot[i]])!
+            out[slot[i]] = cx.bind_temp(v, &pre)^
         }
     }
     return pre.items
@@ -566,9 +570,9 @@ normalize_value :: fn(cx: ^FnCx, v: Ty, ty: Ty, name: string, span: source.Span)
 
 /// Binds `p` to `t` in `binds`, replacing an earlier binding.
 set_bind :: fn(binds: ^List(Subst), p: u32, t: Ty) needs Alloc {
-    for i in 0..binds.items.len {
-        if binds.items[i].param is p {
-            binds.items[i].ty = t
+    for i in 0..binds.len {
+        if binds[i].param is p {
+            binds[i].ty = t
             return
         }
     }
@@ -651,15 +655,15 @@ is_instantiation :: fn(cx: ^FnCx, sig: ^const sema.FnSig, args: []const ast.Arg,
     for i, p in enumerate(sig.params) {
         if not inferable_param(cx.s, sig, i) and not given_by_name(&p) and not sema.is_site(&p) { targets.push(i)! }
     }
-    if positional.len > targets.items.len { return false }
-    for i in targets.items[..positional.len] {
+    if positional.len > targets.len { return false }
+    for i in targets[..positional.len] {
         if sig.params[i].generic is null { return false }
     }
     for i, p in enumerate(sig.params) {
-        if p.generic is not null and not given_by_name(&p) and i not in targets.items[..positional.len] { return false }
+        if p.generic is not null and not given_by_name(&p) and i not in targets[..positional.len] { return false }
     }
     for k, e in enumerate(positional) {
-        p := sig.params[targets.items[k]]
+        p := sig.params[targets[k]]
         g := p.generic else return false
         is_value := cx.s.param_kind(g) is .Value(_)
         if not is_value and not cx.denotes_type(&e) { return false }
@@ -672,12 +676,12 @@ is_instantiation :: fn(cx: ^FnCx, sig: ^const sema.FnSig, args: []const ast.Arg,
 generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span) -> ?^Expr needs Load {
     e := expect else return null
     .FnPtr(want) := cx.s.tys.kind(cx.infer.resolve(cx.s, e)) else return null
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     runtime := list(Ty)
     for p in sig.params {
         if p.generic is null { runtime.push(p.ty)! }
     }
-    if runtime.items.len is not want.params.len { return null }
+    if runtime.len is not want.params.len { return null }
     binds := list(Subst)
     for i, t in enumerate(runtime.items) { cx.s.match_params(t, want.params[i], &binds) }
     cx.s.match_params(sig.ret, want.ret, &binds)
@@ -687,7 +691,7 @@ generic_fn_from_expected :: fn(cx: ^FnCx, f: u32, expect: ?Ty, span: source.Span
         targs.push(sema.bound_to(binds.items, pid) else return null)!
     }
     for k, pid in enumerate(sig.generics) {
-        t := targs.items[k]
+        t := targs[k]
         if part := cx.s.second_class_part(t) { cx.error(span, cx.s.not_first_class(t, part)) }
         for c in cx.s.param_constraints(pid) {
             if not cx.s.satisfies(t, c) {
@@ -728,14 +732,14 @@ span_text :: fn(cx: ^FnCx, span: source.Span) -> string => cx.s.l.sm.file(span.f
 location_function :: fn(cx: ^const FnCx) -> string {
     last: string = ""
     if f := cx.fn_id {
-        last = cx.s.fns.items[usize(f)].name
+        last = cx.s.fns[usize(f)].name
         if not last.starts_with("<") { return last }
     }
-    k := cx.outer.items.len
+    k := cx.outer.len
     while k > 0 {
         k -= 1
-        f := cx.outer.items[k].fn_id else continue
-        last = cx.s.fns.items[usize(f)].name
+        f := cx.outer[k].fn_id else continue
+        last = cx.s.fns[usize(f)].name
         if not last.starts_with("<") { return last }
     }
     return last

@@ -80,7 +80,7 @@ effective :: fn(reqs: []const Req) -> []const Req needs Alloc {
     for r in reqs {
         if not is_default(r.spec) { others.push(r)! }
     }
-    if others.items.len is 0 { return reqs }
+    if others.len is 0 { return reqs }
     return others.items
 }
 
@@ -125,7 +125,7 @@ describe :: fn(reqs: []const Req) -> string needs Alloc {
     parts.items.sort()
     out := list(string)
     for i, p in enumerate(parts.items) {
-        if i > 0 and parts.items[i - 1] is p { continue }
+        if i > 0 and parts[i - 1] is p { continue }
         out.push(p)!
     }
     return str.join(out.items, ", ")!
@@ -146,7 +146,7 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
     for r in reqs {
         if r.spec is .Version(_) or r.spec is .Default { continue }
         dup := false
-        for p in pins.items {
+        for p in pins {
             if load.spec_equal(p.spec, r.spec) { dup = true }
         }
         if not dup { pins.push(r)! }
@@ -156,17 +156,17 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
         if .Version(v) := r.spec { versions.push(v)! }
     }
     conflict := str.format("conflicting requirements for {}: {}", url, describe(reqs))!
-    if pins.items.len > 1 { return !conflict }
-    if pins.items.len > 0 {
-        pin := pins.items[0]
+    if pins.len > 1 { return !conflict }
+    if pins.len > 0 {
+        pin := pins[0]
         match pin.spec {
             .Tag(t) => {
                 rev := find_ref(refs.tags.items, t) else {
                     return !str.format("{} has no tag `{}` (required by `{}`)", url, t, pin.requirer)!
                 }
-                if versions.items.len > 0 {
+                if versions.len > 0 {
                     v := tag_version(t) else return !conflict
-                    for r in versions.items {
+                    for r in versions {
                         if not load.req_matches(&r, v) { return !conflict }
                     }
                 }
@@ -176,27 +176,27 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
                 rev := find_ref(refs.branches.items, b) else {
                     return !str.format("{} has no branch `{}` (required by `{}`)", url, b, pin.requirer)!
                 }
-                if versions.items.len > 0 { return !conflict }
+                if versions.len > 0 { return !conflict }
                 return Choice(rev: rev, version: null, reference: str.format("branch={}", b)!)
             }
             .Rev(r) => {
                 rev := rev_parse(db_dir, r) else {
                     return !str.format("{} has no commit `{}` on a branch or tag (required by `{}`)", url, r, pin.requirer)!
                 }
-                if versions.items.len > 0 { return !conflict }
+                if versions.len > 0 { return !conflict }
                 return Choice(rev: rev, version: null, reference: str.format("rev={}", r)!)
             }
             _ => {}
         }
     }
-    if versions.items.len > 0 {
+    if versions.len > 0 {
         best_v: ?load.Version = null
         best_name := ""
         best_rev := ""
-        for t in refs.tags.items {
+        for t in refs.tags {
             v := tag_version(t.name) else continue
             ok := true
-            for r in versions.items {
+            for r in versions {
                 if not load.req_matches(&r, v) { ok = false }
             }
             if not ok { continue }
@@ -236,7 +236,7 @@ key_map :: fn(V: type) -> KeyMap(V) needs Alloc => KeyMap(V)(entries: list((key:
 
 /// The value for `key`, if there is one.
 get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
-    for e in m.entries.items {
+    for e in m.entries {
         if key_equal(e.key, key) { return e.value }
     }
     return null
@@ -244,8 +244,8 @@ get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
 
 /// The place of the value for `key`, if there is one.
 slot :: fn(V: type, m: ^KeyMap(V), key: Key) -> ?^V {
-    for i in 0..m.entries.items.len {
-        if key_equal(m.entries.items[i].key, key) { return &m.entries.items[i].value }
+    for i in 0..m.entries.len {
+        if key_equal(m.entries[i].key, key) { return &m.entries[i].value }
     }
     return null
 }
@@ -261,8 +261,8 @@ put :: fn(V: type, m: ^KeyMap(V), key: Key, value: V) needs Alloc {
 
 /// Removes the value for `key`, if there is one.
 drop :: fn(V: type, m: ^KeyMap(V), key: Key) {
-    for i in 0..m.entries.items.len {
-        if key_equal(m.entries.items[i].key, key) {
+    for i in 0..m.entries.len {
+        if key_equal(m.entries[i].key, key) {
             _ = m.entries.remove(i)
             return
         }
@@ -362,7 +362,7 @@ run_resolver :: fn(r: ^Resolver) -> string!?(res: load.Resolution, lock: Lock) n
         try r.walk(root, &manifest, name, null)
         if not r.dirty { break }
     }
-    if r.chosen.entries.items.len is 0 and r.used_archives.items.len is 0 { return null }
+    if r.chosen.entries.len is 0 and r.used_archives.len is 0 { return null }
     try r.check_refresh_names()
     lock := try r.build_lock()
     return (res: r.res, lock: lock)
@@ -375,14 +375,14 @@ check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
     }
     for n in names {
         known := false
-        for c in r.chosen.entries.items {
+        for c in r.chosen.entries {
             if r.entry_name(c.key) is n { known = true }
         }
-        for u in r.url_deps.items {
+        for u in r.url_deps {
             if u is n { known = true }
         }
-        for c in r.constraints.entries.items {
-            for q in c.value.items {
+        for c in r.constraints.entries {
+            for q in c.value {
                 if q.dep is n { known = true }
             }
         }
@@ -395,7 +395,7 @@ entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
     if n := r.pkg_names.get(key) { return n }
     deps := list(string)
     if reqs := r.constraints.get(key) {
-        for q in reqs.items { deps.push(q.dep)! }
+        for q in reqs { deps.push(q.dep)! }
     }
     deps.items.sort()
     return deps.items.first() else "package"
@@ -409,7 +409,7 @@ add_req :: fn(r: ^Resolver, key: Key, req: Req) needs Alloc {
         r.after_req(key, req)
         return
     }
-    for q in reqs.items {
+    for q in reqs {
         if req_same(q, req) { return }
     }
     reqs.push(req)!
@@ -427,10 +427,10 @@ after_req :: fn(r: ^Resolver, key: Key, req: Req) needs Alloc {
 
 /// Fetches the mirror of the repository of `key` once per run.
 mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc {
-    for u in r.fetched.items {
+    for u in r.fetched {
         if u is key.url { return () }
     }
-    first := r.constraints.get(key)?.items[0]
+    first := r.constraints.get(key)?[0]
     eprint("    Fetching {} ({})\n", first.dep, first.url)
     db_dir := db(&r.store, key.url)
     try fetch_mirror(db_dir, first.url)
@@ -447,7 +447,7 @@ is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
         .Names(names) => {
             reqs := r.constraints.get(key)?
             for n in names {
-                for q in reqs.items {
+                for q in reqs {
                     if q.dep is n { return true }
                 }
                 if l := r.locked_entry(key) {
@@ -462,7 +462,7 @@ is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
 LOCK_MISSING :: "gamma.lock is missing, but --locked was given; run `gamma fetch` and commit gamma.lock"
 
 refs_of :: fn(r: ^const Resolver, url: string) -> ?Refs {
-    for it in r.refs.items {
+    for it in r.refs {
         if it.url is url { return it.refs }
     }
     return null
@@ -520,7 +520,7 @@ short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 { rev.len } els
 ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string needs Alloc + Err + Fs + Proc + Rand {
     if p := r.checkouts.get(key) { return p }
     dest := checkout_dir(&r.store, key.url, choice.rev)
-    first := r.constraints.get(key)?.items[0]
+    first := r.constraints.get(key)?[0]
     dep := first.dep
     url := first.url
     if not is_dir(dest) {
@@ -607,7 +607,7 @@ summarize_archive :: fn(dep, url, hash, dir: string, locked: ?string) -> string!
 }
 
 archive_info :: fn(r: ^const Resolver, url: string) -> ?ArchiveInfo {
-    for a in r.archives.items {
+    for a in r.archives {
         if a.url is url { return a }
     }
     return null
@@ -625,7 +625,7 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
     lock_key := str.format("url+{}", u.url)!
     locked: ?LockedPackage = null
     if old := r.old {
-        for p in old.packages.items {
+        for p in old.packages {
             if p.url is lock_key { locked = p }
         }
     }
@@ -727,12 +727,12 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
     for i, s in enumerate(r.stack.items) {
         if s.dir is dir {
             any_fetched := false
-            for t in r.stack.items[i..] {
+            for t in r.stack[i..] {
                 if t.fetched { any_fetched = true }
             }
             if owner is not null or any_fetched {
                 names := list(string)
-                for t in r.stack.items[i..] { names.push(t.name)! }
+                for t in r.stack[i..] { names.push(t.name)! }
                 names.push(display)!
                 return !str.format("dependency cycle: {}", str.join(names.items, " -> ")!)!
             }
@@ -742,7 +742,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
     if load.deps_of(&r.res, dir) is not null { return () }
     r.stack.push(StackItem(dir: dir, name: display, fetched: owner is not null))!
     deps := list(load.Dep)
-    for dep in manifest.deps.items {
+    for dep in manifest.deps {
         match dep.source {
             .Path(p) => {
                 joined := load.normalize(join(dir, p))
@@ -796,7 +796,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 r.pkg_names.put(key, m.name else dep.name)
                 r.url_deps.push(dep.name)!
                 dup := false
-                for k in r.used_archives.items {
+                for k in r.used_archives {
                     if key_equal(k, key) { dup = true }
                 }
                 if not dup { r.used_archives.push(key)! }
@@ -813,12 +813,12 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
 dependency_names :: fn(r: ^const Resolver, key: Key) -> []const string needs Alloc {
     names := list(string)
     if keys := r.pkg_deps.get(key) {
-        for k in keys.items { names.push(r.entry_name(k))! }
+        for k in keys { names.push(r.entry_name(k))! }
     }
     names.items.sort()
     out := list(string)
     for i, n in enumerate(names.items) {
-        if i > 0 and names.items[i - 1] is n { continue }
+        if i > 0 and names[i - 1] is n { continue }
         out.push(n)!
     }
     return out.items
@@ -833,9 +833,9 @@ key_less :: fn(a, b: ^const Key) -> bool {
 build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
     packages := list(LockedPackage)
     keys := list(Key)
-    for c in r.chosen.entries.items { keys.push(c.key)! }
+    for c in r.chosen.entries { keys.push(c.key)! }
     keys.items.sort_by(key_less)
-    for key in keys.items {
+    for key in keys {
         choice := r.chosen.get(key)?
         checksum := ""
         if s := r.checksums.get(key) {
@@ -858,9 +858,9 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
         ))!
     }
     used := list(Key)
-    for k in r.used_archives.items { used.push(k)! }
+    for k in r.used_archives { used.push(k)! }
     used.items.sort_by(key_less)
-    for key in used.items {
+    for key in used {
         url := str.strip_prefix(key.url, "url+") else key.url
         info := r.archive_info(url)?
         packages.push(LockedPackage(

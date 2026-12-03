@@ -58,7 +58,7 @@ add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs A
     files := list(ast.File)
     files.push(file)!
     m := l.add_module(name, files.items)
-    l.modules.items[m].is_prelude = true
+    l.modules[m].is_prelude = true
     return m
 }
 
@@ -91,5 +91,5 @@ bind_module :: fn(l: ^Loader, prelude: usize, name: string, m: usize) needs Allo
     )
     ident := ast.Ident(name: name, span: source.DUMMY)
     l.decls.push(Decl(name: ident, module: prelude, item: item, state: .Module(m)))!
-    l.add_named(prelude, name, l.decls.items.len - 1)
+    l.add_named(prelude, name, l.decls.len - 1)
 }

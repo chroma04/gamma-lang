@@ -32,7 +32,7 @@ test "applies the only fix of each diagnostic" {
         todo.push(&d3)!
         p := plan(todo.items, all_files)
         assert(p.count is 2)
-        assert(apply(src, p.files.items[0].edits.items) is "x := a and b\ny := 0x1F\n")
+        assert(apply(src, p.files[0].edits.items) is "x := a and b\ny := 0x1F\n")
     }
 }
 
@@ -46,10 +46,10 @@ test "skips overlapping and repeated fixes" {
             ds.push(fixing(x.0, x.1, x.2))!
         }
         todo := list(^const diag.Diagnostic)
-        for i in 0..ds.items.len { todo.push(&ds.items[i])! }
+        for i in 0..ds.len { todo.push(&ds[i])! }
         p := plan(todo.items, all_files)
         assert(p.count is 2)
-        assert(apply("abcdef", p.files.items[0].edits.items) is "aBCd_ef")
+        assert(apply("abcdef", p.files[0].edits.items) is "aBCd_ef")
     }
 }
 
@@ -68,8 +68,8 @@ test "skips a fix in a file that may not be changed or without a location" {
         todo.push(&near)!
         p := plan(todo.items, fn(f: source.FileId) -> bool => f is 0)
         assert(p.count is 1)
-        assert(p.files.items.len is 1)
-        assert(apply("abc", p.files.items[0].edits.items) is "Abc")
+        assert(p.files.len is 1)
+        assert(apply("abc", p.files[0].edits.items) is "Abc")
     }
 }
 
@@ -84,6 +84,6 @@ test "adjacent edits both apply" {
         todo.push(&d2)!
         p := plan(todo.items, all_files)
         assert(p.count is 2)
-        assert(apply("abcdef", p.files.items[0].edits.items) is "ABcDEf")
+        assert(apply("abcdef", p.files[0].edits.items) is "ABcDEf")
     }
 }

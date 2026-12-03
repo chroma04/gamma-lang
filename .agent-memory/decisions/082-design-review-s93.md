@@ -26,7 +26,18 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   `LiftResult.Spread` (ambiguous if a variant also carries E), TIR Coercion
   `Spread`/`SpreadErr`; cgen/interp/eval switch on the tag. Not a value conversion. No
   seed refresh (compiler doesn't use it). Tests conformance/{run,check}/union_spread*.
-- TODO 4 using slice, 3 type namespaces, 1 OOM-as-esc.
+- DONE 4 using slice: sema/adt.gm accepts `using x: []T`; check/expr.gm `using_slice(cx, b)`
+  (follows the using chain, sees through one pointer) used by index_value, slice_of,
+  field_of fallback, method_call step 4 (only names in SLICE_FNS + get/get_ptr/first/last,
+  so other misses still say "type `S` has no method"), for_each_value, in_expr, coerce
+  (S/^S → []T) and generic_call (slice param binds from the slice). `embeds` refuses a
+  slice (no ^S → ^[]T). List is `pub using items: []T`. Lint `needless-embedded-field`
+  (sema.needless_embedded, filled by check/expr.gm note_embedded_read at the same sites,
+  not for coercions/values; skips when the struct has its own `len`/`ptr`); `gamma lint
+  --fix` migrated compiler (2690), std, examples, harness, difftest. Two-stage build +
+  seed refresh. Remaining `.items` are arguments/values (`extend(x.items)`) or other
+  types' plain fields.
+- TODO 3 type namespaces, 1 OOM-as-esc.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

@@ -30,7 +30,7 @@ pub new :: fn() -> Ledger needs Alloc => Ledger(accounts: list(Account), alloc: 
 
 pub deinit :: fn(l: ^Ledger) {
     with l.alloc {
-        for a in l.accounts.items { free(a.name) }
+        for a in l.accounts { free(a.name) }
     }
     l.accounts.deinit()
 }
@@ -45,22 +45,22 @@ find :: fn(l: ^const Ledger, name: string) -> ?usize {
 /// The balance of `name`, if the account exists.
 pub balance :: fn(l: ^const Ledger, name: string) -> ?i64 {
     i := find(l, name) else return null
-    return l.accounts.items[i].balance
+    return l.accounts[i].balance
 }
 
 /// How many accounts are open.
-pub count :: fn(l: ^const Ledger) -> usize => l.accounts.items.len
+pub count :: fn(l: ^const Ledger) -> usize => l.accounts.len
 
 /// The accounts in the order they were opened.
 pub each :: fn(l: ^const Ledger) needs Yield(Account) {
-    for a in l.accounts.items { yield(a) }
+    for a in l.accounts { yield(a) }
 }
 
 /// Adds `amount` cents to `name`, opening the account if it is new.
 pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
     if amount <= 0 { return !.InvalidAmount }
     if i := find(l, name) {
-        l.accounts.items[i].balance += amount
+        l.accounts[i].balance += amount
         return ()
     }
     copy := try with l.alloc { dupe(name) }
@@ -73,7 +73,7 @@ pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
 pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
     if amount <= 0 { return !.InvalidAmount }
     i := find(l, name) else return !.UnknownAccount(name)
-    acct := &l.accounts.items[i]
+    acct := &l.accounts[i]
     if acct.balance < amount {
         return !.InsufficientFunds(account: name, balance: acct.balance, needed: amount)
     }
@@ -142,9 +142,9 @@ test "accounts come in opening order" {
     names := list(string)
     defer names.deinit()
     ok(names.collect(fn() => each_name(&l)))
-    expect_eq(names.items.len, 2)
-    expect(names.items[0] is "zed")
-    expect(names.items[1] is "amy")
+    expect_eq(names.len, 2)
+    expect(names[0] is "zed")
+    expect(names[1] is "amy")
 }
 
 each_name :: fn(l: ^const Ledger) needs Yield(string) {

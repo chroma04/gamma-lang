@@ -115,7 +115,7 @@ memory :: fn(data_base: u64, ptr_bytes: u64) -> Memory needs Alloc {
 
 /// The address of the next new page, if the space has `n` more.
 next_pages :: fn(m: ^const Memory, n: u64) -> ?u64 {
-    addr := m.base + u64(m.pages.items.len) * PAGE
+    addr := m.base + u64(m.pages.len) * PAGE
     if n > (m.limit - addr) / PAGE { return null }
     return addr
 }
@@ -133,7 +133,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         while (u64(1) << shift) < need { shift += 1 }
         c := us(shift - MIN_SHIFT)
         per := (PAGE >> shift).wrap(u32)
-        if m.open[c] is 0 or m.pages.items[m.open[c] - 1].count is per {
+        if m.open[c] is 0 or m.pages[m.open[c] - 1].count is per {
             addr := m.next_pages(1) else {
                 free(data)
                 return !.Exhausted
@@ -143,16 +143,16 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
                 return !.TooLarge(size, kind)
             }
             m.pages.push(Page(slots: slots.ptr, base: addr, shift: shift, count: 0, dead: 0))!
-            m.open[c] = m.pages.items.len
+            m.open[c] = m.pages.len
         }
-        pg := &m.pages.items[m.open[c] - 1]
+        pg := &m.pages[m.open[c] - 1]
         i := pg.count
         pg.count += 1
         if ss := pg.slots { ss[usize(i)] = slot }
         return pg.base + (u64(i) << shift)
     }
     // A run of pages of its own, from a page boundary that is aligned.
-    while (m.base + u64(m.pages.items.len) * PAGE) % align.max(1) is not 0 {
+    while (m.base + u64(m.pages.len) * PAGE) % align.max(1) is not 0 {
         _ = m.next_pages(1) else {
             free(data)
             return !.Exhausted
@@ -176,8 +176,8 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
 #inline
 page_of :: fn(m: ^const Memory, addr: u64) -> ?^Page {
     p := (addr -% m.base) >> PAGE_BITS
-    if p >= u64(m.pages.items.len) { return null }
-    return &m.pages.items.ptr[us(p)]
+    if p >= u64(m.pages.len) { return null }
+    return &m.pages.ptr[us(p)]
 }
 
 /// The slot of the allocation containing `addr` (or ending at it) and its base address.
@@ -204,8 +204,8 @@ aligned :: fn(addr: u64, align: u64) -> bool {
 #inline
 view :: fn(m: ^const Memory, addr: u64, len: u64, write: bool) -> ?[^]u8 {
     p := (addr -% m.base) >> PAGE_BITS
-    if p >= u64(m.pages.items.len) { return null }
-    pg := &m.pages.items.ptr[us(p)]
+    if p >= u64(m.pages.len) { return null }
+    pg := &m.pages.ptr[us(p)]
     ss := pg.slots else return null
     rel := addr - pg.base
     i := rel >> pg.shift
@@ -270,7 +270,7 @@ kill :: fn(m: ^Memory, base: u64) -> bool needs Alloc {
     s.live = false
     if s.size > 0 { free(s.data[0..us(s.size)]) }
     pi := us((base - m.base) >> PAGE_BITS)
-    pg := &m.pages.items[pi]
+    pg := &m.pages[pi]
     pg.dead += 1
     full := if pg.shift is LARGE { 1 } else { (PAGE >> pg.shift).wrap(u32) }
     if pg.dead is full {
@@ -284,11 +284,11 @@ kill :: fn(m: ^Memory, base: u64) -> bool needs Alloc {
 
 /// Drops the tombstones of the page retired first.
 drop_oldest :: fn(m: ^Memory) needs Alloc {
-    pi := m.retired.items[m.retired_head]
+    pi := m.retired[m.retired_head]
     m.retired_head += 1
-    if m.retired_head > 1024 and m.retired_head * 2 > m.retired.items.len {
-        rest := m.retired.items[m.retired_head..m.retired.items.len]
-        for k in 0..rest.len { m.retired.items[k] = rest[k] }
+    if m.retired_head > 1024 and m.retired_head * 2 > m.retired.len {
+        rest := m.retired[m.retired_head..m.retired.len]
+        for k in 0..rest.len { m.retired[k] = rest[k] }
         m.retired.truncate(rest.len)
         m.retired_head = 0
     }
@@ -299,14 +299,14 @@ drop_oldest :: fn(m: ^Memory) needs Alloc {
 /// pages it shares them with) with the bytes of the allocations still live; returns how
 /// many slots there were.
 release_page :: fn(m: ^Memory, pi: usize) -> usize needs Alloc {
-    pg := &m.pages.items[pi]
+    pg := &m.pages[pi]
     ss := pg.slots else return 0
     if pg.shift is LARGE {
         s := &ss[0]
         if s.live and s.size > 0 { free(s.data[0..us(s.size)]) }
         k := pi
-        while k < m.pages.items.len and m.pages.items[k].shift is LARGE and m.pages.items[k].base is pg.base and m.pages.items[k].slots is not null {
-            m.pages.items[k].slots = null
+        while k < m.pages.len and m.pages[k].shift is LARGE and m.pages[k].base is pg.base and m.pages[k].slots is not null {
+            m.pages[k].slots = null
             k += 1
         }
         destroy(s)
@@ -324,7 +324,7 @@ release_page :: fn(m: ^Memory, pi: usize) -> usize needs Alloc {
 
 /// Releases everything the address space holds.
 mem_deinit :: fn(m: ^Memory) needs Alloc {
-    for pi in 0..m.pages.items.len { _ = m.release_page(pi) }
+    for pi in 0..m.pages.len { _ = m.release_page(pi) }
     m.pages.deinit()
     m.retired.deinit()
 }

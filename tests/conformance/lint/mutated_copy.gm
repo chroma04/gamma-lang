@@ -14,7 +14,7 @@ Cx :: struct {
 
 add :: fn(t: ^Table, name: string) needs Alloc { t.names.push(name)! }
 
-size :: fn(t: ^const Table) -> usize => t.names.items.len
+size :: fn(t: ^const Table) -> usize => t.names.len
 
 lost :: fn(cx: ^Cx) needs Alloc {
     t := cx.t
@@ -29,7 +29,7 @@ lost :: fn(cx: ^Cx) needs Alloc {
 // buffer over (the original replaced) are fine, as is a pointer to the original.
 fine :: fn(cx: ^Cx) -> usize needs Alloc {
     a := cx.t
-    n := a.size() + a.names.items.len
+    n := a.size() + a.names.len
     b := cx.t
     b.add("x")
     cx.t = b

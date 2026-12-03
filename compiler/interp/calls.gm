@@ -20,7 +20,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
         for eff in sig.effects.effects {
             k := m.find_ctx(cx, &eff)
             if k is 0 { continue }
-            node := m.ctxs.items[us(k)]
+            node := m.ctxs[us(k)]
             ctx = m.push_ctx(ctx, node.effect_, node.installed, node.with_frame, node.with_label, node.with_fr)
         }
         r := m.call_function(span, f, args, env, ctx, null, false, dst)
@@ -57,7 +57,7 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
 enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
     marker: u8 = 0
     if m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor { return !m.trap(span, "stack overflow") }
-    if m.threads.list.items.len > 1 { try m.tick(span) }
+    if m.threads.list.len > 1 { try m.tick(span) }
     on_fiber := m.fiber_stack is not ~u64(0)
     if on_fiber and info.cost > m.fiber_stack and not m.fast() { return !m.trap(span, "stack overflow on a fiber stack") }
     fr := m.new_frame(f, info, dst, env, store)
@@ -106,7 +106,7 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
 
 /// Calls the clause for operation `op` of the handler installed at context `n`.
 call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    node := m.ctxs.items[us(n)]
+    node := m.ctxs[us(n)]
     installing: ?(frame: ^Frame, label: u32) = null
     if fr := node.with_fr { installing = (frame: fr, label: node.with_label) }
     match node.installed {
@@ -137,7 +137,7 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
 native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
     dst.fill(0)
     eff := (if kind is .Out { m.p.ambient.out } else { m.p.ambient.err }) else return
-    t := m.s.effects.items[us(eff)].ops[1].ret
+    t := m.s.effects[us(eff)].ops[1].ret
     size := m.host_terminal(kind is .Err) else return
     offs := m.offsets(m.opt_inner(t))
     m.put_uint(dst[us(offs[0])..us(offs[0]) + 4], u128(size.columns))

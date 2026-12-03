@@ -476,7 +476,7 @@ zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
             for x in elems { out.push(try m.zero(x, span))! }
             return .Agg(new(tir.Agg(elems: out.items))!)
         }
-        .Adt(id, _) => match m.s.adts.items[usize(id)].kind {
+        .Adt(id, _) => match m.s.adts[usize(id)].kind {
             .Struct(def) => {
                 if def.bits is not null { return !m.unsupported(span, "`#bits` structs") }
                 out := list(Value)
@@ -566,7 +566,7 @@ offset :: fn(pl: Place, k: u64) -> Place needs Alloc {
     if k is 0 { return pl }
     out := list(u64)
     out.extend(pl.path)!
-    if out.items.len is 0 { out.push(k)! } else { out.items[out.items.len - 1] +%= k }
+    if out.len is 0 { out.push(k)! } else { out[out.len - 1] +%= k }
     return Place(cell: pl.cell, path: out.items)
 }
 
@@ -857,11 +857,11 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     marker: u8 = 0
     if m.depth >= MAX_DEPTH or (&marker).addr() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
     try m.tick(span)
-    sig := &m.s.fns.items[usize(f)]
+    sig := &m.s.fns[usize(f)]
     def := m.s.def_of(f)
     body := def.body else {
         if def.kind is .Foreign { return !m.trap(span, str.format("foreign function `{}` cannot be called at compile time", sig.name)!) }
-        if m.s.l.modules.items[sig.module].is_prelude { return !m.unsupported(span, "calls of core library functions at compile time") }
+        if m.s.l.modules[sig.module].is_prelude { return !m.unsupported(span, "calls of core library functions at compile time") }
         return !m.unsupported(span, "calls of functions whose bodies are not checked yet")
     }
     parent: ?^EvalFrame = env
@@ -900,14 +900,14 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
 perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: source.Span) -> Flow!Value needs Load {
     i := m.top
     while i > 0 {
-        h := m.handlers.items[i - 1]
+        h := m.handlers[i - 1]
         if not same_effect(&h.effect_, &eref) {
             i = h.below
             continue
         }
         if usize(op) >= h.clauses.len { return !m.unsupported(span, "this operation") }
         clause := h.clauses[usize(op)]
-        info := &m.s.effects.items[usize(eref.eff)].ops[usize(op)]
+        info := &m.s.effects[usize(eref.eff)].ops[usize(op)]
         if info.kind is .Ctl { return !m.unsupported(span, "`ctl` operations at compile time") }
         saved := m.top
         m.top = h.base
@@ -944,25 +944,25 @@ with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
         match h {
             .Literal(x) => {
                 .Handler(index, frame) := (try m.eval(x)) else return !m.unsupported(x.span, "this handler")
-                lit := m.s.handlers.items[usize(index)]
+                lit := m.s.handlers[usize(index)]
                 vals.push(Installed(effect_: lit.effect_, clauses: lit.clauses, frame: frame, receiver: null, with_id: id, below: 0, base: m.top))!
             }
             .Decl(decls, x) => {
                 v := try m.eval(x)
                 for d in decls {
-                    info := m.s.handler_decls.items[usize(d)]
+                    info := m.s.handler_decls[usize(d)]
                     vals.push(Installed(effect_: info.effect_, clauses: info.clauses, frame: null, receiver: v, with_id: id, below: 0, base: m.top))!
                 }
             }
         }
     }
-    saved_len := m.handlers.items.len
+    saved_len := m.handlers.len
     saved_top := m.top
-    for v in vals.items {
+    for v in vals {
         x := v
         x.below = m.top
         m.handlers.push(x)!
-        m.top = m.handlers.items.len
+        m.top = m.handlers.len
     }
     frame := m.frame
     r := m.eval(w.body)

@@ -67,14 +67,14 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     }
     // A process started by `run_interp_tests` runs one of them.
     if j := opts.run_test {
-        if j >= chosen.items.len {
-            eprint("gamma: `--run-test={}`: there are only {} tests\n", j, chosen.items.len)
+        if j >= chosen.len {
+            eprint("gamma: `--run-test={}`: there are only {} tests\n", j, chosen.len)
             return 2
         }
-        return driver.run_interp_entry(s, entry_of(s, cases[chosen.items[j]], bench), input, opts)
+        return driver.run_interp_entry(s, entry_of(s, cases[chosen[j]], bench), input, opts)
     }
     filtered_out: ?usize = null
-    if opts.filter is not null { filtered_out = cases.len - chosen.items.len }
+    if opts.filter is not null { filtered_out = cases.len - chosen.len }
     report := Report(bench: bench, filtered_out: filtered_out, show_output: opts.show_output, time: opts.time, started: Clock.now().ns)
     if opts.interp {
         run_interp_tests(s, input, opts, cases, chosen.items, bench, &report) else return 1
@@ -116,7 +116,7 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
         // Every body the executable needs is produced first, so that all are instrumented.
         roots := list(u32)
         roots.extend(entries.items)!
-        for f in s.export_fns.items { if f not in roots.items { roots.push(f)! } }
+        for f in s.export_fns { if f not in roots { roots.push(f)! } }
         if not check.prepare_codegen(s, roots.items) { return null }
         c.map = instrument(s, &c.scope)
     }
@@ -184,16 +184,16 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     at := list(?usize)
     if opts.native_fallback {
         p := cgen.prog(s)
-        for e in roots.items {
+        for e in roots {
             if driver.needs_native(&p, e) {
-                at.push(native.items.len)!
+                at.push(native.len)!
                 native.push(e)!
             } else {
                 at.push(null)!
             }
         }
     }
-    if native.items.len is 0 {
+    if native.len is 0 {
         run_all(cmd.items, .Interp, null, &ip, cases, chosen, jobs, opts.timeout, null, report)
         return ()
     }
@@ -303,7 +303,7 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
             threads.push(t)!
         }
     }
-    if threads.items.len is 0 {
+    if threads.len is 0 {
         for j in 0..n {
             forked: ?Forked = null
             if x := ip {
@@ -315,7 +315,7 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
     }
     for j in 0..n {
         thread.lock(&pool.lock)
-        while pool.results.items[j] is null {
+        while pool.results[j] is null {
             if k := pool.fork_ask {
                 if x := ip {
                     // The copy is made without the lock, which it would otherwise inherit.
@@ -330,11 +330,11 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
             }
             thread.wait(&pool.ready, &pool.lock)
         }
-        f := pool.results.items[j] else @unreachable()
+        f := pool.results[j] else @unreachable()
         thread.unlock(&pool.lock)
         report.record(cases[chosen[j]], f)
     }
-    for t in threads.items { thread.join(t) }
+    for t in threads { thread.join(t) }
 }
 
 /// A thread that takes tests in turn until none are left.
@@ -350,7 +350,7 @@ worker :: fn(p: ^Pool) needs Sys {
             if p.forking and not natively(p.fallback, j) { forked = ask_fork(p, j) }
             f := launch(p.cmd, p.selector, p.fallback, forked, j, p.timeout, p.cover_dir)
             thread.lock(&p.lock)
-            p.results.items[j] = f
+            p.results[j] = f
             thread.broadcast(&p.ready)
             thread.unlock(&p.lock)
         }

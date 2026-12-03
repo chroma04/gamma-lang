@@ -85,7 +85,7 @@ pub disagreement :: fn(results: []const Result) -> ?string needs Alloc {
     for i in 1..results.len {
         if not same(&results[i].outcome, &results[0].outcome) { names.push(results[i].name)! }
     }
-    if names.items.len is 0 { return null }
+    if names.len is 0 { return null }
     return str.join(names.items, "+")!
 }
 

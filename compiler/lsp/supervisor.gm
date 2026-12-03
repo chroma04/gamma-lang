@@ -33,10 +33,10 @@ post :: fn(q: ^Events, e: Event) needs Sys {
 
 next_event :: fn(q: ^Events) -> Event needs Sys {
     thread.lock(&q.lock)
-    while q.head is q.items.items.len { thread.wait(&q.ready, &q.lock) }
-    e := q.items.items[q.head]
+    while q.head is q.items.len { thread.wait(&q.ready, &q.lock) }
+    e := q.items[q.head]
     q.head += 1
-    if q.head is q.items.items.len {
+    if q.head is q.items.len {
         q.items.clear()
         q.head = 0
     }
@@ -83,8 +83,8 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
                 .Stderr => {
                     Err.write(data)
                     tail.extend(data)!
-                    if tail.items.len > 2 * MAX_ERR_TAIL {
-                        keep := tail.items[tail.items.len - MAX_ERR_TAIL..]
+                    if tail.len > 2 * MAX_ERR_TAIL {
+                        keep := tail[tail.len - MAX_ERR_TAIL..]
                         rest := list(u8)
                         rest.extend(keep)!
                         tail.deinit()
@@ -112,10 +112,10 @@ take_frame :: fn(pending: ^List(u8)) -> ?[]u8 needs Alloc {
         }
     }
     start := end + 4
-    if pending.items.len - start < length { return null }
-    body := dupe(pending.items[start..start + length])!
+    if pending.len - start < length { return null }
+    body := dupe(pending[start..start + length])!
     rest := list(u8)
-    rest.extend(pending.items[start + length..])!
+    rest.extend(pending[start + length..])!
     pending.deinit()
     pending^ = rest
     return body
@@ -241,7 +241,7 @@ start :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
 restart :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
     if not sup.start() { return false }
     // The client sees one `initialize` response: the first child's.
-    for k in sup.kept.items {
+    for k in sup.kept {
         if is_initialize(k.body) { sup.drop_initialize = true }
         sup.to_worker(k.body)
     }
@@ -255,7 +255,7 @@ to_worker :: fn(sup: ^Supervisor, body: []const u8) needs Alloc + Proc {
     defer msg.deinit()
     msg.write("Content-Length: {}\r\n\r\n", body.len)!
     msg.extend(body)!
-    rest := msg.items[..]
+    rest := msg[..]
     while rest.len > 0 {
         n := c.write(rest) else return
         if n is 0 { return }
@@ -359,8 +359,8 @@ keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs 
             // What a closing, or a new whole text, makes obsolete.
             if method is "textDocument/didClose" or whole {
                 i: usize = 0
-                while i < sup.kept.items.len {
-                    k := sup.kept.items[i]
+                while i < sup.kept.len {
+                    k := sup.kept[i]
                     same := if ku := k.uri { ku is uri } else { false }
                     // The `didOpen` stays for its language and version.
                     if same and (method is "textDocument/didClose" or not is_open(k.body)) {
@@ -418,7 +418,7 @@ crashed :: fn(sup: ^Supervisor, status: ?process.ExitStatus, err: string) needs 
     summary := if what.len > 0 { what } else { how }
     notify("window/showMessage", message(1, str.format("internal error in the Gamma language server: {}. The server restarted; please report this, with the file that caused it, at https://github.com/chroma04/gamma-lang/issues", summary)!))
     notify("window/logMessage", message(1, str.format("the Gamma language server {}:\n{}", how, err)!))
-    for u in sup.unanswered.items {
+    for u in sup.unanswered {
         respond_raw_error(u.id, str.format("internal error in the Gamma language server: {}", summary)!)
         free(u.id)
     }

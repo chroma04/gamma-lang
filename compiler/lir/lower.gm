@@ -12,9 +12,9 @@ pub Ctx :: struct {
 #allow("needless-pub")
 pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     cx := Ctx(s: s, nested: list(List(u32)))
-    for _ in 0..s.defs.items.len { cx.nested.push(list(u32))! }
-    for g in 0..s.defs.items.len {
-        if p := s.defs.items[g].parent { cx.nested.items[usize(p)].push(g.to(u32))! }
+    for _ in 0..s.defs.len { cx.nested.push(list(u32))! }
+    for g in 0..s.defs.len {
+        if p := s.defs[g].parent { cx.nested[usize(p)].push(g.to(u32))! }
     }
     return cx
 }
@@ -32,7 +32,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
         lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.to(u32)) is not null))!
     }
     mark_captured(cx, f, 1, f, lw.locals.items)
-    ret := s.fns.items[usize(f)].ret
+    ret := s.fns[usize(f)].ret
     if b := def.body {
         v := lw.expr(b)
         if not lw.diverges(b) { lw.emit(.Return(v), b.span) }
@@ -70,7 +70,7 @@ emit :: fn(lw: ^Lw, op: Op, span: source.Span) needs Alloc {
 
 temp :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lw.temps.push(t)!
-    return (lw.temps.items.len - 1).to(u32)
+    return (lw.temps.len - 1).to(u32)
 }
 
 label :: fn(lw: ^Lw) -> u32 {
@@ -82,7 +82,7 @@ label :: fn(lw: ^Lw) -> u32 {
 synthetic :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lay := lw.s.layout(t)
     lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true))!
-    return (lw.locals.items.len - 1).to(u32)
+    return (lw.locals.len - 1).to(u32)
 }
 
 /// The instructions `body` emits, as a list of their own.
@@ -215,7 +215,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         .AddrOfTemp(x) => {
             v := lw.expr(x)
             l := lw.synthetic(x.ty)
-            lw.locals.items[usize(l)].addressed = true
+            lw.locals[usize(l)].addressed = true
             lw.emit(.Store(local_place(l), v), x.span)
             d := lw.temp(e.ty)
             lw.emit(.AddrOf(d, local_place(l)), e.span)
@@ -599,7 +599,7 @@ bits_field :: fn(lw: ^Lw, e: ^const Expr) -> bool {
 /// Whether `t` is a `#bits` struct, whose fields are not at byte offsets.
 is_bits :: fn(lw: ^Lw, t: Ty) -> bool {
     .Adt(id, _) := lw.s.tys.kind(t) else return false
-    .Struct(def) := lw.s.adts.items[usize(id)].kind else return false
+    .Struct(def) := lw.s.adts[usize(id)].kind else return false
     return def.bits is not null
 }
 
@@ -658,21 +658,21 @@ mark_addressed :: fn(lw: ^Lw, p: ^const Place) {
     for x in p.proj {
         if x is .Deref { return }
     }
-    lw.locals.items[usize(l)].addressed = true
+    lw.locals[usize(l)].addressed = true
 }
 
 /// Marks the local at the root of the place expression `e` as addressed, if there is one
 /// (`sema.root_local`).
 mark_root :: fn(lw: ^Lw, e: ^Expr) {
     l := lw.s.root_local(e) else return
-    if usize(l) < lw.locals.items.len { lw.locals.items[usize(l)].addressed = true }
+    if usize(l) < lw.locals.len { lw.locals[usize(l)].addressed = true }
 }
 
 /// Marks the locals of `f` that the functions nested in `outer` reach, `depth` frames out
 /// from them.
 mark_captured :: fn(cx: ^Ctx, f: u32, depth: u32, outer: u32, locals: []Local) {
-    for g in cx.nested.items[usize(outer)].items {
-        if b := cx.s.defs.items[usize(g)].body {
+    for g in cx.nested[usize(outer)] {
+        if b := cx.s.defs[usize(g)].body {
             visit(b, fn(n: ^Expr) {
                 if .Upvar(levels, l) := n.kind {
                     if levels is depth and usize(l) < locals.len { locals[usize(l)].captured = true }
@@ -737,8 +737,8 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             if lw.diverges(x) { return }
             if lw.s.layout(x.ty).size is 0 { return }
             // The value is in `l` already: the load of it that ends the expression goes.
-            if taken and lw.cur.items.len > 0 {
-                last := &lw.cur.items[lw.cur.items.len - 1]
+            if taken and lw.cur.len > 0 {
+                last := &lw.cur[lw.cur.len - 1]
                 if .Load(d, p) := last.op and v is .Temp(d) and p.proj.len is 0 and p.base is .Local(l) {
                     _ = lw.cur.pop()
                     return
@@ -778,20 +778,20 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 // The wholes from the root's value down to the field's struct.
                 wholes := list(Value)
                 wholes.push(lw.load(bp, root.ty, place.span))!
-                k := chain.items.len
+                k := chain.len
                 while k > 1 {
                     k -= 1
-                    .Field(_, index) := chain.items[k].kind else break
-                    d := lw.temp(chain.items[k].ty)
-                    lw.emit(.BitsGet(d, wholes.items[wholes.items.len - 1], index), place.span)
+                    .Field(_, index) := chain[k].kind else break
+                    d := lw.temp(chain[k].ty)
+                    lw.emit(.BitsGet(d, wholes[wholes.len - 1], index), place.span)
                     wholes.push(.Temp(d))!
                 }
                 // Then each set back into its struct, up to the root.
                 nv := v
-                for j in 0..chain.items.len {
-                    .Field(base, index) := chain.items[j].kind else break
+                for j in 0..chain.len {
+                    .Field(base, index) := chain[j].kind else break
                     d := lw.temp(base.ty)
-                    lw.emit(.BitsSet(d, wholes.items[chain.items.len - 1 - j], index, nv), place.span)
+                    lw.emit(.BitsSet(d, wholes[chain.len - 1 - j], index, nv), place.span)
                     nv = .Temp(d)
                 }
                 lw.emit(.Store(bp, nv), value.span)
@@ -867,7 +867,7 @@ result_local :: fn(lw: ^Lw, t: Ty) -> ?u32 needs Alloc {
 result_for :: fn(lw: ^Lw, e: ^Expr) -> ?u32 needs Alloc {
     if h := lw.into and h.e is e {
         lw.into = null
-        if lw.s.layout(e.ty).size > 0 and lw.s.tys.kind(e.ty) is not .Never and lw.locals.items[usize(h.l)].ty is e.ty {
+        if lw.s.layout(e.ty).size > 0 and lw.s.tys.kind(e.ty) is not .Never and lw.locals[usize(h.l)].ty is e.ty {
             lw.into_taken = true
             return h.l
         }
@@ -949,15 +949,15 @@ local_target :: fn(lw: ^Lw, t: tir.Target) -> ?LoopLabels {
 
 /// The labels of TIR's loop or `with` `tl`, if this lowering made them.
 loop_labels :: fn(lw: ^Lw, tl: u32) -> ?LoopLabels {
-    for x in lw.loops.items {
+    for x in lw.loops {
         if x.label is tl { return x }
     }
     return null
 }
 
 result_of :: fn(lw: ^Lw, tl: u32) -> ?u32 {
-    if usize(tl) >= lw.results.items.len { return null }
-    return lw.results.items[usize(tl)]
+    if usize(tl) >= lw.results.len { return null }
+    return lw.results[usize(tl)]
 }
 
 /// A loop: `brk: { loop { conditions (failing: break); cont: { body }; step } }`.
@@ -967,8 +967,8 @@ loop_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.LoopExpr) -> Value needs Alloc {
     top := lw.label()
     next_ := lw.label()
     lw.loops.push(LoopLabels(label: x.label, brk: brk, cont: next_, result: res))!
-    while lw.results.items.len <= usize(x.label) { lw.results.push(null)! }
-    lw.results.items[usize(x.label)] = res
+    while lw.results.len <= usize(x.label) { lw.results.push(null)! }
+    lw.results[usize(x.label)] = res
     outer := lw.region(fn() {
         looped := lw.region(fn() {
             lw.conds(x.cond, brk)
@@ -1207,7 +1207,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
 try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
     s := lw.s
     target := ancestor(s, lw.f, x.levels) else return lw.escape(e)
-    ret := s.fns.items[usize(target)].ret
+    ret := s.fns[usize(target)].ret
     is_result := s.tys.kind(x.expr.ty) is .Result(_)
     p := lw.operand_place(x.expr) else return lw.escape(e)
     present := lw.temp(s.tys.bool_ty())
@@ -1258,8 +1258,8 @@ with_expr :: fn(lw: ^Lw, e: ^Expr, w: tir.WithExpr) -> Value needs Alloc {
     res := lw.result_local(e.ty)
     l := lw.label()
     lw.loops.push(LoopLabels(label: w.label, brk: l, cont: l, result: res))!
-    while lw.results.items.len <= usize(w.label) { lw.results.push(null)! }
-    lw.results.items[usize(w.label)] = res
+    while lw.results.len <= usize(w.label) { lw.results.push(null)! }
+    lw.results[usize(w.label)] = res
     install := lw.region(fn() {
         for h in w.handlers {
             match h {

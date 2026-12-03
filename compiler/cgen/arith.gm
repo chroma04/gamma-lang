@@ -233,10 +233,10 @@ arith_pointee_align :: fn(fg: ^FnGen, t: Ty) -> u64 needs Alloc {
 /// The nearest `f64` to the integer `v`.
 arith_int_to_f64 :: fn(v: bigint.Int) -> f64 {
     acc: f64 = 0.0
-    i := v.mag.items.len
+    i := v.mag.len
     while i > 0 {
         i -= 1
-        acc = acc * 4294967296.0 + f64(v.mag.items[i])
+        acc = acc * 4294967296.0 + f64(v.mag[i])
     }
     return if v.negative { -acc } else { acc }
 }

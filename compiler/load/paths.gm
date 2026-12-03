@@ -78,7 +78,7 @@ pub join :: fn(a, b: string) -> string needs Alloc {
 pub(package) normalize :: fn(p: string) -> string needs Alloc {
     parts := split(p)
     out := list(string)
-    for n in parts.names.items {
+    for n in parts.names {
         if n is ".." {
             last := out.items.last()
             if last is not null and last is not ".." {
@@ -96,9 +96,9 @@ pub(package) normalize :: fn(p: string) -> string needs Alloc {
 /// The directory of `p`: `p` without its last name, or `null` if `p` has no names.
 pub parent :: fn(p: string) -> ?string needs Alloc {
     parts := split(p)
-    n := parts.names.items.len
+    n := parts.names.len
     if n is 0 { return null }
-    return build(parts.root, parts.names.items[0..n - 1])
+    return build(parts.root, parts.names[0..n - 1])
 }
 
 /// The last name of `p`, if it has one.
@@ -124,11 +124,11 @@ pub(package) starts_with :: fn(p, base: string) -> bool needs Alloc => strip_pre
 strip_prefix :: fn(p, base: string) -> ?string needs Alloc {
     a := split(p)
     b := split(base)
-    if a.root is not b.root or a.names.items.len < b.names.items.len { return null }
+    if a.root is not b.root or a.names.len < b.names.len { return null }
     for i, n in enumerate(b.names.items) {
-        if a.names.items[i] is not n { return null }
+        if a.names[i] is not n { return null }
     }
-    return build("", a.names.items[b.names.items.len..])
+    return build("", a.names[b.names.len..])
 }
 
 /// `p` with `/` for every separator, for output that is the same on every platform.

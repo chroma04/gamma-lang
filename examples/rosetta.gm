@@ -32,11 +32,11 @@ primes_up_to :: fn(n: usize) -> List(usize) needs Alloc {
     for _ in 0..=n { composite.push(false)! }
     out := list(usize)
     for i in 2..=n {
-        if composite.items[i] { continue }
+        if composite[i] { continue }
         out.push(i)!
         j := i * i
         while j <= n {
-            composite.items[j] = true
+            composite[j] = true
             j += i
         }
     }
@@ -81,16 +81,16 @@ levenshtein :: fn(a, b: string) -> usize needs Alloc {
     defer row.deinit()
     for j in 0..=b.len { row.push(j)! }
     for i in 1..=a.len {
-        diag := row.items[0]
-        row.items[0] = i
+        diag := row[0]
+        row[0] = i
         for j in 1..=b.len {
-            up := row.items[j]
+            up := row[j]
             cost: usize = if a[i - 1] is b[j - 1] { 0 } else { 1 }
-            row.items[j] = (up + 1).min(row.items[j - 1] + 1).min(diag + cost)
+            row[j] = (up + 1).min(row[j - 1] + 1).min(diag + cost)
             diag = up
         }
     }
-    return row.items[b.len]
+    return row[b.len]
 }
 
 /// Roman numerals: `n` (1 to 3999) written with the subtractive forms (`IV`, `XC`, …).

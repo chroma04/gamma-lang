@@ -40,7 +40,7 @@ present_only_bindings :: fn(def: ^const tir.FnDef, arms: []const tir.Arm, out: ^
         found := list(PresentBinding)
         path := list(Step)
         present_bindings(arms[i].pat, true, &path, &found)
-        for b in found.items {
+        for b in found {
             handled := false
             for j in 0..arms.len {
                 if j is not i and arms[j].guard is null and not is_catch_all(arms[j].pat) and names_absent(arms[j].pat, b.path) { handled = true }

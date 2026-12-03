@@ -90,8 +90,8 @@ check_module :: fn(dir: string, overlays: []const load.Overlay, primary: string)
     a := make_analysis(ar, primary)
     with ar.allocator() {
         analyze(a, dir, overlays)
-        for i in 0..a.sm.files.items.len {
-            p := a.sm.files.items[i].path
+        for i in 0..a.sm.files.len {
+            p := a.sm.files[i].path
             if p.starts_with("<") { continue }
             a.files.put(load.canonical_path(p), i.to(u32))!
         }
@@ -134,9 +134,9 @@ analyze :: fn(a: ^Analysis, dir: string, overlays: []const load.Overlay) needs A
 /// Checks the initializers of the constants that nothing needed yet, so that their
 /// expressions have types to show.
 check_constants :: fn(s: ^sema.Sema) needs Alloc + Fs {
-    for i in 0..s.consts.items.len {
-        c := s.consts.items[i]
-        if c.state is not .Unchecked or s.l.modules.items[c.module].is_prelude { continue }
+    for i in 0..s.consts.len {
+        c := s.consts[i]
+        if c.state is not .Unchecked or s.l.modules[c.module].is_prelude { continue }
         _ = check.const_value(s, c.span, c.ty)
     }
 }
@@ -144,12 +144,12 @@ check_constants :: fn(s: ^sema.Sema) needs Alloc + Fs {
 /// Resolves the declarations of the core library, which checking resolves only as they are
 /// used: editors show what they are (a function's signature, a constant's type).
 resolve_core :: fn(s: ^sema.Sema) needs Alloc + Fs {
-    for m in 0..s.l.modules.items.len {
-        if not s.l.modules.items[m].is_prelude { continue }
+    for m in 0..s.l.modules.len {
+        if not s.l.modules[m].is_prelude { continue }
         ids := list(usize)
-        for n in s.l.modules.items[m].scope.items { ids.push(n.decl)! }
+        for n in s.l.modules[m].scope { ids.push(n.decl)! }
         ids.items.sort()
-        for d in ids.items { _ = s.resolve_decl(d) }
+        for d in ids { _ = s.resolve_decl(d) }
     }
 }
 
@@ -160,7 +160,7 @@ source_text :: fn(a: ^const Analysis, file: source.FileId) -> string => a.sm.fil
 /// The path of a file of the analysis, unless it is not a real file (the embedded core
 /// library).
 real_path :: fn(a: ^const Analysis, file: source.FileId) -> ?string needs Alloc + Fs {
-    if usize(file) >= a.sm.files.items.len { return null }
+    if usize(file) >= a.sm.files.len { return null }
     p := a.sm.file(file).path
     if p.starts_with("<") { return null }
     return load.canonical_path(p)
@@ -170,7 +170,7 @@ real_path :: fn(a: ^const Analysis, file: source.FileId) -> ?string needs Alloc 
 /// with its text (see `corelib.gm`).
 open_path :: fn(a: ^Analysis, file: source.FileId) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     if p := a.real_path(file) { return p }
-    if usize(file) >= a.sm.files.items.len { return null }
+    if usize(file) >= a.sm.files.len { return null }
     f := a.sm.file(file)
     if not is_core(f.path) { return null }
     if known := a.core_files.get(file) { return known }
@@ -249,8 +249,8 @@ pub PathDiags :: struct {
 diagnostics :: fn(a: ^Analysis, enc: Encoding, uris: ^const UriMap) -> List(PathDiags) needs Alloc + Env + Fs {
     out := list(PathDiags)
     index := hash_map.hash_map(string, usize)
-    for i in 0..a.diags.list.items.len {
-        d := &a.diags.list.items[i]
+    for i in 0..a.diags.list.len {
+        d := &a.diags.list[i]
         path: string = a.primary
         range_value := NULL
         if d.span is source.DUMMY {
@@ -262,9 +262,9 @@ diagnostics :: fn(a: ^Analysis, enc: Encoding, uris: ^const UriMap) -> List(Path
         }
         value := a.diagnostic(d, range_value, enc, uris)
         if k := index.get(path) {
-            out.items[k].items.push(value)!
+            out[k].items.push(value)!
         } else {
-            index.put(path, out.items.len)!
+            index.put(path, out.len)!
             items := list(Value)
             items.push(value)!
             out.push(PathDiags(path: path, items: items))!
@@ -283,12 +283,12 @@ range_json_zero :: fn() -> Value needs Alloc {
 diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, enc: Encoding, uris: ^const UriMap) -> Value needs Alloc + Env + Fs {
     message := list(u8)
     message.extend(d.message)!
-    for n in d.notes.items {
+    for n in d.notes {
         message.extend("\nnote: ")!
         message.extend(n)!
     }
     related := list(Value)
-    for l in d.labels.items {
+    for l in d.labels {
         if l.span is source.DUMMY { continue }
         path := a.real_path(l.span.file) else continue
         loc := obj()
@@ -309,14 +309,14 @@ diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, en
     v.put("severity", int(severity))
     v.put("source", text("gamma"))
     v.put("message", text(message.items))
-    if related.items.len > 0 { v.put("relatedInformation", array(related.items)) }
+    if related.len > 0 { v.put("relatedInformation", array(related.items)) }
     // The fixes travel with the diagnostic, as LSP edits, and come back in the
     // `textDocument/codeAction` requests that offer them.
     fixes := list(Value)
-    for fx in d.fixes.items {
+    for fx in d.fixes {
         if j := a.fix_json(&fx, enc, uris) { fixes.push(j)! }
     }
-    if fixes.items.len > 0 {
+    if fixes.len > 0 {
         data := obj()
         data.put("fixes", array(fixes.items))
         v.put("data", data.value())
@@ -333,7 +333,7 @@ ChangeSet :: struct {
 /// disk.
 fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const UriMap) -> ?Value needs Alloc + Env + Fs {
     changes := list(ChangeSet)
-    for e in fx.edits.items {
+    for e in fx.edits {
         path := a.real_path(e.span.file) else return null
         // The exact range, not widened as for showing a diagnostic.
         ix := a.lines(e.span.file)
@@ -342,9 +342,9 @@ fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const Ur
         edit.put("newText", text(e.text))
         uri := uri_of(uris, path)
         found := false
-        for i in 0..changes.items.len {
-            if changes.items[i].uri is uri {
-                changes.items[i].edits.push(edit.value())!
+        for i in 0..changes.len {
+            if changes[i].uri is uri {
+                changes[i].edits.push(edit.value())!
                 found = true
                 break
             }
@@ -356,7 +356,7 @@ fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const Ur
         }
     }
     cs := obj()
-    for c in changes.items { cs.put(c.uri, array(c.edits.items)) }
+    for c in changes { cs.put(c.uri, array(c.edits.items)) }
     v := obj()
     v.put("title", text(fx.message))
     v.put("changes", cs.value())

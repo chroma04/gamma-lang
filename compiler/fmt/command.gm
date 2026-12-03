@@ -28,23 +28,23 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
             }
         }
     }
-    if paths.items.len is 0 {
+    if paths.len is 0 {
         eprint("gamma: no input file\n\n{}", USAGE)
         return 2
     }
-    if paths.items.len is 1 and paths.items[0] is "-" { return filter() }
+    if paths.len is 1 and paths[0] is "-" { return filter() }
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
         files := list(string)
-        for p in paths.items {
+        for p in paths {
             collect_gm_files(p, &files) else e => {
                 eprint("gamma: {}: {}\n", p, load.os_error_text(e))
                 return 1
             }
         }
         failed := false
-        for f in files.items {
+        for f in files {
             if not format_file(f, check) { failed = true }
         }
         return if failed { 1 } else { 0 }
@@ -124,7 +124,7 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
     }
     names.items.sort()
     package_root := load.is_file(load.join(dir, "gamma.toml"))
-    for name in names.items {
+    for name in names {
         entry := load.join(dir, name)
         if load.is_dir(entry) {
             if name.starts_with(".") or (package_root and name is "target") { continue }
