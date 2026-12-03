@@ -4,6 +4,10 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
+- Compile-time value parameters: `N: usize` in a type's parameters (always compile-time)
+  but `N :: usize` in a function's (s89 trial 2: the agent had to search for the struct
+  form). Options: accept `::` in type parameters too, or require it there (breaking).
+  Flagged to the user; primer states the asymmetry meanwhile.
 - Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
   worker); procedure now in docs/contributing.md. Watch.
 

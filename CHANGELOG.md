@@ -34,6 +34,13 @@ Versions and what each kind of change means are described in
   `gamma primer`, `gamma spec` and the commands that check their work.
 - Release archives include the specification and the primer in `lib/gamma/doc/`.
 
+### Documentation
+
+- The examples of `std/fiber` and `std/thread`, and guide chapter 12, passed the task's
+  type to `spawn` positionally, which is an error: it is inferred (`spawn(worker, &a,
+  stack)`). Spec §14 now names `std/fiber` and `std/fiber/channel` as the usual way to run
+  tasks.
+
 ## 0.4.0 - 2026-11-22
 
 This release gives both back ends one lowered form (LIR) that the interpreter compiles

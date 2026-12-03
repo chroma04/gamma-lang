@@ -330,7 +330,10 @@ x-42 ....
   after the acquisition. Slices from `std/str` functions point into their argument.
 - An arena frees everything at once:
   `a := arena.new(); defer a.deinit(); with a.allocator() { ... }` (`std/arena`).
-- `buf: [64]u8 = ---` is uninitialized storage; use it for scratch buffers.
+- `buf: [64]u8 = ---` is uninitialized storage, for scratch buffers. It is allowed only
+  for plain data (numbers, arrays and structs of them; not `bool`, optionals, slices,
+  strings or pointers), and in generic code only with `where Plain(T)`. Otherwise fill
+  an array: `[N]T(fill: x)`.
 
 ## Functions, generics and closures
 
@@ -381,10 +384,45 @@ Point(x: 17, y: 8)
 - Generic functions take type parameters first (`T: type`), constrained by a closed set
   of predicates after `where` (`Ord(T)`, `Int(T)`, `Float(T)`, ...). There are no traits
   or interfaces: pass behavior as a `fn` parameter, or a struct of `^fn` pointers.
-  A type parameter is inferred from the arguments when it can be.
-- A generic type declares its parameters, `Pair :: struct(T: type) { a, b: T }`, and is
-  written applied: `Pair(i32)`, `List(T)`, `hm.HashMap(K, V)`.
+  A type parameter that the arguments determine is left out, or written by name
+  (`spawn(T: Job, ...)`), never positionally.
 - `fn(x) => x * k` captures by reference and cannot escape (no storing or returning).
+
+A generic type declares its parameters, which are always compile-time (`N: usize`); a
+function marks a compile-time value parameter with `::` (`N :: usize`). Functions on a
+generic type take the type's parameters first, so `s.push(x)` works as a method:
+
+```gamma
+Stack :: struct(T: type, N: usize) {
+    items: [N]T
+    len: usize = 0
+}
+
+/// `T` comes from `fill`; `N` does not, so it is passed by name or position.
+stack :: fn(T: type, N :: usize, fill: T) -> Stack(T, N) => Stack(T, N)(items: [N]T(fill: fill))
+
+push :: fn(T: type, N :: usize, s: ^Stack(T, N), x: T) -> bool {
+    if s.len is N { return false }
+    s.items[s.len] = x
+    s.len += 1
+    return true
+}
+
+main :: fn() needs Out {
+    s := stack(N: 2, fill: "")
+    print("{} {} {}\n", s.push("a"), s.push("b"), s.push("c"))
+    print("{} {}\n", s.items, s.len)
+    t := Stack(i32, 3)(items: [3]i32(fill: 0))
+    _ = t.push(7)
+    print("{}\n", t.items[..t.len])
+}
+```
+
+```output
+true true false
+["a", "b"] 2
+[7]
+```
 
 ## Effects and iteration
 
@@ -440,6 +478,107 @@ true 1
   and runs its cleanup. `str.lines`, `str.split`, `str.fields`, `fs.entries` are
   iterators too.
 - A function generic over effects takes the effect set of its `fn` parameter (§12.8).
+
+## Fibers and channels
+
+Concurrent tasks on one thread come from `std/fiber` (a round-robin scheduler) and
+`std/fiber/channel`; §14 defines the mechanism underneath. Each task, and the code under
+the `with`, needs a stack of its own.
+
+```gamma
+fiber :: import "std/fiber"
+chan :: import "std/fiber/channel"
+
+Consumer :: struct {
+    ch: ^chan.Channel(u32)
+    total: u32 = 0
+}
+
+produce :: fn(ch: ^chan.Channel(u32)) needs fiber.Sched {
+    for i in 1..=10 { _ = ch.send(u32(i)) }
+    ch.close()
+}
+
+consume :: fn(c: ^Consumer) needs fiber.Sched {
+    while x := c.ch.recv() {
+        c.total += x
+        fiber.Sched.yield_now()
+    }
+}
+
+STACK :: 64 * 1024
+
+main :: fn() -> AllocError!() needs Alloc + Out {
+    ch := try chan.channel(u32, 2)
+    defer ch.deinit()
+    a := Consumer(ch: &ch)
+    b := Consumer(ch: &ch)
+    stacks := try make(u8, 4 * STACK)
+    defer free(stacks)
+    s := fiber.scheduler()
+    defer s.deinit()
+    with &s on stacks[0..STACK] {
+        fiber.spawn(produce, &ch, stacks[STACK..2 * STACK])
+        fiber.spawn(consume, &a, stacks[2 * STACK..3 * STACK])
+        fiber.spawn(consume, &b, stacks[3 * STACK..])
+        fiber.Sched.join()
+    }
+    print("{}\n", a.total + b.total)
+}
+```
+
+```output
+55
+```
+
+- `spawn(f, &arg, stack)` starts a task calling `f(&arg)`: one pointer argument, whose
+  type is inferred. The `with` body ends with `fiber.Sched.join()`, which returns when
+  every task has ended. Arguments and stacks must outlive their tasks.
+- Tasks take turns only at `yield_now`, channel `send`/`recv`, `fiber.sleep` and the
+  like. Tasks that perform other effects need them in the scheduler:
+  `fiber.scheduler(Out)` and `needs fiber.Sched(Out) + Out`. `gamma doc std/fiber` has
+  the rest; OS threads are `std/thread`.
+
+## Calling C
+
+```gamma test
+c :: import "std/c"
+
+libc :: foreign "c" {
+    strlen :: fn(s: cstring) -> usize needs not // `needs not`: callable without `Sys`
+    qsort :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c.c_int)
+}
+
+compare_i32 :: fn(a, b: rawptr) -> c.c_int {
+    x := a.cast(^const i32)^
+    y := b.cast(^const i32)^
+    return if x < y { -1 } else if x > y { 1 } else { 0 }
+}
+
+#export("gamma_square")
+square :: fn(x: c.c_int) -> c.c_int => x * x
+
+sort_i32 :: fn(xs: []i32) needs Sys {
+    libc.qsort(xs.ptr.cast(rawptr), xs.len, @size_of(i32), compare_i32)
+}
+
+test "C sorts and measures" {
+    xs := [_]i32(3, -1, 2)
+    sort_i32(xs[..])
+    expect_eq(xs, [_]i32(-1, 2, 3))
+    expect_eq(libc.strlen(c"abc"), 3)
+    expect_eq(square(4), 16)
+}
+```
+
+- A `foreign "c"` block declares C functions; calling one performs `Sys` (the edge of the
+  checked model, which no handler replaces) unless it is declared `needs not`. `main`
+  and tests may perform `Sys`.
+- C types: `std/c` (`c.c_int`, `c.c_long`, ...), `cstring` with literals `c"..."`, `rawptr`
+  for `void *` (`p.cast(^T)` and back), `xs.ptr` for a slice's address. A `^fn` with an
+  empty effect set is a C function pointer; `#export("name")` gives a function a C symbol.
+- Foreign calls run only through the C back end (`gamma run`, `build`, `test`), not
+  `--backend=interp`. §19 has linking, layout attributes and the rest.
 
 ## Modules, tests and the library
 

@@ -8,8 +8,8 @@ compressed spec. Built:
   differ" (each a compile error), types table, control flow, optionals/errors, memory,
   functions/generics/closures, effects/iteration, modules/tests/library, where to read
   more. Every `gamma` block is in `CHECKED_DOCS` (tests/harness/doc_examples), so the
-  primer cannot drift from the compiler. Keep it under ~500 lines: it is a briefing, the
-  guide is the tutorial.
+  primer cannot drift from the compiler. It is a briefing, the guide is the tutorial;
+  see the trials below for why each section exists.
 - `gamma spec [SECTION...] | --toc SECTION | --search TEXT` (compiler/manual/manual.gm):
   contents (levels 2–3, 237 lines), a section by number (`12.3`, `§12.3`, `c.5`,
   `Appendix C`, chapter = up to the next `##`, trailing `---` dropped), search = lines
@@ -39,7 +39,22 @@ error in 293 lines (`i64.min`), 1 wrong run (`Env.args()[0]` is the program). ~2
 93k tokens. Folded into the primer: `@min_value`/`@max_value`, no `/?` (division traps),
 unused results vs unused bindings, pointer receivers, `sort_by`, string ordering,
 `Env.args()[1]`, how to phrase `--search`. Spec §21.7 now states argv[0].
-Re-run the trial after big primer edits; harder tasks (fibers, generics, C interop) untried.
+Re-run the trial after big primer edits.
+
+## Trial 2 (s89, user asked): fibers, generics, C interop
+Same setup (scratchpad agent-trial2). Tasks: generic ring buffer `Ring(T, N)` + `max_by`,
+producer/two consumers over std/fiber/channel, strlen/qsort/#export. All passed every
+check; 36 calls, 2 failed checks in 230 lines, ~3 min, 113k tokens. Errors: `---` on
+`[N]T` with generic T (needs Plain(T)); `fiber.spawn(Consumer, …)` copied from the
+std/fiber doc example, which was wrong (fixed there, std/thread, guide 12). The agent's
+cost was finding things, not errors. Primer gained: generic type with value param
+(`N: usize` in a type, `N :: usize` in a fn; applied construction; type params first),
+`---` needs plain data / `[N]T(fill: x)`, inferable type params by name only, "Fibers
+and channels" and "Calling C" sections (tested; C one is a `gamma test` block since the
+interpreter has no FFI). Spec §14 intro note names std/fiber. Primer is now 635 lines
+(~23 KB, ~6k tokens): over the 500 budget, by evidence; trim only with a trial.
+Doc-comment examples in lib/std (`//!` indented code) are NOT checked by any suite: that is
+how the spawn example rotted. Candidate: extract and check them like CHECKED_DOCS.
 
 ## Concept search (s89, user asked)
 `--search` (compiler/manual/search.gm): a query of letters/digits/`_`/`-`/spaces is words;

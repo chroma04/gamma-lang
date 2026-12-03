@@ -2058,6 +2058,8 @@ names.collect(m.keys())                      // List.collect appends
 
 `ctl` operations suspend the code that performs them. This is how Gamma expresses coroutines, async I/O and schedulers. Suspended code needs a stack of its own, so `ctl` handlers are installed together with a stack, and suspension is a stack switch. Nothing is allocated implicitly.
 
+*Note:* this chapter defines the mechanism. Programs that want concurrent tasks on one thread usually take them from the standard library: `std/fiber` is a round-robin scheduler built on it (`scheduler()`, `with &s on stack { spawn(f, &arg, task_stack) … Sched.join() }`, `Sched.yield_now()`, sleeping), and `std/fiber/channel` a bounded channel between its tasks. §14.7 sketches such a scheduler.
+
 ### 14.1 `with … on`
 
 ```

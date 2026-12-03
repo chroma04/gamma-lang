@@ -10,7 +10,7 @@ installed; `defaults` installs the usual ones (`Env` included):
     work :: fn(arg: ^State) needs Sys {
         thread.defaults(fn() needs Out + Alloc { print("hello from a thread\n") })
     }
-    t := try thread.spawn(State, work, &state)
+    t := try thread.spawn(work, &state)
     t.join()
 
 A thread is either joined (`join`) or detached (`detach`), once. Threads that are still

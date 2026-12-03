@@ -18,8 +18,8 @@ take turns when they call `Sched.yield_now`. The scheduler is a handler for the 
     s := fiber.scheduler()
     defer s.deinit()
     with &s on main_stack {
-        fiber.spawn(Counter, worker, &a, stack_a)
-        fiber.spawn(Counter, worker, &b, stack_b)
+        fiber.spawn(worker, &a, stack_a)
+        fiber.spawn(worker, &b, stack_b)
         fiber.Sched.join()                    // returns once both tasks have exited
     }
 
