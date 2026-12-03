@@ -1,0 +1,24 @@
+//! stage: check
+// Default results of operations (§12.1): constants of the result type, checked at the
+// declaration whether or not a handler uses them, and only for `fn` operations.
+E :: effect {
+    stop: esc() -> never = 1                    //~ ERROR only a `fn` operation can have a default result
+    big: fn() -> u8 = 300                       //~ ERROR does not fit in `u8`
+    text: fn() -> u8 = "x"                      //~ ERROR expected `u8`, found `string`
+    echo: fn(n: u32) -> u32 = n                 //~ ERROR unknown name `n`
+    ok: fn() -> u32 = 1
+}
+
+F :: effect {
+    a: fn() -> u32 = 1
+    b: fn() -> u32
+}
+
+uses :: fn() {
+    h :: handler E {
+        stop() => return
+    }
+    g :: handler F {}                          //~ ERROR no clause for the operation `b`
+}
+
+main :: fn() {}

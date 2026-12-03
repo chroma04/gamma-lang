@@ -4,6 +4,11 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
+- Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
+  header fields from `next()` and they were overwritten by later rows. Fixed for the
+  common case by `header()` (own copy); general rule for std: a reader that reuses its
+  buffer must say "valid until the next call" in the first sentence and offer a keeping
+  form for the record users keep. Watch for it in future readers (TOML, regex captures).
 - Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
   worker); procedure now in docs/contributing.md. Watch.
 

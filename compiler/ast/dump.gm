@@ -670,6 +670,7 @@ dump_effect_lit :: fn(e: ^const EffectLit) -> Sx needs Alloc {
         ov.push(.Atom(kind))!
         ov.push(dump_params(op.params))!
         if r := op.ret { ov.push(node1("ret", dump_expr(r)))! }
+        if d := op.default { ov.push(node1("default", dump_expr(d)))! }
         v.push(node("op", ov))!
     }
     return bnode("effect", v)

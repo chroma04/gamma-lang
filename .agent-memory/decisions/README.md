@@ -5,7 +5,9 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 
 ## Language design (spec rationale)
 - 005 parser ambiguities (spec A.7) · 006 generics · 007 value params + sema-time eval
-- 018 stdlib admission policy §22 + s7 language changes · 021 s9 papercuts
+- 018 stdlib admission policy §22 (SUPERSEDED by 080) + s7 language changes · 021 s9 papercuts
+- 080 std admission by closed domain list + starter programs (§22 rewrite); batch 1 modules
+- 081 default results of `fn` operations (§12.1); `terminal()` on Out/Err/In, `@term_size`; std/term per stream
 - 022 effect-set params · 027 effect-set params inferred from context; fiber channel
 - 024 locals may not be named like types · 025 design review (thesis, P1–P5)
 - 026 `needs A + B` effect syntax · 029 wishes admitted/rejected · 030 coherence review

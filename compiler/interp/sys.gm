@@ -176,6 +176,17 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             return ()
         }
         .CpuCount => { n = i64(thread.cpu_count()) }
+        .TermSize => {
+            // The interpreted program's standard streams are the interpreter's.
+            fd := sys_int(m, args[0].ty, vals[0])
+            t: ?TermSize = null
+            if fd is 0 {
+                thread.defaults(fn() needs In { t = In.terminal() })
+            } else {
+                t = m.host_terminal(fd is 2)
+            }
+            n = if s := t { i64(s.columns) << 32 | i64(s.rows) } else { -1 }
+        }
         .FsOpen, .FsClose, .FsRead, .FsWrite, .FsSeek, .FsStat, .FsRemove, .FsRename, .FsMakeDir, .FsRemoveDir, .FsOpenDir, .FsNextEntry, .FsCloseDir, .FsLstat, .FsTruncate, .FsSync, .FsCwd, .FsCanonical, .FsReadLink, .FsSymlink, .FsSetMode, .FsSetModified => { n = try m.sys_fs(span, op, args, vals) }
         .NetConnect, .NetListen, .NetLocalPort, .NetAccept, .NetSend, .NetRecv, .NetClose, .NetShutdown, .NetSetTimeouts, .NetPeer => { n = try m.sys_net(span, op, args, vals) }
         .ProcLaunch, .ProcWriteIn, .ProcCloseIn, .ProcReadOut, .ProcWait, .ProcTryWait, .ProcKill => { n = try m.sys_proc(span, op, args, vals) }

@@ -6,6 +6,10 @@
   `match … { !.Bad(e122) => …}`, p1 = 0. A gcc 15 bug or latent UB (UBSan on gcc 14
   clean); reproduce with gcc 15 (not installable here).
 
+- `gamma run`/`gamma test` print one check error 3–4 times (`gamma check` once), e.g. a
+  `{:.2}` placeholder given `?f64`, or `try x else d` in std code (s90). Probably the
+  front end runs once per consumer (backend/units) and each reports.
+
 ## Allowed behaviour differences (documented)
 - `print("{}", bytes)` of `[]u8` prints raw bytes (§21.6.1).
 - Stack-overflow backtrace depth differs between back ends (frame sizes): no shared stderr

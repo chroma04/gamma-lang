@@ -198,7 +198,8 @@ parse_effect_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     return p.mk_expr(.Effect(new(ast.EffectLit(params: params, ops: ops.items, span: whole))!), whole)
 }
 
-/// `name: fn(params) -> T`, with `esc` or `ctl` in place of `fn`.
+/// `name: fn(params) -> T`, with `esc` or `ctl` in place of `fn`, and `= value` after a
+/// default result.
 parse_op_decl :: fn(p: ^Parser) -> Abort!ast.OpDecl needs Alloc {
     start := p.lo()
     name := try p.parse_decl_ident("an operation name")
@@ -214,7 +215,9 @@ parse_op_decl :: fn(p: ^Parser) -> Abort!ast.OpDecl needs Alloc {
     params := (try p.parse_params()).params
     ret: ?^ast.Expr = null
     if p.eat(.Arrow) { ret = box(try p.parse_type()) }
-    return ast.OpDecl(name: name, kind: k, params: params, ret: ret, span: p.span_from(start))
+    default: ?^ast.Expr = null
+    if p.eat(.Assign) { default = box(try p.parse_expr()) }
+    return ast.OpDecl(name: name, kind: k, params: params, ret: ret, default: default, span: p.span_from(start))
 }
 
 // ----- handler -----

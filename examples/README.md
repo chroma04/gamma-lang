@@ -25,6 +25,45 @@ which also show what each example prints.
 | [`grep.gm`](grep.gm) | lines of files that contain a string (`-i`, `-n`, `-c`) | `std/fs`, error unions and `match` on them, tests on the in-memory file system |
 | [`sha256sum.gm`](sha256sum.gm) | prints or checks SHA-256 digests | streaming `std/hash`, `std/encoding/hex`, reading in fixed-size pieces, a `fn` parameter as a reader |
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
+| [`csv_to_json.gm`](csv_to_json.gm) | converts CSV to a JSON array of objects | `std/csv` with a header, `std/json` writing, numbers recognized with `str.parse_float` |
+| [`colstats.gm`](colstats.gm) | summary statistics of a CSV column | `std/stats`: a `Summary`, quantiles, a confidence interval; aligned columns |
+
+## Starter programs
+
+The standard library is meant to let a newcomer write a first real program in each of nine
+domains with no package (specification §22.2). These are the reference implementations of
+the domains' starter programs; a domain is complete when every row has one (§22.3).
+
+| Domain | Starter program | Reference |
+| --- | --- | --- |
+| Text | word-frequency counter | [`wordfreq.gm`](wordfreq.gm) |
+| Text | search with a regular expression, highlighting matches | not yet (`std/regex`) |
+| Text | report with aligned, padded columns | [`colstats.gm`](colstats.gm) |
+| Data formats | CSV to JSON | [`csv_to_json.gm`](csv_to_json.gm) |
+| Data formats | a program configured by a TOML file | not yet (`std/toml`) |
+| Data formats | compute and verify checksums | [`sha256sum.gm`](sha256sum.gm) |
+| Data formats | read a gzip-compressed log | not yet (`std/compress`) |
+| Numbers | summary statistics of a column | [`colstats.gm`](colstats.gm) |
+| Numbers | Monte Carlo estimate with a confidence interval | not yet |
+| Numbers | exact arithmetic beyond `u128` | not yet (`std/big`) |
+| Collections | shortest paths in a weighted graph | not yet |
+| Collections | scheduler driven by a priority queue | not yet |
+| Collections | index with ordered range queries | not yet |
+| System | files matching a glob, with their total size | not yet (`std/glob`) |
+| System | run a command, capture its output and status | not yet |
+| System | timestamped log of events and durations | not yet |
+| Command-line tools | subcommands, flags and `--help` | not yet |
+| Command-line tools | colors that turn off when they should | not yet (`std/term` cannot see a pipe yet) |
+| Command-line tools | interactive questions with validated answers | not yet |
+| Network and web | JSON API server | [`todo_api.gm`](todo_api.gm) |
+| Network and web | fetch a resource over HTTP and decode its JSON | not yet |
+| Network and web | line-based TCP chat server | not yet ([`echo.gm`](echo.gm) is a one-client echo server) |
+| Concurrency | process files in parallel on threads | [`threads.gm`](threads.gm) |
+| Concurrency | producer-consumer pipeline over channels | [`fibers.gm`](fibers.gm) |
+| Concurrency | generator streaming values lazily | [`generators.gm`](generators.gm) |
+| Images | fractal rendered to an image file | not yet (`std/image`) |
+| Images | data plotted as a line chart image | not yet (`std/image`) |
+| Images | load, convert and save an image | not yet (`std/image`) |
 
 ## Effects and memory
 
@@ -41,6 +80,7 @@ which also show what each example prints.
 | [`fibers.gm`](fibers.gm) | a generate → square → sum pipeline | `std/fiber` schedulers with an effect set, channels between fibers, `Clock`, the fake clock in tests |
 | [`threads.gm`](threads.gm) | counts primes on several threads | `std/thread`: `spawn`, `join`, `WaitGroup`, `Channel`, atomics |
 | [`echo.gm`](echo.gm) | a TCP server that echoes lines in upper case, and its client | `std/net` on the loopback interface, a server thread, the in-memory network in tests |
+| [`todo_api.gm`](todo_api.gm) | a JSON API over HTTP that keeps a to-do list in memory | `std/http` with a handler function, `std/json`, tests over the in-memory network |
 | [`c_interop.gm`](c_interop.gm) | calls `strlen`, `strtol`, `snprintf`, `qsort` and more | `foreign` blocks, `needs not`, callbacks into Gamma, C structs by value, `#bits` |
 
 ## Larger programs

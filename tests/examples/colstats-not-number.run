@@ -1,0 +1,4 @@
+example: colstats.gm
+args: city
+stdin: data/cities.csv
+exit: 1

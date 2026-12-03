@@ -440,7 +440,10 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
         ret := s.tys.unit()
         if r := op.ret { ret = s.resolve_type(module, r) }
         if op_params.items.len > 0 { s.declare_method_candidate(module, op.name, op_params.items[0].ty) }
-        ops.push(OpInfo(name: op.name.name, kind: op.kind, params: op_params.items, ret: ret))!
+        if d := op.default {
+            if op.kind is not .Fn { s.error(d.span, "only a `fn` operation can have a default result; an `esc` or `ctl` operation needs a clause in every handler") }
+        }
+        ops.push(OpInfo(name: op.name.name, kind: op.kind, params: op_params.items, ret: ret, default: op.default))!
     }
     s.type_params.truncate(s.type_params.items.len - params.items.len)
     s.effects.items[usize(eff)].ops = ops.items

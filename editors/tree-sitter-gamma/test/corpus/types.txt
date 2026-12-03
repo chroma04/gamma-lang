@@ -591,6 +591,7 @@ Log :: effect {
     log: fn(msg: string)
     stop: esc(code: i32) -> never
     next: ctl() -> ?i32
+    size: fn() -> ?u32 = null
 }
 
 Yield :: effect(T: type) {
@@ -621,7 +622,13 @@ Yield :: effect(T: type) {
           (identifier)
           (parameters)
           (optional_type
-            (identifier))))))
+            (identifier)))
+        (operation
+          (identifier)
+          (parameters)
+          (optional_type
+            (identifier))
+          (null)))))
   (const_declaration
     (identifier)
     (effect_type

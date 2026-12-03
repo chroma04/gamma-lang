@@ -1,0 +1,208 @@
+//! Terminal text styles (colors, bold, underline, …) and basic cursor and screen control,
+//! as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal accepts.
+//!
+//! ```gamma
+//! term :: import "std/term"
+//!
+//! main :: fn() needs Env + Err + Out {
+//!     p := term.painter()                         // colors only on a terminal
+//!     p.print(term.Style(fg: .Green, bold: true), "ok")
+//!     print(" 3 tests passed\n")
+//!     e := term.error_painter()                   // standard error may go elsewhere
+//!     e.eprint(term.Style(fg: .Yellow), "warning: {} skipped\n", 1)
+//! }
+//! ```
+//!
+//! Whether to use color is the program's choice. `painter()` and `error_painter()` make the
+//! usual one for standard output and standard error: colors when the stream is a terminal
+//! and the environment does not say otherwise (`color_enabled`), so that output redirected
+//! to a file or a pipe stays plain. `term.Painter(enabled: flag)` makes any other, such as
+//! one set by a `--color` option. A disabled painter prints the same text without escape
+//! sequences. The lower-level functions (`write_sgr`, `sgr`, `RESET`, `move_to`, …) give the
+//! sequences themselves for output of your own; `Out.terminal()` gives the size of the
+//! terminal, for output that fits it.
+
+str :: import "std/str"
+
+/// A color. The first sixteen are the terminal's palette, which users configure, so they
+/// suit any theme; `Index` is one of the 256 colors of the extended palette and `Rgb` a
+/// 24-bit color, which most terminals but not all support.
+pub Color :: union {
+    Black, Red, Green, Yellow, Blue, Magenta, Cyan, White
+    BrightBlack, BrightRed, BrightGreen, BrightYellow, BrightBlue, BrightMagenta, BrightCyan, BrightWhite
+    Index: u8
+    Rgb: (r: u8, g: u8, b: u8)
+}
+
+/// How text looks: colors (`null` keeps the terminal's) and attributes. `Style()` is plain
+/// text.
+pub Style :: struct {
+    pub fg: ?Color = null
+    pub bg: ?Color = null
+    pub bold: bool = false
+    pub dim: bool = false
+    pub italic: bool = false
+    pub underline: bool = false
+    pub inverse: bool = false
+    pub strike: bool = false
+}
+
+/// The sequence that returns to plain text.
+pub RESET :: "\x1b[0m"
+
+/// The longest sequence `sgr` writes: the size of a buffer that always suffices.
+pub SGR_MAX :: 64
+
+// The palette number of one of the sixteen colors, from 0.
+palette :: fn(c: Color) -> ?u8 => match c {
+    .Black => 0
+    .Red => 1
+    .Green => 2
+    .Yellow => 3
+    .Blue => 4
+    .Magenta => 5
+    .Cyan => 6
+    .White => 7
+    .BrightBlack => 8
+    .BrightRed => 9
+    .BrightGreen => 10
+    .BrightYellow => 11
+    .BrightBlue => 12
+    .BrightMagenta => 13
+    .BrightCyan => 14
+    .BrightWhite => 15
+    .Index(_) => null
+    .Rgb(_) => null
+}
+
+// Writes the parameters of a color: `base` is 30 for the foreground, 40 for the background.
+color :: fn(b: ^str.Builder, c: Color, base: u8) {
+    if n := palette(c) {
+        // 30–37 and 90–97 for the foreground, 40–47 and 100–107 for the background.
+        code: u32 = if n < 8 { u32(base) + u32(n) } else { u32(base) + 60 + u32(n) - 8 }
+        b.write(";{}", code)
+        return
+    }
+    match c {
+        .Index(i) => b.write(";{};5;{}", base + 8, i)
+        .Rgb(r, g, bl) => b.write(";{};2;{};{};{}", base + 8, r, g, bl)
+        _ => {}
+    }
+}
+
+/// The SGR sequence that selects `style` from plain text, written into `buf` (which must
+/// hold `SGR_MAX` bytes; a trap otherwise); the empty string for plain text.
+pub sgr :: fn(style: Style, buf: []u8) -> string {
+    assert(buf.len >= SGR_MAX, "term.sgr: buffer too small")
+    b := str.builder(buf)
+    b.push("\x1b[0")                            // reset first, so the result does not depend on what came before
+    if style.bold { b.push(";1") }
+    if style.dim { b.push(";2") }
+    if style.italic { b.push(";3") }
+    if style.underline { b.push(";4") }
+    if style.inverse { b.push(";7") }
+    if style.strike { b.push(";9") }
+    if fg := style.fg { color(&b, fg, 30) }
+    if bg := style.bg { color(&b, bg, 40) }
+    if b.len() is 3 { return "" }
+    b.push("m")
+    return b.str()
+}
+
+/// Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
+pub write_sgr :: fn(out: ^List(u8), style: Style) -> AllocError!() {
+    buf: [SGR_MAX]u8 = ---
+    try out.extend(sgr(style, buf[..]))
+    return ()
+}
+
+/// Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
+/// conventions: if `FORCE_COLOR` or `CLICOLOR_FORCE` is set to something other than the
+/// empty string or `0`, yes; otherwise not if `NO_COLOR` is set to anything but the empty
+/// string (no-color.org), not if the output is not a terminal, and not if `TERM` is `dumb`.
+pub color_enabled :: fn(terminal: bool) -> bool needs Env {
+    for name in ("FORCE_COLOR", "CLICOLOR_FORCE") {
+        if v := Env.var(name) {
+            if v.len > 0 and v is not "0" { return true }
+        }
+    }
+    if v := Env.var("NO_COLOR") {
+        if v.len > 0 { return false }
+    }
+    if not terminal { return false }
+    if t := Env.var("TERM") { return t is not "dumb" }
+    return true                                 // Windows consoles set no TERM
+}
+
+/// Prints styled text, or plain text when disabled.
+pub Painter :: struct {
+    pub enabled: bool
+}
+
+/// The usual painter for standard output: enabled if `color_enabled` says so for it.
+pub painter :: fn() -> Painter needs Env + Out => Painter(enabled: color_enabled(Out.terminal() is not null))
+
+/// The usual painter for standard error, which is often a terminal when standard output is
+/// not: enabled if `color_enabled` says so for it.
+pub error_painter :: fn() -> Painter needs Env + Err => Painter(enabled: color_enabled(Err.terminal() is not null))
+
+// Writes formatted text to `sink` between the sequence of `style` and `RESET`.
+styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), template :: string, args: ..A) {
+    buf: [SGR_MAX]u8 = ---
+    seq := if p.enabled { sgr(style, buf[..]) } else { "" }
+    if seq.len > 0 { sink(seq) }
+    @write(sink, template, ..args)
+    if seq.len > 0 { sink(RESET) }
+}
+
+/// Prints formatted text, as `print` does, in `style`. The style ends with the text (a
+/// trailing newline is inside it, which terminals handle well).
+pub print :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Out {
+    styled(p, style, fn(bytes) => Out.write(bytes), template, ..args)
+}
+
+/// As `print`, to standard error.
+pub eprint :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Err {
+    styled(p, style, fn(bytes) => Err.write(bytes), template, ..args)
+}
+
+/// Appends formatted text in `style` to `out`.
+pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) -> AllocError!() {
+    failed := false
+    styled(p, style, fn(bytes) {
+        if not failed { out.extend(bytes) else { failed = true } }
+    }, template, ..args)
+    if failed { return !.OutOfMemory }
+    return ()
+}
+
+/// Clears the whole screen (the cursor does not move).
+pub CLEAR_SCREEN :: "\x1b[2J"
+/// Clears the line the cursor is on.
+pub CLEAR_LINE :: "\x1b[2K"
+/// Moves the cursor to the top left corner.
+pub HOME :: "\x1b[H"
+/// Hides the cursor, for drawing without flicker; show it again before exiting.
+pub HIDE_CURSOR :: "\x1b[?25l"
+/// Shows the cursor.
+pub SHOW_CURSOR :: "\x1b[?25h"
+
+/// Moves the cursor to `row` and `column`, counted from 1 at the top left.
+pub move_to :: fn(row, column: u32) needs Out {
+    buf: [32]u8 = ---
+    b := str.builder(buf[..])
+    b.write("\x1b[{};{}H", row, column)
+    Out.write(b.str())
+}
+
+/// Moves the cursor by `rows` (down if positive, up if negative) and `columns` (right if
+/// positive, left if negative).
+pub move_by :: fn(rows, columns: i32) needs Out {
+    buf: [32]u8 = ---
+    b := str.builder(buf[..])
+    if rows > 0 { b.write("\x1b[{}B", rows) }
+    if rows < 0 { b.write("\x1b[{}A", rows.unsigned_abs()) }
+    if columns > 0 { b.write("\x1b[{}C", columns) }
+    if columns < 0 { b.write("\x1b[{}D", columns.unsigned_abs()) }
+    Out.write(b.str())
+}

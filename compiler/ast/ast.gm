@@ -623,6 +623,9 @@ pub OpDecl :: struct {
     pub kind: OpKind
     pub params: []Param
     pub ret: ?^Expr
+    /// `= value`: the result of a `fn` operation in a handler that has no clause for it
+    /// (§12.1).
+    pub default: ?^Expr = null
     pub span: source.Span
 }
 

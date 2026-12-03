@@ -42,7 +42,25 @@ them only with a profile that shows them.
 - Editors (need a desktop, the user's): Zed extension untried in real Zed; Emacs mode
   tested in batch only (CI).
 
-## 4. Language and library (only with evidence; check spec §22 for std additions)
+## 4. Standard library: finish the domains (spec §22, decisions/080)
+Track in examples/README.md "Starter programs" (each row: a tested example using std only).
+Next modules, roughly by value (starter route; keep the ceilings):
+- `std/image` (domain 9, 3 rows): RGBA8 buffer, lines/rects/circles, Netpbm + PNG
+  write/read. PNG needs `std/compress` (zlib/DEFLATE; std/hash/crc32 exists; Adler-32 too).
+- `std/compress` (DEFLATE inflate+deflate, zlib, gzip; RFC 1950–1952): gzip-log starter.
+- `std/regex` (RE2-like Pike VM, linear time, no backrefs): search-and-highlight starter.
+- `std/toml` (TOML 1.0): compiler/load/toml.gm is a partial reader (pub(package), traps on
+  alloc); a std version could replace it (then the compiler imports std/toml).
+- `std/big` (arbitrary-precision Int; compiler/bigint is arena/trap style, needs std
+  conventions): factorial-of-1000 starter. `std/glob` (fnmatch + walk via fs.entries).
+- Examples still to write with existing modules: Monte Carlo + CI (stats+random),
+  Dijkstra/scheduler/range index (collections), run a command (process), timestamped log
+  (log+time), subcommands CLI (cli), interactive prompt (io), HTTP fetch + JSON client
+  (http — needs a test server: use send_request/read_reply over loopback in its tests),
+  TCP chat (net + fibers or threads).
+- http follow-ups if evidence: `Date` header, keep-alive, concurrent serve on threads.
+
+## 5. Language (only with evidence)
 - Platforms: FreeBSD (no FreeBSD machine or CI here). Embedded (32-bit MCU) profile:
   BLOCKED on 32-bit targets: `gamma build --target=thumbv7em-none-eabi` /
   `riscv32-unknown-none-elf` with clang 18 stops at the driver's `__int128` check

@@ -27,10 +27,6 @@ str :: import "std/str"
 /// Everything the REPL needs from the host.
 Host :: Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys
 
-libc :: foreign "c" {
-    isatty :: fn(fd: i32) -> i32 needs not
-}
-
 pub Options :: struct {
     /// No banner and no prompts (always the case when stdin is not a terminal).
     pub quiet: bool = false
@@ -507,7 +503,7 @@ trim_newlines :: fn(s: string) -> string {
 /// Runs the REPL on standard input until it ends or `:quit`. Returns the exit status.
 pub command_run :: fn(options: Options) -> u8 needs Host {
     opts := options
-    interactive := libc.isatty(0) is not 0 and libc.isatty(1) is not 0
+    interactive := In.terminal() is not null and Out.terminal() is not null
     opts.quiet = opts.quiet or not interactive
     quiet := opts.quiet
     r := new_repl(opts)

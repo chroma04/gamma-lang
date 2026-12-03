@@ -2,14 +2,24 @@
 // written in Gamma. Its public names are visible in every module without an
 // import, as part of the universe scope (§21.1).
 
-/// Standard output (§12.9, §21.7).
+/// Standard output (§12.9, §21.7). `terminal` gives the size of the terminal the output
+/// goes to, or `null` when it goes anywhere else: a file, a pipe, a buffer.
 pub Out :: effect {
     write: fn(bytes: []const u8)
+    terminal: fn() -> ?TermSize = null
 }
 
-/// Standard error (§12.9, §21.7).
+/// Standard error (§12.9, §21.7), with `terminal` as for `Out`.
 pub Err :: effect {
     write: fn(bytes: []const u8)
+    terminal: fn() -> ?TermSize = null
+}
+
+/// The size of a terminal in character cells; both are 0 when the terminal does not say
+/// (§21.7).
+pub TermSize :: struct {
+    pub columns: u32
+    pub rows: u32
 }
 
 /// Operations that escape Gamma's model: foreign calls, `#global` storage and
@@ -36,9 +46,12 @@ pub IoError :: union {
     Other: i32                                  // OS error code
 }
 
-/// Standard input (§12.9, §21.7): `read` returns 0 at the end of the input.
+/// Standard input (§12.9, §21.7): `read` returns 0 at the end of the input. `terminal`
+/// gives the size of the terminal the input comes from, or `null` when it comes from
+/// anywhere else.
 pub In :: effect {
     read: fn(buf: []u8) -> IoError!usize
+    terminal: fn() -> ?TermSize = null
 }
 
 /// A point in time on a monotonic clock, since an unspecified epoch.
@@ -248,6 +261,14 @@ io_error :: fn(n: i64) -> IoError {
 
 handler In for SystemIo {
     read(self, buf) => io_result(@sys_read(buf))
+    terminal(self) => system_terminal(0)
+}
+
+// Whether standard stream `fd` is a terminal, and its size.
+system_terminal :: fn(fd: i32) -> ?TermSize {
+    n := @term_size(fd)
+    if n < 0 { return null }
+    return TermSize(columns: (n >> 32).trunc(u32), rows: (n & 0xffff_ffff).trunc(u32))
 }
 
 handler Clock for SystemIo {
@@ -412,10 +433,12 @@ SystemOutput :: struct {}
 
 handler Out for SystemOutput {
     write(self, bytes) => @sys_write(1, bytes)
+    terminal(self) => system_terminal(1)
 }
 
 handler Err for SystemOutput {
     write(self, bytes) => @sys_write(2, bytes)
+    terminal(self) => system_terminal(2)
 }
 
 /// The default handlers of `Out` and `Err`: standard output and standard error.

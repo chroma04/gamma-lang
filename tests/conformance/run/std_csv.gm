@@ -1,0 +1,77 @@
+// std/csv: RFC 4180 records with quoting, CRLF and LF line breaks, empty fields and lines,
+// other delimiters, every parse error with its position, and writing that reads back.
+csv :: import "std/csv"
+
+show :: fn(text: string, opts: csv.Options = csv.Options()) needs Alloc + Out {
+    r := csv.reader(text, opts)
+    defer r.deinit()
+    while true {
+        match r.next() {
+            !.Parse(e) => {
+                print("  error {}\n", e)
+                return
+            }
+            !.Alloc(_) => trap("out of memory")
+            row => {
+                f := row else break
+                print("  {} {}\n", f.len, f)
+            }
+        }
+    }
+    print("  end\n")
+}
+
+roundtrip :: fn(fields: []const string) needs Alloc + Out {
+    out := list(u8)
+    defer out.deinit()
+    w := csv.writer(&out, csv.Options(crlf: false))
+    w.record(fields)!
+    r := csv.reader(out.items)
+    defer r.deinit()
+    back := r.next()!
+    match back {
+        null => print("  {:q} -> nothing\n", out.items)
+        b => print("  {:q} -> {}\n", out.items, b is fields)
+    }
+}
+
+main :: fn() needs Alloc + Out {
+    print("reading\n")
+    show("a,b,c\r\n1,2,3\r\n")
+    show("a,b\n1,2")                            // LF, no final line break
+    show("\u{FEFF}x,y\n")                       // byte order mark
+    show("\"a,b\",\"say \"\"hi\"\"\",\"two\nlines\"\nnext\n")
+    show(",,\n\n\nlast,\n")                     // empty fields, empty lines skipped
+    show("\"\"\n")                              // one empty quoted field
+    show("one\ttwo\nthree\tfour\n", csv.Options(delimiter: '\t'))
+    show("a\rb,c\n")                            // a lone CR is data
+    show("")
+    print("errors\n")
+    show("ok\nab\"c\n")
+    show("\"ab\"c\n")
+    show("x,\"open\nstill open")
+    show("\"a\"\rb")
+    print("header\n")
+    r := csv.reader("id,name\n1,a\n2,b\n")
+    defer r.deinit()
+    h := r.header()!
+    while row := r.next()! { print("  {}={} {}={}\n", h[0], row[0], h[1], row[1]) }
+    e := csv.reader("")
+    defer e.deinit()
+    print("  empty: {}\n", e.header()!)
+    print("writing\n")
+    roundtrip([_]string("plain", "with space", "comma,here")[..])
+    roundtrip([_]string("q\"uote", "line\nbreak", "cr\r")[..])
+    roundtrip([_]string("")[..])
+    roundtrip([_]string("", "")[..])
+    out := list(u8)
+    defer out.deinit()
+    w := csv.writer(&out, csv.Options(delimiter: ';'))
+    w.formatted("{}", 42)!
+    w.formatted("{:.2}", 3.14159)!
+    w.formatted("{};{}", 1, "\"")!
+    w.field("a;b")!
+    w.end_record()!
+    w.end_record()!
+    print("{:q}\n", out.items)
+}

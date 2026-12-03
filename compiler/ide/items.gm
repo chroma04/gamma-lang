@@ -113,6 +113,7 @@ type_lit :: fn(w: ^Walker, e: ^const ast.Expr, out: ^List(DocSymbol)) needs Allo
                 w.push_scope(op.span.hi)
                 w.params(op.params, false)
                 if r := op.ret { w.expr(r) }
+                if d := op.default { w.expr(d) }
                 w.pop_scope()
                 detail := str.trim(src(w.s, op.span))
                 out.push(DocSymbol(

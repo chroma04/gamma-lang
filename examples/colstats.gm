@@ -1,0 +1,92 @@
+//! colstats: summary statistics of a numeric column of CSV on standard input.
+//!
+//! Give the column's name from the header. The program prints the count, the
+//! mean with its 95% confidence interval, the standard deviation, the quartiles
+//! and the extremes. Empty fields are skipped; any other field that is not a
+//! number is an error that names its line.
+//!
+//! Shows: `std/csv` with a header, `std/stats` (a `Summary`, quantiles of
+//! sorted data, a confidence interval), formatted columns, and a `test`.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run colstats.gm population < data/cities.csv
+//!     gamma test colstats.gm
+csv :: import "std/csv"
+io :: import "std/io"
+stats :: import "std/stats"
+str :: import "std/str"
+
+Error :: union {
+    Csv: csv.Error
+    Alloc: AllocError
+    /// The header has no column of that name.
+    NoColumn
+    /// The field on this line is not a number.
+    NotNumber: usize
+}
+
+/// The values of the column `name` of the CSV `text`, appended to `values`.
+column :: fn(text: string, name: string, values: ^List(f64)) -> Error!() needs Alloc {
+    r := csv.reader(text)
+    defer r.deinit()
+    header := try r.header()
+    col := header.index_of(name) else return !.NoColumn
+    line: usize = 2
+    while row := try r.next() {
+        if col < row.len and row[col].len > 0 {
+            try values.push(str.parse_float(f64, row[col]) else return !.NotNumber(line))
+        }
+        line += 1
+    }
+    return ()
+}
+
+report :: fn(values: []f64) needs Out {
+    s := stats.summarize(values)
+    print("{:<8} {}\n", "count", s.count)
+    if s.count is 0 { return }
+    values.sort()
+    print("{:<8} {:.2}\n", "mean", s.mean()?)
+    if ci := s.confidence_interval() { print("{:<8} {:.2} to {:.2}\n", "95% CI", ci.lo, ci.hi) }
+    if sd := s.stddev() { print("{:<8} {:.2}\n", "stddev", sd) }
+    print("{:<8} {}\n", "min", s.min)
+    print("{:<8} {:.2}\n", "25%", stats.quantile(values, 0.25)?)
+    print("{:<8} {:.2}\n", "median", stats.median(values)?)
+    print("{:<8} {:.2}\n", "75%", stats.quantile(values, 0.75)?)
+    print("{:<8} {}\n", "max", s.max)
+}
+
+main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
+    name := Env.args().get(1) else {
+        eprint("usage: colstats COLUMN < data.csv\n")
+        return 2
+    }
+    text := io.read_all() else {
+        eprint("colstats: cannot read standard input\n")
+        return 1
+    }
+    defer free(text)
+    values := list(f64)
+    defer values.deinit()
+    if !e := column(text, name, &values) {
+        match e {
+            .NoColumn => eprint("colstats: no column named {:q}\n", name)
+            .NotNumber(line) => eprint("colstats: line {}: not a number\n", line)
+            .Csv(.Parse(p)) => eprint("colstats: malformed CSV: {}\n", p)
+            _ => eprint("colstats: out of memory\n")
+        }
+        return 1
+    }
+    report(values.items)
+    return 0
+}
+
+test "a column's values" {
+    values := list(f64)
+    defer values.deinit()
+    ok(column("a,b\n1,x\n,y\n2.5,z\n", "a", &values))
+    expect_eq(values.items, [_]f64(1, 2.5)[..])
+    expect(column("a\n1\n", "b", &values) is !.NoColumn)
+    expect(column("a\n1\nlots\n", "a", &values) is !.NotNumber(3))
+}

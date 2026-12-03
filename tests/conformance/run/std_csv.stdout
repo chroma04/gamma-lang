@@ -1,0 +1,39 @@
+reading
+  3 ["a", "b", "c"]
+  3 ["1", "2", "3"]
+  end
+  2 ["a", "b"]
+  2 ["1", "2"]
+  end
+  2 ["x", "y"]
+  end
+  3 ["a,b", "say \"hi\"", "two\nlines"]
+  1 ["next"]
+  end
+  3 ["", "", ""]
+  2 ["last", ""]
+  end
+  1 [""]
+  end
+  2 ["one", "two"]
+  2 ["three", "four"]
+  end
+  2 ["a\rb", "c"]
+  end
+  end
+errors
+  1 ["ok"]
+  error .QuoteInField(Position(line: 2, column: 3, offset: 5))
+  error .AfterQuote(Position(line: 1, column: 5, offset: 4))
+  error .UnterminatedQuote(Position(line: 1, column: 3, offset: 2))
+  error .AfterQuote(Position(line: 1, column: 4, offset: 3))
+header
+  id=1 name=a
+  id=2 name=b
+  empty: []
+writing
+  "plain,with space,\"comma,here\"\n" -> true
+  "\"q\"\"uote\",\"line\nbreak\",\"cr\r\"\n" -> true
+  "\"\"\n" -> true
+  ",\n" -> true
+"42;3.14;\"1;\"\"\";\"a;b\"\r\n\"\"\r\n"

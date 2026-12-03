@@ -375,7 +375,10 @@ true 1
   get default handlers; tests get fakes (in-memory files, a fake clock, captured output).
   `Sys` marks unchecked low-level operations, such as C calls.
 - An operation is `fn` (returns), `esc` (may leave the `with`, running `defer`s) or `ctl`
-  (may suspend; §14).
+  (may suspend; §14). A `fn` operation may declare a constant default result
+  (`terminal: fn() -> ?TermSize = null`); handlers may then omit its clause.
+- `Out.terminal()`, `Err.terminal()`, `In.terminal()`: `?TermSize` (columns, rows), `null`
+  when the stream is a file, a pipe or captured.
 - Core iterators: `range each enumerate reversed zip bytes runes`. Consumers:
   `collect(it)`, `count(it)`, `nth(it, n)`. `break` stops an iterator and runs its
   cleanup. `str.lines`, `str.split`, `str.fields`, `fs.entries` are iterators.
@@ -419,8 +422,8 @@ test "parse and split" {
   - `<` orders strings and slices element by element.
 - Everything else is in `std/`:
   - `str`: trim, split, find, parse_int, format, join.
-  - `fs`, `path`, `collections/hash_map`, `arena`, `cli`, `json`, `time`, `process`,
-    `log`, `math`.
+  - `fs`, `path`, `collections/hash_map`, `arena`, `cli`, `json`, `csv`, `time`,
+    `process`, `log`, `math`, `stats`, `url`, `http` (HTTP/1.1, no TLS), `term`.
   - `io`: stdin lines via `r := io.reader()` then `try r.next_line()`.
 - `main` returns `()`, `u8` (the exit status) or `E!()`. `Env.args()[0]` is the program
   name; the first argument is `Env.args().get(1)` (a `?string`).
