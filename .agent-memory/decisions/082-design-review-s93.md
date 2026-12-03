@@ -50,7 +50,27 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 - CI fix: `.to(usize)` in core io_result trapped on wasm32 for packed results
   (next_entry kind<<32, proc read/wait, seek, stat): those use `io_value` (raw i64).
   Tree-sitter grammar: `variant_spread`; parse-corpus must pass on every repo file.
-- TODO 1 OOM-as-esc.
+- TODO 1 OOM-as-esc: not started (s93 ran out of room; it is a session on its own).
+  Sized: 3,439 line-final `)!` in compiler/+lib/std, 117 `AllocError!` signatures, every
+  guide chapter's `try names.push`. Plan, in order, each step building and passing:
+  a. Design (decide, record here): `Alloc :: effect { current: fn() -> Allocator;
+     exhausted: esc(size, align: usize) -> never }`; core `handler Alloc for Allocator`
+     traps "out of memory" in `exhausted`. Every user `handler Alloc` gains a clause
+     (or: let an `esc -> never` op default to trapping? decide; fewer edits).
+     `new/make/dupe/str.format`, List `push/extend/insert/reserve/collect/write`, map
+     `put` etc. become infallible and `needs Alloc` (push consults the dynamic OOM policy
+     while still allocating from the captured allocator: spec §15.2 must say so; today it
+     says push needs no Alloc). Keep the fallible primitive: `Allocator.alloc -> ?[^]u8`.
+  b. Compiler fix-its first (so the migration is mechanical): postfix `!` and `try` on a
+     non-optional/non-result → error with fix "remove `!`"/"remove `try`"; missing `Alloc`
+     in `needs` → fix adds it (check whether one exists). gamma fix skips files outside
+     the package: std needs a script over `gamma check` output (see narrowing's
+     fixtrunc2.py approach: unique locations).
+  c. core + std signatures, then compiler, examples, tests, docs; unions with an Alloc
+     variant (json.WriteError.Memory, csv.Error.Alloc, examples' Failure.Mem) lose it;
+     the 19 `else return !.OutOfMemory` become local `handler Alloc` recoveries or go.
+  d. Two-stage build + seed refresh; measure `check compiler` Ir (fewer branches on
+     results expected) and record it.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

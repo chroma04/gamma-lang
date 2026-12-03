@@ -39,17 +39,16 @@
   s91 finished the std domains (080 batches 2–10, PR #151): std/compress, image, regex,
   toml, big, glob, cli subcommands; a reference example for every starter row (51 std
   modules); examples harness `os:` key; spec §10.4 `else null` on `E!?S` clarified.
-  s92 refactor sweep: compiler's own TOML reader replaced by std/toml (load/toml.gm is a
-  bridge); duplicate fmt helpers removed; what stays duplicated and why: roadmap/next.md.
-  s93 design review (user-requested, report in chat): decisions/082. User approved the
-  five big proposals + dropping complex, all in PR #153 (branch
-  claude/gamma-language-review-hgm71k); progress is tracked in 082 "Status".
+  s92 refactor sweep (std/toml replaces the compiler's reader; roadmap/next.md).
+  s93 design review (decisions/082), PR #153 (claude/gamma-language-review-hgm71k):
+  user-approved changes, progress in 082 "Status".
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
 - Finish decisions/082 "Status" in PR #153 (done: complex, narrowing, union spread, using on a
-  slice, type namespaces; next: OOM-as-esc). Its "Hygiene" list needs no decision.
+  slice, type namespaces; next: OOM-as-esc, planned step by step in 082 "Status" — the user
+  wants it in the same PR/branch). Its "Hygiene" list needs no decision.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
