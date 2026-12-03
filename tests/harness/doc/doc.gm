@@ -285,7 +285,8 @@ cli_prints_one_module_to_stdout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// `std/MODULE` and `core` name library modules, unless a file or directory has the name.
 cli_names_library_modules :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try doc_ok(t, [_]string("std/str"))
-    try t.expect_contains("gamma doc std/str", s.out, "pub split_once :: fn(")
+    try t.expect_contains("gamma doc std/str", s.out, "# Module `std/str`")
+    try t.expect_contains("gamma doc std/str", s.out, "split_once :: fn(s, sep: string)")
     nested := try doc_ok(t, [_]string("std/collections/hash_map"))
     try t.expect_contains("gamma doc std/collections/hash_map", nested.out, "hash_map")
     core := try doc_ok(t, [_]string("core"))
