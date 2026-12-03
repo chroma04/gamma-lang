@@ -1,0 +1,58 @@
+[
+  {
+    "city": "Lisbon",
+    "country": "Portugal",
+    "population": 545796,
+    "area_km2": 100.05,
+    "founded": -1200
+  },
+  {
+    "city": "Washington, D.C.",
+    "country": "United States",
+    "population": 689545,
+    "area_km2": 177,
+    "founded": 1790
+  },
+  {
+    "city": "Reykjavík",
+    "country": "Iceland",
+    "population": 139875,
+    "area_km2": 273,
+    "founded": 874
+  },
+  {
+    "city": "Nairobi",
+    "country": "Kenya",
+    "population": 4397073,
+    "area_km2": 696,
+    "founded": 1899
+  },
+  {
+    "city": "Kyoto",
+    "country": "Japan",
+    "population": 1463723,
+    "area_km2": 827.83,
+    "founded": 794
+  },
+  {
+    "city": "The \"Big\" Apple",
+    "country": "United States",
+    "population": 8335897,
+    "area_km2": 783.8,
+    "founded": 1624
+  },
+  {
+    "city": "Valletta",
+    "country": "Malta",
+    "population": 5157,
+    "area_km2": 0.61,
+    "founded": 1566
+  },
+  {
+    "city": "Montevideo",
+    "country": "Uruguay",
+    "population": 1319108,
+    "area_km2": 201,
+    "founded": 1724
+  }
+]

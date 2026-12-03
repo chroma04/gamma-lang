@@ -1,0 +1,10 @@
+test "a request and its reply" ... ok
+test "a body, extra header fields and a custom content type" ... ok
+test "status codes and HEAD" ... ok
+test "the server rejects malformed requests" ... ok
+test "chunked requests, LF line endings and Expect" ... ok
+test "the client reads every framing" ... ok
+test "the client rejects malformed replies" ... ok
+test "get checks its URL" ... ok
+test "reason phrases" ... ok
+9 passed, 0 failed

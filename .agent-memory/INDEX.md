@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-03, s89)
+## State (2026-12-03, s90)
 - `main` = PRs #1–#148 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
   above it). Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -32,10 +32,15 @@
   s89 agent-facing CLI (079): `gamma primer` (docs/primer.md, examples harness-checked),
   `gamma spec` (compiler/manual), `gamma doc std/X`, AGENTS.md in `gamma new`; std doc-comment examples
   checked by doc_examples. `## Unreleased` started in CHANGELOG.
+  s90 std admission by domains (080, user-requested): spec §22 = 9 closed domains with
+  starter programs + ceilings; batch 1 std/csv, stats, url, http, term + 3 examples;
+  progress table in examples/README.md "Starter programs".
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
+0. User direction (s90): build out the std domains — roadmap/next.md §4 (image+compress,
+   regex, toml, big, glob, and examples for rows that existing modules already cover).
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
    gaps), testing, language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
@@ -54,7 +59,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s89
+- history.md      compact project history, s1–s90
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

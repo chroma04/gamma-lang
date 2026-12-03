@@ -1,0 +1,84 @@
+parsing
+"http://example.com": scheme "http" user null host "example.com" port null path "" query null fragment null
+"https://user:pw@example.com:8443/a/b?x=1&y=2#frag": scheme "https" user "user:pw" host "example.com" port 8443 path "/a/b" query "x=1&y=2" fragment "frag"
+"http://[::1]:8080/": scheme "http" user null host "::1" port 8080 path "/" query null fragment null
+"http://[2001:db8::7]/c=GB?objectClass?one": scheme "http" user null host "2001:db8::7" port null path "/c=GB" query "objectClass?one" fragment null
+"http://host:/empty-port": scheme "http" user null host "host" port null path "/empty-port" query null fragment null REWRITTEN
+"file:///etc/hosts": scheme "file" user null host "" port null path "/etc/hosts" query null fragment null
+"mailto:someone@example.com": scheme "mailto" user null host null port null path "someone@example.com" query null fragment null
+"urn:isbn:0451450523": scheme "urn" user null host null port null path "isbn:0451450523" query null fragment null
+"/search?q=gamma+lang": scheme null user null host null port null path "/search" query "q=gamma+lang" fragment null
+"../img.png": scheme null user null host null port null path "../img.png" query null fragment null
+"?only=query": scheme null user null host null port null path "" query "only=query" fragment null
+"#only-fragment": scheme null user null host null port null path "" query null fragment "only-fragment"
+"": scheme null user null host null port null path "" query null fragment null
+"a/b%20c": scheme null user null host null port null path "a/b%20c" query null fragment null
+errors
+"http://exa mple.com": .BadChar(10)
+"http://example.com/%zz": .BadPercent(19)
+"http://example.com/%4": .BadPercent(19)
+"1http://x": .BadScheme(0)
+"ht~tp://x": .BadScheme(2)
+"http://x:99999/": .BadPort(9)
+"http://x:8a/": .BadPort(10)
+"http://[::1/": .BadHost(7)
+"http://[::1]x/": .BadChar(12)
+"http://x/a#b#c": .BadChar(12)
+"http://x/[y]": .BadChar(9)
+"café": .BadChar(3)
+decoding
+"a b/c€"
+"a b+"
+"a+b"
+!.BadPercent(3) !.BadPercent(0)
+encoding
+a%20b%2Fc%3Fd%3D%C3%A9~|/dir%20name/file.txt|x+y%26z%3D1
+query pairs
+"a"="1"
+"b"=""
+"c"=""
+"d"="x=y"
+resolving
+"g:h" -> g:h
+"g" -> http://a/b/c/g
+"./g" -> http://a/b/c/g
+"g/" -> http://a/b/c/g/
+"/g" -> http://a/g
+"//g" -> http://g
+"?y" -> http://a/b/c/d;p?y
+"g?y" -> http://a/b/c/g?y
+"#s" -> http://a/b/c/d;p?q#s
+"g#s" -> http://a/b/c/g#s
+"g?y#s" -> http://a/b/c/g?y#s
+";x" -> http://a/b/c/;x
+"g;x" -> http://a/b/c/g;x
+"g;x?y#s" -> http://a/b/c/g;x?y#s
+"" -> http://a/b/c/d;p?q
+"." -> http://a/b/c/
+"./" -> http://a/b/c/
+".." -> http://a/b/
+"../" -> http://a/b/
+"../g" -> http://a/b/g
+"../.." -> http://a/
+"../../" -> http://a/
+"../../g" -> http://a/g
+"../../../g" -> http://a/g
+"../../../../g" -> http://a/g
+"/./g" -> http://a/g
+"/../g" -> http://a/g
+"g." -> http://a/b/c/g.
+".g" -> http://a/b/c/.g
+"g.." -> http://a/b/c/g..
+"..g" -> http://a/b/c/..g
+"./../g" -> http://a/b/g
+"./g/." -> http://a/b/c/g/
+"g/./h" -> http://a/b/c/g/h
+"g/../h" -> http://a/b/c/h
+"g;x=1/./y" -> http://a/b/c/g;x=1/y
+"g;x=1/../y" -> http://a/b/c/y
+"g?y/./x" -> http://a/b/c/g?y/./x
+"g?y/../x" -> http://a/b/c/g?y/../x
+"g#s/./x" -> http://a/b/c/g#s/./x
+"g#s/../x" -> http://a/b/c/g#s/../x
+"http:g" -> http:g
+"b" -> http://a/b

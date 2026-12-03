@@ -17,6 +17,43 @@ Versions and what each kind of change means are described in
   argument is `Env.args()[1]` (spec §21.7). This is what implementations did; it was
   unstated.
 
+### Standard library
+
+- **A new admission standard** (spec §22). The library now aims to let a newcomer build a
+  first real program in each of nine domains with no package: text, data formats,
+  numbers, collections and memory, the system, command-line tools, network and web,
+  concurrency, and images. The list of domains is closed; each domain names a few
+  *starter programs* that fix its depth and a *ceiling* beyond which packages take over.
+  Modules may enter on the *foundation route* (the previous reasons: common need, hard to
+  get right, shared vocabulary, the platform boundary) or, while a domain's starter
+  programs cannot all be written yet, on the new *starter route*. A domain is complete
+  once every starter program has a reference implementation among the examples (listed
+  in `examples/README.md`); after that only the foundation route admits more. HTTP/1.1,
+  DEFLATE/zlib/gzip, CSV, TOML and PNG are now within the library's scope; TLS and other
+  cryptography, databases and user interfaces stay outside.
+- **`std/csv`**: RFC 4180 records. A reader yields one record at a time (CRLF or LF, a
+  byte order mark, empty lines skipped, errors with line and column) and keeps a header
+  record for the whole read; a writer quotes fields that need it, field by field or a
+  record at a time, and formats numbers into fields.
+- **`std/stats`**: one-pass summaries (count, mean, sample and population variance,
+  standard deviation and error, extremes) that merge, compensated sums, quantiles and
+  the median of sorted data, histograms, Pearson correlation, least-squares lines, the
+  normal CDF and quantile function, and normal-approximation confidence intervals.
+- **`std/url`**: RFC 3986 parsing of URLs and relative references into components,
+  percent-decoding (also of form data) and encoding, query pairs, recomposition, and
+  reference resolution (section 5.2).
+- **`std/http`**: an HTTP/1.1 client (`get`, `request`, and `send_request` with
+  `read_reply` for connections you manage) and a server that answers each request with a
+  handler function (`serve`, `handle_connection`). Bodies by length or chunked, `HEAD`,
+  `Expect: 100-continue`, interim replies, size limits, and answers of its own to
+  malformed requests (400, 413, 431, 501, 505). No TLS, one request per connection.
+- **`std/term`**: ANSI text styles (the sixteen palette colors, 256-color and 24-bit
+  colors, bold, dim, italic, underline, inverse, strike) through a `Painter` that the
+  program or the environment (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`) switches off, and
+  cursor and screen control.
+- New examples, each the reference implementation of a starter program:
+  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server).
+
 ### Tooling
 
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its

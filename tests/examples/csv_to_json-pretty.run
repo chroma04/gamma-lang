@@ -1,0 +1,3 @@
+example: csv_to_json.gm
+args: --pretty
+stdin: data/cities.csv

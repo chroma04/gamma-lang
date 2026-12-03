@@ -2902,7 +2902,7 @@ nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 
 ### 21.5 Lists
 
-`List(T)`, the growable array, is the one container in the core library, because the language definition and the core library's conventions refer to it: `collect` returns a `List(T)` (§21.4), and every library operation that produces text or bytes of unknown length appends them to a `List(u8)` (`l.write(template, args)` formats into one, §21.6.1; §22.3). It is the type through which independent code hands over a growing sequence. Every other container — hash maps, ordered maps, queues, heaps, bit sets — is a module of the standard library (`std/collections/…`), which needs nothing from the language that a program does not have.
+`List(T)`, the growable array, is the one container in the core library, because the language definition and the core library's conventions refer to it: `collect` returns a `List(T)` (§21.4), and every library operation that produces text or bytes of unknown length appends them to a `List(u8)` (`l.write(template, args)` formats into one, §21.6.1; §22.5). It is the type through which independent code hands over a growing sequence. Every other container — hash maps, ordered maps, queues, heaps, bit sets — is a module of the standard library (`std/collections/…`), which needs nothing from the language that a program does not have.
 
 `List` is declared, with its functions, in the core module `core/list`. Only `List` and `list` are re-exported to the universe scope; the other functions are reached as methods, and method calls on a list resolve in that module (§7.10). Its required interface:
 
@@ -3142,37 +3142,65 @@ Operations whose first parameter is a `File`, `Dir`, `Socket`, `Listener` or `Ch
 
 ## 22. The standard library: scope and admission
 
-The core library (§21) is what the language needs. The rest of the standard library is the set of `std/…` modules shipped with every implementation. This section says what may be in it, so that it stays small enough to be learned, reviewed and maintained by one team, and complete enough that ordinary programs do not each re-implement the same pieces. It is normative for the reference library and for anything proposed to join it; the contents of the modules themselves are documented with the library, not here.
+The core library (§21) is what the language needs. The rest of the standard library is the set of `std/…` modules shipped with every implementation. Its purpose is that a newcomer can **build a first real program in any of a fixed set of domains with nothing but the standard library**: a command-line tool, a data converter, a small web service, a simulation, a rendered image. This section says what may be in it. Generosity is bounded by construction: the library serves a closed list of domains (§22.2), each with a fixed set of *starter programs* that say how deep it goes, and a domain stops growing once its starter programs can be written (§22.3). The section is normative for the reference library and for anything proposed to join it; the contents of the modules themselves are documented with the library, not here.
 
 ### 22.1 Two tiers
 
 | Tier | Where | Admission |
 | --- | --- | --- |
 | **Core** | the universe scope (§21.1), and builtin methods (§21.3) | Only what the language definition refers to (ambient effects, allocation, `for` sources, `print`, the test runner), and methods of builtin types, which can live nowhere else (§7.10 rule 3). Adding to the core needs a change to this specification. |
-| **Standard** | `std/<area>` modules, imported by path | The rules of §22.2–§22.4. |
+| **Standard** | `std/<area>` modules, imported by path | The rules of §22.2–§22.6. |
 
 Everything else belongs in packages (§3.1). A package can depend on the standard library; the standard library never depends on a package.
 
-### 22.2 What earns a place
+### 22.2 The domains
 
-A module, or a function or type added to one, must meet **at least one reason** and **every requirement**.
+Every standard module belongs to exactly one of the domains below. Each domain has a **scope** (what its modules are about), **starter programs** (the programs a newcomer must be able to write with the standard library alone; they fix the domain's depth) and a **ceiling** (where packages take over, however popular the request). The modules listed are those of the reference library; *planned* marks areas the domain's starter programs need and the reference library does not have yet.
 
-Reasons:
+| Domain | Scope and areas | Starter programs | Ceiling |
+| --- | --- | --- | --- |
+| **1. Text** | strings, Unicode, formatting, patterns: `str`, `ascii`, `text`, `fmt`, `regex` (planned) | a word-frequency counter over files; a search tool that finds and highlights the matches of a regular expression; a report that prints aligned, padded columns | regular expressions with guaranteed linear-time matching (no backreferences or lookaround); no locale-dependent collation or formatting, templating engines or full-text search |
+| **2. Data formats** | reading and writing data with a published definition: `json`, `csv`, `toml` (planned), `encoding`, `bytes`, `hash`, `uuid`, `compress` (planned) | a converter from CSV to JSON; a program configured by a TOML file with defaults; a tool that computes and verifies file checksums; a reader of a gzip-compressed log | one named standard per format: JSON (RFC 8259), CSV (RFC 4180), TOML 1.0, RFC 4648 encodings, DEFLATE, zlib and gzip (RFC 1950–1952); no YAML, XML, schema validation, binary serialization frameworks or archive formats |
+| **3. Numbers** | numerics beyond the core: `math`, `complex`, `random`, `stats`, `big` (planned) | summary statistics (mean, median, deviation, percentiles) of a column of numbers; a Monte Carlo estimate with its confidence interval; exact arithmetic on integers too large for `u128` (the factorial of 1000) | no matrices or linear algebra beyond math vectors (§5.6.3), FFT, symbolic algebra, arbitrary-precision floats or units of measure |
+| **4. Collections and memory** | containers and allocators: `collections`, `arena`, `fixed_buffer` | shortest paths in a weighted graph; a task scheduler driven by a priority queue; an in-memory index answering ordered range queries | one implementation per abstract structure; no concurrent or lock-free containers, persistent collections or caches with eviction policies |
+| **5. System** | the operating system and the machine: `fs`, `path`, `io`, `process`, `time`, `log`, `glob`, `c` | a tool that finds the files matching a glob pattern and totals their sizes; a program that runs a command, captures its output and reports its exit status; a timestamped log of events and their durations | no file-system watching, service management, user and group databases or memory-mapped files |
+| **6. Command-line tools** | the terminal user's side of a program: `cli`, `term` | a tool with subcommands, flags and a generated `--help`; output with colors and emphasis that turns itself off when it should (a pipe, `NO_COLOR`); an interactive program that asks questions and validates the answers | text styles (ANSI SGR) and basic cursor and screen control only; no line editing or history, full-screen widgets, layout or mouse input |
+| **7. Network and web** | sockets and the web's plain-text protocols: `net`, `url`, `http` | a JSON API server; a client that fetches a resource over HTTP and decodes its JSON; a line-based TCP chat server | URLs (RFC 3986) and HTTP/1.1 (RFC 9110, RFC 9112) over TCP, without TLS (§22.6); no HTTP/2 or HTTP/3, WebSocket, routing or middleware frameworks, cookies and sessions, or mail |
+| **8. Concurrency** | running work at the same time: `thread`, `fiber` | a program that processes files in parallel on worker threads; a producer-consumer pipeline over channels; a generator that streams values lazily | no runtime beyond `std/fiber`'s scheduler, actor frameworks or distributed computing |
+| **9. Images** | pixels in memory and on disk: `image` | a renderer of a fractal to an image file; a plotter that draws a data series as a line chart; a tool that loads an image, converts it (grayscale, scaling) and saves it | one RGBA pixel buffer with filled and outlined lines, rectangles and circles; the PNG and Netpbm formats; no text rendering, windows, GPU access, other formats (JPEG, GIF, WebP), vector graphics or color management |
 
-1. **Common need.** Programs in several unrelated domains need it, and each would otherwise write the same code. The evidence is real programs: the same helper written independently in at least two programs from different domains (command-line tools, data processing, systems and network code, applications), not a guess about what might be useful.
+**Bounds.** The list of domains, each domain's starter programs and its ceiling change only through a change to this specification, which must argue the addition against §22.6 and the rationale below. A domain holds at most ten areas (top-level `std/<area>` names; an area's submodules count with it). A starter program is described in a sentence, is a program a newcomer writes in their first week, and its reference implementation (§22.3) fits in about two hundred lines.
+
+### 22.3 Completeness
+
+Each starter program has a **reference implementation** among the example programs shipped with the library, written with the standard library alone and built and run by the implementation's test suite. A domain is **complete** when all its starter programs have one.
+
+- While a domain is incomplete, its modules may be admitted on either route of §22.4. Once it is complete, only the foundation route remains open to it: the domain is finished, and further growth needs the evidence that route asks for.
+- A module admitted on the starter route must be used by at least one reference implementation. If a revision of the starter programs leaves it unused and it meets no foundation reason, it is deprecated (§22.5, *Stability*).
+- The reference implementations double as the library's tutorial: they are what a newcomer reads first.
+
+### 22.4 What earns a place
+
+A module, or a function or type added to one, enters by **one of two routes** and meets **every requirement**.
+
+**The foundation route** admits what any domain needs, at any time. It needs at least one reason:
+
+1. **Common need.** Programs in several unrelated domains need it, and each would otherwise write the same code. The evidence is real programs: the same helper written independently in at least two programs from different domains, not a guess about what might be useful.
 2. **Hard to get right.** A short, natural implementation is subtly wrong: correctly rounded float parsing, unbiased random ranges, calendar arithmetic, UTF-8 and Unicode segmentation, endian codecs, path joining. One tested implementation beats many plausible ones.
 3. **Shared vocabulary.** Independent libraries must agree on the type to interoperate: `Duration`, a date, an error type, a byte reader. Only the type and the operations needed to use it are admitted on this ground.
 4. **The platform boundary.** It reaches the operating system (files, sockets, processes, threads, time, the environment). Such code goes through the ambient effects (§12.9), so programs stay portable and testable with the test handlers; only modules whose purpose is to cross the boundary (`std/thread`, `std/c`) may require `Sys`.
 
+**The starter route** admits what a starter program of an incomplete domain needs (§22.3), within that domain's ceiling. The need is concrete: without it, the starter program's reference implementation would be longer than a page of its own code for the missing part, or would have to get right something §22.4 reason 2 names as hard. A module admitted this way serves the common case of its subject completely rather than all of it: what it leaves out is documented, and input beyond it is an error, never a wrong answer.
+
 Requirements:
 
-1. **Settled design.** There is one obvious interface, preferably fixed by an external standard (an RFC, ISO 8601, a Unicode annex, a FIPS publication), and it does not impose a policy that reasonable programs would choose differently (an output style, a protocol framework, a configuration format with dialects).
-2. **The language's rules, unbent.** No hidden allocation: a function that allocates performs `Alloc` or takes an `Allocator`, and text or bytes are produced into a caller-supplied buffer or a `List` (§22.3). I/O goes through effects. Failure is a result, never a trap, unless the caller broke a documented precondition. Nothing requires a mechanism the language deliberately lacks (traits, run-time reflection, macros, overloading; the compile-time introspection of a type's shape, such as `@variants`, is part of the language); a module that would need one is not admitted until the language has it.
+1. **Settled design.** The interface follows the external standard where there is one (an RFC, ISO 8601, a Unicode annex, a FIPS publication, the PNG specification), else the dominant convention, chosen once and documented. A format with dialects is supported in one named dialect, with options only for what its standard leaves open (CSV's delimiter). A policy that reasonable programs choose differently (an output style, when to use color) is the caller's: the module offers the mechanism and, at most, one documented default that the caller can bypass.
+2. **The language's rules, unbent.** No hidden allocation: a function that allocates performs `Alloc` or takes an `Allocator`, and text or bytes are produced into a caller-supplied buffer or a `List` (§22.5). I/O goes through effects. Failure is a result, never a trap, unless the caller broke a documented precondition. Nothing requires a mechanism the language deliberately lacks (traits, run-time reflection, macros, overloading; the compile-time introspection of a type's shape, such as `@variants`, is part of the language); a module that would need one is not admitted until the language has it.
 3. **Not a second way.** It does not duplicate a core facility or another module, and it is not an alias that only saves keystrokes. A function that is a composition of two or three existing calls is admitted only on reason 1 with strong evidence (it appears in most programs of its domain) or on reason 2.
 4. **Bounded size and cost.** A module has one concern and a surface that its reference documentation can describe in a page. Nothing is paid by programs that do not import it: no global state, no initialization at start-up, no effect on the core.
 5. **Quality.** It is written in Gamma (foreign code only behind `std/c`-style boundaries), documented in the library reference, covered by tests that run in the interpreter and through the C back end, and conforms to its external standard where it has one.
 
-### 22.3 Conventions
+### 22.5 Conventions
 
 Modules follow the core library's conventions, so that learning one teaches the rest:
 
@@ -3181,16 +3209,16 @@ Modules follow the core library's conventions, so that learning one teaches the 
 - **Text in.** Parsers take a `string` and return `E!T` with an error union whose variants carry the position of the problem.
 - **Containers** capture the current allocator at construction and never perform `Alloc` afterwards, as `List` does (§21.5).
 - **Sequences** are produced by iterators (`Yield`, §13) rather than by returning allocated arrays, unless the caller asks for a collection.
-- **Effects.** A replaceable service (logging, randomness, time) is an effect or a handler of an ambient effect, so callers and tests can substitute it with `with`.
+- **Effects.** A replaceable service (logging, randomness, time) is an effect or a handler of an ambient effect, so callers and tests can substitute it with `with`. A module that talks to the world (a client or a server) does so through the ambient effects, so its programs run against the test handlers too.
 - **Stability.** A released public name changes only through `#deprecated` (§20.2) for at least one release before removal.
 
-### 22.4 Outside the standard library
+### 22.6 Outside the standard library
 
-These belong in packages, whatever their popularity: application protocols above the transport (HTTP, TLS, SMTP), cryptography, compression formats, databases, graphical and terminal user interfaces, image and audio formats, serialization formats without a single authoritative standard (YAML, TOML, XML dialects), bindings to particular C libraries, and frameworks (test, logging or web) beyond the minimal service of §22.3.
+These belong in packages, whatever their popularity: cryptography and TLS, databases (engines and drivers), graphical user interfaces and windowing, audio and video, application protocols other than HTTP/1.1, image formats other than those of domain 9, serialization and compression formats other than those of domain 2, bindings to particular C libraries, and frameworks (web, test, logging, game) beyond the minimal service of §22.5. Each domain's ceiling (§22.2) draws the same line within its subject.
 
-*Cryptography* here means whatever needs dedicated security maintenance: ciphers, message authentication codes and other keyed constructions, signatures, key exchange, key derivation and password hashing. Fixed, unkeyed digests and checksums of published standards, used to detect corruption and to identify content (CRC-32, SHA-256), are not excluded: they have one settled definition, no parameters to choose wrongly, and a test-vector suite that leaves nothing to interpretation, so they are admitted on reason 2 (§22.2). A digest in the library carries no promise beyond its standard; whether it suits a security purpose is the caller's decision.
+*Cryptography* here means whatever needs dedicated security maintenance: ciphers, message authentication codes and other keyed constructions, signatures, key exchange, key derivation, password hashing, and the protocols built on them (TLS). Fixed, unkeyed digests and checksums of published standards, used to detect corruption and to identify content (CRC-32, Adler-32, SHA-256), are not excluded: they have one settled definition, no parameters to choose wrongly, and a test-vector suite that leaves nothing to interpretation, so they are admitted on reason 2 (§22.4). A digest in the library carries no promise beyond its standard; whether it suits a security purpose is the caller's decision.
 
-*Rationale.* A standard library that grows by request becomes a second language to learn and a maintenance burden that slows the first. The reasons above admit exactly the code that every program would otherwise duplicate or get wrong; the requirements keep that code consistent with the language; the exclusions name the areas that grow without bound.
+*Rationale.* A standard library has two failure modes. Kept to the minimum, it leaves every newcomer to find, judge and combine packages before their first useful program, and the ecosystem grows several incompatible answers to each beginner's question. Grown by request, it becomes a second language to learn and a maintenance burden that slows the first. Gamma takes the generous side, and bounds it with a measure that is finite and checkable rather than a judgment that erodes: the domains say where the library goes, the starter programs say how far, the reference implementations show when it has arrived, and the ceilings name the areas that grow without bound. After that the library grows only on the foundation route's evidence. The requirements keep everything that is admitted consistent with the language.
 
 ---
 
@@ -3206,7 +3234,7 @@ These belong in packages, whatever their popularity: application protocols above
 | **Trap** (§18.5) | the program breaks a precondition it was responsible for: a checked operation fails (§18.2), or `trap` is called | the programmer: a trap is a bug, and is not handled |
 | **Error value** (§10) | an operation fails for a reason the program cannot rule out beforehand: input, the environment, resources | the caller, through the result's type |
 
-A mistake is classified by the earliest point at which it can be known. If the text alone shows it, it is a compile error; if it depends on values the program controls, it is a precondition, checked at run time and trapping; if it depends on the world outside the program, it is an error value. So a library function returns an error value for bad input, and traps only when a caller broke a documented precondition (§22.2).
+A mistake is classified by the earliest point at which it can be known. If the text alone shows it, it is a compile error; if it depends on values the program controls, it is a precondition, checked at run time and trapping; if it depends on the world outside the program, it is an error value. So a library function returns an error value for bad input, and traps only when a caller broke a documented precondition (§22.4).
 
 ### 23.2 What is a compile error
 

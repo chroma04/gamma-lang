@@ -1,0 +1,67 @@
+// std/term: SGR sequences for every color kind and attribute, painters on and off,
+// writing to a list, cursor movement, and the environment conventions of color_enabled
+// (under a handler of Env that supplies the variables).
+term :: import "std/term"
+
+Vars :: struct { names: []const string, values: []const string }
+
+lookup :: fn(v: Vars, name: string) -> ?string {
+    for i, n in enumerate(v.names) {
+        if n is name { return v.values[i] }
+    }
+    return null
+}
+
+enabled_with :: fn(names, values: []const string) -> bool needs Env {
+    v := Vars(names: names, values: values)
+    env :: handler Env {
+        args() => Env.args()
+        var(name) => lookup(v, name)
+        exit(code) => Env.exit(code)
+    }
+    return with env { term.color_enabled() }
+}
+
+main :: fn() -> AllocError!() needs Alloc + Env + Out {
+    buf: [term.SGR_MAX]u8 = ---
+    styles := [_]term.Style(
+        term.Style(),
+        term.Style(bold: true),
+        term.Style(fg: .Red),
+        term.Style(fg: .BrightCyan, bg: .Blue),
+        term.Style(bg: .BrightWhite, underline: true, italic: true),
+        term.Style(fg: .Index(208), bg: .Rgb(r: 1, g: 2, b: 3)),
+        term.Style(dim: true, inverse: true, strike: true),
+    )
+    for s in styles { print("{:q}\n", term.sgr(s, buf[..])) }
+
+    on := term.Painter(enabled: true)
+    off := term.Painter(enabled: false)
+    out := list(u8)
+    defer out.deinit()
+    try on.write(&out, term.Style(fg: .Green), "{} ok", 3)
+    try off.write(&out, term.Style(fg: .Green), " {} plain", 4)
+    try on.write(&out, term.Style(), " unstyled")
+    try term.write_sgr(&out, term.Style(bold: true))
+    print("{:q}\n", out.items)
+
+    on.print(term.Style(fg: .Yellow), "warn {}", 1)
+    print("|")
+    off.print(term.Style(fg: .Yellow), "warn {}", 2)
+    print("|\n")
+    term.move_to(3, 14)
+    term.move_by(-2, 5)
+    term.move_by(1, -1)
+    term.move_by(0, 0)
+    print("{}{}{}{}{}\n", term.CLEAR_SCREEN, term.HOME, term.CLEAR_LINE, term.HIDE_CURSOR, term.SHOW_CURSOR)
+
+    print("no variables: {}\n", enabled_with(empty_slice(string), empty_slice(string)))
+    print("TERM=xterm: {}\n", enabled_with([_]string("TERM")[..], [_]string("xterm")[..]))
+    print("TERM=dumb: {}\n", enabled_with([_]string("TERM")[..], [_]string("dumb")[..]))
+    print("NO_COLOR=1: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "1")[..]))
+    print("NO_COLOR empty: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "")[..]))
+    print("FORCE_COLOR=1: {}\n", enabled_with([_]string("NO_COLOR", "FORCE_COLOR")[..], [_]string("1", "1")[..]))
+    print("FORCE_COLOR=0: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("0")[..]))
+    print("CLICOLOR_FORCE: {}\n", enabled_with([_]string("TERM", "CLICOLOR_FORCE")[..], [_]string("dumb", "yes")[..]))
+    return ()
+}

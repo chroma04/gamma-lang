@@ -1,0 +1,18 @@
+""
+"\x1b[0;1m"
+"\x1b[0;31m"
+"\x1b[0;96;44m"
+"\x1b[0;3;4;107m"
+"\x1b[0;38;5;208;48;2;1;2;3m"
+"\x1b[0;2;7;9m"
+"\x1b[0;32m3 ok\x1b[0m 4 plain unstyled\x1b[0;1m"
+[0;33mwarn 1[0m|warn 2|
+[3;14H[2A[5C[1B[1D[2J[H[2K[?25l[?25h
+no variables: false
+TERM=xterm: true
+TERM=dumb: false
+NO_COLOR=1: false
+NO_COLOR empty: true
+FORCE_COLOR=1: true
+FORCE_COLOR=0: false
+CLICOLOR_FORCE: true

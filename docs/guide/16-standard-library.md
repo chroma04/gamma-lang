@@ -11,7 +11,7 @@ Every example here is a whole program. Save one as `tour.gm` and run it with `ga
 - The **core library** is in every module without an import: the ambient effects (`Out`, `Alloc`, `Fs`, ...), allocation (`new`, `make`, `free`, ...), the iterators of [chapter 8](08-iteration.md), `List`, `print`, `assert` and `expect`, the `Duration` and `Instant` types, and the builtin methods of numbers, slices and strings. The language definition needs these.
 - The **standard modules** are imported by path: `str :: import "std/str"`. Each has one subject and costs nothing in programs that do not import it. They are written in Gamma, so a program that imports `std/str` or `std/json` gets the same behavior in the interpreter and in compiled code.
 
-Anything beyond that (HTTP, TLS, compression, databases, image formats, ciphers) belongs in [packages](15-packages.md); §22.4 lists what the standard library leaves out and why.
+The standard library aims to let you build a first real program in each of nine domains without any package: text, data formats, numbers, collections, the system, command-line tools, network and web, concurrency, and images. Each domain has a few *starter programs* (a CSV-to-JSON converter, a JSON API server, a fractal rendered to an image, ...) that fix how deep it goes; the [`examples/`](../../examples/README.md) directory holds a reference implementation of each one written so far. What lies beyond a domain's depth (TLS and other cryptography, databases, user interfaces, other formats and protocols, frameworks) belongs in [packages](15-packages.md); §22.2 lists the domains and §22.6 what the library leaves out, and why.
 
 Four conventions hold across the library, so that learning one module teaches the rest:
 
@@ -884,6 +884,84 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
 
 A float is written in the shortest form that reads back as the same value, NaN and infinities are an error, and a number parsed from text keeps its exact literal when written again. See the [reference](../std/json.md) for how duplicate keys, lone surrogates and the nesting limit are treated.
 
+## CSV and statistics
+
+`std/csv` reads and writes RFC 4180 records. A reader gives one record at a time as a slice of fields that stays valid until the next call; `header()` reads a record whose fields stay valid until `deinit`, for the column names. `std/stats` summarizes `f64` samples in one pass (count, mean, variance, extremes), and gives quantiles of sorted data, histograms, correlation, least-squares lines and confidence intervals:
+
+```gamma
+csv :: import "std/csv"
+stats :: import "std/stats"
+str :: import "std/str"
+
+main :: fn() -> csv.Error!() needs Alloc + Out {
+    text := "name,score\nada,91\n\"grace, h\",78\nalan,85\n"
+    r := csv.reader(text)
+    defer r.deinit()
+    header := try r.header()
+    col := header.index_of("score")?
+    scores := list(f64)
+    defer scores.deinit()
+    while row := try r.next() { try scores.push(str.parse_float(f64, row[col])!) }
+    s := stats.summarize(scores.items)
+    scores.items.sort()
+    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?)
+
+    out := list(u8)
+    defer out.deinit()
+    w := csv.writer(&out, csv.Options(crlf: false))
+    try w.record([_]string("name", "note")[..])
+    try w.field("grace, h")
+    try w.formatted("{:.1}%", 78.0)
+    try w.end_record()
+    print("{}", out.items)
+}
+```
+
+```output
+n=3 mean=84.7 sd=6.5 median=85
+name,note
+"grace, h",78.0%
+```
+
+## URLs, HTTP and the terminal
+
+`std/url` parses RFC 3986 URLs into components that are slices of the text, still percent-encoded, and decodes, encodes and resolves them. `std/http` is an HTTP/1.1 client (`http.get`, `http.request`) and a server that calls a function of yours for each request (`http.serve`); without TLS, since cryptography belongs in packages. `std/term` styles text with ANSI colors through a `Painter` that the program, or the environment's conventions (`NO_COLOR`), switch off:
+
+```gamma
+url :: import "std/url"
+http :: import "std/http"
+term :: import "std/term"
+
+hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
+    try res.body.write("hello, {}\n", req.query else "world")
+    return ()
+}
+
+serve :: fn() -> IoError!() needs Alloc + Net {
+    l := try Net.listen("127.0.0.1", 8080)
+    return http.serve(l, hello)                 // checked, not run here
+}
+
+main :: fn() needs Alloc + Out {
+    u := url.parse("http://example.com:8080/a%20b?lang=en#top")!
+    print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query?)
+    for key, value in url.query_pairs("q=gamma+lang&page=2") { print("{}={} ", key, value) }
+    buf: [32]u8 = ---
+    print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!)
+    p := term.Painter(enabled: false)           // term.painter() asks the environment
+    p.print(term.Style(fg: .Green, bold: true), "ok\n")
+}
+```
+
+```output
+"example.com" 8080 /a%20b "lang=en"
+q=gamma+lang page=2 
+gamma lang
+ok
+```
+
+The examples [`csv_to_json.gm`](../../examples/csv_to_json.gm), [`colstats.gm`](../../examples/colstats.gm) and [`todo_api.gm`](../../examples/todo_api.gm) (a JSON API server with tests over the in-memory network) put these modules to work.
+
 ## The rest of the tour
 
 | Module | For |
@@ -922,7 +1000,7 @@ main :: fn() needs Out {
 }
 ```
 
-When you reach for something the library does not have, check [§22](../../gamma-spec.md#22-the-standard-library-scope-and-admission): the admission rules say which kinds of code belong in the library (what many programs need, what is hard to get right, shared types, the platform boundary) and which belong in packages.
+When you reach for something the library does not have, check [§22](../../gamma-spec.md#22-the-standard-library-scope-and-admission): it lists the domains the library serves and how deep each goes (its starter programs and its ceiling), and what is left to packages.
 
 ## Summary
 
@@ -932,4 +1010,4 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash` and `std/json` cover checksums, digests and JSON; cryptography proper stays in packages.
+- `std/hash`, `std/json` and `std/csv` cover checksums, digests, JSON and CSV; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; cryptography proper stays in packages.

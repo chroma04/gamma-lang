@@ -77,3 +77,7 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   and `core`, AGENTS.md from `gamma new`/`init`, release archives ship lib/gamma/doc, harness
   check that all §N.M citations resolve (2,086). Concept search, `T.MAX` diagnostic, std
   doc-comment examples all checked (39 blocks), primer compressed 635 → 424 lines.
+- s90: std admission rewritten at the user's request (decisions/080): 9 closed domains with
+  starter programs and ceilings, foundation + starter routes, completeness via examples.
+  Batch 1: std/csv, std/stats, std/url, std/http, std/term; examples csv_to_json, colstats,
+  todo_api; examples/README "Starter programs" table; guide ch. 16 section.

@@ -30,7 +30,7 @@ Package version requirements follow the same rule as Cargo's: `0.1` means `>=0.1
   no program can rely on. A new keyword is introduced only in a major release. Behavior
   the specification calls undefined or implementation-defined is not covered.
 - **Standard library.** A released public name changes or disappears only after it has
-  been marked `#deprecated` (§20.2) for at least one minor release (§22.3). New names
+  been marked `#deprecated` (§20.2) for at least one minor release (§22.5). New names
   may be added in any minor release; since a module's names can hide the universe's, a
   new name can, rarely, require a rename in a program that defined the same name.
 - **Tool.** Commands, options, `gamma.toml` keys and the `gamma.lock` format keep

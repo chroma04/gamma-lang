@@ -1,0 +1,3 @@
+example: colstats.gm
+args: population
+stdin: data/cities.csv

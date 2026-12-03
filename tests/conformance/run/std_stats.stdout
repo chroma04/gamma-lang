@@ -1,0 +1,21 @@
+empty: null null null null
+one: 7 null 0
+count 8 min 2 max 9 mean 5
+var 4.571428571428571 pvar 4 sd 2.138090 se 0.755929
+95% [3.5184, 6.4816]
+merged 8 5 4.571428571428571 2 9
+merge empty 8
+offset var 30
+sum 1 0.6
+median 3.5 q0 1 q1 9 q.25 1.75 q.75 5.25
+median of none null
+histogram [2, 1, 1, 1] below 1 above 2
+line 2 1 at 10: 21
+r 1 -1
+degenerate null null
+cdf 0.5 0.975002 0.001350
+quantile 0.5 = 0.0000000000 inverse true
+quantile 0.975 = 1.9599639845 inverse true
+quantile 0.995 = 2.5758293035 inverse true
+quantile 0.1 = -1.2815515655 inverse true
+quantile 1e-12 = -7.0344838253 inverse true

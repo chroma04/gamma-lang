@@ -1,0 +1,181 @@
+//! stage: test
+// std/http over the loopback Net handler: a request written with send_request, answered
+// by handle_connection and read back with read_reply; bodies by length and chunked;
+// HEAD; malformed requests the server rejects itself; replies the client rejects; and
+// the URL checks of http.get.
+http :: import "std/http"
+net :: import "std/net"
+url :: import "std/url"
+
+// A handler that echoes what it was asked.
+echo :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
+    if req.path is "/missing" {
+        res.status = 404
+        return ()
+    }
+    if req.path is "/fail" { return !.OutOfMemory }
+    if req.path is "/json" { try res.add_header("Content-Type", "application/json") }
+    try res.add_header("X-Method", req.method)
+    try res.body.write("{} {} query={} host={} body={:q}", req.method, req.path, req.query, req.headers.find("host"), string(req.body))
+    return ()
+}
+
+// Sends a request through a fresh connection and serves it; the client's socket.
+roundtrip :: fn(method, target: string, headers: []const http.Header, body: string) -> http.Error!http.Reply needs Alloc + Net {
+    l := Net.listen("localhost", 0) else e => return !.Io(e)
+    defer Net.close_listener(l)
+    port := l.local_port() else e => return !.Io(e)
+    u := url.parse(target) else e => return !.Url(e)
+    u.port = port
+    c := Net.connect("localhost", port) else e => return !.Io(e)
+    defer Net.close(c)
+    try http.send_request(c, method, u, headers, body)
+    s := l.accept() else e => return !.Io(e)
+    _ = http.handle_connection(s, echo)
+    return http.read_reply(c, method)
+}
+
+// Sends raw bytes as a request and returns the raw answer.
+raw :: fn(request: string, out: ^List(u8)) -> http.Error!() needs Alloc + Net {
+    l := Net.listen("localhost", 0) else e => return !.Io(e)
+    defer Net.close_listener(l)
+    port := l.local_port() else e => return !.Io(e)
+    c := Net.connect("localhost", port) else e => return !.Io(e)
+    defer Net.close(c)
+    net.send_all(c, request) else e => return !.Io(e)
+    s := l.accept() else e => return !.Io(e)
+    _ = http.handle_connection(s, echo)
+    buf: [256]u8 = ---
+    while true {
+        n := c.recv(buf[..]) else e => return !.Io(e)
+        if n is 0 { break }
+        try out.extend(buf[0..n])
+    }
+    return ()
+}
+
+// Plays a server that answers with `reply`, and reads it with the client.
+canned :: fn(reply, method: string) -> http.Error!http.Reply needs Alloc + Net {
+    l := Net.listen("localhost", 0) else e => return !.Io(e)
+    defer Net.close_listener(l)
+    port := l.local_port() else e => return !.Io(e)
+    c := Net.connect("localhost", port) else e => return !.Io(e)
+    defer Net.close(c)
+    s := l.accept() else e => return !.Io(e)
+    net.send_all(s, reply) else e => return !.Io(e)
+    Net.close(s)
+    return http.read_reply(c, method)
+}
+
+test "a request and its reply" {
+    r := ok(roundtrip("GET", "http://localhost/hello?x=1", empty_slice(http.Header), ""))
+    defer r.deinit()
+    expect_eq(r.status, 200)
+    expect_eq(r.reason, "OK")
+    expect_eq(r.headers.find("content-type"), "text/plain; charset=utf-8")
+    expect_eq(r.headers.find("X-Method"), "GET")
+    expect_eq(r.headers.find("Connection"), "close")
+    expect(r.headers.find("Host") is null)
+    expect(string(r.body).starts_with("GET /hello query=\"x=1\" host=\"localhost:"))
+    expect(string(r.body).ends_with("\" body=\"\""))
+}
+
+test "a body, extra header fields and a custom content type" {
+    hdrs := [_]http.Header(http.Header(name: "X-Trace", value: "abc"))
+    r := ok(roundtrip("POST", "http://localhost/json", hdrs[..], "{\"a\": 1}"))
+    defer r.deinit()
+    expect_eq(r.headers.find("Content-Type"), "application/json")
+    expect(string(r.body).ends_with("body=\"{\\\"a\\\": 1}\""))
+    expect_eq(r.headers.find("content-length"), "62")
+}
+
+test "status codes and HEAD" {
+    missing := ok(roundtrip("GET", "http://localhost/missing", empty_slice(http.Header), ""))
+    defer missing.deinit()
+    expect_eq(missing.status, 404)
+    expect_eq(missing.reason, "Not Found")
+    expect_eq(missing.body.len, 0)
+    failed := ok(roundtrip("GET", "http://localhost/fail", empty_slice(http.Header), ""))
+    defer failed.deinit()
+    expect_eq(failed.status, 500)
+    head := ok(roundtrip("HEAD", "http://localhost/", empty_slice(http.Header), ""))
+    defer head.deinit()
+    expect_eq(head.status, 200)
+    expect_eq(head.body.len, 0)
+    expect(head.headers.find("Content-Length") is not "0")
+}
+
+test "the server rejects malformed requests" {
+    cases := [_](string, string)(
+        ("GARBAGE\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("GET / HTTP/2.0\r\n\r\n", "HTTP/1.1 505 HTTP Version Not Supported"),
+        ("GET / HTTP/1.1\r\nNo colon\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("GET / HTTP/1.1\r\n folded: x\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("GET / HTTP/1.1\r\nBad Name: x\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("POST / HTTP/1.1\r\nContent-Length: x\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("POST / HTTP/1.1\r\nContent-Length: 1\r\nContent-Length: 2\r\n\r\n", "HTTP/1.1 400 Bad Request"),
+        ("POST / HTTP/1.1\r\nTransfer-Encoding: gzip\r\n\r\n", "HTTP/1.1 501 Not Implemented"),
+        ("POST / HTTP/1.1\r\nContent-Length: 99999999999\r\n\r\n", "HTTP/1.1 413 Content Too Large"),
+        ("POST / HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\n", "HTTP/1.1 400 Bad Request"),
+    )
+    for c in cases {
+        out := list(u8)
+        defer out.deinit()
+        ok(raw(c.0, &out))
+        if not string(out.items).starts_with(c.1) { print("{:q} -> {:q}\n", c.0, out.items) }
+        expect(string(out.items).starts_with(c.1))
+    }
+}
+
+test "chunked requests, LF line endings and Expect" {
+    out := list(u8)
+    defer out.deinit()
+    ok(raw("POST /up HTTP/1.1\nHost: h\nTransfer-Encoding: chunked\nExpect: 100-continue\n\n5;ext=1\r\nhello\r\n6\r\n world\r\n0\r\nTrailer: x\r\n\r\n", &out))
+    text := string(out.items)
+    expect(text.starts_with("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 200 OK\r\n"))
+    expect(text.ends_with("POST /up query=null host=\"h\" body=\"hello world\""))
+}
+
+test "the client reads every framing" {
+    a := ok(canned("HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhelloEXTRA", "GET"))
+    defer a.deinit()
+    expect_eq(string(a.body), "hello")
+    b := ok(canned("HTTP/1.1 201 Created\r\ntransfer-encoding: Chunked\r\n\r\n3\r\nabc\r\nA\r\n0123456789\r\n0\r\n\r\n", "POST"))
+    defer b.deinit()
+    expect_eq(b.status, 201)
+    expect_eq(string(b.body), "abc0123456789")
+    c := ok(canned("HTTP/1.0 200 OK\nServer: old\n\nuntil the end", "GET"))
+    defer c.deinit()
+    expect_eq(string(c.body), "until the end")
+    expect_eq(c.headers.find("SERVER"), "old")
+    d := ok(canned("HTTP/1.1 100 Continue\r\n\r\nHTTP/1.1 204 No Content\r\nX: y\r\n\r\n", "PUT"))
+    defer d.deinit()
+    expect_eq(d.status, 204)
+    expect_eq(d.headers.find("x"), "y")
+    e := ok(canned("HTTP/1.1 200 Fine\r\nContent-Length: 4\r\n\r\n", "HEAD"))
+    defer e.deinit()
+    expect_eq(e.reason, "Fine")
+    expect_eq(e.body.len, 0)
+}
+
+test "the client rejects malformed replies" {
+    expect(canned("SMTP ready\r\n\r\n", "GET") is !.BadMessage(_))
+    expect(canned("HTTP/1.1 2x0 OK\r\n\r\n", "GET") is !.BadMessage(_))
+    expect(canned("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\nshort", "GET") is !.Io(.UnexpectedEof))
+    expect(canned("HTTP/1.1 200 OK\r\nTransfer-Encoding: br\r\n\r\n", "GET") is !.Unsupported(_))
+    expect(canned("", "GET") is !.Io(.UnexpectedEof))
+}
+
+test "get checks its URL" {
+    expect(http.get("https://example.com/") is !.UnsupportedUrl)
+    expect(http.get("/relative") is !.UnsupportedUrl)
+    expect(http.get("http:///no-host") is !.UnsupportedUrl)
+    expect(http.get("http://exa mple.com/") is !.Url(.BadChar(10)))
+    expect(http.get("http://localhost:1/") is !.Io(.ConnectionRefused))
+}
+
+test "reason phrases" {
+    expect_eq(http.reason(200), "OK")
+    expect_eq(http.reason(418), "")
+    expect_eq(http.reason(503), "Service Unavailable")
+}
