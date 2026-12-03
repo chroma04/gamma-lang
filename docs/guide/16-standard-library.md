@@ -919,6 +919,68 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
 
 A float is written in the shortest form that reads back as the same value, NaN and infinities are an error, and a number parsed from text keeps its exact literal when written again. See the [reference](../std/json.md) for how duplicate keys, lone surrogates and the nesting limit are treated.
 
+### TOML: `std/toml`
+
+`std/toml` reads TOML 1.0, the format of configuration files such as `gamma.toml`, into a tree of `Value`s, and writes a tree back. `get` takes a key or a dotted key, and `get_int`, `get_string` and their siblings give `null` both for a missing setting and for one of the wrong kind, so a default follows with `else`:
+
+```gamma
+toml :: import "std/toml"
+
+CONFIG :: `name = "inventory"
+
+[server]
+port = 9000
+hosts = ["alpha", "beta"]
+
+[[backup]]
+path = "/srv/data"
+keep = 7
+`
+
+main :: fn() -> AllocError!() needs Alloc + Out {
+    doc := toml.parse(CONFIG) else e => {
+        if .Invalid(at, what) := e {
+            p := toml.position(CONFIG, at)
+            print("line {}, column {}: {}\n", p.line, p.column, what)
+        }
+        return ()
+    }
+    defer doc.deinit()
+    cfg := doc.root
+
+    // Settings with defaults: missing or of the wrong kind gives the default.
+    port := cfg.get_int("server.port") else 8080
+    timeout := cfg.get_float("server.timeout") else 2.5
+    print("{} on port {}, timeout {} s\n", cfg.get_string("name") else "?", port, timeout)
+    for h in cfg.get_array("server.hosts") else empty_slice(toml.Value) { print("host {}\n", h.as_string() else "?") }
+    for b in cfg.get_array("backup") else empty_slice(toml.Value) {
+        print("backup {} keeping {}\n", b.get_string("path") else "?", b.get_int("keep") else 1)
+    }
+
+    // Write a tree back as TOML.
+    out := list(u8)
+    defer out.deinit()
+    try toml.write(&out, cfg.get_table("server") else empty_slice(toml.Entry))
+    print("{}", out.items)
+
+    bad := "port = 80\nport = 81\n"
+    if !e := toml.parse(bad) { print("{}\n", e) }
+    return ()
+}
+```
+
+```
+inventory on port 9000, timeout 2.5 s
+host alpha
+host beta
+backup /srv/data keeping 7
+port = 9000
+hosts = ["alpha", "beta"]
+.Invalid(at: 10, what: "duplicate key")
+```
+
+The parser rejects whatever TOML 1.0 rejects, such as a key or a table defined twice, and gives the byte offset, which `position` turns into a line and a column. Each `Entry` also keeps the offset of its key, so a program can point at a setting it does not accept: [`tidy.gm`](../../examples/tidy.gm) reads its rules this way, with defaults and `[[override]]` sections.
+
 ## CSV and statistics
 
 `std/csv` reads and writes RFC 4180 records. A reader gives one record at a time as a slice of fields that stays valid until the next call; `header()` reads a record whose fields stay valid until `deinit`, for the column names. `std/stats` summarizes `f64` samples in one pass (count, mean, variance, extremes), and gives quantiles of sorted data, histograms, correlation, least-squares lines and confidence intervals:
@@ -1120,4 +1182,4 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/regex`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash`, `std/json`, `std/csv` and `std/compress` cover checksums, digests, JSON, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.
+- `std/hash`, `std/json`, `std/toml`, `std/csv` and `std/compress` cover checksums, digests, JSON, TOML, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.

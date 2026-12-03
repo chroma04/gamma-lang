@@ -1,0 +1,344 @@
+//! tidy: check text files for long lines, trailing spaces, tab indentation and a
+//! missing final newline, by rules read from a TOML file.
+//!
+//!     tidy [--config FILE] [--show-config] FILE...
+//!
+//! The rules come from `tidy.toml` in the current directory, or the file given with
+//! `--config`; every setting has a default, so the file may leave out any of them, and
+//! may be missing altogether when no `--config` is given. `[[override]]` sections change
+//! the rules for files whose names end with a suffix. A misspelled setting or a value of
+//! the wrong kind is reported with its line and column. `--show-config` prints the
+//! rules in effect, defaults included, as TOML. Exit status: 0 if the files are tidy, 1
+//! if a problem was found, 2 on an error.
+//!
+//!     max_line = 100          # longest line, in columns; 0 for no limit
+//!     tab_width = 4           # columns of a tab, for measuring lines
+//!     trailing_space = true   # report blanks at the ends of lines
+//!     tabs = true             # allow tabs in indentation
+//!     final_newline = true    # require a line feed at the end
+//!
+//!     [[override]]
+//!     suffix = ".md"
+//!     max_line = 0
+//!
+//! Shows: `std/toml` (`parse` errors with their positions, settings with defaults,
+//! arrays of tables, `entry` offsets in messages, `write`), and `std/cli`.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run tidy.gm --config data/tidy.toml data/tidy-sample.txt data/tidy-notes.md
+//!     gamma run tidy.gm --config data/tidy.toml --show-config
+//!     gamma test tidy.gm
+cli :: import "std/cli"
+fs :: import "std/fs"
+io :: import "std/io"
+str :: import "std/str"
+toml :: import "std/toml"
+
+/// The rules for one kind of file, with their defaults.
+Rules :: struct {
+    max_line: i64 = 100
+    tab_width: i64 = 4
+    trailing_space: bool = true
+    tabs: bool = true
+    final_newline: bool = true
+}
+
+Override :: struct {
+    suffix: string
+    rules: Rules
+}
+
+Config :: struct {
+    base: Rules
+    overrides: List(Override)
+}
+
+/// The rules for the file `name`: those of the last override whose suffix it has.
+rules_for :: fn(c: ^const Config, name: string) -> Rules {
+    r := c.base
+    for o in c.overrides.items {
+        if name.ends_with(o.suffix) { r = o.rules }
+    }
+    return r
+}
+
+/// A problem in the configuration file, at a byte offset.
+Problem :: struct {
+    at: usize
+    message: string
+}
+
+/// Applies the settings of `table` to `base`. `suffix` is set for an override, which
+/// must have one and may have no other key.
+read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!Rules {
+    r := base
+    for e in table {
+        v := e.value
+        good := match e.key {
+            "max_line" => if n := v.as_int() and n >= 0 {
+                r.max_line = n
+                true
+            } else {
+                return !Problem(at: e.at, message: "`max_line` must be an integer, 0 or more")
+            }
+            "tab_width" => if n := v.as_int() and n >= 1 and n <= 16 {
+                r.tab_width = n
+                true
+            } else {
+                return !Problem(at: e.at, message: "`tab_width` must be an integer from 1 to 16")
+            }
+            "trailing_space" => if b := v.as_bool() {
+                r.trailing_space = b
+                true
+            } else {
+                false
+            }
+            "tabs" => if b := v.as_bool() {
+                r.tabs = b
+                true
+            } else {
+                false
+            }
+            "final_newline" => if b := v.as_bool() {
+                r.final_newline = b
+                true
+            } else {
+                false
+            }
+            "suffix" => if s := suffix and v.as_string() is not null {
+                s^ = v.as_string()?
+                true
+            } else if suffix is null {
+                return !Problem(at: e.at, message: "`suffix` belongs in an `[[override]]` section")
+            } else {
+                return !Problem(at: e.at, message: "`suffix` must be a string")
+            }
+            "override" => if suffix is null { true } else { return !Problem(at: e.at, message: "unknown setting") }
+            _ => return !Problem(at: e.at, message: "unknown setting")
+        }
+        if not good { return !Problem(at: e.at, message: "this setting must be `true` or `false`") }
+    }
+    return r
+}
+
+/// The configuration that the document `root` describes.
+read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
+    table := root.as_table()?
+    c := Config(base: try read_rules(table, Rules(), null), overrides: list(Override))
+    if e := root.entry("override") {
+        sections := e.value.as_array() else return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)")
+        for s in sections {
+            fields := s.as_table() else return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)")
+            suffix := ""
+            rules := try read_rules(fields, c.base, &suffix)
+            if suffix.len is 0 { return !Problem(at: e.at, message: "an `[[override]]` needs a `suffix`") }
+            c.overrides.push(Override(suffix: suffix, rules: rules))!
+        }
+    }
+    return c
+}
+
+/// The configuration as a TOML document, defaults included.
+show_config :: fn(c: ^const Config, out: ^List(u8)) needs Alloc {
+    entries := list(toml.Entry)
+    defer entries.deinit()
+    rule_entries(c.base, &entries)
+    tables := list(toml.Value)
+    defer tables.deinit()
+    lists := list(List(toml.Entry))
+    defer {
+        for i in 0..lists.items.len { lists.items[i].deinit() }
+        lists.deinit()
+    }
+    for o in c.overrides.items {
+        fields := list(toml.Entry)
+        fields.push(toml.Entry(key: "suffix", value: .String(o.suffix)))!
+        rule_entries(o.rules, &fields)
+        lists.push(fields)!
+    }
+    for l in lists.items { tables.push(.Table(l.items))! }
+    if tables.items.len > 0 { entries.push(toml.Entry(key: "override", value: .Array(tables.items)))! }
+    toml.write(out, entries.items)!
+}
+
+rule_entries :: fn(r: Rules, out: ^List(toml.Entry)) {
+    out.push(toml.Entry(key: "max_line", value: .Integer(r.max_line)))!
+    out.push(toml.Entry(key: "tab_width", value: .Integer(r.tab_width)))!
+    out.push(toml.Entry(key: "trailing_space", value: .Bool(r.trailing_space)))!
+    out.push(toml.Entry(key: "tabs", value: .Bool(r.tabs)))!
+    out.push(toml.Entry(key: "final_newline", value: .Bool(r.final_newline)))!
+}
+
+/// The width of `line` in columns, with tabs to the next multiple of `tab`.
+width :: fn(line: string, tab: i64) -> i64 {
+    w: i64 = 0
+    for c in line {
+        if c is '\t' {
+            w += tab - w % tab
+        } else if c & 0xC0 is not 0x80 {
+            w += 1
+        }
+    }
+    return w
+}
+
+/// Checks `text` by `r`, printing a line per problem; returns the number of problems.
+check :: fn(name, text: string, r: Rules) -> usize needs Out {
+    found: usize = 0
+    number: usize = 0
+    for line in str.lines(text) {
+        number += 1
+        w := width(line, r.tab_width)
+        if r.max_line > 0 and w > r.max_line {
+            print("{}:{}: line too long ({} > {} columns)\n", name, number, w, r.max_line)
+            found += 1
+        }
+        if r.trailing_space and line.len > 0 and (line[line.len - 1] is ' ' or line[line.len - 1] is '\t') {
+            print("{}:{}: trailing blanks\n", name, number)
+            found += 1
+        }
+        if not r.tabs {
+            i: usize = 0
+            while i < line.len and (line[i] is ' ' or line[i] is '\t') {
+                if line[i] is '\t' {
+                    print("{}:{}: tab in indentation\n", name, number)
+                    found += 1
+                    break
+                }
+                i += 1
+            }
+        }
+    }
+    if r.final_newline and text.len > 0 and text[text.len - 1] is not '\n' {
+        print("{}:{}: no line feed at the end\n", name, number)
+        found += 1
+    }
+    return found
+}
+
+usage :: fn() needs Err => eprint("usage: tidy [--config FILE] [--show-config] FILE...\n")
+
+main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
+    opts := [_]cli.Opt(
+        cli.Opt(long: "config", value: "FILE", help: "the rules (default: tidy.toml, if present)"),
+        cli.Opt(long: "show-config", help: "print the rules in effect"),
+    )
+    config_name: ?string = null
+    show := false
+    files := list(string)
+    defer files.deinit()
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        match a {
+            .Opt(o) => if o.index is 0 { config_name = o.value } else { show = true }
+            .Pos(p) => files.push(p)!
+            _ => {
+                usage()
+                return 2
+            }
+        }
+    }
+    if files.items.len is 0 and not show {
+        usage()
+        return 2
+    }
+    name := config_name else "tidy.toml"
+    text := fs.read_all(name) else e => {
+        // Without `--config`, a missing tidy.toml means the defaults.
+        if config_name is not null or not (e is .Io(.NotFound)) {
+            eprint("tidy: {}: cannot read the configuration\n", name)
+            return 2
+        }
+        ""
+    }
+    defer free(text)
+    doc := toml.parse(text) else e => {
+        match e {
+            .Invalid(at, what) => {
+                pos := toml.position(text, at)
+                eprint("tidy: {}:{}:{}: {}\n", name, pos.line, pos.column, what)
+            }
+            .TooDeep(_) => eprint("tidy: {}: nested too deeply\n", name)
+            .Alloc(_) => eprint("tidy: out of memory\n")
+        }
+        return 2
+    }
+    defer doc.deinit()
+    config := read_config(doc.root) else p => {
+        pos := toml.position(text, p.at)
+        eprint("tidy: {}:{}:{}: {}\n", name, pos.line, pos.column, p.message)
+        return 2
+    }
+    defer config.overrides.deinit()
+    if show {
+        out := list(u8)
+        defer out.deinit()
+        show_config(&config, &out)
+        print("{}", out.items)
+    }
+    found: usize = 0
+    for f in files.items {
+        content := fs.read_all(f) else e => {
+            match e {
+                .Io(err) => eprint("tidy: {}: {}\n", f, io.describe(err))
+                .Alloc(_) => eprint("tidy: {}: out of memory\n", f)
+            }
+            return 2
+        }
+        defer free(content)
+        found += check(f, content, rules_for(&config, f))
+    }
+    return if found > 0 { 1 } else { 0 }
+}
+
+// Appends the problem in the configuration `text` to `out`, as `line:column: message`.
+problem :: fn(text: string, out: ^List(u8)) needs Alloc {
+    doc := toml.parse(text)!
+    defer doc.deinit()
+    c := read_config(doc.root) else p => {
+        pos := toml.position(text, p.at)
+        out.write("{}:{}: {}", pos.line, pos.column, p.message)!
+        return
+    }
+    c.overrides.deinit()
+}
+
+test "defaults fill in what the file leaves out" {
+    doc := ok(toml.parse("max_line = 72\n[[override]]\nsuffix = \".md\"\ntabs = false\n"))
+    defer doc.deinit()
+    c := ok(read_config(doc.root))
+    defer c.overrides.deinit()
+    expect_eq(c.base.max_line, 72)
+    expect_eq(c.base.tab_width, 4)
+    md := rules_for(&c, "notes.md")
+    expect_eq(md.max_line, 72)
+    expect(not md.tabs)
+    expect(rules_for(&c, "a.txt").tabs)
+}
+
+test "bad settings are reported where they are" {
+    msg := list(u8)
+    defer msg.deinit()
+    cases := [_](text: string, want: string)(
+        (text: "max_lien = 72", want: "1:1: unknown setting"),
+        (text: "\ntabs = \"no\"", want: "2:1: this setting must be `true` or `false`"),
+        (text: "[[override]]\nmax_line = 1", want: "1:3: an `[[override]]` needs a `suffix`"),
+        (text: "tab_width = 0", want: "1:1: `tab_width` must be an integer from 1 to 16"),
+        (text: "suffix = \".c\"", want: "1:1: `suffix` belongs in an `[[override]]` section"),
+    )
+    for c in cases {
+        msg.clear()
+        problem(c.text, &msg)
+        expect_eq(string(msg.items), c.want)
+    }
+}
+
+test "line checks" {
+    out: [256]u8 = ---
+    cap := io.Capture(buf: out[..])
+    n := with &cap { check("f", "\tab  \nok\nlast", Rules(max_line: 5, tabs: false)) }
+    expect_eq(n, 4)
+    expect_eq(cap.text(), "f:1: line too long (8 > 5 columns)\nf:1: trailing blanks\nf:1: tab in indentation\nf:3: no line feed at the end\n")
+    expect_eq(width("a\tb", 4), 5)
+    expect_eq(width("héllo", 4), 5)
+}

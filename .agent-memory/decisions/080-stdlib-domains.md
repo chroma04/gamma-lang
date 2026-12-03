@@ -81,3 +81,23 @@ finite. Decided design (all in gamma-spec.md §22):
   iteration, Python does once. Documented in the module doc. Scratch: re/diff.py, drv.gm.
 - Debug build: pathological patterns on 30,000 'a's 10–130 ms; ~6 MB/s general,
   ~60 MB/s with a literal first byte. A DFA/literal prefilter is possible later if needed.
+
+## Batch 5 (s91): toml + example tidy
+- Parse into arena-owned build nodes (`Table{id, kind, entries: List(Slot)}`, `Array{items,
+  of_tables}`), then `freeze` into public `Value` slices. One `HashMap((u32, string), u32)`
+  indexes keys per table id (no O(n²) on huge tables). Table `Kind`: Implicit (header
+  parent; a header may define it once), Header, Dotted (dotted keys may extend; headers
+  may add sub-tables, as TOML's fruit example), Inline (sealed recursively at `}`).
+- Datetime = `{date: ?time.Date, clock: ?Time, offset: ?i16}` (field `clock`, not `time`,
+  to avoid the module name). Leap second rejected like std/time; >9 fraction digits
+  truncated; multi-line CRLF → LF. `utc(d)` for offset date-times.
+- Accessors: `get`/`entry` take a dotted path in TOML key syntax (quoted keys without
+  escapes; malformed path traps) + `get_int`… → `?T` — the answer to "no `?.`" (pain-points).
+  `as_float` accepts integers within ±2^53.
+- Writer: plain entries, then `[a.b]` sub-tables and `[[a]]` for non-empty all-table arrays;
+  floats get `.0` when `{}` prints neither `.` nor `e`; nan/inf/-inf.
+- Verified: toml-test (git clone toml-lang/toml-test; files-toml-1.0.0): 208 valid + 509
+  invalid, 0 failures, also through write+reparse. Mutation fuzz vs Python tomllib (3.13):
+  12k cases, 0 accept/reject mismatches, values equal on 426 accepted. Scratch driver:
+  scratchpad tt/{drv.gm,run.py,fuzz.py,fuzzv.py}. ~5 MB/s parse+JSON emit (Debug);
+  nesting bombs → TooDeep in ms.

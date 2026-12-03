@@ -45,10 +45,11 @@ them only with a profile that shows them.
 ## 4. Standard library: finish the domains (spec §22, decisions/080)
 Track in examples/README.md "Starter programs" (each row: a tested example using std only).
 Next modules, roughly by value (starter route; keep the ceilings):
-- `std/toml` (TOML 1.0): compiler/load/toml.gm is a partial reader (pub(package), traps on
-  alloc); a std version could replace it (then the compiler imports std/toml).
 - `std/big` (arbitrary-precision Int; compiler/bigint is arena/trap style, needs std
   conventions): factorial-of-1000 starter. `std/glob` (fnmatch + walk via fs.entries).
+- Follow-up: compiler/load/toml.gm (partial reader, line-based errors) could be replaced by
+  std/toml (Entry.at → toml.position for lines); touches load/manifest.gm, pkg/lock.gm,
+  pkg/edit.gm and their message tests. Not started.
 - Examples still to write with existing modules: Monte Carlo + CI (stats+random),
   Dijkstra/scheduler/range index (collections), run a command (process), timestamped log
   (log+time), subcommands CLI (cli), interactive prompt (io), HTTP fetch + JSON client

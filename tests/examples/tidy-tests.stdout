@@ -1,0 +1,4 @@
+test "defaults fill in what the file leaves out" ... ok
+test "bad settings are reported where they are" ... ok
+test "line checks" ... ok
+3 passed, 0 failed

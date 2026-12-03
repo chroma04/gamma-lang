@@ -1,0 +1,9 @@
+# Rules for tidy.gm. Anything left out keeps its default.
+max_line = 60
+tabs = false
+
+# Notes may have long lines and tabs.
+[[override]]
+suffix = ".md"
+max_line = 0
+tabs = true

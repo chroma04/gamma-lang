@@ -1,0 +1,2 @@
+example: tidy.gm
+args: --config data/tidy.toml --show-config

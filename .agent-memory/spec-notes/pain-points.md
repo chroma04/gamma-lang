@@ -14,6 +14,14 @@ Before flagging, check "Settled" below: those are decided.
   `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
   types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
   around by passing `?Format` instead. Small; do it if it recurs.
+- No optional chaining (s91, std/toml design + doc test, twice): I wrote
+  `doc.root.get("server")?.get("port")?.as_int() else 8080` expecting `?.` to chain; `x?`
+  is a trapping unwrap (§10.3), so a missing table trapped. Methods can't take a `?S`
+  receiver either (§7.10 resolves on the declaring module of S). Worked around in the
+  library: `get(v, "server.port")` takes dotted paths and `get_int`/`get_string`/… return
+  `?T`, so `cfg.get_int("server.port") else 8080`. Candidate language fix: `e?.name(...)`
+  (null-propagating member access, result `?R`), §10.3 + parser/sema/both back ends; not
+  minor. Watch for recurrence in json (same shape: `get(..)` then `.at(..)`).
 - Choosing an output format by file extension (s91): all three image starter programs had
   the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
   most programs of its domain"). Done.

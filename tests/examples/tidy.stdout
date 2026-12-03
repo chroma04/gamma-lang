@@ -1,0 +1,5 @@
+data/tidy-sample.txt:2: line too long (68 > 60 columns)
+data/tidy-sample.txt:3: tab in indentation
+data/tidy-sample.txt:4: trailing blanks
+data/tidy-sample.txt:5: no line feed at the end
+data/tidy-notes.md:5: trailing blanks

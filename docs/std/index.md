@@ -48,5 +48,6 @@
 | [`std/thread/wait_group`](thread/wait_group.md) | The wait group of std/thread, which re-exports it. |
 | [`std/time`](time.md) | Calendar dates and times, RFC 3339 text, and durations as text. |
 | [`std/time/zone`](time/zone.md) | Time zones: converting between UTC and local civil time with TZif data. |
+| [`std/toml`](toml.md) | TOML 1.0 (toml.io/en/v1.0.0), the configuration format: a parser into a tree of values, and a writer. |
 | [`std/url`](url.md) | URLs as in RFC 3986: parsing into components, percent-encoding and decoding, query strings, and resolving a relative reference against a base. |
 | [`std/uuid`](uuid.md) | Universally unique identifiers as in RFC 9562: the 128-bit value, its canonical text form, and generators for versions 4 (random) and 7 (time-ordered). |

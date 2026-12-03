@@ -53,6 +53,12 @@ Versions and what each kind of change means are described in
   text. `find`, `captures`, `matches` (an iterator) and `replace_all` with `$1` and
   `${name}`; syntax errors give their offset. A compiled regex holds all its matching
   memory, so matching never allocates.
+- **`std/toml`**: TOML 1.0 into a value tree (all value kinds, the four kinds of
+  date-time, tables, arrays of tables, dotted keys, inline tables) and a writer whose
+  output parses back to the same tree. Invalid documents are rejected with a byte offset
+  and a reason (`position` gives line and column); it passes the 1.0 cases of the
+  toml-test suite. `get` takes dotted keys, and `get_int`, `get_string`, … give `null`
+  for a missing or mistyped setting, so defaults follow with `else`.
 - **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
   wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
   joins gzip members, reports malformed data with its offset and takes a limit on the
@@ -84,8 +90,9 @@ Versions and what each kind of change means are described in
   (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`).
 - New examples, each the reference implementation of a starter program:
   `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `search.gm`
-  (a grep with highlighted matches); `logscan.gm`
-  (plain or gzip-compressed logs); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
+  (a grep with highlighted matches); `tidy.gm` (a checker configured by a TOML file);
+  `logscan.gm` (plain or gzip-compressed logs); `fractal.gm`, `plot.gm` and
+  `imgconvert.gm` (images).
 
 ### Tooling
 
