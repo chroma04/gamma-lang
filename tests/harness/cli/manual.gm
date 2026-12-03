@@ -1,0 +1,169 @@
+// Tests of `gamma primer` and `gamma spec`, and of the section citations they serve.
+
+kit :: import "../kit"
+str :: import "std/str"
+
+add_manual_tests :: fn(out: ^List(kit.Test)) needs Alloc {
+    out.push(kit.Test(name: "primer_prints_the_primer", run: primer_prints_the_primer))!
+    out.push(kit.Test(name: "spec_lists_and_prints_sections", run: spec_lists_and_prints_sections))!
+    out.push(kit.Test(name: "spec_search_groups_lines_by_section", run: spec_search))!
+    out.push(kit.Test(name: "spec_usage_and_unknown_sections", run: spec_errors))!
+    out.push(kit.Test(name: "spec_reads_an_installed_copy", run: spec_installed))!
+    out.push(kit.Test(name: "section_citations_name_sections", run: section_citations_name_sections))!
+}
+
+primer_prints_the_primer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    out := try t.run_ok(t.gamma([_]string("primer")))
+    try t.expect_text("gamma primer", try t.read(t.repo("docs/primer.md")), out.out)
+    bad := try t.run(t.gamma([_]string("primer", "extra")))
+    try t.check(bad.code() is 2, "`gamma primer extra` ended with {}", bad.status)
+    return ()
+}
+
+spec_lists_and_prints_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    toc := try t.run_ok(t.gamma([_]string("spec")))
+    try t.expect_contains("the contents", toc.out, "\n12  Effects and handlers\n  12.1  Effect declarations\n")
+    try t.expect_contains("the contents", toc.out, "\nC  Design rationale\n")
+    // Sections below the second level are listed only inside their section.
+    try t.check(not str.contains(toc.out, "2.5.1"), "the contents list §2.5.1")
+    sub := try t.run_ok(t.gamma([_]string("spec", "--toc", "2.5")))
+    try t.check(sub.out.starts_with("2.5  Literals\n  2.5.1  Integer literals\n"), "gamma spec --toc 2.5 printed {}", kit.quote(sub.out))
+    try t.check(not str.contains(sub.out, "2.6"), "gamma spec --toc 2.5 printed {}", kit.quote(sub.out))
+    // Every way of writing a section number finds it; the text ends before the next section.
+    for id in ("10.2", "§10.2", "§ 10.2", "10.2.") {
+        s := try t.run_ok(t.gamma([_]string("spec", id)))
+        try t.check(s.out.starts_with("### 10.2 Error values"), "gamma spec {} printed {}", id, kit.quote(s.out))
+        try t.check(not str.contains(s.out, "### 10.3"), "gamma spec {} goes on into §10.3", id)
+    }
+    // A chapter includes its sections and stops before the rule that ends it.
+    ch := try t.run_ok(t.gamma([_]string("spec", "23")))
+    try t.check(ch.out.starts_with("## 23. Errors and diagnostics"), "{}", kit.quote(ch.out[0..40]))
+    try t.expect_contains("chapter 23", ch.out, "### 23.5 Limits")
+    try t.check(not str.contains(ch.out, "Appendix A") and not ch.out.ends_with("---\n"), "chapter 23 runs on")
+    for id in ("c.5", "Appendix C", "A") {
+        s := try t.run_ok(t.gamma([_]string("spec", id)))
+        try t.check(s.out.starts_with("##"), "gamma spec {} printed {}", id, kit.quote(s.out))
+    }
+    two := try t.run_ok(t.gamma([_]string("spec", "10.1", "10.2")))
+    try t.check(two.out.starts_with("### 10.1") and str.contains(two.out, "\n\n\n### 10.2"), "{}", kit.quote(two.out))
+    return ()
+}
+
+spec_search :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    out := try t.run_ok(t.gamma([_]string("spec", "--search", "==` and `!=` are not tokens")))
+    try t.check(out.out.starts_with("§2.6 Operators and punctuation\n  "), "{}", kit.quote(out.out))
+    // Case does not matter, and a long line is cut to the part around the match.
+    long := try t.run_ok(t.gamma([_]string("spec", "--search=BYTE-ORDER MARK")))
+    try t.expect_contains("the search", long.out, "§2.1 Source text\n")
+    for line in str.lines(long.out) {
+        try t.check(line.len < 300, "a line of {} bytes: {}", line.len, line)
+    }
+    none := try t.run(t.gamma([_]string("spec", "--search", "no such phrase anywhere")))
+    try t.check(none.code() is 1, "a search without matches ended with {}", none.status)
+    return ()
+}
+
+spec_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    missing := try t.run(t.gamma([_]string("spec", "99.1")))
+    try t.check(missing.code() is 1, "an unknown section ended with {}", missing.status)
+    try t.expect_contains("stderr", missing.err, "no section §99.1")
+    for args in ([_]string("spec", "--search"), [_]string("spec", "--frobnicate"), [_]string("spec", "--search=x", "12")) {
+        out := try t.run(t.gamma(args[..]))
+        try t.check(out.code() is 2, "`gamma {}` ended with {}", str.join(args[..], " ")!, out.status)
+        try t.expect_contains("stderr", out.err, "usage: gamma spec")
+    }
+    return ()
+}
+
+FAKE_SPEC :: "# Title\n\n## 1. One\n\nfirst\n\n### 1.1 Inner\n\n```\n## 9. not a heading\n```\n\n---\n\n## Appendix A. Grammar\n\nrules\n"
+
+/// An installation keeps the documents in `lib/gamma/doc`, next to the standard library.
+spec_installed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    dir := try t.scratch("cli-installed-spec")
+    try t.write(kit.join(dir, "lib/gamma/doc/gamma-spec.md"), FAKE_SPEC)
+    try t.write(kit.join(dir, "lib/gamma/doc/primer.md"), "the primer\n")
+    try t.write(kit.join(dir, "lib/gamma/std/io.gm"), "")
+    c := t.gamma([_]string("spec"))
+    c.set("GAMMA_STD", kit.join(dir, "lib/gamma/std"))
+    toc := try t.run_ok(c)
+    try t.expect_text("the contents", "1  One\n  1.1  Inner\nA  Grammar\n\nPrint a section with `gamma spec <section>`, e.g. `gamma spec 12.3`.\n", toc.out)
+    one := t.gamma([_]string("spec", "1"))
+    one.set("GAMMA_STD", kit.join(dir, "lib/gamma/std"))
+    s := try t.run_ok(one)
+    try t.expect_text("section 1", "## 1. One\n\nfirst\n\n### 1.1 Inner\n\n```\n## 9. not a heading\n```\n", s.out)
+    p := t.gamma([_]string("primer"))
+    p.set("GAMMA_STD", kit.join(dir, "lib/gamma/std"))
+    primer := try t.run_ok(p)
+    try t.expect_text("the primer", "the primer\n", primer.out)
+    return ()
+}
+
+/// Diagnostics, documentation and comments cite rules as `§N.M`; each citation must name
+/// a section of the specification, so that `gamma spec N.M` prints the rule.
+section_citations_name_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    ids := list(string)
+    for top in ("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23", "A", "B", "C", "D") {
+        out := try t.run_ok(t.gamma([_]string("spec", "--toc", top)))
+        for line in str.lines(out.out) {
+            if first := nth(str.fields(line), 0) { ids.push(first)! }
+        }
+    }
+    try t.check(ids.items.len > 200, "only {} sections", ids.items.len)
+    bad := list(u8)
+    checked: usize = 0
+    for root in ("compiler", "lib", "docs", "gamma-spec.md", "README.md", "CHANGELOG.md") {
+        try check_citations(t, t.repo(root), ids.items, &bad, &checked)
+    }
+    try t.check(checked > 1000, "only {} citations found", checked)
+    try t.check(bad.items.len is 0, "citations of sections the specification does not have:\n{}", bad.items)
+    return ()
+}
+
+/// Checks the citations in the file `p`, or in the `.gm` and `.md` files under the directory `p`.
+check_citations :: fn(t: ^kit.T, p: string, ids: []const string, bad: ^List(u8), checked: ^usize) -> kit.Fail!() needs kit.Run {
+    info := Fs.stat(p) else return !t.fail("cannot read {}", p)
+    if info.kind is .Dir {
+        entries := kit.list_dir(p) else return !t.fail("cannot list {}", p)
+        for e in entries {
+            child := kit.join(p, e.name)
+            if e.kind is .Dir or e.name.ends_with(".gm") or e.name.ends_with(".md") { try check_citations(t, child, ids, bad, checked) }
+        }
+        return ()
+    }
+    text := try t.read(p)
+    n: usize = 0
+    for line in str.lines(text) {
+        n += 1
+        rest := line
+        while at := str.find(rest, "§") {
+            after := str.trim_start(rest[at + "§".len..])
+            id := citation(after)
+            if id.len > 0 {
+                checked^ += 1
+                if id not in ids { bad.write("{}:{}: §{}\n", p, n, id)! }
+            }
+            rest = after
+        }
+    }
+    return ()
+}
+
+/// The section number at the start of `s`: a chapter number or appendix letter, then
+/// `.N` parts; a final dot ends a sentence and is not part of it.
+citation :: fn(s: string) -> string {
+    if s.len is 0 { return "" }
+    i: usize = 0
+    if s[0] in 'A'..='D' {
+        i = 1
+        // A capital that starts a word (`§Foo`) is not an appendix.
+        if s.len > 1 and (s[1] in 'a'..='z' or s[1] in 'A'..='Z') { return "" }
+    } else {
+        while i < s.len and s[i] in '0'..='9' { i += 1 }
+        if i is 0 { return "" }
+    }
+    while i + 1 < s.len and s[i] is '.' and s[i + 1] in '0'..='9' {
+        i += 1
+        while i < s.len and s[i] in '0'..='9' { i += 1 }
+    }
+    return s[0..i]
+}

@@ -17,7 +17,7 @@ Next steps:
     gamma test hello
 ```
 
-You get `gamma.toml`, a `main.gm` that prints a greeting and has a small function with a `test`, and a `.gitignore` for the executable that `gamma build .` writes. If `git` is installed and the directory is not already inside a git work tree, `gamma new` also runs `git init`; pass `--vcs=none` to skip that.
+You get `gamma.toml`, a `main.gm` that prints a greeting and has a small function with a `test`, a `.gitignore` for the executable that `gamma build .` writes, and an `AGENTS.md` that tells coding agents how to start (read `gamma primer`) and which commands check their work. If `git` is installed and the directory is not already inside a git work tree, `gamma new` also runs `git init`; pass `--vcs=none` to skip that.
 
 `gamma init [dir]` does the same in a directory that already exists (the current one by default). It never overwrites a file: anything already there is reported as skipped (and if `gamma.toml` is among them, the message says so instead of claiming a new package).
 

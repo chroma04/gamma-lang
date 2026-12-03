@@ -134,7 +134,7 @@ what it checks, what it needs and when it skips itself.
 | --- | --- |
 | `conformance` | every file of `tests/conformance/` (below) |
 | `examples`, `doc_examples` | the programs in `examples/`; the code blocks of the guides (below) |
-| `cli`, `testing_cli`, `repl`, `lsp` | the command line, `gamma test` and `gamma bench`, `gamma repl`, the language server |
+| `cli`, `testing_cli`, `repl`, `lsp` | the command line (with `gamma primer`, `gamma spec`, and a check that every `§N.M` citation in `compiler/`, `lib/` and the documentation names a section of the specification), `gamma test` and `gamma bench`, `gamma repl`, the language server |
 | `fmt`, `lint`, `fix`, `doc` | the formatter, `gamma lint`, `gamma fix` and the documentation generator (the checked-in `docs/std/` must be current) |
 | `lir` | the lowered form of function bodies: golden dumps of `tests/lir/*.gm` (`BLESS=1` rewrites them), and every conformance program and example lowers with no fault the verifier finds |
 | `pkg`, `build_profiles` | the package manager (needs `git`), build settings in `gamma.toml` |
@@ -342,8 +342,8 @@ tools/test.sh --filter wordfreq examples/
 
 ### Documentation examples
 
-The code blocks of the guides for C and Rust programmers
-(`docs/guide/for-c-programmers.md`, `docs/guide/for-rust-programmers.md`) are checked by the
+The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guides
+for C, Rust and Zig programmers (`docs/guide/for-*-programmers.md`) are checked by the
 `doc_examples` suite. A block tagged `gamma` is a whole program that must be formatted
 (`gamma fmt --check`) and must run with `gamma run --backend=interp` and with
 `gamma run --backend=c`, printing what the `output` block after it shows; `gamma test` blocks

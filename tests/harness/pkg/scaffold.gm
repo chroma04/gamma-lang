@@ -80,6 +80,7 @@ new_creates_a_working_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     ignore := w.get("my-app/.gitignore")
     try t.check(has_line(ignore, "/my_app"), "{}", kit.quote(ignore))
     try t.check(has_line(ignore, "/main"), "{}", kit.quote(ignore))
+    try t.expect_contains("AGENTS.md", w.get("my-app/AGENTS.md"), "`gamma primer`")
     have_git := kit.runs("git")
     if have_git { try t.check(w.has("my-app/.git"), "no repository was made") }
     try w.prints(".", [_]string("run", "my-app"), "hello from my_app\n")

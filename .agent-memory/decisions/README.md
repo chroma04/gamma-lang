@@ -37,7 +37,8 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 023 packages, LSP, editors, release · 028 fix-its · 033 lint · 036 website + playground
   · 053 Gamma test harness, SpawnOptions env + process groups · 059 playground root stack
   · 070 s74: tests in the interpreter, LSP supervisor, package C object cache; one
-    revision per repository stays
+    revision per repository stays · 079 agent-facing CLI: `gamma primer`, `gamma spec`,
+    `gamma doc std/X`, AGENTS.md from `gamma new`, citation check; follow-up candidates
 - 078 Peregrine Fil-C (Cosmopolitan APEs) for Safe on Windows/macOS: tested 845/891
   conformance; WAIT for ucontext upstream; gaps list + repro recipe
 

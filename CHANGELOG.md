@@ -4,6 +4,23 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+### Tooling
+
+- **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
+  chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
+  `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`
+  prints the lines that contain a phrase under their sections. Diagnostics cite rules by
+  section, so a citation is one command away from the rule.
+- **`gamma primer`** prints a few pages on the language and the tool for a programmer, or a
+  coding agent, starting on Gamma code: the rules that differ from other languages, the
+  idioms and library calls used all the time, and the commands. Its examples are compiled
+  and run by the test suite.
+- `gamma new` and `gamma init` also write an `AGENTS.md` that points coding agents at
+  `gamma primer`, `gamma spec` and the commands that check their work.
+- Release archives include the specification and the primer in `lib/gamma/doc/`.
+
 ## 0.4.0 - 2026-11-22
 
 This release gives both back ends one lowered form (LIR) that the interpreter compiles

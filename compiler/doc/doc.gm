@@ -13,16 +13,19 @@
 //! * `command` is the command-line driver.
 
 arena :: import "std/arena"
+driver :: import "../driver"
 fs :: import "std/fs"
 load :: import "../load"
 str :: import "std/str"
 
 USAGE :: ```
-usage: gamma doc <module directory | file | package root> [options]
+usage: gamma doc <module directory | file | package root | std/MODULE | core> [options]
 
 Writes the documentation of the public declarations of a module (the directory of
 .gm files that `import` names, or one file), from their `///` comments, and the `//!`
-comments at the top of its files.
+comments at the top of its files. A module of the standard library is named as it is
+imported (`gamma doc std/str`), and `core` is the core library, when no file or
+directory of that name exists.
 
 options:
   --format=markdown|html   the output format (default: markdown)
@@ -106,7 +109,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
 }
 
 /// Runs `gamma doc` with the arguments after the command name; returns the exit status.
-pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + Out {
+pub command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs + Out {
     if "--help" in args or "-h" in args {
         Out.write(USAGE)
         return 0
@@ -118,6 +121,7 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + Out {
             Err.write(str.format("gamma: {}\n\n{}\n", e.message, USAGE)!)
             return 2
         }
+        opts.path = library_path(opts.path)
         run_with(&opts) else e => {
             Err.write(str.format("{}\n", trim_end(e.message))!)
             return 1
@@ -201,6 +205,17 @@ has_extension :: fn(path, ext: string) -> bool needs Alloc {
 /// The name of the module that `path` (a file or directory) denotes: its import path
 /// (`std/io`) inside the standard library (a `lib/std` directory), else the name of the
 /// directory or file with `.` and `..` resolved. (Symbolic links are not resolved.)
+/// The directory of a library module named as it is imported (`std/str`, `std`, `core`),
+/// unless `path` names a file or directory, which wins.
+library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
+    if Fs.stat(path) is not !_ { return path }
+    std := driver.std_root()
+    if path is "std" { return std }
+    if rest := str.strip_prefix(path, "std/") { return load.join(std, rest) }
+    if path is "core" { return driver.core_root(std) }
+    return path
+}
+
 root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
     _ = Fs.stat(path) else e => {
         return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e))!)

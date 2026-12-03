@@ -1,0 +1,350 @@
+//! `gamma primer` and `gamma spec`: the language's documentation on the command line.
+//!
+//! `gamma primer` prints the primer, a short briefing on the language and its tools for a
+//! programmer (or a program) about to write Gamma. `gamma spec` reads the specification:
+//! with no arguments it lists the sections, with section numbers (`12.3`, `§10.2`, `C.5`,
+//! `A`) it prints those sections, and with `--search` it lists the lines that contain a
+//! phrase under the sections they belong to. Diagnostics cite rules by section (spec
+//! §23.3), so `gamma spec` turns a citation into the rule's text.
+//!
+//! Both read Markdown files installed next to the standard library (`lib/gamma/doc/` in a
+//! release; `docs/primer.md` and `gamma-spec.md` in the repository, `doc_path`).
+
+arena :: import "std/arena"
+driver :: import "../driver"
+load :: import "../load"
+fs :: import "std/fs"
+str :: import "std/str"
+
+PRIMER_USAGE :: `usage: gamma primer
+
+Prints the primer: what Gamma is, the rules that differ from other languages, the
+idioms and library calls used all the time, and the commands of the tool, in a few
+pages. Written for a programmer, or a coding agent, starting on Gamma code. The rules it
+cites by section (§N.M) are printed by gamma spec N.M.
+`
+
+SPEC_USAGE :: `usage: gamma spec                    list the chapters and sections of the specification
+       gamma spec SECTION...         print sections: 12, 12.3, §10.2, C.5, A
+       gamma spec --toc SECTION      list the sections inside a section
+       gamma spec --search TEXT      the lines that contain TEXT (any case), by section
+
+Prints the language specification, or parts of it, as Markdown. Diagnostics cite the
+rule they apply by its section (§N.M); this prints that rule.
+`
+
+/// A numbered heading of the specification and the text it covers.
+Section :: struct {
+    /// `12`, `12.3`, `2.5.1`, `A`, `C.5`.
+    id: string
+    title: string
+    /// The number of `#` of the heading: 2 for chapters and appendices.
+    level: usize
+    /// The byte offsets of the heading line and of the end of the section: the next
+    /// heading of the same or a higher level (fewer `#`), or the end of the text.
+    start: usize
+    end: usize
+}
+
+/// The numbered sections of a specification text, in order. Headings inside code blocks
+/// and headings without a number (the document's title) are not sections.
+sections :: fn(text: string) -> List(Section) needs Alloc {
+    out := list(Section)
+    in_code := false
+    pos: usize = 0
+    while pos < text.len {
+        eol := line_end(text, pos)
+        line := text[pos..eol]
+        if line.starts_with("```") {
+            in_code = not in_code
+        } else if not in_code {
+            if s := heading(line, pos) {
+                // The heading closes the open sections of its level and deeper ones.
+                for i in 0..out.items.len {
+                    o := &out.items[i]
+                    if o.end is @max_value(usize) and o.level >= s.level { o.end = pos }
+                }
+                out.push(s)!
+            }
+        }
+        pos = eol + 1
+    }
+    for i in 0..out.items.len {
+        if out.items[i].end > text.len { out.items[i].end = text.len }
+    }
+    return out
+}
+
+/// The offset of the end of the line that starts at `pos`: its `\n`, or the end of the text.
+line_end :: fn(text: string, pos: usize) -> usize {
+    i := pos
+    while i < text.len and text[i] is not '\n' { i += 1 }
+    return i
+}
+
+/// The section a heading line starts, with an end to be found, or null for other lines.
+heading :: fn(line: string, start: usize) -> ?Section {
+    level: usize = 0
+    while level < line.len and line[level] is '#' { level += 1 }
+    if level < 2 or level > 4 or level >= line.len or line[level] is not ' ' { return null }
+    rest := str.trim(line[level + 1..])
+    if level is 2 {
+        if after := str.strip_prefix(rest, "Appendix ") { rest = after }
+    }
+    words := str.split_once(rest, " ") else return null
+    id := str.strip_suffix(words.before, ".") else words.before
+    if not is_section_id(id) { return null }
+    return Section(id: id, title: str.trim(words.after), level: level, start: start, end: @max_value(usize))
+}
+
+/// Whether `s` is a section number: numbers joined by dots, or a capital letter (an
+/// appendix) followed by such numbers.
+is_section_id :: fn(s: string) -> bool {
+    if s.len is 0 { return false }
+    i: usize = 0
+    if s[0] in 'A'..='Z' {
+        if s.len is 1 { return true }
+        if s[1] is not '.' { return false }
+        i = 2
+    }
+    digits := false
+    while i < s.len {
+        c := s[i]
+        if c in '0'..='9' {
+            digits = true
+        } else if c is '.' and digits {
+            digits = false
+        } else {
+            return false
+        }
+        i += 1
+    }
+    return digits
+}
+
+/// A section number as a reader writes it, in the form of `Section.id`: without `§`,
+/// `Appendix ` or a final dot, and with the appendix letter in capitals.
+normalize_id :: fn(text: string) -> string needs Alloc {
+    s := str.trim(text)
+    if after := str.strip_prefix(s, "§") { s = str.trim_start(after) }
+    if after := str.strip_prefix(s, "Appendix ") else str.strip_prefix(s, "appendix ") { s = str.trim_start(after) }
+    if after := str.strip_suffix(s, ".") { s = after }
+    if s.len > 0 and s[0] in 'a'..='z' {
+        out := list(u8)
+        out.extend(s)!
+        out.items[0] = out.items[0] - 'a' + 'A'
+        return out.items
+    }
+    return s
+}
+
+/// The section numbered `id` (as `normalize_id` gives it).
+find :: fn(secs: []const Section, id: string) -> ?Section {
+    for s in secs {
+        if s.id is id { return s }
+    }
+    return null
+}
+
+/// The text of a section: from its heading to its end, without the trailing blank lines
+/// and the `---` rule that separates chapters.
+section_text :: fn(text: string, s: Section) -> string {
+    body := text[s.start..s.end]
+    while true {
+        trimmed := str.trim_end(body)
+        if cut := str.strip_suffix(trimmed, "---") {
+            body = cut
+        } else {
+            return trimmed
+        }
+    }
+}
+
+/// The contents: one line per section of `secs` that is at most `depth` levels below
+/// `top` (2 for the whole specification), indented by its level.
+contents :: fn(out: ^List(u8), secs: []const Section, top: usize, depth: usize) needs Alloc {
+    for s in secs {
+        if s.level < top or s.level > top + depth { continue }
+        for _ in top..s.level { out.extend("  ")! }
+        out.write("{}  {}\n", s.id, s.title)!
+    }
+}
+
+/// The sections of `secs` from `s` to the last one that `s` contains.
+inside :: fn(secs: []const Section, s: Section) -> []const Section {
+    first: usize = 0
+    last: usize = 0
+    for i, o in enumerate(secs) {
+        if o.start is s.start { first = i }
+        if o.start >= s.start and o.start < s.end { last = i }
+    }
+    return secs[first..last + 1]
+}
+
+/// The lines of `text` that contain `phrase` in any case, each under the innermost section
+/// it belongs to, which is written once before its lines. Returns how many lines matched.
+search :: fn(out: ^List(u8), text: string, secs: []const Section, phrase: string) -> usize needs Alloc {
+    matches: usize = 0
+    current: ?usize = null
+    pos: usize = 0
+    while pos < text.len {
+        eol := line_end(text, pos)
+        line := text[pos..eol]
+        if at := str.find_ignore_case(line, phrase) {
+            if i := innermost(secs, pos) {
+                if current is not i {
+                    if matches > 0 { out.push('\n')! }
+                    out.write("§{} {}\n", secs[i].id, secs[i].title)!
+                    current = i
+                }
+            }
+            out.write("  {}\n", excerpt(line, at, phrase.len))!
+            matches += 1
+        }
+        pos = eol + 1
+    }
+    return matches
+}
+
+/// The index of the innermost section that contains the offset `pos`.
+innermost :: fn(secs: []const Section, pos: usize) -> ?usize {
+    found: ?usize = null
+    for i, s in enumerate(secs) {
+        if s.start <= pos and pos < s.end { found = i }
+    }
+    return found
+}
+
+/// The part of `line` around the match of `len` bytes at `at`: at most `EXCERPT_BEFORE`
+/// bytes before it and `EXCERPT_AFTER` after, cut at character boundaries, with `…` where
+/// the line goes on.
+excerpt :: fn(line: string, at, len: usize) -> string needs Alloc {
+    lo: usize = if at > EXCERPT_BEFORE { at - EXCERPT_BEFORE } else { 0 }
+    while lo > 0 and is_continuation(line[lo]) { lo -= 1 }
+    hi := at + len + EXCERPT_AFTER
+    if hi >= line.len {
+        hi = line.len
+    } else {
+        while hi > at + len and is_continuation(line[hi]) { hi -= 1 }
+    }
+    return str.format("{}{}{}", if lo > 0 { "…" } else { "" }, str.trim(line[lo..hi]), if hi < line.len { "…" } else { "" })!
+}
+
+EXCERPT_BEFORE: usize : 60
+EXCERPT_AFTER: usize : 140
+
+is_continuation :: fn(b: u8) -> bool => b >= 0x80 and b < 0xC0
+
+/// The path of a documentation file: `doc/<installed>` next to the standard library in an
+/// installation, or else `<in_repo>` relative to the repository root, two levels above it.
+doc_path :: fn(installed, in_repo: string) -> string needs Alloc + Env + Fs {
+    std := driver.std_root()
+    path := load.join(load.join(load.join(std, ".."), "doc"), installed)
+    if load.is_file(path) { return path }
+    return load.join(load.join(load.join(std, ".."), ".."), in_repo)
+}
+
+/// Reads a documentation file, or reports why it cannot.
+read_doc :: fn(installed, in_repo: string) -> ?string needs Alloc + Env + Err + Fs {
+    path := doc_path(installed, in_repo)
+    return fs.read_all(path) else e => {
+        eprint("gamma: cannot read {}: {}\n", path, load.describe_read_error(e))
+        return null
+    }
+}
+
+/// `gamma primer`: the exit status.
+pub primer_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs + Out {
+    if "--help" in args or "-h" in args {
+        Out.write(PRIMER_USAGE)
+        return 0
+    }
+    if args.len > 0 {
+        eprint("gamma: `primer` takes no arguments (got `{}`)\n\n{}", args[0], PRIMER_USAGE)
+        return 2
+    }
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        text := read_doc("primer.md", "docs/primer.md") else return 2
+        Out.write(text)
+        return 0
+    }
+}
+
+/// `gamma spec`: the exit status.
+pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs + Out {
+    if "--help" in args or "-h" in args {
+        Out.write(SPEC_USAGE)
+        return 0
+    }
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        toc := false
+        phrase: ?string = null
+        ids := list(string)
+        i: usize = 0
+        while i < args.len {
+            arg := args[i]
+            if arg is "--toc" {
+                toc = true
+            } else if arg is "--search" {
+                i += 1
+                if i >= args.len { return usage_error("`--search` needs a text") }
+                phrase = args[i]
+            } else if p := str.strip_prefix(arg, "--search=") {
+                phrase = p
+            } else if arg.starts_with("--") {
+                return usage_error(str.format("unknown option `{}`", arg)!)
+            } else {
+                ids.push(normalize_id(arg))!
+            }
+            i += 1
+        }
+        if phrase is not null and (toc or ids.items.len > 0) {
+            return usage_error("`--search` takes no sections")
+        }
+        if toc and ids.items.len > 1 { return usage_error("`--toc` takes one section") }
+        text := read_doc("gamma-spec.md", "gamma-spec.md") else return 2
+        secs := sections(text)
+        out := list(u8)
+        if p := phrase {
+            if str.trim(p).len is 0 { return usage_error("`--search` needs a text") }
+            if search(&out, text, secs.items, p) is 0 {
+                eprint("gamma: no line of the specification contains `{}`\n", p)
+                return 1
+            }
+            Out.write(out.items)
+            return 0
+        }
+        if ids.items.len is 0 {
+            contents(&out, secs.items, 2, 1)
+            out.extend("\nPrint a section with `gamma spec <section>`, e.g. `gamma spec 12.3`.\n")!
+            Out.write(out.items)
+            return 0
+        }
+        status: u8 = 0
+        for n, id in enumerate(ids.items) {
+            s := find(secs.items, id) else {
+                eprint("gamma: the specification has no section §{}; `gamma spec` lists them\n", id)
+                status = 1
+                continue
+            }
+            if toc {
+                contents(&out, inside(secs.items, s), s.level, 2)
+            } else {
+                if n > 0 { out.extend("\n\n")! }
+                out.extend(section_text(text, s))!
+                out.push('\n')!
+            }
+        }
+        Out.write(out.items)
+        return status
+    }
+}
+
+usage_error :: fn(message: string) -> u8 needs Err {
+    eprint("gamma: {}\n\n{}", message, SPEC_USAGE)
+    return 2
+}

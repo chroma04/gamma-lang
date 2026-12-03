@@ -30,6 +30,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "cli_missing_warns_on_stderr", run: cli_missing_warns_on_stderr))!
     out.push(kit.Test(name: "cli_rejects_a_module_that_does_not_parse", run: cli_rejects_a_module_that_does_not_parse))!
     out.push(kit.Test(name: "cli_usage_errors", run: cli_usage_errors))!
+    out.push(kit.Test(name: "cli_names_library_modules_as_imported", run: cli_names_library_modules))!
     out.push(kit.Test(name: "std_reference_is_current", run: std_reference_is_current))!
 }
 
@@ -278,6 +279,26 @@ html_output_never_contains_active_content :: fn(t: ^kit.T) -> kit.Fail!() needs 
 cli_prints_one_module_to_stdout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try doc_ok(t, [_]string(FIXTURE))
     try t.expect_text("the page", try t.read(t.repo("tests/doc/golden/shapes.md")), out.out)
+    return ()
+}
+
+/// `std/MODULE` and `core` name library modules, unless a file or directory has the name.
+cli_names_library_modules :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    s := try doc_ok(t, [_]string("std/str"))
+    try t.expect_contains("gamma doc std/str", s.out, "pub split_once :: fn(")
+    nested := try doc_ok(t, [_]string("std/collections/hash_map"))
+    try t.expect_contains("gamma doc std/collections/hash_map", nested.out, "hash_map")
+    core := try doc_ok(t, [_]string("core"))
+    try t.expect_contains("gamma doc core", core.out, "List")
+    dir := try t.scratch(t.name)
+    try t.write(kit.join(dir, "std/str/mine.gm"), "//! Mine.\n\n/// Doubles.\npub twice :: fn(x: i32) -> i32 => x * 2\n")
+    c := t.gamma([_]string("doc", "std/str"))
+    c.dir = dir
+    local := try t.run_ok(c)
+    try t.expect_contains("a local std/str", local.out, "twice")
+    try t.check(not str.contains(local.out, "split_once"), "the library's std/str won over a local directory")
+    missing := try doc(t, [_]string("std/no_such_module"))
+    try t.check(missing.code() is 1, "a missing module ended with {}", missing.status)
     return ()
 }
 
