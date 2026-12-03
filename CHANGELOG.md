@@ -6,6 +6,12 @@ Versions and what each kind of change means are described in
 
 ## Unreleased
 
+### Language
+
+- The specification states that `Env.args()` starts with the program's name, so the first
+  argument is `Env.args()[1]` (spec §21.7). This is what implementations did; it was
+  unstated.
+
 ### Tooling
 
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its

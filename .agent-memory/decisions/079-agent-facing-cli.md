@@ -29,12 +29,22 @@ compressed spec. Built:
   spec, README, CHANGELOG must be a spec section (2,086 citations, all valid at s89).
   Renumbering a spec section now fails this test until citations are updated.
 
+## Trial (s89, after CI was green; the user asked for it)
+Fresh general-purpose subagent, empty dir, only `gamma` on PATH through a logging wrapper
+(scratchpad agent-trial/bin/gamma: args, exit, stderr per call), told to learn only via
+`gamma primer`/`spec`/`doc`. Tasks: wordfreq (stdin, hash map, top 5), calc (i64
+expression parser, own error union, tests), pipeline (own effect, Yield iterator, two
+handlers). Result: all three passed check/fmt/test/run/lint; 40 gamma calls, 1 compile
+error in 293 lines (`i64.min`), 1 wrong run (`Env.args()[0]` is the program). ~2 min,
+93k tokens. Folded into the primer: `@min_value`/`@max_value`, no `/?` (division traps),
+unused results vs unused bindings, pointer receivers, `sort_by`, string ordering,
+`Env.args()[1]`, how to phrase `--search`. Spec §21.7 now states argv[0].
+Re-run the trial after big primer edits; harder tasks (fibers, generics, C interop) untried.
+
 ## Not done (candidates, in order of expected value)
-1. Validate the primer empirically: a fresh agent with only `gamma primer` writes small
-   programs (wordfreq, a parser, an effect handler); count compile errors per task and
-   fold recurring mistakes into "Rules that differ". Needs a subagent; user did not ask
-   for one in s89.
+1. Concept search: `--search` is one literal phrase; the agent's slowest lookup was "the
+   minimum of i64" (tried "minimum value", "@min", "MIN" before "smallest"). Options:
+   several words that must all appear; an index of intrinsics in the contents.
 2. `--diag-format=json`: add the cited sections as a field (`"spec": ["7.6"]`) so tools
    need not parse the message.
 3. `gamma doc --brief` (signatures only) for token economy; the page of std/str is ~10 KB.
-4. `gamma spec --search` with several words (all on one line) instead of one phrase.

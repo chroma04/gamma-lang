@@ -22,7 +22,7 @@ and context (allocation, I/O, the clock, randomness, early exit, coroutines) in 
 | Run the `test` declarations | `gamma test FILE_OR_DIR [--filter=TEXT]` |
 | Format in place / verify formatting | `gamma fmt PATH...` / `gamma fmt --check PATH...` |
 | Apply the fixes diagnostics suggest | `gamma fix FILE_OR_DIR` |
-| Lint a package | `gamma lint DIR` |
+| Lint a package or file | `gamma lint PATH` |
 | Build an executable | `gamma build FILE [-o EXE] [--mode=debug\|checked\|safe\|fast]` |
 | Documentation of a module (`std/str`, `std/fs`, ...) | `gamma doc std/str` |
 | The specification: contents, a section, a search | `gamma spec`, `gamma spec 12.3`, `gamma spec --search TEXT` |
@@ -94,10 +94,15 @@ Each of these is a compile error, not a warning. Checking early saves a round tr
 - **No implicit numeric conversion**, no `as`. `T(x)` converts only when every value
   fits (`i64(an_i32)`); otherwise say what happens: `x.trunc(u8)`, `x.checked(u8)`
   (`?u8`), `x.sat(u8)`; `n.to(f64)` for int to float. `usize` is not `u64`. Literals take
-  the type the context needs.
+  the type the context needs. A type's limits are `@min_value(T)` and `@max_value(T)`
+  (there is no `i64.MAX`).
 - **Overflow traps** (in Debug and Checked builds). Wrapping is `+%`, saturating `+|`,
-  and `+?` gives `null` on overflow. XOR is `~`; `^` is the pointer sigil.
-- **Unused values are errors.** Discard a result on purpose with `_ = f()`.
+  and `+?` gives `null` on overflow (also `-`, `*`, `<<`). `/` and `%` have no such forms:
+  division by zero and `@min_value(T) / -1` always trap, so test the divisor first. XOR is
+  `~`; `^` is the pointer sigil.
+- **An unused result is an error**: an expression statement must have type `()`, so
+  discard a value on purpose with `_ = f()`. Unused variables and parameters are only
+  `gamma lint` warnings.
 - **Effects must be declared.** A function that prints, allocates or reads files lists
   what it needs: `fn() needs Alloc + Out`. Missing one is an error at the call.
 - **Structs are built by name:** `Point(x: 1, y: 2)`. `S(x)` with one positional argument
@@ -105,8 +110,10 @@ Each of these is a compile error, not a warning. Checking early saves a round tr
 - **Effect operations are always qualified** (`Clock.now()`, `Fs.open(...)`,
   `Env.args()`); only `yield` is bare. `print`/`eprint` are core functions.
 - **Methods:** `e.f(args)` finds a field, a built-in method, or a function `f` of the
-  module that declares `e`'s type whose first parameter takes `e`. Other functions are
-  called through their module: `str.trim(s)`, not `s.trim()`. `len` is a field: `s.len`.
+  module that declares `e`'s type (`T`, or `T` behind one pointer) whose first parameter
+  takes `T`, `^T` or `^const T`; `e` is passed as `&e`, `e` or `e^` to fit, so `p.advance()`
+  works for `p: Parser` and `p: ^Parser` alike. Other functions are called through their
+  module: `str.trim(s)`, not `s.trim()`. `len` is a field: `s.len`.
 - **Nothing runs implicitly.** No destructors: release with `defer`. No hidden
   allocation: an allocating call is fallible and needs `Alloc`.
 - **A block body returns with `return`**; `=> expr` is the body that is one expression.
@@ -466,17 +473,23 @@ test "initials of a name" {
   `expect(cond)`, `expect_eq(actual, expected)`, `ok(result)` (fails the test on an
   error). Tests run on the test handlers, so a leak fails the test.
 - Library: the core library is always visible (`print`, `List`, iterators, allocation,
-  the methods of numbers, slices and strings: `sort`, `index_of`, `starts_with`,
-  `min`, ...). Everything else is imported from `std/`: `str` (trim, split, find,
+  the methods of numbers, slices and strings: `sort`,
+  `sort_by(fn(a, b: ^const T) -> bool => a.n > b.n)`, `index_of`, `starts_with`, `min`, ...).
+  `<` and the other comparisons order strings and slices element by element. Everything else is imported from `std/`: `str` (trim, split, find,
   parse_int, format, join), `fs`, `io` (stdin: `io.reader().next_line()`), `path`,
   `collections/hash_map`, `arena`, `cli`, `json`, `time`, `process`, `thread`, `log`,
   `math`. `gamma doc std/MODULE` prints a module's API with documentation.
-- `main` may return `()`, `u8` (the exit status) or `E!()`. Arguments: `Env.args()`.
+- `main` may return `()`, `u8` (the exit status) or `E!()`. `Env.args()` is the command
+  line, starting with the program's name: the first argument is `Env.args()[1]`, or
+  `Env.args().get(1)` (`?string`).
 
 ## Where to read more
 
 - `gamma spec` lists the specification; the chapters most worth reading first are §4
   (bindings), §7 (expressions), §10 (optionals and results), §12 (effects) and §15
   (memory). `gamma spec --search "effect set"` finds a rule by its words.
-- `docs/guide/` (in the repository) is the tutorial, with pages for C, Rust and Zig
-  programmers listing the habits that do not carry over.
+- `gamma spec --search` matches one phrase, literally and in any case; search for words
+  the specification would use ("smallest", "trap", "discard"), and `gamma spec 21.3`
+  lists the built-in methods.
+- Outside the tool, the Gamma repository's `docs/guide/` is the tutorial, with pages for C,
+  Rust and Zig programmers listing the habits that do not carry over.
