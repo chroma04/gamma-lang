@@ -85,17 +85,17 @@ handler Task for ^Kernel needs Out {
         if self.clock > self.deadline {
             print("  [t={}] deadline: cancelling a sleeper\n", self.clock)
             self.cancelled += 1
-            cancel s.k
+            s.k.cancel()
             self.live -= 1
             // keep draining: cancel everything still asleep
             while rest := heap_pop(&self.sleepers) {
                 self.cancelled += 1
-                cancel rest.k
+                rest.k.cancel()
                 self.live -= 1
             }
             break
         }
-        resume s.k()
+        resume s.k
     }
     now(self) => self.clock
     spawn(self, entry, id, k) => {
@@ -103,15 +103,15 @@ handler Task for ^Kernel needs Out {
         self.nstacks += 1
         self.live += 1
         wait(self, 0, @fiber(entry, id, mem))
-        resume k()
+        resume k
     }
     done(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         s := heap_pop(&self.sleepers) else break
         self.clock = if s.wake > self.clock { s.wake } else { self.clock }
-        resume s.k()
+        resume s.k
     }
 }
 

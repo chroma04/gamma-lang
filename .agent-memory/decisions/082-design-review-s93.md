@@ -125,6 +125,10 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 11. Small: `resume k, v` / `k.cancel()` instead of A.7 rule 10 (scheduler example binds
     `r := self.next()` first); drop `x: T : e` (`X :: usize(4096)` already types it; 130
     uses); patterns' `:=` binds immutable names while statement `:=` is mutable.
+    DONE s94: `resume k` / `resume k, v` (parse/expr.gm `parse_resume`), `k.cancel()`
+    (check/methods.gm → handlers.gm `cancel_call`); keyword `cancel` removed (31 left;
+    tree-sitter, editors, play.js updated). Migration script idea: text rewrite of the last
+    call group, since every old `resume X(…)` was the call form.
 
 ## Drops proposed (unused or privileged)
 - Complex numbers as a language feature (`j` literals, complex untyped constants, complex

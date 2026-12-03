@@ -421,7 +421,7 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> (hd: string, st
         brk := g.expr(rty, 2)
         out.write("{}        if {} > {} {{\n{}            cancel k\n{}            break {}\n{}        }}\n", ind, n, limit, ind, ind, brk, ind)!
     }
-    out.write("{}        resume k({})\n{}    }}\n", ind, res, ind)!
+    out.write("{}        resume k, {}\n{}    }}\n", ind, res, ind)!
     out.write("{}    co_tick(k) => {{\n{}        {} += 1\n", ind, ind, n)!
     if g.rng.chance(40) {
         out.write("{}        print(\"tick {{}}\\n\", {})\n", ind, n)!
@@ -430,7 +430,7 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> (hd: string, st
         brk := g.expr(rty, 2)
         out.write("{}        if {} > {} {{\n{}            cancel k\n{}            break {}\n{}        }}\n", ind, n, limit + 3, ind, ind, brk, ind)!
     }
-    out.write("{}        resume k()\n{}    }}\n{}}}\n", ind, ind, ind)!
+    out.write("{}        resume k\n{}    }}\n{}}}\n", ind, ind, ind)!
     g.co = saved_co
     return (hd: h, stack: stk)
 }

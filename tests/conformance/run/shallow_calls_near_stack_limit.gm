@@ -27,11 +27,11 @@ deep :: fn(n: i64) -> i64 needs Gen {
 
 main :: fn() needs Out {
     big: [200000]u8 = ---
-    with (handler Gen { emit(x, k) => resume k() }) on big[..] {
+    with (handler Gen { emit(x, k) => resume k }) on big[..] {
         print("{}\n", deep(100))
     }
     stack: [20000]u8 = ---
-    with (handler Gen { emit(x, k) => resume k() }) on stack[..] {
+    with (handler Gen { emit(x, k) => resume k }) on stack[..] {
         print("{}\n", deep(100000))
     }
 }

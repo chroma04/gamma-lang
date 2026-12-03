@@ -89,7 +89,7 @@ main :: fn() needs Out {
     print("sums {} {}\n", s, t)
     stack: [32768]u8 = ---
     got := 0
-    with (handler Gen { emit(x, k) => { got += x; resume k() } }) on stack[..] {
+    with (handler Gen { emit(x, k) => { got += x; resume k } }) on stack[..] {
         numbers(5)
     }
     print("emitted {}\n", got)

@@ -527,7 +527,7 @@ in_ctl_clause :: fn(cx: ^const FnCx) -> bool {
     return c.op_kind is .Ctl and c.for_label is null
 }
 
-/// Checks a continuation operand of `resume` or `cancel`; returns it and its `R`.
+/// Checks the continuation operand of `resume`; returns it and its `R`.
 cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?(cont: ^Expr, r: Ty) needs Load {
     if not cx.in_ctl_clause() {
         cx.error(k.span, str.format("`{}` is permitted only in the body of a `ctl` clause (§14)", what)!)
@@ -546,7 +546,7 @@ cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?(cont: ^Expr
     }
 }
 
-/// `resume k(v)` (§14.3).
+/// `resume k` and `resume k, v` (§14.3).
 resume_expr :: fn(cx: ^FnCx, k: ^const ast.Expr, value: ?^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     c := cx.cont_operand("resume", k) else {
         if v := value { _ = cx.expr(v, null) }
@@ -558,15 +558,20 @@ resume_expr :: fn(cx: ^FnCx, k: ^const ast.Expr, value: ?^const ast.Expr, span: 
         e := cx.expr(x, c.r)
         v = cx.coerce(e, c.r)
     } else if not tys.is_unit(c.r) and not tys.is_error(c.r) {
-        cx.error(span, str.format("this continuation needs a value of type `{}`: `resume k(value)`", cx.show(c.r))!)
+        cx.error(span, str.format("this continuation needs a value of type `{}`: `resume k, value`", cx.show(c.r))!)
     }
     return tir.mk(tys.never_ty(), .Resume(c.cont, v), span)
 }
 
-/// `cancel k` (§14.5).
-cancel_stmt :: fn(cx: ^FnCx, k: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
-    c := cx.cont_operand("cancel", k) else return error_expr(cx.s, span)
-    return tir.mk(cx.s.tys.unit(), .Cancel(c.cont), span)
+/// `k.cancel()` (§14.5), where `k` is the checked receiver.
+cancel_call :: fn(cx: ^FnCx, k: ^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    if not cx.in_ctl_clause() {
+        cx.error(span, "`k.cancel()` is permitted only in the body of a `ctl` clause (§14)")
+    } else if cx.in_defer {
+        cx.error(span, "`k.cancel()` cannot appear in a deferred statement")
+    }
+    if args.len > 0 { cx.error(span, "`k.cancel()` takes no arguments") }
+    return tir.mk(cx.s.tys.unit(), .Cancel(k), span)
 }
 
 /// `@fiber(f, arg, stack)` (§14.6).

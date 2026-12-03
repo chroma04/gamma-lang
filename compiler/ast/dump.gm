@@ -305,7 +305,6 @@ dump_stmt :: fn(s: ^const Stmt) -> Sx needs Alloc {
             v.push(dump_block(&w.body))!
             return node("while", v)
         }
-        .Cancel(e) => return node1("cancel", dump_expr(e))
         .LetElse(pat, value, fallback) => {
             v := list(Sx)
             v.push(dump_pattern(&pat))!

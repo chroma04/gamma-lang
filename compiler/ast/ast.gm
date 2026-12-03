@@ -138,8 +138,6 @@ pub StmtKind :: union {
     Defer: (is_err: bool, body: ^Stmt)
     When: ^WhenStmt
     While: WhileStmt
-    /// `cancel k` (§14.5).
-    Cancel: ^Expr
     /// `pattern := value else fallback` with a refutable pattern (§4.5).
     LetElse: (pat: Pattern, value: ^Expr, fallback: ^Expr)
     /// A nested block used as a statement.
@@ -287,7 +285,7 @@ pub ExprKind :: union {
     Return: ?^Expr
     Break: BreakExpr
     Continue: ?Ident
-    /// `resume k(v)` / `resume k()` (§14.3).
+    /// `resume k, v` / `resume k` (§14.3).
     Resume: ResumeExpr
 
     /// `@name` or `@name(args)` (§20.3).

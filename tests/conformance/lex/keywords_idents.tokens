@@ -1,11 +1,10 @@
 4:1 keyword and
 4:5 keyword break
-4:11 keyword cancel
-4:18 keyword continue
-4:27 keyword ctl
-4:31 keyword defer
-4:37 keyword effect
-4:44 keyword else
+4:11 keyword continue
+4:20 keyword ctl
+4:24 keyword defer
+4:30 keyword effect
+4:37 keyword else
 5:1 keyword errdefer
 5:10 keyword esc
 5:14 keyword false
@@ -42,7 +41,8 @@
 9:16 ident test
 9:21 ident type
 9:26 ident cont
-9:30 newline
+9:31 ident cancel
+9:37 newline
 10:1 ident foo
 10:5 ident Foo
 10:9 ident _foo

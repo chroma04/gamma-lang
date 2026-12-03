@@ -858,10 +858,6 @@
         },
         {
           "type": "SYMBOL",
-          "name": "cancel_statement"
-        },
-        {
-          "type": "SYMBOL",
           "name": "block"
         },
         {
@@ -1008,19 +1004,6 @@
               "name": "_expression"
             }
           ]
-        }
-      ]
-    },
-    "cancel_statement": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "cancel"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "_expression"
         }
       ]
     },
@@ -3456,8 +3439,37 @@
             "value": "resume"
           },
           {
-            "type": "SYMBOL",
-            "name": "_expression"
+            "type": "FIELD",
+            "name": "continuation",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expression"
+            }
+          },
+          {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SEQ",
+                "members": [
+                  {
+                    "type": "STRING",
+                    "value": ","
+                  },
+                  {
+                    "type": "FIELD",
+                    "name": "value",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "_expression"
+                    }
+                  }
+                ]
+              },
+              {
+                "type": "BLANK"
+              }
+            ]
           }
         ]
       }

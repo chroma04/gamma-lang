@@ -1110,7 +1110,7 @@ main :: fn() needs Out {
     answerer :: handler Ask {
         ask(question, k) => {
             n += 1
-            resume k(n * 10)
+            resume k, n * 10
         }
     }
     total := with answerer on stack[..] {
@@ -1124,7 +1124,7 @@ main :: fn() needs Out {
 30
 ```
 
-The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume k(v)`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
+The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume k, v`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
 
 How this compares with `async`/`await`:
 
@@ -1135,7 +1135,7 @@ How this compares with `async`/`await`:
 | what holds the state | a compiler-generated state machine, sized by the compiler | a stack you provide, so memory use is explicit |
 | scheduler | a runtime crate (Tokio, async-std, ...) | a handler; `std/fiber` has a cooperative one |
 | allocation | boxing futures, `Pin<Box<...>>` | none unless you allocate the stacks yourself |
-| cancellation | dropping the future | `cancel k` unwinds the fiber, running its `defer`s |
+| cancellation | dropping the future | `k.cancel()` unwinds the fiber, running its `defer`s |
 | concurrency | usually multi-threaded executors, `Send` bounds | cooperative on one thread; fibers do not migrate between threads |
 | parallelism | threads or the runtime | `std/thread` (requires `Sys`) with the C11 memory model |
 

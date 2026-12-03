@@ -149,7 +149,7 @@ with_warnings :: fn(xs: []const i32, limit: i32, max_warnings: u32) -> i32 needs
         warn(msg, k) => {
             seen += 1
             print("  warning #{}: {}\n", seen, msg)
-            resume k(seen < max_warnings)
+            resume k, seen < max_warnings
         }
     }) on stack[..] {
         checked_sum(xs, limit)

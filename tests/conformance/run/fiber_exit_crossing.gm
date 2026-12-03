@@ -21,9 +21,9 @@ work :: fn() needs Inner + Out {
 second :: fn() needs Out {
     s1: [65536]u8 = ---
     s2: [32768]u8 = ---
-    with (handler Outer { outer(k) => { cancel k; break } }) on s1[..] {
+    with (handler Outer { outer(k) => { k.cancel(); break } }) on s1[..] {
         defer print("outer body cleanup\n")
-        with (handler Inner { inner(n, k2) => { Outer.outer(); resume k2() } }) on s2[..] { work() }
+        with (handler Inner { inner(n, k2) => { Outer.outer(); resume k2 } }) on s2[..] { work() }
     }
     print("done\n")
 }

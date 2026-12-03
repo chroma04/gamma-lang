@@ -25,7 +25,7 @@ handler(T: type, E: effects) Store(T, E) for ^Holder(T, E) {
     }
     swap(self, b, k) => {
         self.last = b.value
-        resume k()
+        resume k
     }
 }
 

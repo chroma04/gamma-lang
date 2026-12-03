@@ -815,22 +815,17 @@ parse_continue :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     return p.mk_expr(.Continue(label), p.span_from(start))
 }
 
-/// `resume k(v)` / `resume k()` (A.7 rule 10).
+/// `resume k` and `resume k, v` (§14.3).
 parse_resume :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo()
     _ = p.bump()
-    operand := try p.parse_postfix(true)
-    whole := p.span_from(start)
-    if .Call(callee, args, _) := operand.kind {
-        if args.len <= 1 and (args.len is 0 or args[0].kind is .Positional(_)) {
-            value: ?^ast.Expr = null
-            if args.len is 1 {
-                if .Positional(e) := args[0].kind { value = box(e) }
-            }
-            return p.mk_expr(.Resume(ast.ResumeExpr(cont: callee, value: value)), whole)
-        }
+    k := try p.parse_postfix(true)
+    value: ?^ast.Expr = null
+    if p.eat(.Comma) {
+        value = box(try p.parse_expr())
+        if p.kind() is .Punct(.Comma) { return !p.fail(p.span(), "`resume` takes one value; a tuple is written in parentheses: `resume k, (a, b)`") }
     }
-    return !p.fail(operand.span, "`resume` expects a continuation call with at most one value: `resume k(value)`")
+    return p.mk_expr(.Resume(ast.ResumeExpr(cont: box(k), value: value)), p.span_from(start))
 }
 
 /// A block used as an expression (match arm bodies, handler clause bodies,

@@ -267,49 +267,49 @@ handler(E: effects) Sched(E) for ^Scheduler(E) needs E {
     yield_now(self, k) => {
         push(self, k)
         match next(self) {
-            .Task(r) => resume r()
-            .Wake(w) => resume w.k(w.idle)
+            .Task(r) => resume r
+            .Wake(w) => resume w.k, w.idle
         }
     }
     spawn_raw(self, entry, arg, stack, k) => {
         push(self, @fiber(entry, arg, stack))
         self.live += 1
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 {
             if j := self.joiner {
                 self.joiner = null
-                resume j()
+                resume j
             }
         }
         match next(self) {
-            .Task(r) => resume r()
-            .Wake(w) => resume w.k(w.idle)
+            .Task(r) => resume r
+            .Wake(w) => resume w.k, w.idle
         }
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
         match next(self) {
-            .Task(r) => resume r()
-            .Wake(w) => resume w.k(w.idle)
+            .Task(r) => resume r
+            .Wake(w) => resume w.k, w.idle
         }
     }
     park(self, w, k) => {
         w.add(k, &self.ready)
         match next(self) {
-            .Task(r) => resume r()
-            .Wake(u) => resume u.k(u.idle)
+            .Task(r) => resume r
+            .Wake(u) => resume u.k, u.idle
         }
     }
     sleep_raw(self, deadline, k) => {
         sleep_in(self, deadline, k)
         match next(self) {
-            .Task(r) => resume r()
-            .Wake(w) => resume w.k(w.idle)
+            .Task(r) => resume r
+            .Wake(w) => resume w.k, w.idle
         }
     }
 }

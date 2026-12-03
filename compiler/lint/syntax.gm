@@ -401,7 +401,6 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
             w.block(&wl.body)
             w.pop_label(wl.label)
         }
-        .Cancel(e) => w.expr(e)
         .LetElse(pat, value, fallback) => {
             w.pattern(&pat, .Top)
             w.expr(value)

@@ -241,16 +241,16 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
         }
         match g.state {
             .Closed => trap("a generator is used after the pull scope that started it has ended")
-            .Finished => resume k(null)
+            .Finished => resume k, null
             .Suspended(pk) => {
                 self.consumer = k
-                resume pk()
+                resume pk
             }
             .NotStarted => {
                 link(self, g)
                 pk := @fiber(entry(T: T, E: E), g, g.stack)
                 self.consumer = k
-                resume pk()
+                resume pk
             }
         }
     }
@@ -258,15 +258,15 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
         g.state = .Suspended(pk)
         c := self.consumer else trap("a producer yielded with no consumer waiting")
         self.consumer = null
-        resume c(x)
+        resume c, x
     }
     done(self, g, k) => {
-        cancel k
+        k.cancel()
         unlink(self, g)
         g.state = .Finished
         c := self.consumer else trap("a producer returned with no consumer waiting")
         self.consumer = null
-        resume c(null)
+        resume c, null
     }
     finish(self, k) => {
         while g := self.head {
@@ -275,10 +275,10 @@ handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
             g.state = .Closed
             g.owner = null
             match suspended {
-                .Suspended(pk) => { cancel pk }
+                .Suspended(pk) => { pk.cancel() }
                 _ => {}
             }
         }
-        resume k()
+        resume k
     }
 }

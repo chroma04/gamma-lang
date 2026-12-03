@@ -77,7 +77,7 @@ Flow :: union {
     /// `Env.exit`: unwinds every frame.
     Exit: u8
     Trap: ^Trap
-    /// `resume k(v)` ends a `ctl` clause; the driver switches to the fiber.
+    /// `resume k, v` ends a `ctl` clause; the driver switches to the fiber.
     Resume: u32
     /// Unwinds a discarded fiber to its base (§14.5).
     Cancel

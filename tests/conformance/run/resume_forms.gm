@@ -1,0 +1,34 @@
+// `resume k` resumes with `()`, `resume k, v` with a value, and the continuation may come
+// from any expression, such as a call (§14.3).
+Ask :: effect {
+    ask: ctl(q: string) -> i32
+    pause: ctl()
+}
+
+Parked :: struct { k: ?cont(()) }
+
+Parked.take :: fn(p: ^Parked) -> cont(()) {
+    k := p.k!
+    p.k = null
+    return k
+}
+
+main :: fn() needs Out {
+    stack: [32768]u8 = ---
+    parked := Parked(k: null)
+    with (handler Ask {
+        ask(q, k) => {
+            print("asked {}\n", q)
+            resume k, q.len.to(i32) * 10
+        }
+        pause(k) => {
+            parked.k = k
+            resume parked.take()
+        }
+    }) on stack[..] {
+        a := Ask.ask("abc")
+        Ask.pause()
+        b := Ask.ask("de")
+        print("{} {}\n", a, b)
+    }
+}

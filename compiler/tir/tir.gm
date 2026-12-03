@@ -102,9 +102,9 @@ pub ExprKind :: union {
     Continue: Target
     Return: (levels: u32, value: ^Expr)
     Trap: ^Expr
-    /// `resume k(v)` (§14.3).
+    /// `resume k, v` (§14.3).
     Resume: (cont: ^Expr, value: ^Expr)
-    /// `cancel k` (§14.5).
+    /// `k.cancel()` (§14.5).
     Cancel: ^Expr
     /// Formatted output (`print`): the template's literal pieces, a spec per placeholder
     /// and the values.

@@ -615,7 +615,6 @@ stmt :: fn(w: ^Walker, s: ^const ast.Stmt) needs Alloc {
             w.expr(value)
         }
         .Expr(e) => w.expr(e)
-        .Cancel(e) => w.expr(e)
         .Defer(_, body) => w.stmt(body)
         .When(x) => w.when_stmt(x)
         .While(x) => {

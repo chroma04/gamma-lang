@@ -9,7 +9,7 @@ Plain :: effect {
 }
 
 needs_stack :: fn() {
-    with (handler Gen { emit(x, k) => resume k() }) {   //~ ERROR needs a stack
+    with (handler Gen { emit(x, k) => resume k }) {   //~ ERROR needs a stack
         Gen.emit(1)
     }
 }
@@ -41,25 +41,25 @@ falls_off :: fn() {
 
 wrong_value :: fn() {
     stack: [32768]u8 = ---
-    with (handler Gen { emit(x, k) => resume k(true) }) on stack[..] {   //~ ERROR expected `()`, found `bool`
+    with (handler Gen { emit(x, k) => resume k, true }) on stack[..] {   //~ ERROR expected `()`, found `bool`
         Gen.emit(1)
     }
 }
 
 outside :: fn(k: cont(())) {
-    resume k()                                           //~ ERROR only in the body of a `ctl` clause
+    resume k                                           //~ ERROR only in the body of a `ctl` clause
 }
 
 discard_outside :: fn(k: cont(())) {
-    cancel k                                            //~ ERROR only in the body of a `ctl` clause
+    k.cancel()                                            //~ ERROR only in the body of a `ctl` clause
 }
 
 not_a_cont :: fn() {
     stack: [32768]u8 = ---
     with (handler Gen {
         emit(x, k) => {
-            cancel x                                    //~ ERROR expected a continuation
-            resume k()
+            x.cancel()                                    //~ ERROR has no method `cancel`
+            resume k
         }
     }) on stack[..] {
         Gen.emit(1)
@@ -74,7 +74,7 @@ in_defer :: fn() {
     stack: [32768]u8 = ---
     with (handler Gen {
         emit(x, k) => {
-            defer resume k()                             //~ ERROR cannot appear in a deferred statement
+            defer resume k                             //~ ERROR cannot appear in a deferred statement
             trap("x")
         }
     }) on stack[..] {

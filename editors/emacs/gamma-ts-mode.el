@@ -83,7 +83,7 @@ The list is (URL REVISION SOURCE-DIR).")
 
 (defconst gamma-ts-mode--keywords
   '("if" "else" "match" "when" "while" "for" "in" "return" "break" "continue"
-    "resume" "cancel" "with" "on" "defer" "errdefer" "try" "fn"
+    "resume" "with" "on" "defer" "errdefer" "try" "fn"
     "struct" "union" "effect" "where" "test" "bench"
     "import" "pub" "package" "using" "const" "ctl" "esc" "and" "or" "not" "is")
   "Keywords of Gamma.")

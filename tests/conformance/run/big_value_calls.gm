@@ -82,7 +82,7 @@ main :: fn() needs Out {
     q := with (handler Pull {
         give(v, k) => {
             got += total(v)
-            resume k(total(v) % 7)
+            resume k, total(v) % 7
         }
     }) on stack[..] {
         producer()

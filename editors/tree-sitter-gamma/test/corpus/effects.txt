@@ -38,9 +38,9 @@ Handler literal with several clauses and block bodies
 ================================================================================
 
 h :: handler Ids {
-    next() => { n += 1; resume k(n) }
+    next() => { n += 1; resume k, n }
     fresh(self, k) => {
-        resume k(1)
+        resume k, 1
     }
     stop(code) => break
 }
@@ -61,10 +61,8 @@ h :: handler Ids {
               (identifier)
               (integer_literal))
             (resume_expression
-              (call_expression
-                (identifier)
-                (arguments
-                  (identifier))))))
+              (identifier)
+              (identifier))))
         (handler_clause
           (identifier)
           (clause_parameters
@@ -72,10 +70,8 @@ h :: handler Ids {
             (identifier))
           (block
             (resume_expression
-              (call_expression
-                (identifier)
-                (arguments
-                  (integer_literal))))))
+              (identifier)
+              (integer_literal))))
         (handler_clause
           (identifier)
           (clause_parameters
@@ -255,8 +251,8 @@ Resume and continuations
 
 f :: fn() {
     with h on fiber {
-        resume k(1)
-        resume k()
+        resume k, 1
+        resume k
     }
 }
 
@@ -275,14 +271,10 @@ g :: fn(k: cont(i32)) {}
           (identifier)
           (block
             (resume_expression
-              (call_expression
-                (identifier)
-                (arguments
-                  (integer_literal))))
+              (identifier)
+              (integer_literal))
             (resume_expression
-              (call_expression
-                (identifier)
-                (arguments))))))))
+              (identifier)))))))
   (const_declaration
     (identifier)
     (function_expression

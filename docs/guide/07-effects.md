@@ -204,7 +204,7 @@ The operation `fail` is declared `-> never`, because a handler for it can only e
 | `continue` (unlabeled, at clause level) | not allowed | same as producing `()` | not allowed |
 | `break` (unlabeled, at clause level) | not allowed | exit the installing `with` | exit the `with` |
 | `break L`, `continue L`, `return` (handler literals only) | not allowed | exit to that target | likewise |
-| `resume k(v)` | no | no | continue the suspended code ([chapter 12](12-fibers.md)) |
+| `resume k, v` | no | no | continue the suspended code ([chapter 12](12-fibers.md)) |
 
 "At clause level" means not inside a loop within the clause; inside one, `break` refers to that loop as usual. A `return` in a handler literal's clause returns from the function that contains the literal, and `try` behaves the same way.
 

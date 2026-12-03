@@ -146,14 +146,14 @@ lockstep :: fn(fa: ^fn() needs Yield(i64) + Out, fb: ^fn() needs Yield(i64) + Ou
     }
     with (handler Lock {
         begin(k) => {
-            cancel k
+            k.cancel()
             lk = @fiber(producer, &la, stack_l[..])
             rk = @fiber(producer, &ra, stack_r[..])
             match step() {
                 .ResumeLeft => {
                     c := lk!
                     lk = null
-                    resume c()
+                    resume c
                 }
                 _ => trap("unexpected first step")
             }
@@ -172,37 +172,37 @@ lockstep :: fn(fa: ^fn() needs Yield(i64) + Out, fb: ^fn() needs Yield(i64) + Ou
                 .ResumeLeft => {
                     c := lk!
                     lk = null
-                    resume c()
+                    resume c
                 }
                 .ResumeRight => {
                     c := rk!
                     rk = null
-                    resume c()
+                    resume c
                 }
                 .Stop => {
-                    if c := lk { cancel c }
-                    if c := rk { cancel c }
+                    if c := lk { c.cancel() }
+                    if c := rk { c.cancel() }
                     break
                 }
             }
         }
         finished(side, k) => {
-            cancel k
+            k.cancel()
             if side is 0 { ldone = true } else { rdone = true }
             match step() {
                 .ResumeLeft => {
                     c := lk!
                     lk = null
-                    resume c()
+                    resume c
                 }
                 .ResumeRight => {
                     c := rk!
                     rk = null
-                    resume c()
+                    resume c
                 }
                 .Stop => {
-                    if c := lk { cancel c }
-                    if c := rk { cancel c }
+                    if c := lk { c.cancel() }
+                    if c := rk { c.cancel() }
                     break
                 }
             }

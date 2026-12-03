@@ -42,7 +42,7 @@
       (clause done
         (params self k)
         (block
-          (cancel (ident k))
+          (expr (call (field (ident k) cancel)))
           (expr (break))))))
   (item
     (binding const f

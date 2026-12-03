@@ -8,6 +8,11 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **`resume k, v` and `k.cancel()`.** `resume k` resumes a continuation with `()` and
+  `resume k, v` with a value; `k` is any postfix expression, so `resume self.next()` resumes
+  the continuation a call returns, which `resume k(v)` could not express. Cancelling, which
+  returns to the clause, is the method `k.cancel()`, and `cancel` is no longer a keyword.
+  The repository is migrated (spec §14.3, §14.5, §2.4, Appendix A).
 - **`x!` unwraps optionals too, and `x?.f` chains.** `x!` gives the value of a `?T` or an
   `E!T` and traps on `null` or an error. `x?.name`, `x?.0` and `x?.m(…)` are `null` when
   `x` is, without evaluating the rest of the chain, and otherwise go on with the present

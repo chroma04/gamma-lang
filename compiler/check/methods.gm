@@ -40,6 +40,7 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
             }
         }
     }
+    if tys.kind(rty) is .Cont(_) and name.name is "cancel" { return cx.cancel_call(recv, args, span) }
     // 2. A builtin method.
     if e := cx.builtin_method(recv, rty, name, args, span) { return e }
     // `r.len()` of a range is a function of the core library (§21.3).

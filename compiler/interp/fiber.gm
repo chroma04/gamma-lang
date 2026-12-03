@@ -33,7 +33,7 @@ handler Coro for ^Sched needs Host {
         // A finished coroutine is never resumed: its continuation ends here, and its stack
         // is free again.
         if cur.finished {
-            cancel k
+            k.cancel()
             f.free_stacks.push(cur.host_stack)!
             cur.host_stack = empty_slice(u8)
         } else {
@@ -46,22 +46,22 @@ handler Coro for ^Sched needs Host {
             for i in 1..f.coros.len {
                 if x := f.coros[i].k {
                     f.coros[i].k = null
-                    cancel x
+                    x.cancel()
                 }
             }
             f.cur = 0
             r := f.coros[0].k else @unreachable()
             f.coros[0].k = null
-            resume r()
+            resume r
         }
         target := &f.coros[to]
         if not target.started {
             target.started = true
-            resume @fiber(coro_entry, target.arg, target.host_stack)()
+            resume @fiber(coro_entry, target.arg, target.host_stack)
         }
         r := target.k else @unreachable()
         target.k = null
-        resume r()
+        resume r
     }
 }
 

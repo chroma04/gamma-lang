@@ -24,7 +24,7 @@ run_fibers :: fn() -> i32 needs Sys {
         ask(question, k) => {
             n += 1
             hw.put(n.to(i32))
-            resume k(question + 0)
+            resume k, question + 0
         }
     }
     total := with answerer on stack[..] {

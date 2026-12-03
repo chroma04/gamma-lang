@@ -42,10 +42,10 @@ run :: fn(i: i64, body: fn() -> i64 needs Out + Co) -> i64 needs Out {
         ask(q, k) => {
             n += 1
             if n > 1 {
-                cancel k
+                k.cancel()
                 break 7 + i
             }
-            resume k(q)
+            resume k, q
         }
     }
     return with h on stk[..] { body() }

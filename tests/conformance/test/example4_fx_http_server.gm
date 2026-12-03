@@ -51,32 +51,32 @@ handler Sched for ^Runtime needs Net + Out {
     yield_now(self, k) => {
         enqueue(self, k)
         r := dequeue(self)
-        resume r()
+        resume r
     }
     spawn(self, entry, a, k) => {
         mem := self.stacks[self.nspawned][..]
         self.nspawned += 1
         self.live += 1
         enqueue(self, @fiber(entry, a, mem))
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 {
             if j := self.joiner {
                 self.joiner = null
-                resume j()
+                resume j
             }
         }
         r := dequeue(self)
-        resume r()
+        resume r
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
         r := dequeue(self)
-        resume r()
+        resume r
     }
 }
 

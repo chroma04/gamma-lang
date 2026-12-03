@@ -20,7 +20,7 @@ from_body :: fn(limit: i32) -> E!i32 needs Out {
         emit(n, k) => {
             seen += 1
             print("  emit {}\n", n)
-            resume k()
+            resume k
         }
     }) on stack[..] {
         defer print("  body left\n")
@@ -46,7 +46,7 @@ loops :: fn() needs Out {
         with (handler Gen {
             emit(n, k) => {
                 total += n
-                resume k()
+                resume k
             }
         }) on stack[..] {
             defer print("  round {} body left\n", round)
@@ -68,14 +68,14 @@ nested :: fn() -> i32 needs Out {
     with (handler Gen {
         emit(n, k) => {
             sum += n
-            resume k()
+            resume k
         }
     }) on a[..] {
         x := 5
         with (handler Gen {
             emit(n, k) => {
                 Gen.emit(n * x)
-                resume k()
+                resume k
             }
         }) on b[..] {
             Gen.emit(1)

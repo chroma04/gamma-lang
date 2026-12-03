@@ -216,7 +216,6 @@ module.exports = grammar({
       $.defer_statement,
       $.when_statement,
       $.while_statement,
-      $.cancel_statement,
       $.block,
       $._expression,
     ),
@@ -231,8 +230,6 @@ module.exports = grammar({
       choice('defer', 'errdefer'),
       choice($.block, $.assignment_statement, $._expression),
     ),
-
-    cancel_statement: $ => seq('cancel', $._expression),
 
     when_statement: $ => seq(
       'when',
@@ -543,7 +540,7 @@ module.exports = grammar({
       optional($._expression),
     )),
     continue_expression: $ => prec.right(seq('continue', optional(field('label', $.label)))),
-    resume_expression: $ => prec.right(seq('resume', $._expression)),
+    resume_expression: $ => prec.right(seq('resume', field('continuation', $._expression), optional(seq(',', field('value', $._expression))))),
 
     import_expression: $ => seq('import', $._string),
 

@@ -161,7 +161,6 @@
   "break"
   "continue"
   "resume"
-  "cancel"
   "with"
   "on"
 ] @keyword

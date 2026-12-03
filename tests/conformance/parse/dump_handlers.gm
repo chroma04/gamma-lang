@@ -10,12 +10,12 @@ handler m.Net for T {}
 handler Async for ^Scheduler needs Sys {
     wait(self, k) => {
         r := self.next()
-        resume r()
+        resume r
     }
-    spawn(self, k) => resume k()
-    exit(self, v, k) => resume k(v + 1)
+    spawn(self, k) => resume k
+    exit(self, v, k) => resume k, v + 1
     done(self, k) => {
-        cancel k
+        k.cancel()
         break
     }
 }

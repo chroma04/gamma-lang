@@ -7,7 +7,7 @@ str :: import "std/str"
 
 /// Reserved keywords (§2.4).
 pub Keyword :: union {
-    And, Break, Cancel, Continue, Ctl, Defer, Effect, Else, Errdefer, Esc, False, Fn, For,
+    And, Break, Continue, Ctl, Defer, Effect, Else, Errdefer, Esc, False, Fn, For,
     If, Import, In, Is, Match, Not, Null, Or, Pub, Resume, Return,
     Struct, True, Try, Union, Using, When, While, With
 }
@@ -20,7 +20,6 @@ keyword_from :: fn(s: string) -> ?Keyword {
         'a' => if s is "and" { return .And }
         'b' => if s is "break" { return .Break }
         'c' => return match s {
-            "cancel" => .Cancel
             "continue" => .Continue
             "ctl" => .Ctl
             _ => null
@@ -84,7 +83,6 @@ keyword_from :: fn(s: string) -> ?Keyword {
 pub keyword_text :: fn(k: Keyword) -> string => match k {
     .And => "and"
     .Break => "break"
-    .Cancel => "cancel"
     .Continue => "continue"
     .Ctl => "ctl"
     .Defer => "defer"
@@ -117,8 +115,8 @@ pub keyword_text :: fn(k: Keyword) -> string => match k {
 }
 
 /// The spellings of the keywords, in alphabetical order.
-pub KEYWORD_TEXTS :: [32]string(
-    "and", "break", "cancel", "continue", "ctl", "defer", "effect", "else", "errdefer", "esc", "false", "fn",
+pub KEYWORD_TEXTS :: [31]string(
+    "and", "break", "continue", "ctl", "defer", "effect", "else", "errdefer", "esc", "false", "fn",
     "for", "if", "import", "in", "is", "match", "not", "null", "or", "pub",
     "resume", "return", "struct", "true", "try", "union", "using", "when", "while", "with",
 )

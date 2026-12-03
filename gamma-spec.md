@@ -1314,7 +1314,6 @@ A **constant expression** is an expression whose value is computed at compile ti
 block     = '{' { statement terminator } [ statement ] '}'
 statement = binding | assignment | expr | defer_stmt | when_stmt | while_stmt
           | 'return' [ expr ] | 'break' [ label ] [ expr ] | 'continue' [ label ]
-          | 'cancel' expr
 ```
 
 `return`, `break`, `continue` and `resume` are expressions of type `never` (§5.17), so they can appear as operands, most usefully after `else`: `n = n *? 10 else return !.TooBig`. An operand after `return`/`break` extends to the end of the enclosing expression.
@@ -1922,7 +1921,7 @@ When an operation is performed, its handler's clause runs with the operation's a
 | `continue` (unlabeled, at clause level) | not allowed | same as producing `()`; only for `()`-returning operations | not allowed |
 | `break` / `break v` (unlabeled, at clause level) | not allowed | **exit** the installing `with`, with value `v` | exit the `with` (§14.4) |
 | `break L` / `continue L` / `return` (handler literals only) | not allowed | **exit** to that target, which must lexically enclose the installing `with` | as `esc` (§14.4) |
-| `resume k(v)` | — | — | §14.3 |
+| `resume k, v` | — | — | §14.3 |
 
 "At clause level" means not inside a loop or labeled `with` that is itself inside the clause body; inside such a construct, `break` and `continue` refer to it as usual.
 
@@ -2116,7 +2115,7 @@ If any handler installed by a `with` handles a `ctl` operation, the `with` must 
 
 ### 14.2 Continuations
 
-When code running on a fiber performs a `ctl` operation `op(args)` with result type `R`, the fiber is **suspended** at the perform, and the clause runs on the driver with the arguments and a **continuation** `k: cont(R)` as its final parameter. A continuation represents the suspended fiber — including any fibers of nested `with … on` blocks that are part of it — and can be **consumed** exactly once, by `resume` or `cancel`.
+When code running on a fiber performs a `ctl` operation `op(args)` with result type `R`, the fiber is **suspended** at the perform, and the clause runs on the driver with the arguments and a **continuation** `k: cont(R)` as its final parameter. A continuation represents the suspended fiber — including any fibers of nested `with … on` blocks that are part of it — and can be **consumed** exactly once, by `resume` or `k.cancel()`.
 
 `cont(R)` is a first-class type: a continuation can be stored in variables, structs and queues, copied, and passed around. The rules that keep this safe:
 
@@ -2125,17 +2124,17 @@ When code running on a fiber performs a `ctl` operation `op(args)` with result t
 3. **Same `with`.** A continuation may be consumed only by code running in a `ctl` clause of a handler installed by the same `with` that produced it.
 4. **Same thread.** A continuation may be consumed only on the thread that created it (checked).
 
-If a clause uses `k` only as the operand of `resume` or `cancel` — never storing, copying or passing it — the compiler verifies statically that no path consumes it twice, and that every path ending in `resume` or in a `break` to the installing `with` has consumed it (paths that exit past the `with` cancel it, §14.4); rules 1–3 then need no run-time check for it.
+If a clause uses `k` only as the operand of `resume` or the receiver of `cancel()` — never storing, copying or passing it — the compiler verifies statically that no path consumes it twice, and that every path ending in `resume` or in a `break` to the installing `with` has consumed it (paths that exit past the `with` cancel it, §14.4); rules 1–3 then need no run-time check for it.
 
 ### 14.3 `resume`
 
 ```
-resume k(v)
+resume k, v
 ```
 
-`resume` may appear only in the body of a `ctl` clause. `v` must have type `R` for `k: cont(R)` (written `resume k()` when `R` is `()`).
+`resume` may appear only in the body of a `ctl` clause. `k` is any postfix expression of type `cont(R)` and `v` must have type `R` (written `resume k` when `R` is `()`).
 
-`resume k(v)` has type `never`. It ends the clause: the clause's pending `defer` statements run, the clause's frame is discarded, and the driver switches to `k`'s fiber, where the suspended perform returns `v`. When that fiber (or any fiber of the same `with`) next performs a `ctl` operation of the `with`'s handlers, a fresh clause invocation runs on the driver.
+`resume k, v` has type `never`. It ends the clause: the clause's pending `defer` statements run, the clause's frame is discarded, and the driver switches to `k`'s fiber, where the suspended perform returns `v`. When that fiber (or any fiber of the same `with`) next performs a `ctl` operation of the `with`'s handlers, a fresh clause invocation runs on the driver.
 
 Because `resume` is a transfer, not a call, a scheduler can switch between any number of fibers without the driver's stack growing.
 
@@ -2152,13 +2151,15 @@ A third way is an **exit that crosses the `with … on`**: an exit whose target 
 
 In the first two cases, every continuation produced under this `with` must already have been consumed; otherwise the program has violated rule 2 of §14.2. This is a checked error: it traps in Debug and Checked builds ("with completed while N fibers are suspended") and is undefined behavior in Fast builds. (To shut down, cancel the suspended fibers first.)
 
-### 14.5 `cancel`
+### 14.5 `k.cancel()`
 
 ```
-cancel k
+k.cancel()
 ```
 
-`cancel k` is a statement, permitted only in a `ctl` clause. It **cancels** the suspended fiber: control switches to it, and its frames are unwound from the perform outward to the base of the fiber, running their `defer` and `errdefer` statements (§8.8) — exactly like an `esc` exit. Then control returns to the clause, which continues after the `cancel`.
+`k.cancel()`, on a continuation `k`, is permitted only in a `ctl` clause, and has type `()`. It **cancels** the suspended fiber: control switches to it, and its frames are unwound from the perform outward to the base of the fiber, running their `defer` and `errdefer` statements (§8.8) — exactly like an `esc` exit. Then control returns to the clause, which continues after the call.
+
+*Rationale:* cancelling returns to the clause, as a call does, so it is a method; `resume` ends the clause and stays a keyword, like `return`.
 
 Deferred statements cannot perform `ctl` operations (§8.8), so cancellation cannot suspend. If `k` represents the fiber running `B`, discarding it unwinds `B`'s frames, including the parts of `B` that are lexically in the function containing the `with`.
 
@@ -2196,32 +2197,27 @@ Scheduler :: struct {
 handler Async for ^Scheduler needs Sys {
     wait(self, fd, events, k) => {
         self.waiting.add(fd, events, k)
-        r := self.next()
-        resume r()
+        resume self.next()
     }
     spawn(self, entry, arg, stack, k) => {
         self.ready.push(@fiber(entry, arg, stack))
         self.live += 1
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
-        if self.live is 0 { if j := self.joiner { self.joiner = null; resume j() } }
-        r := self.next()
-        resume r()
+        if self.live is 0 { if j := self.joiner { self.joiner = null; resume j } }
+        resume self.next()
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
-        r := self.next()
-        resume r()
+        resume self.next()
     }
 }
 
 // next(): pop a ready continuation, or block in the poller (a Sys call) until one is ready.
-// `resume k(v)` takes the continuation from a postfix expression without its final call (§A.7),
-// so a continuation returned by a call is bound to a name first.
 ```
 
 ```
@@ -3433,7 +3429,6 @@ stmt          = { attribute } binding                           // §20.2 reject
               | 'return' [ expr ]
               | 'break' [ IDENT ] [ expr ]
               | 'continue' [ IDENT ]
-              | 'cancel' expr
               | pattern ':=' expr 'else' expr                     // §4.5; not a plain name
               | intrinsic_call
               | block                                             // a nested scope
@@ -3489,7 +3484,7 @@ primary       = literal | IDENT | '_' | '---' | 'null' | 'true' | 'false'
               | intrinsic_call
               | jump_expr
 jump_expr     = 'return' [ expr ] | 'break' [ IDENT ] [ expr ] | 'continue' [ IDENT ]
-              | 'resume' postfix_expr '(' [ expr ] ')'                 // all have type never
+              | 'resume' postfix_expr [ ',' expr ]                     // all have type never
 tuple_expr    = '(' ')' | '(' arg { ',' arg } [ ',' ] ')'          // not a lone '(' expr ')'; all named or all unnamed after spreads (§5.9)
 if_expr       = 'if' cond block { 'else' 'if' cond block } [ 'else' ( block | IDENT '=>' ( block | expr ) ) ]
 match_expr    = 'match' expr '{' { NL } { arm NL { NL } } '}'
@@ -3526,7 +3521,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 7. **`..` in arguments** is spread (§11.4). Ranges with missing bounds exist only inside index brackets.
 8. **Match arms.** A newline at the end of a match arm always ends it (§2.8).
 9. **`is` right operand.** The right operand of `is`/`is not` is parsed as an expression; if it contains `_` or a variant name without its required payload, it is reinterpreted as a binding-free pattern (§7.6).
-10. **`resume k(v)`** parses `k` as a postfix expression without the final call, which supplies the value.
+10. **`resume k, v`** parses `k` as a postfix expression, so `resume self.next()` resumes the continuation that `self.next()` returns; a `,` after it introduces the value, which extends as far as an expression can.
 11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the statement (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.
 12. **Type prefixes before a call.** A prefix type operator (`?`, `^`, `^const`, `[]`, `[N]`, `[_]`, `[^]`, with or without `const`) applies to the postfix expression that follows it, including calls: `?List(u8)` is `?(List(u8))`. If name resolution finds that the final call of that operand is not the application of a generic type (it is a construction or conversion, so it produces a value, not a type), the call is instead applied to the whole prefixed type: `?i32(5)` is `(?i32)(5)` and `[3]u8(1, 2, 3)` is `([3]u8)(1, 2, 3)`. Postfix operations after such a construction apply to the constructed value: `[3]u8(1, 2, 3)[0]` is `(([3]u8)(1, 2, 3))[0]`.
 13. **Attributes.** Newlines directly after an attribute are not significant, so an attribute may be written on its own line before the declaration, field or literal it modifies.
@@ -3570,7 +3565,7 @@ Assignment (`=` and compound forms) is a statement.
 
 ### B.3 Keywords
 
-**Reserved (32):** `and` `break` `cancel` `continue` `ctl` `defer` `effect` `else` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`.
+**Reserved (31):** `and` `break` `continue` `ctl` `defer` `effect` `else` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`.
 
 **Contextual:** `const` (after `^`, `[]`, `[^]`), `on` (in `with`), `where` (after a signature or type parameters), `needs` (after a signature's parameters or result type), `handler` (before an effect reference), `foreign` (before a string literal), `test` and `bench` (top-level). `type` and `cont` are predeclared, reserved type names.
 

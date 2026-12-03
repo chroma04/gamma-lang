@@ -78,10 +78,6 @@ parse_stmt_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
         }
         .Keyword(.When) => return .When(new(try p.parse_when_stmt())!)
         .Keyword(.While) => return p.parse_while(null)
-        .Keyword(.Cancel) => {
-            _ = p.bump()
-            return .Cancel(box(try p.parse_expr()))
-        }
         .Punct(.LBrace) => return .Block(try p.parse_block())
         .Ident(_), .Underscore => return p.parse_name_stmt()
         .Keyword(_) if p.binding_ahead() => return .Binding(attrs: empty_slice(ast.Attribute), binding: try p.parse_binding())

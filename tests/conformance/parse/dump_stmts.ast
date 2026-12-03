@@ -40,7 +40,7 @@
             (block
               (expr (call (ident a)))
               (expr (call (ident b)))))
-          (cancel (ident k))
+          (expr (call (field (ident k) cancel)))
           (block
             (binding var nested (int 1)))
           (when-stmt (ident A)

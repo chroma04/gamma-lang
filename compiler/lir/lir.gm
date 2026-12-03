@@ -289,7 +289,7 @@ pub Op :: union {
     Install: Handler
     /// A jump to another frame (§12.7.1, §11.6), with the value of a `break` or `return`.
     Exit: (kind: Exit, v: ?Value)
-    /// `resume k(v)` (§14.3) and `cancel k` (§14.5).
+    /// `resume k, v` (§14.3) and `k.cancel()` (§14.5).
     Resume: (k: Value, v: Value)
     Cancel: Value
     /// No arm of a `match` matched.

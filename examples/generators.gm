@@ -166,7 +166,7 @@ producer :: fn() needs Feed + Out {
 }
 
 // Runs the producer on its own stack; the consumer is the clause. It takes `limit` lines,
-// then either asks the producer to stop (`resume k(false)`) or abandons it (`cancel k`),
+// then either asks the producer to stop (`resume k, false`) or abandons it (`cancel k`),
 // which unwinds the producer from where it is suspended.
 consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
     stack: [16384]u8 = ---
@@ -177,13 +177,13 @@ consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
             print("consumer: got {} ({})\n", line, got)
             if got is limit {
                 if polite {
-                    resume k(false)
+                    resume k, false
                 } else {
-                    cancel k
+                    k.cancel()
                     break
                 }
             } else {
-                resume k(true)
+                resume k, true
             }
         }
     }

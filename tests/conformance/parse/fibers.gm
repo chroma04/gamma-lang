@@ -19,25 +19,25 @@ handler Async for ^Scheduler needs Sys {
     wait(self, fd, events, k) => {
         self.waiting.add(fd, events, k)
         r := self.next()
-        resume r()
+        resume r
     }
     spawn(self, entry, arg, stack, k) => {
         self.ready.push(@fiber(entry, arg, stack))
         self.live += 1
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
-        if self.live is 0 { if j := self.joiner { self.joiner = null; resume j() } }
+        if self.live is 0 { if j := self.joiner { self.joiner = null; resume j } }
         r := self.next()
-        resume r()
+        resume r
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
         r := self.next()
-        resume r()
+        resume r
     }
 }
 
@@ -52,11 +52,11 @@ main :: fn() {
 
 resumes :: fn(k: cont(i32), q: Queue(cont(()))) {
     h := handler Async2 {
-        a(k) => resume k(5)
-        b(k) => resume k(x + 1)
-        c(k) => resume k()
+        a(k) => resume k, 5
+        b(k) => resume k, x + 1
+        c(k) => resume k
         d(k) => {
-            resume (k)()
+            resume (k)
         }
     }
     n := @fiber(f, arg, stack)

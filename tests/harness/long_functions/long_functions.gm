@@ -88,7 +88,7 @@ fiber :: fn() -> i64 needs Out {
     answerer :: handler Ask {
         ask(q, k) => {
             n += q
-            resume k(n)
+            resume k, n
         }
     }
     total := with answerer on stack[..] {

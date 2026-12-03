@@ -24,21 +24,21 @@ handler Task for ^Sched needs Alloc + Out {
     yield_now(self, k) => {
         self.ready.push(k) else trap("oom")
         r := pop_front(self)
-        resume r()
+        resume r
     }
     spawn(self, entry, arg, k) => {
         mem := make(u8, 32768) else trap("oom")
         self.stacks.push(mem) else trap("oom")
         self.live += 1
         self.ready.push(@fiber(entry, arg, mem)) else trap("oom")
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         r := pop_front(self)
-        resume r()
+        resume r
     }
 }
 

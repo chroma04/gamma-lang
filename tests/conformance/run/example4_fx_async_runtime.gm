@@ -77,14 +77,14 @@ handler Async for ^Runtime needs Out {
     yield_now(self, k) => {
         enqueue(self, k)
         r := pop_ready(self)!
-        resume r()
+        resume r
     }
     spawn(self, entry, a, k) => {
         mem := self.stacks[self.nspawned][..]
         self.nspawned += 1
         self.live += 1
         enqueue(self, @fiber(entry, a, mem))
-        resume k()
+        resume k
     }
     wake(self, chan) => {
         for i in 0..MAX_TASKS + 1 {
@@ -102,56 +102,56 @@ handler Async for ^Runtime needs Out {
         while occupied(self.parked[slot]) { slot += 1 }
         self.parked[slot] = k
         self.parked_on[slot] = chan
-        if r := pop_ready(self) { resume r() }
+        if r := pop_ready(self) { resume r }
         // nothing runnable: deadlock
         report_deadlock(self)
         if j := self.joiner {
             self.joiner = null
-            cancel j
+            j.cancel()
         }
         for i in 0..MAX_TASKS + 1 {
             if pk := self.parked[i] {
                 self.parked[i] = null
-                cancel pk
+                pk.cancel()
             }
         }
         break
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 {
             if j := self.joiner {
                 self.joiner = null
-                resume j()
+                resume j
             }
         }
-        if r := pop_ready(self) { resume r() }
+        if r := pop_ready(self) { resume r }
         // nobody is runnable and this task is gone: only parked tasks remain
         report_deadlock(self)
         if j := self.joiner {
             self.joiner = null
-            cancel j
+            j.cancel()
         }
         for i in 0..MAX_TASKS + 1 {
             if pk := self.parked[i] {
                 self.parked[i] = null
-                cancel pk
+                pk.cancel()
             }
         }
         break
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
-        if r := pop_ready(self) { resume r() }
+        if r := pop_ready(self) { resume r }
         self.joiner = null
         report_deadlock(self)
-        cancel k
+        k.cancel()
         for i in 0..MAX_TASKS + 1 {
             if pk := self.parked[i] {
                 self.parked[i] = null
-                cancel pk
+                pk.cancel()
             }
         }
         break
