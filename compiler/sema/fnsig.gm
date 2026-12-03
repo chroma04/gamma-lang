@@ -3,15 +3,73 @@
 /// Resolves the signature of a top-level function.
 pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.FnLit) -> DeclValue needs Load {
     sig := s.resolve_fn_sig(module, &lit.sig, true, lit.where_) else return .Error
+    // `T.f`: a function in the namespace of type `T`, which this module declares (§7.10).
+    member := name
+    owner: ?u32 = null
+    if dot := name.name.index_of('.') {
+        owner = s.namespace_owner(module, name, name.name[..dot])
+        member = ast.Ident(name: name.name[dot + 1..], span: name.span)
+    }
     for p in sig.params {
         if p.generic is null {
-            s.declare_method_candidate(module, name, p.ty)
+            if o := owner {
+                // Only a function taking the type first is a method of it.
+                t := p.ty
+                if .Ptr(_, x) := s.tys.kind(t) { t = x }
+                if .Adt(a, _) := s.tys.kind(t) and s.tys.template(a) is o { s.declare_method_candidate(module, member, p.ty) }
+            } else {
+                s.declare_method_candidate(module, member, p.ty)
+            }
             break
         }
     }
     id := s.add_fn(FnSig(name: name.name, span: name.span, module: module, params: sig.params, ret: sig.ret, effects: sig.effects, generics: sig.generics), bodiless_def(.Named))
     s.pending_bodies.push(PendingBody(fn_id: id, module: module, lit: lit))!
     return .Fn(id)
+}
+
+/// The struct or union `owner` that function `name` (`owner.f`) is declared in the
+/// namespace of, by its (template) id, after checking that `module` declares it and that
+/// it has no variant `f` (§7.10).
+namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -> ?u32 needs Load {
+    member := name.name[owner.len + 1..]
+    d := s.l.lookup(module, owner) else {
+        s.error(name.span, str.format("`{}` is not a type of this module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner)!)
+        return null
+    }
+    id: u32 = 0
+    match s.resolve_decl(d) {
+        .Type(t) => {
+            .Adt(a, _) := s.tys.kind(t) else {
+                s.error(name.span, str.format("`{}` is not a struct or union, so it has no namespace for `{}` (§7.10)", owner, member)!)
+                return null
+            }
+            id = s.tys.template(a)
+        }
+        .GenericType(g) => { id = g }
+        .Error => return null
+        _ => {
+            s.error(name.span, str.format("`{}` is not a type, so it has no namespace for `{}` (§7.10)", owner, member)!)
+            return null
+        }
+    }
+    if s.adts[usize(id)].module is not module {
+        s.error(name.span, str.format("`{}` is declared in another module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner)!)
+        return null
+    }
+    if .Union(u) := s.adts[usize(id)].kind {
+        for v in u.variants {
+            if v.name is member {
+                s.error(name.span, str.format("`{}` has a variant `{}`, so `{}.{}` would name both (§7.10)", owner, member, owner, member)!)
+                return null
+            }
+        }
+    }
+    if member in ("from_tag", "make", "load") {
+        s.error(name.span, str.format("`{}.{}` is reserved for the builtin of that name (§7.10)", owner, member)!)
+        return null
+    }
+    return id
 }
 
 /// Whether a parameter defaults to `@caller_location()`: it is bound only by name (§11.3).

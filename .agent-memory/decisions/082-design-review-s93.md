@@ -37,7 +37,20 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   --fix` migrated compiler (2690), std, examples, harness, difftest. Two-stage build +
   seed refresh. Remaining `.items` are arguments/values (`extend(x.items)`) or other
   types' plain fields.
-- TODO 3 type namespaces, 1 OOM-as-esc.
+- DONE 3 type namespaces (additive): parse/items.gm `parse_type_member` makes a Binding
+  named "T.f" (the dotted name is the scope key, so it never collides; fmt/doc print it
+  as is); sema/fnsig.gm `namespace_owner` checks T is this module's struct/union, no
+  variant f, not from_tag/make/load; a receiver-taking T.f is a method candidate (dup
+  with free f → existing "two methods" error). check/methods.gm `type_member`,
+  `namespace_member` (T, m.T, bare generic G; not `G(args).f`), module_method prefers
+  T.f taking the receiver, call `T.f(…)`, value `T.f` (expr.gm field). Lint naming
+  checks the part after the dot. Waiters/WaitGroup folded back (modules deleted).
+  NOT done (deliberate): free functions stop being method candidates; that is a
+  migration of every method in std/compiler for little gain now; revisit with evidence.
+- CI fix: `.to(usize)` in core io_result trapped on wasm32 for packed results
+  (next_entry kind<<32, proc read/wait, seek, stat): those use `io_value` (raw i64).
+  Tree-sitter grammar: `variant_spread`; parse-corpus must pass on every repo file.
+- TODO 1 OOM-as-esc.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).

@@ -22,7 +22,6 @@
 | [`std/fiber`](fiber.md) | A cooperative round-robin scheduler for fibers (§14). |
 | [`std/fiber/channel`](fiber/channel.md) | A bounded channel between the tasks of a `std/fiber` scheduler. |
 | [`std/fiber/generator`](fiber/generator.md) | Pull-style generators: advance iterators by hand, in lockstep. |
-| [`std/fiber/waiters`](fiber/waiters.md) | The queue of waiting tasks of std/fiber, which re-exports it. |
 | [`std/fixed_buffer`](fixed_buffer.md) | An allocator over a buffer the caller owns (§15.2). |
 | [`std/fmt`](fmt.md) | Number formatting into caller-provided buffers. |
 | [`std/fs`](fs.md) | Whole-file operations over the `Fs` effect (§21.7). |
@@ -47,7 +46,6 @@
 | [`std/term`](term.md) | Terminal text styles (colors, bold, underline, …) and basic cursor and screen control, as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal accepts. |
 | [`std/text`](text.md) | Unicode text segmentation, and UTF-8 and UTF-16 encoding of scalar values. |
 | [`std/thread`](thread.md) | Threads and the synchronization built on futexes (§19.6). |
-| [`std/thread/wait_group`](thread/wait_group.md) | The wait group of std/thread, which re-exports it. |
 | [`std/time`](time.md) | Calendar dates and times, RFC 3339 text, and durations as text. |
 | [`std/time/zone`](time/zone.md) | Time zones: converting between UTC and local civil time with TZif data. |
 | [`std/toml`](toml.md) | TOML 1.0 (toml.io/en/v1.0.0), the configuration format: a parser into a tree of values, and a writer. |

@@ -107,6 +107,17 @@ cases:
 
 ## Structs
 
+### `Waiters`
+
+```gamma
+Waiters :: struct {
+    // private fields omitted
+}
+```
+
+Tasks waiting for something, in the order they started to wait (see `park` and
+`wake`). It keeps the allocator it was created with.
+
 ### `Scheduler`
 
 ```gamma
@@ -117,17 +128,6 @@ Scheduler :: struct(E: effects) {
 
 A round-robin scheduler: the ready tasks in a queue, in the order they will run, and the
 sleeping tasks in a heap by deadline (see `sleep`). Its tasks may perform the effects `E`.
-
-## Type aliases
-
-### `Waiters`
-
-```gamma
-Waiters :: waiters_module.Waiters
-```
-
-Tasks waiting for something, in the order they started to wait (see `park` and
-`wake`). It keeps the allocator it was created with.
 
 ## Effects
 
@@ -163,26 +163,40 @@ Operations:
 handler(E: effects) Sched(E) for ^Scheduler(E) needs E
 ```
 
-## Constants
+## Functions
 
 ### `waiters`
 
 ```gamma
-waiters :: waiters_module.waiters
+waiters :: fn() -> Waiters needs Alloc
 ```
 
 An empty queue of waiting tasks, using the current allocator.
 
-### `wake`
+### `Waiters.deinit`
 
 ```gamma
-wake :: waiters_module.wake
+Waiters.deinit :: fn(w: ^Waiters)
 ```
 
-Makes the task at the front of `w` ready to run once the current task gives way; false
-if no task waits there. It needs no effect, so a `defer` may wake tasks.
+Frees the queue. No task may be waiting in it.
 
-## Functions
+### `Waiters.is_empty`
+
+```gamma
+Waiters.is_empty :: fn(w: ^const Waiters) -> bool
+```
+
+Whether no task waits in the queue.
+
+### `Waiters.wake`
+
+```gamma
+Waiters.wake :: fn(w: ^Waiters) -> bool
+```
+
+Makes the task at the front ready to run once the current task gives way; false if
+no task waits. It needs no effect, so a `defer` may wake tasks.
 
 ### `scheduler`
 

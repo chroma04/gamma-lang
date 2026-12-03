@@ -4,6 +4,11 @@
 /// `base.name(args)`.
 method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
+    // `T.f(args)`: a function in the namespace of type `T` (§7.10).
+    if d := cx.namespace_member(base, name) {
+        if .Fn(f) := cx.s.resolve_decl(d) { return cx.call_fn(f, args, span) }
+        return error_expr(cx.s, span)
+    }
     // `U.from_tag(x)` on an enum type, or a variant `T.V(…)`.
     if t := cx.type_of_name(base) {
         if name.name is "from_tag" { return cx.check_from_tag(t, args, span) }
@@ -53,6 +58,12 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
         if e := cx.builtin_method(s, cx.infer.resolve(cx.s, s.ty), name, args, span) { return e }
     }
     d := diag.error(name.span, str.format("type `{}` has no method `{}`", cx.show(cx.infer.resolve(cx.s, rty)), name.name)!)
+    st := rty
+    if .Ptr(_, p) := tys.kind(rty) { st = p }
+    if .Adt(a, _) := tys.kind(st) and cx.type_member(a, name.name) is not null {
+        info := &cx.s.adts[usize(tys.template(a))]
+        d.add_note(str.format("`{}.{}` does not take a `{}` first, so it is called by its name: `{}.{}(…)` (§7.10)", info.name, name.name, info.name, info.name, name.name)!)
+    }
     cx.emit_with_continuation_note(d, base.span, name.span)
     return error_expr(cx.s, span)
 }
@@ -547,7 +558,12 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     if .Ptr(_, p) := tys.kind(rty) { s = p }
     .Adt(id, _) := tys.kind(s) else return null
     module := cx.s.adts[usize(id)].module
-    d := cx.s.l.lookup(module, name.name) else return cx.op_method(recv, rty, s, module, name, args, span)
+    // A function in the type's namespace that takes it first, or else one of its module.
+    found := cx.s.l.lookup(module, name.name)
+    if m := cx.type_member(id, name.name) {
+        if .Fn(mf) := cx.s.resolve_decl(m) and first_takes(tys, &cx.s.fns[usize(mf)], s) { found = m }
+    }
+    d := found else return cx.op_method(recv, rty, s, module, name, args, span)
     .Fn(f) := cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span)
     if not internal and not cx.s.decl_visible(d, cx.module) {
         _ = cx.s.module_member(module, name, cx.module)
@@ -582,6 +598,49 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     cx.record_effects(&sig.effects, span)
     call := tir.mk(sig.ret, .Call(.Fn(f), vals.items), span)
     return cx.finish_call(bound.pre, call, true)
+}
+
+/// The declaration `T.name` in the namespace of the struct or union `adt` (or of its
+/// generic type), if there is one.
+type_member :: fn(cx: ^FnCx, adt: u32, name: string) -> ?usize needs Load {
+    info := &cx.s.adts[usize(cx.s.tys.template(adt))]
+    return cx.s.l.lookup(info.module, str.format("{}.{}", info.name, name)!)
+}
+
+/// `base.name` as a function in the namespace of the type `base` names (`T`, `m.T`, or a
+/// generic `G`), checked to be visible here (§7.10).
+namespace_member :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident) -> ?usize needs Load {
+    adt: ?u32 = null
+    match base.kind {
+        .Ident(_), .Field(_) => {}
+        _ => return null
+    }
+    if t := cx.type_of_name(base) {
+        if .Adt(a, _) := cx.s.tys.kind(t) { adt = a }
+    } else {
+        d: ?usize = null
+        if .Ident(id) := base.kind and cx.lookup_local(id.name) is null {
+            d = cx.s.lookup_module_name(cx.module, id.name)
+        } else if .Field(mb, n) := base.kind {
+            if m := cx.module_of(mb) {
+                d = cx.s.l.lookup(m, n.name)
+                if x := d and not cx.s.decl_visible(x, cx.module) { d = null }
+            }
+        }
+        if x := d and .GenericType(g) := cx.s.resolve_decl(x) { adt = g }
+    }
+    a := adt else return null
+    _ = cx.type_member(a, name.name) else return null
+    info := &cx.s.adts[usize(cx.s.tys.template(a))]
+    return cx.s.module_member(info.module, ast.Ident(name: str.format("{}.{}", info.name, name.name)!, span: name.span), cx.module)
+}
+
+/// Whether the first run-time parameter of `sig` takes a receiver of type `s`.
+first_takes :: fn(tys: ^const types.Types, sig: ^const sema.FnSig, s: Ty) -> bool {
+    for p in sig.params {
+        if p.generic is null { return takes_receiver(tys, p.ty, s) }
+    }
+    return false
 }
 
 /// Whether a first parameter of type `param` takes a receiver of type `s` (or a pointer

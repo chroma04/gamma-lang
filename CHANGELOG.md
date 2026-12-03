@@ -8,6 +8,13 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Types are namespaces for functions.** `T.f :: fn(…)` declares a function named `T.f` in
+  the module that declares the struct or union `T`; it is called `T.f(…)` (or `m.T.f(…)`)
+  and, if it takes a `T` first, it is a method of `T`. It does not take the module's name
+  `f`, so two types of one module can each have a `deinit` (spec §3.4, §7.10, Appendix A).
+  `std/fiber` and `std/thread` declare `Waiters` and `WaitGroup` again themselves; the
+  modules `std/fiber/waiters` and `std/thread/wait_group` are gone, and `fiber.wake(w)` is
+  now `w.wake()` (or `fiber.Waiters.wake(w)`).
 - **A struct can embed a slice.** The first field may be `using items: []T` (or `[]const T`),
   and the struct is then used as its elements: `c[i]`, `c[a..b]`, `for x in c`, `x in c`,
   `c.len` and the slice's builtin methods are those of `c.items`, and `c` coerces to the

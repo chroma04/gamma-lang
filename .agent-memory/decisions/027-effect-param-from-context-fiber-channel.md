@@ -18,10 +18,9 @@ Tests: check/effect_set_param_from_context.gm.
   may not perform Sched (§8.8 is per effect, Sched has suspending ops), and `defer
   ch.close()` is the natural idiom. So `Waiters.add(k, &self.ready)` records the
   scheduler's ready deque in the Waiters at park time; `wake` pushes there.
-- Modules: std/fiber/waiters (Waiters, waiters, deinit, is_empty, wake, add — `add` is
-  pub only for the scheduler) re-exported by fiber (Waiters, waiters, wake), because
-  `deinit` would clash with Scheduler's (one fn per name per module; same as
-  thread/wait_group). std/fiber/channel imports std/fiber; API mirrors thread.Channel
+- Waiters lives in std/fiber itself since s93: `Waiters.deinit/is_empty/wake` (pub) and
+  `Waiters.add` (private) are type-namespaced functions (082), so they no longer clash
+  with Scheduler's `deinit`; thread.WaitGroup likewise. std/fiber/channel imports std/fiber; API mirrors thread.Channel
   (send -> bool false if closed, recv -> ?T, try_send, try_recv, close, len, is_closed,
   deinit; capacity >= 1 asserted; buffer reserved up front so send never allocates).
 - Deadlock (all parked) = scheduler's existing "deadlock" trap. Tests run/std_fiber_channel

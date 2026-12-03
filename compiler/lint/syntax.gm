@@ -186,6 +186,8 @@ variants :: fn(w: ^Walk, members: []const ast.UnionMember) needs Alloc {
 
 check_name :: fn(w: ^Walk, name: ast.Ident, case: Case, what: string) needs Alloc {
     s := name.name
+    // `T.f`: the type's name is checked where the type is declared.
+    if dot := s.index_of('.') { s = s[dot + 1..] }
     while s.len > 0 and s[0] is '_' { s = s[1..] }
     if s.len is 0 or case.accepts(s) { return }
     want := match case {

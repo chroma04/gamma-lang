@@ -1,0 +1,20 @@
+//! stage: check
+// A function in the namespace of a type is declared in the type's module, beside the type's
+// fields, variants and other methods without clashing with them (§7.10).
+Point :: struct { x: i32 }
+Dir :: union { N, S }
+
+Missing.f :: fn() {}                //~ ERROR `Missing` is not a type of this module
+u32.f :: fn() {}                    //~ ERROR `u32` is not a type of this module
+Dir.N :: fn() {}                    //~ ERROR `Dir` has a variant `N`, so `Dir.N` would name both
+Dir.from_tag :: fn() {}             //~ ERROR `Dir.from_tag` is reserved for the builtin of that name
+Point.x :: fn(p: Point) -> i32 => p.x  //~ ERROR `Point` has a field `x`, so a method of that name could never be called
+Point.norm :: fn(p: Point) -> i32 => p.x
+norm :: fn(p: Point) -> i32 => p.x  //~ ERROR `Point` would have two methods named `norm`
+Point.origin :: fn() -> Point => Point(x: 0)
+
+use :: fn(p: Point) -> Point {
+    return p.origin()               //~ ERROR type `Point` has no method `origin`
+}
+
+main :: fn() {}

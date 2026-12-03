@@ -381,9 +381,29 @@ top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'bench' string_lit block
 binding  = ident '::' expr
          | ident ':' type ':' expr
+         | ident '.' ident '::' fn_lit                // a function in a type's namespace
+         | ident '.' ident ':' type ':' fn_lit
 ```
 
 Every top-level binding is immutable and its initializer is evaluated at compile time (§17). The kinds of value a top-level binding can denote are: a constant of any type whose value is known at compile time, a function, a type (`struct`, `union`, an alias), an effect, a named effect set (§12.3), a module (`import`), and a foreign block. The `#global` attribute (§19.3) introduces the only kind of mutable top-level storage.
+
+A function may be declared in the **namespace of a type**: `T.f :: fn(…)`, where `T` names a struct or union (generic or not) that the same module declares. Its name is `T.f`, written so wherever it is named — `T.f(args)`, `m.T.f` from another module, `T.f` as a value — and it does not occupy the module's name `f`: one module may declare `Scheduler.deinit`, `Waiters.deinit` and a plain `deinit`. If its first run-time parameter takes a `T` (as `T`, `^T` or `^const T`), it is a method candidate of `T` (§7.10). `T` must not have a variant `f`, and `from_tag`, `make` and `load` are reserved for the builtins of those names. Its visibility is its own, as for any declaration.
+
+```gamma
+Queue :: struct { items: List(u32) }
+Stack :: struct { items: List(u32) }
+
+Queue.deinit :: fn(q: ^Queue) { q.items.deinit() }
+Stack.deinit :: fn(s: ^Stack) { s.items.deinit() }
+Queue.new :: fn() -> Queue needs Alloc => Queue(items: list(u32))    // not a method
+
+main :: fn() needs Alloc {
+    q := Queue.new()
+    defer q.deinit()                                                  // Queue.deinit(&q)
+}
+```
+
+*Rationale:* methods are found in the module that declares the type, by name, so without namespaces two types of one module could not both have a `deinit` or a `wait`, and types that belong together were split into modules for that reason alone. Free functions taking `T` first remain method candidates, so the two forms can be mixed; `T.f` is the form that does not compete for the module's names.
 
 Top-level declarations are mutually visible regardless of order. Their dependency graph — *A* depends on *B* if evaluating *A*'s initializer or computing *A*'s type requires *B*'s value — must be acyclic, except that functions may refer to each other (including recursively) and types may refer to each other through pointers. A cycle is a compile error naming every declaration in it.
 
@@ -1244,7 +1264,7 @@ Indexing a `string` gives a `u8`.
 
 1. If `e` has (after at most one auto-dereference of `^S`/`^const S`) a struct or tuple type with a field `name` — including a field promoted by `using` — it is that field.
 2. If `e` is a slice, array, integer, float, pointer, union, optional, result, or range value and `name` is a builtin method of that type (§21.3), it is that method.
-3. Otherwise, `e.name(args)` is a **method call**: let `S` be `e`'s type with at most one pointer level removed, and `M` the module that declares `S` (for a generic instantiation, the module declaring the generic). The **method candidates** named `name` are the top-level function `name` of `M`, and each operation `name` of an effect declared in `M` whose first parameter has type `S`, `^S` or `^const S` (§12.1). If the candidate is visible at the call site, the call means calling it with `e'` first, where `e'` is `e` adjusted by the receiver rules below: `f.read(buf)` is `Fs.read(f, buf)`. Otherwise it is a compile error.
+3. Otherwise, `e.name(args)` is a **method call**: let `S` be `e`'s type with at most one pointer level removed, and `M` the module that declares `S` (for a generic instantiation, the module declaring the generic). The **method candidates** named `name` are the function `S.name` declared in `S`'s namespace (§3.4), the top-level function `name` of `M`, and each operation `name` of an effect declared in `M`, whose first run-time parameter has type `S`, `^S` or `^const S` (§12.1). If the candidate is visible at the call site, the call means calling it with `e'` first, where `e'` is `e` adjusted by the receiver rules below: `f.read(buf)` is `Fs.read(f, buf)`. Otherwise it is a compile error.
 4. If no field or candidate is found and `e` is a struct embedding a slice, `name` is looked up on that slice by rules 1 and 2 (§5.10.3).
 
 A type has at most one method candidate of each name, and a struct type may not have both a field and a method candidate with the same name: declaring a function or operation `f` in `S`'s module whose first run-time parameter has type `S`, `^S` or `^const S` is a compile error if `S` has a field `f` or already has a method candidate `f`. Finding a method is therefore a lookup, never a choice.
@@ -3316,6 +3336,7 @@ top_decl      = { attribute } [ visibility ] binding
 top_block     = '{' { NL } { top_decl NL { NL } } '}'
 
 binding       = IDENT '::' expr
+              | IDENT '.' IDENT '::' fn_lit                     // top level only: §3.4
               | IDENT ':' type ':' expr
               | IDENT ':' type '=' expr                         // only inside functions or with #global
               | IDENT ':=' expr                                 // only inside functions

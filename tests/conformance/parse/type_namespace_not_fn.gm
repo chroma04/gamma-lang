@@ -1,0 +1,5 @@
+//! stage: parse
+// Only functions are declared in the namespace of a type (§7.10).
+Point :: struct { x: i32 }
+Point.ORIGIN :: Point(x: 0)         //~ ERROR a declaration in the namespace of a type is a function: `Point.ORIGIN :: fn(…)`
+Point.origin :: fn() -> Point => Point(x: 0)

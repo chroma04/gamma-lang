@@ -122,3 +122,4 @@
 - s93: §6.6 int→int `to(T)` (checked) and `wrap(T)` replace int `trunc`; roundings float-only; flavor paragraph + rationale; §18.2 row; §16.2, §19.4, §21.3 (ints, vectors `wrap(I)`), C.2/C.3 wording (decisions/082).
 - s93: union spread `..E` (decisions/082): Appendix A `variant | '..' type`; §5.11 "Spread" bullet + example + rationale; §10.6 lifting split into "by payload" and "by spread" (ambiguity when both apply; one level).
 - s93: `using` on a slice field (decisions/082): §5.10.3 slice embedding + example + rationale; §6.4 row; §7.7 row; §7.10 rule 4; §21.5 List `pub using items`.
+- s93: type namespaces (decisions/082): §3.4 `T.f :: fn` paragraph + example + rationale, grammar rows (§3.4, Appendix A binding); §7.10 candidates include `S.name`.
