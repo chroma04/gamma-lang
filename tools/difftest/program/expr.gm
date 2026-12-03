@@ -371,8 +371,8 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             n: usize = 0
             if .Arr(_, len) := v.ty { n = len }
             match g.rng.below(3) {
-                0 => format("{}.min()?", v.name)!
-                1 => format("{}.max()?", v.name)!
+                0 => format("{}.min()!", v.name)!
+                1 => format("{}.max()!", v.name)!
                 _ => {
                     lo := g.rng.below(n)
                     hi := lo + g.rng.below(n - lo + 1)
@@ -383,7 +383,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         87..=90 => {
             o := g.opt_expr(t, d1)
             if g.rng.chance(g.trap_bias.min(10)) {
-                format("({})?", o)!
+                format("({})!", o)!
             } else {
                 fb := g.int_expr(t, d1)
                 format("({} else {})", o, fb)!
