@@ -66,8 +66,8 @@ transfer :: fn(t: ^TransferArg) needs Sys {
         state = state ~ (state <<% 13)
         state = state ~ (state >> 17)
         state = state ~ (state <<% 5)
-        from := (state % 4).trunc(usize)
-        to := ((state / 4) % 4).trunc(usize)
+        from := (state % 4).to(usize)
+        to := ((state / 4) % 4).to(usize)
         amount := i64((state / 16) % 50)
         if from is to { continue }
         b.m.lock()
@@ -87,7 +87,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     args := [NWORKERS]JobArg(fill: JobArg(job: &job, id: 0))
     ts: [NWORKERS]thread.Thread = ---
     for i in 0..NWORKERS {
-        args[i] = JobArg(job: &job, id: i.trunc(u32))
+        args[i] = JobArg(job: &job, id: i.wrap(u32))
         ts[i] = try thread.spawn(worker, &args[i])
     }
     for i in 0..NWORKERS { ts[i].join() }
@@ -103,7 +103,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     bank := Bank(m: thread.mutex(), balance: [4]i64(1000, 1000, 1000, 1000), transfers: 0)
     targs := [NWORKERS]TransferArg(fill: TransferArg(bank: &bank, seed: 0))
     for i in 0..NWORKERS {
-        targs[i] = TransferArg(bank: &bank, seed: 12345 + i.trunc(u32) * 7919)
+        targs[i] = TransferArg(bank: &bank, seed: 12345 + i.wrap(u32) * 7919)
         ts[i] = try thread.spawn(transfer, &targs[i])
     }
     for i in 0..NWORKERS { ts[i].join() }

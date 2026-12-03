@@ -180,19 +180,19 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string {
         } else {
             try unquoted(r)
         }
-        try r.ends.push(r.buf.items.len)
+        try r.ends.push(r.buf.len)
         if r.at < r.text.len and r.text[r.at] is r.opts.delimiter {
             r.at += 1
             if r.at < r.text.len { continue }
-            try r.ends.push(r.buf.items.len)    // a delimiter at the very end: one more empty field
+            try r.ends.push(r.buf.len)    // a delimiter at the very end: one more empty field
         }
         _ = line_break(r)
         break
     }
     r.fields.clear()
     start: usize = 0
-    for end in r.ends.items {
-        try r.fields.push(r.buf.items[start..end])
+    for end in r.ends {
+        try r.fields.push(r.buf[start..end])
         start = end
     }
     return r.fields.items
@@ -207,8 +207,8 @@ pub header :: fn(r: ^Reader) -> Error![]const string {
     r.head.clear()
     try r.head_buf.extend(r.buf.items)
     start: usize = 0
-    for end in r.ends.items {
-        try r.head.push(r.head_buf.items[start..end])
+    for end in r.ends {
+        try r.head.push(r.head_buf[start..end])
         start = end
     }
     return r.head.items
@@ -226,7 +226,7 @@ pub Writer :: struct {
 /// A writer appending to `out` with the dialect `opts`.
 pub writer :: fn(out: ^List(u8), opts: Options = Options()) -> Writer {
     assert(opts.delimiter is not '"' and opts.delimiter is not '\r' and opts.delimiter is not '\n', "csv: bad delimiter")
-    return Writer(out: out, opts: opts, fields: 0, start: out.items.len)
+    return Writer(out: out, opts: opts, fields: 0, start: out.len)
 }
 
 // Whether a field needs quotes: it holds the delimiter, a quote or a line break.
@@ -242,7 +242,7 @@ separate :: fn(w: ^Writer) -> AllocError!() {
     if w.fields > 0 {
         try w.out.push(w.opts.delimiter)
     } else {
-        w.start = w.out.items.len
+        w.start = w.out.len
     }
     w.fields += 1
     return ()
@@ -268,16 +268,16 @@ pub field :: fn(w: ^Writer, s: string) -> AllocError!() {
 /// quotes if the result needs them.
 pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> AllocError!() {
     try separate(w)
-    start := w.out.items.len
+    start := w.out.len
     try w.out.write(template, ..args)
-    if not needs_quotes(w.out.items[start..], w.opts.delimiter) { return () }
+    if not needs_quotes(w.out[start..], w.opts.delimiter) { return () }
     // Make room for the quotes and the doubled quotes, then move the text right, from the
     // end, doubling quotes on the way.
     extra: usize = 2
-    for c in w.out.items[start..] {
+    for c in w.out[start..] {
         if c is '"' { extra += 1 }
     }
-    old_end := w.out.items.len
+    old_end := w.out.len
     for _ in 0..extra { try w.out.push('"') }
     items := w.out.items
     to := items.len - 1                         // the closing quote stays at the end
@@ -299,7 +299,7 @@ pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> Alloc
 /// fields, or one empty field) is written as one empty quoted field (`""`), since readers
 /// skip empty lines.
 pub end_record :: fn(w: ^Writer) -> AllocError!() {
-    if w.fields is 0 or (w.fields is 1 and w.out.items.len is w.start) { try w.out.extend("\"\"") }
+    if w.fields is 0 or (w.fields is 1 and w.out.len is w.start) { try w.out.extend("\"\"") }
     try w.out.extend(if w.opts.crlf { "\r\n" } else { "\n" })
     w.fields = 0
     return ()

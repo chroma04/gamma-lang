@@ -48,10 +48,10 @@ overflow_result :: fn(m: ^const Machine, span: source.Span, fl: ast.Flavor, sign
 /// magnitude `mag` of the shift amount: it traps if the amount is not below `bits`, and in
 /// Fast mode reduces it.
 shift_check :: fn(m: ^Machine, span: source.Span, lt: Ty, neg: bool, mag: u128, bits: u32) -> Flow!u32 needs Alloc {
-    if not neg and mag < u128(bits) { return mag.trunc(u32) }
+    if not neg and mag < u128(bits) { return mag.wrap(u32) }
     if m.fast() {
         if neg { return 0 }
-        return (mag.min(u128(~u64(0))).trunc(u64) % u64(bits)).trunc(u32)
+        return (mag.min(u128(~u64(0))).wrap(u64) % u64(bits)).wrap(u32)
     }
     text := if neg { str.format("-{}", mag)! } else { str.format("{}", mag)! }
     return !m.trap(span, str.format("shift amount {} too large for {}", text, m.s.show(lt))!)
@@ -233,7 +233,7 @@ pow :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, t: Ty, res_ty, ety: Ty
     einfo := m.int_info(ety) else return !m.trap(span, "pow by a non-integer")
     nraw := m.get_int(ety, nb)
     n: u32 = 0
-    if not (einfo.signed and (nraw >> 127) is 1) { n = nraw.min(u128(~u32(0))).trunc(u32) }
+    if not (einfo.signed and (nraw >> 127) is 1) { n = nraw.min(u128(~u32(0))).wrap(u32) }
     bval := num_val(signed, base)
     mulop: tir.BinOp = .Mul(.Checked)
     // The exact power, or the side it overflows on.

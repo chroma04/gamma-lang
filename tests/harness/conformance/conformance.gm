@@ -90,7 +90,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     found := list(string)
     collect(kit.join(cfg.root, DIR), &found)
     found.items.sort()
-    for p in found.items {
+    for p in found {
         rel := path.relative_to(p, cfg.root) else p
         name := path.relative_to(p, kit.join(cfg.root, DIR)) else p
         out.push(kit.Test(name: name, run: run_one, param: rel))!
@@ -413,7 +413,7 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     if g := stderr_golden {
         if d := try t.golden_diff(str.format("{} standard error", lane)!, g, normalize_stderr(t, out.err)) { problems.write("{}", d)! }
     }
-    if problems.items.len > 0 { return !t.fail("{}", problems.items) }
+    if problems.len > 0 { return !t.fail("{}", problems.items) }
     return ()
 }
 
@@ -469,7 +469,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Diagnostics. With `//! stderr`, the golden file accounts for all of standard error.
     reported := if exp.stderr { list(Reported) } else { parse_reported(out.err, files.items) }
     missing := list(u8)
-    for d in exp.diags.items {
+    for d in exp.diags {
         found: ?usize = null
         for i, r in enumerate(reported.items) {
             here := if d.line is 0 { r.file is null } else { r.file is d.file and r.line is d.line }
@@ -482,18 +482,18 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             missing.write("  {}:{}: expected {} containing {}\n", d.file, d.line, d.severity, kit.quote(d.message))!
         }
     }
-    if missing.items.len > 0 { problems.write("missing diagnostics:\n{}", missing.items)! }
+    if missing.len > 0 { problems.write("missing diagnostics:\n{}", missing.items)! }
     // Notes (secondary locations) need not be expected.
     unexpected := list(u8)
-    for r in reported.items {
+    for r in reported {
         if r.severity is "note" { continue }
         unexpected.write("  {}{}{}: {}: {}\n", r.file else "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)!
     }
-    if unexpected.items.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items)! }
+    if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items)! }
 
     // Exit status.
     expects_errors := false
-    for d in exp.diags.items {
+    for d in exp.diags {
         if d.severity is "error" { expects_errors = true }
     }
     want_code := if is_run_or_test(exp.stage) and not expects_errors { exp.exit } else if expects_errors { 1 } else { 0 }
@@ -516,7 +516,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if g := stderr_golden {
         if d := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d)! }
     }
-    if problems.items.len > 0 { return !t.fail("{}", problems.items) }
+    if problems.len > 0 { return !t.fail("{}", problems.items) }
 
     compiled := is_run_or_test(exp.stage) and not expects_errors and not cfg.bless
         and not (exp.needs_f16 and not cfg.target.f16)
@@ -534,7 +534,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Runs a `mode: safe` test, which only a Safe build through the C back end runs.
 run_safe_only :: fn(t: ^kit.T, target: string, exp: ^const Expectations) -> kit.Fail!() needs kit.Run {
-    if not is_run_or_test(exp.stage) or exp.diags.items.len > 0 {
+    if not is_run_or_test(exp.stage) or exp.diags.len > 0 {
         return !t.fail("{}: `mode: safe` applies only to `run` and `test` tests without diagnostics", t.param)
     }
     if not t.cfg.safe { return !t.skip("needs Safe builds") }

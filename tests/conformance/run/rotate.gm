@@ -36,7 +36,7 @@ main :: fn() needs Out {
     h32: i64 = 0
     h64: u64 = 0
     for k in 0..140 {
-        s: u8 = k.trunc(u8)
+        s: u8 = k.to(u8)
         h8 = h8 *% 31 +% i64(@rotl(x8, s)) +% i64(@rotr(x8, k))
         h7 = h7 *% 31 +% u64(@rotl(x7, k)) +% u64(@rotr(x7, s))
         h32 = h32 *% 31 +% i64(@rotl(x32, k)) +% i64(@rotr(x32, s))

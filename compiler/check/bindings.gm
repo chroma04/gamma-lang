@@ -24,7 +24,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         }
     }
     mutable := b.kind is .Var
-    errors_before := cx.s.l.diags.list.items.len
+    errors_before := cx.s.l.diags.list.len
     init := if b.init.kind is .Uninit {
         if not mutable { cx.error(b.init.span, "an immutable binding cannot be `---`: it could never be given a value (§4.4)") }
         if t := annot {
@@ -42,9 +42,9 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     }
     // An immutable local whose initializer is a constant expression is evaluated at
     // compile time when that succeeds within the step budget (§17.2).
-    if b.kind is .Const and errors_before is cx.s.l.diags.list.items.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
+    if b.kind is .Const and errors_before is cx.s.l.diags.list.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
         if id := local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
-            cx.declare(name.name, .Const(ty: cx.s.consts.items[usize(id)].ty, name: name.name, span: name.span), name.span)
+            cx.declare(name.name, .Const(ty: cx.s.consts[usize(id)].ty, name: name.name, span: name.span), name.span)
             return .Expr(unit(cx.s, b.span))
         }
     }
@@ -90,7 +90,7 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         .Error => {}
         _ => cx.error(b.init.span, str.format("destructuring needs a tuple, but this is `{}` (§4.5)", cx.show(t))!)
     }
-    while elems.items.len < n { elems.push(tys.error())! }
+    while elems.len < n { elems.push(tys.error())! }
     mutable := b.kind is .Var
     locals := list(?u32)
     declared := list(Declared)
@@ -99,12 +99,12 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
             locals.push(null)!
             continue
         }
-        id := cx.new_local(name.name, elems.items[i], mutable, name.span)
+        id := cx.new_local(name.name, elems[i], mutable, name.span)
         locals.push(id)!
         declared.push(Declared(name: name.name, id: id, span: name.span))!
     }
     // The names are in scope only after the initializer (§4.6).
-    for d in declared.items { cx.declare(d.name, .Var(d.id), d.span) }
+    for d in declared { cx.declare(d.name, .Var(d.id), d.span) }
     return .LetTuple(locals.items, init)
 }
 
@@ -137,7 +137,7 @@ local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> ti
     }
     // The type itself puts its name in scope, for its own fields.
     t := cx.s.declare_local_adt(cx.module, n, b.init)
-    cx.scopes.items[cx.scopes.items.len - 1].push(Binding(name: n, value: .Type(t)))!
+    cx.scopes[cx.scopes.len - 1].push(Binding(name: n, value: .Type(t)))!
     return .Expr(unit(cx.s, b.span))
 }
 
@@ -231,7 +231,7 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
             _ => {}
         }
         if g := f {
-            sig := &cx.s.fns.items[usize(g)]
+            sig := &cx.s.fns[usize(g)]
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
     })
@@ -257,7 +257,7 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     })
     ok := true
     visit(e, fn(x: ^Expr) {
-        if .Local(id) := x.kind and id in held.items { return }
+        if .Local(id) := x.kind and id in held { return }
         if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
     })
     return ok

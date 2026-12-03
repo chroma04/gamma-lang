@@ -27,7 +27,7 @@ pub lex_recovering :: fn(file: source.FileId, src: string, diags: ^diag.Diagnost
     lx := new_lexer(file, src, &first)
     out := lx.run()
     if not first.has_errors() {
-        for d in first.list.items { diags.push(d) }
+        for d in first.list { diags.push(d) }
         return out
     }
     again := new_lexer(file, src, diags)
@@ -133,7 +133,7 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     }
     end := lx.src.len
     lx.flush_newline(.Eof, end)
-    for b in lx.brackets.items {
+    for b in lx.brackets {
         lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind)))!)
     }
     lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))!
@@ -224,7 +224,7 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
             next += 1
             while lx.byte(next) in (' ', '\t') { next += 1 }
         }
-        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.trunc(u32)))!
+        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.to(u32)))!
     }
     lx.pos = i
 }
@@ -565,7 +565,7 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
             return
         }
     }
-    if lx.recover and lx.brackets.items.len > 0 and lx.declaration_starts_at(lo, kind) {
+    if lx.recover and lx.brackets.len > 0 and lx.declaration_starts_at(lo, kind) {
         lx.close_all_brackets(lo)
     }
     if lx.pending_newline is not null { lx.flush_newline(kind, hi) }
@@ -573,14 +573,14 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
         .Punct(.LParen) => lx.open_bracket(.Paren, here)
         .Punct(.LBracket) => lx.open_bracket(.Bracket, here)
         .Punct(.LBrace) => {
-            depth := lx.brackets.items.len
-            n := lx.pending_matches.items.len
-            is_match_body := n > 0 and lx.pending_matches.items[n - 1] is depth
+            depth := lx.brackets.len
+            n := lx.pending_matches.len
+            is_match_body := n > 0 and lx.pending_matches[n - 1] is depth
             if is_match_body { _ = lx.pending_matches.pop() }
             lx.open_bracket(if is_match_body { .MatchBrace } else { .Brace }, here)
         }
         .Punct(p) if p in (Punct.RParen, Punct.RBracket, Punct.RBrace) => lx.close_bracket(p, here)
-        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.items.len)!
+        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.len)!
         _ => {}
     }
     lx.tokens.push(Token(kind: kind, span: here))!
@@ -645,8 +645,8 @@ close_bracket :: fn(lx: ^Lexer, c: Punct, at: source.Span) needs Alloc {
     lx.brackets.truncate(i)
     depth := i
     while true {
-        n := lx.pending_matches.items.len
-        if n is 0 or lx.pending_matches.items[n - 1] <= depth { break }
+        n := lx.pending_matches.len
+        if n is 0 or lx.pending_matches[n - 1] <= depth { break }
         _ = lx.pending_matches.pop()
     }
 }
@@ -658,8 +658,8 @@ emit_semicolon :: fn(lx: ^Lexer, lo: usize) needs Alloc {
 
 /// Appends a `Newline` unless it would be first or repeat the previous token.
 push_newline :: fn(lx: ^Lexer, at: source.Span) {
-    n := lx.tokens.items.len
-    if n > 0 and lx.tokens.items[n - 1].kind is not .Newline {
+    n := lx.tokens.len
+    if n > 0 and lx.tokens[n - 1].kind is not .Newline {
         lx.tokens.push(Token(kind: .Newline, span: at))!
     }
 }
@@ -669,12 +669,12 @@ push_newline :: fn(lx: ^Lexer, at: source.Span) {
 flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) {
     at := lx.pending_newline else return
     lx.pending_newline = null
-    depth := lx.brackets.items.len
-    innermost: ?BracketKind = if depth > 0 { lx.brackets.items[depth - 1].kind } else { null }
+    depth := lx.brackets.len
+    innermost: ?BracketKind = if depth > 0 { lx.brackets[depth - 1].kind } else { null }
     if innermost is .Paren or innermost is .Bracket { return }
-    n := lx.tokens.items.len
+    n := lx.tokens.len
     if n is 0 { return }
-    if suppresses_newline_after(lx.tokens.items[n - 1].kind) {
+    if suppresses_newline_after(lx.tokens[n - 1].kind) {
         lx.joined_lines.push(at.lo)!
         return
     }

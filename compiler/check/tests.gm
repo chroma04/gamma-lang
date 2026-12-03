@@ -6,30 +6,30 @@
 /// its package, and records them in the program: the root module's first, then each other
 /// module's in the order of their paths.
 check_tests :: fn(s: ^Sema, root: usize) needs Load {
-    package := s.l.modules.items[root].package
+    package := s.l.modules[root].package
     others := list((label: string, module: usize))
     seen := list(usize)
-    for o in s.l.other_items.items {
-        m := &s.l.modules.items[o.module]
-        if o.module is root or m.package is not package or m.is_prelude or o.module in seen.items { continue }
+    for o in s.l.other_items {
+        m := &s.l.modules[o.module]
+        if o.module is root or m.package is not package or m.is_prelude or o.module in seen { continue }
         seen.push(o.module)!
         others.push((label: load.module_label(s.l, o.module), module: o.module))!
     }
     others.items.sort_by(fn(a, b: ^const (label: string, module: usize)) -> bool => a.label < b.label)
     order := list((label: ?string, module: usize))
     order.push((label: null, module: root))!
-    for x in others.items { order.push((label: x.label, module: x.module))! }
-    for place in order.items {
+    for x in others { order.push((label: x.label, module: x.module))! }
+    for place in order {
         module := place.module
         names := list((bench: bool, name: string, span: source.Span))
         // Checking a test may load modules, which adds items: index the list each time.
-        for i in 0..s.l.other_items.items.len {
-            o := s.l.other_items.items[i]
+        for i in 0..s.l.other_items.len {
+            o := s.l.other_items[i]
             if o.module is not module { continue }
             .Test(t) := o.item.kind else continue
             text := string(t.name.bytes)
             prev: ?source.Span = null
-            for n in names.items {
+            for n in names {
                 if n.bench is t.bench and n.name is text { prev = n.span }
             }
             if p := prev {
@@ -70,7 +70,7 @@ check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body:
     b := cx.fn_body(&fb)
     cx.finish(b)
     s.in_test = false
-    def := &s.defs.items[usize(f)]
+    def := &s.defs[usize(f)]
     def.locals = cx.locals.items
     def.body = b
     return if bench { bench_entry(s, f, span) } else { test_entry(s, f, span) }
@@ -85,9 +85,9 @@ test_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     for e in ambient_effects(s, false).effects {
         if s.tys.effect_name(e.eff) in ("Out", "Err", "Env", "Sys") { effects.push(e)! }
     }
-    module := s.fns.items[usize(f)].module
+    module := s.fns[usize(f)].module
     entry := s.new_nested_fn(.Named, "<entry>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), types.effect_set(effects.items))
-    s.defs.items[usize(entry)].body = call
+    s.defs[usize(entry)].body = call
     return entry
 }
 
@@ -95,9 +95,9 @@ test_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
 /// under the system's handlers, as `main` does: its caller gives it to `entry_point`.
 bench_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     call := runner_call(s, f, span, "run_bench") else return null
-    module := s.fns.items[usize(f)].module
+    module := s.fns[usize(f)].module
     inner := s.new_nested_fn(.Named, "<bench>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), ambient_effects(s, false))
-    s.defs.items[usize(inner)].body = call
+    s.defs[usize(inner)].body = call
     return inner
 }
 

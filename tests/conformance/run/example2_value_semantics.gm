@@ -43,14 +43,14 @@ main :: fn() needs Out {
     print("{}\n", arr[1].n)
 
     m: [3][3]i32 = ---
-    for r in 0..3 { for c in 0..3 { m[r][c] = (r * 3 + c).trunc(i32) } }
+    for r in 0..3 { for c in 0..3 { m[r][c] = (r * 3 + c).to(i32) } }
     t := m
     for r in 0..3 { for c in 0..3 { m[r][c] = t[c][r] } }
     print("{}\n", m)
     k := 0
     idx :: fn(q: ^i32) -> usize {
         q^ += 1
-        return q^.trunc(usize)
+        return q^.to(usize)
     }
     v := [_]i32(10, 20, 30, 40)
     v[idx(&k)] += v[idx(&k)]

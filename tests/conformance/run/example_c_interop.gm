@@ -34,7 +34,7 @@ view :: fn(s: cstring) -> string => s[0..libc.strlen(s)]
 shout :: fn(s: string, out: []u8) -> string needs Sys {
     n := s.len.min(out.len)
     for i in 0..n {
-        out[i] = libc.toupper(c.c_int(s[i])).trunc(u8)
+        out[i] = libc.toupper(c.c_int(s[i])).to(u8)
     }
     return out[0..n]
 }
@@ -81,7 +81,7 @@ main :: fn() needs Out + Sys {
     // snprintf with every kind of variadic argument
     buf: [96]u8 = ---
     n := libc.snprintf(buf[..].ptr, buf.len, c"%d|%5.2f|%s|%x|%c|%lld", c.c_int(-5), 3.14159, c"str", c.c_uint(255), c.c_int(65), i64(1) << 40)
-    print("snprintf wrote {}: {}\n", n, buf[0..n.trunc(usize)])
+    print("snprintf wrote {}: {}\n", n, buf[0..n.wrap(usize)])
 
     // memcmp / memset on Gamma arrays
     a := [8]u8(fill: 7)

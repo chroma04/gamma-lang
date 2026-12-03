@@ -1,0 +1,24 @@
+//! stage: check
+// `using` takes a struct or a slice; an embedded slice gives no pointer coercion, a `[]const`
+// slice stays read-only, and names the slice lacks are errors about the struct (§5.10.3).
+Stack :: struct { using items: []u32 }
+Frozen :: struct { using items: []const u32 }
+Number :: struct { using n: u32 }  //~ ERROR a `using` field must have a struct or slice type, not `u32`
+
+as_ptr :: fn(s: ^Stack) -> ^[]u32 {
+    return s                        //~ ERROR expected `^[]u32`, found `^Stack`
+}
+
+back :: fn(p: ^[]u32) -> ^Stack {
+    return p.downcast_unchecked(Stack)  //~ ERROR `Stack` does not embed `[]u32` with `using`
+}
+
+write :: fn(f: Frozen) {
+    f[0] = 1                        //~ ERROR cannot assign to an immutable place
+}
+
+missing :: fn(s: Stack) -> bool {
+    return s.contains(1)            //~ ERROR type `Stack` has no method `contains`
+}
+
+main :: fn() {}

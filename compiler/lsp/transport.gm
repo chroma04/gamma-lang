@@ -49,9 +49,9 @@ close :: fn(b: ^Inbox) needs Sys {
 
 /// Removes the oldest message; the inbox is locked and has one.
 pop_front :: fn(b: ^Inbox) -> Incoming {
-    x := b.items.items[b.head]
+    x := b.items[b.head]
     b.head += 1
-    if b.head is b.items.items.len {
+    if b.head is b.items.len {
         b.items.clear()
         b.head = 0
     }
@@ -62,9 +62,9 @@ pop_front :: fn(b: ^Inbox) -> Incoming {
 /// are taken.
 take :: fn(b: ^Inbox) -> ?Incoming needs Sys {
     thread.lock(&b.lock)
-    while b.head is b.items.items.len and not b.closed { thread.wait(&b.ready, &b.lock) }
+    while b.head is b.items.len and not b.closed { thread.wait(&b.ready, &b.lock) }
     r: ?Incoming = null
-    if b.head < b.items.items.len { r = pop_front(b) }
+    if b.head < b.items.len { r = pop_front(b) }
     thread.unlock(&b.lock)
     return r
 }
@@ -73,7 +73,7 @@ take :: fn(b: ^Inbox) -> ?Incoming needs Sys {
 try_take :: fn(b: ^Inbox) -> Taken needs Sys {
     thread.lock(&b.lock)
     r := Taken.Empty
-    if b.head < b.items.items.len {
+    if b.head < b.items.len {
         r = .Got(pop_front(b))
     } else if b.closed {
         r = .Closed
@@ -118,7 +118,7 @@ pub ReadError :: union {
 /// input before any byte.
 read_line :: fn(inp: ^Input, limit: usize, line: ^List(u8)) needs Alloc + In {
     line.clear()
-    while line.items.len < limit {
+    while line.len < limit {
         if inp.pos >= inp.end {
             if not fill(inp) { return }
         }
@@ -140,8 +140,8 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
     defer line.deinit()
     while true {
         read_line(inp, MAX_HEADER_LINE + 1, &line)
-        if line.items.len is 0 { return null }
-        if line.items.len > MAX_HEADER_LINE { return !.Invalid("header line is too long") }
+        if line.len is 0 { return null }
+        if line.len > MAX_HEADER_LINE { return !.Invalid("header line is too long") }
         text := trim_end_newlines(line.items)
         if text.len is 0 {
             if not seen_header {
@@ -168,11 +168,11 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
     if n > MAX_BODY { return !.Invalid("message body is too large") }
     // Read at most `n` bytes without trusting it for an allocation.
     body := list(u8)
-    while body.items.len < n {
+    while body.len < n {
         if inp.pos >= inp.end {
             if not fill(inp) { return !.Ended }
         }
-        take := (inp.end - inp.pos).min(n - body.items.len)
+        take := (inp.end - inp.pos).min(n - body.len)
         body.extend(inp.buf[inp.pos..inp.pos + take])!
         inp.pos += take
     }

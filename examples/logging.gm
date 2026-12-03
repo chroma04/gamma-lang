@@ -143,9 +143,9 @@ test "a bad order is reported and skipped" {
     orders := [_]Order(Order(id: 1, item: "x", qty: 2, cents: 0), Order(id: 2, item: "y", qty: 2, cents: 7))
     total := with &cap { run_batch(orders[..]) }
     expect_eq(total, 14)
-    expect_eq(cap.lines.items.len, 4)
-    expect(cap.lines.items[0] is "missing price")
-    expect(cap.lines.items[3] is "batch closed")
+    expect_eq(cap.lines.len, 4)
+    expect(cap.lines[0] is "missing price")
+    expect(cap.lines[3] is "batch closed")
 }
 
 test "abort unwinds through defer" {
@@ -155,10 +155,10 @@ test "abort unwinds through defer" {
     total := with &cap { run_batch(orders[..]) }
     expect(total is null)
     // the clause runs first and logs the reason; unwinding then runs the `defer`
-    expect_eq(cap.lines.items.len, 3)
-    expect(cap.lines.items[0] is "quantity out of range")
-    expect(cap.lines.items[1] is "suspicious order")
-    expect(cap.lines.items[2] is "batch closed")
+    expect_eq(cap.lines.len, 3)
+    expect(cap.lines[0] is "quantity out of range")
+    expect(cap.lines[1] is "suspicious order")
+    expect(cap.lines[2] is "batch closed")
 }
 
 test "stats count by level" {

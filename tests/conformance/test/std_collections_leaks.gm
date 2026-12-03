@@ -33,7 +33,7 @@ test "a deque frees its ring after growing while wrapped" {
 test "a deque frees its old buffer on every growth" {
     d := dq.deque(u8)
     defer d.deinit()
-    for i in 0..1000 { ok(d.push_back(i.trunc(u8))) }
+    for i in 0..1000 { ok(d.push_back(i.wrap(u8))) }
     ok(d.reserve(5000))
     expect(d.capacity() >= 5000)
 }

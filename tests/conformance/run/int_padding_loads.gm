@@ -4,7 +4,7 @@ S :: struct { a: u7, b: i5 }
 main :: fn() needs Out {
     x: u8 = @black_box(0xFF)
     y := x.bits(u7)
-    print("{} {} {}\n", y is 127, y >> 1u8, y.trunc(u32))
+    print("{} {} {}\n", y is 127, y >> 1u8, y.wrap(u32))
     q := (&x).cast(^u7)
     print("{} {}\n", q^ is 127, q^ >> 1u8)
 

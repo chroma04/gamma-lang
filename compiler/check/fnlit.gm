@@ -53,10 +53,10 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
                 kept.push(e)!
             }
         }
-        effects = if open_effects.items.len is 0 { f.effects } else { types.effect_set(kept.items) }
+        effects = if open_effects.len is 0 { f.effects } else { types.effect_set(kept.items) }
     }
     // The literal passed for an iterator argument (§13.5), checked for being one below.
-    iterator_arg := lit.span in cx.iterator_args.items
+    iterator_arg := lit.span in cx.iterator_args
     infer_ret := (ret_known is null or iterator_arg) and lit.body is .Expr(_)
     infer_block := ret_known is null and lit.body is .Block(_)
     ret := ret_known else tys.unit()
@@ -70,7 +70,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     if open { cx.open_fns.push(fn_id)! }
     // The functions written inside this one are checked first: the self-reference check
     // looks into them too.
-    nested_start := cx.nested.items.len
+    nested_start := cx.nested.len
     param_ids := list(u32)
     for p in params {
         id := cx.new_local(p.name, p.ty, false, p.span)
@@ -97,10 +97,10 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
             return error_expr(cx.s, span)
         }
     }
-    for id in open_effects.items {
+    for id in open_effects {
         if not cx.infer_open_effect(id, frame.performed, &effects, fn_id, span) { return error_expr(cx.s, span) }
     }
-    if infer_ret or infer_block { cx.s.fns.items[usize(fn_id)].ret = final_ret }
+    if infer_ret or infer_block { cx.s.fns[usize(fn_id)].ret = final_ret }
     undeclared_is_error := name is not null and not frame.captures
     own := cx.route_performed(frame.performed, &effects, wants_pointer and name is null, undeclared_is_error)
     // The value carries the handler context where it is written for its own effects, so
@@ -110,9 +110,9 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         all := list(EffectRef)
         all.extend(effects.effects)!
         all.extend(own)!
-        cx.s.fns.items[usize(fn_id)].effects = types.effect_set(all.items)
+        cx.s.fns[usize(fn_id)].effects = types.effect_set(all.items)
     }
-    if frame.captures { cx.s.defs.items[usize(fn_id)].parent = cx.fn_id }
+    if frame.captures { cx.s.defs[usize(fn_id)].parent = cx.fn_id }
     cx.nested.push(NestedFn(fn_id: fn_id, params: param_ids.items, locals: frame.locals, body: body))!
     ptys := list(Ty)
     for p in params { ptys.push(p.ty)! }
@@ -121,7 +121,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     if f := expected and wants_pointer and not frame.captures { win64 = f.win64 }
     if win64 {
         if cx.s.within_sys(&effects) {
-            cx.s.fns.items[usize(fn_id)].win64 = true
+            cx.s.fns[usize(fn_id)].win64 = true
         } else {
             cx.error(span, "a function with a calling convention other than C must have effects at most `{Sys}` (§19.2)")
         }
@@ -162,7 +162,7 @@ literal_params :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expected: ?types.FnTy) ->
         annotated: ?Ty = null
         if t := p.ty { annotated = cx.resolve_ty(t) }
         for n in p.names {
-            i := params.items.len
+            i := params.len
             ty := cx.s.tys.error()
             if t := annotated {
                 ty = t
@@ -176,8 +176,8 @@ literal_params :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expected: ?types.FnTy) ->
             params.push(sema.ParamInfo(name: n.name, ty: ty, span: n.span, default: null, generic: null, rest: false))!
         }
     }
-    if f := expected and f.params.len is not params.items.len {
-        cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.items.len)!)
+    if f := expected and f.params.len is not params.len {
+        cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.len)!)
     }
     return params.items
 }
@@ -255,23 +255,23 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
     for p in performed {
         if p.effect_.eff is not id { continue }
         seen := false
-        for x in found.items {
+        for x in found {
             if types.cmp_ref(&x, &p.effect_) is 0 { seen = true }
         }
         if not seen { found.push(p.effect_)! }
     }
-    if found.items.len > 1 {
+    if found.len > 1 {
         names := list(string)
-        for e in found.items { names.push(str.format("`{}`", cx.s.tys.show_ref(&e))!)! }
+        for e in found { names.push(str.format("`{}`", cx.s.tys.show_ref(&e))!)! }
         cx.error(span, str.format("this performs {}, so the type it is passed at cannot be inferred; write the type argument", str.join(names.items, " and ")!)!)
         return false
     }
-    if found.items.len is 1 {
+    if found.len is 1 {
         all := list(EffectRef)
         all.extend(effects.effects)!
-        all.push(found.items[0])!
+        all.push(found[0])!
         effects^ = types.effect_set(all.items)
-        cx.s.fns.items[usize(fn_id)].effects = effects^
+        cx.s.fns[usize(fn_id)].effects = effects^
     }
     return true
 }
@@ -284,7 +284,7 @@ recursive_without_ret :: fn(cx: ^FnCx, name: string, span: source.Span) needs Al
 /// literals written in it (the entries of `cx.nested` from `start` on).
 check_no_self_reference :: fn(cx: ^FnCx, fn_id: u32, start: usize, name: string, span: source.Span) needs Alloc {
     refers := false
-    for n in cx.nested.items[start..cx.nested.items.len] {
+    for n in cx.nested[start..cx.nested.len] {
         visit(n.body, fn(e: ^Expr) {
             match e.kind {
                 .FnRef(f) => if f is fn_id { refers = true }
@@ -316,12 +316,12 @@ nested_fn_binding :: fn(cx: ^FnCx, name: ast.Ident, lit: ^const ast.FnLit, span:
         // It captures: an immutable local holding a second-class value. The name,
         // declared as a nested function for its body, now names the local.
         id := cx.new_local(name.name, v.ty, false, name.span)
-        scope := &cx.scopes.items[cx.scopes.items.len - 1]
-        j := scope.items.len
+        scope := &cx.scopes[cx.scopes.len - 1]
+        j := scope.len
         while j > 0 {
             j -= 1
-            if scope.items[j].name is name.name {
-                scope.items[j].value = .Var(id)
+            if scope[j].name is name.name {
+                scope[j].value = .Var(id)
                 break
             }
         }

@@ -210,10 +210,10 @@ finish_int :: fn(fg: ^FnGen, fl: ast.Flavor, ii: IntInfo, lt: Ty, t: Ty, r: stri
 /// A C condition: the integer `v` (signed if `signed`) fits the type `ii`.
 arith_fits :: fn(ii: IntInfo, v: string, signed: bool) -> string needs Alloc {
     max := split_u128(ii_max(ii))
-    max_lit := str.format("(((unsigned __int128){}ULL << 64) | {}ULL)", max.1.trunc(u64), max.0.trunc(u64))!
+    max_lit := str.format("(((unsigned __int128){}ULL << 64) | {}ULL)", max.1.wrap(u64), max.0.wrap(u64))!
     if signed {
         min := split_u128(ii_min(ii))
-        min_lit := str.format("((__int128)(((unsigned __int128){}ULL << 64) | {}ULL))", min.1.trunc(u64), min.0.trunc(u64))!
+        min_lit := str.format("((__int128)(((unsigned __int128){}ULL << 64) | {}ULL))", min.1.wrap(u64), min.0.wrap(u64))!
         return str.format("((__int128)({}) >= {} && ((__int128)({}) < 0 || (unsigned __int128)({}) <= {}))", v, min_lit, v, v, max_lit)!
     }
     return str.format("((unsigned __int128)({}) <= {})", v, max_lit)!
@@ -233,10 +233,10 @@ arith_pointee_align :: fn(fg: ^FnGen, t: Ty) -> u64 needs Alloc {
 /// The nearest `f64` to the integer `v`.
 arith_int_to_f64 :: fn(v: bigint.Int) -> f64 {
     acc: f64 = 0.0
-    i := v.mag.items.len
+    i := v.mag.len
     while i > 0 {
         i -= 1
-        acc = acc * 4294967296.0 + f64(v.mag.items[i])
+        acc = acc * 4294967296.0 + f64(v.mag[i])
     }
     return if v.negative { -acc } else { acc }
 }

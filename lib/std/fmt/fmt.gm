@@ -264,7 +264,7 @@ put_u64 :: fn(v: u64, d: []u8, at: usize) -> usize {
     n: usize = 0
     t := v
     while t is not 0 {
-        d[at + n] = (t % 10).trunc(u8)
+        d[at + n] = (t % 10).to(u8)
         t /= 10
         n += 1
     }
@@ -294,13 +294,13 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
     if e >= 0 {
         // An integer below 2^1024: shift m into 32-bit limbs and divide by 10^9 repeatedly.
         limbs := [40]u32(fill: 0)
-        q := (e / 32).trunc(usize)
-        s := (e % 32).trunc(u32)
+        q := (e / 32).to(usize)
+        s := (e % 32).to(u32)
         w0 := (m & 0xffff_ffff) << s
-        limbs[q] = (w0 & 0xffff_ffff).trunc(u32)
+        limbs[q] = (w0 & 0xffff_ffff).wrap(u32)
         w1 := ((m >> 32) << s) + (w0 >> 32)
-        limbs[q + 1] = (w1 & 0xffff_ffff).trunc(u32)
-        limbs[q + 2] = (w1 >> 32).trunc(u32)
+        limbs[q + 1] = (w1 & 0xffff_ffff).wrap(u32)
+        limbs[q + 2] = (w1 >> 32).wrap(u32)
         top := q + 3
         count: usize = 0
         while top > 0 {
@@ -309,14 +309,14 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
             while i > 0 {
                 i -= 1
                 cur := (rem << 32) | u64(limbs[i])
-                limbs[i] = (cur / 1_000_000_000).trunc(u32)
+                limbs[i] = (cur / 1_000_000_000).to(u32)
                 rem = cur % 1_000_000_000
             }
             while top > 0 and limbs[top - 1] is 0 { top -= 1 }
             // 9 digits of rem, least significant first; the last chunk has no leading zeros.
             k: usize = 0
             while k < 9 and (top > 0 or rem is not 0) {
-                d[count] = (rem % 10).trunc(u8)
+                d[count] = (rem % 10).to(u8)
                 rem /= 10
                 count += 1
                 k += 1
@@ -334,31 +334,31 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
         return Expansion(n: count, point: count)
     }
     // A fraction: m / 2^k with k > 0.
-    k := (0 - e).trunc(u32)
+    k := (0 - e).to(u32)
     point: usize = 0
     if k < 64 { point = put_u64(m >> k, d, 0) }
     n := point
     // The fractional part F / 2^k, as limbs. Multiplying by 10 puts the next decimal digit
     // in the bits at and above position k.
-    q := (k / 32).trunc(usize)
+    q := (k / 32).to(usize)
     s := k % 32
     limbs := [37]u32(fill: 0)
     frac := if k >= 64 { m } else { m & ((1 << k) - 1) }
-    limbs[0] = (frac & 0xffff_ffff).trunc(u32)
-    limbs[1] = (frac >> 32).trunc(u32)
+    limbs[0] = (frac & 0xffff_ffff).wrap(u32)
+    limbs[1] = (frac >> 32).wrap(u32)
     lowest: usize = 0
     while true {
         carry: u64 = 0
         i := lowest
         while i <= q {
             cur := u64(limbs[i]) * 10 + carry
-            limbs[i] = (cur & 0xffff_ffff).trunc(u32)
+            limbs[i] = (cur & 0xffff_ffff).wrap(u32)
             carry = cur >> 32
             i += 1
         }
-        limbs[q + 1] = carry.trunc(u32)
+        limbs[q + 1] = carry.to(u32)
         window := u64(limbs[q]) | (u64(limbs[q + 1]) << 32)
-        d[n] = (window >> s).trunc(u8)
+        d[n] = (window >> s).wrap(u8)
         n += 1
         limbs[q] = limbs[q] & ((1 << s) - 1)
         limbs[q + 1] = 0
@@ -385,7 +385,7 @@ decompose :: fn(x: f64) -> Parts {
     be := (bits >> 52) & 0x7ff
     frac := bits & 0xf_ffff_ffff_ffff
     if be is 0 { return Parts(m: frac, e: -1074) }
-    return Parts(m: frac | (1 << 52), e: be.trunc(i32) - 1075)
+    return Parts(m: frac | (1 << 52), e: be.wrap(i32) - 1075)
 }
 
 // Rounds the `n` digits in `d` to their first `keep` digits, half to even, exactly as the
@@ -523,7 +523,7 @@ sci_digits :: fn(x: f64, sig: usize, d: []u8) -> SciDigits {
     if ex.n is 0 { return r }
     while d[r.first] is 0 { r.first += 1 }
     r.avail = ex.n - r.first
-    r.exp = ex.point.trunc(i32) - 1 - r.first.trunc(i32)
+    r.exp = ex.point.to(i32) - 1 - r.first.to(i32)
     r.carry = round_digits(d[r.first..ex.n], r.avail, sig)
     if r.carry { r.exp += 1 }
     return r
@@ -546,7 +546,7 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
     places := usize(digits)
     sd := sci_digits(x, places + 1, d[..])
     neg := x.sign_bit()
-    ae := (if sd.exp < 0 { 0 - sd.exp } else { sd.exp }).trunc(u32)
+    ae := (if sd.exp < 0 { 0 - sd.exp } else { sd.exp }).to(u32)
     exp_digits: usize = if ae >= 100 { 3 } else { 2 }
     total := 1 + 2 + exp_digits
     if neg { total += 1 }
@@ -574,7 +574,7 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
     v := ae
     while k > 0 {
         k -= 1
-        buf[out + k] = '0' + (v % 10).trunc(u8)
+        buf[out + k] = '0' + (v % 10).to(u8)
         v /= 10
     }
     out += exp_digits
@@ -605,12 +605,12 @@ pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     p := if precision is 0 { 1 } else { usize(precision) }
     d := [DIGITS]u8(fill: 0)
     sd := sci_digits(x, p, d[..])
-    if sd.exp >= -4 and sd.exp.trunc(i64) < p.trunc(i64) {
-        places := (p.trunc(i64) - 1 - sd.exp.trunc(i64)).trunc(u32)
+    if sd.exp >= -4 and sd.exp.to(i64) < p.to(i64) {
+        places := (p.to(i64) - 1 - sd.exp.to(i64)).to(u32)
         r := fixed(x, places, buf)
         return buf[0..trim_fraction(r, r.len)]
     }
-    r := sci(x, (p - 1).trunc(u32), buf)
+    r := sci(x, (p - 1).to(u32), buf)
     pe: usize = 0
     for i in 0..r.len {
         if r[i] is 'e' { pe = i }

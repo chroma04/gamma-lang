@@ -119,10 +119,10 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
     if fg.g.is_plain(f) {
         // C's `_Bool` crosses the boundary as 0 or 1 either way.
         foreign_ := def.kind is .Foreign(_)
-        n := tys.items.len.min(vals.len)
+        n := tys.len.min(vals.len)
         args := list(string)
         for i in 0..n {
-            t := tys.items[i]
+            t := tys[i]
             // Gamma's plain functions take large values by address (see `gen_body`).
             if not foreign_ and fg.g.ty.by_ref(t) {
                 args.push(fg.gamma_arg(t, vals[i]))!
@@ -134,7 +134,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         call: string = str.format("{}({})", name, str.join(args.items, ", ")!)!
         if not foreign_ and fg.g.ty.by_ref(def.ret) {
             rest := list(u8)
-            for a in args.items { rest.write(", {}", a)! }
+            for a in args { rest.write(", {}", a)! }
             r = fg.out_call(def.ret, name, rest.items)
         } else if fg.g.ty.is_void(def.ret) {
             fg.linef("{};", call)
@@ -205,7 +205,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
     plain_ret: string = if fg.g.ty.is_void(ret) { "void" } else { fg.g.ty.plain_cty(ret) }
     ps := list(string)
     for p in tys { ps.push(fg.g.ty.plain_cty(p))! }
-    plain_params: string = if ps.items.len is 0 { "void" } else { str.join(ps.items, ", ")! }
+    plain_params: string = if ps.len is 0 { "void" } else { str.join(ps.items, ", ")! }
     plain_ty := str.format("{} ({}*)({})", plain_ret, conv_attr(win64), plain_params)!
     p := fg.tmp(fg.g.prog.s.tys.intern(.Rawptr), code)
     res: ?string = null

@@ -151,21 +151,21 @@ prune :: fn(dir: string) needs Alloc + Clock + Fs {
         }
         progs.push(CachedProgram(modified: info.modified, path: p))!
     }
-    if progs.items.len <= KEPT_PROGRAMS { return }
+    if progs.len <= KEPT_PROGRAMS { return }
     // Oldest first, by time and then name.
-    n := progs.items.len
+    n := progs.len
     for i in 1..n {
         j := i
-        while j > 0 and (progs.items[j - 1].modified > progs.items[j].modified or (progs.items[j - 1].modified is progs.items[j].modified and progs.items[j - 1].path > progs.items[j].path)) {
-            tmp := progs.items[j - 1]
-            progs.items[j - 1] = progs.items[j]
-            progs.items[j] = tmp
+        while j > 0 and (progs[j - 1].modified > progs[j].modified or (progs[j - 1].modified is progs[j].modified and progs[j - 1].path > progs[j].path)) {
+            tmp := progs[j - 1]
+            progs[j - 1] = progs[j]
+            progs[j] = tmp
             j -= 1
         }
     }
     recent := now - 600 * NS_PER_SECOND
     for i in 0..(n - KEPT_PROGRAMS) {
-        if progs.items[i].modified < recent { _ = Fs.remove(progs.items[i].path) }
+        if progs[i].modified < recent { _ = Fs.remove(progs[i].path) }
     }
 }
 
@@ -217,17 +217,17 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
         todo_tmp.push(private_name(dir, str.format("unit-{}", key)!, "o"))!
         todo_obj.push(obj)!
     }
-    if todo_c.items.len > 0 {
+    if todo_c.len > 0 {
         if not compile_objects(tc, flags, todo_c.items, todo_tmp.items, jobs) {
-            for o in todo_tmp.items { _ = Fs.remove(o) }
-            for c in todo_c.items { _ = Fs.remove(c) }
+            for o in todo_tmp { _ = Fs.remove(o) }
+            for c in todo_c { _ = Fs.remove(c) }
             return .Failed
         }
         for i, tmp in enumerate(todo_tmp.items) {
             // The source stays next to its object, for `#line` directives and debuggers.
-            _ = rename_or_remove(todo_c.items[i], todo_c_final.items[i])
-            rename_or_remove(tmp, todo_obj.items[i]) else {
-                eprint("gamma: cannot put {} in the cache\n", todo_obj.items[i])
+            _ = rename_or_remove(todo_c[i], todo_c_final[i])
+            rename_or_remove(tmp, todo_obj[i]) else {
+                eprint("gamma: cannot put {} in the cache\n", todo_obj[i])
                 return .Failed
             }
         }
@@ -295,7 +295,7 @@ test "unit objects used in the last day are kept" {
         pruned := units_to_prune(objs.items, now)
         expect_eq(pruned.len, 1)
         expect_eq(pruned[0], "old.o")
-        expect_eq(units_to_prune(objs.items[0..KEPT_UNITS], now).len, 0)
+        expect_eq(units_to_prune(objs[0..KEPT_UNITS], now).len, 0)
     }
 }
 
@@ -345,7 +345,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
     link := pkg.no_link()
     link.libs = extras.libs.items
     link.lib_dirs = extras.lib_dirs.items
-    version: ?string = if extras.sources.items.len > 0 { compiler_version(tc) } else { null }
+    version: ?string = if extras.sources.len > 0 { compiler_version(tc) } else { null }
     for i, src in enumerate(extras.sources.items) {
         flags := pkg.object_flags(debug, debug_info, &src)
         if obj := package_object(tc, flags.items, &src, version) {
@@ -426,7 +426,7 @@ package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^cons
 /// read.
 deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
     out := list(u8)
-    for p in make_prerequisites(rule).items {
+    for p in make_prerequisites(rule) {
         text := fs.read_all(p) else return null
         out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)!
     }
@@ -472,7 +472,7 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
             continue
         }
         if c in (' ', '\t', '\n', '\r') {
-            if word.items.len > 0 {
+            if word.len > 0 {
                 w := dupe(word.items)!
                 word.clear()
                 if in_target {
@@ -493,13 +493,13 @@ test "make prerequisites" {
     defer a.deinit()
     with a.allocator() {
         words := make_prerequisites("x.o: a.c inc/a.h \\\n  b\\ c.h $$d.h\n")
-        expect_eq(words.items.len, 4)
-        expect_eq(words.items[0], "a.c")
-        expect_eq(words.items[1], "inc/a.h")
-        expect_eq(words.items[2], "b c.h")
-        expect_eq(words.items[3], "$d.h")
+        expect_eq(words.len, 4)
+        expect_eq(words[0], "a.c")
+        expect_eq(words[1], "inc/a.h")
+        expect_eq(words[2], "b c.h")
+        expect_eq(words[3], "$d.h")
         win := make_prerequisites("C:/t/x.o: C:/src/a.c \\\r\n C:/inc/a.h\r\n")
-        expect_eq(win.items.len, 2)
-        expect_eq(win.items[1], "C:/inc/a.h")
+        expect_eq(win.len, 2)
+        expect_eq(win[1], "C:/inc/a.h")
     }
 }

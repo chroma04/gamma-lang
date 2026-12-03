@@ -31,7 +31,7 @@ CopyScan :: struct {
 
 /// Reports the locals of function `f` that are copies of such a value and are changed.
 mutated_copies :: fn(s: ^sema.Sema, f: usize, out: ^List(Finding)) needs Alloc {
-    def := &s.defs.items[f]
+    def := &s.defs[f]
     body := def.body else return
     allocator := allocator_ty(s) else return
     sc := CopyScan(
@@ -45,7 +45,7 @@ mutated_copies :: fn(s: ^sema.Sema, f: usize, out: ^List(Finding)) needs Alloc {
     sc.copy_expr(body)
     found := sc.changed
     found.items.sort_by_key(fn(x: ^const (local: u32, at: source.Span)) -> u32 => x.local)
-    for c in found.items {
+    for c in found {
         origin := sc.candidates.get(c.local) else continue
         if sc.whole.contains(c.local) or sc.assigned.contains(text_of(s.l.sm, origin)) { continue }
         local := def.locals[usize(c.local)]
@@ -105,7 +105,7 @@ assign_target :: fn(sc: ^CopyScan, place: ^Expr) needs Alloc {
 
 /// Records the first change made through local `l`.
 change :: fn(sc: ^CopyScan, l: u32, at: source.Span) needs Alloc {
-    for c in sc.changed.items {
+    for c in sc.changed {
         if c.local is l { return }
     }
     sc.changed.push((local: l, at: at))!
@@ -148,7 +148,7 @@ copy_expr :: fn(sc: ^CopyScan, e: ^Expr) needs Alloc {
         }
         // Function literals capture the locals they use: leave those alone.
         .Closure(f), .FnRef(f) => {
-            if b := sc.s.defs.items[usize(f)].body { captured(b, &sc.whole) }
+            if b := sc.s.defs[usize(f)].body { captured(b, &sc.whole) }
         }
         _ => {}
     }
@@ -215,15 +215,15 @@ rooted_local :: fn(s: ^const sema.Sema, p: ^Expr) -> ?Rooted {
 /// `Allocator` that resizes it: the elements of a buffer whose length and capacity live in
 /// the value itself.
 holds_buffer :: fn(s: ^sema.Sema, allocator: types.Ty, t: types.Ty, seen: ^List(types.Ty)) -> bool needs Alloc {
-    for x in seen.items {
+    for x in seen {
         if x is t { return false }
     }
     seen.push(t)!
     tys := &s.tys
     match tys.kind(t) {
         .Adt(id, _) => {
-            if usize(id) >= s.adts.items.len { return false }
-            .Struct(sd) := s.adts.items[usize(id)].kind else return false
+            if usize(id) >= s.adts.len { return false }
+            .Struct(sd) := s.adts[usize(id)].kind else return false
             if sd.bits is not null { return false }
             has_slice := false
             has_alloc := false

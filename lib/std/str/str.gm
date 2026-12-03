@@ -452,12 +452,12 @@ right_shift :: fn(a: ^Decimal, k: u32) {
         n = n * 10 + u64(a.d[r])
         r += 1
     }
-    a.dp -= r.trunc(i64) - 1
+    a.dp -= r.to(i64) - 1
     mask: u64 = (u64(1) << k) - 1
     while r < a.nd {
         dig := n >> k
         n &= mask
-        a.d[w] = dig.trunc(u8)
+        a.d[w] = dig.to(u8)
         w += 1
         n = n * 10 + u64(a.d[r])
         r += 1
@@ -466,7 +466,7 @@ right_shift :: fn(a: ^Decimal, k: u32) {
         dig := n >> k
         n &= mask
         if w < MAX_DIGITS {
-            a.d[w] = dig.trunc(u8)
+            a.d[w] = dig.to(u8)
             w += 1
         } else if dig > 0 {
             a.trunc = 1
@@ -489,13 +489,13 @@ left_shift :: fn(a: ^Decimal, k: u32) {
         r -= 1
         n += u64(a.d[r]) << k
         quo := n / 10
-        scratch[end - 1 - p] = (n - 10 * quo).trunc(u8)
+        scratch[end - 1 - p] = (n - 10 * quo).to(u8)
         p += 1
         n = quo
     }
     while n > 0 {
         quo := n / 10
-        scratch[end - 1 - p] = (n - 10 * quo).trunc(u8)
+        scratch[end - 1 - p] = (n - 10 * quo).to(u8)
         p += 1
         n = quo
     }
@@ -505,7 +505,7 @@ left_shift :: fn(a: ^Decimal, k: u32) {
     for i in keep..p {
         if scratch[start + i] is not 0 { a.trunc = 1 }
     }
-    a.dp += p.trunc(i64) - a.nd.trunc(i64)
+    a.dp += p.to(i64) - a.nd.to(i64)
     a.nd = keep
     trim_decimal(a)
 }
@@ -518,13 +518,13 @@ shift :: fn(a: ^Decimal, k: i64) {
         left_shift(a, 60)
         left -= 60
     }
-    if left > 0 { left_shift(a, left.trunc(u32)) }
+    if left > 0 { left_shift(a, left.to(u32)) }
     right := -k
     while right > 60 {
         right_shift(a, 60)
         right -= 60
     }
-    if right > 0 { right_shift(a, right.trunc(u32)) }
+    if right > 0 { right_shift(a, right.to(u32)) }
 }
 
 // Whether `a` rounded to `nd` digits rounds up (half to even).
@@ -541,7 +541,7 @@ should_round_up :: fn(a: ^const Decimal, nd: usize) -> bool {
 // The integer part of `a`, rounded half to even. Only used when it is below 2^64.
 rounded_integer :: fn(a: ^const Decimal) -> u64 {
     if a.dp < 0 { return 0 }
-    dp := a.dp.trunc(usize)
+    dp := a.dp.to(usize)
     n: u64 = 0
     i: usize = 0
     while i < dp and i < a.nd {
@@ -561,7 +561,7 @@ rounded_integer :: fn(a: ^const Decimal) -> u64 {
 // `bias` of the exponent field 0. Too large is infinity.
 decimal_bits :: fn(a: ^Decimal, mant_bits, exp_bits: u32, bias: i64) -> u64 {
     emax := (i64(1) << exp_bits) - 1
-    inf: u64 = emax.trunc(u64) << mant_bits
+    inf: u64 = emax.wrap(u64) << mant_bits
     if a.nd is 0 { return 0 }
     if a.dp > 310 { return inf }
     if a.dp < -330 { return 0 }
@@ -569,13 +569,13 @@ decimal_bits :: fn(a: ^Decimal, mant_bits, exp_bits: u32, bias: i64) -> u64 {
     exp: i64 = 0
     while a.dp > 0 {
         n: i64 = 27
-        if a.dp < 9 { n = POWTAB[a.dp.trunc(usize)] }
+        if a.dp < 9 { n = POWTAB[a.dp.to(usize)] }
         shift(a, -n)
         exp += n
     }
     while a.dp < 0 or (a.dp is 0 and a.d[0] < 5) {
         n: i64 = 27
-        if -a.dp < 9 { n = POWTAB[(-a.dp).trunc(usize)] }
+        if -a.dp < 9 { n = POWTAB[(-a.dp).to(usize)] }
         shift(a, n)
         exp -= n
     }
@@ -589,7 +589,7 @@ decimal_bits :: fn(a: ^Decimal, mant_bits, exp_bits: u32, bias: i64) -> u64 {
     }
     if exp - bias >= emax { return inf }
     // The significand: 1 + mant_bits bits, rounded.
-    shift(a, 1 + mant_bits.trunc(i64))
+    shift(a, 1 + mant_bits.to(i64))
     mant := rounded_integer(a)
     if mant is u64(2) << mant_bits {
         // Rounding added a bit.
@@ -599,7 +599,7 @@ decimal_bits :: fn(a: ^Decimal, mant_bits, exp_bits: u32, bias: i64) -> u64 {
     }
     // Without the leading bit, the number is subnormal.
     if mant & (u64(1) << mant_bits) is 0 { exp = bias }
-    return (mant & ((u64(1) << mant_bits) - 1)) | ((exp - bias).trunc(u64) << mant_bits)
+    return (mant & ((u64(1) << mant_bits) - 1)) | ((exp - bias).wrap(u64) << mant_bits)
 }
 
 // The float of type `T` with the bits `b` (in the low bits).
@@ -609,7 +609,7 @@ from_bits :: fn(T: type, b: u64) -> T where Float(T) {
     n := @size_of(T)
     for i in 0..n {
         at := if target.endian is .Little { i } else { n - 1 - i }
-        bytes[at] = ((b >> (8 * i).trunc(u32)) & 0xff).trunc(u8)
+        bytes[at] = ((b >> (8 * i).wrap(u32)) & 0xff).wrap(u8)
     }
     return x
 }

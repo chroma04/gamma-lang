@@ -50,7 +50,7 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
         .Ident(id) => {
             // A constant of the module: `DEBUG :: true`.
             d := l.lookup(module, id.name) else return null
-            .Binding(b) := l.decls.items[d].item.kind else return null
+            .Binding(b) := l.decls[d].item.kind else return null
             if b.kind is .Var or b.ty is not null { return null }
             return l.eval(module, b.init, depth + 1)
         }
@@ -108,7 +108,7 @@ target_field :: fn(l: ^const Loader, name: string) -> ?Const => match name {
 
 /// The size in bytes of an integer or float type named `name`.
 type_size :: fn(l: ^const Loader, name: string) -> ?i64 {
-    if name in ("usize", "isize") { return l.target.ptr_bytes.trunc(i64) }
+    if name in ("usize", "isize") { return l.target.ptr_bytes.to(i64) }
     if name in ("f16", "f32", "f64") { return if name is "f16" { 2 } else if name is "f32" { 4 } else { 8 } }
     if name is "bool" { return 1 }
     if not is_reserved_type_name(name) or name.len < 2 or name[0] not in ('u', 'i') { return null }

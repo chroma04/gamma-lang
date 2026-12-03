@@ -90,7 +90,7 @@ position :: fn(ix: ^const LineIndex, offset_in: usize, enc: Encoding) -> (line: 
         col += width(enc, ix.text[i])
         i += char_len(ix.text[i])
     }
-    return (line: line.trunc(u32), character: col.trunc(u32))
+    return (line: line.to(u32), character: col.to(u32))
 }
 
 /// The byte offset of a position. A character past the end of its line gives the end of

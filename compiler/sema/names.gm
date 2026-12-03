@@ -28,9 +28,9 @@ pub lookup_module_name :: fn(s: ^Sema, module: usize, name: string) -> ?usize ne
     }
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, name) else return null
-    m := &s.l.modules.items[module]
+    m := &s.l.modules[module]
     if m.is_prelude { return d }
-    if s.l.decls.items[d].item.vis is not .Public { return null }
+    if s.l.decls[d].item.vis is not .Public { return null }
     // The name `core` for the core library itself is the standard library's (§22).
     if name is "core" { return if m.is_std { d } else { null } }
     return if s.universe_hidden(d) { null } else { d }
@@ -38,15 +38,15 @@ pub lookup_module_name :: fn(s: ^Sema, module: usize, name: string) -> ?usize ne
 
 /// Records that a name was resolved to declaration `d` (for `gamma lint`).
 note_decl_use :: fn(s: ^Sema, d: usize) needs Alloc {
-    while s.decl_uses.items.len <= d { s.decl_uses.push(false)! }
-    s.decl_uses.items[d] = true
+    while s.decl_uses.len <= d { s.decl_uses.push(false)! }
+    s.decl_uses[d] = true
 }
 
 /// Records that declaration `d` is named from module `from` (for `gamma lint`).
 pub note_use_from :: fn(s: ^Sema, d: usize, from: usize) needs Alloc {
-    if s.l.decls.items[d].module is from { return }
-    while s.outside_uses.items.len <= d { s.outside_uses.push(false)! }
-    s.outside_uses.items[d] = true
+    if s.l.decls[d].module is from { return }
+    while s.outside_uses.len <= d { s.outside_uses.push(false)! }
+    s.outside_uses[d] = true
 }
 
 /// Records that the local declared at `decl` is used by name at `at` (for `gamma lint`).
@@ -58,13 +58,13 @@ pub note_local_use :: fn(s: ^Sema, decl: source.Span, at: source.Span) needs All
 }
 
 /// Whether a name was resolved to declaration `d`.
-pub is_decl_used :: fn(s: ^const Sema, d: usize) -> bool => d < s.decl_uses.items.len and s.decl_uses.items[d]
+pub is_decl_used :: fn(s: ^const Sema, d: usize) -> bool => d < s.decl_uses.len and s.decl_uses[d]
 
 /// Whether declaration `d` is named from a module other than its own.
-pub is_used_outside :: fn(s: ^const Sema, d: usize) -> bool => d < s.outside_uses.items.len and s.outside_uses.items[d]
+pub is_used_outside :: fn(s: ^const Sema, d: usize) -> bool => d < s.outside_uses.len and s.outside_uses[d]
 
 /// Whether the core library's public declaration `d` is left out of the universe scope.
-pub universe_hidden :: fn(s: ^const Sema, d: usize) -> bool => s.l.decls.items[d].name.name in UNIVERSE_HIDDEN[..]
+pub universe_hidden :: fn(s: ^const Sema, d: usize) -> bool => s.l.decls[d].name.name in UNIVERSE_HIDDEN[..]
 
 /// For an unknown name that the core library declares but leaves out of the universe
 /// scope, how to reach it.
@@ -75,7 +75,7 @@ universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
     }
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, name) else return null
-    if not s.universe_hidden(d) or s.l.decls.items[d].state is .Module(_) { return null }
+    if not s.universe_hidden(d) or s.l.decls[d].state is .Module(_) { return null }
     if m := std_home(name) {
         return str.format("`{}` is declared by `{}`: import it and write `{}.{}`", name, m, module_alias(m), name)!
     }
@@ -111,14 +111,14 @@ op_hint :: fn(effect_: string, name: string, qualifier: ?string) -> string needs
 /// is the name at its use in the file of `module`.
 import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?List(diag.Edit) needs Alloc {
     path := std_home(name) else return null
-    m := &s.l.modules.items[module]
+    m := &s.l.modules[module]
     if m.is_prelude or m.is_std { return null }
     alias := module_alias(path)
     edits := list(diag.Edit)
     existing: ?string = null
     last_import_end: ?u32 = null
-    for n in m.scope.items {
-        decl := &s.l.decls.items[n.decl]
+    for n in m.scope {
+        decl := &s.l.decls[n.decl]
         if decl.item.span.file is not span.file { continue }
         .Binding(b) := decl.item.kind else continue
         if b.ty is not null or b.names.len is not 1 { continue }
@@ -172,8 +172,8 @@ pub module_named :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?usize ne
 /// Whether modules `a` and `b` belong to the same package (§3.1).
 same_package :: fn(s: ^const Sema, a: usize, b: usize) -> bool {
     if a is b { return true }
-    ma := &s.l.modules.items[a]
-    mb := &s.l.modules.items[b]
+    ma := &s.l.modules[a]
+    mb := &s.l.modules[b]
     return not ma.is_prelude and not mb.is_prelude and ma.package is mb.package
 }
 
@@ -187,7 +187,7 @@ pub(package) visible :: fn(s: ^const Sema, vis: ast.Visibility, owner: usize, fr
 
 /// Whether declaration `d` can be named from module `from` (§3.3).
 pub(package) decl_visible :: fn(s: ^const Sema, d: usize, from: usize) -> bool {
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     return s.visible(decl.item.vis, decl.module, from)
 }
 
@@ -204,7 +204,7 @@ pub(package) public_module_member :: fn(s: ^Sema, m: usize, name: string, from: 
 /// The declaration `name` of module `m`, as named from module `from`; reports a missing
 /// one or one that `from` cannot see.
 pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?usize needs Alloc {
-    module_name := s.l.modules.items[m].name
+    module_name := s.l.modules[m].name
     if d := s.l.lookup(m, name.name) {
         if s.decl_visible(d, from) {
             s.note_decl_use(d)
@@ -212,7 +212,7 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
             s.check_deprecated(d, name.span)
             return d
         }
-        if s.l.decls.items[d].item.vis is .Package {
+        if s.l.decls[d].item.vis is .Package {
             s.error(name.span, str.format("`{}` is visible only in the package of the module `{}` (§3.3)", name.name, module_name)!)
         } else {
             s.error(name.span, str.format("`{}` is private to the module `{}` (§3.3)", name.name, module_name)!)
@@ -242,8 +242,8 @@ op_effect :: fn(s: ^const Sema, module: usize, name: string) -> ?string {
 
 /// The first effect of module `m` that has an operation `name`.
 effect_with_op :: fn(s: ^const Sema, m: usize, name: string, public_only: bool) -> ?string {
-    for n in s.l.modules.items[m].scope.items {
-        d := &s.l.decls.items[n.decl]
+    for n in s.l.modules[m].scope {
+        d := &s.l.decls[n.decl]
         if public_only and d.item.vis is not .Public { continue }
         .Binding(b) := d.item.kind else continue
         .Effect(lit) := b.init.kind else continue
@@ -266,7 +266,7 @@ pub unknown_name :: fn(s: ^Sema, module: usize, name: string, span: source.Span)
     if hint := s.universe_hint(name) {
         d.add_note(hint)
         if edits := s.import_fix(module, name, span) {
-            d.add_fix_edits(str.format("write `{}`", edits.items[edits.items.len - 1].text)!, edits.items)
+            d.add_fix_edits(str.format("write `{}`", edits[edits.len - 1].text)!, edits.items)
         }
     }
     s.emit(d)
@@ -274,8 +274,8 @@ pub unknown_name :: fn(s: ^Sema, module: usize, name: string, span: source.Span)
 
 /// The name of a public effect of module `m` that has an operation `name`.
 public_op_effect :: fn(s: ^const Sema, m: usize, name: string) -> ?string {
-    for n in s.l.modules.items[m].scope.items {
-        d := &s.l.decls.items[n.decl]
+    for n in s.l.modules[m].scope {
+        d := &s.l.decls[n.decl]
         if d.item.vis is .Private { continue }
         .Binding(b) := d.item.kind else continue
         .Effect(lit) := b.init.kind else continue
@@ -289,7 +289,7 @@ public_op_effect :: fn(s: ^const Sema, m: usize, name: string) -> ?string {
 /// Warns about a use at `span` of declaration `d` if it is `#deprecated("msg")` (§20.2).
 pub check_deprecated :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc {
     s.check_freestanding_use(d, span)
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     for attr in decl.item.attrs {
         if attr.name.name is not "deprecated" { continue }
         msg := ""
@@ -309,9 +309,9 @@ pub check_deprecated :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc {
 /// providers in a program's own code is an error: there is no operating system behind them.
 check_freestanding_use :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc {
     if s.l.target.os is not "Freestanding" or span is source.DUMMY { return }
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     name := decl.name.name
-    if not s.l.modules.items[decl.module].is_prelude or name not in ("heap_allocator", "system_io", "system_output") { return }
+    if not s.l.modules[decl.module].is_prelude or name not in ("heap_allocator", "system_io", "system_output") { return }
     path := s.l.sm.file(span.file).path
     if path.starts_with("<core>") or path.starts_with(s.l.std_root) or path.starts_with(s.l.std_canon) { return }
     s.error(span, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name)!)

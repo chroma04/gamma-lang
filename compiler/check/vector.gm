@@ -231,7 +231,7 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
             if not tys.is_float(lane) { return cx.lane_needs(n, vt, "float lanes", span) }
             return builtin(.LaneMap(.Sqrt), vt, one[..], span)
         }
-        "trunc", "round", "floor", "ceil", "sat" => return cx.vector_lane_conversion(recv, vt, n, args, span)
+        "trunc", "wrap", "round", "floor", "ceil", "sat" => return cx.vector_lane_conversion(recv, vt, n, args, span)
         "shuffle" => return cx.vector_shuffle(recv, vt, args, span)
         "store" => {
             if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
@@ -240,11 +240,11 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
         }
         _ => {}
     }
-    cx.error(span, str.format("vectors have no method `.{}`; they have `reduce_sum`, `reduce_min`, `reduce_max`, `min`, `max`, `abs`, `sqrt`, `to`, `trunc`, `round`, `floor`, `ceil`, `sat`, `shuffle`, `store` and the comparisons `lanes_eq`, `lanes_ne`, `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`, and masks `all`, `any`, `count` and `select` (§21.3)", n)!)
+    cx.error(span, str.format("vectors have no method `.{}`; they have `reduce_sum`, `reduce_min`, `reduce_max`, `min`, `max`, `abs`, `sqrt`, `to`, `trunc`, `wrap`, `round`, `floor`, `ceil`, `sat`, `shuffle`, `store` and the comparisons `lanes_eq`, `lanes_ne`, `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`, and masks `all`, `any`, `count` and `select` (§21.3)", n)!)
     return error_expr(cx.s, span)
 }
 
-/// `v.trunc(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the scalar conversion
+/// `v.trunc(T)`, `.wrap(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the scalar conversion
 /// (§6.6) of each lane to the integer type `T`, giving a vector of as many `T` lanes.
 vector_lane_conversion :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
@@ -255,15 +255,19 @@ vector_lane_conversion :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []
     from_float := tys.is_float(lane)
     from_int := tys.is_integer(lane)
     op: tir.LaneOp = match n {
-        "trunc" => .Trunc
+        "trunc", "wrap" => .Trunc
         "round" => .Round
         "floor" => .Floor
         "ceil" => .Ceil
         _ => .Sat
     }
-    // As for scalars: `trunc` and `sat` take integer or float lanes, the roundings float
-    // lanes; all give integer lanes.
-    src_ok := if op in (tir.LaneOp.Trunc, tir.LaneOp.Sat) { from_int or from_float } else { from_float }
+    // As for scalars: `wrap` takes integer lanes, `sat` integer or float lanes, the
+    // roundings float lanes; all give integer lanes.
+    src_ok := if n is "wrap" { from_int } else if op is .Sat { from_int or from_float } else { from_float }
+    if from_int and n is "trunc" {
+        cx.error(span, str.format("`.trunc` rounds float lanes; the integer lanes of `{}` convert with `.wrap(T)`, which keeps the low bits, or `.sat(T)` (§6.6)", cx.show(vt))!)
+        return error_expr(cx.s, span)
+    }
     if not tys.is_integer(t) or not sema.lane_type_ok(tys, t) or not src_ok {
         cx.error(span, str.format("`.{}(T)` converts the lanes of `{}` to integer lanes, not to `{}`", n, cx.show(vt), cx.show(t))!)
         return error_expr(cx.s, span)
@@ -316,7 +320,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
         x := cx.shuffle_index(v, vt, len, second is not null) else return error_expr(cx.s, span)
         idx.push(tir.mk(usize_t, .Int(bigint.from_u64(x)), v.span)^)!
     }
-    m := u64(idx.items.len)
+    m := u64(idx.len)
     if msg := cx.s.vector_shape_error(m, parts.elem) {
         cx.error(span, str.format("`.shuffle` makes a vector of one lane per index: {}", msg)!)
         return error_expr(cx.s, span)
@@ -324,7 +328,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
     all := list(Expr)
     all.push(recv^)!
     if w := second { all.push(w^)! }
-    for i in idx.items { all.push(i)! }
+    for i in idx { all.push(i)! }
     nv: u8 = if second is null { 1 } else { 2 }
     return tir.mk(tys.simd(m, parts.elem), .Builtin(.Shuffle(nv), all.items), span)
 }

@@ -48,7 +48,7 @@ no_watchers_are_registered_without_client_support :: fn(t: ^kit.T) -> kit.Fail!(
     _ = try l.initialize()
     try l.open(main, "main :: fn() {}\n")
     _ = try l.diagnostics(main, 1)
-    for m in l.queued.items {
+    for m in l.queued {
         try t.check(not text_is(field(m, "method"), "client/registerCapability"), "the server registered a capability: {}", show(m))
     }
     // The notification is accepted all the same.

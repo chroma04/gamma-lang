@@ -22,26 +22,26 @@ pub Plan :: struct {
 pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.FileId) -> bool) -> Plan needs Alloc {
     p := Plan(files: list(FileEdits), count: 0)
     for d in diags {
-        if d.fixes.items.len is not 1 { continue }
-        fix := &d.fixes.items[0]
-        if fix.edits.items.len is 0 { continue }
+        if d.fixes.len is not 1 { continue }
+        fix := &d.fixes[0]
+        if fix.edits.len is 0 { continue }
         movable := true
-        for e in fix.edits.items {
+        for e in fix.edits {
             if e.span is source.DUMMY or not editable(e.span.file) { movable = false }
         }
         if not movable { continue }
         // A fix planned already (by the same diagnostic of another instantiation of
         // generic code, say) is not applied twice.
         again := true
-        for e in fix.edits.items {
+        for e in fix.edits {
             if not p.planned(e) { again = false }
         }
         if again { continue }
         if not p.fits(fix) { continue }
-        for e in fix.edits.items {
+        for e in fix.edits {
             edits := p.edits_of(e.span.file)
             at: usize = 0
-            while at < edits.items.len and (edits.items[at].span.lo, edits.items[at].span.hi) <= (e.span.lo, e.span.hi) { at += 1 }
+            while at < edits.len and (edits[at].span.lo, edits[at].span.hi) <= (e.span.lo, e.span.hi) { at += 1 }
             edits.insert(at, e)!
         }
         p.count += 1
@@ -52,19 +52,19 @@ pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.Fil
 /// The edits of `file`, added to the plan if it has none yet.
 edits_of :: fn(p: ^Plan, file: source.FileId) -> ^List(diag.Edit) needs Alloc {
     mut_at: usize = 0
-    while mut_at < p.files.items.len and p.files.items[mut_at].file < file { mut_at += 1 }
-    if mut_at < p.files.items.len and p.files.items[mut_at].file is file { return &p.files.items[mut_at].edits }
+    while mut_at < p.files.len and p.files[mut_at].file < file { mut_at += 1 }
+    if mut_at < p.files.len and p.files[mut_at].file is file { return &p.files[mut_at].edits }
     p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)))!
-    return &p.files.items[mut_at].edits
+    return &p.files[mut_at].edits
 }
 
 same_edit :: fn(a, b: diag.Edit) -> bool => a.span.file is b.span.file and a.span.lo is b.span.lo and a.span.hi is b.span.hi and a.text is b.text
 
 /// Whether `e` is planned already.
 planned :: fn(p: ^const Plan, e: diag.Edit) -> bool {
-    for f in p.files.items {
+    for f in p.files {
         if f.file is e.span.file {
-            for o in f.edits.items {
+            for o in f.edits {
                 if same_edit(o, e) { return true }
             }
         }
@@ -76,12 +76,12 @@ planned :: fn(p: ^const Plan, e: diag.Edit) -> bool {
 /// insertions at the same place overlap (their order would be arbitrary).
 fits :: fn(p: ^const Plan, fix: ^const diag.Fix) -> bool {
     for i, e in enumerate(fix.edits.items) {
-        for o in fix.edits.items[..i] {
+        for o in fix.edits[..i] {
             if overlap(e, o) { return false }
         }
-        for f in p.files.items {
+        for f in p.files {
             if f.file is e.span.file {
-                for o in f.edits.items {
+                for o in f.edits {
                     if overlap(e, o) { return false }
                 }
             }
@@ -135,7 +135,7 @@ pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
 pub render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
     out := list(u8)
     diags.sort()
-    for d in diags.list.items { diag.render(sm, &d, format, &out) }
+    for d in diags.list { diag.render(sm, &d, format, &out) }
     Err.write(out.items)
     diags.list.clear()
 }
@@ -177,11 +177,11 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             n: usize = 0
             if round < 10 {
                 todo := list(^const diag.Diagnostic)
-                for i in 0..diags.list.items.len { todo.push(&diags.list.items[i])! }
+                for i in 0..diags.list.len { todo.push(&diags.list[i])! }
                 p := plan(todo.items, fn(f: source.FileId) -> bool => editable(&scope, sm.file(f).path))
                 n = p.count
                 if n > 0 {
-                    for fe in p.files.items {
+                    for fe in p.files {
                         file := sm.file(fe.file)
                         text := apply(file.text, fe.edits.items)
                         if not write_file(file.path, text) {
@@ -198,7 +198,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             if n is 0 {
                 render(&sm, &diags, setup.format)
                 if fixes > 0 and setup.format is not .Json {
-                    eprint("gamma: applied {} fix{} in {} file{}\n", fixes, plural_es(fixes), files.items.len, plural_s(files.items.len))
+                    eprint("gamma: applied {} fix{} in {} file{}\n", fixes, plural_es(fixes), files.len, plural_s(files.len))
                 }
                 return if ok { 0 } else { 1 }
             }

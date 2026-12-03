@@ -27,6 +27,7 @@ An operation with a precondition that is verified at run time in Debug, Checked 
 | --- | --- | --- |
 | `+ - * <<` and unary `-` on integers (plain flavor) | no overflow | an unspecified value |
 | shift by at least the width (any flavor) | amount less than the width | an unspecified value |
+| `x.to(T)` between integer types | the value fits `T` | an unspecified value |
 | `x.trunc(T)`, `.round`, `.floor`, `.ceil` from float to integer | in range, not NaN | an unspecified value |
 | `x?` on an optional | not `null` | an unspecified value |
 | `x!` on a result | not an error | an unspecified value |
@@ -147,7 +148,7 @@ test "narrowing conversions" {
     big: u32 = 300
     expect(big.checked(u8) is null)
     expect(big.sat(u8) is 255)
-    expect(big.trunc(u8) is 44)
+    expect(big.wrap(u8) is 44)
 }
 ```
 

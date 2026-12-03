@@ -45,7 +45,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
         members := list(Expr)
         etys := list(Ty)
         jr := cx.infer.resolve(cx.s, joined)
-        for v in vals.items {
+        for v in vals {
             m := v
             mt := cx.infer.resolve(cx.s, m.ty)
             if mt is not jr and not tys.has_infer(mt) and cx.coercion_steps(mt, jr) is not null { m = cx.coerce(m, jr) }
@@ -57,6 +57,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     } else {
         cx.expr(container, null)
     }
+    if s := cx.using_slice(c) { c = s } else { cx.note_embedded_read(c, null) }
     ct := cx.infer.resolve(cx.s, c.ty)
     // A range value: `r.lo <= x and x < r.hi`.
     if r := cx.s.range_of(ct) {
@@ -99,7 +100,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
             items := list(Expr)
             jts := list(Ty)
             for k in 0..es.len {
-                field := tir.mk(es[k], .Field(tir.mk(ct, .Local(t), span), k.trunc(u32)), span)
+                field := tir.mk(es[k], .Field(tir.mk(ct, .Local(t), span), k.to(u32)), span)
                 items.push(cx.coerce(field, j)^)!
                 jts.push(j)!
             }
@@ -143,7 +144,7 @@ join_members :: fn(cx: ^FnCx, elem: ^Expr, members: []const ^Expr) -> Ty needs L
     joined := cx.join_type(all.items)
     // Only a type that every member and the element reach by coercion.
     jr := cx.infer.resolve(cx.s, joined)
-    for t in all.items {
+    for t in all {
         r := cx.infer.resolve(cx.s, t)
         if r is not jr and cx.coercion_steps(r, jr) is null { return elem.ty }
     }
@@ -315,6 +316,8 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
     span := f.span
     src := cx.soa_deref(src0)
     if info := cx.soa_of(src) { return cx.soa_for(f, src, info) }
+    // A struct embedding a slice iterates the slice (§5.10.3).
+    if s := cx.using_slice(src) { src = s } else { cx.note_embedded_read(src, null) }
     st := cx.infer.resolve(cx.s, src.ty)
     slice: ^Expr = src
     elem: Ty = st
@@ -368,7 +371,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             t := cx.temp(st, span)
             items := list(Expr)
             for k in 0..elems.len {
-                field := tir.mk(elems[k], .Field(tir.mk(st, .Local(t), span), k.trunc(u32)), span)
+                field := tir.mk(elems[k], .Field(tir.mk(st, .Local(t), span), k.to(u32)), span)
                 items.push(cx.coerce(field, e0)^)!
             }
             arr := tir.mk(tys.array(u64(elems.len), e0), .Array(items.items), span)

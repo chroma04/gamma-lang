@@ -165,17 +165,17 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
     for s in suites() {
         tests := list(kit.Test)
         s.add(&cfg, &tests)
-        for test in tests.items {
+        for test in tests {
             full := str.format("{}/{}", s.name, test.name)!
             if not selected(full, patterns.items, filter) { continue }
             all.push(Job(test: test, full: full))!
         }
     }
     if listing {
-        for j in all.items { print("{}\n", j.full) }
+        for j in all { print("{}\n", j.full) }
         return 0
     }
-    if all.items.len is 0 { return !"no test matches" }
+    if all.len is 0 { return !"no test matches" }
 
     times_file := kit.join(cfg.tmp, "harness-times")
     read_times(times_file, all.items)
@@ -184,12 +184,12 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
     shared := Shared(cfg: &cfg, jobs: all.items, verbose: verbose, print: thread.mutex())
     start := Clock.now()
     workers := list(thread.Thread)
-    n := if usize(jobs_n) < all.items.len { usize(jobs_n) } else { all.items.len }
+    n := if usize(jobs_n) < all.len { usize(jobs_n) } else { all.len }
     for _ in 0..n {
         w := thread.spawn(worker, &shared) else e => return !str.format("cannot start a thread: {}", e)!
         workers.push(w)!
     }
-    for w in workers.items { thread.join(w) }
+    for w in workers { thread.join(w) }
     took := Clock.now().since(start)
 
     write_times(times_file, all.items)
@@ -197,7 +197,7 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
     failed := list(string)
     skipped: usize = 0
     busy_ms: u64 = 0
-    for j in all.items {
+    for j in all {
         busy_ms += j.ms
         match j.outcome {
             .Pass => { passed += 1 }
@@ -205,20 +205,20 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
             .Skip => { skipped += 1 }
         }
     }
-    if failed.items.len > 0 {
+    if failed.len > 0 {
         print("\nfailed:\n")
-        for name in failed.items { print("    {}\n", name) }
+        for name in failed { print("    {}\n", name) }
     }
     if slowest > 0 {
         all.items.sort_by(fn(x, y: ^const Job) -> bool => x.ms > y.ms)
         print("\nslowest:\n")
-        for j in all.items[0..slowest.min(all.items.len)] { print("    {}.{} s  {}\n", j.ms / 1000, j.ms % 1000 / 100, j.full) }
+        for j in all[0..slowest.min(all.len)] { print("    {}.{} s  {}\n", j.ms / 1000, j.ms % 1000 / 100, j.full) }
     }
     print(
-        "\n{} passed, {} failed, {} skipped in {}.{} s ({}.{} s of test time on {} threads)\n", passed, failed.items.len, skipped,
+        "\n{} passed, {} failed, {} skipped in {}.{} s ({}.{} s of test time on {} threads)\n", passed, failed.len, skipped,
         took.to_ms() / 1000, took.to_ms() % 1000 / 100, busy_ms / 1000, busy_ms % 1000 / 100, n,
     )
-    return if failed.items.len > 0 { 1 } else { 0 }
+    return if failed.len > 0 { 1 } else { 0 }
 }
 
 /// True if `name` starts with one of the prefixes, or there are none, and contains the
@@ -378,7 +378,7 @@ run_job :: fn(s: ^Shared, j: ^Job) needs Alloc + Clock + Err + Fs + Out + Proc +
             .Skip => if s.verbose { text.write("skip {}: {}", j.full, t.report.items)! }
             .Pass => if s.verbose { text.write("ok   {} ({} ms)\n", j.full, j.ms)! }
         }
-        if text.items.len > 0 {
+        if text.len > 0 {
             s.print.lock()
             Out.write(text.items)
             s.print.unlock()
@@ -395,7 +395,7 @@ read_times :: fn(file: string, jobs: []Job) needs Alloc + Fs {
         known.push(kit.Var(name: sp.after, value: sp.before))!
     }
     for i in 0..jobs.len {
-        for k in known.items {
+        for k in known {
             if k.name is jobs[i].full {
                 jobs[i].before_ms = str.parse_int(u64, k.value) else 0
                 break

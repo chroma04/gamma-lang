@@ -36,7 +36,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         total += u64(big[99_999])
         l := list(u32)                        // a list keeps the arena it was made with
         for i in 0..100 { try l.push(i) }
-        total += u64(l.items.len.trunc(u32))
+        total += u64(l.items.len.to(u32))
     }
     print("arena total {}\n", total)
 }

@@ -105,7 +105,7 @@ soa_element :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast
     i := cx.soa_index_value(index_ast)
     i = cx.bind_temp(i, &stmts)
     g := cx.soa_gather(v, info, i, span)
-    if not span in cx.s.soa_gathers.items { cx.s.soa_gathers.push(span)! }
+    if not span in cx.s.soa_gathers { cx.s.soa_gathers.push(span)! }
     return sema.soa_block(stmts.items, g, span)
 }
 
@@ -268,7 +268,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             x := cx.field_value(&a.value, info.elem)
             x = cx.bind_temp(x, &stmts)
             for k, f in enumerate(fields) {
-                part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.trunc(u32)), span)
+                part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)
                 columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)!
             }
         }
@@ -287,13 +287,13 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
                 }
             }
         }
-        if u64(elems.items.len) is not n {
-            cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(elems.items.len))!)
+        if u64(elems.len) is not n {
+            cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(elems.len))!)
             return error_expr(cx.s, span)
         }
         for k, f in enumerate(fields) {
             parts := list(Expr)
-            for x in elems.items { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.trunc(u32)), span)^)! }
+            for x in elems { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)^)! }
             columns.push(tir.mk(tys.array(n, f.ty), .Array(parts.items), span)^)!
         }
     }
@@ -372,7 +372,7 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
         cx.error(span, "`#soa` allocation is missing from the core library")
         return null
     }
-    effects := cx.s.fns.items[usize(f)].effects
+    effects := cx.s.fns[usize(f)].effects
     cx.record_effects(&effects, span)
     return cx.source_location(span)
 }
@@ -393,7 +393,7 @@ soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span
     if cx.s.soa_generic(info) {
         err := tys.error()
         if f := cx.core_fn("slice", "soa_alloc") {
-            if .Result(e, _) := tys.kind(cx.s.fns.items[usize(f)].ret) { err = e }
+            if .Result(e, _) := tys.kind(cx.s.fns[usize(f)].ret) { err = e }
         }
         m = tir.mk(tys.result(err, t), .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
     } else {

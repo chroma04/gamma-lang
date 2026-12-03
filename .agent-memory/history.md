@@ -92,3 +92,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   replaced by std/toml (now a ~40-line bridge: offsets → lines, literal `find`); manifest,
   lock and edit ported; error wording now std/toml's; trailing comma in inline tables now
   rejected (TOML 1.0). fmt/command.gm's copies of load.join/describe_read_error deleted.
+- s93: user asked for an opinionated review of the whole language; no code changed.
+  Findings with grep counts and ranked proposals: decisions/082.

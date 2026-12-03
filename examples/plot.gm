@@ -37,9 +37,9 @@ Table :: struct {
 }
 
 deinit :: fn(t: ^Table) needs Alloc {
-    for name in t.names.items { free(name) }
+    for name in t.names { free(name) }
     t.names.deinit()
-    for i in 0..t.columns.items.len { t.columns.items[i].deinit() }
+    for i in 0..t.columns.len { t.columns[i].deinit() }
     t.columns.deinit()
 }
 
@@ -66,11 +66,11 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
     while row := try r.next() {
         for i, field in enumerate(row) {
             x := str.parse_float(f64, str.trim(field)) else return !.NotNumber(line: line, column: i + 1)
-            if i < t.columns.items.len { try t.columns.items[i].push(x) }
+            if i < t.columns.len { try t.columns[i].push(x) }
         }
         line += 1
     }
-    if t.columns.items.len < 2 or t.columns.items[0].items.len < 2 { return !.TooLittle }
+    if t.columns.len < 2 or t.columns[0].len < 2 { return !.TooLittle }
     return t
 }
 
@@ -93,10 +93,10 @@ axis :: fn(lo, hi: f64) -> Axis {
 
 /// Draws the chart of the table into a new image.
 draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image needs Alloc {
-    xs := t.columns.items[0].items
+    xs := t.columns[0].items
     xsum := stats.summarize(xs)
-    ysum := stats.summarize(t.columns.items[1].items)
-    for c in t.columns.items[2..] { ysum.merge(stats.summarize(c.items)) }
+    ysum := stats.summarize(t.columns[1].items)
+    for c in t.columns[2..] { ysum.merge(stats.summarize(c.items)) }
     ax := axis(xsum.min, xsum.max)
     ay := axis(ysum.min, ysum.max)
     img := try image.new(width, height, image.WHITE)
@@ -116,7 +116,7 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
         gy += ay.step
     }
     img.rect(MARGIN, MARGIN, w, h, image.BLACK)
-    for s, col in enumerate(t.columns.items[1..]) {
+    for s, col in enumerate(t.columns[1..]) {
         color := COLORS[s % COLORS.len]
         ys := col.items
         for i in 1..ys.len { img.line(px(xs[i - 1]), py(ys[i - 1]), px(xs[i]), py(ys[i]), color) }
@@ -127,13 +127,13 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
 
 /// The legend: each series' color, and the grid of each axis.
 legend :: fn(t: ^const Table) needs Err {
-    xs := stats.summarize(t.columns.items[0].items)
-    ys := stats.summarize(t.columns.items[1].items)
-    for c in t.columns.items[2..] { ys.merge(stats.summarize(c.items)) }
-    for s, name in enumerate(t.names.items[1..]) { eprint("{}: {}\n", COLOR_NAMES[s % COLORS.len], name) }
+    xs := stats.summarize(t.columns[0].items)
+    ys := stats.summarize(t.columns[1].items)
+    for c in t.columns[2..] { ys.merge(stats.summarize(c.items)) }
+    for s, name in enumerate(t.names[1..]) { eprint("{}: {}\n", COLOR_NAMES[s % COLORS.len], name) }
     ax := axis(xs.min, xs.max)
     ay := axis(ys.min, ys.max)
-    eprint("{} from {} to {}, grid every {}\n", t.names.items[0], ax.lo, ax.hi, ax.step)
+    eprint("{} from {} to {}, grid every {}\n", t.names[0], ax.lo, ax.hi, ax.step)
     eprint("values from {} to {}, grid every {}\n", ay.lo, ay.hi, ay.step)
 }
 
@@ -145,7 +145,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         good := match a {
             .Opt(o) => if n := str.parse_int(usize, o.value) {
                 size[o.index] = n
-                n >= 2 * MARGIN.trunc(usize) + 2
+                n >= 2 * MARGIN.to(usize) + 2
             } else {
                 false
             }

@@ -64,7 +64,7 @@ pub run :: fn(entry: ^fn(data: [^]const u8, size: usize) -> c.c_int needs Sys) n
         runtime: Env.var("GAMMA_RUNTIME"),
     )
     status := libfuzzer.gm_fuzz_run(entry)
-    Env.exit(status.trunc(u8))
+    Env.exit(status.wrap(u8))
 }
 
 /// True if `s` holds one of the bytes of `set`.

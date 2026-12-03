@@ -4,6 +4,11 @@
 /// `base.name(args)`.
 method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
+    // `T.f(args)`: a function in the namespace of type `T` (§7.10).
+    if d := cx.namespace_member(base, name) {
+        if .Fn(f) := cx.s.resolve_decl(d) { return cx.call_fn(f, args, span) }
+        return error_expr(cx.s, span)
+    }
     // `U.from_tag(x)` on an enum type, or a variant `T.V(…)`.
     if t := cx.type_of_name(base) {
         if name.name is "from_tag" { return cx.check_from_tag(t, args, span) }
@@ -30,7 +35,7 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
     if fields := cx.s.struct_fields(derefed_ty) {
         for i, f in enumerate(fields) {
             if f.name is name.name {
-                field := tir.mk(f.ty, .Field(cx.auto_deref(recv), i.trunc(u32)), span)
+                field := tir.mk(f.ty, .Field(cx.auto_deref(recv), i.to(u32)), span)
                 return cx.call_value(field, args, span)
             }
         }
@@ -48,7 +53,17 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
     }
     // 3. A function of the module that declares the receiver's type.
     if e := cx.module_method(recv, mname, internal, args, span) { return e }
+    // 4. A builtin method of the slice the struct embeds (§5.10.3).
+    if s := cx.using_slice(recv) and (name.name in ("get", "get_ptr", "first", "last") or name.name in SLICE_FNS) {
+        if e := cx.builtin_method(s, cx.infer.resolve(cx.s, s.ty), name, args, span) { return e }
+    }
     d := diag.error(name.span, str.format("type `{}` has no method `{}`", cx.show(cx.infer.resolve(cx.s, rty)), name.name)!)
+    st := rty
+    if .Ptr(_, p) := tys.kind(rty) { st = p }
+    if .Adt(a, _) := tys.kind(st) and cx.type_member(a, name.name) is not null {
+        info := &cx.s.adts[usize(tys.template(a))]
+        d.add_note(str.format("`{}.{}` does not take a `{}` first, so it is called by its name: `{}.{}(…)` (§7.10)", info.name, name.name, info.name, info.name, name.name)!)
+    }
     cx.emit_with_continuation_note(d, base.span, name.span)
     return error_expr(cx.s, span)
 }
@@ -104,7 +119,7 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
     // A type parameter constrained `Int` or `Float` has the methods of its types (§16.3).
     is_int := tys.is_integer(rty) or cx.infer.var_kind(tys, rty) is .Int or cx.param_with(rty, .Int)
     is_float := tys.kind(rty) is .Float(_) or cx.infer.var_kind(tys, rty) is .Float or cx.param_with(rty, .Float)
-    if is_int or is_float { return cx.numeric_method(recv, rty, n, is_int, is_float, args, span) }
+    if is_int or is_float { return cx.numeric_method(recv, rty, name, is_int, is_float, args, span) }
     k := tys.kind(rty)
     if n is "addr" and k in (.Ptr(_), .ManyPtr(_), .Rawptr, .FnPtr(_)) {
         _ = cx.arity(args, 0, n, span)
@@ -140,19 +155,29 @@ builtin_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, args: []c
 }
 
 /// The builtin methods of integers and floats.
-numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, n: string, is_int, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
+numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, name: ast.Ident, is_int, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
+    n := name.name
     one := [1]^Expr(recv)
     match n {
-        "trunc", "round", "floor", "ceil", "checked", "sat" => return cx.numeric_conversion(recv, n, is_float, args, span)
-        // `x.to(F)`: the nearest value of float type `F` (§6.6).
+        "trunc", "round", "floor", "ceil" => {
+            if is_int and not is_float { return cx.integer_rounding(recv, name, args, span) }
+            return cx.numeric_conversion(recv, n, is_float, args, span)
+        }
+        "wrap", "checked", "sat" => return cx.numeric_conversion(recv, n, is_float, args, span)
+        // `x.to(T)`: the same value at the integer type `T`, checked; the nearest value of
+        // the float type `T` (§6.6).
         "to" => {
             if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
             t := cx.type_arg(args, 0, span) else return null
-            if tys.kind(t) is not .Float(_) and not cx.param_with(t, .Float) {
-                cx.error(span, str.format("`.to` converts to a float type, not `{}`; use `.trunc`, `.round`, `.checked` or `.sat` for integers", cx.show(t))!)
+            if tys.kind(t) is .Float(_) or cx.param_with(t, .Float) { return builtin(.Round, t, one[..], span) }
+            if is_int and (tys.is_integer(t) or cx.param_with(t, .Int)) { return builtin(.Narrow, t, one[..], span) }
+            if is_float {
+                cx.error(span, str.format("`.to` converts a float to a float type, not to `{}`; use `.trunc`, `.round`, `.floor`, `.ceil`, `.checked` or `.sat` for an integer", cx.show(t))!)
+            } else {
+                cx.error(span, str.format("`.to` converts to an integer or float type, not `{}`", cx.show(t))!)
             }
-            return builtin(.Round, t, one[..], span)
+            return error_expr(cx.s, span)
         }
         "unsigned_abs" => if is_int {
             _ = cx.arity(args, 0, n, span)
@@ -215,23 +240,46 @@ numeric_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, n: string, is_int, is_floa
     return null
 }
 
-/// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat`: conversions to an
-/// integer type (§6.6).
+/// `x.trunc(T)`, `.round`, `.floor` or `.ceil` on an integer: the roundings convert
+/// floats, and an integer converts with `.to` (checked) or `.wrap` (modular) (§6.6).
+/// Reports the error with the fix that keeps the old meaning of `trunc`, `.wrap`.
+integer_rounding :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    n := name.name
+    if args.len is 1 {
+        if t := cx.type_arg(args, 0, span) and (cx.s.tys.kind(t) is .Float(_) or cx.param_with(t, .Float)) {
+            cx.error(span, str.format("`.{}` converts a float to an integer; for the nearest `{}` use `.to({})`", n, cx.show(t), cx.show(t))!)
+            return error_expr(cx.s, span)
+        }
+    }
+    d := diag.error(span, str.format("`.{}` rounds a float; an integer converts with `.to(T)`, which traps if the value does not fit, or `.wrap(T)`, which keeps the low bits (§6.6)", n)!)
+    if n is "trunc" { d.add_fix("write `.wrap`, which keeps the meaning `.trunc` had on integers", name.span, "wrap") }
+    cx.s.emit(d)
+    _ = recv
+    _ = args
+    return error_expr(cx.s, span)
+}
+
+/// `x.trunc(T)`, `.round`, `.floor`, `.ceil` (floats), `x.wrap(T)` (integers), `.checked`
+/// and `.sat`: conversions to an integer type (§6.6).
 numeric_conversion :: fn(cx: ^FnCx, recv: ^Expr, n: string, is_float: bool, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
     if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
     t := cx.type_arg(args, 0, span) else return null
     op: tir.Builtin = match n {
-        "trunc" => .Trunc
+        "trunc", "wrap" => .Trunc
         "round" => .Round
         "floor" => .Floor
         "ceil" => .Ceil
         "checked" => .Checked
         _ => .Sat
     }
+    if n is "wrap" and is_float {
+        cx.error(span, "`.wrap` keeps the low bits of an integer; a float converts with `.trunc`, `.round`, `.floor`, `.ceil`, `.checked` or `.sat` (§6.6)")
+        return error_expr(cx.s, span)
+    }
     t_int := tys.is_integer(t) or cx.param_with(t, .Int)
     t_float := tys.kind(t) is .Float(_) or cx.param_with(t, .Float)
-    ok := if op in (tir.Builtin.Trunc, tir.Builtin.Checked, tir.Builtin.Sat, tir.Builtin.Round) { t_int } else { t_int and is_float }
+    ok := if op in (tir.Builtin.Checked, tir.Builtin.Sat) or n is "wrap" { t_int } else { t_int and is_float }
     if op is .Round and t_float and not t_int {
         cx.error(span, str.format("`.round` converts to an integer; for the nearest `{}` use `.to({})`", cx.show(t), cx.show(t))!)
     } else if not ok {
@@ -435,8 +483,8 @@ slice_fn :: fn(cx: ^FnCx, base: ^Expr, n: string, args: []const ast.Arg, span: s
 /// Function `name` of the core module `core/<module>`.
 core_fn :: fn(cx: ^FnCx, module: string, name: string) -> ?u32 needs Load {
     mname := str.format("core/{}", module)!
-    for m in cx.s.l.core_modules.items {
-        if cx.s.l.modules.items[m].name is not mname { continue }
+    for m in cx.s.l.core_modules {
+        if cx.s.l.modules[m].name is not mname { continue }
         d := cx.s.l.lookup(m, name) else return null
         .Fn(f) := cx.s.resolve_decl(d) else return null
         return f
@@ -509,15 +557,20 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     s := rty
     if .Ptr(_, p) := tys.kind(rty) { s = p }
     .Adt(id, _) := tys.kind(s) else return null
-    module := cx.s.adts.items[usize(id)].module
-    d := cx.s.l.lookup(module, name.name) else return cx.op_method(recv, rty, s, module, name, args, span)
+    module := cx.s.adts[usize(id)].module
+    // A function in the type's namespace that takes it first, or else one of its module.
+    found := cx.s.l.lookup(module, name.name)
+    if m := cx.type_member(id, name.name) {
+        if .Fn(mf) := cx.s.resolve_decl(m) and first_takes(tys, &cx.s.fns[usize(mf)], s) { found = m }
+    }
+    d := found else return cx.op_method(recv, rty, s, module, name, args, span)
     .Fn(f) := cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span)
     if not internal and not cx.s.decl_visible(d, cx.module) {
         _ = cx.s.module_member(module, name, cx.module)
         return error_expr(cx.s, span)
     }
     cx.s.note_use_from(d, cx.module)
-    sig := cx.s.fns.items[usize(f)]
+    sig := cx.s.fns[usize(f)]
     // A function whose first parameter is not the receiver's type leaves the name to an
     // operation that takes it (§7.10).
     first: ?sema.ParamInfo = null
@@ -547,6 +600,49 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     return cx.finish_call(bound.pre, call, true)
 }
 
+/// The declaration `T.name` in the namespace of the struct or union `adt` (or of its
+/// generic type), if there is one.
+type_member :: fn(cx: ^FnCx, adt: u32, name: string) -> ?usize needs Load {
+    info := &cx.s.adts[usize(cx.s.tys.template(adt))]
+    return cx.s.l.lookup(info.module, str.format("{}.{}", info.name, name)!)
+}
+
+/// `base.name` as a function in the namespace of the type `base` names (`T`, `m.T`, or a
+/// generic `G`), checked to be visible here (§7.10).
+namespace_member :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident) -> ?usize needs Load {
+    adt: ?u32 = null
+    match base.kind {
+        .Ident(_), .Field(_) => {}
+        _ => return null
+    }
+    if t := cx.type_of_name(base) {
+        if .Adt(a, _) := cx.s.tys.kind(t) { adt = a }
+    } else {
+        d: ?usize = null
+        if .Ident(id) := base.kind and cx.lookup_local(id.name) is null {
+            d = cx.s.lookup_module_name(cx.module, id.name)
+        } else if .Field(mb, n) := base.kind {
+            if m := cx.module_of(mb) {
+                d = cx.s.l.lookup(m, n.name)
+                if x := d and not cx.s.decl_visible(x, cx.module) { d = null }
+            }
+        }
+        if x := d and .GenericType(g) := cx.s.resolve_decl(x) { adt = g }
+    }
+    a := adt else return null
+    _ = cx.type_member(a, name.name) else return null
+    info := &cx.s.adts[usize(cx.s.tys.template(a))]
+    return cx.s.module_member(info.module, ast.Ident(name: str.format("{}.{}", info.name, name.name)!, span: name.span), cx.module)
+}
+
+/// Whether the first run-time parameter of `sig` takes a receiver of type `s`.
+first_takes :: fn(tys: ^const types.Types, sig: ^const sema.FnSig, s: Ty) -> bool {
+    for p in sig.params {
+        if p.generic is null { return takes_receiver(tys, p.ty, s) }
+    }
+    return false
+}
+
 /// Whether a first parameter of type `param` takes a receiver of type `s` (or a pointer
 /// to one): the types are equal, or instances of one generic type.
 takes_receiver :: fn(tys: ^const types.Types, param: Ty, s: Ty) -> bool {
@@ -568,9 +664,9 @@ fits_receiver :: fn(tys: ^const types.Types, p: Ty, a: Ty) -> bool {
 /// whose first parameter takes `e` (by value or as a pointer to it): a perform.
 op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast.Ident, args: []const ast.Arg, span: source.Span) -> ?^Expr needs Load {
     tys := &cx.s.tys
-    for n in cx.s.l.modules.items[module].scope.items {
+    for n in cx.s.l.modules[module].scope {
         .Effect(eff) := cx.s.resolve_decl(n.decl) else continue
-        info := cx.s.effects.items[usize(eff)]
+        info := cx.s.effects[usize(eff)]
         if info.module is not module or info.params.len > 0 { continue }
         if not cx.s.decl_visible(n.decl, cx.module) { continue }
         for op_i, o in enumerate(info.ops) {
@@ -587,7 +683,7 @@ op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast
             eref := types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
             cx.performed.push(Performed(effect_: eref, span: span))!
             if o.kind is .Fn { cx.fn_performs.push(span)! }
-            call := tir.mk(o.ret, .Call(.Perform(eref, op_i.trunc(u32)), vals.items), span)
+            call := tir.mk(o.ret, .Call(.Perform(eref, op_i.to(u32)), vals.items), span)
             return cx.finish_call(bound.pre, call, true)
         }
     }
@@ -648,11 +744,11 @@ perform_named :: fn(cx: ^FnCx, named: EffectNamed, name: ast.Ident, args: []cons
             inst = r
         }
     }
-    info := cx.s.effects.items[usize(eff)]
+    info := cx.s.effects[usize(eff)]
     for i, o in enumerate(info.ops) {
         if o.name is not name.name { continue }
-        if r := inst { return cx.perform_op_as(r, i.trunc(u32), args, span) }
-        return cx.perform_op(eff, i.trunc(u32), args, span)
+        if r := inst { return cx.perform_op_as(r, i.to(u32), args, span) }
+        return cx.perform_op(eff, i.to(u32), args, span)
     }
     cx.error(name.span, str.format("the effect `{}` has no operation `{}`", info.name, name.name)!)
     return error_expr(cx.s, span)

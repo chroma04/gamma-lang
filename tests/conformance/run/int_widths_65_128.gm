@@ -88,13 +88,13 @@ comparisons :: fn() needs Out {
 
 conversions :: fn() needs Out {
     x: u100 = 123456789012345678901234567890
-    print("{} {} {}\n", x.trunc(u8), x.trunc(u64), x.trunc(i128))
+    print("{} {} {}\n", x.wrap(u8), x.wrap(u64), x.wrap(i128))
     print("{} {} {}\n", x.checked(u64), x.checked(u128), x.checked(i100))
     print("{} {} {}\n", x.sat(u64), x.sat(i128), x.sat(u128))
     print("{} {}\n", x.sat(i100), (u100(3) << 98).sat(i100))
     n: i100 = -77
-    print("{} {} {}\n", n.trunc(u8), n.sat(u8), n.checked(u128))
-    print("{} {} {}\n", n.trunc(u100), n.sat(u100), n.checked(i16))
+    print("{} {} {}\n", n.wrap(u8), n.sat(u8), n.checked(u128))
+    print("{} {} {}\n", n.wrap(u100), n.sat(u100), n.checked(i16))
     print("{} {}\n", i127(n), i128(x))
     print("{} {} {}\n", u100(7u8), u128(1234567890123456789u64), i100(-5i64))
     print("{} {}\n", u100(u64(1) << 63), i127(i64(-1) << 63))

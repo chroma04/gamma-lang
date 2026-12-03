@@ -143,7 +143,7 @@ Numbers, arrays, slices, strings and pointers have methods built into the langua
 main :: fn() needs Out {
     // Integers: conversions say what they do on overflow.
     big: i32 = 300
-    print("{} {} {}\n", big.trunc(u8), big.checked(u8), big.sat(u8))
+    print("{} {} {}\n", big.wrap(u8), big.checked(u8), big.sat(u8))
     print("{} {} {}\n", big.min(7), big.clamp(0, 255), (-5).abs())
     print("{}\n", big.to(f64) / 7)
 
@@ -175,7 +175,7 @@ main :: fn() needs Out {
 }
 ```
 
-`checked(T)` gives `null` when the value does not fit, `trunc(T)` drops the high bits, `sat(T)` clamps. The comparison operators order strings and slices by element, and `is` compares them by value.
+`to(T)` traps when the value does not fit, `checked(T)` gives `null`, `wrap(T)` drops the high bits, `sat(T)` clamps. The comparison operators order strings and slices by element, and `is` compares them by value.
 
 ## Memory: `List`, hash maps, arenas
 
@@ -189,8 +189,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer names.deinit()
     try names.push("ada")
     try names.extend([_]string("grace", "alan"))
-    names.items.sort()
-    print("{} {}\n", names.items.len, names.items)
+    names.sort()
+    print("{} {}\n", names.len, names.items)
 
     last := names.pop()
     print("{} {}\n", last, names.remove(0))
@@ -207,7 +207,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Maps are unordered; sort the keys when the order matters.
     keys := try collect(fn() => counts.keys())
     defer keys.deinit()
-    keys.items.sort()
+    keys.sort()
     print("{}\n", keys.items)
 }
 ```
@@ -224,14 +224,14 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     with a.allocator() {
         words := list(u32)                 // no deinit needed: the arena owns the memory
         for i in 0..1000 { try words.push(i) }
-        print("{}\n", words.items.len)
+        print("{}\n", words.len)
     }
 
     store: [256]u8 = ---
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {
         small := list(u8)
-        for i in 0..100 { try small.push(i.trunc(u8)) }
+        for i in 0..100 { try small.push(i.to(u8)) }
         print("{} of {} bytes used\n", fb.bytes_used() > 100, store.len)
         r := make(u8, 1000)
         print("a 1000-byte block: {}\n", r)
@@ -262,7 +262,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     text := "alpha beta  gamma\ndelta"
     fields := try collect(str.fields(text))         // an iterator is passed as a call
     defer fields.deinit()
-    print("{} fields, the third is {}\n", fields.items.len, fields.items[2])
+    print("{} fields, the third is {}\n", fields.len, fields[2])
     print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1))
 
     // Early exit: the iterator stops and runs its cleanup.
@@ -1048,7 +1048,7 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     defer scores.deinit()
     while row := try r.next() { try scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items)
-    scores.items.sort()
+    scores.sort()
     print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?)
 
     out := list(u8)
@@ -1159,14 +1159,14 @@ main :: fn() -> compress.Error!() needs Alloc + Out {
     packed := list(u8)
     defer packed.deinit()
     try compress.gzip_compress(text, &packed, 9)
-    print("{} -> {} bytes\n", text.len, packed.items.len)
+    print("{} -> {} bytes\n", text.len, packed.len)
 
     back := list(u8)
     defer back.deinit()
     try compress.gzip_decompress(packed.items, &back)
     print("{}\n", back.items is text)
 
-    packed.items[10] ~= 0xff                        // damage the first block's header
+    packed[10] ~= 0xff                        // damage the first block's header
     if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
 }
 ```
@@ -1198,7 +1198,7 @@ main :: fn() -> image.Error!() needs Alloc + Out {
     try img.write(&png, image.format_of("chart.png")?)     // the bytes of a .png file
     back := try image.read(png.items)
     defer back.deinit()
-    print("{} bytes, same pixels: {}\n", png.items.len, back.pixels is img.pixels)
+    print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels)
 
     small := try img.scale(4, 3)
     defer small.deinit()
@@ -1228,7 +1228,7 @@ Like the other formats, files are bytes in memory, read with `fs.read_all` and w
 | --- | --- |
 | `std/cli` | command-line options as an iterator: short and long flags, values, positional arguments, generated help, subcommands (`Command`, `find_command`, `commands_help`) |
 | `std/math` | `sin`, `cos`, `exp`, `log`, `pow`, `sqrt`, ... on `f64`, written in Gamma so every back end gives identical results; also `asinh`/`acosh`/`atanh`, `erf`/`erfc`, `lgamma`/`tgamma`, `frexp`/`ldexp`/`nextafter`, and integer `gcd`, `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor` for every integer type |
-| `std/complex` | `exp`, `log`, `sqrt`, `pow`, the trigonometric and hyperbolic functions and their inverses, `arg` and `from_polar` on `Complex(f64)`, with the branch cuts of C99, also in pure Gamma |
+| `std/complex` | the type `Complex(T)` with its arithmetic (`add`, `mul`, `div`, `conj`, `abs`, …), and `exp`, `log`, `sqrt`, `pow`, the trigonometric and hyperbolic functions and their inverses, `arg` and `from_polar` on `Complex(f64)`, with the branch cuts of C99, also in pure Gamma |
 | `std/net` | the types `Socket`, `Listener` and `Shutdown` (`net.Socket`), and `send_all` and `recv_exact` over the `Net` effect, whose operations are reached through it (`Net.connect(host, port)`); tests get an in-memory network. IP addresses are values too: `net.parse_ip("2001:db8::1")` gives an `IpAddr`, and `format_ip` writes the canonical text of RFC 5952 |
 | `std/uuid` | RFC 9562 identifiers: `uuid.v4()` (random), `uuid.v7()` (time-ordered), `parse` and `format` of the canonical text |
 | `std/process` | running other programs: `output`, `status` and `success` over the `Proc` effect (above); tests cannot start processes |

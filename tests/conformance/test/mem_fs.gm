@@ -460,10 +460,10 @@ test "many files" {
 format_name :: fn(buf: []u8, i: usize) -> string {
     prefix := "many/f"
     buf[0..prefix.len].copy_from(prefix)
-    buf[6] = '0' + (i / 1000).trunc(u8)
-    buf[7] = '0' + (i / 100 % 10).trunc(u8)
-    buf[8] = '0' + (i / 10 % 10).trunc(u8)
-    buf[9] = '0' + (i % 10).trunc(u8)
+    buf[6] = '0' + (i / 1000).to(u8)
+    buf[7] = '0' + (i / 100 % 10).to(u8)
+    buf[8] = '0' + (i / 10 % 10).to(u8)
+    buf[9] = '0' + (i % 10).to(u8)
     return buf[0..10]
 }
 

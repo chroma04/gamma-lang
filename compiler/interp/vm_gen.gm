@@ -94,7 +94,7 @@ gen_bytes :: fn(regs: [^]u64, a: Arg) -> []u8 => match a {
 gen_index :: fn(m: ^Machine, b: []const u8) -> u64 {
     if b.len <= 8 { return m.rd_word(b) }
     v := m.get_uint(b)
-    return if v > u128(~u64(0)) { ~u64(0) } else { v.trunc(u64) }
+    return if v > u128(~u64(0)) { ~u64(0) } else { v.wrap(u64) }
 }
 
 /// Runs the generic instruction `g`, in handler context `cx` and (for `GenF`) frame `fr`.
@@ -150,7 +150,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             if u := m.bits_struct_ty(g.ty) {
                 acc: u128 = 0
                 for i in 0..v.len {
-                    bf := m.bits_field(g.ty, i.trunc(u32))
+                    bf := m.bits_field(g.ty, i.to(u32))
                     acc |= m.bits_raw(bf.ty, v[i]) << u128(bf.off)
                 }
                 m.put_uint(d[0..us(m.size(u))], acc)
@@ -277,8 +277,8 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
     index: ?[]const u32 = null
     if table {
         k := m.rd_word(v[first + tys.len])
-        if k is 0 or k > u64(m.templates.items.len) { return !m.trap(span, "internal error: a write of an unknown template") }
-        t := m.templates.items[us(k) - 1]
+        if k is 0 or k > u64(m.templates.len) { return !m.trap(span, "internal error: a write of an unknown template") }
+        t := m.templates[us(k) - 1]
         ps = t.pieces
         ss = t.specs
         index = t.index
@@ -297,7 +297,7 @@ gen_write :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, pieces: 
         custom := i < ss.len and not tir.is_default_spec(&ss[i])
         r := if custom { m.format_spec(&out, tys[j], vals[j], &ss[i]) } else { m.format_value(&out, tys[j], vals[j], true) }
         r else msg => return !m.trap(span, msg)
-        if out.items.len > 0 { try m.gen_emit(cx, span, sink, sv, out.items) }
+        if out.len > 0 { try m.gen_emit(cx, span, sink, sv, out.items) }
     }
 }
 
@@ -383,8 +383,8 @@ vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow
     r := m.drive(x.span, key, first)
     // Whatever way the driver ended, no fiber may outlive the records it uses.
     m.abort_all(x.span, key)
-    for i in 0..m.fib.withs.items.len {
-        if same_key(m.fib.withs.items[i].key, key) {
+    for i in 0..m.fib.withs.len {
+        if same_key(m.fib.withs[i].key, key) {
             w := m.fib.withs.swap_remove(i)
             w.suspended.deinit()
             w.owned.deinit()

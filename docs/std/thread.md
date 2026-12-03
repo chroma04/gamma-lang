@@ -71,6 +71,17 @@ Condvar :: struct {
 A condition variable: threads wait on it, holding a `Mutex`, until another thread
 signals that what they wait for may have happened.
 
+### `WaitGroup`
+
+```gamma
+WaitGroup :: struct {
+    // private fields omitted
+}
+```
+
+A counter of outstanding work: `add` before starting it, `done` when it finishes, and
+`wait` returns when the count is back at zero.
+
 ### `Channel`
 
 ```gamma
@@ -81,27 +92,6 @@ Channel :: struct(T: type) {
 
 A bounded blocking queue for any number of sending and receiving threads. It keeps the
 allocator it was created with. Once closed, sends fail and receives drain what is left.
-
-## Type aliases
-
-### `WaitGroup`
-
-```gamma
-WaitGroup :: wait_group_module.WaitGroup
-```
-
-A counter of outstanding work: `add` before starting it, `done` when it finishes, and
-`wait` returns when the count is back at zero.
-
-## Constants
-
-### `wait_group`
-
-```gamma
-wait_group :: wait_group_module.wait_group
-```
-
-A wait group with nothing outstanding.
 
 ## Functions
 
@@ -240,6 +230,38 @@ broadcast :: fn(c: ^Condvar)
 ```
 
 Wakes every thread waiting on `c`.
+
+### `wait_group`
+
+```gamma
+wait_group :: fn() -> WaitGroup
+```
+
+A wait group with nothing outstanding.
+
+### `WaitGroup.add`
+
+```gamma
+WaitGroup.add :: fn(w: ^WaitGroup, n: u32)
+```
+
+Adds `n` to the outstanding work.
+
+### `WaitGroup.done`
+
+```gamma
+WaitGroup.done :: fn(w: ^WaitGroup)
+```
+
+Marks one piece of work as finished. Calling it more often than `add` is a bug and traps.
+
+### `WaitGroup.wait`
+
+```gamma
+WaitGroup.wait :: fn(w: ^WaitGroup) needs Sys
+```
+
+Waits until no work is outstanding.
 
 ### `channel`
 

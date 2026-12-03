@@ -28,7 +28,7 @@ sample :: fn(n: usize, noisy: bool) -> List(u8) needs Alloc {
         x ~= x >> 17
         x ~= x <<% 5
         if noisy {
-            out.push(x.trunc(u8))!
+            out.push(x.wrap(u8))!
         } else {
             out.extend(words[usize(x % 6)])!
         }

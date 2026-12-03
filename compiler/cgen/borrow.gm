@@ -41,7 +41,7 @@ borrowed_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     touched := list(u32)
     mutated_locals(g, body, &touched)
     for i, p in enumerate(def.params) {
-        if out.items[i] and p in touched.items { out.items[i] = false }
+        if out[i] and p in touched { out[i] = false }
     }
     return out.items
 }
@@ -57,7 +57,7 @@ steady_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     all := g.steady?
     // A copy: callers adjust it.
     copy := list(bool)
-    for x in all.items[usize(f)] { copy.push(x)! }
+    for x in all[usize(f)] { copy.push(x)! }
     return copy.items
 }
 
@@ -68,51 +68,51 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     escaping := list(bool)
     for _ in 0..n { escaping.push(false)! }
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         if b := d.body { fn_refs(b, escaping.items) }
     }
     seen := hash_map.hash_map(usize, bool)
-    for c in prog.s.consts.items {
+    for c in prog.s.consts {
         if x := c.init { fn_refs(x, escaping.items) }
         if cell := c.cell { value_fn_refs(cell.v, escaping.items, &seen) }
     }
-    for gl in prog.s.globals.items {
+    for gl in prog.s.globals {
         if cell := gl.value { value_fn_refs(cell.v, escaping.items, &seen) }
     }
-    for f in prog.s.export_fns.items { escaping.items[usize(f)] = true }
-    if h := prog.s.trap_hook { escaping.items[usize(h)] = true }
+    for f in prog.s.export_fns { escaping[usize(f)] = true }
+    if h := prog.s.trap_hook { escaping[usize(h)] = true }
     // Debug information shows parameters in the frame, so they are copied there.
     debug_info := g.opts.debug_info
     written := list([]u32)
     for i in 0..n {
         w := list(u32)
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         if b := d.body { mutated_locals(g, b, &w) }
         written.push(w.items)!
     }
     captured := captured_locals(g)
     steady := list([]bool)
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
-        f := i.trunc(u32)
-        eligible := not debug_info and d.kind is .Named and d.parent is null and d.body is not null and not escaping.items[i]
+        d := prog.func(i.to(u32))
+        f := i.to(u32)
+        eligible := not debug_info and d.kind is .Named and d.parent is null and d.body is not null and not escaping[i]
         row := list(bool)
         for p in d.params {
-            row.push(eligible and g.ty.by_ref(d.locals[usize(p)].ty) and p not in written.items[i] and captured.get((f, p)) is null)!
+            row.push(eligible and g.ty.by_ref(d.locals[usize(p)].ty) and p not in written[i] and captured.get((f, p)) is null)!
         }
         steady.push(row.items)!
     }
     // Every call must pass a value that stays as it is during the call.
     for i in 0..n {
-        d := prog.func(i.trunc(u32))
+        d := prog.func(i.to(u32))
         b := d.body else continue
-        caller := i.trunc(u32)
+        caller := i.to(u32)
         calls := list(DirectCall)
         direct_calls(b, &calls)
-        for c in calls.items {
-            row := steady.items[usize(c.callee)]
+        for c in calls {
+            row := steady[usize(c.callee)]
             for k in 0..c.args.len {
-                if k < row.len and row[k] and not steady_arg(g, caller, &c.args[k], written.items[i], &captured) {
+                if k < row.len and row[k] and not steady_arg(g, caller, &c.args[k], written[i], &captured) {
                     row[k] = false
                 }
             }

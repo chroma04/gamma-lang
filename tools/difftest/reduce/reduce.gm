@@ -27,7 +27,7 @@ interesting :: fn(cfg: ^const runner.Config, lines: []const string, signature: s
         file := path.join_alloc([_]string(scratch, "main.gm"))!
         fs.write_all(file, program_text(lines)) else return false
         results := runner.run_all(cfg, file)
-        base := &results.items[0].outcome
+        base := &results[0].outcome
         if base.code is -1 or runner.rejected(base) { return false }
         sig := runner.disagreement(results.items) else return false
         return sig is signature
@@ -50,20 +50,20 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
         eprint("difftest: the back ends agree on {}\n", file)
         Env.exit(2)
     }
-    eprint("reducing: {} lines, interp disagrees with {}\n", lines.items.len, signature)
-    chunk := (lines.items.len + 1) / 2
+    eprint("reducing: {} lines, interp disagrees with {}\n", lines.len, signature)
+    chunk := (lines.len + 1) / 2
     while true {
         changed := false
         at: usize = 0
-        while at < lines.items.len {
-            end := if at + chunk < lines.items.len { at + chunk } else { lines.items.len }
+        while at < lines.len {
+            end := if at + chunk < lines.len { at + chunk } else { lines.len }
             candidate := list(string)
-            candidate.extend(lines.items[0..at])!
-            candidate.extend(lines.items[end..])!
-            if candidate.items.len > 0 and interesting(cfg, candidate.items, signature, scratch) {
+            candidate.extend(lines[0..at])!
+            candidate.extend(lines[end..])!
+            if candidate.len > 0 and interesting(cfg, candidate.items, signature, scratch) {
                 lines = candidate
                 changed = true
-                eprint("  {} lines\n", lines.items.len)
+                eprint("  {} lines\n", lines.len)
             } else {
                 at = end
             }

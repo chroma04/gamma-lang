@@ -12,6 +12,6 @@ main :: fn() needs Out {
     print("data[{}] = {}\n", i, data[i])
 
     total: u8 = 0
-    for d in data { total += d.trunc(u8) * 70 }    // 70, 210, then 420: not a u8
+    for d in data { total += d.to(u8) * 70 }    // 70, 210, then 420: not a u8
     print("unreachable: {}\n", total)
 }

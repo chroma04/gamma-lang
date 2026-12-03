@@ -92,7 +92,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `inline for` | none | see [below](#compile-time-type-parameters-not-type-functions) |
 | `std.mem.Allocator` parameter | `needs Alloc` | the caller installs the allocator with `with` |
 | `anytype` writer | `needs Out`, or a `fn(bytes: []const u8)` parameter | |
-| `@intCast`, `@truncate` | `T(x)` (lossless only), `x.checked(T)`, `x.trunc(T)` | |
+| `@intCast`, `@truncate` | `T(x)` (lossless only), `x.to(T)` (checked, like `@intCast`), `x.wrap(T)` (like `@truncate`), `x.checked(T)` | |
 | `+%`, `+|` | `+%`, `+|` | and `+?`, which gives `null` on overflow |
 | `unreachable` | `@unreachable()` or `trap()` | |
 | `test "name" { … }` | `test "name" { … }` | run with `gamma test` |
@@ -199,7 +199,7 @@ true
 true
 ```
 
-Where Zig merges error sets with `||`, Gamma nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
+Where Zig merges error sets with `||`, Gamma usually nests them, and the nesting is information: `.Parse(.BadDigit(2))` says which step failed. When the step does not matter, `LoadError :: union { ..IoError, ..ParseError }` merges them instead: the union includes both sets of variants, and each error lifts into it variant by variant. An error that is a struct (a position and a message, say) is fine as an error type, but it is not lifted into: its other fields would have to be made up. A small function that builds it from what the call site knows does the job.
 
 Error return traces have no equivalent. A trap (`x!` on an error, a failed bounds check) prints a backtrace in Debug builds; a propagated error is just a value.
 

@@ -107,7 +107,7 @@ every domain now is.
 | [`bank/`](bank/) | applies deposits, withdrawals and transfers and prints balances | a package (`gamma.toml`) with a submodule, `pub`, error unions with payloads, a type that keeps its allocator |
 | [`life.gm`](life.gm) | Conway's Game of Life on a torus | fixed-size arrays, tables computed at compile time, `@static_assert`, methods |
 | [`mandelbrot.gm`](mandelbrot.gm) | the Mandelbrot set in ASCII | floating point, loops, `--backend=c` for speed |
-| [`julia.gm`](julia.gm) | a Julia set in ASCII | `Complex(f64)`: operators, `abs()` |
+| [`julia.gm`](julia.gm) | a Julia set in ASCII | `std/complex`: a generic library struct, `abs()` |
 | [`fractal.gm`](fractal.gm) | the Mandelbrot set rendered to a PNG or Netpbm file | `std/image`: pixels set directly, a format chosen by the file name; smooth coloring with `std/math` |
 | [`plot.gm`](plot.gm) | the columns of a CSV file drawn as a line chart | `std/image` drawing: lines, circles, a translucent grid; `std/csv`, `std/stats` |
 | [`imgconvert.gm`](imgconvert.gm) | converts an image to grayscale, scales it and saves it in another format | `std/image`: reading PNG or Netpbm, `grayscale`, area-averaging `scale`, `write` |

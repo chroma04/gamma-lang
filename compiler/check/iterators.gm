@@ -10,7 +10,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         return error_expr(cx.s, span)
     }
     // The source call is evaluated as written, outside the loop's handler.
-    start := cx.performed.items.len
+    start := cx.performed.len
     call := cx.expr(f.iter, null)
     // A call with spread or reordered arguments binds some of them first.
     bound := empty_slice(tir.Stmt)
@@ -21,7 +21,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     effects := types.empty_effects()
     match call.kind {
         .Call(callee, _) => match callee {
-            .Fn(id) => { effects = cx.s.fns.items[usize(id)].effects }
+            .Fn(id) => { effects = cx.s.fns[usize(id)].effects }
             .Indirect(c) => match tys.kind(cx.infer.resolve(cx.s, c.ty)) {
                 .Fn(sig), .FnPtr(sig) => { effects = sig.effects }
                 _ => {}
@@ -34,23 +34,23 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     for e in effects.effects {
         if e.eff is yield_eff { yields.push(e)! }
     }
-    if yields.items.len is 0 {
+    if yields.len is 0 {
         // A call returning an array or slice is iterated like any such value.
         if e := cx.for_each_value(f, call) { return e }
         cx.error(f.iter.span, "this call is not an iterator: its effects include no `Yield(T)`")
         return error_expr(cx.s, span)
     }
-    if yields.items.len > 1 {
+    if yields.len > 1 {
         cx.error(f.iter.span, "this call yields more than one type; `for` needs exactly one `Yield(T)`")
         return error_expr(cx.s, span)
     }
-    eref := yields.items[0]
+    eref := yields[0]
     elem := tys.error()
     if eref.args.len > 0 and .Type(t) := eref.args[0] { elem = t }
     // The loop handles the iterator's `Yield(T)`.
     i := start
-    while i < cx.performed.items.len {
-        if types.cmp_ref(&cx.performed.items[i].effect_, &eref) is 0 {
+    while i < cx.performed.len {
+        if types.cmp_ref(&cx.performed[i].effect_, &eref) is 0 {
             _ = cx.performed.remove(i)
         } else {
             i += 1
@@ -69,7 +69,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         label_name = l.name
     }
     label := cx.new_label(label_name, true, .Loop(result_ty))
-    hid := cx.s.handlers.items.len.trunc(u32)
+    hid := cx.s.handlers.len.to(u32)
     cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)))!
     // The clause `yield(x) => { p :: x; B }`.
     params := list(sema.ParamInfo)
@@ -97,7 +97,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     m := tir.mk(tys.unit(), .Match(tir.mk(elem, .Local(xid), span), arms.items), span)
     frame := cx.exit_fn()
     cx.performed.extend(frame.performed)!
-    cx.s.defs.items[usize(fn_id)].parent = cx.fn_id
+    cx.s.defs[usize(fn_id)].parent = cx.fn_id
     ids := list(u32)
     ids.push(xid)!
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids.items, locals: frame.locals, body: m))!
@@ -106,11 +106,11 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.pop_scope()
     clauses := list(u32)
     clauses.push(fn_id)!
-    cx.s.handlers.items[usize(hid)].clauses = clauses.items
+    cx.s.handlers[usize(hid)].clauses = clauses.items
     handlers := list(tir.HandlerValue)
     handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)))!
     w := tir.mk(result_ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)), span)
-    if pre.items.len is 0 { return w }
+    if pre.len is 0 { return w }
     return block_typed(result_ty, pre.items, w, span)
 }
 
@@ -120,8 +120,8 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
 enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir.Stmt, elem: Ty) -> ?^Expr needs Load {
     .Call(callee, args) := call.kind else return null
     .Fn(fid) := callee else return null
-    sig := &cx.s.fns.items[usize(fid)]
-    if sig.name is not "enumerate" or not cx.s.l.modules.items[sig.module].is_prelude or args.len is not 1 { return null }
+    sig := &cx.s.fns[usize(fid)]
+    if sig.name is not "enumerate" or not cx.s.l.modules[sig.module].is_prelude or args.len is not 1 { return null }
     tys := &cx.s.tys
     sty := cx.infer.resolve(cx.s, args[0].ty)
     .Slice(_, x_ty) := tys.kind(sty) else return null
@@ -193,7 +193,7 @@ iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty
     while .Paren(x) := e.kind { e = x }
     tys := &cx.s.tys
     if e.kind is not .Call(_) or not tys.is_unit(cx.infer.resolve(cx.s, v.ty)) or tys.is_unit(cx.infer.resolve(cx.s, param)) { return false }
-    if e.span not in cx.iterator_calls.items { return false }
+    if e.span not in cx.iterator_calls { return false }
     text := cx.s.l.sm.file(e.span.file).text[usize(e.span.lo)..usize(e.span.hi)]
     if i := str.find(text, "(") { text = text[..i] }
     if i := str.rfind(text, ".") { text = text[i + 1..] }
@@ -201,8 +201,8 @@ iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty
     p := cx.show(cx.infer.resolve(cx.s, param))
     cx.error(e.span, str.format("`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)", c, p, c, c)!)
     i: usize = 0
-    while i < cx.performed.items.len {
-        if cx.performed.items[i].span is e.span {
+    while i < cx.performed.len {
+        if cx.performed[i].span is e.span {
             _ = cx.performed.remove(i)
         } else {
             i += 1
@@ -239,9 +239,9 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
 /// into temporaries, then those statements are added to `stmts`; this keeps the
 /// left-to-right order.
 place_iter_pre :: fn(cx: ^FnCx, bound: ^List(?^Expr), written: ^List(usize), i: usize, stmts: ^List(tir.Stmt)) needs Load {
-    if cx.iter_pre.items.len > 0 {
-        for j in written.items {
-            if v := bound.items[j] { bound.items[j] = cx.bind_temp(v, stmts) }
+    if cx.iter_pre.len > 0 {
+        for j in written {
+            if v := bound[j] { bound[j] = cx.bind_temp(v, stmts) }
         }
         stmts.extend(cx.iter_pre.items)!
         cx.iter_pre = list(tir.Stmt)
@@ -333,11 +333,11 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
         _ => {}
     }
     expr: ast.Expr = if p := place { p } else { e^ }
-    mark := cx.performed.items.len
+    mark := cx.performed.len
     v := cx.expr(&expr, null)
     // An iterator passed on (`filtered(fib(), f)`): not a value; its own arguments are
     // evaluated now too, and the call stays where it is.
-    if expr.kind is .Call(_) and expr.span in cx.iterator_calls.items {
+    if expr.kind is .Call(_) and expr.span in cx.iterator_calls {
         cx.performed.truncate(mark)
         return cx.hoist_iterator_call(&expr)
     }
@@ -349,7 +349,7 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
     pre := cx.iter_pre
     cx.iter_pre = list(tir.Stmt)
     cx.lift_temps(v, &pre)
-    name: string = str.format("<iter{}>", cx.locals.items.len)!
+    name: string = str.format("<iter{}>", cx.locals.len)!
     local := cx.new_local(name, ty, true, e.span)
     pre.push(.Let(local, v))!
     cx.iter_pre = pre

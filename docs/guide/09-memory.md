@@ -135,14 +135,14 @@ main :: fn() needs Alloc + Out {
     defer a.deinit()
     with a.allocator() {
         ws := words("one two three")    // a List(string) built with push, never freed
-        print("{} {}\n", ws.items.len, ws.items.last() else "")
+        print("{} {}\n", ws.len, ws.last() else "")
     }
 }
 ```
 
 ## `List` and hash maps
 
-The core library provides one container, `List(T)`, the growable array; the standard library adds a hash map (`std/collections/hash_map`) and the other collections of [chapter 16](16-standard-library.md#collections). All of them capture the current allocator at construction and never perform `Alloc` afterwards. None is magical: they are structs with ordinary functions, called with method syntax.
+The core library provides one container, `List(T)`, the growable array; the standard library adds a hash map (`std/collections/hash_map`) and the other collections of [chapter 16](16-standard-library.md#collections). All of them capture the current allocator at construction and never perform `Alloc` afterwards. None is magical: they are structs with ordinary functions, called with method syntax. A `List` declares its slice of elements `using items: []T` ([types](04-types.md)), so the list itself is indexed, sliced, iterated and passed where a slice is expected: `names[0]`, `names.len`, `for name in names`, `names.sort()`, `str.join(names, ", ")`. The `items` field is there to name when you want the slice as a value of its own.
 
 ```gamma
 hm :: import "std/collections/hash_map"
@@ -152,7 +152,7 @@ list_demo :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.push("ada")               // push can fail to allocate
     try names.push("grace")
-    for name in names.items {           // `items` is the slice of elements
+    for name in names {                 // a list is used as its items
         print("{}\n", name)
     }
     if last := names.pop() {            // pop returns ?T
@@ -200,7 +200,7 @@ e.value^ += 1
 for k in counts.keys() { free(k) }            // release the owned keys before deinit
 ```
 
-`keys()` and `values()` iterate like `entries()`. To sort them, collect them into a list: `try names.collect(fn() => counts.keys())`, then `names.items.sort()`.
+`keys()` and `values()` iterate like `entries()`. To sort them, collect them into a list: `try names.collect(fn() => counts.keys())`, then `names.sort()`.
 
 A `List(u8)` doubles as a growable string. `write` appends formatted text with the same templates as `print`, and `into_slice` hands the bytes over as one allocation, released with `free`:
 
@@ -220,13 +220,13 @@ Because maps compare with `is`, a float key never finds a NaN, as `nan is nan` i
 A `List` keeps its elements in one block and moves them to a larger block when it grows, so a slice or a pointer into `l.items` is valid only until the next `push` (and a map's `get_ptr` until the next insertion). That includes the place of an assignment, which is evaluated *before* the right side (§4.7):
 
 ```gamma
-l.decls.items[id].state = l.import_decl(…)    // wrong if import_decl pushes to l.decls
+l.decls[id].state = l.import_decl(…)    // wrong if import_decl pushes to l.decls
 
 state := l.import_decl(…)                     // compute the value first, then store it
-l.decls.items[id].state = state
+l.decls[id].state = state
 ```
 
-Likewise, keep an index rather than `p := &l.items[i]` across a call that may add to `l`.
+Likewise, keep an index rather than `p := &l[i]` across a call that may add to `l`.
 
 A `List` or a hash map is itself a small struct: a slice of its elements, a count or capacity, and its allocator. Assigning it copies that struct, not the elements, so the copy shares the elements but has its own length. Reading through a copy is fine, but `push`, or any method that takes `^T`, changes only the copy. To work on a list kept in a larger structure, take its address: `t := &cx.table`, not `t := cx.table`. `gamma lint` reports a copy that is changed as if it were the original (rule `mutated-copy`).
 
@@ -250,7 +250,7 @@ test "list of names" {
     names := list(string)
     defer names.deinit()
     ok(names.push("ada"))
-    expect(names.items.len is 1)
+    expect(names.len is 1)
 }
 ```
 

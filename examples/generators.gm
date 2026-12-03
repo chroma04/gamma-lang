@@ -237,8 +237,8 @@ test "fib starts 0 1 1 2 3 5" {
     l := list(u64)
     defer l.deinit()
     ok(l.collect(taking(6, fib())))
-    expect_eq(l.items.len, 6)
-    expect(l.items[5] is 5)
+    expect_eq(l.len, 6)
+    expect(l[5] is 5)
 }
 
 test "primes" {
@@ -254,6 +254,6 @@ test "tree walk is sorted" {
     l := list(i32)
     defer l.deinit()
     ok(l.collect(in_order(root)))
-    expect_eq(l.items.len, 6)
-    for i in 1..l.items.len { expect(l.items[i - 1] < l.items[i]) }
+    expect_eq(l.len, 6)
+    for i in 1..l.len { expect(l[i - 1] < l[i]) }
 }

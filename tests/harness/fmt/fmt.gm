@@ -114,9 +114,9 @@ corpus_keeps_tokens_and_is_idempotent :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     files := list(string)
     try gm_files(t, t.repo("lib"), &files)
     try gm_files(t, t.repo("tests/conformance"), &files)
-    try t.check(files.items.len > 50, "the corpus should not be empty")
+    try t.check(files.len > 50, "the corpus should not be empty")
     formatted: usize = 0
-    for path in files.items {
+    for path in files {
         src := try t.read(path)
         f := try format(t, src)
         if not f.ok {

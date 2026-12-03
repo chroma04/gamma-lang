@@ -23,7 +23,7 @@ S :: struct {
 }
 
 f :: fn(x: u32 = fib(10), s: string = "hi", t: [4]u16 = table()) -> u32 {
-    return x + s.len.trunc(u32) + u32(t[3])
+    return x + s.len.to(u32) + u32(t[3])
 }
 
 main :: fn() needs Out {

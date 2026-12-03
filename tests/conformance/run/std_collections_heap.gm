@@ -110,7 +110,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     big := hp.heap(i32)
     defer big.deinit()
     for _ in 0..2000 {
-        v: i32 = (next_random(&seed) % 1000).trunc(i32) - 500
+        v: i32 = (next_random(&seed) % 1000).wrap(i32) - 500
         try values.push(v)
         try big.push(v)
     }
@@ -126,7 +126,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer mix.deinit()
     sum: i64 = 0
     for i in 0..300 {
-        try mix.push(((i * 37) % 101).trunc(i32))
+        try mix.push(((i * 37) % 101).wrap(i32))
         if i % 3 is 2 { sum += i64(mix.pop() else 0) }
     }
     print("interleaved: len {} sum {}\n", mix.len(), sum)

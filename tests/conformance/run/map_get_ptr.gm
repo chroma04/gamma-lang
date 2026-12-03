@@ -3,7 +3,7 @@ hm :: import "std/collections/hash_map"
 
 Point :: struct { x, y: i32 }
 
-hash_len :: fn(k: ^const string, seed: u64) -> u64 => k.len.trunc(u64) +% seed
+hash_len :: fn(k: ^const string, seed: u64) -> u64 => k.len.wrap(u64) +% seed
 eq_str :: fn(a, b: ^const string) -> bool => a^ is b^
 
 main :: fn() needs Out + Alloc {

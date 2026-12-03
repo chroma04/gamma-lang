@@ -104,7 +104,7 @@ trap_flushes_stdout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 failed_stdout_write :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     exe := (try test_binary(t, "write-failure")) else return !t.skip("no C compiler")
     runner := driver.runner_from_env() else e => return !t.fail("GAMMA_RUNNER: {}", e)
-    if runner.items.len > 0 { return !t.skip("the program runs under an emulator") }
+    if runner.len > 0 { return !t.skip("the program runs under an emulator") }
     // The program's standard output is the full device.
     c := kit.command("sh")
     c.args([_]string("-c", "exec \"$0\" \"$@\" >/dev/full", exe, "write-failure"))

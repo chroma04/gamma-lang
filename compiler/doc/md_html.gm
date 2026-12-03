@@ -98,7 +98,7 @@ squash :: fn(s: string) -> string needs Alloc {
     while i < s.len {
         n := ws_at(s, i)
         if n > 0 {
-            pending = out.items.len > 0
+            pending = out.len > 0
             i += n
         } else {
             if pending { out.push(' ')! }
@@ -203,7 +203,7 @@ render_into :: fn(text: string, out: ^List(u8)) needs Alloc {
                 code.push(if lines[i].len >= 4 { lines[i][4..] } else { "" })!
                 i += 1
             }
-            while code.items.len > 0 and code.items[code.items.len - 1].len is 0 { _ = code.pop() }
+            while code.len > 0 and code[code.len - 1].len is 0 { _ = code.pop() }
             code_block(code.items, out)
         } else if t.starts_with(">") {
             quote := list(string)

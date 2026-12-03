@@ -25,7 +25,7 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     expect: ?Ty = null
     if all_known {
         ts := list(Ty)
-        for t in targets.items {
+        for t in targets {
             if x := t { ts.push(x.ty)! }
         }
         expect = tys.tuple(ts.items)
@@ -34,12 +34,12 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     vt := cx.infer.resolve(cx.s, v.ty)
     elems: []const Ty = empty_slice(Ty)
     match tys.kind(vt) {
-        .Tuple(es, _) => if es.len is targets.items.len { elems = es }
+        .Tuple(es, _) => if es.len is targets.len { elems = es }
         .Error => return .Expr(unit(cx.s, span))
         _ => {}
     }
-    if elems.len is not targets.items.len {
-        n := targets.items.len
+    if elems.len is not targets.len {
+        n := targets.len
         cx.error(value.span, str.format("assigning to {} places needs a tuple of {} elements, not `{}`", n, n, cx.show(vt))!)
         return .Expr(unit(cx.s, span))
     }
@@ -176,7 +176,7 @@ place_mutability :: fn(cx: ^FnCx, e: ^Expr) -> ?bool {
     tys := &cx.s.tys
     if tys.is_error(e.ty) { return true }
     match e.kind {
-        .Local(l) => return cx.locals.items[usize(l)].mutable
+        .Local(l) => return cx.locals[usize(l)].mutable
         .Upvar(levels, l) => return cx.local_at(cx.depth() - levels, l).mutable
         .Global(_) => return true
         .Const(_) => return false

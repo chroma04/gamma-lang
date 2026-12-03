@@ -11,7 +11,7 @@ test "sections are numbered headings outside code blocks" {
     with a.allocator() {
         secs := sections(SPEC)
         ids := list(string)
-        for s in secs.items { ids.push(s.id)! }
+        for s in secs { ids.push(s.id)! }
         expect_eq(ids.items, [_]string("1", "1.1", "1.1.1", "1.2", "C", "C.5")[..])
         c := find(secs.items, "C")?
         expect_eq(c.title, "Rationale")
@@ -91,9 +91,9 @@ test "concept search: synonyms, prefixes, closest lines" {
         expect_eq(search(&out, CONCEPTS, secs.items, "zebra"), 0)
         for q in ("plain words", "compile-time", "x_1") { expect(is_word_query(q)) }
         for q in ("==", "args:", "/?", "a.b") { expect(not is_word_query(q)) }
-        expect_eq(terms("how do the errors").items.len, 1)
-        expect_eq(terms("how do the errors").items[0].word, "error")
-        expect_eq(terms("the").items.len, 1)
+        expect_eq(terms("how do the errors").len, 1)
+        expect_eq(terms("how do the errors")[0].word, "error")
+        expect_eq(terms("the").len, 1)
     }
 }
 

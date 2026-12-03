@@ -83,7 +83,7 @@ transaction :: fn(fail_at: u32) -> StoreError!u32 needs Trace {
     errdefer Trace.note("  errdefer: rollback")
     for i in 0..3 {
         defer Trace.note("  defer: end of iteration")
-        try step("step", i.trunc(u32) is fail_at)
+        try step("step", i.to(u32) is fail_at)
     }
     return 3
 }

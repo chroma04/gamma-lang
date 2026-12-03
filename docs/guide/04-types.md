@@ -74,33 +74,23 @@ Matrices and quaternions are not built in. They are library types, ordinary stru
 
 ### Complex numbers
 
-`Complex(T)`, for a float type `T`, is a struct `{ re, im }` of the core library on which the language defines `+`, `-`, `*`, `/` and unary `-`. Its layout is that of C's `float _Complex` and `double _Complex`. Constants are written with imaginary literals: `3 + 4j` is one complex constant, computed exactly, whose type comes from where it is used (`Complex(f64)` if nothing decides). `j32` and the other widths fix the type of the parts, as `f32` does for a float: `2.5j32` is a `Complex(f32)`. Values made of run-time parts are constructed by name: `C64(re: x, im: y)`. Like a math vector, `*` takes a scalar on either side and `/` on the right (`2 * z`, `z / 2`). Unlike a math vector, a real *constant* is also a complex number, so `z + 1`, `1 / z` and `z is 0` work; a real variable `x` is not converted for you (write `C64(re: x, im: 0)`). Division is Smith's algorithm, which does not overflow for large divisors. The methods are `conj()` and `abs()` (the magnitude, computed like C's `hypot`); `exp`, `log`, `sqrt` and the rest of complex analysis are in `std/complex`.
+Complex numbers are a library type, not a language feature: `std/complex` declares `Complex(T)`, a generic struct `{ re, im }` for a float type `T`, with the layout of C's `float _Complex` and `double _Complex`. Its arithmetic is spelled with methods (`add`, `sub`, `mul`, `div`, `neg`, `scale`, `conj`, `abs`), as for any other library type, because Gamma has no operator overloading (Chapter 10). Division is Smith's algorithm, which does not overflow for large divisors, and `abs` does not overflow either. The module also has `exp`, `log`, `sqrt` and the rest of complex analysis on `Complex(f64)`.
 
 ```gamma
-C64 :: Complex(f64)
+complex :: import "std/complex"
+
+C64 :: complex.Complex(f64)
 
 /// Iterations of z = z*z + c until z leaves the circle of radius 2, at most `limit`.
 mandelbrot_steps :: fn(c: C64, limit: u32) -> u32 {
-    z: C64 = 0
+    z := C64(re: 0, im: 0)
     for n in 0..limit {
         if z.abs() > 2 { return n }
-        z = z * z + c
+        z = z.mul(z).add(c)
     }
     return limit
 }
-
-complex_demo :: fn() needs Out {
-    a: C64 = 1 + 2j
-    b: C64 = 3 - 1j
-    print("{}\n", a * b)                    // Complex(re: 5, im: 5)
-    print("{}\n", a / b)                    // Complex(re: 0.1, im: 0.7000000000000001)
-    print("{} {}\n", a.conj().im, b.abs())  // -2 3.1622776601683795
-    print("{}\n", 1 / a + 1)                // Complex(re: 1.2, im: -0.4)
-    print("{}\n", mandelbrot_steps(-1, 100))   // 100
-}
 ```
-
-A complex number is a struct in every other respect: its parts are fields (`z.im = 0`), and `is` compares the parts as floats. It is not ordered.
 
 ### Structure-of-arrays
 
@@ -325,6 +315,30 @@ player_demo :: fn() {
 
 The embedded field is at offset 0, so the coercion costs nothing. Going the other way, from `^Entity` back to `^Player`, uses `e.downcast_unchecked(Player)`, which is exactly as unchecked as its name says.
 
+The first field can also embed a *slice*. Then the struct is used as its elements: indexing, slicing, `for`, `in`, `len` and the slice methods all apply to the slice, and the struct passes where a slice is expected. The struct's own fields and methods come first.
+
+```gamma
+Ring :: struct {
+    using slots: []u32
+    next: usize = 0
+}
+
+put :: fn(r: ^Ring, x: u32) {
+    r[r.next] = x                   // `r[i]` means `r.slots[i]`
+    r.next = (r.next + 1) % r.len   // `r.len` means `r.slots.len`
+}
+
+ring_demo :: fn() needs Out {
+    buf := [3]u32(fill: 0)
+    r := Ring(slots: buf[..])
+    for x in 1..=4 { put(&r, x) }
+    print("{} {}\n", r[..], 4 in r)  // [4, 2, 3] true
+    r.sort()                        // a slice method
+}
+```
+
+That is how the core `List(T)` is declared, `pub using items: []T` followed by its capacity and allocator, so `l[i]`, `l.len` and `for x in l` work on a list. Each one costs what the slice operation costs, and nothing more.
+
 ## Unions and enums
 
 A `union` is a tagged union: each variant has a name and either a payload type or none. A union with no payloads is an enum.
@@ -496,28 +510,32 @@ lossless_demo :: fn(a: u8, b: i16, flag: bool, d: Dir) {
 
 | Method | Meaning |
 | --- | --- |
-| `x.trunc(T)` | integers: keep the low bits. Floats: round toward zero, checked to fit |
-| `x.round(T)`, `x.floor(T)`, `x.ceil(T)` | float to integer, rounding as named (checked) |
-| `x.to(F)` | integer or float to the float type `F`: the nearest value, never traps (`i.to(f64)` for an index `i`) |
+| `x.to(T)` | integer to integer: the same value, **checked** (traps if it does not fit). Integer or float to a float type: the nearest value, never traps (`i.to(f64)` for an index `i`) |
+| `x.wrap(T)` | integer to integer: keep the low bits (C's cast), always defined |
+| `x.trunc(T)`, `x.round(T)`, `x.floor(T)`, `x.ceil(T)` | float to integer, rounding as named (checked) |
 | `x.checked(T)` | `?T`: `null` if the value does not fit |
 | `x.sat(T)` | clamp to `T`'s range (NaN becomes 0) |
 | `x.bits(T)` | reinterpret the bytes of one plain-data type as another of the same size |
 
 ```gamma
 lossy_demo :: fn(big: u32, f: f64, g: f32) needs Out {
-    a := big.trunc(u8)                    // low 8 bits, always defined
+    a := big.wrap(u8)                     // low 8 bits, always defined
     b := big.checked(u8) else 255         // 255 if it does not fit
     c := big.sat(u8)                      // clamps to 255
     d := f.trunc(i32)                     // 3.7 -> 3 (traps if out of range or NaN)
     e := f.round(i32)                     // 3.7 -> 4
     raw := g.bits(u32)                    // the IEEE bit pattern of an f32
     print("{} {} {} {} {} {}\n", a, b, c, d, e, raw)
+    n := (big / 2).to(u16)                // traps if the value does not fit
+    print("{}\n", n)
 }
 ```
 
+`to` is the conversion for "I know it fits": it says so, and a Debug or Checked build tells you when you were wrong. Choose `wrap` only when the low bits are what you want, as in hashing or encoding bytes; the two read differently in code review, which is the point.
+
 There is no conversion from an integer to `bool` (write `x is not 0`), none from integers to unions (use `from_tag`), none between distinct struct types, and none from a slice to a pointer (use `.ptr`).
 
-> **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.trunc(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
+> **Common mistake.** There are no C-style casts. `(u8)x` and `x as u8` do not exist. Write `u8(x)` if it is lossless, or choose `x.to(u8)`, `x.wrap(u8)`, `x.checked(u8)` or `x.sat(u8)` to say what should happen when it is not.
 
 ## Type aliases
 
@@ -553,7 +571,7 @@ A local type is private to its function and cannot be generic or have methods. I
 ## Summary
 
 - Arrays are values, slices are `(ptr, len)`, strings are `[]const u8`, and none of them converts implicitly to a pointer.
-- Structs are constructed by name; `using` gives embedding; unions are tagged and matched exhaustively.
+- Structs are constructed by name; `using` embeds a struct or a slice; unions are tagged and matched exhaustively.
 - `[E]T` is an array indexed by an enum, built by naming every variant.
 - Pointers are never null unless spelled `?`; `[^]T` is for C-style arithmetic.
 - `T(x)` is lossless, and everything lossy is a named method.

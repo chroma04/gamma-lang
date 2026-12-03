@@ -54,7 +54,7 @@ walk :: fn(n: ^const Node, path: []u8, depth: usize) needs Yield(string) {
     if n.terminal { s: string = path[0..depth]; yield(s) }
     for i in 0..26 {
         if k := n.kids[i].p {
-            path[depth] = 'a' + i.trunc(u8)
+            path[depth] = 'a' + i.to(u8)
             walk(k, path, depth + 1)
         }
     }
@@ -78,7 +78,7 @@ Dsu :: struct(N: usize) {
 
 dsu :: fn(N :: usize) -> Dsu(N) {
     d := Dsu(N)(parent: ---, size: [N]u32(fill: 1))
-    for i in 0..N { d.parent[i] = i.trunc(u32) }
+    for i in 0..N { d.parent[i] = i.to(u32) }
     return d
 }
 
@@ -130,6 +130,6 @@ main :: fn() needs Out + Alloc {
     }
     print("\n")
     groups: u32 = 0
-    for i in 0..6 { if root_of(&d, i.trunc(u32)) is i.trunc(u32) { groups += 1 } }
+    for i in 0..6 { if root_of(&d, i.wrap(u32)) is i.wrap(u32) { groups += 1 } }
     print("groups {}, size of 0's group {}\n", groups, d.size[usize(root_of(&d, 0))])
 }

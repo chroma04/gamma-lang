@@ -159,7 +159,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer words.clear()
     ws := [_]string("pear", "apple", "fig", "kiwi", "apple", "date")
     for w in ws {
-        _ = try words.insert(w, w.len.trunc(u32))
+        _ = try words.insert(w, w.len.to(u32))
     }
     for k, v in words.entries() { print("{}:{} ", k, v) }
     print("\n")

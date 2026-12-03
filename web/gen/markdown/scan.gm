@@ -19,14 +19,14 @@ is_ws :: fn(c: u8) -> bool => c in (' ', '\t', '\n', '\r', 0x0B, 0x0C)
 
 /// Whether the code point is Unicode whitespace (separator spaces and the ASCII ones).
 is_unicode_ws :: fn(cp: u32) -> bool {
-    if cp < 0x80 { return is_ws(cp.trunc(u8)) }
+    if cp < 0x80 { return is_ws(cp.wrap(u8)) }
     return cp in (0xA0, 0x1680, 0x202F, 0x205F, 0x3000) or cp in 0x2000..=0x200A
 }
 
 /// Whether the code point is punctuation or a symbol, which is what the emphasis rules
 /// treat as punctuation. Outside ASCII this is the common blocks, not the whole of Unicode.
 is_unicode_punct :: fn(cp: u32) -> bool {
-    if cp < 0x80 { return is_ascii_punct(cp.trunc(u8)) }
+    if cp < 0x80 { return is_ascii_punct(cp.wrap(u8)) }
     if cp in 0xA1..=0xBF { return cp not in (0xAA, 0xB5, 0xBA) }
     if cp is 0xD7 or cp is 0xF7 { return true }
     if cp in 0x2010..=0x2027 or cp in 0x2030..=0x205E { return true }
@@ -147,7 +147,7 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
     for k, latin1 in enumerate(LATIN1_NAMES) {
         if latin1 is name {
             buf := list(u8)
-            text.append_rune(&buf, 0xA0 + k.trunc(u32))!
+            text.append_rune(&buf, 0xA0 + k.wrap(u32))!
             return Entity(text: buf.items, len: j + 1 - i)
         }
     }

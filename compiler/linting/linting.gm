@@ -37,12 +37,12 @@ config :: fn(o: ^const lint.Options, path: string) -> string!lint.Config needs A
         manifest := load.parse_manifest(text) else e => {
             return !str.format("{}:{}: {}", file, e.line, e.msg)!
         }
-        for item in manifest.lint.items {
+        for item in manifest.lint {
             lv := lint.parse_level(item.level) else continue
             _ = lint.set(&c, item.rule, lv)
         }
     }
-    for st in o.levels.items {
+    for st in o.levels {
         if message := lint.set(&c, st.name, st.level) { return !message }
     }
     if o.deny_warnings { lint.deny_warnings(&c) }
@@ -147,8 +147,8 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
             outcome = lint.run(&s, parsed.items, program, &scope, cfg)
         }
     }
-    if outcome is null and st.undo.items.len > 0 {
-        for u in st.undo.items {
+    if outcome is null and st.undo.len > 0 {
+        for u in st.undo {
             if not fix.write_file(u.path, u.text) {
                 eprint("gamma: cannot write `{}`\n", u.path)
                 return .Done(1)
@@ -158,7 +158,7 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
         st.fixes -= st.last_n
         if st.careful {
             st.refused += 1
-            for k in st.last.items { st.blocked.put(k, true)! }
+            for k in st.last { st.blocked.put(k, true)! }
             st.last.clear()
         }
         st.careful = true
@@ -170,17 +170,17 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
     if outcome is not null and o.fix and round < rounds {
         todo := list(^const diag.Diagnostic)
         keys := list(string)
-        for i in 0..diags.list.items.len {
-            d := &diags.list.items[i]
+        for i in 0..diags.list.len {
+            d := &diags.list[i]
             code := d.code else continue
-            if d.fixes.items.len is not 1 { continue }
+            if d.fixes.len is not 1 { continue }
             if st.blocked.contains(key_of(&sm, d, code)) { continue }
             todo.push(d)!
             if st.careful { break }
         }
-        for d in todo.items { keys.push(keep(st, key_of(&sm, d, d.code else "")))! }
+        for d in todo { keys.push(keep(st, key_of(&sm, d, d.code else "")))! }
         st.last.clear()
-        for k in keys.items { st.last.push(k)! }
+        for k in keys { st.last.push(k)! }
         p = fix.plan(todo.items, fn(f: source.FileId) -> bool => lint.in_scope(&scope, sm.file(f).path))
         n = p.count
     }
@@ -191,7 +191,7 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
                 eprint("gamma: {} lint fix{} left the program failing to compile, so {} not applied\n", st.refused, fix.plural_es(st.refused), if st.refused is 1 { "it was" } else { "they were" })
             }
             if st.fixes > 0 {
-                eprint("gamma: applied {} fix{} in {} file{}\n", st.fixes, fix.plural_es(st.fixes), st.files.items.len, fix.plural_s(st.files.items.len))
+                eprint("gamma: applied {} fix{} in {} file{}\n", st.fixes, fix.plural_es(st.fixes), st.files.len, fix.plural_s(st.files.len))
             }
             if out := outcome {
                 if out.warnings + out.errors > 0 {
@@ -209,7 +209,7 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
     }
     st.undo.clear()
     st.last_n = n
-    for fe in p.files.items {
+    for fe in p.files {
         file := sm.file(fe.file)
         text := fix.apply(file.text, fe.edits.items)
         if not fix.write_file(file.path, text) {

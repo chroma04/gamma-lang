@@ -84,7 +84,7 @@ size_of_tree :: fn(path: string) -> u64 needs Alloc + Fs {
     info := Fs.lstat(path) else return 0
     if info.kind is not .Dir { return info.size }
     total: u64 = 0
-    for p in subdirs(path).items { total += size_of_tree(p) }
+    for p in subdirs(path) { total += size_of_tree(p) }
     return total
 }
 
@@ -108,7 +108,7 @@ subdirs :: fn(p: string) -> List(string) needs Alloc + Fs {
 age :: fn(c: ^const Cleaner, t: ?i64) -> u64 {
     v := t else return 0
     if c.now <= v { return 0 }
-    return (c.now - v).trunc(u64)
+    return (c.now - v).to(u64)
 }
 
 stale :: fn(c: ^const Cleaner, t: ?i64) -> bool => c.policy.all or age(c, t) >= c.policy.older_than
@@ -145,10 +145,10 @@ tmp :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
 /// a tree.
 trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
     kept := list(string)
-    for repo in subdirs(root).items {
+    for repo in subdirs(root) {
         if tmp(c, repo) or not is_dir(repo) { continue }
         left: usize = 0
-        for entry in subdirs(repo).items {
+        for entry in subdirs(repo) {
             name := base_name(entry)
             if tmp(c, entry) { continue }
             if name.ends_with(".used") {
@@ -177,7 +177,7 @@ trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
 }
 
 mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + Fs + Proc {
-    for mirror in subdirs(db_root).items {
+    for mirror in subdirs(db_root) {
         if tmp(c, mirror) or not is_dir(mirror) { continue }
         is_kept := false
         for k in kept {
@@ -190,7 +190,7 @@ mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + 
 /// Cleans the files of `dir` whose names start with one of `prefixes`, by their modification
 /// times.
 builds :: fn(c: ^Cleaner, dir: string, prefixes: []const string) needs Alloc + Fs + Proc {
-    for f in subdirs(dir).items {
+    for f in subdirs(dir) {
         name := base_name(f)
         matches := false
         for p in prefixes {

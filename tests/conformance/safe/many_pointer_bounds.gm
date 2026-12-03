@@ -7,7 +7,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     xs := try make(u32, 4)
     defer free(xs)
     p := xs.ptr
-    for i in 0..4 { p[i] = u32(i.trunc(u32)) * 10 }
+    for i in 0..4 { p[i] = u32(i.to(u32)) * 10 }
     print("last {}\n", p[3])
     q := p + 5                      // past the end: fine until used
     r := q - 2

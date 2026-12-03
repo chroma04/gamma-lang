@@ -143,7 +143,7 @@ conflicts :: fn(grid: []const u8, i: usize, v: u8) -> bool {
 sudoku :: fn(grid: []u8) needs Choose {
     for i in 0..16 {
         if PUZZLE[i] is not 0 { continue }
-        v := (Choose.choose(4) + 1).trunc(u8)
+        v := (Choose.choose(4) + 1).to(u8)
         if conflicts(grid, i, v) { Choose.fail() }
         grid[i] = v
     }

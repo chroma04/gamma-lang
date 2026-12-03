@@ -32,7 +32,7 @@ put_be32 :: fn(c: ^Cursor, v: u32) {
 }
 
 put_le64 :: fn(c: ^Cursor, v: u64) {
-    for i in 0..8 { put_u8(c, (v >> (u64(i) * 8)).trunc(u8)) }
+    for i in 0..8 { put_u8(c, (v >> (u64(i) * 8)).wrap(u8)) }
 }
 
 HEX :: "0123456789abcdef"
@@ -40,8 +40,8 @@ HEX :: "0123456789abcdef"
 hexdump :: fn(data: []const u8, out: []u8) -> string {
     n: usize = 0
     for b in data {
-        out[n] = HEX[(b >> 4).trunc(usize)]
-        out[n + 1] = HEX[(b & 15).trunc(usize)]
+        out[n] = HEX[(b >> 4).wrap(usize)]
+        out[n + 1] = HEX[(b & 15).wrap(usize)]
         out[n + 2] = ' '
         n += 3
     }
@@ -71,8 +71,8 @@ encode :: fn(c: ^Cursor, p: Packet) {
     put_be32(c, p.temp.bits(u32))
     put_le64(c, p.stamp)
     put_u8(c, u8(p.flags))
-    put_u8(c, p.seq.bits(u16).trunc(u8))
-    put_u8(c, (p.seq.bits(u16) >> 8).trunc(u8))
+    put_u8(c, p.seq.bits(u16).wrap(u8))
+    put_u8(c, (p.seq.bits(u16) >> 8).wrap(u8))
 }
 
 decode :: fn(c: ^Cursor) -> Packet {

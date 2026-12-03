@@ -35,7 +35,7 @@ log_dd :: fn(v0: (f64, f64)) -> (f64, f64) {
         shift = -100
     }
     // v = m * 2**e with m in [sqrt(1/2), sqrt(2)); k = e + shift.
-    e := ((v.0.bits(u64) >> 52) & 0x7ff).trunc(i32) - 1023
+    e := ((v.0.bits(u64) >> 52) & 0x7ff).wrap(i32) - 1023
     mh := scalbn(v.0, -e)
     ml := scalbn(v.1, -e)
     if mh > sqrt2 {

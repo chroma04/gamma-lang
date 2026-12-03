@@ -77,13 +77,13 @@ sys_net_code :: fn(e: IoError) -> i64 => if e is .WouldBlock { SYS_TIMED_OUT } e
 /// A count, or the code of the error.
 sys_count :: fn(r: IoError!usize) -> i64 => match r {
     !e => sys_code(e)
-    n => n.trunc(i64)
+    n => n.to(i64)
 }
 
 /// A count, or the code of the error, of a network call.
 sys_net_count :: fn(r: IoError!usize) -> i64 => match r {
     !e => sys_net_code(e)
-    n => n.trunc(i64)
+    n => n.to(i64)
 }
 
 /// 0, or the code of the error.
@@ -113,7 +113,7 @@ sys_stdio :: fn(bits: u32) -> process.Stdio => match bits {
 sys_int :: fn(m: ^const Machine, ty: Ty, b: []const u8) -> i64 {
     v := m.get_int(ty, b).bits(i128)
     if v < -9223372036854775808 or v > 9223372036854775807 { return -1 }
-    return v.trunc(i64)
+    return v.to(i64)
 }
 
 /// Stores the integer result `n` in `dst`, whatever its width.
@@ -163,7 +163,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         }
         .ClockWall => { n = Clock.wall() }
         .Sleep => {
-            return m.sleep(span, m.get_uint(vals[0]).trunc(u64))
+            return m.sleep(span, m.get_uint(vals[0]).to(u64))
         }
         .RandFill => {
             buf := try m.sys_dest(span, vals[0])
@@ -192,7 +192,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         .ProcLaunch, .ProcWriteIn, .ProcCloseIn, .ProcReadOut, .ProcWait, .ProcTryWait, .ProcKill => { n = try m.sys_proc(span, op, args, vals) }
         .EnvArgs => { return m.perform_native(span, .Env, 0, empty_slice([]u8), dst) }
         .EnvVar => { return m.perform_native(span, .Env, 1, vals, dst) }
-        .EnvExit => { return m.env_exit(m.get_uint(vals[0]).trunc(u8)) }
+        .EnvExit => { return m.env_exit(m.get_uint(vals[0]).to(u8)) }
         _ => return !m.trap(span, "internal error: a thread operation reached the system services")
     }
     m.sys_ret(dst, n)
@@ -201,7 +201,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
 /// `Read`: standard input into the slice `vals[0]`.
 sys_read :: fn(m: ^Machine, span: source.Span, vals: []const []u8) -> Flow!i64 needs Run {
     buf := try m.sys_dest(span, vals[0])
-    if m.threads.list.items.len > 1 { return sys_count((try m.on_host_thread(span, .Stdin(buf))).count) }
+    if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Stdin(buf))).count) }
     r: IoError!usize = !.Unsupported
     thread.defaults(fn() needs In { r = In.read(buf) })
     return sys_count(r)
@@ -216,7 +216,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
     match op {
         .FsOpen => {
             path := try m.sys_src(span, vals[0])
-            flags := m.get_uint(vals[1]).trunc(u32)
+            flags := m.get_uint(vals[1]).to(u32)
             opts := fs.OpenOptions(
                 read: sys_has(flags, 1),
                 write: sys_has(flags, 2),
@@ -238,7 +238,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
         .FsRead => {
             buf := try m.sys_dest(span, vals[1])
             f := m.sys.files.get(h) else return SYS_BADF
-            if m.threads.list.items.len > 1 { return sys_count((try m.on_host_thread(span, .Read(f, buf))).count) }
+            if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Read(f, buf))).count) }
             return sys_count(Fs.read(f, buf))
         }
         .FsWrite => {
@@ -290,7 +290,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             buf := try m.sys_dest(span, vals[1])
             next := Fs.next_entry(d, buf) else err => return sys_code(err)
             entry := next else return 0
-            return entry.len.trunc(i64) + (sys_kind(entry.kind) << 32)
+            return entry.len.wrap(i64) + (sys_kind(entry.kind) << 32)
         }
         .FsCloseDir => {
             d := m.sys.dirs.remove(h) else return SYS_BADF
@@ -298,7 +298,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             return 0
         }
         .FsTruncate => {
-            size := m.get_uint(vals[1]).trunc(u64)
+            size := m.get_uint(vals[1]).to(u64)
             f := m.sys.files.get(h) else return SYS_BADF
             return sys_unit(Fs.truncate(f, size))
         }
@@ -327,7 +327,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
         }
         .FsSetMode => {
             path := try m.sys_src(span, vals[0])
-            return sys_unit(Fs.set_mode(path, m.get_uint(vals[1]).trunc(u32)))
+            return sys_unit(Fs.set_mode(path, m.get_uint(vals[1]).to(u32)))
         }
         .FsSetModified => {
             path := try m.sys_src(span, vals[0])
@@ -344,9 +344,9 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
     match op {
         .NetConnect => {
             host := try m.sys_src(span, vals[0])
-            port := m.get_uint(vals[1]).trunc(u16)
+            port := m.get_uint(vals[1]).to(u16)
             r: IoError!net.Socket = !.Unsupported
-            if m.threads.list.items.len > 1 {
+            if m.threads.list.len > 1 {
                 r = try m.socket_on_host_thread(span, .Connect(string(host), port))
             } else {
                 thread.defaults(fn() needs Net { r = Net.connect(host, port) })
@@ -358,7 +358,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         }
         .NetListen => {
             host := try m.sys_src(span, vals[0])
-            port := m.get_uint(vals[1]).trunc(u16)
+            port := m.get_uint(vals[1]).to(u16)
             r: IoError!net.Listener = !.Unsupported
             thread.defaults(fn() needs Net { r = Net.listen(host, port) })
             l := r else err => return sys_code(err)
@@ -376,7 +376,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         .NetAccept => {
             l := m.sys.listeners.get(h) else return SYS_BADF
             r: IoError!net.Socket = !.Unsupported
-            if m.threads.list.items.len > 1 {
+            if m.threads.list.len > 1 {
                 r = try m.socket_on_host_thread(span, .Accept(l))
             } else {
                 thread.defaults(fn() needs Net { r = Net.accept(l) })
@@ -390,7 +390,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             data := try m.sys_src(span, vals[1])
             s := m.sys.streams.get(h) else return SYS_BADF
             r: IoError!usize = !.Unsupported
-            if m.threads.list.items.len > 1 {
+            if m.threads.list.len > 1 {
                 r = (try m.on_host_thread(span, .Send(s, data))).count
             } else {
                 thread.defaults(fn() needs Net { r = Net.send(s, data) })
@@ -401,7 +401,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             buf := try m.sys_dest(span, vals[1])
             s := m.sys.streams.get(h) else return SYS_BADF
             r: IoError!usize = !.Unsupported
-            if m.threads.list.items.len > 1 {
+            if m.threads.list.len > 1 {
                 r = (try m.on_host_thread(span, .Recv(s, buf))).count
             } else {
                 thread.defaults(fn() needs Net { r = Net.recv(s, buf) })
@@ -431,8 +431,8 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             return sys_unit(r)
         }
         .NetSetTimeouts => {
-            recv_ns := m.get_uint(vals[1]).trunc(u64)
-            send_ns := m.get_uint(vals[2]).trunc(u64)
+            recv_ns := m.get_uint(vals[1]).to(u64)
+            send_ns := m.get_uint(vals[2]).to(u64)
             s := m.sys.streams.get(h) else return SYS_BADF
             recv: ?Duration = if recv_ns > 0 { Duration(ns: recv_ns) } else { null }
             send: ?Duration = if send_ns > 0 { Duration(ns: send_ns) } else { null }
@@ -468,7 +468,7 @@ socket_on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!
 proc_read :: fn(c: process.Child, buf: []u8) -> i64 needs Proc {
     got := Proc.read(c, buf) else err => return sys_code(err)
     chunk := got else return 0
-    return chunk.len.trunc(i64) + (if chunk.from is .Stderr { i64(1) << 32 } else { 0 })
+    return chunk.len.wrap(i64) + (if chunk.from is .Stderr { i64(1) << 32 } else { 0 })
 }
 
 /// `ProcWait`'s result: the exit code, the signal plus 2^32, or an error code.
@@ -487,10 +487,10 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
         env := try m.sys_strings(span, vals[1])
         dir := try m.sys_src(span, vals[2])
         program := try m.sys_src(span, vals[3])
-        flags := m.get_uint(vals[4]).trunc(u32)
+        flags := m.get_uint(vals[4]).to(u32)
         defer argv.deinit()
         defer env.deinit()
-        if argv.items.len is 0 { return SYS_INVALID }
+        if argv.len is 0 { return SYS_INVALID }
         opts := process.SpawnOptions(
             stdin: sys_stdio(flags & 3),
             stdout: sys_stdio((flags >> 2) & 3),
@@ -511,7 +511,7 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
         .ProcWriteIn => {
             data := try m.sys_src(span, vals[1])
             c := m.sys.procs.get(h) else return SYS_BADF
-            if m.threads.list.items.len > 1 { return (try m.on_host_thread(span, .ProcWrite(c, data))).code }
+            if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcWrite(c, data))).code }
             return sys_count(Proc.write(c, data))
         }
         .ProcCloseIn => {
@@ -522,12 +522,12 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
         .ProcReadOut => {
             buf := try m.sys_dest(span, vals[1])
             c := m.sys.procs.get(h) else return SYS_BADF
-            if m.threads.list.items.len > 1 { return (try m.on_host_thread(span, .ProcRead(c, buf))).code }
+            if m.threads.list.len > 1 { return (try m.on_host_thread(span, .ProcRead(c, buf))).code }
             return proc_read(c, buf)
         }
         .ProcWait => {
             c := m.sys.procs.get(h) else return SYS_BADF
-            r := if m.threads.list.items.len > 1 { (try m.on_host_thread(span, .ProcWait(c))).code } else { proc_status(Proc.wait(c)) }
+            r := if m.threads.list.len > 1 { (try m.on_host_thread(span, .ProcWait(c))).code } else { proc_status(Proc.wait(c)) }
             _ = m.sys.procs.remove(h)
             return r
         }

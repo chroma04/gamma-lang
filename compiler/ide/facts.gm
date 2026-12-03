@@ -45,11 +45,11 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
         locals: hash_map.hash_map(Span, LocalFact),
         refs: list(Ref),
     )
-    for i in 0..s.defs.items.len {
-        f := i.trunc(u32)
+    for i in 0..s.defs.len {
+        f := i.to(u32)
         // Instances repeat the generic definition's spans with concrete types.
-        if s.fns.items[i].instance is not null or is_core_file(s, s.fns.items[i].span) { continue }
-        def := &s.defs.items[i]
+        if s.fns[i].instance is not null or is_core_file(s, s.fns[i].span) { continue }
+        def := &s.defs[i]
         for l in def.locals {
             if l.span is not source.DUMMY and not l.name.starts_with("<") {
                 if facts.locals.contains(l.span) { continue }
@@ -58,7 +58,7 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
         }
         if body := def.body { visit_fact(s, f, body, &facts) }
     }
-    for c in s.consts.items {
+    for c in s.consts {
         if init := c.init { visit_fact(s, sema.NO_FN, init, &facts) }
     }
     return facts
@@ -75,17 +75,17 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
     }
     if not facts.types.contains(e.span) { facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover))! }
     all := facts.all_types.entry(e.span, list(Ty))!
-    if e.ty not in all.value.items { all.value.push(e.ty)! }
+    if e.ty not in all.value { all.value.push(e.ty)! }
     match e.kind {
         .Local(id) => {
-            if usize(f) < s.defs.items.len {
-                locals := s.defs.items[usize(f)].locals
+            if usize(f) < s.defs.len {
+                locals := s.defs[usize(f)].locals
                 if usize(id) < locals.len { local_ref(e.span, locals[usize(id)], facts) }
             }
         }
         .Upvar(levels, local) => {
             if owner := sema.frame_up(s, f, levels) {
-                locals := s.defs.items[usize(owner)].locals
+                locals := s.defs[usize(owner)].locals
                 if usize(local) < locals.len { local_ref(e.span, locals[usize(local)], facts) }
             }
         }

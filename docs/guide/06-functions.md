@@ -142,7 +142,7 @@ Gamma has no classes and no member functions, but it has **method-call syntax**.
 
 1. If `e` (after at most one pointer dereference) has a struct or tuple field `name`, that is it.
 2. If `name` is a built-in method of `e`'s type (`xs.sort()`, `n.checked(u8)`, `p.cast(...)`, see §21.3 of the [specification][s21]), that is it.
-3. Otherwise `name` must be a **top-level function in the module that declares `e`'s type**, and `e.name(args)` means `name(e, args)`.
+3. Otherwise `name` must be a function **in the namespace of `e`'s type** (`T.name`, below) or a **top-level function in the module that declares `e`'s type**, and `e.name(args)` means `name(e, args)`.
 
 So a method is an ordinary function whose first run-time parameter is the type (or a pointer to it):
 
@@ -181,6 +181,26 @@ mutability_demo :: fn() {
 The same holds for an ordinary argument written `&e` when the parameter is `^const T`: `len2(&make_point(3))` passes the address of a temporary that lives until the call returns. Anywhere else, `&` needs a place.
 
 Because a struct may not have both a field and a method candidate with the same name, `total` is fine here but a function named `count` taking a `Counter` would be a compile error. Methods can only be added in the module that declares the type. For a type from another module, write a free function and call it normally. Generic types work the same way; see [chapter 10](10-generics.md).
+
+A module has one declaration per name, so two of its types cannot both have a free function `reset`. Declare such functions in the **namespace of their type** instead: `T.f :: fn(…)` is named `T.f`, not `f`, and if it takes a `T` first it is a method of `T`. A namespaced function that takes no `T` is called by its full name, which suits constructors:
+
+```gamma
+Timer :: struct { ticks: u32 = 0 }
+
+Counter.reset :: fn(c: ^Counter) { c.count = 0 }
+Timer.reset :: fn(t: ^Timer) { t.ticks = 0 }
+Timer.started :: fn(at: u32) -> Timer => Timer(ticks: at)
+
+namespace_demo :: fn() {
+    c := Counter()
+    t := Timer.started(7)
+    c.reset()                              // Counter.reset(&c)
+    t.reset()                              // Timer.reset(&t)
+    Timer.reset(&t)                        // the same, by its full name
+}
+```
+
+A namespaced function lives in the type's module, like any method; from another module it is `m.Timer.started(7)`.
 
 ## Second-class functions: `fn`
 
@@ -274,7 +294,7 @@ mix :: fn(a, b, t: f32) -> f32 => lerp(a, b, t)
 
 - Functions are values bound with `::`. `-> R` is required unless the function returns `()`, and `needs …` lists its effects.
 - Calls mix positional and named arguments (named ones may appear anywhere); defaults must be constants; `..e` spreads tuples, arrays and structs; a last parameter `name: ..A` collects the remaining arguments as a tuple.
-- Methods are module functions called with dot syntax; receiver adjustments are limited to taking or dereferencing one address.
+- Methods are module functions, or functions in a type's namespace (`T.f :: fn`), called with dot syntax; receiver adjustments are limited to taking or dereferencing one address.
 - `fn(...)` values capture by reference but only flow downward; `^fn(...)` values capture nothing and can go anywhere.
 
 Next, [chapter 7](07-effects.md) explains effects, the feature that makes callbacks and I/O cooperate.

@@ -12,7 +12,7 @@ Mixed :: struct { p: P, f: Flags, c: Cell, tail: u8 }
 Shape :: union { Big: Grid, Small: i64, Pair: (V, V), Nothing }
 Wrap :: struct { tag: u16, shape: Shape, mixed: Mixed }
 
-cell :: fn(k: i64) -> Cell => Cell(id: k.trunc(u8), pos: V(x: k, y: -k), vals: [3]i64(k, k * 2, k * 3))
+cell :: fn(k: i64) -> Cell => Cell(id: k.to(u8), pos: V(x: k, y: -k), vals: [3]i64(k, k * 2, k * 3))
 
 grid :: fn(k: i64) -> Grid =>
     Grid(n: k, cells: [4]Cell(cell(k), cell(k + 1), cell(k + 2), cell(k + 3)), last: V(x: k * 10, y: k * 20))
@@ -51,7 +51,7 @@ mix :: fn(k: i64) -> Grid {
 }
 
 pad :: fn(k: i64) -> Mixed {
-    return Mixed(p: P(a: 1, b: 70000 + k.trunc(u32)), f: Flags(lo: 3, hi: 12), c: cell(k), tail: 250)
+    return Mixed(p: P(a: 1, b: 70000 + k.to(u32)), f: Flags(lo: 3, hi: 12), c: cell(k), tail: 250)
 }
 
 shape :: fn(k: i64) -> Shape {

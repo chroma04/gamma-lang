@@ -399,13 +399,13 @@ pub place_type :: fn(s: ^Sema, f: ^const Func, p: ^const Place) -> ?Ty needs All
         }
         .Upvar(levels, l) => {
             outer := ancestor(s, f.fn_id, levels) else return null
-            locals := s.defs.items[usize(outer)].locals
+            locals := s.defs[usize(outer)].locals
             if usize(l) >= locals.len { return null }
             locals[usize(l)].ty
         }
         .Global(decl) => {
             found: ?Ty = null
-            for g in s.globals.items {
+            for g in s.globals {
                 if g.decl is decl { found = g.ty }
             }
             found else return null
@@ -439,8 +439,8 @@ pub value_type :: fn(f: ^const Func, v: Value) -> Ty => match v {
 ancestor :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
     at := f
     for _ in 0..levels {
-        if usize(at) >= s.defs.items.len { return null }
-        at = s.defs.items[usize(at)].parent else return null
+        if usize(at) >= s.defs.len { return null }
+        at = s.defs[usize(at)].parent else return null
     }
     return at
 }

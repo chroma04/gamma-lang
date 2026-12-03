@@ -71,7 +71,7 @@ num_float_int :: fn(x: f64, op: tir.Builtin) -> ?NumVal {
     if sh >= 0 {
         if man is 0 { return NumVal(neg: false, mag: 0) }
         if sh >= 128 or i64(64 - @clz(man)) + sh > 128 { return null }
-        mag = u128(man) << sh.trunc(u128)
+        mag = u128(man) << sh.wrap(u128)
     } else {
         k := -sh
         q: u64 = 0
@@ -82,9 +82,9 @@ num_float_int :: fn(x: f64, op: tir.Builtin) -> ?NumVal {
             rem = man
             half = 0
         } else {
-            q = man >> k.trunc(u64)
-            rem = man & ((u64(1) << k.trunc(u64)) - 1)
-            half = u64(1) << (k - 1).trunc(u64)
+            q = man >> k.wrap(u64)
+            rem = man & ((u64(1) << k.wrap(u64)) - 1)
+            half = u64(1) << (k - 1).wrap(u64)
         }
         up := false
         inexact := rem is not 0
@@ -132,9 +132,9 @@ float_width :: fn(m: ^const Machine, t: Ty, n: usize) -> u16 {
 /// The float of type `t` in `b`, as an `f64`.
 get_float :: fn(m: ^const Machine, t: Ty, b: []const u8) -> f64 {
     w := float_width(m, t, b.len)
-    if w is 16 { return num_f16_to_f64(m.get_uint(b[0..2]).trunc(u16)) }
-    if w is 32 { return f64(m.get_uint(b[0..4]).trunc(u32).bits(f32)) }
-    return m.get_uint(b[0..8]).trunc(u64).bits(f64)
+    if w is 16 { return num_f16_to_f64(m.get_uint(b[0..2]).wrap(u16)) }
+    if w is 32 { return f64(m.get_uint(b[0..4]).wrap(u32).bits(f32)) }
+    return m.get_uint(b[0..8]).wrap(u64).bits(f64)
 }
 
 /// Writes `x`, rounded to the float type `t`, to `dst`.
@@ -176,7 +176,7 @@ num_integral :: fn(x: f64) -> bool {
     if sh >= 0 { return true }
     k := -sh
     if k >= 64 { return false }
-    return (man & ((u64(1) << k.trunc(u64)) - 1)) is 0
+    return (man & ((u64(1) << k.wrap(u64)) - 1)) is 0
 }
 
 /// `x` is a NaN.
@@ -220,27 +220,27 @@ rd_uint :: fn(m: ^const Machine, b: []const u8) -> u128 {
 wr_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
     if m.little {
         if b.len is 8 {
-            x := v.trunc(u64)
-            b[0] = x.trunc(u8)
-            b[1] = (x >> 8).trunc(u8)
-            b[2] = (x >> 16).trunc(u8)
-            b[3] = (x >> 24).trunc(u8)
-            b[4] = (x >> 32).trunc(u8)
-            b[5] = (x >> 40).trunc(u8)
-            b[6] = (x >> 48).trunc(u8)
-            b[7] = (x >> 56).trunc(u8)
+            x := v.wrap(u64)
+            b[0] = x.wrap(u8)
+            b[1] = (x >> 8).wrap(u8)
+            b[2] = (x >> 16).wrap(u8)
+            b[3] = (x >> 24).wrap(u8)
+            b[4] = (x >> 32).wrap(u8)
+            b[5] = (x >> 40).wrap(u8)
+            b[6] = (x >> 48).wrap(u8)
+            b[7] = (x >> 56).wrap(u8)
             return ()
         }
         if b.len is 4 {
-            x := v.trunc(u32)
-            b[0] = x.trunc(u8)
-            b[1] = (x >> 8).trunc(u8)
-            b[2] = (x >> 16).trunc(u8)
-            b[3] = (x >> 24).trunc(u8)
+            x := v.wrap(u32)
+            b[0] = x.wrap(u8)
+            b[1] = (x >> 8).wrap(u8)
+            b[2] = (x >> 16).wrap(u8)
+            b[3] = (x >> 24).wrap(u8)
             return ()
         }
         if b.len is 1 {
-            b[0] = v.trunc(u8)
+            b[0] = v.wrap(u8)
             return ()
         }
     }

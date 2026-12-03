@@ -42,7 +42,7 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
         if .Tuple(elems, names) := cx.s.tys.kind(pt) {
             if a.len is not 1 or elems.len is not 1 or a[0].kind is .Named(_) {
                 payload = cx.construct_tuple(pt, elems, names, a, span)
-                return tir.mk(u, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: payload)), span)
+                return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
             }
         }
         if a.len is not 1 or a[0].kind is not .Positional(_) {
@@ -55,7 +55,7 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
         cx.error(span, str.format("variant `{}` has no payload", name.name)!)
         return error_expr(cx.s, span)
     }
-    return tir.mk(u, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: payload)), span)
+    return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
 }
 
 /// The named fields a spread of a value of type `vt` supplies to a construction.
@@ -106,7 +106,7 @@ construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const strin
             return error_expr(cx.s, span)
         }
         if elems.len > 0 {
-            slots.items[0] = cx.coerce(v, elems[0])
+            slots[0] = cx.coerce(v, elems[0])
             next = 1
         }
     }
@@ -135,7 +135,7 @@ construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const strin
                 for p in ps { parts.push(TuplePart(name: p.name, value: p.value, at: e.span))! }
             }
         }
-        for part in parts.items {
+        for part in parts {
             i: usize = 0
             if n := part.name {
                 i = names.index_of(n) else {
@@ -150,14 +150,14 @@ construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const strin
                 i = next
                 next += 1
             }
-            if slots.items[i] is not null { cx.error(part.at, str.format("element {} of `{}` is given twice", i, cx.show(ty))!) }
+            if slots[i] is not null { cx.error(part.at, str.format("element {} of `{}` is given twice", i, cx.show(ty))!) }
             v := cx.coerce(part.value, elems[i])
-            slots.items[i] = if spreading { cx.bind_temp(v, &stmts) } else { v }
+            slots[i] = if spreading { cx.bind_temp(v, &stmts) } else { v }
         }
     }
     values := list(Expr)
     for i in 0..elems.len {
-        if v := slots.items[i] {
+        if v := slots[i] {
             values.push(v^)!
         } else {
             if not spread_failed { cx.error(span, str.format("missing element {} of `{}`", i, cx.show(ty))!) }
@@ -165,7 +165,7 @@ construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const strin
         }
     }
     agg := tir.mk(ty, .Aggregate(values.items), span)
-    if stmts.items.len is 0 { return agg }
+    if stmts.len is 0 { return agg }
     return block_typed(ty, stmts.items, agg, span)
 }
 
@@ -196,7 +196,7 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
     }
     // The defaults of a struct's fields are evaluated while the struct is declared (§17.2),
     // so a default that reaches a construction of the struct needs the struct complete.
-    if id in cx.s.adts_in_progress.items {
+    if id in cx.s.adts_in_progress {
         cx.error(span, str.format("dependency cycle: `{}` is constructed while the default of one of its fields is evaluated (§3.4)", cx.show(ty))!)
         return error_expr(cx.s, span)
     }
@@ -232,19 +232,19 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
                     _ = cx.expr(&e, null)
                     continue
                 }
-                if explicit.items[i] { cx.error(fname.span, str.format("field `{}` is given twice", fname.name)!) }
-                explicit.items[i] = true
+                if explicit[i] { cx.error(fname.span, str.format("field `{}` is given twice", fname.name)!) }
+                explicit[i] = true
                 v := cx.field_value(&e, fields[i].ty)
                 written.push(i)!
-                slots.items[i] = v
+                slots[i] = v
             }
             .Spread(e) => {
                 v := cx.expr(&e, null)
                 vt := cx.infer.resolve(cx.s, v.ty)
                 src := cx.spread_source_fields(vt, &e) else continue
                 // Values written before the spread are evaluated before it.
-                for w in written.items {
-                    if x := slots.items[w] { slots.items[w] = cx.bind_temp(x, &stmts) }
+                for w in written {
+                    if x := slots[w] { slots[w] = cx.bind_temp(x, &stmts) }
                 }
                 written.clear()
                 base := cx.bind_temp(v, &stmts)
@@ -260,15 +260,15 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
                         cx.error(e.span, str.format("`{}` has no field `{}` (supplied by this spread)", cx.show(ty), sf.name)!)
                         continue
                     }
-                    if explicit.items[i] {
+                    if explicit[i] {
                         // A later explicit named argument overrides; an earlier one is a
                         // conflict.
                         cx.error(e.span, str.format("field `{}` is supplied twice", sf.name)!)
                         continue
                     }
-                    if slots.items[i] is not null { cx.error(e.span, str.format("field `{}` is supplied by two spreads", sf.name)!) }
-                    proj := tir.mk(sf.ty, .Field(base, k.trunc(u32)), e.span)
-                    slots.items[i] = cx.coerce(proj, fields[i].ty)
+                    if slots[i] is not null { cx.error(e.span, str.format("field `{}` is supplied by two spreads", sf.name)!) }
+                    proj := tir.mk(sf.ty, .Field(base, k.to(u32)), e.span)
+                    slots[i] = cx.coerce(proj, fields[i].ty)
                 }
             }
         }
@@ -276,17 +276,17 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
     // Arguments written out of field order are evaluated into temporaries first, so
     // evaluation follows the written order (§7.1).
     out_of_order := false
-    for k in 1..written.items.len.max(1) {
-        if written.items[k - 1] > written.items[k] { out_of_order = true }
+    for k in 1..written.len.max(1) {
+        if written[k - 1] > written[k] { out_of_order = true }
     }
     if out_of_order {
-        for w in written.items {
-            if v := slots.items[w] { slots.items[w] = cx.bind_temp(v, &stmts) }
+        for w in written {
+            if v := slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
         }
     }
     values := list(Expr)
     for i in 0..n {
-        if v := slots.items[i] {
+        if v := slots[i] {
             values.push(v^)!
             continue
         }
@@ -304,7 +304,7 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
         }
     }
     agg := tir.mk(ty, .Aggregate(values.items), span)
-    if stmts.items.len is 0 { return agg }
+    if stmts.len is 0 { return agg }
     return block_typed(ty, stmts.items, agg, span)
 }
 
@@ -312,21 +312,21 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
 /// used: the literal itself for a numeric, `bool` or `null` literal of the field's
 /// type, else the default's value in static memory.
 field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
-    defaults := cx.s.adts.items[usize(id)].defaults
+    defaults := cx.s.adts[usize(id)].defaults
     if i >= defaults.len or not defaults[i] { return null }
     d := cx.s.field_default_expr(id, i) else return null
     // A default whose type mentions a type parameter of the struct is checked as an
     // expression of the declared field type, not of the instance's.
     tid := cx.s.tys.template(id)
     if tid is not id {
-        if .Struct(def) := cx.s.adts.items[usize(tid)].kind {
+        if .Struct(def) := cx.s.adts[usize(tid)].kind {
             if i < def.fields.len and cx.s.tys.has_param(def.fields[i].ty) {
-                v := check_const_expr(cx.s, cx.s.adts.items[usize(id)].module, d, def.fields[i].ty)
+                v := check_const_expr(cx.s, cx.s.adts[usize(id)].module, d, def.fields[i].ty)
                 return v else error_expr(cx.s, d.span)
             }
         }
     }
-    return cx.default_value(cx.s.adts.items[usize(id)].module, d, ty)
+    return cx.default_value(cx.s.adts[usize(id)].module, d, ty)
 }
 
 /// The value of the default `d` (written in `module`) of type `ty`.
@@ -347,7 +347,7 @@ default_value :: fn(cx: ^FnCx, module: usize, d: ^const ast.Expr, ty: Ty) -> ^Ex
             if tys.is_integer(ty) { return tir.mk(ty, .Int(v), d.span) }
             return cx.float_value(ratio.from_int(v), ty, d.span)
         }
-        .Float(lit) => if tys.kind(ty) is .Float(_) and lit.suffix is null and not lit.imag {
+        .Float(lit) => if tys.kind(ty) is .Float(_) and lit.suffix is null {
             r := lit.value
             if negative {
                 if r.is_zero() {

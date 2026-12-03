@@ -14,8 +14,8 @@ Pcg32 :: struct {
 pcg_next :: fn(p: ^Pcg32) -> u32 {
     old := p.state
     p.state = old *% 6364136223846793005 +% p.inc
-    xorshifted := (((old >> 18) ~ old) >> 27).trunc(u32)
-    rot := (old >> 59).trunc(u32)
+    xorshifted := (((old >> 18) ~ old) >> 27).wrap(u32)
+    rot := (old >> 59).wrap(u32)
     return @rotr(xorshifted, rot)
 }
 
@@ -46,7 +46,7 @@ xs_next64 :: fn(g: ^XorShift) -> u64 {
 }
 
 handler Rng for ^XorShift {
-    next_u32(self) => (xs_next64(self) >> 32).trunc(u32)
+    next_u32(self) => (xs_next64(self) >> 32).wrap(u32)
 }
 
 // ---- generic consumers of the Rng effect ----

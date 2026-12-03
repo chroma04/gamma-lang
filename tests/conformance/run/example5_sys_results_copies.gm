@@ -23,7 +23,7 @@ box_sum :: fn(s: Shape) -> i64 {
 }
 
 fallible :: fn(k: i64) -> ErrB!Big {
-    if k < 0 { return !ErrB(code: k.trunc(i32), ctx: [8]i64(fill: k)) }
+    if k < 0 { return !ErrB(code: k.to(i32), ctx: [8]i64(fill: k)) }
     return mk(k)
 }
 
@@ -53,7 +53,7 @@ wide_opt :: fn(k: u128) -> ?u128 {
 }
 
 wide_res :: fn(k: u128) -> Big!u128 {
-    if k > 100 { return !mk(i64(k.trunc(u32))) }
+    if k > 100 { return !mk(i64(k.to(u32))) }
     return k << 100
 }
 
@@ -115,6 +115,6 @@ main :: fn() needs Out {
     if v := wr { print("wide res {}\n", v) }
     wr2 := wide_res(500)
     if wr2 is !_ { print("wide res err\n") }
-    v3 := wide_res(500) else e => sum(e).trunc(u128)
+    v3 := wide_res(500) else e => sum(e).to(u128)
     print("wide else {}\n", v3)
 }

@@ -54,7 +54,7 @@ check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Co
             }
         }
         for i, f in enumerate(sm.files.items) {
-            if f.path is root { c.file = i.trunc(u32) }
+            if f.path is root { c.file = i.to(u32) }
         }
         return c
     }

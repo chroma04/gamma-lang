@@ -721,7 +721,9 @@ module.exports = grammar({
       field('body', $.variant_list),
     ),
     variant_list: $ => seq('{', listBody($._variant_member, $._separators), '}'),
-    _variant_member: $ => choice($.variant, $.when_variants),
+    _variant_member: $ => choice($.variant, $.variant_spread, $.when_variants),
+    // `..E`: the variants of union `E` (§5.11).
+    variant_spread: $ => seq('..', field('type', $._type)),
     variant: $ => seq(
       field('name', $.identifier),
       optional(seq(':', field('type', $._type))),

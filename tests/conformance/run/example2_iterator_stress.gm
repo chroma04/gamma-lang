@@ -36,7 +36,7 @@ twice :: fn(f: fn() needs Yield(u32)) needs Yield(u32) {
 
 main :: fn() needs Out {
     acc := 0
-    for i in count(4) { acc = acc * 10 + i.trunc(i32) }
+    for i in count(4) { acc = acc * 10 + i.to(i32) }
     print("{}\n", acc)
     for a, b in pairs(4) { print("({},{}) ", a, b) }
     print("\n")
@@ -50,7 +50,7 @@ main :: fn() needs Out {
     r3 := for x in search(2, 7) { _ = x }
     print("{}\n", r3)
     total := 0
-    run_with(fn(i) { total += i.trunc(i32) * 2 })
+    run_with(fn(i) { total += i.to(i32) * 2 })
     print("{}\n", total)
     cc :: fn() needs Yield(u32) { count(2) }
     for x in twice(cc) { print("{} ", x) }
@@ -58,8 +58,8 @@ main :: fn() needs Out {
     // same iterator, two different loop bodies in one function
     s1 := 0
     s2 := 0
-    for x in count(5) { s1 += x.trunc(i32) }
-    for x in count(5) { s2 += x.trunc(i32) * x.trunc(i32) }
+    for x in count(5) { s1 += x.to(i32) }
+    for x in count(5) { s2 += x.to(i32) * x.to(i32) }
     print("{} {}\n", s1, s2)
     // nested loops over same iterator and labeled continue/break
     out: for x in count(5) {

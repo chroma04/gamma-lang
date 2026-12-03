@@ -20,13 +20,13 @@ lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
 /// Whether function `f` is the parent of a nested function: its loops and `with`s may be
 /// the targets of exits from that function (`loop_scope` rungs).
 has_nested :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
-    if g.lir_parents.items.len is 0 {
-        for _ in 0..g.prog.s.defs.items.len { g.lir_parents.push(false)! }
-        for d in g.prog.s.defs.items {
-            if p := d.parent and usize(p) < g.lir_parents.items.len { g.lir_parents.items[usize(p)] = true }
+    if g.lir_parents.len is 0 {
+        for _ in 0..g.prog.s.defs.len { g.lir_parents.push(false)! }
+        for d in g.prog.s.defs {
+            if p := d.parent and usize(p) < g.lir_parents.len { g.lir_parents[usize(p)] = true }
         }
     }
-    return usize(f) < g.lir_parents.items.len and g.lir_parents.items[usize(f)]
+    return usize(f) < g.lir_parents.len and g.lir_parents[usize(f)]
 }
 
 /// Checks that the body `func` of `def` has only what this file translates: lowering leaves
@@ -80,7 +80,7 @@ lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -
 
 /// Whether builtin `op` is generated from its values (`builtin_values`) here.
 lir_builtin :: fn(op: tir.Builtin) -> bool => match op {
-    .Convert, .Trunc, .Round, .Floor, .Ceil, .Checked, .Sat, .Bits, .Cast, .Addr, .ToPtr, .PtrAdd, .PtrSub, .PtrDiff => true
+    .Convert, .Trunc, .Narrow, .Round, .Floor, .Ceil, .Checked, .Sat, .Bits, .Cast, .Addr, .ToPtr, .PtrAdd, .PtrSub, .PtrDiff => true
     .Tag, .FromTag, .Min, .Max, .Clamp, .Abs, .AbsDiff, .IsNan, .IsInf, .IsFinite, .SignBit, .Sqrt, .Fma => true
     .Rotl, .Rotr, .Clz, .Ctz, .Popcount, .Bswap, .Bitreverse, .Pow(_), .CstrLen, .Fence, .BlackBox, .Hash, .Fiber => true
     .Unreachable, .Cover(_), .HeapAlloc, .HeapFree, .CopyElems, .Sys(_), .AllocTag, .AllocCheck => true
@@ -101,7 +101,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
         if i.op is .Call(_, .Fn(_), _) { calls.push(i)! }
     })
     uses := temp_uses(func)
-    for i in calls.items {
+    for i in calls {
         .Call(_, _, args) := i.op else continue
         for a in args {
             .Temp(t) := a else continue
@@ -111,7 +111,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
             sc := new_site_const(g, ty)
             parts := list(u32)
             if not g.lir_const_into(func, defs, uses, a, 0, &sc, &parts) { continue }
-            for p in parts.items { out[usize(p)] = "" }
+            for p in parts { out[usize(p)] = "" }
             out[usize(t)] = str.format("(*({} *){})", g.ty.cty(ty), g.site_const_storage(sc))!
         }
     }
@@ -271,7 +271,7 @@ lir_body :: fn(fg: ^FnGen, func: ^const lir.Func) -> Unsup!() needs sema.Load {
         if fg.in_frame[i] { continue }
         l := &func.locals[i]
         fg.temp_bytes += l.size
-        fg.linef("{} {};", fg.g.ty.cty(l.ty), fg.local_lv(i.trunc(u32)))
+        fg.linef("{} {};", fg.g.ty.cty(l.ty), fg.local_lv(i.to(u32)))
     }
     temps := make_fill(func.temps.len, "")!
     labels := list(string)
@@ -421,10 +421,10 @@ has_defer :: fn(insts: []const lir.Inst) -> bool {
 /// A jump to the end of LIR block `l`: through the ladder if it crosses deferred statements.
 lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
     fg := c.fg
-    i := c.open.items.len
+    i := c.open.len
     while i > 0 {
         i -= 1
-        o := c.open.items[i]
+        o := c.open[i]
         if o.label is not l { continue }
         // Out of the body of a `with … on`, to the rung of the block (`crosses_defer`).
         if o.level < c.outline_level {
@@ -432,9 +432,9 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
             return ()
         }
         crossing := false
-        for j in o.depth..fg.scopes.items.len {
-            s := &fg.scopes.items[j]
-            if s.kind is .Block and s.defers.items.len > 0 { crossing = true }
+        for j in o.depth..fg.scopes.len {
+            s := &fg.scopes[j]
+            if s.kind is .Block and s.defers.len > 0 { crossing = true }
         }
         if crossing {
             fg.start_exit(.Break, "(&F.h)", str.format("{}", exit_label(l))!, "0")
@@ -451,7 +451,7 @@ lc_br :: fn(c: ^LirC, l: u32) needs sema.Load {
 }
 
 lc_list :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load {
-    mark := c.pending.items.len
+    mark := c.pending.len
     if insts.len > 1 and list_weight(insts, LONG_LIST + 1) > LONG_LIST {
         try c.lc_segments(insts)
     } else if insts.len > 1 {
@@ -566,7 +566,7 @@ lc_segments :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load
     last := hash_map.hash_map(u32, usize)
     live := list_liveness(insts, &last)
     // A helper reaches the locals through the frame: all of them must live there.
-    split := fg.split_runs and fg.runs.items.len is 0 and false not in fg.in_frame
+    split := fg.split_runs and fg.runs.len is 0 and false not in fg.in_frame
     target := if split { LIR_RUN_WEIGHT } else { SEG_WEIGHT }
     start: usize = 0
     acc: u32 = 0
@@ -610,7 +610,7 @@ list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)
         if d := lir.dst_of(&insts[k].op) { defined.push((t: d, at: k))! }
     }
     live := make_fill(n + 1, i64(0))!
-    for x in defined.items {
+    for x in defined {
         u := last.get(x.t) else continue
         if u <= x.at { continue }
         live[x.at + 1] += 1
@@ -676,9 +676,9 @@ lc_runs :: fn(c: ^LirC, insts: []const lir.Inst, mark: usize) -> Unsup!() needs 
             // The list's own lazy temporaries are dead here; those of the lists around it
             // are computed before the block, which must not declare them.
             outer := list(u32)
-            outer.extend(c.pending.items[..mark.min(c.pending.items.len)])!
+            outer.extend(c.pending[..mark.min(c.pending.len)])!
             c.pending.clear()
-            for t in outer.items { c.lc_compute(t) }
+            for t in outer { c.lc_compute(t) }
             fg := c.fg
             fg.line("{")
             fg.indent += 1
@@ -761,7 +761,7 @@ has_rung_target :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
 lc_outline :: fn(c: ^LirC, insts: []const lir.Inst, a: usize, b: usize) -> Unsup!() needs sema.Load {
     c.lc_flush()
     saved := c.run_open
-    c.run_open = c.open.items.len
+    c.run_open = c.open.len
     c.last_line = ""
     r := c.fg.outline_code(fn() -> Unsup!() needs sema.Load {
         try c.lc_range(insts, a, b, null)
@@ -853,7 +853,7 @@ lc_val :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
         }
         .Big(t, bits) => {
             .Int(signed, _, storage) := fg.g.ty.repr(t) else return fg.zero(t)
-            return str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).trunc(u64), bits.trunc(u64))!
+            return str.format("(({})(((unsigned __int128){}ULL << 64) | {}ULL))", int_cty(signed, storage), (bits >> 64).wrap(u64), bits.wrap(u64))!
         }
     }
 }
@@ -880,12 +880,12 @@ lc_flush_except :: fn(c: ^LirC, keep: ?u32) needs sema.Load {
 
 /// Computes every temporary not computed yet but those in `keep`, which stay as they are.
 lc_flush_keeping :: fn(c: ^LirC, keep: []const u32) needs sema.Load {
-    for t in c.pending.items {
+    for t in c.pending {
         if t not in keep { c.lc_compute(t) }
     }
     c.pending.clear()
     for k in keep {
-        if c.lazy[usize(k)] is not null and k not in c.pending.items { c.pending.push(k)! }
+        if c.lazy[usize(k)] is not null and k not in c.pending { c.pending.push(k)! }
     }
 }
 
@@ -941,8 +941,8 @@ word_lit :: fn(fg: ^FnGen, t: Ty, bits: u64) -> string needs sema.Load {
         }
         .Float(w) => {
             x: f64 = match w {
-                16 => ratio.f16_value(bits.trunc(u16))
-                32 => f64(bits.trunc(u32).bits(f32))
+                16 => ratio.f16_value(bits.wrap(u16))
+                32 => f64(bits.wrap(u32).bits(f32))
                 _ => bits.bits(f64)
             }
             return float_lit(w, x)
@@ -1006,19 +1006,19 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             return fg.unit()
         }
         .HeapAlloc => {
-            a := vals.items[1]
+            a := vals[1]
             fg.linef("if (({}) == 0 || (({}) & (({}) - 1)) != 0) gm_trap(\"allocation alignment is not a power of two\", {});", a, a, a, loc)
-            p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("gm_heap_alloc({}, {})", vals.items[0], a)!)
+            p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("gm_heap_alloc({}, {})", vals[0], a)!)
             return fg.tmp(t, p)
         }
         .HeapFree => {
-            fg.linef("gm_heap_free({}, {}, {}, {});", vals.items[0], vals.items[1], vals.items[2], loc)
+            fg.linef("gm_heap_free({}, {}, {}, {});", vals[0], vals[1], vals[2], loc)
             return fg.unit()
         }
         .CopyElems => {
-            .Slice(_, elem) := fg.g.ty.kind(tys.items[0]) else return fg.unit()
-            d := fg.addr_of(tys.items[0], vals.items[0])
-            s := fg.addr_of(tys.items[1], vals.items[1])
+            .Slice(_, elem) := fg.g.ty.kind(tys[0]) else return fg.unit()
+            d := fg.addr_of(tys[0], vals[0])
+            s := fg.addr_of(tys[1], vals[1])
             n := fg.slice_len(d)
             fg.linef("if ({} != 0) memmove({}, {}, {} * {});", n, slice_ptr(d), slice_ptr(s), n, fg.g.ty.size(elem))
             return fg.unit()
@@ -1034,19 +1034,19 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             ni := usize(counts.inputs)
             outs := list(string)
             for i in 0..no {
-                .Ptr(_, pointee) := fg.g.ty.kind(tys.items[2 + 2 * i]) else @unreachable()
-                outs.push(str.format("{}(*({} *){})", text(1 + 2 * i), fg.g.ty.cty(pointee), vals.items[2 + 2 * i])!)!
+                .Ptr(_, pointee) := fg.g.ty.kind(tys[2 + 2 * i]) else @unreachable()
+                outs.push(str.format("{}(*({} *){})", text(1 + 2 * i), fg.g.ty.cty(pointee), vals[2 + 2 * i])!)!
             }
             ins := list(string)
-            for i in 0..ni { ins.push(str.format("{}({})", text(1 + 2 * (no + i)), vals.items[2 + 2 * (no + i)])!)! }
+            for i in 0..ni { ins.push(str.format("{}({})", text(1 + 2 * (no + i)), vals[2 + 2 * (no + i)])!)! }
             clobbers := list(string)
             for k in (1 + 2 * (no + ni))..args.len { clobbers.push(text(k))! }
             fg.linef("__asm__ volatile ({} : {} : {} : {});", text(0), str.join(outs.items, ", ")!, str.join(ins.items, ", ")!, str.join(clobbers.items, ", ")!)
             return fg.unit()
         }
         .Fiber => {
-            .FnPtr(sig) := fg.g.ty.kind(tys.items[0]) else return !unsupported(span, "`@fiber` with this function")
-            return fg.fiber_values(span, t, &sig, vals.items[0], tys.items[1], vals.items[1], tys.items[2], vals.items[2])
+            .FnPtr(sig) := fg.g.ty.kind(tys[0]) else return !unsupported(span, "`@fiber` with this function")
+            return fg.fiber_values(span, t, &sig, vals[0], tys[1], vals[1], tys[2], vals[2])
         }
         .AllocTag, .AllocCheck => return fg.alloc_tag_values(span, op, tys.items, vals.items)
         _ => return try fg.builtin_values(span, t, op, tys.items, vals.items)
@@ -1092,7 +1092,7 @@ lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
     }
     r := c.lc_op(i)
     // A value read in place that nothing reads later is never loaded.
-    for k in keep.items {
+    for k in keep {
         if c.uses[usize(k)] <= 1 and c.lazy[usize(k)] is not null {
             c.lazy[usize(k)] = null
             if at := c.pending.items.index_of(k) { _ = c.pending.remove(at) }
@@ -1261,7 +1261,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     }
                 }
                 .Perform(eff, op) => {
-                    if d is null { rt = fg.g.prog.s.effects.items[usize(eff.eff)].ops[usize(op)].ret }
+                    if d is null { rt = fg.g.prog.s.effects[usize(eff.eff)].ops[usize(op)].ret }
                     try fg.perform(span, &eff, op, vals.items, tys.items, rt)
                 }
             }
@@ -1306,7 +1306,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 }
                 b := c.lc_build(fn() -> string needs sema.Load => fg.blob_over(t, parts.items))
                 for k, x in enumerate(items) {
-                    fg.store(lir.value_type(c.f, x), str.format("((uint8_t *)&{} + {})", b, parts.items[k].off)!, vals.items[k])
+                    fg.store(lir.value_type(c.f, x), str.format("((uint8_t *)&{} + {})", b, parts[k].off)!, vals[k])
                 }
                 c.temps[usize(d)] = b
             }
@@ -1460,7 +1460,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                     }
                 }
             }
-            c.open.push(OpenBlock(label: l, depth: fg.scopes.items.len, level: c.outline_level))!
+            c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level))!
             // A branch to its end across a `defer` exits through the ladder to its rung.
             target := crosses_defer(body, l)
             if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[usize(l)]))! }
@@ -1472,10 +1472,10 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if defers {
                 popped := fg.scopes.pop()?
                 // Leaving normally runs the plain defers (not the errdefers), last first.
-                k := popped.defers.items.len
+                k := popped.defers.len
                 while k > 0 {
                     k -= 1
-                    d := popped.defers.items[k]
+                    d := popped.defers[k]
                     if not d.is_err { fg.defer_body(null, d, false) }
                 }
                 fg.end_scope(popped, true)
@@ -1521,7 +1521,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
                 }
             }
             end := str.format("we{}", fg.fresh())!
-            c.open.push(OpenBlock(label: l, depth: fg.scopes.items.len, level: c.outline_level))!
+            c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level))!
             // A branch out of the body across a `defer` exits to a rung of its own: the
             // `with`'s rung is for clauses, which leave the value in `F.wN`.
             target := crosses_defer(body, l)
@@ -1533,10 +1533,10 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             c.spec_call = saved_spec
             if defers {
                 popped := fg.scopes.pop()?
-                k := popped.defers.items.len
+                k := popped.defers.len
                 while k > 0 {
                     k -= 1
-                    d := popped.defers.items[k]
+                    d := popped.defers[k]
                     if not d.is_err { fg.defer_body(null, d, false) }
                 }
                 fg.end_scope(popped, true)
@@ -1559,7 +1559,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             if x := result { fg.linef("{} = F.w{};", fg.local_lv(x), tl) }
         }
         .Install(h) => {
-            w := &c.installing.items[c.installing.items.len - 1]
+            w := &c.installing[c.installing.len - 1]
             slot := str.format("(void *)&F.w{}", w.label)!
             match h {
                 .Lit(hid) => {
@@ -1609,7 +1609,7 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
             fg.check_unwind()
         }
         .Defer(is_err, body) => {
-            top := &fg.scopes.items[fg.scopes.items.len - 1]
+            top := &fg.scopes[fg.scopes.len - 1]
             top.defers.push(Defer(is_err: is_err, lir: body))!
         }
         .Loop(_, body) => {
@@ -1770,7 +1770,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
             fg.linef("gm_bt B = {{ gm_bt_top ? gm_bt_top->prev : NULL, {}, NULL, 0, 0 }}; gm_bt_top = &B;", fname)
         }
         fg.out.extend("#define F (*gm_Fp)\n")!
-        c.open.push(OpenBlock(label: l, depth: fg.scopes.items.len, level: c.outline_level))!
+        c.open.push(OpenBlock(label: l, depth: fg.scopes.len, level: c.outline_level))!
         target := crosses_defer(body, l)
         if target { fg.scopes.push(fg.with_scope(exit_label(l), c.labels[usize(l)]))! }
         defers := has_defer(body)
@@ -1778,10 +1778,10 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
         r := c.lc_list(body)
         if defers {
             popped := fg.scopes.pop()?
-            k := popped.defers.items.len
+            k := popped.defers.len
             while k > 0 {
                 k -= 1
-                d := popped.defers.items[k]
+                d := popped.defers[k]
                 if not d.is_err { fg.defer_body(null, d, false) }
             }
             fg.end_scope(popped, true)

@@ -9,7 +9,7 @@ area :: fn(s: Shape, wanted: bool) -> i32 {
     } else {
         0
     }
-    return x.trunc(i32)
+    return x.to(i32)
 }
 
 main :: fn() needs Out {

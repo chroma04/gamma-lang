@@ -6,14 +6,13 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
     tys := &cx.s.tys
     // Coercions from literal types: the literal takes the target type, or the type the
     // target wraps (`T` for `?T` and `E!T`).
-    for p in cx.pending.items {
+    for p in cx.pending {
         src := cx.infer.resolve(cx.s, p.source)
         if tys.kind(src) is not .Infer(_) { continue }
         core := literal_core(tys, p.target)
         if cx.infer.unify(tys, src, core) is !_ and cx.infer.unify(tys, src, p.target) is !_ {
             kind := match cx.infer.var_kind(tys, src) {
                 .Float => "a float"
-                .Complex => "a complex"
                 _ => "an integer"
             }
             hint: string = ""
@@ -21,21 +20,20 @@ finalize :: fn(cx: ^FnCx, body: ^Expr) needs Load {
                 c := if kind is "a float" { "Float" } else { "Num" }
                 hint = str.format(" (a literal at `{}` needs `where {}({})`)", cx.show(core), c, cx.show(core))!
             }
-            what := if kind is "a complex" { "constant" } else { "literal" }
-            cx.error(p.span, str.format("expected `{}`, found {} {}{}", cx.show(p.target), kind, what, hint)!)
+            cx.error(p.span, str.format("expected `{}`, found {} literal{}", cx.show(p.target), kind, hint)!)
             cx.failed_coercions.push(p.span)!
         }
     }
     cx.pending.clear()
     cx.infer.apply_fallbacks(tys)
-    for o in cx.obligations.items { cx.check_obligation(o) }
+    for o in cx.obligations { cx.check_obligation(o) }
     cx.obligations.clear()
     cx.fin_expr(body)
 }
 
 /// Gives the unresolved literal variables in `ty` their types now (§6.1).
 settle :: fn(cx: ^FnCx, ty: Ty, at: source.Span) -> Ty needs Load {
-    for p in cx.pending.items {
+    for p in cx.pending {
         src := cx.infer.resolve(cx.s, p.source)
         if cx.s.tys.kind(src) is not .Infer(_) { continue }
         mentioned := false
@@ -70,7 +68,7 @@ check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
             methods: []const string = if not numeric(from) or not numeric(to) {
                 empty_slice(string)
             } else if not ff and not tf {
-                [3]string("trunc", "checked", "sat")
+                [4]string("to", "wrap", "checked", "sat")
             } else if ff and not tf {
                 [4]string("trunc", "round", "checked", "sat")
             } else {
@@ -126,7 +124,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
         .Match(_, arms) => {
             for a in arms { cx.fin_pat(a.pat) }
             // A pattern that does not fit the final type was reported already.
-            if cx.deferred_matches.items.len > 0 and cx.s.l.diags.error_count() is errors { cx.check_deferred_match(e) }
+            if cx.deferred_matches.len > 0 and cx.s.l.diags.error_count() is errors { cx.check_deferred_match(e) }
         }
         .If(x) => cx.fin_cond(x.cond)
         .Loop(x) => cx.fin_cond(x.cond)
@@ -159,22 +157,6 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 cx.fin_float(e, r^, false)
             }
         }
-        // An untyped complex constant: the struct of its parts (§5.3.1).
-        .UntypedComplex(c) => {
-            elem := cx.s.complex_of(e.ty) else {
-                cx.error(e.span, str.format("expected `{}`, found a complex constant", cx.show(e.ty))!)
-                e^ = error_expr(cx.s, e.span)^
-                return
-            }
-            span := e.span
-            fields := list(Expr)
-            for r in [2]ratio.Rat(c.re, c.im) {
-                x := tir.mk(elem, tir.untyped_float(r), span)
-                if tys.kind(elem) is not .Param(_) { cx.fin_float(x, r, false) }
-                fields.push(x^)!
-            }
-            e.kind = .Aggregate(fields.items)
-        }
         .Coerce(kind, inner) => if kind is .Unresolved {
             target := e.ty
             if inner.ty is target {
@@ -185,7 +167,7 @@ fin_expr :: fn(cx: ^FnCx, e: ^Expr) needs Load {
                 e^ = apply_steps(inner, steps)^
                 return
             }
-            if inner.span not in cx.failed_coercions.items {
+            if inner.span not in cx.failed_coercions {
                 cx.error(inner.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(inner.ty))!)
             }
             // Nothing may evaluate a value of the wrong type.

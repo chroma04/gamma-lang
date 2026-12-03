@@ -37,7 +37,7 @@ work :: fn(w: ^Worker) needs Sys {
         lock(&sh.lk)
         sh.plain += 1
         unlock(&sh.lk)
-        _ = @atomic_max(&sh.maxseen, w.id * 1000 + i.trunc(u32), .Relaxed)
+        _ = @atomic_max(&sh.maxseen, w.id * 1000 + i.wrap(u32), .Relaxed)
     }
     _ = @atomic_or(&sh.bits, u32(1) << w.id, .SeqCst)
     _ = @atomic_xor(&sh.parity, 1, .SeqCst)
@@ -65,7 +65,7 @@ producer :: fn(r: ^Ring) needs Sys {
             thread.yield_now()
             continue
         }
-        r.slots[(head % RING).trunc(usize)] = n * n
+        r.slots[(head % RING).to(usize)] = n * n
         @atomic_store(&r.head, head + 1, .Release)
         n += 1
     }
@@ -80,7 +80,7 @@ consumer :: fn(r: ^Ring) needs Sys {
             thread.yield_now()
             continue
         }
-        r.sum += u64(r.slots[(tail % RING).trunc(usize)])
+        r.sum += u64(r.slots[(tail % RING).to(usize)])
         @atomic_store(&r.tail, tail + 1, .Release)
         got += 1
     }
@@ -92,7 +92,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     ws := [NT]Worker(fill: Worker(sh: &sh, id: 0))
     ts: [NT]thread.Thread = ---
     for i in 0..NT {
-        ws[i] = Worker(sh: &sh, id: i.trunc(u32))
+        ws[i] = Worker(sh: &sh, id: i.wrap(u32))
         ts[i] = try thread.spawn(work, &ws[i])
     }
     for i in 0..NT { ts[i].join() }

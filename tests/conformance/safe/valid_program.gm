@@ -21,7 +21,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         p := xs.ptr + 10
         for i in 0..10 {
             p = p - 1
-            p[0] = u16(i.trunc(u16))
+            p[0] = u16(i.to(u16))
         }
         print("first {} last {}\n", xs[0], xs[9])
     }

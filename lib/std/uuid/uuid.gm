@@ -135,11 +135,11 @@ pub v4 :: fn() -> Uuid needs Rand {
 pub v7 :: fn() -> Uuid needs Clock + Rand {
     ns := Clock.wall()
     ms: u64 = 0
-    if ns > 0 { ms = (ns / 1_000_000).trunc(u64) }
+    if ns > 0 { ms = (ns / 1_000_000).wrap(u64) }
     u := NIL
     Rand.fill(u.bytes[..])
     for i in 0..6 {
-        u.bytes[i] = (ms >> ((5 - i) * 8).trunc(u32)).trunc(u8)
+        u.bytes[i] = (ms >> ((5 - i) * 8).wrap(u32)).wrap(u8)
     }
     stamp(&u, 7)
     return u

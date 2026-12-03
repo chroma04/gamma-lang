@@ -171,6 +171,10 @@ parse_union_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
         }
         return ast.UnionMember.When(ast.MemberWhen(ast.UnionMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
     }
+    if p.eat(.DotDot) {
+        ty := box(try p.parse_type())
+        return ast.UnionMember.Spread(ast.Spread(ty: ty, span: p.span_from(start)))
+    }
     name := try p.parse_decl_ident("a variant name")
     payload: ?^ast.Expr = null
     if p.eat(.Colon) { payload = box(try p.parse_type()) }

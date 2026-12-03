@@ -6,10 +6,10 @@ kind :: fn(m: ^const Machine, t: Ty) -> TyKind => m.s.tys.kind(t)
 /// The size of `t`, cached by type (most operations ask for it).
 size :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     i := usize(t.id)
-    if i < m.sizes.items.len and m.sizes.items[i] is not ~u64(0) { return m.sizes.items[i] }
-    while m.sizes.items.len <= i { m.sizes.push(~u64(0))! }
+    if i < m.sizes.len and m.sizes[i] is not ~u64(0) { return m.sizes[i] }
+    while m.sizes.len <= i { m.sizes.push(~u64(0))! }
     n := m.lay.size_of(t)
-    m.sizes.items[i] = n
+    m.sizes[i] = n
     return n
 }
 
@@ -20,8 +20,8 @@ offsets :: fn(m: ^Machine, t: Ty) -> []const u64 needs Alloc => m.lay.layout_of(
 /// The signedness and width of the integer type `t`.
 int_info :: fn(m: ^const Machine, t: Ty) -> ?(signed: bool, bits: u32) => match m.s.tys.kind(t) {
     .Int(signed, bits) => (signed: signed, bits: u32(bits))
-    .Usize => (signed: false, bits: (m.ptr_bytes * 8).trunc(u32))
-    .Isize => (signed: true, bits: (m.ptr_bytes * 8).trunc(u32))
+    .Usize => (signed: false, bits: (m.ptr_bytes * 8).to(u32))
+    .Isize => (signed: true, bits: (m.ptr_bytes * 8).to(u32))
     _ => null
 }
 
@@ -50,23 +50,23 @@ put_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
     x := v
     if m.little {
         if n is 16 {
-            put_le64(b[0..8], v.trunc(u64))
-            put_le64(b[8..16], (v >> 64).trunc(u64))
+            put_le64(b[0..8], v.wrap(u64))
+            put_le64(b[8..16], (v >> 64).wrap(u64))
             return ()
         }
         if n is 8 {
-            put_le64(b, v.trunc(u64))
+            put_le64(b, v.wrap(u64))
             return ()
         }
         for i in 0..n {
-            b[i] = x.trunc(u8)
+            b[i] = x.wrap(u8)
             x >>= 8
         }
     } else {
         i := n
         while i > 0 {
             i -= 1
-            b[i] = x.trunc(u8)
+            b[i] = x.wrap(u8)
             x >>= 8
         }
     }
@@ -79,10 +79,10 @@ le64 :: fn(b: []const u8) -> u64 => u64(b[0]) | (u64(b[1]) << 8) | (u64(b[2]) <<
 /// Writes `v` to the 8 bytes `b`, little-endian.
 #inline
 put_le64 :: fn(b: []u8, v: u64) {
-    for i in 0..8 { b[i] = (v >> u64(8 * i)).trunc(u8) }
+    for i in 0..8 { b[i] = (v >> u64(8 * i)).wrap(u8) }
 }
 
-get_u64 :: fn(m: ^const Machine, b: []const u8) -> u64 => if b.len <= 8 { m.rd_word(b) } else { m.get_uint(b).trunc(u64) }
+get_u64 :: fn(m: ^const Machine, b: []const u8) -> u64 => if b.len <= 8 { m.rd_word(b) } else { m.get_uint(b).wrap(u64) }
 
 put_u64 :: fn(m: ^const Machine, b: []u8, v: u64) {
     if b.len <= 8 {
@@ -193,13 +193,13 @@ make_res :: fn(m: ^Machine, t: Ty, dst: []u8, is_err: bool, payload: []const u8)
 /// The tag type and variants of the union `t`.
 union_def :: fn(m: ^const Machine, t: Ty) -> ?(tag: Ty, variants: []sema.VariantDef) {
     .Adt(id, _) := m.kind(t) else return null
-    .Union(tag, variants) := m.s.adts.items[us(id)].kind else return null
+    .Union(tag, variants) := m.s.adts[us(id)].kind else return null
     return (tag: tag, variants: variants)
 }
 
 adt_of :: fn(m: ^const Machine, t: Ty) -> ?^const sema.AdtInfo {
     .Adt(id, _) := m.kind(t) else return null
-    return &m.s.adts.items[us(id)]
+    return &m.s.adts[us(id)]
 }
 
 /// The underlying integer type of the `#bits` struct `t`.
@@ -215,13 +215,26 @@ is_packed :: fn(m: ^const Machine, t: Ty) -> bool {
     return def.packed
 }
 
+/// The value `b` of the union `e` as the union `f`, which includes `e`'s variants by
+/// spread: the variant of the same name, with the same payload (§10.6).
+spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Alloc {
+    i := m.variant_index(e, b) else return ()
+    u := m.union_def(e) else return ()
+    payload: []const u8 = empty_slice(u8)
+    if pt := u.variants[us(i)].payload {
+        off := us(m.payload_offset(e))
+        payload = b[off..off + us(m.size(pt))]
+    }
+    m.make_variant(f, dst, m.s.spread_variant(e, f, us(i)), payload)
+}
+
 /// The index of the variant of the union value `b` of type `t`.
 variant_index :: fn(m: ^Machine, t: Ty, b: []const u8) -> ?u32 needs Alloc {
     u := m.union_def(t) else return null
     n := us(m.size(u.tag))
     tag := m.get_int(u.tag, b[0..n])
     for i, v in enumerate(u.variants) {
-        if bigint.bits128(v.tag) is tag { return i.trunc(u32) }
+        if bigint.bits128(v.tag) is tag { return i.to(u32) }
     }
     return null
 }
@@ -248,7 +261,7 @@ make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const
 field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> (ty: Ty, off: u64) needs Alloc {
     match m.kind(t) {
         .Tuple(elems, _) => return (ty: elems[us(i)], off: m.offsets(t)[us(i)])
-        .Adt(id, _) => match m.s.adts.items[us(id)].kind {
+        .Adt(id, _) => match m.s.adts[us(id)].kind {
             .Struct(def) => return (ty: def.fields[us(i)].ty, off: m.offsets(t)[us(i)])
             .CUnion(fields) => return (ty: fields[us(i)].ty, off: 0)
             .Union(_, variants) => return (ty: variants[us(i)].payload else t, off: m.payload_offset(t))
@@ -318,7 +331,7 @@ rd_word :: fn(m: ^const Machine, b: []const u8) -> u64 {
         if b.len is 1 { return u64(b[0]) }
         if b.len is 2 { return u64(b[0]) | (u64(b[1]) << 8) }
     }
-    return m.get_uint(b).trunc(u64)
+    return m.get_uint(b).wrap(u64)
 }
 
 /// Writes the word `v` to `b` (at most 8 bytes).
@@ -326,25 +339,25 @@ rd_word :: fn(m: ^const Machine, b: []const u8) -> u64 {
 wr_word :: fn(m: ^const Machine, b: []u8, v: u64) {
     if m.little {
         if b.len is 8 {
-            b[0] = v.trunc(u8)
-            b[1] = (v >> 8).trunc(u8)
-            b[2] = (v >> 16).trunc(u8)
-            b[3] = (v >> 24).trunc(u8)
-            b[4] = (v >> 32).trunc(u8)
-            b[5] = (v >> 40).trunc(u8)
-            b[6] = (v >> 48).trunc(u8)
-            b[7] = (v >> 56).trunc(u8)
+            b[0] = v.wrap(u8)
+            b[1] = (v >> 8).wrap(u8)
+            b[2] = (v >> 16).wrap(u8)
+            b[3] = (v >> 24).wrap(u8)
+            b[4] = (v >> 32).wrap(u8)
+            b[5] = (v >> 40).wrap(u8)
+            b[6] = (v >> 48).wrap(u8)
+            b[7] = (v >> 56).wrap(u8)
             return ()
         }
         if b.len is 1 {
-            b[0] = v.trunc(u8)
+            b[0] = v.wrap(u8)
             return ()
         }
         if b.len is 4 {
-            b[0] = v.trunc(u8)
-            b[1] = (v >> 8).trunc(u8)
-            b[2] = (v >> 16).trunc(u8)
-            b[3] = (v >> 24).trunc(u8)
+            b[0] = v.wrap(u8)
+            b[1] = (v >> 8).wrap(u8)
+            b[2] = (v >> 16).wrap(u8)
+            b[3] = (v >> 24).wrap(u8)
             return ()
         }
     }

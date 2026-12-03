@@ -55,8 +55,8 @@ pub init :: fn() -> Sha256 {
 compress :: fn(h: ^[8]u32, b: []const u8) {
     w: [64]u32 = ---
     for i in 0..16 {
-        hi := (b[4 * i].trunc(u32) << 24) | (b[4 * i + 1].trunc(u32) << 16)
-        lo := (b[4 * i + 2].trunc(u32) << 8) | b[4 * i + 3].trunc(u32)
+        hi := (b[4 * i].wrap(u32) << 24) | (b[4 * i + 1].wrap(u32) << 16)
+        lo := (b[4 * i + 2].wrap(u32) << 8) | b[4 * i + 3].wrap(u32)
         w[i] = hi | lo
     }
     for i in 16..64 {
@@ -102,7 +102,7 @@ compress :: fn(h: ^[8]u32, b: []const u8) {
 
 /// Adds `data` to the hash. The total input may be up to 2^61 - 1 bytes.
 pub update :: fn(s: ^Sha256, data: []const u8) {
-    s.total += data.len.trunc(u64)
+    s.total += data.len.wrap(u64)
     i: usize = 0
     if s.filled > 0 {
         take := 64 - s.filled
@@ -139,14 +139,14 @@ pub final :: fn(s: ^const Sha256) -> Digest {
         t.filled = 0
     }
     for i in t.filled..56 { t.block[i] = 0 }
-    for i in 0..8 { t.block[56 + i] = (bits >> (56 - 8 * i.trunc(u32))).trunc(u8) }
+    for i in 0..8 { t.block[56 + i] = (bits >> (56 - 8 * i.wrap(u32))).wrap(u8) }
     compress(&t.h, t.block[..])
     out: Digest = ---
     for i in 0..8 {
-        out[4 * i] = (t.h[i] >> 24).trunc(u8)
-        out[4 * i + 1] = (t.h[i] >> 16).trunc(u8)
-        out[4 * i + 2] = (t.h[i] >> 8).trunc(u8)
-        out[4 * i + 3] = t.h[i].trunc(u8)
+        out[4 * i] = (t.h[i] >> 24).wrap(u8)
+        out[4 * i + 1] = (t.h[i] >> 16).wrap(u8)
+        out[4 * i + 2] = (t.h[i] >> 8).wrap(u8)
+        out[4 * i + 3] = t.h[i].wrap(u8)
     }
     return out
 }

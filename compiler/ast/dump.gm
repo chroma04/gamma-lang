@@ -63,12 +63,12 @@ node2 :: fn(head: string, x, y: Sx) -> Sx needs Alloc {
 fits :: fn(sx: ^const Sx, budget: ^isize) -> bool {
     match sx^ {
         .Atom(s) => {
-            budget^ -= source.char_count(s).trunc(isize)
+            budget^ -= source.char_count(s).to(isize)
             return budget^ >= 0
         }
         .List(items, brk) => {
             if brk and items.len > 1 { return false }
-            budget^ -= 2 + items.len.max(1).trunc(isize) - 1
+            budget^ -= 2 + items.len.max(1).to(isize) - 1
             if budget^ < 0 { return false }
             for item in items {
                 if not fits(&item, budget) { return false }
@@ -114,7 +114,7 @@ render :: fn(sx: ^const Sx, indent: isize, out: ^List(u8)) needs Alloc {
                     out.push(' ')!
                     col += 1
                 }
-                col += source.char_count(text.items).trunc(isize)
+                col += source.char_count(text.items).to(isize)
                 out.extend(text.items)!
                 continue
             }
@@ -362,7 +362,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             l.value.write(&text)
             v.push(.Atom(text.items))!
             if s := l.suffix { v.push(.Atom(float_suffix(s)))! }
-            return node(if l.imag { "imag" } else { "float" }, v)
+            return node("float", v)
         }
         .Str(s) => return str_lit(s)
         .Bool(b) => return node1("bool", .Atom(if b { "true" } else { "false" }))
@@ -641,6 +641,7 @@ dump_union_member :: fn(m: ^const UnionMember) -> Sx needs Alloc {
             if x := var.value { v.push(node1("value", dump_expr(x)))! }
             return node("variant", v)
         }
+        .Spread(sp) => return node1("spread", dump_expr(sp.ty))
         .When(w) => {
             v.push(dump_expr(w.cond))!
             th := list(Sx)

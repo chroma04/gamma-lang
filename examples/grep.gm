@@ -106,15 +106,15 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
         usage()
         Env.exit(2)
     }
-    if files.items.len is 0 {
+    if files.len is 0 {
         usage()
         Env.exit(2)
     }
-    opts.prefix_names = files.items.len > 1
+    opts.prefix_names = files.len > 1
 
     total: u32 = 0
     failed := false
-    for file in files.items {
+    for file in files {
         n := search(file, pat, opts) else e => {
             eprint("grep: {}: {}\n", file, describe(e))
             failed = true

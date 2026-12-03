@@ -179,7 +179,7 @@ main :: fn() -> u8 needs Out + Err + In + Fs + Alloc + Env {
     defer doc.deinit()
 
     value := select(doc.root, steps.items) else failed => {
-        eprint("error: path not found: {}\n", q[0..steps.items[failed].end])
+        eprint("error: path not found: {}\n", q[0..steps[failed].end])
         return 1
     }
     show(value, if pretty { 2 } else { 0 }) else {
@@ -223,11 +223,11 @@ test "paths split into steps" {
     steps := list(Step)
     defer steps.deinit()
     ok(parse_path(".store.books[12].title", &steps))
-    expect_eq(steps.items.len, 4)
-    expect(steps.items[0].kind is .Key("store"))
-    expect(steps.items[2].kind is .Index(12))
-    expect_eq(steps.items[2].end, 16)
-    expect(steps.items[3].kind is .Key("title"))
+    expect_eq(steps.len, 4)
+    expect(steps[0].kind is .Key("store"))
+    expect(steps[2].kind is .Index(12))
+    expect_eq(steps[2].end, 16)
+    expect(steps[3].kind is .Key("title"))
 }
 
 test "bad paths are rejected with a column" {

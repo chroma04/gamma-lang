@@ -45,7 +45,7 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
         return Outcome(stdout: "", stderr: "cannot run the process", code: -2)
     }
     code: i32 = match o.status {
-        .Exited(c) => c.trunc(i32)
+        .Exited(c) => c.wrap(i32)
         .Signaled(sig) => 128 + sig
     }
     if o.timed_out { code = -1 }
@@ -85,7 +85,7 @@ pub disagreement :: fn(results: []const Result) -> ?string needs Alloc {
     for i in 1..results.len {
         if not same(&results[i].outcome, &results[0].outcome) { names.push(results[i].name)! }
     }
-    if names.items.len is 0 { return null }
+    if names.len is 0 { return null }
     return str.join(names.items, "+")!
 }
 

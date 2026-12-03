@@ -127,7 +127,7 @@ usize_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.usize_ty()
 /// The definition of the struct or union `t`.
 adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
     .Adt(id, _) := ty.s.tys.kind(t) else @unreachable()
-    return &ty.s.adts.items[usize(id)]
+    return &ty.s.adts[usize(id)]
 }
 
 // ---------------------------------------------------------------------------------
@@ -156,12 +156,12 @@ repr :: fn(ty: ^CTypes, t: Ty) -> Repr needs Alloc => match ty.kind(t) {
 /// The C type of values of `t`.
 cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     i := usize(t.id)
-    if i < ty.cty_cache.items.len {
-        if c := ty.cty_cache.items[i] { return c }
+    if i < ty.cty_cache.len {
+        if c := ty.cty_cache[i] { return c }
     }
     c := ty.make_cty(t)
-    while ty.cty_cache.items.len <= i { ty.cty_cache.push(null)! }
-    ty.cty_cache.items[i] = c
+    while ty.cty_cache.len <= i { ty.cty_cache.push(null)! }
+    ty.cty_cache[i] = c
     return c
 }
 
@@ -242,7 +242,7 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
             pair := [2]Ty(err, ok)
             if p := ty.payload_union(pair[..]) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1]))! }
         }
-        .Adt(id, _) => match ty.s.adts.items[usize(id)].kind {
+        .Adt(id, _) => match ty.s.adts[usize(id)].kind {
             .Struct(def) => {
                 if def.packed or def.bits is not null { return null }
                 offs := ty.offsets(t)
@@ -301,7 +301,7 @@ payload_union :: fn(ty: ^CTypes, tys: []const Ty) -> ?PayloadUnion needs Alloc {
             align = align.max(ty.align(t))
         }
     }
-    if members.items.len is 0 { return null }
+    if members.len is 0 { return null }
     return PayloadUnion(cty: str.format("union {{ {} }}", str.join(members.items, " ")!)!, size: size, align: align)
 }
 
@@ -348,7 +348,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     fields: []const sema.FieldDef = empty_slice(sema.FieldDef)
     packed := false
     explicit: ?u64 = null
-    match ty.s.adts.items[usize(id)].kind {
+    match ty.s.adts[usize(id)].kind {
         .Struct(def) => {
             if u := def.bits { return ty.cty(u) }
             fields = def.fields
@@ -376,17 +376,17 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     for i, f in enumerate(fields) {
         fc := ty.field_cty(f.ty) else return null
         al: string = if a := f.align { str.format("_Alignas({}) ", a)! } else { "" }
-        members.push(str.format("{}{} {}{};", al, fc.cty, names.items[i], fc.dims)!)!
+        members.push(str.format("{}{} {}{};", al, fc.cty, names[i], fc.dims)!)!
     }
     if ty.debug_names {
-        for n in names.items {
+        for n in names {
             if member_name(n) is not null { ty.add_member_name(n) }
         }
     }
     attrs := list(string)
     if packed { attrs.push("packed")! }
     if a := explicit { attrs.push(str.format("aligned({})", a)!)! }
-    attr_text: string = if attrs.items.len is 0 { "" } else { str.format(" __attribute__(({}))", str.join(attrs.items, ", ")!)! }
+    attr_text: string = if attrs.len is 0 { "" } else { str.format(" __attribute__(({}))", str.join(attrs.items, ", ")!)! }
     // Named after its text: types with the same mirror share it.
     content := str.format("{}{} {}", keyword, attr_text, str.join(members.items, " ")!)!
     if n := ty.mirror_names.get(content) { return n }
@@ -397,7 +397,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     ty.mirror_defs.write("_Static_assert(sizeof({}) == {} && _Alignof({}) == {}", name, ty.size(t), name, ty.align(t))!
     offs := ty.offsets(t)
     for i in 0..fields.len {
-        if i < offs.len { ty.mirror_defs.write(" && offsetof({}, {}) == {}", name, names.items[i], offs[i])! }
+        if i < offs.len { ty.mirror_defs.write(" && offsetof({}, {}) == {}", name, names[i], offs[i])! }
     }
     ty.mirror_defs.write(", {});\n", assert_message(str.format("layout of `{}`", ty.show(t))!))!
     return name
@@ -468,7 +468,7 @@ blob_typedefs :: fn(ty: ^const CTypes) -> string needs Alloc {
     sorted := list(BlobDef)
     sorted.extend(ty.blobs.items)!
     sorted.items.sort_by(blob_before)
-    for b in sorted.items { out.extend(b.text)! }
+    for b in sorted { out.extend(b.text)! }
     out.extend(ty.typed_defs.items)!
     return out.items
 }
@@ -547,7 +547,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
             f.push(str.format("payload_offset = {}", offs[1])!)!
         }
         .Adt(id, _) => {
-            def := &ty.s.adts.items[usize(id)]
+            def := &ty.s.adts[usize(id)]
             f.push(str.format("name = {}", c_string(def.name))!)!
             match def.kind {
                 .Struct(sd) => {
@@ -602,7 +602,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
         }
     }
     fields := list(string)
-    for x in f.items { fields.push(if x.starts_with(".") { x } else { str.format(".{}", x)! })! }
+    for x in f { fields.push(if x.starts_with(".") { x } else { str.format(".{}", x)! })! }
     ty.desc_defs.write("static const gm_type {} = {{{}}};\n", i, str.join(fields.items, ", ")!)!
     return str.format("&{}", i)!
 }

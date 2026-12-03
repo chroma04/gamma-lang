@@ -123,7 +123,7 @@ pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc => 
 /// test fails with `return !t.fail("…", …)`.
 pub fail :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail {
     t.failed = true
-    if t.report.items.len > 0 and t.report.items.last() is not '\n' { t.report.push('\n')! }
+    if t.report.len > 0 and t.report.items.last() is not '\n' { t.report.push('\n')! }
     t.report.write(template, ..args)!
     if t.report.items.last() is not '\n' { t.report.push('\n')! }
     return Fail()

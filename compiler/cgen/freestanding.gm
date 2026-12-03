@@ -37,13 +37,13 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
 /// An exported symbol must not be a name the generated program uses itself: `rt` is the
 /// text of the runtime and `code` the generated C.
 pub check_export_names :: fn(p: ^Prog, rt: string, code: string) -> Unsup!() needs Alloc {
-    if p.s.exports.items.len is 0 { return () }
+    if p.s.exports.len is 0 { return () }
     idents := c_identifiers(str.format("{}\n{}", rt, code)!)
     for k, sym in enumerate(p.s.exports.items) {
         if idents.get(sym) is not null {
             return !Unsup(
                 message: str.format("the exported name `{}` is also a name of the compiled program's runtime; choose another", sym)!,
-                span: p.s.fns.items[usize(p.s.export_fns.items[k])].span,
+                span: p.s.fns[usize(p.s.export_fns[k])].span,
             )
         }
     }

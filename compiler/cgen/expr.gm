@@ -136,19 +136,19 @@ blob_var :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 /// does for its temporary; `dest` is cleared whole where that is cheaper, so the parts
 /// are stored after this.
 clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) needs sema.Load {
-    size := fg.g.ty.size(t).trunc(usize)
+    size := fg.g.ty.size(t).to(usize)
     covered := list(bool)
     for _ in 0..size { covered.push(false)! }
     for p in parts {
-        i := p.off.trunc(usize)
-        end := (p.off + p.len).trunc(usize)
+        i := p.off.to(usize)
+        end := (p.off + p.len).to(usize)
         while i < end and i < size {
-            covered.items[i] = true
+            covered[i] = true
             i += 1
         }
     }
     gaps: usize = 0
-    for c in covered.items {
+    for c in covered {
         if not c { gaps += 1 }
     }
     if gaps > 32 {
@@ -158,7 +158,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
     stores := list((at: usize, len: usize))
     i: usize = 0
     while i < size {
-        if covered.items[i] {
+        if covered[i] {
             i += 1
             continue
         }
@@ -169,7 +169,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
             if i % s is 0 and i + s <= size {
                 all_free := true
                 for j in i..i + s {
-                    if covered.items[j] { all_free = false }
+                    if covered[j] { all_free = false }
                 }
                 if all_free {
                     k = s
@@ -180,11 +180,11 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
         stores.push((at: i, len: k))!
         i += k
     }
-    if fg.g.opts.debug and stores.items.len > 1 and size <= MAX_MEMSET_CLEAR and not fg.g.ty.lay.target.filc {
+    if fg.g.opts.debug and stores.len > 1 and size <= MAX_MEMSET_CLEAR and not fg.g.ty.lay.target.filc {
         fg.linef("memset(&{}, 0, sizeof {});", dest, dest)
         return
     }
-    for st in stores.items { fg.linef("GM_ST(uint{}_t, (uint8_t *)&{} + {}, 0);", st.len * 8, dest, st.at) }
+    for st in stores { fg.linef("GM_ST(uint{}_t, (uint8_t *)&{} + {}, 0);", st.len * 8, dest, st.at) }
 }
 
 /// The size up to which `blob_over` clears a value with several gaps whole.
@@ -259,6 +259,30 @@ make_variant :: fn(fg: ^FnGen, t: Ty, v: usize, payload: ?string) -> string need
 
 adt_def :: fn(fg: ^FnGen, t: Ty) -> ^const sema.AdtInfo => fg.g.ty.adt_of(t)
 
+/// The value `v` of the union `e` as the union `f`, which includes `e`'s variants by spread:
+/// the variant of the same name, with the same payload (§10.6).
+spread_value :: fn(fg: ^FnGen, e: Ty, f: Ty, v: string) -> string needs sema.Load {
+    .Union(tag, variants) := fg.adt_def(e).kind else @unreachable()
+    a := fg.addr_of(e, v)
+    offs := fg.g.ty.offsets(e)
+    res := fg.tmp_uninit(f)
+    tv := fg.load(tag, str.format("({} + {})", a, offs[0])!)
+    fg.linef("switch ({}) {{", tv)
+    for i, var in enumerate(variants) {
+        fg.linef("case {}: {{", fg.int_lit(tag, var.tag))
+        fg.indent += 1
+        payload: ?string = null
+        if pt := var.payload { payload = fg.load(pt, str.format("({} + {})", a, offs[1])!) }
+        b := fg.make_variant(f, usize(fg.g.ty.s.spread_variant(e, f, i)), payload)
+        fg.linef("{} = {};", res, b)
+        fg.line("break;")
+        fg.indent -= 1
+        fg.line("}")
+    }
+    fg.line("}")
+    return res
+}
+
 // --- literals ---------------------------------------------------------------------------------
 
 /// A C literal of integer type `t` with value `v` (floats accept integer literals too).
@@ -269,19 +293,19 @@ int_lit :: fn(fg: ^FnGen, t: Ty, v: bigint.Int) -> string needs sema.Load {
             c := int_cty(signed, storage)
             lo, hi := split_u128(v)
             if storage is 16 {
-                return str.format("(({})(((unsigned __int128){}u << 64) | {}u))", c, hi.trunc(u64), lo.trunc(u64))!
+                return str.format("(({})(((unsigned __int128){}u << 64) | {}u))", c, hi.wrap(u64), lo.wrap(u64))!
             } else if signed {
                 x := v.to_i128() else i128(0)
                 if x is -9223372036854775808 { return str.format("(({})(-9223372036854775807LL - 1))", c)! }
                 return str.format("(({}){}LL)", c, x)!
             } else {
-                return str.format("(({}){}ULL)", c, lo.trunc(u64))!
+                return str.format("(({}){}ULL)", c, lo.to(u64))!
             }
         }
         .Bool => return if v.is_zero() { "0" } else { "1" }
         .Ptr => {
             lo, _ := split_u128(v)
-            return str.format("((void *)(uintptr_t){}ULL)", lo.trunc(u64))!
+            return str.format("((void *)(uintptr_t){}ULL)", lo.to(u64))!
         }
         _ => return "0"
     }
@@ -647,7 +671,7 @@ target_ret :: fn(fg: ^FnGen, levels: u32) -> Ty needs sema.Load {
 /// The address (`uint8_t *`) of the global variable declared by `decl`.
 global_addr :: fn(g: ^Gen, decl: usize, span: source.Span) -> Unsup!string needs Alloc {
     i := g.prog.global_index(decl) else return !unsupported(span, "this variable")
-    gl := g.prog.s.globals.items[i]
+    gl := g.prog.s.globals[i]
     t := g.global_tag(i)
     if gl.thread_local and gl.link_name is null { return str.format("gm_ga{}()", t)! }
     return str.format("((uint8_t *)gm_g{})", t)!
@@ -693,6 +717,29 @@ coerce_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, kind: tir.Coercion, xt:
             ev := fg.load(e1, str.format("({} + {})", a, off)!)
             wrapped := fg.make_variant(e2, usize(variant), ev)
             r := fg.make_res(t, true, e2, wrapped)
+            fg.linef("{} = {};", res, r)
+            fg.indent -= 1
+            fg.line("} else {")
+            fg.indent += 1
+            ov := fg.load(ok, str.format("({} + {})", a, off)!)
+            r2 := fg.make_res(t, false, ok, ov)
+            fg.linef("{} = {};", res, r2)
+            fg.indent -= 1
+            fg.line("}")
+            return res
+        }
+        .Spread => return fg.spread_value(xt, t, v)
+        .SpreadErr => {
+            a := fg.addr_of(xt, v)
+            .Result(e1, ok) := fg.g.ty.kind(xt) else return !unsupported(span, "this error lifting")
+            .Result(e2, _) := fg.g.ty.kind(t) else return !unsupported(span, "this error lifting")
+            res := fg.tmp_uninit(t)
+            bad := fg.res_is_err(xt, a)
+            off := fg.g.ty.offsets(xt)[1]
+            fg.linef("if ({}) {{", bad)
+            fg.indent += 1
+            ev := fg.load(e1, str.format("({} + {})", a, off)!)
+            r := fg.make_res(t, true, e2, fg.spread_value(e1, e2, ev))
             fg.linef("{} = {};", res, r)
             fg.indent -= 1
             fg.line("} else {")

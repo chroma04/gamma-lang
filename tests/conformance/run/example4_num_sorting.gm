@@ -117,7 +117,7 @@ next_rand :: fn(state: ^u64) -> u64 {
 fill_random :: fn(xs: []i32, seed: u64) {
     s := seed
     for i in 0..xs.len {
-        xs[i] = (next_rand(&s) % 100000).trunc(i32) - 50000
+        xs[i] = (next_rand(&s) % 100000).wrap(i32) - 50000
     }
 }
 
@@ -159,9 +159,9 @@ main :: fn() needs Out {
 
     // Degenerate inputs: sorted, reversed, all equal.
     asc: [N]i32 = ---
-    for i in 0..N { asc[i] = i.trunc(i32) }
+    for i in 0..N { asc[i] = i.to(i32) }
     desc: [N]i32 = ---
-    for i in 0..N { desc[i] = (N - i).trunc(i32) }
+    for i in 0..N { desc[i] = (N - i).to(i32) }
     same := [N]i32(fill: 7)
     quick_sort(asc[..])
     quick_sort(desc[..])

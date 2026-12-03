@@ -11,7 +11,7 @@ CBRT_P4 :: 0.145996192886612446982
 /// The real cube root of `x`, within 0.67 ulp. It is defined for negative `x`
 /// (`cbrt(-8)` is -2) and preserves infinities, NaNs and the sign of zero.
 pub cbrt :: fn(x: f64) -> f64 {
-    hx0 := high_word(x).trunc(u32)
+    hx0 := high_word(x).wrap(u32)
     low := low_word(x)
     sign := hx0 & 0x80000000
     hx := hx0 ~ sign
@@ -24,10 +24,10 @@ pub cbrt :: fn(x: f64) -> f64 {
         // Zero or subnormal.
         if (hx | low) is 0 { return x }
         t = from_words(0x43500000, 0) * x
-        high := high_word(t).trunc(u32)
-        t = from_words((sign | ((high & 0x7fffffff) / 3 + CBRT_B2)).trunc(i32), 0)
+        high := high_word(t).wrap(u32)
+        t = from_words((sign | ((high & 0x7fffffff) / 3 + CBRT_B2)).wrap(i32), 0)
     } else {
-        t = from_words((sign | (hx / 3 + CBRT_B1)).trunc(i32), 0)
+        t = from_words((sign | (hx / 3 + CBRT_B1)).wrap(i32), 0)
     }
 
     // Refine to 23 bits with a polynomial in r = t**3 / x.
@@ -82,7 +82,7 @@ pub hypot :: fn(x: f64, y: f64) -> f64 {
         // b < 2**-500
         if hb <= 0x000fffff {
             // b is zero or subnormal.
-            if (hb | low_word(b).trunc(i32)) is 0 { return a }
+            if (hb | low_word(b).wrap(i32)) is 0 { return a }
             scale := from_words(0x7fd00000, 0)
             b *= scale
             a *= scale

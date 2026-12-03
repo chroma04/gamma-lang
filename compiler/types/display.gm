@@ -237,7 +237,7 @@ key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
                     if bits is 64 and b.len is 8 {
                         write_float(raw.bits(f64), out)
                     } else if bits is 32 and b.len is 4 {
-                        write_float(f64(raw.trunc(u32).bits(f32)), out)
+                        write_float(f64(raw.wrap(u32).bits(f32)), out)
                     } else {
                         p.ty(t)
                         out.extend("(…)")!
@@ -273,10 +273,10 @@ write_float :: fn(x: f64, out: ^List(u8)) needs Alloc {
     negative := mantissa.len > 0 and mantissa[0] is '-'
     if negative { mantissa = mantissa[1..] }
     digits := list(u8)
-    point: i64 = mantissa.len.trunc(i64)
+    point: i64 = mantissa.len.to(i64)
     for i, c in enumerate(mantissa) {
         if c is '.' {
-            point = i.trunc(i64)
+            point = i.to(i64)
         } else {
             digits.push(c)!
         }
@@ -285,16 +285,16 @@ write_float :: fn(x: f64, out: ^List(u8)) needs Alloc {
     if negative { out.push('-')! }
     if point <= 0 {
         out.extend("0.")!
-        for _ in 0..(-point).bits(u64).trunc(usize) { out.push('0')! }
+        for _ in 0..(-point).bits(u64).wrap(usize) { out.push('0')! }
         out.extend(digits.items)!
-    } else if point >= digits.items.len.trunc(i64) {
+    } else if point >= digits.len.wrap(i64) {
         out.extend(digits.items)!
-        for _ in 0..(point - digits.items.len.trunc(i64)).bits(u64).trunc(usize) { out.push('0')! }
+        for _ in 0..(point - digits.len.wrap(i64)).bits(u64).wrap(usize) { out.push('0')! }
     } else {
-        k := point.bits(u64).trunc(usize)
-        out.extend(digits.items[..k])!
+        k := point.bits(u64).wrap(usize)
+        out.extend(digits[..k])!
         out.push('.')!
-        out.extend(digits.items[k..])!
+        out.extend(digits[k..])!
     }
 }
 
@@ -323,7 +323,7 @@ write_int :: fn(b: []const u8, signed: bool, out: ^List(u8)) needs Alloc {
     digits: [40]u8 = ---
     n: usize = 0
     while true {
-        digits[n] = '0' + (v % 10).trunc(u8)
+        digits[n] = '0' + (v % 10).to(u8)
         n += 1
         v /= 10
         if v is 0 { break }

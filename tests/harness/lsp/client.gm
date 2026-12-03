@@ -74,7 +74,7 @@ pub stop :: fn(l: ^Lsp) needs Alloc + Proc + Sys {
         _ = Proc.kill(l.child)
         _ = l.reap()
     }
-    if l.t.failed and not l.err_logged and l.err.items.len > 0 {
+    if l.t.failed and not l.err_logged and l.err.len > 0 {
         l.err_logged = true
         l.t.log("the server's standard error:\n{}", string(l.err.items))
     }
@@ -146,7 +146,7 @@ content_length :: fn(l: ^Lsp, header: string) -> kit.Fail!usize needs kit.Run {
 /// ended.
 read_message :: fn(l: ^Lsp) -> kit.Fail!?json.Value needs kit.Run {
     while true {
-        rest := string(l.inbuf.items[l.consumed..])
+        rest := string(l.inbuf[l.consumed..])
         if header_end := str.find(rest, "\r\n\r\n") {
             len := try l.content_length(rest[0..header_end])
             start := header_end + 4
@@ -246,8 +246,8 @@ publishes :: fn(m: json.Value, path: string, version: i64) -> bool needs Alloc {
 
 /// The next diagnostics published for `path` at `version`.
 pub diagnostics :: fn(l: ^Lsp, path: string, version: i64) -> kit.Fail![]json.Value needs kit.Run {
-    for i in 0..l.queued.items.len {
-        if publishes(l.queued.items[i], path, version) {
+    for i in 0..l.queued.len {
+        if publishes(l.queued[i], path, version) {
             m := l.queued.remove(i)
             return try as_array(l.t, dig(m, "params.diagnostics"))
         }
@@ -269,8 +269,8 @@ publishes_unversioned :: fn(m: json.Value, path: string) -> bool needs Alloc {
 
 /// The next request that the server makes to the client.
 server_request :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
-    for i in 0..l.queued.items.len {
-        m := l.queued.items[i]
+    for i in 0..l.queued.len {
+        m := l.queued[i]
         if field(m, "id") is not .Null and field(m, "method") is not .Null { return l.queued.remove(i) }
     }
     while true {

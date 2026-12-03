@@ -120,14 +120,14 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
             }
         }
     }
-    if args.items.len is 0 or (color is not "auto" and color is not "always" and color is not "never") {
+    if args.len is 0 or (color is not "auto" and color is not "always" and color is not "never") {
         usage()
         return 2
     }
     // The painter decides whether there is color: `term.painter()` turns it off for
     // pipes, files and NO_COLOR.
     p := if color is "auto" { term.painter() } else { term.Painter(enabled: color is "always") }
-    pattern := args.items[0]
+    pattern := args[0]
     full := if fold { str.format("(?i){}", pattern)! } else { str.format("{}", pattern)! }
     defer free(full)
     re := regex.compile(full) else e => {
@@ -145,7 +145,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         return 2
     }
     defer re.deinit()
-    files := args.items[1..]
+    files := args[1..]
     found: usize = 0
     failed := false
     if files.len is 0 {

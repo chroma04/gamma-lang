@@ -161,7 +161,7 @@ symbolic_links_are_checksummed_and_must_stay_inside :: fn(t: ^kit.T) -> kit.Fail
         try w.prints("app", [_]string("run", "."), "3\n")
         sums.push(try field(t, w.get("app/gamma.lock"), "lnk", "checksum"))!
     }
-    try t.check(sums.items[0] is not sums.items[1], "links and copies have the checksum {}", sums.items[0])
+    try t.check(sums[0] is not sums[1], "links and copies have the checksum {}", sums[0])
 
     // Links that leave the package are refused, and no checkout is left behind.
     for i, target in enumerate([_]string("../../../etc/passwd", "/etc/passwd")) {

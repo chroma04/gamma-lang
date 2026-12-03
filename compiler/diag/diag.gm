@@ -118,7 +118,7 @@ pub push :: fn(ds: ^Diagnostics, d: Diagnostic) {
     // An error about the error type only restates an earlier error.
     if d.severity is .Error and str.contains(d.message, "{error}") { return }
     if d.span is not source.DUMMY {
-        for old in ds.list.items {
+        for old in ds.list {
             if old.span is d.span and old.severity is d.severity and old.message is d.message { return }
         }
     }
@@ -132,11 +132,11 @@ pub Mark :: struct {
     pub raised: usize
 }
 
-pub mark :: fn(ds: ^const Diagnostics) -> Mark => Mark(len: ds.list.items.len, raised: ds.raised)
+pub mark :: fn(ds: ^const Diagnostics) -> Mark => Mark(len: ds.list.len, raised: ds.raised)
 
 /// Drops the diagnostics reported since `m` was taken.
 pub reset :: fn(ds: ^Diagnostics, m: Mark) {
-    for d in ds.list.items[m.len..] {
+    for d in ds.list[m.len..] {
         if d.severity is .Error { ds.errors -= 1 }
     }
     ds.list.truncate(m.len)
@@ -145,7 +145,7 @@ pub reset :: fn(ds: ^Diagnostics, m: Mark) {
 
 /// Whether a diagnostic recorded since `m` was taken has a message starting with `prefix`.
 pub any_since :: fn(ds: ^const Diagnostics, m: Mark, prefix: string) -> bool {
-    for d in ds.list.items[m.len..] {
+    for d in ds.list[m.len..] {
         if d.message.starts_with(prefix) { return true }
     }
     return false
@@ -225,7 +225,7 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
         pad := spaces(gutter)
         out.write("{}--> {}:{}:{}\n", pad, f.path, line, col)!
         text := f.line_text(line)
-        len := if f.is_ascii() { text.len.trunc(u32) } else { source.char_count(text).trunc(u32) }
+        len := if f.is_ascii() { text.len.to(u32) } else { source.char_count(text).to(u32) }
         end := f.line_col(d.span.hi)
         width := if end.line is line { (end.col - col).max(1) } else { (len + 1 - col).max(1) }
         shown := list(u8)
@@ -250,13 +250,13 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
         for _ in 0..width.max(1) { out.push('^')! }
         out.push('\n')!
     }
-    for l in d.labels.items {
+    for l in d.labels {
         if l.span is source.DUMMY { continue }
         f := sm.file(l.span.file)
         lc := f.line_col(l.span.lo)
         out.write("  note: {} ({}:{}:{})\n", l.message, f.path, lc.line, lc.col)!
     }
-    for n in d.notes.items { out.write("  = note: {}\n", n)! }
+    for n in d.notes { out.write("  = note: {}\n", n)! }
 }
 
 /// `n` spaces.
@@ -274,12 +274,12 @@ push_untabbed :: fn(out: ^List(u8), text: string) needs Alloc {
 render_short :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
     location(sm, d.span, out)
     out.write("{}: {}\n", heading(d), d.message)!
-    for l in d.labels.items {
+    for l in d.labels {
         if l.span is source.DUMMY { continue }
         location(sm, l.span, out)
         out.write("note: {}\n", l.message)!
     }
-    for n in d.notes.items {
+    for n in d.notes {
         location(sm, d.span, out)
         out.write("note: {}\n", n)!
     }

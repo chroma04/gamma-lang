@@ -166,7 +166,7 @@ atan_hl :: fn(ax: f64, tail: f64) -> (f64, f64) {
     s1 := z * (ATAN_T0 + w * (ATAN_T2 + w * (ATAN_T4 + w * (ATAN_T6 + w * (ATAN_T8 + w * ATAN_T10)))))
     s2 := w * (ATAN_T1 + w * (ATAN_T3 + w * (ATAN_T5 + w * (ATAN_T7 + w * ATAN_T9))))
     if id < 0 { return fast_two_sum(x, corr - x * (s1 + s2)) }
-    iu := id.trunc(usize)
+    iu := id.wrap(usize)
     inner := (x * (s1 + s2) - ATAN_LO[iu]) - x
     return fast_two_sum(ATAN_HI[iu], corr - inner)
 }

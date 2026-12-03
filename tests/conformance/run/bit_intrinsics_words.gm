@@ -19,9 +19,9 @@ main :: fn() needs Out {
     }
     values := [_]u64(0, 1, 0x80, 0xFF00, 0x1234_5678, 0xF0F0_0000_0000_000F, ~u64(0))
     for v in values {
-        b := v.trunc(u8)
-        h := v.trunc(u16)
-        w := v.trunc(u32)
+        b := v.wrap(u8)
+        h := v.wrap(u16)
+        w := v.wrap(u32)
         print("{} {} {} {}\n", @clz(b), @clz(h), @clz(w), @clz(v))
         print("{} {} {} {}\n", @ctz(b), @ctz(h), @ctz(w), @ctz(v))
         print("{} {} {} {}\n", @popcount(b), @popcount(h), @popcount(w), @popcount(v))
@@ -36,7 +36,7 @@ main :: fn() needs Out {
     h: u32 = 0x811C_9DC5
     for i in 0..1000 {
         h = @rotl(h ~ u32(i), 5) *% 0x0100_0193
-        h = @rotr(h, i.trunc(u32))
+        h = @rotr(h, i.wrap(u32))
     }
     print("{}\n", h)
 }

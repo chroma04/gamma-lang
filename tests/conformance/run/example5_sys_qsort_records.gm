@@ -49,8 +49,8 @@ cmp_key :: fn(a, b: rawptr) -> c.c_int needs Sys {
 }
 
 make_rec :: fn(i: u32) -> Rec {
-    r := Rec(key: (i * 37) % 11, weight: f64(i % 5) * 0.5, tags: [4]u16(fill: i.trunc(u16)), name: [10]u8(fill: 97), next: -i.trunc(i64))
-    r.name[0] = 97 +% (i % 26).trunc(u8)
+    r := Rec(key: (i * 37) % 11, weight: f64(i % 5) * 0.5, tags: [4]u16(fill: i.wrap(u16)), name: [10]u8(fill: 97), next: -i.wrap(i64))
+    r.name[0] = 97 +% (i % 26).wrap(u8)
     r.tags[3] = 0xbeef
     return r
 }
@@ -63,7 +63,7 @@ N :: 14
 
 main :: fn() needs Out + Sys {
     recs: [N]Rec = ---
-    for i in 0..N { recs[i] = make_rec(i.trunc(u32)) }
+    for i in 0..N { recs[i] = make_rec(i.to(u32)) }
     orig := recs
     print("size {} align {}\n", @size_of(Rec), @align_of(Rec))
 
@@ -90,7 +90,7 @@ main :: fn() needs Out + Sys {
     found := 0
     for k in 0..12 {
         probe := make_rec(0)
-        probe.key = k.trunc(u32)
+        probe.key = k.to(u32)
         if hit := libc.bsearch(&probe, &a, N, @size_of(Rec), cmp_key) {
             found += 1
             r := hit.cast(^const Rec)^

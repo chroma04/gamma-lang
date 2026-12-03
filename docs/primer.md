@@ -43,8 +43,8 @@ per line. A program is a `.gm` file or a directory (a module); `main` is the ent
   and patterns): pick a new name.
 - **No implicit numeric conversion, no `as`.**
   - `T(x)` converts only when every value fits: `i64(an_i32)`.
-  - Otherwise choose what happens: `x.trunc(u8)`, `x.checked(u8)` (gives `?u8`),
-    `x.sat(u8)`. Int to float is `n.to(f64)`.
+  - Otherwise choose what happens: `x.to(u8)` (traps if it does not fit), `x.wrap(u8)`
+    (low bits), `x.checked(u8)` (gives `?u8`), `x.sat(u8)`. Int to float is `n.to(f64)`.
   - `usize` is not `u64`. Literals take the type the context needs.
   - Limits are `@min_value(T)` and `@max_value(T)`; `i64.MAX` does not exist.
 - **Overflow traps** (Debug and Checked builds).
@@ -222,8 +222,8 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.push("grace")
     try names.extend([_]string("ada", "alan"))
-    names.items.sort()
-    print("{} {}\n", names.items.len, names.items)
+    names.sort()
+    print("{} {}\n", names.len, names.items)
 
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
@@ -251,8 +251,9 @@ x-42 ....
 - Allocation is the `Alloc` effect: the system heap in `main`, a leak-checking heap in
   tests.
   - One value: `new(v)` / `destroy(p)`. Slices: `make(T, n)` / `free(s)`.
-  - Growable: `list(T)`, whose `.items` is the slice. It has `push`, `extend`, `pop`,
-    `insert`, `remove`, `truncate`, `deinit`.
+  - Growable: `list(T)`. It embeds its slice `.items` (`using`), so `l[i]`, `l.len`,
+    `l[a..b]`, `for x in l` and slice methods work on it, and it passes for a slice. It
+    has `push`, `extend`, `pop`, `insert`, `remove`, `truncate`, `deinit`.
 - Allocating calls return `AllocError!…`: use `try`, or `!` to trap on out-of-memory.
 - Values copy bitwise and own nothing. Put `defer x.deinit()` right after acquiring.
   `std/str` results point into their argument.

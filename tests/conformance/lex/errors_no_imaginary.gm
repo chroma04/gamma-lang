@@ -1,0 +1,4 @@
+//! stage: lex
+// There are no imaginary literals: `j` is an invalid suffix like any other (§2.5.2, C.8).
+a 2j //~ ERROR invalid suffix `j` for integer literal
+b 1.5j //~ ERROR invalid suffix `j` for float literal; expected f16, f32 or f64

@@ -8,7 +8,7 @@ Body :: struct {
 Bodies :: #soa []Body
 
 fill :: fn(bs: Bodies) {
-    for i in 0..bs.len { bs[i] = Body(mass: i.to(f64) * 1.5, id: i.trunc(u16), tag: 'a' + i.trunc(u8)) }
+    for i in 0..bs.len { bs[i] = Body(mass: i.to(f64) * 1.5, id: i.to(u16), tag: 'a' + i.to(u8)) }
 }
 
 main :: fn() -> AllocError!() needs Alloc + Out {

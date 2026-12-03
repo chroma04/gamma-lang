@@ -71,7 +71,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     Ps :: #soa []P
     ps := try Ps.make(4)
     defer ps.free()
-    for i in 0..ps.len { ps[i] = P(x: i.trunc(i32), y: i.to(f64) / 4) }
+    for i in 0..ps.len { ps[i] = P(x: i.to(i32), y: i.to(f64) / 4) }
     reverse(ps)
     print("{}\n", ps)
     print("{} {}\n", count(ps), count(ps[1..]))

@@ -28,7 +28,7 @@ first_small :: fn(xs: []const i64) -> i64 {
 
 parse :: fn(s: string) -> u8!u32 {
     if s.len is 0 { return !1 }
-    return s.len.trunc(u32)
+    return s.len.to(u32)
 }
 
 lengths :: fn(items: []const string) -> u32 {

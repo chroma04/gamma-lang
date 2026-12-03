@@ -135,17 +135,17 @@ blend :: fn(under, over: Color) -> Color {
     da := u32(under.a) * (255 - sa) / 255
     oa := sa + da
     if oa is 0 { return TRANSPARENT }
-    return Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.trunc(u8))
+    return Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.wrap(u8))
 }
 
 // One channel of `blend`: `s` with weight `sa` and `d` with weight `da`, rounded.
-mix :: fn(s, d: u8, sa, da: u32) -> u8 => ((u32(s) * sa + u32(d) * da + (sa + da) / 2) / (sa + da)).trunc(u8)
+mix :: fn(s, d: u8, sa, da: u32) -> u8 => ((u32(s) * sa + u32(d) * da + (sa + da) / 2) / (sa + da)).wrap(u8)
 
 /// Draws `c` at (`x`, `y`) if that is inside the image, blending it over the pixel there.
 pub plot :: fn(img: ^Image, x, y: i64, c: Color) {
     if x < 0 or y < 0 { return }
-    ux := x.trunc(usize)
-    uy := y.trunc(usize)
+    ux := x.to(usize)
+    uy := y.to(usize)
     if ux >= img.width or uy >= img.height { return }
     i := uy * img.width + ux
     img.pixels[i] = blend(img.pixels[i], c)
@@ -158,8 +158,8 @@ span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
     w := i64(img.width.sat(i64))
     hi := if x1 >= w { w - 1 } else { x1 }
     if lo > hi { return }
-    row := y.trunc(usize) * img.width
-    for x in lo.trunc(usize)..=hi.trunc(usize) {
+    row := y.to(usize) * img.width
+    for x in lo.to(usize)..=hi.to(usize) {
         img.pixels[row + x] = blend(img.pixels[row + x], c)
     }
 }
@@ -263,7 +263,7 @@ pub fill_circle :: fn(img: ^Image, cx, cy, r: i64, c: Color) {
 
 /// The luma of `c` (ITU-R BT.601 weights, as most tools use), rounded.
 pub luma :: fn(c: Color) -> u8 {
-    return ((299 * u32(c.r) + 587 * u32(c.g) + 114 * u32(c.b) + 500) / 1000).trunc(u8)
+    return ((299 * u32(c.r) + 587 * u32(c.g) + 114 * u32(c.b) + 500) / 1000).to(u8)
 }
 
 /// Turns every pixel gray: its red, green and blue all become its `luma`; alpha is kept.
@@ -303,7 +303,7 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
                 while sx * ow < x1 {
                     wx := x1.min((sx + 1) * ow) - x0.max(sx * ow)
                     wgt := wx * wy
-                    p := img.pixels[sy.trunc(usize) * img.width + sx.trunc(usize)]
+                    p := img.pixels[sy.to(usize) * img.width + sx.to(usize)]
                     // Colors are weighted by alpha, so transparent pixels add no color.
                     wa := wgt * u64(p.a)
                     sum[0] += wa * u64(p.r)
@@ -317,9 +317,9 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
             }
             c := TRANSPARENT
             if sum[3] > 0 {
-                c = Color(r: ((sum[0] + sum[3] / 2) / sum[3]).trunc(u8), g: ((sum[1] + sum[3] / 2) / sum[3]).trunc(u8), b: ((sum[2] + sum[3] / 2) / sum[3]).trunc(u8), a: ((sum[3] + total / 2) / total).trunc(u8))
+                c = Color(r: ((sum[0] + sum[3] / 2) / sum[3]).to(u8), g: ((sum[1] + sum[3] / 2) / sum[3]).to(u8), b: ((sum[2] + sum[3] / 2) / sum[3]).to(u8), a: ((sum[3] + total / 2) / total).to(u8))
             }
-            out.pixels[(oy * ow + ox).trunc(usize)] = c
+            out.pixels[(oy * ow + ox).to(usize)] = c
         }
     }
     return out

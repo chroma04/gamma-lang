@@ -47,7 +47,7 @@ run :: fn(vm: ^Vm, code: []const Op, max_steps: u32) needs Io + Trace {
         if vm.steps >= max_steps { Io.fuel(vm.pc) }
         vm.steps += 1
         Trace.step(vm.pc, vm.sp)
-        op := code[vm.pc.trunc(usize)]
+        op := code[vm.pc.to(usize)]
         vm.pc += 1
         match op {
             .Push(v) => push(vm, v)

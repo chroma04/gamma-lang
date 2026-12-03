@@ -126,7 +126,7 @@ main :: fn() -> Failure!() needs In + Out + Alloc {
     try all.collect(ledger.each(&l))
     all.items.sort_by(fn(a, b: ^const ledger.Account) -> bool => a.name < b.name)
     print("\nbalances in cents ({} accounts):\n", ledger.count(&l))
-    for a in all.items { print("  {:<8}{:>8}\n", a.name, a.balance) }
+    for a in all { print("  {:<8}{:>8}\n", a.name, a.balance) }
     print("{} transactions failed\n", failed)
     return ()
 }

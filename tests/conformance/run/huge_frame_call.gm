@@ -7,7 +7,7 @@ big :: fn(n: i32) -> u8 needs Out {
     print("not reached\n")
     x: [1000000000000]u8 = ---
     x[5] = 1
-    return x[5] + n.trunc(u8)
+    return x[5] + n.to(u8)
 }
 
 main :: fn() needs Out {

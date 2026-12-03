@@ -9,7 +9,7 @@ pub Ctx :: struct {
 
 offset_at :: fn(cx: ^const Ctx, file: source.FileId, line, character: u32) -> u32 needs Alloc {
     ix := cx.a.lines(file)
-    return offset(&ix, line, character, cx.enc).trunc(u32)
+    return offset(&ix, line, character, cx.enc).wrap(u32)
 }
 
 location :: fn(cx: ^const Ctx, span: source.Span) -> ?Value needs Alloc + Env + Fs + Proc + Rand {
@@ -54,7 +54,7 @@ references :: fn(cx: ^const Ctx, file: source.FileId, off: u32, include_declarat
     if include_declaration and def.hi > def.lo {
         if l := location(cx, def) { out.push(l)! }
     }
-    for s in spans.items {
+    for s in spans {
         if l := location(cx, s) { out.push(l)! }
     }
     return array(out.items)
@@ -138,8 +138,8 @@ names :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> List(Value) needs 
     // Later locals shadow nothing (shadowing is an error), so order only matters for display.
     locals := ix.locals_at(file, off)
     locals.items.stable_sort_by(fn(x, y: ^const ide.LocalScope) -> bool => x.def.lo > y.def.lo)
-    for i in 0..locals.items.len {
-        l := &locals.items[i]
+    for i in 0..locals.len {
+        l := &locals[i]
         if not seen.contains(l.item.label) {
             seen.put(l.item.label, true)!
             out.push(item_json(&l.item, "0"))!
@@ -323,7 +323,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     t := cx.a.source_text(file)
     cc := call_context(t, usize(off)) else return NULL
     active := cc.active
-    h := cx.a.index.hover_at(file, (cc.end - 1).trunc(u32)) else return NULL
+    h := cx.a.index.hover_at(file, (cc.end - 1).to(u32)) else return NULL
     code := h.hover.code
     sp := split_signature(code) else return NULL
     params := sp.params
@@ -341,15 +341,15 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     while before_end > 0 and (t[before_end - 1] >= 0x80 or source.is_ident_cont(t[before_end - 1])) { before_end -= 1 }
     if before_end > 0 and t[before_end - 1] is '.' {
         kept := list(string)
-        for p in params.items {
+        for p in params {
             if not (p.ends_with(": type") or str.contains(p, " :: ")) { kept.push(p)! }
         }
         params = kept
-        if params.items.len > 0 { _ = params.remove(0) }
+        if params.len > 0 { _ = params.remove(0) }
     }
     if n := cc.named {
-        for i in 0..params.items.len {
-            first := params.items[i]
+        for i in 0..params.len {
+            first := params[i]
             if k := first.index_of(':') { first = first[0..k] }
             if str.trim(first) is n {
                 active = i
@@ -359,7 +359,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     }
     label := str.format("{}({}){}", name, str.join(params.items, ", ")!, sp.tail)!
     ps := list(Value)
-    for p in params.items {
+    for p in params {
         po := obj()
         po.put("label", text(p))
         ps.push(po.value())!
@@ -376,7 +376,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     o := obj()
     o.put("signatures", array([1]Value(sig.value())[..]))
     o.put("activeSignature", int(0))
-    o.put("activeParameter", int(active.trunc(i64)))
+    o.put("activeParameter", int(active.to(i64)))
     return o.value()
 }
 
@@ -423,9 +423,9 @@ test "a signature splits into its parameters" {
     defer a.deinit()
     with a.allocator() {
         sp := split_signature("fn(a: i32, b: fn(x: u8) -> bool) -> i32 needs Out") else { expect(false); return }
-        expect_eq(sp.params.items.len, 2)
-        expect(sp.params.items[0] is "a: i32")
-        expect(sp.params.items[1] is "b: fn(x: u8) -> bool")
+        expect_eq(sp.params.len, 2)
+        expect(sp.params[0] is "a: i32")
+        expect(sp.params[1] is "b: fn(x: u8) -> bool")
         expect(sp.tail is " -> i32 needs Out")
     }
 }

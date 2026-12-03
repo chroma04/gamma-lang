@@ -51,7 +51,7 @@ class_of :: fn(r: rune) -> u8 {
         mid := lo + (hi - lo) / 2
         if CLASS_RUNS[mid] <= key { lo = mid } else { hi = mid }
     }
-    c := CLASS_RUNS[lo].trunc(u8)
+    c := CLASS_RUNS[lo].wrap(u8)
     // The table gives every Hangul syllable as LVT; one in 28 is LV.
     if c is CLASS_LVT and (r - 0xac00) % 28 is 0 { return CLASS_LV }
     return c
@@ -275,25 +275,25 @@ pub encode_rune :: fn(cp: u32, buf: []u8) -> ?string {
     assert(buf.len >= 4, "text: encode_rune needs a buffer of at least 4 bytes")
     if cp >= 0xd800 and cp <= 0xdfff { return null }
     if cp < 0x80 {
-        buf[0] = cp.trunc(u8)
+        buf[0] = cp.to(u8)
         return buf[0..1]
     }
     if cp < 0x800 {
-        buf[0] = (0xc0 | (cp >> 6)).trunc(u8)
-        buf[1] = (0x80 | (cp & 0x3f)).trunc(u8)
+        buf[0] = (0xc0 | (cp >> 6)).wrap(u8)
+        buf[1] = (0x80 | (cp & 0x3f)).wrap(u8)
         return buf[0..2]
     }
     if cp < 0x10000 {
-        buf[0] = (0xe0 | (cp >> 12)).trunc(u8)
-        buf[1] = (0x80 | ((cp >> 6) & 0x3f)).trunc(u8)
-        buf[2] = (0x80 | (cp & 0x3f)).trunc(u8)
+        buf[0] = (0xe0 | (cp >> 12)).wrap(u8)
+        buf[1] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8)
+        buf[2] = (0x80 | (cp & 0x3f)).wrap(u8)
         return buf[0..3]
     }
     if cp > 0x10ffff { return null }
-    buf[0] = (0xf0 | (cp >> 18)).trunc(u8)
-    buf[1] = (0x80 | ((cp >> 12) & 0x3f)).trunc(u8)
-    buf[2] = (0x80 | ((cp >> 6) & 0x3f)).trunc(u8)
-    buf[3] = (0x80 | (cp & 0x3f)).trunc(u8)
+    buf[0] = (0xf0 | (cp >> 18)).wrap(u8)
+    buf[1] = (0x80 | ((cp >> 12) & 0x3f)).wrap(u8)
+    buf[2] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8)
+    buf[3] = (0x80 | (cp & 0x3f)).wrap(u8)
     return buf[0..4]
 }
 
@@ -333,11 +333,11 @@ pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
     for r in runes(s) {
         if r >= 0x10000 {
             v := r - 0x10000
-            buf[n] = (0xd800 | (v >> 10)).trunc(u16)
-            buf[n + 1] = (0xdc00 | (v & 0x3ff)).trunc(u16)
+            buf[n] = (0xd800 | (v >> 10)).wrap(u16)
+            buf[n + 1] = (0xdc00 | (v & 0x3ff)).wrap(u16)
             n += 2
         } else {
-            buf[n] = r.trunc(u16)
+            buf[n] = r.to(u16)
             n += 1
         }
     }
@@ -349,10 +349,10 @@ pub append_utf16 :: fn(out: ^List(u16), s: string) -> AllocError!() {
     for r in runes(s) {
         if r >= 0x10000 {
             v := r - 0x10000
-            try out.push((0xd800 | (v >> 10)).trunc(u16))
-            try out.push((0xdc00 | (v & 0x3ff)).trunc(u16))
+            try out.push((0xd800 | (v >> 10)).wrap(u16))
+            try out.push((0xdc00 | (v & 0x3ff)).wrap(u16))
         } else {
-            try out.push(r.trunc(u16))
+            try out.push(r.to(u16))
         }
     }
 }

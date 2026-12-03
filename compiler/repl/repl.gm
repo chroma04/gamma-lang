@@ -140,7 +140,7 @@ reset :: fn(r: ^Repl) {
 compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []const string, tail: ?Tail, effects: string, sentinel: bool) -> Compiled needs Host {
     src := list(u8)
     src.extend(HELPERS)!
-    for c in r.chunks.items {
+    for c in r.chunks {
         skip := false
         for n in c.names {
             for x in replaced {
@@ -154,7 +154,7 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
     lo: usize = 0
     input := ""
     if d := new_decls {
-        lo = src.items.len
+        lo = src.len
         input = d
         src.extend(d)!
         src.extend("\n\n")!
@@ -170,13 +170,13 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
     }
     if t := tail {
         src.extend(t.prefix)!
-        lo = src.items.len
+        lo = src.len
         input = t.input
         src.extend(t.input)!
         src.extend(t.suffix)!
     }
     src.extend("}\n")!
-    c := check_source(src.items, r.opts.mode, lo.trunc(u32), input)
+    c := check_source(src.items, r.opts.mode, lo.to(u32), input)
     src.deinit()
     return c
 }
@@ -184,7 +184,7 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
 /// The text of the statements kept for replay; only the pure ones if `pure_only`.
 replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc {
     out := list(string)
-    for rec in r.recs.items {
+    for rec in r.recs {
         if pure_only and rec.impure { continue }
         out.push(rec.text)!
     }
@@ -194,7 +194,7 @@ replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc 
 /// The variables that are called something else in the synthesized `main`.
 renamed_vars :: fn(r: ^const Repl) -> List(Var) needs Alloc {
     out := list(Var)
-    for v in r.vars.items {
+    for v in r.vars {
         if v.name is not v.internal { out.push(v)! }
     }
     return out
@@ -247,10 +247,10 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
     if c.prog is null { return c.shown(r.opts.format) }
     show(c.shown(r.opts.format))
     kept := list(Chunk)
-    for ch in r.chunks.items {
+    for ch in r.chunks {
         replaced := false
         for n in ch.names {
-            for x in names.items {
+            for x in names {
                 if n is x { replaced = true }
             }
         }
@@ -279,8 +279,8 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     }
     uses := r.renamed_vars()
     body := text
-    changed := uses.items.len > 0
-    for d in defs.items {
+    changed := uses.len > 0
+    for d in defs {
         if d.name is not text[usize(d.lo)..usize(d.hi)] { changed = true }
     }
     if changed { body = rename(text, defs.items, uses.items) }
@@ -300,7 +300,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
             c_raw.release()
         } else {
             unused := false
-            if c_raw.diags.list.items.len > 0 { unused = str.contains(c_raw.diags.list.items[0].message, "is unused") }
+            if c_raw.diags.list.len > 0 { unused = str.contains(c_raw.diags.list[0].message, "is unused") }
             shown_c := if unused { &c_val } else { &c_raw }
             show(shown_c.shown(r.opts.format))
             c_val.release()
@@ -336,7 +336,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
         pure.deinit()
         if not impure or info.bindings.len > 0 { kept_text = k }
     }
-    ok := run(&chosen, r.opts.mode, r.recs.items.len > 0)
+    ok := run(&chosen, r.opts.mode, r.recs.len > 0)
     if not ok { return false }
     if k := kept_text {
         if impure {
@@ -353,9 +353,9 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
 
 /// Sets the internal name of variable `name` in `vars`.
 set_var :: fn(vars: ^List(Var), name, internal: string) needs Alloc {
-    for i in 0..vars.items.len {
-        if vars.items[i].name is name {
-            vars.items[i].internal = internal
+    for i in 0..vars.len {
+        if vars[i].name is name {
+            vars[i].internal = internal
             return
         }
     }
@@ -368,7 +368,7 @@ type_of :: fn(r: ^Repl, source_text: string) needs Host {
     defer replay.deinit()
     uses := r.renamed_vars()
     expr := source_text
-    if uses.items.len > 0 { expr = rename(source_text, empty_slice(Def), uses.items) }
+    if uses.len > 0 { expr = rename(source_text, empty_slice(Def), uses.items) }
     direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: ")))\n")
     c := r.compile(null, empty_slice(string), replay.items, direct, ALL_EFFECTS, true)
     if c.prog is null {
@@ -383,7 +383,7 @@ type_of :: fn(r: ^Repl, source_text: string) needs Host {
         c.release()
         c = c2
     }
-    _ = run(&c, r.opts.mode, r.recs.items.len > 0)
+    _ = run(&c, r.opts.mode, r.recs.len > 0)
     c.release()
 }
 
@@ -425,7 +425,7 @@ load_file :: fn(r: ^Repl, path_text: string) -> bool needs Host {
     if has_main {
         eprint("note: `main` in {} is not loaded\n", path)
         parts := list(string)
-        for i in rest.items { parts.push(i.text)! }
+        for i in rest { parts.push(i.text)! }
         load_text = str.join(parts.items, "\n\n")!
     }
     msg := r.try_decls(load_text, rest.items) else return true
@@ -435,8 +435,8 @@ load_file :: fn(r: ^Repl, path_text: string) -> bool needs Host {
 
 /// `:list`: the definitions and variables of the session.
 list_session :: fn(r: ^const Repl) needs Host {
-    for c in r.chunks.items { print("{}\n", c.text) }
-    for rec in r.recs.items { print("{}\n", rec.shown) }
+    for c in r.chunks { print("{}\n", c.text) }
+    for rec in r.recs { print("{}\n", rec.shown) }
 }
 
 is_space :: fn(c: u8) -> bool => c in (' ', '\t', '\n', '\r', 0x0B, 0x0C)
@@ -488,7 +488,7 @@ read_line :: fn() -> Next needs Alloc + In {
         bytes.push(one[0])!
         if one[0] is '\n' { break }
     }
-    if bytes.items.len is 0 { return .End }
+    if bytes.len is 0 { return .End }
     if not bytes.items.utf8_valid() { return .Invalid }
     return .Line(bytes.items)
 }
@@ -513,11 +513,11 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
     if not quiet { print("gamma {} repl; :help for commands, :quit to leave\n", opts.version) }
     pending := list(u8)
     while true {
-        if not quiet { Out.write(if pending.items.len is 0 { ">> " } else { ".. " }) }
+        if not quiet { Out.write(if pending.len is 0 { ">> " } else { ".. " }) }
         next := read_line()
         line_text := match next {
             .End => {
-                if pending.items.len > 0 { r.submit_text(dupe(pending.items)!) }
+                if pending.len > 0 { r.submit_text(dupe(pending.items)!) }
                 break
             }
             .Invalid => {
@@ -527,7 +527,7 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
             .Line(l) => l
         }
         line := trim_newlines(line_text)
-        if pending.items.len is 0 {
+        if pending.len is 0 {
             if str.trim_start(line).starts_with(":") {
                 if not r.command(str.trim(line)) { break }
                 continue
@@ -537,7 +537,7 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
             pending.clear()
             continue
         }
-        if pending.items.len > 0 { pending.push('\n')! }
+        if pending.len > 0 { pending.push('\n')! }
         pending.extend(line)!
         c := classify(pending.items)
         // A blank line ends an input that only lacks its end, so that its error shows.

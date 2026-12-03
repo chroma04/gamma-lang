@@ -1,13 +1,16 @@
 //! A Julia set in ASCII, with complex numbers.
 //!
-//! `C64 :: Complex(f64)` has the operators of the language, so the iteration `z = z*z + c`
-//! is written as it is on paper, and `z.abs()` is the magnitude. Each character cell is a
+//! `C64 :: complex.Complex(f64)` is an ordinary library struct whose arithmetic is spelled
+//! with methods: the iteration `z = z*z + c` is `z.mul(z).add(c)`, and `z.abs()` is the
+//! magnitude. Each character cell is a
 //! starting point `z`; the brightness is the number of iterations before it leaves the circle
 //! of radius 2.
 //!
 //!     gamma run julia.gm
 
-C64 :: Complex(f64)
+complex :: import "std/complex"
+
+C64 :: complex.Complex(f64)
 
 MAX_ITER :: 60
 PALETTE :: " .:-=+*#%@"
@@ -17,13 +20,13 @@ escape_time :: fn(z0, c: C64) -> u32 {
     z := z0
     for n in 0..MAX_ITER {
         if z.abs() > 2 { return n }
-        z = z * z + c
+        z = z.mul(z).add(c)
     }
     return MAX_ITER
 }
 
 main :: fn() needs Out + Alloc {
-    c: C64 = -0.8 + 0.156j
+    c := C64(re: -0.8, im: 0.156)
     row_buf := make_fill(T: u8, 64, ' ') else {
         print("out of memory\n")
         return
@@ -41,8 +44,8 @@ main :: fn() needs Out + Alloc {
 }
 
 test "escape times" {
-    c: C64 = 0
-    expect_eq(escape_time(0.5 + 0.5j, c), MAX_ITER)
-    expect_eq(escape_time(3, c), 0)
-    expect(escape_time(1.5, c) < MAX_ITER)
+    c := C64(re: 0, im: 0)
+    expect_eq(escape_time(C64(re: 0.5, im: 0.5), c), MAX_ITER)
+    expect_eq(escape_time(C64(re: 3, im: 0), c), 0)
+    expect(escape_time(C64(re: 1.5, im: 0), c) < MAX_ITER)
 }

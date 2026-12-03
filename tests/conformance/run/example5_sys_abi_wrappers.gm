@@ -15,7 +15,7 @@ V2 :: struct { x: f64, y: f64 }
 with_s3 :: fn(a: i64, b: i64, c: i64, d: i64, e: i64, s: S3) -> i64 => a + b * 2 + c * 3 + d * 4 + e * 5 + s.x * 100 + s.y * 1000 + s.z * 10000
 
 // P2 is two INTEGER eightbytes: two registers.
-with_p2 :: fn(a: i64, p: P2, b: i64) -> u64 => a.trunc(u64) + p.lo * 10 + p.hi * 100 + b.trunc(u64) * 1000
+with_p2 :: fn(a: i64, p: P2, b: i64) -> u64 => a.to(u64) + p.lo * 10 + p.hi * 100 + b.to(u64) * 1000
 
 // F2 is one SSE eightbyte.
 with_f2 :: fn(k: i64, f: F2, d: f64) -> f64 => k.to(f64) + f64(f.a) * 10.0 + f64(f.b) * 100.0 + d * 1000.0
@@ -80,5 +80,5 @@ main :: fn() needs Out + Sys {
     print("flat ret s3 {} {} {} same {}\n", out.x, out.y, out.z, back is &out)
     f6 := U6(typed: ret_p2).flat
     r6 := f6(21)
-    print("flat ret p2 {} {}\n", (r6 & 0xffff_ffff_ffff_ffff).trunc(u64), (r6 >> 64).trunc(u64))
+    print("flat ret p2 {} {}\n", (r6 & 0xffff_ffff_ffff_ffff).wrap(u64), (r6 >> 64).wrap(u64))
 }

@@ -14,7 +14,7 @@
 | [`std/collections/heap`](collections/heap.md) | A binary heap, used as a priority queue. |
 | [`std/collections/ordered_map`](collections/ordered_map.md) | A map that keeps its keys in order, as a B-tree. |
 | [`std/collections/soa_list`](collections/soa_list.md) | A growable structure-of-arrays list: a `List` whose elements are stored by field. |
-| [`std/complex`](complex.md) | Functions of a complex variable on `Complex(f64)`, written entirely in Gamma. |
+| [`std/complex`](complex.md) | Complex numbers: the type `Complex(T)` with its arithmetic, and the functions of a complex variable on `Complex(f64)`, written entirely in Gamma. |
 | [`std/compress`](compress.md) | DEFLATE compression (RFC 1951) and its two common wrappers, zlib (RFC 1950) and gzip (RFC 1952): what `.gz` files, PNG images and HTTP's `Content-Encoding: gzip` use. |
 | [`std/csv`](csv.md) | Comma-separated values as in RFC 4180: records of fields separated by a delimiter, fields in double quotes when they hold the delimiter, a quote or a line break, and a quote inside a quoted field written twice. |
 | [`std/encoding/base64`](encoding/base64.md) | Base64 as in RFC 4648, with the standard alphabet (section 4) or the URL and filename safe one (section 5), with or without `=` padding. |
@@ -22,7 +22,6 @@
 | [`std/fiber`](fiber.md) | A cooperative round-robin scheduler for fibers (§14). |
 | [`std/fiber/channel`](fiber/channel.md) | A bounded channel between the tasks of a `std/fiber` scheduler. |
 | [`std/fiber/generator`](fiber/generator.md) | Pull-style generators: advance iterators by hand, in lockstep. |
-| [`std/fiber/waiters`](fiber/waiters.md) | The queue of waiting tasks of std/fiber, which re-exports it. |
 | [`std/fixed_buffer`](fixed_buffer.md) | An allocator over a buffer the caller owns (§15.2). |
 | [`std/fmt`](fmt.md) | Number formatting into caller-provided buffers. |
 | [`std/fs`](fs.md) | Whole-file operations over the `Fs` effect (§21.7). |
@@ -47,7 +46,6 @@
 | [`std/term`](term.md) | Terminal text styles (colors, bold, underline, …) and basic cursor and screen control, as ANSI escape sequences (ECMA-48 SGR and CSI), which every current terminal accepts. |
 | [`std/text`](text.md) | Unicode text segmentation, and UTF-8 and UTF-16 encoding of scalar values. |
 | [`std/thread`](thread.md) | Threads and the synchronization built on futexes (§19.6). |
-| [`std/thread/wait_group`](thread/wait_group.md) | The wait group of std/thread, which re-exports it. |
 | [`std/time`](time.md) | Calendar dates and times, RFC 3339 text, and durations as text. |
 | [`std/time/zone`](time/zone.md) | Time zones: converting between UTC and local civil time with TZif data. |
 | [`std/toml`](toml.md) | TOML 1.0 (toml.io/en/v1.0.0), the configuration format: a parser into a tree of values, and a writer. |

@@ -52,7 +52,7 @@ collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoEr
 }
 
 release :: fn(files: ^List(Found)) needs Alloc {
-    for f in files.items { free(f.path) }
+    for f in files { free(f.path) }
     files.deinit()
 }
 
@@ -107,7 +107,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
             }
         }
     }
-    if patterns.items.len is 0 {
+    if patterns.len is 0 {
         usage()
         return 2
     }
@@ -117,23 +117,23 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         eprint("sizes: {}\n", io.describe(e))
         return 2
     }
-    if files.items.len is 0 {
+    if files.len is 0 {
         eprint("sizes: no file matches\n")
         return 1
     }
     if by_size { files.items.stable_sort_by(fn(a, b: ^const Found) -> bool => a.size > b.size) }
     total: u64 = 0
-    for f in files.items { total += f.size }
+    for f in files { total += f.size }
     buf: [32]u8 = ---
     padded: [64]u8 = ---
     // The total is the widest number: align the sizes to it.
     width := (if readable { human(total, buf[..]) } else { fmt.grouped(total, ',', buf[..]) }).len
-    for f in files.items {
+    for f in files {
         text := if readable { human(f.size, buf[..]) } else { fmt.grouped(f.size, ',', buf[..]) }
         print("{}  {}\n", fmt.pad_left(text, width, ' ', padded[..]), f.path)
     }
     text := if readable { human(total, buf[..]) } else { fmt.grouped(total, ',', buf[..]) }
-    print("{}  total in {} {}\n", text, files.items.len, if files.items.len is 1 { "file" } else { "files" })
+    print("{}  total in {} {}\n", text, files.len, if files.len is 1 { "file" } else { "files" })
     return 0
 }
 
@@ -146,16 +146,16 @@ test "each file once, directories left out" {
     files := list(Found)
     defer release(&files)
     ok(collect([_]string("logs/**/*.log", "logs/*", "logs/**"), false, &files))
-    expect_eq(files.items.len, 3)
-    expect_eq(files.items[0].path, "logs/a.log")
-    expect_eq(files.items[1].path, "logs/old/c.log")
-    expect_eq(files.items[2].path, "logs/b.txt")
-    expect_eq(files.items[0].size + files.items[1].size + files.items[2].size, 9)
+    expect_eq(files.len, 3)
+    expect_eq(files[0].path, "logs/a.log")
+    expect_eq(files[1].path, "logs/old/c.log")
+    expect_eq(files[2].path, "logs/b.txt")
+    expect_eq(files[0].size + files[1].size + files[2].size, 9)
     hidden := list(Found)
     defer release(&hidden)
     ok(collect([_]string("logs/*.log"), true, &hidden))
-    expect_eq(hidden.items.len, 2)
-    expect_eq(hidden.items[0].path, "logs/.d.log")
+    expect_eq(hidden.len, 2)
+    expect_eq(hidden[0].path, "logs/.d.log")
 }
 
 test "sizes for people" {

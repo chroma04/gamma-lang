@@ -24,7 +24,7 @@ main :: fn() needs Out {
     for k in shifts {
         x := (u128(0xdead_beef) << 64) | 0x1234_5678
         y := i128(-0x5555) << 90
-        print("{} {} {} {} {}\n", x >> k, x <<% k, y >> k, (u128(1) << k) >> k.trunc(u8), y >> u64(k))
+        print("{} {} {} {} {}\n", x >> k, x <<% k, y >> k, (u128(1) << k) >> k.wrap(u8), y >> u64(k))
     }
     // Checked shifts that keep every bit.
     print("{} {}\n", u128(3) << 120, i128(-3) << 120)
@@ -32,7 +32,7 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", i128(i8(-128)), i128(i16(-2)), i128(i32(-70000)), i128(i64(-1) << 63))
     print("{} {} {} {}\n", u128(u8(255)), u128(u16(65535)), u128(u32(0xffff_ffff)), i128(u64(0xffff_ffff_ffff_ffff)))
     big := (u128(0x0123_4567_89ab_cdef) << 64) | 0xfedc_ba98_7654_3210
-    print("{} {} {} {}\n", big.trunc(u8), big.trunc(u16), big.trunc(u32), big.trunc(u64))
+    print("{} {} {} {}\n", big.wrap(u8), big.wrap(u16), big.wrap(u32), big.wrap(u64))
     neg := -(i128(1) << 80) - 12345
-    print("{} {} {} {}\n", neg.trunc(i8), neg.trunc(i16), neg.trunc(i32), neg.trunc(i64))
+    print("{} {} {} {}\n", neg.wrap(i8), neg.wrap(i16), neg.wrap(i32), neg.wrap(i64))
 }

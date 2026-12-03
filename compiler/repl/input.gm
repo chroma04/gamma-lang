@@ -60,7 +60,7 @@ scan :: fn(text: string) -> Scan needs Alloc {
     diags := diag.diagnostics()
     out := syntax.lex(id, text, &diags)
     s := Scan(tokens: out.tokens.items, unfinished: false, stray: false, errors: diags.has_errors())
-    for d in diags.list.items {
+    for d in diags.list {
         if str.contains(d.message, "unterminated block comment") { s.unfinished = true }
         if str.contains(d.message, "unmatched closing") { s.stray = true }
     }
@@ -122,7 +122,7 @@ parse_source :: fn(src: string, sm: ^source.SourceMap, diags: ^diag.Diagnostics)
     next_id: ast.NodeId = 0
     tree := parse.parse_file(id, &lexed, &next_id, diags)
     first: ?u32 = null
-    for d in diags.list.items {
+    for d in diags.list {
         if first is null or d.span.lo < (first else 0) { first = d.span.lo }
     }
     if diags.has_errors() { return Parsed(file: null, first_err: first) }
@@ -196,7 +196,7 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
             if .Binding(b) := tree.items[0].kind {
                 if .Fn(f) := b.init.kind {
                     if .Block(block) := f.body {
-                        off := STMT_PREFIX.len.trunc(u32)
+                        off := STMT_PREFIX.len.to(u32)
                         bindings := list(Bound)
                         for st in block.stmts {
                             if .Binding(bd) := st.kind {
@@ -213,8 +213,8 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
         }
     }
     if c.items is null and c.stmts is null {
-        end := str.trim_end(text).len.trunc(u32)
-        stmts_at_end := (stmts_parse.first_err else 0) >= STMT_PREFIX.len.trunc(u32) + end and stmts_parse.first_err is not null
+        end := str.trim_end(text).len.to(u32)
+        stmts_at_end := (stmts_parse.first_err else 0) >= STMT_PREFIX.len.to(u32) + end and stmts_parse.first_err is not null
         items_at_end := (items_parse.first_err else 0) >= end and items_parse.first_err is not null
         c.incomplete = stmts_at_end or items_at_end
     }
@@ -313,7 +313,7 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
         lo := usize(t.span.lo)
         hi := usize(t.span.hi)
         taken := false
-        for e in edits.items {
+        for e in edits {
             if e.lo is lo { taken = true }
         }
         if taken { continue }
@@ -325,8 +325,8 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
     edits.items.sort_by(fn(x, y: ^const Edit) -> bool => x.lo > y.lo)
     out := list(u8)
     out.extend(text)!
-    for e in edits.items {
-        tail := dupe(out.items[e.hi..])!
+    for e in edits {
+        tail := dupe(out[e.hi..])!
         out.truncate(e.lo)
         out.extend(e.text)!
         out.extend(tail)!
@@ -347,10 +347,10 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
     stray := scan(text).stray
     items_err := parse_items(text).first_err
     stmts_err := parse_stmts(text).first_err
-    pre := STMT_PREFIX.len.trunc(u32)
+    pre := STMT_PREFIX.len.to(u32)
     if not stray and items_err is not null {
         if p := stmts_err {
-            if p >= pre + str.trim_end(text).len.trunc(u32) { return "error: the input ends where more is expected\n" }
+            if p >= pre + str.trim_end(text).len.to(u32) { return "error: the input ends where more is expected\n" }
         }
     }
     use_stmts := false

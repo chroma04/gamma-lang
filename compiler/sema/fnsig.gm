@@ -3,15 +3,73 @@
 /// Resolves the signature of a top-level function.
 pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.FnLit) -> DeclValue needs Load {
     sig := s.resolve_fn_sig(module, &lit.sig, true, lit.where_) else return .Error
+    // `T.f`: a function in the namespace of type `T`, which this module declares (§7.10).
+    member := name
+    owner: ?u32 = null
+    if dot := name.name.index_of('.') {
+        owner = s.namespace_owner(module, name, name.name[..dot])
+        member = ast.Ident(name: name.name[dot + 1..], span: name.span)
+    }
     for p in sig.params {
         if p.generic is null {
-            s.declare_method_candidate(module, name, p.ty)
+            if o := owner {
+                // Only a function taking the type first is a method of it.
+                t := p.ty
+                if .Ptr(_, x) := s.tys.kind(t) { t = x }
+                if .Adt(a, _) := s.tys.kind(t) and s.tys.template(a) is o { s.declare_method_candidate(module, member, p.ty) }
+            } else {
+                s.declare_method_candidate(module, member, p.ty)
+            }
             break
         }
     }
     id := s.add_fn(FnSig(name: name.name, span: name.span, module: module, params: sig.params, ret: sig.ret, effects: sig.effects, generics: sig.generics), bodiless_def(.Named))
     s.pending_bodies.push(PendingBody(fn_id: id, module: module, lit: lit))!
     return .Fn(id)
+}
+
+/// The struct or union `owner` that function `name` (`owner.f`) is declared in the
+/// namespace of, by its (template) id, after checking that `module` declares it and that
+/// it has no variant `f` (§7.10).
+namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -> ?u32 needs Load {
+    member := name.name[owner.len + 1..]
+    d := s.l.lookup(module, owner) else {
+        s.error(name.span, str.format("`{}` is not a type of this module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner)!)
+        return null
+    }
+    id: u32 = 0
+    match s.resolve_decl(d) {
+        .Type(t) => {
+            .Adt(a, _) := s.tys.kind(t) else {
+                s.error(name.span, str.format("`{}` is not a struct or union, so it has no namespace for `{}` (§7.10)", owner, member)!)
+                return null
+            }
+            id = s.tys.template(a)
+        }
+        .GenericType(g) => { id = g }
+        .Error => return null
+        _ => {
+            s.error(name.span, str.format("`{}` is not a type, so it has no namespace for `{}` (§7.10)", owner, member)!)
+            return null
+        }
+    }
+    if s.adts[usize(id)].module is not module {
+        s.error(name.span, str.format("`{}` is declared in another module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner)!)
+        return null
+    }
+    if .Union(u) := s.adts[usize(id)].kind {
+        for v in u.variants {
+            if v.name is member {
+                s.error(name.span, str.format("`{}` has a variant `{}`, so `{}.{}` would name both (§7.10)", owner, member, owner, member)!)
+                return null
+            }
+        }
+    }
+    if member in ("from_tag", "make", "load") {
+        s.error(name.span, str.format("`{}.{}` is reserved for the builtin of that name (§7.10)", owner, member)!)
+        return null
+    }
+    return id
 }
 
 /// Whether a parameter defaults to `@caller_location()`: it is bound only by name (§11.3).
@@ -115,7 +173,7 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     // A rest parameter is the last one, but for those bound only by name (§11.3).
     for r, p in enumerate(params.items) {
         if not p.rest { continue }
-        for q in params.items[r + 1..] {
+        for q in params[r + 1..] {
             if q.rest or not is_site(&q) {
                 s.error(p.span, "a rest parameter must be the last parameter (other than `@caller_location()` ones)")
                 ok = false
@@ -141,7 +199,7 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     s.end_constraint_defer()
     // Instantiations of one generic effect in the declared set must be told apart without
     // knowing the type arguments (§16.6).
-    if generics.items.len > 0 { s.check_distinct(sig.span, effects.effects) }
+    if generics.len > 0 { s.check_distinct(sig.span, effects.effects) }
     s.restore_scope(mark)
     if not ok { return null }
     return FnSig(name: "", span: sig.span, module: module, params: params.items, ret: ret, effects: effects, generics: generics.items)
@@ -296,11 +354,11 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
     // `E(T1, …)`: an instantiation of a generic effect.
     if .Call(callee, args, _) := e.kind {
         base := s.resolve_effect_ref(module, callee) else return null
-        params := s.effects.items[usize(base.eff)].params
+        params := s.effects[usize(base.eff)].params
         // Effect-set parameters may be left out at the end; they are then empty.
         required: usize = 0
         for i, p in enumerate(params) {
-            if s.params.items[usize(p)].kind is not .Effects { required = i + 1 }
+            if s.params[usize(p)].kind is not .Effects { required = i + 1 }
         }
         if args.len > params.len or args.len < required {
             s.error(e.span, str.format("`{}` takes {} argument(s)", s.tys.effect_name(base.eff), params.len)!)
@@ -317,7 +375,7 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
                 s.error(a.span, "expected a type argument")
                 return null
             }
-            if s.params.items[usize(p)].kind is .Effects {
+            if s.params[usize(p)].kind is .Effects {
                 targs.push(.Type(s.resolve_effect_arg(module, &t)))!
             } else {
                 targs.push(.Type(s.resolve_type(module, &t)))!
@@ -367,10 +425,10 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
 /// An effect named without arguments. An effect whose parameters are all effect sets
 /// gets empty ones; otherwise the arguments stay empty.
 pub(package) bare_effect_ref :: fn(s: ^Sema, eff: u32) -> EffectRef needs Alloc {
-    params := s.effects.items[usize(eff)].params
+    params := s.effects[usize(eff)].params
     all_sets := params.len > 0
     for p in params {
-        if s.params.items[usize(p)].kind is not .Effects { all_sets = false }
+        if s.params[usize(p)].kind is not .Effects { all_sets = false }
     }
     if not all_sets { return EffectRef(eff: eff, args: empty_slice(GenericArg)) }
     args := list(GenericArg)
@@ -383,7 +441,7 @@ effect_param_named :: fn(s: ^const Sema, e: ^const ast.Expr) -> ?Ty {
     .Ident(id) := e.kind else return null
     t := s.type_param(id.name) else return null
     .Param(p) := s.tys.kind(t) else return null
-    if s.params.items[usize(p)].kind is not .Effects { return null }
+    if s.params[usize(p)].kind is not .Effects { return null }
     return t
 }
 
@@ -439,14 +497,14 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
         }
         ret := s.tys.unit()
         if r := op.ret { ret = s.resolve_type(module, r) }
-        if op_params.items.len > 0 { s.declare_method_candidate(module, op.name, op_params.items[0].ty) }
+        if op_params.len > 0 { s.declare_method_candidate(module, op.name, op_params[0].ty) }
         if d := op.default {
             if op.kind is not .Fn { s.error(d.span, "only a `fn` operation can have a default result; an `esc` or `ctl` operation needs a clause in every handler") }
         }
         ops.push(OpInfo(name: op.name.name, kind: op.kind, params: op_params.items, ret: ret, default: op.default))!
     }
-    s.type_params.truncate(s.type_params.items.len - params.items.len)
-    s.effects.items[usize(eff)].ops = ops.items
+    s.type_params.truncate(s.type_params.len - params.len)
+    s.effects[usize(eff)].ops = ops.items
     return .Effect(eff)
 }
 
@@ -468,5 +526,5 @@ bodiless_def :: fn(kind: tir.FnKind) -> tir.FnDef => tir.FnDef(kind: kind, param
 add_fn :: fn(s: ^Sema, sig: FnSig, def: tir.FnDef) -> u32 needs Alloc {
     s.fns.push(sig)!
     s.defs.push(def)!
-    return (s.fns.items.len - 1).trunc(u32)
+    return (s.fns.len - 1).to(u32)
 }

@@ -56,20 +56,20 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
             ty = t
         } else {
             branches := list(Ty)
-            for a in arms.items { branches.push(a.body.ty)! }
+            for a in arms { branches.push(a.body.ty)! }
             ty = cx.join_type(branches.items)
         }
     } else {
         all_never := true
-        for a in arms.items {
+        for a in arms {
             if tys.kind(a.body.ty) is not .Never { all_never = false }
         }
         if all_never { ty = tys.never_ty() }
     }
     if value and tys.kind(ty) is not .Never {
-        for i in 0..arms.items.len {
-            b := arms.items[i].body
-            if tys.kind(b.ty) is not .Never { arms.items[i].body = cx.coerce(b, ty) }
+        for i in 0..arms.len {
+            b := arms[i].body
+            if tys.kind(b.ty) is not .Never { arms[i].body = cx.coerce(b, ty) }
         }
     }
     return tir.mk(ty, .Match(scrutinee, arms.items), m.span)
@@ -127,18 +127,18 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
         } else {
             // A name is bound once per alternative, so equal counts and inclusion mean
             // the same names.
-            same := binds.items.len is first_binds.items.len
-            for b in binds.items {
+            same := binds.len is first_binds.len
+            for b in binds {
                 if not bound(&first_binds, b.name) { same = false }
             }
             if not same { cx.error(p.span, "every alternative of an arm must bind the same names") }
             // Make the alternative bind the first alternative's locals.
             map := list(LocalMap)
-            for b in binds.items {
-                for f in first_binds.items {
+            for b in binds {
+                for f in first_binds {
                     if f.name is b.name {
-                        t1 := cx.locals.items[usize(f.local)].ty
-                        t2 := cx.locals.items[usize(b.local)].ty
+                        t1 := cx.locals[usize(f.local)].ty
+                        t2 := cx.locals[usize(b.local)].ty
                         if t1 is not t2 {
                             cx.error(b.span, str.format("`{}` has type `{}` here but `{}` in the first alternative", b.name, cx.show(t2), cx.show(t1))!)
                         }
@@ -152,8 +152,8 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
         alts.push(pt)!
     }
     cx.declare_binds(&first_binds)
-    if alts.items.len is 1 { return alts.items[0] }
-    span := source.to(alts.items[0].span, alts.items[alts.items.len - 1].span)
+    if alts.len is 1 { return alts[0] }
+    span := source.to(alts[0].span, alts[alts.len - 1].span)
     return tir.mk_pat(ty, .Or(alts.items), span)
 }
 

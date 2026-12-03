@@ -50,21 +50,21 @@ pub read_int :: fn(T: type, b: []const u8, e: Endian) -> T where Int(T) {
     x: u128 = 0
     for i in 0..n {
         k := if e is .Big { n - 1 - i } else { i }
-        sh: u32 = (8 * k).trunc(u32)
-        x |= b[i].trunc(u128) << sh
+        sh: u32 = (8 * k).to(u32)
+        x |= b[i].wrap(u128) << sh
     }
-    return x.trunc(T)
+    return x.wrap(T)
 }
 
 /// Stores `x` in the first `@size_of(T)` bytes of `b`. Traps if `b` is shorter.
 pub write_int :: fn(T: type, b: []u8, x: T, e: Endian) where Int(T) {
     n := @size_of(T)
     if b.len < n { trap("bytes: not enough room to write an integer") }
-    wide := x.trunc(u128)
+    wide := x.wrap(u128)
     for i in 0..n {
         k := if e is .Big { n - 1 - i } else { i }
-        sh: u32 = (8 * k).trunc(u32)
-        b[i] = (wide >> sh).trunc(u8)
+        sh: u32 = (8 * k).to(u32)
+        b[i] = (wide >> sh).wrap(u8)
     }
 }
 

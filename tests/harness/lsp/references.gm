@@ -95,7 +95,7 @@ expect_locations :: fn(t: ^kit.T, what: string, locs: json.Value, root: string, 
         return a.character < b.character
     })
     got := list(string)
-    for loc in found.items { got.push(str.format("{}:{}:{}", loc.file, loc.line, loc.character)!)! }
+    for loc in found { got.push(str.format("{}:{}:{}", loc.file, loc.line, loc.character)!)! }
     return t.expect_text(what, str.join(expected, "\n")!, str.join(got.items, "\n")!)
 }
 

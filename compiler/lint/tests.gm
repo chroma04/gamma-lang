@@ -14,7 +14,7 @@ test "options name rules and levels" {
         assert(parse_arg(&o, "--other") is .No)
         assert(parse_arg(&o, "--format=x") is .No)
         assert(o.fix and o.deny_warnings and not o.rules)
-        assert(o.levels.items.len is 3)
+        assert(o.levels.len is 3)
         match parse_arg(&o, "--deny=nosuch") {
             .Bad(m) => assert(m is "unknown lint rule `nosuch` (`gamma lint --rules` lists them)")
             _ => assert(false)

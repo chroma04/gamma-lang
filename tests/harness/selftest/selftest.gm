@@ -21,7 +21,7 @@ input_and_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c.stdin(big.items)
     c.set("GM_HARNESS_A", "1")
     out := try t.run_ok(c)
-    try t.check(out.out.len is big.items.len and out.out is big.items, "cat gave back {} of {} bytes", out.out.len, big.items.len)
+    try t.check(out.out.len is big.len and out.out is big.items, "cat gave back {} of {} bytes", out.out.len, big.len)
     try t.expect_text("stderr", "done\n", out.err)
     // The environment is ours with the changes.
     e := kit.command("sh")

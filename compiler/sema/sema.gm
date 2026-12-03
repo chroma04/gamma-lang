@@ -276,6 +276,9 @@ pub AdtInfo :: struct {
     pub param_defaults: []?^ast.Expr
     /// Declared with an explicit tag type (`union(u8) { … }`).
     pub explicit_tag: bool
+    /// For a union: the unions whose variants it includes by spread (`..E`), directly or
+    /// through another spread, so that their values lift into it by name (§10.6).
+    pub spreads: []Ty
     /// The literal, for errors found when instantiating a generic type.
     pub span: source.Span
     /// The top-level declaration that names it.
@@ -494,6 +497,9 @@ pub Sema :: struct {
     pub soa_errors: List(string)
     /// The spans of `a[i]` expressions that gather an element of a `#soa` (for errors).
     pub soa_gathers: List(source.Span)
+    /// The `.name` of each read of a slice that a struct embeds (§5.10.3), written where the
+    /// struct itself would do (`l.items[i]`, `l.items.len`), for `gamma lint`.
+    pub needless_embedded: List(source.Span)
     /// Set while gamma tries an expression as an untyped constant without reporting why
     /// it is not one.
     pub quiet_untyped: bool = false
@@ -580,6 +586,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         soa_templates: list(SoaTemplate),
         soa_errors: list(string),
         soa_gathers: list(source.Span),
+        needless_embedded: list(source.Span),
         decl_uses: list(bool),
         outside_uses: list(bool),
         local_uses: hash_map.hash_map((source.Span, source.Span), bool),
@@ -597,7 +604,7 @@ STEP_BUDGET: u64 : 50_000_000
 /// produced for its arguments, once it is.
 pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
     if d := s.inst_defs.get(f) { return d }
-    return s.defs.items[usize(f)]
+    return s.defs[usize(f)]
 }
 
 /// The function id that stands for "no function" where code outside any function (a
@@ -606,7 +613,7 @@ pub NO_FN: u32 : 0xFFFF_FFFF
 
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
-    if inst := s.fns.items[usize(f)].instance { return inst.template }
+    if inst := s.fns[usize(f)].instance { return inst.template }
     return f
 }
 
@@ -615,8 +622,8 @@ pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
 pub frame_up :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
     cur := f
     for _ in 0..levels {
-        if usize(cur) >= s.defs.items.len { return null }
-        cur = s.defs.items[usize(cur)].parent else return null
+        if usize(cur) >= s.defs.len { return null }
+        cur = s.defs[usize(cur)].parent else return null
     }
     return cur
 }
@@ -631,7 +638,7 @@ pub const_id :: fn(s: ^const Sema, span: source.Span, ty: Ty) -> ?u32 => s.const
 
 /// Registers a constant to evaluate when its value is needed.
 pub add_const :: fn(s: ^Sema, c: tir.ConstDef) -> u32 needs Alloc {
-    id := s.consts.items.len.trunc(u32)
+    id := s.consts.len.to(u32)
     s.consts.push(c)!
     s.const_ids.put((c.span, c.ty), id)!
     return id
@@ -642,8 +649,8 @@ pub UNSUPPORTED :: "gamma cannot check"
 
 /// Whether a type or value parameter of a generic body is in scope.
 pub in_generic_scope :: fn(s: ^const Sema) -> bool {
-    if s.value_scope.items.len > 0 { return true }
-    for p in s.type_params.items {
+    if s.value_scope.len > 0 { return true }
+    for p in s.type_params {
         if s.tys.has_param(p.ty) { return true }
     }
     return false
@@ -712,9 +719,6 @@ prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
     return e
 }
 
-/// `T` if `t` is `Complex(T)` (§5.3.1).
-pub complex_of :: fn(s: ^Sema, t: Ty) -> ?Ty needs Load => s.prelude_instance_arg(t, "Complex")
-
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
 pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
     if e := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
@@ -724,7 +728,7 @@ pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
 
 /// The default value of field `i` of struct `id`, if it has one.
 pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
-    exprs := s.adts.items[usize(id)].default_exprs
+    exprs := s.adts[usize(id)].default_exprs
     if i >= exprs.len { return null }
     return exprs[i]
 }
@@ -732,8 +736,8 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
 /// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
 /// of the core library other than `Yield` and `Test`.
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
-    info := &s.effects.items[usize(eff)]
-    if not s.l.modules.items[info.module].is_prelude { return false }
+    info := &s.effects[usize(eff)]
+    if not s.l.modules[info.module].is_prelude { return false }
     return info.name is not "Test" and info.name in CORE_EFFECTS
 }
 
@@ -742,14 +746,14 @@ pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
 /// declaration order, then the checks that span declarations.
 pub resolve_declarations :: fn(s: ^Sema) needs Load {
     done: usize = 0
-    while done < s.l.modules.items.len {
+    while done < s.l.modules.len {
         m := done
         done += 1
-        if s.l.modules.items[m].is_prelude { continue }
+        if s.l.modules[m].is_prelude { continue }
         // Resolving may load modules and add declarations, but not to this module.
-        n := s.l.modules.items[m].scope.items.len
+        n := s.l.modules[m].scope.len
         for i in 0..n {
-            _ = s.resolve_decl(s.l.modules.items[m].scope.items[i].decl)
+            _ = s.resolve_decl(s.l.modules[m].scope[i].decl)
         }
     }
     s.check_method_candidates()
@@ -758,17 +762,17 @@ pub resolve_declarations :: fn(s: ^Sema) needs Load {
 }
 
 pub state :: fn(s: ^Sema, id: usize) -> DeclState needs Alloc {
-    while s.states.items.len <= id { s.states.push(.Unresolved)! }
+    while s.states.len <= id { s.states.push(.Unresolved)! }
     // A module binding of the core library is resolved when it is declared.
-    if s.states.items[id] is .Unresolved and s.l.decls.items[id].item.kind is .Intrinsic(_) {
-        if .Module(m) := s.l.decls.items[id].state { s.states.items[id] = .Done(.Module(m)) }
+    if s.states[id] is .Unresolved and s.l.decls[id].item.kind is .Intrinsic(_) {
+        if .Module(m) := s.l.decls[id].state { s.states[id] = .Done(.Module(m)) }
     }
-    return s.states.items[id]
+    return s.states[id]
 }
 
 set_state :: fn(s: ^Sema, id: usize, v: DeclState) needs Alloc {
     _ = s.state(id)
-    s.states.items[id] = v
+    s.states[id] = v
 }
 
 /// The value of declaration `id`, resolving it the first time.
@@ -779,7 +783,7 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             // `Link :: ?^Node` used by a field of `Node` while `Link` is being resolved:
             // `Node` is usable by now, so resolving the alias again succeeds. A real cycle
             // is found again on the second pass.
-            if s.is_structural_alias(id) and id not in s.alias_reentry.items {
+            if s.is_structural_alias(id) and id not in s.alias_reentry {
                 s.alias_reentry.push(id)!
                 v := s.compute_decl(id)
                 if i := s.alias_reentry.items.index_of(id) { _ = s.alias_reentry.remove(i) }
@@ -813,8 +817,8 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     s.local_fns = local_fns
     _ = s.resolving.pop()
     // A cycle report may already have marked this declaration as failed.
-    if s.states.items[id] is .InProgress { s.states.items[id] = .Done(v) }
-    if .Done(r) := s.states.items[id] { return r }
+    if s.states[id] is .InProgress { s.states[id] = .Done(v) }
+    if .Done(r) := s.states[id] { return r }
     return .Error
 }
 
@@ -822,7 +826,7 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
 /// optional, array or function type syntax; resolving one has no side effects, so it may
 /// be done twice.
 is_structural_alias :: fn(s: ^const Sema, id: usize) -> bool {
-    d := &s.l.decls.items[id]
+    d := &s.l.decls[id]
     if d.item.attrs.len > 0 { return false }
     .Binding(b) := d.item.kind else return false
     if b.ty is not null { return false }
@@ -834,18 +838,18 @@ is_structural_alias :: fn(s: ^const Sema, id: usize) -> bool {
 
 report_cycle :: fn(s: ^Sema, id: usize) needs Alloc {
     start := s.resolving.items.index_of(id) else 0
-    cycle := s.resolving.items[start..]
+    cycle := s.resolving[start..]
     names := list(string)
-    for d in cycle { names.push(str.format("`{}`", s.l.decls.items[d].name.name)!)! }
-    span := s.l.decls.items[id].name.span
+    for d in cycle { names.push(str.format("`{}`", s.l.decls[d].name.name)!)! }
+    span := s.l.decls[id].name.span
     d := diag.error(span, str.format("dependency cycle between declarations: {}", str.join(names.items, " -> ")!)!)
-    for c in cycle[1..] { d.add_label(s.l.decls.items[c].name.span, "part of the cycle") }
+    for c in cycle[1..] { d.add_label(s.l.decls[c].name.span, "part of the cycle") }
     s.emit(d)
     for c in cycle { s.set_state(c, .Done(.Error)) }
 }
 
 compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
-    decl := s.l.decls.items[id]
+    decl := s.l.decls[id]
     item := decl.item
     module := decl.module
     name := decl.name
@@ -1012,7 +1016,7 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
     match init.kind {
         .Import(_) => {
             s.l.resolve_import(id)
-            return match s.l.decls.items[id].state {
+            return match s.l.decls[id].state {
                 .Module(m) => DeclValue.Module(m)
                 _ => DeclValue.Error
             }
@@ -1096,7 +1100,7 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
     // value is needed; anything else is checked and evaluated now (§17.2).
     if hook := s.eval_hook and s.const_check(module, init, expected) is null {
         id := hook(s, module, init, expected, name.name, name.span) else return .Error
-        return .Const(s.consts.items[usize(id)].ty)
+        return .Const(s.consts[usize(id)].ty)
     }
     ty := s.const_type(module, init, expected) else return .Error
     if s.eval_hook is not null {
@@ -1166,8 +1170,8 @@ declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: 
     t := first
     if .Ptr(_, p) := s.tys.kind(first) { t = p }
     .Adt(adt, _) := s.tys.kind(t) else return
-    if s.adts.items[usize(adt)].module is not module { return }
-    if .Struct(def) := s.adts.items[usize(adt)].kind {
+    if s.adts[usize(adt)].module is not module { return }
+    if .Struct(def) := s.adts[usize(adt)].kind {
         for f in def.fields {
             if f.name is name.name {
                 s.error(name.span, str.format("`{}` has a field `{}`, so a method of that name could never be called (§7.10)", s.show(t), name.name)!)
@@ -1183,7 +1187,7 @@ check_method_candidates :: fn(s: ^Sema) needs Alloc {
     // The first candidate of each type and name.
     seen := hash_map.hash_map((u32, string), source.Span)
     defer seen.deinit()
-    for c in s.method_candidates.items {
+    for c in s.method_candidates {
         f := seen.get((c.adt, c.name)) else {
             seen.put((c.adt, c.name), c.span)!
             continue
@@ -1195,7 +1199,7 @@ check_method_candidates :: fn(s: ^Sema) needs Alloc {
             at = f
             other = c.span
         }
-        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts.items[usize(c.adt)].name, c.name)!)
+        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts[usize(c.adt)].name, c.name)!)
         d.add_label(other, "the other candidate")
         s.emit(d)
     }
@@ -1205,17 +1209,17 @@ check_method_candidates :: fn(s: ^Sema) needs Alloc {
 /// A declaration's signature must not mention a type less visible than the declaration
 /// (§3.3).
 check_pub_signatures :: fn(s: ^Sema) needs Alloc {
-    for i in 0..s.l.decls.items.len {
-        d := &s.l.decls.items[i]
+    for i in 0..s.l.decls.len {
+        d := &s.l.decls[i]
         vis := d.item.vis
         if vis is .Private or d.item.kind is not .Binding(_) { continue }
-        if i >= s.states.items.len { continue }
-        .Done(v) := s.states.items[i] else continue
+        if i >= s.states.len { continue }
+        .Done(v) := s.states[i] else continue
         // Each mentioned type with the visibility it needs.
         tys := list(Mention)
         match v {
             .Fn(f) => {
-                sig := &s.fns.items[usize(f)]
+                sig := &s.fns[usize(f)]
                 for p in sig.params {
                     if p.generic is null { tys.push(Mention(ty: p.ty, need: vis))! }
                 }
@@ -1223,7 +1227,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
                 effect_arg_tys(sig.effects.effects, vis, &tys)
             }
             .Effect(e) => {
-                for op in s.effects.items[usize(e)].ops {
+                for op in s.effects[usize(e)].ops {
                     for p in op.params {
                         if p.generic is null { tys.push(Mention(ty: p.ty, need: vis))! }
                     }
@@ -1233,19 +1237,19 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
             .EffectInst(r) => effect_arg_tys([1]EffectRef(r)[..], vis, &tys)
             .EffectSet(set) => effect_arg_tys(set.effects, vis, &tys)
             .Type(t) => {
-                if .Adt(id, _) := s.tys.kind(t) and s.adts.items[usize(id)].decl is i {
+                if .Adt(id, _) := s.tys.kind(t) and s.adts[usize(id)].decl is i {
                     s.adt_field_tys(id, vis, &tys)
                 } else {
                     tys.push(Mention(ty: t, need: vis))!
                 }
             }
             .GenericType(id) => {
-                if s.adts.items[usize(id)].decl is i { s.adt_field_tys(id, vis, &tys) }
+                if s.adts[usize(id)].decl is i { s.adt_field_tys(id, vis, &tys) }
             }
             .Const(t), .Global(t) => tys.push(Mention(ty: t, need: vis))!
             _ => {}
         }
-        for m in tys.items {
+        for m in tys {
             if h := s.hidden_part(m.ty, m.need) {
                 what := if vis is .Package { "pub(package)" } else { "pub" }
                 kind := if h.vis is .Package { "`pub(package)`" } else { "private" }
@@ -1273,7 +1277,7 @@ effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(M
 /// The types of the fields of struct `id` that are visible outside its module, each
 /// needing at most the visibility `vis` of the struct, or of the payloads of a union.
 adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
-    match s.adts.items[usize(id)].kind {
+    match s.adts[usize(id)].kind {
         .Struct(def) => push_field_tys(def.fields, vis, tys)
         .CUnion(fields) => push_field_tys(fields, vis, tys)
         .Union(_, variants) => for v in variants {
@@ -1297,8 +1301,8 @@ hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?(ty: Ty, vis:
     s.walk(t, fn(x: Ty) {
         if found is null {
             if .Adt(id, _) := s.tys.kind(x) {
-                if d := s.adts.items[usize(s.tys.template(id))].decl {
-                    vis := s.l.decls.items[d].item.vis
+                if d := s.adts[usize(s.tys.template(id))].decl {
+                    vis := s.l.decls[d].item.vis
                     if vis.tag() < need.tag() { found = (ty: x, vis: vis) }
                 }
             }

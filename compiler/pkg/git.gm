@@ -137,11 +137,11 @@ list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
     for line in str.lines(out) {
         parts := list(string)
         for p in str.split(line, "\t") { parts.push(p)! }
-        if parts.items.len < 2 { continue }
-        name := parts.items[0]
-        obj := parts.items[1]
+        if parts.len < 2 { continue }
+        name := parts[0]
+        obj := parts[1]
         target := obj
-        if parts.items.len > 2 and parts.items[2].len > 0 { target = parts.items[2] }
+        if parts.len > 2 and parts[2].len > 0 { target = parts[2] }
         if t := str.strip_prefix(name, "refs/tags/") {
             refs.tags.push(RefName(name: t, rev: target))!
         } else if b := str.strip_prefix(name, "refs/heads/") {
@@ -171,8 +171,8 @@ remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
     for line in str.lines(out) {
         parts := list(string)
         for p in str.split(line, "\t") { parts.push(p)! }
-        if parts.items.len > 1 {
-            if t := str.strip_prefix(parts.items[1], "refs/tags/") { tags.push(t)! }
+        if parts.len > 1 {
+            if t := str.strip_prefix(parts[1], "refs/tags/") { tags.push(t)! }
         }
     }
     return tags
@@ -236,7 +236,7 @@ collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() nee
         if name is ".git" { continue }
         path := join(root, name)
         entry_rel := if rel.len is 0 { name } else { str.format("{}/{}", rel, name)! }
-        match kinds.items[i] {
+        match kinds[i] {
             .Dir => { try collect_entries(path, entry_rel, out) }
             .File => { out.push(TreeEntry(rel: entry_rel, path: path, link: null))! }
             .Symlink => {
@@ -273,7 +273,7 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
     depth: usize = 0
     for _ in str.split(rel, "/") { depth += 1 }
     depth -= 1
-    for c in path_names(target).items {
+    for c in path_names(target) {
         if c is ".." {
             if depth is 0 { return !outside }
             depth -= 1
@@ -320,7 +320,7 @@ link_at :: fn(entries: []const TreeEntry, at: []const string) -> ?string needs A
 /// leaves the tree, is absolute, or takes more than 40 link hops.
 resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEntry, hops: ^u32) -> bool needs Alloc {
     if target.starts_with("/") { return false }
-    for c in path_names(target).items {
+    for c in path_names(target) {
         if c is ".." {
             if at.pop() is null { return false }
         } else {
@@ -351,7 +351,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
     h := sha256.init()
     zero := [1]u8(0)
     ff := [8]u8(fill: 0xFF)
-    for e in entries.items {
+    for e in entries {
         h.update(e.rel)
         h.update(zero[..])
         if target := e.link {
@@ -372,7 +372,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
 le_bytes :: fn(n: usize) -> [8]u8 {
     b: [8]u8 = ---
     v := u64(n)
-    for i in 0..8 { b[i] = (v >> u64(8 * i)).trunc(u8) }
+    for i in 0..8 { b[i] = (v >> u64(8 * i)).wrap(u8) }
     return b
 }
 

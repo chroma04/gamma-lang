@@ -217,7 +217,7 @@ run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
         }
         "head" => {
             emit(t.header)
-            for row in t.rows.items[0..req.count.min(t.rows.items.len)] { emit(row) }
+            for row in t.rows[0..req.count.min(t.rows.len)] { emit(row) }
         }
         "select" => {
             picked := list(usize)
@@ -230,10 +230,10 @@ run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
             }
             fields := list(string)
             defer fields.deinit()
-            for i in 0..t.rows.items.len + 1 {
-                row := if i is 0 { t.header } else { t.rows.items[i - 1] }
+            for i in 0..t.rows.len + 1 {
+                row := if i is 0 { t.header } else { t.rows[i - 1] }
                 fields.clear()
-                for c in picked.items { fields.push(if c < row.len { row[c] } else { "" })! }
+                for c in picked { fields.push(if c < row.len { row[c] } else { "" })! }
                 emit(fields.items)
             }
         }
@@ -244,7 +244,7 @@ run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
             }
             sort_rows(t.rows.items, col, req.numeric, req.reverse)
             emit(t.header)
-            for row in t.rows.items { emit(row) }
+            for row in t.rows { emit(row) }
         }
     }
     return true
@@ -312,11 +312,11 @@ test "numeric sort puts text last" {
     defer fields.deinit()
     t := with fields.allocator() { ok(load("k,v\na,10\nb,9\nc,n/a\nd,-1\n")) }
     sort_rows(t.rows.items, 1, true, false)
-    expect_eq((t.rows.items[0][0], t.rows.items[1][0], t.rows.items[2][0], t.rows.items[3][0]), ("d", "b", "a", "c"))
+    expect_eq((t.rows[0][0], t.rows[1][0], t.rows[2][0], t.rows[3][0]), ("d", "b", "a", "c"))
     sort_rows(t.rows.items, 1, true, true)
-    expect_eq((t.rows.items[0][0], t.rows.items[3][0]), ("a", "c"))
+    expect_eq((t.rows[0][0], t.rows[3][0]), ("a", "c"))
     sort_rows(t.rows.items, 1, false, false)
-    expect_eq(t.rows.items[0][1], "-1")                       // as text, "-" < "1"
+    expect_eq(t.rows[0][1], "-1")                       // as text, "-" < "1"
 }
 
 test "command lines" {

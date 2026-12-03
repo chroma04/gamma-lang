@@ -6,7 +6,7 @@ LCG :: struct { s: u64 }
 
 next :: fn(g: ^LCG) -> u32 {
     g.s = g.s *% 6364136223846793005 +% 1442695040888963407
-    return (g.s >> 40).trunc(u32)
+    return (g.s >> 40).wrap(u32)
 }
 
 // Merge sort on whole arrays: halves are copied out, sorted by recursive calls, and merged into a result.
@@ -53,7 +53,7 @@ place :: fn(b: Board, n: u32) -> u32 {
         d2: u32 = 1 << (b.row + n - c)
         if b.used & bit is not 0 or b.diag1 & d1 is not 0 or b.diag2 & d2 is not 0 { continue }
         nb := b
-        nb.cols[usize(b.row)] = c.trunc(i8)
+        nb.cols[usize(b.row)] = c.to(i8)
         nb.row += 1
         nb.used |= bit
         nb.diag1 |= d1
@@ -71,7 +71,7 @@ first_solution :: fn(b: Board, n: u32) -> ?Board {
         d2: u32 = 1 << (b.row + n - c)
         if b.used & bit is not 0 or b.diag1 & d1 is not 0 or b.diag2 & d2 is not 0 { continue }
         nb := b
-        nb.cols[usize(b.row)] = c.trunc(i8)
+        nb.cols[usize(b.row)] = c.to(i8)
         nb.row += 1
         nb.used |= bit
         nb.diag1 |= d1
@@ -108,7 +108,7 @@ rot :: fn(a: Arr) -> Arr {
 main :: fn() needs Out {
     g := LCG(s: 12345)
     a := Arr(v: [32]i32(fill: 0), n: 32)
-    for i in 0..32 { a.v[i] = (next(&g) % 1000).trunc(i32) - 500 }
+    for i in 0..32 { a.v[i] = (next(&g) % 1000).wrap(i32) - 500 }
     s := sort(a)
     print("sorted {} first {} last {} n {}\n", is_sorted(s), s.v[0], s.v[31], s.n)
     print("original sorted {}\n", is_sorted(a))

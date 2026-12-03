@@ -67,7 +67,7 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | `&&`, `\|\|`, `!` | `and`, `or`, `not` | |
 | `a ^ b` (xor) | `a ~ b` | `^` is the pointer sigil |
 | `*p`, `p->f` | `p^`, `p.f` | field access dereferences one level |
-| `(u8)x` | `u8(x)` if lossless; else `x.trunc(u8)`, `x.checked(u8)`, `x.sat(u8)` | no casts |
+| `(u8)x` | `u8(x)` if lossless; else `x.to(u8)` (checked), `x.wrap(u8)` (low bits), `x.checked(u8)`, `x.sat(u8)` | no casts |
 | `sizeof(T)`, `_Alignof(T)` | `@size_of(T)`, `@align_of(T)` | compile-time constants |
 | `offsetof(S, f)` | `@offset_of(S, f)` | |
 | `_Static_assert(c, "m")` | `@static_assert(c, "m")` | |
@@ -211,7 +211,7 @@ main :: fn() needs Out {
     big: u32 = 300
     wide := u32(small) + big            // lossless: u32(...) compiles only if every u8 fits
     print("{}\n", wide)
-    print("{} {} {}\n", big.trunc(u8), big.sat(u8), big.checked(u8))
+    print("{} {} {}\n", big.wrap(u8), big.sat(u8), big.checked(u8))
     f := 3.7
     print("{} {}\n", f.trunc(i32), f.round(i32))
 }
@@ -223,7 +223,7 @@ main :: fn() needs Out {
 3 4
 ```
 
-`T(x)` is allowed only when every value of the *type* of `x` fits in `T`, regardless of what the compiler could prove about the actual value; that keeps legality independent of the optimizer. Everything lossy is a named method that says what happens to the lost information: `trunc` keeps the low bits (C's cast), `sat` clamps, `checked` gives `null` if it does not fit, and `round`, `floor`, `ceil` convert floats. There are no C-style casts. See [chapter 4](04-types.md).
+`T(x)` is allowed only when every value of the *type* of `x` fits in `T`, regardless of what the compiler could prove about the actual value; that keeps legality independent of the optimizer. Everything lossy is a named method that says what happens to the lost information: `to` traps if the value does not fit (the cast you write when you know it fits), `wrap` keeps the low bits (C's cast), `sat` clamps, `checked` gives `null` if it does not fit, and `trunc`, `round`, `floor`, `ceil` convert floats. There are no C-style casts. See [chapter 4](04-types.md).
 
 ### Overflow is never undefined
 
@@ -817,7 +817,7 @@ demo :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.push("ada")
     try names.push("grace")
-    print("{} {} {} {}\n", p.x, buf.len, names.items.len, names.items)
+    print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
     return ()
 }
 
@@ -846,16 +846,16 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     with a.allocator() {
         words := list(u32)               // no deinit: the arena owns the memory
         for i in 0..1000 { try words.push(i) }
-        print("{}\n", words.items.len)
+        print("{}\n", words.len)
     }
 
     store: [256]u8 = ---
     fb := fixed_buffer.over(store[..])   // allocates from a buffer you own
     with fb.allocator() {
         small := list(u8)
-        for i in 0..100 { try small.push(i.trunc(u8)) }
+        for i in 0..100 { try small.push(i.to(u8)) }
         r := make(u8, 1000)
-        print("{} {}\n", small.items.len, r)
+        print("{} {}\n", small.len, r)
     }
 }
 ```
@@ -1290,7 +1290,7 @@ test "no leaks" {
     names := list(string)
     defer names.deinit()
     ok(names.push("ada"))
-    expect_eq(names.items.len, 1)
+    expect_eq(names.len, 1)
 }
 ```
 

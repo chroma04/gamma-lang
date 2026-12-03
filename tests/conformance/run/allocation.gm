@@ -9,7 +9,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     // An uninitialized plain-data object.
     g := try new(T: Grid, ---)
-    for i in 0..16 { g.cells[i] = i.trunc(u8) }
+    for i in 0..16 { g.cells[i] = i.to(u8) }
     print("grid: {} {}\n", g.cells[3], g.cells[15])
     destroy(g)
 

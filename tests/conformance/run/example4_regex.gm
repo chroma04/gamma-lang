@@ -65,7 +65,7 @@ Parser :: struct {
 }
 
 add_node :: fn(p: ^Parser, n: Node) -> RegexError!u32 needs Alloc {
-    id := p.nodes.items.len.trunc(u32)
+    id := p.nodes.items.len.to(u32)
     try p.nodes.push(n)
     return id
 }
@@ -224,34 +224,34 @@ emit :: fn(re: ^Regex, n: u32) -> RegexError!() needs Alloc {
             try emit(re, cb)
         }
         .Alt(ca, cb) => {
-            split := re.prog.items.len.trunc(u32)
+            split := re.prog.items.len.to(u32)
             try re.prog.push(.Jmp(0))
             try emit(re, ca)
-            jmp := re.prog.items.len.trunc(u32)
+            jmp := re.prog.items.len.to(u32)
             try re.prog.push(.Jmp(0))
-            second := re.prog.items.len.trunc(u32)
+            second := re.prog.items.len.to(u32)
             try emit(re, cb)
             re.prog.items[split] = .Split(x: split + 1, y: second)
-            re.prog.items[jmp] = .Jmp(re.prog.items.len.trunc(u32))
+            re.prog.items[jmp] = .Jmp(re.prog.items.len.to(u32))
         }
         .Star(e) => {
-            split := re.prog.items.len.trunc(u32)
+            split := re.prog.items.len.to(u32)
             try re.prog.push(.Jmp(0))
             try emit(re, e)
             try re.prog.push(.Jmp(split))
-            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.trunc(u32))
+            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
         }
         .Plus(e) => {
-            start := re.prog.items.len.trunc(u32)
+            start := re.prog.items.len.to(u32)
             try emit(re, e)
-            at := re.prog.items.len.trunc(u32)
+            at := re.prog.items.len.to(u32)
             try re.prog.push(.Split(x: start, y: at + 1))
         }
         .Opt(e) => {
-            split := re.prog.items.len.trunc(u32)
+            split := re.prog.items.len.to(u32)
             try re.prog.push(.Jmp(0))
             try emit(re, e)
-            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.trunc(u32))
+            re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
         }
     }
     return ()

@@ -88,9 +88,9 @@ main :: fn() needs Out {
     y: i32 = -400
     while y <= 2500 {
         for m in 1..=12 {
-            dd := date(y, m.trunc(u8), 1)
+            dd := date(y, m.to(u8), 1)
             if time.civil_from_days(time.days_from_civil(dd)) is not dd { ok = false }
-            last := date(y, m.trunc(u8), time.days_in_month(y, m.trunc(u8)))
+            last := date(y, m.to(u8), time.days_in_month(y, m.to(u8)))
             if time.civil_from_days(time.days_from_civil(last)) is not last { ok = false }
             if time.days_from_civil(time.add_days(last, 1)) is not time.days_from_civil(last) + 1 { ok = false }
         }

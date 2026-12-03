@@ -247,12 +247,6 @@ pub FnCx :: struct {
     const_init: bool
     /// The function literals made for iterator arguments, by place.
     iterator_args: List(source.Span)
-    /// Set while checking the operands of an operator that mentions no complex constant
-    /// (see `expr`).
-    complex_free: bool
-    /// The operator nodes inside the operator tree being checked that mention a complex
-    /// constant, and whether each is an untyped constant expression (see `expr`).
-    complex_nodes: hash_map.HashMap(^const ast.Expr, bool)
     /// The last path found not to start with a module name (see `module_of`).
     value_path: ?^const ast.Expr
 }
@@ -324,8 +318,6 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         block_temps: list(u32),
         const_init: false,
         iterator_args: list(source.Span),
-        complex_free: false,
-        complex_nodes: hash_map.hash_map(^const ast.Expr, bool),
         value_path: null,
     )
 }
@@ -353,11 +345,11 @@ check_bodies :: fn(s: ^Sema) needs Load {
     // evaluation, code generation). They stay in the list meanwhile: a compile-time
     // evaluation in a body checked here may need one (`ensure_body`).
     while true {
-        i := s.pending_bodies.items.len
+        i := s.pending_bodies.len
         next: ?usize = null
         while i > 0 {
             i -= 1
-            if not s.l.modules.items[s.pending_bodies.items[i].module].is_prelude {
+            if not s.l.modules[s.pending_bodies[i].module].is_prelude {
                 next = i
                 break
             }
@@ -370,7 +362,7 @@ check_bodies :: fn(s: ^Sema) needs Load {
 
 /// Checks the body of a top-level function and stores it.
 check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) needs Load {
-    sig := s.fns.items[usize(fn_id)]
+    sig := s.fns[usize(fn_id)]
     // A generic body is checked once, with its type parameters opaque (§16.1).
     scope_len := s.scope_type_params(sig.params)
     numeric := list(u32)
@@ -392,7 +384,7 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
         cx.needs_at = NeedsAt(span: source.Span(file: lit.sig.span.file, lo: hi, hi: hi), has_needs: lit.sig.effects is not null)
     }
     // A generic nested function can call itself by name (§11.8).
-    for g in s.nested_generic.items {
+    for g in s.nested_generic {
         if g.fn_id is fn_id { cx.declare(g.name.name, .NestedFn(fn_id), g.name.span) }
     }
     params := list(u32)
@@ -405,7 +397,7 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
     body := cx.fn_body(&lit.body)
     cx.finish(body)
     s.unscope_type_params(scope_len)
-    s.defs.items[usize(fn_id)] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
+    s.defs[usize(fn_id)] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
 }
 
 /// Runs the final inference pass and the effect check, and finishes the nested
@@ -413,17 +405,17 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
 finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
     cx.finalize(body)
     cx.check_effects()
-    for i in 0..cx.locals.items.len {
-        cx.locals.items[i].ty = cx.infer.resolve(cx.s, cx.locals.items[i].ty)
+    for i in 0..cx.locals.len {
+        cx.locals[i].ty = cx.infer.resolve(cx.s, cx.locals[i].ty)
     }
-    for n in cx.nested.items {
+    for n in cx.nested {
         if root := cx.fn_id { cx.s.nested_owner.put(n.fn_id, root)! }
         cx.fin_expr(n.body)
         for i in 0..n.locals.len { n.locals[i].ty = cx.infer.resolve(cx.s, n.locals[i].ty) }
         // An inferred return type may still have been a literal's variable.
-        sig := &cx.s.fns.items[usize(n.fn_id)]
+        sig := &cx.s.fns[usize(n.fn_id)]
         sig.ret = cx.infer.resolve(cx.s, sig.ret)
-        def := &cx.s.defs.items[usize(n.fn_id)]
+        def := &cx.s.defs[usize(n.fn_id)]
         def.params = n.params
         def.locals = n.locals
         def.body = n.body
@@ -438,7 +430,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
 
 new_local :: fn(cx: ^FnCx, name: string, ty: Ty, mutable: bool, span: source.Span) -> u32 needs Alloc {
     cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span))!
-    return (cx.locals.items.len - 1).trunc(u32)
+    return (cx.locals.len - 1).to(u32)
 }
 
 /// A compiler-generated local that is never named by the program.
@@ -491,10 +483,10 @@ untyped_op :: fn(op: ast.BinOp) -> bool => match op {
 }
 
 lookup_local :: fn(cx: ^const FnCx, name: string) -> ?LocalBinding {
-    i := cx.scopes.items.len
+    i := cx.scopes.len
     while i > 0 {
         i -= 1
-        scope := cx.scopes.items[i].items
+        scope := cx.scopes[i].items
         j := scope.len
         while j > 0 {
             j -= 1
@@ -520,10 +512,10 @@ declare :: fn(cx: ^FnCx, name: string, b: LocalBinding, span: source.Span) needs
     match b {
         .Untyped(v) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Untyped(v)))!
         .Const(c) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Const(..c)))!
-        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals.items[usize(id)].mutable)))!
+        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals[usize(id)].mutable)))!
         _ => {}
     }
-    cx.scopes.items[cx.scopes.items.len - 1].push(Binding(name: name, value: b))!
+    cx.scopes[cx.scopes.len - 1].push(Binding(name: name, value: b))!
 }
 
 push_scope :: fn(cx: ^FnCx) needs Alloc {
@@ -540,14 +532,14 @@ pop_scope :: fn(cx: ^FnCx) {
 
 /// A local name's binding and the depth of the function it belongs to.
 lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?(binding: LocalBinding, depth: u32) {
-    i := cx.scopes.items.len
+    i := cx.scopes.len
     while i > 0 {
         i -= 1
-        scope := cx.scopes.items[i].items
+        scope := cx.scopes[i].items
         j := scope.len
         while j > 0 {
             j -= 1
-            if scope[j].name is name { return (binding: scope[j].value, depth: cx.scope_depths.items[i]) }
+            if scope[j].name is name { return (binding: scope[j].value, depth: cx.scope_depths[i]) }
         }
     }
     return null
@@ -558,19 +550,19 @@ lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?(binding: LocalBinding,
 // ---------------------------------------------------------------------------------
 
 /// The depth of the function being checked: 0 for the outermost.
-depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.items.len.trunc(u32)
+depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.len.to(u32)
 
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {
-    if depth is cx.depth() { return cx.locals.items[usize(id)] }
-    return cx.outer.items[usize(depth)].locals.items[usize(id)]
+    if depth is cx.depth() { return cx.locals[usize(id)] }
+    return cx.outer[usize(depth)].locals[usize(id)]
 }
 
 /// Marks the functions above `depth` as capturing: they use a local of that function.
 note_capture :: fn(cx: ^FnCx, depth: u32) {
     if depth >= cx.depth() { return }
     cx.captures = true
-    for i in usize(depth) + 1..cx.outer.items.len { cx.outer.items[i].captures = true }
+    for i in usize(depth) + 1..cx.outer.len { cx.outer[i].captures = true }
 }
 
 /// Saves the current function's state and starts checking the body of nested function
@@ -675,7 +667,7 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
 /// `e` preceded by the declarations of the hidden locals made since `mark`: those of the
 /// temporary arrays in `e`, which live until the end of the enclosing block (§15.1).
 declare_temps :: fn(cx: ^FnCx, mark: usize, e: ^Expr) -> ^Expr needs Alloc {
-    if cx.block_temps.items.len <= mark { return e }
+    if cx.block_temps.len <= mark { return e }
     stmts := list(tir.Stmt)
     cx.push_temps(mark, &stmts)
     return block_typed(e.ty, stmts.items, e, e.span)
@@ -683,7 +675,7 @@ declare_temps :: fn(cx: ^FnCx, mark: usize, e: ^Expr) -> ^Expr needs Alloc {
 
 /// Adds to `stmts` the declarations of the hidden locals made since `mark`.
 push_temps :: fn(cx: ^FnCx, mark: usize, stmts: ^List(tir.Stmt)) needs Alloc {
-    for t in cx.block_temps.items[mark..] { stmts.push(.Let(t, null))! }
+    for t in cx.block_temps[mark..] { stmts.push(.Let(t, null))! }
     cx.block_temps.truncate(mark)
 }
 
@@ -707,10 +699,10 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
 missing_return :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) needs Load {
     if b.stmts.len > 0 {
         if .Expr(e) := b.stmts[b.stmts.len - 1].kind and e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_)) {
-            k := cx.obligations.items.len
+            k := cx.obligations.len
             while k > 0 {
                 k -= 1
-                .UnitStatement(ty, span) := cx.obligations.items[k] else continue
+                .UnitStatement(ty, span) := cx.obligations[k] else continue
                 if span is not e.span { continue }
                 t := cx.infer.resolve(cx.s, ty)
                 if cx.s.tys.is_unit(t) or cx.s.tys.kind(t) is .Never { continue }
@@ -754,7 +746,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             branches := list(ast.IfBranch)
             branches.push(ast.IfBranch(cond: ast.Cond(parts: parts.items, span: pat.span.to(v.span)), block: rest))!
             lowered := new(ast.IfExpr(branches: branches.items, else_: .Block(fb), span: s.span))!
-            mark := cx.block_temps.items.len
+            mark := cx.block_temps.len
             ex := cx.if_expr(lowered, value, expected)
             if not value { cx.push_temps(mark, &stmts) }
             diverges = cx.s.tys.kind(ex.ty) is .Never
@@ -765,8 +757,8 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
                     if cx.s.tys.kind(fallback_ty) is not .Never and not cx.s.tys.is_error(e.ty) {
                         // One error, not also an unused value or a missing return after it.
                         k := 0
-                        while k < cx.obligations.items.len {
-                            if .UnitStatement(_, ospan) := cx.obligations.items[k] and ospan is fallback.span {
+                        while k < cx.obligations.len {
+                            if .UnitStatement(_, ospan) := cx.obligations[k] and ospan is fallback.span {
                                 _ = cx.obligations.remove(k)
                             } else {
                                 k += 1
@@ -788,14 +780,14 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
                 break
             }
         }
-        mark := cx.block_temps.items.len
+        mark := cx.block_temps.len
         st := cx.stmt(s)
         cx.push_temps(mark, &stmts)
         diverges = stmt_diverges(cx.s, st)
         if diverges { cause = stmt_never_cause(cx.s, st) }
         stmts.push(st)!
     }
-    if cx.pending_handlers.items.len > 0 { cx.check_pending_handlers_of_scope() }
+    if cx.pending_handlers.len > 0 { cx.check_pending_handlers_of_scope() }
     cx.pop_scope()
     ty := if t := tail { t.ty } else if diverges { cx.s.tys.never_ty() } else { cx.s.tys.unit() }
     return block_typed(ty, stmts.items, tail, b.span)
@@ -841,16 +833,16 @@ defer_stmt :: fn(cx: ^FnCx, is_err: bool, body: ^const ast.Stmt) -> tir.Stmt nee
     was := cx.in_defer
     base := cx.defer_label_base
     cx.in_defer = true
-    cx.defer_label_base = cx.labels.items.len
-    performed_base := cx.performed.items.len
+    cx.defer_label_base = cx.labels.len
+    performed_base := cx.performed.len
     cx.push_scope()
     inner := cx.stmt(body)
     cx.pop_scope()
-    for i in performed_base..cx.performed.items.len {
-        p := cx.performed.items[i]
-        if p.span in cx.fn_performs.items { continue }
+    for i in performed_base..cx.performed.len {
+        p := cx.performed[i]
+        if p.span in cx.fn_performs { continue }
         exits := false
-        for o in cx.s.effects.items[usize(p.effect_.eff)].ops {
+        for o in cx.s.effects[usize(p.effect_.eff)].ops {
             if o.kind is not .Fn { exits = true }
         }
         if exits {
@@ -967,8 +959,8 @@ forget_label_breaks :: fn(cx: ^FnCx, id: u32) -> bool {
     found := false
     i: usize = 0
     depth := cx.depth()
-    while i < cx.label_breaks.items.len {
-        if cx.label_breaks.items[i].label is id and cx.label_breaks.items[i].depth is depth {
+    while i < cx.label_breaks.len {
+        if cx.label_breaks[i].label is id and cx.label_breaks[i].depth is depth {
             found = true
             _ = cx.label_breaks.remove(i)
         } else {

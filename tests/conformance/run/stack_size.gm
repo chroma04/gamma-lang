@@ -61,7 +61,7 @@ Task :: effect {
 }
 
 entry :: fn(n: i32) -> never needs Task {
-    Task.report(top(n.trunc(u8)))
+    Task.report(top(n.to(u8)))
     Task.report(sorted_sum())
     Task.stop()
 }

@@ -60,7 +60,7 @@ from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
     t := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string))
     if c := cc {
         words := pkg.split_words(c) else e => { return !str.format("cannot read CC: {}", e)! }
-        if words.items.len > 0 { t.cc = words.items }
+        if words.len > 0 { t.cc = words.items }
     }
     if f := cflags {
         words := pkg.split_words(f) else e => { return !str.format("cannot read CFLAGS: {}", e)! }
@@ -244,7 +244,7 @@ pub runner_from_env :: fn() -> string!List(string) needs Alloc + Env {
 /// directory and the environment passed on (`WASI_RUNNER`); otherwise none.
 pub runner_for :: fn(exe: string) -> string!List(string) needs Alloc + Env {
     runner := try runner_from_env()
-    if runner.items.len is 0 and exe.ends_with(".wasm") {
+    if runner.len is 0 and exe.ends_with(".wasm") {
         words := list(string)
         words.extend(WASI_RUNNER[..])!
         return words
@@ -273,8 +273,8 @@ pub strip_wasm_trap_report :: fn(stderr: string) -> string {
 check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
     parts := list(string)
     for p in str.split(triple, "-") { parts.push(p)! }
-    arch := parts.items[0]
-    rest := parts.items[1..]
+    arch := parts[0]
+    rest := parts[1..]
     // The architecture's own macros, and whether it is big-endian.
     m1: string = ""
     m2: string = ""

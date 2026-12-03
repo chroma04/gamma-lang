@@ -619,7 +619,7 @@ test "running out of memory is an error" {
 
 next :: fn(seed: ^u64) -> u32 {
     seed^ = seed^ *% 6364136223846793005 +% 1442695040888963407
-    return (seed^ >> 33).trunc(u32)
+    return (seed^ >> 33).wrap(u32)
 }
 
 // Writes a pseudo-random value of at most `depth` more levels.
@@ -637,7 +637,7 @@ generate :: fn(w: ^json.Writer, seed: ^u64, depth: u32) -> json.WriteError!() ne
             s := list(u8)
             defer s.deinit()
             n := next(seed) % 8
-            for _ in 0..n { try s.extend(pieces[(next(seed) % 11).trunc(usize)]) }
+            for _ in 0..n { try s.extend(pieces[(next(seed) % 11).to(usize)]) }
             try w.write_string(s.items)
         }
         6 => {

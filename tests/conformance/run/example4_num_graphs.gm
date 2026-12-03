@@ -95,8 +95,8 @@ Dsu :: struct(N: usize) {
 }
 
 dsu :: fn(N :: usize) -> Dsu(N) {
-    d := Dsu(N)(parent: [N]u32(fill: 0), size: [N]u32(fill: 1), sets: N.trunc(u32))
-    for i in 0..N { d.parent[i] = i.trunc(u32) }
+    d := Dsu(N)(parent: [N]u32(fill: 0), size: [N]u32(fill: 1), sets: N.to(u32))
+    for i in 0..N { d.parent[i] = i.to(u32) }
     return d
 }
 
@@ -221,7 +221,7 @@ topo :: fn(N :: usize, edges: []const (u32, u32), out: []u32) -> usize {
     for e in edges { indeg[usize(e.1)] += 1 }
     ready := Heap(u32, N)(items: [N]u32(fill: 0))
     for i in 0..N {
-        if indeg[i] is 0 { _ = ready.heap_push(i.trunc(u32)) }
+        if indeg[i] is 0 { _ = ready.heap_push(i.to(u32)) }
     }
     n: usize = 0
     while u := ready.heap_pop() {
@@ -268,7 +268,7 @@ astar :: fn(canvas: ^[ROWS][COLS]u8, start, goal: usize) -> ?u32 needs Out {
     gr := goal / COLS
     gc := goal % COLS
     g[start] = 0
-    _ = open.heap_push((0, start.trunc(u32)))
+    _ = open.heap_push((0, start.to(u32)))
     expanded: u32 = 0
     while top := open.heap_pop() {
         _, node32 := top
@@ -309,7 +309,7 @@ astar :: fn(canvas: ^[ROWS][COLS]u8, start, goal: usize) -> ?u32 needs Out {
                 g[nxt] = ng
                 from[nxt] = node
                 h := abs_diff_u(nr, gr) + abs_diff_u(nc, gc)
-                _ = open.heap_push((ng + h.trunc(u32), nxt.trunc(u32)))
+                _ = open.heap_push((ng + h.to(u32), nxt.to(u32)))
             }
         }
     }

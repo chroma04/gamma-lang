@@ -20,7 +20,7 @@ put_octal :: fn(block: []u8, at, width: usize, value: u64) {
     j := width - 1
     while j > 0 {
         j -= 1
-        block[at + j] = '0' + (v % 8).trunc(u8)
+        block[at + j] = '0' + (v % 8).to(u8)
         v /= 8
     }
 }
@@ -60,7 +60,7 @@ tar_entry :: fn(out: ^List(u8), name, data: string, link: ?string) needs Alloc {
 
 /// Appends a little-endian number of `bytes` bytes.
 push_le :: fn(out: ^List(u8), v: u32, bytes: usize) needs Alloc {
-    for i in 0..bytes { out.push(((v >> (8 * i.trunc(u32))) & 0xff).trunc(u8))! }
+    for i in 0..bytes { out.push(((v >> (8 * i.wrap(u32))) & 0xff).wrap(u8))! }
 }
 
 /// `data` as a gzip file, in blocks that are stored rather than compressed.
@@ -72,14 +72,14 @@ gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
         n := if rest.len > 65535 { 65535 } else { rest.len }
         last := n is rest.len
         out.push(if last { 1 } else { 0 })!
-        push_le(&out, n.trunc(u32), 2)
-        push_le(&out, (~n).trunc(u32) & 0xffff, 2)
+        push_le(&out, n.wrap(u32), 2)
+        push_le(&out, (~n).wrap(u32) & 0xffff, 2)
         out.extend(rest[0..n])!
         rest = rest[n..]
         if last { break }
     }
     push_le(&out, crc32.checksum(data), 4)
-    push_le(&out, data.len.trunc(u32), 4)
+    push_le(&out, data.len.wrap(u32), 4)
     return out.items
 }
 

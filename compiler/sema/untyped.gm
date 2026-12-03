@@ -11,8 +11,6 @@ pub Untyped :: union {
     /// The float constant negative zero, which a rational cannot represent.
     NegZero
     Bool: bool
-    /// A complex constant: its real and imaginary parts (§2.5.2).
-    Complex: (re: ratio.Rat, im: ratio.Rat)
 }
 
 /// The outcome of evaluating an untyped constant expression: its value, or an error that
@@ -30,21 +28,14 @@ describe :: fn(v: ^const Untyped) -> string => match v^ {
     .Int(_) => "integer constant"
     .Float(_), .NegZero => "float constant"
     .Bool(_) => "boolean constant"
-    .Complex(_) => "complex constant"
 }
 
-/// The value as a rational, if it is a number other than a complex one.
+/// The value as a rational, if it is a number.
 as_rational :: fn(v: ^const Untyped) -> ?Rat needs Alloc => match v^ {
     .Int(i) => ratio.from_int(i)
     .Float(r) => r
     .NegZero => ratio.zero()
     _ => null
-}
-
-as_complex :: fn(v: ^const Untyped) -> ?(re: Rat, im: Rat) needs Alloc {
-    if .Complex(re, im) := v^ { return (re: re, im: im) }
-    r := as_rational(v) else return null
-    return (re: r, im: ratio.zero())
 }
 
 /// Applies unary minus.
@@ -53,7 +44,6 @@ pub negate :: fn(v: ^const Untyped) -> UntypedOr needs Alloc => match v^ {
     .Float(r) => UntypedOr.Ok(if r.is_zero() { Untyped.NegZero } else { Untyped.Float(r.neg()) })
     .NegZero => UntypedOr.Ok(.Float(ratio.zero()))
     .Bool(_) => UntypedOr.Err("cannot negate a boolean constant")
-    .Complex(re, im) => UntypedOr.Ok(.Complex(re.neg(), im.neg()))
 }
 
 /// A value or an error message.
@@ -75,7 +65,6 @@ pub binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
     bits: u64 = match v {
         .Int(i) => i.bits()
         .Float(q) => rational_bits(q)
-        .Complex(re, im) => rational_bits(re).max(rational_bits(im))
         _ => 0
     }
     if bits > MAX_CONST_BITS {
@@ -89,7 +78,6 @@ rational_bits :: fn(q: Rat) -> u64 => q.num.bits().max(q.den.bits())
 DIV_ZERO :: "division by zero in constant expression"
 
 binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
-    if a^ is .Complex(_) or b^ is .Complex(_) { return complex_binary(op, a, b) }
     match op {
         .Lt, .Le, .Gt, .Ge, .Is, .IsNot => {
             if .Bool(x) := a^ and .Bool(y) := b^ {
@@ -159,31 +147,6 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
     }
 }
 
-/// `a op b` where one operand is a complex constant: exact arithmetic on the parts, with a
-/// real operand taken as a complex number whose imaginary part is zero (§7.4.7).
-complex_binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
-    x := as_complex(a) else return .Err("expected a numeric constant")
-    y := as_complex(b) else return .Err("expected a numeric constant")
-    p := x.re
-    q := x.im
-    r := y.re
-    t := y.im
-    match op {
-        .Add(_) => return .Ok(.Complex(p.add(r), q.add(t)))
-        .Sub(_) => return .Ok(.Complex(p.sub(r), q.sub(t)))
-        .Mul(_) => return .Ok(.Complex(p.mul(r).sub(q.mul(t)), p.mul(t).add(q.mul(r))))
-        .Div => {
-            d := r.mul(r).add(t.mul(t))
-            if d.is_zero() { return .Err(DIV_ZERO) }
-            return .Ok(.Complex(p.mul(r).add(q.mul(t)).div(d), q.mul(r).sub(p.mul(t)).div(d)))
-        }
-        .Is => return .Ok(.Bool(p.eq(r) and q.eq(t)))
-        .IsNot => return .Ok(.Bool(not p.eq(r) or not q.eq(t)))
-        .Lt, .Le, .Gt, .Ge => return .Err("complex constants are not ordered")
-        _ => return .Err(str.format("`{}` does not apply to complex constants", ast.binop_text(op))!)
-    }
-}
-
 /// A float-valued arithmetic result, with the sign IEEE arithmetic gives a zero result.
 float_result :: fn(op: ast.BinOp, a, b: ^const Untyped, r: Rat) -> Untyped needs Alloc {
     if not r.is_zero() { return .Float(r) }
@@ -209,13 +172,12 @@ is_zero :: fn(v: ^const Untyped) -> bool needs Alloc {
 }
 
 /// An untyped constant as `gamma decls` shows it: `int 5`, `float 1/3`, `float -0`,
-/// `bool true` or `complex 0 1/2`.
+/// or `bool true`.
 dump_untyped :: fn(v: ^const Untyped) -> string needs Alloc => match v^ {
     .Int(i) => str.format("int {}", show_int(i))!
     .Float(q) => str.format("float {}", show_rational(q))!
     .NegZero => "float -0"
     .Bool(b) => str.format("bool {}", b)!
-    .Complex(re, im) => str.format("complex {} {}", show_rational(re), show_rational(im))!
 }
 
 show_rational :: fn(q: Rat) -> string needs Alloc {
@@ -236,7 +198,6 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
         .Float(lit) => {
             if lit.suffix is not null { return null }
             v := lit.value
-            if lit.imag { return .Ok(.Complex(ratio.zero(), v)) }
             return .Ok(.Float(v))
         }
         .Paren(inner) => return s.try_untyped(module, inner)

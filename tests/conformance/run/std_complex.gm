@@ -8,18 +8,18 @@ NZ: f64 : (0x8000_0000_0000_0000u64).bits(f64)
 inf: f64 : math.inf
 nan: f64 : math.nan
 
-c :: fn(re, im: f64) -> Complex(f64) => Complex(f64)(re: re, im: im)
+c :: fn(re, im: f64) -> cx.Complex(f64) => cx.Complex(f64)(re: re, im: im)
 
-show :: fn(name: string, z: Complex(f64), r: Complex(f64)) needs Out {
+show :: fn(name: string, z: cx.Complex(f64), r: cx.Complex(f64)) needs Out {
     print("{}({} {}i) = {} {}i\n", name, z.re, z.im, r.re, r.im)
 }
 
-show2 :: fn(name: string, z, w: Complex(f64), r: Complex(f64)) needs Out {
+show2 :: fn(name: string, z, w: cx.Complex(f64), r: cx.Complex(f64)) needs Out {
     print("{}({} {}i, {} {}i) = {} {}i\n", name, z.re, z.im, w.re, w.im, r.re, r.im)
 }
 
 test_arg :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(1.0, 0.0), c(1.0, 1.0), c(0.0, 1.0), c(-1.0, 1.0), c(-1.0, 0.0), c(-1.0, NZ),
         c(0.0, -1.0), c(NZ, 0.0), c(0.0, 0.0), c(NZ, NZ), c(inf, 1.0), c(-inf, 1.0),
         c(1.0, inf), c(inf, -inf), c(nan, 1.0),
@@ -41,7 +41,7 @@ test_from_polar :: fn() needs Out {
 }
 
 test_exp :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(0.0, 0.0), c(1.0, 0.0), c(1.0, NZ), c(-2.0, 0.5), c(0.0, math.pi), c(0.5, 1.0),
         c(0.0, 1.0), c(10.0, -3.0), c(709.5, 1.0), c(710.0, math.pi / 2.0), c(1000.0, 1.0), c(1000.0, 0.5),
         c(1500.0, 1.0), c(-1000.0, 1.0), c(-1000.0, 0.0), c(inf, 0.0), c(inf, 1.0),
@@ -52,7 +52,7 @@ test_exp :: fn() needs Out {
 }
 
 test_log :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(1.0, 0.0), c(math.e, 0.0), c(-1.0, 0.0), c(-1.0, NZ), c(0.0, 1.0), c(0.0, -1.0),
         c(1.0, 1.0), c(3.0, 4.0), c(0.0, 0.0), c(NZ, 0.0), c(NZ, NZ), c(1.0, 1e-8),
         c(1.0 + 1e-9, 1e-9), c(0.6, 0.8), c(1e300, 1e300), c(1e-300, 1e-300), c(5e-324, 0.0),
@@ -63,7 +63,7 @@ test_log :: fn() needs Out {
 }
 
 test_sqrt :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(0.0, 0.0), c(NZ, 0.0), c(0.0, NZ), c(4.0, 0.0), c(-4.0, 0.0), c(-4.0, NZ),
         c(0.0, 2.0), c(0.0, -2.0), c(3.0, 4.0), c(3.0, -4.0), c(-3.0, 4.0), c(-3.0, -4.0),
         c(-1.0, 1e-300), c(-1.0, -1e-300), c(1e-300, 1e-300), c(5e-324, 5e-324),
@@ -74,21 +74,21 @@ test_sqrt :: fn() needs Out {
     )
     for z in zs { show("sqrt", z, cx.sqrt(z)) }
     // sqrt squares back to its argument.
-    for z in [_]Complex(f64)(c(3.0, 4.0), c(-7.0, 0.25), c(0.1, -9.0)) {
+    for z in [_]cx.Complex(f64)(c(3.0, 4.0), c(-7.0, 0.25), c(0.1, -9.0)) {
         r := cx.sqrt(z)
-        q := r * r
+        q := r.mul(r)
         print("sqrt({} {}i)^2 = {} {}i\n", z.re, z.im, q.re, q.im)
     }
 }
 
 test_pow :: fn() needs Out {
-    zs := [_]Complex(f64)(c(2.0, 0.0), c(0.0, 1.0), c(-1.0, 0.0), c(1.0, 1.0), c(-8.0, NZ), c(0.5, -2.0))
-    ws := [_]Complex(f64)(c(2.0, 0.0), c(0.5, 0.0), c(-1.0, 0.0), c(0.0, 1.0), c(1.0, 1.0), c(0.0, 0.0))
+    zs := [_]cx.Complex(f64)(c(2.0, 0.0), c(0.0, 1.0), c(-1.0, 0.0), c(1.0, 1.0), c(-8.0, NZ), c(0.5, -2.0))
+    ws := [_]cx.Complex(f64)(c(2.0, 0.0), c(0.5, 0.0), c(-1.0, 0.0), c(0.0, 1.0), c(1.0, 1.0), c(0.0, 0.0))
     for z in zs {
         for w in ws { show2("pow", z, w, cx.pow(z, w)) }
     }
     zero := c(0.0, 0.0)
-    for w in [_]Complex(f64)(c(2.0, 0.0), c(0.5, 3.0), c(0.0, 0.0), c(-1.0, 0.0), c(-1.0, 1.0), c(0.0, 1.0)) {
+    for w in [_]cx.Complex(f64)(c(2.0, 0.0), c(0.5, 3.0), c(0.0, 0.0), c(-1.0, 0.0), c(-1.0, 1.0), c(0.0, 1.0)) {
         show2("pow", zero, w, cx.pow(zero, w))
         show2("pow", c(NZ, 0.0), w, cx.pow(c(NZ, 0.0), w))
     }
@@ -99,7 +99,7 @@ test_pow :: fn() needs Out {
 }
 
 test_trig :: fn() needs Out {
-    zs := [_]Complex(f64)(
+    zs := [_]cx.Complex(f64)(
         c(0.0, 0.0), c(NZ, 0.0), c(0.0, NZ), c(1.0, 0.0), c(1.0, NZ), c(0.0, 1.0), c(0.0, -2.0),
         c(1.0, 1.0), c(-2.0, 0.5), c(math.pi, 0.0), c(math.pi / 2.0, 0.0), c(math.pi / 2.0, 1.0),
         c(3.0, -4.0), c(0.5, 20.0), c(0.5, 800.0), c(1.0, -800.0), c(1e6, 1.0), c(1.0, inf),
@@ -111,17 +111,17 @@ test_trig :: fn() needs Out {
         show("cos", z, cx.cos(z))
     }
     // sin^2 + cos^2 = 1 up to rounding.
-    for z in [_]Complex(f64)(c(0.3, 0.7), c(-1.2, 2.0)) {
+    for z in [_]cx.Complex(f64)(c(0.3, 0.7), c(-1.2, 2.0)) {
         s := cx.sin(z)
         k := cx.cos(z)
-        t := s * s + k * k
+        t := s.mul(s).add(k.mul(k))
         print("sin^2+cos^2({} {}i) = {} {}i\n", z.re, z.im, t.re, t.im)
     }
 }
 
 test_roundtrip :: fn() needs Out {
     // exp and log invert each other (up to rounding) away from the branch cut.
-    for z in [_]Complex(f64)(c(1.0, 2.0), c(-3.0, 0.5), c(0.25, -1.5)) {
+    for z in [_]cx.Complex(f64)(c(1.0, 2.0), c(-3.0, 0.5), c(0.25, -1.5)) {
         r := cx.exp(cx.log(z))
         print("exp(log({} {}i)) = {} {}i\n", z.re, z.im, r.re, r.im)
     }

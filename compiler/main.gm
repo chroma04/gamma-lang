@@ -254,7 +254,7 @@ read_options :: fn(args: []const string, opts: ^driver.Options, files: ^List(str
     while i < args.len {
         a := args[i]
         // What follows the file of `gamma run` is the program's.
-        if opts.command is .Run and files.items.len > 0 {
+        if opts.command is .Run and files.len > 0 {
             opts.program_args = args[i..]
             break
         }
@@ -473,7 +473,7 @@ prepare_packages :: fn(input: string, opts: driver.Options, l: ^load.Loader) -> 
 render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
     out := list(u8)
     diags.sort()
-    for d in diags.list.items { diag.render(sm, &d, format, &out) }
+    for d in diags.list { diag.render(sm, &d, format, &out) }
     Err.write(out.items)
     diags.list.clear()
 }

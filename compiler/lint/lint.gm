@@ -60,24 +60,24 @@ pub default_config :: fn() -> Config needs Alloc {
 /// that is no rule.
 pub set :: fn(c: ^Config, name: string, level: Level) -> ?string needs Alloc {
     if name is "all" {
-        for i in 0..RULE_COUNT { c.levels.items[i] = level }
+        for i in 0..RULE_COUNT { c.levels[i] = level }
         return null
     }
     i := rule(name) else return str.format("unknown lint rule `{}` (`gamma lint --rules` lists them)", name)!
-    c.levels.items[i] = level
+    c.levels[i] = level
     return null
 }
 
 /// Makes every rule that warns an error instead.
 pub deny_warnings :: fn(c: ^Config) {
     for i in 0..RULE_COUNT {
-        if c.levels.items[i] is .Warn { c.levels.items[i] = .Deny }
+        if c.levels[i] is .Warn { c.levels[i] = .Deny }
     }
 }
 
 level :: fn(c: ^const Config, name: string) -> Level {
     i := rule(name) else return .Allow
-    return c.levels.items[i]
+    return c.levels[i]
 }
 
 /// A warning of rule `code`.
@@ -153,7 +153,7 @@ pub run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Sc
     diags := s.l.diags
     if diags.has_errors() { return null }
     scoped := list(bool)
-    for f in sm.files.items { scoped.push(in_scope(sc, f.path))! }
+    for f in sm.files { scoped.push(in_scope(sc, f.path))! }
     findings := analyze(s, program, scoped.items)
     found := list(diag.Diagnostic)
     w := walk(sm)
@@ -161,31 +161,31 @@ pub run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Sc
     at := hash_map.hash_map(source.FileId, usize)
     for i, p in enumerate(parsed) { at.put(p.file, i)! }
     for i, f in enumerate(sm.files.items) {
-        if f.path.starts_with("<") or not scoped.items[i] { continue }
+        if f.path.starts_with("<") or not scoped[i] { continue }
         // The checked program has no errors, so the loader's tokens and tree of the file
         // are those of its text.
-        p := &parsed[at.get(i.trunc(u32)) else continue]
-        before := w.facts.whens.items.len
+        p := &parsed[at.get(i.wrap(u32)) else continue]
+        before := w.facts.whens.len
         w.walk_file(&p.tree, p.tokens)
-        names_in(p.tokens, w.facts.whens.items[before..], &when_names)
+        names_in(p.tokens, w.facts.whens[before..], &when_names)
     }
     facts := &w.facts
-    for f in findings.items {
+    for f in findings {
         if d := finding_diag(sm, &f, &facts.sites, &when_names) { found.push(d)! }
     }
-    out := Outcome(warnings: 0, errors: facts.errors.items.len)
-    for d in facts.errors.items { diags.push(d) }
+    out := Outcome(warnings: 0, errors: facts.errors.len)
+    for d in facts.errors { diags.push(d) }
     // The warnings of the syntax rules come before those of the checked program.
     all := list(diag.Diagnostic)
     all.extend(facts.diags.items)!
     all.extend(found.items)!
-    for i in 0..all.items.len {
-        d := all.items[i]
+    for i in 0..all.len {
+        d := all[i]
         code := d.code else ""
         allowed := false
-        for a in facts.allows.items {
+        for a in facts.allows {
             if a.item.file is d.span.file and a.item.lo <= d.span.lo and d.span.hi <= a.item.hi {
-                for r in a.rules.items {
+                for r in a.rules {
                     if r is code or r is "all" { allowed = true }
                 }
             }
@@ -324,6 +324,12 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         }
         .SelfComparison(span, always) => return lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always)!)
         .SelfAssignment(span) => return lint_diag(span, "self-assignment", "this assigns a place to itself")
+        .NeedlessEmbedded(span) => {
+            field := text_of(sm, span)
+            d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field)!)
+            d.add_fix(str.format("remove `{}`", field)!, span, "")
+            return d
+        }
     }
 }
 

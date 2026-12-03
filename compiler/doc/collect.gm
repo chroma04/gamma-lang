@@ -154,13 +154,13 @@ read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
 module_of :: fn(r: ^Reader, name, path: string) -> Module needs Alloc {
     // Handler declarations are listed only for a type that is a public declaration.
     public := list(string)
-    for d in r.decls.items {
+    for d in r.decls {
         if d.kind is not .Handler { public.push(d.name)! }
     }
     kept := list(Decl)
-    for d in r.decls.items {
+    for d in r.decls {
         if t := d.handler_target {
-            if t not in public.items { continue }
+            if t not in public { continue }
         }
         kept.push(d)!
     }
@@ -171,7 +171,7 @@ module_of :: fn(r: ^Reader, name, path: string) -> Module needs Alloc {
 render_diagnostics :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics) -> string needs Alloc {
     diags.sort()
     out := list(u8)
-    for d in diags.list.items { diag.render(sm, &d, .Human, &out) }
+    for d in diags.list { diag.render(sm, &d, .Human, &out) }
     return out.items
 }
 
@@ -422,6 +422,7 @@ variants :: fn(cx: ^const Cx, ms: []const ast.UnionMember, body: ^List(string), 
                 body.push(cx.text(v.span))!
                 cx.member_doc(docs, cx.text(v.name.span), v.span.lo)
             }
+            .Spread(sp) => body.push(cx.text(sp.span))!
             .When(w) => {
                 cx.variants(w.then, body, docs)
                 if e := w.else_ { cx.variants(e, body, docs) }
@@ -449,7 +450,7 @@ member_doc :: fn(cx: ^const Cx, docs: ^List(Member), name: string, lo: u32) need
         lines.push(strip_one_space(rest))!
         end = start
     }
-    if lines.items.len > 0 {
+    if lines.len > 0 {
         lines.items.reverse()
         docs.push(Member(name: name, doc: join(lines.items, "\n")))!
     }

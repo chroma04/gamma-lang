@@ -10,7 +10,7 @@ hash_map :: import "std/collections/hash_map"
 /// the runtime does not serve directly: `Alloc` (the system heap) and `In`, `Clock`,
 /// `Rand`, `Fs`, `Net` and `Proc` (§3.7, §12.9).
 pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
-    sig := s.fns.items[usize(main)]
+    sig := s.fns[usize(main)]
     performs :: fn(name: string) -> bool {
         for e in sig.effects.effects {
             if s.is_ambient(e.eff) and s.tys.effect_name(e.eff) is name { return true }
@@ -26,24 +26,24 @@ pub entry_point :: fn(s: ^Sema, main: u32) -> u32 needs Load {
     handlers := list(tir.HandlerValue)
     handled := list(u32)
     prelude := s.l.prelude else return main
-    for name in providers.items {
+    for name in providers {
         d := s.l.lookup(prelude, name) else continue
         .Fn(f) := s.resolve_decl(d) else continue
-        ty := s.fns.items[usize(f)].ret
+        ty := s.fns[usize(f)].ret
         decls := handlers_of_type(s, ty)
-        for x in decls { handled.push(s.handler_decls.items[usize(x)].effect_.eff)! }
+        for x in decls { handled.push(s.handler_decls[usize(x)].effect_.eff)! }
         value := tir.mk(ty, .Call(.Fn(f), empty_slice(Expr)), span)
         handlers.push(.Decl(decls, value))!
     }
-    if handlers.items.len is 0 { return main }
+    if handlers.len is 0 { return main }
     rest := list(types.EffectRef)
     for e in sig.effects.effects {
-        if e.eff not in handled.items { rest.push(e)! }
+        if e.eff not in handled { rest.push(e)! }
     }
     entry := s.new_nested_fn(.Named, "<entry>", span, sig.module, empty_slice(sema.ParamInfo), sig.ret, types.effect_set(rest.items))
     call := tir.mk(sig.ret, .Call(.Fn(main), empty_slice(Expr)), span)
     w := tir.mk(sig.ret, .With(tir.WithExpr(label: 0, handlers: handlers.items, on: null, body: call)), span)
-    s.defs.items[usize(entry)].body = w
+    s.defs[usize(entry)].body = w
     return entry
 }
 
@@ -65,10 +65,10 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
         visit(b, fn(n: ^Expr) {
             match n.kind {
                 .Call(.Fn(g), _), .FnRef(g), .Closure(g) => work.push(g)!
-                .HandlerRef(h) => work.extend(s.handlers.items[usize(h)].clauses)!
+                .HandlerRef(h) => work.extend(s.handlers[usize(h)].clauses)!
                 .With(w) => for h in w.handlers {
                     if .Decl(decls, _) := h {
-                        for d in decls { work.extend(s.handler_decls.items[usize(d)].clauses)! }
+                        for d in decls { work.extend(s.handler_decls[usize(d)].clauses)! }
                     }
                 }
                 // Constants are evaluated when something needs their value.
@@ -78,12 +78,12 @@ pub prepare_codegen :: fn(s: ^Sema, roots: []const u32) -> bool needs Load {
         })
     }
     // The initial values of the variables, which their storage starts with.
-    for i in 0..s.globals.items.len {
-        gl := s.globals.items[i]
+    for i in 0..s.globals.len {
+        gl := s.globals[i]
         init := gl.init else continue
         if v := eval_typed(s, gl.module, init, gl.ty) {
             value_fns(v, &work)
-            s.globals.items[i].value = new(Cell(v: v, is_static: true))!
+            s.globals[i].value = new(Cell(v: v, is_static: true))!
         }
     }
     // The functions they refer to.
@@ -110,7 +110,7 @@ value_fns :: fn(v: tir.Value, out: ^List(u32)) needs Alloc {
 /// function from its template.
 codegen_body :: fn(s: ^Sema, f: u32, span: source.Span) needs Load {
     if s.def_of(f).body is not null { return }
-    sig := s.fns.items[usize(f)]
+    sig := s.fns[usize(f)]
     inst := sig.instance else {
         _ = ensure_body(s, f, span)
         return

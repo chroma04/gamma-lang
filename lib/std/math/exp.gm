@@ -92,7 +92,7 @@ pub exp2 :: fn(x: f64) -> f64 {
     t := x + redux
     i0 := low_word(t) +% 128
     k := ((i0 >> 8) <<% 20).bits(i32)
-    idx := ((i0 & 255) << 1).trunc(usize)
+    idx := ((i0 & 255) << 1).wrap(usize)
     z := x - (t - redux)
     tv := EXP2_TABLE[idx]
     z -= EXP2_TABLE[idx + 1]

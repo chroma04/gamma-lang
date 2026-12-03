@@ -130,6 +130,7 @@ span :: fn(p: ^const Parser) -> source.Span => p.tok().span
 lo :: fn(p: ^const Parser) -> u32 => p.span().lo
 
 /// Consumes the current token (never moves past `Eof`) and returns it.
+#inline
 bump :: fn(p: ^Parser) -> syntax.Token {
     t := p.tok()^
     if t.kind is not .Eof {
@@ -187,7 +188,7 @@ keyword_as_name :: fn(p: ^Parser, k: syntax.Keyword) -> ast.Ident needs Alloc {
     at := p.span()
     _ = p.bump()
     p.err_count += 1
-    if k not in p.kw_names.items { p.kw_names.push(k)! }
+    if k not in p.kw_names { p.kw_names.push(k)! }
     text := syntax.keyword_text(k)
     d := diag.error(at, str.format("`{}` is a keyword and cannot be used as a name", text)!)
     d.add_note(str.format("rename it, for example to `{}_`", text)!)
@@ -197,7 +198,7 @@ keyword_as_name :: fn(p: ^Parser, k: syntax.Keyword) -> ast.Ident needs Alloc {
 
 /// True if the current token is a keyword already reported as a misused name.
 at_reported_kw_name :: fn(p: ^const Parser) -> bool => match p.kind() {
-    .Keyword(k) => k in p.kw_names.items
+    .Keyword(k) => k in p.kw_names
     _ => false
 }
 
@@ -361,7 +362,7 @@ snapshot :: fn(p: ^const Parser) -> Snapshot {
         last_err_pos: p.last_err_pos,
         err_count: p.err_count,
         depth: p.depth,
-        labels: p.labels.items.len,
+        labels: p.labels.len,
         restr: p.restr,
     )
 }

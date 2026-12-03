@@ -16,25 +16,25 @@ fresh :: fn() -> Node => Node(count: 0, next: 0)
 grow :: fn(l: ^List(Node)) needs Alloc { l.push(fresh())! }
 
 after_push :: fn(l: ^List(Node)) needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     l.push(fresh())!
     e.count = 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`, which may have moved
 }
 
 last_element :: fn(g: ^Graph) -> u32 needs Alloc {
-    e := &g.nodes.items[g.nodes.items.len - 1]
+    e := &g.nodes[g.nodes.len - 1]
     g.nodes.push(fresh())!
     return e.count //~ WARNING [stale-element-pointer] `e` points into the items of `g.nodes`
 }
 
 field_of_element :: fn(l: ^List(Node)) needs Alloc {
-    c := &l.items[1].count
+    c := &l[1].count
     l.insert(0, fresh())!
     c^ += 1 //~ WARNING [stale-element-pointer] `c` points into the items of `l`
 }
 
 slice_kept :: fn(l: ^List(u32), more: []const u32) -> u32 needs Alloc {
-    s := l.items[1..3]
+    s := l[1..3]
     l.extend(more)!
     return s[0] //~ WARNING [stale-element-pointer] `s` points into the items of `l`
 }
@@ -46,7 +46,7 @@ whole_items :: fn(l: ^List(u32)) -> usize needs Alloc {
 }
 
 through_helper :: fn(l: ^List(Node)) needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     grow(l)
     e.next = 2 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
 }
@@ -54,7 +54,7 @@ through_helper :: fn(l: ^List(Node)) needs Alloc {
 local_list :: fn() -> u32 needs Alloc {
     l := list(Node)
     l.push(fresh())!
-    e := &l.items[0]
+    e := &l[0]
     grow(&l)
     n := e.count //~ WARNING [stale-element-pointer] `e` points into the items of `l`
     l.deinit()
@@ -62,7 +62,7 @@ local_list :: fn() -> u32 needs Alloc {
 }
 
 nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     if again {
         l.push(fresh())!
     }
@@ -70,7 +70,7 @@ nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
 }
 
 next_iteration :: fn(l: ^List(Node)) needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     for _ in 0..3 {
         e.count += 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
         l.push(fresh())!
@@ -87,7 +87,7 @@ Parser :: struct {
 
 new_node :: fn(p: ^Parser) -> u32 needs Alloc {
     p.graph.nodes.push(fresh())!
-    return p.graph.nodes.items.len.trunc(u32) - 1
+    return p.graph.nodes.len.to(u32) - 1
 }
 
 new_nested :: fn(p: ^Parser) -> u32 needs Alloc {
@@ -103,19 +103,19 @@ touch_other :: fn(p: ^Parser) needs Alloc { p.other.push(fresh())! }
 peek :: fn(p: ^Parser) -> u32 => p.depth
 
 through_method :: fn(p: ^Parser) needs Alloc {
-    e := &p.graph.nodes.items[0]
+    e := &p.graph.nodes[0]
     _ = p.new_node()
     e.count = 1 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
 }
 
 through_calls :: fn(p: ^Parser) needs Alloc {
-    e := &p.graph.nodes.items[0]
+    e := &p.graph.nodes[0]
     _ = new_nested(p)
     e.count = 2 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
 }
 
 through_field :: fn(g: ^Graph, p: ^Parser) needs Alloc {
-    e := &p.graph.nodes.items[0]
+    e := &p.graph.nodes[0]
     grow(&p.graph.nodes)
     e.count = 3 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
     _ = g
@@ -123,7 +123,7 @@ through_field :: fn(g: ^Graph, p: ^Parser) needs Alloc {
 
 // A method that grows another list of the struct, or none, is fine.
 method_fine :: fn(p: ^Parser) -> u32 needs Alloc {
-    e := &p.graph.nodes.items[0]
+    e := &p.graph.nodes[0]
     p.touch_other()
     n := p.peek()
     e.count = n
@@ -133,35 +133,35 @@ method_fine :: fn(p: ^Parser) -> u32 needs Alloc {
 // Indexing again after growing, a pointer that is not used after the call, another list,
 // calls that do not move the items, and a pointer that is assigned again are fine.
 fine :: fn(l: ^List(Node), other: ^List(Node)) -> u32 needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     e.count = 1
     l.push(fresh())!
-    e = &l.items[0]
+    e = &l[0]
     e.count += 1
 
-    f := &l.items[1]
+    f := &l[1]
     other.push(fresh())!
     f.count = 2
 
-    g := &l.items[0]
+    g := &l[0]
     g.count = 5
     l.push(fresh())!
 
-    h := &l.items[0]
+    h := &l[0]
     _ = l.pop()
     l.truncate(1)
     l.clear()
     h.count = 6
 
-    k := &l.items[0]
+    k := &l[0]
     l.push(fresh())!
-    k = &other.items[0]
+    k = &other[0]
     return k.count
 }
 
 // A branch that ends the function does not carry its call past the branch.
 early :: fn(l: ^List(Node), stop: bool) -> u32 needs Alloc {
-    e := &l.items[0]
+    e := &l[0]
     if stop {
         l.push(fresh())!
         return 0

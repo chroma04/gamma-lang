@@ -28,10 +28,10 @@ main :: fn() needs Out + Rand {
     with &f { Rand.fill(buf[..]) }
     ok := true
     for i in 0..8 {
-        if buf[i] is not (x >> (i * 8).trunc(u32)).trunc(u8) { ok = false }
+        if buf[i] is not (x >> (i * 8).wrap(u32)).wrap(u8) { ok = false }
     }
     for i in 0..3 {
-        if buf[8 + i] is not (y >> (i * 8).trunc(u32)).trunc(u8) { ok = false }
+        if buf[8 + i] is not (y >> (i * 8).wrap(u32)).wrap(u8) { ok = false }
     }
     print("fill layout: {}\n", ok)
 

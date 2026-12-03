@@ -14,9 +14,9 @@ pub Obj :: struct {
 obj :: fn() -> Obj needs Alloc => Obj(members: list(json.Member))
 
 put :: fn(o: ^Obj, key: string, v: Value) needs Alloc {
-    for i in 0..o.members.items.len {
-        if o.members.items[i].key is key {
-            o.members.items[i].value = v
+    for i in 0..o.members.len {
+        if o.members[i].key is key {
+            o.members[i].value = v
             return
         }
     }

@@ -5283,7 +5283,28 @@
         },
         {
           "type": "SYMBOL",
+          "name": "variant_spread"
+        },
+        {
+          "type": "SYMBOL",
           "name": "when_variants"
+        }
+      ]
+    },
+    "variant_spread": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": ".."
+        },
+        {
+          "type": "FIELD",
+          "name": "type",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_type"
+          }
         }
       ]
     },

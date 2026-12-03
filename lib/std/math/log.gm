@@ -32,7 +32,7 @@ pub log :: fn(x0: f64) -> f64 {
     lx := low_word(x)
     k: i32 = 0
     if hx < 0x00100000 {
-        if ((hx & 0x7fffffff) | lx.trunc(i32)) is 0 { return -inf }
+        if ((hx & 0x7fffffff) | lx.wrap(i32)) is 0 { return -inf }
         if hx < 0 { return nan }
         k -= 54
         x *= TWO54
@@ -86,7 +86,7 @@ pub log2 :: fn(x0: f64) -> f64 {
     lx := low_word(x)
     k: i32 = 0
     if hx < 0x00100000 {
-        if ((hx & 0x7fffffff) | lx.trunc(i32)) is 0 { return -inf }
+        if ((hx & 0x7fffffff) | lx.wrap(i32)) is 0 { return -inf }
         if hx < 0 { return nan }
         k -= 54
         x *= TWO54
@@ -126,7 +126,7 @@ pub log10 :: fn(x0: f64) -> f64 {
     lx := low_word(x)
     k: i32 = 0
     if hx < 0x00100000 {
-        if ((hx & 0x7fffffff) | lx.trunc(i32)) is 0 { return -inf }
+        if ((hx & 0x7fffffff) | lx.wrap(i32)) is 0 { return -inf }
         if hx < 0 { return nan }
         k -= 54
         x *= TWO54

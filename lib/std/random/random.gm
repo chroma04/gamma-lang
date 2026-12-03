@@ -81,7 +81,7 @@ pub next :: fn(r: ^Rng) -> u64 {
 // The little-endian value of the first eight bytes of `b`.
 load_u64 :: fn(b: []const u8) -> u64 {
     v: u64 = 0
-    for i in 0..8 { v |= b[i].trunc(u64) <<% (i * 8).trunc(u32) }
+    for i in 0..8 { v |= b[i].wrap(u64) <<% (i * 8).wrap(u32) }
     return v
 }
 
@@ -94,7 +94,7 @@ handler Rand for ^Rng {
             v := next(self)
             k: usize = 0
             while k < 8 and i < buf.len {
-                buf[i] = (v >> (k * 8).trunc(u32)).trunc(u8)
+                buf[i] = (v >> (k * 8).wrap(u32)).wrap(u8)
                 i += 1
                 k += 1
             }
@@ -116,21 +116,21 @@ pub next_u64 :: fn() -> u64 needs Rand {
 // A uniform value in [0, n) for `n` > 0 (Lemire's multiply-shift with rejection).
 below64 :: fn(n: u64) -> u64 needs Rand {
     m := u128(next_u64()) * u128(n)
-    l := m.trunc(u64)
+    l := m.wrap(u64)
     if l < n {
         t := (0 -% n) % n
         while l < t {
             m = u128(next_u64()) * u128(n)
-            l = m.trunc(u64)
+            l = m.wrap(u64)
         }
     }
-    return (m >> 64).trunc(u64)
+    return (m >> 64).wrap(u64)
 }
 
 /// A uniform integer in [0, n), without modulo bias. `n` must be greater than 0.
 pub below :: fn(T: type, n: T) -> T needs Rand where Int(T) {
     assert(n > 0, "random.below: n must be greater than 0")
-    if @size_of(T) <= 8 { return below64(n.trunc(u64)).trunc(T) }
+    if @size_of(T) <= 8 { return below64(n.wrap(u64)).wrap(T) }
     // Wider than 64 bits: draw masked values until one is below `n`.
     mask: T = 0
     while mask < n - 1 { mask = (mask << 1) | 1 }
@@ -143,7 +143,7 @@ pub below :: fn(T: type, n: T) -> T needs Rand where Int(T) {
 // A `T` of uniformly random bits, for integer types wider than 64 bits.
 wide_bits :: fn(T: type) -> T needs Rand where Int(T) {
     r: T = 0
-    for _ in 0..@size_of(T) / 8 { r = (r <<% 64) | next_u64().trunc(T) }
+    for _ in 0..@size_of(T) / 8 { r = (r <<% 64) | next_u64().wrap(T) }
     return r
 }
 
@@ -159,10 +159,10 @@ pub range :: fn(T: type, lo, hi: T) -> T needs Rand where Int(T) {
             if r >= lo and r < hi { return r }
         }
     }
-    span := (hi -% lo).trunc(u64)
+    span := (hi -% lo).wrap(u64)
     bits := @size_of(T) * 8
-    if bits < 64 { span &= (1 << bits.trunc(u32)) - 1 }
-    return lo +% below64(span).trunc(T)
+    if bits < 64 { span &= (1 << bits.wrap(u32)) - 1 }
+    return lo +% below64(span).wrap(T)
 }
 
 /// A uniform `f64` in [0, 1), made from 53 random bits.

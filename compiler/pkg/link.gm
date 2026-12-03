@@ -200,7 +200,7 @@ pub no_link :: fn() -> Link needs Alloc => Link(objects: list(string), temporary
 
 /// Removes the objects that were made for this build alone.
 pub remove_objects :: fn(link: ^const Link) needs Alloc + Fs {
-    for o in link.temporary.items { _ = fs.remove_all(o) }
+    for o in link.temporary { _ = fs.remove_all(o) }
 }
 
 /// The compiler options for a package's C files in a build with `debug` checks and
@@ -243,7 +243,7 @@ pub library_args :: fn(link: ^const Link, more: []const string) -> List(string) 
     for group in (more, link.libs) {
         for l in group {
             dup := false
-            for s in seen.items {
+            for s in seen {
                 if s is l { dup = true }
             }
             if dup { continue }
@@ -281,8 +281,8 @@ test "a quoted Windows word is split back into itself" {
     with ar.allocator() {
         for raw in ("C:\\wasi sdk\\bin\\clang", "C:\\dir\\", "a\\\"b\\\\\"c", "plain") {
             words := split_windows(str.format("{} -v", quote_windows(raw))!)!
-            expect_eq(words.items.len, 2)
-            expect_eq(words.items[0], raw)
+            expect_eq(words.len, 2)
+            expect_eq(words[0], raw)
         }
     }
 }
@@ -293,8 +293,8 @@ test "a quoted POSIX word is split back into itself" {
     with ar.allocator() {
         for raw in ("/opt/my tools/clang", "/opt/\"odd\"/clang", "a\\b", "plain") {
             words := split_posix(str.format("{} -v", quote_posix(raw))!)!
-            expect_eq(words.items.len, 2)
-            expect_eq(words.items[0], raw)
+            expect_eq(words.len, 2)
+            expect_eq(words[0], raw)
         }
     }
 }

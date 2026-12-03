@@ -46,7 +46,7 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     // Jobs not yet arrived, earliest first; their index breaks ties.
     pending := hp.heap((arrives: u64, index: u32))
     defer pending.deinit()
-    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.trunc(u32)))! }
+    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32)))! }
     ready := hp.heap_by(sooner)
     defer ready.deinit()
     now: u64 = 0
@@ -83,7 +83,7 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
         arrives := str.parse_int(u64, fields[1]) else return !number
         takes := str.parse_int(u64, fields[2]) else return !number
         priority := str.parse_int(u32, fields[3]) else return !number
-        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.items.len.trunc(u32)))!
+        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))!
     }
     return ()
 }
@@ -113,13 +113,13 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     simulate(jobs.items, &runs)
     print(" start    end  job         priority  waited\n")
     waited: u64 = 0
-    for r in runs.items {
+    for r in runs {
         wait := r.start - r.job.arrives
         waited += wait
         print("{:>6} {:>6}  {:<10}  {:>8}  {:>6}\n", r.start, r.end, r.job.name, r.job.priority, wait)
     }
-    if runs.items.len > 0 {
-        print("average wait {:.2}\n", waited.to(f64) / runs.items.len.to(f64))
+    if runs.len > 0 {
+        print("average wait {:.2}\n", waited.to(f64) / runs.len.to(f64))
     }
     return 0
 }
@@ -133,10 +133,10 @@ test "the most urgent ready job runs first" {
     runs := list(Run)
     defer runs.deinit()
     simulate(jobs[..], &runs)
-    expect_eq(runs.items.len, 3)
-    expect_eq(runs.items[0].job.name, "long")               // nothing else had arrived
-    expect_eq(runs.items[1].job.name, "urgent")
-    expect_eq((runs.items[1].start, runs.items[2].start), (5, 6))
+    expect_eq(runs.len, 3)
+    expect_eq(runs[0].job.name, "long")               // nothing else had arrived
+    expect_eq(runs[1].job.name, "urgent")
+    expect_eq((runs[1].start, runs[2].start), (5, 6))
 }
 
 test "the worker waits for the next arrival" {
@@ -144,8 +144,8 @@ test "the worker waits for the next arrival" {
     runs := list(Run)
     defer runs.deinit()
     simulate(jobs[..], &runs)
-    expect_eq((runs.items[0].job.name, runs.items[0].start), ("b", 3))
-    expect_eq((runs.items[1].job.name, runs.items[1].start), ("a", 10))
+    expect_eq((runs[0].job.name, runs[0].start), ("b", 3))
+    expect_eq((runs[1].job.name, runs[1].start), ("a", 10))
     parsed := list(Job)
     defer parsed.deinit()
     expect(parse_jobs("a 1 2 3\nb 1 x 3\n", &parsed) is !2)

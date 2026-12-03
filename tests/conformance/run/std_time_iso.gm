@@ -10,7 +10,7 @@ show :: fn(d: time.Date) needs Out {
 
 weekday_of :: fn(n: i64) -> time.Weekday {
     names := [_]time.Weekday(.Monday, .Tuesday, .Wednesday, .Thursday, .Friday, .Saturday, .Sunday)
-    return names[(n - 1).trunc(usize)]
+    return names[(n - 1).to(usize)]
 }
 
 // The ISO week date of a calendar date, with the day as 1 to 7.
@@ -186,7 +186,7 @@ main :: fn() needs Out {
             if time.parse_ordinal(time.format_ordinal(d, buf[..])) is not d { bad += 1 }
         }
         if w.week is 53 and d.month is 12 and d.day is 28 { weeks53 += 1 }
-        checksum = (checksum * 31 + (w.year + 100000).trunc(u64) * 1000 + u64(w.week) * 10 + (dow + 1).trunc(u64)) % 1000000007
+        checksum = (checksum * 31 + (w.year + 100000).to(u64) * 1000 + u64(w.week) * 10 + (dow + 1).to(u64)) % 1000000007
     }
     print("round trips: {} bad, {} 53-week years with Dec 28 in week 53, checksum {}\n", bad, weeks53, checksum)
 }

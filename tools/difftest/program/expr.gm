@@ -126,7 +126,7 @@ mentions_var :: fn(g: ^const Gen, e: string) -> bool {
         if not word_byte {
             if i > start {
                 w := e[start..i]
-                for v in g.vars.items {
+                for v in g.vars {
                     if v.name is w { return true }
                 }
             }
@@ -139,16 +139,16 @@ mentions_var :: fn(g: ^const Gen, e: string) -> bool {
 
 vars_of :: fn(g: ^const Gen, ty: Ty) -> List(usize) needs Alloc {
     out := list(usize)
-    for i in 0..g.vars.items.len {
-        if g.vars.items[i].ty is ty { out.push(i)! }
+    for i in 0..g.vars.len {
+        if g.vars[i].ty is ty { out.push(i)! }
     }
     return out
 }
 
 assignable_vars :: fn(g: ^const Gen) -> List(usize) needs Alloc {
     out := list(usize)
-    for i in 0..g.vars.items.len {
-        if g.vars.items[i].assignable { out.push(i)! }
+    for i in 0..g.vars.len {
+        if g.vars[i].assignable { out.push(i)! }
     }
     return out
 }
@@ -156,8 +156,8 @@ assignable_vars :: fn(g: ^const Gen) -> List(usize) needs Alloc {
 /// The variables that are arrays of `t`.
 arr_vars :: fn(g: ^const Gen, t: It) -> List(usize) needs Alloc {
     out := list(usize)
-    for i in 0..g.vars.items.len {
-        if .Arr(et, _) := g.vars.items[i].ty {
+    for i in 0..g.vars.len {
+        if .Arr(et, _) := g.vars[i].ty {
             if et is t { out.push(i)! }
         }
     }
@@ -167,21 +167,22 @@ arr_vars :: fn(g: ^const Gen, t: It) -> List(usize) needs Alloc {
 funcs_returning :: fn(g: ^const Gen, ty: Ty) -> List(usize) needs Alloc {
     out := list(usize)
     for i in 0..g.callable {
-        f := g.funcs.items[i]
+        f := g.funcs[i]
         if f.ret is ty and (not f.ev or g.ev) and (not f.co or g.co) { out.push(i)! }
     }
     return out
 }
 
 /// The name of one of the variables `vars` (indexes).
-pick_name :: fn(g: ^Gen, vars: List(usize)) -> string => g.vars.items[g.rng.pick(vars.items)].name
+pick_name :: fn(g: ^Gen, vars: List(usize)) -> string => g.vars[g.rng.pick(vars.items)].name
 
 /// An expression of integer type `src` converted to `to`.
 conv :: fn(g: ^Gen, src: It, to: It, e: string) -> string needs Alloc {
     if src is to { return e }
     if to.widens_from(src) { return format("{}({})", to.it_name(), e)! }
     return match g.rng.below(3) {
-        0 => format("{}.trunc({})", e, to.it_name())!
+        0 if g.rng.chance(g.trap_bias) => format("{}.to({})", e, to.it_name())!
+        0 => format("{}.wrap({})", e, to.it_name())!
         1 => format("{}.sat({})", e, to.it_name())!
         _ => {
             fb := g.lit(to)
@@ -193,12 +194,12 @@ conv :: fn(g: ^Gen, src: It, to: It, e: string) -> string needs Alloc {
 /// A call of a function returning `ty`, if one exists and the cost budget allows.
 call :: fn(g: ^Gen, ty: Ty, d: u32) -> ?string needs Alloc {
     cands := g.funcs_returning(ty)
-    if cands.items.len is 0 or d is 0 { return null }
+    if cands.len is 0 or d is 0 { return null }
     i := g.rng.pick(cands.items)
-    c := g.funcs.items[i].cost *| g.mult
+    c := g.funcs[i].cost *| g.mult
     if g.cost +% c > COST_LIMIT { return null }
     g.cost += c
-    f := g.funcs.items[i]
+    f := g.funcs[i]
     args := list(string)
     for k in 0..f.params.len {
         if f.recursive and k is 0 {
@@ -228,12 +229,12 @@ expr :: fn(g: ^Gen, ty: Ty, d: u32) -> string needs Alloc => match ty {
 int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
     same := g.vars_of(.Int(t))
     k := g.rng.below(10)
-    if k <= 3 and same.items.len > 0 { return g.pick_name(same) }
+    if k <= 3 and same.len > 0 { return g.pick_name(same) }
     if k is 4 or k is 5 {
         // A field or element of the right type, or another integer variable converted.
         c := list(Cand)
-        for i in 0..g.vars.items.len {
-            v := g.vars.items[i]
+        for i in 0..g.vars.len {
+            v := g.vars[i]
             match v.ty {
                 .Pt => {
                     for f in 0..3 {
@@ -256,8 +257,8 @@ int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
                 _ => {}
             }
         }
-        if c.items.len is 0 { return g.lit(t) }
-        cand := c.items[g.rng.below(c.items.len)]
+        if c.len is 0 { return g.lit(t) }
+        cand := c[g.rng.below(c.len)]
         if s := cand.src { return g.conv(s, t, cand.text) }
         return cand.text
     }
@@ -365,8 +366,8 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         }
         85, 86 => {
             arrs := g.arr_vars(t)
-            if arrs.items.len is 0 { return g.int_leaf(t) }
-            v := g.vars.items[g.rng.pick(arrs.items)]
+            if arrs.len is 0 { return g.int_leaf(t) }
+            v := g.vars[g.rng.pick(arrs.items)]
             n: usize = 0
             if .Arr(_, len) := v.ty { n = len }
             match g.rng.below(3) {
@@ -418,7 +419,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
 bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     vars := g.vars_of(.Bool)
     if d is 0 or g.rng.chance(10) {
-        if vars.items.len > 0 and g.rng.chance(70) { return g.pick_name(vars) }
+        if vars.len > 0 and g.rng.chance(70) { return g.pick_name(vars) }
         return if g.rng.chance(50) { "true" } else { "false" }
     }
     d1 := d - 1
@@ -508,12 +509,12 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
 pt_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     vars := g.vars_of(.Pt)
     r := g.rng.below(10)
-    if (d is 0 or r < 3) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if r is 3 {
         if c := g.call(.Pt, d1) { return c }
     }
-    if r is 4 and vars.items.len > 0 {
+    if r is 4 and vars.len > 0 {
         v := g.pick_name(vars)
         k := g.rng.below(3)
         e := g.int_expr(g.p_fields[k], d1)
@@ -529,7 +530,7 @@ arr_expr :: fn(g: ^Gen, t: It, n: usize, d: u32) -> string needs Alloc {
     ty := Ty.Arr(t, n)
     vars := g.vars_of(ty)
     r := g.rng.below(10)
-    if (d is 0 or r < 3) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if r is 3 {
         if c := g.call(ty, d1) { return c }
@@ -546,7 +547,7 @@ opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     ty := Ty.Opt(t)
     vars := g.vars_of(ty)
     r := g.rng.below(10)
-    if (d is 0 or r < 2) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 2) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if r is 2 {
         if c := g.call(ty, d1) { return c }
@@ -563,7 +564,7 @@ opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         }
     } else if r is 6 {
         arrs := g.arr_vars(t)
-        if arrs.items.len > 0 {
+        if arrs.len > 0 {
             a := g.pick_name(arrs)
             i := g.int_expr(U8, d1)
             m := g.rng.pick(ARR_GETS)
@@ -580,7 +581,7 @@ res_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     ty := Ty.Res(t)
     vars := g.vars_of(ty)
     r := g.rng.below(10)
-    if (d is 0 or r < 3) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if c := g.call(ty, d1) { return c }
     // No function returns it: build one with the helper of that type.
@@ -624,7 +625,7 @@ flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
     ty := Ty.Flt(bits)
     vars := g.vars_of(ty)
     if d is 0 or g.rng.chance(12) {
-        if vars.items.len > 0 and g.rng.chance(60) { return g.pick_name(vars) }
+        if vars.len > 0 and g.rng.chance(60) { return g.pick_name(vars) }
         return g.flt_lit(bits)
     }
     d1 := d - 1
@@ -665,7 +666,7 @@ tup_expr :: fn(g: ^Gen, a: It, b: It, d: u32) -> string needs Alloc {
     ty := Ty.Tup(a, b)
     vars := g.vars_of(ty)
     r := g.rng.below(10)
-    if (d is 0 or r < 3) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if r is 3 {
         if c := g.call(ty, d1) { return c }
@@ -678,7 +679,7 @@ tup_expr :: fn(g: ^Gen, a: It, b: It, d: u32) -> string needs Alloc {
 sh_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     vars := g.vars_of(.Sh)
     r := g.rng.below(10)
-    if (d is 0 or r < 3) and vars.items.len > 0 { return g.pick_name(vars) }
+    if (d is 0 or r < 3) and vars.len > 0 { return g.pick_name(vars) }
     d1 := d -| 1
     if r is 3 {
         if c := g.call(.Sh, d1) { return c }

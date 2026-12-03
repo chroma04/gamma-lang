@@ -59,23 +59,23 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
     for i in 0..insts.len {
         v.check_inst(&insts[i], block_body)
         if t := dst_of(&insts[i].op) {
-            if usize(t) < v.visible.items.len {
-                v.visible.items[usize(t)] = true
+            if usize(t) < v.visible.len {
+                v.visible[usize(t)] = true
                 made.push(t)!
             }
         }
     }
-    for t in made.items { v.visible.items[usize(t)] = false }
+    for t in made { v.visible[usize(t)] = false }
 }
 
 check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
     if t := dst_of(&i.op) {
-        if usize(t) >= v.written.items.len {
+        if usize(t) >= v.written.len {
             v.fault(str.format("%{} is not a temporary", t)!)
-        } else if v.written.items[usize(t)] {
+        } else if v.written[usize(t)] {
             v.fault(str.format("%{} is written twice", t)!)
         } else {
-            v.written.items[usize(t)] = true
+            v.written[usize(t)] = true
         }
     }
     match i.op {
@@ -197,20 +197,20 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
 }
 
 check_define :: fn(v: ^Verifier, l: u32) needs Alloc {
-    if usize(l) >= v.labels.items.len {
+    if usize(l) >= v.labels.len {
         v.fault(str.format("@{} is not a label", l)!)
         return
     }
-    if v.labels.items[usize(l)] { v.fault(str.format("@{} is defined twice", l)!) }
-    v.labels.items[usize(l)] = true
+    if v.labels[usize(l)] { v.fault(str.format("@{} is defined twice", l)!) }
+    v.labels[usize(l)] = true
 }
 
 /// Checks that `l` is the label of an enclosing block, inside the innermost defer body.
 check_target :: fn(v: ^Verifier, l: u32) needs Alloc {
-    i := v.open.items.len
+    i := v.open.len
     while i > 0 {
         i -= 1
-        x := v.open.items[i]
+        x := v.open[i]
         if x is NO_LABEL { break }
         if x is l { return }
     }
@@ -223,9 +223,9 @@ check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
 }
 
 check_read :: fn(v: ^Verifier, t: u32) needs Alloc {
-    if usize(t) >= v.visible.items.len {
+    if usize(t) >= v.visible.len {
         v.fault(str.format("%{} is not a temporary", t)!)
-    } else if not v.visible.items[usize(t)] {
+    } else if not v.visible[usize(t)] {
         v.fault(str.format("%{} is read where it is not written before", t)!)
     }
 }

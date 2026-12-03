@@ -92,7 +92,7 @@ scan_native :: fn(sc: ^NativeScan, e: ^tir.Expr) needs Alloc {
     match e.kind {
         .Call(.Fn(f), _), .FnRef(f), .Closure(f) => sc.work.push(f)!
         .Builtin(.Asm(_), _) => { sc.found = true }
-        .Global(_, decl) => if i := p.global_index(decl) and p.s.globals.items[i].link_name is not null { sc.found = true }
+        .Global(_, decl) => if i := p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
         .HandlerRef(h) => for c in p.handler_lit(h).clauses { sc.work.push(c)! }
         .With(w) => for hv in w.handlers {
             if .Decl(decls, _) := hv {

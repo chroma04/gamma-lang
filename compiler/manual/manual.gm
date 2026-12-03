@@ -65,8 +65,8 @@ sections :: fn(text: string) -> List(Section) needs Alloc {
         } else if not in_code {
             if s := heading(line, pos) {
                 // The heading closes the open sections of its level and deeper ones.
-                for i in 0..out.items.len {
-                    o := &out.items[i]
+                for i in 0..out.len {
+                    o := &out[i]
                     if o.end is @max_value(usize) and o.level >= s.level { o.end = pos }
                 }
                 out.push(s)!
@@ -74,8 +74,8 @@ sections :: fn(text: string) -> List(Section) needs Alloc {
         }
         pos = eol + 1
     }
-    for i in 0..out.items.len {
-        if out.items[i].end > text.len { out.items[i].end = text.len }
+    for i in 0..out.len {
+        if out[i].end > text.len { out[i].end = text.len }
     }
     return out
 }
@@ -137,7 +137,7 @@ normalize_id :: fn(text: string) -> string needs Alloc {
     if s.len > 0 and s[0] in 'a'..='z' {
         out := list(u8)
         out.extend(s)!
-        out.items[0] = out.items[0] - 'a' + 'A'
+        out[0] = out[0] - 'a' + 'A'
         return out.items
     }
     return s
@@ -282,10 +282,10 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
             }
             i += 1
         }
-        if phrase is not null and (toc or ids.items.len > 0) {
+        if phrase is not null and (toc or ids.len > 0) {
             return usage_error("`--search` takes no sections")
         }
-        if toc and ids.items.len > 1 { return usage_error("`--toc` takes one section") }
+        if toc and ids.len > 1 { return usage_error("`--toc` takes one section") }
         text := read_doc("gamma-spec.md", "gamma-spec.md") else return 2
         secs := sections(text)
         out := list(u8)
@@ -298,7 +298,7 @@ pub spec_command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs 
             Out.write(out.items)
             return 0
         }
-        if ids.items.len is 0 {
+        if ids.len is 0 {
             contents(&out, secs.items, 2, 1)
             out.extend("\nPrint a section with `gamma spec <section>`, e.g. `gamma spec 12.3`.\n")!
             Out.write(out.items)

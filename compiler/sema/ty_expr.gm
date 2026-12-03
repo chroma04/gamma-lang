@@ -9,7 +9,7 @@ int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
         bits = bits * 10 + u32(c - '0')
     }
     if bits not in 1..=128 { return null }
-    return (signed: name[0] is 'i', bits: bits.trunc(u16))
+    return (signed: name[0] is 'i', bits: bits.to(u16))
 }
 
 /// Whether `name` looks like an integer type but is wider than 128 bits (`u256`).
@@ -50,10 +50,10 @@ pub is_builtin_type_name :: fn(name: string) -> bool {
 }
 
 pub type_param :: fn(s: ^const Sema, name: string) -> ?Ty {
-    i := s.type_params.items.len
+    i := s.type_params.len
     while i > 0 {
         i -= 1
-        if s.type_params.items[i].name is name { return s.type_params.items[i].ty }
+        if s.type_params[i].name is name { return s.type_params[i].ty }
     }
     return null
 }
@@ -68,10 +68,10 @@ pub push_type_alias :: fn(s: ^Sema, name: string, ty: Ty) needs Alloc {
 pub ScopeMark :: (types: usize, values: usize, fns: usize, consts: usize)
 
 pub scope_mark :: fn(s: ^const Sema) -> ScopeMark => (
-    types: s.type_params.items.len,
-    values: s.value_scope.items.len,
-    fns: s.local_fns.items.len,
-    consts: s.local_consts.items.len,
+    types: s.type_params.len,
+    values: s.value_scope.len,
+    fns: s.local_fns.len,
+    consts: s.local_consts.len,
 )
 
 /// Takes the names added since `mark` out of scope.
@@ -104,29 +104,29 @@ pub leave_module_scope :: fn(s: ^Sema, saved: BodyLocals) {
 
 /// The innermost local of the body being checked named `name`.
 pub local_const :: fn(s: ^const Sema, name: string) -> ?LocalConst {
-    i := s.local_consts.items.len
+    i := s.local_consts.len
     while i > 0 {
         i -= 1
-        if s.local_consts.items[i].name is name { return s.local_consts.items[i] }
+        if s.local_consts[i].name is name { return s.local_consts[i] }
     }
     return null
 }
 
 /// The innermost nested function of the body being checked named `name`.
 pub local_fn :: fn(s: ^const Sema, name: string) -> ?u32 {
-    i := s.local_fns.items.len
+    i := s.local_fns.len
     while i > 0 {
         i -= 1
-        if s.local_fns.items[i].name is name { return s.local_fns.items[i].fn_id }
+        if s.local_fns[i].name is name { return s.local_fns[i].fn_id }
     }
     return null
 }
 
 pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
-    i := s.value_scope.items.len
+    i := s.value_scope.len
     while i > 0 {
         i -= 1
-        if s.value_scope.items[i].name is name { return s.value_scope.items[i].param }
+        if s.value_scope[i].name is name { return s.value_scope[i].param }
     }
     return null
 }
@@ -143,7 +143,7 @@ pub(package) names_type :: fn(s: ^Sema, module: usize, name: string) -> bool nee
 decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
     if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_)) }
     if depth > 16 { return false }
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     .Binding(b) := decl.item.kind else return false
     if b.ty is not null or b.names.len is not 1 { return false }
     return s.syntax_is_type(decl.module, b.init, depth)
@@ -199,7 +199,7 @@ syntax_module :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> 
         }
         _ => {}
     }
-    decl := &s.l.decls.items[d]
+    decl := &s.l.decls[d]
     dm := decl.module
     .Binding(b) := decl.item.kind else return null
     if b.ty is not null or b.names.len is not 1 { return null }
@@ -321,7 +321,7 @@ pub resolve_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs 
         .Array(_), .Tuple(_), .Optional(_), .Result(_) => true
         _ => false
     }
-    if sized and s.adts_in_progress.items.len is 0 and s.adt_inst_depth is 0 and not s.type_size_ok(ty, e.span) {
+    if sized and s.adts_in_progress.len is 0 and s.adt_inst_depth is 0 and not s.type_size_ok(ty, e.span) {
         return s.tys.error()
     }
     return ty
@@ -332,7 +332,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
     match e.kind {
         .Ident(id) => {
             if t := s.type_param(id.name) {
-                if .Param(p) := tys.kind(t) and s.params.items[usize(p)].kind is .Effects {
+                if .Param(p) := tys.kind(t) and s.params[usize(p)].kind is .Effects {
                     s.error(e.span, str.format("`{}` is an effect set, not a type; use it after `needs` (§16.6)", id.name)!)
                     return tys.error()
                 }
@@ -372,7 +372,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                     names.push(n.name)!
                 }
                 for i, n in enumerate(names.items) {
-                    if n in names.items[0..i] {
+                    if n in names[0..i] {
                         s.error(e.span, str.format("duplicate tuple element name `{}`", n)!)
                         return tys.error()
                     }
@@ -443,11 +443,11 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                 return tys.error()
             }
             targs := s.generic_type_args(module, t, args, e.span) else return tys.error()
-            params := s.adts.items[usize(t)].params
+            params := s.adts[usize(t)].params
             for i, pid in enumerate(params) {
                 if i >= targs.len { break }
                 a := targs[i]
-                for c in s.params.items[usize(pid)].constraints.items {
+                for c in s.params[usize(pid)].constraints {
                     if not s.satisfies(a, c) {
                         // In a signature or a generic type, the `where` clause that follows
                         // may still constrain the parameters mentioned here.
@@ -606,7 +606,7 @@ enum_array_type :: fn(s: ^Sema, index, elem: Ty, span: source.Span) -> Ty needs 
             return tys.error()
         }
     }
-    return tys.intern(.Array(u.variants.len.trunc(u64), elem, .Enum(index)))
+    return tys.intern(.Array(u.variants.len.to(u64), elem, .Enum(index)))
 }
 
 /// The length of an array type.
@@ -623,7 +623,7 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
     // `[N]T` with `N` a compile-time value parameter (§16.5).
     if .Ident(id) := e.kind {
         if pid := s.value_param(id.name) {
-            .Value(t) := s.params.items[usize(pid)].kind else return .Failed
+            .Value(t) := s.params[usize(pid)].kind else return .Failed
             if not s.tys.is_integer(t) {
                 s.error(e.span, str.format("`{}` is not an integer, so it cannot be an array length", id.name)!)
                 return .Failed
@@ -656,8 +656,8 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
 /// Reports the array lengths computed from the parameters bound by `map` that trap for
 /// these arguments (§16.5), such as `[N - 1]T` with `N` = 0.
 pub check_len_exprs :: fn(s: ^Sema, map: []const Subst, at: ?source.Span) needs Load {
-    for i in 0..s.len_exprs.items.len {
-        le := s.len_exprs.items[i]
+    for i in 0..s.len_exprs.len {
+        le := s.len_exprs[i]
         if not s.len_params_bound(le.t, map) or not s.tys.is_error(s.subst(le.t, map)) { continue }
         names := list(string)
         s.len_param_names(le.t, map, &names)
@@ -690,7 +690,7 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
         .Param(p) => for m in map {
             if m.param is p {
                 n: string = str.format("`{}` = {}", s.tys.param_name(p), s.show(m.ty))!
-                if n not in out.items { out.push(n)! }
+                if n not in out { out.push(n)! }
             }
         }
         .LenExpr(_, a, b) => {
@@ -704,7 +704,7 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
 /// The arguments of `G(args)`, in parameter order: positional, then named, then defaults
 /// (§16.4).
 generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
-    info := s.adts.items[usize(template)]
+    info := s.adts[usize(template)]
     params := info.params
     name := info.name
     // The argument expressions, copied: a pattern binds a copy of a payload.
@@ -743,23 +743,23 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
             s.error(span, str.format("`{}` takes {} argument(s)", name, params.len)!)
             return null
         }
-        if given.items[i] is not null {
+        if given[i] is not null {
             s.error(a.span, str.format("the parameter `{}` is given twice", s.tys.param_name(params[i]))!)
             return null
         }
-        given.items[i] = ep
+        given[i] = ep
     }
     out := list(Ty)
     for i, pid in enumerate(params) {
         ep: ?ast.Expr = null
         m := module
-        if g := given.items[i] {
+        if g := given[i] {
             ep = g
         } else if d := info.param_defaults[i] {
             // A default is written in the module that declares the type.
             ep = d^
             m = info.module
-        } else if s.params.items[usize(pid)].kind is .Effects {
+        } else if s.params[usize(pid)].kind is .Effects {
             // An effect-set parameter left out is empty (§16.6).
             out.push(s.tys.intern(.Effects(types.empty_effects())))!
             continue
@@ -769,10 +769,10 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
         }
         ex := ep else return null
         e := &ex
-        t := match s.params.items[usize(pid)].kind {
+        t := match s.params[usize(pid)].kind {
             .Value(vt) => {
                 map := list(Subst)
-                for j, q in enumerate(params[0..out.items.len]) { map.push(Subst(param: q, ty: out.items[j]))! }
+                for j, q in enumerate(params[0..out.len]) { map.push(Subst(param: q, ty: out[j]))! }
                 s.comptime_value(m, s.subst(vt, map.items), e) else return null
             }
             .Effects => s.resolve_effect_arg(m, e)
@@ -789,7 +789,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
 pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) -> ?Ty needs Load {
     if .Ident(id) := e.kind {
         if pid := s.value_param(id.name) {
-            .Value(have) := s.params.items[usize(pid)].kind else return null
+            .Value(have) := s.params[usize(pid)].kind else return null
             if have is not ty and ty is not s.tys.optional(have) {
                 s.error(e.span, str.format("expected a compile-time `{}`, found `{}` of type `{}`", s.show(ty), id.name, s.show(have))!)
                 return null
@@ -800,7 +800,7 @@ pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) ->
     if key := s.const_key_of(module, e, ty) { return s.tys.intern(.Value(key)) }
     if hook := s.eval_hook and not s.tys.has_param(ty) {
         id := hook(s, module, e, ty, "<argument>", e.span) else return null
-        cell := s.consts.items[usize(id)].cell else return null
+        cell := s.consts[usize(id)].cell else return null
         key := s.value_key(cell.v, ty, e.span) else return null
         return s.tys.intern(.Value(key))
     }
@@ -815,7 +815,7 @@ const_key_of :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?type
         if .Optional(inner) := s.tys.kind(ty) and s.is_nullable_pointer(inner) { return .Null }
         return null
     }
-    if f := s.fn_ref(module, e, ty) { return .Fn(f, s.fns.items[usize(f)].name) }
+    if f := s.fn_ref(module, e, ty) { return .Fn(f, s.fns[usize(f)].name) }
     if s.tys.has_param(ty) { return null }
     // A string literal is keyed by its contents.
     x := e
@@ -865,7 +865,7 @@ fn_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?u32 needs 
         }
         _ => return null
     }
-    info := &s.fns.items[usize(f)]
+    info := &s.fns[usize(f)]
     if info.generics.len > 0 { return null }
     have := s.fn_ty(info)
     if s.tys.intern(.FnPtr(have)) is not s.tys.intern(.FnPtr(sig)) { return null }
@@ -937,7 +937,7 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
     if hint := s.universe_hint(name) {
         d.add_note(hint)
         if edits := s.import_fix(module, name, span) {
-            last := edits.items[edits.items.len - 1].text
+            last := edits[edits.len - 1].text
             d.add_fix_edits(str.format("write `{}`", last)!, edits.items)
         }
     }

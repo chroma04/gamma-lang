@@ -57,7 +57,7 @@ find :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn
            m: ^const HashMap(K, V, hash, eq), k: ^const K) -> ?usize {
     n := m.slots.len
     if n is 0 { return null }
-    i := key_hash(hash, k, m.seed).trunc(usize) & (n - 1)
+    i := key_hash(hash, k, m.seed).wrap(usize) & (n - 1)
     while true {
         s := &m.slots[i]
         if s.state is EMPTY { return null }
@@ -70,7 +70,7 @@ find :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn
 insert_new :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                  m: ^HashMap(K, V, hash, eq), k: ^const K, v: ^const V) {
     n := m.slots.len
-    i := key_hash(hash, k, m.seed).trunc(usize) & (n - 1)
+    i := key_hash(hash, k, m.seed).wrap(usize) & (n - 1)
     while m.slots[i].state is FULL { i = (i + 1) & (n - 1) }
     if m.slots[i].state is EMPTY { m.used += 1 }
     m.slots[i] = Slot(K, V)(state: FULL, key: k^, value: v^)
@@ -106,7 +106,7 @@ grow_raw :: fn(m: ^RawMap, size, align: usize, hash_slot: ^fn(slot: [^]const u8,
     for i in 0..old.len {
         s := old.ptr[i * size..(i + 1) * size]
         if s[0] is not FULL { continue }
-        j := hash_slot(s.ptr, m.seed).trunc(usize) & (n - 1)
+        j := hash_slot(s.ptr, m.seed).wrap(usize) & (n - 1)
         while raw[j * size] is FULL { j = (j + 1) & (n - 1) }
         @copy_elems(raw[j * size..(j + 1) * size], s)
         count += 1

@@ -4,6 +4,12 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
+- s93 review (decisions/082; user accepted 1-5 + dropping complex, PR #153, progress in
+  082 "Status"): OOM as `!` (3,437 line-final `)!` in compiler/). Fixed: one-function-
+  per-name splitting modules (`T.f :: fn`), `trunc` as "fits" (now `to`/`wrap`),
+  error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
+  removed from compiler/). Still only proposed: `b is 'é'` never
+  matching bytes, `s.show(t)` strings only to format again (376).
 - Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
   header fields from `next()` and they were overwritten by later rows. Fixed for the
   common case by `header()` (own copy); general rule for std: a reader that reuses its

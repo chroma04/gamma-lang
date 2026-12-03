@@ -10,7 +10,7 @@ table :: [3]i32(1, 2, 3)
 
 cmp :: fn(a, b: rawptr) -> c.c_int {
     x := a.cast(^const i32)^
-    idx := (x * 0 + 5).trunc(usize)
+    idx := (x * 0 + 5).to(usize)
     return table[idx]
 }
 

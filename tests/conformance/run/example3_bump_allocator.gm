@@ -13,8 +13,8 @@ Bump :: struct {
 bump_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     b := data.cast(^Bump)
     if b.log_n < 32 {
-        b.sizes[b.log_n.trunc(usize)] = size
-        b.aligns[b.log_n.trunc(usize)] = align
+        b.sizes[b.log_n.to(usize)] = size
+        b.aligns[b.log_n.to(usize)] = align
         b.log_n += 1
     }
     base := b.mem.ptr.addr()
@@ -51,7 +51,7 @@ main :: fn() needs Out + Alloc {
     l := with al { list(u64) }
     for i in 0..40 { l.push(u64(i)) else { print("oom at {}\n", i); break } }
     print("len {} resized {} allocs {}\n", l.items.len, b.resized, b.log_n)
-    for i in 0..b.log_n.trunc(usize) { print("alloc {} align {}\n", b.sizes[i], b.aligns[i]) }
+    for i in 0..b.log_n.to(usize) { print("alloc {} align {}\n", b.sizes[i], b.aligns[i]) }
     l.deinit()
     print("freed {}\n", b.freed)
     with al {

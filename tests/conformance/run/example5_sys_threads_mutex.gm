@@ -18,7 +18,7 @@ Shared :: struct {
 deposit :: fn(a: Acct, slot: usize, amount: i64) -> Acct {
     r := a
     r.balance[slot] += amount
-    r.history[(r.ops % 6).trunc(usize)] = amount.trunc(i32)
+    r.history[(r.ops % 6).to(usize)] = amount.to(i32)
     r.ops += 1
     return r
 }
@@ -74,7 +74,7 @@ ring_pop :: fn(r: ^Ring) -> ?Msg needs Sys {
 
 make_msg :: fn(seq: u32) -> Msg {
     m := Msg(seq: seq, payload: [10]u32(fill: seq), stamp: u64(seq) * 1_000_003)
-    for i in 0..10 { m.payload[i] += i.trunc(u32) }
+    for i in 0..10 { m.payload[i] += i.to(u32) }
     return m
 }
 
@@ -146,7 +146,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     jobs := [4]Job(fill: Job(sh: &sh, who: 0, rounds: 0))
     ts: [4]thread.Thread = ---
     for i in 0..4 {
-        jobs[i] = Job(sh: &sh, who: i.trunc(u32) + 1, rounds: 300)
+        jobs[i] = Job(sh: &sh, who: i.wrap(u32) + 1, rounds: 300)
         ts[i] = try thread.spawn(teller, &jobs[i])
     }
     for i in 0..4 { ts[i].join() }

@@ -9,7 +9,7 @@
 //!     packed := list(u8)
 //!     defer packed.deinit()
 //!     ok(compress.gzip_compress(text, &packed))
-//!     expect(packed.items.len < text.len)
+//!     expect(packed.len < text.len)
 //!
 //!     back := list(u8)
 //!     defer back.deinit()
@@ -99,7 +99,7 @@ build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
     for len in 1..15 { offs[len + 1] = offs[len] + h.count[len] }
     for sym, l in enumerate(lengths) {
         if l is not 0 {
-            h.symbol[usize(offs[usize(l)])] = sym.trunc(u16)
+            h.symbol[usize(offs[usize(l)])] = sym.wrap(u16)
             offs[usize(l)] += 1
         }
     }
@@ -108,7 +108,7 @@ build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
     index: usize = 0
     for len in 1..=FAST_BITS {
         for _ in 0..h.count[usize(len)] {
-            entry := (h.symbol[index] << 4) | len.trunc(u16)
+            entry := (h.symbol[index] << 4) | len.wrap(u16)
             rev := reverse_bits(code, len)
             step := u32(1) << len
             r := rev
@@ -165,7 +165,7 @@ take_bits :: fn(z: ^Inflater, n: u32) -> Error!u32 {
         refill(z)
         if z.nbits < n { return !.Truncated }
     }
-    v := (z.bits & ((u64(1) << n) - 1)).trunc(u32)
+    v := (z.bits & ((u64(1) << n) - 1)).wrap(u32)
     z.bits >>= n
     z.nbits -= n
     return v
@@ -185,7 +185,7 @@ offset :: fn(z: ^const Inflater) -> usize => (z.pos * 8 - usize(z.nbits)) / 8
 // Decodes one symbol of the code `h`.
 decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
     if z.nbits < 15 { refill(z) }
-    entry := h.fast[(z.bits & ((1 << FAST_BITS) - 1)).trunc(usize)]
+    entry := h.fast[(z.bits & ((1 << FAST_BITS) - 1)).wrap(usize)]
     if entry is not 0 {
         len := u32(entry & 15)
         if len > z.nbits { return !.Truncated }
@@ -199,11 +199,11 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
     index: i32 = 0
     for len in 1..16 {
         if z.nbits is 0 { return !.Truncated }
-        code |= (z.bits & 1).trunc(i32)
+        code |= (z.bits & 1).wrap(i32)
         z.bits >>= 1
         z.nbits -= 1
         count := i32(h.count[len])
-        if code - count < first { return h.symbol[(index + (code - first)).trunc(usize)] }
+        if code - count < first { return h.symbol[(index + (code - first)).wrap(usize)] }
         index += count
         first += count
         first <<= 1
@@ -228,8 +228,8 @@ codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!()
         at := offset(z)
         sym := try decode(z, lit)
         if sym < 256 {
-            if z.out.items.len - z.start >= z.limit { return !.TooLarge }
-            try z.out.push(sym.trunc(u8))
+            if z.out.len - z.start >= z.limit { return !.TooLarge }
+            try z.out.push(sym.wrap(u8))
             continue
         }
         if sym is 256 { return () }
@@ -239,12 +239,12 @@ codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!()
         ds := usize(try decode(z, dist))
         if ds >= 30 { return !.Malformed(at) }
         d := usize(DIST_BASE[ds]) + usize(try take_bits(z, u32(DIST_EXTRA[ds])))
-        n := z.out.items.len
+        n := z.out.len
         if d > n - z.start { return !.Malformed(at) }
         if len > z.limit - (n - z.start) { return !.TooLarge }
         try z.out.reserve(len)
         from := n - d
-        for i in 0..len { z.out.push(z.out.items[from + i])! }
+        for i in 0..len { z.out.push(z.out[from + i])! }
     }
 }
 
@@ -268,14 +268,14 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     ncode := usize(try take_bits(z, 4)) + 4
     if nlen > 286 or ndist > 30 { return !.Malformed(at) }
     lengths: [320]u8 = [320]u8(fill: 0)
-    for i in 0..ncode { lengths[usize(CLEN_ORDER[i])] = (try take_bits(z, 3)).trunc(u8) }
+    for i in 0..ncode { lengths[usize(CLEN_ORDER[i])] = (try take_bits(z, 3)).wrap(u8) }
     clen: Huffman = ---
     if build(&clen, lengths[0..19]) is not null { return !.Malformed(at) }
     i: usize = 0
     while i < nlen + ndist {
         sym := try decode(z, &clen)
         if sym < 16 {
-            lengths[i] = sym.trunc(u8)
+            lengths[i] = sym.wrap(u8)
             i += 1
             continue
         }
@@ -310,7 +310,7 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
 
 // Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
 inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> Error!usize {
-    z := Inflater(data: data, pos: pos, bits: 0, nbits: 0, out: out, start: out.items.len, limit: limit)
+    z := Inflater(data: data, pos: pos, bits: 0, nbits: 0, out: out, start: out.len, limit: limit)
     lit: Huffman = ---
     dist: Huffman = ---
     last: u32 = 0
@@ -326,7 +326,7 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
             if len ~ nlen is not 0xffff { return !.Malformed(at) }
             z.pos += 4
             if data.len - z.pos < len { return !.Truncated }
-            if len > limit - (out.items.len - z.start) { return !.TooLarge }
+            if len > limit - (out.len - z.start) { return !.TooLarge }
             try out.extend(data[z.pos..z.pos + len])
             z.pos += len
         } else if kind is 1 {
@@ -359,11 +359,11 @@ pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
     if cmf & 15 is not 8 or cmf >> 4 > 7 or (u32(cmf) * 256 + u32(flg)) % 31 is not 0 or flg & 0x20 is not 0 {
         return !.BadHeader(0)
     }
-    start := out.items.len
+    start := out.len
     end := try inflate_at(data, 2, out, limit)
     if data.len - end < 4 { return !.Truncated }
     want := (u32(data[end]) << 24) | (u32(data[end + 1]) << 16) | (u32(data[end + 2]) << 8) | u32(data[end + 3])
-    if adler32.checksum(out.items[start..]) is not want { return !.Checksum }
+    if adler32.checksum(out[start..]) is not want { return !.Checksum }
     if end + 4 is not data.len { return !.Malformed(end + 4) }
     return ()
 }
@@ -387,7 +387,7 @@ skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
 /// appending the output to `out`.
 pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() {
     pos: usize = 0
-    start := out.items.len
+    start := out.len
     while true {
         if data.len - pos < 2 { return !.Truncated }
         if data[pos] is not 0x1f or data[pos + 1] is not 0x8b { return !.BadHeader(pos) }
@@ -408,13 +408,13 @@ pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
             if data.len - p < 2 { return !.Truncated }
             p += 2
         }
-        member := out.items.len
+        member := out.len
         used := limit - (member - start)
         end := try inflate_at(data, p, out, used)
         if data.len - end < 8 { return !.Truncated }
-        produced := out.items[member..]
+        produced := out[member..]
         if crc32.checksum(produced) is not le32(data, end) { return !.Checksum }
-        if produced.len.trunc(u32) is not le32(data, end + 4) { return !.Checksum }
+        if produced.len.wrap(u32) is not le32(data, end + 4) { return !.Checksum }
         pos = end + 8
         // Zero bytes after the last member pad some files to a block size.
         rest := pos
@@ -470,7 +470,7 @@ len_sym_table :: fn() -> [259]u8 {
     for s in 0..29 {
         top := if s is 28 { 259 } else { usize(LEN_BASE[s]) + (usize(1) << LEN_EXTRA[s]) }
         for l in usize(LEN_BASE[s])..top {
-            if s < 28 or l is 258 { t[l] = s.trunc(u8) }
+            if s < 28 or l is 258 { t[l] = s.wrap(u8) }
         }
     }
     return t
@@ -487,7 +487,7 @@ dist_sym_table :: fn(shift: u32) -> [256]u8 {
         d := (i << shift) + 1
         s: usize = 0
         while s + 1 < 30 and usize(DIST_BASE[s + 1]) <= d { s += 1 }
-        t[i] = s.trunc(u8)
+        t[i] = s.wrap(u8)
     }
     return t
 }
@@ -517,7 +517,7 @@ put :: fn(d: ^Deflater, value: u32, n: u32) -> AllocError!() {
     d.bits |= u64(value) << d.nbits
     d.nbits += n
     while d.nbits >= 8 {
-        try d.out.push(d.bits.trunc(u8))
+        try d.out.push(d.bits.wrap(u8))
         d.bits >>= 8
         d.nbits -= 8
     }
@@ -579,13 +579,13 @@ longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> (len: usize, dist
 
 literal :: fn(d: ^Deflater, i: usize) -> AllocError!() {
     try d.syms.push(Sym(len: 0, val: u16(d.data[i])))
-    if d.syms.items.len >= BLOCK_SYMBOLS { try end_block(d, i + 1, false) }
+    if d.syms.len >= BLOCK_SYMBOLS { try end_block(d, i + 1, false) }
     return ()
 }
 
 match_at :: fn(d: ^Deflater, end: usize, len, dist: usize) -> AllocError!() {
-    try d.syms.push(Sym(len: len.trunc(u16), val: dist.trunc(u16)))
-    if d.syms.items.len >= BLOCK_SYMBOLS { try end_block(d, end, false) }
+    try d.syms.push(Sym(len: len.wrap(u16), val: dist.wrap(u16)))
+    if d.syms.len >= BLOCK_SYMBOLS { try end_block(d, end, false) }
     return ()
 }
 
@@ -659,7 +659,7 @@ code_lengths :: fn(freq: []u32, lengths: []u8, max: u32) {
     m: usize = 0
     for s in 0..n {
         if freq[s] > 0 {
-            order[m] = s.trunc(u16)
+            order[m] = s.wrap(u16)
             m += 1
         }
     }
@@ -683,8 +683,8 @@ code_lengths :: fn(freq: []u32, lengths: []u8, max: u32) {
             }
         }
         weight[made] = weight[two[0]] + weight[two[1]]
-        parent[two[0]] = made.trunc(u16)
-        parent[two[1]] = made.trunc(u16)
+        parent[two[0]] = made.wrap(u16)
+        parent[two[1]] = made.wrap(u16)
         made += 1
     }
     // Depths, from the root (the last node) down.
@@ -721,7 +721,7 @@ code_lengths :: fn(freq: []u32, lengths: []u8, max: u32) {
     l := max
     while l > 0 {
         for _ in 0..count[usize(l)] {
-            lengths[usize(sorted[x])] = l.trunc(u8)
+            lengths[usize(sorted[x])] = l.wrap(u8)
             x += 1
         }
         l -= 1
@@ -741,7 +741,7 @@ canonical :: fn(lengths: []const u8, codes_out: []u16) {
     }
     for s, l in enumerate(lengths) {
         if l is not 0 {
-            codes_out[s] = reverse_bits(next[usize(l)], u32(l)).trunc(u16)
+            codes_out[s] = reverse_bits(next[usize(l)], u32(l)).wrap(u16)
             next[usize(l)] += 1
         }
     }
@@ -760,12 +760,12 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
         if l is 0 {
             while run >= 11 {
                 r := if run > 138 { 138 } else { run }
-                syms[n] = 18 | ((r - 11).trunc(u16) << 8)
+                syms[n] = 18 | ((r - 11).wrap(u16) << 8)
                 n += 1
                 run -= r
             }
             if run >= 3 {
-                syms[n] = 17 | ((run - 3).trunc(u16) << 8)
+                syms[n] = 17 | ((run - 3).wrap(u16) << 8)
                 n += 1
                 run = 0
             }
@@ -775,7 +775,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
             run -= 1
             while run >= 3 {
                 r := if run > 6 { 6 } else { run }
-                syms[n] = 16 | ((r - 3).trunc(u16) << 8)
+                syms[n] = 16 | ((r - 3).wrap(u16) << 8)
                 n += 1
                 run -= r
             }
@@ -796,7 +796,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
     lfreq: [286]u32 = [286]u32(fill: 0)
     dfreq: [30]u32 = [30]u32(fill: 0)
     extra: u64 = 0
-    for s in d.syms.items {
+    for s in d.syms {
         if s.len is 0 {
             lfreq[usize(s.val)] += 1
         } else {
@@ -861,9 +861,9 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
     } else {
         try put(d, if last { 1 } else { 0 }, 1)
         try put(d, 2, 2)
-        try put(d, (nlit - 257).trunc(u32), 5)
-        try put(d, (ndist - 1).trunc(u32), 5)
-        try put(d, (nclen - 4).trunc(u32), 4)
+        try put(d, (nlit - 257).wrap(u32), 5)
+        try put(d, (ndist - 1).wrap(u32), 5)
+        try put(d, (nclen - 4).wrap(u32), 4)
         for i in 0..nclen { try put(d, u32(clen[usize(CLEN_ORDER[i])]), 3) }
         ccode: [19]u16 = [19]u16(fill: 0)
         canonical(clen[..], ccode[..])
@@ -885,7 +885,7 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) -> AllocEr
     dcode: [30]u16 = [30]u16(fill: 0)
     canonical(llen, lcode[0..llen.len])
     canonical(dlen, dcode[..])
-    for s in d.syms.items {
+    for s in d.syms {
         if s.len is 0 {
             v := usize(s.val)
             try put(d, u32(lcode[v]), u32(llen[v]))
@@ -894,11 +894,11 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) -> AllocEr
         len := usize(s.len)
         ls := usize(LEN_SYM[len])
         try put(d, u32(lcode[257 + ls]), u32(llen[257 + ls]))
-        if LEN_EXTRA[ls] > 0 { try put(d, (len - usize(LEN_BASE[ls])).trunc(u32), u32(LEN_EXTRA[ls])) }
+        if LEN_EXTRA[ls] > 0 { try put(d, (len - usize(LEN_BASE[ls])).wrap(u32), u32(LEN_EXTRA[ls])) }
         dist := usize(s.val)
         ds := dist_sym(dist)
         try put(d, u32(dcode[ds]), u32(dlen[ds]))
-        if DIST_EXTRA[ds] > 0 { try put(d, (dist - usize(DIST_BASE[ds])).trunc(u32), u32(DIST_EXTRA[ds])) }
+        if DIST_EXTRA[ds] > 0 { try put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
     }
     try put(d, u32(lcode[256]), u32(llen[256]))
     return ()
@@ -913,7 +913,7 @@ stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) -> AllocError!() {
         try put(d, if final { 1 } else { 0 }, 1)
         try put(d, 0, 2)
         try flush_bits(d)
-        len := n.trunc(u32)
+        len := n.wrap(u32)
         try put(d, len, 16)
         try put(d, len ~ 0xffff, 16)
         try d.out.extend(bytes[i..i + n])
@@ -952,11 +952,11 @@ pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> Allo
     cmf: u32 = 0x78
     flg := hint << 6
     flg += 31 - (cmf * 256 + flg) % 31
-    try out.push(cmf.trunc(u8))
-    try out.push(flg.trunc(u8))
+    try out.push(cmf.wrap(u8))
+    try out.push(flg.wrap(u8))
     try deflate(data, out, level)
     sum := adler32.checksum(data)
-    for k in 0..4 { try out.push((sum >> (24 - 8 * k.trunc(u32))).trunc(u8)) }
+    for k in 0..4 { try out.push((sum >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
     return ()
 }
 
@@ -968,8 +968,8 @@ pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> Allo
     try out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, 255))
     try deflate(data, out, level)
     crc := crc32.checksum(data)
-    size := data.len.trunc(u32)
-    for k in 0..4 { try out.push((crc >> (8 * k.trunc(u32))).trunc(u8)) }
-    for k in 0..4 { try out.push((size >> (8 * k.trunc(u32))).trunc(u8)) }
+    size := data.len.wrap(u32)
+    for k in 0..4 { try out.push((crc >> (8 * k.wrap(u32))).wrap(u8)) }
+    for k in 0..4 { try out.push((size >> (8 * k.wrap(u32))).wrap(u8)) }
     return ()
 }

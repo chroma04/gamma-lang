@@ -3055,10 +3055,34 @@
           "named": true
         },
         {
+          "type": "variant_spread",
+          "named": true
+        },
+        {
           "type": "when_variants",
           "named": true
         }
       ]
+    }
+  },
+  {
+    "type": "variant_spread",
+    "named": true,
+    "fields": {
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_type_atom",
+            "named": true
+          },
+          {
+            "type": "error_union_type",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {

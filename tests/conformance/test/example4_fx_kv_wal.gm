@@ -260,9 +260,9 @@ workload :: fn() -> KvError!u32 needs Kv {
     try Kv.put("kiwi", -2)
     _ = try Kv.del("nothing")
     sum: u32 = 0
-    if v := Kv.get("apple") { sum += v.trunc(u32) }
-    if v := Kv.get("fig") { sum += v.trunc(u32) }
-    return sum + Kv.size().trunc(u32)
+    if v := Kv.get("apple") { sum += v.to(u32) }
+    if v := Kv.get("fig") { sum += v.to(u32) }
+    return sum + Kv.size().to(u32)
 }
 
 fresh :: fn() -> DiskKv needs Alloc => DiskKv(mem: mem_new())
@@ -327,7 +327,7 @@ test "a torn last record is dropped and the log repaired" {
     expect(describe(&db2.mem, buf[..]) is "a=1 b=2")
     // The repair cut the log back to the last good record.
     info := ok(Fs.stat(WAL))
-    expect(info.size.trunc(usize) is rep.valid_len)
+    expect(info.size.to(usize) is rep.valid_len)
     rep2 := Report()
     db3 := ok(recover(&rep2))
     defer db3.mem.m.deinit()
@@ -364,7 +364,7 @@ test "compaction shrinks the log and survives crashes at every step" {
             kbuf: [8]u8 = ---
             b := str.builder(kbuf[..])
             b.write("k{}", i % 5)
-            ok(Kv.put(b.str(), i.trunc(i64)))
+            ok(Kv.put(b.str(), i.to(i64)))
         }
         _ = ok(Kv.del("k3"))
     }

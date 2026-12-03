@@ -76,7 +76,7 @@ short_forms :: fn() -> [512]u8 {
     t: [512]u8 = ---
     for i in 0..256 {
         t[i * 2] = '-'
-        t[i * 2 + 1] = i.trunc(u8)
+        t[i * 2 + 1] = i.to(u8)
     }
     return t
 }
@@ -158,7 +158,7 @@ pub parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg) {
             c := a[j]
             j += 1
             idx := find_short(opts, c) else {
-                k := c.trunc(usize) * 2
+                k := c.to(usize) * 2
                 yield(Arg.Unknown(SHORT_FORMS[k..k + 2]))
                 continue
             }

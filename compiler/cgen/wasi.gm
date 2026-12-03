@@ -54,7 +54,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     bytes := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_error(e))! }
     modules := import_modules(bytes) else e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e)! }
     asyncified := false
-    for m in modules.items {
+    for m in modules {
         if m is "asyncify" { asyncified = true }
     }
     if not asyncified { return () }
@@ -100,7 +100,7 @@ import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
     modules := list(string)
     while r.at < wasm.len {
         id := try r.wasm_byte()
-        size := (try r.wasm_uleb()).trunc(usize)
+        size := (try r.wasm_uleb()).to(usize)
         body := try r.wasm_bytes(size)
         if id is not 2 { continue }
         s := WasmReader(b: body, at: 0)
@@ -163,7 +163,7 @@ wasm_uleb :: fn(r: ^WasmReader) -> string!u64 {
 }
 
 wasm_name :: fn(r: ^WasmReader) -> string!string {
-    n := (try r.wasm_uleb()).trunc(usize)
+    n := (try r.wasm_uleb()).to(usize)
     return string(try r.wasm_bytes(n))
 }
 
@@ -191,8 +191,8 @@ test "the imports of a module are read" {
             expect_eq(e, "")
             return
         }
-        expect_eq(mods.items.len, 1)
-        expect_eq(mods.items[0], "env")
+        expect_eq(mods.len, 1)
+        expect_eq(mods[0], "env")
         bad := [4]u8(1, 2, 3, 4)
         expect(modules_error(import_modules(bad[..])).len > 0)
     }

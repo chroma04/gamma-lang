@@ -6,11 +6,11 @@
 intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr needs Load {
     args := i.args else empty_slice(ast.Arg)
     n := i.name.name
-    in_prelude := cx.s.l.modules.items[cx.module].is_prelude
+    in_prelude := cx.s.l.modules[cx.module].is_prelude
     // Compiler-internal heap primitives behind the core library's heap allocator.
     if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free") { return cx.heap_intrinsic(n, args, span) }
     if in_prelude and n is "copy_elems" { return cx.copy_intrinsic(args, span) }
-    if in_prelude or cx.s.l.modules.items[cx.module].is_std {
+    if in_prelude or cx.s.l.modules[cx.module].is_std {
         if sig := sys_sig(&cx.s.tys, n) { return cx.sys_intrinsic(n, sig, args, span) }
     }
     match n {
@@ -135,19 +135,19 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
     for a in args {
         .Positional(e) := a.kind else return error_expr(cx.s, span)
         // The amount of a rotation is a `u32`; the other operands share a type.
-        expect: ?Ty = if vals.items.len is 0 { null } else if rotate { tys.int(false, 32) } else { vals.items[0].ty }
+        expect: ?Ty = if vals.len is 0 { null } else if rotate { tys.int(false, 32) } else { vals[0].ty }
         v := cx.expr(&e, expect)
         if t := expect { v = cx.coerce(v, t) }
         vals.push(v^)!
     }
     float := n in ("sqrt", "fma")
     // Untyped literals take the usual fallback types (§6.1).
-    t0 := cx.infer.resolve(cx.s, vals.items[0].ty)
+    t0 := cx.infer.resolve(cx.s, vals[0].ty)
     if cx.infer.var_kind(tys, t0) is not null {
         fallback := if float { tys.intern(.Float(64)) } else { tys.int(true, 32) }
         _ = cx.infer.unify(tys, t0, fallback)
     }
-    t := cx.infer.resolve(cx.s, vals.items[0].ty)
+    t := cx.infer.resolve(cx.s, vals[0].ty)
     ok := if float { tys.kind(t) is .Float(_) } else { tys.is_integer(t) }
     if not ok {
         if not tys.is_error(t) {
@@ -272,7 +272,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
     for i in 0..args.len {
         if .Positional(e) := args[i].kind { exprs.push(e)! }
     }
-    if exprs.items.len is not expected or exprs.items.len is not args.len {
+    if exprs.len is not expected or exprs.len is not args.len {
         cx.error(span, str.format("`@{}` takes {} positional arguments", name, expected)!)
         return error_expr(cx.s, span)
     }
@@ -281,20 +281,20 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
     elem := tys.unit()
     volatile := op is .VolatileLoad or op is .VolatileStore
     if has_ptr {
-        p := cx.expr(&exprs.items[0], null)
+        p := cx.expr(&exprs[0], null)
         // The operation depends on the pointee type, so an untyped literal's type is
         // settled here (`x := 0; @atomic_add(&x, 1, .SeqCst)`, §6.1).
         pt := cx.settle(p.ty, p.span)
         match tys.kind(pt) {
             .Ptr(is_const, pointee) => {
                 if writes and is_const {
-                    cx.error(exprs.items[0].span, str.format("`@{}` writes through the pointer, so it needs a `^T`, not `{}`", name, cx.show(pt))!)
+                    cx.error(exprs[0].span, str.format("`@{}` writes through the pointer, so it needs a `^T`, not `{}`", name, cx.show(pt))!)
                 }
                 elem = pointee
             }
             .Error => return error_expr(cx.s, span)
             _ => {
-                cx.error(exprs.items[0].span, str.format("`@{}` needs a pointer `^T`, not `{}`", name, cx.show(pt))!)
+                cx.error(exprs[0].span, str.format("`@{}` needs a pointer `^T`, not `{}`", name, cx.show(pt))!)
                 return error_expr(cx.s, span)
             }
         }
@@ -309,7 +309,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
             _ => if volatile { int or ptr or ek is .Float(_) or cx.s.bits_struct_ty(elem) is not null } else { int or ptr or ek is .Bool }
         }
         if not ok {
-            cx.error(exprs.items[0].span, str.format("`@{}` is not defined on `{}`", name, cx.show(elem))!)
+            cx.error(exprs[0].span, str.format("`@{}` is not defined on `{}`", name, cx.show(elem))!)
         }
         vals.push(p^)!
         if volatile {
@@ -319,11 +319,11 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
     }
     first_value: usize = if has_ptr { 1 } else { 0 }
     for k in 0..n_values {
-        v := cx.expr(&exprs.items[first_value + k], elem)
+        v := cx.expr(&exprs[first_value + k], elem)
         vals.push(cx.coerce(v, elem)^)!
     }
     for k in 0..n_orders {
-        e := &exprs.items[first_value + n_values + k]
+        e := &exprs[first_value + n_values + k]
         v := cx.expr(e, order_ty)
         v = cx.coerce(v, order_ty)
         // Orders C11 does not allow for this operation, when written as constants.
@@ -415,9 +415,9 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
     }
     elems := list(Expr)
     for i in 0..uv.variants.len {
-        elems.push(tir.mk(t, .Variant(tir.VariantExpr(variant: i.trunc(u32), payload: null)), span)^)!
+        elems.push(tir.mk(t, .Variant(tir.VariantExpr(variant: i.to(u32), payload: null)), span)^)!
     }
-    return tir.mk(tys.array(u64(elems.items.len), t), .Array(elems.items), span)
+    return tir.mk(tys.array(u64(elems.len), t), .Array(elems.items), span)
 }
 
 /// `@variant_name(x)`: the name of the variant `x` holds.
@@ -438,7 +438,7 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
     }
     arms := list(tir.Arm)
     for i in 0..uv.variants.len {
-        pat := tir.mk_pat(t, .Variant(i.trunc(u32), null), span)
+        pat := tir.mk_pat(t, .Variant(i.to(u32), null), span)
         body := tir.mk(tys.string_ty(), .Str(uv.variants[i].name), span)
         arms.push(tir.Arm(pat: pat, guard: null, body: body))!
     }
@@ -770,16 +770,16 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
     for a in args {
         if .Positional(e) := a.kind { exprs.push(e)! }
     }
-    if exprs.items.len is not 4 {
+    if exprs.len is not 4 {
         cx.error(span, "`@asm` takes a template, outputs, inputs and clobbers: `@asm(template, outputs, inputs, clobbers)`")
         return error_expr(cx.s, span)
     }
-    if exprs.items.len is not args.len { cx.error(span, "`@asm` takes positional arguments only") }
+    if exprs.len is not args.len { cx.error(span, "`@asm` takes positional arguments only") }
     sys := cx.s.sys_set()
     cx.record_effects(&sys, span)
     vals := list(Expr)
     ok := true
-    template := &exprs.items[0]
+    template := &exprs[0]
     match cx.const_str_here(template) {
         .Str(s) => vals.push(tir.mk(tys.string_ty(), .Str(s), template.span)^)!
         .No => {
@@ -791,7 +791,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
     outputs: u32 = 0
     inputs: u32 = 0
     for k in 0..2 {
-        entries := asm_entries(&exprs.items[k + 1], true)
+        entries := asm_entries(&exprs[k + 1], true)
         for en in entries {
             parts: []ast.TupleElem = empty_slice(ast.TupleElem)
             if .Tuple(ps) := en.kind { parts = ps }
@@ -828,7 +828,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
             if k is 0 { outputs += 1 } else { inputs += 1 }
         }
     }
-    for c in asm_entries(&exprs.items[3], false) {
+    for c in asm_entries(&exprs[3], false) {
         match cx.const_str_here(&c) {
             .Str(s) => vals.push(tir.mk(tys.string_ty(), .Str(s), c.span)^)!
             .No => {

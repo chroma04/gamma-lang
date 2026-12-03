@@ -7,8 +7,8 @@ Sieve :: struct {
     bits: [WORDS]u64
 }
 
-is_set :: fn(s: ^const Sieve, i: usize) -> bool => (s.bits[i / 64] >> (i % 64).trunc(u32)) & 1 is 1
-set_bit :: fn(s: ^Sieve, i: usize) { s.bits[i / 64] |= u64(1) << (i % 64).trunc(u32) }
+is_set :: fn(s: ^const Sieve, i: usize) -> bool => (s.bits[i / 64] >> (i % 64).wrap(u32)) & 1 is 1
+set_bit :: fn(s: ^Sieve, i: usize) { s.bits[i / 64] |= u64(1) << (i % 64).wrap(u32) }
 
 build_sieve :: fn(s: ^Sieve) {
     s.bits = [WORDS]u64(fill: 0)
@@ -31,12 +31,12 @@ build_sieve :: fn(s: ^Sieve) {
 count_primes :: fn(s: ^const Sieve) -> u32 {
     composites: u32 = 0
     for w in s.bits { composites += @popcount(w) }
-    return (LIMIT + 1).trunc(u32) - composites
+    return (LIMIT + 1).to(u32) - composites
 }
 
 mulmod :: fn(a, b, m: u64) -> u64 {
     wide := u128(a) * u128(b)
-    return (wide % u128(m)).trunc(u64)
+    return (wide % u128(m)).to(u64)
 }
 
 powmod :: fn(base, exp, m: u64) -> u64 {

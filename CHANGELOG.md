@@ -8,6 +8,44 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Types are namespaces for functions.** `T.f :: fn(…)` declares a function named `T.f` in
+  the module that declares the struct or union `T`; it is called `T.f(…)` (or `m.T.f(…)`)
+  and, if it takes a `T` first, it is a method of `T`. It does not take the module's name
+  `f`, so two types of one module can each have a `deinit` (spec §3.4, §7.10, Appendix A).
+  `std/fiber` and `std/thread` declare `Waiters` and `WaitGroup` again themselves; the
+  modules `std/fiber/waiters` and `std/thread/wait_group` are gone, and `fiber.wake(w)` is
+  now `w.wake()` (or `fiber.Waiters.wake(w)`).
+- **A struct can embed a slice.** The first field may be `using items: []T` (or `[]const T`),
+  and the struct is then used as its elements: `c[i]`, `c[a..b]`, `for x in c`, `x in c`,
+  `c.len` and the slice's builtin methods are those of `c.items`, and `c` coerces to the
+  slice, so it passes for a slice argument. The struct's own fields and methods come first.
+  The core `List(T)` embeds its `items` this way, so `l[i]`, `l.len` and `for x in l` work
+  on a list (spec §5.10.3, §6.4, §7.7, §7.10). A new lint, `needless-embedded-field`,
+  reports `l.items[i]` and the like, and `gamma lint --fix` removes the `.items`; the
+  compiler, the standard library and the examples are migrated.
+- **A union can include the variants of another.** `LoadError :: union { ..ReadError,
+  ..ParseError, Missing }` declares the variants of both unions as its own, numbered after
+  the variants before them, and an included error lifts into it variant by variant: in
+  `try`, in `return !e` and wherever an `E!T` converts to an `F!T`. Names must not repeat
+  across the included unions, a union cannot include itself, and a union that both
+  includes `E` and carries it is ambiguous to lift into (spec §5.11, §10.6, Appendix A).
+- **Integer narrowing says what happens to a value that does not fit.** Between integer
+  types `x.to(T)` gives the same value and traps if it does not fit (an unspecified value in
+  Fast builds), and `x.wrap(T)` keeps the low bits, as `x.trunc(T)` did. The methods mirror
+  the overflow flavors: `to` is checked like `+`, `wrap` is `%`, `sat` is `|`, `checked` is
+  `?`. `trunc`, `round`, `floor` and `ceil` now convert floats only; on an integer they are an
+  error, and `gamma fix` rewrites an integer `trunc` to `wrap`. Vectors with integer lanes
+  have `wrap(I)` in place of `trunc(I)` (spec §6.6, §18.2, §21.3). The compiler and the
+  standard library use `to` wherever a value was known to fit, and `wrap` for bit and byte
+  manipulation; the checks found a narrowing of a frame size in the interpreter that wrapped
+  silently.
+- **Complex numbers are a library type.** Imaginary literals (`2j`, `1.5j32`), untyped
+  complex constants and the operators on `Complex(T)` are removed, and `Complex` leaves
+  the universe scope. `std/complex` declares `Complex(T)`, an ordinary generic struct with
+  the same layout, whose arithmetic is methods: `add`, `sub`, `mul`, `div` (Smith's
+  algorithm), `neg`, `scale`, `conj` and `abs`; `z * z + c` is now `z.mul(z).add(c)`.
+  Operators never call library code, so a built-in complex type was a privilege no
+  library type could have (spec §5.3, C.8).
 - Integer types have no members: `i64.MAX`, `u8.min` and the like are compile errors that
   name the limit, `@max_value(i64)` or `@min_value(u8)` (spec §5.2), and `gamma fix`
   rewrites them. Before, the error said the type was not a union. The limits written as
@@ -498,7 +536,7 @@ interpreter and playground.
 
 - **Complex numbers**: `Complex(T)` for a float type `T`, a core struct `{ re, im }` with the
   layout of C's `_Complex`, and the operators `+ - * /`, unary `-`, and scaling by a scalar;
-  methods `conj()` and `abs()`. Division is Smith's algorithm (§5.3.1, §7.4.7).
+  methods `conj()` and `abs()`. Division is Smith's algorithm (§5.3, §7.4.7).
   Imaginary literals write complex constants: `3 + 4j` is one untyped complex constant,
   computed exactly and typed by inference (falling back to `Complex(f64)`); `2.5j32` fixes
   the part type. A real constant is a complex number where one is expected and beside one

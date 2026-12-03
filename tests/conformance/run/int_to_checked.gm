@@ -1,0 +1,13 @@
+//! exit: 134
+//! stderr
+// `x.to(T)` between integer types gives the same value at `T` and traps if it does not fit;
+// `x.wrap(T)` keeps the low bits of the two's-complement representation (§6.6, §18.2).
+main :: fn() needs Out {
+    a: u64 = 300
+    b: i32 = -1
+    print("{} {} {}\n", a.wrap(u8), b.wrap(u32), b.wrap(u8))
+    print("{} {} {} {}\n", a.to(u16), b.to(i64), u8(7).to(i8), i64(-128).to(i8))
+    w := u128(1) << 100
+    print("{} {}\n", w.wrap(u64), (w >> 90).to(u16))
+    print("{}\n", a.to(u8))
+}

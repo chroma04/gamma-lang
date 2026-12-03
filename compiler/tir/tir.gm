@@ -28,8 +28,6 @@ pub ExprKind :: union {
     Float: f64
     /// A float literal whose type is still being inferred (or a type parameter).
     UntypedFloat: ^const ratio.Rat
-    /// An imaginary or complex constant whose type is still being inferred: its parts.
-    UntypedComplex: ^const (re: ratio.Rat, im: ratio.Rat)
     Bool: bool
     Str: []const u8
     CStr: []const u8
@@ -377,6 +375,11 @@ pub Coercion :: union {
     WrapOptional
     WrapOk
     LiftErr: u32
+    /// A value of a union `E` as the union `F` that includes `E`'s variants by spread: the
+    /// variant of the same name, with the same payload (§10.6).
+    Spread
+    /// `E!T` → `F!T` where `F` includes `E` by spread.
+    SpreadErr
     FromNever
     PtrToPtr
     ArrayPtrToSlice
@@ -405,8 +408,10 @@ pub lane_scalar :: fn(op: LaneOp) -> Builtin => match op {
 pub Builtin :: union {
     /// `T(x)`: a lossless conversion (§6.5).
     Convert
-    /// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat` (§6.6).
+    /// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat` (§6.6). `Trunc` on
+    /// an integer is `x.wrap(T)`, the low bits; `Narrow` is the integer `x.to(T)`, checked.
     Trunc
+    Narrow
     Round
     Floor
     Ceil
@@ -590,9 +595,6 @@ pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc => 
 
 /// The untyped float constant `r`.
 pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(new(r)!)
-
-/// The untyped complex constant with the parts `re` and `im`.
-pub untyped_complex :: fn(re, im: ratio.Rat) -> ExprKind needs Alloc => .UntypedComplex(new((re: re, im: im))!)
 
 /// Calls `f` on each direct sub-expression, including those inside statements and
 /// conditions.

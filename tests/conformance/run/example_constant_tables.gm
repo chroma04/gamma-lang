@@ -18,7 +18,7 @@ SQUARES :: squares(8)
 
 squares :: fn(N :: usize) -> [N]u32 {
     out: [N]u32 = ---
-    for i in 0..N { out[i] = (i * i).trunc(u32) }
+    for i in 0..N { out[i] = (i * i).to(u32) }
     return out
 }
 

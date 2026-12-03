@@ -89,8 +89,8 @@ The test handlers are in-memory: nothing blocks, so timeouts are accepted and ig
 Numbers, slices, pointers and unions have methods built into the language (§21.3),
 so no module repeats them. The ones people look for most:
 
-- Integers: `x.trunc(T)`, `x.checked(T)`, `x.sat(T)` (narrowing), `x.to(f64)` (to a
-  float), `bits(T)`, `min`, `max`, `clamp`, `abs`, `unsigned_abs`, `abs_diff`, `pow` and
+- Integers: `x.to(T)` (checked), `x.wrap(T)` (low bits), `x.checked(T)`, `x.sat(T)`
+  (narrowing), `x.to(f64)` (to a float), `bits(T)`, `min`, `max`, `clamp`, `abs`, `unsigned_abs`, `abs_diff`, `pow` and
   its `pow_wrap`, `pow_sat` and `pow_checked` forms.
 - Floats: `round(T)`, `floor(T)`, `ceil(T)`, `trunc(T)` (to integers, checked),
   `checked(T)`, `sat(T)`, `to(F)`, `bits(T)`, `is_nan`, `is_inf`, `is_finite`, `sign_bit`,

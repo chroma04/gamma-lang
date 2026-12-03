@@ -36,8 +36,8 @@ when target.os is .Linux {
     system_executable :: fn() -> ?string needs Alloc {
         buf: [4096]u8 = ---
         n := sys.readlink(c"/proc/self/exe", buf[..].ptr, buf.len)
-        if n <= 0 or n.trunc(usize) >= buf.len { return null }
-        return clone(buf[0..n.trunc(usize)])
+        if n <= 0 or n.to(usize) >= buf.len { return null }
+        return clone(buf[0..n.to(usize)])
     }
 } else when target.os is .MacOS {
     sys :: foreign "c" {
@@ -48,7 +48,7 @@ when target.os is .Linux {
     /// The path of the executable, with links resolved.
     system_executable :: fn() -> ?string needs Alloc {
         buf: [4096]u8 = ---
-        size: u32 = buf.len.trunc(u32)
+        size: u32 = buf.len.to(u32)
         if sys._NSGetExecutablePath(buf[..].ptr, &size) is not 0 { return null }
         n: usize = 0
         while n < buf.len and buf[n] is not 0 { n += 1 }
@@ -67,7 +67,7 @@ when target.os is .Linux {
     /// The path of the executable, from UTF-16 to UTF-8.
     system_executable :: fn() -> ?string needs Alloc {
         wide: [4096]u16 = ---
-        n := usize(kernel32.GetModuleFileNameW(null, wide[..].ptr, wide.len.trunc(u32)))
+        n := usize(kernel32.GetModuleFileNameW(null, wide[..].ptr, wide.len.to(u32)))
         if n is 0 or n >= wide.len { return null }
         out := list(u8)
         i: usize = 0
@@ -80,19 +80,19 @@ when target.os is .Linux {
                 i += 1
             }
             if c < 0x80 {
-                out.push(c.trunc(u8))!
+                out.push(c.wrap(u8))!
             } else if c < 0x800 {
-                out.push((0xc0 | (c >> 6)).trunc(u8))!
-                out.push((0x80 | (c & 0x3f)).trunc(u8))!
+                out.push((0xc0 | (c >> 6)).wrap(u8))!
+                out.push((0x80 | (c & 0x3f)).wrap(u8))!
             } else if c < 0x10000 {
-                out.push((0xe0 | (c >> 12)).trunc(u8))!
-                out.push((0x80 | ((c >> 6) & 0x3f)).trunc(u8))!
-                out.push((0x80 | (c & 0x3f)).trunc(u8))!
+                out.push((0xe0 | (c >> 12)).wrap(u8))!
+                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))!
+                out.push((0x80 | (c & 0x3f)).wrap(u8))!
             } else {
-                out.push((0xf0 | (c >> 18)).trunc(u8))!
-                out.push((0x80 | ((c >> 12) & 0x3f)).trunc(u8))!
-                out.push((0x80 | ((c >> 6) & 0x3f)).trunc(u8))!
-                out.push((0x80 | (c & 0x3f)).trunc(u8))!
+                out.push((0xf0 | (c >> 18)).wrap(u8))!
+                out.push((0x80 | ((c >> 12) & 0x3f)).wrap(u8))!
+                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))!
+                out.push((0x80 | (c & 0x3f)).wrap(u8))!
             }
         }
         return string(out.items)

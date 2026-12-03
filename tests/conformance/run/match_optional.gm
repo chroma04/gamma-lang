@@ -27,7 +27,7 @@ parse :: fn(s: string) -> ParseError!u16 {
 
 describe :: fn(s: string) -> u16 => parse(s) else e => match e {
     .Empty       => 0
-    .BadDigit(i) => 1000 + u16(i.trunc(u8))
+    .BadDigit(i) => 1000 + u16(i.to(u8))
 }
 
 main :: fn() needs Out {

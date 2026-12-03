@@ -138,7 +138,7 @@ int_is :: fn(v: json.Value, key: string, want: usize) -> bool {
     m := json.get(v, key) else return false
     if .Number(n) := m {
         got := json.to_i64(n) else return false
-        return got is want.trunc(i64)
+        return got is want.to(i64)
     }
     return false
 }

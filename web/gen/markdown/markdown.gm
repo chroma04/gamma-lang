@@ -41,7 +41,7 @@ slug :: fn(s: string) -> string needs Alloc {
 
 /// Whether the character is a letter or a digit (of the scripts this generator knows).
 is_alphanumeric_cp :: fn(cp: u32) -> bool {
-    if cp < 0x80 { return is_ascii_alnum(cp.trunc(u8)) }
+    if cp < 0x80 { return is_ascii_alnum(cp.wrap(u8)) }
     if cp in (0xAA, 0xB5, 0xBA) { return true }
     if cp in 0xC0..=0x24F { return cp not in (0xD7, 0xF7) }
     return cp in 0x370..=0x3FF or cp in 0x400..=0x52F or cp in 0x3040..=0x30FF or cp in 0x4E00..=0x9FFF
@@ -65,8 +65,8 @@ base64url :: fn(data: []const u8) -> string needs Alloc {
     while i < data.len {
         chunk := if data.len - i >= 3 { 3 } else { data.len - i }
         n: u32 = 0
-        for k in 0..chunk { n |= u32(data[i + k]) << (16 - 8 * k.trunc(u32)) }
-        for k in 0..=chunk { out.push(alphabet[usize((n >> (18 - 6 * k.trunc(u32))) & 63)])! }
+        for k in 0..chunk { n |= u32(data[i + k]) << (16 - 8 * k.wrap(u32)) }
+        for k in 0..=chunk { out.push(alphabet[usize((n >> (18 - 6 * k.wrap(u32))) & 63)])! }
         i += chunk
     }
     return out.items

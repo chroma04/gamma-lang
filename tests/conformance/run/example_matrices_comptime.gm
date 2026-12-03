@@ -111,7 +111,7 @@ PASCAL :: pascal(12)
 crc_table :: fn(poly: u32) -> [256]u32 {
     table: [256]u32 = ---
     for n in 0..256 {
-        c := n.trunc(u32)
+        c := n.to(u32)
         for _ in 0..8 {
             c = if c & 1 is 1 { (c >> 1) ~ poly } else { c >> 1 }
         }
@@ -125,7 +125,7 @@ CRC :: crc_table(0xEDB88320)
 crc32 :: fn(data: string) -> u32 {
     crc: u32 = 0xFFFFFFFF
     for b in bytes(data) {
-        crc = (crc >> 8) ~ CRC[((crc ~ u32(b)) & 0xFF).trunc(usize)]
+        crc = (crc >> 8) ~ CRC[((crc ~ u32(b)) & 0xFF).wrap(usize)]
     }
     return crc ~ 0xFFFFFFFF
 }
