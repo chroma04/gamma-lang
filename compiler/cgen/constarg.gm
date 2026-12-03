@@ -83,8 +83,8 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
         .Zero(_) => {}
         .Uninit(_) => return false
         .Temp(t) => {
-            if uses[usize(t)] is not 1 { return false }
-            i := defs[usize(t)] else return false
+            if uses[t] is not 1 { return false }
+            i := defs[t] else return false
             match i.op {
                 .Str(_, s, cstr) => {
                     sc.relocs.push(SiteReloc(offset: off, data: s))!
@@ -94,7 +94,7 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
                     }
                 }
                 .Aggregate(_, items) => {
-                    ty := f.temps[usize(t)]
+                    ty := f.temps[t]
                     if g.ty.bits_layout(ty) is not null { return false }
                     esz: u64 = 0
                     offs: []const u64 = empty_slice(u64)

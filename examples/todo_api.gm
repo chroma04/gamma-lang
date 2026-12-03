@@ -39,7 +39,7 @@ write_todo :: fn(w: ^json.Writer, n: Todo) -> json.WriteError!() {
     try w.key("text")
     try w.write_string(n.text)
     try w.end_object()
-    return ()
+    return
 }
 
 // Answers with `status` and a JSON body `{"error": message}`.
@@ -47,7 +47,7 @@ fail :: fn(res: ^http.Response, status: u16, message: string) -> AllocError!() {
     res.status = status
     try res.add_header("Content-Type", "application/json")
     try res.body.write("{{\"error\": \"{}\"}}\n", message)
-    return ()
+    return
 }
 
 // Adds the todo in the JSON `body` to the store.
@@ -69,7 +69,7 @@ write_json :: fn(res: ^http.Response, n: Todo) -> AllocError!() {
     w := json.writer(&res.body)
     write_todo(&w, n) else return !.OutOfMemory
     try res.body.push('\n')
-    return ()
+    return
 }
 
 /// Answers one request.
@@ -83,7 +83,7 @@ handle :: fn(store: ^Store, req: http.Request, res: ^http.Response) -> AllocErro
         for n in store.todos { write_todo(&w, n) else return !.OutOfMemory }
         w.end_array() else return !.OutOfMemory
         try res.body.push('\n')
-        return ()
+        return
     }
     id_text := str.strip_prefix(req.path, "/todos/") else return fail(res, 404, "not found")
     id := str.parse_int(u32, id_text) else return fail(res, 404, "not found")

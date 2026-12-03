@@ -114,7 +114,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         if s := fg.passed_spec(f) { name = fg.g.queue_spec(f, s) } else { name = fg.g.callee_name(f) }
     }
     tys := list(Ty)
-    for p in def.params { tys.push(def.locals[usize(p)].ty)! }
+    for p in def.params { tys.push(def.locals[p].ty)! }
     r := ""
     if fg.g.is_plain(f) {
         // C's `_Bool` crosses the boundary as 0 or 1 either way.

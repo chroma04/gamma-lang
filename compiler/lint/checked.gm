@@ -41,6 +41,9 @@ pub Finding :: union {
     StaleElementPointer: (span: source.Span, name: string, list: source.Span, growth: source.Span)
     /// The `.name` of a read of the slice a struct embeds, where the struct would do.
     NeedlessEmbedded: source.Span
+    /// `usize(x)` as an index or slice bound (`span`), where `x` (at `arg`) has an
+    /// unsigned type, which an index may have.
+    NeedlessIndexConversion: (span: source.Span, arg: source.Span)
 }
 
 /// How a local is changed (its uses by name are in `Sema.local_uses`).
@@ -98,13 +101,13 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     s := c.s
-    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
+    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
     fn_decl := list(?usize)
     for _ in 0..s.fns.len { fn_decl.push(null)! }
     for i in 0..s.l.decls.len {
         if .Done(v) := s.state(i) {
             if .Fn(f) := v {
-                if fn_decl[usize(f)] is null { fn_decl[usize(f)] = i }
+                if fn_decl[f] is null { fn_decl[f] = i }
             }
         }
     }
@@ -116,10 +119,10 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         calls := list(u32)
         c.visit(f, body, &calls)
         outer := s.nested_owner.get(f) else f
-        me := fn_decl[usize(outer)]
+        me := fn_decl[outer]
         for callee in calls {
             g := sema.generic_of(s, callee)
-            if d := fn_decl[usize(g)] {
+            if d := fn_decl[g] {
                 if me is not d { c.fn_uses[d] = true }
             }
         }
@@ -129,10 +132,10 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         calls := list(u32)
         c.visit(sema.NO_FN, init, &calls)
         for callee in calls {
-            if d := fn_decl[usize(sema.generic_of(s, callee))] { c.fn_uses[d] = true }
+            if d := fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
         }
     }
-    for f in s.export_fns { c.as_value[usize(f)] = true }
+    for f in s.export_fns { c.as_value[f] = true }
     // Locals and parameters.
     growth := growth_summaries(s)
     for i in 0..s.defs.len {
@@ -206,6 +209,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         c.out.push(Finding.UnusedDecl(d.name.name, d.name.span, d.item.span, what))!
     }
     for span in s.needless_embedded { c.out.push(Finding.NeedlessEmbedded(span))! }
+    for (span, arg) in s.needless_conversions { c.out.push(Finding.NeedlessIndexConversion(span, arg))! }
     kept := list(Finding)
     for f in c.out {
         keep := match f {
@@ -213,6 +217,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             .SelfComparison(span, _) => file_ok(span)
             .SelfAssignment(span) => file_ok(span)
             .NeedlessEmbedded(span) => file_ok(span)
+            .NeedlessIndexConversion(span, _) => file_ok(span)
             _ => true
         }
         if keep { kept.push(f)! }
@@ -232,7 +237,7 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
         .Public => c.program
     }
     span := decl.name.span
-    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
+    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
     if not candidate or name is "main" or s.l.modules[decl.module].is_prelude or not file_ok or s.is_used_outside(d) {
         return null
     }
@@ -295,12 +300,12 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
         .Call(callee, _) => if .Fn(g) := callee { calls.push(g)! }
         .FnRef(g), .Closure(g) => {
             calls.push(g)!
-            c.as_value[usize(sema.generic_of(c.s, g))] = true
+            c.as_value[sema.generic_of(c.s, g)] = true
         }
         .Block(b) => c.block_stmts(f, b.stmts)
         .Match(_, arms) => {
             for a in arms { c.binds(f, a.pat) }
-            if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[usize(f)], arms, &c.out) }
+            if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[f], arms, &c.out) }
         }
         .If(x) => {
             for cp in x.cond {

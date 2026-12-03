@@ -46,7 +46,7 @@ present_only_bindings :: fn(def: ^const tir.FnDef, arms: []const tir.Arm, out: ^
                 if j is not i and arms[j].guard is null and not is_catch_all(arms[j].pat) and names_absent(arms[j].pat, b.path) { handled = true }
             }
             if not handled {
-                name := def.locals[usize(b.local)].name
+                name := def.locals[b.local].name
                 out.push(Finding.PresentOnlyBinding(b.span, name, ca.pat.span, b.is_result))!
             }
         }

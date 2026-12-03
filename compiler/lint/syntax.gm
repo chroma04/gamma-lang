@@ -68,7 +68,7 @@ Case :: union {
     Any
 }
 
-text :: fn(w: ^const Walk, span: source.Span) -> string => w.sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+text :: fn(w: ^const Walk, span: source.Span) -> string => w.sm.file(span.file).text[span.lo..span.hi]
 
 push :: fn(w: ^Walk, d: diag.Diagnostic) needs Alloc {
     w.facts.diags.push(d)!
@@ -297,7 +297,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
 /// The error capture `else e => …`; `removable` if `else …` without it means the same.
 capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
     w.check_name(name, .Snake, "local")
-    src := w.sm.file(name.span.file).text[usize(name.span.hi)..]
+    src := w.sm.file(name.span.file).text[name.span.hi..]
     fix: ?(at: source.Span, to: string) = null
     trimmed := str.trim_start(src)
     if removable and trimmed.starts_with("=>") {
@@ -451,7 +451,7 @@ pop_label :: fn(w: ^Walk, label: ?ast.Ident) needs Alloc {
     if entry.used { return }
     file := l.span.file
     // `name:` and the blanks after it.
-    rest := w.sm.file(file).text[usize(l.span.hi)..]
+    rest := w.sm.file(file).text[l.span.hi..]
     colon := rest.index_of(':') else 0
     after: usize = 0
     while colon + 1 + after < rest.len and rest[colon + 1 + after] in (' ', '\t') { after += 1 }
@@ -539,6 +539,11 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
         .Block(b) => w.block(&b)
         .Return(?v) => {
             if x := v {
+                if .Tuple(elems) := x.kind and elems.len is 0 {
+                    d := lint_diag(e.span, "needless-unit-return", "`return ()` is `return`")
+                    d.add_fix("write `return`", e.span, "return")
+                    w.push(d)
+                }
                 w.paren_at("the returned value", x, false)
                 w.expr(x)
             }

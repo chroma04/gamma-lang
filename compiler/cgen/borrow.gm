@@ -23,7 +23,7 @@ borrowed_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     out := list(bool)
     any := false
     for p in def.params {
-        c := g.ty.by_ref(def.locals[usize(p)].ty)
+        c := g.ty.by_ref(def.locals[p].ty)
         out.push(c)!
         if c { any = true }
     }
@@ -57,7 +57,7 @@ steady_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     all := g.steady?
     // A copy: callers adjust it.
     copy := list(bool)
-    for x in all[usize(f)] { copy.push(x)! }
+    for x in all[f] { copy.push(x)! }
     return copy.items
 }
 
@@ -79,8 +79,8 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
     for gl in prog.s.globals {
         if cell := gl.value { value_fn_refs(cell.v, escaping.items, &seen) }
     }
-    for f in prog.s.export_fns { escaping[usize(f)] = true }
-    if h := prog.s.trap_hook { escaping[usize(h)] = true }
+    for f in prog.s.export_fns { escaping[f] = true }
+    if h := prog.s.trap_hook { escaping[h] = true }
     // Debug information shows parameters in the frame, so they are copied there.
     debug_info := g.opts.debug_info
     written := list([]u32)
@@ -98,7 +98,7 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
         eligible := not debug_info and d.kind is .Named and d.parent is null and d.body is not null and not escaping[i]
         row := list(bool)
         for p in d.params {
-            row.push(eligible and g.ty.by_ref(d.locals[usize(p)].ty) and p not in written[i] and captured.get((f, p)) is null)!
+            row.push(eligible and g.ty.by_ref(d.locals[p].ty) and p not in written[i] and captured.get((f, p)) is null)!
         }
         steady.push(row.items)!
     }
@@ -110,7 +110,7 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
         calls := list(DirectCall)
         direct_calls(b, &calls)
         for c in calls {
-            row := steady[usize(c.callee)]
+            row := steady[c.callee]
             for k in 0..c.args.len {
                 if k < row.len and row[k] and not steady_arg(g, caller, &c.args[k], written[i], &captured) {
                     row[k] = false
@@ -257,13 +257,13 @@ mutated_locals :: fn(g: ^Gen, e: ^Expr, out: ^List(u32)) needs Alloc {
         .Slice(sl) => { if l := g.prog.s.root_local(sl.base) { out.push(l)! } }
         .Block(b) => {
             mutated_in_block(g, b, out)
-            return ()
+            return
         }
         .Loop(l) => {
             each_cond(l.cond, fn(x: ^Expr) { mutated_locals(g, x, out) })
             mutated_in_block(g, l.body, out)
             if s := l.step { mutated_locals(g, s, out) }
-            return ()
+            return
         }
         _ => {}
     }
@@ -290,8 +290,8 @@ mutated_in_block :: fn(g: ^Gen, b: ^tir.Block, out: ^List(u32)) needs Alloc {
 /// Marks the functions that `e` refers to other than as the callee of a direct call.
 fn_refs :: fn(e: ^Expr, out: []bool) {
     match e.kind {
-        .FnRef(f) => { out[usize(f)] = true }
-        .Closure(f) => { out[usize(f)] = true }
+        .FnRef(f) => { out[f] = true }
+        .Closure(f) => { out[f] = true }
         _ => {}
     }
     tir.for_each_child(e, fn(x: ^Expr) { fn_refs(x, out) })
@@ -301,7 +301,7 @@ fn_refs :: fn(e: ^Expr, out: []bool) {
 /// holds the cells already visited.
 value_fn_refs :: fn(v: tir.Value, out: []bool, seen: ^hash_map.HashMap(usize, bool)) needs Alloc {
     match v {
-        .Fn(f) => { out[usize(f)] = true }
+        .Fn(f) => { out[f] = true }
         .Agg(a) => for x in a.elems { value_fn_refs(x, out, seen) }
         .Ptr(pl) => cell_fn_refs(pl.cell, out, seen)
         .Slice(start, _) => cell_fn_refs(start.cell, out, seen)

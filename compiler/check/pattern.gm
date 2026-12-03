@@ -474,7 +474,7 @@ declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
 /// Whether `t` is a `#c_union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
     .Adt(id, _) := cx.s.tys.kind(t) else return false
-    return cx.s.adts[usize(id)].kind is .CUnion(_)
+    return cx.s.adts[id].kind is .CUnion(_)
 }
 
 /// The error for matching a value of `#c_union` type `t` (§5.11.1).

@@ -13,7 +13,7 @@ be32 :: fn(b: []const u8, i: usize) -> u32 {
 
 put32 :: fn(out: ^List(u8), v: u32) -> AllocError!() {
     for k in 0..4 { try out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return ()
+    return
 }
 
 // Appends a chunk: its length, type, data and the CRC of type and data.
@@ -23,7 +23,7 @@ chunk :: fn(out: ^List(u8), kind: string, data: []const u8) -> AllocError!() {
     try out.extend(kind)
     try out.extend(data)
     try put32(out, crc32.checksum(out[start..]))
-    return ()
+    return
 }
 
 // The Paeth predictor of PNG filter type 4.
@@ -119,7 +119,7 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
         if i is packed.len { break }
     }
     try chunk(out, "IEND", "")
-    return ()
+    return
 }
 
 // The starting column and row and the steps of the seven passes of Adam7 interlacing.
@@ -170,7 +170,7 @@ pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
             Color(r: g, g: g, b: g)
         }
         2 => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d))
-        3 => if usize(s0) < info.palette_len { info.palette[usize(s0)] } else { BLACK }
+        3 => if usize(s0) < info.palette_len { info.palette[s0] } else { BLACK }
         4 => {
             g := to8(s0, d)
             Color(r: g, g: g, b: g, a: to8(sample(row, x * n + 1, d), d))

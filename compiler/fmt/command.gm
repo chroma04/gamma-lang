@@ -111,7 +111,7 @@ collect_gm_files :: fn(path: string, out: ^List(string)) -> IoError!() needs All
     if load.is_dir(path) { return collect_dir(path, out) }
     _ = try Fs.stat(path)
     out.push(path)!
-    return ()
+    return
 }
 
 collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + Fs {
@@ -133,7 +133,7 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
             out.push(entry)!
         }
     }
-    return ()
+    return
 }
 
 /// The extension of a file name: what follows its last `.`, unless that is its start.

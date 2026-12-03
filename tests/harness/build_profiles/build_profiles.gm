@@ -133,7 +133,7 @@ no_objects :: fn(w: ^const World) -> kit.Fail!() needs Alloc + Fs {
     if objects.len > 0 {
         return !w.t.fail("object files of packages stay in the cache: {}", str.join(objects, ", ")!)
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -182,7 +182,7 @@ shim_package :: fn(w: ^const World, build: string) -> kit.Fail!() needs kit.Run 
     try w.write("app/c/include/shim.h", SHIM_H)
     try w.write("app/c/shim.c", shim_c(0))
     try w.write("app/main.gm", SHIM_MAIN)
-    return ()
+    return
 }
 
 SHIM_BUILD :: "[build]\nc-sources = [\"c/shim.c\"]\ninclude-dirs = [\"c/include\"]\n"
@@ -209,7 +209,7 @@ c_sources_work_with_every_command :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
     try w.no_objects()
     // `check` does not need the C compiler's work.
     _ = try w.ok("app", [_]string("check", "main.gm"))
-    return ()
+    return
 }
 
 TLS_C :: "_Thread_local int tls_count = 5;\nint tls_bump(void) { return ++tls_count; }\n"
@@ -251,7 +251,7 @@ thread_local_c_variables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.prints("app", [_]string("run", "main.gm"), "41 41 106\n")
     // The interpreter cannot reach the C variable, so the program runs natively.
     try w.prints("app", [_]string("run", "--backend=interp", "main.gm"), "41 41 106\n")
-    return ()
+    return
 }
 
 c_objects_follow_changes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -288,7 +288,7 @@ c_objects_follow_changes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c.set("CFLAGS", "-DBONUS=7")
     out := try t.run_ok(c)
     try t.expect_text("the output", "22\n", out.out)
-    return ()
+    return
 }
 
 c_compile_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -306,7 +306,7 @@ c_compile_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try w.bad("app", [_]string("run", "main.gm"))
     try t.expect_contains("the error message", out.err, "c/nope.c")
     try t.expect_contains("the error message", out.err, "not a file")
-    return ()
+    return
 }
 
 profiles_and_precedence :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -363,7 +363,7 @@ mode = "debug"
     try w.write("plain/gamma.toml", "[package]\nname = \"plain\"\n")
     try w.write("plain/main.gm", MODE_MAIN)
     try w.fails_with("plain", [_]string("run", "--profile=x", "main.gm"), "defines no")
-    return ()
+    return
 }
 
 debug_info_comes_from_the_manifest :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -377,7 +377,7 @@ debug_info_comes_from_the_manifest :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
         exe := if target.os is .Windows { "app/out.exe" } else { "app/out" }
         try t.check(fs.exists(w.at(exe)), "{} was not built", exe)
     }
-    return ()
+    return
 }
 
 Case :: struct {
@@ -408,7 +408,7 @@ manifest_errors_have_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         checked := try w.gamma("app", [_]string("check", "main.gm"))
         try t.expect_contains("the message of `check`", checked.err, c.msg)
     }
-    return ()
+    return
 }
 
 /// A dependency package that wraps C: its own C source and include directory.
@@ -432,7 +432,7 @@ lib :: foreign "c" {
 pub value :: fn() -> i32 needs Sys => lib.wrap_value()
 `,
     )
-    return ()
+    return
 }
 
 WRAP_MAIN :: `
@@ -461,7 +461,7 @@ wrap_app :: fn(w: ^const World, dep: string) -> kit.Fail!() needs kit.Run {
     try w.write("app/inc/config.h", "#define OWN_BASE 1000\n")
     try w.write("app/own.c", "#include \"config.h\"\nint own_value(void) { return OWN_BASE; }\n")
     try w.write("app/main.gm", WRAP_MAIN)
-    return ()
+    return
 }
 
 path_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -479,7 +479,7 @@ path_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.fails_with("app", [_]string("run", "."), "not inside the package")
     try w.write("wrap/gamma.toml", "[package]\nname = \"wrap\"\n[build]\nlib-dirs = [\"/usr/lib\"]\n")
     try w.fails_with("app", [_]string("run", "."), "not inside the package")
-    return ()
+    return
 }
 
 /// The `file:` URL of the local directory `p`, as git takes it (`file:///D:/x` on Windows).
@@ -504,7 +504,7 @@ git_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.prints("app", [_]string("run", "--backend=c", "."), "42 1000\n")
     _ = try w.ok("app", [_]string("test", "."))
     try w.no_objects()
-    return ()
+    return
 }
 
 /// Runs git in the repository `wrap` of the world.
@@ -518,7 +518,7 @@ git :: fn(w: ^const World, args: []const string) -> kit.Fail!() needs kit.Run {
     c.set("GIT_COMMITTER_NAME", "t")
     c.set("GIT_COMMITTER_EMAIL", "t@example.com")
     _ = try w.t.run_ok(c)
-    return ()
+    return
 }
 
 libraries_and_library_directories :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -550,7 +550,7 @@ main :: fn() needs Out + Sys {
     try w.prints("app", [_]string("run", "--backend=c", "main.gm"), "42\n")
     _ = try w.ok("app", [_]string("build", "main.gm", "-o", "app.out"))
     try w.built_prints("app/app.out", "42\n")
-    return ()
+    return
 }
 
 ldflags_of_the_manifest_reach_the_linker :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -558,5 +558,5 @@ ldflags_of_the_manifest_reach_the_linker :: fn(t: ^kit.T) -> kit.Fail!() needs k
     w := try world(t, "ldflags")
     try w.shim_package(str.format("{}ldflags = [\"-lnonexistent_library_for_test\"]\n", SHIM_BUILD)!)
     try w.fails_with("app", [_]string("build", "main.gm"), "nonexistent_library_for_test")
-    return ()
+    return
 }

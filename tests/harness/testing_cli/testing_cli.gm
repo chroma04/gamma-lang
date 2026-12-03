@@ -132,7 +132,7 @@ only_imported_modules_run_without_all :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     out := try gamma(t, p, [_]string("test"))
     try t.check(out.success(), "{}{}", out.out, out.err)
     try t.expect_text("stdout", "test \"sum\" ... ok\n1 passed, 0 failed\n", out.out)
-    return ()
+    return
 }
 
 all_runs_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -140,14 +140,14 @@ all_runs_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try gamma(t, p, [_]string("test", "--all"))
     try t.check(out.success(), "{}{}", out.out, out.err)
     try t.expect_text("stdout", "test \"sum\" ... ok\ntest \"double\" in util ... ok\n2 passed, 0 failed\n", out.out)
-    return ()
+    return
 }
 
 show_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p := try package(t, "show_output", package_files())
     out := try gamma(t, p, [_]string("test", "--show-output"))
     try t.expect_text("stdout", "test \"sum\" ... ok\n    hello from the test\n1 passed, 0 failed\n", out.out)
-    return ()
+    return
 }
 
 time_is_opt_in :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -160,7 +160,7 @@ time_is_opt_in :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(str.strip_prefix(first, "test \"sum\" ... ok (") is not null, "{}", first)
     last := lines[lines.len - 1]
     try t.check(str.strip_prefix(last, "1 passed, 0 failed (finished in ") is not null, "{}", last)
-    return ()
+    return
 }
 
 parallel_runs_print_in_order :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -177,7 +177,7 @@ parallel_runs_print_in_order :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the output of the parallel run", sequential.out, parallel.out)
     try t.check(str.strip_prefix(parallel.out, "test \"t00\" ... ok\ntest \"t01\" ... ok\n") is not null, "{}", parallel.out)
     try t.check(str.strip_suffix(parallel.out, "11 passed, 1 failed\n") is not null, "{}", parallel.out)
-    return ()
+    return
 }
 
 coverage_counts_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -195,7 +195,7 @@ coverage_counts_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_hits(t, info, try line_of(t, MAIN, "s: u64 = 0"), 1)
     // Without a test run, nothing in the standard library counts.
     try t.check(not str.contains(info, "prelude"), "{}", info)
-    return ()
+    return
 }
 
 unwritable_tracefile :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -204,7 +204,7 @@ unwritable_tracefile :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try gamma(t, p, [_]string("test", "--all", flag))
     try t.check(not out.success(), "{}", out.out)
     try t.expect_contains("stderr", out.err, "cannot write")
-    return ()
+    return
 }
 
 COVERAGE_C :: `count :: fn(n: u64) -> u64 {
@@ -274,7 +274,7 @@ coverage_on_the_c_back_end :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     interp := try gamma(t, p, [_]string("test", "--backend=interp", "--coverage"))
     try t.check(interp.code() is 2, "{}", interp.out)
     try t.expect_contains("stderr", interp.err, "`--coverage` needs the C back end")
-    return ()
+    return
 }
 
 duplicate_names_are_per_kind :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -284,7 +284,7 @@ duplicate_names_are_per_kind :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not out.success(), "{}", out.out)
     try t.expect_contains("stderr", out.err, "the benchmark \"a\" is declared twice")
     try t.check(not str.contains(out.err, "the test \"a\""), "{}", out.err)
-    return ()
+    return
 }
 
 benchmarks_report_the_time_per_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -300,7 +300,7 @@ benchmarks_report_the_time_per_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     try t.expect_text("the last line", "2 run, 0 failed", lines[2])
     filtered := try gamma(t, p, [_]string("bench", "--all", "--filter=double"))
     try t.check(str.strip_suffix(filtered.out, "1 run, 0 failed, 1 filtered out\n") is not null, "{}", filtered.out)
-    return ()
+    return
 }
 
 benchmarks_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -310,7 +310,7 @@ benchmarks_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(out.success(), "{}{}", out.out, out.err)
     try t.check(str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null, "{}", out.out)
     try t.check(str.strip_suffix(out.out, "1 run, 0 failed\n") is not null, "{}", out.out)
-    return ()
+    return
 }
 
 a_failing_benchmark_fails :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -321,7 +321,7 @@ a_failing_benchmark_fails :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not out.success(), "{}", out.out)
     try t.expect_contains("stdout", out.out, "bench \"broken\" ... FAILED")
     try t.check(str.strip_suffix(out.out, "0 run, 1 failed\n") is not null, "{}", out.out)
-    return ()
+    return
 }
 
 tests_check_benchmarks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -330,7 +330,7 @@ tests_check_benchmarks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try gamma(t, p, [_]string("test"))
     try t.check(not out.success(), "{}", out.out)
     try t.expect_contains("stderr", out.err, "no_such_function")
-    return ()
+    return
 }
 
 invalid_option_values_are_named :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -340,13 +340,13 @@ invalid_option_values_are_named :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", err, "invalid value `bogus` for --backend")
     err = try usage_error(t, [_]string("check", "--diag-format=bogus", "x.gm"))
     try t.expect_contains("stderr", err, "invalid value `bogus` for --diag-format")
-    return ()
+    return
 }
 
 lsp_rejects_unknown_options :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     err := try usage_error(t, [_]string("lsp", "--bogus"))
     try t.expect_contains("stderr", err, "unknown option `--bogus`")
-    return ()
+    return
 }
 
 HANGS :: `
@@ -373,7 +373,7 @@ check_timeout :: fn(t: ^kit.T, out: kit.Output, elapsed_ms: u64) -> kit.Fail!() 
     try t.expect_contains("stdout", out.out, "timed out after 1 s")
     try t.check(str.strip_suffix(out.out, "1 passed, 1 failed\n") is not null, "{}", out.out)
     try t.check(elapsed_ms < 60_000, "the run took {} ms", elapsed_ms)
-    return ()
+    return
 }
 
 a_test_that_runs_too_long_fails :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -386,7 +386,7 @@ a_test_that_runs_too_long_fails :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     started = Clock.now()
     out = try gamma(t, p, [_]string("test", "--backend=c", "--timeout=1", "--jobs=2"))
     try check_timeout(t, out, Clock.now().since(started).to_ms())
-    return ()
+    return
 }
 
 the_timeout_must_be_positive :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -394,7 +394,7 @@ the_timeout_must_be_positive :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         err := try usage_error(t, [_]string("test", bad, "x.gm"))
         try t.expect_contains("stderr", err, "`--timeout` needs a positive number of seconds")
     }
-    return ()
+    return
 }
 
 INTERP_TESTS :: `
@@ -440,7 +440,7 @@ tests_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         native := try gamma(t, p, [_]string("test", "--backend=c", "--show-output"))
         try t.expect_text("the output of the native run", native.out, out.out)
     }
-    return ()
+    return
 }
 
 a_test_that_runs_too_long_fails_interp :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -448,7 +448,7 @@ a_test_that_runs_too_long_fails_interp :: fn(t: ^kit.T) -> kit.Fail!() needs kit
     started := Clock.now()
     out := try gamma(t, p, [_]string("test", "--backend=interp", "--timeout=1", "--jobs=2"))
     try check_timeout(t, out, Clock.now().since(started).to_ms())
-    return ()
+    return
 }
 
 FOREIGN_TESTS :: `
@@ -482,7 +482,7 @@ tests_reaching_foreign_code_run_natively :: fn(t: ^kit.T) -> kit.Fail!() needs k
     try t.check(str.strip_suffix(out.out, "2 passed, 1 failed\n") is not null, "{}", out.out)
     native := try gamma(t, p, [_]string("test", "--backend=c", "-j", "2"))
     try t.expect_text("the output of the native run", native.out, out.out)
-    return ()
+    return
 }
 
 benchmarks_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -491,5 +491,5 @@ benchmarks_run_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run 
     try t.check(out.success(), "{}{}", out.out, out.err)
     try t.check(str.strip_prefix(out.out, "bench \"sum of a thousand\" ... ") is not null, "{}", out.out)
     try t.check(str.strip_suffix(out.out, "1 run, 0 failed\n") is not null, "{}", out.out)
-    return ()
+    return
 }

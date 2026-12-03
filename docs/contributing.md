@@ -205,7 +205,7 @@ every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err)
         try t.expect_contains("the help", out.out, "usage: gamma")
     }
-    return ()
+    return
 }
 ```
 

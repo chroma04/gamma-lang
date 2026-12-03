@@ -147,7 +147,7 @@ read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
     if doc.len > 0 { r.docs.push(doc)! }
     cx := Cx(src: src, path: path, sm: &r.sm, file: id)
     cx.collect_items(tree.items, null, &r.decls)
-    return ()
+    return
 }
 
 /// The module of the files read.
@@ -222,7 +222,7 @@ Cx :: struct {
     file: source.FileId
 }
 
-text :: fn(cx: ^const Cx, s: source.Span) -> string => cx.src[usize(s.lo)..usize(s.hi)]
+text :: fn(cx: ^const Cx, s: source.Span) -> string => cx.src[s.lo..s.hi]
 
 location :: fn(cx: ^const Cx, lo: u32) -> string needs Alloc {
     lc := cx.sm.file(cx.file).line_col(lo)
@@ -259,7 +259,7 @@ handler_decl :: fn(cx: ^const Cx, item: ^const ast.Item, h: ^const ast.HandlerDe
     open += str.find(cx.src[open..], "{") else 0
     lo := usize(h.span.lo)
     head := trim_end(cx.src[lo..open])
-    name := squash(cx.src[lo..usize(h.for_ty.span.hi)])
+    name := squash(cx.src[lo..h.for_ty.span.hi])
     sig := cx.with_attrs(item, cond, head)
     target: ?string = if item.vis is .Public { null } else { cx.base_name(h.for_ty) }
     out.push(Decl(
@@ -338,7 +338,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
         }
         .Import(_) => {
             kind = .Import
-            sig = cx.src[name_lo..usize(b.init.span.hi)]
+            sig = cx.src[name_lo..b.init.span.hi]
         }
         k => {
             typed_value := false
@@ -354,7 +354,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             } else {
                 kind = .Const
             }
-            full := cx.src[name_lo..usize(b.init.span.hi)]
+            full := cx.src[name_lo..b.init.span.hi]
             if full.index_of('\n') is not null or full.len > 100 {
                 // A long initializer is an implementation detail; show the declaration.
                 if kind is .TypeAlias {

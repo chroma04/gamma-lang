@@ -28,7 +28,7 @@ div_zero_trap :: fn(m: ^const Machine, span: source.Span) -> Flow needs Alloc =>
 /// An overflow of the checked operation `sym`: a trap, except in Fast mode, where the
 /// wrapped result stands.
 checked_overflow :: fn(m: ^const Machine, span: source.Span, sym: string) -> Flow!() needs Alloc {
-    if m.fast() { return () }
+    if m.fast() { return }
     return !m.overflow_trap(span, sym)
 }
 
@@ -142,7 +142,7 @@ finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty
         .Opt => {
             if r.over {
                 dst.fill(0)
-                return ()
+                return
             }
             pb: [16]u8 = ---
             n := us(m.size(t))
@@ -152,7 +152,7 @@ finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty
         _ => {
             if not r.over {
                 wr_uint(m, dst, low)
-                return ()
+                return
             }
             wr_uint(m, dst, try m.overflow_result(span, fl, info.signed, info.bits, low, r.below, sym))
         }
@@ -195,14 +195,14 @@ int_binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: T
             is_div := op is .Div
             if not info.signed {
                 wr_uint(m, dst, if is_div { a / c } else { a % c })
-                return ()
+                return
             }
             p := a.bits(i128)
             q := c.bits(i128)
             if q is -1 {
                 if p is int_lo(info.bits) { return !m.overflow_trap(span, op_sym(op)) }
                 wr_uint(m, dst, if is_div { (-p).bits(u128) } else { 0 })
-                return ()
+                return
             }
             wr_uint(m, dst, (if is_div { p / q } else { p % q }).bits(u128))
         }
@@ -265,7 +265,7 @@ pow :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, t: Ty, res_ty, ety: Ty
         } else {
             m.put_uint(dst, v)
         }
-        return ()
+        return
     }
     match fl {
         .Opt => dst.fill(0)

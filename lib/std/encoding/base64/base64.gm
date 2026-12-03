@@ -120,7 +120,7 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) -> AllocErr
         try out.extend(group[0..n])
         i += 3
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -218,5 +218,5 @@ pub decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!
         try out.extend(group[0..n])
         i += 4
     }
-    return ()
+    return
 }

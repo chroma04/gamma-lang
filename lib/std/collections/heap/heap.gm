@@ -60,7 +60,7 @@ fill :: fn(T: type, h: ^Heap(T), xs: []const T) -> AllocError!() {
         i -= 1
         sift_down(h, i)
     }
-    return ()
+    return
 }
 
 // Moves the element at `i` up until its parent comes out no later than it.
@@ -98,7 +98,7 @@ sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
 pub push :: fn(T: type, h: ^Heap(T), x: T) -> AllocError!() {
     try h.data.push(x)
     sift_up(h, h.data.len - 1)
-    return ()
+    return
 }
 
 /// Removes and returns the element that comes first, or `null` if the heap is empty.

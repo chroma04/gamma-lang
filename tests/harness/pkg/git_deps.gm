@@ -42,7 +42,7 @@ add_fetch_and_run_a_git_dependency :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     try w.put("app/main.gm", "http :: import \"http\"\nmain :: fn() needs Out {\n    print(\"{}\\n\", http.nope())\n}\n")
     out = try w.bad("app", [_]string("check", "."))
     try t.expect_contains("stderr", out.err, "the module `http` has no declaration `nope`")
-    return ()
+    return
 }
 
 PRINT_HTTP :: `
@@ -66,7 +66,7 @@ packages_are_found_from_a_subdirectory_and_by_file :: fn(t: ^kit.T) -> kit.Fail!
     try w.mkdir("app/sub")
     _ = try w.ok("app/sub", [_]string("fetch"))
     try w.fails_with("cache", [_]string("fetch"), "no gamma.toml found")
-    return ()
+    return
 }
 
 version_requirements_and_update :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -112,7 +112,7 @@ version_requirements_and_update :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     manifest = str.replace_alloc(manifest, "version = \"2\"", "version = \"3\"")!
     try w.put("app/gamma.toml", manifest)
     try w.fails_with("app", [_]string("run", "."), "no version tag")
-    return ()
+    return
 }
 
 /// A way to name a revision of the repository `lib` in a dependency, the value of
@@ -166,7 +166,7 @@ tags_branches_revs_and_the_default_branch :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try w.prints("app", [_]string("run", "."), "10\n")
     _ = try w.ok("app", [_]string("update"))
     try w.prints("app", [_]string("run", "."), "11\n")
-    return ()
+    return
 }
 
 the_lockfile_is_checked_with_locked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -194,7 +194,7 @@ the_lockfile_is_checked_with_locked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     try t.expect_contains("stderr", out.err, "Locking b")
     try w.put("app/gamma.toml", str.replace_alloc(manifest, b_dep, "")!)
     try w.fails_with("app", [_]string("check", "--locked", "."), "needs to be updated")
-    return ()
+    return
 }
 
 offline_uses_only_what_is_locked_and_fetched :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -217,7 +217,7 @@ offline_uses_only_what_is_locked_and_fetched :: fn(t: ^kit.T) -> kit.Fail!() nee
     try w.fails_with("app", [_]string("run", "--offline", "."), "not in the cache")
     // Online, the missing repository is reported by git.
     try w.fails_with("app", [_]string("run", "."), "cannot fetch")
-    return ()
+    return
 }
 
 transitive_dependencies_are_locked_in_the_root :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -250,7 +250,7 @@ transitive_dependencies_are_locked_in_the_root :: fn(t: ^kit.T) -> kit.Fail!() n
     try expect_field(t, lock, "http", "dependencies", "[\"util\"]")
     // The transitive package comes from the lock, offline too.
     try w.prints("app", [_]string("run", "--offline", "--locked", "."), "42\n")
-    return ()
+    return
 }
 
 /// A repository `name` with a library that uses `util` with the requirement `req`.
@@ -304,7 +304,7 @@ two_requirements_on_one_repository_share_a_revision :: fn(t: ^kit.T) -> kit.Fail
     try t.expect_contains("stderr", out.err, "`a` requires version `^1.0`")
     try t.expect_contains("stderr", out.err, "`b` requires version `^2`")
     try t.check(not w.has("app/gamma.lock"), "gamma.lock was written")
-    return ()
+    return
 }
 
 // Names one repository two ways with a symbolic link, which creating on Windows needs a privilege.
@@ -330,7 +330,7 @@ different_refs_of_one_repository_conflict :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.expect_contains("stderr", out.err, "conflicting requirements")
     try t.expect_contains("stderr", out.err, "`a` requires tag `v1.0.0`")
     try t.expect_contains("stderr", out.err, "`app` requires tag `v1.1.0`")
-    return ()
+    return
 }
 
 /// A repository `name` of a library that depends on the repository `other`, without a tag.
@@ -350,7 +350,7 @@ dependency_cycles_are_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.cycle_member("b", "a")
     try w.sum_app(str.format("a = {{ git = \"{}\" }}\n", w.url_of("a"))!, [_]string("a"))
     try w.fails_with("app", [_]string("check", "."), "dependency cycle: a -> b -> a")
-    return ()
+    return
 }
 
 a_git_package_cannot_reach_outside_its_checkout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -366,7 +366,7 @@ a_git_package_cannot_reach_outside_its_checkout :: fn(t: ^kit.T) -> kit.Fail!() 
     )
     try w.sum_app(str.format("evil = {{ git = \"{}\" }}\n", w.url_of("evil"))!, [_]string("evil"))
     try w.fails_with("app", [_]string("check", "."), "leaves the repository")
-    return ()
+    return
 }
 
 a_package_in_a_subdirectory :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -389,7 +389,7 @@ a_package_in_a_subdirectory :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A subdirectory without a package is reported.
     try w.sum_app(str.format("one = {{ git = \"{}\", subdir = \"zero\" }}\n", w.url_of("mono"))!, [_]string("one"))
     try w.fails_with("app", [_]string("check", "."), "no directory `zero`")
-    return ()
+    return
 }
 
 a_changed_checkout_fails_its_checksum :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -431,7 +431,7 @@ a_changed_checkout_fails_its_checksum :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     try w.git_run("a", [_]string("gc", "-q", "--prune=now"))
     try force_remove(t, w.cache_dir())
     try w.fails_with("app", [_]string("run", "."), "no longer available")
-    return ()
+    return
 }
 
 remove_drops_the_dependency_and_its_lock_entry :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -462,7 +462,7 @@ remove_drops_the_dependency_and_its_lock_entry :: fn(t: ^kit.T) -> kit.Fail!() n
     try w.fails_with("app", [_]string("remove", "b"), "no dependency `b`")
     _ = try w.ok("app", [_]string("remove", "a"))
     try t.check(not w.has("app/gamma.lock"), "no git dependencies, no lockfile")
-    return ()
+    return
 }
 
 add_chooses_a_version_or_the_default_branch_and_accepts_paths :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -495,7 +495,7 @@ add_chooses_a_version_or_the_default_branch_and_accepts_paths :: fn(t: ^kit.T) -
     try t.expect_contains("stderr", out.err, "invalid dependency name")
     out = try w.gamma("app", [_]string("add", "x", "--bogus"))
     try t.expect_contains("stderr", out.err, "unknown option")
-    return ()
+    return
 }
 
 a_hand_edited_lock_is_noticed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -540,7 +540,7 @@ a_hand_edited_lock_is_noticed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try w.fails_with("app", [_]string("run", "."), "`rev` must be a full commit id")
     }
     try w.put("app/gamma.lock", lock)
-    return ()
+    return
 }
 
 a_git_url_cannot_be_an_option :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -549,7 +549,7 @@ a_git_url_cannot_be_an_option :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.fails_with("app", [_]string("fetch"), "starts with `-`")
     try w.fails_with("app", [_]string("add", "evil", "--git=--upload-pack=x"), "starts with `-`")
     try t.check(not w.has("app/PWNED") and not w.has("PWNED"), "the URL was run as an option")
-    return ()
+    return
 }
 
 an_empty_lock_is_a_missing_lock :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -564,7 +564,7 @@ an_empty_lock_is_a_missing_lock :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.put("app/gamma.lock", "")
     try w.prints("app", [_]string("run", "."), "1\n")
     try t.expect_text("gamma.lock", lock, w.get("app/gamma.lock"))
-    return ()
+    return
 }
 
 path_dependencies_are_found_when_the_input_is_a_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -575,7 +575,7 @@ path_dependencies_are_found_when_the_input_is_a_file :: fn(t: ^kit.T) -> kit.Fai
     // `main.gm` alone has no directory part; `../json` is still relative to the app.
     try w.prints("app", [_]string("run", "main.gm"), "9\n")
     try w.prints(".", [_]string("run", "app/main.gm"), "9\n")
-    return ()
+    return
 }
 
 the_tests_of_a_dependency_run_with_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -615,5 +615,5 @@ the_tests_of_a_dependency_run_with_package :: fn(t: ^kit.T) -> kit.Fail!() needs
     try t.expect_contains("the output", out.out, "0 passed")
     try w.fails_with("app", [_]string("test", "--package=nope", "."), "no dependency `nope`; its dependencies are `http`, `json`")
     try w.fails_with("cache", [_]string("test", "--package=http", "."), "`--package` needs the input to be in a package")
-    return ()
+    return
 }

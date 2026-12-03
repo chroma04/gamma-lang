@@ -214,7 +214,7 @@ tuple_field :: fn(cx: ^FnCx, base: ^const ast.Expr, index: u32, span: source.Spa
     bt := cx.infer.resolve(cx.s, b.ty)
     b = cx.auto_deref(b)
     match cx.s.tys.kind(cx.infer.resolve(cx.s, b.ty)) {
-        .Tuple(elems, _) => if usize(index) < elems.len { return tir.mk(elems[usize(index)], .Field(b, index), span) }
+        .Tuple(elems, _) => if usize(index) < elems.len { return tir.mk(elems[index], .Field(b, index), span) }
         .Error => return error_expr(cx.s, span)
         _ => {}
     }
@@ -342,7 +342,7 @@ len_value :: fn(cx: ^FnCx, len: Ty, span: source.Span) -> ^Expr needs Load {
 
 /// A named function used as a value; a generic one needs its compile-time arguments.
 named_fn_value :: fn(cx: ^FnCx, f: u32, name: string, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
-    if cx.s.fns[usize(f)].generics.len > 0 {
+    if cx.s.fns[f].generics.len > 0 {
         if e := cx.generic_fn_from_expected(f, expect, span) { return e }
         cx.error(span, str.format("`{}` is generic, so it needs its compile-time arguments to be a function value: write `{}(…)` with only the types and `::` values, or give a function pointer type that determines them (§16.7)", name, name)!)
         return error_expr(cx.s, span)
@@ -375,7 +375,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
 
 /// A named function used as a value: a function pointer (§5.14).
 fn_ref :: fn(cx: ^FnCx, f: u32, span: source.Span) -> ^Expr needs Alloc {
-    ty := cx.s.tys.intern(.FnPtr(cx.s.fn_ty(&cx.s.fns[usize(f)])))
+    ty := cx.s.tys.intern(.FnPtr(cx.s.fn_ty(&cx.s.fns[f])))
     return tir.mk(ty, .FnRef(f), span)
 }
 
@@ -1111,7 +1111,7 @@ embeds :: fn(cx: ^FnCx, src, target: Ty) -> bool {
     cur := outer
     for _ in 0..64 {
         .Adt(id, _) := tys.kind(cur) else return false
-        if not cx.s.adts[usize(id)].has_using { return false }
+        if not cx.s.adts[id].has_using { return false }
         fields := cx.s.struct_fields(cur) else return false
         if fields.len is 0 { return false }
         cur = fields[0].ty
@@ -1143,7 +1143,7 @@ note_embedded_read :: fn(cx: ^FnCx, b: ^const Expr, member: ?string) needs Load 
         }
     }
     at := source.Span(file: b.span.file, lo: inner.span.hi, hi: b.span.hi)
-    text := cx.s.l.sm.file(at.file).text[usize(at.lo)..usize(at.hi)]
+    text := cx.s.l.sm.file(at.file).text[at.lo..at.hi]
     if not text.starts_with(".") { return }
     for c in text[1..] {
         if not (c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_') { return }
@@ -1164,7 +1164,7 @@ using_slice :: fn(cx: ^FnCx, b: ^Expr) -> ?^Expr needs Load {
     }
     for _ in 0..64 {
         .Adt(id, _) := tys.kind(t) else return null
-        if not cx.s.adts[usize(id)].has_using { return null }
+        if not cx.s.adts[id].has_using { return null }
         fields := cx.s.struct_fields(t) else return null
         if fields.len is 0 { return null }
         t = fields[0].ty
@@ -1184,7 +1184,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
         return tir.mk(f.ty, .Field(b, i.to(u32)), span)
     }
     .Adt(id, _) := cx.s.tys.kind(bt) else return null
-    if not cx.s.adts[usize(id)].has_using { return null }
+    if not cx.s.adts[id].has_using { return null }
     // A `using` chain that contains itself is an error already; do not follow it forever.
     if depth >= 64 or fields.len is 0 { return null }
     inner := tir.mk(fields[0].ty, .Field(b, 0), span)
@@ -1195,7 +1195,7 @@ struct_field :: fn(cx: ^FnCx, b: ^Expr, name: string, span: source.Span, depth: 
 field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
     if vis is .Public { return true }
     .Adt(id, _) := cx.s.tys.kind(t) else return true
-    return cx.s.visible(vis, cx.s.adts[usize(id)].module, cx.module)
+    return cx.s.visible(vis, cx.s.adts[id].module, cx.module)
 }
 
 /// The first field of struct type `t` that is not visible here, if any, with what the

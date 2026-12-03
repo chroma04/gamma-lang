@@ -288,13 +288,13 @@ host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out
                     for k in 0..tail.len { p[k] = tail[k] }
                     p.truncate(f.marker.len)
                 }
-                return ()
+                return
             }
             f.hiding[i] = false
             shown = p[at + f.marker.len..p.len]
         }
     }
-    if shown.len is 0 { return () }
+    if shown.len is 0 { return }
     if fd is 2 { Err.write(shown) } else { Out.write(shown) }
 }
 

@@ -74,7 +74,7 @@ pub append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) -> AllocError!() 
     n := @size_of(T)
     write_int(tmp[0..n], x, e)
     try out.extend(tmp[0..n])
-    return ()
+    return
 }
 
 /// The `f32` stored in the first 4 bytes of `b` (IEEE 754 binary32). Traps if `b` is

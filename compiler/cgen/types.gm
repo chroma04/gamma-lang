@@ -127,7 +127,7 @@ usize_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.usize_ty()
 /// The definition of the struct or union `t`.
 adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
     .Adt(id, _) := ty.s.tys.kind(t) else @unreachable()
-    return &ty.s.adts[usize(id)]
+    return &ty.s.adts[id]
 }
 
 // ---------------------------------------------------------------------------------
@@ -242,7 +242,7 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
             pair := [2]Ty(err, ok)
             if p := ty.payload_union(pair[..]) { items.push(Member(cty: p.cty, size: p.size, align: p.align, explicit: null, off: offs[1]))! }
         }
-        .Adt(id, _) => match ty.s.adts[usize(id)].kind {
+        .Adt(id, _) => match ty.s.adts[id].kind {
             .Struct(def) => {
                 if def.packed or def.bits is not null { return null }
                 offs := ty.offsets(t)
@@ -348,7 +348,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     fields: []const sema.FieldDef = empty_slice(sema.FieldDef)
     packed := false
     explicit: ?u64 = null
-    match ty.s.adts[usize(id)].kind {
+    match ty.s.adts[id].kind {
         .Struct(def) => {
             if u := def.bits { return ty.cty(u) }
             fields = def.fields
@@ -547,7 +547,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
             f.push(str.format("payload_offset = {}", offs[1])!)!
         }
         .Adt(id, _) => {
-            def := &ty.s.adts[usize(id)]
+            def := &ty.s.adts[id]
             f.push(str.format("name = {}", c_string(def.name))!)!
             match def.kind {
                 .Struct(sd) => {

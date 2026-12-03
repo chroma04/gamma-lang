@@ -51,8 +51,8 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
     // handler declaration for an `esc` operation.
     decl_exits := false
     for id in hs.decl_ids {
-        e := cx.s.handler_decls[usize(id)].effect_
-        for o in cx.s.effects[usize(e.eff)].ops {
+        e := cx.s.handler_decls[id].effect_
+        for o in cx.s.effects[e.eff].ops {
             if o.kind is not .Fn { decl_exits = true }
         }
     }
@@ -96,7 +96,7 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
         match tys.kind(t) {
             .Handler(id) => {
                 if cx.pending_handlers.len > 0 { cx.check_pending_handler(id, with_expect) }
-                eref := cx.s.handlers[usize(id)].effect_
+                eref := cx.s.handlers[id].effect_
                 cx.check_one_handler(handled.items, eref, h.span)
                 handled.push(eref)!
                 literal_ids.push(id)!
@@ -115,7 +115,7 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
                     continue
                 }
                 for id in decls {
-                    info := cx.s.handler_decls[usize(id)]
+                    info := cx.s.handler_decls[id]
                     eref := info.effect_
                     cx.check_one_handler(handled.items, eref, h.span)
                     handled.push(eref)!
@@ -152,7 +152,7 @@ with_stack :: fn(cx: ^FnCx, w: ^const ast.WithExpr, handled: []const EffectRef) 
     tys := &cx.s.tys
     has_ctl := false
     for e in handled {
-        for o in cx.s.effects[usize(e.eff)].ops {
+        for o in cx.s.effects[e.eff].ops {
             if o.kind is .Ctl { has_ctl = true }
         }
     }
@@ -270,7 +270,7 @@ handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit, with_expect: ?Ty, s
 /// `handler_clauses` checks.
 new_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit) -> ?u32 needs Load {
     eref := cx.s.resolve_effect_ref(cx.module, lit.effect_) else return null
-    info := cx.s.effects[usize(eref.eff)]
+    info := cx.s.effects[eref.eff]
     if eref.args.len is not info.params.len {
         cx.error(lit.effect_.span, str.format("`{}` needs {} type argument(s)", info.name, info.params.len)!)
         return null
@@ -295,8 +295,8 @@ new_handler_literal :: fn(cx: ^FnCx, lit: ^const ast.HandlerLit) -> ?u32 needs L
 /// Checks the clauses of handler literal `hid`; `with_expect` is the type of the value
 /// of the `with` that installs it, which its `break`s give.
 handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expect: ?Ty, span: source.Span) needs Load {
-    eref := cx.s.handlers[usize(hid)].effect_
-    info := cx.s.effects[usize(eref.eff)]
+    eref := cx.s.handlers[hid].effect_
+    info := cx.s.effects[eref.eff]
     clauses := list(u32)
     for o in info.ops {
         found := find_clause(lit, o.name)
@@ -305,14 +305,14 @@ handler_clauses :: fn(cx: ^FnCx, hid: u32, lit: ^const ast.HandlerLit, with_expe
             continue
         }
         sig := clause_signature(cx.s, &eref, &o)
-        info_ := ClauseInfo(op_kind: o.kind, handler_: hid, decl_clause: null, with_expect: with_expect, effect_: cx.s.handlers[usize(hid)].effect_)
+        info_ := ClauseInfo(op_kind: o.kind, handler_: hid, decl_clause: null, with_expect: with_expect, effect_: cx.s.handlers[hid].effect_)
         if c := found {
             clauses.push(cx.clause_fn(c, sig.params, sig.ret, info_))!
         } else if d := o.default {
             clauses.push(cx.default_clause_fn(o.name, span, sig.params, sig.ret, info_, d, info.module))!
         }
     }
-    cx.s.handlers[usize(hid)].clauses = clauses.items
+    cx.s.handlers[hid].clauses = clauses.items
 }
 
 /// Binds `name :: handler E { … }`: the clauses are checked later (`check_pending_handler`).
@@ -434,7 +434,7 @@ clause_fn :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []sema.ParamInfo, ret: 
     body := cx.clause_value(c, info.op_kind, ret)
     frame := cx.exit_fn()
     cx.performed.extend(frame.performed)!
-    cx.s.defs[usize(fn_id)].parent = cx.fn_id
+    cx.s.defs[fn_id].parent = cx.fn_id
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body))!
     return fn_id
 }
@@ -450,7 +450,7 @@ default_clause_fn :: fn(cx: ^FnCx, name: string, span: source.Span, params: []se
     body := cx.default_clause_value(d, module, ret)
     frame := cx.exit_fn()
     cx.performed.extend(frame.performed)!
-    cx.s.defs[usize(fn_id)].parent = cx.fn_id
+    cx.s.defs[fn_id].parent = cx.fn_id
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids, locals: frame.locals, body: body))!
     return fn_id
 }
@@ -500,7 +500,7 @@ clause_value :: fn(cx: ^FnCx, c: ^const ast.Clause, kind: ast.OpKind, ret: Ty) -
 /// effect `eref`: a `ctl` clause also takes the continuation `k` and never finishes
 /// normally (§14.3).
 clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) -> (params: []sema.ParamInfo, ret: Ty) needs Load {
-    m := effect_map(s.effects[usize(eref.eff)].params, eref.args)
+    m := effect_map(s.effects[eref.eff].params, eref.args)
     params := list(sema.ParamInfo)
     for p in o.params { params.push(sema.ParamInfo(name: p.name, ty: s.subst(p.ty, m), span: p.span, default: null, generic: null, rest: false))! }
     ret := s.subst(o.ret, m)

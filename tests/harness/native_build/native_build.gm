@@ -100,7 +100,7 @@ a_new_cache_directory_is_private :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try build_and_run(t, s.src, kit.join(s.dir, "b"), shared, empty_slice(string))
     kept := Fs.stat(shared) else e => return !t.fail("cannot stat {}: {}", shared, e)
     try t.check(kept.mode & 0o777 is 0o755, "an existing cache directory's mode changed to {:o}", kept.mode & 0o777)
-    return ()
+    return
 }
 
 same_names :: fn(a, b: []const string) -> bool {
@@ -130,7 +130,7 @@ debug_builds_reuse_a_cached_runtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     try t.check(str.strip_prefix(c, "#define GM_RT_SEPARATE") is not null, "a Debug build with -g compiled the runtime with the program")
     n := (try objects(t, cache)).len
     try t.check(n is 2, "expected two runtime objects, found {}", n)
-    return ()
+    return
 }
 
 optimized_builds_are_one_unit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -146,7 +146,7 @@ optimized_builds_are_one_unit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check((try objects(t, cache)).len is 0, "optimized builds left runtime objects in the cache")
     c := try build_and_run(t, s.src, kit.join(s.dir, "nocache"), "", empty_slice(string))
     try t.check(not str.contains(c, "GM_RT_SEPARATE 1"), "a build without a cache linked a separate runtime")
-    return ()
+    return
 }
 
 safe_builds_need_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -161,7 +161,7 @@ safe_builds_need_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(c)
     try t.check(not out.success(), "a Safe build with a compiler that is not Fil-C succeeded")
     try t.expect_contains("the error", out.err, "is not Fil-C")
-    return ()
+    return
 }
 
 safe_builds_with_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -177,7 +177,7 @@ safe_builds_with_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try t.run_ok(c)
     run := try t.run(kit.command(exe))
     try t.expect_text("the output of the program", "safe\n", run.out)
-    return ()
+    return
 }
 
 /// `gamma run --backend=c` keeps the executable in the cache directory and reuses it while
@@ -201,7 +201,7 @@ run_reuses_cached_executables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the output", "55\n", try run_cached(t, s.src, cache, empty_slice(string)))
     n = (try names_in(t, programs)).len
     try t.check(n is 3, "expected three cached executables, found {}", n)
-    return ()
+    return
 }
 
 /// Runs `src` with the C back end and `args`; returns its output.
@@ -238,7 +238,7 @@ constant_arguments_are_static :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if str.contains(line, "gm_f_f_") and str.contains(line, "(uint8_t *)gm_k") { n += 1 }
     }
     try t.check(n > 0, "the call does not pass its constant arguments from static storage")
-    return ()
+    return
 }
 
 /// Builds the program `text` as one C file in a scratch directory named after `name`,
@@ -281,7 +281,7 @@ results_built_in_place :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         body := c_function(gen, name) else return !t.fail("no C function for `{}`", name)
         try t.check(not str.contains(body, "memmove(gm_out") and not str.contains(body, "memmove(&F.ret"), "`{}` copies its result:\n{}", name, body)
     }
-    return ()
+    return
 }
 
 FORWARD_PROGRAM :: "say :: fn(A: type, template :: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, template :: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1)\n    shout(\"b {}\\n\", 2)\n    shout(\"c {}!\\n\", 3)\n}\n"
@@ -296,7 +296,7 @@ forwarded_templates_share :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if not line.starts_with(" ") and str.contains(line, "gm_f_say_") and line.ends_with(") {") { n += 1 }
     }
     try t.check(n is 1, "`say` has {} C functions, not 1", n)
-    return ()
+    return
 }
 
 prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -331,7 +331,7 @@ prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     lines: usize = 0
     for _ in str.lines(gen[start..start + end]) { lines += 1 }
     try t.check(lines > N * 10 and lines < N * 45, "main takes {} lines of C for {} statements", lines, N)
-    return ()
+    return
 }
 
 /// The unit objects of split builds in `cache`.
@@ -375,7 +375,7 @@ split_builds_reuse_units :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try build_split(t, dir, kit.join(s.dir, "c"), cache, "43\n")
     n := (try unit_objects(t, cache)).len
     try t.check(n is first.len + 1, "an edit of one function compiled {} units", n - first.len)
-    return ()
+    return
 }
 
 never_overwrite_own_files :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -401,7 +401,7 @@ never_overwrite_own_files :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(obj, "mine")
     _ = try build_and_run(t, s.src, exe, cache, empty_slice(string))
     try t.expect_text("the user's object file", "mine", try t.read(obj))
-    return ()
+    return
 }
 
 /// The cached executable of `gamma run --backend=c` is rebuilt when a library that a
@@ -420,12 +420,12 @@ relinks_foreign_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A different size, so the stamp changes whatever the file system's time resolution.
     try make_lib(t, &tc, dir, libs, 7)
     try t.expect_text("the output", "7\n", try run_foreign(t, src, dir, libs))
-    return ()
+    return
 }
 
 make_dir :: fn(t: ^kit.T, dir: string) -> kit.Fail!() needs kit.Run {
     fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
-    return ()
+    return
 }
 
 /// Builds `libs/libgmfoo.a`, whose function returns `value`.
@@ -444,7 +444,7 @@ make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i3
     ar := kit.command("ar")
     ar.args([_]string("rcs", lib, obj))
     _ = try t.run_ok(ar)
-    return ()
+    return
 }
 
 run_foreign :: fn(t: ^kit.T, src, dir, libs: string) -> kit.Fail!string needs kit.Run {
@@ -493,7 +493,7 @@ closed_pipe :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(shell_status is 141, "{}: the program ended with status {} ({})", backend, shell_status, err)
         try t.check(not str.contains(err, "trap"), "{}: {}", backend, err)
     }
-    return ()
+    return
 }
 
 /// What a program prints reaches its reader before the program waits on the outside, here
@@ -532,7 +532,7 @@ output_is_flushed_before_waiting :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(not g.late, "{}: the output came only after the input", backend)
         try t.expect_text(backend, "ping\ngot 65\n", out.items)
     }
-    return ()
+    return
 }
 
 /// Starts the command `c` (wrapped in a shell that sends its standard error to the file

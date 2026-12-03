@@ -61,7 +61,7 @@ lex_checked :: fn(src: string) -> FormatError![]const Token needs Alloc {
 }
 
 /// The text of a token.
-token_text :: fn(src: string, t: Token) -> string => src[usize(t.span.lo)..usize(t.span.hi)]
+token_text :: fn(src: string, t: Token) -> string => src[t.span.lo..t.span.hi]
 
 /// The shape of a token kind, for comparing token streams: the variant, without its
 /// payload.

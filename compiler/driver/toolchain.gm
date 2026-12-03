@@ -340,7 +340,7 @@ check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
     if os_macro.len > 0 and not defined(macros, os_macro) {
         return !str.format("does not target {}, which `{}` names", os_name, triple)!
     }
-    return ()
+    return
 }
 
 any_starts :: fn(words: []const string, prefix: string) -> bool {

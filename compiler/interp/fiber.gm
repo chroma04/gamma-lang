@@ -29,7 +29,7 @@ Sched :: struct {
 handler Coro for ^Sched needs Host {
     transfer(self, to, k) => {
         f := &self.m.fib
-        cur := &f.coros[usize(f.cur)]
+        cur := &f.coros[f.cur]
         // A finished coroutine is never resumed: its continuation ends here, and its stack
         // is free again.
         if cur.finished {
@@ -54,7 +54,7 @@ handler Coro for ^Sched needs Host {
             f.coros[0].k = null
             resume r()
         }
-        target := &f.coros[usize(to)]
+        target := &f.coros[to]
         if not target.started {
             target.started = true
             resume @fiber(coro_entry, target.arg, target.host_stack)()
@@ -221,10 +221,10 @@ end_thread :: fn(m: ^Machine, id: u32) needs Run {
     for c in m.scratch.chunks { free(c) }
     m.scratch.chunks.deinit()
     m.argv.deinit()
-    rec := &m.fib.coros[usize(id)]
+    rec := &m.fib.coros[id]
     rec.finished = true
     t := rec.thread
-    m.threads.list[usize(t)].state = .Done
+    m.threads.list[t].state = .Done
     // A trap in a thread stops the program: the main thread reports it.
     if m.threads.fatal is not null or m.threads.exit is not null { m.threads.list[0].state = .Ready }
     m.switch_thread(source.DUMMY) else {}
@@ -282,7 +282,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     match first {
         .Resume(v) => {
             if v.len > 0 { free(v) }
-            start := rec.start else return ()
+            start := rec.start else return
             rec.start = null
             r := match start {
                 .Code(fr, cx, code) => m.vm_sub(Act(fr: fr, cx: cx), code)
@@ -293,7 +293,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
                 .Thread(x) => {
                     m.thread_main(x.f, x.arg, x.span)
                     m.end_thread(id)
-                    return ()
+                    return
                 }
             }
             r else f => { flow = f }
@@ -306,7 +306,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     m.argv.deinit()
     rec = &m.fib.coros[us(id)]
     rec.finished = true
-    driver := m.with_rec(rec.owner) else return ()
+    driver := m.with_rec(rec.owner) else return
     m.fib.mail = .Done(id, flow)
     Coro.transfer(driver.driver)
 }
@@ -318,11 +318,11 @@ aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: 
 /// Passes control to coroutine `to` with `msg` and waits until a message comes back.
 handoff :: fn(m: ^Machine, to: u32, msg: Msg) -> Msg needs Run {
     me := m.fib.cur
-    m.fib.coros[usize(me)].saved = Saved(scratch: m.scratch, argv: m.argv, depth: m.depth, fiber_stack: m.fiber_stack, stack_floor: m.stack_floor)
+    m.fib.coros[me].saved = Saved(scratch: m.scratch, argv: m.argv, depth: m.depth, fiber_stack: m.fiber_stack, stack_floor: m.stack_floor)
     m.fib.mail = msg
     Coro.transfer(to)
-    s := m.fib.coros[usize(me)].saved else return .None
-    m.fib.coros[usize(me)].saved = null
+    s := m.fib.coros[me].saved else return .None
+    m.fib.coros[me].saved = null
     m.scratch = s.scratch
     m.argv = s.argv
     m.depth = s.depth
@@ -356,7 +356,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     // The host stack of a fiber: room for the interpreter's own frames, which are larger
     // than the program's.
     id := m.add_coro(start, (us(size.min(8 << 20)) * 32).max(4 << 20), m.threads.cur)
-    rec := &m.fib.coros[usize(id)]
+    rec := &m.fib.coros[id]
     rec.owner = owner
     rec.state = state
     rec.stack = budget
@@ -394,7 +394,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
     while true {
         match msg {
             .Perform(x) => {
-                epoch := m.fib.coros[usize(x.fiber)].epoch
+                epoch := m.fib.coros[x.fiber].epoch
                 mk := m.mark()
                 k := m.tmp(2 * m.ptr_bytes)
                 m.put_cont(k, x.fiber, epoch)
@@ -417,7 +417,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
                 return m.complete(span, key, m.trap(x.span, "internal error: a `ctl` clause finished normally"), false)
             }
             .Done(x) => {
-                m.fib.coros[usize(x.fiber)].state = .Done
+                m.fib.coros[x.fiber].state = .Done
                 if f := x.flow { return m.complete(span, key, f, true) }
                 if x.fiber is not first { return m.complete(span, key, m.trap(span, "a fiber's function returned"), true) }
                 return m.complete_ok(span, key)
@@ -429,7 +429,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
 
 /// Finishes a `with … on` whose body completed (§14.4).
 complete_ok :: fn(m: ^Machine, span: source.Span, key: WithKey) -> Flow!() needs Run {
-    n := (m.with_rec(key) else return ()).suspended.len
+    n := (m.with_rec(key) else return).suspended.len
     if n > 0 {
         m.abort_all(span, key)
         s := if n is 1 { "" } else { "s" }
@@ -463,13 +463,13 @@ complete :: fn(m: ^Machine, span: source.Span, key: WithKey, f: Flow, crossing: 
 /// Stops every fiber of `key` that is suspended, without running their defers.
 abort_all :: fn(m: ^Machine, span: source.Span, key: WithKey) needs Run {
     while true {
-        w := m.with_rec(key) else return ()
+        w := m.with_rec(key) else return
         id := w.suspended.pop() else break
         _ = m.switch_to(span, key, id, .Abort)
     }
     // A fiber off the list (its continuation was consumed, or it was running when the
     // driver failed) may still be waiting for a message.
-    w := m.with_rec(key) else return ()
+    w := m.with_rec(key) else return
     rest := list(u32)
     for id in w.owned {
         r := &m.fib.coros[us(id)]
@@ -485,9 +485,9 @@ cancel_fiber :: fn(m: ^Machine, span: source.Span, key: WithKey, id: u32) -> Flo
     match try m.switch_to(span, key, id, .Cancel) {
         .None => {}
         .Done(x) => {
-            m.fib.coros[usize(x.fiber)].state = .Done
+            m.fib.coros[x.fiber].state = .Done
             f := x.flow else return !m.trap(span, "internal error: a discarded fiber finished normally")
-            if f is .Cancel { return () }
+            if f is .Cancel { return }
             return !f
         }
         .Perform(x) => return !m.trap(x.span, "a `ctl` operation was performed while a fiber was being discarded")
@@ -499,7 +499,7 @@ cancel_fiber :: fn(m: ^Machine, span: source.Span, key: WithKey, id: u32) -> Flo
 /// driver. Returns `.None` if the fiber had not started and is not resumed.
 switch_to :: fn(m: ^Machine, span: source.Span, key: WithKey, fiber: u32, msg: Msg) -> Flow!Msg needs Run {
     if m.with_rec(key) is null { return !m.trap(span, "internal error: no driver for this fiber") }
-    rec := &m.fib.coros[usize(fiber)]
+    rec := &m.fib.coros[fiber]
     resuming := msg is .Resume(_)
     rec.state = if resuming { .Running } else { .Done }
     if not rec.started and not resuming {
@@ -513,7 +513,7 @@ switch_to :: fn(m: ^Machine, span: source.Span, key: WithKey, fiber: u32, msg: M
 /// Performs `ctl` operation `op` of the handler at context `n` from the running fiber:
 /// suspends it until it is resumed.
 ctl_perform :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    node := m.ctxs[usize(n)]
+    node := m.ctxs[n]
     key := WithKey(frame: node.with_frame, label: node.with_label)
     w := m.with_rec(key) else return !m.trap(span, "internal error: a `ctl` operation of a `with` without `on`")
     id := m.fib.cur

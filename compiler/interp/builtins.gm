@@ -45,7 +45,7 @@ coerce_bytes :: fn(m: ^Machine, span: source.Span, kind: tir.Coercion, from, to:
         .InOptional => {
             if not m.opt_present(from, b) {
                 dst.fill(0)
-                return ()
+                return
             }
             src_in := m.opt_inner(from)
             dst_in := m.opt_inner(to)
@@ -124,55 +124,55 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
             } else {
                 m.put_uint(dst, num_ext(signed, bits, num_bits(sv)))
             }
-            return ()
+            return
         }
         finite := fv - fv is 0.0
         if op is .Checked {
             dst.fill(0)
-            if not finite or not num_integral(fv) { return () }
-            n := num_float_int(fv, .Trunc) else return ()
-            if not num_fits(n, signed, bits) { return () }
+            if not finite or not num_integral(fv) { return }
+            n := num_float_int(fv, .Trunc) else return
+            if not num_fits(n, signed, bits) { return }
             pb: [16]u8 = ---
             sz := us(m.size(target))
             m.put_uint(pb[0..sz], num_ext(signed, bits, num_bits(n)))
             m.make_some(dst_ty, dst, pb[0..sz])
-            return ()
+            return
         }
         if op is .Sat {
             if num_is_nan(fv) {
                 dst.fill(0)
-                return ()
+                return
             }
             neg := (fv.bits(u64) >> 63) is 1
             n := NumVal(neg: neg, mag: ~u128(0))
             if finite { n = num_float_int(fv, .Trunc) else n }
             m.put_uint(dst, num_ext(signed, bits, num_bits(num_sat(n, signed, bits))))
-            return ()
+            return
         }
         if finite {
             if n := num_float_int(fv, op) {
                 if num_fits(n, signed, bits) {
                     m.put_uint(dst, num_ext(signed, bits, num_bits(n)))
-                    return ()
+                    return
                 }
             }
         }
         if m.fast() {
             dst.fill(0)
-            return ()
+            return
         }
         return !m.trap(span, "float to integer conversion out of range")
     }
     if .Float(w) := m.kind(target) {
         x := if is_float { num_round(fv, w) } else { num_int_to_float(sv, w) }
         m.put_float(target, x, dst)
-        return ()
+        return
     }
     if u := m.bits_struct_ty(target) {
         if not is_float {
             info := m.int_info(u)?
             m.put_uint(dst, num_ext(false, info.bits, num_bits(sv)))
-            return ()
+            return
         }
     }
     return !m.trap(span, str.format("unsupported conversion to {}", m.s.show(target))!)
@@ -227,7 +227,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                 d := (p - i128(m.ptr_of(v[1]))).to(i64)
                 q: i64 = if stride is 0 { 0 } else { d / stride.to(i64) }
                 m.put_uint(dst, q.wrap(u128))
-                return ()
+                return
             }
             info := m.int_info(t1) else return !m.trap(span, "internal error: pointer arithmetic by a value that is not an integer")
             raw := m.get_int(t1, v[1])
@@ -262,7 +262,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                         m.make_variant(u, vb, i.to(u32), empty_slice(u8))
                         m.make_some(res_ty, dst, vb)
                         m.release(mk)
-                        return ()
+                        return
                     }
                 }
             }
@@ -278,7 +278,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                     _ => num_fmin(num_fmax(x, y), m.get_float(t0, v[2]))
                 }
                 m.put_float(t0, r, dst)
-                return ()
+                return
             }
             info := m.int_info(t0) else return !m.trap(span, str.format("min/max/clamp on {}", m.s.show(t0))!)
             x := m.get_int(t0, v[0])
@@ -301,19 +301,19 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
         .Abs => {
             if .Float(_) := m.kind(t0) {
                 m.put_float(t0, (m.get_float(t0, v[0]).bits(u64) & 0x7FFF_FFFF_FFFF_FFFF).bits(f64), dst)
-                return ()
+                return
             }
             info := m.int_info(t0) else return !m.trap(span, "internal error: `abs` of a value that is not a number")
             x := m.get_int(t0, v[0])
             if not info.signed or (x >> 127) is 0 {
                 m.put_uint(dst, x)
-                return ()
+                return
             }
             r := 0 -% x
             if r is (u128(1) << (info.bits - 1)) {
                 try m.checked_overflow(span, "abs")
                 m.put_uint(dst, x)
-                return ()
+                return
             }
             m.put_uint(dst, r)
         }
@@ -375,15 +375,15 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             match op {
                 .Clz => {
                     m.put_uint(dst, u128(@clz(x) - (128 - n)))
-                    return ()
+                    return
                 }
                 .Ctz => {
                     m.put_uint(dst, if x is 0 { u128(n) } else { u128(@ctz(x)) })
-                    return ()
+                    return
                 }
                 .Popcount => {
                     m.put_uint(dst, u128(@popcount(x)))
-                    return ()
+                    return
                 }
                 .Bswap => {
                     if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)!) }
@@ -462,7 +462,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             esz := us(m.size(elem))
             if m.kind(elem) is .Int(false, 8) {
                 hash_bytes(h, b[0..us(n)])
-                return ()
+                return
             }
             for i in 0..us(n) { try m.hash_val(span, elem, b[i * esz..(i + 1) * esz], h) }
         }
@@ -471,7 +471,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
             hash_u64(h, s.n)
             if m.kind(s.elem) is .Int(false, 8) {
                 hash_bytes(h, s.data[0..us(s.n)])
-                return ()
+                return
             }
             for i in 0..us(s.n) { try m.hash_val(span, s.elem, s.data[i * s.esz..(i + 1) * s.esz], h) }
         }
@@ -493,7 +493,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
         .Adt(_, _) => {
             if u := m.bits_struct_ty(t) {
                 try m.hash_val(span, u, b, h)
-                return ()
+                return
             }
             if u := m.union_def(t) {
                 vi := m.variant_index(t, b) else return !m.invalid_tag(span, t, b)
@@ -502,7 +502,7 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
                     off := us(m.payload_offset(t))
                     try m.hash_val(span, pt, b[off..off + us(m.size(pt))], h)
                 }
-                return ()
+                return
             }
             a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t))!)
             .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t))!)

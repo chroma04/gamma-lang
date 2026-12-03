@@ -160,7 +160,7 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     root := root_of(dir) else e => { return !fail(e) }
     opts := Options(offline: has_flag(&p, "offline"), locked: has_flag(&p, "locked"))
     _ = sync(root, opts, Refresh.None, true) else e => { return !fail(e) }
-    return ()
+    return
 }
 
 update :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
@@ -168,7 +168,7 @@ update :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err
     root := root_of(value_of(&p, "dir") else ".") else e => { return !fail(e) }
     refresh := if p.pos.len is 0 { Refresh.All } else { Refresh.Names(p.pos.items) }
     _ = sync(root, Options(), refresh, true) else e => { return !fail(e) }
-    return ()
+    return
 }
 
 /// `target` written relative to the directory `from` (both canonical).
@@ -251,7 +251,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         return !fail(e)
     }
     eprint("      Adding {} to dependencies\n", name)
-    return ()
+    return
 }
 
 /// The newest release tag of the repository, if it has version tags.
@@ -283,7 +283,7 @@ remove :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err
         return !fail(e)
     }
     eprint("    Removing {} from dependencies\n", name)
-    return ()
+    return
 }
 
 /// `gamma cache dir` and `gamma cache clean`.
@@ -298,7 +298,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             _ = try usage_failure(parse_args(rest, [0]string()[..], [0]string()[..]))
             d := dir else return !fail(disabled)
             print("{}\n", d)
-            return ()
+            return
         }
         "clean" => {
             p := try usage_failure(parse_args(rest, [1]string("older-than")[..], [2]string("all", "dry-run")[..]))
@@ -322,7 +322,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             report := clean(d, policy)
             print("{} in {}\n", summary(&report, policy.dry_run), d)
             if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")!) }
-            return ()
+            return
         }
         _ => return !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)!)
     }
@@ -394,7 +394,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
     for f in report.skipped { print("     Skipped {} (already exists)\n", f) }
     if report.created.len is 0 {
         print("     Nothing to create in {}\n", dir)
-        return ()
+        return
     }
     existing_manifest := false
     for f in report.skipped {
@@ -410,5 +410,5 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
     }
     if report.git_initialized { print("     Initialized a git repository\n") }
     print("\nNext steps:\n    gamma run {}\n    gamma test {}\n", dir, dir)
-    return ()
+    return
 }

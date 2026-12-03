@@ -32,7 +32,7 @@ pub decl_dump :: fn(s: ^Sema) -> string needs Alloc {
 dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc {
     match v {
         .Type(t) => {
-            if .Adt(a, args) := s.tys.kind(t) and args.len is 0 and s.adts[usize(a)].decl is id {
+            if .Adt(a, args) := s.tys.kind(t) and args.len is 0 and s.adts[a].decl is id {
                 s.dump_adt(a, out)
             } else {
                 out.write("type {}\n", s.show(t))!
@@ -43,7 +43,7 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
             s.dump_adt(a, out)
         }
         .Effect(e) => {
-            info := &s.effects[usize(e)]
+            info := &s.effects[e]
             out.write("effect {}", info.name)!
             s.dump_params(info.params, out)
             out.push('\n')!
@@ -59,10 +59,10 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
         .EffectInst(r) => out.write("effect {}\n", s.tys.show_ref(&r))!
         .EffectSet(set) => out.write("effects {}\n", s.tys.show_effects(&set))!
         .Fn(f) => {
-            sig := &s.fns[usize(f)]
+            sig := &s.fns[f]
             out.write("fn{}\n", s.sig_text(sig.params, sig.ret, sig.effects))!
         }
-        .Op(e, i) => out.write("op {}.{}\n", s.tys.effect_name(e), s.effects[usize(e)].ops[usize(i)].name)!
+        .Op(e, i) => out.write("op {}.{}\n", s.tys.effect_name(e), s.effects[e].ops[i].name)!
         .Const(t) => out.write("const {}\n", s.show(t))!
         .Untyped(u) => out.write("untyped {}\n", dump_untyped(&u))!
         .Module(m) => out.write("module {}\n", s.l.modules[m].name)!
@@ -73,7 +73,7 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
 
 /// `struct S` or `union(u8) U(T: type)` with its attributes, then its fields or variants.
 dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
-    info := &s.adts[usize(a)]
+    info := &s.adts[a]
     match info.kind {
         .Struct(def) => {
             out.extend("struct")!
@@ -113,7 +113,7 @@ dump_params :: fn(s: ^Sema, params: []const u32, out: ^List(u8)) needs Alloc {
     out.push('(')!
     for i, p in enumerate(params) {
         if i > 0 { out.extend(", ")! }
-        kind := match s.params[usize(p)].kind {
+        kind := match s.params[p].kind {
             .Effects => "effects"
             .Type => "type"
             .Value(t) => s.show(t)

@@ -371,7 +371,7 @@ run_resolver :: fn(r: ^Resolver) -> string!?(res: load.Resolution, lock: Lock) n
 check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
     names := match r.refresh {
         .Names(n) => n
-        _ => return ()
+        _ => return
     }
     for n in names {
         known := false
@@ -388,7 +388,7 @@ check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
         }
         if not known { return !str.format("`{}` is not a git dependency of this package", n)! }
     }
-    return ()
+    return
 }
 
 entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
@@ -428,7 +428,7 @@ after_req :: fn(r: ^Resolver, key: Key, req: Req) needs Alloc {
 /// Fetches the mirror of the repository of `key` once per run.
 mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc {
     for u in r.fetched {
-        if u is key.url { return () }
+        if u is key.url { return }
     }
     first := r.constraints.get(key)?[0]
     eprint("    Fetching {} ({})\n", first.dep, first.url)
@@ -437,7 +437,7 @@ mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc 
     refs := try list_refs(db_dir)
     r.fetched.push(key.url)!
     r.refs.push(UrlRefs(url: key.url, refs: refs))!
-    return ()
+    return
 }
 
 is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
@@ -736,10 +736,10 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
                 names.push(display)!
                 return !str.format("dependency cycle: {}", str.join(names.items, " -> ")!)!
             }
-            return ()
+            return
         }
     }
-    if load.deps_of(&r.res, dir) is not null { return () }
+    if load.deps_of(&r.res, dir) is not null { return }
     r.stack.push(StackItem(dir: dir, name: display, fetched: owner is not null))!
     deps := list(load.Dep)
     for dep in manifest.deps {
@@ -806,7 +806,7 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
     }
     _ = r.stack.pop()
     r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps))!
-    return ()
+    return
 }
 
 /// The names of the packages `key` depends on, sorted and without repeats.

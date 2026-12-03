@@ -2,13 +2,13 @@
 
 /// Reads `dst.len` bytes at `addr` aligned to `align` into `dst`.
 load_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, dst: []u8) -> Flow!() needs Alloc {
-    if dst.len is 0 { return () }
+    if dst.len is 0 { return }
     b := m.mem.read(addr, u64(dst.len), align) else e => return !m.mem_trap(span, e)
     dst.copy_from(b)
 }
 
 store_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, data: []const u8) -> Flow!() needs Alloc {
-    if data.len is 0 { return () }
+    if data.len is 0 { return }
     m.mem.write(addr, data, align) else e => return !m.mem_trap(span, e)
 }
 

@@ -112,7 +112,7 @@ cc_with_arguments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             t.log("built with CC={} but cannot run the result", cc)
         }
     }
-    return ()
+    return
 }
 
 cflags_and_ldflags :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -129,7 +129,7 @@ cflags_and_ldflags :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out = try gamma(t, args, [_]string(cc, "CFLAGS=-DX='unterminated"))
     try t.check(not out.success(), "a bad CFLAGS did not fail the build")
     try t.expect_contains("stderr", out.err, "CFLAGS")
-    return ()
+    return
 }
 
 /// The target follows the compiler: the interpreter, which needs no C headers or libraries,
@@ -150,7 +150,7 @@ target_follows_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(out.success(), "{}", out.err)
     out = try gamma(t, [_]string("run", "--backend=interp", s.src), [_]string("CC=clang --target=s390x-linux-gnu"))
     try t.expect_text("the output for s390x", "s390x\nbig\n64 24 16\n", out.out)
-    return ()
+    return
 }
 
 unsupported_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -159,7 +159,7 @@ unsupported_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try gamma(t, [_]string("build", "-o", kit.join(s.dir, "layout"), s.src), [_]string("CC=clang --target=i686-linux-gnu"))
     try t.check(not out.success(), "a target without __int128 was accepted")
     try t.expect_contains("stderr", out.err, "without `__int128`")
-    return ()
+    return
 }
 
 /// A whole cross build: compiled by a cross compiler and run under emulation.
@@ -186,7 +186,7 @@ cross_build_runs :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // `--target` finds the same compiler.
     out = try gamma(t, [_]string("build", "--target=aarch64-linux-gnu", "-o", exe, s.src), empty_slice(string))
     try t.check(out.success(), "{}", out.err)
-    return ()
+    return
 }
 
 /// A big-endian cross build with `--target`, run under emulation through `GAMMA_RUNNER`.
@@ -205,7 +205,7 @@ big_endian_cross_build_runs :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // `run --backend=c` and `test` start the executable behind the runner.
     out = try gamma(t, [_]string("run", "--backend=c", "--target=s390x-linux-gnu", s.src), env)
     try t.expect_text("the output of run", "s390x\nbig\n64 24 16\n", out.out)
-    return ()
+    return
 }
 
 /// `--target` picks the compiler and checks that it produces code for the triple.
@@ -232,7 +232,7 @@ target_flag_checks_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not out.success(), "an empty --target was accepted")
     out = try gamma(t, [_]string("run", "--target=s390x-linux-gnu", "--mode=safe", s.src), [_]string("CC=clang"))
     try t.expect_contains("stderr", out.err, "--mode=safe")
-    return ()
+    return
 }
 
 LINT_TARGET :: `main :: fn() needs Out {
@@ -256,5 +256,5 @@ lint_checks_for_the_target :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out = try gamma(t, [_]string("lint", "--target=s390x-linux-gnu", src), [_]string("CC=clang"))
     try t.check(out.success(), "{}", out.err)
     try t.expect_contains("stderr", out.err, "warning[bool-comparison]")
-    return ()
+    return
 }

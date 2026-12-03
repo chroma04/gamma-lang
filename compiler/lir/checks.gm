@@ -83,16 +83,16 @@ same :: fn(a, b: Sym) -> bool => match a {
 /// Whether local `l` is followed: its value changes only by `Store`s in this body.
 followed :: fn(e: ^Elider, l: u32) -> bool {
     if usize(l) >= e.f.locals.len { return false }
-    x := &e.f.locals[usize(l)]
+    x := &e.f.locals[l]
     return not x.addressed and not x.captured
 }
 
 /// Starts a new generation of local `l`, holding something not known.
 havoc :: fn(e: ^Elider, l: u32) {
     if usize(l) >= e.gen.len { return }
-    e.gen[usize(l)] = e.next_gen
+    e.gen[l] = e.next_gen
     e.next_gen += 1
-    e.copy[usize(l)] = .None
+    e.copy[l] = .None
 }
 
 havoc_all :: fn(e: ^Elider) {
@@ -100,7 +100,7 @@ havoc_all :: fn(e: ^Elider) {
 }
 
 sym_of :: fn(e: ^Elider, v: Value) -> Sym => match v {
-    .Temp(t) => if usize(t) < e.val.len { e.val[usize(t)] } else { .None }
+    .Temp(t) => if usize(t) < e.val.len { e.val[t] } else { .None }
     .Word(_, bits) => .Const(bits)
     _ => .None
 }
@@ -114,10 +114,10 @@ load_sym :: fn(e: ^Elider, p: ^const Place, ty: Ty) -> Sym {
         .Field(_, o) := x else return .None
         off += o
     }
-    match e.copy[usize(l)] {
+    match e.copy[l] {
         .Const(c) => return if p.proj.len is 0 { .Const(c) } else { .None }
         .Part(l2, g2, o2, _) => return .Part(l2, g2, o2 + off, ty)
-        .None => return .Part(l, e.gen[usize(l)], off, ty)
+        .None => return .Part(l, e.gen[l], off, ty)
     }
 }
 
@@ -232,7 +232,7 @@ forget_since :: fn(e: ^Elider, log: usize) {
 stored :: fn(e: ^Elider, l: u32, v: Sym, whole: bool) needs Alloc {
     if not e.followed(l) { return }
     e.havoc(l)
-    if whole { e.copy[usize(l)] = v }
+    if whole { e.copy[l] = v }
     e.log.push(l)!
 }
 
@@ -275,8 +275,8 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
             if .Bounds(i, n) := c and e.proven(i, n) { return false }
             if .Range(lo, hi, len, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
         }
-        .Move(d, v) => { e.val[usize(d)] = e.sym_of(v) }
-        .Load(d, p) => { e.val[usize(d)] = e.load_sym(&p, e.f.temps[usize(d)]) }
+        .Move(d, v) => { e.val[d] = e.sym_of(v) }
+        .Load(d, p) => { e.val[d] = e.load_sym(&p, e.f.temps[d]) }
         .Bin(d, op, a, b) => if e.is_unsigned(value_type(e.f, a)) {
             x := e.sym_of(a)
             y := e.sym_of(b)

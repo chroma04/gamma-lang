@@ -51,7 +51,7 @@ load :: fn(text: string, index: ^Index) -> usize!() needs Alloc {
         value := str.parse_float(f64, fields[1]) else return !row
         index.put(at, value)!
     }
-    return ()
+    return
 }
 
 /// `ns` as an RFC 3339 time.

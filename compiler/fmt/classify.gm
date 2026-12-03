@@ -264,5 +264,5 @@ adjacent_close :: fn(src: string, toks: []const Token, i: usize) -> bool {
     if i + 1 >= toks.len { return false }
     a := toks[i]
     b := toks[i + 1]
-    return is_punct(b.kind, .RBrace) and all_white(src[usize(a.span.hi)..usize(b.span.lo)])
+    return is_punct(b.kind, .RBrace) and all_white(src[a.span.hi..b.span.lo])
 }

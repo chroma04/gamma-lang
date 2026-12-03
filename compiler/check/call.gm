@@ -141,7 +141,7 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
 
 /// A direct call of function `f`.
 call_fn :: fn(cx: ^FnCx, f: u32, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    sig := cx.s.fns[usize(f)]
+    sig := cx.s.fns[f]
     if sig.generics.len > 0 { return cx.generic_call(f, null, args, span) }
     n := sig.params.len
     variadic := f in cx.s.variadic_fns and args.len > n
@@ -403,7 +403,7 @@ is_const_ref_arg :: fn(s: ^Sema, e: ^const ast.Expr, ty: Ty) -> bool needs Alloc
 conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
     if .Adt(id, _) := tys.kind(t) {
-        match cx.s.adts[usize(id)].kind {
+        match cx.s.adts[id].kind {
             .Struct(def) => {
                 // `Mode(u)`: a `#bits` struct from its underlying integer (§5.10.5).
                 one_positional := args.len is 1 and args[0].kind is .Positional(_)

@@ -44,7 +44,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     // compile time when that succeeds within the step budget (§17.2).
     if b.kind is .Const and errors_before is cx.s.l.diags.list.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
         if id := local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
-            cx.declare(name.name, .Const(ty: cx.s.consts[usize(id)].ty, name: name.name, span: name.span), name.span)
+            cx.declare(name.name, .Const(ty: cx.s.consts[id].ty, name: name.name, span: name.span), name.span)
             return .Expr(unit(cx.s, b.span))
         }
     }
@@ -231,7 +231,7 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
             _ => {}
         }
         if g := f {
-            sig := &cx.s.fns[usize(g)]
+            sig := &cx.s.fns[g]
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
     })

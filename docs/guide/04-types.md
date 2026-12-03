@@ -119,7 +119,7 @@ soa_demo :: fn() -> AllocError!() needs Alloc + Out {
     step(ps, 0.5)
     print("{}\n", ps.pos)                  // [[0.5, 1], [0, 0], [0.5, 1]]
     print("{}\n", ps[2])                   // Particle(pos: [0.5, 1], vel: [1, 2], alive: true)
-    return ()
+    return
 }
 ```
 

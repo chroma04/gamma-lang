@@ -16,7 +16,7 @@ pub world_dir :: fn(t: ^T, suite, name: string) -> Fail!string needs Run {
 
 /// Deletes a tree whose directories may be read-only (fetched packages are).
 pub force_remove :: fn(t: ^T, p: string) -> Fail!() needs Run {
-    if not fs.exists(p) { return () }
+    if not fs.exists(p) { return }
     when target.os is not .Windows {
         c := command("chmod")
         c.args([_]string("-R", "u+rwx", p))
@@ -25,7 +25,7 @@ pub force_remove :: fn(t: ^T, p: string) -> Fail!() needs Run {
     fs.remove_all(p) else e => {
         if e is not .NotFound { return !t.fail("cannot remove {}: {}", p, e) }
     }
-    return ()
+    return
 }
 
 /// The absolute path of `p` with symbolic links resolved.

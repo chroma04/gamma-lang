@@ -355,7 +355,7 @@ spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
     return s
 }
 
-spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[usize(s)]
+spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[s]
 
 /// How many specializations `s` is nested in, itself included.
 spec_depth :: fn(g: ^const Gen, s: u32) -> u32 {
@@ -389,7 +389,7 @@ drain :: fn(g: ^Gen) -> Unsup!() needs sema.Load {
             try gen_fn(g, c.0, c.1)
         } else {
             g.mark_owner(NO_OWNER)
-            return ()
+            return
         }
     }
 }
@@ -424,7 +424,7 @@ owner_of :: fn(g: ^Gen, f: u32) -> Owner needs Alloc {
     span := g.prog.func(root).span
     if span is source.DUMMY { return NO_OWNER }
     group: u32 = 0
-    if g.prog.s.fns[usize(root)].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32) }
+    if g.prog.s.fns[root].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32) }
     return Owner(file: span.file, group: group)
 }
 
@@ -609,7 +609,7 @@ decl_table :: fn(g: ^Gen, d: u32) -> Unsup!string needs Alloc {
             def := g.prog.func(c)
             ret := g.ty.cty(def.ret)
             ptys := list(Ty)
-            for p in def.params { ptys.push(def.locals[usize(p)].ty)! }
+            for p in def.params { ptys.push(def.locals[p].ty)! }
             self_ty := g.ty.cty(ptys[0])
             params := list(string)
             params.extend([3]string("void *env", "gm_node *cx", "gm_node *inst")[..])!
@@ -656,7 +656,7 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
         args := list(string)
         stores := list(u8)
         for i, p in enumerate(def.params) {
-            t := def.locals[usize(p)].ty
+            t := def.locals[p].ty
             pty := try g.c_abi_type(t, def.span)
             params.push(str.format("{} a{}", pty, i)!)!
             a := str.format("a{}", i)!
@@ -853,7 +853,7 @@ expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
                             key := g.spec_key(s)
                             clauses := g.prog.handler_lit(key.hid).clauses
                             if usize(op) < clauses.len and g.effect_id(&eff) is key.eff {
-                                may = g.clause_may_exit(clauses[usize(op)], key.outer)
+                                may = g.clause_may_exit(clauses[op], key.outer)
                             }
                         }
                     }
@@ -877,7 +877,7 @@ may_unwind :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
         .Named => {
             if not g.within_sys(&def.effects) { return true }
             for p in def.params {
-                if g.ty.kind(def.locals[usize(p)].ty) is .Fn(_) { return true }
+                if g.ty.kind(def.locals[p].ty) is .Fn(_) { return true }
             }
             return false
         }
@@ -915,7 +915,7 @@ needs_wrapper :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     def := g.prog.func(f)
     if def.kind is .Foreign(_) or not g.is_plain(f) { return false }
     for p in def.params {
-        if g.ty.by_ref(def.locals[usize(p)].ty) { return true }
+        if g.ty.by_ref(def.locals[p].ty) { return true }
     }
     return g.ty.by_ref(def.ret)
 }
@@ -934,7 +934,7 @@ foreign_decl :: fn(g: ^Gen, f: u32) -> Unsup!() needs Alloc {
     .Foreign(lib, link_name, variadic) := def.kind else @unreachable()
     if lib not in ("c", "m") and lib not in g.libs { g.libs.push(lib)! }
     params := list(string)
-    for p in def.params { params.push(try g.c_abi_type(def.locals[usize(p)].ty, def.span))! }
+    for p in def.params { params.push(try g.c_abi_type(def.locals[p].ty, def.span))! }
     if variadic { params.push("...")! }
     if params.len is 0 { params.push("void")! }
     ret: string = if g.ty.is_never(def.ret) {

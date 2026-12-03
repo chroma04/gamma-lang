@@ -41,7 +41,7 @@ expect_nowhere :: fn(e: ^const Edited, t: ^kit.T, needle: string) -> kit.Fail!()
     for f in e.files {
         try t.check(not str.contains(f.text, needle), "{} still contains {}:\n{}", f.path, kit.quote(needle), f.text)
     }
-    return ()
+    return
 }
 
 /// A change to a file: bytes `lo` to `hi` become `text`.
@@ -135,7 +135,7 @@ rename_is_advertised :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     caps := try l.initialize()
     try expect_bool(t, "prepareProvider", dig(caps, "capabilities.renameProvider.prepareProvider"), true)
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_a_function_in_every_module_that_uses_it :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -155,7 +155,7 @@ rename_a_function_in_every_module_that_uses_it :: fn(t: ^kit.T) -> kit.Fail!() n
     try files.expect_in(t, "util/util.gm", "pub twice :: fn(n: i32)")
     try files.expect_nowhere(t, "double")
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_types_fields_variants_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -188,7 +188,7 @@ rename_types_fields_variants_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs
     try files.expect_in(t, "util/util.gm", "pub MAX :: 10")
     try files.expect_in(t, "util/util.gm", "big := MAX * scale")
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_locals_and_parameters :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -216,7 +216,7 @@ rename_locals_and_parameters :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     files = try renamed(&l, dir, p.util, 17, 17, "radius")
     try files.expect_in(t, "util/util.gm", ".Circle(radius) => radius * big")
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_rejects_bad_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -237,7 +237,7 @@ rename_rejects_bad_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     r := try l.request("textDocument/rename", rename_params(p.main, 1, 0, "x"))
     try expect_not_null(t, "the error", field(r, "error"))
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_rejects_clashes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -266,7 +266,7 @@ rename_rejects_clashes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     files := try renamed(&l, dir, p.util, 12, 5, "twice")
     try t.check(files.files.len is 3, "the rename changed {}", files.names())
     try l.shutdown()
-    return ()
+    return
 }
 
 rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -295,5 +295,5 @@ rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs k
     msg = try error_message(&l, "textDocument/prepareRename", at(main, 3, 14))
     try t.expect_contains("the error of prepareRename", msg, "dependency")
     try l.shutdown()
-    return ()
+    return
 }

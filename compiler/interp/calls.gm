@@ -85,7 +85,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
     id := fr.id
     m.end_frame(fr)
     r else fl => {
-        if .Return(frame, _) := fl and frame is id { return () }
+        if .Return(frame, _) := fl and frame is id { return }
         if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span))! }
         return !fl
     }
@@ -161,7 +161,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
             0 => {
                 if t := m.env_args {
                     dst.copy_from(t)
-                    return ()
+                    return
                 }
                 ps := us(m.ptr_bytes)
                 table := m.tmp(u64(m.args.len * 2 * ps))
@@ -181,7 +181,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
                 name := try m.read_string(span, args[0])
                 v := Env.var(name) else {
                     dst.fill(0)
-                    return ()
+                    return
                 }
                 addr := try m.alloc_mem(span, u64(v.len), 1, .Static, false)
                 _ = m.mem.init(addr, v)

@@ -60,22 +60,22 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
         v.check_inst(&insts[i], block_body)
         if t := dst_of(&insts[i].op) {
             if usize(t) < v.visible.len {
-                v.visible[usize(t)] = true
+                v.visible[t] = true
                 made.push(t)!
             }
         }
     }
-    for t in made { v.visible[usize(t)] = false }
+    for t in made { v.visible[t] = false }
 }
 
 check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
     if t := dst_of(&i.op) {
         if usize(t) >= v.written.len {
             v.fault(str.format("%{} is not a temporary", t)!)
-        } else if v.written[usize(t)] {
+        } else if v.written[t] {
             v.fault(str.format("%{} is written twice", t)!)
         } else {
-            v.written[usize(t)] = true
+            v.written[t] = true
         }
     }
     match i.op {
@@ -201,8 +201,8 @@ check_define :: fn(v: ^Verifier, l: u32) needs Alloc {
         v.fault(str.format("@{} is not a label", l)!)
         return
     }
-    if v.labels[usize(l)] { v.fault(str.format("@{} is defined twice", l)!) }
-    v.labels[usize(l)] = true
+    if v.labels[l] { v.fault(str.format("@{} is defined twice", l)!) }
+    v.labels[l] = true
 }
 
 /// Checks that `l` is the label of an enclosing block, inside the innermost defer body.
@@ -225,7 +225,7 @@ check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
 check_read :: fn(v: ^Verifier, t: u32) needs Alloc {
     if usize(t) >= v.visible.len {
         v.fault(str.format("%{} is not a temporary", t)!)
-    } else if not v.visible[usize(t)] {
+    } else if not v.visible[t] {
         v.fault(str.format("%{} is read where it is not written before", t)!)
     }
 }
@@ -251,7 +251,7 @@ typed :: fn(v: ^Verifier, x: Value) -> bool {
 }
 
 /// The type of temporary `t`, if it exists.
-d_type :: fn(v: ^Verifier, t: u32) -> ?Ty => if usize(t) < v.f.temps.len { v.f.temps[usize(t)] } else { null }
+d_type :: fn(v: ^Verifier, t: u32) -> ?Ty => if usize(t) < v.f.temps.len { v.f.temps[t] } else { null }
 
 /// Checks that the value an instruction (`what`) moves in or out of `p` has `p`'s type.
 same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {

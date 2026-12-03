@@ -72,7 +72,7 @@ escaping :: fn(s: ^Sema, def: ^const tir.FnDef, e: ^Expr, found: ^List(Escape)) 
         _ => return
     }
     local := root_local(s, place) else return
-    name := def.locals[usize(local)].name
+    name := def.locals[local].name
     if name is TEMP_ARRAY {
         found.push(Escape(span: e.span, message: str.format("this returns {} a temporary array, which dies when the function returns (§15.1)", what)!))!
         return
@@ -107,7 +107,7 @@ unaligned :: fn(s: ^Sema, e: ^Expr, f: fn(x: ^Expr, t: Ty)) {
 packed_place :: fn(s: ^Sema, e: ^Expr) -> bool {
     match e.kind {
         .Field(base, _) => {
-            if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[usize(id)].kind and def.packed { return true }
+            if .Adt(id, _) := s.tys.kind(base.ty) and .Struct(def) := s.adts[id].kind and def.packed { return true }
             return packed_place(s, base)
         }
         .Index(base, _, _) => return s.tys.kind(base.ty) is .Array(_) and packed_place(s, base)

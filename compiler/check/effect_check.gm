@@ -33,7 +33,7 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
             }
             if not has_yield {
                 // The call's callee: the text before its argument list, after any receiver.
-                text := cx.s.l.sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+                text := cx.s.l.sm.file(span.file).text[span.lo..span.hi]
                 if i := str.find(text, "(") { text = text[..i] }
                 if i := str.rfind(text, ".") { text = text[i + 1..] }
                 c := str.trim(text)
@@ -71,7 +71,7 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?(span: source.Span, text: st
     if types.cmp_ref(&bare, e) is not 0 { return null }
     // `main` performs only ambient effects; the others must be handled inside it.
     if f := cx.fn_id {
-        if cx.s.fns[usize(f)].name is "main" and not cx.s.is_ambient(e.eff) { return null }
+        if cx.s.fns[f].name is "main" and not cx.s.is_ambient(e.eff) { return null }
     }
     text := if at.has_needs { str.format(" + {}", name)! } else { str.format(" needs {}", name)! }
     return (span: at.span, text: text)

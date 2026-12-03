@@ -170,7 +170,7 @@ members :: fn(cx: ^const Ctx, file: source.FileId, lo, hi: u32) -> ?List(Value) 
         // `(a + b).`: the checker knows the expression inside the parentheses.
         t := cx.a.source_text(file)
         if usize(lo) <= usize(hi) and usize(hi) <= t.len and is_char_boundary(t, usize(lo)) and is_char_boundary(t, usize(hi)) {
-            inner := t[usize(lo)..usize(hi)]
+            inner := t[lo..hi]
             if inner.starts_with("(") and inner.ends_with(")") { found = ix.members_at(file, lo + 1, hi - 1) }
         }
     }

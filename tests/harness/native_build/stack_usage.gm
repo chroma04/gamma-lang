@@ -139,5 +139,5 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
         try t.check(real > 8192, "the chain from `top` is only {} bytes ({} mode): the program no longer exercises the bound", real, mode)
         try t.check(real + RESERVED <= bound, "{} mode: the frames from `top` take {} bytes, but @stack_size(top) = {} leaves {} for them", mode, real, bound, bound - RESERVED)
     }
-    return ()
+    return
 }

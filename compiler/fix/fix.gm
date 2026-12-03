@@ -98,7 +98,7 @@ pub apply :: fn(text: string, edits: []const diag.Edit) -> string needs Alloc {
     out := list(u8)
     at: usize = 0
     for e in edits {
-        out.extend(text[at..usize(e.span.lo)])!
+        out.extend(text[at..e.span.lo])!
         out.extend(e.text)!
         at = usize(e.span.hi)
     }

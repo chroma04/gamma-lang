@@ -61,7 +61,7 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) -> AllocEr
         try out.push(digit(b >> 4, upper))
         try out.push(digit(b & 15, upper))
     }
-    return ()
+    return
 }
 
 // Checks that `src` is made of digit pairs.
@@ -70,7 +70,7 @@ check :: fn(src: string) -> DecodeError!() {
         if value(src[i]) is 255 { return !.InvalidByte(i) }
     }
     if src.len % 2 is not 0 { return !.OddLength }
-    return ()
+    return
 }
 
 /// Decodes `src`, digits of either case, into `dst`, which must hold `src.len / 2` bytes
@@ -94,5 +94,5 @@ pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() {
     for i in 0..src.len / 2 {
         try out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
     }
-    return ()
+    return
 }

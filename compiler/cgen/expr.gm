@@ -329,7 +329,7 @@ slice_len :: fn(fg: ^FnGen, addr: string) -> string needs sema.Load => str.forma
 /// Field `index` of the value `v` of `#bits` struct type `t`.
 bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Load {
     bl := fg.g.ty.bits_layout(t)?
-    f := bl.fields[usize(index)]
+    f := bl.fields[index]
     a := fg.addr_of(t, v)
     uc := fg.g.ty.cty(bl.int_ty)
     raw := str.format("((((unsigned __int128)GM_LD({}, {})) >> {}) & {})", uc, a, f.off, mask(f.width))!
@@ -341,7 +341,7 @@ bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Lo
 /// `vt`).
 bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) -> string needs sema.Load {
     bl := fg.g.ty.bits_layout(t)?
-    f := bl.fields[usize(index)]
+    f := bl.fields[index]
     a := fg.addr_of(t, whole)
     uc := fg.g.ty.cty(bl.int_ty)
     raw := fg.bits_raw(vt, v)

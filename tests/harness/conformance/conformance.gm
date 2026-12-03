@@ -209,7 +209,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
             e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))!
         }
     }
-    return ()
+    return
 }
 
 parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
@@ -273,7 +273,7 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
     } else {
         return !t.fail("{}:{}: unknown directive `{}`", file, line, d)
     }
-    return ()
+    return
 }
 
 /// A diagnostic in the compiler's `--diag-format=short` output.
@@ -379,7 +379,7 @@ lines_with_breaks :: fn(s: string) needs Yield(string) {
 /// Gives the command the file `input` as standard input, if it exists.
 set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs Alloc + Fs {
     if bytes := try t.read_if_exists(input) { c.stdin(bytes) }
-    return ()
+    return
 }
 
 /// A directory for the temporary files of WebAssembly modules, relative to the repository's
@@ -414,7 +414,7 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
         if d := try t.golden_diff(str.format("{} standard error", lane)!, g, normalize_stderr(t, out.err)) { problems.write("{}", d)! }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
-    return ()
+    return
 }
 
 /// Runs the conformance test at `t.param` (a file, or a `.test` directory).
@@ -529,7 +529,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if compiled and not exp.safe_skip and (exp.mode is null or exp.mode is "checked") and cfg.safe_lane {
         try run_c(t, command, target, stdout_golden, &exp, "safe", null)
     }
-    return ()
+    return
 }
 
 /// Runs a `mode: safe` test, which only a Safe build through the C back end runs.

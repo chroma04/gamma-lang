@@ -125,7 +125,7 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
         // A dependency contributes its `[build]` table, not its profiles.
         try visit(c, canon, &m, dep.name, m.build, false)
     }
-    return ()
+    return
 }
 
 same_strings :: fn(a, b: []const string) -> bool {

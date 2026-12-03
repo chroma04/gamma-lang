@@ -64,7 +64,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
             }
         }
     }
-    info := s.effects[usize(eref.eff)]
+    info := s.effects[eref.eff]
     // No type may match two declarations of one effect (§12.6): neither two for the same
     // type, nor a specific one that a generic one also matches.
     duplicate := false
@@ -119,7 +119,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         at := if ci := found { h.clauses[ci].span } else { h.span }
         fn_id := s.new_nested_fn(.Clause, o.name, at, module, cparams.items, sig.ret, effects)
         // A generic handler's clauses are generic functions of its parameters.
-        s.fns[usize(fn_id)].generics = generics.items
+        s.fns[fn_id].generics = generics.items
         clauses.push(fn_id)!
         if ci := found {
             s.pending_clauses.push(sema.PendingClause(module: module, clause: &h.clauses[ci], fn_id: fn_id, kind: o.kind, effect_: eref))!
@@ -275,7 +275,7 @@ check_pending_clause :: fn(s: ^Sema, f: u32) -> bool needs Load {
 
 /// Checks one clause of a handler declaration and stores its body.
 check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
-    sig := s.fns[usize(p.fn_id)]
+    sig := s.fns[p.fn_id]
     outer := s.enter_module_scope()
     // A generic handler's parameters are in scope in its clauses.
     scope := s.scope_type_params(sig.params)
@@ -304,7 +304,7 @@ check_clause :: fn(s: ^Sema, p: sema.PendingClause) needs Load {
         if b.fn_id is p.fn_id { b.ty = cx.settle(b.ty, b.span) }
     }
     cx.finish(body)
-    def := &s.defs[usize(p.fn_id)]
+    def := &s.defs[p.fn_id]
     def.params = ids
     def.locals = cx.locals.items
     def.body = body
@@ -318,7 +318,7 @@ check_decl_breaks :: fn(s: ^Sema) needs Load {
     reported := list(source.Span)
     for w in s.decl_with_checks {
         for d in w.decls {
-            for f in s.handler_decls[usize(d)].clauses {
+            for f in s.handler_decls[d].clauses {
                 for b in s.decl_clause_breaks {
                     if b.fn_id is not f or b.ty is w.ty { continue }
                     if s.tys.kind(b.ty) is .Never or s.tys.is_error(b.ty) or b.span in reported { continue }
@@ -348,7 +348,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         // Declarations never overlap (§12.6), so this only skips a repeated match.
         repeated := false
         for d in out {
-            if s.handler_decls[usize(d)].effect_.eff is tpl.effect_.eff { repeated = true }
+            if s.handler_decls[d].effect_.eff is tpl.effect_.eff { repeated = true }
         }
         if repeated { continue }
         found: ?u32 = null

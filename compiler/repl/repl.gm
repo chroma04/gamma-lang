@@ -281,7 +281,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     body := text
     changed := uses.len > 0
     for d in defs {
-        if d.name is not text[usize(d.lo)..usize(d.hi)] { changed = true }
+        if d.name is not text[d.lo..d.hi] { changed = true }
     }
     if changed { body = rename(text, defs.items, uses.items) }
     replay := r.replay_texts(false)

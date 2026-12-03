@@ -62,7 +62,7 @@ growth_summaries :: fn(s: ^sema.Sema) -> List(List(Growth)) needs Alloc + Fs {
     while w := work.pop() {
         x := sums[w.f][w.k]
         for ei in incoming[w.f] {
-            e := edges[usize(ei)]
+            e := edges[ei]
             if e.arg is not x.param { continue }
             p := join_paths(e.path, x.path) else continue
             if add_growth(&sums[e.caller], e.param, p) {
@@ -100,7 +100,7 @@ collect_calls :: fn(s: ^sema.Sema, list_adt: u32, f: usize, e: ^Expr, sums: ^Lis
     tir.for_each_child(e, fn(c: ^Expr) { collect_calls(s, list_adt, f, c, sums, edges) })
     .Call(callee, args) := e.kind else return
     .Fn(g) := callee else return
-    sig := &s.fns[usize(g)]
+    sig := &s.fns[g]
     core := s.l.modules[sig.module].is_prelude
     target := usize(sema.generic_of(s, g))
     for i in 0..args.len {
@@ -296,7 +296,7 @@ touch :: fn(sc: ^StaleScan, l: u32, at: source.Span) needs Alloc {
             }
             if not seen {
                 sc.reported.push(at)!
-                sc.out.push(Finding.StaleElementPointer(at, sc.def.locals[usize(l)].name, x.place, g))!
+                sc.out.push(Finding.StaleElementPointer(at, sc.def.locals[l].name, x.place, g))!
             }
             sc.forget(l)
             return
@@ -308,7 +308,7 @@ touch :: fn(sc: ^StaleScan, l: u32, at: source.Span) needs Alloc {
 grow_by_call :: fn(sc: ^StaleScan, g: u32, args: []Expr, at: source.Span) needs Alloc {
     // Nothing points into a list: no call can make it stale.
     if sc.live.len is 0 { return }
-    sig := &sc.s.fns[usize(g)]
+    sig := &sc.s.fns[g]
     core := sc.s.l.modules[sig.module].is_prelude
     target := usize(sema.generic_of(sc.s, g))
     for i in 0..args.len {

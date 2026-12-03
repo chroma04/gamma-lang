@@ -56,8 +56,8 @@ write_json_string :: fn(out: ^List(u8), s: string) needs Alloc {
             _ => {
                 if c < 0x20 {
                     out.extend("\\u00")!
-                    out.push(hex[usize(c >> 4)])!
-                    out.push(hex[usize(c & 15)])!
+                    out.push(hex[c >> 4])!
+                    out.push(hex[c & 15])!
                 } else {
                     out.push(c)!
                 }

@@ -49,7 +49,7 @@ convert :: fn(img: ^image.Image, p: Plan) -> image.Error!() needs Alloc {
         img.deinit()
         img^ = scaled
     }
-    return ()
+    return
 }
 
 usage :: fn() needs Err => eprint("usage: imgconvert [--gray] [--width N] [--height N] [--scale PERCENT] INPUT OUTPUT.png|.ppm|.pgm|-\n")

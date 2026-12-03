@@ -428,7 +428,7 @@ enter :: fn(p: ^Parser) -> Abort!() needs Alloc {
         return !p.fail(p.span(), str.format("this is nested more than {} levels deep, the limit of this implementation (§23.5)", MAX_DEPTH)!)
     }
     p.depth += 1
-    return ()
+    return
 }
 
 leave :: fn(p: ^Parser) {

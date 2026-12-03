@@ -79,7 +79,7 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
 }
 
 /// The file with id `id`.
-pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[usize(id)]
+pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[id]
 
 /// The line and column of byte `offset` (an offset past the end is the end).
 pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {

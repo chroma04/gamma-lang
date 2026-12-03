@@ -72,7 +72,7 @@ heap_demo :: fn() -> AllocError!() needs Alloc + Out {
     buf.fill(0)
 
     print("{} {}\n", p.x, buf.len)    // 11 256
-    return ()
+    return
 }
 ```
 
@@ -92,7 +92,7 @@ The `defer` right after acquisition is Gamma's standard replacement for the `got
 >     b := a                  // b shares a's storage
 >     a.deinit()
 >     b.deinit()              // undefined behavior: freed twice
->     return ()
+>     return
 > }
 > ```
 
@@ -117,7 +117,7 @@ scratch_demo :: fn(arena: Allocator) -> AllocError!() needs Alloc {
         tmp.fill(0)
         try names.push("ada")           // still grows on the heap
     }
-    return ()
+    return
 }
 ```
 
@@ -158,7 +158,7 @@ list_demo :: fn() -> AllocError!() needs Alloc + Out {
     if last := names.pop() {            // pop returns ?T
         print("popped {}\n", last)
     }
-    return ()
+    return
 }
 
 map_demo :: fn() -> AllocError!() needs Alloc + Out {
@@ -170,7 +170,7 @@ map_demo :: fn() -> AllocError!() needs Alloc + Out {
         print("ada is {}\n", age)
     }
     _ = ages.remove("grace")            // remove returns the old value, if any
-    return ()
+    return
 }
 ```
 

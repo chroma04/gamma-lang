@@ -1408,7 +1408,7 @@ area :: fn(s: Shape) -> f32 => match s {
 
 ### 8.7 `return`
 
-`return e` ends the current function with value `e`, which is coerced to the return type. `return` alone is `return ()`. Inside a function literal, `return` returns from the literal. Inside a handler literal's clause, `return` returns from the function that lexically contains the handler literal (§12.7). `return` has type `never`.
+`return e` ends the current function with value `e`, which is coerced to the return type. `return` alone is `return ()`, also where the return type is one `()` coerces to, such as `E!()`. Inside a function literal, `return` returns from the literal. Inside a handler literal's clause, `return` returns from the function that lexically contains the handler literal (§12.7). `return` has type `never`.
 
 ### 8.8 `defer` and `errdefer`
 
@@ -1710,7 +1710,7 @@ A handler literal's type has no name, so handler literals cannot be passed as ar
 
 ```
 retry :: fn(times: u32, op: fn() -> IoError!()) -> IoError!() {
-    for _ in 1..times { if op() is not !_ { return () } }
+    for _ in 1..times { if op() is not !_ { return } }
     return op()                         // last attempt: its error is ours
 }
 

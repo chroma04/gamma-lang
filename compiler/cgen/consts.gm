@@ -38,7 +38,7 @@ const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup
 /// The storage of `cell`, holding a value of type `t`; `key` names it if it has none yet.
 cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs Alloc {
     addr := usize(cell.addr())
-    if i := g.cell_ids.get(addr) { return g.statics_cells[usize(i)].name }
+    if i := g.cell_ids.get(addr) { return g.statics_cells[i].name }
     i := g.statics_cells.len.to(u32)
     name := g.names.keyed("gm_c", key)
     g.statics_cells.push(StaticCell(cell: cell, ty: t, name: name))!
@@ -331,7 +331,7 @@ bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
         .Variant(index, _) => {
             .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value")
             .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value")
-            tag := bigint.to_i128(variants[usize(index)].tag) else 0
+            tag := bigint.to_i128(variants[index].tag) else 0
             return g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
         }
         .Agg(a) => {

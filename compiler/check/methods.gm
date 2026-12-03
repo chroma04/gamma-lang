@@ -61,7 +61,7 @@ method_call :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident, args: []con
     st := rty
     if .Ptr(_, p) := tys.kind(rty) { st = p }
     if .Adt(a, _) := tys.kind(st) and cx.type_member(a, name.name) is not null {
-        info := &cx.s.adts[usize(tys.template(a))]
+        info := &cx.s.adts[tys.template(a)]
         d.add_note(str.format("`{}.{}` does not take a `{}` first, so it is called by its name: `{}.{}(…)` (§7.10)", info.name, name.name, info.name, info.name, name.name)!)
     }
     cx.emit_with_continuation_note(d, base.span, name.span)
@@ -437,7 +437,7 @@ collection_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, n: string, args: []cons
     if n in SLICE_FNS { return cx.slice_fn(base, n, args, span) }
     if n is "len" or n is "ptr" {
         d := diag.error(span, str.format("`.{}` of a slice is a field, not a method: write `s.{}` without `()`", n, n)!)
-        text := cx.s.l.sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+        text := cx.s.l.sm.file(span.file).text[span.lo..span.hi]
         if args.len is 0 and text.ends_with("()") {
             d.add_fix("remove `()`", source.Span(file: span.file, lo: span.hi - 2, hi: span.hi), "")
         }
@@ -557,11 +557,11 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
     s := rty
     if .Ptr(_, p) := tys.kind(rty) { s = p }
     .Adt(id, _) := tys.kind(s) else return null
-    module := cx.s.adts[usize(id)].module
+    module := cx.s.adts[id].module
     // A function in the type's namespace that takes it first, or else one of its module.
     found := cx.s.l.lookup(module, name.name)
     if m := cx.type_member(id, name.name) {
-        if .Fn(mf) := cx.s.resolve_decl(m) and first_takes(tys, &cx.s.fns[usize(mf)], s) { found = m }
+        if .Fn(mf) := cx.s.resolve_decl(m) and first_takes(tys, &cx.s.fns[mf], s) { found = m }
     }
     d := found else return cx.op_method(recv, rty, s, module, name, args, span)
     .Fn(f) := cx.s.resolve_decl(d) else return cx.op_method(recv, rty, s, module, name, args, span)
@@ -570,7 +570,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
         return error_expr(cx.s, span)
     }
     cx.s.note_use_from(d, cx.module)
-    sig := cx.s.fns[usize(f)]
+    sig := cx.s.fns[f]
     // A function whose first parameter is not the receiver's type leaves the name to an
     // operation that takes it (§7.10).
     first: ?sema.ParamInfo = null
@@ -603,7 +603,7 @@ module_method :: fn(cx: ^FnCx, recv: ^Expr, name: ast.Ident, internal: bool, arg
 /// The declaration `T.name` in the namespace of the struct or union `adt` (or of its
 /// generic type), if there is one.
 type_member :: fn(cx: ^FnCx, adt: u32, name: string) -> ?usize needs Load {
-    info := &cx.s.adts[usize(cx.s.tys.template(adt))]
+    info := &cx.s.adts[cx.s.tys.template(adt)]
     return cx.s.l.lookup(info.module, str.format("{}.{}", info.name, name)!)
 }
 
@@ -631,7 +631,7 @@ namespace_member :: fn(cx: ^FnCx, base: ^const ast.Expr, name: ast.Ident) -> ?us
     }
     a := adt else return null
     _ = cx.type_member(a, name.name) else return null
-    info := &cx.s.adts[usize(cx.s.tys.template(a))]
+    info := &cx.s.adts[cx.s.tys.template(a)]
     return cx.s.module_member(info.module, ast.Ident(name: str.format("{}.{}", info.name, name.name)!, span: name.span), cx.module)
 }
 
@@ -666,7 +666,7 @@ op_method :: fn(cx: ^FnCx, recv: ^Expr, rty: Ty, s: Ty, module: usize, name: ast
     tys := &cx.s.tys
     for n in cx.s.l.modules[module].scope {
         .Effect(eff) := cx.s.resolve_decl(n.decl) else continue
-        info := cx.s.effects[usize(eff)]
+        info := cx.s.effects[eff]
         if info.module is not module or info.params.len > 0 { continue }
         if not cx.s.decl_visible(n.decl, cx.module) { continue }
         for op_i, o in enumerate(info.ops) {
@@ -744,7 +744,7 @@ perform_named :: fn(cx: ^FnCx, named: EffectNamed, name: ast.Ident, args: []cons
             inst = r
         }
     }
-    info := cx.s.effects[usize(eff)]
+    info := cx.s.effects[eff]
     for i, o in enumerate(info.ops) {
         if o.name is not name.name { continue }
         if r := inst { return cx.perform_op_as(r, i.to(u32), args, span) }

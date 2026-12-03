@@ -597,7 +597,7 @@ import_decl :: fn(l: ^Loader, module: usize, d: ^const Decl, b: ^const ast.Bindi
         e := diag.error(b.span, "top-level bindings are immutable; use `::` (mutable storage needs `#global`)")
         // `x := v` becomes `x :: v`.
         between := source.Span(file: b.span.file, lo: d.name.span.hi, hi: b.init.span.lo)
-        text := l.sm.file(between.file).text[usize(between.lo)..usize(between.hi)]
+        text := l.sm.file(between.file).text[between.lo..between.hi]
         if b.ty is null and str.trim(text) is ":=" { e.add_fix("write `::`", between, " :: ") }
         l.diags.push(e)
         return .Error

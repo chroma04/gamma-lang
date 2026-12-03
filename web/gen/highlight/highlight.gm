@@ -128,7 +128,7 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
             null
         }
         .Str(_) => "s"
-        .Int(_) => if src[usize(tok.span.lo)..].starts_with("'") { "s" } else { "n" }
+        .Int(_) => if src[tok.span.lo..].starts_with("'") { "s" } else { "n" }
         .Float(_) => "n"
         .Intrinsic(_), .Attribute(_) => "a"
         _ => null

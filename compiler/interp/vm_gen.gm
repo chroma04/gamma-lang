@@ -86,7 +86,7 @@ WithOnIns :: struct {
 
 /// The bytes of argument `a` in the storage whose registers are `regs`.
 gen_bytes :: fn(regs: [^]u64, a: Arg) -> []u8 => match a {
-    .Slot(at, size) => fat(regs, usize(at))[0..usize(size)]
+    .Slot(at, size) => fat(regs, usize(at))[0..size]
     .Reg(r) => fat(regs, usize(r) * 8)[0..8]
 }
 
@@ -260,11 +260,11 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             c := try m.consume(span, f, v[0])
             m.release(mk)
             try m.cancel_fiber(span, c.key, c.fiber)
-            return ()
+            return
         }
     }
     m.release(mk)
-    if .Reg(r) := g.dst { regs[usize(r)] = m.rd_word(d) }
+    if .Reg(r) := g.dst { regs[r] = m.rd_word(d) }
 }
 
 /// A formatted write (`GenOp.Write`) of the values `v`.
@@ -330,7 +330,7 @@ gen_fiber :: fn(m: ^Machine, fr: ^Frame, span: source.Span, fb: []u8, fty: Ty, a
     arg[0..ab.len].copy_from(ab)
     start := Start.Call(f, fty, arg[0..ab.len], w.body_cx, w.span)
     id := m.new_fiber(key, start, .Suspended(key), sb)
-    (m.with_rec(key) else return ()).suspended.push(id)!
+    (m.with_rec(key) else return).suspended.push(id)!
     m.put_cont(dst, id, 1)
 }
 
@@ -393,7 +393,7 @@ vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow
     }
     r else f => {
         // A `break` to the `with` ends it.
-        if .Break(frame, label) := f and frame is fr.id and label is x.label { return () }
+        if .Break(frame, label) := f and frame is fr.id and label is x.label { return }
         return !f
     }
 }
@@ -403,11 +403,11 @@ vm_sub :: fn(m: ^Machine, a: Act, code: ^Code) -> Flow!() needs Run => m.vm_run(
 
 /// The bytes of a word copied between slots of the storage at a dynamic offset: `SlotGetD`
 /// and `SlotPutD`.
-slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 => fat(regs, usize(at) + us(regs[usize(d)]))[0..usize(size)]
+slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 => fat(regs, usize(at) + us(regs[d]))[0..size]
 
 /// The frame `levels` out of the one the code captures (`code.env_reg`).
 gen_up :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, levels: u32, n: ^Node) -> Flow!^Frame needs Alloc {
-    e := us(regs[usize(code.env_reg)]).to_ptr(^Frame) else return !m.trap(n.span, "internal error: upvar without an enclosing frame")
+    e := us(regs[code.env_reg]).to_ptr(^Frame) else return !m.trap(n.span, "internal error: upvar without an enclosing frame")
     return frame_up(e, levels - 1) else !m.trap(n.span, "internal error: upvar without an enclosing frame")
 }
 
@@ -417,7 +417,7 @@ up_get :: fn(m: ^Machine, up: ^Frame, l: u32, rel: u32, dst: []u8, n: ^Node) -> 
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel)
         dst.copy_from(up.store[o..o + dst.len])
-        return ()
+        return
     }
     addr := try m.local_addr(n.span, up, l)
     try m.load_at(n.span, addr + u64(rel), 1, dst)
@@ -429,7 +429,7 @@ up_put :: fn(m: ^Machine, up: ^Frame, l: u32, rel: u32, data: []const u8, n: ^No
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel)
         up.store[o..o + data.len].copy_from(data)
-        return ()
+        return
     }
     addr := try m.local_addr(n.span, up, l)
     try m.store_at(n.span, addr + u64(rel), 1, data)

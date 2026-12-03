@@ -127,7 +127,7 @@ fetch_mirror :: fn(db: string, url: string) -> string!() needs Alloc + Fs + Proc
     }
     args := [9]string("fetch", "-q", "--force", "--prune", "--", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", "+HEAD:refs/gamma/head")
     _ = git(db, args[..], [0]string()[..]) else e => { return !str.format("cannot fetch {}: {}", url, e)! }
-    return ()
+    return
 }
 
 list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
@@ -181,7 +181,7 @@ remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
 /// Checks out `rev` into `dest`, through a temporary directory so that a failure never
 /// leaves a partial checkout. Does nothing if `dest` exists.
 checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc + Fs + Proc + Rand {
-    if is_dir(dest) { return () }
+    if is_dir(dest) { return }
     parent_dir := parent(dest) else return !"bad checkout path"
     try make_dirs(parent_dir)
     tmp := private_name(parent_dir, "checkout")
@@ -200,7 +200,7 @@ checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc +
         // Another process may have finished the same checkout first.
         if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e))! }
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -247,7 +247,7 @@ collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() nee
             .Other => {}
         }
     }
-    return ()
+    return
 }
 
 /// The names of a path, without empty ones and `.`.
@@ -281,7 +281,7 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
             depth += 1
         }
     }
-    return ()
+    return
 }
 
 /// Checks that every symbolic link stays inside the tree when it is resolved the way the
@@ -303,7 +303,7 @@ check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
             )!
         }
     }
-    return ()
+    return
 }
 
 /// The target of the link at the path `at`, if there is one.

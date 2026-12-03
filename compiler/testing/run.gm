@@ -132,7 +132,7 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
             add_counts(&c.counts, string(text))
         }
     }
-    return ()
+    return
 }
 
 /// Compiles the tests and benchmarks `entries` into one executable in `dir`, which runs the
@@ -195,7 +195,7 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     }
     if native.len is 0 {
         run_all(cmd.items, .Interp, null, &ip, cases, chosen, jobs, opts.timeout, null, report)
-        return ()
+        return
     }
     buf: [4096]u8 = ---
     dir := fs.make_temp_dir(fs.temp_dir(), if bench { "gamma-bench-" } else { "gamma-test-" }, buf[..]) else {
@@ -206,7 +206,7 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     native_cmd := build_tests(s, opts, native.items, dir) else return null
     fallback := Fallback(cmd: native_cmd, at: at.items)
     run_all(cmd.items, .Interp, &fallback, &ip, cases, chosen, jobs, opts.timeout, null, report)
-    return ()
+    return
 }
 
 /// The tests that run natively among tests that are otherwise interpreted: the command

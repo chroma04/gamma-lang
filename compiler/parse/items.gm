@@ -143,7 +143,7 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     p.members("block", fn() -> Abort!() needs Alloc {
         items.push(try p.parse_item())!
         p.expect_terminator("the declaration")
-        return ()
+        return
     })
     return items.items
 }

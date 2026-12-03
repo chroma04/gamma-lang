@@ -36,7 +36,7 @@ rule_table :: fn(rule: string) -> [2][9]bool {
         } else if c is 'S' {
             row = 1
         } else if c in '0'..='8' {
-            table[row][usize(c - '0')] = true
+            table[row][c - '0'] = true
         } else if c is not '/' {
             trap("bad rule string")
         }

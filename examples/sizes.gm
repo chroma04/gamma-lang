@@ -48,7 +48,7 @@ collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoEr
             out.push(Found(path: path, size: info.size)) else return !.NoSpace
         }
     }
-    return ()
+    return
 }
 
 release :: fn(files: ^List(Found)) needs Alloc {

@@ -188,7 +188,7 @@ lower_product :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
                     for o in options {
                         c2 := list(DPat)
                         c2.extend(c)!
-                        if usize(f.index) < c2.len { c2[usize(f.index)] = o }
+                        if usize(f.index) < c2.len { c2[f.index] = o }
                         next.push(c2.items)!
                     }
                 }
@@ -225,7 +225,7 @@ sub_types :: fn(s: ^Sema, ty: Ty, c: ^const Ctor) -> []Ty needs Alloc {
                 }
             } else if .Variant(v) := c^ {
                 if uv := s.union_variants(ty) {
-                    if p := uv.variants[usize(v)].payload { out.push(p)! }
+                    if p := uv.variants[v].payload { out.push(p)! }
                 }
             }
         }
@@ -436,10 +436,10 @@ first_uncovered :: fn(column: []const DPat, cs: []const Ctor) -> ?usize needs Al
     defer seen.deinit()
     for _ in 0..n { seen.push(false)! }
     for d in column {
-        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen[usize(v)] = true }
+        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen[v] = true }
     }
     for i, c in enumerate(cs) {
-        covered := if .Variant(v) := c { seen[usize(v)] } else { column_covers(column, &c) }
+        covered := if .Variant(v) := c { seen[v] } else { column_covers(column, &c) }
         if not covered { return i }
     }
     return null
@@ -480,7 +480,7 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
         }
         .Variant(v) => {
             name := "?"
-            if uv := s.union_variants(ty) { name = uv.variants[usize(v)].name }
+            if uv := s.union_variants(ty) { name = uv.variants[v].name }
             if subs.len is 0 { return str.format(".{}", name)! }
             return str.format(".{}({})", name, show_witness(s, &subs[0]))!
         }
@@ -494,7 +494,7 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
                         if i < inner.len and inner[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner[i])!)! }
                     }
                 }
-                return str.format("{}({})", s.adts[usize(id)].name, str.join(parts.items, ", ")!)!
+                return str.format("{}({})", s.adts[id].name, str.join(parts.items, ", ")!)!
             }
             return str.format("({})", str.join(inner.items, ", ")!)!
         }

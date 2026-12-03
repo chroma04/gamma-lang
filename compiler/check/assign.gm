@@ -176,7 +176,7 @@ place_mutability :: fn(cx: ^FnCx, e: ^Expr) -> ?bool {
     tys := &cx.s.tys
     if tys.is_error(e.ty) { return true }
     match e.kind {
-        .Local(l) => return cx.locals[usize(l)].mutable
+        .Local(l) => return cx.locals[l].mutable
         .Upvar(levels, l) => return cx.local_at(cx.depth() - levels, l).mutable
         .Global(_) => return true
         .Const(_) => return false

@@ -284,7 +284,7 @@ handler Rand for SystemIo {
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
     _ = try io_value(n)
-    return ()
+    return
 }
 
 /// The kind a system call reports (0 file, 1 directory, 2 symbolic link).
@@ -1259,13 +1259,13 @@ mem_canonical :: fn(m: ^MemFs, path: string, buf: []u8) -> IoError!usize {
 mem_set_mode :: fn(m: ^MemFs, path: string, mode: u32) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].mode = mode & 0o7777
-    return ()
+    return
 }
 
 mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].modified = ns
-    return ()
+    return
 }
 
 mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
@@ -1279,12 +1279,12 @@ mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
         n.data.push(0) else return !.NoSpace
     }
     n.modified = now
-    return ()
+    return
 }
 
 mem_sync :: fn(m: ^MemFs, f: File) -> IoError!() {
     _ = try get_open(m, f)
-    return ()
+    return
 }
 
 /// The working directory of the in-memory file system is its root, `/`.
@@ -1299,7 +1299,7 @@ mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if m.nodes.items[id].is_dir { return !.Other(21) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return ()
+    return
 }
 
 mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1308,7 +1308,7 @@ mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if find_child(m, p.parent, p.name) is not null { return !.AlreadyExists }
     _ = try new_node(m, true, p.parent, p.name, now)
     touch(m, p.parent, now)
-    return ()
+    return
 }
 
 mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1318,7 +1318,7 @@ mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if has_children(m, id) { return !.Other(39) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return ()
+    return
 }
 
 mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
@@ -1337,7 +1337,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     }
     existing := find_child(m, dest.parent, dest.name)
     if e := existing {
-        if e is id { return () }
+        if e is id { return }
         if m.nodes.items[e].is_dir {
             if not is_dir { return !.Other(21) }
             if has_children(m, e) { return !.Other(39) }
@@ -1356,7 +1356,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     touch(m, n.parent, now)
     touch(m, dest.parent, now)
     n.parent = dest.parent
-    return ()
+    return
 }
 
 mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
@@ -1634,12 +1634,12 @@ mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
             p.write_shut = true
         }
     }
-    return ()
+    return
 }
 
 mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
     _ = try get_sock(n, s)
-    return ()
+    return
 }
 
 mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {

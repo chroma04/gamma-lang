@@ -61,12 +61,12 @@ pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
     if amount <= 0 { return !.InvalidAmount }
     if i := find(l, name) {
         l.accounts[i].balance += amount
-        return ()
+        return
     }
     copy := try with l.alloc { dupe(name) }
     errdefer with l.alloc { free(copy) } // released if the push fails
     try l.accounts.push(Account(name: copy, balance: amount))
-    return ()
+    return
 }
 
 /// Takes `amount` cents out of `name`.
@@ -78,7 +78,7 @@ pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
         return !.InsufficientFunds(account: name, balance: acct.balance, needed: amount)
     }
     acct.balance -= amount
-    return ()
+    return
 }
 
 /// Moves `amount` cents between two existing accounts, all or nothing.
@@ -87,7 +87,7 @@ pub transfer :: fn(l: ^Ledger, from, to: string, amount: i64) -> LedgerError!() 
     if find(l, to) is null { return !.UnknownAccount(to) }
     try withdraw(l, from, amount)
     try deposit(l, to, amount) // cannot fail now: the account exists and amount > 0
-    return ()
+    return
 }
 
 test "deposit opens an account and adds up" {

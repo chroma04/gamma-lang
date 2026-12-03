@@ -231,7 +231,7 @@ case_insensitive_demo :: fn() -> AllocError!() needs Alloc {
     names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq)
     defer names.deinit()
     try names.put("Ada", 1)
-    return ()
+    return
 }
 ```
 

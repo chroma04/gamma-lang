@@ -145,7 +145,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
 end_frame :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
     if fr.allocs.len > 0 or fr.defers.len > 0 or fr.handle is not 0 or m.pooled >= 256 {
         m.end_frame_slow(fr)
-        return ()
+        return
     }
     fr.next_free = m.frame_pool
     m.frame_pool = fr
@@ -169,7 +169,7 @@ end_frame_slow :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
         fr.next_free = m.frame_pool
         m.frame_pool = fr
         m.pooled += 1
-        return ()
+        return
     }
     fr.allocs.deinit()
     fr.defers.deinit()

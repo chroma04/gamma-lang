@@ -842,9 +842,9 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("{}\n", hex.encode(packet.items, hexbuf[..], false))     // cafe070000006869
 
     r := bytes.Reader(data: packet.items)
-    magic := r.int(u16, .Big) else return ()
-    len := r.int(u32, .Little) else return ()
-    body := r.take(2) else return ()
+    magic := r.int(u16, .Big) else return
+    len := r.int(u32, .Little) else return
+    body := r.take(2) else return
     print("{:x} {} {}\n", magic, len, body)
     print("{}\n", r.take(5))                                       // too few bytes left: null
 
@@ -900,7 +900,7 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
     text := "{\"name\": \"gamma\", \"tags\": [1, 2.5, \"x\\u00e9\"], \"n\": 12}"
     doc := json.parse(text) else e => {
         print("bad json: {}\n", e)
-        return ()
+        return
     }
     defer doc.deinit()
 
@@ -916,7 +916,7 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
             _ => {}
         }
     }
-    tags := doc.root.get("tags") else return ()
+    tags := doc.root.get("tags") else return
     if t := tags.at(1) {
         match t {
             .Number(n) => {
@@ -991,7 +991,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
             p := toml.position(CONFIG, at)
             print("line {}, column {}: {}\n", p.line, p.column, what)
         }
-        return ()
+        return
     }
     defer doc.deinit()
     cfg := doc.root
@@ -1013,7 +1013,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
 
     bad := "port = 80\nport = 81\n"
     if !e := toml.parse(bad) { print("{}\n", e) }
-    return ()
+    return
 }
 ```
 
@@ -1095,7 +1095,7 @@ main :: fn() -> big.ParseError!() needs Alloc + Out {
     print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len())
     print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64())
     if !e := big.parse("12x4") { print("{}\n", e) }
-    return ()
+    return
 }
 ```
 
@@ -1119,7 +1119,7 @@ term :: import "std/term"
 
 hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
     try res.body.write("hello, {}\n", req.query else "world")
-    return ()
+    return
 }
 
 serve :: fn() -> IoError!() needs Alloc + Net {

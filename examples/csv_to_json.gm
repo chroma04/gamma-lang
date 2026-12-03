@@ -58,7 +58,7 @@ convert :: fn(text: string, out: ^List(u8), indent: usize) -> Error!() needs All
     }
     try w.end_array()
     try out.push('\n')
-    return ()
+    return
 }
 
 main :: fn() -> u8 needs In + Alloc + Out + Err + Env {

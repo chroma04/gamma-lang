@@ -358,7 +358,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
             d := diag.error(template_span, str.format("invalid template: {}", err.message)!)
             // A lone `}` in a string literal: found in the literal's source text.
             if at := err.stray {
-                text := cx.s.l.sm.file(template_span.file).text[usize(template_span.lo)..usize(template_span.hi)]
+                text := cx.s.l.sm.file(template_span.file).text[template_span.lo..template_span.hi]
                 if off := source_offset_of(text, at) {
                     lo := template_span.lo + off.to(u32)
                     d.add_fix("write `}}` for a literal `}`", source.Span(file: template_span.file, lo: lo, hi: lo + 1), "}}")

@@ -191,7 +191,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
             if is_place(base) { return m.load(try m.place(e)) }
             v := try m.eval(base)
             .Agg(a) := v else return !m.unsupported(e.span, "this field access")
-            return a.elems[usize(index)]
+            return a.elems[index]
         }
         .Index(base, _, _) => {
             if is_place(base) or tys.kind(base.ty) in (.Slice(_), .ManyPtr(_)) { return m.load(try m.place(e)) }
@@ -276,7 +276,7 @@ eval :: fn(m: ^Machine, e: ^Expr) -> Flow!Value needs Load {
                 }
                 .Null => return m.eval(x.rhs)
                 .Err(p) => {
-                    if c := x.capture { m.frame.cells[usize(c)].v = copy(p^) }
+                    if c := x.capture { m.frame.cells[c].v = copy(p^) }
                     return m.eval(x.rhs)
                 }
                 _ => return !m.unsupported(e.span, "this `else`")
@@ -476,7 +476,7 @@ zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
             for x in elems { out.push(try m.zero(x, span))! }
             return .Agg(new(tir.Agg(elems: out.items))!)
         }
-        .Adt(id, _) => match m.s.adts[usize(id)].kind {
+        .Adt(id, _) => match m.s.adts[id].kind {
             .Struct(def) => {
                 if def.bits is not null { return !m.unsupported(span, "`#bits` structs") }
                 out := list(Value)
@@ -499,10 +499,10 @@ zero :: fn(m: ^Machine, t: Ty, span: source.Span) -> Flow!Value needs Load {
 place :: fn(m: ^Machine, e: ^Expr) -> Flow!Place needs Load {
     tys := &m.s.tys
     match e.kind {
-        .Local(l) => return Place(cell: m.frame.cells[usize(l)], path: empty_slice(u64))
+        .Local(l) => return Place(cell: m.frame.cells[l], path: empty_slice(u64))
         .Upvar(levels, l) => {
             f := m.frame_up(levels)
-            return Place(cell: f.cells[usize(l)], path: empty_slice(u64))
+            return Place(cell: f.cells[l], path: empty_slice(u64))
         }
         .Const(_, span) => return Place(cell: try m.const_cell(span, e.ty, e.span), path: empty_slice(u64))
         .Deref(p) => {
@@ -585,7 +585,7 @@ load :: fn(m: ^Machine, pl: Place) -> Value {
 store :: fn(m: ^Machine, pl: Place, v: Value, span: source.Span) -> Flow!() needs Alloc {
     if pl.path.len is 0 {
         pl.cell.v = v
-        return ()
+        return
     }
     cur := pl.cell.v
     for k, i in enumerate(pl.path) {
@@ -593,7 +593,7 @@ store :: fn(m: ^Machine, pl: Place, v: Value, span: source.Span) -> Flow!() need
         if i >= u64(a.elems.len) { return !m.unsupported(span, "a store outside an object") }
         if k + 1 is pl.path.len {
             a.elems[i.wrap(usize)] = v
-            return ()
+            return
         }
         cur = a.elems[i.wrap(usize)]
     }
@@ -688,13 +688,13 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
             } else {
                 v = try m.zero(m.local_ty(local), source.DUMMY)
             }
-            m.frame.cells[usize(local)].v = v
+            m.frame.cells[local].v = v
         }
         .LetTuple(locals, init) => {
             v := try m.eval(init)
             .Agg(a) := v else return !m.unsupported(init.span, "this destructuring")
             for i, l in enumerate(locals) {
-                if id := l { m.frame.cells[usize(id)].v = copy(a.elems[i]) }
+                if id := l { m.frame.cells[id].v = copy(a.elems[i]) }
             }
         }
         .Assign(p, value) => {
@@ -725,7 +725,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
 local_ty :: fn(m: ^Machine, l: u32) -> Ty needs Alloc {
     f := m.frame.fn_id
     if f is NO_FN { return m.s.tys.error() }
-    return m.s.def_of(f).locals[usize(l)].ty
+    return m.s.def_of(f).locals[l].ty
 }
 
 /// Whether every part of a condition holds; a pattern binds its names.
@@ -769,7 +769,7 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load {
     match p.kind {
         .Wild => return true
         .Bind(l) => {
-            m.frame.cells[usize(l)].v = copy(v)
+            m.frame.cells[l].v = copy(v)
             return true
         }
         .Const(c) => return m.equal(v, try m.eval(c), p.ty, p.span)
@@ -805,7 +805,7 @@ matches :: fn(m: ^Machine, p: ^tir.Pat, v: Value) -> Flow!bool needs Load {
         .Fields(fs) => {
             .Agg(a) := v else return false
             for f in fs {
-                if not try m.matches(f.pat, a.elems[usize(f.index)]) { return false }
+                if not try m.matches(f.pat, a.elems[f.index]) { return false }
             }
             return true
         }
@@ -857,7 +857,7 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     marker: u8 = 0
     if m.depth >= MAX_DEPTH or (&marker).addr() < m.s.eval_stack_floor { return !m.trap(span, "stack overflow") }
     try m.tick(span)
-    sig := &m.s.fns[usize(f)]
+    sig := &m.s.fns[f]
     def := m.s.def_of(f)
     body := def.body else {
         if def.kind is .Foreign { return !m.trap(span, str.format("foreign function `{}` cannot be called at compile time", sig.name)!) }
@@ -876,7 +876,7 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     }
     frame := new_frame(f, def.locals, parent)
     for i, l in enumerate(def.params) {
-        if i < args.len { frame.cells[usize(l)].v = copy(args[i]) }
+        if i < args.len { frame.cells[l].v = copy(args[i]) }
     }
     outer := m.frame
     m.frame = frame
@@ -906,8 +906,8 @@ perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: 
             continue
         }
         if usize(op) >= h.clauses.len { return !m.unsupported(span, "this operation") }
-        clause := h.clauses[usize(op)]
-        info := &m.s.effects[usize(eref.eff)].ops[usize(op)]
+        clause := h.clauses[op]
+        info := &m.s.effects[eref.eff].ops[op]
         if info.kind is .Ctl { return !m.unsupported(span, "`ctl` operations at compile time") }
         saved := m.top
         m.top = h.base
@@ -944,13 +944,13 @@ with_ :: fn(m: ^Machine, w: tir.WithExpr, e: ^Expr) -> Flow!Value needs Load {
         match h {
             .Literal(x) => {
                 .Handler(index, frame) := (try m.eval(x)) else return !m.unsupported(x.span, "this handler")
-                lit := m.s.handlers[usize(index)]
+                lit := m.s.handlers[index]
                 vals.push(Installed(effect_: lit.effect_, clauses: lit.clauses, frame: frame, receiver: null, with_id: id, below: 0, base: m.top))!
             }
             .Decl(decls, x) => {
                 v := try m.eval(x)
                 for d in decls {
-                    info := m.s.handler_decls[usize(d)]
+                    info := m.s.handler_decls[d]
                     vals.push(Installed(effect_: info.effect_, clauses: info.clauses, frame: null, receiver: v, with_id: id, below: 0, base: m.top))!
                 }
             }

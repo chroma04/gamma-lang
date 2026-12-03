@@ -117,7 +117,7 @@ grow_raw :: fn(m: ^RawMap, size, align: usize, hash_slot: ^fn(slot: [^]const u8,
     if old.len > 0 {
         m.alloc.vt.free(m.alloc.data, old.ptr, size * old.len, align)
     }
-    return ()
+    return
 }
 
 /// Sets the value of `k`, adding it if absent.
@@ -125,11 +125,11 @@ pub put :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?
               m: ^HashMap(K, V, hash, eq), k: K, v: V) -> AllocError!() {
     if i := m.find(&k) {
         m.slots[i].value = v
-        return ()
+        return
     }
     if (m.used + 1) * 4 > m.slots.len * 3 { try m.grow() }
     m.insert_new(&k, &v)
-    return ()
+    return
 }
 
 /// The value of `k`, if present.

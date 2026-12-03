@@ -100,7 +100,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     for id in open_effects {
         if not cx.infer_open_effect(id, frame.performed, &effects, fn_id, span) { return error_expr(cx.s, span) }
     }
-    if infer_ret or infer_block { cx.s.fns[usize(fn_id)].ret = final_ret }
+    if infer_ret or infer_block { cx.s.fns[fn_id].ret = final_ret }
     undeclared_is_error := name is not null and not frame.captures
     own := cx.route_performed(frame.performed, &effects, wants_pointer and name is null, undeclared_is_error)
     // The value carries the handler context where it is written for its own effects, so
@@ -110,9 +110,9 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         all := list(EffectRef)
         all.extend(effects.effects)!
         all.extend(own)!
-        cx.s.fns[usize(fn_id)].effects = types.effect_set(all.items)
+        cx.s.fns[fn_id].effects = types.effect_set(all.items)
     }
-    if frame.captures { cx.s.defs[usize(fn_id)].parent = cx.fn_id }
+    if frame.captures { cx.s.defs[fn_id].parent = cx.fn_id }
     cx.nested.push(NestedFn(fn_id: fn_id, params: param_ids.items, locals: frame.locals, body: body))!
     ptys := list(Ty)
     for p in params { ptys.push(p.ty)! }
@@ -121,7 +121,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     if f := expected and wants_pointer and not frame.captures { win64 = f.win64 }
     if win64 {
         if cx.s.within_sys(&effects) {
-            cx.s.fns[usize(fn_id)].win64 = true
+            cx.s.fns[fn_id].win64 = true
         } else {
             cx.error(span, "a function with a calling convention other than C must have effects at most `{Sys}` (§19.2)")
         }
@@ -271,7 +271,7 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
         all.extend(effects.effects)!
         all.push(found[0])!
         effects^ = types.effect_set(all.items)
-        cx.s.fns[usize(fn_id)].effects = effects^
+        cx.s.fns[fn_id].effects = effects^
     }
     return true
 }

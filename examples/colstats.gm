@@ -39,7 +39,7 @@ column :: fn(text: string, name: string, values: ^List(f64)) -> Error!() needs A
         }
         line += 1
     }
-    return ()
+    return
 }
 
 report :: fn(values: []f64) needs Out {

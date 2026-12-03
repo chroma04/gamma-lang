@@ -99,7 +99,7 @@ check :: fn(text: string, from, to: usize, also: string) -> ParseError!() {
         }
         i += 1
     }
-    return ()
+    return
 }
 
 // The offset of the first byte of `text[from..]` that is in `stops`, or `text.len`.
@@ -142,7 +142,7 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
     if host_end < to {
         // `:` and the port; an empty port is allowed and means none.
         port: u32 = 0
-        if host_end + 1 is to { return () }
+        if host_end + 1 is to { return }
         for i in host_end + 1..to {
             c := text[i]
             if not is_digit(c) { return !.BadPort(i) }
@@ -151,7 +151,7 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
         }
         u.port = port.to(u16)
     }
-    return ()
+    return
 }
 
 /// Parses a URL or a relative reference.
@@ -243,7 +243,7 @@ pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) -> Alloc
             try out.push(digits[c & 15])
         }
     }
-    return ()
+    return
 }
 
 /// The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with
@@ -289,7 +289,7 @@ pub write :: fn(out: ^List(u8), u: Url) -> AllocError!() {
         try out.push('#')
         try out.extend(f)
     }
-    return ()
+    return
 }
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
@@ -329,7 +329,7 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
             i = end
         }
     }
-    return ()
+    return
 }
 
 /// Appends to `out` the URL that the reference `ref` denotes relative to `base` (RFC 3986
@@ -386,5 +386,5 @@ pub resolve :: fn(out: ^List(u8), base, ref: Url) -> AllocError!() needs Alloc {
     t.fragment = ref.fragment
     t.path = merged.items
     try write(out, t)
-    return ()
+    return
 }

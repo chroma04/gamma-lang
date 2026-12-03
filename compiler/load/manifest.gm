@@ -349,7 +349,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [24]LintRule(
+pub LINT_RULES :: [26]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -371,7 +371,9 @@ pub LINT_RULES :: [24]LintRule(
     rule_def("collapsible-else-if", "`else { if … }`, which is `else if …`"),
     rule_def("empty-branch", "an `if` with an empty body and no `else`, or an empty `else`"),
     rule_def("identical-branches", "an `if` whose branches are all the same"),
+    rule_def("needless-index-conversion", "`a[usize(i)]` where `i` has an unsigned type already, which an index may have"),
     rule_def("needless-embedded-field", "`l.items[i]`, `l.items.len` and the like, where the struct embeds the slice and `l[i]` means the same"),
+    rule_def("needless-unit-return", "`return ()`, which `return` alone means"),
     rule_def("unnecessary-parens", "parentheses around a whole condition, initializer, assigned or returned value"),
     rule_def("naming", "names not written in the usual case: types and variants in UpperCamelCase, the rest in snake_case"),
 )
@@ -589,7 +591,7 @@ check_subdir :: fn(name: string, subdir: ?string, line: usize) -> ManifestError!
             return !mfail(line, str.format("`subdir` of dependency `{}` must be a relative path inside the repository", name)!)
         }
     }
-    return ()
+    return
 }
 
 fails :: fn(text: string) -> ManifestError needs Alloc {

@@ -12,11 +12,11 @@ net :: import "std/net"
 hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
     if req.path is not "/" {
         res.status = 404
-        return ()
+        return
     }
     try res.add_header("Content-Type", "text/html; charset=utf-8")
     try res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") else "?")
-    return ()
+    return
 }
 
 run :: fn() -> IoError!() needs Alloc + Net + Out {
@@ -37,7 +37,7 @@ fetch :: fn() -> http.Error!() needs Alloc + Net + Out {
     reply := try http.get("http://example.com/")
     defer reply.deinit()
     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len)
-    return ()
+    return
 }
 
 main :: fn() {}                                 // `fetch` is checked, not run

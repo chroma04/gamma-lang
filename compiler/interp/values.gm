@@ -52,11 +52,11 @@ put_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
         if n is 16 {
             put_le64(b[0..8], v.wrap(u64))
             put_le64(b[8..16], (v >> 64).wrap(u64))
-            return ()
+            return
         }
         if n is 8 {
             put_le64(b, v.wrap(u64))
-            return ()
+            return
         }
         for i in 0..n {
             b[i] = x.wrap(u8)
@@ -157,7 +157,7 @@ make_some :: fn(m: ^Machine, t: Ty, dst: []u8, payload: []const u8) needs Alloc 
     if cgen.nullable_pointer(m.s, inner) {
         n := payload.len.min(dst.len)
         dst[0..n].copy_from(payload[0..n])
-        return ()
+        return
     }
     offs := m.offsets(t)
     off := us(offs[0])
@@ -218,8 +218,8 @@ is_packed :: fn(m: ^const Machine, t: Ty) -> bool {
 /// The value `b` of the union `e` as the union `f`, which includes `e`'s variants by
 /// spread: the variant of the same name, with the same payload (§10.6).
 spread_value :: fn(m: ^Machine, e: Ty, f: Ty, b: []const u8, dst: []u8) needs Alloc {
-    i := m.variant_index(e, b) else return ()
-    u := m.union_def(e) else return ()
+    i := m.variant_index(e, b) else return
+    u := m.union_def(e) else return
     payload: []const u8 = empty_slice(u8)
     if pt := u.variants[us(i)].payload {
         off := us(m.payload_offset(e))
@@ -247,7 +247,7 @@ payload_offset :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
 /// Writes the value of variant `variant` of union `t` with `payload` to `dst`.
 make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const u8) needs Alloc {
     dst.fill(0)
-    u := m.union_def(t) else return ()
+    u := m.union_def(t) else return
     n := us(m.size(u.tag))
     m.put_uint(dst[0..n], bigint.bits128(u.variants[us(variant)].tag))
     if payload.len > 0 {
@@ -291,7 +291,7 @@ bits_raw :: fn(m: ^Machine, t: Ty, b: []const u8) -> u128 needs Alloc {
 bits_from_raw :: fn(m: ^Machine, t: Ty, raw: u128, dst: []u8) needs Alloc {
     if m.kind(t) is .Bool {
         dst[0] = if raw is 0 { 0 } else { 1 }
-        return ()
+        return
     }
     w := m.bit_width(t)
     v := raw
@@ -317,7 +317,7 @@ read_field :: fn(m: ^Machine, t: Ty, b: []u8, i: u32, dst: []u8) needs Alloc {
         w := m.bit_width(bf.ty)
         raw := if w >= 128 { whole } else { whole & ((u128(1) << u128(w)) - 1) }
         m.bits_from_raw(bf.ty, raw, dst)
-        return ()
+        return
     }
     dst.copy_from(m.field_bytes(t, b, i))
 }
@@ -347,18 +347,18 @@ wr_word :: fn(m: ^const Machine, b: []u8, v: u64) {
             b[5] = (v >> 40).wrap(u8)
             b[6] = (v >> 48).wrap(u8)
             b[7] = (v >> 56).wrap(u8)
-            return ()
+            return
         }
         if b.len is 1 {
             b[0] = v.wrap(u8)
-            return ()
+            return
         }
         if b.len is 4 {
             b[0] = v.wrap(u8)
             b[1] = (v >> 8).wrap(u8)
             b[2] = (v >> 16).wrap(u8)
             b[3] = (v >> 24).wrap(u8)
-            return ()
+            return
         }
     }
     m.put_uint(b, u128(v))

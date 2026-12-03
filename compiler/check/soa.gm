@@ -372,7 +372,7 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
         cx.error(span, "`#soa` allocation is missing from the core library")
         return null
     }
-    effects := cx.s.fns[usize(f)].effects
+    effects := cx.s.fns[f].effects
     cx.record_effects(&effects, span)
     return cx.source_location(span)
 }
@@ -393,7 +393,7 @@ soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span
     if cx.s.soa_generic(info) {
         err := tys.error()
         if f := cx.core_fn("slice", "soa_alloc") {
-            if .Result(e, _) := tys.kind(cx.s.fns[usize(f)].ret) { err = e }
+            if .Result(e, _) := tys.kind(cx.s.fns[f].ret) { err = e }
         }
         m = tir.mk(tys.result(err, t), .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
     } else {

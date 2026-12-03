@@ -148,7 +148,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
         pg := &m.pages[m.open[c] - 1]
         i := pg.count
         pg.count += 1
-        if ss := pg.slots { ss[usize(i)] = slot }
+        if ss := pg.slots { ss[i] = slot }
         return pg.base + (u64(i) << shift)
     }
     // A run of pages of its own, from a page boundary that is aligned.
@@ -256,7 +256,7 @@ write :: fn(m: ^Memory, addr: u64, data: []const u8, align: u64) -> MemError!() 
 /// Copies `data` to `addr` without the read-only check (to initialize constants and
 /// static data).
 init :: fn(m: ^Memory, addr: u64, data: []const u8) -> MemError!() {
-    if data.len is 0 { return () }
+    if data.len is 0 { return }
     p := m.view(addr, u64(data.len), false) else return !m.fault(addr, u64(data.len), 1, false)
     p[0..data.len].copy_from(data)
 }

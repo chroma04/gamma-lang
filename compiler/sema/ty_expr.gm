@@ -332,7 +332,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
     match e.kind {
         .Ident(id) => {
             if t := s.type_param(id.name) {
-                if .Param(p) := tys.kind(t) and s.params[usize(p)].kind is .Effects {
+                if .Param(p) := tys.kind(t) and s.params[p].kind is .Effects {
                     s.error(e.span, str.format("`{}` is an effect set, not a type; use it after `needs` (§16.6)", id.name)!)
                     return tys.error()
                 }
@@ -443,11 +443,11 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                 return tys.error()
             }
             targs := s.generic_type_args(module, t, args, e.span) else return tys.error()
-            params := s.adts[usize(t)].params
+            params := s.adts[t].params
             for i, pid in enumerate(params) {
                 if i >= targs.len { break }
                 a := targs[i]
-                for c in s.params[usize(pid)].constraints {
+                for c in s.params[pid].constraints {
                     if not s.satisfies(a, c) {
                         // In a signature or a generic type, the `where` clause that follows
                         // may still constrain the parameters mentioned here.
@@ -623,7 +623,7 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
     // `[N]T` with `N` a compile-time value parameter (§16.5).
     if .Ident(id) := e.kind {
         if pid := s.value_param(id.name) {
-            .Value(t) := s.params[usize(pid)].kind else return .Failed
+            .Value(t) := s.params[pid].kind else return .Failed
             if not s.tys.is_integer(t) {
                 s.error(e.span, str.format("`{}` is not an integer, so it cannot be an array length", id.name)!)
                 return .Failed
@@ -704,7 +704,7 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
 /// The arguments of `G(args)`, in parameter order: positional, then named, then defaults
 /// (§16.4).
 generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
-    info := s.adts[usize(template)]
+    info := s.adts[template]
     params := info.params
     name := info.name
     // The argument expressions, copied: a pattern binds a copy of a payload.
@@ -759,7 +759,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
             // A default is written in the module that declares the type.
             ep = d^
             m = info.module
-        } else if s.params[usize(pid)].kind is .Effects {
+        } else if s.params[pid].kind is .Effects {
             // An effect-set parameter left out is empty (§16.6).
             out.push(s.tys.intern(.Effects(types.empty_effects())))!
             continue
@@ -769,7 +769,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
         }
         ex := ep else return null
         e := &ex
-        t := match s.params[usize(pid)].kind {
+        t := match s.params[pid].kind {
             .Value(vt) => {
                 map := list(Subst)
                 for j, q in enumerate(params[0..out.len]) { map.push(Subst(param: q, ty: out[j]))! }
@@ -789,7 +789,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
 pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) -> ?Ty needs Load {
     if .Ident(id) := e.kind {
         if pid := s.value_param(id.name) {
-            .Value(have) := s.params[usize(pid)].kind else return null
+            .Value(have) := s.params[pid].kind else return null
             if have is not ty and ty is not s.tys.optional(have) {
                 s.error(e.span, str.format("expected a compile-time `{}`, found `{}` of type `{}`", s.show(ty), id.name, s.show(have))!)
                 return null
@@ -800,7 +800,7 @@ pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) ->
     if key := s.const_key_of(module, e, ty) { return s.tys.intern(.Value(key)) }
     if hook := s.eval_hook and not s.tys.has_param(ty) {
         id := hook(s, module, e, ty, "<argument>", e.span) else return null
-        cell := s.consts[usize(id)].cell else return null
+        cell := s.consts[id].cell else return null
         key := s.value_key(cell.v, ty, e.span) else return null
         return s.tys.intern(.Value(key))
     }
@@ -815,7 +815,7 @@ const_key_of :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?type
         if .Optional(inner) := s.tys.kind(ty) and s.is_nullable_pointer(inner) { return .Null }
         return null
     }
-    if f := s.fn_ref(module, e, ty) { return .Fn(f, s.fns[usize(f)].name) }
+    if f := s.fn_ref(module, e, ty) { return .Fn(f, s.fns[f].name) }
     if s.tys.has_param(ty) { return null }
     // A string literal is keyed by its contents.
     x := e
@@ -865,7 +865,7 @@ fn_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?u32 needs 
         }
         _ => return null
     }
-    info := &s.fns[usize(f)]
+    info := &s.fns[f]
     if info.generics.len > 0 { return null }
     have := s.fn_ty(info)
     if s.tys.intern(.FnPtr(have)) is not s.tys.intern(.FnPtr(sig)) { return null }

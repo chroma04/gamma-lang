@@ -57,7 +57,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     for m in modules {
         if m is "asyncify" { asyncified = true }
     }
-    if not asyncified { return () }
+    if not asyncified { return }
     tool := wasm_opt()
     argv := list(string)
     argv.push(tool)!
@@ -78,7 +78,7 @@ pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() nee
     if not process.success(out.status) {
         return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))!
     }
-    return ()
+    return
 }
 
 read_error :: fn(e: fs.ReadError) -> string needs Alloc => match e {
@@ -171,7 +171,7 @@ wasm_limits :: fn(r: ^WasmReader) -> string!() {
     flags := try r.wasm_byte()
     _ = try r.wasm_uleb()
     if flags & 1 is not 0 { _ = try r.wasm_uleb() }
-    return ()
+    return
 }
 
 /// The error of reading imports, or "" when it succeeded.

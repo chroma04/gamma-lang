@@ -47,7 +47,7 @@ expect_session :: fn(t: ^kit.T, input, out, err: string) -> kit.Fail!() needs ki
     o := try repl(t, input)
     try t.expect_text("stdout", out, o.out)
     try t.expect_text("stderr", err, o.err)
-    return ()
+    return
 }
 
 expressions_print_their_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -70,7 +70,7 @@ statements_run_once :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Printing is not repeated by the replay that keeps variables alive.
     o := try repl(t, "greet :: fn() needs Out { print(\"hello\\n\") }\nn := 1\ngreet()\nn := n + 1\nn\ngreet()\n")
     try t.expect_text("stdout", "hello\n2\nhello\n", o.out)
-    return ()
+    return
 }
 
 mutation_is_kept :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -121,7 +121,7 @@ type_command :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 type_command_does_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "noisy :: fn() -> i32 needs Out { print(\"ran\\n\"); return 1 }\n:type noisy()\n")
     try t.expect_text("stdout", "i32\n", o.out)
-    return ()
+    return
 }
 
 errors_leave_the_session_unchanged :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -131,14 +131,14 @@ errors_leave_the_session_unchanged :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     // Positions are relative to the input, not to the synthesized program.
     try t.expect_contains("stderr", o.err, "--> <repl>:1:6")
     try t.check(not str.contains(o.err, "<session>"), "{}", o.err)
-    return ()
+    return
 }
 
 a_failed_definition_is_not_remembered :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "f :: fn() -> i32 => 1\nf :: fn() -> i32 => \"s\"\nf()\n")
     try t.expect_text("stdout", "1\n", o.out)
     try t.expect_contains("stderr", o.err, "error")
-    return ()
+    return
 }
 
 a_trap_is_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -147,7 +147,7 @@ a_trap_is_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", o.err, "trap: division by zero")
     try t.expect_contains("stderr", o.err, "trap: boom")
     try t.expect_contains("stderr", o.err, "at <repl>:1:")
-    return ()
+    return
 }
 
 std_modules_can_be_imported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -159,14 +159,14 @@ effects_of_definitions_are_noted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // `v` is evaluated again before each later input, but only the first run is visible.
     try t.expect_text("stdout", "once\n8\n9\n", o.out)
     try t.expect_contains("stderr", o.err, "note: v will be evaluated again")
-    return ()
+    return
 }
 
 list_and_reset :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "x := 4\nsq :: fn(n: i32) -> i32 => n * n\n:list\n:reset\n:list\nx\n")
     try t.expect_contains("stdout", o.out, "sq :: fn(n: i32) -> i32 => n * n\nx := 4\n")
     try t.expect_contains("stderr", o.err, "unknown name `x`")
-    return ()
+    return
 }
 
 load_adds_declarations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -176,41 +176,41 @@ load_adds_declarations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, str.format(":load {}\ndouble(21)\n", file)!)
     try t.expect_text("stdout", "42\n", o.out)
     try t.expect_contains("stderr", o.err, "`main`")
-    return ()
+    return
 }
 
 commands_help_and_quit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, ":help\n:quit\n1 + 1\n")
     try t.expect_contains("stdout", o.out, ":type <expr>")
     try t.check(not str.contains(o.out, "\n2\n"), "{}", o.out)
-    return ()
+    return
 }
 
 unfinished_input_is_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "1 + 1\nf :: fn() {\n")
     try t.expect_text("stdout", "2\n", o.out)
     try t.expect_contains("stderr", o.err, "error")
-    return ()
+    return
 }
 
 input_not_utf8 :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "1 + 1\n\"\xff\xfe\"\n2 + 2\n")
     try t.expect_text("stdout", "2\n4\n", o.out)
     try t.expect_contains("stderr", o.err, "not valid UTF-8")
-    return ()
+    return
 }
 
 main_is_reserved :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "main :: fn() {}\n")
     try t.expect_contains("stderr", o.err, "`main` is reserved")
-    return ()
+    return
 }
 
 a_stray_closing_bracket :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     o := try repl(t, "}\n3\n4\n")
     try t.expect_text("stdout", "3\n4\n", o.out)
     try t.expect_contains("stderr", o.err, "unmatched")
-    return ()
+    return
 }
 
 a_line_opening_a_block_comment :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -221,5 +221,5 @@ a_missing_preload_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(t.gamma([_]string("repl", "definitely_missing_file.gm")))
     try t.check(out.code() is 1, "exit status {}: {}", out.status, out.err)
     try t.expect_contains("stderr", out.err, "cannot read")
-    return ()
+    return
 }

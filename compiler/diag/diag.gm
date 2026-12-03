@@ -236,7 +236,7 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
             start := (col - 1) -| WINDOW / 3
             stop := (start + WINDOW).min(len)
             if start > 0 { shown.extend("…")! }
-            body := if f.is_ascii() { text[usize(start)..usize(stop)] } else { text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))] }
+            body := if f.is_ascii() { text[start..stop] } else { text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))] }
             push_untabbed(&shown, body)
             if stop < len { shown.extend("…")! }
             width = width.min(stop + 1 - col)
@@ -395,8 +395,8 @@ pub json_string :: fn(s: string, out: ^List(u8)) needs Alloc {
             0x0C => out.extend("\\f")!
             0..=0x1F => {
                 out.extend("\\u00")!
-                out.push(HEX[usize(c >> 4)])!
-                out.push(HEX[usize(c & 0xF)])!
+                out.push(HEX[c >> 4])!
+                out.push(HEX[c & 0xF])!
             }
             _ => out.push(c)!
         }

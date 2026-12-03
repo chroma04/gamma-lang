@@ -19,7 +19,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
     for i, def in enumerate(s.defs.items) {
         body := def.body else continue
         k := def.params.last() else continue
-        if s.tys.kind(def.locals[usize(k)].ty) is not .Cont(_) { continue }
+        if s.tys.kind(def.locals[k].ty) is not .Cont(_) { continue }
         // A nested function that captures `k` may consume it at any time.
         captured := false
         for f in s.defs {

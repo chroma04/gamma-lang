@@ -34,7 +34,7 @@ declaration_at :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Targ
     if span.hi <= span.lo { return !"this name has no declaration in the source that can be renamed" }
     t := rq.a.source_text(span.file)
     name := ""
-    if usize(span.hi) <= t.len and is_char_boundary(t, usize(span.lo)) and is_char_boundary(t, usize(span.hi)) { name = t[usize(span.lo)..usize(span.hi)] }
+    if usize(span.hi) <= t.len and is_char_boundary(t, usize(span.lo)) and is_char_boundary(t, usize(span.hi)) { name = t[span.lo..span.hi] }
     path := rq.a.real_path(span.file) else return !str.format("cannot rename `{}`: it is part of the core library", name)!
     loc := Loc(path: path, lo: span.lo, hi: span.hi)
     return Target(span: span, loc: loc, name: name, local: is_local(rq, span))
@@ -126,7 +126,7 @@ is_word_byte :: fn(c: u8) -> bool => c >= 0x80 or source.is_ident_cont(c)
 /// the span of `a.name`).
 narrow :: fn(t: string, lo, hi: u32, name: string) -> ?(lo: u32, hi: u32) {
     if usize(lo) > usize(hi) or usize(hi) > t.len or not is_char_boundary(t, usize(lo)) or not is_char_boundary(t, usize(hi)) { return null }
-    slice := t[usize(lo)..usize(hi)]
+    slice := t[lo..hi]
     if slice is name { return (lo: lo, hi: hi) }
     best: ?usize = null
     from: usize = 0
@@ -186,7 +186,7 @@ check_new_name :: fn(name: string) -> ?string needs Alloc {
 line_of :: fn(t: string, off: u32) -> usize {
     if usize(off) > t.len or not is_char_boundary(t, usize(off)) { return 1 }
     n: usize = 0
-    for c in t[0..usize(off)] {
+    for c in t[0..off] {
         if c is '\n' { n += 1 }
     }
     return n + 1

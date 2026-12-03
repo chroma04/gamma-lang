@@ -141,7 +141,7 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
         at: usize = 0
         if hi := last_import_end {
             // The start of the line after the last import.
-            nl := text[usize(hi)..].index_of('\n') else return null
+            nl := text[hi..].index_of('\n') else return null
             at = usize(hi) + nl + 1
         } else {
             // After the comments that open the file (its documentation).

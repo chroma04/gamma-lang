@@ -33,20 +33,20 @@ usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     got := try t.run(t.gamma([_]string("lex", "no/such/file.gm")))
     try t.check(got.code() is 2, "exit status {}", got.status)
     try t.expect_contains("stderr", got.err, "cannot read `no/such/file.gm`")
-    return ()
+    return
 }
 
 unit_tests_pass :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // In Debug mode, which checks the tests for leaks (the package builds in Checked mode).
     _ = try t.run_ok(t.gamma([_]string("test", "--mode=debug", "compiler")))
-    return ()
+    return
 }
 
 sources_are_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Run `gamma fmt compiler tests/harness tools/difftest fuzz` after editing them.
     out := try t.run(t.gamma([_]string("fmt", "--check", "compiler", "tests/harness", "tools/difftest", "fuzz")))
     try t.check(out.success(), "not formatted (run `gamma fmt compiler tests/harness tools/difftest fuzz`):\n{}{}", out.out, out.err)
-    return ()
+    return
 }
 
 /// `docs/architecture.md` names every module of the compiler (as `compiler/<dir>/`), so that
@@ -60,7 +60,7 @@ architecture_names_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if not str.contains(doc, str.format("compiler/{}/", e.name)!) { missing.write(" compiler/{}/", e.name)! }
     }
     try t.check(missing.len is 0, "docs/architecture.md does not mention:{}", missing.items)
-    return ()
+    return
 }
 
 /// Every root module of `fuzz/` type-checks: `fuzz/build.sh` needs clang and libFuzzer, so
@@ -75,7 +75,7 @@ fuzz_targets_type_check :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         checked += 1
     }
     try t.check(checked > 0, "no fuzz targets found")
-    return ()
+    return
 }
 
 /// The first line where `actual` differs from `expected`: its number, and the two lines.
@@ -116,7 +116,7 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if d := first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
-    return ()
+    return
 }
 
 /// With `GAMMA_C_UNITS`, `gamma build --emit-c` writes a program as the runtime and the units
@@ -181,7 +181,7 @@ split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(taken is sources.len, "the build took {} of {} objects", taken, sources.len)
     again := try t.run(kit.command(built))
     try t.expect_text("the output of the build", expected, again.out)
-    return ()
+    return
 }
 
 /// The C compiler of the toolchain with its flags.
@@ -215,5 +215,5 @@ packaged_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     smoke := kit.command("sh")
     smoke.args([_]string("tools/smoke-release.sh", kit.join(inst, "bin/gamma")))
     _ = try t.run_ok(smoke)
-    return ()
+    return
 }

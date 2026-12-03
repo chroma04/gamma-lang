@@ -76,7 +76,7 @@ insert :: fn(root: ^?^Node, key: i32) -> AllocError!() needs Alloc {
         link = if key < n.key { &n.left } else { &n.right }
     }
     link^ = try new(Node(key: key))
-    return ()
+    return
 }
 
 // Recursion works: every level performs `yield` for the same handler.
@@ -230,7 +230,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     print("consumer took {}\n", consume(2, true))
     print("consumer took {}\n", consume(3, false))
-    return ()
+    return
 }
 
 test "fib starts 0 1 1 2 3 5" {

@@ -136,6 +136,12 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 - 1,020 `[usize(x)]` index conversions in compiler/ are redundant (§7.9 takes any unsigned
   type); 375 `return ()` where `return` or falling off the end does. A `gamma lint` rule
   with a fix, then run it. Inline-tuple `in` members qualified needlessly (`ast.BinOp.Range`).
+  DONE s94: lints `needless-index-conversion` (check/index.gm `index_operand` →
+  `Sema.needless_conversions`) and `needless-unit-return` (lint/syntax.gm); repo migrated.
+  Bare `return` in `E!()`/`?()` fns was rejected against §8.7: fixed (check/jumps.gm
+  `bare_return_value`), which needed a staged build. Migration tip: `lint --fix` on the
+  compiler falls back to one fix at a time (hours) once a round breaks the build; apply
+  the `--diag-format=json` fixes with a script instead and check once.
 - DONE (s94): spec version wording (§1, §1.1), §20.3 cite, §20.1 library intrinsics;
   check/intrinsics.gm now says "unknown intrinsic" / "internal to the core and standard
   libraries" instead of "gamma cannot check intrinsic".

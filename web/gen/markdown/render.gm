@@ -140,8 +140,8 @@ write_href :: fn(r: ^Renderer, s: string) needs Alloc {
             r.write("&#x27;")
         } else {
             r.out.push('%')!
-            r.out.push(hex[usize(c >> 4)])!
-            r.out.push(hex[usize(c & 15)])!
+            r.out.push(hex[c >> 4])!
+            r.out.push(hex[c & 15])!
         }
     }
 }

@@ -121,7 +121,7 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In {
     buf: [4096]u8 = ---
     while true {
         n := try In.read(buf[..])
-        if n is 0 { return () }
+        if n is 0 { return }
         for b in buf[0..n] {
             out.push(b) else return !.NoSpace
         }
@@ -232,7 +232,7 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
     flush_buffer(o)
     if e := o.err { return !e }
-    return ()
+    return
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {

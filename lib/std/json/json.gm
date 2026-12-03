@@ -372,7 +372,7 @@ literal :: fn(p: ^Parser, word: string) -> ParseError!() {
         if p.text[p.pos + i] is not word[i] { return !.UnexpectedByte(p.pos + i) }
     }
     p.pos += word.len
-    return ()
+    return
 }
 
 parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
@@ -661,20 +661,20 @@ pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer {
 
 // A line break and the indentation for `depth` levels.
 newline :: fn(w: ^Writer, depth: usize) -> WriteError!() {
-    if w.indent is 0 { return () }
+    if w.indent is 0 { return }
     try w.out.push('\n')
     for _ in 0..depth * w.indent { try w.out.push(' ') }
-    return ()
+    return
 }
 
 // What comes before a value or a key: a comma and a line break between elements.
 separate :: fn(w: ^Writer) -> WriteError!() {
-    if w.depth is 0 { return () }
+    if w.depth is 0 { return }
     d := w.depth - 1
     if w.has_items[d] { try w.out.push(',') }
     w.has_items[d] = true
     try newline(w, w.depth)
-    return ()
+    return
 }
 
 // Called before every value.
@@ -682,10 +682,10 @@ before_value :: fn(w: ^Writer) -> WriteError!() {
     if w.depth > 0 and w.in_object[w.depth - 1] {
         assert(w.after_key, "json.Writer: a value in an object needs a key first")
         w.after_key = false
-        return ()
+        return
     }
     try separate(w)
-    return ()
+    return
 }
 
 /// Starts an object.
@@ -696,7 +696,7 @@ pub begin_object :: fn(w: ^Writer) -> WriteError!() {
     w.in_object[w.depth] = true
     w.has_items[w.depth] = false
     w.depth += 1
-    return ()
+    return
 }
 
 /// Starts an array.
@@ -707,7 +707,7 @@ pub begin_array :: fn(w: ^Writer) -> WriteError!() {
     w.in_object[w.depth] = false
     w.has_items[w.depth] = false
     w.depth += 1
-    return ()
+    return
 }
 
 // Closes the innermost container with `close`.
@@ -716,7 +716,7 @@ end :: fn(w: ^Writer, want_object: bool, close: u8) -> WriteError!() {
     w.depth -= 1
     if w.has_items[w.depth] { try newline(w, w.depth) }
     try w.out.push(close)
-    return ()
+    return
 }
 
 /// Ends the innermost object, which must be open and have no key waiting for its value.
@@ -734,7 +734,7 @@ pub key :: fn(w: ^Writer, name: string) -> WriteError!() {
     try w.out.push(':')
     if w.indent > 0 { try w.out.push(' ') }
     w.after_key = true
-    return ()
+    return
 }
 
 // A string literal with the escapes JSON needs.
@@ -766,21 +766,21 @@ write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() {
     }
     try out.extend(s[start..])
     try out.push('"')
-    return ()
+    return
 }
 
 /// Writes `null`.
 pub write_null :: fn(w: ^Writer) -> WriteError!() {
     try before_value(w)
     try w.out.extend("null")
-    return ()
+    return
 }
 
 /// Writes `true` or `false`.
 pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() {
     try before_value(w)
     try w.out.extend(if b { "true" } else { "false" })
-    return ()
+    return
 }
 
 /// Writes a string, escaping `"`, `\` and the control characters. Everything else,
@@ -789,14 +789,14 @@ pub write_string :: fn(w: ^Writer, s: string) -> WriteError!() {
     if not s.utf8_valid() { return !.InvalidUtf8 }
     try before_value(w)
     try write_quoted(w, s)
-    return ()
+    return
 }
 
 /// Writes an integer of any size.
 pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Int(T) {
     try before_value(w)
     try w.out.write("{}", x)
-    return ()
+    return
 }
 
 /// Writes a float in the shortest form that reads back as the same value (the form
@@ -805,7 +805,7 @@ pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Float(T)
     if x.is_nan() or x.is_inf() { return !.NonFinite }
     try before_value(w)
     try w.out.write("{}", x)
-    return ()
+    return
 }
 
 /// Writes a number literal as it is. The text must be a valid JSON number, such as the
@@ -813,7 +813,7 @@ pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Float(T)
 pub write_number :: fn(w: ^Writer, n: Number) -> WriteError!() {
     try before_value(w)
     try w.out.extend(n.text)
-    return ()
+    return
 }
 
 /// Writes a whole value tree.
@@ -837,7 +837,7 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() {
             try end_object(w)
         }
     }
-    return ()
+    return
 }
 
 /// Appends the JSON text of `v` to `out`: compact when `indent` is 0, otherwise indented
@@ -845,5 +845,5 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() {
 pub write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() {
     w := writer(out, indent)
     try write_value(&w, v)
-    return ()
+    return
 }

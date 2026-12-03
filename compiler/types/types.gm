@@ -148,7 +148,7 @@ pub types :: fn() -> Types needs Alloc {
     return t
 }
 
-pub kind :: fn(t: ^const Types, ty: Ty) -> TyKind => t.kinds[usize(ty.id)]
+pub kind :: fn(t: ^const Types, ty: Ty) -> TyKind => t.kinds[ty.id]
 
 pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
     if id := t.by_kind.get(k) { return Ty(id: id) }
@@ -158,7 +158,7 @@ pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
         .Error => HAS_ERROR
         _ => 0
     }
-    for_each_component(&k, fn(c: Ty) { flags |= t.flags[usize(c.id)] })
+    for_each_component(&k, fn(c: Ty) { flags |= t.flags[c.id] })
     id := t.kinds.len.to(u32)
     // The table keeps the kind: its slices may be the caller's temporaries.
     owned := owned_kind(k)
@@ -246,13 +246,13 @@ arg_types :: fn(args: []const GenericArg, f: fn(t: Ty)) {
 }
 
 /// Whether a type parameter occurs anywhere in `ty`.
-pub has_param :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[usize(ty.id)] & HAS_PARAM is not 0
+pub has_param :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[ty.id] & HAS_PARAM is not 0
 
 /// Whether an inference variable occurs anywhere in `ty`.
-pub has_infer :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[usize(ty.id)] & HAS_INFER is not 0
+pub has_infer :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[ty.id] & HAS_INFER is not 0
 
 /// Whether the error type occurs anywhere in `ty`.
-pub mentions_error :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[usize(ty.id)] & HAS_ERROR is not 0
+pub mentions_error :: fn(t: ^const Types, ty: Ty) -> bool => t.flags[ty.id] & HAS_ERROR is not 0
 
 // ---------------------------------------------------------------------------------
 // Nominal types, effects and parameters
@@ -265,29 +265,29 @@ pub fresh_adt :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     return id
 }
 
-pub adt_name :: fn(t: ^const Types, id: u32) -> string => t.adt_names[usize(id)]
+pub adt_name :: fn(t: ^const Types, id: u32) -> string => t.adt_names[id]
 
 /// Records that `id` is an instantiation of the generic type `template`.
 pub set_template :: fn(t: ^Types, id, template: u32) {
-    t.adt_templates[usize(id)] = template
+    t.adt_templates[id] = template
 }
 
 /// The generic type `id` instantiates, or `id`.
-pub template :: fn(t: ^const Types, id: u32) -> u32 => t.adt_templates[usize(id)]
+pub template :: fn(t: ^const Types, id: u32) -> u32 => t.adt_templates[id]
 
 pub fresh_effect :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.effect_names.push(name)!
     return (t.effect_names.len - 1).to(u32)
 }
 
-pub effect_name :: fn(t: ^const Types, id: u32) -> string => t.effect_names[usize(id)]
+pub effect_name :: fn(t: ^const Types, id: u32) -> string => t.effect_names[id]
 
 pub fresh_param :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.param_names.push(name)!
     return (t.param_names.len - 1).to(u32)
 }
 
-pub param_name :: fn(t: ^const Types, id: u32) -> string => t.param_names[usize(id)]
+pub param_name :: fn(t: ^const Types, id: u32) -> string => t.param_names[id]
 
 // ---------------------------------------------------------------------------------
 // Constructors

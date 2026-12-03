@@ -13,12 +13,20 @@ return_expr :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
     value := if x := v {
         cx.coerce(cx.expr(x, ret), ret)
     } else {
-        if not cx.s.tys.is_unit(ret) and not cx.s.tys.is_error(ret) {
-            cx.error(span, str.format("`return` needs a value of type `{}`", cx.show(ret))!)
-        }
-        unit(cx.s, span)
+        cx.bare_return_value(ret, span)
     }
     return tir.mk(cx.s.tys.never_ty(), .Return(levels, value), span)
+}
+
+/// The value of a `return` without one: `()`, converted to a return type it coerces to,
+/// such as `E!()` (§8.7).
+bare_return_value :: fn(cx: ^FnCx, ret: Ty, span: source.Span) -> ^Expr needs Load {
+    tys := &cx.s.tys
+    v := unit(cx.s, span)
+    if tys.is_unit(ret) or tys.is_error(ret) { return v }
+    if cx.coercion_steps(v.ty, ret) is not null { return cx.coerce(v, ret) }
+    cx.error(span, str.format("`return` needs a value of type `{}`", cx.show(ret))!)
+    return v
 }
 
 /// The function a `return` leaves, `levels` frames up, and its return type: a `return`
@@ -63,7 +71,7 @@ open_return :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
             if tys.kind(value.ty) is not .Never and not tys.is_error(value.ty) { cx.open_ty = value.ty }
         }
     } else if t := cx.open_ty {
-        if not tys.is_unit(cx.infer.resolve(cx.s, t)) and not tys.is_error(t) { cx.error(span, str.format("`return` needs a value of type `{}`", cx.show(t))!) }
+        value = cx.bare_return_value(cx.infer.resolve(cx.s, t), span)
     } else {
         cx.open_ty = tys.unit()
     }

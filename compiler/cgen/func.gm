@@ -125,7 +125,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         params.push("gm_node *inst")!
     }
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
+        t := def.locals[p].ty
         c := ""
         if plain and not g.ty.by_ref(t) { c = g.ty.plain_cty(t) } else { c = g.ty.param_cty(t) }
         params.push(str.format("{} a{}", c, i)!)!
@@ -154,7 +154,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     if cost > sema.MAX_FRAME {
         name := c_string(def.name)
         g.bodies.write("{} {{\n    gm_frame_overflow({}, {}ull);\n}}\n", sig, name, cost)!
-        return ()
+        return
     }
     tag := g.fn_tag(f, spec)
     fg := FnGen(
@@ -204,7 +204,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     fg.linef("F.h.clause_lit = {} && env != NULL;", clause_lit)
     fg.line("(void)inst;")
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
+        t := def.locals[p].ty
         if fg.borrowed[i] { continue }
         if fg.g.ty.by_ref(t) {
             lv := fg.local_lv(p)
@@ -367,7 +367,7 @@ c_abi_wrapper :: fn(g: ^Gen, f: u32, def: ^const Func) needs Alloc {
     params := list(string)
     args := list(string)
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
+        t := def.locals[p].ty
         params.push(str.format("{} a{}", g.ty.plain_cty(t), i)!)!
         if g.ty.by_ref(t) { args.push(str.format("&a{}", i)!)! } else { args.push(str.format("a{}", i)!)! }
     }

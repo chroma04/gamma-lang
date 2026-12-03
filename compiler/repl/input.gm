@@ -185,7 +185,7 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
                     // `x := e` parses as a top-level item but is a local variable here.
                     if b.kind is .Var and not has_attr(it.attrs, "global") { all_decls = false }
                 }
-                items.push(Item(names: names.items, text: text[usize(it.span.lo)..usize(it.span.hi)], plain_const: plain_const))!
+                items.push(Item(names: names.items, text: text[it.span.lo..it.span.hi], plain_const: plain_const))!
             }
             if all_decls { c.items = items.items }
         }

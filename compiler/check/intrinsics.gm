@@ -338,7 +338,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
         if .Variant(ve) := v.kind {
             if ve.payload is null {
                 if uv := cx.s.union_variants(order_ty) {
-                    order := uv.variants[usize(ve.variant)].name
+                    order := uv.variants[ve.variant].name
                     bad := match op {
                         .AtomicLoad => order in ("Release", "AcqRel")
                         .AtomicCas => k is 1 and order in ("Release", "AcqRel")

@@ -35,11 +35,11 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
     if key.eff is not id or fg.cx is not "cx" or fg.outlined or fg.g.prog.is_ctl(effect_.eff, op) { return null }
     clauses := fg.g.prog.handler_lit(key.hid).clauses
     if usize(op) >= clauses.len { return null }
-    clause := clauses[usize(op)]
+    clause := clauses[op]
     def := fg.g.prog.func(clause)
     if def.params.len is not tys.len or not (def.ret is ret) { return null }
     for i, p in enumerate(def.params) {
-        if not (def.locals[usize(p)].ty is tys[i]) { return null }
+        if not (def.locals[p].ty is tys[i]) { return null }
     }
     outer := key.outer
     name := fg.g.clause_name(clause, outer)

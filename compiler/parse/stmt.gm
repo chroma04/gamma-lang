@@ -50,7 +50,7 @@ parse_block_body :: fn(p: ^Parser) -> []ast.Stmt needs Alloc {
             at := p.span_from(start)
             stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(p.error_expr(at))), span: at))!
         }
-        return ()
+        return
     })
     return stmts.items
 }
@@ -260,7 +260,7 @@ parse_cond_parts :: fn(p: ^Parser, parts: ^List(ast.CondPart)) -> Abort!() needs
         parts.push(try p.parse_cond_part())!
         if not p.eat_kw(.And) { break }
     }
-    return ()
+    return
 }
 
 parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
@@ -282,7 +282,7 @@ parse_cond_part :: fn(p: ^Parser) -> Abort!ast.CondPart needs Alloc {
 /// After the condition of an `if` or `while`, `=` is written for a comparison (§C.5):
 /// `if x = 1 {`.
 reject_assign_after_cond :: fn(p: ^Parser) -> Abort!() needs Alloc {
-    if not p.at(.Assign) { return () }
+    if not p.at(.Assign) { return }
     at := p.span()
     d := diag.error(at, "expected `{` after the condition, found `=`; to compare values, use `is` (§7.6)")
     d.add_fix("write `is`", at, "is")
@@ -393,7 +393,7 @@ parse_arms :: fn(p: ^Parser) -> []ast.Arm needs Alloc {
     p.members("match", fn() -> Abort!() needs Alloc {
         arms.push(try p.parse_arm())!
         p.expect_terminator("the match arm")
-        return ()
+        return
     })
     return arms.items
 }

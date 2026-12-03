@@ -178,7 +178,7 @@ decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span {
     match d {
         .Decl(x) => return w.s.l.decls[x].name.span
         .Op(x, i) => {
-            if lit := effect_lit(w.s, x) { return lit.ops[usize(i)].name.span }
+            if lit := effect_lit(w.s, x) { return lit.ops[i].name.span }
             return source.DUMMY
         }
     }
@@ -379,7 +379,7 @@ field_use :: fn(w: ^Walker, ty: Ty, name: ast.Ident) -> bool needs Alloc {
     t := ty
     while .Ptr(_, pointee) := w.s.tys.kind(t) { t = pointee }
     if .Adt(id, _) := w.s.tys.kind(t) {
-        info := &w.s.adts[usize(id)]
+        info := &w.s.adts[id]
         if info.has_using {
             if .Struct(def) := info.kind {
                 if def.fields.len > 0 { return w.field_use(def.fields[0].ty, name) }
@@ -573,7 +573,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
             if v := variant {
                 w.payload_field(v.decl, v.name, n)
             } else if f := target {
-                for p in w.s.fns[usize(f)].params {
+                for p in w.s.fns[f].params {
                     if p.name is n.name {
                         w.add_ref(n.span, p.span)
                         w.def_once(p.span, Hover(code: str.format("{}: {}", p.name, w.s.show(p.ty))!, doc: null))
@@ -590,7 +590,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
 
 /// A use of the function `f` at `from`: a method or an imported function.
 fn_use :: fn(w: ^Walker, from: Span, f: u32) needs Alloc {
-    to := w.s.fns[usize(f)].span
+    to := w.s.fns[f].span
     // The function's name is its declaration's name, when it is a top-level one.
     if d := w.fn_decls.get(f) {
         w.use_decl(from, DeclRef.Decl(d))
@@ -830,7 +830,7 @@ variant_payload :: fn(w: ^Walker, ty: Ty, name: string) -> ?Ty {
         }
     }
     .Adt(id, _) := w.s.tys.kind(t) else return null
-    .Union(_, variants) := w.s.adts[usize(id)].kind else return null
+    .Union(_, variants) := w.s.adts[id].kind else return null
     for v in variants {
         if v.name is name { return v.payload }
     }

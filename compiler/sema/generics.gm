@@ -33,7 +33,7 @@ declare_constraint :: fn(s: ^Sema, module: usize, c: ^const ast.Constraint) need
     }
     t := s.resolve_type(module, c.ty)
     match s.tys.kind(t) {
-        .Param(p) => s.params[usize(p)].constraints.push(k)!
+        .Param(p) => s.params[p].constraints.push(k)!
         .Error => {}
         _ => s.error(c.ty.span, "a constraint applies to a type parameter of this declaration")
     }
@@ -41,7 +41,7 @@ declare_constraint :: fn(s: ^Sema, module: usize, c: ^const ast.Constraint) need
 
 /// True if type parameter `p` is granted constraint `c`.
 pub param_has :: fn(s: ^const Sema, p: u32, c: Constraint) -> bool {
-    for k in s.params[usize(p)].constraints {
+    for k in s.params[p].constraints {
         if implies(k, c) { return true }
     }
     return false
@@ -60,7 +60,7 @@ end_constraint_defer :: fn(s: ^Sema) needs Alloc {
 }
 
 unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -> string needs Alloc {
-    return str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[usize(template)].name)!
+    return str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)!
 }
 
 /// True if the (concrete or parameter) type `t` satisfies `c` (§16.3).
@@ -126,7 +126,7 @@ has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc {
             if t in seen { return true }
             seen.push(t)!
             r := true
-            match s.adts[usize(id)].kind {
+            match s.adts[id].kind {
                 .Struct(def) => for f in def.fields {
                     if not s.has_eq_in(f.ty, seen) {
                         r = false
@@ -153,7 +153,7 @@ pub(package) is_plain :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t
     .Array(_, elem, _), .ParamArray(_, elem) => s.is_plain(elem)
     .Tuple(elems, _) => all_plain(s, elems)
     .Param(p) => s.param_has(p, .Plain)
-    .Adt(id, _) => match s.adts[usize(id)].kind {
+    .Adt(id, _) => match s.adts[id].kind {
         .Struct(def) => plain_fields(s, def)
         _ => false
     }
@@ -186,7 +186,7 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
 /// The underlying integer type of a `#bits` struct, if `ty` is one.
 pub(package) bits_struct_ty :: fn(s: ^const Sema, ty: Ty) -> ?Ty {
     .Adt(id, _) := s.tys.kind(ty) else return null
-    .Struct(def) := s.adts[usize(id)].kind else return null
+    .Struct(def) := s.adts[id].kind else return null
     return def.bits
 }
 
@@ -232,7 +232,7 @@ pub scope_type_params :: fn(s: ^Sema, params: []const ParamInfo) -> ScopeMark ne
     before := s.scope_mark()
     for p in params {
         pid := p.generic else continue
-        if s.params[usize(pid)].kind is .Value(_) {
+        if s.params[pid].kind is .Value(_) {
             s.value_scope.push(ValueScoped(name: p.name, param: pid))!
         } else {
             s.type_params.push(Scoped(name: p.name, ty: s.tys.param(pid)))!
@@ -246,10 +246,10 @@ pub unscope_type_params :: fn(s: ^Sema, before: ScopeMark) {
 }
 
 /// What generic parameter `p` stands for.
-pub param_kind :: fn(s: ^const Sema, p: u32) -> ParamKind => s.params[usize(p)].kind
+pub param_kind :: fn(s: ^const Sema, p: u32) -> ParamKind => s.params[p].kind
 
 /// The constraints declared for type parameter `p`.
-pub param_constraints :: fn(s: ^const Sema, p: u32) -> []const Constraint => s.params[usize(p)].constraints.items
+pub param_constraints :: fn(s: ^const Sema, p: u32) -> []const Constraint => s.params[p].constraints.items
 
 // ---------------------------------------------------------------------------------
 // Instances of generic functions
@@ -293,7 +293,7 @@ pub MonoRequest :: struct {
 /// templates, and only the calls in it are followed (see `MonoRequest`).
 pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> u32 needs Load {
     if id := s.fn_instances.get((f, args)) { return id }
-    sig := s.fns[usize(f)]
+    sig := s.fns[f]
     map := list(Subst)
     for i, g in enumerate(sig.generics) { map.push(Subst(param: g, ty: args[i]))! }
     params := list(ParamInfo)
@@ -316,7 +316,7 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         instance: FnInstance(template: f, args: kept.items),
     )
     s.report_soa_errors(span)
-    kind: tir.FnKind = if s.defs[usize(f)].kind is .Clause { .Clause } else { .Named }
+    kind: tir.FnKind = if s.defs[f].kind is .Clause { .Clause } else { .Named }
     id := s.add_fn(inst, bodiless_def(kind))
     s.fn_instances.put((f, kept.items), id)!
     for a in args {
@@ -498,7 +498,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
             bytes.push(if b { 1 } else { 0 })!
             return .Bytes(ty, bytes.items)
         }
-        .Fn(f) => return .Fn(f, s.fns[usize(f)].name)
+        .Fn(f) => return .Fn(f, s.fns[f].name)
         .Null => return .Null
         .Slice(sl) => if ty is tys.string_ty() {
             bytes := list(u8)
@@ -572,7 +572,7 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
                 return true
             }
             .Adt(id, _) => {
-                .Struct(def) := s.adts[usize(id)].kind else return false
+                .Struct(def) := s.adts[id].kind else return false
                 if def.bits is not null { return false }
                 offs := s.layout(ty).offsets
                 for i, f in enumerate(def.fields) {

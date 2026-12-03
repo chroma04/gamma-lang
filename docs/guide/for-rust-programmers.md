@@ -356,7 +356,7 @@ main :: fn() -> ConfigError!() needs Out {
     print("port {}\n", port)
     print("{}\n", port_from(null))
     print("{}\n", port_from("80x"))
-    return ()
+    return
 }
 ```
 
@@ -566,7 +566,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
         age := ages.get(name) else 0
         print("{} is {}, p.x = {}\n", name, age, p.x)
     }
-    return ()
+    return
 }
 ```
 
@@ -602,7 +602,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
         }
     }
     print("{}\n", total)
-    return ()
+    return
 }
 ```
 
@@ -734,7 +734,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer names.deinit()
     try names.put("Ada", 1)
     print("{} {}\n", names.get("ADA"), names.get("grace"))
-    return ()
+    return
 }
 ```
 

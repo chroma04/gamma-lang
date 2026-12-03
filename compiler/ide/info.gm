@@ -24,7 +24,7 @@ BUILTIN_FNS :: [5]string("assert", "eprint", "expect_eq", "print", "trap")
 /// The text of the source at `span`, or "" for no location.
 src :: fn(s: ^const sema.Sema, span: Span) -> string {
     if span is source.DUMMY or usize(span.file) >= s.l.sm.files.len { return "" }
-    return s.l.sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+    return s.l.sm.file(span.file).text[span.lo..span.hi]
 }
 
 /// Whether `span` is in a file of the embedded core library.
@@ -57,7 +57,7 @@ decl_done :: fn(s: ^sema.Sema, d: usize) -> ?sema.DeclValue needs Alloc {
 
 /// `fn(a: i32, b: string) -> bool needs Out`: the signature of function `f`.
 fn_signature :: fn(s: ^sema.Sema, f: u32, skip_receiver: bool) -> string needs Alloc {
-    sig := &s.fns[usize(f)]
+    sig := &s.fns[f]
     params := list(string)
     skipped := not skip_receiver
     for p in sig.params {
@@ -101,15 +101,15 @@ op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover
     decl := &s.l.decls[ed]
     name := ""
     if .Binding(b) := decl.item.kind {
-        if .Effect(lit) := b.init.kind { name = lit.ops[usize(index)].name.name }
+        if .Effect(lit) := b.init.kind { name = lit.ops[index].name.name }
     }
     doc := decl.item.doc
     code := name
     if v := decl_done(s, ed) {
         if .Effect(e) := v {
-            info := &s.effects[usize(e)]
+            info := &s.effects[e]
             if usize(index) < info.ops.len {
-                op := &info.ops[usize(index)]
+                op := &info.ops[index]
                 ps := list(string)
                 for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))!)! }
                 ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret))! }
@@ -212,7 +212,7 @@ op_item :: fn(s: ^sema.Sema, ed: usize, index: u32) -> Item needs Alloc {
     detail := lines_of(info.hover.code).items.first() else ""
     name := ""
     if .Binding(b) := s.l.decls[ed].item.kind {
-        if .Effect(lit) := b.init.kind { name = lit.ops[usize(index)].name.name }
+        if .Effect(lit) := b.init.kind { name = lit.ops[index].name.name }
     }
     return Item(label: name, kind: info.kind, detail: detail, doc: info.hover.doc)
 }
@@ -276,7 +276,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     match s.tys.kind(ty) {
         .Adt(id, _) => {
             field_items(s, ty, &items, 0)
-            info := &s.adts[usize(id)]
+            info := &s.adts[id]
             template := s.tys.template(id)
             ds := list(usize)
             for n in s.l.modules[info.module].scope { ds.push(n.decl)! }
@@ -284,7 +284,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
             for d in ds {
                 v := decl_done(s, d) else continue
                 .Fn(f) := v else continue
-                sig := &s.fns[usize(f)]
+                sig := &s.fns[f]
                 first: ?sema.ParamInfo = null
                 for p in sig.params {
                     if p.generic is null {
@@ -313,7 +313,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
 /// Fields of the struct `ty`, including those it embeds with `using` (§5.10.3).
 field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs Alloc {
     .Adt(id, _) := s.tys.kind(ty) else return
-    info := &s.adts[usize(id)]
+    info := &s.adts[id]
     fields: []const sema.FieldDef = match info.kind {
         .Struct(def) => def.fields
         .CUnion(fs) => fs
@@ -329,7 +329,7 @@ field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs A
 variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     items := list(Item)
     .Adt(id, _) := s.tys.kind(ty) else return items
-    info := &s.adts[usize(id)]
+    info := &s.adts[id]
     .Union(_, variants) := info.kind else return items
     for v in variants {
         detail := if p := v.payload { str.format(": {}", s.show(p))! } else { "" }
@@ -343,7 +343,7 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
     items := list(Item)
     v := decl_done(s, d) else return items
     .Effect(e) := v else return items
-    info := &s.effects[usize(e)]
+    info := &s.effects[e]
     for op in info.ops {
         ps := list(string)
         for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))!)! }
@@ -359,7 +359,7 @@ adt_decl_of :: fn(s: ^const sema.Sema, ty_in: Ty) -> ?usize {
     ty := ty_in
     while .Ptr(_, pointee) := s.tys.kind(ty) { ty = pointee }
     .Adt(id, _) := s.tys.kind(ty) else return null
-    return s.adts[usize(s.tys.template(id))].decl
+    return s.adts[s.tys.template(id)].decl
 }
 
 str :: import "std/str"

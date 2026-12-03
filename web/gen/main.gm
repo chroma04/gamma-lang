@@ -79,7 +79,7 @@ write_file :: fn(out, rel: string, text: string) -> Failure!() needs Alloc + Fs 
         fs.make_dir_all(path[0..slash]) else _ => return !failed(path[0..slash], "cannot create the directory")
     }
     fs.write_all(path, text) else _ => return !failed(path, "cannot write the file")
-    return ()
+    return
 }
 
 read_file :: fn(path: string) -> Failure!string needs Alloc + Fs {

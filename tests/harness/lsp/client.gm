@@ -90,7 +90,7 @@ pub shutdown :: fn(l: ^Lsp) -> kit.Fail!() needs kit.Run {
     try l.notify("exit", "null")
     status := try l.finish()
     try l.t.check(status is .Exited(0), "the server ended with {}", status)
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -104,7 +104,7 @@ write_all :: fn(l: ^Lsp, bytes: []const u8) -> kit.Fail!() needs kit.Run {
         n := Proc.write(l.child, rest) else e => return !l.t.fail("cannot write to the server: {}", e)
         rest = rest[n..]
     }
-    return ()
+    return
 }
 
 /// Sends a message with the given body, framed.
@@ -464,7 +464,7 @@ same :: fn(a, b: json.Value) -> bool {
 /// Fails the test unless `actual` is the JSON value written in `expected`.
 expect_json :: fn(t: ^kit.T, what: string, actual: json.Value, expected: string) -> kit.Fail!() needs Alloc {
     doc := json.parse(expected) else e => return !t.fail("the expected JSON of {} is invalid ({}): {}", what, e, expected)
-    if same(actual, doc.root) { return () }
+    if same(actual, doc.root) { return }
     return !t.fail("{} is not as expected\nexpected: {}\nactual:   {}", what, expected, show(actual))
 }
 

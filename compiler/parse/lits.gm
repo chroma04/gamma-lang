@@ -56,7 +56,7 @@ parse_struct_members :: fn(p: ^Parser) -> []ast.StructMember needs Alloc {
     p.members("struct body", fn() -> Abort!() needs Alloc {
         out.push(try p.parse_struct_member())!
         if not p.eat(.Comma) { p.expect_terminator("the field") }
-        return ()
+        return
     })
     return out.items
 }
@@ -153,7 +153,7 @@ parse_union_members :: fn(p: ^Parser) -> []ast.UnionMember needs Alloc {
             _ = p.expected("`,` or a newline after the variant")
             p.recover_to_stmt_end()
         }
-        return ()
+        return
     })
     return out.items
 }
@@ -196,7 +196,7 @@ parse_effect_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     p.members("effect body", fn() -> Abort!() needs Alloc {
         ops.push(try p.parse_op_decl())!
         p.expect_terminator("the operation")
-        return ()
+        return
     })
     whole := p.span_from(start)
     return p.mk_expr(.Effect(new(ast.EffectLit(params: params, ops: ops.items, span: whole))!), whole)
@@ -252,7 +252,7 @@ parse_clauses :: fn(p: ^Parser) -> []ast.Clause needs Alloc {
     p.members("handler body", fn() -> Abort!() needs Alloc {
         out.push(try p.parse_clause())!
         p.expect_terminator("the clause")
-        return ()
+        return
     })
     return out.items
 }
@@ -287,7 +287,7 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     p.members("foreign block", fn() -> Abort!() needs Alloc {
         ms.push(try p.parse_foreign_member())!
         p.expect_terminator("the foreign declaration")
-        return ()
+        return
     })
     whole := p.span_from(start)
     return p.mk_expr(.Foreign(new(ast.ForeignBlock(lib: lib, members: ms.items, span: whole))!), whole)

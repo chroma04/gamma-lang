@@ -105,7 +105,7 @@ lexes_apart :: fn(a, b: string) -> bool needs Alloc {
         count: usize = 0
         for t in lexed.tokens {
             if t.kind in (.Newline, .Eof) { continue }
-            piece := joined[usize(t.span.lo)..usize(t.span.hi)]
+            piece := joined[t.span.lo..t.span.hi]
             if count is 0 { first = piece }
             if count is 1 { second = piece }
             count += 1

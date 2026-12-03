@@ -88,7 +88,7 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> RunError!() needs Proc + Alloc {
         }
         try dst.extend(buf[0..chunk.len])
     }
-    return ()
+    return
 }
 
 /// Runs the program to completion and collects what it writes to its standard output and

@@ -283,100 +283,100 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     ip := bc
     vm_consts(body, regs)
     if body.env_reg is not NO_REG {
-        if e := a.fr.env { regs[usize(body.env_reg)] = u64(e.addr()) }
+        if e := a.fr.env { regs[body.env_reg] = u64(e.addr()) }
     }
     while true {
         done := false
         while true {
             i := &ip[0]
             match i.op {
-                .Mov => { regs[usize(i.a)] = regs[usize(i.b)] }
-                .K => { regs[usize(i.a)] = u64(i.b) | (u64(i.c) <<% 32) }
+                .Mov => { regs[i.a] = regs[i.b] }
+                .K => { regs[i.a] = u64(i.b) | (u64(i.c) <<% 32) }
                 .AddI => {
-                    v := (regs[usize(i.b)].bits(i64) +? regs[usize(i.c)].bits(i64)) else break
-                    regs[usize(i.a)] = v.bits(u64)
+                    v := (regs[i.b].bits(i64) +? regs[i.c].bits(i64)) else break
+                    regs[i.a] = v.bits(u64)
                 }
                 .SubI => {
-                    v := (regs[usize(i.b)].bits(i64) -? regs[usize(i.c)].bits(i64)) else break
-                    regs[usize(i.a)] = v.bits(u64)
+                    v := (regs[i.b].bits(i64) -? regs[i.c].bits(i64)) else break
+                    regs[i.a] = v.bits(u64)
                 }
                 .MulI => {
-                    v := (regs[usize(i.b)].bits(i64) *? regs[usize(i.c)].bits(i64)) else break
-                    regs[usize(i.a)] = v.bits(u64)
+                    v := (regs[i.b].bits(i64) *? regs[i.c].bits(i64)) else break
+                    regs[i.a] = v.bits(u64)
                 }
-                .AddU => { regs[usize(i.a)] = (regs[usize(i.b)] +? regs[usize(i.c)]) else break }
-                .SubU => { regs[usize(i.a)] = (regs[usize(i.b)] -? regs[usize(i.c)]) else break }
-                .MulU => { regs[usize(i.a)] = (regs[usize(i.b)] *? regs[usize(i.c)]) else break }
-                .AddW => { regs[usize(i.a)] = regs[usize(i.b)] +% regs[usize(i.c)] }
-                .SubW => { regs[usize(i.a)] = regs[usize(i.b)] -% regs[usize(i.c)] }
-                .MulW => { regs[usize(i.a)] = regs[usize(i.b)] *% regs[usize(i.c)] }
-                .AddS => { regs[usize(i.a)] = arith32(0, true, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .SubS => { regs[usize(i.a)] = arith32(1, true, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .MulS => { regs[usize(i.a)] = arith32(2, true, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .AddN => { regs[usize(i.a)] = arith32(0, false, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .SubN => { regs[usize(i.a)] = arith32(1, false, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .MulN => { regs[usize(i.a)] = arith32(2, false, false, u32(i.w), regs[usize(i.b)], regs[usize(i.c)]) else break }
-                .AddM => { regs[usize(i.a)] = (regs[usize(i.b)] +% regs[usize(i.c)]) & mask64(u32(i.w)) }
-                .SubM => { regs[usize(i.a)] = (regs[usize(i.b)] -% regs[usize(i.c)]) & mask64(u32(i.w)) }
-                .MulM => { regs[usize(i.a)] = (regs[usize(i.b)] *% regs[usize(i.c)]) & mask64(u32(i.w)) }
-                .AddF => { regs[usize(i.a)] = (regs[usize(i.b)].bits(f64) + regs[usize(i.c)].bits(f64)).bits(u64) }
-                .SubF => { regs[usize(i.a)] = (regs[usize(i.b)].bits(f64) - regs[usize(i.c)].bits(f64)).bits(u64) }
-                .MulF => { regs[usize(i.a)] = (regs[usize(i.b)].bits(f64) * regs[usize(i.c)].bits(f64)).bits(u64) }
-                .DivF => { regs[usize(i.a)] = (regs[usize(i.b)].bits(f64) / regs[usize(i.c)].bits(f64)).bits(u64) }
-                .And => { regs[usize(i.a)] = regs[usize(i.b)] & regs[usize(i.c)] }
-                .Or => { regs[usize(i.a)] = regs[usize(i.b)] | regs[usize(i.c)] }
-                .Xor => { regs[usize(i.a)] = regs[usize(i.b)] ~ regs[usize(i.c)] }
-                .AddK => { regs[usize(i.a)] +%= u64(i.b) | (u64(i.c) <<% 32) }
-                .Not => { regs[usize(i.a)] = if regs[usize(i.b)] is 0 { 1 } else { 0 } }
-                .Mask => { regs[usize(i.a)] = regs[usize(i.b)] & mask64(u32(i.w)) }
-                .Sext => { regs[usize(i.a)] = sext(regs[usize(i.b)], u32(i.f)).bits(u64) & mask64(u32(i.w)) }
-                .LtU => { regs[usize(i.a)] = if regs[usize(i.b)] < regs[usize(i.c)] { 1 } else { 0 } }
-                .LeU => { regs[usize(i.a)] = if regs[usize(i.b)] <= regs[usize(i.c)] { 1 } else { 0 } }
-                .LtI => { regs[usize(i.a)] = if regs[usize(i.b)].bits(i64) < regs[usize(i.c)].bits(i64) { 1 } else { 0 } }
-                .LeI => { regs[usize(i.a)] = if regs[usize(i.b)].bits(i64) <= regs[usize(i.c)].bits(i64) { 1 } else { 0 } }
-                .LtS => { regs[usize(i.a)] = if sext(regs[usize(i.b)], u32(i.w)) < sext(regs[usize(i.c)], u32(i.w)) { 1 } else { 0 } }
-                .LeS => { regs[usize(i.a)] = if sext(regs[usize(i.b)], u32(i.w)) <= sext(regs[usize(i.c)], u32(i.w)) { 1 } else { 0 } }
-                .LtF => { regs[usize(i.a)] = if regs[usize(i.b)].bits(f64) < regs[usize(i.c)].bits(f64) { 1 } else { 0 } }
-                .LeF => { regs[usize(i.a)] = if regs[usize(i.b)].bits(f64) <= regs[usize(i.c)].bits(f64) { 1 } else { 0 } }
-                .Eq => { regs[usize(i.a)] = if regs[usize(i.b)] is regs[usize(i.c)] { 1 } else { 0 } }
-                .Ne => { regs[usize(i.a)] = if regs[usize(i.b)] is regs[usize(i.c)] { 0 } else { 1 } }
-                .JLtU => if not (regs[usize(i.a)] < regs[usize(i.b)]) {
+                .AddU => { regs[i.a] = (regs[i.b] +? regs[i.c]) else break }
+                .SubU => { regs[i.a] = (regs[i.b] -? regs[i.c]) else break }
+                .MulU => { regs[i.a] = (regs[i.b] *? regs[i.c]) else break }
+                .AddW => { regs[i.a] = regs[i.b] +% regs[i.c] }
+                .SubW => { regs[i.a] = regs[i.b] -% regs[i.c] }
+                .MulW => { regs[i.a] = regs[i.b] *% regs[i.c] }
+                .AddS => { regs[i.a] = arith32(0, true, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .SubS => { regs[i.a] = arith32(1, true, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .MulS => { regs[i.a] = arith32(2, true, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .AddN => { regs[i.a] = arith32(0, false, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .SubN => { regs[i.a] = arith32(1, false, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .MulN => { regs[i.a] = arith32(2, false, false, u32(i.w), regs[i.b], regs[i.c]) else break }
+                .AddM => { regs[i.a] = (regs[i.b] +% regs[i.c]) & mask64(u32(i.w)) }
+                .SubM => { regs[i.a] = (regs[i.b] -% regs[i.c]) & mask64(u32(i.w)) }
+                .MulM => { regs[i.a] = (regs[i.b] *% regs[i.c]) & mask64(u32(i.w)) }
+                .AddF => { regs[i.a] = (regs[i.b].bits(f64) + regs[i.c].bits(f64)).bits(u64) }
+                .SubF => { regs[i.a] = (regs[i.b].bits(f64) - regs[i.c].bits(f64)).bits(u64) }
+                .MulF => { regs[i.a] = (regs[i.b].bits(f64) * regs[i.c].bits(f64)).bits(u64) }
+                .DivF => { regs[i.a] = (regs[i.b].bits(f64) / regs[i.c].bits(f64)).bits(u64) }
+                .And => { regs[i.a] = regs[i.b] & regs[i.c] }
+                .Or => { regs[i.a] = regs[i.b] | regs[i.c] }
+                .Xor => { regs[i.a] = regs[i.b] ~ regs[i.c] }
+                .AddK => { regs[i.a] +%= u64(i.b) | (u64(i.c) <<% 32) }
+                .Not => { regs[i.a] = if regs[i.b] is 0 { 1 } else { 0 } }
+                .Mask => { regs[i.a] = regs[i.b] & mask64(u32(i.w)) }
+                .Sext => { regs[i.a] = sext(regs[i.b], u32(i.f)).bits(u64) & mask64(u32(i.w)) }
+                .LtU => { regs[i.a] = if regs[i.b] < regs[i.c] { 1 } else { 0 } }
+                .LeU => { regs[i.a] = if regs[i.b] <= regs[i.c] { 1 } else { 0 } }
+                .LtI => { regs[i.a] = if regs[i.b].bits(i64) < regs[i.c].bits(i64) { 1 } else { 0 } }
+                .LeI => { regs[i.a] = if regs[i.b].bits(i64) <= regs[i.c].bits(i64) { 1 } else { 0 } }
+                .LtS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) < sext(regs[i.c], u32(i.w)) { 1 } else { 0 } }
+                .LeS => { regs[i.a] = if sext(regs[i.b], u32(i.w)) <= sext(regs[i.c], u32(i.w)) { 1 } else { 0 } }
+                .LtF => { regs[i.a] = if regs[i.b].bits(f64) < regs[i.c].bits(f64) { 1 } else { 0 } }
+                .LeF => { regs[i.a] = if regs[i.b].bits(f64) <= regs[i.c].bits(f64) { 1 } else { 0 } }
+                .Eq => { regs[i.a] = if regs[i.b] is regs[i.c] { 1 } else { 0 } }
+                .Ne => { regs[i.a] = if regs[i.b] is regs[i.c] { 0 } else { 1 } }
+                .JLtU => if not (regs[i.a] < regs[i.b]) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLeU => if not (regs[usize(i.a)] <= regs[usize(i.b)]) {
+                .JLeU => if not (regs[i.a] <= regs[i.b]) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLtI => if not (regs[usize(i.a)].bits(i64) < regs[usize(i.b)].bits(i64)) {
+                .JLtI => if not (regs[i.a].bits(i64) < regs[i.b].bits(i64)) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLeI => if not (regs[usize(i.a)].bits(i64) <= regs[usize(i.b)].bits(i64)) {
+                .JLeI => if not (regs[i.a].bits(i64) <= regs[i.b].bits(i64)) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLtS => if not (sext(regs[usize(i.a)], u32(i.w)) < sext(regs[usize(i.b)], u32(i.w))) {
+                .JLtS => if not (sext(regs[i.a], u32(i.w)) < sext(regs[i.b], u32(i.w))) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLeS => if not (sext(regs[usize(i.a)], u32(i.w)) <= sext(regs[usize(i.b)], u32(i.w))) {
+                .JLeS => if not (sext(regs[i.a], u32(i.w)) <= sext(regs[i.b], u32(i.w))) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLtF => if not (regs[usize(i.a)].bits(f64) < regs[usize(i.b)].bits(f64)) {
+                .JLtF => if not (regs[i.a].bits(f64) < regs[i.b].bits(f64)) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JLeF => if not (regs[usize(i.a)].bits(f64) <= regs[usize(i.b)].bits(f64)) {
+                .JLeF => if not (regs[i.a].bits(f64) <= regs[i.b].bits(f64)) {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JEq => if regs[usize(i.a)] is regs[usize(i.b)] {
+                .JEq => if regs[i.a] is regs[i.b] {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .JNe => if regs[usize(i.a)] is not regs[usize(i.b)] {
+                .JNe => if regs[i.a] is not regs[i.b] {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
@@ -384,11 +384,11 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     ip = bc_at(bc, usize(i.a))
                     continue
                 }
-                .Jz => if regs[usize(i.a)] is 0 {
+                .Jz => if regs[i.a] is 0 {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
-                .Jnz => if regs[usize(i.a)] is not 0 {
+                .Jnz => if regs[i.a] is not 0 {
                     ip = bc_at(bc, usize(i.c))
                     continue
                 }
@@ -398,152 +398,152 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     ip = bc_at(bc, usize(i.a))
                     continue
                 }
-                .Fr1 => { regs[usize(i.a)] = ld1(fat(regs, usize(i.b))) }
-                .Fr2 => { regs[usize(i.a)] = ld2(fat(regs, usize(i.b))) }
-                .Fr4 => { regs[usize(i.a)] = ld4(fat(regs, usize(i.b))) }
-                .Fr8 => { regs[usize(i.a)] = ld8(fat(regs, usize(i.b))) }
-                .FrSet1 => st1(fat(regs, usize(i.a)), regs[usize(i.b)])
-                .FrSet2 => st2(fat(regs, usize(i.a)), regs[usize(i.b)])
-                .FrSet4 => st4(fat(regs, usize(i.a)), regs[usize(i.b)])
-                .FrSet8 => st8(fat(regs, usize(i.a)), regs[usize(i.b)])
-                .FrD => { regs[usize(i.a)] = ldn(fat(regs, usize(i.b) + us(regs[usize(i.c)])), i.f) }
-                .FrSetD => stn(fat(regs, usize(i.a) + us(regs[usize(i.b)])), i.f, regs[usize(i.c)])
+                .Fr1 => { regs[i.a] = ld1(fat(regs, usize(i.b))) }
+                .Fr2 => { regs[i.a] = ld2(fat(regs, usize(i.b))) }
+                .Fr4 => { regs[i.a] = ld4(fat(regs, usize(i.b))) }
+                .Fr8 => { regs[i.a] = ld8(fat(regs, usize(i.b))) }
+                .FrSet1 => st1(fat(regs, usize(i.a)), regs[i.b])
+                .FrSet2 => st2(fat(regs, usize(i.a)), regs[i.b])
+                .FrSet4 => st4(fat(regs, usize(i.a)), regs[i.b])
+                .FrSet8 => st8(fat(regs, usize(i.a)), regs[i.b])
+                .FrD => { regs[i.a] = ldn(fat(regs, usize(i.b) + us(regs[i.c])), i.f) }
+                .FrSetD => stn(fat(regs, usize(i.a) + us(regs[i.b])), i.f, regs[i.c])
                 .Ld1 => {
-                    p := m.mem.view(regs[usize(i.b)] +% u64(i.c), 1, false) else break
-                    regs[usize(i.a)] = ld1(p)
+                    p := m.mem.view(regs[i.b] +% u64(i.c), 1, false) else break
+                    regs[i.a] = ld1(p)
                 }
                 .Ld2 => {
-                    p := m.vm_view(regs[usize(i.b)] +% u64(i.c), 2, u64(i.w), false) else break
-                    regs[usize(i.a)] = ld2(p)
+                    p := m.vm_view(regs[i.b] +% u64(i.c), 2, u64(i.w), false) else break
+                    regs[i.a] = ld2(p)
                 }
                 .Ld4 => {
-                    p := m.vm_view(regs[usize(i.b)] +% u64(i.c), 4, u64(i.w), false) else break
-                    regs[usize(i.a)] = ld4(p)
+                    p := m.vm_view(regs[i.b] +% u64(i.c), 4, u64(i.w), false) else break
+                    regs[i.a] = ld4(p)
                 }
                 .Ld8 => {
-                    p := m.vm_view(regs[usize(i.b)] +% u64(i.c), 8, u64(i.w), false) else break
-                    regs[usize(i.a)] = ld8(p)
+                    p := m.vm_view(regs[i.b] +% u64(i.c), 8, u64(i.w), false) else break
+                    regs[i.a] = ld8(p)
                 }
                 .St1 => {
-                    p := m.mem.view(regs[usize(i.a)] +% u64(i.c), 1, true) else break
-                    st1(p, regs[usize(i.b)])
+                    p := m.mem.view(regs[i.a] +% u64(i.c), 1, true) else break
+                    st1(p, regs[i.b])
                 }
                 .St2 => {
-                    p := m.vm_view(regs[usize(i.a)] +% u64(i.c), 2, u64(i.w), true) else break
-                    st2(p, regs[usize(i.b)])
+                    p := m.vm_view(regs[i.a] +% u64(i.c), 2, u64(i.w), true) else break
+                    st2(p, regs[i.b])
                 }
                 .St4 => {
-                    p := m.vm_view(regs[usize(i.a)] +% u64(i.c), 4, u64(i.w), true) else break
-                    st4(p, regs[usize(i.b)])
+                    p := m.vm_view(regs[i.a] +% u64(i.c), 4, u64(i.w), true) else break
+                    st4(p, regs[i.b])
                 }
                 .St8 => {
-                    p := m.vm_view(regs[usize(i.a)] +% u64(i.c), 8, u64(i.w), true) else break
-                    st8(p, regs[usize(i.b)])
+                    p := m.vm_view(regs[i.a] +% u64(i.c), 8, u64(i.w), true) else break
+                    st8(p, regs[i.b])
                 }
                 .SliceLd, .StepLd => {
-                    k := regs[usize(i.c)]
+                    k := regs[i.c]
                     if i.op is .SliceLd and k >= regs[usize(i.b) + 1] { break }
-                    p := m.vm_view(regs[usize(i.b)] +% k *% u64(i.w), u64(i.f), u64(i.f), false) else break
-                    regs[usize(i.a)] = ldn(p, i.f)
+                    p := m.vm_view(regs[i.b] +% k *% u64(i.w), u64(i.f), u64(i.f), false) else break
+                    regs[i.a] = ldn(p, i.f)
                 }
                 .SliceSt, .StepSt => {
-                    k := regs[usize(i.c)]
+                    k := regs[i.c]
                     if i.op is .SliceSt and k >= regs[usize(i.a) + 1] { break }
-                    p := m.vm_view(regs[usize(i.a)] +% k *% u64(i.w), u64(i.f), u64(i.f), true) else break
-                    stn(p, i.f, regs[usize(i.b)])
+                    p := m.vm_view(regs[i.a] +% k *% u64(i.w), u64(i.f), u64(i.f), true) else break
+                    stn(p, i.f, regs[i.b])
                 }
-                .PtrIdx => { regs[usize(i.a)] = regs[usize(i.a)] +% regs[usize(i.b)] *% u64(i.c) }
+                .PtrIdx => { regs[i.a] = regs[i.a] +% regs[i.b] *% u64(i.c) }
                 .ShrU => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q >= u64(i.w) { break }
-                    regs[usize(i.a)] = regs[usize(i.b)] >> q
+                    regs[i.a] = regs[i.b] >> q
                 }
                 .ShrS => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q >= u64(i.w) { break }
-                    regs[usize(i.a)] = (sext(regs[usize(i.b)], u32(i.w)) >> q.wrap(u32)).bits(u64) & mask64(u32(i.w))
+                    regs[i.a] = (sext(regs[i.b], u32(i.w)) >> q.wrap(u32)).bits(u64) & mask64(u32(i.w))
                 }
                 .ShlM => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q >= u64(i.w) { break }
-                    regs[usize(i.a)] = (regs[usize(i.b)] <<% q) & mask64(u32(i.w))
+                    regs[i.a] = (regs[i.b] <<% q) & mask64(u32(i.w))
                 }
                 .ShlN => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q >= u64(i.w) { break }
-                    p := regs[usize(i.b)]
+                    p := regs[i.b]
                     low := (p <<% q) & mask64(u32(i.w))
                     if (low >> q) is not p { break }
-                    regs[usize(i.a)] = low
+                    regs[i.a] = low
                 }
                 .DivU => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q is 0 { break }
-                    regs[usize(i.a)] = regs[usize(i.b)] / q
+                    regs[i.a] = regs[i.b] / q
                 }
                 .RemU => {
-                    q := regs[usize(i.c)]
+                    q := regs[i.c]
                     if q is 0 { break }
-                    regs[usize(i.a)] = regs[usize(i.b)] % q
+                    regs[i.a] = regs[i.b] % q
                 }
                 .DivS => {
-                    x := sext(regs[usize(i.b)], u32(i.w))
-                    y := sext(regs[usize(i.c)], u32(i.w))
+                    x := sext(regs[i.b], u32(i.w))
+                    y := sext(regs[i.c], u32(i.w))
                     if y is 0 or (y is -1 and x is lo64(u32(i.w))) { break }
-                    regs[usize(i.a)] = (x / y).bits(u64) & mask64(u32(i.w))
+                    regs[i.a] = (x / y).bits(u64) & mask64(u32(i.w))
                 }
                 .RemS => {
-                    x := sext(regs[usize(i.b)], u32(i.w))
-                    y := sext(regs[usize(i.c)], u32(i.w))
+                    x := sext(regs[i.b], u32(i.w))
+                    y := sext(regs[i.c], u32(i.w))
                     if y is 0 or (y is -1 and x is lo64(u32(i.w))) { break }
-                    regs[usize(i.a)] = (x % y).bits(u64) & mask64(u32(i.w))
+                    regs[i.a] = (x % y).bits(u64) & mask64(u32(i.w))
                 }
                 .Up => {
-                    up := us(regs[usize(cur.code.env_reg)]).to_ptr(^Frame) else break
+                    up := us(regs[cur.code.env_reg]).to_ptr(^Frame) else break
                     l := usize(i.b)
                     if up.mem.ptr[l] is not 0 or up.info.addressed.ptr[l] { break }
-                    regs[usize(i.a)] = ldn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f)
+                    regs[i.a] = ldn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f)
                 }
                 .UpSet => {
-                    up := us(regs[usize(cur.code.env_reg)]).to_ptr(^Frame) else break
+                    up := us(regs[cur.code.env_reg]).to_ptr(^Frame) else break
                     l := usize(i.a)
                     if up.mem.ptr[l] is not 0 or up.info.addressed.ptr[l] { break }
-                    stn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f, regs[usize(i.b)])
+                    stn((&up.store.ptr[us(up.info.offsets.ptr[l]) + usize(i.c)]).cast([^]u8), i.f, regs[i.b])
                 }
                 .LocalAddrH => {
-                    v := regs[usize(i.c)]
+                    v := regs[i.c]
                     if v is 0 { break }
-                    regs[usize(i.a)] = v
+                    regs[i.a] = v
                 }
                 .SliceMake => {
-                    lo := regs[usize(i.c & 0xFFFF)]
-                    hi := regs[usize(i.c >> 16)]
+                    lo := regs[i.c & 0xFFFF]
+                    hi := regs[i.c >> 16]
                     if i.f & 2 is not 0 { hi = hi +| 1 }
                     if lo > hi or (i.f & 1 is not 0 and hi > regs[usize(i.b) + 1]) { break }
                     pb := m.ptr_bytes.to(u8)
-                    stn(fat(regs, usize(i.a)), pb, regs[usize(i.b)] +% lo *% u64(i.w))
+                    stn(fat(regs, usize(i.a)), pb, regs[i.b] +% lo *% u64(i.w))
                     stn(fat(regs, usize(i.a) + usize(pb)), pb, hi - lo)
                 }
-                .AlignChk => if regs[usize(i.a)] & u64(i.b) is not 0 { break }
-                .Bnd => if regs[usize(i.a)] >= regs[usize(i.b)] { break }
+                .AlignChk => if regs[i.a] & u64(i.b) is not 0 { break }
+                .Bnd => if regs[i.a] >= regs[i.b] { break }
                 .Rng => {
-                    hi := regs[usize(i.b)]
+                    hi := regs[i.b]
                     if i.f & 2 is not 0 { hi = hi +| 1 }
-                    if regs[usize(i.a)] > hi or (i.f & 1 is not 0 and hi > regs[usize(i.c)]) { break }
+                    if regs[i.a] > hi or (i.f & 1 is not 0 and hi > regs[i.c]) { break }
                 }
                 .MemGet => {
-                    p := m.vm_view(regs[usize(i.b)] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), false) else break
-                    fat(regs, usize(i.a))[0..usize(i.w)].copy_from(p[0..usize(i.w)])
+                    p := m.vm_view(regs[i.b] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), false) else break
+                    fat(regs, usize(i.a))[0..i.w].copy_from(p[0..i.w])
                 }
                 .MemPut => {
-                    p := m.vm_view(regs[usize(i.a)] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), true) else break
-                    p[0..usize(i.w)].copy_from(fat(regs, usize(i.b))[0..usize(i.w)])
+                    p := m.vm_view(regs[i.a] +% u64(i.c), u64(i.w), u64(1) << u64(i.f), true) else break
+                    p[0..i.w].copy_from(fat(regs, usize(i.b))[0..i.w])
                 }
                 .CopySlot => {
                     k := usize(i.c)
                     fat(regs, usize(i.a))[0..k].copy_from(fat(regs, usize(i.b))[0..k])
                 }
-                .ZeroSlot => fat(regs, usize(i.a))[0..usize(i.b)].fill(0)
+                .ZeroSlot => fat(regs, usize(i.a))[0..i.b].fill(0)
                 .Call => {
                     cur = m.vm_push(cur, bc_pc(bc, ip), i.a) else break
                     regs = cur.regs
@@ -552,7 +552,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     continue
                 }
                 .RetW => {
-                    v := regs[usize(i.a)]
+                    v := regs[i.a]
                     p := cur.prev else {
                         if cur.code.hidden.len is not 0 { m.vm_drop_locals(cur.code, regs) }
                         m.wr_word(cur.dst, v)
@@ -561,7 +561,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     }
                     if cur.fr is null and cur.ret_reg is not NO_REG and cur.code.hidden.len is 0 {
                         // The common return: a word to the caller's register.
-                        p.regs[usize(cur.ret_reg)] = v
+                        p.regs[cur.ret_reg] = v
                         m.vm_pop(cur)
                         p.pc +%= 1
                         cur = p
@@ -574,7 +574,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
                     continue
                 }
                 .Ret, .RetSlot => {
-                    if i.op is .RetSlot { cur.dst.copy_from(fat(regs, usize(i.a))[0..usize(i.b)]) }
+                    if i.op is .RetSlot { cur.dst.copy_from(fat(regs, usize(i.a))[0..i.b]) }
                     if cur.prev is null {
                         if cur.code.hidden.len is not 0 { m.vm_drop_locals(cur.code, regs) }
                         done = true
@@ -620,8 +620,8 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
         ip = bc_at(bc, next)
     }
     // The body returns, its result in `ret` (a sub-code just ends).
-    if body.sub { return () }
-    if a.fr.defers.len is 0 and base.cx is a.cx { return () }
+    if body.sub { return }
+    if a.fr.defers.len is 0 and base.cx is a.cx { return }
     return m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
 }
 
@@ -643,15 +643,15 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
             if .Trap(t) := g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span()))! }
             return m.vm_raise(p, g)
         }
-        if r.ret_reg is not NO_REG { p.regs[usize(r.ret_reg)] = m.rd_word(r.dst) }
+        if r.ret_reg is not NO_REG { p.regs[r.ret_reg] = m.rd_word(r.dst) }
         p.pc += 1
         return p
     }
     if r.code.hidden.len is not 0 { m.vm_drop_locals(r.code, r.regs) }
     if word {
-        if r.ret_reg is NO_REG { m.wr_word(r.dst, v) } else { p.regs[usize(r.ret_reg)] = v }
+        if r.ret_reg is NO_REG { m.wr_word(r.dst, v) } else { p.regs[r.ret_reg] = v }
     } else if r.ret_reg is not NO_REG {
-        p.regs[usize(r.ret_reg)] = m.rd_word(r.dst)
+        p.regs[r.ret_reg] = m.rd_word(r.dst)
     }
     m.vm_pop(r)
     p.pc += 1
@@ -694,7 +694,7 @@ vm_raise :: fn(m: ^Machine, start: ^CallRec, flow: Flow) -> Flow!^CallRec needs 
         }
         m.vm_pop(r)
         if returned {
-            if r.ret_reg is not NO_REG { p.regs[usize(r.ret_reg)] = m.rd_word(r.dst) }
+            if r.ret_reg is not NO_REG { p.regs[r.ret_reg] = m.rd_word(r.dst) }
             p.pc += 1
             return p
         }
@@ -736,7 +736,7 @@ call_span :: fn(i: ^const Ins) -> source.Span => match i^ {
 #noinline
 vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec needs Alloc {
     if site is not NO_REG {
-        s := &cur.code.sites.ptr[usize(site)]
+        s := &cur.code.sites.ptr[site]
         if s.state is 0 { m.vm_site(cur.code, pc, s) }
         if s.state is 1 {
             if n := m.vm_push_site(cur, pc, s, cur.cx) { return n }
@@ -761,8 +761,8 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
     match code.ins.ptr[pc] {
         .Call(x) => {
             info := m.fn_info(x.f)
-            callee := info.vm else return ()
-            if callee.env_reg is not NO_REG or not m.site_fill(s, x.f, info, callee, 0, x.args, x.dst, x.node) { return () }
+            callee := info.vm else return
+            if callee.env_reg is not NO_REG or not m.site_fill(s, x.f, info, callee, 0, x.args, x.dst, x.node) { return }
             s.state = 1
         }
         .Perform(_) => {
@@ -791,8 +791,8 @@ vm_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite) needs All
 vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, cx: u32) needs Alloc {
     s.cx = cx
     s.gen = m.ctxs[us(cx)].gen
-    .Perform(x) := code.ins.ptr[pc] else return ()
-    .Perform(p) := x.node.op else return ()
+    .Perform(x) := code.ins.ptr[pc] else return
+    .Perform(p) := x.node.op else return
     k := m.find_ctx(cx, &p.effect_)
     f := NO_REG
     if k is not 0 and not m.p.is_ctl(p.effect_.eff, p.op) {
@@ -819,9 +819,9 @@ vm_perform_site :: fn(m: ^Machine, code: ^const Code, pc: usize, s: ^CallSite, c
         }
     }
     if f is not NO_REG {
-        if s.callee is not null and s.f is f { return () }
+        if s.callee is not null and s.f is f { return }
         info := m.fn_info(f)
-        if callee := info.vm and m.site_fill(s, f, info, callee, if s.self_ is null { 0 } else { 1 }, x.args, x.dst, x.node) { return () }
+        if callee := info.vm and m.site_fill(s, f, info, callee, if s.self_ is null { 0 } else { 1 }, x.args, x.dst, x.node) { return }
     }
     s.callee = null
     s.state = 2
@@ -953,11 +953,11 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     while k < s.moves.len {
         mv := &s.moves.ptr[k]
         if mv.kind is 0 {
-            frame[usize(mv.dst)] = regs[usize(mv.src)]
+            frame[mv.dst] = regs[mv.src]
         } else if mv.kind is 1 {
-            fat(frame, usize(mv.dst))[0..usize(mv.size)].copy_from(fat(regs, usize(mv.src))[0..usize(mv.size)])
+            fat(frame, usize(mv.dst))[0..mv.size].copy_from(fat(regs, usize(mv.src))[0..mv.size])
         } else {
-            m.wr_word(fat(frame, usize(mv.dst))[0..usize(mv.size)], regs[usize(mv.src)])
+            m.wr_word(fat(frame, usize(mv.dst))[0..mv.size], regs[mv.src])
         }
         k +%= 1
     }
@@ -972,10 +972,10 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.ret_reg = s.ret_reg
     n.buf = [8]u8(fill: 0)
     n.mark = Mark(cur: sc.cur, top: sc.top)
-    n.dst = if s.out_kind is 0 { n.buf[0..usize(s.out_size)] } else if s.out_kind is 1 { fat(regs, usize(s.out_at))[0..usize(s.out_size)] } else { cur.dst }
+    n.dst = if s.out_kind is 0 { n.buf[0..s.out_size] } else if s.out_kind is 1 { fat(regs, usize(s.out_at))[0..s.out_size] } else { cur.dst }
     sc.top = top +% head +% s.frame_size
     vm_consts(callee, frame)
-    if e := s.env and callee.env_reg is not NO_REG { frame[usize(callee.env_reg)] = u64(e.addr()) }
+    if e := s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
     m.depth +%= 1
     cur.pc = pc
     return n
@@ -1054,7 +1054,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     r.pc = 0
     r.f = f
     r.mark = mk
-    if e := env and callee.env_reg is not NO_REG { r.regs[usize(callee.env_reg)] = u64(e.addr()) }
+    if e := env and callee.env_reg is not NO_REG { r.regs[callee.env_reg] = u64(e.addr()) }
     r.ret_reg = NO_REG
     size := us(n.size)
     match to {
@@ -1096,9 +1096,9 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
 #noinline
 vm_drop_locals :: fn(m: ^Machine, code: ^const Code, regs: [^]u64) needs Alloc {
     for h in code.hidden {
-        if h is not NO_REG and regs[usize(h)] is not 0 {
-            _ = m.mem.kill(regs[usize(h)])
-            regs[usize(h)] = 0
+        if h is not NO_REG and regs[h] is not 0 {
+            _ = m.mem.kill(regs[h])
+            regs[h] = 0
         }
     }
 }
@@ -1106,7 +1106,7 @@ vm_drop_locals :: fn(m: ^Machine, code: ^const Code, regs: [^]u64) needs Alloc {
 /// The address of local `l` of a body without a frame, whose address is taken: its
 /// memory is made on first use, with what the local holds in the storage.
 vm_hidden_addr :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, l: u32, span: source.Span) -> Flow!u64 needs Alloc {
-    h := usize(code.hidden[usize(l)])
+    h := usize(code.hidden[l])
     if regs[h] is not 0 { return regs[h] }
     i := usize(l)
     info := code.info
@@ -1130,104 +1130,104 @@ vm_pop :: fn(m: ^Machine, r: ^const CallRec) {
 #noinline
 vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: []u8) -> Flow!usize needs Run {
     match code.ins.ptr[pc] {
-        .Const(r, v) => { regs[usize(r)] = v }
+        .Const(r, v) => { regs[r] = v }
         .Arith64(op, signed, wrap, r, ra, rb, n) => {
-            p := regs[usize(ra)]
-            q := regs[usize(rb)]
-            regs[usize(r)] = arith64(op, signed, wrap, p, q) else try m.int_word(arith_op(op, false), IntW(signed: signed, bits: 64), IntW(signed: signed, bits: 64), p, q, n)
+            p := regs[ra]
+            q := regs[rb]
+            regs[r] = arith64(op, signed, wrap, p, q) else try m.int_word(arith_op(op, false), IntW(signed: signed, bits: 64), IntW(signed: signed, bits: 64), p, q, n)
         }
         .Arith32(op, signed, wrap, bits, r, ra, rb, n) => {
-            p := regs[usize(ra)]
-            q := regs[usize(rb)]
-            regs[usize(r)] = arith32(op, signed, wrap, bits, p, q) else try m.int_word(arith_op(op, false), IntW(signed: signed, bits: bits), IntW(signed: signed, bits: bits), p, q, n)
+            p := regs[ra]
+            q := regs[rb]
+            regs[r] = arith32(op, signed, wrap, bits, p, q) else try m.int_word(arith_op(op, false), IntW(signed: signed, bits: bits), IntW(signed: signed, bits: bits), p, q, n)
         }
-        .LocalAtD(r, at, d, size) => { regs[usize(r)] = st_rd(m, regs, usize(at) + us(regs[usize(d)]), size) }
-        .SetLocalAtD(at, d, size, v) => st_wr(m, regs, usize(at) + us(regs[usize(d)]), size, regs[usize(v)])
+        .LocalAtD(r, at, d, size) => { regs[r] = st_rd(m, regs, usize(at) + us(regs[d]), size) }
+        .SetLocalAtD(at, d, size, v) => st_wr(m, regs, usize(at) + us(regs[d]), size, regs[v])
         .Bounds(ri, rl, n) => {
-            i := regs[usize(ri)]
-            len := regs[usize(rl)]
+            i := regs[ri]
+            len := regs[rl]
             if i >= len { return !m.bounds_trap(n, i, len) }
         }
         .Bit(op, r, ra, rb) => {
-            p := regs[usize(ra)]
-            q := regs[usize(rb)]
-            regs[usize(r)] = if op is 0 { p & q } else if op is 1 { p | q } else { p ~ q }
+            p := regs[ra]
+            q := regs[rb]
+            regs[r] = if op is 0 { p & q } else if op is 1 { p | q } else { p ~ q }
         }
         .Shr(t, shift, r, ra, rb, n) => {
-            p := regs[usize(ra)]
-            q := regs[usize(rb)]
-            regs[usize(r)] = shr_fast(t, shift, p, q) else try m.int_word(.Shr, t, shift, p, q, n)
+            p := regs[ra]
+            q := regs[rb]
+            regs[r] = shr_fast(t, shift, p, q) else try m.int_word(.Shr, t, shift, p, q, n)
         }
         .Shl(t, shift, wrap, r, ra, rb, n) => {
-            p := regs[usize(ra)]
-            q := regs[usize(rb)]
-            regs[usize(r)] = shl_fast(t, shift, wrap, p, q) else try m.int_word(.Shl(if wrap { ast.Flavor.Wrap } else { .Checked }), t, shift, p, q, n)
+            p := regs[ra]
+            q := regs[rb]
+            regs[r] = shl_fast(t, shift, wrap, p, q) else try m.int_word(.Shl(if wrap { ast.Flavor.Wrap } else { .Checked }), t, shift, p, q, n)
         }
-        .JCmp(op, how, ra, rb, to) => if not word_less(op, how, regs[usize(ra)], regs[usize(rb)]) { return usize(to) }
-        .JEq(how, negated, ra, rb, to) => if word_eq(how, regs[usize(ra)], regs[usize(rb)]) is negated { return usize(to) }
-        .IntOp(x) => { regs[usize(x.r)] = try m.int_word(x.op, x.t, x.shift, regs[usize(x.a)], regs[usize(x.b)], x.n) }
-        .LocalAt(r, at, size) => { regs[usize(r)] = st_rd(m, regs, usize(at), size) }
-        .SetLocalAt(at, size, v) => st_wr(m, regs, usize(at), size, regs[usize(v)])
+        .JCmp(op, how, ra, rb, to) => if not word_less(op, how, regs[ra], regs[rb]) { return usize(to) }
+        .JEq(how, negated, ra, rb, to) => if word_eq(how, regs[ra], regs[rb]) is negated { return usize(to) }
+        .IntOp(x) => { regs[x.r] = try m.int_word(x.op, x.t, x.shift, regs[x.a], regs[x.b], x.n) }
+        .LocalAt(r, at, size) => { regs[r] = st_rd(m, regs, usize(at), size) }
+        .SetLocalAt(at, size, v) => st_wr(m, regs, usize(at), size, regs[v])
         .Load(r, base, off, size, align, n) => {
-            addr := regs[usize(base)] +% u64(off)
+            addr := regs[base] +% u64(off)
             b := m.mem.read(addr, u64(size), u64(align)) else e => return !m.mem_trap(n.span, e)
-            regs[usize(r)] = m.rd_word(b)
+            regs[r] = m.rd_word(b)
         }
         .Store(x) => {
-            addr := regs[usize(x.base)] +% u64(x.off)
+            addr := regs[x.base] +% u64(x.off)
             b := m.mem.write_view(addr, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            m.wr_word(b, regs[usize(x.v)])
+            m.wr_word(b, regs[x.v])
         }
         .SliceLd(x) => {
-            i := regs[usize(x.i)]
-            len := regs[usize(x.len)]
+            i := regs[x.i]
+            len := regs[x.len]
             if i >= len { return !m.bounds_trap(x.n, i, len) }
-            b := m.mem.read(regs[usize(x.p)] +% i * x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            regs[usize(x.r)] = m.rd_word(b)
+            b := m.mem.read(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            regs[x.r] = m.rd_word(b)
         }
         .SliceSt(x) => {
-            i := regs[usize(x.i)]
-            len := regs[usize(x.len)]
+            i := regs[x.i]
+            len := regs[x.len]
             if i >= len { return !m.bounds_trap(x.n, i, len) }
-            b := m.mem.write_view(regs[usize(x.p)] +% i * x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            m.wr_word(b, regs[usize(x.v)])
+            b := m.mem.write_view(regs[x.p] +% i * x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            m.wr_word(b, regs[x.v])
         }
         .StepLd(x) => {
-            b := m.mem.read(regs[usize(x.p)] +% regs[usize(x.i)] *% x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            regs[usize(x.r)] = m.rd_word(b)
+            b := m.mem.read(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            regs[x.r] = m.rd_word(b)
         }
         .StepSt(x) => {
-            b := m.mem.write_view(regs[usize(x.p)] +% regs[usize(x.i)] *% x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            m.wr_word(b, regs[usize(x.v)])
+            b := m.mem.write_view(regs[x.p] +% regs[x.i] *% x.esz, u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            m.wr_word(b, regs[x.v])
         }
         .PtrIdx(x) => {
             k := usize(x.p)
-            regs[k] = regs[k] +% regs[usize(x.i)] *% x.esz
+            regs[k] = regs[k] +% regs[x.i] *% x.esz
         }
-        .AddK(r, k) => { regs[usize(r)] +%= k }
-        .Cmp(op, how, r, ra, rb) => { regs[usize(r)] = if word_less(op, how, regs[usize(ra)], regs[usize(rb)]) { 1 } else { 0 } }
-        .EqW(x) => { regs[usize(x.r)] = if word_eq(x.how, regs[usize(x.a)], regs[usize(x.b)]) is not x.negated { 1 } else { 0 } }
-        .Not(r, x) => { regs[usize(r)] = if regs[usize(x)] is 0 { 1 } else { 0 } }
-        .IntConv(x) => { regs[usize(x.r)] = conv_word(x.op, x.from, x.to, regs[usize(x.a)]) }
-        .IntBit(x) => { regs[usize(x.r)] = bit_word(x.op, x.t, regs[usize(x.a)], regs[usize(x.b)]) }
-        .FloatOp(x) => { regs[usize(x.r)] = float_op(x.op, x.wide, regs[usize(x.a)], regs[usize(x.b)]) }
-        .IntUn(x) => { regs[usize(x.r)] = try m.int_un(x.op, x.t, regs[usize(x.a)], x.n) }
+        .AddK(r, k) => { regs[r] +%= k }
+        .Cmp(op, how, r, ra, rb) => { regs[r] = if word_less(op, how, regs[ra], regs[rb]) { 1 } else { 0 } }
+        .EqW(x) => { regs[x.r] = if word_eq(x.how, regs[x.a], regs[x.b]) is not x.negated { 1 } else { 0 } }
+        .Not(r, x) => { regs[r] = if regs[x] is 0 { 1 } else { 0 } }
+        .IntConv(x) => { regs[x.r] = conv_word(x.op, x.from, x.to, regs[x.a]) }
+        .IntBit(x) => { regs[x.r] = bit_word(x.op, x.t, regs[x.a], regs[x.b]) }
+        .FloatOp(x) => { regs[x.r] = float_op(x.op, x.wide, regs[x.a], regs[x.b]) }
+        .IntUn(x) => { regs[x.r] = try m.int_un(x.op, x.t, regs[x.a], x.n) }
         .Jmp(to) => return usize(to)
-        .Jz(r, to) => if regs[usize(r)] is 0 { return usize(to) }
-        .Jnz(r, to) => if regs[usize(r)] is not 0 { return usize(to) }
-        .Mov(r, x) => { regs[usize(r)] = regs[usize(x)] }
+        .Jz(r, to) => if regs[r] is 0 { return usize(to) }
+        .Jnz(r, to) => if regs[r] is not 0 { return usize(to) }
+        .Mov(r, x) => { regs[r] = regs[x] }
         .Loop(to) => {
             if m.threads.list.len > 1 { try m.tick(source.DUMMY) }
             return usize(to)
         }
         .SliceMake(x) => {
-            lo := regs[usize(x.lo)]
-            hi := regs[usize(x.hi)]
+            lo := regs[x.lo]
+            hi := regs[x.hi]
             if x.inclusive { hi = hi +| 1 }
-            if lo > hi or (x.has_len and hi > regs[usize(x.len)]) { return !m.slice_trap(x.n, lo, hi, if x.has_len { regs[usize(x.len)] } else { null }) }
+            if lo > hi or (x.has_len and hi > regs[x.len]) { return !m.slice_trap(x.n, lo, hi, if x.has_len { regs[x.len] } else { null }) }
             o := usize(x.at)
             pb := us(m.ptr_bytes)
-            st_wr(m, regs, o, pb.wrap(u32), regs[usize(x.p)] +% lo * x.esz)
+            st_wr(m, regs, o, pb.wrap(u32), regs[x.p] +% lo * x.esz)
             st_wr(m, regs, o + pb, pb.wrap(u32), hi - lo)
         }
         .ConstSlot(at, b) => fat(regs, usize(at))[0..b.len].copy_from(b)
@@ -1247,8 +1247,8 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
             k := usize(size)
             fat(regs, usize(d))[0..k].copy_from(fat(regs, usize(src))[0..k])
         }
-        .SlotW(r, at, size) => { regs[usize(r)] = st_rd(m, regs, usize(at), size) }
-        .WSlot(at, size, r) => st_wr(m, regs, usize(at), size, regs[usize(r)])
+        .SlotW(r, at, size) => { regs[r] = st_rd(m, regs, usize(at), size) }
+        .WSlot(at, size, r) => st_wr(m, regs, usize(at), size, regs[r])
         .Builtin(x) => try m.vm_builtin(x.args, x.dst, x.node, regs, dst)
         .StrSlot(at, n) => {
             pb := us(m.ptr_bytes)
@@ -1258,31 +1258,31 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
                 _ => {}
             }
         }
-        .UpvarAt(x) => { regs[usize(x.r)] = try m.vm_upvar_at(us(regs[usize(code.env_reg)]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, x.n) }
-        .SetUpvarAt(x) => try m.vm_set_upvar_at(us(regs[usize(code.env_reg)]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, regs[usize(x.v)], x.n)
+        .UpvarAt(x) => { regs[x.r] = try m.vm_upvar_at(us(regs[code.env_reg]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, x.n) }
+        .SetUpvarAt(x) => try m.vm_set_upvar_at(us(regs[code.env_reg]).to_ptr(^Frame), x.levels, x.local, x.rel, x.size, x.align, regs[x.v], x.n)
         // The locals in memory of a body without a frame (`Code.hidden`).
-        .LocalAddr(r, local, n) => { regs[usize(r)] = try m.vm_hidden_addr(code, regs, local, n.span) }
+        .LocalAddr(r, local, n) => { regs[r] = try m.vm_hidden_addr(code, regs, local, n.span) }
         .Local(r, local, _, size) => {
             addr := try m.vm_hidden_addr(code, regs, local, source.DUMMY)
-            regs[usize(r)] = try m.load_word(source.DUMMY, addr, code.info.aligns[usize(local)], u64(size))
+            regs[r] = try m.load_word(source.DUMMY, addr, code.info.aligns[local], u64(size))
         }
         .SetLocal(x) => {
             addr := try m.vm_hidden_addr(code, regs, x.local, x.n.span)
             b: [8]u8 = ---
-            d := b[0..usize(x.size)]
-            m.wr_word(d, regs[usize(x.r)])
-            try m.store_at(x.n.span, addr, code.info.aligns[usize(x.local)], d)
+            d := b[0..x.size]
+            m.wr_word(d, regs[x.r])
+            try m.store_at(x.n.span, addr, code.info.aligns[x.local], d)
         }
         .MemGet(x) => {
-            b := m.mem.read(regs[usize(x.base)] +% u64(x.off), u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            fat(regs, usize(x.at))[0..usize(x.size)].copy_from(b)
+            b := m.mem.read(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            fat(regs, usize(x.at))[0..x.size].copy_from(b)
         }
         .MemPut(x) => {
-            b := m.mem.write_view(regs[usize(x.base)] +% u64(x.off), u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
-            b.copy_from(fat(regs, usize(x.at))[0..usize(x.size)])
+            b := m.mem.write_view(regs[x.base] +% u64(x.off), u64(x.size), u64(x.align)) else e => return !m.mem_trap(x.n.span, e)
+            b.copy_from(fat(regs, usize(x.at))[0..x.size])
         }
         .AlignCheck(r, align, n) => {
-            addr := regs[usize(r)]
+            addr := regs[r]
             if addr is not 0 and addr % align is not 0 { return !m.trap(n.span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, align)!) }
         }
         .UnwrapTrap(at, ty, is_result, n) => {
@@ -1298,32 +1298,32 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
             return !m.trap(n.span, str.format("assertion failed: {}", msg)!)
         }
         .NoArm(n) => return !m.trap(n.span, "no match arm matched the scrutinee")
-        .ZeroSlot(at, size) => fat(regs, usize(at))[0..usize(size)].fill(0)
+        .ZeroSlot(at, size) => fat(regs, usize(at))[0..size].fill(0)
         .Gen(g) => try m.vm_gen(cx, null, regs, g)
         .RangeChk(x) => {
-            lo := regs[usize(x.lo)]
-            hi := regs[usize(x.hi)]
+            lo := regs[x.lo]
+            hi := regs[x.hi]
             if x.inclusive { hi = hi +| 1 }
-            if lo > hi or (x.len is not NO_REG and hi > regs[usize(x.len)]) { return !m.slice_trap(x.n, lo, hi, if x.len is not NO_REG { regs[usize(x.len)] } else { null }) }
+            if lo > hi or (x.len is not NO_REG and hi > regs[x.len]) { return !m.slice_trap(x.n, lo, hi, if x.len is not NO_REG { regs[x.len] } else { null }) }
         }
-        .SlotGetD(to, at, d, size) => fat(regs, usize(to))[0..usize(size)].copy_from(slot_d(regs, at, d, size))
-        .SlotPutD(at, d, src, size) => slot_d(regs, at, d, size).copy_from(fat(regs, usize(src))[0..usize(size)])
+        .SlotGetD(to, at, d, size) => fat(regs, usize(to))[0..size].copy_from(slot_d(regs, at, d, size))
+        .SlotPutD(at, d, src, size) => slot_d(regs, at, d, size).copy_from(fat(regs, usize(src))[0..size])
         .UpvarGet(x) => {
             up := try m.gen_up(code, regs, x.levels, x.n)
-            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].to(u32) })
-            try m.up_get(up, x.local, rel, fat(regs, usize(x.at))[0..usize(x.size)], x.n)
+            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[x.d].to(u32) })
+            try m.up_get(up, x.local, rel, fat(regs, usize(x.at))[0..x.size], x.n)
         }
         .UpvarPut(x) => {
             up := try m.gen_up(code, regs, x.levels, x.n)
-            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[usize(x.d)].to(u32) })
-            try m.up_put(up, x.local, rel, fat(regs, usize(x.src))[0..usize(x.size)], x.n)
+            rel := x.rel + (if x.d is NO_REG { 0 } else { regs[x.d].to(u32) })
+            try m.up_put(up, x.local, rel, fat(regs, usize(x.src))[0..x.size], x.n)
         }
         .UpvarAddr(r, levels, local, n) => {
             up := try m.gen_up(code, regs, levels, n)
-            regs[usize(r)] = try m.local_addr(n.span, up, local)
+            regs[r] = try m.local_addr(n.span, up, local)
         }
-        .GlobalAddr(r, decl, n) => { regs[usize(r)] = try m.global_addr(n.span, decl) }
-        .ConstAddr(r, span, n) => { regs[usize(r)] = try m.const_addr(span, n.ty, n.span) }
+        .GlobalAddr(r, decl, n) => { regs[r] = try m.global_addr(n.span, decl) }
+        .ConstAddr(r, span, n) => { regs[r] = try m.const_addr(span, n.ty, n.span) }
         _ => {}
     }
     return pc + 1
@@ -1340,31 +1340,31 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
         .Local(r, local, off, size) => {
             i := usize(local)
             if fr.mem[i] is not 0 {
-                regs[usize(r)] = try m.load_word(source.DUMMY, fr.mem[i], fr.info.aligns[i], u64(size))
+                regs[r] = try m.load_word(source.DUMMY, fr.mem[i], fr.info.aligns[i], u64(size))
             } else {
-                regs[usize(r)] = st_rd(m, regs, usize(off), size)
+                regs[r] = st_rd(m, regs, usize(off), size)
             }
         }
         .SetLocal(x) => {
             i := usize(x.local)
-            v := regs[usize(x.r)]
+            v := regs[x.r]
             if in_store(fr, i) {
                 st_wr(m, regs, usize(x.off), x.size, v)
             } else {
                 b: [8]u8 = ---
-                d := b[0..usize(x.size)]
+                d := b[0..x.size]
                 m.wr_word(d, v)
                 try m.set_local(x.n.span, fr, x.local, d)
             }
         }
-        .LocalAddr(r, local, n) => { regs[usize(r)] = try m.local_addr(n.span, fr, local) }
-        .DeferHeight(r) => { regs[usize(r)] = u64(fr.defers.len) }
+        .LocalAddr(r, local, n) => { regs[r] = try m.local_addr(n.span, fr, local) }
+        .DeferHeight(r) => { regs[r] = u64(fr.defers.len) }
         .DeferCode(is_err, sub) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx))!
         .GenF(g) => try m.vm_gen(act.cx, fr, regs, g)
         .Exit(x) => try m.vm_exit(a, regs, x)
         .WithOn(x) => try m.vm_with_on(a, regs, x)
-        .Unwind(r) => try m.vm_unwind(a, us(regs[usize(r)]), false)
-        .CxSave(r) => { regs[usize(r)] = u64(act.cx) }
+        .Unwind(r) => try m.vm_unwind(a, us(regs[r]), false)
+        .CxSave(r) => { regs[r] = u64(act.cx) }
         .CxRestore(r) => m.vm_cx_restore(act, regs, r)
         .WithDecl(x) => { act.cx = m.vm_with_decl(fr, act.cx, x.decls, x.at, x.size, x.label) }
         .ClosureSlot(at, f) => {
@@ -1389,11 +1389,11 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
 
 /// The word of `size` bytes at offset `o` of the storage whose registers are `regs`.
 #inline
-st_rd :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32) -> u64 => m.rd_word(fat(regs, o)[0..usize(size)])
+st_rd :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32) -> u64 => m.rd_word(fat(regs, o)[0..size])
 
 /// Writes the word `v` to the `size` bytes at offset `o` of the storage.
 #inline
-st_wr :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32, v: u64) { m.wr_word(fat(regs, o)[0..usize(size)], v) }
+st_wr :: fn(m: ^const Machine, regs: [^]u64, o: usize, size: u32, v: u64) { m.wr_word(fat(regs, o)[0..size], v) }
 
 /// Whether local `i` of `fr` is in the frame's storage (not in memory of its own).
 #inline
@@ -1483,7 +1483,7 @@ vm_flow :: fn(m: ^Machine, act: ^Act, base: u32, dbase: usize, code: ^Code, regs
             if frame is fr.id {
                 for lp in code.loops {
                     if lp.label is label {
-                        if lp.defers is not NO_DEFERS { try m.vm_unwind(act^, us(regs[usize(lp.defers)]), false) }
+                        if lp.defers is not NO_DEFERS { try m.vm_unwind(act^, us(regs[lp.defers]), false) }
                         if lp.cx is not NO_CX { m.vm_cx_restore(act, regs, lp.cx) }
                         return usize(if f is .Break(_) { lp.brk } else { lp.cont })
                     }
@@ -1513,11 +1513,11 @@ vm_with_decl :: fn(m: ^Machine, fr: ^Frame, cx: u32, decls: []const u32, at: u32
 
 /// Goes back to the handler context in register `r` (`CxSave`), uninstalling the handlers
 /// installed since.
-vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc => m.vm_cx_leave(act, regs[usize(r)].to(u32))
+vm_cx_restore :: fn(m: ^Machine, act: ^Act, regs: [^]u64, r: u32) needs Alloc => m.vm_cx_leave(act, regs[r].to(u32))
 
 /// Uninstalls the handlers installed since context `cx`, which becomes the current one.
 vm_cx_leave :: fn(m: ^Machine, act: ^Act, cx: u32) needs Alloc {
-    if act.cx is cx { return () }
+    if act.cx is cx { return }
     m.pop_ctx(act.cx, cx)
     act.cx = cx
 }
@@ -1585,7 +1585,7 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
             return !fl
         }
     }
-    if .Reg(rr) := dst and not direct { regs[usize(rr)] = m.rd_word(d) }
+    if .Reg(rr) := dst and not direct { regs[rr] = m.rd_word(d) }
 }
 
 /// Writes the arguments `args` of a call (in registers and slots of the frame whose
@@ -1602,9 +1602,9 @@ vm_put_args :: fn(m: ^Machine, info: ^FnInfo, first: usize, args: []Arg, regs: [
             .Reg(r) => {
                 // A word parameter kept in the frame's storage is a register there.
                 if m.word_locals and not info.addressed[p] and info.sizes[p] > 0 {
-                    store.ptr.cast([^]u64)[off / 8] = regs[usize(r)]
+                    store.ptr.cast([^]u64)[off / 8] = regs[r]
                 } else {
-                    m.wr_word(store[off..off + us(info.sizes[p])], regs[usize(r)])
+                    m.wr_word(store[off..off + us(info.sizes[p])], regs[r])
                 }
             }
             .Slot(at, size) => {
@@ -1622,7 +1622,7 @@ vm_put_args :: fn(m: ^Machine, info: ^FnInfo, first: usize, args: []Arg, regs: [
 #inline
 vm_direct :: fn(m: ^const Machine, caller: ^const Code, dst: Dest, regs: [^]u64) -> bool {
     if .Reg(r) := dst and m.word_locals and u64(r) * 8 >= caller.locals_size {
-        regs[usize(r)] = 0
+        regs[r] = 0
         return true
     }
     return false
@@ -1695,10 +1695,10 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
         match args[i] {
             .Reg(r) => {
                 b := m.tmp(x.args[i].size)
-                m.wr_word(b, regs[usize(r)])
+                m.wr_word(b, regs[r])
                 m.argv.push(b)!
             }
-            .Slot(at, size) => m.argv.push(fat(regs, usize(at))[0..usize(size)])!
+            .Slot(at, size) => m.argv.push(fat(regs, usize(at))[0..size])!
         }
         i += 1
     }
@@ -1713,7 +1713,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
     m.argv.truncate(base)
     m.release(mk)
     try res
-    if .Reg(r) := dst { regs[usize(r)] = m.rd_word(d) }
+    if .Reg(r) := dst { regs[r] = m.rd_word(d) }
 }
 
 /// The builtin operation of `n` (a `Builtin` that takes the values of its arguments) with
@@ -1732,10 +1732,10 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
         match args[i] {
             .Reg(r) => {
                 b := m.tmp(xs[i].size)
-                m.wr_word(b, regs[usize(r)])
+                m.wr_word(b, regs[r])
                 vs[i] = b
             }
-            .Slot(at, size) => { vs[i] = fat(regs, usize(at))[0..usize(size)] }
+            .Slot(at, size) => { vs[i] = fat(regs, usize(at))[0..size] }
         }
         i += 1
     }
@@ -1761,7 +1761,7 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
     }
     m.release(mk)
     if many.len > 0 { free(many) }
-    if .Reg(r) := dst { regs[usize(r)] = m.rd_word(d) }
+    if .Reg(r) := dst { regs[r] = m.rd_word(d) }
 }
 
 /// The arguments of a builtin operation that the machine keeps without allocating
@@ -1792,7 +1792,7 @@ vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32,
     res := m.enter(n.span, f, info, store, env, cx, installing, is_clause_lit, d)
     m.release(mk)
     try res
-    if .Reg(r) := dst and not direct { regs[usize(r)] = m.rd_word(d) }
+    if .Reg(r) := dst and not direct { regs[r] = m.rd_word(d) }
 }
 
 /// The word at offset `rel` of local `l` of the frame `levels` capture links up from `fr`.
@@ -1814,7 +1814,7 @@ vm_set_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, 
     if up.mem[i] is 0 and not up.info.addressed[i] {
         o := us(up.info.offsets[i]) + usize(rel)
         m.wr_word(up.store[o..o + usize(size)], v)
-        return ()
+        return
     }
     return m.vm_set_local_at(up, l, u64(rel), size, align, v, n)
 }

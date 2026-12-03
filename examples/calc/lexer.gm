@@ -82,7 +82,7 @@ tokenize :: fn(line: string, out: ^List(Spanned)) -> CalcError!() needs Alloc {
             return !CalcError(kind: .Memory(e), pos: start)
         }
     }
-    return ()
+    return
 }
 
 test "tokenize an expression" {

@@ -53,7 +53,7 @@ pub capacity :: fn(S: type, l: ^const SoaList(S)) -> usize => l.block.len
 
 /// Makes room for at least `extra` more elements without further allocation.
 pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) -> AllocError!() {
-    if l.block.len - l.items.len >= extra { return () }
+    if l.block.len - l.items.len >= extra { return }
     return regrow(l, extra, l.items[0..0])
 }
 
@@ -73,7 +73,7 @@ regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) -> All
     with l.alloc { l.block.free() }
     l.block = fresh
     l.items = fresh[0..n + tail.len]
-    return ()
+    return
 }
 
 /// Appends `x`.
@@ -82,7 +82,7 @@ pub push :: fn(S: type, l: ^SoaList(S), x: S) -> AllocError!() {
     n := l.items.len
     l.items = l.block[0..n + 1]
     l.items[n] = x
-    return ()
+    return
 }
 
 /// Appends the elements of `xs`, which may be part of the list itself.
@@ -94,7 +94,7 @@ pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) -> AllocError!() {
     }
     l.items = l.block[0..n + xs.len]
     l.items[n..].copy_from(xs)
-    return ()
+    return
 }
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
@@ -106,7 +106,7 @@ pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) -> AllocError!() {
     l.items = l.block[0..n + 1]
     l.items[i + 1..].copy_from(l.items[i..n])
     l.items[i] = x
-    return ()
+    return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must

@@ -159,7 +159,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             if m.sys.t0 is null { m.sys.t0 = now }
             base := m.sys.t0 else 0
             m.put_uint(dst, u128(now -% base))
-            return ()
+            return
         }
         .ClockWall => { n = Clock.wall() }
         .Sleep => {
@@ -168,12 +168,12 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         .RandFill => {
             buf := try m.sys_dest(span, vals[0])
             Rand.fill(buf)
-            return ()
+            return
         }
         .SysWrite => {
             data := try m.sys_src(span, vals[1])
             m.host_write(if sys_int(m, args[0].ty, vals[0]) is 2 { 2 } else { 1 }, data)
-            return ()
+            return
         }
         .CpuCount => { n = i64(thread.cpu_count()) }
         .TermSize => {

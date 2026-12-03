@@ -562,7 +562,7 @@ vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs All
         code.env_reg = (code.size / 8).to(u32)
         code.size += 8
     }
-    if not frameless { return () }
+    if not frameless { return }
     hidden := make_fill(info.addressed.len, NO_REG)!
     n: u64 = 0
     for l in 0..info.addressed.len {
@@ -573,13 +573,13 @@ vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs All
     }
     if n is 0 {
         free(hidden)
-        return ()
+        return
     }
     code.hidden = hidden
     code.size += 8 * n
     for k in 0..code.ins.len {
         match code.ins[k] {
-            .LocalAddr(r, local, _) => { out[k] = bc3(.LocalAddrH, r, local, hidden[usize(local)]) }
+            .LocalAddr(r, local, _) => { out[k] = bc3(.LocalAddrH, r, local, hidden[local]) }
             .Local(_), .SetLocal(_) => { out[k] = bc_free() }
             _ => {}
         }

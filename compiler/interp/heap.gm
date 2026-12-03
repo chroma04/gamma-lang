@@ -16,16 +16,16 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
             // one the host cannot serve.
             if al > MAX_HEAP_ALIGN {
                 dst.fill(0)
-                return ()
+                return
             }
             // An allocation the host cannot provide is a null result, not a trap.
             addr := m.mem.alloc(size, al, .Heap, true) else {
                 dst.fill(0)
-                return ()
+                return
             }
             // Fresh storage is unspecified; Debug builds fill it with a pattern (§18.3).
             if m.mode is .Debug and size > 0 {
-                d := m.mem.write_view(addr, size, 1) else return ()
+                d := m.mem.write_view(addr, size, 1) else return
                 d.fill(0xAA)
             }
             pb: [8]u8 = [8]u8(0, 0, 0, 0, 0, 0, 0, 0)
@@ -39,7 +39,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
             d := m.mem.describe(p) else return !m.trap(span, str.format("invalid free of {:#x}: not the start of a live heap block of {} bytes", p, size)!)
             if d.kind is .Heap and d.live and d.base is p and d.size is size {
                 _ = m.mem.kill(p)
-                return ()
+                return
             }
             if d.kind is .Heap and not d.live { return !m.trap(span, str.format("double free of heap block {:#x}", p)!) }
             // A whole block freed with the wrong size, such as a slice of it.
@@ -47,7 +47,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
             return !m.trap(span, str.format("invalid free of {:#x}: not the start of a live heap block of {} bytes", p, size)!)
         }
         .AllocTag, .AllocCheck => {
-            if m.mode is not .Debug { return () }
+            if m.mode is not .Debug { return }
             p := m.ptr_of(v[0])
             owner := m.ptr_of(v[1])
             vt := m.ptr_of(v[2])
@@ -56,9 +56,9 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
             column := m.get_u64(v[5])
             if op is .AllocTag {
                 m.alloc_tags.put(p, AllocTag(owner: owner, vt: vt, file: (ptr: file.ptr, len: file.len), line: line, column: column))!
-                return ()
+                return
             }
-            tag := m.alloc_tags.get(p) else return ()
+            tag := m.alloc_tags.get(p) else return
             _ = m.alloc_tags.remove(p)
             if tag.owner is not owner or tag.vt is not vt {
                 at := try m.tag_site(span, tag.file, tag.line, tag.column)
@@ -114,7 +114,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
             d := m.slice_parts(v[0])
             s := m.slice_parts(v[1])
             n := d.len * m.size(elem)
-            if n is 0 { return () }
+            if n is 0 { return }
             // Through a temporary: the slices may overlap.
             src := m.mem.read(s.ptr, n, 1) else e => return !m.mem_trap(span, e)
             tmp := m.tmp(n)

@@ -590,7 +590,7 @@ parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
 /// Fails if a construct that contains a `{` appears in a head (A.7 rule 4).
 deny_in_head :: fn(p: ^Parser, what: string) -> Abort!() needs Alloc {
     if p.restr.no_brace { return !p.fail(p.span(), str.format("{} must be parenthesized in this position", what)!) }
-    return ()
+    return
 }
 
 parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {

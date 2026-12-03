@@ -101,7 +101,7 @@ lane_finds_tests :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = lane(t, t.cfg.arch) else return !t.fail("unknown GAMMA_TEST_LANE `{}` (safe, s390x, aarch64, wasi or ubsan)", name)
     n := str.parse_int(usize, t.param) else 0
     try t.check(n > 300, "only {} run tests found", n)
-    return ()
+    return
 }
 
 /// Builds and runs the test `t.param` (a name in `tests/conformance/run`) with `gamma run`
@@ -154,5 +154,5 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         return !t.fail("exit status {}, expected {}:\n{}", out.status, exp.exit, out.err)
     }
     if d := try t.golden_diff("the output", str.format("{}.stdout", base)!, out.out) { return !t.fail("{}", d) }
-    return ()
+    return
 }

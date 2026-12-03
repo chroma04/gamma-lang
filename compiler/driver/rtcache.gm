@@ -95,10 +95,10 @@ private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
 rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
     Fs.rename(from, to) else {
         _ = Fs.remove(from)
-        if load.is_file(to) { return () }
+        if load.is_file(to) { return }
         return null
     }
-    return ()
+    return
 }
 
 /// Puts the object that was compiled ahead from the C text `source` in the cache `dir` as

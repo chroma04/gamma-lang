@@ -53,7 +53,7 @@ pub capacity :: fn(T: type, d: ^const Deque(T)) -> usize => d.buf.len
 pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) -> AllocError!() {
     n := d.count
     cap := d.buf.len
-    if cap - n >= extra { return () }
+    if cap - n >= extra { return }
     if extra > @max_value(usize) - n { return !.OutOfMemory }
     new_cap := n + extra
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
@@ -68,7 +68,7 @@ pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) -> AllocError!() {
     }
     d.buf = p[0..new_cap]
     d.head = 0
-    return ()
+    return
 }
 
 /// Appends `x` at the back.
@@ -76,7 +76,7 @@ pub push_back :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!() {
     try reserve(d, 1)
     d.buf[slot(d, d.count)] = x
     d.count += 1
-    return ()
+    return
 }
 
 /// Prepends `x` at the front.
@@ -85,7 +85,7 @@ pub push_front :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!() {
     d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 }
     d.buf[d.head] = x
     d.count += 1
-    return ()
+    return
 }
 
 /// Removes and returns the last element.

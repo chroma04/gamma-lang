@@ -745,25 +745,25 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             if info.signed and info.bits < 128 and (x >> u128(info.bits - 1)) & 1 is 1 { x |= ~mask(info.bits) }
             hash_word(h, x.wrap(u64))
             if info.bits > 64 { hash_word(h, (x >> 64).wrap(u64)) }
-            return ()
+            return
         }
         .Float(_) => {
             .Float(f) := v else return !m.unsupported(span, "`@hash` of this value")
             x := if f is 0.0 { 0.0 } else { f }
             hash_word(h, x.bits(u64))
-            return ()
+            return
         }
         .Bool => {
             .Bool(b) := v else return !m.unsupported(span, "`@hash` of this value")
             hash_word(h, if b { 1 } else { 0 })
-            return ()
+            return
         }
-        .Never => return ()
+        .Never => return
         .Optional(inner) => {
             if m.s.is_nullable_pointer(inner) {
                 if v is .Null {
                     hash_word(h, 0)
-                    return ()
+                    return
                 }
                 return !m.trap(span, NO_POINTER_HASH)
             }
@@ -774,7 +774,7 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
                 }
                 .Null => {
                     hash_word(h, 0)
-                    return ()
+                    return
                 }
                 _ => return !m.unsupported(span, "`@hash` of this value")
             }
@@ -795,26 +795,26 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
             hash_word(h, sl.len)
             if bytes := m.u8_elems(et, sl.len, fn(k) => m.load(offset(sl.start, k))) {
                 hash_byte_words(h, bytes)
-                return ()
+                return
             }
             for k in 0..sl.len { try m.hash_value(m.load(offset(sl.start, k)), et, h, span) }
-            return ()
+            return
         }
         .Array(_, et, _) => {
             .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value")
             if bytes := m.u8_elems(et, u64(a.elems.len), fn(k) => a.elems[k.wrap(usize)]) {
                 hash_byte_words(h, bytes)
-                return ()
+                return
             }
             for x in a.elems { try m.hash_value(x, et, h, span) }
-            return ()
+            return
         }
         .Tuple(elems, _) => {
             .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value")
             for i, x in enumerate(a.elems) { try m.hash_value(x, elems[i], h, span) }
-            return ()
+            return
         }
-        .Adt(id, _) => match m.s.adts[usize(id)].kind {
+        .Adt(id, _) => match m.s.adts[id].kind {
             .Struct(def) => {
                 // A `#bits` struct is hashed as the integer that holds it.
                 if bt := def.bits {
@@ -823,16 +823,16 @@ hash_value :: fn(m: ^Machine, v: Value, t: Ty, h: ^u64, span: source.Span) -> Fl
                 }
                 .Agg(a) := v else return !m.unsupported(span, "`@hash` of this value")
                 for i, x in enumerate(a.elems) { try m.hash_value(x, def.fields[i].ty, h, span) }
-                return ()
+                return
             }
             .Union(_, variants) => {
                 .Variant(index, ?payload) := v else return !m.unsupported(span, "`@hash` of this value")
                 hash_word(h, u64(index))
-                if pt := variants[usize(index)].payload {
+                if pt := variants[index].payload {
                     p := payload else return !m.unsupported(span, "`@hash` of this value")
                     return m.hash_value(p^, pt, h, span)
                 }
-                return ()
+                return
             }
             _ => return !m.unsupported(span, "`@hash` of this type at compile time")
         }
@@ -850,9 +850,9 @@ big_float :: fn(m: ^const Machine, i: bigint.Int) -> f64 needs Alloc => ratio.fr
 /// The tag value of variant `i` of union type `t`.
 variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
     .Adt(id, _) := m.s.tys.kind(t) else return null
-    .Union(_, variants) := m.s.adts[usize(id)].kind else return null
+    .Union(_, variants) := m.s.adts[id].kind else return null
     if usize(i) >= variants.len { return null }
-    return variants[usize(i)].tag
+    return variants[i].tag
 }
 
 // ---------------------------------------------------------------------------------
@@ -989,7 +989,7 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
             return out.items
         }
         .Adt(id, _) => {
-            .Struct(def) := m.s.adts[usize(id)].kind else return null
+            .Struct(def) := m.s.adts[id].kind else return null
             out := list(Ty)
             for f in def.fields { out.push(f.ty)! }
             return out.items
@@ -1001,9 +1001,9 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
 /// The payload type of variant `i` of union type `t`.
 payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
     .Adt(id, _) := m.s.tys.kind(t) else return null
-    .Union(_, variants) := m.s.adts[usize(id)].kind else return null
+    .Union(_, variants) := m.s.adts[id].kind else return null
     if usize(i) >= variants.len { return null }
-    return variants[usize(i)].payload
+    return variants[i].payload
 }
 
 /// How `print` shows `v` of type `t`, for the simple values whose text gamma knows.
@@ -1013,8 +1013,8 @@ display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
         .Bool(b) => return str.format("{}", b)!
         .Variant(index, null) => {
             .Adt(id, _) := m.s.tys.kind(t) else return null
-            .Union(_, variants) := m.s.adts[usize(id)].kind else return null
-            return str.format(".{}", variants[usize(index)].name)!
+            .Union(_, variants) := m.s.adts[id].kind else return null
+            return str.format(".{}", variants[index].name)!
         }
         _ => {}
     }
@@ -1029,7 +1029,7 @@ display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
 /// before the evaluation began (or is being evaluated: then it depends on itself).
 const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) -> Flow!^Cell needs Alloc {
     id := m.s.const_id(span, ty) else return !m.unsupported(use_span, "this constant at compile time")
-    c := m.s.consts[usize(id)]
+    c := m.s.consts[id]
     match c.state {
         .Done => return c.cell?
         .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name)!)
@@ -1069,7 +1069,7 @@ offsets :: fn(m: ^Machine, t: Ty) -> ?(tys: []const Ty, offs: []const u64) needs
         }
         .Tuple(elems, _) => return (tys: elems, offs: s.layout(t).offsets)
         .Adt(id, _) => {
-            .Struct(def) := s.adts[usize(id)].kind else return null
+            .Struct(def) := s.adts[id].kind else return null
             if def.bits is not null { return null }
             tys := list(Ty)
             for f in def.fields { tys.push(f.ty)! }

@@ -209,7 +209,7 @@ pub join :: fn(out: ^List(u8), parts: []const string) -> AllocError!() {
         if p.sep { try out.push('/') }
         try out.extend(p.text)
     }
-    return ()
+    return
 }
 
 /// `join` into new memory from the current allocator; release it with `free`.

@@ -140,7 +140,7 @@ long_ill_typed_chains_are_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for c in cases {
         try check_error(t, "check", c.name, chain_program("", "a: i32", "a", c.link, 50000), c.message)
     }
-    return ()
+    return
 }
 
 postfix_chain_limit_is_an_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -155,7 +155,7 @@ postfix_chain_limit_is_an_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try check_error(t, "check", c.name, src, "more than 100000 postfix operations in a row")
         try check_error(t, "run", c.name, src, "more than 100000 postfix operations in a row")
     }
-    return ()
+    return
 }
 
 // --- the C back end ---------------------------------------------------------------------------

@@ -160,6 +160,11 @@ Versions and what each kind of change means are described in
 
 ### Tooling
 
+- Two new lint rules with fixes: `needless-index-conversion` reports `a[usize(i)]` where `i`
+  has an unsigned type already, which an index may have (spec §7.9), and
+  `needless-unit-return` reports `return ()`, which `return` alone means. The compiler,
+  the standard library and the examples are migrated (about 1,100 conversions and 400
+  `return ()`).
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
   chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
   `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`
@@ -193,6 +198,8 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- `return` without a value in a function returning `E!()` or `?()` returns a success, as
+  the specification says (§8.7); it was rejected with "`return` needs a value".
 - An unknown intrinsic is reported as one, and an intrinsic that only the core and standard
   libraries may use says so, instead of "gamma cannot check intrinsic" (spec §20.1). The
   specification no longer calls itself version 1.0: it defines the language of the release

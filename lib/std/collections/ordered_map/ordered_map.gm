@@ -170,7 +170,7 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) -> All
     x.vals[i] = median_val
     x.kids[i + 1] = z
     x.count += 1
-    return ()
+    return
 }
 
 /// Sets the value of `k`, adding it if absent. When `k` is already present its stored key
@@ -178,7 +178,7 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) -> All
 pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) -> AllocError!() {
     if r := locate(m, &k) {
         r.node.vals[r.at] = v
-        return ()
+        return
     }
     if m.root is null { m.root = try new_node(K, V, m.alloc, true) }
     root := m.root else trap("unreachable: no root")
@@ -216,7 +216,7 @@ pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) -> AllocError!() {
         x = c
     }
     m.count += 1
-    return ()
+    return
 }
 
 // The rightmost entry below `x`.

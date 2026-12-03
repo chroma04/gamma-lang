@@ -75,7 +75,7 @@ jump :: fn(fg: ^FnGen, label: string, scope: ?usize) needs Alloc {
             }
             if k is run.exits.len { run.exits.push(RunExit(label: label, scope: scope))! }
             fg.linef("return {};", k + 1)
-            return ()
+            return
         }
     }
     fg.linef("goto {};", label)
@@ -146,7 +146,7 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
         }
         for i, p in enumerate(fg.def.params) {
             if fg.borrowed[i] {
-                t := fg.def.locals[usize(p)].ty
+                t := fg.def.locals[p].ty
                 params.push(str.format("{} a{}", fg.g.ty.param_cty(t), i)!)!
                 args.push(str.format("a{}", i)!)!
             }

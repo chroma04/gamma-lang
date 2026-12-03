@@ -24,7 +24,7 @@ closing_a_document_clears_its_diagnostics :: fn(t: ^kit.T) -> kit.Fail!() needs 
         }
     }
     try l.shutdown()
-    return ()
+    return
 }
 
 closing_the_last_document_clears_diagnostics_of_its_siblings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -53,7 +53,7 @@ closing_the_last_document_clears_diagnostics_of_its_siblings :: fn(t: ^kit.T) ->
         }
     }
     try l.shutdown()
-    return ()
+    return
 }
 
 /// True if `m` publishes diagnostics for `path`, whatever the version.
@@ -75,7 +75,7 @@ an_unsaved_import_target_is_seen_by_its_importer :: fn(t: ^kit.T) -> kit.Fail!()
     try l.open(util, "pub other :: fn() {}\n")
     try expect_message(t, try l.diagnostics(main, 1), "no declaration `double`")
     try l.shutdown()
-    return ()
+    return
 }
 
 requests_on_unopened_documents_return_null :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -87,7 +87,7 @@ requests_on_unopened_documents_return_null :: fn(t: ^kit.T) -> kit.Fail!() needs
     h := try l.result("textDocument/hover", at(path, 0, 1))
     try expect_null(t, "the hover", h)
     try l.shutdown()
-    return ()
+    return
 }
 
 only_gamma_files_are_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -100,7 +100,7 @@ only_gamma_files_are_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     h := try l.result("textDocument/hover", at(readme, 0, 1))
     try expect_null(t, "the hover", h)
     try l.shutdown()
-    return ()
+    return
 }
 
 a_new_unsaved_file_belongs_to_its_directorys_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -126,7 +126,7 @@ a_new_unsaved_file_belongs_to_its_directorys_module :: fn(t: ^kit.T) -> kit.Fail
     try l.close(extra)
     try expect_some(t, try l.diagnostics(main, 1))
     try l.shutdown()
-    return ()
+    return
 }
 
 a_file_in_a_new_directory_is_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -140,5 +140,5 @@ a_file_in_a_new_directory_is_analyzed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     def := try l.result("textDocument/definition", at(path, 2, 26))
     try expect_string(t, "the file of the definition", field(def, "uri"), uri(path))
     try l.shutdown()
-    return ()
+    return
 }

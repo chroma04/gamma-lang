@@ -34,7 +34,7 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
     if is_cmp(op) {
         v := try m.cmp_op(span, op, lt, x, y)
         dst[0] = if v { 1 } else { 0 }
-        return ()
+        return
     }
     match m.kind(lt) {
         .Int(_, _), .Usize, .Isize => return m.int_binop(span, op, lt, rt, res_ty, x, y, dst)
@@ -87,12 +87,12 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
         .Neg => {
             if .Float(_) := m.kind(t) {
                 m.put_float(t, -m.get_float(t, b), dst)
-                return ()
+                return
             }
             if .Array(n, elem, _) := m.kind(t) {
                 esz := us(m.size(elem))
                 for i in 0..us(n) { try m.unop(span, op, elem, b[i * esz..(i + 1) * esz], dst[i * esz..(i + 1) * esz]) }
-                return ()
+                return
             }
             info := m.int_info(t) else return !m.trap(span, str.format("cannot negate {}", m.s.show(t))!)
             v := m.get_int(t, b)
@@ -101,7 +101,7 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
                 if x is int_lo(info.bits) {
                     try m.checked_overflow(span, "-")
                     m.put_uint(dst, v)
-                    return ()
+                    return
                 }
                 m.put_uint(dst, (-x).bits(u128))
             } else if v is 0 {
@@ -124,7 +124,7 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
                         try m.unop(span, op, elem, lane, ds)
                     }
                 }
-                return ()
+                return
             }
             u := m.bits_struct_ty(t) else t
             info := m.int_info(u) else return !m.trap(span, str.format("cannot complement {}", m.s.show(u))!)

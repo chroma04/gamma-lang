@@ -31,7 +31,7 @@ file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(t: ^kit
     try l.notify("workspace/didChangeWatchedFiles", changed(util, 1))
     try expect_clean(t, try l.diagnostics(main, 1))
     try l.shutdown()
-    return ()
+    return
 }
 
 /// The parameters of a notification that the file `path` changed (type 1: created, 2:
@@ -55,5 +55,5 @@ no_watchers_are_registered_without_client_support :: fn(t: ^kit.T) -> kit.Fail!(
     try l.notify("workspace/didChangeWatchedFiles", changed(main, 2))
     try expect_clean(t, try l.diagnostics(main, 1))
     try l.shutdown()
-    return ()
+    return
 }

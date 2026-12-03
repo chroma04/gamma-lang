@@ -70,7 +70,7 @@ apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() {
         .Withdraw(w) => try ledger.withdraw(l, w.account, w.amount)
         .Transfer(t) => try ledger.transfer(l, t.from, t.to, t.amount)
     }
-    return ()
+    return
 }
 
 describe :: fn(e: ledger.LedgerError) needs Out {
@@ -128,7 +128,7 @@ main :: fn() -> Failure!() needs In + Out + Alloc {
     print("\nbalances in cents ({} accounts):\n", ledger.count(&l))
     for a in all { print("  {:<8}{:>8}\n", a.name, a.balance) }
     print("{} transactions failed\n", failed)
-    return ()
+    return
 }
 
 test "parse recognises the three commands" {

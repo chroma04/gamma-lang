@@ -426,7 +426,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer free(p.a)
     defer free(p.b)
     print("{} {}\n", p.a.len, p.b.len)
-    return ()
+    return
 }
 ```
 
@@ -774,7 +774,7 @@ main :: fn() -> ConfigError!() needs Out {
     print("{}\n", try count_digits("8080"))
     print("{}\n", count_digits(null))
     print("{}\n", count_digits("80x"))
-    return ()
+    return
 }
 ```
 
@@ -818,7 +818,7 @@ demo :: fn() -> AllocError!() needs Alloc + Out {
     try names.push("ada")
     try names.push("grace")
     print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
-    return ()
+    return
 }
 
 main :: fn() -> AllocError!() needs Alloc + Out {

@@ -142,7 +142,7 @@ pub canonical :: fn(path: string) -> string needs Alloc + Fs => load.absolute_pa
 pub find_root :: fn(start: string) -> ?string needs Alloc + Fs => load.find_package_root(start)
 
 /// The text of `span`.
-text_of :: fn(sm: ^const source.SourceMap, span: source.Span) -> string => sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+text_of :: fn(sm: ^const source.SourceMap, span: source.Span) -> string => sm.file(span.file).text[span.lo..span.hi]
 
 /// Lints the package of the program rooted at `root`, which `s` has checked (with its
 /// tests) and whose files the loader kept in `parsed`: adds the findings of the rules in
@@ -328,6 +328,12 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             field := text_of(sm, span)
             d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field)!)
             d.add_fix(str.format("remove `{}`", field)!, span, "")
+            return d
+        }
+        .NeedlessIndexConversion(span, arg) => {
+            x := text_of(sm, arg)
+            d := lint_diag(span, "needless-index-conversion", str.format("`{}` already has an unsigned type, which an index may have", x)!)
+            d.add_fix(str.format("write `{}`", x)!, span, x)
             return d
         }
     }

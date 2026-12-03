@@ -22,7 +22,7 @@ store :: fn(vars: ^Vars, name: string, value: f64) -> AllocError!() needs Alloc 
     e := try vars.entry(name, 0)
     if not e.found { e.key^ = try dupe(name) }
     e.value^ = value
-    return ()
+    return
 }
 
 free_vars :: fn(vars: ^Vars) needs Alloc {

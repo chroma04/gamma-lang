@@ -99,7 +99,7 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
     if tys.has_param(elem) and tys.kind(elem) in (.Param(_), .Adt(_)) { return .Ok(s.soa_stand_in(elem, len, is_const)) }
     not_struct := str.format("`#soa` stores the fields of a struct, and `{}` is not a struct", s.show(elem))!
     .Adt(id, _) := tys.kind(elem) else return .Err(not_struct)
-    info := s.adts[usize(id)]
+    info := s.adts[id]
     fields: []const FieldDef = empty_slice(FieldDef)
     match info.kind {
         .Struct(def) => {
@@ -371,7 +371,7 @@ soa_layout :: fn(s: ^Sema, info: SoaInfo, span: source.Span) -> (sizes: ^Expr, a
 pub soa_make_columns :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), t: Ty, info: SoaInfo, n: ^Expr, site: ^Expr, span: source.Span) -> ^Expr needs Load {
     tys := &s.tys
     c := s.soa_core("soa_alloc", info, span) else return tir.mk(tys.error(), .Aggregate(empty_slice(Expr)), span)
-    rt := s.fns[usize(c.f)].ret
+    rt := s.fns[c.f].ret
     args := list(Expr)
     args.push(c.sizes^)!
     args.push(c.aligns^)!
@@ -419,7 +419,7 @@ pub soa_free_columns :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, site: ^Expr,
     args.push(len^)!
     args.push(raw^)!
     args.push(site^)!
-    return tir.mk(s.fns[usize(c.f)].ret, .Call(.Fn(c.f), args.items), span)
+    return tir.mk(s.fns[c.f].ret, .Call(.Fn(c.f), args.items), span)
 }
 
 /// `dst.copy_from(src)`, `src` a `#soa []const` slice: each column copied with the slice
@@ -447,7 +447,7 @@ pub soa_copy_columns :: fn(s: ^Sema, dst: ^const Expr, info: SoaInfo, src: ^cons
         args := list(Expr)
         args.push(d^)!
         args.push(c^)!
-        stmts.push(.Expr(tir.mk(s.fns[usize(inst)].ret, .Call(.Fn(inst), args.items), span)))!
+        stmts.push(.Expr(tir.mk(s.fns[inst].ret, .Call(.Fn(inst), args.items), span)))!
     }
     return tir.mk(tys.unit(), .Block(new(tir.Block(stmts: stmts.items, tail: null, span: span))!), span)
 }

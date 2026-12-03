@@ -70,7 +70,7 @@ check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body:
     b := cx.fn_body(&fb)
     cx.finish(b)
     s.in_test = false
-    def := &s.defs[usize(f)]
+    def := &s.defs[f]
     def.locals = cx.locals.items
     def.body = b
     return if bench { bench_entry(s, f, span) } else { test_entry(s, f, span) }
@@ -85,9 +85,9 @@ test_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     for e in ambient_effects(s, false).effects {
         if s.tys.effect_name(e.eff) in ("Out", "Err", "Env", "Sys") { effects.push(e)! }
     }
-    module := s.fns[usize(f)].module
+    module := s.fns[f].module
     entry := s.new_nested_fn(.Named, "<entry>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), types.effect_set(effects.items))
-    s.defs[usize(entry)].body = call
+    s.defs[entry].body = call
     return entry
 }
 
@@ -95,9 +95,9 @@ test_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
 /// under the system's handlers, as `main` does: its caller gives it to `entry_point`.
 bench_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     call := runner_call(s, f, span, "run_bench") else return null
-    module := s.fns[usize(f)].module
+    module := s.fns[f].module
     inner := s.new_nested_fn(.Named, "<bench>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), ambient_effects(s, false))
-    s.defs[usize(inner)].body = call
+    s.defs[inner].body = call
     return inner
 }
 

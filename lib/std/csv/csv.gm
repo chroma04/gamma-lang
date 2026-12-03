@@ -150,7 +150,7 @@ quoted :: fn(r: ^Reader) -> Error!() {
     if r.at < t.len and t[r.at] is '\r' and not (r.at + 1 < t.len and t[r.at + 1] is '\n') {
         return !.Parse(.AfterQuote(position(r, r.at)))
     }
-    return ()
+    return
 }
 
 // Reads an unquoted field, appending its bytes to `r.buf`. A lone CR is part of it.
@@ -164,7 +164,7 @@ unquoted :: fn(r: ^Reader) -> Error!() {
         try r.buf.push(c)
         r.at += 1
     }
-    return ()
+    return
 }
 
 /// The next record, or `null` at the end of the text. The fields stay valid until the next
@@ -245,7 +245,7 @@ separate :: fn(w: ^Writer) -> AllocError!() {
         w.start = w.out.len
     }
     w.fields += 1
-    return ()
+    return
 }
 
 /// Writes one field of the current record, in quotes if it needs them.
@@ -253,7 +253,7 @@ pub field :: fn(w: ^Writer, s: string) -> AllocError!() {
     try separate(w)
     if not needs_quotes(s, w.opts.delimiter) {
         try w.out.extend(s)
-        return ()
+        return
     }
     try w.out.push('"')
     for c in s {
@@ -261,7 +261,7 @@ pub field :: fn(w: ^Writer, s: string) -> AllocError!() {
         try w.out.push(c)
     }
     try w.out.push('"')
-    return ()
+    return
 }
 
 /// Writes one field formatted like `print` (a number, say: `w.formatted("{:.2}", x)`), in
@@ -270,7 +270,7 @@ pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> Alloc
     try separate(w)
     start := w.out.len
     try w.out.write(template, ..args)
-    if not needs_quotes(w.out[start..], w.opts.delimiter) { return () }
+    if not needs_quotes(w.out[start..], w.opts.delimiter) { return }
     // Make room for the quotes and the doubled quotes, then move the text right, from the
     // end, doubling quotes on the way.
     extra: usize = 2
@@ -292,7 +292,7 @@ pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> Alloc
         }
     }
     items[start] = '"'
-    return ()
+    return
 }
 
 /// Ends the current record with a line break. A record that would be an empty line (no
@@ -302,12 +302,12 @@ pub end_record :: fn(w: ^Writer) -> AllocError!() {
     if w.fields is 0 or (w.fields is 1 and w.out.len is w.start) { try w.out.extend("\"\"") }
     try w.out.extend(if w.opts.crlf { "\r\n" } else { "\n" })
     w.fields = 0
-    return ()
+    return
 }
 
 /// Writes a whole record: each of `fields`, then the line break.
 pub record :: fn(w: ^Writer, fields: []const string) -> AllocError!() {
     for f in fields { try field(w, f) }
     try end_record(w)
-    return ()
+    return
 }

@@ -406,12 +406,12 @@ give_rule :: fn(z: ^Zone, rule: Rule, base: usize) -> ZoneError!() needs Alloc {
         deinit(z)
         return !.Alloc(e)
     }
-    if not rule.has { return () }
+    if not rule.has { return }
     z.abbrs[base..base + n1].copy_from(rule.std_abbr)
     z.abbrs[base + n1..base + n1 + n2].copy_from(rule.dst_abbr)
     z.rule.std_abbr = z.abbrs[base..base + n1]
     z.rule.dst_abbr = z.abbrs[base + n1..base + n1 + n2]
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -496,7 +496,7 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
         if e >= h.charcnt { return !.Invalid(cpos + ai) }
         z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.to(u32), abbr_len: (e - ai).to(u32))
     }
-    return ()
+    return
 }
 
 /// A zone from the bytes of a TZif file (RFC 8536 versions 1 to 4). The data is copied and

@@ -15,7 +15,7 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
     if s := cx.using_slice(b1) { b1 = s } else { cx.note_embedded_read(b1, null) }
     b := cx.auto_deref_array(b1)
     if .Array(_, elem, kind) := tys.kind(cx.infer.resolve(cx.s, b.ty)) and .Enum(e) := kind { return cx.enum_array_index(b, e, elem, index_ast, span) }
-    i := cx.expr(index_ast, null)
+    i := cx.index_operand(index_ast)
     // `a[r]` with a range value `r` is the slice `a[r.lo..r.hi]` (§5.16).
     it := cx.infer.resolve(cx.s, i.ty)
     if r := cx.s.range_of(it) {
@@ -48,6 +48,26 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
     return tir.mk(elem, .Index(b, i, checked), span)
 }
 
+/// An index or slice bound. `usize(x)` of an `x` of an unsigned type is recorded for
+/// `gamma lint`: an index may have any unsigned type (§7.9).
+index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
+    v := cx.expr(e, null)
+    .Call(callee, args, _) := e.kind else return v
+    .Ident(id) := callee.kind else return v
+    if id.name is not "usize" or args.len is not 1 or args[0].kind is not .Positional(_) or cx.lookup_local(id.name) is not null { return v }
+    inner := match v.kind {
+        .Builtin(.Convert, xs) => &xs[0]
+        .Coerce(_, x) => x
+        _ => return v
+    }
+    t := cx.infer.resolve(cx.s, inner.ty)
+    if not (cx.s.tys.kind(t) is .Usize or (cx.s.tys.kind(t) is .Int(false, _))) { return v }
+    .Positional(a) := args[0].kind else return v
+    found := (e.span, a.span)
+    if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found)! }
+    return v
+}
+
 /// Indexing and slicing see through one pointer to an array.
 auto_deref_array :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Alloc {
     if .Ptr(_, pointee) := cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, b.ty)) and cx.s.tys.kind(pointee) in (.Array(_), .ParamArray(_)) {
@@ -64,16 +84,16 @@ slice_expr :: fn(cx: ^FnCx, base: ^const ast.Expr, lo_ast: ?^ast.Expr, hi_ast: ?
     if cx.s.tys.kind(cx.infer.resolve(cx.s, b.ty)) in (.Array(_), .ParamArray(_)) and cx.place_mutability(b) is null and not cx.const_init {
         held_by := cx.hold_temp_array(b)
         lo: ?^Expr = null
-        if x := lo_ast { lo = cx.expr(x, null) }
+        if x := lo_ast { lo = cx.index_operand(x) }
         hi: ?^Expr = null
-        if x := hi_ast { hi = cx.expr(x, null) }
+        if x := hi_ast { hi = cx.index_operand(x) }
         return held(cx.s, held_by.hold, cx.slice_of(held_by.local, base.span, lo, hi, inclusive, base.span.to(span)))
     }
     if cx.const_init { b = cx.const_temp(b) }
     lo: ?^Expr = null
-    if x := lo_ast { lo = cx.expr(x, null) }
+    if x := lo_ast { lo = cx.index_operand(x) }
     hi: ?^Expr = null
-    if x := hi_ast { hi = cx.expr(x, null) }
+    if x := hi_ast { hi = cx.index_operand(x) }
     return cx.slice_of(b, base.span, lo, hi, inclusive, span)
 }
 

@@ -196,13 +196,13 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     if n := named {
         if t := typed {
             if width(t.span) < width(n.range) {
-                return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[usize(t.info.text)], doc: null))
+                return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[t.info.text], doc: null))
             }
         }
         return HoverResult(range: n.range, hover: n.hover)
     }
     if t := typed {
-        return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[usize(t.info.text)], doc: null))
+        return HoverResult(range: t.span, hover: Hover(code: ix.type_texts[t.info.text], doc: null))
     }
     return null
 }

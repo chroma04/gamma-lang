@@ -121,7 +121,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         }
     }
     print("heap allocations during that: {}\n", t4.allocs)
-    return ()
+    return
 }
 
 // ---- tests ---------------------------------------------------------------------------------

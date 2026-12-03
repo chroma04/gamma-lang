@@ -500,6 +500,9 @@ pub Sema :: struct {
     /// The `.name` of each read of a slice that a struct embeds (§5.10.3), written where the
     /// struct itself would do (`l.items[i]`, `l.items.len`), for `gamma lint`.
     pub needless_embedded: List(source.Span)
+    /// Each `usize(x)` index or slice bound whose `x` has an unsigned type already (§7.9),
+    /// with the span of `x`, for `gamma lint`.
+    pub needless_conversions: List((source.Span, source.Span))
     /// Set while gamma tries an expression as an untyped constant without reporting why
     /// it is not one.
     pub quiet_untyped: bool = false
@@ -587,6 +590,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         soa_errors: list(string),
         soa_gathers: list(source.Span),
         needless_embedded: list(source.Span),
+        needless_conversions: list((source.Span, source.Span)),
         decl_uses: list(bool),
         outside_uses: list(bool),
         local_uses: hash_map.hash_map((source.Span, source.Span), bool),
@@ -604,7 +608,7 @@ STEP_BUDGET: u64 : 50_000_000
 /// produced for its arguments, once it is.
 pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
     if d := s.inst_defs.get(f) { return d }
-    return s.defs[usize(f)]
+    return s.defs[f]
 }
 
 /// The function id that stands for "no function" where code outside any function (a
@@ -613,7 +617,7 @@ pub NO_FN: u32 : 0xFFFF_FFFF
 
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
-    if inst := s.fns[usize(f)].instance { return inst.template }
+    if inst := s.fns[f].instance { return inst.template }
     return f
 }
 
@@ -623,7 +627,7 @@ pub frame_up :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
     cur := f
     for _ in 0..levels {
         if usize(cur) >= s.defs.len { return null }
-        cur = s.defs[usize(cur)].parent else return null
+        cur = s.defs[cur].parent else return null
     }
     return cur
 }
@@ -728,7 +732,7 @@ pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
 
 /// The default value of field `i` of struct `id`, if it has one.
 pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
-    exprs := s.adts[usize(id)].default_exprs
+    exprs := s.adts[id].default_exprs
     if i >= exprs.len { return null }
     return exprs[i]
 }
@@ -736,7 +740,7 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
 /// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
 /// of the core library other than `Yield` and `Test`.
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
-    info := &s.effects[usize(eff)]
+    info := &s.effects[eff]
     if not s.l.modules[info.module].is_prelude { return false }
     return info.name is not "Test" and info.name in CORE_EFFECTS
 }
@@ -1007,7 +1011,7 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
         e := diag.error(b.span, "top-level bindings are immutable; use `::` (mutable storage needs `#global`)")
         // `x := v` becomes `x :: v`.
         between := source.Span(file: b.span.file, lo: name.span.hi, hi: b.init.span.lo)
-        text := s.l.sm.file(between.file).text[usize(between.lo)..usize(between.hi)]
+        text := s.l.sm.file(between.file).text[between.lo..between.hi]
         if b.ty is null and str.trim(text) is ":=" { e.add_fix("write `::`", between, " :: ") }
         s.emit(e)
         return .Error
@@ -1100,7 +1104,7 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
     // value is needed; anything else is checked and evaluated now (§17.2).
     if hook := s.eval_hook and s.const_check(module, init, expected) is null {
         id := hook(s, module, init, expected, name.name, name.span) else return .Error
-        return .Const(s.consts[usize(id)].ty)
+        return .Const(s.consts[id].ty)
     }
     ty := s.const_type(module, init, expected) else return .Error
     if s.eval_hook is not null {
@@ -1170,8 +1174,8 @@ declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: 
     t := first
     if .Ptr(_, p) := s.tys.kind(first) { t = p }
     .Adt(adt, _) := s.tys.kind(t) else return
-    if s.adts[usize(adt)].module is not module { return }
-    if .Struct(def) := s.adts[usize(adt)].kind {
+    if s.adts[adt].module is not module { return }
+    if .Struct(def) := s.adts[adt].kind {
         for f in def.fields {
             if f.name is name.name {
                 s.error(name.span, str.format("`{}` has a field `{}`, so a method of that name could never be called (§7.10)", s.show(t), name.name)!)
@@ -1199,7 +1203,7 @@ check_method_candidates :: fn(s: ^Sema) needs Alloc {
             at = f
             other = c.span
         }
-        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts[usize(c.adt)].name, c.name)!)
+        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts[c.adt].name, c.name)!)
         d.add_label(other, "the other candidate")
         s.emit(d)
     }
@@ -1219,7 +1223,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
         tys := list(Mention)
         match v {
             .Fn(f) => {
-                sig := &s.fns[usize(f)]
+                sig := &s.fns[f]
                 for p in sig.params {
                     if p.generic is null { tys.push(Mention(ty: p.ty, need: vis))! }
                 }
@@ -1227,7 +1231,7 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
                 effect_arg_tys(sig.effects.effects, vis, &tys)
             }
             .Effect(e) => {
-                for op in s.effects[usize(e)].ops {
+                for op in s.effects[e].ops {
                     for p in op.params {
                         if p.generic is null { tys.push(Mention(ty: p.ty, need: vis))! }
                     }
@@ -1237,14 +1241,14 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
             .EffectInst(r) => effect_arg_tys([1]EffectRef(r)[..], vis, &tys)
             .EffectSet(set) => effect_arg_tys(set.effects, vis, &tys)
             .Type(t) => {
-                if .Adt(id, _) := s.tys.kind(t) and s.adts[usize(id)].decl is i {
+                if .Adt(id, _) := s.tys.kind(t) and s.adts[id].decl is i {
                     s.adt_field_tys(id, vis, &tys)
                 } else {
                     tys.push(Mention(ty: t, need: vis))!
                 }
             }
             .GenericType(id) => {
-                if s.adts[usize(id)].decl is i { s.adt_field_tys(id, vis, &tys) }
+                if s.adts[id].decl is i { s.adt_field_tys(id, vis, &tys) }
             }
             .Const(t), .Global(t) => tys.push(Mention(ty: t, need: vis))!
             _ => {}
@@ -1277,7 +1281,7 @@ effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(M
 /// The types of the fields of struct `id` that are visible outside its module, each
 /// needing at most the visibility `vis` of the struct, or of the payloads of a union.
 adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
-    match s.adts[usize(id)].kind {
+    match s.adts[id].kind {
         .Struct(def) => push_field_tys(def.fields, vis, tys)
         .CUnion(fields) => push_field_tys(fields, vis, tys)
         .Union(_, variants) => for v in variants {
@@ -1301,7 +1305,7 @@ hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?(ty: Ty, vis:
     s.walk(t, fn(x: Ty) {
         if found is null {
             if .Adt(id, _) := s.tys.kind(x) {
-                if d := s.adts[usize(s.tys.template(id))].decl {
+                if d := s.adts[s.tys.template(id)].decl {
                     vis := s.l.decls[d].item.vis
                     if vis.tag() < need.tag() { found = (ty: x, vis: vis) }
                 }

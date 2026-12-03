@@ -21,7 +21,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     effects := types.empty_effects()
     match call.kind {
         .Call(callee, _) => match callee {
-            .Fn(id) => { effects = cx.s.fns[usize(id)].effects }
+            .Fn(id) => { effects = cx.s.fns[id].effects }
             .Indirect(c) => match tys.kind(cx.infer.resolve(cx.s, c.ty)) {
                 .Fn(sig), .FnPtr(sig) => { effects = sig.effects }
                 _ => {}
@@ -97,7 +97,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     m := tir.mk(tys.unit(), .Match(tir.mk(elem, .Local(xid), span), arms.items), span)
     frame := cx.exit_fn()
     cx.performed.extend(frame.performed)!
-    cx.s.defs[usize(fn_id)].parent = cx.fn_id
+    cx.s.defs[fn_id].parent = cx.fn_id
     ids := list(u32)
     ids.push(xid)!
     cx.nested.push(NestedFn(fn_id: fn_id, params: ids.items, locals: frame.locals, body: m))!
@@ -106,7 +106,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.pop_scope()
     clauses := list(u32)
     clauses.push(fn_id)!
-    cx.s.handlers[usize(hid)].clauses = clauses.items
+    cx.s.handlers[hid].clauses = clauses.items
     handlers := list(tir.HandlerValue)
     handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)))!
     w := tir.mk(result_ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)), span)
@@ -120,7 +120,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
 enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir.Stmt, elem: Ty) -> ?^Expr needs Load {
     .Call(callee, args) := call.kind else return null
     .Fn(fid) := callee else return null
-    sig := &cx.s.fns[usize(fid)]
+    sig := &cx.s.fns[fid]
     if sig.name is not "enumerate" or not cx.s.l.modules[sig.module].is_prelude or args.len is not 1 { return null }
     tys := &cx.s.tys
     sty := cx.infer.resolve(cx.s, args[0].ty)
@@ -194,7 +194,7 @@ iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty
     tys := &cx.s.tys
     if e.kind is not .Call(_) or not tys.is_unit(cx.infer.resolve(cx.s, v.ty)) or tys.is_unit(cx.infer.resolve(cx.s, param)) { return false }
     if e.span not in cx.iterator_calls { return false }
-    text := cx.s.l.sm.file(e.span.file).text[usize(e.span.lo)..usize(e.span.hi)]
+    text := cx.s.l.sm.file(e.span.file).text[e.span.lo..e.span.hi]
     if i := str.find(text, "(") { text = text[..i] }
     if i := str.rfind(text, ".") { text = text[i + 1..] }
     c := str.trim(text)

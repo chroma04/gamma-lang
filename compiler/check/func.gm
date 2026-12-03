@@ -365,7 +365,7 @@ check_bodies :: fn(s: ^Sema) needs Load {
 
 /// Checks the body of a top-level function and stores it.
 check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) needs Load {
-    sig := s.fns[usize(fn_id)]
+    sig := s.fns[fn_id]
     // A generic body is checked once, with its type parameters opaque (§16.1).
     scope_len := s.scope_type_params(sig.params)
     numeric := list(u32)
@@ -400,7 +400,7 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
     body := cx.fn_body(&lit.body)
     cx.finish(body)
     s.unscope_type_params(scope_len)
-    s.defs[usize(fn_id)] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
+    s.defs[fn_id] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
 }
 
 /// Runs the final inference pass and the effect check, and finishes the nested
@@ -416,9 +416,9 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
         cx.fin_expr(n.body)
         for i in 0..n.locals.len { n.locals[i].ty = cx.infer.resolve(cx.s, n.locals[i].ty) }
         // An inferred return type may still have been a literal's variable.
-        sig := &cx.s.fns[usize(n.fn_id)]
+        sig := &cx.s.fns[n.fn_id]
         sig.ret = cx.infer.resolve(cx.s, sig.ret)
-        def := &cx.s.defs[usize(n.fn_id)]
+        def := &cx.s.defs[n.fn_id]
         def.params = n.params
         def.locals = n.locals
         def.body = n.body
@@ -515,7 +515,7 @@ declare :: fn(cx: ^FnCx, name: string, b: LocalBinding, span: source.Span) needs
     match b {
         .Untyped(v) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Untyped(v)))!
         .Const(c) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Const(..c)))!
-        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals[usize(id)].mutable)))!
+        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals[id].mutable)))!
         _ => {}
     }
     cx.scopes[cx.scopes.len - 1].push(Binding(name: name, value: b))!
@@ -557,8 +557,8 @@ depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.len.to(u32)
 
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {
-    if depth is cx.depth() { return cx.locals[usize(id)] }
-    return cx.outer[usize(depth)].locals[usize(id)]
+    if depth is cx.depth() { return cx.locals[id] }
+    return cx.outer[depth].locals[id]
 }
 
 /// Marks the functions above `depth` as capturing: they use a local of that function.
@@ -845,7 +845,7 @@ defer_stmt :: fn(cx: ^FnCx, is_err: bool, body: ^const ast.Stmt) -> tir.Stmt nee
         p := cx.performed[i]
         if p.span in cx.fn_performs { continue }
         exits := false
-        for o in cx.s.effects[usize(p.effect_.eff)].ops {
+        for o in cx.s.effects[p.effect_.eff].ops {
             if o.kind is not .Fn { exits = true }
         }
         if exits {

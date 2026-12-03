@@ -442,7 +442,7 @@ process_file :: fn(path: string, in_opts: driver.Options) -> fs.ReadError!u8 nee
 /// its `gamma.toml` and the selected profile) under the command line: an option given
 /// there wins.
 apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() needs Alloc + Fs {
-    settings := (try pkg.root_settings(input, opts.profile)) else return ()
+    settings := (try pkg.root_settings(input, opts.profile)) else return
     if not opts.mode_given {
         if m := settings.mode {
             opts.mode = match m {
@@ -458,7 +458,7 @@ apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() ne
     }
     opts.manifest_cflags = settings.cflags else empty_slice(string)
     opts.manifest_ldflags = settings.ldflags else empty_slice(string)
-    return ()
+    return
 }
 
 /// Fetches the dependencies of the package that holds `input` and tells the loader where

@@ -68,8 +68,8 @@ stack_size :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u64 needs Load {
         !.Quiet => return null
         !.At(at, why) => {
             chain := list(string)
-            for fr in a.path { chain.push(str.format("`{}`", s.fns[usize(fr.f)].name)!)! }
-            name := s.fns[usize(f)].name
+            for fr in a.path { chain.push(str.format("`{}`", s.fns[fr.f].name)!)! }
+            name := s.fns[f].name
             d := diag.error(at, str.format("`@stack_size({})` has no bound: {}", name, why)!)
             d.add_label(span, "stack size needed here")
             if chain.len > 1 { d.add_note(str.format("reached through {}", str.join(chain.items, " → ")!)!) }
@@ -83,7 +83,7 @@ stack_size :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u64 needs Load {
 /// The stack used by a call of `g` (its frame and everything below it) with `args` (when
 /// they are known), in the handler context `env`.
 stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const StackHandler, span: source.Span) -> StackFail!u64 needs Load {
-    name := a.s.fns[usize(g)].name
+    name := a.s.fns[g].name
     for fr in a.path {
         if fr.f is g { return !StackFail.At(span, str.format("`{}` is recursive", name)!) }
     }
@@ -214,13 +214,13 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                     .Literal(x) => {
                         m = m.max(try stack_expr(a, x))
                         .Handler(id) := a.s.tys.kind(x.ty) else return !StackFail.Quiet
-                        lit := a.s.handlers[usize(id)]
+                        lit := a.s.handlers[id]
                         installed.push(StackHandler(effect_: lit.effect_, clauses: lit.clauses))!
                     }
                     .Decl(decls, value) => {
                         m = m.max(try stack_expr(a, value))
                         for d in decls {
-                            info := a.s.handler_decls[usize(d)]
+                            info := a.s.handler_decls[d]
                             installed.push(StackHandler(effect_: info.effect_, clauses: info.clauses))!
                         }
                     }
@@ -231,7 +231,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
                 // the `with`, in the handler context outside it.
                 m = m.max(try stack_expr(a, stack))
                 for h in installed {
-                    ops := a.s.effects[usize(h.effect_.eff)].ops
+                    ops := a.s.effects[h.effect_.eff].ops
                     for op, c in enumerate(h.clauses) {
                         if op < ops.len and ops[op].kind is .Ctl { m = m.max(try stack_call(a, c, empty_slice(Expr), a.env.items, e.span)) }
                     }
@@ -251,7 +251,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
             def := a.s.def_of(top.f)
             for st in b.stmts {
                 if .Let(local, init) := st {
-                    if not def.locals[usize(local)].mutable {
+                    if not def.locals[local].mutable {
                         if t := stack_target(a, init) {
                             bind_fn(&a.path[a.path.len - 1].bound, local, t)
                         }
@@ -286,9 +286,9 @@ stack_children :: fn(e: ^Expr) -> []^Expr needs Alloc {
 
 /// The stack used by performing operation `op` of `eref`.
 stack_perform :: fn(a: ^StackAnalysis, eref: ^const EffectRef, op: u32, args: []const Expr, span: source.Span) -> StackFail!u64 needs Load {
-    ops := a.s.effects[usize(eref.eff)].ops
+    ops := a.s.effects[eref.eff].ops
     // The fiber suspends; the clause runs on its driver's stack.
-    if usize(op) < ops.len and ops[usize(op)].kind is .Ctl { return 0 }
+    if usize(op) < ops.len and ops[op].kind is .Ctl { return 0 }
     unknown := str.format("the handler of `{}` performed here is not known statically", a.s.tys.show_ref(eref))!
     k := a.env.len
     while k > 0 {
@@ -296,7 +296,7 @@ stack_perform :: fn(a: ^StackAnalysis, eref: ^const EffectRef, op: u32, args: []
         if types.cmp_ref(&a.env[k].effect_, eref) is not 0 { continue }
         h := a.env[k]
         if usize(op) >= h.clauses.len { return !StackFail.At(span, unknown) }
-        return stack_call(a, h.clauses[usize(op)], args, a.env[..k], span)
+        return stack_call(a, h.clauses[op], args, a.env[..k], span)
     }
     return !StackFail.At(span, unknown)
 }

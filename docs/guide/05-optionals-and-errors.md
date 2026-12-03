@@ -190,7 +190,7 @@ port_from :: fn(text: ?string) -> ConfigError!u16 {
 main :: fn() -> ConfigError!() needs Out {
     port := try port_from("8080")
     print("port {}\n", port)
-    return ()
+    return
 }
 ```
 

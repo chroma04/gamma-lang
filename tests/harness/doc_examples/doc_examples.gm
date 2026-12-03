@@ -122,7 +122,7 @@ doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // Indented continuation lines of a list item are not code.
     _ = doc_comments("//! - item\n//!   more\n") else e => return !t.fail("{}", e)
-    return ()
+    return
 }
 
 Kind :: union { Run, Test, Error }
@@ -226,7 +226,7 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         !_ => {}
         _ => return !t.fail("an unclosed block was accepted")
     }
-    return ()
+    return
 }
 
 /// Every checked document has well-formed fences, block kinds and output blocks.
@@ -241,7 +241,7 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return ()
+    return
 }
 
 /// The block `name` (`<document>:<line>`).
@@ -276,21 +276,21 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if t.cfg.c { try check_lane(t, dir, &block, "[C back end]", [_]string("run", "--backend=c"), &problems) }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return ()
+    return
 }
 
 check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args: []const string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
     out := try t.run(gamma_in(t, dir, args))
     if not out.success() {
         problems.write("{} exit status {}\nstdout:\n{}stderr:\n{}\n", lane, out.status, out.out, out.err)!
-        return ()
+        return
     }
     if expected := block.expected {
         if expected is not out.out {
             problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)!
         }
     }
-    return ()
+    return
 }
 
 /// `gamma args… example.gm`, run in `dir`.
@@ -350,5 +350,5 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
         if not found { problems.write("line {} is marked `// error:` but gets no error\n", m)! }
     }
     if problems.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
-    return ()
+    return
 }

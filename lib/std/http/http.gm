@@ -8,11 +8,11 @@
 //! hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
 //!     if req.path is not "/" {
 //!         res.status = 404
-//!         return ()
+//!         return
 //!     }
 //!     try res.add_header("Content-Type", "text/html; charset=utf-8")
 //!     try res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") else "?")
-//!     return ()
+//!     return
 //! }
 //!
 //! run :: fn() -> IoError!() needs Alloc + Net + Out {
@@ -33,7 +33,7 @@
 //!     reply := try http.get("http://example.com/")
 //!     defer reply.deinit()
 //!     print("{} {}, {} bytes\n", reply.status, reply.reason, reply.body.len)
-//!     return ()
+//!     return
 //! }
 //!
 //! main :: fn() {}                                 // `fetch` is checked, not run
@@ -273,7 +273,7 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
             while (try chunk_line(c)).len > 0 {}
         }
     }
-    return ()
+    return
 }
 
 // The body of the message whose head is `h`, read from `s`.
@@ -282,7 +282,7 @@ body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u
     defer c.buf.deinit()
     try c.buf.extend(h.raw[h.leftover..])
     try read_body(&c, how, limit, body)
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -356,7 +356,7 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     try out.extend("\r\n")
     try out.extend(body)
     net.send_all(s, out.items) else e => return !.Io(e)
-    return ()
+    return
 }
 
 /// Reads the reply to a request sent on `s` with `send_request`: the second half of
@@ -441,7 +441,7 @@ pub add_header :: fn(r: ^Response, name, value: string) -> AllocError!() {
     }
     if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
     try r.fields.write("{}: {}\r\n", name, value)
-    return ()
+    return
 }
 
 /// The reason phrase of a status code (`Not Found` for 404), or the empty string for one
@@ -495,7 +495,7 @@ send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() ne
     try out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len)
     if not head_only { try out.extend(r.body.items) }
     net.send_all(s, out.items) else e => return !.Io(e)
-    return ()
+    return
 }
 
 // Answers with a status and a short text body, for requests the server rejects itself.
@@ -506,7 +506,7 @@ send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net {
     r.status = status
     try r.body.write("{} {}\n", status, reason(status))
     try send_response(s, &r, false)
-    return ()
+    return
 }
 
 /// The handler a server calls for each request: it fills in the response. If it fails,
@@ -570,7 +570,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
         return !.Alloc(.OutOfMemory)
     }
     try send_response(s, &res, req.method is "HEAD")
-    return ()
+    return
 }
 
 /// Serves requests on `l`, one connection at a time, with `handle`, until accepting a

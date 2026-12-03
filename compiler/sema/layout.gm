@@ -104,7 +104,7 @@ compute_layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
 }
 
 adt_layout :: fn(s: ^Sema, id: u32) -> Layout needs Alloc {
-    match s.adts[usize(id)].kind {
+    match s.adts[id].kind {
         .Struct(def) => {
             if u := def.bits {
                 l := s.layout(u)

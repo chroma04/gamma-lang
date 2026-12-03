@@ -141,7 +141,7 @@ references_cross_module_boundaries :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     refs = try l.result("textDocument/references", refs_params(p.lone, 2, 24, true))
     try expect_locations(t, "references in lone", refs, dir, [_]string("lone/lone.gm:0:0", "lone/lone.gm:2:23"))
     try l.shutdown()
-    return ()
+    return
 }
 
 references_include_path_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -162,5 +162,5 @@ references_include_path_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
     refs = try l.result("textDocument/references", refs_params(dep, 0, 5, false))
     try expect_locations(t, "references from the dependency", refs, dir, empty_slice(string))
     try l.shutdown()
-    return ()
+    return
 }

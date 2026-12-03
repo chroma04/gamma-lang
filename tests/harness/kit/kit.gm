@@ -8,7 +8,7 @@
 //!     help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 //!         out := try t.run(t.gamma([_]string("check", "--help")))
 //!         try t.check(out.success(), "`gamma check --help` failed:\n{}", out.err)
-//!         return ()
+//!         return
 //!     }
 //!
 //! Each test runs on a thread of its own with an arena that is freed when it ends, so tests
@@ -132,18 +132,18 @@ pub fail :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail {
 /// Fails the test, with the message, unless `cond` holds.
 pub check :: fn(A: type, t: ^T, cond: bool, template :: string, args: ..A) -> Fail!() {
     if not cond { return !t.fail(template, ..args) }
-    return ()
+    return
 }
 
 /// Fails the test unless the text `actual` is `expected`, showing where they differ.
 pub expect_text :: fn(t: ^T, what: string, expected, actual: string) -> Fail!() needs Alloc {
-    if expected is actual { return () }
+    if expected is actual { return }
     return !t.fail("{} differs:\n{}", what, diff(expected, actual))
 }
 
 /// Fails the test unless `text` contains `needle`.
 pub expect_contains :: fn(t: ^T, what: string, text, needle: string) -> Fail!() needs Alloc {
-    if str.contains(text, needle) { return () }
+    if str.contains(text, needle) { return }
     return !t.fail("{} does not contain {}:\n{}", what, quote(needle), text)
 }
 
@@ -227,7 +227,7 @@ pub write :: fn(t: ^T, p: string, text: string) -> Fail!() needs Alloc + Fs {
         fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
     }
     fs.write_all(p, text) else e => return !t.fail("cannot write {}: {}", p, e)
-    return ()
+    return
 }
 
 /// The contents of the file `p`.
@@ -266,7 +266,7 @@ pub golden_diff :: fn(t: ^T, what, golden, actual: string) -> Fail!?string needs
 /// Rewrites the golden file `golden` from `actual`; an empty `actual` does not create it.
 pub bless :: fn(t: ^T, golden, actual: string) -> Fail!() needs Alloc + Fs {
     if actual.len > 0 or fs.exists(golden) { try t.write(golden, actual) }
-    return ()
+    return
 }
 
 /// `s` as a JSON string, in its quotes.

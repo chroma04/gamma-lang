@@ -113,7 +113,7 @@ pub sgr :: fn(style: Style, buf: []u8) -> string {
 pub write_sgr :: fn(out: ^List(u8), style: Style) -> AllocError!() {
     buf: [SGR_MAX]u8 = ---
     try out.extend(sgr(style, buf[..]))
-    return ()
+    return
 }
 
 /// Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
@@ -173,7 +173,7 @@ pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: s
         if not failed { out.extend(bytes) else { failed = true } }
     }, template, ..args)
     if failed { return !.OutOfMemory }
-    return ()
+    return
 }
 
 /// Clears the whole screen (the cursor does not move).

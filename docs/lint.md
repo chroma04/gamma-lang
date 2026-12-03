@@ -126,6 +126,8 @@ are not checked, a name written anywhere in a `when` is never reported as unused
 | `double-negation` | `not not x` | `x` |
 | `collapsible-else-if` | an `else` block that holds only an `if` | `else if` |
 | `needless-embedded-field` | the slice that a struct embeds with `using` (§5.10.3) named where the struct would do: indexed, sliced, iterated by `for`, tested by `in`, or asked its `len` or `ptr` (`l.items[i]`, `l.items.len`, `for x in l.items` for a `List`). Not reported where the struct declares a field of the same name, or where the slice is a value of its own (`xs := l.items`, an argument) | `.items` is removed: `l[i]`, `l.len`, `for x in l` |
+| `needless-index-conversion` | `usize(i)` as an index or slice bound where `i` has an unsigned type already: an index may have any unsigned type (§7.9). | `a[usize(i)]` → `a[i]` |
+| `needless-unit-return` | `return ()`, which `return` alone means (§8.7) | `return` |
 | `unnecessary-parens` | parentheses around a whole condition, matched or iterated value, initializer, assigned or returned value (kept where they span several lines, or around a construct with `{` in the head of an `if`, `while`, `for` or `match`, where they are needed) | the parentheses are removed |
 | `prefer-immutable` (allowed by default) | a variable declared with `:=` that is never assigned, nor borrowed or sliced mutably, so `::` would do | `:=` → `::`, `x: T = e` → `x: T : e`; no fix where the initializer is a literal or a call with literal arguments, which `::` would evaluate at compile time |
 

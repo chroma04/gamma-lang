@@ -80,7 +80,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
             n := us(m.size(u.tag))
             m.put_uint(out[o..o + n], bigint.bits128(vd.tag))
             if x := payload {
-                pt := vd.payload else return ()
+                pt := vd.payload else return
                 try m.value_bytes(span, x^, pt, out, off + m.payload_offset(t))
             }
         }
@@ -98,7 +98,7 @@ value_bytes :: fn(m: ^Machine, span: source.Span, v: tir.Value, t: Ty, out: []u8
                     if u := sd.bits {
                         raw := try m.const_bits(span, v, t)
                         m.put_uint(out[o..o + us(m.size(u))], raw)
-                        return ()
+                        return
                     }
                     offs := m.offsets(t)
                     for k, x in enumerate(a.elems) { try m.value_bytes(span, x, sd.fields[k].ty, out, off + offs[k]) }

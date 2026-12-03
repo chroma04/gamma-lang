@@ -389,7 +389,7 @@ read_digits :: fn(s: string, at, n: usize) -> ParseError!u32 {
 want :: fn(s: string, at: usize, c: u8) -> ParseError!() {
     if at >= s.len { return !.Syntax(s.len) }
     if s[at] is not c { return !.Syntax(at) }
-    return ()
+    return
 }
 
 // The numbers of a date, before any range check.

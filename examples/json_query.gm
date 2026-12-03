@@ -45,7 +45,7 @@ parse_path :: fn(query: string, out: ^List(Step)) -> PathError!() needs Alloc {
             while i < query.len and query[i] is not '.' and query[i] is not '[' { i += 1 }
             if i is start {
                 // A lone "." is the root; "..a" or a trailing "." is an error.
-                if query.len is 1 { return () }
+                if query.len is 1 { return }
                 return !.ExpectedStep(start)
             }
             try out.push(Step(kind: .Key(query[start..i]), end: i))
@@ -60,7 +60,7 @@ parse_path :: fn(query: string, out: ^List(Step)) -> PathError!() needs Alloc {
             return !.ExpectedStep(i)
         }
     }
-    return ()
+    return
 }
 
 str_to_index :: fn(digits: string) -> ?usize {
@@ -89,14 +89,14 @@ select :: fn(root: json.Value, steps: []const Step) -> usize!json.Value {
 show :: fn(v: json.Value, indent: usize) -> json.WriteError!() needs Out + Alloc {
     if .String(s) := v {
         print("{}\n", s)
-        return ()
+        return
     }
     buf := list(u8)
     defer buf.deinit()
     try json.write(&buf, v, indent)
     text: string = buf.items
     print("{}\n", text)
-    return ()
+    return
 }
 
 /// A short name and the byte offset of a JSON syntax error.

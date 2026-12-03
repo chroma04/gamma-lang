@@ -120,7 +120,7 @@ pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> A
         }
         if plain { try out.push('\n') }
     }
-    return ()
+    return
 }
 
 /// Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
@@ -138,5 +138,5 @@ pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> A
         }
         if plain { try out.push('\n') }
     }
-    return ()
+    return
 }

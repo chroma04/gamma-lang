@@ -220,7 +220,7 @@ run_as_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Split into several C files, the helpers must go with the functions that call them.
     native := try gamma(t, [_]string("run", "--backend=c"), [_]string("GAMMA_C_UNITS=3"), path)
     try expect_same(t, "the program split into units differs from the interpreter", native, interp)
-    return ()
+    return
 }
 
 split_into_helpers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -240,5 +240,5 @@ split_into_helpers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             return !t.fail("a function is still marked GM_LONG_FN: {}", kit.quote(line))
         }
     }
-    return ()
+    return
 }

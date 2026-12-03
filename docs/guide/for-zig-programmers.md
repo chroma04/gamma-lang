@@ -141,7 +141,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
         b := try join_words([_]string("in", "an", "arena"))
         print("{}\n", string(b))
     }
-    return ()
+    return
 }
 ```
 

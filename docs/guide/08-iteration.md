@@ -120,7 +120,7 @@ Overflow :: union { TooMany }
 limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
     if xs.len > cap { return !.TooMany }
     for x in xs { yield(x) }
-    return ()
+    return
 }
 
 total_of :: fn(xs: []const u32) -> Overflow!u32 {

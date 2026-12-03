@@ -53,11 +53,11 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
             return null
         }
     }
-    if s.adts[usize(id)].module is not module {
+    if s.adts[id].module is not module {
         s.error(name.span, str.format("`{}` is declared in another module: a function is declared in the namespace of a type in the module that declares the type (§7.10)", owner)!)
         return null
     }
-    if .Union(u) := s.adts[usize(id)].kind {
+    if .Union(u) := s.adts[id].kind {
         for v in u.variants {
             if v.name is member {
                 s.error(name.span, str.format("`{}` has a variant `{}`, so `{}.{}` would name both (§7.10)", owner, member, owner, member)!)
@@ -354,11 +354,11 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
     // `E(T1, …)`: an instantiation of a generic effect.
     if .Call(callee, args, _) := e.kind {
         base := s.resolve_effect_ref(module, callee) else return null
-        params := s.effects[usize(base.eff)].params
+        params := s.effects[base.eff].params
         // Effect-set parameters may be left out at the end; they are then empty.
         required: usize = 0
         for i, p in enumerate(params) {
-            if s.params[usize(p)].kind is not .Effects { required = i + 1 }
+            if s.params[p].kind is not .Effects { required = i + 1 }
         }
         if args.len > params.len or args.len < required {
             s.error(e.span, str.format("`{}` takes {} argument(s)", s.tys.effect_name(base.eff), params.len)!)
@@ -375,7 +375,7 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
                 s.error(a.span, "expected a type argument")
                 return null
             }
-            if s.params[usize(p)].kind is .Effects {
+            if s.params[p].kind is .Effects {
                 targs.push(.Type(s.resolve_effect_arg(module, &t)))!
             } else {
                 targs.push(.Type(s.resolve_type(module, &t)))!
@@ -425,10 +425,10 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
 /// An effect named without arguments. An effect whose parameters are all effect sets
 /// gets empty ones; otherwise the arguments stay empty.
 pub(package) bare_effect_ref :: fn(s: ^Sema, eff: u32) -> EffectRef needs Alloc {
-    params := s.effects[usize(eff)].params
+    params := s.effects[eff].params
     all_sets := params.len > 0
     for p in params {
-        if s.params[usize(p)].kind is not .Effects { all_sets = false }
+        if s.params[p].kind is not .Effects { all_sets = false }
     }
     if not all_sets { return EffectRef(eff: eff, args: empty_slice(GenericArg)) }
     args := list(GenericArg)
@@ -441,7 +441,7 @@ effect_param_named :: fn(s: ^const Sema, e: ^const ast.Expr) -> ?Ty {
     .Ident(id) := e.kind else return null
     t := s.type_param(id.name) else return null
     .Param(p) := s.tys.kind(t) else return null
-    if s.params[usize(p)].kind is not .Effects { return null }
+    if s.params[p].kind is not .Effects { return null }
     return t
 }
 
@@ -504,7 +504,7 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
         ops.push(OpInfo(name: op.name.name, kind: op.kind, params: op_params.items, ret: ret, default: op.default))!
     }
     s.type_params.truncate(s.type_params.len - params.len)
-    s.effects[usize(eff)].ops = ops.items
+    s.effects[eff].ops = ops.items
     return .Effect(eff)
 }
 

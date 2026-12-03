@@ -180,7 +180,7 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
         res.status = c.status
         try res.add_header("Content-Type", "application/json; charset=utf-8")
         try res.body.extend(c.body)
-        return ()
+        return
     }
     _ = http.handle_connection(l.accept()!, answer)
     return http.read_reply(s, "GET")!

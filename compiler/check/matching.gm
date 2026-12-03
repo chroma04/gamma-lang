@@ -137,8 +137,8 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
             for b in binds {
                 for f in first_binds {
                     if f.name is b.name {
-                        t1 := cx.locals[usize(f.local)].ty
-                        t2 := cx.locals[usize(b.local)].ty
+                        t1 := cx.locals[f.local].ty
+                        t2 := cx.locals[b.local].ty
                         if t1 is not t2 {
                             cx.error(b.span, str.format("`{}` has type `{}` here but `{}` in the first alternative", b.name, cx.show(t2), cx.show(t1))!)
                         }

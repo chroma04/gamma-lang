@@ -67,7 +67,7 @@ check_package :: fn(p: ^const LockedPackage) -> string!() needs Alloc {
     if not is_sha256(p.checksum) {
         return !str.format("package `{}`: `checksum` must be `sha256:` and 64 hexadecimal digits", p.name)!
     }
-    return ()
+    return
 }
 
 /// Whether this is an archive (`url = …`) rather than a git package.

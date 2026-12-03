@@ -148,11 +148,11 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
         for f in output_files(title, modules, args.format) {
             try write_file(load.join(out, f.path), f.text)
         }
-        return ()
+        return
     }
     if args.all { return !fail("gamma: `--all` needs `-o <directory>`") }
     Out.write(render_module(&modules[0], args.format, null))
-    return ()
+    return
 }
 
 /// A file of a documentation tree: its path below the tree's directory and its contents.
@@ -187,7 +187,7 @@ write_file :: fn(path, text: string) -> Failure!() needs Alloc + Fs {
     fs.write_all(path, text) else e => {
         return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e))!)
     }
-    return ()
+    return
 }
 
 /// The extension of the last name of `path`, if it has one.
@@ -305,5 +305,5 @@ module_dirs :: fn(dir, rel: string, out: ^List(ModuleDir)) -> Failure!() needs A
         sub_rel := if rel.len is 0 { s } else { str.format("{}/{}", rel, s)! }
         try module_dirs(load.join(dir, s), sub_rel, out)
     }
-    return ()
+    return
 }

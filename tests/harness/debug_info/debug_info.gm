@@ -151,7 +151,7 @@ debug_information_maps_to_the_source :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
     b := try build_one_file(t, "plain", "points", PROGRAM, empty_slice(string))
     try t.expect_text("the output", "7 45 3\n", try run(t, b.exe))
     try t.check(not str.contains(try c_of(t, b.exe), "#line"), "the C of a build without -g has #line directives")
-    return ()
+    return
 }
 
 /// Whether the tests of gdb can run; says why not through `t.skip` otherwise.
@@ -159,7 +159,7 @@ need_gdb :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("gdb") or not on_linux() {
         return !t.skip("needs a C compiler and gdb on Linux")
     }
-    return ()
+    return
 }
 
 /// Runs gdb in batch mode on `exe` with the arguments `args` (each `-ex` command and the
@@ -190,7 +190,7 @@ assert_printed :: fn(t: ^kit.T, text: string, expected: []const string) -> kit.F
         line := str.format("${} = {}\n", i + 1, e)!
         try t.check(str.contains(text, line), "the debugger did not print `{}`:\n{}", str.trim_end(line), text)
     }
-    return ()
+    return
 }
 
 gdb_stops_at_gamma_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -200,7 +200,7 @@ gdb_stops_at_gamma_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     text := r else return !t.skip("gdb cannot trace processes here")
     try t.check(str.contains(text, "points.gm:17"), "gdb did not stop at points.gm:17:\n{}", text)
     try assert_printed(t, text, [_]string("{x = 3, y = 4}", "4"))
-    return ()
+    return
 }
 
 /// The expressions printed at the end of `main` in `VIEWS`.
@@ -233,7 +233,7 @@ debug_views_are_declared :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     plain := try build_one_file(t, "views-plain", "views", VIEWS, empty_slice(string))
     try t.expect_text("the output", "1 3 1\n", try run(t, plain.exe))
     try t.check(not str.contains(try c_of(t, plain.exe), "gm_dv"), "the C of a build without -g has debugger views")
-    return ()
+    return
 }
 
 gdb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -265,7 +265,7 @@ gdb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             "30",
         ),
     )
-    return ()
+    return
 }
 
 gdb_shows_views_without_the_pretty_printers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -289,13 +289,13 @@ gdb_shows_views_without_the_pretty_printers :: fn(t: ^kit.T) -> kit.Fail!() need
             "{value = 5, present = true}",
         ),
     )
-    return ()
+    return
 }
 
 /// Whether the tests of lldb can run; says why not through `t.skip` otherwise.
 need_lldb :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("lldb") { return !t.skip("needs a C compiler and lldb") }
-    return ()
+    return
 }
 
 lldb_shows_views :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -314,7 +314,7 @@ lldb_shows_views :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for e in ("Dir_S", "Shape_Rect", "= 3\n", "= 20\n", "= 2\n", "= true\n") {
         try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
     }
-    return ()
+    return
 }
 
 lldb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -356,5 +356,5 @@ lldb_shows_gamma_values :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for e in expected {
         try t.check(str.contains(out.out, e), "lldb did not print `{}`:\n{}", str.trim_end(e), out.out)
     }
-    return ()
+    return
 }

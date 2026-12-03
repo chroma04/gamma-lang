@@ -63,12 +63,12 @@ monomorphize :: fn(s: ^Sema) needs Load {
 
 /// Produces the body of the instance `req` asks for, and records it.
 produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
-    def := s.defs[usize(req.generic)]
+    def := s.defs[req.generic]
     body := def.body else return
     tps := template_params(s, req.generic)
     if tps.len > 0 and share_instance(s, req, tps) { return }
     map := list(sema.Subst)
-    for i, g in enumerate(s.fns[usize(req.generic)].generics) { map.push(sema.Subst(param: g, ty: req.args[i]))! }
+    for i, g in enumerate(s.fns[req.generic].generics) { map.push(sema.Subst(param: g, ty: req.args[i]))! }
     outer := s.mono_depth
     s.mono_depth = req.depth
     s.check_len_exprs(map.items, req.span)
@@ -248,7 +248,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     }
     // A static assertion of the generic body, checked for this instance.
     if .Builtin(.StaticAssert(id), args) := e.kind {
-        check_static_assert(s, &args[0], s.deferred_asserts[usize(id)], e.span, mc.span)
+        check_static_assert(s, &args[0], s.deferred_asserts[id], e.span, mc.span)
         e^ = unit(s, e.span)^
         return
     }
@@ -303,7 +303,7 @@ subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> Effe
 /// a nested function is copied, an instance re-instantiated with the type arguments.
 mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
     if n := find_pair(&mc.fn_map, id) { return n }
-    if inst := s.fns[usize(id)].instance {
+    if inst := s.fns[id].instance {
         has_param := false
         for a in inst.args {
             if s.tys.has_param(a) { has_param = true }
@@ -313,16 +313,16 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
         for a in inst.args { args.push(s.subst(a, mc.map))! }
         return s.instantiate(inst.template, args.items, mc.span)
     }
-    if not s.defs[usize(id)].nested { return id }
+    if not s.defs[id].nested { return id }
     // A nested function of the generic: copied for this instance.
-    sig := s.fns[usize(id)]
+    sig := s.fns[id]
     params := list(sema.ParamInfo)
     for p in sig.params {
         q := p
         q.ty = s.subst(p.ty, mc.map)
         params.push(q)!
     }
-    def := s.defs[usize(id)]
+    def := s.defs[id]
     new_id := s.new_nested_fn(def.kind, sig.name, sig.span, sig.module, params.items, s.subst(sig.ret, mc.map), s.subst_effects(&sig.effects, mc.map))
     mc.fn_map.push(FnPair(from: id, to: new_id))!
     s.nested_owner.put(new_id, new_id)!
@@ -347,7 +347,7 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
         mc.locals = outer_locals
         body = copy
     }
-    nd := &s.defs[usize(new_id)]
+    nd := &s.defs[new_id]
     nd.params = def.params
     nd.locals = locals.items
     nd.body = body
@@ -359,13 +359,13 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
 /// The copy for this instance of handler literal `h` of the generic body.
 mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     if n := find_pair(&mc.handler_map, h) { return n }
-    lit := s.handlers[usize(h)]
+    lit := s.handlers[h]
     new_h := s.handlers.len.to(u32)
     s.handlers.push(tir.HandlerLit(effect_: subst_eref(s, &lit.effect_, mc.map), clauses: empty_slice(u32)))!
     mc.handler_map.push(FnPair(from: h, to: new_h))!
     clauses := list(u32)
     for c in lit.clauses { clauses.push(mono_fn(s, mc, c))! }
-    s.handlers[usize(new_h)].clauses = clauses.items
+    s.handlers[new_h].clauses = clauses.items
     return new_h
 }
 
@@ -377,7 +377,7 @@ check_inline :: fn(s: ^Sema) needs Alloc {
         work.push(inl.fn_id)!
         recursive := false
         while g := work.pop() {
-            body := s.defs[usize(g)].body else continue
+            body := s.defs[g].body else continue
             calls := list(u32)
             collect_calls(body, &calls)
             for c in calls {
@@ -390,7 +390,7 @@ check_inline :: fn(s: ^Sema) needs Alloc {
             }
         }
         if recursive {
-            s.error(inl.span, str.format("`{}` cannot be inlined at every call site: it can call itself (§11.10)", s.fns[usize(inl.fn_id)].name)!)
+            s.error(inl.span, str.format("`{}` cannot be inlined at every call site: it can call itself (§11.10)", s.fns[inl.fn_id].name)!)
         }
     }
 }
@@ -405,7 +405,7 @@ find_main :: fn(s: ^Sema, id: usize) needs Load {
     span := s.l.decls[id].name.span
     match s.resolve_decl(id) {
         .Fn(f) => {
-            sig := s.fns[usize(f)]
+            sig := s.fns[f]
             if sig.params.len > 0 { s.error(span, "`main` must take no parameters") }
             ret_ok := s.tys.is_unit(sig.ret) or sig.ret is s.tys.u8_ty()
             if .Result(_, ok) := s.tys.kind(sig.ret) and s.tys.is_unit(ok) { ret_ok = true }

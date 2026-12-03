@@ -229,7 +229,7 @@ wr_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
             b[5] = (x >> 40).wrap(u8)
             b[6] = (x >> 48).wrap(u8)
             b[7] = (x >> 56).wrap(u8)
-            return ()
+            return
         }
         if b.len is 4 {
             x := v.wrap(u32)
@@ -237,11 +237,11 @@ wr_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
             b[1] = (x >> 8).wrap(u8)
             b[2] = (x >> 16).wrap(u8)
             b[3] = (x >> 24).wrap(u8)
-            return ()
+            return
         }
         if b.len is 1 {
             b[0] = v.wrap(u8)
-            return ()
+            return
         }
     }
     m.put_uint(b, v)

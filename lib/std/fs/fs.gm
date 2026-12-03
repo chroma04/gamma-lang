@@ -102,7 +102,7 @@ pub write_all_to :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {
         if n is 0 { return !.Other(0) }
         done += n
     }
-    return ()
+    return
 }
 
 /// Replaces the contents of the file at `path` with `bytes`, creating it if needed.
@@ -143,7 +143,7 @@ pub copy :: fn(from, to: string) -> IoError!() needs Fs {
         total += u64(n)
     }
     try Fs.truncate(dst, total)
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -317,7 +317,7 @@ pub make_dir_all :: fn(path: string) -> IoError!() needs Fs {
             if info.kind is not .Dir { return !e }
         }
     }
-    return ()
+    return
 }
 
 /// Whether `c` separates the names of a path: `/`, and on Windows also `\`.
@@ -387,7 +387,7 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
             }
         }
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -543,7 +543,7 @@ pub write_atomic :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs +
         _ = Fs.remove(tmp)
         return !e
     }
-    return ()
+    return
 }
 
 fill_temp :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {
