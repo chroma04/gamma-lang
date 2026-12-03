@@ -4,13 +4,43 @@
 
 A bounded channel between the tasks of a `std/fiber` scheduler.
 
-    fiber :: import "std/fiber"
-    chan :: import "std/fiber/channel"
+```gamma
+fiber :: import "std/fiber"
+chan :: import "std/fiber/channel"
 
+produce :: fn(ch: ^chan.Channel(u32)) needs fiber.Sched {
+    for i in 0..10 { _ = ch.send(u32(i)) }   // waits while the channel is full
+    ch.close()
+}
+
+Sum :: struct { ch: ^chan.Channel(u32); total: u32 = 0 }
+
+consume :: fn(s: ^Sum) needs fiber.Sched {
+    while x := s.ch.recv() { s.total += x }     // null once closed and empty
+}
+
+STACK :: 64 * 1024
+
+main :: fn() -> AllocError!() needs Alloc + Out {
     ch := try chan.channel(u32, 4)      // room for 4 values
     defer ch.deinit()
-    // a producer task:  for i in 0..10 { _ = ch.send(i) }  ch.close()
-    // a consumer task:  while x := ch.recv() { … }
+    stacks := try make(u8, 3 * STACK)
+    defer free(stacks)
+    sum := Sum(ch: &ch)
+    s := fiber.scheduler()
+    defer s.deinit()
+    with &s on stacks[0..STACK] {
+        fiber.spawn(produce, &ch, stacks[STACK..2 * STACK])
+        fiber.spawn(consume, &sum, stacks[2 * STACK..])
+        fiber.Sched.join()
+    }
+    print("{}\n", sum.total)
+}
+```
+
+```output
+45
+```
 
 `send` waits while the channel is full and `recv` while it is empty; a waiting task is
 parked (`fiber.park`) and runs again only once another task changes the channel, so

@@ -188,10 +188,22 @@ The entries of the directory at `path`, in the order the operating system gives 
 left early. An error (opening the directory, or reading an entry) is yielded as an
 error and ends the iteration.
 
-    for r in fs.entries("src") {
+```gamma
+fs :: import "std/fs"
+
+main :: fn() -> IoError!() needs Fs + Out {
+    n: usize = 0
+    for r in fs.entries(".") {
         e := try r
-        print("{}\n", e.name)
+        if e.name.len > 0 { n += 1 }
     }
+    print("{}\n", n > 0)
+}
+```
+
+```output
+true
+```
 
 ### `walk`
 
@@ -208,10 +220,22 @@ goes on with the rest; a failure to list `root` itself, or to allocate (`.NoSpac
 an error and ends the walk. Everything allocated and every directory opened is released when the
 walk finishes or the loop is left early.
 
-    for r in fs.walk("src") {
+```gamma
+fs :: import "std/fs"
+
+main :: fn() -> IoError!() needs Fs + Alloc + Out {
+    files: usize = 0
+    for r in fs.walk(".") {
         e := try r
-        if e.kind is .File { print("{}\n", e.path) }
+        if e.kind is .File { files += 1 }   // e.path is "./…"
     }
+    print("{}\n", files > 0)
+}
+```
+
+```output
+true
+```
 
 ### `make_dir_all`
 

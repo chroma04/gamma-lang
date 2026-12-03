@@ -4,15 +4,25 @@
 
 A map that keeps its keys in order, as a B-tree.
 
-    om :: import "std/collections/ordered_map"
+```gamma test
+om :: import "std/collections/ordered_map"
 
+test "an ordered map" {
     m := om.ordered_map(string, u32)              // keys ordered by `<`
     defer m.deinit()
-    try m.put("pear", 3)
-    try m.put("apple", 5)
-    for e in m.entries() { print("{} {}\n", e.key, e.value) }     // apple, then pear
-    for e in m.range("b", null) { … }             // keys from "b" on
-    print("{}\n", m.first())                      // (key: "apple", value: 5)
+    ok(m.put("pear", 3))
+    ok(m.put("apple", 5))
+    ok(m.put("fig", 1))
+    keys := list(string)
+    defer keys.deinit()
+    for e in m.entries() { keys.push(e.key)! }    // apple, fig, pear
+    expect_eq(keys.items, [_]string("apple", "fig", "pear")[..])
+    n: usize = 0
+    for e in m.range("b", null) { n += 1 }        // keys from "b" on
+    expect_eq(n, 2)
+    expect_eq(m.first()?.value, 5)                // (key: "apple", value: 5)
+}
+```
 
 The order of the keys comes from the key type's `<` (`ordered_map`), or from a comparison
 function (`ordered_map_by`, like `sort_by` and `heap_by`): `less(a, b)` says that `a`

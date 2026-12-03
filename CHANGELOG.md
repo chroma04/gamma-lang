@@ -26,16 +26,20 @@ Versions and what each kind of change means are described in
   a longer word or as a common synonym (`minimum` finds `smallest`), or else the closest
   lines; a query with symbols is matched exactly. Diagnostics cite rules by
   section, so a citation is one command away from the rule.
-- **`gamma primer`** prints a few pages on the language and the tool for a programmer, or a
+- **`gamma primer`** prints a terse briefing (about 4,000 tokens) for a programmer, or a
   coding agent, starting on Gamma code: the rules that differ from other languages, the
-  idioms and library calls used all the time, and the commands. Its examples are compiled
-  and run by the test suite.
+  everyday idioms and library calls, and the commands, leaving rarer topics to
+  `gamma spec --search` and `gamma doc`. Its examples are compiled and run by the test
+  suite.
 - `gamma new` and `gamma init` also write an `AGENTS.md` that points coding agents at
   `gamma primer`, `gamma spec` and the commands that check their work.
 - Release archives include the specification and the primer in `lib/gamma/doc/`.
 
 ### Documentation
 
+- Every example in the doc comments of the standard library is now a complete program or
+  test that the test suite compiles and runs, and so is each example `gamma doc` prints.
+  Doc comments must fence code blocks and name their language.
 - The examples of `std/fiber` and `std/thread`, and guide chapter 12, passed the task's
   type to `spawn` positionally, which is an error: it is inferred (`spawn(worker, &a,
   stack)`). Spec §14 now names `std/fiber` and `std/fiber/channel` as the usual way to run

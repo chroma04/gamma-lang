@@ -133,7 +133,7 @@ what it checks, what it needs and when it skips itself.
 | Suite | Tests |
 | --- | --- |
 | `conformance` | every file of `tests/conformance/` (below) |
-| `examples`, `doc_examples` | the programs in `examples/`; the code blocks of the guides (below) |
+| `examples`, `doc_examples` | the programs in `examples/`; the code blocks of the primer, the guides and the doc comments of `lib/` (below) |
 | `cli`, `testing_cli`, `repl`, `lsp` | the command line (with `gamma primer`, `gamma spec`, and a check that every `§N.M` citation in `compiler/`, `lib/` and the documentation names a section of the specification), `gamma test` and `gamma bench`, `gamma repl`, the language server |
 | `fmt`, `lint`, `fix`, `doc` | the formatter, `gamma lint`, `gamma fix` and the documentation generator (the checked-in `docs/std/` must be current) |
 | `lir` | the lowered form of function bodies: golden dumps of `tests/lir/*.gm` (`BLESS=1` rewrites them), and every conformance program and example lowers with no fault the verifier finds |
@@ -343,8 +343,14 @@ tools/test.sh --filter wordfreq examples/
 ### Documentation examples
 
 The code blocks of the primer (`docs/primer.md`, printed by `gamma primer`) and of the guides
-for C, Rust and Zig programmers (`docs/guide/for-*-programmers.md`) are checked by the
-`doc_examples` suite. A block tagged `gamma` is a whole program that must be formatted
+for C, Rust and Zig programmers (`docs/guide/for-*-programmers.md`), and those in the doc
+comments (`///`, `//!`) of every `.gm` file under `lib/`, are checked by the
+`doc_examples` suite. In a doc comment every code block must be fenced and name its
+language (```` ```gamma test ````, ```` ```text ````, ...): an indented or untagged block is
+an error, so no library example goes unchecked. Prefer a `gamma test` block that shows a
+call and its result with `expect_eq`; for an API that cannot run in a test (the network,
+say), a `gamma` program whose `main` does nothing still type-checks the functions around
+it. Regenerate `docs/std/` afterwards. A block tagged `gamma` is a whole program that must be formatted
 (`gamma fmt --check`) and must run with `gamma run --backend=interp` and with
 `gamma run --backend=c`, printing what the `output` block after it shows; `gamma test` blocks
 must pass `gamma test` (through C); `gamma error` blocks must be rejected with errors exactly
@@ -355,6 +361,7 @@ and tests are named `<document>:<line>`:
 
 ```sh
 tools/test.sh --filter for-rust doc_examples/
+tools/test.sh --filter lib/std/fiber doc_examples/
 ```
 
 ## Benchmarks

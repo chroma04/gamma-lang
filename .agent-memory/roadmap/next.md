@@ -6,7 +6,7 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 ## Always
 - Keep `CHANGELOG.md` `## Unreleased` current (0.4.0 is the last release section).
 - Keep `docs/primer.md` true and short when the language changes (its examples are tested;
-  its prose is not). New spec sections renumbered? `cli/section_citations_name_sections`.
+  its prose is not). Std doc comments: fenced, language-tagged blocks only (checked). New spec sections renumbered? `cli/section_citations_name_sections`.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
@@ -20,8 +20,8 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
   gm_fs_open_dir) are exercised only by Windows CI.
 
 - Agent-facing CLI follow-ups (decisions/079 "Not done"): cited sections in JSON
-  diagnostics, `gamma doc --brief`, check the examples in std doc comments (one rotted);
-  re-run the cold-agent trial after primer edits.
+  diagnostics, `gamma doc --brief`; re-run the cold-agent trial on the compressed primer
+  (fibers/C now only pointers to `gamma doc std/fiber` / §19).
 
 ## 2. Performance (measure first; callgrind recipe in docs/contributing.md)
 Empty: s85 (decisions/077) did or dropped every follow-up. Leftovers noted there (payload

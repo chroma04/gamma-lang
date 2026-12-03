@@ -4,15 +4,13 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
-- Compile-time value parameters: `N: usize` in a type's parameters (always compile-time)
-  but `N :: usize` in a function's (s89 trial 2: the agent had to search for the struct
-  form). Options: accept `::` in type parameters too, or require it there (breaking).
-  Flagged to the user; primer states the asymmetry meanwhile.
 - Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
   worker); procedure now in docs/contributing.md. Watch.
 
 
 ## Settled — do not re-flag (reason)
+- `N: usize` in a type's parameters vs `N :: usize` in a function's (s89 trial 2): user
+  decided "fine as is". The primer states the asymmetry.
 - Integer limits written `T.MAX`/`i64.min` (s89, twice): §5.2 + §23.4 now name
   `@max_value(T)`; check/construct.gm `integer_limit` reports it with a fix.
 Done: format template code size (s78, decisions/073: shared bodies, no language change), function value as a format value / inferred type argument is an error (s75, §16.2), stale-element-pointer through struct pointers (060), dangling-address lint + errors (044/045), pub(package) (044), composite keys

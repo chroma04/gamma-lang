@@ -4,21 +4,26 @@
 
 JSON as in RFC 8259 (and ECMA-404): a parser into a value tree, and a writer.
 
-    json :: import "std/json"
+```gamma test
+json :: import "std/json"
 
-    doc := try json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}")
+test "parse and write JSON" {
+    doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"))
     defer doc.deinit()
-    name := doc.root.get("name")                      // ?Value; .String("gamma")
-
+    expect_eq(doc.root.get("name")?, json.Value.String("gamma"))
     out := list(u8)
     defer out.deinit()
-    try json.write(&out, doc.root, 2)                 // the tree again, indented
-
-    w := json.writer(&out, 0)                         // or build output directly
-    try w.begin_object()
-    try w.key("id")
-    try w.write_int(7)
-    try w.end_object()                                // {"id":7}
+    ok(json.write(&out, doc.root))                  // the tree again; 2 would indent it
+    expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}")
+    out.clear()
+    w := json.writer(&out)                          // or build output directly
+    ok(w.begin_object())
+    ok(w.key("id"))
+    ok(w.write_int(7))
+    ok(w.end_object())
+    expect_eq(string(out.items), "{\"id\":7}")
+}
+```
 
 Parsing. `parse` accepts exactly the texts the RFC's grammar describes: any JSON value
 at the top level, surrounded by the four whitespace bytes (space, tab, line feed,

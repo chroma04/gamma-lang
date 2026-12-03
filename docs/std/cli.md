@@ -8,20 +8,35 @@ The program describes its options in a table of `Opt` and matches over what `par
 yields. Nothing allocates and nothing is reflected: the yielded strings are slices of
 the arguments, and `help` appends the usage text to a list you own.
 
-    cli :: import "std/cli"
+```gamma
+cli :: import "std/cli"
+
+main :: fn() needs Out {
     opts := [_]cli.Opt(
         cli.Opt(short: 'v', long: "verbose", help: "print more"),
         cli.Opt(short: 'o', long: "output", value: "file", help: "where to write"),
     )
-    for a in cli.parse(args()[1..], opts[..]) {
+    // A program reads `Env.args()[1..]`; this one parses a fixed command line.
+    args := [_]string("-v", "--output=a.txt", "in.txt", "-q", "-o")
+    for a in cli.parse(args[..], opts[..]) {
         match a {
-            .Opt(o) => …                      // o.index into opts, o.value ("" for flags)
-            .Pos(p) => …
-            .Unknown(u) => …
-            .MissingValue(i) => …
-            .UnexpectedValue(i) => …
+            .Opt(o) => print("option {}={}\n", opts[o.index].long, o.value)
+            .Pos(p) => print("file {}\n", p)
+            .Unknown(u) => print("unknown {}\n", u)
+            .MissingValue(i) => print("{} needs a value\n", opts[i].long)
+            .UnexpectedValue(i) => print("{} takes no value\n", opts[i].long)
         }
     }
+}
+```
+
+```output
+option verbose=
+option output=a.txt
+file in.txt
+unknown -q
+output needs a value
+```
 
 The rules are those of GNU getopt without abbreviations or permutation: options and
 positional arguments may be mixed, `--` ends the options, and a lone `-` is a
@@ -107,13 +122,15 @@ Appends help text for `opts` to `out`: `usage: ` and `usage`, a blank line, `opt
 and one line per option, with the descriptions aligned in a column two spaces after
 the longest option:
 
-    usage: tool [options] <file>
+```text
+usage: tool [options] <file>
 
-    options:
-      -v, --verbose        print more
-      -o, --output <file>  where to write
-          --color          use colors
-      -h                   show this help
+options:
+  -v, --verbose        print more
+  -o, --output <file>  where to write
+      --color          use colors
+  -h                   show this help
+```
 
 An option without a short form is indented to line up with the long forms; one
 without a help text ends its line after the option; one with neither a short nor a

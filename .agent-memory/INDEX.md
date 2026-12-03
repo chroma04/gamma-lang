@@ -30,8 +30,8 @@
   s87 0.4.0 release prep + cleanup (`scripts/` folded into `tools/`).
   s88 Peregrine Fil-C evaluated for Safe on Windows/macOS (078): wait for ucontext.
   s89 agent-facing CLI (079): `gamma primer` (docs/primer.md, examples harness-checked),
-  `gamma spec` (compiler/manual), `gamma doc std/X`, AGENTS.md in `gamma new`. `## Unreleased`
-  started in CHANGELOG.
+  `gamma spec` (compiler/manual), `gamma doc std/X`, AGENTS.md in `gamma new`; std doc-comment examples
+  checked by doc_examples. `## Unreleased` started in CHANGELOG.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 

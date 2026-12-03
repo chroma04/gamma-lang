@@ -1,4 +1,5 @@
-//! Checks the code examples in the documents listed in `CHECKED_DOCS`.
+//! Checks the code examples in the documents listed in `CHECKED_DOCS`, and in the doc
+//! comments (`///`, `//!`) of the libraries under `lib/`.
 //!
 //! In those documents every fenced code block whose info string starts with
 //! `gamma` is checked according to the words that follow it:
@@ -14,7 +15,11 @@
 //!   the text gives.
 //! - ```` ```gamma fragment ```` is part of a program and is not checked.
 //!
-//! Blocks in other languages (`c`, `rust`, `sh`, ...) are not checked. Programs run
+//! Blocks in other languages (`c`, `rust`, `sh`, `text`, ...) are not checked. In doc
+//! comments every code block must be fenced and name its language, so that no example
+//! escapes checking: an untagged fence or an indented code block is an error there. A
+//! doc comment's lines, without `///` or `//!` and one space, are its document; its block
+//! names use the line numbers of the source file. Programs run
 //! in the interpreter and, where a C compiler is available and `GAMMA_TEST_C` is not
 //! 0, through the C back end too; both must agree. Tests run through the C back end,
 //! so `test` blocks are checked only where it is available.
@@ -32,14 +37,92 @@ CHECKED_DOCS :: [_]string("docs/primer.md", "docs/guide/for-c-programmers.md", "
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     out.push(kit.Test(name: "fence_parsing", run: fence_parsing))!
+    out.push(kit.Test(name: "doc_comment_documents", run: doc_comment_documents))!
     out.push(kit.Test(name: "documents_are_well_formed", run: documents_are_well_formed))!
-    for doc in CHECKED_DOCS {
-        text := fs.read_all(kit.join(cfg.root, doc)) else continue
+    for doc in all_documents(cfg.root) {
+        text := document_text(cfg.root, doc) else continue
         bs := blocks(doc, text) else continue
         for b in bs.items {
             out.push(kit.Test(name: b.name, run: doc_example, param: b.name))!
         }
     }
+}
+
+/// The documents whose examples are checked: `CHECKED_DOCS` and the `.gm` files of `lib/`,
+/// relative to the repository root.
+all_documents :: fn(root: string) -> []string needs Alloc + Fs {
+    out := list(string)
+    out.extend(CHECKED_DOCS)!
+    library_files(root, "lib", &out)
+    return out.items
+}
+
+library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
+    entries := kit.list_dir(kit.join(root, rel)) else return
+    for e in entries {
+        child := str.format("{}/{}", rel, e.name)!
+        if e.kind is .Dir {
+            library_files(root, child, out)
+        } else if e.name.ends_with(".gm") {
+            out.push(child)!
+        }
+    }
+}
+
+/// The text whose fences are the examples of `doc`: the file itself for a Markdown
+/// document, the doc comments of a source file (`doc_comments`).
+document_text :: fn(root, doc: string) -> ?string needs Alloc + Fs {
+    text := fs.read_all(kit.join(root, doc)) else return null
+    if not doc.ends_with(".gm") { return text }
+    return doc_comments(text) else null
+}
+
+/// The doc comments of a source file as a Markdown document with the file's line numbers:
+/// each `///` or `//!` line without its marker and one space, and every other line empty.
+/// Fails if a fence is left open at the end of a comment, or if a code block is not fenced
+/// with a language (an indented block, or a fence without an info string).
+doc_comments :: fn(source: string) -> string!string needs Alloc {
+    out := list(u8)
+    n: usize = 0
+    in_fence := false
+    previous_blank := true
+    for line in str.lines(source) {
+        n += 1
+        trimmed := str.trim_start(line)
+        rest := str.strip_prefix(trimmed, "///") else str.strip_prefix(trimmed, "//!")
+        if r := rest {
+            text := str.strip_prefix(r, " ") else r
+            fence := str.trim(text).starts_with("```")
+            if fence and not in_fence and str.trim(str.trim(text)[3..]).len is 0 {
+                return !str.format("line {}: a code block in a doc comment must name its language (```gamma, ```text, ...)", n)!
+            }
+            if fence { in_fence = not in_fence }
+            if not in_fence and not fence and previous_blank and text.starts_with("    ") and str.trim(text).len > 0 {
+                return !str.format("line {}: an indented code block in a doc comment; fence it and name its language (```gamma, ```text, ...)", n)!
+            }
+            previous_blank = str.trim(text).len is 0
+            out.extend(text)!
+        } else {
+            if in_fence { return !str.format("line {}: a code block is not closed in its doc comment", n)! }
+            previous_blank = true
+        }
+        out.push('\n')!
+    }
+    return out.items
+}
+
+doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    src := "//! Module.\n//!\n//! ```gamma test\n//! test \"x\" {}\n//! ```\n\n/// A thing.\nx :: 1\n"
+    text := doc_comments(src) else e => return !t.fail("{}", e)
+    try t.expect_text("the document", "Module.\n\n```gamma test\ntest \"x\" {}\n```\n\nA thing.\n\n", text)
+    bs := blocks("m.gm", text) else e => return !t.fail("{}", e)
+    try t.check(bs.items.len is 1 and bs.items[0].name is "m.gm:3", "{} blocks", bs.items.len)
+    for bad in ("//! ```\n//! x\n//! ```\n", "//! Text.\n//!\n//!     code\n", "//! ```gamma\n//! x\nx :: 1\n") {
+        if doc_comments(bad) is not !_ { return !t.fail("accepted {}", kit.quote(bad)) }
+    }
+    // Indented continuation lines of a list item are not code.
+    _ = doc_comments("//! - item\n//!   more\n") else e => return !t.fail("{}", e)
+    return ()
 }
 
 Kind :: union { Run, Test, Error }
@@ -148,10 +231,16 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// Every checked document has well-formed fences, block kinds and output blocks.
 documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    for doc in CHECKED_DOCS {
-        text := try t.read(t.repo(doc))
-        _ = blocks(doc, text) else e => return !t.fail("{}: {}", doc, e)
+    problems := list(u8)
+    for doc in all_documents(t.cfg.root) {
+        source := try t.read(t.repo(doc))
+        text := if doc.ends_with(".gm") { doc_comments(source) else e => { problems.write("{}: {}\n", doc, e)!; continue } } else { source }
+        _ = blocks(doc, text) else e => {
+            problems.write("{}: {}\n", doc, e)!
+            continue
+        }
     }
+    if problems.items.len > 0 { return !t.fail("{}", string(problems.items)) }
     return ()
 }
 
@@ -159,7 +248,7 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 find_block :: fn(t: ^kit.T, name: string) -> kit.Fail!Block needs Alloc + Fs {
     colon := str.rfind(name, ":") else return !t.fail("bad block name {}", name)
     doc := name[0..colon]
-    text := try t.read(t.repo(doc))
+    text := document_text(t.cfg.root, doc) else return !t.fail("cannot read the examples of {}", doc)
     bs := blocks(doc, text) else e => return !t.fail("{}: {}", doc, e)
     for b in bs.items {
         if b.name is name { return b }

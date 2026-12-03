@@ -4,11 +4,16 @@
 
 Base16 as in RFC 4648 section 8, two hexadecimal digits per byte.
 
-    hex :: import "std/encoding/hex"
+```gamma test
+hex :: import "std/encoding/hex"
+
+test "hex" {
     buf: [16]u8 = ---
-    text := hex.encode("Hi!", buf[..], false)          // "486921"
+    expect_eq(hex.encode("Hi!", buf[..], false), "486921")
     raw: [8]u8 = ---
-    data := try hex.decode("4869", raw[..])            // "Hi"
+    expect_eq(string(ok(hex.decode("4869", raw[..]))), "Hi")
+}
+```
 
 Encoding and decoding write into a buffer you supply and return the part of it that was
 written, or append to a `List(u8)`. Nothing else allocates, and nothing performs

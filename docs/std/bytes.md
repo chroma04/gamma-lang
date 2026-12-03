@@ -8,12 +8,27 @@ Integers and floats are converted to and from bytes in the order you choose, so 
 same code works on every target. The functions here take a byte slice and read or write
 at its start; `Reader` is a cursor for taking a record apart field by field.
 
-    bytes :: import "std/bytes"
-    n := bytes.read_int(u32, header[0..4], .Big)
+```gamma test
+bytes :: import "std/bytes"
+
+Short :: union { Short }
+
+/// A record: a kind byte, a little-endian length and that many bytes.
+body_of :: fn(packet: []const u8) -> Short![]const u8 {
     r := bytes.Reader(data: packet)
     kind := r.byte() else return !.Short
     len := r.int(u16, .Little) else return !.Short
-    body := r.take(usize(len)) else return !.Short
+    _ = kind
+    return r.take(usize(len)) else return !.Short
+}
+
+test "reading binary data" {
+    header := [_]u8(0, 0, 1, 2)
+    expect_eq(bytes.read_int(u32, header[0..4], .Big), 258)
+    expect_eq(ok(body_of([_]u8(7, 2, 0, 'h', 'i'))), "hi")
+    expect(body_of([_]u8(7, 9, 0)) is !.Short)
+}
+```
 
 Integers are stored in `@size_of(T)` bytes, so `T` should be 8, 16, 32, 64 or 128
 bits wide (an odd width such as `u24` occupies the next power of two). Nothing here

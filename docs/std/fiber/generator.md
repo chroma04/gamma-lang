@@ -8,26 +8,34 @@ An iterator is a function that performs `Yield(T)` (§13). `for` drives it from 
 consumer's side, so two iterators cannot be advanced alternately. A `Generator` runs an
 iterator on a fiber of its own and hands out its values one at a time with `next()`:
 
-    gen :: import "std/fiber/generator"
+```gamma test
+gen :: import "std/fiber/generator"
 
-    count_to :: fn(limit: ^u32) needs Yield(u32) {
-        for i in 1..=limit^ { yield(i) }
+count_to :: fn(limit: ^u32) needs Yield(u32) {
+    for i in 1..=limit^ { yield(i) }
+}
+
+dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
+    total: u32 = 0
+    while x := a.next() {               // null once the iterator has returned
+        y := b.next() else break
+        total += x * y
     }
+    return total
+}
 
-    dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
-        total: u32 = 0
-        while x := a.next() {               // null once the iterator has returned
-            y := b.next() else break
-            total += x * y
-        }
-        return total
-    }
+STACK :: 64 * 1024
 
+test "two generators in lockstep" {
+    stacks := ok(make(u8, 3 * STACK))
+    defer free(stacks)
     n := u32(5)
     m := u32(7)
-    ga := gen.generator(count_to, &n, stack_a)      // nothing runs yet
-    gb := gen.generator(count_to, &m, stack_b)
-    total := gen.pull(main_stack, fn() => dot(&ga, &gb))
+    ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK])      // nothing runs yet
+    gb := gen.generator(count_to, &m, stacks[2 * STACK..])
+    expect_eq(gen.pull(stacks[0..STACK], fn() => dot(&ga, &gb)), 55)
+}
+```
 
 #### Shape
 
@@ -70,12 +78,41 @@ returned, can be used anywhere: it starts afresh, or gives `null`.
 `pull` is `driver` and `with` combined. To `return` or `break` out of the consumer's code,
 install the driver yourself and call `Pull.finish()` at the end of the body:
 
+```gamma
+gen :: import "std/fiber/generator"
+
+count_to :: fn(limit: ^u32) needs Yield(u32) + Out {
+    defer print("producer cancelled\n")
+    for i in 1..=limit^ { yield(i) }
+}
+
+first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 needs Out {
     d := gen.driver(u32, Out)
     defer d.close()
-    with &d on main_stack {
-        if x := ga.next() { return x }          // cancels the generators still suspended
+    with &d on stack {
+        while x := g.next() {
+            if x > min { return x }     // cancels the generators still suspended
+        }
         gen.Pull.finish()
     }
+    return null
+}
+
+STACK :: 64 * 1024
+
+main :: fn() -> AllocError!() needs Alloc + Out {
+    stacks := try make(u8, 2 * STACK)
+    defer free(stacks)
+    n := u32(10)
+    g := gen.generator(count_to, &n, stacks[STACK..])
+    print("{}\n", first_over(&g, 3, stacks[0..STACK])?)
+}
+```
+
+```output
+producer cancelled
+4
+```
 
 ## Structs
 

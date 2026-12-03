@@ -3,11 +3,10 @@
 User asked (s89) to make the CLI "more conducive to agentic development", suggesting a
 compressed spec. Built:
 
-- `gamma primer` prints `docs/primer.md` (~480 lines, 17 KB ≈ 4.5k tokens; the spec is
-  341 KB ≈ 90k tokens, so ~20x). Contents: the tool table, one first program, "rules that
-  differ" (each a compile error), types table, control flow, optionals/errors, memory,
-  functions/generics/closures, effects/iteration, modules/tests/library, where to read
-  more. Every `gamma` block is in `CHECKED_DOCS` (tests/harness/doc_examples), so the
+- `gamma primer` prints `docs/primer.md` (424 lines, 15 KB ≈ 3.9k tokens; the spec is
+  341 KB ≈ 90k tokens). Contents: lookup commands, tool list, "rules that differ" (each a
+  compile error), types (text block), basics, optionals/errors, memory, functions/generics,
+  effects/iteration (+ fiber/thread/C pointers), modules/tests/library. Every `gamma` block is in `CHECKED_DOCS` (tests/harness/doc_examples), so the
   primer cannot drift from the compiler. It is a briefing, the guide is the tutorial;
   see the trials below for why each section exists.
 - `gamma spec [SECTION...] | --toc SECTION | --search TEXT` (compiler/manual/manual.gm):
@@ -52,9 +51,26 @@ cost was finding things, not errors. Primer gained: generic type with value para
 `---` needs plain data / `[N]T(fill: x)`, inferable type params by name only, "Fibers
 and channels" and "Calling C" sections (tested; C one is a `gamma test` block since the
 interpreter has no FFI). Spec §14 intro note names std/fiber. Primer is now 635 lines
-(~23 KB, ~6k tokens): over the 500 budget, by evidence; trim only with a trial.
-Doc-comment examples in lib/std (`//!` indented code) are NOT checked by any suite: that is
-how the spawn example rotted. Candidate: extract and check them like CHECKED_DOCS.
+(~23 KB, ~6k tokens), then compressed (below).
+
+## Compression (s89, user: "primarily agent-facing… concise… omit things an agent can
+search for… doesn't have to be pretty")
+635 → 424 lines. Dropped: the 4 `gamma error` blocks (the rules list states them;
+conformance tests cover them), the fiber and C examples (now 6 bullet lines pointing to
+`gamma doc std/fiber`, whose examples are checked, and §19), "Where to read more" (moved
+to the top as lookup commands), tables → `text` blocks, control-flow example merged into
+"Basics", Stack example merged into functions. Kept every trial-1/2 lesson as a bullet.
+Not re-trialled yet (roadmap/next.md).
+
+## Doc-comment examples checked (s89, user asked)
+doc_examples (tests/harness/doc_examples) also reads every lib/**/*.gm: `doc_comments`
+turns `///`/`//!` lines into a document (other lines blank, so line numbers match).
+Indented or untagged code blocks are errors (`documents_are_well_formed`), so nothing
+escapes. All 41 old indented std examples rewritten: mostly `gamma test` (expect_eq of
+the result), `gamma` + `output` for fibers/io/thread/process, `gamma` with an empty
+`main` to type-check net functions, `text` for API listings. Gotchas met: `collect` lists
+must be deinit'd (leak check), `random.range(u8(1), 7)` not `(u8, 1, 7)`, a scheduler's
+tasks need exactly its `Sched(E)`.
 
 ## Concept search (s89, user asked)
 `--search` (compiler/manual/search.gm): a query of letters/digits/`_`/`-`/spaces is words;
