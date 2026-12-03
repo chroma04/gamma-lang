@@ -45,7 +45,8 @@ which also show what each example prints.
 
 The standard library is meant to let a newcomer write a first real program in each of nine
 domains with no package (specification §22.2). These are the reference implementations of
-the domains' starter programs; a domain is complete when every row has one (§22.3).
+the domains' starter programs; a domain is complete when every row has one (§22.3), as
+every domain now is.
 
 | Domain | Starter program | Reference |
 | --- | --- | --- |
@@ -69,8 +70,10 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Command-line tools | colors that turn off when they should | [`search.gm`](search.gm) |
 | Command-line tools | interactive questions with validated answers | [`loan.gm`](loan.gm) |
 | Network and web | JSON API server | [`todo_api.gm`](todo_api.gm) |
-| Network and web | fetch a resource over HTTP and decode its JSON | not yet |
-| Network and web | line-based TCP chat server | not yet ([`echo.gm`](echo.gm) is a one-client echo server) |
+| [`whereis.gm`](whereis.gm) | asks a web service where an internet address is | `std/http` `get`, `std/json` lookups, `url.encode`, tests against a canned service on the in-memory network |
+| [`chat.gm`](chat.gm) | a line-based chat server for any number of clients | `std/net`, a thread per client, a `Mutex` around shared state, reading lines from a socket |
+| Network and web | fetch a resource over HTTP and decode its JSON | [`whereis.gm`](whereis.gm) |
+| Network and web | line-based TCP chat server | [`chat.gm`](chat.gm) |
 | Concurrency | process files in parallel on threads | [`threads.gm`](threads.gm) |
 | Concurrency | producer-consumer pipeline over channels | [`fibers.gm`](fibers.gm) |
 | Concurrency | generator streaming values lazily | [`generators.gm`](generators.gm) |

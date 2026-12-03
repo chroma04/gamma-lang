@@ -110,7 +110,8 @@ Versions and what each kind of change means are described in
   timestamped readings); `checks.gm` (runs commands, captures their output and
   status); `tally.gm` (a timestamped log of events and durations); `csvtool.gm`
   (subcommands with generated help); `loan.gm` (interactive questions with validated
-  answers); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
+  answers); `whereis.gm` (an HTTP client that decodes JSON); `chat.gm` (a TCP chat
+  server with a thread per client); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 

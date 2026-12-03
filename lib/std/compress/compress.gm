@@ -68,7 +68,7 @@ pub NO_LIMIT :: @max_value(usize)
 // Huffman codes whose length is at most this are decoded with one table lookup.
 FAST_BITS: u32 : 10
 
-// A canonical Huffman code (RFC 1951 §3.2.2): the number of codes of each length, the
+// A canonical Huffman code (RFC 1951, section 3.2.2): the number of codes of each length, the
 // symbols in code order, and a table indexed by the next FAST_BITS input bits whose
 // entries are `symbol << 4 | length`, or 0 for codes longer than FAST_BITS.
 Huffman :: struct {
@@ -213,7 +213,7 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
 }
 
 // Base lengths and extra bits of the length symbols 257..285, and the same for the
-// distance symbols 0..29 (RFC 1951 §3.2.5).
+// distance symbols 0..29 (RFC 1951, section 3.2.5).
 LEN_BASE: [29]u16 : [_]u16(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258)
 LEN_EXTRA: [29]u8 : [_]u8(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
 DIST_BASE: [30]u16 : [_]u16(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
@@ -260,7 +260,7 @@ fixed_codes :: fn(lit: ^Huffman, dist: ^Huffman) {
     _ = build(dist, d[..])
 }
 
-// Reads the code descriptions of a block of type 2 (RFC 1951 §3.2.7).
+// Reads the code descriptions of a block of type 2 (RFC 1951, section 3.2.7).
 dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     at := offset(z)
     nlen := usize(try take_bits(z, 5)) + 257

@@ -42,17 +42,14 @@ them only with a profile that shows them.
 - Editors (need a desktop, the user's): Zed extension untried in real Zed; Emacs mode
   tested in batch only (CI).
 
-## 4. Standard library: finish the domains (spec §22, decisions/080)
-Track in examples/README.md "Starter programs" (each row: a tested example using std only).
-Next modules, roughly by value (starter route; keep the ceilings):
+## 4. Standard library (spec §22, decisions/080)
+Every starter row of examples/README.md has a tested reference example (s91): the nine
+domains are complete. New modules only with evidence (keep the ceilings). Follow-ups:
 - std/big follow-ups if a program needs them: subquadratic `to_string` (D&C by 10^(9·2^k);
   now O(n²): 77k digits 107 ms, 456k digits ~4 s in Fast), bitwise ops on negatives.
 - Follow-up: compiler/load/toml.gm (partial reader, line-based errors) could be replaced by
   std/toml (Entry.at → toml.position for lines); touches load/manifest.gm, pkg/lock.gm,
   pkg/edit.gm and their message tests. Not started.
-- Examples still to write with existing modules: HTTP fetch + JSON client
-  (http — needs a test server: use send_request/read_reply over loopback in its tests),
-  TCP chat (net + fibers or threads).
 - http follow-ups if evidence: `Date` header, keep-alive, concurrent serve on threads.
 
 ## 5. Language (only with evidence)

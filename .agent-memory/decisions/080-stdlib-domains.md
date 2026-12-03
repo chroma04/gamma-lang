@@ -148,3 +148,12 @@ finite. Decided design (all in gamma-spec.md §22):
 - loan: echoes answers when `In.terminal()` is null, so piped transcripts read naturally;
   `ask(T, …, parse: fn(string) -> string!T)` with the explanation as the error.
 - Renamed examples/data/tidy-notes.md → tidy-readme.md (repo hygiene word rule).
+
+## Batch 10 (s91): examples whereis, chat — every starter row done
+- whereis: real plain-HTTP JSON service (ip-api.com, `--api URL` to override); main uses
+  `http.get`; tests split send_request / handle_connection (canned handler capturing a
+  struct) / read_reply on the in-memory network, then the same `report` as main. .run
+  cases are tests + usage errors only (no live network in CI).
+- chat: thread per client (`thread.defaults` body may call Sys ops like `lock`), Room
+  guarded by a Mutex, sends under the lock (documented trade-off). Checked end to end with
+  real sockets (python clients, 3 users). .run: tests + bad port.

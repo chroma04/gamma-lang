@@ -14,6 +14,11 @@ Before flagging, check "Settled" below: those are decided.
   `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
   types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
   around by passing `?Format` instead. Small; do it if it recurs.
+- `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
+  `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
+  bare `null` fallback always discards the error (uniform whatever T is); conformance
+  run/else_null_on_optional_result.gm. Idiom: `got := x else break; v := got else break`.
+  If it recurs, consider a diagnostic note when `??S` meets an expected `S`.
 - Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
   `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
   options and positionals, so the program takes `args[0]` as the command itself).

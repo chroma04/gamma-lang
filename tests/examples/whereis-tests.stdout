@@ -1,0 +1,4 @@
+test "a place" ... ok
+test "the service does not know the address" ... ok
+test "errors from the service" ... ok
+3 passed, 0 failed

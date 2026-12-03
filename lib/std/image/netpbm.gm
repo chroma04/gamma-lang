@@ -54,12 +54,14 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
         p.pos += 1
     }
     // Every sample takes at least a byte (a bit in raw PBM): checked before the pixels
-    // are allocated, so a header claiming a huge size fails without using memory.
-    pixels := width *? height else return !.TooLarge
+    // are allocated, so a header claiming a huge size fails without using memory. A size
+    // whose byte count overflows cannot be in the data either: the same error on every
+    // platform.
+    pixels := width *? height else return !.Malformed(data.len)
     wide := maxval > 255
     sample_bytes: usize = if wide { 2 } else { 1 }
     stride := (width + 7) / 8
-    need := if kind is 4 { stride *? height } else { pixels *? channels *? (if kind >= 5 { sample_bytes } else { 1 }) } else return !.TooLarge
+    need := if kind is 4 { stride *? height } else { pixels *? channels *? (if kind >= 5 { sample_bytes } else { 1 }) } else return !.Malformed(data.len)
     if data.len - p.pos < need { return !.Malformed(data.len) }
     img := try new(width, height)
     errdefer img.deinit()
