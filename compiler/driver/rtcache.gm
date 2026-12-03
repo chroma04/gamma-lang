@@ -190,6 +190,7 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
     fl := str.join(flags, "\0")!
     objects := list(string)
     todo_c := list(string)
+    todo_c_final := list(string)
     todo_tmp := list(string)
     todo_obj := list(string)
     day := Clock.wall() - 86400 * NS_PER_SECOND
@@ -207,19 +208,24 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
         if not line_paths and adopt_object(src, dir, str.format("unit-{}", key)!) { continue }
         c_file := str.format("{}.c", stem)!
         text: string = if line_paths { cgen.resolve_lines(src, c_file) } else { src }
+        // The compiler reads a private copy: a concurrent build of the same unit may be
+        // replacing the cache's `.c` file, which Windows refuses while it is open.
         tmp_c := private_name(dir, str.format("unit-{}", key)!, "c")
         fs.write_all(tmp_c, text) else return .NoCache
-        rename_or_remove(tmp_c, c_file) else return .NoCache
-        todo_c.push(c_file)!
+        todo_c.push(tmp_c)!
+        todo_c_final.push(c_file)!
         todo_tmp.push(private_name(dir, str.format("unit-{}", key)!, "o"))!
         todo_obj.push(obj)!
     }
     if todo_c.items.len > 0 {
         if not compile_objects(tc, flags, todo_c.items, todo_tmp.items, jobs) {
             for o in todo_tmp.items { _ = Fs.remove(o) }
+            for c in todo_c.items { _ = Fs.remove(c) }
             return .Failed
         }
         for i, tmp in enumerate(todo_tmp.items) {
+            // The source stays next to its object, for `#line` directives and debuggers.
+            _ = rename_or_remove(todo_c.items[i], todo_c_final.items[i])
             rename_or_remove(tmp, todo_obj.items[i]) else {
                 eprint("gamma: cannot put {} in the cache\n", todo_obj.items[i])
                 return .Failed

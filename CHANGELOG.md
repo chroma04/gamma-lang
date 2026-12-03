@@ -141,6 +141,13 @@ Versions and what each kind of change means are described in
   stack)`). Spec §14 now names `std/fiber` and `std/fiber/channel` as the usual way to run
   tasks.
 
+### Fixed
+
+- Builds running at the same time that compiled the same cached C unit could fail on
+  Windows with `Permission denied`: one replaced the unit's source in the cache while the
+  other's C compiler was reading it. Each build now compiles a private copy and moves it
+  into the cache afterwards.
+
 ## 0.4.0 - 2026-11-22
 
 This release gives both back ends one lowered form (LIR) that the interpreter compiles
