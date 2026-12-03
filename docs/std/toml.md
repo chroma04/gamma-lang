@@ -20,7 +20,7 @@ test "read a configuration" {
 
     out := list(u8)
     defer out.deinit()
-    ok(toml.write(&out, doc.root.as_table()?))
+    ok(toml.write(&out, doc.root.as_table()!))
     expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
 }
 ```

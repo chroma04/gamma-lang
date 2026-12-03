@@ -204,7 +204,8 @@ try x                         unwrap, or return the error (lifted into a wider u
 x else d, x else e => d       unwrap or d (lazy; d may be return/continue/break)
 if v := x {}, while v := f()  bind if present / successful
 if !e := x {}                 bind the error
-x?  x!                        unwrap or TRAP (not propagation)
+x!                            unwrap ?T or E!T, or TRAP (not propagation)
+x?.f                          null if x is null, else x!.f (one level of ?)
 ```
 
 Errors are usually unions. Combine them in one (`union { Io: IoError, Mem: AllocError }`)

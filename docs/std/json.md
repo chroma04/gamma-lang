@@ -10,7 +10,7 @@ json :: import "std/json"
 test "parse and write JSON" {
     doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"))
     defer doc.deinit()
-    expect_eq(doc.root.get("name")?, json.Value.String("gamma"))
+    expect_eq(doc.root.get("name")!, json.Value.String("gamma"))
     out := list(u8)
     defer out.deinit()
     ok(json.write(&out, doc.root))                  // the tree again; 2 would indent it

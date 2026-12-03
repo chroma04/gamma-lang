@@ -9,7 +9,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     }
     total: u64 = 0
     for i in 0..1000000 {
-        total += u64(m.get(i)?)
+        total += u64(m.get(i)!)
     }
     print("{}\n", total)
     return ()

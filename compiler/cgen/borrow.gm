@@ -54,7 +54,7 @@ steady_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
         s := compute_steady(g)
         g.steady = s
     }
-    all := g.steady?
+    all := g.steady!
     // A copy: callers adjust it.
     copy := list(bool)
     for x in all[f] { copy.push(x)! }

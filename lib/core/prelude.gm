@@ -638,7 +638,7 @@ pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
 
 /// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
 pub empty_slice :: fn(T: type) -> []T {
-    p := @align_of(T).to_ptr([^]T)?
+    p := @align_of(T).to_ptr([^]T)!
     return p[0..0]
 }
 

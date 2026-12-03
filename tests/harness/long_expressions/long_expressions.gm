@@ -135,7 +135,8 @@ long_ill_typed_chains_are_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         IllTyped(name: "bad_index", link: "[0]", message: "cannot index"),
         IllTyped(name: "bad_call", link: "(1)", message: "cannot call"),
         IllTyped(name: "bad_deref", link: "^", message: "dereferences a pointer"),
-        IllTyped(name: "bad_unwrap", link: "?", message: "unwraps an optional"),
+        IllTyped(name: "bad_unwrap", link: "!", message: "unwraps an optional or a result"),
+        IllTyped(name: "bad_chain", link: "?.c", message: "needs an optional"),
     )
     for c in cases {
         try check_error(t, "check", c.name, chain_program("", "a: i32", "a", c.link, 50000), c.message)

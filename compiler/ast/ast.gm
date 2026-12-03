@@ -224,10 +224,12 @@ pub ExprKind :: union {
     Else: ElseExpr
 
     // Postfix operators.
-    /// `e?` (§10.3).
-    OptUnwrap: ^Expr
+    /// The `e?` of `e?.name`, a link of the optional chain that encloses it (§10.3).
+    OptLink: ^Expr
+    /// An optional chain: a postfix expression with at least one `OptLink` (§10.3).
+    OptChain: ^Expr
     /// `e!` with nothing type-like after it (§10.3).
-    ResUnwrap: ^Expr
+    Unwrap: ^Expr
     /// `lhs!rhs` where `rhs` parsed as a type: the error-union type `E!T`, or an unwrap
     /// followed by postfix operators (§A.7 rule 3).
     Bang: (lhs: ^Expr, rhs: ^Expr)
@@ -748,7 +750,7 @@ pub PatArg :: struct {
 /// tracks scopes handles those itself.
 pub for_each_child :: fn(e: ^const Expr, f: fn(c: ^const Expr)) {
     match e.kind {
-        .Paren(x), .Elements(x), .OptUnwrap(x), .ResUnwrap(x), .Deref(x), .OptionalType(x), .ContType(x) => f(x)
+        .Paren(x), .Elements(x), .OptLink(x), .OptChain(x), .Unwrap(x), .Deref(x), .OptionalType(x), .ContType(x) => f(x)
         .PtrType(_, x), .SliceType(_, x), .ManyPtrType(_, x), .Attributed(_, x) => f(x)
         .Unary(_, x) => f(x)
         .Tuple(elems) => for i in 0..elems.len { f(&elems[i].value) }

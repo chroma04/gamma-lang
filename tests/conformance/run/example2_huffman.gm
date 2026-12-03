@@ -62,8 +62,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // so the two lightest are popped from the end; ties go to the older node.
     while live.items.len > 1 {
         live.items.sort_by_key(fn(i) => (0 - i64(nodes.items[i^.to(usize)].weight), 0 - i64(i^)))
-        a := live.pop()?
-        b := live.pop()?
+        a := live.pop()!
+        b := live.pop()!
         w := nodes.items[a.to(usize)].weight + nodes.items[b.to(usize)].weight
         try live.push(nodes.items.len.to(i32))
         try nodes.push(Node(weight: w, left: a, right: b))

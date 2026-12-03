@@ -187,6 +187,8 @@ pub FnCx :: struct {
     failed_coercions: List(source.Span)
     /// Character literals beyond ASCII, which may not have an 8-bit type (§2.5.3).
     wide_chars: List(source.Span)
+    /// The links of the optional chains being checked, innermost chain last (§10.3).
+    chain_links: List(ChainLink)
     fn_id: ?u32
     needs_at: ?NeedsAt
     label_breaks: List(LabelBreak)
@@ -294,6 +296,7 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         obligations: list(Obligation),
         failed_coercions: list(source.Span),
         wide_chars: list(source.Span),
+        chain_links: list(ChainLink),
         fn_id: null,
         needs_at: null,
         label_breaks: list(LabelBreak),

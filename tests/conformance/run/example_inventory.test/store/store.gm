@@ -71,7 +71,7 @@ pub receive :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
         Audit.record(.Rejected(sku))
         return !.Stock(.Unknown(sku))
     }
-    model.add_stock(&s.items.items[i?], n)
+    model.add_stock(&s.items.items[i!], n)
     Audit.record(.Added(n))
     return ()
 }
@@ -82,7 +82,7 @@ pub ship :: fn(s: ^Store, sku: u32, n: u32) -> Failure!() needs Audit {
         Audit.record(.Rejected(sku))
         return !.Stock(.Unknown(sku))
     }
-    r := model.remove_stock(&s.items.items[idx?], n)
+    r := model.remove_stock(&s.items.items[idx!], n)
     if r is !_ { Audit.record(.Rejected(sku)) }
     try r
     Audit.record(.Removed(n))

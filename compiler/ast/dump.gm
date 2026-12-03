@@ -390,8 +390,9 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             v.push(dump_expr(x.rhs))!
             return node("else", v)
         }
-        .OptUnwrap(x) => return node1("opt-unwrap", dump_expr(x))
-        .ResUnwrap(x) => return node1("res-unwrap", dump_expr(x))
+        .OptLink(x) => return node1("opt-link", dump_expr(x))
+        .OptChain(x) => return node1("opt-chain", dump_expr(x))
+        .Unwrap(x) => return node1("unwrap", dump_expr(x))
         .Bang(lhs, rhs) => return node2("bang", dump_expr(lhs), dump_expr(rhs))
         .Deref(x) => return node1("deref", dump_expr(x))
         .Call(callee, args, trailing_comma) => {

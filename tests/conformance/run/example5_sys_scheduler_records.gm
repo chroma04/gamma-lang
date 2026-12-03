@@ -54,7 +54,7 @@ enqueue :: fn(rt: ^Runtime, k: cont(())) {
 }
 
 dequeue :: fn(rt: ^Runtime) -> cont(()) {
-    k := rt.ready[rt.head]?
+    k := rt.ready[rt.head]!
     rt.ready[rt.head] = null
     rt.head = (rt.head + 1) % 8
     rt.count -= 1

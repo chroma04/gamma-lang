@@ -430,7 +430,7 @@ mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc 
     for u in r.fetched {
         if u is key.url { return }
     }
-    first := r.constraints.get(key)?[0]
+    first := r.constraints.get(key)![0]
     eprint("    Fetching {} ({})\n", first.dep, first.url)
     db_dir := db(&r.store, key.url)
     try fetch_mirror(db_dir, first.url)
@@ -445,7 +445,7 @@ is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
         .None => false
         .All => true
         .Names(names) => {
-            reqs := r.constraints.get(key)?
+            reqs := r.constraints.get(key)!
             for n in names {
                 for q in reqs {
                     if q.dep is n { return true }
@@ -470,7 +470,7 @@ refs_of :: fn(r: ^const Resolver, url: string) -> ?Refs {
 
 choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + Proc {
     if c := r.chosen.get(key) { return c }
-    reqs := r.constraints.get(key)?.items
+    reqs := r.constraints.get(key)!.items
     locked := r.locked_entry(key)
     reuse := false
     if l := locked {
@@ -483,7 +483,7 @@ choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + P
     }
     choice := Choice(rev: "", version: null, reference: "")
     if reuse {
-        l := locked?
+        l := locked!
         // The version follows from the tag; one edited by hand is repaired (and `--locked`
         // then reports that the lock would change).
         choice = Choice(rev: l.rev, version: recorded_version(reqs, l.reference), reference: l.reference)
@@ -506,7 +506,7 @@ choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + P
             )!
         }
         try r.mirror(key)
-        refs := r.refs_of(key.url)?
+        refs := r.refs_of(key.url)!
         choice = try pick(url, reqs, &refs, db(&r.store, key.url))
     }
     r.chosen.put(key, choice)
@@ -520,7 +520,7 @@ short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 { rev.len } els
 ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string needs Alloc + Err + Fs + Proc + Rand {
     if p := r.checkouts.get(key) { return p }
     dest := checkout_dir(&r.store, key.url, choice.rev)
-    first := r.constraints.get(key)?[0]
+    first := r.constraints.get(key)![0]
     dep := first.dep
     url := first.url
     if not is_dir(dest) {
@@ -836,14 +836,14 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
     for c in r.chosen.entries { keys.push(c.key)! }
     keys.items.sort_by(key_less)
     for key in keys {
-        choice := r.chosen.get(key)?
+        choice := r.chosen.get(key)!
         checksum := ""
         if s := r.checksums.get(key) {
             checksum = s
         } else if l := r.locked_entry(key) {
-            checksum = if l.rev is choice.rev { l.checksum } else { try tree_checksum(r.checkouts.get(key)?) }
+            checksum = if l.rev is choice.rev { l.checksum } else { try tree_checksum(r.checkouts.get(key)!) }
         } else {
-            checksum = try tree_checksum(r.checkouts.get(key)?)
+            checksum = try tree_checksum(r.checkouts.get(key)!)
         }
         packages.push(LockedPackage(
             name: r.entry_name(key),
@@ -862,7 +862,7 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
     used.items.sort_by(key_less)
     for key in used {
         url := str.strip_prefix(key.url, "url+") else key.url
-        info := r.archive_info(url)?
+        info := r.archive_info(url)!
         packages.push(LockedPackage(
             name: r.entry_name(key),
             url: key.url,

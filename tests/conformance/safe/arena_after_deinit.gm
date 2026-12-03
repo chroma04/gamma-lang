@@ -10,7 +10,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     with ar.allocator() {
         p = try new(T: u64, 42)
     }
-    print("alive {}\n", p?^)
+    print("alive {}\n", p!^)
     ar.deinit()
-    print("released {}\n", p?^)
+    print("released {}\n", p!^)
 }

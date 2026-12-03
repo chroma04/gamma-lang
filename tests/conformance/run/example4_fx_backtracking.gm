@@ -218,7 +218,7 @@ misc_demo :: fn() needs Out {
         seen += 1
         if seen is 1 {
             for r in 0..7 {
-                print("  {} is {}\n", Region.from_tag(r)?, names[assigned[r]])
+                print("  {} is {}\n", Region.from_tag(r)!, names[assigned[r]])
             }
         }
         return seen < 1

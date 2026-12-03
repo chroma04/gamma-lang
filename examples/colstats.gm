@@ -47,13 +47,13 @@ report :: fn(values: []f64) needs Out {
     print("{:<8} {}\n", "count", s.count)
     if s.count is 0 { return }
     values.sort()
-    print("{:<8} {:.2}\n", "mean", s.mean()?)
+    print("{:<8} {:.2}\n", "mean", s.mean()!)
     if ci := s.confidence_interval() { print("{:<8} {:.2} to {:.2}\n", "95% CI", ci.lo, ci.hi) }
     if sd := s.stddev() { print("{:<8} {:.2}\n", "stddev", sd) }
     print("{:<8} {}\n", "min", s.min)
-    print("{:<8} {:.2}\n", "25%", stats.quantile(values, 0.25)?)
-    print("{:<8} {:.2}\n", "median", stats.median(values)?)
-    print("{:<8} {:.2}\n", "75%", stats.quantile(values, 0.75)?)
+    print("{:<8} {:.2}\n", "25%", stats.quantile(values, 0.25)!)
+    print("{:<8} {:.2}\n", "median", stats.median(values)!)
+    print("{:<8} {:.2}\n", "75%", stats.quantile(values, 0.75)!)
     print("{:<8} {}\n", "max", s.max)
 }
 

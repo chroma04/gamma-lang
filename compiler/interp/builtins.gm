@@ -83,7 +83,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
     fv: f64 = 0.0
     match m.kind(src_ty) {
         .Int(_, _), .Usize, .Isize => {
-            info := m.int_info(src_ty)?
+            info := m.int_info(src_ty)!
             sv = num_val(info.signed, m.get_int(src_ty, b))
         }
         .Float(_) => {
@@ -93,10 +93,10 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
         .Bool => { sv.mag = if b[0] is 0 { 0 } else { 1 } }
         .Adt(_, _) => {
             if u := m.union_def(src_ty) {
-                info := m.int_info(u.tag)?
+                info := m.int_info(u.tag)!
                 sv = num_val(info.signed, m.get_int(u.tag, b[0..us(m.size(u.tag))]))
             } else if u := m.bits_struct_ty(src_ty) {
-                info := m.int_info(u)?
+                info := m.int_info(u)!
                 sv = NumVal(neg: false, mag: m.get_uint(b[0..us(m.size(u))]) & num_mask(info.bits))
             } else {
                 return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty))!)
@@ -170,7 +170,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
     }
     if u := m.bits_struct_ty(target) {
         if not is_float {
-            info := m.int_info(u)?
+            info := m.int_info(u)!
             m.put_uint(dst, num_ext(false, info.bits, num_bits(sv)))
             return
         }
@@ -444,7 +444,7 @@ hash_int :: fn(h: ^u64, x: NumVal, bits: u32) {
 hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!() needs Alloc {
     match m.kind(t) {
         .Int(_, _), .Usize, .Isize => {
-            info := m.int_info(t)?
+            info := m.int_info(t)!
             hash_int(h, num_val(info.signed, m.get_int(t, b)), info.bits)
         }
         .Float(_) => {

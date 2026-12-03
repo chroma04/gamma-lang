@@ -211,7 +211,7 @@ target_view :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     if ty.size(t) is 0 { return "void" }
     if ty.is_aggregate(t) {
         // Defined later: the target may contain the view being built.
-        v := ty.reserve(t)?
+        v := ty.reserve(t)!
         ty.views.pending.push(t)!
         return v.cty
     }

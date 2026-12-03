@@ -69,7 +69,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
         if not in_frame[i] { continue }
         c := g.ty.cty(l.ty)
         if i < names.len and names[i] is not null {
-            n := names[i]?
+            n := names[i]!
             alias := c
             dims := ""
             if view := g.ty.debug_view(l.ty) {

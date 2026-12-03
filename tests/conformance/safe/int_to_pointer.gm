@@ -7,7 +7,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     p := try new(T: u32, 5)
     defer destroy(p)
     n := p.addr()
-    q := n.to_ptr(^u32)?
+    q := n.to_ptr(^u32)!
     print("same address {}\n", q.addr() is n)
     print("read {}\n", q^)
 }

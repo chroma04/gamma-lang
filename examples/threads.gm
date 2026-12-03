@@ -111,7 +111,7 @@ via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {
     }
     counts: [WORKERS]u32 = ---
     for _ in 0..WORKERS {
-        part := shared.results.recv()?
+        part := shared.results.recv()!
         counts[part.index] = part.count
     }
     for i in 0..WORKERS { threads[i].join() }

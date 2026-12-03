@@ -374,7 +374,7 @@ main :: fn() -> regex.Error!() needs Alloc + Out {
     for m in re.matches(text) { print("{} at {}\n", m.text(text), m.start) }
 
     groups: [3]?regex.Match = [3]?regex.Match(fill: null)
-    if re.captures(text, groups[..]) { print("user {}\n", groups[1]?.text(text)) }
+    if re.captures(text, groups[..]) { print("user {}\n", groups[1]!.text(text)) }
 
     out := list(u8)
     defer out.deinit()
@@ -1049,7 +1049,7 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     while row := try r.next() { try scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items)
     scores.sort()
-    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?)
+    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()!, s.stddev()!, stats.median(scores.items)!)
 
     out := list(u8)
     defer out.deinit()
@@ -1129,7 +1129,7 @@ serve :: fn() -> IoError!() needs Alloc + Net {
 
 main :: fn() needs Alloc + Env + Out {
     u := url.parse("http://example.com:8080/a%20b?lang=en#top")!
-    print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query?)
+    print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query!)
     for key, value in url.query_pairs("q=gamma+lang&page=2") { print("{}={} ", key, value) }
     buf: [32]u8 = ---
     print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!)
@@ -1195,7 +1195,7 @@ main :: fn() -> image.Error!() needs Alloc + Out {
 
     png := list(u8)
     defer png.deinit()
-    try img.write(&png, image.format_of("chart.png")?)     // the bytes of a .png file
+    try img.write(&png, image.format_of("chart.png")!)     // the bytes of a .png file
     back := try image.read(png.items)
     defer back.deinit()
     print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels)

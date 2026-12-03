@@ -68,7 +68,7 @@ unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, xt: Ty, v:
         .Neg => match fg.g.ty.repr(xt) {
             .Float(_) => return fg.tmp(t, str.format("-{}", v)!)
             .Int(_, _, _) => {
-                ii := fg.int_info(xt)?
+                ii := fg.int_info(xt)!
                 min := fg.int_lit(xt, ii_min(ii))
                 if fg.g.opts.checks {
                     loc := fg.g.src_loc(span)
@@ -98,7 +98,7 @@ float_from :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs Alloc {
 /// The integer operator `op` on `a` and `b` of type `lt`, a value of type `t`; traps report
 /// `span`.
 int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a: string, b: string) -> Unsup!string needs sema.Load {
-    ii := fg.int_info(lt)?
+    ii := fg.int_info(lt)!
     c := ii_cty(ii)
     loc := fg.g.src_loc(span)
     match op {

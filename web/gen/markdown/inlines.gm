@@ -623,7 +623,7 @@ parse_autolink :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if k > at + 1 and s.get(k) is '>' and is_ascii_alnum(s[at + 1]) and is_ascii_alnum(s[k - 1]) {
             text := s[i..k]
             p.add_autolink(block, text, text)
-            p.t.nodes.items[p.t.nodes.items[block].last?].email = true
+            p.t.nodes.items[p.t.nodes.items[block].last!].email = true
             p.pos = k + 1
             return true
         }

@@ -107,7 +107,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
                 false
             }
             "suffix" => if s := suffix and v.as_string() is not null {
-                s^ = v.as_string()?
+                s^ = v.as_string()!
                 true
             } else if suffix is null {
                 return !Problem(at: e.at, message: "`suffix` belongs in an `[[override]]` section")
@@ -124,7 +124,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
 
 /// The configuration that the document `root` describes.
 read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
-    table := root.as_table()?
+    table := root.as_table()!
     c := Config(base: try read_rules(table, Rules(), null), overrides: list(Override))
     if e := root.entry("override") {
         sections := e.value.as_array() else return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)")

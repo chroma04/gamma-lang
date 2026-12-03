@@ -29,7 +29,7 @@ An operation with a precondition that is verified at run time in Debug, Checked 
 | shift by at least the width (any flavor) | amount less than the width | an unspecified value |
 | `x.to(T)` between integer types | the value fits `T` | an unspecified value |
 | `x.trunc(T)`, `.round`, `.floor`, `.ceil` from float to integer | in range, not NaN | an unspecified value |
-| `x?` on an optional | not `null` | an unspecified value |
+| `x!` on an optional | not `null` | an unspecified value |
 | `x!` on a result | not an error | an unspecified value |
 | `a[i]` on arrays and slices | `i < len` | **undefined behavior** |
 | slicing `a[lo..hi]` | `lo <= hi <= len` | **undefined behavior** |
@@ -231,7 +231,7 @@ The tool builds Safe through the C back end with [Fil-C](https://fil-c.org), a m
 ## Common mistakes
 
 - **Relying on a plain `+` to wrap.** It traps in Debug, Checked and Safe builds and gives an unspecified value in Fast builds. Say `+%`.
-- **Relying on `x?` or `x!` for expected failures.** Those are for "cannot fail here". Use `if`, `else` or `try` for failures you expect.
+- **Relying on `x!` for expected failures.** Those are for "cannot fail here". Use `if`, `else` or `try` for failures you expect.
 - **Side effects inside `assert`.** They disappear in Fast builds.
 - **Believing a trap can be handled.** It cannot, and `defer` does not run.
 - **Using many-pointers `p[i]` as if they were checked.** They are not; convert to a slice (`p[a..b]`) at the C boundary and use that.

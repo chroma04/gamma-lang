@@ -165,7 +165,7 @@ accepts_lines :: fn(k: Kind) -> bool => k in (.Paragraph, .CodeBlock, .HtmlBlock
 close_unmatched_blocks :: fn(p: ^Parser) needs Alloc {
     if not p.all_closed {
         while p.oldtip is not p.last_matched {
-            parent := p.t.nodes.items[p.oldtip].parent?
+            parent := p.t.nodes.items[p.oldtip].parent!
             p.finalize(p.oldtip)
             p.oldtip = parent
         }
@@ -344,7 +344,7 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     if not str.contains(header, "|") { return null }
     cells := split_row(header)
     if cells.items.len is not aligns.items.len { return null }
-    parent := p.t.nodes.items[para].parent?
+    parent := p.t.nodes.items[para].parent!
     table := p.t.new_node(.Table)
     p.t.nodes.items[table].start_line = p.t.nodes.items[para].start_line
     p.t.nodes.items[table].aligns = aligns
@@ -736,7 +736,7 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
             _ => return
         }
         if not all_matched {
-            container = p.t.nodes.items[container].parent?
+            container = p.t.nodes.items[container].parent!
             break
         }
     }

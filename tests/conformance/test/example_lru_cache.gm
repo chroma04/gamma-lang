@@ -64,7 +64,7 @@ get :: fn(c: ^Lru, key: u32) -> ?i64 needs Clock {
         c.misses += 1
         return null
     }
-    s := &c.slots[idx?]
+    s := &c.slots[idx!]
     if s.expires is not 0 and Clock.now().ns >= s.expires {
         s.used = false
         c.misses += 1

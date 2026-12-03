@@ -283,7 +283,7 @@ mutate :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
 /// The record of how local `k` is changed.
 use_of :: fn(c: ^Checked, k: LocalKey) -> ^Use needs Alloc {
     if c.uses.get_ptr(k) is null { c.uses.put(k, Use(writes: list(source.Span), mutated: false))! }
-    return c.uses.get_ptr(k)?
+    return c.uses.get_ptr(k)!
 }
 
 /// Records the uses of locals in `e` (an expression of function `f`), and the functions it
@@ -322,7 +322,7 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
             lb := bool_lit(lhs)
             rb := bool_lit(rhs)
             if (lb is not null) is not (rb is not null) {
-                b := lb else rb?
+                b := lb else rb!
                 other := if lb is not null { rhs } else { lhs }
                 if tys.kind(other.ty) is .Bool and e.span is not source.DUMMY {
                     c.out.push(Finding.BoolComparison(e.span, other.span, b is not negated))!

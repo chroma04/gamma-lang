@@ -75,7 +75,7 @@ The shape is the same: an error union `E!T`, `return !e` for `return error.E`, e
 | `undefined` | `---` | only for plain data; reading it gives an unspecified value, never undefined behavior |
 | `@import("std")` | `str :: import "std/str"` | one module per file or directory |
 | `pub fn f() void` | `pub f :: fn()` | functions are constants bound with `::` |
-| `?T`, `orelse`, `.?` | `?T`, `else`, `x?` | `x?` traps on `null` in checked builds |
+| `?T`, `orelse`, `.?` | `?T`, `else`, `x!` | `x!` traps on `null` in checked builds; `x?.f` is `null` if `x` is |
 | `E!T`, `try`, `catch` | `E!T`, `try`, `else e =>` | `x!` is `x catch unreachable` |
 | `error.Name` | `!.Name` | a variant of the function's error union |
 | inferred error sets (`!T`) | none | the error type is written; [lifting](05-optionals-and-errors.md) composes them |

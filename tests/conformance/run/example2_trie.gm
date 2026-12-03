@@ -83,6 +83,6 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     cnt: u32 = 0
     for w in complete(root, "te", buf[..]) { cnt += 1; _ = w }
     print("te*: {}\n", cnt)
-    print("{}\n", (find_prefix(root, "tea")?).hits)
+    print("{}\n", (find_prefix(root, "tea")!).hits)
     return ()
 }

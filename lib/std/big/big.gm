@@ -242,7 +242,7 @@ pub to_f64 :: fn(a: Int) -> f64 {
     top: u64 = 0
     shift: usize = 0
     if bits <= 64 {
-        top = low128(a)?.wrap(u64)
+        top = low128(a)!.wrap(u64)
     } else {
         // The top 64 bits, with the lowest one set if any bit below them is (a sticky
         // bit), round to the same 53 bits as the whole number.

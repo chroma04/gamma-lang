@@ -217,23 +217,23 @@ test "signatures and members" {
     defer a.deinit()
     with a.allocator() {
         m := read_text(SHAPES)
-        point := find_decl(&m, "Point")?
+        point := find_decl(&m, "Point")!
         expect_eq(point.sig, "Point :: struct {\n    pub x, y: i32\n    // private fields omitted\n}")
         expect_eq(point.member_label, "Fields")
         expect_eq(point.members.len, 1)
         expect_eq(point.members[0].name, "x, y")
         expect_eq(point.members[0].doc, "The abscissa.")
-        kind := find_decl(&m, "Kind")?
+        kind := find_decl(&m, "Kind")!
         expect_eq(kind.sig, "Kind :: union {\n    Circle: i32\n    Square\n}")
         expect_eq(kind.members.len, 1)
-        expect_eq(find_decl(&m, "draw")?.sig, "#inline\ndraw :: fn(p: Point) -> i32")
-        expect_eq(find_decl(&m, "twice")?.sig, "twice :: fn(x: i32) -> i32")
-        expect_eq(find_decl(&m, "MAX")?.sig, "MAX: i32 : 10")
-        expect_eq(find_decl(&m, "LONG")?.sig, "LONG :: ...")
-        expect_eq(find_decl(&m, "linux_only")?.sig, "// when target.os is .Linux\nlinux_only :: fn()")
-        expect(find_decl(&m, "MAX")?.kind is .Const)
-        expect(find_decl(&m, "Names")?.kind is .TypeAlias)
-        expect(find_decl(&m, "Point")?.location is "m.gm:8")
+        expect_eq(find_decl(&m, "draw")!.sig, "#inline\ndraw :: fn(p: Point) -> i32")
+        expect_eq(find_decl(&m, "twice")!.sig, "twice :: fn(x: i32) -> i32")
+        expect_eq(find_decl(&m, "MAX")!.sig, "MAX: i32 : 10")
+        expect_eq(find_decl(&m, "LONG")!.sig, "LONG :: ...")
+        expect_eq(find_decl(&m, "linux_only")!.sig, "// when target.os is .Linux\nlinux_only :: fn()")
+        expect(find_decl(&m, "MAX")!.kind is .Const)
+        expect(find_decl(&m, "Names")!.kind is .TypeAlias)
+        expect(find_decl(&m, "Point")!.location is "m.gm:8")
     }
 }
 

@@ -1115,7 +1115,7 @@ Precedence, tightest first. Operators on one level associate left-to-right unles
 
 | Level | Operators | Notes |
 | --- | --- | --- |
-| 1 | `e?` `e!` `e^` `e(args)` `e[i]` `e[i..j]` `e.name` `e.0` | postfix |
+| 1 | `e!` `e^` `e(args)` `e[i]` `e[i..j]` `e.name` `e.0` `e?.name` | postfix; `e?.` starts a chain (§10.3) |
 | 2 | `-e` `~e` `&e` `!e` `try e` | prefix; `!e` makes an error value (§10.2) |
 | 3 | `*` `/` `%` and `*% *| *?` | |
 | 4 | `+` `-` and `+% +| +? -% -| -?` | |
@@ -1524,7 +1524,8 @@ The two types mirror each other; `try` and `else` work on both.
 | --- | --- | --- |
 | Absent / failed value | `null` | `!e` |
 | Present / success value | `x` (wraps implicitly, §6.4) | `x` (wraps implicitly) |
-| Trust-me unwrap | `x?` | `x!` |
+| Trust-me unwrap | `x!` | `x!` |
+| Chain | `x?.f`, `x?.m(…)` | — |
 | Propagate | `try x` | `try x` |
 | Fallback | `x else d` | `x else d`, `x else e => d` |
 | Checked unwrap | `if v := x` | `if v := x { } else e => …` |
@@ -1539,11 +1540,17 @@ Wrapping is one level. For `x: ??i32`, `null` is the outer absent value, and the
 
 `!` is never logical negation, which is the word `not` (§7.8, §C.5); where `!e` is used as a `bool`, implementations should say so.
 
-### 10.3 Unwrap: `x?` and `x!`
+### 10.3 Unwrap: `x!`, and chaining: `x?.f`
 
-`x?` on `?T` gives the `T`. `x!` on `E!T` gives the `T`. Both are **checked operations**: if `x` is `null` (or an error), the program traps in Debug and Checked builds, reporting the source location (and, for `!`, the error value's type and variant). In Fast builds the result is an unspecified value of type `T` (§18).
+`x!` on `?T` or `E!T` gives the `T`. It is a **checked operation**: if `x` is `null` (or an error), the program traps in Debug and Checked builds, reporting the source location (and, for a result, the error value's type and variant). In Fast builds the result is an unspecified value of type `T` (§18).
 
-`x?` and `x!` say "this cannot fail here." To handle failure, use `try`, `else` or a binding condition.
+`x!` says "this cannot fail here." To handle failure, use `try`, `else`, `?.` or a binding condition.
+
+**Chaining.** `x?.name` and `x?.0`, with `x: ?T`, start an **optional chain**: if `x` is `null`, the chain is `null` and the rest of it is not evaluated; otherwise it goes on with the present value, as `x!.name` would. The chain extends over the postfix operations that follow (fields, calls, indexing, `^`, `!` and further `?.`), to the end of the postfix expression, so `cfg.get("server")?.get("port")?.as_int()` evaluates `as_int()` only if both lookups found something. A chain whose last operation gives `R` has type `?R`, or `R` itself if `R` is an optional, so that a chain through functions returning optionals is one level deep, or if `R` is `()` (or `never`), so that `log?.flush()` is a statement. A chain is a value, not a place: it cannot be assigned or have its address taken. `?.` applies to optionals only; a result is made one with `r else null` first.
+
+A postfix `?` not followed by `.` is a compile error that names `x!`, `try x` and `x else d`; `gamma fix` rewrites it to `x!`.
+
+*Rationale:* the forms are spelled by what they do. `!` insists, on optionals and results alike, and `?` stays the sigil of "maybe absent" (§B.2): `x?.f` is a value that may be absent. A bare `x?` that trapped read, to a Rust or Swift programmer, as propagation or as a chain.
 
 ### 10.4 Fallback: `else`
 
@@ -2561,8 +2568,7 @@ Every run-time check in Gamma follows one rule: **it traps in Debug, Checked and
 | shift by ≥ the width (any flavor) | amount < width | unspecified value |
 | `x.to(T)` integer → integer | the value fits `T` | unspecified value |
 | `x.trunc(T)`, `.round`, `.floor`, `.ceil` float → integer | in range, not NaN | unspecified value |
-| `x?` | not `null` | unspecified value |
-| `x!` | not an error | unspecified value |
+| `x!` | not `null`, not an error | unspecified value |
 | `a[i]` on arrays and slices | `i < len` | undefined behavior |
 | slicing `a[lo..hi]` | `lo <= hi <= len` | undefined behavior |
 | `p.cast(P)` | address aligned for `P` | undefined behavior on use |
@@ -2572,7 +2578,7 @@ Every run-time check in Gamma follows one rule: **it traps in Debug, Checked and
 | `assert` (§21.6) | condition is true | removed |
 | integer `/`, `%` | divisor ≠ 0; not `MIN / -1` | **always traps** |
 
-An *unspecified value* is a valid value of the result type (§1.3): using it cannot by itself cause UB. However, an unspecified *pointer* (from `x?` on a null `?^T` in Fast builds) may be dereferenced only at the risk of UB, as with any invalid pointer.
+An *unspecified value* is a valid value of the result type (§1.3): using it cannot by itself cause UB. However, an unspecified *pointer* (from `x!` on a null `?^T` in Fast builds) may be dereferenced only at the risk of UB, as with any invalid pointer.
 
 ### 18.3 Debug build extras
 
@@ -3308,7 +3314,7 @@ Compiling needs memory and time, so some sizes have bounds. Each is a minimum th
 | Quantity | At least |
 | --- | --- |
 | Nesting of brackets, blocks, statements and other syntax | 64 levels |
-| Postfix operations applied in a row to one operand (`a.b.c(…)[i]?…`) | 100 000 |
+| Postfix operations applied in a row to one operand (`a.b.c(…)[i]!…`) | 100 000 |
 | Magnitude of the exponent of a float literal (§2.5.2) | 100 000 |
 | Steps of one compile-time evaluation (§17.3) | 10⁷, or `#fuel(n)` |
 | Depth of generic instantiations requesting each other (§16.7) | 64 |
@@ -3467,11 +3473,12 @@ mul_op        = '*' | '/' | '%' | '*%' | '*|' | '*?'
 prefix_expr   = ( '-' | '~' | '&' | '!' | 'try' ) prefix_expr
               | postfix_expr
 postfix_expr  = primary { postfix }
-postfix       = '?' | '!' | '^'
+postfix       = '!' | '^'
               | '(' [ arg % ',' ] ')'
               | '[' expr ']'
               | '[' [ expr ] ( '..' | '..=' ) [ expr ] ']'
               | '.' IDENT | '.' INT
+              | '?' '.' IDENT | '?' '.' INT              // starts an optional chain (§10.3)
 arg           = expr | IDENT ':' expr | '..' expr                // a name is never `_` (§11.3)
 primary       = literal | IDENT | '_' | '---' | 'null' | 'true' | 'false'
               | '(' expr ')' | tuple_expr
@@ -3532,7 +3539,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 
 | Level | Operators | Associativity | Notes |
 | --- | --- | --- | --- |
-| 1 | `x?` `x!` `x^` `f(…)` `a[i]` `a[i..j]` `.name` `.0` | left | postfix |
+| 1 | `x!` `x^` `f(…)` `a[i]` `a[i..j]` `.name` `.0` `?.name` | left | postfix |
 | 2 | `-x` `~x` `&x` `!e` `try x` | prefix | `!e` makes an error value |
 | 3 | `*` `/` `%` `*%` `*\|` `*?` | left | `/` and `%` have no flavors |
 | 4 | `+` `-` `+%` `+\|` `+?` `-%` `-\|` `-?` | left | |
@@ -3552,8 +3559,8 @@ Assignment (`=` and compound forms) is a statement.
 
 | Sigil | Story | Forms |
 | --- | --- | --- |
-| `?` | maybe absent | `?T`, `x?`, `+?` |
-| `!` | may have failed | `E!T`, `x!`, `!e` |
+| `?` | maybe absent | `?T`, `x?.f`, `+?` |
+| `!` | may have failed; insists it did not | `E!T`, `!e`, `x!` |
 | `^` | pointer | `^T`, `^const T`, `[^]T`, `^fn`, `x^` |
 | `:` | naming | `x: T`, `x := e`, `x :: e`, `x: T : e`, `label:` |
 | `=>` | maps to | expression bodies, match arms, handler clauses, `else e =>` |

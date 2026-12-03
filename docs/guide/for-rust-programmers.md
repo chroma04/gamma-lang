@@ -122,7 +122,8 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | `Option<T>`, `None`, `Some(x)` | `?T`, `null`, `x` | `Some` wraps implicitly |
 | `Result<T, E>`, `Err(e)`, `Ok(x)` | `E!T`, `!e`, `x` | error type first |
 | `e?` | `try e` | error types *lift* instead of using `From`; pending `defer`s run |
-| `x.unwrap()` | `x?` (optional), `x!` (result) | traps; checked operation |
+| `x.unwrap()` | `x!` (optional or result) | traps; checked operation |
+| `x.map(\|v\| v.f)` | `x?.f` | `null` if `x` is; a chain of `?.` stays one level deep |
 | `x.unwrap_or(d)` / `unwrap_or_else` | `x else d` | `d` is evaluated lazily; `else e => d` sees the error |
 | `if let Some(v) = x { }` | `if v := x { }` | binding condition |
 | `let Some(v) = x else { return None };` | `v := x else return null` | the fallback has type `never` |
@@ -289,7 +290,7 @@ The default build mode of the `gamma` tool is Debug. See [chapter 2](02-basics.m
 | fallback value | `x.unwrap_or(d)` | `x else d` |
 | fallback from the error | `r.unwrap_or_else(\|e\| f(e))` | `r else e => f(e)` |
 | propagate | `x?` | `try x` |
-| assert | `x.unwrap()` | `x?` for an optional, `x!` for a result |
+| assert | `x.unwrap()` | `x!` |
 | turn a result into an option | `r.ok()` | `r else null` |
 | turn an option into a result | `o.ok_or(e)` | `o else return !e` |
 | match on all cases | `match r { Ok(v) => .., Err(e) => .. }` | `match r { !e => .., v => .. }` |
@@ -370,7 +371,7 @@ port 8080
 
 ### Traps are not panics
 
-`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x?` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
+`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x!` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
 
 ## Unions and `match`
 
@@ -1356,7 +1357,7 @@ narrow :: fn(x: u32) -> u8 {
 }
 ```
 
-**`x?` means something else.** Postfix `x?` *asserts* that an optional is present and traps if it is `null`; it is the analog of `unwrap()`. Propagation is the prefix `try x`. Postfix `x!` likewise unwraps a result, and `!e` is how an error value is written. Typing `x?` out of habit in a fallible function compiles and traps at run time, so check which one you typed.
+**`x?` is not propagation.** Propagation is the prefix `try x`. Postfix `x!` *asserts* that an optional is present or a result succeeded and traps otherwise; it is the analog of `unwrap()`, and `!e` is how an error value is written. A bare postfix `x?` is a compile error that says so; `x?.f` is optional chaining, as in Swift.
 
 **Relying on `Drop`.** Nothing runs when a value goes out of scope. A `List` that is not `deinit`ed leaks, a file that is not closed stays open, and the compiler does not tell you. Put `defer` on the line after the acquisition, and run your tests so the leak checker can tell you.
 

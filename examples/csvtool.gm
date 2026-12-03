@@ -140,7 +140,7 @@ sort_rows :: fn(rows: []([]const string), col: usize, numeric, reverse: bool) {
             if nx is not null or ny is not null {
                 if nx is null { return false }
                 if ny is null { return true }
-                return if reverse { nx? > ny? } else { nx? < ny? }
+                return if reverse { nx! > ny! } else { nx! < ny! }
             }
         }
         return if reverse { x > y } else { x < y }
@@ -321,11 +321,11 @@ test "numeric sort puts text last" {
 
 test "command lines" {
     a := [_]string("sort", "-rc", "age", "--numeric", "people.csv")
-    req := parse_args(a[..])?
+    req := parse_args(a[..])!
     expect_eq(COMMANDS[req.command].name, "sort")
     expect_eq((req.columns, req.reverse, req.numeric, req.file), ("age", true, true, "people.csv"))
     b := [_]string("head", "-n", "3", "x.csv")
-    expect_eq(parse_args(b[..])?.count, 3)
+    expect_eq(parse_args(b[..])!.count, 3)
     errors := list(u8)
     defer errors.deinit()
     err := io.ListOut(list: &errors)

@@ -50,8 +50,9 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
             return cx.binary_op(op, l, rhs, span)
         }
         .Deref(p) => return cx.deref_expr(p, span)
-        .OptUnwrap(inner) => return cx.opt_unwrap(inner, span)
-        .ResUnwrap(inner) => return cx.res_unwrap(inner, span)
+        .OptLink(inner) => return cx.opt_link(inner, span)
+        .OptChain(body) => return cx.opt_chain(body, span)
+        .Unwrap(inner) => return cx.unwrap(inner, span)
         .Else(x) => return cx.else_expr(x.lhs, x.capture, x.rhs, expect, span)
         .Index(base, i) => return cx.index(base, i, span)
         .Slice(sl) => return cx.slice_expr(sl.base, sl.lo, sl.hi, sl.inclusive, span)
@@ -128,8 +129,8 @@ prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
     .Elements(_) => "element lists"
     .Else(_) => "`else` on optionals and results"
-    .OptUnwrap(_) => "`.?`"
-    .ResUnwrap(_) => "`.!`"
+    .OptLink(_), .OptChain(_) => "`?.`"
+    .Unwrap(_) => "`!`"
     .Bang(_) => "`!` on values"
     .Index(_) => "indexing"
     .Slice(_) => "slicing"

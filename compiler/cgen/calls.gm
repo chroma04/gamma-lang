@@ -229,7 +229,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         fg.indent += 1
         rv := res
         if rv is not null and out.len is 0 {
-            fg.linef("{} = {};", rv?, hidden_call)
+            fg.linef("{} = {};", rv!, hidden_call)
         } else {
             fg.linef("{};", hidden_call)
         }
@@ -281,7 +281,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     }
     rv := res
     if rv is not null and out.len is 0 {
-        fg.linef("{} = {};", rv?, clause_call)
+        fg.linef("{} = {};", rv!, clause_call)
     } else {
         fg.linef("{};", clause_call)
     }

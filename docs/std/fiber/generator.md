@@ -105,7 +105,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     defer free(stacks)
     n := u32(10)
     g := gen.generator(count_to, &n, stacks[STACK..])
-    print("{}\n", first_over(&g, 3, stacks[0..STACK])?)
+    print("{}\n", first_over(&g, 3, stacks[0..STACK])!)
 }
 ```
 

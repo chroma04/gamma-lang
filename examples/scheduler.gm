@@ -58,7 +58,7 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
         }
         job := ready.pop() else {
             // Idle until the next arrival.
-            now = pending.peek()?.arrives
+            now = pending.peek()!.arrives
             continue
         }
         out.push(Run(job: job, start: now, end: now + job.takes))!

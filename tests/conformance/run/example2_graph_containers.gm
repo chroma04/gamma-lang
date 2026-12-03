@@ -38,7 +38,7 @@ bfs :: fn(g: ^Graph, start: Pt, goal: Pt) -> ?u32 needs Alloc {
         cur := ring[head]
         head = (head + 1) % 64
         count -= 1
-        d := dist.get(cur)?
+        d := dist.get(cur)!
         if cur is goal { return d }
         nbrs := g.adj.get_ptr(cur) else continue
         for n in nbrs.items {
@@ -82,6 +82,6 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         l := (try names.entry(w, list(u32))).value
         try l.push(l.items.len.to(u32))
     }
-    a := names.get("a")?
+    a := names.get("a")!
     print("{} {}\n", a.items, names.len())
 }

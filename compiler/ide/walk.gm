@@ -441,7 +441,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .Continue(?label) => w.label_use(label)
         .Ident(id) => w.name_use(id)
         .DotIdent(id) => { _ = w.variant_at(e.span, id) }
-        .Paren(_), .Elements(_), .OptUnwrap(_), .ResUnwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .Unary(_, _),
+        .Paren(_), .Elements(_), .OptLink(_), .OptChain(_), .Unwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .Unary(_, _),
         .PtrType(_, _), .SliceType(_, _), .ManyPtrType(_, _), .Attributed(_, _), .Tuple(_), .Binary(_, _, _), .Bang(_, _),
         .ErrorUnionType(_, _), .ArrayType(_), .Index(_, _), .Slice(_), .TupleField(_, _, _), .Resume(_), .Return(_),
         .Intrinsic(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) })

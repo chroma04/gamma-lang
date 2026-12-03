@@ -8,6 +8,13 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **`x!` unwraps optionals too, and `x?.f` chains.** `x!` gives the value of a `?T` or an
+  `E!T` and traps on `null` or an error. `x?.name`, `x?.0` and `x?.m(…)` are `null` when
+  `x` is, without evaluating the rest of the chain, and otherwise go on with the present
+  value; a chain through functions returning optionals stays one level deep, and one ending
+  in `()` is a statement. A bare postfix `x?`, which trapped, is now an error (it reads as
+  Rust's propagation, which is `try x`); `gamma fix` rewrites it to `x!`. The repository is
+  migrated (spec §10.3, §7.3, Appendix A, B.2).
 - A character literal beyond ASCII at `u8` or `i8` is a compile error even when its value
   fits: `b is 'é'` compared a byte of UTF-8 text with U+00E9, which takes two bytes there,
   so it was always false. Wider types are unchanged; the byte value is written `0xe9`

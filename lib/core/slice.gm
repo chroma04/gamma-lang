@@ -550,9 +550,9 @@ soa_extent :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usi
 pub soa_alloc :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, site: SourceLocation = @caller_location()) -> AllocError![K] rawptr needs Alloc {
     offsets := [K]usize(fill: 0)
     ext := soa_extent(sizes, aligns, n, &offsets) else return !.OutOfMemory
-    ptrs := [K]rawptr(fill: aligns[0].to_ptr(rawptr)?)
+    ptrs := [K]rawptr(fill: aligns[0].to_ptr(rawptr)!)
     if ext.size is 0 {
-        for k in 0..K { ptrs[k] = aligns[k].to_ptr(rawptr)? }
+        for k in 0..K { ptrs[k] = aligns[k].to_ptr(rawptr)! }
         return ptrs
     }
     a := Alloc.current()

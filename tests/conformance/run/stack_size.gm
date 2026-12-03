@@ -91,7 +91,7 @@ main :: fn() needs Out {
             }
             stop(k) => {
                 cancel k
-                s := starter?
+                s := starter!
                 starter = null
                 resume s()
             }

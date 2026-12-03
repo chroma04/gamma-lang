@@ -122,9 +122,9 @@ test "the interval narrows and holds π" {
     rng := random.seeded(2026)
     s := stats.summary()
     with &rng { throw(&s, 1000) }
-    wide := s.confidence_interval()?
+    wide := s.confidence_interval()!
     with &rng { throw(&s, 99000) }
-    narrow := s.confidence_interval()?
+    narrow := s.confidence_interval()!
     expect(narrow.hi - narrow.lo < (wide.hi - wide.lo) / 5.0)
     expect(narrow.lo < math.pi and math.pi < narrow.hi)
 }

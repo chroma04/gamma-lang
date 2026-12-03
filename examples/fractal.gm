@@ -171,8 +171,8 @@ test "points in and out of the set" {
     expect(escape(0.0, 0.0, 100) is null)                   // the origin is inside
     expect(escape(-1.0, 0.0, 100) is null)                  // a period-2 point
     expect(escape(1.0, 1.0, 100) is not null)               // escapes at once
-    slow := escape(-0.75, 0.1, 1000)?
-    fast := escape(0.5, 0.5, 1000)?
+    slow := escape(-0.75, 0.1, 1000)!
+    fast := escape(0.5, 0.5, 1000)!
     expect(slow > fast)                                     // near the edge takes longer
 }
 

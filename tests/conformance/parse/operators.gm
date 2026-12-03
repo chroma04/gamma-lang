@@ -58,9 +58,9 @@ f :: fn() {
     d2 := p^.f
     d3 := pp^^
     d4 := a.b.c(1).d[2]
-    d5 := x?
+    d5 := x!
     d6 := x!
-    d7 := x?.field
+    d7 := x!.field
     d8 := f(x)!.g
     i1 := xs[0]
     i2 := xs[1..3]

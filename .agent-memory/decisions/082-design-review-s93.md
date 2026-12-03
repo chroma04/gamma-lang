@@ -105,6 +105,10 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 6. **Unwrap/chain sigils**: one force-unwrap `x!` for `?T` and `E!T`; `e?.f(…)` null-
    propagating member access (pain point logged twice, s91); bare postfix `?` becomes an
    error naming `try` (Rust's `f()?` today compiles and traps instead of propagating).
+   DONE s94: parse/expr.gm (`?` + `.` → `OptLink`, whole postfix run wrapped in
+   `OptChain`; bare `?` → error + fix `!`, parsed as `Unwrap`); check/optionals.gm
+   `opt_link`/`opt_chain` desugar to nested `if v := x` (`FnCx.chain_links`). Chain of `()`
+   or `never` is `()`. ast `ResUnwrap`→`Unwrap`, `OptUnwrap`→`OptLink`.
 7. **`?E!T` without parentheses is an error** (P4, like mixing `and`/`or`); pain point s91.
    DONE s94: parse/types.gm `check_optional_error` (type and expression `Bang` positions).
 8. **Non-ASCII character literal at a type narrower than 21 bits is an error**: `b is 'é'`

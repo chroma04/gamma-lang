@@ -161,7 +161,7 @@ pub route :: fn(g: ^w.World, to: u16) -> AllocError!?List(w.Dir) needs Alloc {
             for i in 0..m / 2 { path.items.swap(i, m - 1 - i) }
             return path
         }
-        room := g.rooms.view(cur)?
+        room := g.rooms.view(cur)!
         for d in w.ALL_DIRS {
             next := room.exits[w.slot(d)] else continue
             if room.locked[w.slot(d)] or seen.contains(usize(next)) { continue }
@@ -255,7 +255,7 @@ pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + 
                 sayf("You are not carrying the {}.", u.item)
                 return ()
             }
-            if u.item is "key" and u.target is "door" and g.here is g.rooms.find("Hall")? {
+            if u.item is "key" and u.target is "door" and g.here is g.rooms.find("Hall")! {
                 g.current().locked[w.slot(.E)] = false
                 g.score += 10
                 Narrate.say("The lock clicks open.")

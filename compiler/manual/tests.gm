@@ -13,10 +13,10 @@ test "sections are numbered headings outside code blocks" {
         ids := list(string)
         for s in secs { ids.push(s.id)! }
         expect_eq(ids.items, [_]string("1", "1.1", "1.1.1", "1.2", "C", "C.5")[..])
-        c := find(secs.items, "C")?
+        c := find(secs.items, "C")!
         expect_eq(c.title, "Rationale")
         expect_eq(c.level, 2)
-        expect_eq(find(secs.items, "1.1.1")?.level, 4)
+        expect_eq(find(secs.items, "1.1.1")!.level, 4)
         expect(find(secs.items, "2") is null)
     }
 }
@@ -26,12 +26,12 @@ test "a section ends at the next heading of its level or a higher one" {
     defer a.deinit()
     with a.allocator() {
         secs := sections(SPEC)
-        expect_eq(section_text(SPEC, find(secs.items, "1.1")?), "### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep")
+        expect_eq(section_text(SPEC, find(secs.items, "1.1")!), "### 1.1 Inner\n\ninner text\n\n#### 1.1.1 Deep\n\ndeep")
         // A chapter loses the rule that separates it from the next.
-        expect_eq(section_text(SPEC, find(secs.items, "1.2")?), "### 1.2 Next\n\n```\n## 2. in a code block\n```")
-        expect_eq(section_text(SPEC, find(secs.items, "C.5")?), "### C.5 Words\n\nwords")
-        expect_eq(inside(secs.items, find(secs.items, "1")?).len, 4)
-        expect_eq(inside(secs.items, find(secs.items, "C.5")?).len, 1)
+        expect_eq(section_text(SPEC, find(secs.items, "1.2")!), "### 1.2 Next\n\n```\n## 2. in a code block\n```")
+        expect_eq(section_text(SPEC, find(secs.items, "C.5")!), "### C.5 Words\n\nwords")
+        expect_eq(inside(secs.items, find(secs.items, "1")!).len, 4)
+        expect_eq(inside(secs.items, find(secs.items, "C.5")!).len, 1)
     }
 }
 

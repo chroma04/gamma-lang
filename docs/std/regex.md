@@ -11,7 +11,7 @@ regex :: import "std/regex"
 test "find, capture and replace" {
     re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"))
     defer re.deinit()
-    m := re.find("x a=1 b=22")?
+    m := re.find("x a=1 b=22")!
     expect_eq((m.start, m.end), (2, 5))
 
     groups: [3]?regex.Match = [3]?regex.Match(fill: null)

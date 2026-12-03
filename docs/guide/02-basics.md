@@ -323,7 +323,7 @@ Tightest first (the full table is §7.3 and Appendix B of the specification):
 
 | Level | Operators |
 | --- | --- |
-| 1 | postfix: `x?` `x!` `p^` `f(...)` `a[i]` `.name` |
+| 1 | postfix: `x!` `p^` `f(...)` `a[i]` `.name` `x?.name` |
 | 2 | prefix: `-x` `~x` `&x` `!e` `try x` |
 | 3 | `*` `/` `%` and flavors |
 | 4 | `+` `-` and flavors |

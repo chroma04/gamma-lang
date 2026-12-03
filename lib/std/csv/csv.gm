@@ -10,7 +10,7 @@
 //!     defer r.deinit()
 //!     header := ok(r.header())                    // valid until deinit
 //!     expect_eq(header, [_]string("name", "qty")[..])
-//!     row := ok(r.next())?
+//!     row := ok(r.next())!
 //!     expect_eq(row[0], "Smith, J")
 //!     expect(ok(r.next()) is null)
 //!

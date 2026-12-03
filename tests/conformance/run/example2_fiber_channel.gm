@@ -33,7 +33,7 @@ enqueue :: fn(rt: ^Runtime, k: cont(())) {
 
 dequeue :: fn(rt: ^Runtime) -> cont(()) {
     if rt.qn is 0 { trap("deadlock") }
-    k := rt.ready[rt.qh]?
+    k := rt.ready[rt.qh]!
     rt.ready[rt.qh] = null
     rt.qh = (rt.qh + 1) % 8
     rt.qn -= 1

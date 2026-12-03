@@ -118,7 +118,7 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
     fg.runs.push(Run(depth: fg.scopes.len, exits: list(RunExit)))!
     r := emit()
     fg.end_lines()
-    run := fg.runs.pop()?
+    run := fg.runs.pop()!
     body := fg.out
     fg.out = saved_out
     names := fg.names

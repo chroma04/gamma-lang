@@ -522,7 +522,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
                 if not is_hex_digit(c) { ok = false }
             }
             if not ok {
-                return !mfail(line_of(text, find(t, "sha256")?), str.format("`sha256` of dependency `{}` must be 64 hexadecimal digits", name)!)
+                return !mfail(line_of(text, find(t, "sha256")!), str.format("`sha256` of dependency `{}` must be 64 hexadecimal digits", name)!)
             }
             sha = h
         }
@@ -545,7 +545,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
         if p.len is 0 { return !mfail(line, str.format("the `path` of dependency `{}` is empty", name)!) }
         return Source.Path(p)
     }
-    url := git_url?
+    url := git_url!
     if normalize_url(url).len is 0 { return !mfail(line, str.format("the `git` URL of dependency `{}` is empty", name)!) }
     if p := url_problem(trim_ascii(url)) {
         return !mfail(line, str.format("invalid `git` URL of dependency `{}`: {}", name, p)!)
@@ -565,7 +565,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     spec := GitSpec.Default
     if v := try dep_string(text, t, "version", name) {
         req := parse_version_req(trim_ascii(v)) else e => {
-            return !mfail(line_of(text, find(t, "version")?), str.format("invalid version requirement `{}`: {}", v, e)!)
+            return !mfail(line_of(text, find(t, "version")!), str.format("invalid version requirement `{}`: {}", v, e)!)
         }
         spec = .Version(req)
     } else if v := try dep_string(text, t, "tag", name) {
@@ -693,18 +693,18 @@ test "build tables and profiles" {
     defer a.deinit()
     with a.allocator() {
         m := parse_manifest("[build]\nmode = \"checked\"\ndebug-info = true\ncflags = [\"-O2\"]\nlibs = [\"z\"]\nc-sources = [\"c/a.c\"]\n\n[profile.release]\nmode = \"fast\"\ncflags = [\"-DX\"]\n") else return
-        expect(m.build.mode? is .Checked)
+        expect(m.build.mode! is .Checked)
         expect_eq(m.build.debug_info, true)
         expect_eq(m.profiles.len, 1)
         expect_eq(m.profiles[0].name, "release")
         expect_eq(m.profiles[0].line, 8)
         // No profile: [build] alone. A profile replaces the keys it writes.
         plain := build_settings(&m, null) else return
-        expect(plain.mode? is .Checked)
+        expect(plain.mode! is .Checked)
         r := build_settings(&m, "release") else return
-        expect(r.mode? is .Fast)
-        expect_eq(r.cflags?[0], "-DX")
-        expect_eq(r.libs?[0], "z")
+        expect(r.mode! is .Fast)
+        expect_eq(r.cflags![0], "-DX")
+        expect_eq(r.libs![0], "z")
         expect_eq(r.debug_info, true)
         e := settings_error(&m, "nope")
         expect(str.contains(e, "unknown profile `nope`") and str.contains(e, "release"))

@@ -71,7 +71,7 @@ unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs L
     v := try m.eval(x)
     // A vector: the operator on each lane.
     if .Agg(a) := v {
-        lane := m.s.tys.vector_parts(e.ty)?.elem
+        lane := m.s.tys.vector_parts(e.ty)!.elem
         out := list(Value)
         for el in a.elems { out.push(try m.unary_value(op, el, lane, x.span, e.span))! }
         return .Agg(new(tir.Agg(elems: out.items))!)
@@ -1031,7 +1031,7 @@ const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) 
     id := m.s.const_id(span, ty) else return !m.unsupported(use_span, "this constant at compile time")
     c := m.s.consts[id]
     match c.state {
-        .Done => return c.cell?
+        .Done => return c.cell!
         .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name)!)
         .Unchecked => return !m.unsupported(use_span, "this constant at compile time")
         _ => return !Flow.Blocked

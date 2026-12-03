@@ -107,7 +107,7 @@ aggregates :: fn() needs Out {
     ws := [2]Wide(w, Wide(id: 8, a: 5, b: 6))
     print("{} {} {}\n", ws[0].a, ws[1].b, ws[0].b)
     o: ?u100 = 1 << 70
-    print("{} {}\n", o?, o is not null)
+    print("{} {}\n", o!, o is not null)
     r: u100 = 5
     print("{} {} {} {}\n", classify(0), classify(2), classify(r), classify(1 << 99))
     print("{} {} {}\n", classify(1 << 98), classify((1 << 99) + 1), classify(633825300114114700748351602687))

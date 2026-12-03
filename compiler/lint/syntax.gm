@@ -478,7 +478,7 @@ use_label :: fn(w: ^Walk, label: ?ast.Ident) {
 expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
     match e.kind {
         .Int(_), .Float(_), .Str(_), .Bool(_), .Null, .Uninit, .Ident(_), .Underscore, .DotIdent(_), .Import(_), .Error => {}
-        .Paren(_), .Elements(_), .OptUnwrap(_), .ResUnwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .PtrType(_, _),
+        .Paren(_), .Elements(_), .OptLink(_), .OptChain(_), .Unwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .PtrType(_, _),
         .SliceType(_, _), .ManyPtrType(_, _), .Tuple(_), .Binary(_, _, _), .Bang(_, _), .ErrorUnionType(_, _),
         .Call(_, _, _), .Intrinsic(_), .Index(_, _), .Slice(_), .Field(_, _), .TupleField(_, _, _), .ArrayType(_),
         .Attributed(_, _), .Resume(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) })

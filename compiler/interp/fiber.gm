@@ -239,7 +239,7 @@ STACK_RESERVE: u64 : 8192
 run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome needs Host {
     m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0))!
     sched := Sched(m: m)
-    stack := root_host_stack()?
+    stack := root_host_stack()!
     defer libc.free(stack.ptr)
     return with &sched on stack {
         // The body's own locals are the enclosing function's: the stack is measured in a
@@ -376,7 +376,7 @@ add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs
             break
         }
     }
-    if host.len is 0 { host = host_stack(want)? }
+    if host.len is 0 { host = host_stack(want)! }
     id := m.fib.coros.len.to(u32)
     arg := new(CoroArg(m: m, id: id))!
     m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))!

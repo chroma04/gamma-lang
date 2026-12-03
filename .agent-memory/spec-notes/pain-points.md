@@ -23,14 +23,7 @@ Before flagging, check "Settled" below: those are decided.
 - Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
   `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
   options and positionals, so the program takes `args[0]` as the command itself).
-- No optional chaining (s91, std/toml design + doc test, twice): I wrote
-  `doc.root.get("server")?.get("port")?.as_int() else 8080` expecting `?.` to chain; `x?`
-  is a trapping unwrap (§10.3), so a missing table trapped. Methods can't take a `?S`
-  receiver either (§7.10 resolves on the declaring module of S). Worked around in the
-  library: `get(v, "server.port")` takes dotted paths and `get_int`/`get_string`/… return
-  `?T`, so `cfg.get_int("server.port") else 8080`. Candidate language fix: `e?.name(...)`
-  (null-propagating member access, result `?R`), §10.3 + parser/sema/both back ends; not
-  minor. Watch for recurrence in json (same shape: `get(..)` then `.at(..)`).
+- Optional chaining: fixed s94 (`x?.f`, §10.3).
 - Choosing an output format by file extension (s91): all three image starter programs had
   the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
   most programs of its domain"). Done.

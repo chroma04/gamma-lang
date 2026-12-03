@@ -221,7 +221,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
         reference: ?(key: string, value: string) = null
         if refs.len is 1 {
             k := refs[0]
-            v := value_of(&p, k)?
+            v := value_of(&p, k)!
             if k is "version" {
                 _ = load.parse_version_req(load.trim_ascii(v)) else e => {
                     return !fail(str.format("invalid version requirement `{}`: {}", v, e)!)

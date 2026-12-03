@@ -16,7 +16,7 @@ test "parse a URL" {
     expect_eq(u.path, "/a%20b/c")
     buf: [16]u8 = ---
     expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c")
-    for key, value in url.query_pairs(u.query?) {
+    for key, value in url.query_pairs(u.query!) {
         if key is "lang" { expect_eq(value, "en") }
     }
 }

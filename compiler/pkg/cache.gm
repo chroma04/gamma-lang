@@ -215,7 +215,7 @@ with_extension :: fn(p: string, ext: string) -> string needs Alloc {
     dot := str.rfind(p, ".")
     slash := str.rfind(p, "/")
     if d := dot {
-        if slash is null or d > slash? { return str.format("{}.{}", p[0..d], ext)! }
+        if slash is null or d > slash! { return str.format("{}.{}", p[0..d], ext)! }
     }
     return str.format("{}.{}", p, ext)!
 }

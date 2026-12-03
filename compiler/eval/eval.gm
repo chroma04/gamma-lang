@@ -866,7 +866,7 @@ call :: fn(m: ^Machine, f: u32, args: []Value, env: ?^EvalFrame, span: source.Sp
     }
     parent: ?^EvalFrame = env
     if parent is null and def.parent is not null {
-        p := def.parent?
+        p := def.parent!
         fr: ?^EvalFrame = m.frame
         while x := fr {
             if x.fn_id is p { break }

@@ -152,13 +152,13 @@ with_arena :: fn(body: fn() needs Alloc + Fs) needs Alloc + Fs {
 
 test "mapping" {
     with_arena(fn() {
-        expect_eq(page_for("gamma-spec.md")?.out, "spec.html")
-        expect_eq(page_for("docs/guide/README.md")?.out, "guide/README.html")
-        expect_eq(page_for("docs/std/index.md")?.section, "std")
-        expect_eq(page_for("docs/std/hash/sha256.md")?.out, "std/hash/sha256.html")
-        expect_eq(page_for("docs/std.md")?.out, "docs/std.html")
-        expect_eq(page_for("docs/lint.md")?.out, "docs/lint.html")
-        expect_eq(page_for("CHANGELOG.md")?.out, "changelog.html")
+        expect_eq(page_for("gamma-spec.md")!.out, "spec.html")
+        expect_eq(page_for("docs/guide/README.md")!.out, "guide/README.html")
+        expect_eq(page_for("docs/std/index.md")!.section, "std")
+        expect_eq(page_for("docs/std/hash/sha256.md")!.out, "std/hash/sha256.html")
+        expect_eq(page_for("docs/std.md")!.out, "docs/std.html")
+        expect_eq(page_for("docs/lint.md")!.out, "docs/lint.html")
+        expect_eq(page_for("CHANGELOG.md")!.out, "changelog.html")
         expect(page_for("README.md") is null)
         expect(page_for("lib/x.md") is null)
     })

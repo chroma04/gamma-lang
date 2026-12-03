@@ -1,0 +1,7 @@
+//! stage: parse
+// A postfix `?` does not unwrap; `x!` does (§10.3).
+main :: fn() {
+    x: ?i32 = 1
+    _ = x?                          //~ ERROR a postfix `?` does not unwrap
+    _ = x!
+}

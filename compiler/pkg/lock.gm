@@ -278,7 +278,7 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
     lock := Lock(packages: list(LockedPackage))
     ver := load.find(doc, "version")
     if ver is null { return !"missing `version`" }
-    .Integer(v) := ver?.value else return !"missing `version`"
+    .Integer(v) := ver!.value else return !"missing `version`"
     if v is not 1 { return !str.format("unsupported lockfile version {}", v)! }
     pkgs := load.find(doc, "package") else return lock
     .Array(items) := pkgs.value else return !"`package` must be an array of tables"

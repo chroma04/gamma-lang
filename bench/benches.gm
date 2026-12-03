@@ -87,7 +87,7 @@ bench "1000 hm.HashMap inserts and lookups" {
     }
     total: u64 = 0
     for i in 0..1000 {
-        total += u64(m.get(i)?)
+        total += u64(m.get(i)!)
     }
     _ = @black_box(total)
 }

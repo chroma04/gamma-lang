@@ -18,7 +18,7 @@ a13 :: not a and not b
 a14 :: a or b or c
 a15 :: x else y else z
 a16 :: a and b else c
-a17 :: p^.f.g[0]?
+a17 :: p^.f.g[0]!
 a18 :: &x.y
-a19 :: -x?
+a19 :: -x!
 a20 :: a +? b -% c *| d

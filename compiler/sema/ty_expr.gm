@@ -301,7 +301,7 @@ prefix_operand :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
 
 pushes_down :: fn(e: ^const ast.Expr) -> bool {
     next := match e.kind {
-        .Index(base, _), .Field(base, _), .OptUnwrap(base), .ResUnwrap(base), .Deref(base) => base
+        .Index(base, _), .Field(base, _), .OptLink(base), .Unwrap(base), .Deref(base) => base
         .TupleField(base, _, _) => base
         .Slice(x) => x.base
         // A method call on the constructed value.
@@ -884,7 +884,7 @@ pub hoist_prefix :: fn(e: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
 /// its start.
 push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
     base := match inner.kind {
-        .Index(b, _), .Field(b, _), .OptUnwrap(b), .ResUnwrap(b), .Deref(b) => b
+        .Index(b, _), .Field(b, _), .OptLink(b), .Unwrap(b), .Deref(b) => b
         .TupleField(b, _, _) => b
         .Slice(x) => x.base
         .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return null }
@@ -901,8 +901,8 @@ push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.
     kind: ast.ExprKind = match inner.kind {
         .Index(_, i) => .Index(next, i)
         .Field(_, name) => .Field(next, name)
-        .OptUnwrap(_) => .OptUnwrap(next)
-        .ResUnwrap(_) => .ResUnwrap(next)
+        .OptLink(_) => .OptLink(next)
+        .Unwrap(_) => .Unwrap(next)
         .Deref(_) => .Deref(next)
         .TupleField(_, i, at) => .TupleField(next, i, at)
         .Slice(x) => .Slice(ast.SliceExpr(base: next, lo: x.lo, hi: x.hi, inclusive: x.inclusive))

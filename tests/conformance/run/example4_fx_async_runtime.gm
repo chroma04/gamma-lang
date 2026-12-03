@@ -76,7 +76,7 @@ report_deadlock :: fn(rt: ^Runtime) needs Out {
 handler Async for ^Runtime needs Out {
     yield_now(self, k) => {
         enqueue(self, k)
-        r := pop_ready(self)?
+        r := pop_ready(self)!
         resume r()
     }
     spawn(self, entry, a, k) => {

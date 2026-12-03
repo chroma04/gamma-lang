@@ -166,9 +166,9 @@ gap :: fn(out: ^List(u8), text: string) needs Alloc {
         line := str.find(rest, "//")
         block := str.find(rest, "/*")
         start := if line is not null and block is not null {
-            if line? < block? { line? } else { block? }
+            if line! < block! { line! } else { block! }
         } else if line is not null {
-            line?
+            line!
         } else {
             block else {
                 push_escaped(out, rest)

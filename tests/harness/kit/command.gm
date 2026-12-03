@@ -89,7 +89,7 @@ pub show :: fn(c: ^const Command) -> string needs Alloc => str.join(c.argv.items
 /// as does one that cannot be started.
 pub run :: fn(t: ^T, c: Command) -> Fail!Output needs Alloc + Clock + Proc + Sys {
     o := try run_unless_missing(t, c, false)
-    return o?
+    return o!
 }
 
 /// Like `run`, but returns null instead of failing when the program cannot be started (it

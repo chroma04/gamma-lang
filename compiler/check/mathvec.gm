@@ -87,7 +87,7 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
             return error_expr(cx.s, span)
         }
     }
-    n := cx.s.tys.math_vector_parts(agg)?.len
+    n := cx.s.tys.math_vector_parts(agg)!.len
     stmts := list(tir.Stmt)
     l := cx.bind_temp(lhs, &stmts)
     rv := cx.bind_temp(r, &stmts)

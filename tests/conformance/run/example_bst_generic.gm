@@ -75,7 +75,7 @@ remove :: fn(K, V: type, t: ^Tree(K, V), key: K) -> bool needs Alloc where Ord(K
                 link^ = n.left
             } else {
                 // two children: copy the in-order successor here, then unlink it
-                succ := min_node(n.right?)
+                succ := min_node(n.right!)
                 n.key = succ.key
                 n.value = succ.value
                 // remove the successor from the right subtree
@@ -84,7 +84,7 @@ remove :: fn(K, V: type, t: ^Tree(K, V), key: K) -> bool needs Alloc where Ord(K
                     if s.left is null { break }
                     sub = &s.left
                 }
-                victim := sub^?
+                victim := sub^!
                 sub^ = victim.right
                 destroy(victim)
                 t.size -= 1
@@ -151,7 +151,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     for k, v in t.entries() { print("{}={} ", k, v) }
     print("\n")
     print("height now {}\n", height(t.root))
-    root := t.root?
+    root := t.root!
     print("root key {}\n", root.key)
 
     // string-keyed tree

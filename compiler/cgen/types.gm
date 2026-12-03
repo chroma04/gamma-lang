@@ -561,7 +561,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
                         f.push("kind = GM_K_STRUCT")!
                         ty.fields_array(i, parts.items, &f)
                     } else {
-                        bl := ty.bits_layout(t)?
+                        bl := ty.bits_layout(t)!
                         parts := list(string)
                         for k, fd in enumerate(sd.fields) {
                             bf := bl.fields[k]

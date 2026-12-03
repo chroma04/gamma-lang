@@ -26,7 +26,7 @@ vec_lane_bytes :: fn(fg: ^FnGen, lane: Ty) -> u64 => match fg.g.ty.kind(lane) {
 }
 
 vec_parts :: fn(fg: ^FnGen, t: Ty) -> VecParts {
-    p := fg.g.ty.s.tys.vector_parts(t)?
+    p := fg.g.ty.s.tys.vector_parts(t)!
     return VecParts(n: p.len, lane: p.elem, bytes: vec_lane_bytes(fg, p.elem))
 }
 
@@ -338,7 +338,7 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
                 f := if op is .LaneMin { "gm_fmin" } else { "gm_fmax" }
                 return fg.float_from(lane, str.format("{}((double){}, (double){})", f, x, y)!)
             }
-            ii := fg.int_info(lane)?
+            ii := fg.int_info(lane)!
             min := fg.int_lit(lane, ii_min(ii))
             fg.linef("if ({} == {}) gm_trap(\"integer overflow in `abs`\", {});", x, min, loc)
             return str.format("({} < 0 ? -{} : {})", x, x, x)!
@@ -356,7 +356,7 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
         fg.linef("{} {} = {} >> {};", s, sh, va, bytes * 8 - 1)
         r = str.format("({})((({})({} ^ {})) - ({}){})", s, u, va, sh, u, sh)!
     } else {
-        vb := fg.vec_load(t, b?)
+        vb := fg.vec_load(t, b!)
         sym := if op is .LaneMin { "<" } else { ">" }
         w := vec_ty(fg, n, lane, true)
         c := str.format("c{}", fg.fresh())!

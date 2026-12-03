@@ -7,7 +7,7 @@
 //! test "find, capture and replace" {
 //!     re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"))
 //!     defer re.deinit()
-//!     m := re.find("x a=1 b=22")?
+//!     m := re.find("x a=1 b=22")!
 //!     expect_eq((m.start, m.end), (2, 5))
 //!
 //!     groups: [3]?regex.Match = [3]?regex.Match(fill: null)
@@ -279,7 +279,7 @@ parse_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
 
 parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
     start := p.pos
-    c := next_rune(p)?
+    c := next_rune(p)!
     if c is '(' {
         capture: ?u32 = null
         inner := flags^
@@ -597,11 +597,11 @@ parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 {
         }
         if c is '\\' and (try class_escape(p)) { continue }
         lo_at := p.pos
-        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)! }
         hi := lo
         if p.pos + 1 < p.pat.len and p.pat[p.pos] is '-' and p.pat[p.pos + 1] is not ']' {
             p.pos += 1
-            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)! }
             if hi < lo { return !fail(lo_at, "class range out of order") }
         }
         try p.ranges.push(Range(lo: lo, hi: hi))

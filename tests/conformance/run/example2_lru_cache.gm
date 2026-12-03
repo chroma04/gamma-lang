@@ -60,7 +60,7 @@ put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> AllocError!?K needs Allo
     try c.index.put(key, n)
     push_front(c, n)
     if c.index.len() > c.cap {
-        victim := c.tail?
+        victim := c.tail!
         unlink(c, victim)
         evicted := victim.key
         _ = c.index.remove(evicted)

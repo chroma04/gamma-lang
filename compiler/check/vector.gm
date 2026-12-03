@@ -115,7 +115,7 @@ vector_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
 }
 
 lane_needs :: fn(cx: ^FnCx, n: string, vt: Ty, what: string, span: source.Span) -> ^Expr needs Load {
-    lane := cx.s.tys.vector_parts(vt)?.elem
+    lane := cx.s.tys.vector_parts(vt)!.elem
     cx.error(span, str.format("`.{}` needs {}, and `{}` has `{}` lanes", n, what, cx.show(vt), cx.show(lane))!)
     return error_expr(cx.s, span)
 }
@@ -316,7 +316,7 @@ vector_shuffle :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, args: []const ast.Arg, span
             cx.error(a.span, "`.shuffle` takes lane indices, written positionally")
             return error_expr(cx.s, span)
         }
-        v := if k is 0 { first? } else { cx.expr(&e, usize_t) }
+        v := if k is 0 { first! } else { cx.expr(&e, usize_t) }
         x := cx.shuffle_index(v, vt, len, second is not null) else return error_expr(cx.s, span)
         idx.push(tir.mk(usize_t, .Int(bigint.from_u64(x)), v.span)^)!
     }

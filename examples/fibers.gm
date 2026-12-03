@@ -33,7 +33,7 @@ Stage :: struct {
 }
 
 generate :: fn(s: ^Stage) needs Task + Out + Clock {
-    out := s.output?
+    out := s.output!
     defer out.close()
     for i in 1..s.count + 1 {
         Clock.sleep(s.delay)
@@ -43,8 +43,8 @@ generate :: fn(s: ^Stage) needs Task + Out + Clock {
 }
 
 square :: fn(s: ^Stage) needs Task + Out + Clock {
-    input := s.input?
-    out := s.output?
+    input := s.input!
+    out := s.output!
     defer out.close()
     while x := input.recv() {
         Clock.sleep(s.delay)
@@ -54,7 +54,7 @@ square :: fn(s: ^Stage) needs Task + Out + Clock {
 }
 
 sum :: fn(s: ^Stage) needs Task + Out + Clock {
-    input := s.input?
+    input := s.input!
     while x := input.recv() {
         Clock.sleep(s.delay)
         s.total += x

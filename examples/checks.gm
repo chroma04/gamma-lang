@@ -100,7 +100,7 @@ show :: fn(text: []const u8, limit: ?usize) needs Out {
     total: usize = 0
     for line in str.lines(string(text)) {
         total += 1
-        if limit is null or shown < limit? {
+        if limit is null or shown < limit! {
             print("    | {}\n", line)
             shown += 1
         }

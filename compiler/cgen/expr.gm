@@ -328,7 +328,7 @@ slice_len :: fn(fg: ^FnGen, addr: string) -> string needs sema.Load => str.forma
 
 /// Field `index` of the value `v` of `#bits` struct type `t`.
 bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?
+    bl := fg.g.ty.bits_layout(t)!
     f := bl.fields[index]
     a := fg.addr_of(t, v)
     uc := fg.g.ty.cty(bl.int_ty)
@@ -340,7 +340,7 @@ bits_get :: fn(fg: ^FnGen, t: Ty, v: string, index: u32) -> string needs sema.Lo
 /// The value `whole` of `#bits` struct type `t` with field `index` set to `v` (of type
 /// `vt`).
 bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?
+    bl := fg.g.ty.bits_layout(t)!
     f := bl.fields[index]
     a := fg.addr_of(t, whole)
     uc := fg.g.ty.cty(bl.int_ty)
@@ -353,7 +353,7 @@ bits_set :: fn(fg: ^FnGen, t: Ty, whole: string, index: u32, vt: Ty, v: string) 
 
 /// The value of `#bits` struct type `t` of the fields `vals` (of types `tys`).
 bits_pack :: fn(fg: ^FnGen, t: Ty, tys: []const Ty, vals: []const string) -> string needs sema.Load {
-    bl := fg.g.ty.bits_layout(t)?
+    bl := fg.g.ty.bits_layout(t)!
     acc := fg.tmp(fg.g.ty.int_ty(false, 128), "0")
     for i in 0..vals.len {
         f := bl.fields[i]
@@ -425,7 +425,7 @@ write_values :: fn(fg: ^FnGen, span: source.Span, sink: WriteTo, pieces: []const
                     p := fg.ptr_bytes()
                     fg.linef("if (GM_LD(uintptr_t, {} + {}) != 0) {{", a, p)
                     fg.indent += 1
-                    fg.linef("{}({}.env, {}, NULL, GM_LD({}, {}));", direct?, c, ccx, fg.g.ty.cty(str_ty), a)
+                    fg.linef("{}({}.env, {}, NULL, GM_LD({}, {}));", direct!, c, ccx, fg.g.ty.cty(str_ty), a)
                     fg.check_unwind()
                     fg.indent -= 1
                     fg.line("}")

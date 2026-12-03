@@ -30,7 +30,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     total: i64 = 0
     for x in each(l.items) { total += x }
     print("sum {}\n", total)
-    print("pop {} len {}\n", l.pop()?, l.items.len)
+    print("pop {} len {}\n", l.pop()!, l.items.len)
     l.clear()
     print("cleared {}\n", l.items.len)
     match l.pop() {

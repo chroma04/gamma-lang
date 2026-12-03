@@ -1,28 +1,71 @@
-// Optionals and results as values (§10): `x else d`, `try x`, `!e`, `x?` and `x!`.
+// Optionals and results as values (§10): `x else d`, `try x`, `!e`, `x!` and `x?.f`.
 
-/// `x?`: the value of a present optional.
-opt_unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+/// A link `x?` of an optional chain (§10.3): the present value, bound by the test that
+/// `opt_chain` puts around the rest of the chain.
+opt_link :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     v := cx.expr(inner, null)
     t := cx.infer.resolve(cx.s, v.ty)
     match cx.s.tys.kind(t) {
-        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span)
+        .Optional(x) => {
+            local := cx.new_local("<chain>", x, false, span)
+            cx.chain_links.push(ChainLink(local: local, value: v))!
+            return tir.mk(x, .Local(local), span)
+        }
         .Error => return error_expr(cx.s, span)
+        .Result(_) => {
+            cx.error(span, str.format("`?.` needs an optional, but this is the result `{}`; `(x else null)?.` discards the error", cx.show(t))!)
+            return error_expr(cx.s, span)
+        }
         _ => {
-            cx.error(span, str.format("`?` unwraps an optional, but this is `{}`", cx.show(t))!)
+            cx.error(span, str.format("`?.` needs an optional, but this is `{}`", cx.show(t))!)
             return error_expr(cx.s, span)
         }
     }
 }
 
-/// `x!`: the value of a successful result.
-res_unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+/// A link of an optional chain: the local bound to the present value, and the optional.
+ChainLink :: struct {
+    local: u32
+    value: ^Expr
+}
+
+/// An optional chain `x?.f…` (§10.3): `null` if a link is, else the value of the chain as
+/// an optional (an optional or `()` as it is).
+opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
+    tys := &cx.s.tys
+    first := cx.chain_links.len
+    b := cx.expr(body, null)
+    links := list(ChainLink)
+    while cx.chain_links.len > first { links.push(cx.chain_links.pop()!)! }
+    bt := cx.infer.resolve(cx.s, b.ty)
+    if tys.is_error(bt) { return b }
+    plain := tys.is_unit(bt) or tys.kind(bt) is .Never
+    ty := if plain { tys.unit() } else if tys.kind(bt) is .Optional(_) { bt } else { tys.optional(bt) }
+    value := if plain { b } else { cx.coerce(b, ty) }
+    // `links` holds the links last evaluated first; each test encloses those after it in
+    // the chain, so the first link's test is outermost.
+    for l in links {
+        x := cx.s.tys.kind(cx.infer.resolve(cx.s, l.value.ty))
+        .Optional(inner) := x else continue
+        pat := tir.mk_pat(l.value.ty, .Some(tir.mk_pat(inner, .Bind(l.local), span)), span)
+        cond := list(tir.CondPart)
+        cond.push(.Match(pat, l.value))!
+        absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) }
+        value = tir.mk(ty, .If(tir.IfExpr(cond: cond.items, then: value, else_: absent)), span)
+    }
+    return value
+}
+
+/// `x!`: the value of a present optional or a successful result.
+unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     v := cx.expr(inner, null)
     t := cx.infer.resolve(cx.s, v.ty)
     match cx.s.tys.kind(t) {
         .Result(_, ok) => return tir.mk(ok, .Unwrap(v, true), span)
+        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span)
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("`!` unwraps a result, but this is `{}`", cx.show(t))!)
+            cx.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t))!)
             return error_expr(cx.s, span)
         }
     }

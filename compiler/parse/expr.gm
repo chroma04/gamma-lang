@@ -419,6 +419,7 @@ parse_postfix :: fn(p: ^Parser, allow_bang: bool) -> Abort!ast.Expr needs Alloc 
 parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!ast.Expr needs Alloc {
     e := base
     links: u32 = 0
+    chained := false
     while true {
         start := e.span.lo
         k := p.kind()
@@ -429,9 +430,18 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             }
         }
         match k {
-            .Punct(.Question) => {
+            .Punct(.Question) if p.nth(1) is .Punct(.Dot) => {
                 _ = p.bump()
-                e = p.mk_expr(.OptUnwrap(box(e)), p.span_from(start))
+                e = p.mk_expr(.OptLink(box(e)), p.span_from(start))
+                chained = true
+            }
+            .Punct(.Question) => {
+                at := p.span()
+                _ = p.bump()
+                d := diag.error(at, "a postfix `?` does not unwrap: `x!` traps if `x` is `null`, `try x` returns it, `x else d` gives a fallback, and `x?.name` gives `null` (§10.3)")
+                d.add_fix("write `!`", at, "!")
+                p.report_diag(d)
+                e = p.mk_expr(.Unwrap(box(e)), p.span_from(start))
             }
             .Punct(.Bang) if allow_bang => { e = try p.parse_bang(e) }
             .Punct(.Caret) => {
@@ -447,6 +457,7 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             _ => break
         }
     }
+    if chained { e = p.mk_expr(.OptChain(box(e)), e.span) }
     return e
 }
 
@@ -492,7 +503,7 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
         }
     }
     _ = p.bump()
-    return p.mk_expr(.ResUnwrap(box(lhs)), p.span_from(start))
+    return p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
 }
 
 /// `a[i]`, `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]`.

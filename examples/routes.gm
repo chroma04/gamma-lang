@@ -107,7 +107,7 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
         if p.dist[next.at] is not next.dist { continue }
         for r in m.roads[next.at] {
             d := next.dist + r.length
-            if p.dist[r.to] is null or d < p.dist[r.to]? {
+            if p.dist[r.to] is null or d < p.dist[r.to]! {
                 p.dist[r.to] = d
                 p.prev[r.to] = next.at
                 queue.push((dist: d, at: r.to))!
@@ -166,8 +166,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         for i in 0..m.names.len {
             if p.dist[i] is not null { order.push(i.to(u32))! }
         }
-        order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]?, m.names[i^]))
-        for i in order { print("{:>5}  {}\n", p.dist[i]?, m.names[i]) }
+        order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]!, m.names[i^]))
+        for i in order { print("{:>5}  {}\n", p.dist[i]!, m.names[i]) }
         return 0
     }
     goal := m.index.get(args[3]) else {
@@ -192,16 +192,16 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
 test "shortest routes" {
     m := ok(parse_map("a b 7\na c 9\na f 14\nb c 10\nb d 15\nc d 11\nc f 2\nd e 6\ne f 9\n"))
     defer m.deinit()
-    p := shortest(&m, m.index.get("a")?)
+    p := shortest(&m, m.index.get("a")!)
     defer {
         free(p.dist)
         free(p.prev)
     }
-    expect_eq(p.dist[m.index.get("e")?], 20)                // a -> c -> f -> e
-    expect_eq(p.dist[m.index.get("f")?], 11)
+    expect_eq(p.dist[m.index.get("e")!], 20)                // a -> c -> f -> e
+    expect_eq(p.dist[m.index.get("f")!], 11)
     places := list(u32)
     defer places.deinit()
-    route(p, m.index.get("e")?, &places)
+    route(p, m.index.get("e")!, &places)
     expect_eq(places.len, 4)
     expect_eq(m.names[places[1]], "c")
 }
@@ -209,12 +209,12 @@ test "shortest routes" {
 test "unreachable places and bad lines" {
     m := ok(parse_map("# comment\na b 1\nc d 1   # an island\n"))
     defer m.deinit()
-    p := shortest(&m, m.index.get("a")?)
+    p := shortest(&m, m.index.get("a")!)
     defer {
         free(p.dist)
         free(p.prev)
     }
-    expect(p.dist[m.index.get("d")?] is null)
+    expect(p.dist[m.index.get("d")!] is null)
     expect(parse_map("a b 1\na b\n") is !2)
     expect(parse_map("a b 0\n") is !1)
 }
