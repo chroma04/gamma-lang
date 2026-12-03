@@ -83,7 +83,7 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   todo_api; examples/README "Starter programs" table; guide ch. 16 section. Then (081):
   default results for `fn` operations; `terminal()` on Out/Err/In; std/term per stream.
 - s91: std domains finished (decisions/080 batches 2–10, PR #151): std/compress (DEFLATE,
-  zlib, gzip), std/image (+PNG/PPM/BMP), std/regex (RE2 syntax, Pike VM), std/toml (TOML
+  zlib, gzip), std/image (PNG, Netpbm), std/regex (RE2 syntax, Pike VM), std/toml (TOML
   1.0, toml-test clean), std/big (Karatsuba, Knuth D), std/glob, std/cli `Command`; 18 new
   examples so every §22.2 starter row has one; examples harness `os:`; spec §10.4
   clarification. Pain points logged: no optional chaining; `else null` on `E!?S`.
