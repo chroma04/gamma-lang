@@ -27,6 +27,7 @@ which also show what each example prints.
 | [`json_query.gm`](json_query.gm) | selects a value from a JSON document by a path like `.store.books[1].title` | `std/json`, errors with positions, `--pretty` printing |
 | [`csv_to_json.gm`](csv_to_json.gm) | converts CSV to a JSON array of objects | `std/csv` with a header, `std/json` writing, numbers recognized with `str.parse_float` |
 | [`colstats.gm`](colstats.gm) | summary statistics of a CSV column | `std/stats`: a `Summary`, quantiles, a confidence interval; aligned columns |
+| [`logscan.gm`](logscan.gm) | counts the levels of server logs, plain or gzip-compressed, and finds the slowest request | `std/compress` on a file read whole, errors with offsets, `str.lines` and `str.fields` |
 
 ## Starter programs
 
@@ -42,7 +43,7 @@ the domains' starter programs; a domain is complete when every row has one (§22
 | Data formats | CSV to JSON | [`csv_to_json.gm`](csv_to_json.gm) |
 | Data formats | a program configured by a TOML file | not yet (`std/toml`) |
 | Data formats | compute and verify checksums | [`sha256sum.gm`](sha256sum.gm) |
-| Data formats | read a gzip-compressed log | not yet (`std/compress`) |
+| Data formats | read a gzip-compressed log | [`logscan.gm`](logscan.gm) |
 | Numbers | summary statistics of a column | [`colstats.gm`](colstats.gm) |
 | Numbers | Monte Carlo estimate with a confidence interval | not yet |
 | Numbers | exact arithmetic beyond `u128` | not yet (`std/big`) |

@@ -47,6 +47,12 @@ Versions and what each kind of change means are described in
   byte order mark, empty lines skipped, errors with line and column) and keeps a header
   record for the whole read; a writer quotes fields that need it, field by field or a
   record at a time, and formats numbers into fields.
+- **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
+  wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
+  joins gzip members, reports malformed data with its offset and takes a limit on the
+  output's size; compression has zlib's levels 0 to 9, with lazy matching and a choice of
+  stored, fixed or dynamic Huffman codes for each block. Data is held in memory.
+- **`std/hash/adler32`**: the Adler-32 checksum of zlib, in one call or streaming.
 - **`std/stats`**: one-pass summaries (count, mean, sample and population variance,
   standard deviation and error, extremes) that merge, compensated sums, quantiles and
   the median of sorted data, histograms, Pearson correlation, least-squares lines, the

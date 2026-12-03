@@ -14,6 +14,7 @@
 | [`std/collections/ordered_map`](collections/ordered_map.md) | A map that keeps its keys in order, as a B-tree. |
 | [`std/collections/soa_list`](collections/soa_list.md) | A growable structure-of-arrays list: a `List` whose elements are stored by field. |
 | [`std/complex`](complex.md) | Functions of a complex variable on `Complex(f64)`, written entirely in Gamma. |
+| [`std/compress`](compress.md) | DEFLATE compression (RFC 1951) and its two common wrappers, zlib (RFC 1950) and gzip (RFC 1952): what `.gz` files, PNG images and HTTP's `Content-Encoding: gzip` use. |
 | [`std/csv`](csv.md) | Comma-separated values as in RFC 4180: records of fields separated by a delimiter, fields in double quotes when they hold the delimiter, a quote or a line break, and a quote inside a quoted field written twice. |
 | [`std/encoding/base64`](encoding/base64.md) | Base64 as in RFC 4648, with the standard alphabet (section 4) or the URL and filename safe one (section 5), with or without `=` padding. |
 | [`std/encoding/hex`](encoding/hex.md) | Base16 as in RFC 4648 section 8, two hexadecimal digits per byte. |
@@ -25,6 +26,7 @@
 | [`std/fmt`](fmt.md) | Number formatting into caller-provided buffers. |
 | [`std/fs`](fs.md) | Whole-file operations over the `Fs` effect (§21.7). |
 | [`std/hash`](hash.md) | Fixed, unkeyed digests and checksums for integrity checks. |
+| [`std/hash/adler32`](hash/adler32.md) | The Adler-32 checksum of RFC 1950, as used by zlib: two sums modulo 65521, the first of the bytes plus one and the second of the first's running values. |
 | [`std/hash/crc32`](hash/crc32.md) | The CRC-32 of ISO-HDLC (ISO 3309, ITU-T V.42), as used by zlib, gzip, PNG and Ethernet: reflected polynomial 0xEDB88320, initial value 0xFFFFFFFF, final exclusive-or 0xFFFFFFFF. |
 | [`std/hash/sha256`](hash/sha256.md) | SHA-256 as in FIPS 180-4. |
 | [`std/http`](http.md) | HTTP/1.1 (RFC 9110, RFC 9112) over plain TCP: a client that sends a request and reads the reply, and a server that answers requests with a function of yours. |

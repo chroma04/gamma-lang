@@ -1,0 +1,3 @@
+test "plain and compressed logs read the same" ... ok
+test "summarize" ... ok
+2 passed, 0 failed

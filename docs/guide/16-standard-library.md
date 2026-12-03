@@ -779,7 +779,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
 ### Checksums and digests: `std/hash`
 
-`std/hash` has the two fixed, unkeyed functions programs use to check data: CRC-32 (the checksum of zlib, gzip and PNG) and SHA-256. Each works in one call or as a stream you feed in pieces, with the same result however the data is split. Digests are plain `[32]u8` arrays; `std/encoding/hex` makes them text:
+`std/hash` has the fixed, unkeyed functions programs use to check data: CRC-32 (the checksum of gzip and PNG), Adler-32 (that of zlib) and SHA-256. Each works in one call or as a stream you feed in pieces, with the same result however the data is split. Digests are plain `[32]u8` arrays; `std/encoding/hex` makes them text:
 
 ```gamma
 hash :: import "std/hash"
@@ -962,6 +962,38 @@ ok
 
 The examples [`csv_to_json.gm`](../../examples/csv_to_json.gm), [`colstats.gm`](../../examples/colstats.gm) and [`todo_api.gm`](../../examples/todo_api.gm) (a JSON API server with tests over the in-memory network) put these modules to work.
 
+## Compression: `std/compress`
+
+`std/compress` reads and writes DEFLATE data and its two wrappers: zlib (inside PNG images) and gzip (`.gz` files, HTTP's `Content-Encoding: gzip`). Each format has a pair of functions that append to a `List(u8)`; decompression checks the wrapper's checksum and reports malformed data with its offset. Compression takes zlib's levels, 0 (stored) to 9 (smallest):
+
+```gamma
+compress :: import "std/compress"
+
+main :: fn() -> compress.Error!() needs Alloc + Out {
+    text := "how much wood would a woodchuck chuck if a woodchuck could chuck wood"
+    packed := list(u8)
+    defer packed.deinit()
+    try compress.gzip_compress(text, &packed, 9)
+    print("{} -> {} bytes\n", text.len, packed.items.len)
+
+    back := list(u8)
+    defer back.deinit()
+    try compress.gzip_decompress(packed.items, &back)
+    print("{}\n", back.items is text)
+
+    packed.items[10] ~= 0xff                        // damage the first block's header
+    if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
+}
+```
+
+```
+69 -> 58 bytes
+true
+.Malformed(10)
+```
+
+Everything happens in memory: read a file with `fs.read_all` and decompress the result. Since a small input can expand enormously, give the decompressors a `limit` when the data comes from someone else. The example [`logscan.gm`](../../examples/logscan.gm) summarizes server logs whether or not they are compressed.
+
 ## The rest of the tour
 
 | Module | For |
@@ -1010,4 +1042,4 @@ When you reach for something the library does not have, check [§22](../../gamma
 - Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/path` and `std/bytes` cover the rest of text and data.
 - Files, time, randomness, logging and standard input are effects, so tests substitute them.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash`, `std/json` and `std/csv` cover checksums, digests, JSON and CSV; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; cryptography proper stays in packages.
+- `std/hash`, `std/json`, `std/csv` and `std/compress` cover checksums, digests, JSON, CSV and gzip; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; cryptography proper stays in packages.

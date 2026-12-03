@@ -39,3 +39,14 @@ finite. Decided design (all in gamma-spec.md §22):
   (tests/conformance/test/std_http.gm; examples/todo_api.gm tests). Checked with curl.
 - term: `Painter{enabled}`; per-stream `painter()`/`error_painter()` over `Out/Err.terminal()`
   (decisions/081).
+
+## Batch 2 (s91): compress (+ hash/adler32), example logscan
+- compress: one module, List-appending pairs deflate/inflate, zlib_*, gzip_*; `limit`
+  param (NO_LIMIT default) → `TooLarge`; errors carry byte offsets. In memory only (no
+  streaming; documented). Inflate: 10-bit fast table + puff-style slow walk; incomplete
+  codes allowed only as puff/zlib do (count[0]+count[1] == n). Deflate: hash chains
+  (15-bit multiplicative hash, head/prev of usize = pos+1), zlib's effort table, lazy
+  from level 4, 16384 symbols/block, cheapest of stored/fixed/dynamic per block, miniz's
+  length limiting. Sizes ≈ gzip's at every level (3.4 MB text: L6 864,008 vs 863,992);
+  ~0.3 s/3.4 MB at L6 in a Debug build, inflate 85 ms. Fuzzed 40k corrupt inputs: no traps.
+  Bug found while testing: fixed-Huffman codes must be computed over all 288 lengths.

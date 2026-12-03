@@ -16,7 +16,7 @@ test "checksums and digests" {
 }
 ```
 
-Both algorithms also come as a streaming state (`init`, `update`, `final`) for data that
+Each algorithm also comes as a streaming state (`init`, `update`, `final`) for data that
 arrives in pieces, with the same result however the data is split. Neither allocates or
 performs effects. These are digests for detecting corruption and for identifying
 content; ciphers, keyed MACs, signatures and password hashing are not part of the
@@ -26,6 +26,14 @@ Each algorithm is a module of its own (their functions share names), reachable t
 this one or imported directly (`std/hash/sha256`).
 
 ## Imports
+
+### `adler32`
+
+```gamma
+adler32 :: import "./adler32"
+```
+
+Adler-32 (RFC 1950, the checksum of zlib).
 
 ### `crc32`
 
