@@ -9,6 +9,30 @@ Before flagging, check "Settled" below: those are decided.
   common case by `header()` (own copy); general rule for std: a reader that reuses its
   buffer must say "valid until the next call" in the first sentence and offer a keeping
   form for the record users keep. Watch for it in future readers (TOML, regex captures).
+- `?E!T` is `(?E)!T` (s91, examples/fractal.gm, once): I wrote `-> ?AllocError!()` meaning
+  "maybe a result"; returning an `AllocError!()` then failed with "expected
+  `?AllocError!()`, found `AllocError!()`", which reads as nonsense. Candidate: print such
+  types as `(?AllocError)!()` in diagnostics, and/or a note "did you mean `?(E!T)`?". Worked
+  around by passing `?Format` instead. Small; do it if it recurs.
+- `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
+  `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
+  bare `null` fallback always discards the error (uniform whatever T is); conformance
+  run/else_null_on_optional_result.gm. Idiom: `got := x else break; v := got else break`.
+  If it recurs, consider a diagnostic note when `??S` meets an expected `S`.
+- Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
+  `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
+  options and positionals, so the program takes `args[0]` as the command itself).
+- No optional chaining (s91, std/toml design + doc test, twice): I wrote
+  `doc.root.get("server")?.get("port")?.as_int() else 8080` expecting `?.` to chain; `x?`
+  is a trapping unwrap (§10.3), so a missing table trapped. Methods can't take a `?S`
+  receiver either (§7.10 resolves on the declaring module of S). Worked around in the
+  library: `get(v, "server.port")` takes dotted paths and `get_int`/`get_string`/… return
+  `?T`, so `cfg.get_int("server.port") else 8080`. Candidate language fix: `e?.name(...)`
+  (null-propagating member access, result `?R`), §10.3 + parser/sema/both back ends; not
+  minor. Watch for recurrence in json (same shape: `get(..)` then `.at(..)`).
+- Choosing an output format by file extension (s91): all three image starter programs had
+  the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
+  most programs of its domain"). Done.
 - Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
   worker); procedure now in docs/contributing.md. Watch.
 

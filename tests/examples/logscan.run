@@ -1,0 +1,2 @@
+example: logscan.gm
+args: data/server.log.gz

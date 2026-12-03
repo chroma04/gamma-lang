@@ -1,0 +1,88 @@
+literals, classes and escapes
+"abc" in "xxabcxx": "abc"@2
+"a.c" in "a\nc abc": "abc"@4
+"(?s)a.c" in "a\nc": "a\nc"@0
+"[a-c]+" in "xxcabz": "cab"@2
+"[^a-c ]+" in "abc xyz": "xyz"@4
+"[]a]+" in "]a]b": "]a]"@0
+"[a-]+" in "a-a-b": "a-a-"@0
+"\\d+\\s\\w+" in "id: 42 apples": "42 apples"@4
+"\\D\\W\\S" in "1a !x": "a !"@1
+"[[:upper:]][[:digit:]]+" in "x A12": "A12"@2
+"[\\d.]+" in "v 1.25,": "1.25"@2
+"\\x41\\x{263a}\\t" in "A☺\t": "A☺\t"@0
+"a\\.b\\*\\(\\)" in "a.b*()": "a.b*()"@0
+"\\\\" in "a\\b": "\\"@1
+"x{2}y{1,}z{0,1}" in "xxyyz": "xxyyz"@0
+"a{,2}" in "a{,2}": "a{,2}"@0
+"é+" in "café é": "é"@3
+"caf." in "café": "café"@0
+"[à-ÿ]+" in "très": "è"@2
+anchors and word boundaries
+"^ab" in "ab ab": "ab"@0
+"^ab" in "x ab": no match
+"ab$" in "ab ab": "ab"@3
+"(?m)^b.$" in "a1\nb2\nc3": "b2"@3
+"\\Aab\\z" in "ab": "ab"@0
+"\\bcat\\b" in "concat cat catalog": "cat"@7
+"\\Bcat" in "cat concat": "cat"@7
+groups and alternation
+"(a|ab)(c|bcd)(d*)" in "abcd": "abcd"@0 "a"@0 "bcd"@1 ""@4
+"(a+)(b)?" in "aaa": "aaa"@0 "aaa"@0 -
+"(?:ab)+" in "ababab": "ababab"@0
+"(?P<year>\\d{4})-(?<month>\\d\\d)" in "on 2026-12-03": "2026-12"@3 "2026"@3 "12"@8
+"a|b|" in "c": ""@0
+"(|a)+" in "aa": ""@0 ""@0
+greedy and lazy
+"<.+>" in "<a><b>": "<a><b>"@0
+"<.+?>" in "<a><b>": "<a>"@0
+"a{2,4}?" in "aaaaa": "aa"@0
+"a??b" in "ab": "ab"@0
+"(a*)*b" in "aab": "aab"@0 "aa"@0
+flags
+"(?i)hello" in "Say HeLLo": "HeLLo"@4
+"(?i)[a-c]+" in "xABCabc": "ABCabc"@1
+"a(?i:b)c" in "aBc aBC": "aBc"@0
+"(?i)a(?-i)b" in "Ab AB": "Ab"@0
+"(?im)^X" in "a\nx": "x"@2
+successive matches
+"a*" all in "baaac": 0..0 1..4 5..5
+"\\w+" all in "one two  three": 0..3 4..7 9..14
+"" all in "héllo": 0..0 1..1 3..3 4..4 5..5 6..6
+"x*" all in "": 0..0
+"\\b" all in "ab cd": 0..0 2..2 3..3 5..5
+replacement
+"$2:$1" -> "home:ann work:bob"
+"${v}=${k}" -> "1=a, 2=b"
+"$$0" -> "f$0$0"
+"[$1]" -> "[a][]"
+"-" -> "-a-b-c-"
+"<$0>" -> "a<1>b<22>"
+"${9}$x$" -> "$x$$x$$x$"
+group lookup
+  3 groups, second is 2, missing is null
+  is_match true false
+  find from 3 Match(start: 3, end: 6)
+errors
+  "a(b": .Syntax(at: 1, what: "missing ')'")
+  "a)b": .Syntax(at: 1, what: "unmatched ')'")
+  "*a": .Syntax(at: 0, what: "repetition of nothing")
+  "a**": .Syntax(at: 2, what: "repetition of a repetition")
+  "[a": .Syntax(at: 0, what: "missing ']'")
+  "[z-a]": .Syntax(at: 1, what: "class range out of order")
+  "a{3,2}": .Syntax(at: 1, what: "repetition range out of order")
+  "a{1001}": .Syntax(at: 2, what: "repetition count too large")
+  "\\": .Syntax(at: 0, what: "trailing '\\'")
+  "\\q": .Syntax(at: 0, what: "unknown escape")
+  "(?P<a-b>x)": .Syntax(at: 4, what: "bad group name")
+  "(?P<n>a)(?P<n>b)": .Syntax(at: 12, what: "duplicate group name")
+  "(?=a)": .Syntax(at: 0, what: "lookaround is not supported")
+  "(?<!a)b": .Syntax(at: 0, what: "lookaround is not supported")
+  "\\x{110000}": .Syntax(at: 0, what: "bad hexadecimal escape")
+  "[[:nope:]]": .Syntax(at: 1, what: "unknown class name")
+  "(?z)a": .Syntax(at: 2, what: "unknown flag")
+  .TooBig
+linear time
+  "(a*)*b": null
+  "(a|aa)*c": null
+  "(a?){30}a{30}b": null

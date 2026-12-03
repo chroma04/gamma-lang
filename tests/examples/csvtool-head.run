@@ -1,0 +1,2 @@
+example: csvtool.gm
+args: head -n 2 data/cities.csv

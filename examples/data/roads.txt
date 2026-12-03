@@ -1,0 +1,12 @@
+# Roads between towns: two towns and the length of the road between them, in km.
+# Roads go both ways.
+Aston     Brindle    7
+Aston     Carrow     9
+Aston     Fenwick   14
+Brindle   Carrow    10
+Brindle   Dunmore   15
+Carrow    Dunmore   11
+Carrow    Fenwick    2
+Dunmore   Elstow     6
+Elstow    Fenwick    9
+Galton    Harlow     3

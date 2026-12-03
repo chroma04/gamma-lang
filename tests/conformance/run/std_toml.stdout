@@ -1,0 +1,194 @@
+the tree
+  "title" @18: string "TOML \"example\" é😀"
+  "literal" @62: string "C:\\Users\\nodejs"
+  "multi" @90: string "Roses are red\nViolets are blue\""
+  "raw" @143: string "first line\n 'quoted' "
+  "ints" @178:
+    - integer 99
+    - integer -17
+    - integer 0
+    - integer 1000
+    - integer 3735928559
+    - integer 493
+    - integer 13
+    - integer 9223372036854775807
+    - integer -9223372036854775808
+  "floats" @285:
+    - float 3.1415
+    - float -0.01
+    - float 5e22
+    - float 1000000
+    - float -0.02
+    - float 6.626e-34
+    - float 224617.445991
+    - float inf
+    - float -inf
+    - float nan
+  "bools" @374:
+    - bool true
+    - bool false
+  "dates" @396:
+    - datetime Datetime(date: Date(year: 1979, month: 5, day: 27), clock: Time(hour: 7, minute: 32, second: 0, nanosecond: 0), offset: 0)
+    - datetime Datetime(date: Date(year: 1979, month: 5, day: 27), clock: Time(hour: 0, minute: 32, second: 0, nanosecond: 999999000), offset: -420)
+    - datetime Datetime(date: Date(year: 1979, month: 5, day: 27), clock: Time(hour: 7, minute: 32, second: 0, nanosecond: 0), offset: null)
+    - datetime Datetime(date: Date(year: 1979, month: 5, day: 27), clock: null, offset: null)
+    - datetime Datetime(date: null, clock: Time(hour: 0, minute: 32, second: 0, nanosecond: 500000000), offset: null)
+  "nested" @506:
+    -
+      - integer 1
+      - integer 2
+    -
+      - string "a"
+      - string "b"
+    -
+    -
+      -
+        "x" @542: integer 1
+  "point" @551:
+    "x" @561: integer 1
+    "y" @568:
+      "z" @570: integer 2
+  "site" @578:
+    "google.com" @583: bool true
+  "" @603: string "empty key"
+  "owner" @622:
+    "name" @629: string "Tom"
+  "servers" @700:
+    "alpha" @652:
+      "ip" @682: string "10.0.0.1"
+    "count" @709: integer 2
+  "products" @722:
+    -
+      "name" @733: string "Hammer"
+    -
+    -
+      "name" @777: string "Nail"
+      "size" @801:
+        "inches" @807: integer 1
+  "fruit" @820:
+    "apple" @827:
+      "color" @833: string "red"
+      "texture" @860:
+        "smooth" @869: bool true
+accessors
+  "Tom" 493 null
+  3.1415 99 null
+  false 3
+  default port 8080, servers 2, count 2
+  true true "empty key"
+  "red" null null
+  null 2
+  ip at Position(line: 24, column: 1)
+  utc DateTime(date: Date(year: 1979, month: 5, day: 27), hour: 7, minute: 32, second: 0, nanosecond: 0)
+  utc DateTime(date: Date(year: 1979, month: 5, day: 27), hour: 7, minute: 32, second: 0, nanosecond: 999999000)
+  utc null
+  utc null
+  utc null
+written
+title = "TOML \"example\" é😀"
+literal = "C:\\Users\\nodejs"
+multi = "Roses are red\nViolets are blue\""
+raw = "first line\n 'quoted' "
+ints = [99, -17, 0, 1000, 3735928559, 493, 13, 9223372036854775807, -9223372036854775808]
+floats = [3.1415, -0.01, 5e22, 1000000.0, -0.02, 6.626e-34, 224617.445991, inf, -inf, nan]
+bools = [true, false]
+dates = [1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00, 1979-05-27T07:32:00, 1979-05-27, 00:32:00.5]
+nested = [[1, 2], ["a", "b"], [], [{ x = 1 }]]
+"" = "empty key"
+
+[point]
+x = 1
+
+[point.y]
+z = 2
+
+[site]
+"google.com" = true
+
+[owner]
+name = "Tom"
+
+[servers]
+count = 2
+
+[servers.alpha]
+ip = "10.0.0.1"
+
+[[products]]
+name = "Hammer"
+
+[[products]]
+
+[[products]]
+name = "Nail"
+
+[products.size]
+inches = 1
+
+[fruit]
+
+[fruit.apple]
+color = "red"
+
+[fruit.apple.texture]
+smooth = true
+round trip true
+writing built trees
+mixed = [2.0, 1e300, -0.0, { "a b" = 1, "" = "tab\there\u0001é" }]
+when = 2026-12-03T09:05:00.12-05:30
+bad = "�"
+
+[[list]]
+"a b" = 1
+"" = "tab\there\u0001é"
+
+[[list]]
+
+["t.x"]
+"a b" = 1
+"" = "tab\there\u0001é"
+  ok, 5 keys
+errors
+  2:1: duplicate key
+  2:3: the key is already defined as a value
+  2:2: the table is already defined
+  4:1: duplicate key
+  2:2: an inline table cannot be extended
+  2:3: an array value cannot be extended
+  2:4: the table is already defined
+  3:3: a dotted key cannot extend a table defined elsewhere
+  1:14: duplicate key
+  1:14: expected a key
+  1:12: expected `,` or `}` in an inline table
+  1:8: not a valid value
+  1:5: a number cannot have leading zeros
+  1:6: an underscore must be between digits
+  1:5: not a valid value
+  1:7: expected a digit
+  1:7: expected the end of the line
+  1:5: the integer does not fit in 64 bits
+  1:7: expected a digit after the decimal point
+  1:5: not a valid value
+  1:7: expected a digit in the exponent
+  1:5: the date is not valid
+  1:5: the time is out of range
+  1:24: the offset is out of range
+  1:16: expected a time as HH:MM:SS
+  1:6: invalid escape sequence
+  1:6: the escape is not a Unicode scalar value
+  1:5: unterminated string
+  1:5: unterminated string
+  1:14: too many quotes at the end of a multi-line string
+  1:17: control characters must be escaped in a string
+  1:8: control character in a comment
+  1:6: invalid UTF-8
+  1:7: expected the end of the line
+  1:5: expected a value
+  1:1: expected a key
+  1:9: expected the end of the line
+  1:5: expected the end of the line
+  1:5: expected `]]` after the name of an array of tables
+  1:6: expected the end of the line
+  1:1: a key cannot be a multi-line string
+  .TooDeep(515)
+  .TooDeep(5)

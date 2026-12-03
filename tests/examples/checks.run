@@ -1,0 +1,4 @@
+example: checks.gm
+args: --verbose --timeout 1s data/checks.txt
+exit: 1
+os: unix

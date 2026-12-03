@@ -47,6 +47,39 @@ Versions and what each kind of change means are described in
   byte order mark, empty lines skipped, errors with line and column) and keeps a header
   record for the whole read; a writer quotes fields that need it, field by field or a
   record at a time, and formats numbers into fields.
+- **`std/regex`**: regular expressions in RE2's syntax (classes, POSIX classes, anchors,
+  word boundaries, named groups, greedy and lazy counted repetition, the flags `i`, `m`
+  and `s`), matched in linear time by a Pike VM with leftmost-first semantics on UTF-8
+  text. `find`, `captures`, `matches` (an iterator) and `replace_all` with `$1` and
+  `${name}`; syntax errors give their offset. A compiled regex holds all its matching
+  memory, so matching never allocates.
+- **`std/toml`**: TOML 1.0 into a value tree (all value kinds, the four kinds of
+  date-time, tables, arrays of tables, dotted keys, inline tables) and a writer whose
+  output parses back to the same tree. Invalid documents are rejected with a byte offset
+  and a reason (`position` gives line and column); it passes the 1.0 cases of the
+  toml-test suite. `get` takes dotted keys, and `get_int`, `get_string`, … give `null`
+  for a missing or mistyped setting, so defaults follow with `else`.
+- **`std/big`**: arbitrary-precision integers. An `Int` owns its limbs and its operations
+  work in place (`x.mul(y)`, `x.add_i64(1)`), so loops reuse memory: add, sub, mul
+  (Karatsuba above 40 limbs), div/rem truncating as `/` and `%` do, `pow`, `pow_mod`,
+  `gcd`, `sqrt`, shifts that round as `>>` does, comparisons, conversion to and from the
+  built-in integers and to the nearest `f64`, and text in bases 2 to 36.
+- **`std/glob`**: shell wildcards (`*`, `?`, sets, `{a,b}` alternatives, `**`, escapes)
+  with the shells' rule for hidden names. `matches(pattern, path)` compares, and
+  `glob(pattern)` yields the files that match in a fixed sorted order, reading only the
+  directories the pattern can reach and never looping through symbolic links.
+- **`std/compress`**: DEFLATE (RFC 1951) with its zlib (RFC 1950) and gzip (RFC 1952)
+  wrappers. Decompression reads every valid stream, checks the wrappers' checksums,
+  joins gzip members, reports malformed data with its offset and takes a limit on the
+  output's size; compression has zlib's levels 0 to 9, with lazy matching and a choice of
+  stored, fixed or dynamic Huffman codes for each block. Data is held in memory.
+- **`std/image`**: an RGBA pixel buffer with clipped, blended drawing of lines and
+  outlined or filled rectangles and circles, grayscale conversion and area-averaging
+  scaling; PNG reading (every color type and bit depth, palettes, transparency, Adam7
+  interlacing) and writing (filtered rows, RGB or RGBA), and the Netpbm formats (`P1`–`P6`
+  read, PPM and PGM written, raw or plain). `read` recognizes the format; `write` takes
+  the one a file name's extension names.
+- **`std/hash/adler32`**: the Adler-32 checksum of zlib, in one call or streaming.
 - **`std/stats`**: one-pass summaries (count, mean, sample and population variance,
   standard deviation and error, extremes) that merge, compensated sums, quantiles and
   the median of sorted data, histograms, Pearson correlation, least-squares lines, the
@@ -59,13 +92,26 @@ Versions and what each kind of change means are described in
   handler function (`serve`, `handle_connection`). Bodies by length or chunked, `HEAD`,
   `Expect: 100-continue`, interim replies, size limits, and answers of its own to
   malformed requests (400, 413, 431, 501, 505). No TLS, one request per connection.
+- **`std/cli`: subcommands.** A `Command` table names a program's subcommands;
+  `find_command` looks one up by name and `commands_help` appends the list of commands,
+  aligned, after the text of `help`.
 - **`std/term`**: ANSI text styles (the sixteen palette colors, 256-color and 24-bit
   colors, bold, dim, italic, underline, inverse, strike) through a `Painter`, and cursor
   and screen control. `term.painter()` and `term.error_painter()` color standard output or
   standard error only when it is a terminal, unless the environment says otherwise
   (`NO_COLOR`, `TERM=dumb`, `FORCE_COLOR`).
 - New examples, each the reference implementation of a starter program:
-  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server).
+  `csv_to_json.gm`, `colstats.gm` and `todo_api.gm` (a JSON API server); `search.gm`
+  (a grep with highlighted matches); `tidy.gm` (a checker configured by a TOML file);
+  `factorial.gm` (exact factorials); `sizes.gm` (the total size of the files
+  matching glob patterns); `logscan.gm` (plain or gzip-compressed logs);
+  `montecarlo.gm` (π with a confidence interval); `routes.gm` (shortest paths);
+  `scheduler.gm` (a priority-queue simulation); `readings.gm` (range queries over
+  timestamped readings); `checks.gm` (runs commands, captures their output and
+  status); `tally.gm` (a timestamped log of events and durations); `csvtool.gm`
+  (subcommands with generated help); `loan.gm` (interactive questions with validated
+  answers); `whereis.gm` (an HTTP client that decodes JSON); `chat.gm` (a TCP chat
+  server with a thread per client); `fractal.gm`, `plot.gm` and `imgconvert.gm` (images).
 
 ### Tooling
 
@@ -94,6 +140,13 @@ Versions and what each kind of change means are described in
   type to `spawn` positionally, which is an error: it is inferred (`spawn(worker, &a,
   stack)`). Spec §14 now names `std/fiber` and `std/fiber/channel` as the usual way to run
   tasks.
+
+### Fixed
+
+- Builds running at the same time that compiled the same cached C unit could fail on
+  Windows with `Permission denied`: one replaced the unit's source in the cache while the
+  other's C compiler was reading it. Each build now compiles a private copy and moves it
+  into the cache afterwards.
 
 ## 0.4.0 - 2026-11-22
 

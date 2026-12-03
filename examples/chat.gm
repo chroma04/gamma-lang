@@ -1,0 +1,315 @@
+//! chat: a line-based chat server. Everyone connected sees what the others write.
+//!
+//!     chat [PORT]
+//!
+//! Listens on PORT (4000 by default) on every network interface. Connect with any program
+//! that sends lines over TCP, such as `nc localhost 4000`. Each line a client sends goes to
+//! everyone else, after the sender's name; a line that starts with `/` is a command:
+//! `/nick NAME` changes the name (letters, digits, `_` and `-`, up to 16), `/who` lists who
+//! is here, `/quit` leaves. Joining and leaving are announced. The server runs until it is
+//! stopped.
+//!
+//! Shows: `std/net` (`Net.listen`, `accept`, `recv`, `send_all`), a thread per client
+//! (`std/thread` with `thread.defaults` to give it handlers, `detach`), a `Mutex` that
+//! guards the shared list of members, reading lines from a socket, and tests in which one
+//! thread plays the server and several clients over the in-memory network of `gamma test`.
+//!
+//! Run it from the examples/ directory, then connect from other terminals:
+//!
+//!     gamma run chat.gm 4000
+//!     nc localhost 4000
+//!     gamma test chat.gm
+ascii :: import "std/ascii"
+fmt :: import "std/fmt"
+net :: import "std/net"
+str :: import "std/str"
+thread :: import "std/thread"
+
+/// The longest name.
+MAX_NAME :: 16
+
+/// Someone connected.
+Member :: struct {
+    id: u32
+    socket: net.Socket
+    name: [MAX_NAME]u8
+    name_len: usize
+}
+
+name_of :: fn(m: ^const Member) -> string => m.name[0..m.name_len]
+
+/// Everyone connected. Every function on a room takes its lock, since each client's
+/// thread uses it. Messages are sent while the lock is held, so they arrive in the same
+/// order for everyone (and a client that stops reading holds up the others: a larger
+/// server would give each client a queue).
+Room :: struct {
+    lock: thread.Mutex
+    members: List(Member)
+    next_id: u32 = 1
+}
+
+new_room :: fn() -> Room needs Alloc => Room(lock: thread.mutex(), members: list(Member))
+
+/// The member `id`, whose room must be locked.
+find :: fn(room: ^Room, id: u32) -> ?^Member {
+    for i in 0..room.members.items.len {
+        if room.members.items[i].id is id { return &room.members.items[i] }
+    }
+    return null
+}
+
+/// Sends `text` to everyone but `except`; the room must be locked. A failure means the
+/// client has gone, which its own thread finds out.
+tell_others :: fn(room: ^Room, except: u32, text: []const u8) needs Net {
+    for m in room.members.items {
+        if m.id is not except { net.send_all(m.socket, text) else {} }
+    }
+}
+
+/// Adds the client at `socket` with a guest name, greets it and tells the others. Gives its
+/// id.
+join :: fn(room: ^Room, socket: net.Socket) -> u32 needs Net + Alloc + Sys {
+    room.lock.lock()
+    defer room.lock.unlock()
+    id := room.next_id
+    room.next_id += 1
+    m := Member(id: id, socket: socket, name: [MAX_NAME]u8(fill: 0), name_len: 0)
+    digits: [12]u8 = ---
+    for part in ("guest", fmt.dec(id, digits[..])) {
+        m.name[m.name_len..m.name_len + part.len].copy_from(part)
+        m.name_len += part.len
+    }
+    room.members.push(m)!
+    text := list(u8)
+    defer text.deinit()
+    text.write("* welcome, {}. /nick NAME changes your name, /who lists who is here, /quit leaves.\n", name_of(&m))!
+    net.send_all(socket, text.items) else {}
+    text.clear()
+    text.write("* {} joined\n", name_of(&m))!
+    tell_others(room, id, text.items)
+    return id
+}
+
+/// Removes member `id` and tells the others.
+leave :: fn(room: ^Room, id: u32) needs Net + Alloc + Sys {
+    room.lock.lock()
+    defer room.lock.unlock()
+    for i, m in enumerate(room.members.items) {
+        if m.id is not id { continue }
+        text := list(u8)
+        defer text.deinit()
+        text.write("* {} left\n", name_of(&m))!
+        _ = room.members.remove(i)
+        tell_others(room, id, text.items)
+        return
+    }
+}
+
+/// Why `name` cannot be a name, or null if it can.
+bad_name :: fn(name: string) -> ?string {
+    if name.len is 0 or name.len > MAX_NAME { return "a name has 1 to 16 characters" }
+    for c in name {
+        if not (ascii.is_alnum(c) or c is '_' or c is '-') {
+            return "a name has only letters, digits, _ and -"
+        }
+    }
+    return null
+}
+
+/// Acts on `line` from member `id`; false if the member wants to leave.
+handle :: fn(room: ^Room, id: u32, line: string) -> bool needs Net + Alloc + Sys {
+    if line is "/quit" { return false }
+    room.lock.lock()
+    defer room.lock.unlock()
+    me := find(room, id) else return false
+    text := list(u8)
+    defer text.deinit()
+    if name := str.strip_prefix(line, "/nick ") {
+        new_name := str.trim(name)
+        taken := false
+        for m in room.members.items {
+            if str.eq_ignore_case(name_of(&m), new_name) { taken = true }
+        }
+        if problem := bad_name(new_name) {
+            text.write("* {}\n", problem)!
+        } else if taken {
+            text.write("* {} is taken\n", new_name)!
+        } else {
+            text.write("* {} is now {}\n", name_of(me), new_name)!
+            me.name[0..new_name.len].copy_from(new_name)
+            me.name_len = new_name.len
+            tell_others(room, id, text.items)
+        }
+        net.send_all(me.socket, text.items) else {}
+    } else if line is "/who" {
+        text.extend("* here:")!
+        for m in room.members.items { text.write(" {}", name_of(&m))! }
+        text.push('\n')!
+        net.send_all(me.socket, text.items) else {}
+    } else if line.len > 0 and line[0] is '/' {
+        text.write("* unknown command {}\n", line)!
+        net.send_all(me.socket, text.items) else {}
+    } else if str.trim(line).len > 0 {
+        text.write("{}: {}\n", name_of(me), line)!
+        tell_others(room, id, text.items)
+    }
+    return true
+}
+
+/// Reads lines from a socket.
+Lines :: struct {
+    socket: net.Socket
+    buf: [1024]u8
+    start: usize = 0
+    end: usize = 0
+}
+
+lines_of :: fn(s: net.Socket) -> Lines => Lines(socket: s, buf: [1024]u8(fill: 0))
+
+/// The next line, without its line break, or null once the client has finished. A line
+/// longer than the buffer comes in pieces.
+next_line :: fn(r: ^Lines) -> IoError!?string needs Net {
+    while true {
+        if i := r.buf[r.start..r.end].index_of('\n') {
+            line := r.buf[r.start..r.start + i]
+            r.start += i + 1
+            return str.strip_suffix(line, "\r") else line
+        }
+        if r.start > 0 {
+            // Move the partial line to the front.
+            n := r.end - r.start
+            r.buf[0..n].copy_from(r.buf[r.start..r.end])
+            r.start = 0
+            r.end = n
+        }
+        if r.end is r.buf.len {
+            r.start = r.end
+            return r.buf[0..r.end]
+        }
+        n := try r.socket.recv(r.buf[r.end..])
+        if n is 0 {
+            if r.start is r.end { return null }
+            line := r.buf[r.start..r.end]
+            r.start = r.end
+            return line
+        }
+        r.end += n
+    }
+}
+
+/// Serves one client until it leaves.
+serve_client :: fn(room: ^Room, socket: net.Socket) needs Net + Alloc + Sys {
+    id := join(room, socket)
+    r := lines_of(socket)
+    while true {
+        // A failure to read ends the session like the end of the input.
+        got := r.next_line() else break
+        line := got else break
+        if not handle(room, id, line) { break }
+    }
+    leave(room, id)
+}
+
+/// What a client's thread is given; the thread frees it.
+Session :: struct {
+    room: ^Room
+    socket: net.Socket
+}
+
+session_main :: fn(s: ^Session) needs Sys {
+    // A new thread has no handlers; `defaults` installs the real ones.
+    thread.defaults(fn() needs Net + Alloc {
+        room := s.room
+        socket := s.socket
+        destroy(s)
+        serve_client(room, socket)
+        Net.close(socket)
+    })
+}
+
+main :: fn() -> u8 needs Alloc + Net + Out + Err + Env + Sys {
+    port := str.parse_int(u16, Env.args().get(1) else "4000") else {
+        eprint("usage: chat [PORT]\n")
+        return 2
+    }
+    listener := Net.listen("0.0.0.0", port) else e => {
+        eprint("chat: cannot listen on port {}: {}\n", port, e)
+        return 1
+    }
+    defer Net.close_listener(listener)
+    room := new_room()
+    print("chat server on port {}; connect with: nc localhost {}\n", port, port)
+    while true {
+        socket := listener.accept() else continue
+        session := new(Session(room: &room, socket: socket)) else {
+            Net.close(socket)
+            continue
+        }
+        t := thread.spawn(session_main, session) else {
+            destroy(session)
+            Net.close(socket)
+            continue
+        }
+        t.detach()
+    }
+}
+
+/// What has arrived for `client` (the test network delivers sends at once).
+received :: fn(client: net.Socket, buf: []u8) -> string needs Net + Test => buf[0..ok(client.recv(buf))]
+
+test "messages go to the others" {
+    room := new_room()
+    defer room.members.deinit()
+    l := ok(Net.listen("localhost", 0))
+    port := ok(l.local_port())
+    ann := ok(Net.connect("localhost", port))
+    a := join(&room, ok(l.accept()))
+    buf: [256]u8 = ---
+    expect(received(ann, buf[..]).starts_with("* welcome, guest1."))
+    bob := ok(Net.connect("localhost", port))
+    b := join(&room, ok(l.accept()))
+    _ = received(bob, buf[..])
+    expect_eq(received(ann, buf[..]), "* guest2 joined\n")
+
+    expect(handle(&room, a, "hello"))
+    expect_eq(received(bob, buf[..]), "guest1: hello\n")
+    expect(handle(&room, a, "/nick ann"))
+    expect_eq(received(ann, buf[..]), "* guest1 is now ann\n")
+    expect_eq(received(bob, buf[..]), "* guest1 is now ann\n")
+    expect(handle(&room, b, "/who"))
+    expect_eq(received(bob, buf[..]), "* here: ann guest2\n")
+    expect(not handle(&room, b, "/quit"))
+    leave(&room, b)
+    expect_eq(received(ann, buf[..]), "* guest2 left\n")
+    expect_eq(room.members.items.len, 1)
+}
+
+test "names and commands are checked" {
+    room := new_room()
+    defer room.members.deinit()
+    l := ok(Net.listen("localhost", 0))
+    port := ok(l.local_port())
+    ann := ok(Net.connect("localhost", port))
+    a := join(&room, ok(l.accept()))
+    buf: [256]u8 = ---
+    _ = received(ann, buf[..])
+    expect(handle(&room, a, "/nick a b"))
+    expect_eq(received(ann, buf[..]), "* a name has only letters, digits, _ and -\n")
+    expect(handle(&room, a, "/nick GUEST1"))
+    expect_eq(received(ann, buf[..]), "* GUEST1 is taken\n")
+    expect(handle(&room, a, "/dance"))
+    expect_eq(received(ann, buf[..]), "* unknown command /dance\n")
+}
+
+test "lines from a socket" {
+    l := ok(Net.listen("localhost", 0))
+    c := ok(Net.connect("localhost", ok(l.local_port())))
+    s := ok(l.accept())
+    ok(net.send_all(c, "one\r\ntwo\nthree"))
+    ok(c.shutdown(.Write))
+    r := lines_of(s)
+    expect_eq(ok(r.next_line()), "one")
+    expect_eq(ok(r.next_line()), "two")
+    expect_eq(ok(r.next_line()), "three")
+    expect(ok(r.next_line()) is null)
+}

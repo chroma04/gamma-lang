@@ -1,0 +1,135 @@
+// std/regex: the RE2 syntax (classes, escapes, anchors, groups, flags, counted and lazy
+// repetition), leftmost-first matching, UTF-8, successive matches with empty ones,
+// replacement templates, the errors with their offsets, and patterns that make
+// backtracking engines take exponential time.
+regex :: import "std/regex"
+
+// Prints the first match of `pattern` in `text` with its groups.
+show :: fn(pattern, text: string) needs Alloc + Out {
+    re := regex.compile(pattern) else e => {
+        print("{:q}: {}\n", pattern, e)
+        return
+    }
+    defer re.deinit()
+    groups: [8]?regex.Match = [8]?regex.Match(fill: null)
+    n := (re.group_count() + 1).min(8)
+    if not re.captures(text, groups[0..n]) {
+        print("{:q} in {:q}: no match\n", pattern, text)
+        return
+    }
+    print("{:q} in {:q}:", pattern, text)
+    for g in groups[0..n] {
+        if m := g { print(" {:q}@{}", m.text(text), m.start) } else { print(" -") }
+    }
+    print("\n")
+}
+
+all :: fn(pattern, text: string) needs Alloc + Out {
+    re := regex.compile(pattern)!
+    defer re.deinit()
+    print("{:q} all in {:q}:", pattern, text)
+    for m in re.matches(text) { print(" {}..{}", m.start, m.end) }
+    print("\n")
+}
+
+replace :: fn(pattern, text, template: string) needs Alloc + Out {
+    re := regex.compile(pattern)!
+    defer re.deinit()
+    out := list(u8)
+    defer out.deinit()
+    re.replace_all(text, template, &out)!
+    print("{:q} -> {:q}\n", template, out.items)
+}
+
+main :: fn() needs Alloc + Out {
+    print("literals, classes and escapes\n")
+    show("abc", "xxabcxx")
+    show("a.c", "a\nc abc")
+    show("(?s)a.c", "a\nc")
+    show("[a-c]+", "xxcabz")
+    show("[^a-c ]+", "abc xyz")
+    show("[]a]+", "]a]b")
+    show("[a-]+", "a-a-b")
+    show("\\d+\\s\\w+", "id: 42 apples")
+    show("\\D\\W\\S", "1a !x")
+    show("[[:upper:]][[:digit:]]+", "x A12")
+    show("[\\d.]+", "v 1.25,")
+    show("\\x41\\x{263a}\\t", "A\u{263a}\t")
+    show("a\\.b\\*\\(\\)", "a.b*()")
+    show("\\\\", "a\\b")
+    show("x{2}y{1,}z{0,1}", "xxyyz")
+    show("a{,2}", "a{,2}")
+    show("é+", "café é")
+    show("caf.", "café")
+    show("[à-ÿ]+", "très")
+
+    print("anchors and word boundaries\n")
+    show("^ab", "ab ab")
+    show("^ab", "x ab")
+    show("ab$", "ab ab")
+    show("(?m)^b.$", "a1\nb2\nc3")
+    show("\\Aab\\z", "ab")
+    show("\\bcat\\b", "concat cat catalog")
+    show("\\Bcat", "cat concat")
+
+    print("groups and alternation\n")
+    show("(a|ab)(c|bcd)(d*)", "abcd")
+    show("(a+)(b)?", "aaa")
+    show("(?:ab)+", "ababab")
+    show("(?P<year>\\d{4})-(?<month>\\d\\d)", "on 2026-12-03")
+    show("a|b|", "c")
+    show("(|a)+", "aa")
+
+    print("greedy and lazy\n")
+    show("<.+>", "<a><b>")
+    show("<.+?>", "<a><b>")
+    show("a{2,4}?", "aaaaa")
+    show("a??b", "ab")
+    show("(a*)*b", "aab")
+
+    print("flags\n")
+    show("(?i)hello", "Say HeLLo")
+    show("(?i)[a-c]+", "xABCabc")
+    show("a(?i:b)c", "aBc aBC")
+    show("(?i)a(?-i)b", "Ab AB")
+    show("(?im)^X", "a\nx")
+
+    print("successive matches\n")
+    all("a*", "baaac")
+    all("\\w+", "one two  three")
+    all("", "héllo")
+    all("x*", "")
+    all("\\b", "ab cd")
+
+    print("replacement\n")
+    replace("(\\w+)@(\\w+)", "ann@home bob@work", "$2:$1")
+    replace("(?P<k>\\w+)=(?P<v>\\w+)", "a=1, b=2", "${v}=${k}")
+    replace("o", "foo", "$$0")
+    replace("(a)|b", "ab", "[$1]")
+    replace("x*", "abc", "-")
+    replace("\\d+", "a1b22", "<$0>")
+    replace("a", "aaa", "${9}$x$")
+
+    print("group lookup\n")
+    re := regex.compile("(a)(?P<second>b)(c)")!
+    defer re.deinit()
+    print("  {} groups, second is {}, missing is {}\n", re.group_count(), re.group_index("second"), re.group_index("missing"))
+    print("  is_match {} {}\n", re.is_match("xabcx"), re.is_match("ab"))
+    print("  find from 3 {}\n", re.find("abcabc", 3))
+
+    print("errors\n")
+    for pattern in [_]string("a(b", "a)b", "*a", "a**", "[a", "[z-a]", "a{3,2}", "a{1001}", "\\", "\\q", "(?P<a-b>x)", "(?P<n>a)(?P<n>b)", "(?=a)", "(?<!a)b", "\\x{110000}", "[[:nope:]]", "(?z)a") {
+        if !e := regex.compile(pattern) { print("  {:q}: {}\n", pattern, e) } else { print("  {:q}: compiled\n", pattern) }
+    }
+    if !e := regex.compile("((a{100}){100}){100}") { print("  {}\n", e) }
+
+    print("linear time\n")
+    long := list(u8)
+    defer long.deinit()
+    for _ in 0..3000 { long.push('a')! }
+    for pattern in [_]string("(a*)*b", "(a|aa)*c", "(a?){30}a{30}b") {
+        r := regex.compile(pattern)!
+        defer r.deinit()
+        print("  {:q}: {}\n", pattern, r.find(long.items))
+    }
+}

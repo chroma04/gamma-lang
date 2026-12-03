@@ -1,0 +1,206 @@
+// std/toml: every kind of value, tables, arrays of tables, dotted keys and inline
+// tables, the four kinds of date-time, the rules on defining tables, errors with their
+// offsets, the accessors, and the writer, whose output parses back to the same tree.
+time :: import "std/time"
+toml :: import "std/toml"
+
+// Prints the value tree with its kinds.
+dump :: fn(v: toml.Value, indent: usize) needs Out {
+    match v {
+        .Table(entries) => {
+            for e in entries {
+                for _ in 0..indent { print("  ") }
+                print("{:q} @{}:", e.key, e.at)
+                if e.value.as_table() is null and e.value.as_array() is null {
+                    print(" ")
+                    dump(e.value, 0)
+                    print("\n")
+                } else {
+                    print("\n")
+                    dump(e.value, indent + 1)
+                }
+            }
+        }
+        .Array(items) => {
+            for x in items {
+                for _ in 0..indent { print("  ") }
+                print("-")
+                if x.as_table() is null and x.as_array() is null {
+                    print(" ")
+                    dump(x, 0)
+                    print("\n")
+                } else {
+                    print("\n")
+                    dump(x, indent + 1)
+                }
+            }
+        }
+        .String(s) => print("string {:q}", s)
+        .Integer(n) => print("integer {}", n)
+        .Float(x) => print("float {}", x)
+        .Bool(b) => print("bool {}", b)
+        .Datetime(d) => print("datetime {}", d)
+    }
+}
+
+check :: fn(text: string) needs Alloc + Out {
+    doc := toml.parse(text) else e => {
+        match e {
+            .Invalid(at, what) => {
+                pos := toml.position(text, at)
+                print("  {}:{}: {}\n", pos.line, pos.column, what)
+            }
+            _ => print("  {}\n", e)
+        }
+        return
+    }
+    defer doc.deinit()
+    print("  ok, {} keys\n", doc.root.as_table()?.len)
+}
+
+DOCUMENT :: `# A configuration
+title = "TOML \"example\" \u00e9\U0001F600"
+literal = 'C:\Users\nodejs'
+multi = """
+Roses are red
+Violets are \
+    blue""""
+raw = '''
+first line
+ 'quoted' '''
+ints = [ +99, -17, 0, 1_000, 0xDEAD_beef, 0o755, 0b1101, 9_223_372_036_854_775_807, -9223372036854775808 ]
+floats = [3.1415, -0.01, 5e+22, 1E06, -2E-2, 6.626e-34, 224_617.445_991, inf, -inf, nan]
+bools = [true, false]
+dates = [1979-05-27T07:32:00Z, 1979-05-27 00:32:00.999999-07:00, 1979-05-27T07:32:00, 1979-05-27, 00:32:00.5]
+nested = [[1, 2], ["a", 'b'], [], [{x = 1}]]
+point = { x = 1, y.z = 2 }
+site."google.com" = true
+'' = "empty key"
+
+[owner]
+name = "Tom"
+
+[servers.alpha]   # an implicit parent
+ip = "10.0.0.1"
+
+[servers]
+count = 2
+
+[[products]]
+name = "Hammer"
+
+[[products]]
+
+[[products]]
+name = "Nail"
+[products.size]
+inches = 1
+
+[fruit]
+apple.color = "red"
+[fruit.apple.texture]
+smooth = true
+`
+
+main :: fn() needs Alloc + Out {
+    print("the tree\n")
+    doc := toml.parse(DOCUMENT)!
+    defer doc.deinit()
+    dump(doc.root, 1)
+
+    print("accessors\n")
+    r := doc.root
+    print("  {} {} {}\n", r.get("owner")?.get("name")?.as_string(), r.get("ints")?.at(5)?.as_int(), r.get("missing"))
+    print("  {} {} {}\n", r.get("floats")?.at(0)?.as_float(), r.get("ints")?.at(0)?.as_float(), r.get("title")?.as_int())
+    print("  {} {}\n", r.get("bools")?.at(1)?.as_bool(), r.get("products")?.as_array()?.len)
+    port := r.get_int("server.port") else 8080
+    print("  default port {}, servers {}, count {}\n", port, r.get_table("servers")?.len, r.get_int("servers.count"))
+    print("  {} {} {}\n", r.get_bool("site.\"google.com\""), r.get_bool(" site . 'google.com' "), r.get_string("''"))
+    print("  {} {} {}\n", r.get_string("fruit.apple.color"), r.get_string("fruit.apple.texture"), r.get_int("title.x"))
+    print("  {} {}\n", r.get_float("floats"), r.get_array("bools")?.len)
+    e := r.entry("servers.alpha.ip")?
+    print("  ip at {}\n", toml.position(DOCUMENT, e.at))
+    for i in 0..5 {
+        d := r.get("dates")?.at(i)?.as_datetime()?
+        print("  utc {}\n", toml.utc(d))
+    }
+
+    print("written\n")
+    out := list(u8)
+    defer out.deinit()
+    toml.write(&out, r.as_table()?)!
+    print("{}", out.items)
+    again := toml.parse(out.items)!
+    defer again.deinit()
+    out2 := list(u8)
+    defer out2.deinit()
+    toml.write(&out2, again.root.as_table()?)!
+    print("round trip {}\n", out2.items is out.items)
+
+    print("writing built trees\n")
+    inner := [_]toml.Entry(toml.Entry(key: "a b", value: .Integer(1)), toml.Entry(key: "", value: .String("tab\there\x01\u{e9}")))
+    items := [_]toml.Value(.Float(2.0), .Float(1e300), .Float(-0.0), .Table(inner[..]))
+    tables := [_]toml.Value(.Table(inner[..]), .Table(empty_slice(toml.Entry)))
+    built := [_]toml.Entry(
+        toml.Entry(key: "mixed", value: .Array(items[..])),
+        toml.Entry(key: "list", value: .Array(tables[..])),
+        toml.Entry(key: "when", value: .Datetime(toml.Datetime(date: time.Date(year: 2026, month: 12, day: 3), clock: toml.Time(hour: 9, minute: 5, second: 0, nanosecond: 120000000), offset: -330))),
+        toml.Entry(key: "t.x", value: .Table(inner[..])),
+        toml.Entry(key: "bad", value: .String("\xff")),
+    )
+    out.clear()
+    toml.write(&out, built[..])!
+    print("{}", out.items)
+    check(out.items)
+
+    print("errors\n")
+    for text in [_]string(
+        "a = 1\na = 2",
+        "a.b = 1\na.b.c = 2",
+        "[a]\n[a]",
+        "[a.b]\nc = 1\n[a]\nb = 2",
+        "a = {}\n[a.b]",
+        "a = [1]\n[[a]]",
+        "a.b = 1\n[a.b]",
+        "[a.b.c]\n[a]\nb.c.d = 1",
+        "x = { a = 1, a = 2 }",
+        "x = { a = 1, }",
+        "x = { a = 1\n}",
+        "a = [1,,2]",
+        "a = 01",
+        "a = 1__0",
+        "a = _1",
+        "a = 0x",
+        "a = +0x1",
+        "a = 9223372036854775808",
+        "a = 1.",
+        "a = .5",
+        "a = 1e",
+        "a = 2026-02-30",
+        "a = 24:00:00",
+        "a = 1979-05-27T07:32:00+25:00",
+        "a = 1979-05-27T07:32",
+        "a = \"\\e\"",
+        "a = \"\\uD800\"",
+        "a = \"line\nbreak\"",
+        "a = 'unterminated",
+        "a = \"\"\"x\"\"\"\"\"\"",
+        "a = \"tab\tok but \x01 not\"",
+        "# bell \x07",
+        "a = \"\xc3\x28\"",
+        "a = 1 b = 2",
+        "a = ",
+        "= 1",
+        "a = true1",
+        "[a] x = 1",
+        "[[a] ]",
+        "a = 1\r b",
+        "\"\"\"k\"\"\" = 1",
+    ) { check(text) }
+    deep := list(u8)
+    defer deep.deinit()
+    deep.extend("a = ")!
+    for _ in 0..600 { deep.push('[')! }
+    check(deep.items)
+    if !e2 := toml.parse("a = [[1]]", max_depth: 2) { print("  {}\n", e2) }
+}

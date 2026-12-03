@@ -1,0 +1,13 @@
+usage: csvtool <command> [options] FILE
+
+options:
+  -h, --help  show this help
+
+commands:
+  columns  list the columns, numbered
+  head     print the first rows
+  select   keep some columns, in the order given
+  sort     order the rows by a column
+  help     explain a command
+
+`csvtool help COMMAND` explains a command.

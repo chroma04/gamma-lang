@@ -1,0 +1,3 @@
+example: routes.gm
+args: data/roads.txt Aston Harlow
+exit: 1

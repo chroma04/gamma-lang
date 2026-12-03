@@ -1,0 +1,3 @@
+example: tidy.gm
+args: --config data/tidy.toml data/tidy-sample.txt data/tidy-readme.md
+exit: 1

@@ -1,0 +1,7 @@
+# Each check: a name, a colon and a command. The command runs without a shell;
+# "double quotes" keep blanks inside one word.
+greeting: echo hello, world
+listing: printf "%s\n" alpha beta gamma
+failing: sh -c "echo checking the disk; echo disk full >&2; exit 3"
+missing: no-such-program --version
+slow: sleep 30

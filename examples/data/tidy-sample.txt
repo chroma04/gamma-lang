@@ -1,0 +1,5 @@
+A short line.
+This line runs on for quite a while, past the sixty columns allowed.
+	Indented with a tab.
+Trailing blanks here.   
+No line feed at the end.

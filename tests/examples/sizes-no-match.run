@@ -1,0 +1,3 @@
+example: sizes.gm
+args: nothing/*
+exit: 1

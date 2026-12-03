@@ -43,6 +43,12 @@
   over 10 min that rerun programs (Safe job: conformance/ then lanes/) hit it as
   "cannot run …/prog-…: No such file". driver/native.gm `run` now rebuilds privately.
 
+## Unit cache race on Windows (fixed s91)
+- Parallel builds compiling the same split-build unit: one renamed its `.c` over
+  `<cache>/unit-KEY.c` while another's cc1 read it → Windows "cc1.exe: fatal error: …
+  unit-….c: Permission denied" (seen in examples/ on the Windows job). driver/rtcache.gm
+  `unit_objects` now compiles the private `.tmp-` copy and renames it in afterwards.
+
 ## Seed refresh
 - `tools/refresh-seed.sh` needs compiler/lib/runtime committed. To check the result,
   run `bootstrap/build.sh` FIRST (gamma0 must come from the new seed), then

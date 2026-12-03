@@ -1,0 +1,328 @@
+// std/image: the PNG format (ISO/IEC 15948, the W3C PNG specification).
+
+crc32 :: import "std/hash/crc32"
+
+PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
+
+// The most bytes of compressed data written in one IDAT chunk.
+IDAT_SIZE: usize : 1 << 20
+
+be32 :: fn(b: []const u8, i: usize) -> u32 {
+    return (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
+}
+
+put32 :: fn(out: ^List(u8), v: u32) -> AllocError!() {
+    for k in 0..4 { try out.push((v >> (24 - 8 * k.trunc(u32))).trunc(u8)) }
+    return ()
+}
+
+// Appends a chunk: its length, type, data and the CRC of type and data.
+chunk :: fn(out: ^List(u8), kind: string, data: []const u8) -> AllocError!() {
+    try put32(out, data.len.trunc(u32))
+    start := out.items.len
+    try out.extend(kind)
+    try out.extend(data)
+    try put32(out, crc32.checksum(out.items[start..]))
+    return ()
+}
+
+// The Paeth predictor of PNG filter type 4.
+paeth :: fn(a, b, c: u8) -> u8 {
+    p := i32(a) + i32(b) - i32(c)
+    pa := (p - i32(a)).abs()
+    pb := (p - i32(b)).abs()
+    pc := (p - i32(c)).abs()
+    if pa <= pb and pa <= pc { return a }
+    if pb <= pc { return b }
+    return c
+}
+
+/// Appends the image as a PNG file to `out`: 8 bits per sample, RGB if every pixel is
+/// opaque and RGBA otherwise, not interlaced, compressed at `level` 0 to 9 (zlib's
+/// levels). Each row is filtered with the filter that minimizes the sum of its absolute
+/// differences, as libpng does by default.
+pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc {
+    opaque := true
+    for p in img.pixels {
+        if p.a is not 255 {
+            opaque = false
+            break
+        }
+    }
+    channels: usize = if opaque { 3 } else { 4 }
+    stride := img.width * channels
+    // The filtered rows: a filter byte, then the row.
+    raw := try make(u8, img.height * (stride + 1))
+    defer free(raw)
+    prev := try make(u8, stride)
+    defer free(prev)
+    prev.fill(0)
+    cur := try make(u8, stride)
+    defer free(cur)
+    trial := try make(u8, stride)
+    defer free(trial)
+    for y in 0..img.height {
+        for x in 0..img.width {
+            p := img.pixels[y * img.width + x]
+            o := x * channels
+            cur[o] = p.r
+            cur[o + 1] = p.g
+            cur[o + 2] = p.b
+            if channels is 4 { cur[o + 3] = p.a }
+        }
+        row := raw[y * (stride + 1)..(y + 1) * (stride + 1)]
+        best_cost: u64 = @max_value(u64)
+        for f in 0..5 {
+            cost: u64 = 0
+            for i in 0..stride {
+                a := if i >= channels { cur[i - channels] } else { 0 }
+                b := prev[i]
+                c := if i >= channels { prev[i - channels] } else { 0 }
+                pred: u8 = match f {
+                    0 => 0
+                    1 => a
+                    2 => b
+                    3 => ((u32(a) + u32(b)) / 2).trunc(u8)
+                    _ => paeth(a, b, c)
+                }
+                v := cur[i] -% pred
+                trial[i] = v
+                // The byte as a signed difference: small either way is good.
+                cost += u64(if v < 128 { v } else { 0 -% v })
+            }
+            if cost < best_cost {
+                best_cost = cost
+                row[0] = f.trunc(u8)
+                row[1..].copy_from(trial)
+            }
+        }
+        prev.copy_from(cur)
+    }
+    packed := list(u8)
+    defer packed.deinit()
+    try compress.zlib_compress(raw, &packed, level)
+
+    try out.extend(PNG_SIGNATURE[..])
+    ihdr: [13]u8 = [13]u8(fill: 0)
+    for k in 0..4 {
+        ihdr[k] = (img.width.trunc(u32) >> (24 - 8 * k.trunc(u32))).trunc(u8)
+        ihdr[4 + k] = (img.height.trunc(u32) >> (24 - 8 * k.trunc(u32))).trunc(u8)
+    }
+    ihdr[8] = 8
+    ihdr[9] = if opaque { 2 } else { 6 }
+    try chunk(out, "IHDR", ihdr[..])
+    i: usize = 0
+    while true {
+        n := (packed.items.len - i).min(IDAT_SIZE)
+        try chunk(out, "IDAT", packed.items[i..i + n])
+        i += n
+        if i is packed.items.len { break }
+    }
+    try chunk(out, "IEND", "")
+    return ()
+}
+
+// The starting column and row and the steps of the seven passes of Adam7 interlacing.
+ADAM7: [7][4]usize : [_][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
+
+// What IHDR, PLTE and tRNS say about the pixels.
+PngInfo :: struct {
+    width: usize
+    height: usize
+    depth: u32
+    color: u8
+    channels: usize
+    interlaced: bool
+    palette: [256]Color
+    palette_len: usize
+    // tRNS for gray and truecolor images: the one fully transparent value.
+    key: ?[3]u16
+}
+
+// The bytes of a row of `w` pixels.
+row_bytes :: fn(info: ^const PngInfo, w: usize) -> usize => (w * info.channels * usize(info.depth) + 7) / 8
+
+// Sample `i` (counting channels) of a row of samples of `depth` bits.
+sample :: fn(row: []const u8, i: usize, depth: u32) -> u16 {
+    if depth is 8 { return u16(row[i]) }
+    if depth is 16 { return (u16(row[2 * i]) << 8) | u16(row[2 * i + 1]) }
+    bit := i * usize(depth)
+    shift := (8 - usize(depth) - bit % 8).trunc(u32)
+    return u16((row[bit / 8] >> shift) & ((u8(1) << depth) - 1))
+}
+
+// A sample scaled to 8 bits.
+to8 :: fn(v: u16, depth: u32) -> u8 {
+    if depth is 16 { return (v >> 8).trunc(u8) }
+    if depth is 8 { return v.trunc(u8) }
+    top := (u32(1) << depth) - 1
+    return (u32(v) * 255 / top).trunc(u8)
+}
+
+// The color of pixel `x` of a defiltered row.
+pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
+    d := info.depth
+    n := info.channels
+    s0 := sample(row, x * n, d)
+    c := match info.color {
+        0 => {
+            g := to8(s0, d)
+            Color(r: g, g: g, b: g)
+        }
+        2 => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d))
+        3 => if usize(s0) < info.palette_len { info.palette[usize(s0)] } else { BLACK }
+        4 => {
+            g := to8(s0, d)
+            Color(r: g, g: g, b: g, a: to8(sample(row, x * n + 1, d), d))
+        }
+        _ => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d), a: to8(sample(row, x * n + 3, d), d))
+    }
+    if k := info.key {
+        if info.color is 0 and s0 is k[0] { c.a = 0 }
+        if info.color is 2 and s0 is k[0] and sample(row, x * n + 1, d) is k[1] and sample(row, x * n + 2, d) is k[2] { c.a = 0 }
+    }
+    return c
+}
+
+// Undoes the filters of the `h` rows of `stride` bytes in `data` (each after its filter
+// byte), placing the pixels of pass (x0, y0, dx, dy) into `img`. Returns the bytes used.
+unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, img: ^Image, at: usize) -> Error!usize {
+    stride := row_bytes(info, w)
+    bpp := ((info.channels * usize(info.depth)) / 8).max(1)
+    for y in 0..h {
+        base := y * (stride + 1)
+        f := data[base]
+        row := data[base + 1..base + 1 + stride]
+        prior: []const u8 = if y > 0 { data[base - stride..base] } else { empty_slice(u8) }
+        for i in 0..stride {
+            a := if i >= bpp { row[i - bpp] } else { 0 }
+            b := if y > 0 { prior[i] } else { 0 }
+            c := if i >= bpp and y > 0 { prior[i - bpp] } else { 0 }
+            pred: u8 = match f {
+                0 => 0
+                1 => a
+                2 => b
+                3 => ((u32(a) + u32(b)) / 2).trunc(u8)
+                4 => paeth(a, b, c)
+                _ => return !.Malformed(at)
+            }
+            row[i] = row[i] +% pred
+        }
+        py := pass[1] + y * pass[3]
+        for x in 0..w {
+            img.pixels[py * img.width + pass[0] + x * pass[2]] = pixel(info, row, x)
+        }
+    }
+    return h * (stride + 1)
+}
+
+/// Decodes a PNG file.
+pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
+    if not data.starts_with(PNG_SIGNATURE[..]) { return !.UnknownFormat }
+    info := PngInfo(width: 0, height: 0, depth: 0, color: 0, channels: 0, interlaced: false, palette: [256]Color(fill: BLACK), palette_len: 0, key: null)
+    idat := list(u8)
+    defer idat.deinit()
+    pos: usize = 8
+    seen_header := false
+    seen_idat := false
+    idat_done := false
+    while true {
+        if data.len - pos < 12 { return !.Malformed(pos) }
+        len := usize(be32(data, pos))
+        kind := data[pos + 4..pos + 8]
+        if len > data.len - pos - 12 { return !.Malformed(pos) }
+        body := data[pos + 8..pos + 8 + len]
+        if crc32.checksum(data[pos + 4..pos + 8 + len]) is not be32(data, pos + 8 + len) { return !.Malformed(pos) }
+        if not seen_header and kind is not "IHDR" { return !.Malformed(pos) }
+        if seen_idat and kind is not "IDAT" { idat_done = true }
+        if kind is "IHDR" {
+            if seen_header or len is not 13 { return !.Malformed(pos) }
+            seen_header = true
+            info.width = usize(be32(body, 0))
+            info.height = usize(be32(body, 4))
+            info.depth = u32(body[8])
+            info.color = body[9]
+            info.interlaced = body[12] is 1
+            info.channels = match info.color {
+                0 => 1
+                2 => 3
+                3 => 1
+                4 => 2
+                6 => 4
+                _ => return !.Malformed(pos)
+            }
+            ok_depth := match info.color {
+                0 => info.depth in [_]u32(1, 2, 4, 8, 16)[..]
+                3 => info.depth in [_]u32(1, 2, 4, 8)[..]
+                _ => info.depth is 8 or info.depth is 16
+            }
+            if not ok_depth or info.width is 0 or info.height is 0 or body[10] is not 0 or body[11] is not 0 or body[12] > 1 {
+                return !.Malformed(pos)
+            }
+        } else if kind is "PLTE" {
+            if len % 3 is not 0 or len > 768 or len is 0 { return !.Malformed(pos) }
+            info.palette_len = len / 3
+            for i in 0..info.palette_len { info.palette[i] = Color(r: body[3 * i], g: body[3 * i + 1], b: body[3 * i + 2]) }
+        } else if kind is "tRNS" {
+            if info.color is 3 {
+                if len > info.palette_len { return !.Malformed(pos) }
+                for i in 0..len { info.palette[i].a = body[i] }
+            } else if info.color is 0 and len is 2 {
+                v := (u16(body[0]) << 8) | u16(body[1])
+                info.key = [_]u16(v, 0, 0)
+            } else if info.color is 2 and len is 6 {
+                info.key = [_]u16((u16(body[0]) << 8) | u16(body[1]), (u16(body[2]) << 8) | u16(body[3]), (u16(body[4]) << 8) | u16(body[5]))
+            } else {
+                return !.Malformed(pos)
+            }
+        } else if kind is "IDAT" {
+            if idat_done { return !.Malformed(pos) }
+            seen_idat = true
+            try idat.extend(body)
+        } else if kind is "IEND" {
+            break
+        } else if kind[0] & 0x20 is 0 {
+            // A critical chunk this decoder does not know.
+            return !.Unsupported(pos)
+        }
+        pos += 12 + len
+    }
+    if not seen_idat or (info.color is 3 and info.palette_len is 0) { return !.Malformed(pos) }
+
+    // The size of the decompressed data, which must be exact.
+    expected: usize = 0
+    if info.interlaced {
+        for p in ADAM7 {
+            w := (info.width - info.width.min(p[0]) + p[2] - 1) / p[2]
+            h := (info.height - info.height.min(p[1]) + p[3] - 1) / p[3]
+            if w > 0 and h > 0 {
+                part := h *? (row_bytes(&info, w) + 1) else return !.TooLarge
+                expected = expected +? part else return !.TooLarge
+            }
+        }
+    } else {
+        expected = info.height *? (row_bytes(&info, info.width) + 1) else return !.TooLarge
+    }
+    // Decompressed before the pixels are allocated, so that a header claiming a huge
+    // size costs memory only in proportion to the data actually there.
+    raw := list(u8)
+    defer raw.deinit()
+    compress.zlib_decompress(idat.items, &raw, expected) else e => {
+        if e is .TooLarge { return !.Malformed(pos) }
+        return !.Compressed(e)
+    }
+    if raw.items.len is not expected { return !.Malformed(pos) }
+    img := try new(info.width, info.height)
+    errdefer img.deinit()
+    if info.interlaced {
+        used: usize = 0
+        for p in ADAM7 {
+            w := (info.width - info.width.min(p[0]) + p[2] - 1) / p[2]
+            h := (info.height - info.height.min(p[1]) + p[3] - 1) / p[3]
+            if w > 0 and h > 0 { used += try unfilter(&info, raw.items[used..], w, h, p, &img, pos) }
+        }
+    } else {
+        _ = try unfilter(&info, raw.items, info.width, info.height, [_]usize(0, 0, 1, 1), &img, pos)
+    }
+    return img
+}

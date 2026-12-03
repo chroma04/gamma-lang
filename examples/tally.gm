@@ -1,0 +1,240 @@
+//! tally: count the files, lines and bytes under directories by file extension, with a
+//! timestamped log of what it does and how long each step takes.
+//!
+//!     tally [--verbose | --quiet] DIR...
+//!
+//! The table of extensions goes to standard output, most lines first. The log goes to
+//! standard error, one line per event: the time (UTC, to the millisecond), the time since
+//! the program started, the level and the message. It says when each directory is scanned
+//! and how long that took, warns about files that cannot be read or are not text (they
+//! contain a zero byte), and ends with the totals. `--verbose` also logs every file;
+//! `--quiet` logs only warnings. Exit status: 0, or 1 if a file could not be read, or 2 on
+//! a usage error.
+//!
+//! Shows: `std/log` with a handler of its own (installed with `with`, it decides what a
+//! line looks like and which levels it keeps), `Clock` for the time of day and for
+//! durations (`Clock.now`, `since`), `fs.walk`, and a test that checks the log on the
+//! test runner's fake clock.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run tally.gm data/tally-tree
+//!     gamma run tally.gm --verbose .
+//!     gamma test tally.gm
+cli :: import "std/cli"
+fs :: import "std/fs"
+hm :: import "std/collections/hash_map"
+io :: import "std/io"
+log :: import "std/log"
+path :: import "std/path"
+time :: import "std/time"
+
+/// A `Log` handler that starts each line with the time of day and the time since `start`:
+/// `2026-12-03T09:41:07.152Z  +3.2ms  INFO  scanning data`.
+Stamped :: struct {
+    start: Instant
+    min: log.Level = .Info
+}
+
+/// `d` in milliseconds, for durations in messages.
+millis :: fn(d: Duration) -> f64 => d.ns.to(f64) / 1e6
+
+handler log.Log for ^Stamped needs Err + Clock {
+    begin(self, level) => {
+        if level < self.min { return false }
+        now := time.from_unix(Clock.wall())
+        // To the millisecond.
+        now.nanosecond -= now.nanosecond % 1_000_000
+        buf: [time.RFC3339_LEN]u8 = ---
+        name := match level {
+            .Debug => "DEBUG"
+            .Info => "INFO "
+            .Warn => "WARN "
+            .Error => "ERROR"
+        }
+        eprint("{}  +{:.1}ms  {}  ", time.format_rfc3339(now, buf[..]), millis(Clock.now().since(self.start)), name)
+        return true
+    }
+    write(self, bytes) => Err.write(bytes)
+    end(self) => Err.write("\n")
+}
+
+/// The files, lines and bytes of one extension.
+Count :: struct {
+    files: u64 = 0
+    lines: u64 = 0
+    bytes: u64 = 0
+}
+
+/// Counts of extensions, and what could not be read.
+Tally :: struct {
+    by_ext: hm.HashMap(string, Count)
+    // The extensions, allocated: the walk's paths do not last.
+    names: List([]u8)
+    total: Count
+    unreadable: u64 = 0
+}
+
+new_tally :: fn() -> Tally needs Alloc => Tally(by_ext: hm.hash_map(string, Count), names: list([]u8), total: Count())
+
+deinit :: fn(t: ^Tally) needs Alloc {
+    for n in t.names.items { free(n) }
+    t.names.deinit()
+    t.by_ext.deinit()
+}
+
+/// The newline count of `text`, counting a last line without one; null if it is not text.
+count_lines :: fn(text: []const u8) -> ?u64 {
+    n: u64 = 0
+    for b in text {
+        if b is 0 { return null }
+        if b is '\n' { n += 1 }
+    }
+    if text.len > 0 and text[text.len - 1] is not '\n' { n += 1 }
+    return n
+}
+
+/// Adds the file at `p` to `t`.
+add_file :: fn(t: ^Tally, p: string) needs Fs + Alloc + log.Log {
+    text := fs.read_all(p) else e => {
+        match e {
+            .Io(err) => log.warn("cannot read {}: {}", p, io.describe(err))
+            .Alloc(_) => log.warn("cannot read {}: out of memory", p)
+        }
+        t.unreadable += 1
+        return
+    }
+    defer free(text)
+    lines := count_lines(text) else {
+        log.warn("skipped {}: not text", p)
+        return
+    }
+    log.debug("{}: {} lines", p, lines)
+    ext := path.extension(p)
+    c := t.by_ext.get_ptr(ext) else {
+        // A new extension: the map keeps a copy of the name.
+        name := dupe(ext)!
+        t.names.push(name)!
+        t.by_ext.put(string(name), Count())!
+        t.by_ext.get_ptr(ext)?
+    }
+    c.files += 1
+    c.lines += lines
+    c.bytes += u64(text.len)
+    t.total.files += 1
+    t.total.lines += lines
+    t.total.bytes += u64(text.len)
+}
+
+/// Adds every file under `dir` to `t`, logging how long it took.
+scan :: fn(t: ^Tally, dir: string) needs Fs + Alloc + Clock + log.Log {
+    log.info("scanning {}", dir)
+    start := Clock.now()
+    before := t.total.files
+    for r in fs.walk(dir) {
+        e := r else err => {
+            log.warn("cannot list a directory in {}: {}", dir, io.describe(err))
+            t.unreadable += 1
+            continue
+        }
+        if e.kind is .File { add_file(t, e.path) }
+    }
+    log.info("scanned {}: {} files in {:.1}ms", dir, t.total.files - before, millis(Clock.now().since(start)))
+}
+
+/// Prints the table of `t`, most lines first (ties by extension).
+print_table :: fn(t: ^const Tally) needs Out + Alloc {
+    exts := list(string)
+    defer exts.deinit()
+    for e in t.by_ext.entries() { exts.push(e.key)! }
+    exts.items.sort_by_key(fn(e: ^const string) => (@max_value(u64) - t.by_ext.get(e^)?.lines, e^))
+    print("{:<10} {:>6} {:>8} {:>10}\n", "extension", "files", "lines", "bytes")
+    for e in exts.items {
+        c := t.by_ext.get(e)?
+        print("{:<10} {:>6} {:>8} {:>10}\n", if e.len is 0 { "(none)" } else { e }, c.files, c.lines, c.bytes)
+    }
+    print("{:<10} {:>6} {:>8} {:>10}\n", "total", t.total.files, t.total.lines, t.total.bytes)
+}
+
+usage :: fn() needs Err => eprint("usage: tally [--verbose | --quiet] DIR...\n")
+
+main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Clock {
+    opts := [_]cli.Opt(
+        cli.Opt(short: 'v', long: "verbose", help: "log every file"),
+        cli.Opt(short: 'q', long: "quiet", help: "log only warnings"),
+    )
+    logger := Stamped(start: Clock.now())
+    dirs := list(string)
+    defer dirs.deinit()
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        match a {
+            .Opt(o) => { logger.min = if o.index is 0 { .Debug } else { .Warn } }
+            .Pos(p) => dirs.push(p)!
+            _ => {
+                usage()
+                return 2
+            }
+        }
+    }
+    if dirs.items.len is 0 {
+        usage()
+        return 2
+    }
+    t := new_tally()
+    defer t.deinit()
+    with &logger {
+        for d in dirs.items { scan(&t, d) }
+        log.info("done: {} files, {} lines, {} bytes", t.total.files, t.total.lines, t.total.bytes)
+    }
+    print_table(&t)
+    return if t.unreadable > 0 { 1 } else { 0 }
+}
+
+test "counts by extension" {
+    ok(fs.make_dir_all("src/lib"))
+    ok(fs.write_all("src/a.gm", "one\ntwo\n"))
+    ok(fs.write_all("src/lib/b.gm", "three"))
+    ok(fs.write_all("src/notes.md", "# notes\n\ntext\n"))
+    ok(fs.write_all("src/Makefile", "all:\n"))
+    ok(fs.write_all("src/image.png", "\x89PNG\x00\x01"))
+    t := new_tally()
+    defer t.deinit()
+    quiet := log.Discard()
+    with &quiet { scan(&t, "src") }
+    expect_eq(t.by_ext.get("gm")?.files, 2)
+    expect_eq(t.by_ext.get("gm")?.lines, 3)
+    expect_eq(t.by_ext.get("md")?.lines, 3)
+    expect_eq(t.by_ext.get("")?.bytes, 5)
+    expect(t.by_ext.get("png") is null)
+    expect_eq((t.total.files, t.total.lines), (4, 7))
+}
+
+test "the log has the time, the elapsed time and the level" {
+    ok(fs.make_dir_all("logs"))
+    ok(fs.write_all("logs/a.txt", "a\n"))
+    ok(fs.write_all("logs/b.bin", "\x00"))
+    t := new_tally()
+    defer t.deinit()
+    logger := Stamped(start: Clock.now())
+    lines := list(u8)
+    defer lines.deinit()
+    err := io.ListOut(list: &lines)
+    with &err, &logger {
+        Clock.sleep(time.ms(5))
+        scan(&t, "logs")
+    }
+    // The test runner's clock is fake: it stands still unless something sleeps.
+    buf: [time.RFC3339_LEN]u8 = ---
+    stamp := time.format_rfc3339(time.from_unix(Clock.wall()), buf[..])
+    expected := list(u8)
+    defer expected.deinit()
+    ok(expected.write("{0}  +5.0ms  INFO   scanning logs\n{0}  +5.0ms  WARN   skipped logs/b.bin: not text\n{0}  +5.0ms  INFO   scanned logs: 1 files in 0.0ms\n", stamp))
+    expect_eq(string(lines.items), string(expected.items))
+}
+
+test "lines without a final newline count" {
+    expect_eq(count_lines(""), 0)
+    expect_eq(count_lines("a"), 1)
+    expect_eq(count_lines("a\nb\n"), 2)
+    expect(count_lines("a\x00") is null)
+}

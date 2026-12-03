@@ -1,0 +1,2 @@
+example: montecarlo.gm
+args: --seed 7 --points 100000

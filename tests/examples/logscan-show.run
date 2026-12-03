@@ -1,0 +1,3 @@
+example: logscan.gm
+args: --show ERROR data/server.log.gz data/missing.log
+exit: 1

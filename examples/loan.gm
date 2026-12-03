@@ -1,0 +1,179 @@
+//! loan: ask about a loan, check each answer, and work out the payments.
+//!
+//!     loan
+//!
+//! The program asks for the amount, the yearly interest rate, the term and how often
+//! payments are made, then prints the payment, the total paid and the interest, and, if
+//! asked, the balance left at the end of each year. An answer that does not fit is
+//! explained and the question asked again; an empty answer takes the default shown in
+//! brackets. When the answers come from a file or a pipe rather than a terminal, each is
+//! repeated after its question, so the output reads like the conversation. Exit status:
+//! 0, or 1 if the input ends before every question is answered.
+//!
+//! Shows: reading answers a line at a time from `In` (`std/io`), `In.terminal` to tell a
+//! person from a file, one generic `ask` that takes the parser of each answer as a
+//! function returning `string!T` (the error is the explanation), and tests that answer
+//! the questions from a string.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run loan.gm
+//!     gamma run loan.gm < data/loan-answers.txt
+//!     gamma test loan.gm
+io :: import "std/io"
+math :: import "std/math"
+str :: import "std/str"
+
+/// Asks questions on `Out` and reads the answers from `In`.
+Asker :: struct {
+    r: io.Reader
+    // Repeat each answer after its question: the input is not a person typing.
+    echo: bool
+}
+
+new_asker :: fn() -> Asker needs In => Asker(r: io.reader(), echo: In.terminal() is null)
+
+/// Asks `question` until `parse` accepts the answer, and gives the answer it parsed; an
+/// empty answer stands for `default` if there is one. Gives null at the end of the input.
+ask :: fn(T: type, a: ^Asker, question, default: string, parse: fn(s: string) -> string!T) -> IoError!?T needs In + Out {
+    while true {
+        if default.len > 0 { print("{} [{}]: ", question, default) } else { print("{}: ", question) }
+        line := (try a.r.next_line()) else {
+            print("\n")
+            return null
+        }
+        if a.echo { print("{}\n", line) }
+        answer := if str.trim(line).len is 0 { default } else { str.trim(line) }
+        if answer.len is 0 {
+            print("  Please answer.\n")
+            continue
+        }
+        value := parse(answer) else problem => {
+            print("  {}\n", problem)
+            continue
+        }
+        return value
+    }
+}
+
+/// An amount of money: a positive number, with `_` or `,` between groups of digits.
+parse_amount :: fn(s: string) -> string!f64 {
+    digits: [64]u8 = ---
+    n: usize = 0
+    for c in s {
+        if c is ',' { continue }
+        if n is digits.len { return !"That is too long for an amount." }
+        digits[n] = c
+        n += 1
+    }
+    v := str.parse_float(f64, string(digits[0..n])) else return !"Write the amount as a number, like 250000 or 250,000."
+    if not (v > 0.0 and v < 1e12) { return !"The amount must be more than 0 and less than a trillion." }
+    return v
+}
+
+/// A yearly interest rate in percent, a trailing `%` allowed.
+parse_rate :: fn(s: string) -> string!f64 {
+    text := str.strip_suffix(s, "%") else s
+    v := str.parse_float(f64, str.trim(text)) else return !"Write the rate as a number of percent, like 4.5."
+    if not (v >= 0.0 and v <= 50.0) { return !"The rate must be between 0 and 50 percent." }
+    return v
+}
+
+/// A term in whole years.
+parse_years :: fn(s: string) -> string!u32 {
+    v := str.parse_int(u32, s) else return !"Write the term as a whole number of years."
+    if v < 1 or v > 50 { return !"The term must be from 1 to 50 years." }
+    return v
+}
+
+/// How many payments are made a year: a choice from the menu, by number or by name.
+parse_frequency :: fn(s: string) -> string!u32 {
+    if s is "1" or str.eq_ignore_case(s, "monthly") { return 12 }
+    if s is "2" or str.eq_ignore_case(s, "biweekly") { return 26 }
+    if s is "3" or str.eq_ignore_case(s, "weekly") { return 52 }
+    return !"Choose 1, 2 or 3."
+}
+
+/// A yes or a no.
+parse_yes_no :: fn(s: string) -> string!bool {
+    if str.eq_ignore_case(s, "y") or str.eq_ignore_case(s, "yes") { return true }
+    if str.eq_ignore_case(s, "n") or str.eq_ignore_case(s, "no") { return false }
+    return !"Answer y or n."
+}
+
+/// The payment that repays `amount` in `count` payments at the rate `rate` per payment.
+payment :: fn(amount, rate: f64, count: u32) -> f64 {
+    if rate is 0.0 { return amount / count.to(f64) }
+    return amount * rate / (1.0 - math.pow(1.0 + rate, -count.to(f64)))
+}
+
+/// Asks the questions and prints the results; false if the input ended first.
+interview :: fn() -> IoError!bool needs In + Out {
+    a := new_asker()
+    amount := (try ask(&a, "Amount borrowed", "", parse_amount)) else return false
+    percent := (try ask(&a, "Yearly interest rate in %", "5", parse_rate)) else return false
+    years := (try ask(&a, "Term in years", "25", parse_years)) else return false
+    print("Payments: 1) monthly  2) every two weeks  3) weekly\n")
+    per_year := (try ask(&a, "Choose", "1", parse_frequency)) else return false
+    schedule := (try ask(&a, "Show the balance at the end of each year?", "n", parse_yes_no)) else return false
+
+    rate := percent / 100.0 / per_year.to(f64)
+    count := years * per_year
+    pay := payment(amount, rate, count)
+    total := pay * count.to(f64)
+    print("\n{} payments of {:.2}\n", count, pay)
+    print("total paid {:.2}, of which interest {:.2}\n", total, total - amount)
+    if schedule {
+        print("\n year     balance\n")
+        balance := amount
+        for year in 1..=years {
+            for _ in 0..per_year { balance = balance * (1.0 + rate) - pay }
+            // Rounding leaves a few millionths at the end.
+            print("{:>5}  {:>10.2}\n", year, balance.max(0.0))
+        }
+    }
+    return true
+}
+
+main :: fn() -> u8 needs In + Out + Err {
+    done := interview() else e => {
+        eprint("loan: cannot read the answers: {}\n", io.describe(e))
+        return 1
+    }
+    return if done { 0 } else { 1 }
+}
+
+/// What `interview` prints given the answers `input`.
+transcript :: fn(input: string, out: ^List(u8)) -> bool needs Alloc + Test {
+    src := io.StringIn(data: input)
+    lo := io.ListOut(list: out)
+    return with &src, &lo { ok(interview()) }
+}
+
+test "answers are checked and asked again" {
+    out := list(u8)
+    defer out.deinit()
+    expect(transcript("lots\n-5\n100_000\n\n\n3\nmaybe\ny\n", &out))
+    text := string(out.items)
+    expect(str.contains(text, "Amount borrowed: lots\n  Write the amount as a number"))
+    expect(str.contains(text, "Amount borrowed: -5\n  The amount must be more than 0"))
+    expect(str.contains(text, "Yearly interest rate in % [5]: \n"))
+    expect(str.contains(text, "Answer y or n."))
+    expect(str.contains(text, "1300 payments of"))
+    expect(str.contains(text, "   25        0.00\n"))
+}
+
+test "the payment" {
+    // 200,000 over 30 years at 6% a year, monthly: the textbook 1199.10.
+    expect_eq(math.round(payment(200_000.0, 0.005, 360) * 100.0), 119910.0)
+    expect_eq(payment(1200.0, 0.0, 12), 100.0)
+    expect_eq(ok(parse_amount("250,000.50")), 250000.5)
+    expect_eq(ok(parse_rate("4.5 %")), 4.5)
+    expect_eq(ok(parse_frequency("Weekly")), 52)
+}
+
+test "the input can end early" {
+    out := list(u8)
+    defer out.deinit()
+    expect(not transcript("1000\n4\n", &out))
+}

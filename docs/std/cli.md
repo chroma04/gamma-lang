@@ -67,6 +67,20 @@ Fields:
   flag that takes no value.
 - `help`: A description for `help`.
 
+### `Command`
+
+```gamma
+Command :: struct {
+    pub name: string
+    pub help: string = ""
+}
+```
+
+A subcommand of a program that has several (`tool add …`, `tool list …`): its name and
+a description for `commands_help`. The program reads the command from its first
+argument, finds it with `find_command`, and parses the rest with the command's own
+option table.
+
 ## Unions
 
 ### `Arg`
@@ -135,3 +149,28 @@ options:
 An option without a short form is indented to line up with the long forms; one
 without a help text ends its line after the option; one with neither a short nor a
 long form is left out.
+
+### `find_command`
+
+```gamma
+find_command :: fn(commands: []const Command, name: string) -> ?usize
+```
+
+The index of the command called `name` in `commands`, or null if there is none.
+
+### `commands_help`
+
+```gamma
+commands_help :: fn(out: ^List(u8), commands: []const Command) -> AllocError!()
+```
+
+Appends a list of `commands` to `out`, to follow the text of `help`: a blank line,
+`commands:` and one line per command, with the descriptions aligned in a column two
+spaces after the longest name:
+
+```text
+
+commands:
+  add   add an item
+  list  show the items
+```

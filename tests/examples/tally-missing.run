@@ -1,0 +1,3 @@
+example: tally.gm
+args: data/tally-tree nothing
+exit: 1

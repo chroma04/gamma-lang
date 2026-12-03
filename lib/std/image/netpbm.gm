@@ -1,0 +1,142 @@
+// std/image: the Netpbm formats (PBM, PGM and PPM, plain and raw), as described in
+// the Netpbm documentation (netpbm.sourceforge.net/doc).
+
+// Reads the parser's next unsigned decimal number, after whitespace and `#` comments.
+Pnm :: struct {
+    data: []const u8
+    pos: usize
+}
+
+skip_space :: fn(p: ^Pnm) {
+    while p.pos < p.data.len {
+        c := p.data[p.pos]
+        if c is '#' {
+            while p.pos < p.data.len and p.data[p.pos] is not '\n' { p.pos += 1 }
+        } else if c is ' ' or c is '\t' or c is '\n' or c is '\r' or c is 0x0b or c is 0x0c {
+            p.pos += 1
+        } else {
+            break
+        }
+    }
+}
+
+number :: fn(p: ^Pnm) -> Error!usize {
+    skip_space(p)
+    start := p.pos
+    n: usize = 0
+    while p.pos < p.data.len and p.data[p.pos] in '0'..='9' {
+        n = n *? 10 +? usize(p.data[p.pos] - '0') else return !.Malformed(start)
+        p.pos += 1
+    }
+    if p.pos is start { return !.Malformed(start) }
+    return n
+}
+
+/// Decodes a Netpbm file: PBM (`P1`, `P4`), PGM (`P2`, `P5`) or PPM (`P3`, `P6`), with any
+/// maximum sample value up to 65535 (scaled to 0..255). Only the first image of a file
+/// that holds several is read.
+pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
+    if data.len < 2 or data[0] is not 'P' or data[1] not in '1'..='6' { return !.UnknownFormat }
+    kind := data[1] - '0'
+    p := Pnm(data: data, pos: 2)
+    width := try number(&p)
+    height := try number(&p)
+    maxval: usize = 1
+    if kind is not 1 and kind is not 4 {
+        at := p.pos
+        maxval = try number(&p)
+        if maxval is 0 or maxval > 65535 { return !.Malformed(at) }
+    }
+    channels: usize = if kind is 3 or kind is 6 { 3 } else { 1 }
+    // Raw formats: exactly one whitespace byte before the samples.
+    if kind >= 4 {
+        if p.pos >= data.len or data[p.pos] not in [_]u8(' ', '\t', '\n', '\r', 0x0b, 0x0c)[..] { return !.Malformed(p.pos) }
+        p.pos += 1
+    }
+    // Every sample takes at least a byte (a bit in raw PBM): checked before the pixels
+    // are allocated, so a header claiming a huge size fails without using memory. A size
+    // whose byte count overflows cannot be in the data either: the same error on every
+    // platform.
+    pixels := width *? height else return !.Malformed(data.len)
+    wide := maxval > 255
+    sample_bytes: usize = if wide { 2 } else { 1 }
+    stride := (width + 7) / 8
+    need := if kind is 4 { stride *? height } else { pixels *? channels *? (if kind >= 5 { sample_bytes } else { 1 }) } else return !.Malformed(data.len)
+    if data.len - p.pos < need { return !.Malformed(data.len) }
+    img := try new(width, height)
+    errdefer img.deinit()
+    if kind is 4 {
+        for y in 0..height {
+            for x in 0..width {
+                bit := (data[p.pos + y * stride + x / 8] >> (7 - (x % 8).trunc(u32))) & 1
+                img.pixels[y * width + x] = if bit is 1 { BLACK } else { WHITE }
+            }
+        }
+        return img
+    }
+    for i in 0..img.pixels.len {
+        s: [3]u8 = [3]u8(fill: 0)
+        for c in 0..channels {
+            v: usize = 0
+            if kind is 1 {
+                // Plain PBM needs no space between pixels: `0110` is four of them.
+                skip_space(&p)
+                if p.pos >= data.len or data[p.pos] not in '0'..='1' { return !.Malformed(p.pos) }
+                v = usize(data[p.pos] - '0')
+                p.pos += 1
+            } else if kind <= 3 {
+                at := p.pos
+                v = try number(&p)
+                if v > maxval { return !.Malformed(at) }
+            } else {
+                v = if wide { (usize(data[p.pos]) << 8) | usize(data[p.pos + 1]) } else { usize(data[p.pos]) }
+                if v > maxval { return !.Malformed(p.pos) }
+                p.pos += sample_bytes
+            }
+            if kind is 1 {
+                // PBM: 1 is black.
+                s[c] = if v is 1 { 0 } else { 255 }
+            } else {
+                s[c] = ((v * 255 + maxval / 2) / maxval).trunc(u8)
+            }
+        }
+        img.pixels[i] = if channels is 3 { rgb(s[0], s[1], s[2]) } else { rgb(s[0], s[0], s[0]) }
+    }
+    return img
+}
+
+/// Appends the image as a PPM file (color, 8 bits per sample) to `out`: raw (`P6`), or
+/// plain text (`P3`) if `plain`. Alpha is dropped.
+pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!() {
+    try out.write("P{}\n{} {}\n255\n", if plain { 3 } else { 6 }, img.width, img.height)
+    for y in 0..img.height {
+        for x in 0..img.width {
+            p := img.pixels[y * img.width + x]
+            if plain {
+                try out.write("{}{} {} {}", if x > 0 { " " } else { "" }, p.r, p.g, p.b)
+            } else {
+                try out.extend([_]u8(p.r, p.g, p.b))
+            }
+        }
+        if plain { try out.push('\n') }
+    }
+    return ()
+}
+
+/// Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
+/// `out`: raw (`P5`), or plain text (`P2`) if `plain`. Alpha is dropped.
+pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!() {
+    try out.write("P{}\n{} {}\n255\n", if plain { 2 } else { 5 }, img.width, img.height)
+    for y in 0..img.height {
+        for x in 0..img.width {
+            v := luma(img.pixels[y * img.width + x])
+            if plain {
+                try out.write("{}{}", if x > 0 { " " } else { "" }, v)
+            } else {
+                try out.push(v)
+            }
+        }
+        if plain { try out.push('\n') }
+    }
+    return ()
+}

@@ -1,0 +1,3 @@
+test "small factorials agree with u128 arithmetic" ... ok
+test "descriptions" ... ok
+2 passed, 0 failed

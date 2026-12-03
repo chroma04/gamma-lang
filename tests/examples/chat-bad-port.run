@@ -1,0 +1,3 @@
+example: chat.gm
+args: not-a-port
+exit: 2

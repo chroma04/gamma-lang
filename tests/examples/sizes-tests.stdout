@@ -1,0 +1,3 @@
+test "each file once, directories left out" ... ok
+test "sizes for people" ... ok
+2 passed, 0 failed

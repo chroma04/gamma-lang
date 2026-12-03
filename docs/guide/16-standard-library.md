@@ -11,7 +11,7 @@ Every example here is a whole program. Save one as `tour.gm` and run it with `ga
 - The **core library** is in every module without an import: the ambient effects (`Out`, `Alloc`, `Fs`, ...), allocation (`new`, `make`, `free`, ...), the iterators of [chapter 8](08-iteration.md), `List`, `print`, `assert` and `expect`, the `Duration` and `Instant` types, and the builtin methods of numbers, slices and strings. The language definition needs these.
 - The **standard modules** are imported by path: `str :: import "std/str"`. Each has one subject and costs nothing in programs that do not import it. They are written in Gamma, so a program that imports `std/str` or `std/json` gets the same behavior in the interpreter and in compiled code.
 
-The standard library aims to let you build a first real program in each of nine domains without any package: text, data formats, numbers, collections, the system, command-line tools, network and web, concurrency, and images. Each domain has a few *starter programs* (a CSV-to-JSON converter, a JSON API server, a fractal rendered to an image, ...) that fix how deep it goes; the [`examples/`](../../examples/README.md) directory holds a reference implementation of each one written so far. What lies beyond a domain's depth (TLS and other cryptography, databases, user interfaces, other formats and protocols, frameworks) belongs in [packages](15-packages.md); §22.2 lists the domains and §22.6 what the library leaves out, and why.
+The standard library aims to let you build a first real program in each of nine domains without any package: text, data formats, numbers, collections, the system, command-line tools, network and web, concurrency, and images. Each domain has a few *starter programs* (a CSV-to-JSON converter, a JSON API server, a fractal rendered to an image, ...) that fix how deep it goes; the [`examples/`](../../examples/README.md) directory holds a reference implementation of every one. What lies beyond a domain's depth (TLS and other cryptography, databases, user interfaces, other formats and protocols, frameworks) belongs in [packages](15-packages.md); §22.2 lists the domains and §22.6 what the library leaves out, and why.
 
 Four conventions hold across the library, so that learning one module teaches the rest:
 
@@ -360,6 +360,41 @@ main :: fn() needs Out {
 
 For Windows APIs, JavaScript and JSON `\u` escapes, `std/text` also speaks UTF-16: `text.encode_utf16(s, buf)` and `text.append_utf16(&units, s)` encode (size the buffer with `text.utf16_len(s)`), and `for r in text.decode_utf16(units)` yields the scalar values back, an unpaired surrogate as U+FFFD; `text.append_rune` turns them into UTF-8.
 
+### Regular expressions: `std/regex`
+
+`std/regex` compiles patterns in the syntax of RE2 and Go: classes, anchors, groups (also named), alternation, greedy and lazy repetition, and the flags `i`, `m` and `s`. Matching takes time linear in the text, whatever the pattern, because the syntax leaves out what would need backtracking (backreferences and lookaround). A compiled `Regex` holds all the memory matching needs, so `find`, `captures`, `matches` and `replace_all` never allocate, apart from the output list you pass:
+
+```gamma
+regex :: import "std/regex"
+
+main :: fn() -> regex.Error!() needs Alloc + Out {
+    re := try regex.compile("(?P<user>[a-z]+)@(?P<host>[a-z]+\\.org)")
+    defer re.deinit()
+    text := "write to ada@lovelace.org or alan@turing.org"
+    for m in re.matches(text) { print("{} at {}\n", m.text(text), m.start) }
+
+    groups: [3]?regex.Match = [3]?regex.Match(fill: null)
+    if re.captures(text, groups[..]) { print("user {}\n", groups[1]?.text(text)) }
+
+    out := list(u8)
+    defer out.deinit()
+    try re.replace_all(text, "${user} (at ${host})", &out)
+    print("{}\n", out.items)
+
+    if !e := regex.compile("[0-9") { print("{}\n", e) }
+}
+```
+
+```output
+ada@lovelace.org at 9
+alan@turing.org at 29
+user ada
+write to ada (at lovelace.org) or alan (at turing.org)
+.Syntax(at: 0, what: "missing ']'")
+```
+
+Offsets are byte offsets into the text, and `m.text(text)` slices it. The example [`search.gm`](../../examples/search.gm) is a small grep that highlights its matches.
+
 ## Files, paths and standard input
 
 File access goes through the `Fs` effect, so a test can swap in an in-memory file system. The helpers in `std/fs` cover whole files and directory walks; the raw operations are the operations of the `Fs` effect itself, reached through it (`Fs.open(path, opts)`, `Fs.stat(path)`, `Fs.lstat(path)`, `Fs.canonical(path, buf)`, `Fs.read_link(path, buf)`, `Fs.symlink(target, path)`, `Fs.set_mode(path, mode)`, `Fs.set_modified(path, ns)`, ...), and the files they return are `fs.File` values with the methods `f.read(buf)`, `f.write(bytes)` and `f.seek(offset, from)`. The file types (`File`, `Dir`, `OpenOptions`, `FileInfo`, ...) come from `std/fs`:
@@ -447,6 +482,54 @@ main :: fn() needs Out {
 `io.describe(e)` turns an `IoError` into a short message for `error: ...` lines.
 
 `fs.make_dir_all(path)` creates a directory and its parents, and `fs.remove_all(path)` removes a tree, never following a symbolic link out of it. For scratch space, `fs.temp_dir()` is the system's directory for temporary files, and `fs.create_temp(dir, prefix, buf)` and `fs.make_temp_dir(dir, prefix, buf)` create a file or directory under a fresh random name, never one that already exists, writing its path into `buf` (`dir.len + prefix.len + fs.TEMP_EXTRA` bytes are enough).
+
+### Glob patterns: `std/glob`
+
+`std/glob` matches paths against shell wildcards: `*` and `?` within a component, sets such as `[a-z]`, alternatives `{gm,md}`, and `**` for any number of directories. `matches` compares a pattern with a path, and `glob` finds the files that match, reading only the directories the pattern can reach and yielding them in a fixed, sorted order:
+
+```gamma
+fs :: import "std/fs"
+glob :: import "std/glob"
+path :: import "std/path"
+
+main :: fn() -> IoError!() needs Fs + Alloc + Rand + Env + Out {
+    print("{} {}\n", glob.matches("src/**/*.gm", "src/net/http.gm"), glob.matches("*.{png,jpg}", "photo.gif"))
+    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc"))   // as in shells
+
+    // A small tree in a temporary directory, then the files that match.
+    buf: [512]u8 = ---
+    root := try fs.make_temp_dir(fs.temp_dir(), "guide-", buf[..])
+    defer fs.remove_all(root) else {}
+    for name in [_]string("src/main.gm", "src/net/http.gm", "src/net/notes.md", "README.md") {
+        file := path.join_alloc([_]string(root, name)) else return !.NoSpace
+        defer free(file)
+        try fs.make_dir_all(path.dir_name(file))
+        try fs.write_all(file, name)
+    }
+    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}")) else return !.NoSpace
+    defer free(pattern)
+    total: u64 = 0
+    for r in glob.glob(pattern) {
+        e := try r
+        size := (try Fs.stat(e.path)).size
+        total += size
+        print("{:>3}  {}\n", size, path.relative_to(e.path, root) else e.path)
+    }
+    print("{:>3}  in all\n", total)
+}
+```
+
+```output
+true false
+false true
+  9  README.md
+ 11  src/main.gm
+ 15  src/net/http.gm
+ 16  src/net/notes.md
+ 51  in all
+```
+
+As in shells, wildcards do not match names that start with a dot unless the pattern has the dot, or `hidden: true` is passed. The example [`sizes.gm`](../../examples/sizes.gm) totals the sizes of the files its patterns match.
 
 ### Running programs: `std/process`
 
@@ -779,7 +862,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
 ### Checksums and digests: `std/hash`
 
-`std/hash` has the two fixed, unkeyed functions programs use to check data: CRC-32 (the checksum of zlib, gzip and PNG) and SHA-256. Each works in one call or as a stream you feed in pieces, with the same result however the data is split. Digests are plain `[32]u8` arrays; `std/encoding/hex` makes them text:
+`std/hash` has the fixed, unkeyed functions programs use to check data: CRC-32 (the checksum of gzip and PNG), Adler-32 (that of zlib) and SHA-256. Each works in one call or as a stream you feed in pieces, with the same result however the data is split. Digests are plain `[32]u8` arrays; `std/encoding/hex` makes them text:
 
 ```gamma
 hash :: import "std/hash"
@@ -884,6 +967,68 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
 
 A float is written in the shortest form that reads back as the same value, NaN and infinities are an error, and a number parsed from text keeps its exact literal when written again. See the [reference](../std/json.md) for how duplicate keys, lone surrogates and the nesting limit are treated.
 
+### TOML: `std/toml`
+
+`std/toml` reads TOML 1.0, the format of configuration files such as `gamma.toml`, into a tree of `Value`s, and writes a tree back. `get` takes a key or a dotted key, and `get_int`, `get_string` and their siblings give `null` both for a missing setting and for one of the wrong kind, so a default follows with `else`:
+
+```gamma
+toml :: import "std/toml"
+
+CONFIG :: `name = "inventory"
+
+[server]
+port = 9000
+hosts = ["alpha", "beta"]
+
+[[backup]]
+path = "/srv/data"
+keep = 7
+`
+
+main :: fn() -> AllocError!() needs Alloc + Out {
+    doc := toml.parse(CONFIG) else e => {
+        if .Invalid(at, what) := e {
+            p := toml.position(CONFIG, at)
+            print("line {}, column {}: {}\n", p.line, p.column, what)
+        }
+        return ()
+    }
+    defer doc.deinit()
+    cfg := doc.root
+
+    // Settings with defaults: missing or of the wrong kind gives the default.
+    port := cfg.get_int("server.port") else 8080
+    timeout := cfg.get_float("server.timeout") else 2.5
+    print("{} on port {}, timeout {} s\n", cfg.get_string("name") else "?", port, timeout)
+    for h in cfg.get_array("server.hosts") else empty_slice(toml.Value) { print("host {}\n", h.as_string() else "?") }
+    for b in cfg.get_array("backup") else empty_slice(toml.Value) {
+        print("backup {} keeping {}\n", b.get_string("path") else "?", b.get_int("keep") else 1)
+    }
+
+    // Write a tree back as TOML.
+    out := list(u8)
+    defer out.deinit()
+    try toml.write(&out, cfg.get_table("server") else empty_slice(toml.Entry))
+    print("{}", out.items)
+
+    bad := "port = 80\nport = 81\n"
+    if !e := toml.parse(bad) { print("{}\n", e) }
+    return ()
+}
+```
+
+```output
+inventory on port 9000, timeout 2.5 s
+host alpha
+host beta
+backup /srv/data keeping 7
+port = 9000
+hosts = ["alpha", "beta"]
+.Invalid(at: 10, what: "duplicate key")
+```
+
+The parser rejects whatever TOML 1.0 rejects, such as a key or a table defined twice, and gives the byte offset, which `position` turns into a line and a column. Each `Entry` also keeps the offset of its key, so a program can point at a setting it does not accept: [`tidy.gm`](../../examples/tidy.gm) reads its rules this way, with defaults and `[[override]]` sections.
+
 ## CSV and statistics
 
 `std/csv` reads and writes RFC 4180 records. A reader gives one record at a time as a slice of fields that stays valid until the next call; `header()` reads a record whose fields stay valid until `deinit`, for the column names. `std/stats` summarizes `f64` samples in one pass (count, mean, variance, extremes), and gives quantiles of sorted data, histograms, correlation, least-squares lines and confidence intervals:
@@ -922,6 +1067,46 @@ n=3 mean=84.7 sd=6.5 median=85
 name,note
 "grace, h",78.0%
 ```
+
+### Big integers: `std/big`
+
+`std/big` computes exactly with integers of any size. An `Int` owns its memory, and its operations change it in place, as the compound assignments do: `x.mul(y)` makes `x` the product, and a value that is still needed is copied first with `clone`. Division truncates toward zero and the remainder takes the sign of the dividend, as `/` and `%` do on the built-in integers:
+
+```gamma
+big :: import "std/big"
+
+main :: fn() -> big.ParseError!() needs Alloc + Out {
+    // 2^200, built in place: the operations change their receiver, as `*=` does.
+    x := try big.from_i64(2)
+    defer x.deinit()
+    try x.pow(200)
+    s := try x.to_string()
+    defer free(s)
+    print("2^200 = {}\n", s)
+
+    // Numbers too large for any integer type, from text, in any base.
+    y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16)
+    defer y.deinit()
+    q := try x.clone()                      // keep x: copy it first
+    defer q.deinit()
+    r := big.new()
+    defer r.deinit()
+    try q.div_rem(y, &r)                    // q = x / y, r = x % y
+    print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len())
+    print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64())
+    if !e := big.parse("12x4") { print("{}\n", e) }
+    return ()
+}
+```
+
+```output
+2^200 = 1606938044258990275541962092341162602522202993782792835301376
+quotient 72057594037927936, remainder has 57 bits
+x > y: true, x as f64: 1.6069380442589903e60
+.Syntax(2)
+```
+
+Multiplication switches to Karatsuba's method for large numbers. The example [`factorial.gm`](../../examples/factorial.gm) computes factorials such as 1000!, which has 2568 digits.
 
 ## URLs, HTTP and the terminal
 
@@ -962,11 +1147,86 @@ ok
 
 The examples [`csv_to_json.gm`](../../examples/csv_to_json.gm), [`colstats.gm`](../../examples/colstats.gm) and [`todo_api.gm`](../../examples/todo_api.gm) (a JSON API server with tests over the in-memory network) put these modules to work.
 
+## Compression: `std/compress`
+
+`std/compress` reads and writes DEFLATE data and its two wrappers: zlib (inside PNG images) and gzip (`.gz` files, HTTP's `Content-Encoding: gzip`). Each format has a pair of functions that append to a `List(u8)`; decompression checks the wrapper's checksum and reports malformed data with its offset. Compression takes zlib's levels, 0 (stored) to 9 (smallest):
+
+```gamma
+compress :: import "std/compress"
+
+main :: fn() -> compress.Error!() needs Alloc + Out {
+    text := "how much wood would a woodchuck chuck if a woodchuck could chuck wood"
+    packed := list(u8)
+    defer packed.deinit()
+    try compress.gzip_compress(text, &packed, 9)
+    print("{} -> {} bytes\n", text.len, packed.items.len)
+
+    back := list(u8)
+    defer back.deinit()
+    try compress.gzip_decompress(packed.items, &back)
+    print("{}\n", back.items is text)
+
+    packed.items[10] ~= 0xff                        // damage the first block's header
+    if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
+}
+```
+
+```
+69 -> 58 bytes
+true
+.Malformed(10)
+```
+
+Everything happens in memory: read a file with `fs.read_all` and decompress the result. Since a small input can expand enormously, give the decompressors a `limit` when the data comes from someone else. The example [`logscan.gm`](../../examples/logscan.gm) summarizes server logs whether or not they are compressed.
+
+## Images: `std/image`
+
+`std/image` is a buffer of RGBA pixels with the drawing a chart or a rendering needs (lines, outlined and filled rectangles and circles, clipped to the image, blended when translucent), conversion to grayscale, scaling, and two file formats: PNG and Netpbm. `read` recognizes either from the first bytes; `write` produces the format a file name's extension asks for, and `write_png`, `write_ppm` and `write_pgm` take options:
+
+```gamma
+image :: import "std/image"
+
+main :: fn() -> image.Error!() needs Alloc + Out {
+    img := try image.new(8, 5, image.WHITE)
+    defer img.deinit()
+    img.rect(0, 0, 8, 5, image.BLACK)
+    img.line(1, 3, 6, 1, image.rgb(200, 0, 0))
+    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128))   // blended over what is there
+
+    png := list(u8)
+    defer png.deinit()
+    try img.write(&png, image.format_of("chart.png")?)     // the bytes of a .png file
+    back := try image.read(png.items)
+    defer back.deinit()
+    print("{} bytes, same pixels: {}\n", png.items.len, back.pixels is img.pixels)
+
+    small := try img.scale(4, 3)
+    defer small.deinit()
+    small.grayscale()
+    text := list(u8)
+    defer text.deinit()
+    try small.write_pgm(&text, plain: true)
+    print("{}", string(text.items))
+}
+```
+
+```
+114 bytes, same pixels: true
+P2
+4 3
+255
+51 102 63 12
+108 177 116 63
+12 63 66 32
+```
+
+Like the other formats, files are bytes in memory, read with `fs.read_all` and written with `fs.write_all`. The image has no text: label a chart in the program's output, as [`plot.gm`](../../examples/plot.gm) does. [`fractal.gm`](../../examples/fractal.gm) renders the Mandelbrot set and [`imgconvert.gm`](../../examples/imgconvert.gm) converts and scales image files.
+
 ## The rest of the tour
 
 | Module | For |
 | --- | --- |
-| `std/cli` | command-line options as an iterator: short and long flags, values, positional arguments, generated help |
+| `std/cli` | command-line options as an iterator: short and long flags, values, positional arguments, generated help, subcommands (`Command`, `find_command`, `commands_help`) |
 | `std/math` | `sin`, `cos`, `exp`, `log`, `pow`, `sqrt`, ... on `f64`, written in Gamma so every back end gives identical results; also `asinh`/`acosh`/`atanh`, `erf`/`erfc`, `lgamma`/`tgamma`, `frexp`/`ldexp`/`nextafter`, and integer `gcd`, `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor` for every integer type |
 | `std/complex` | `exp`, `log`, `sqrt`, `pow`, the trigonometric and hyperbolic functions and their inverses, `arg` and `from_polar` on `Complex(f64)`, with the branch cuts of C99, also in pure Gamma |
 | `std/net` | the types `Socket`, `Listener` and `Shutdown` (`net.Socket`), and `send_all` and `recv_exact` over the `Net` effect, whose operations are reached through it (`Net.connect(host, port)`); tests get an in-memory network. IP addresses are values too: `net.parse_ip("2001:db8::1")` gives an `IpAddr`, and `format_ip` writes the canonical text of RFC 5952 |
@@ -1007,7 +1267,7 @@ When you reach for something the library does not have, check [§22](../../gamma
 - The core is in every module; everything else is `import "std/<module>"`, one subject per module.
 - Text and bytes go into your buffers or `List(u8)`; allocation shows in signatures; failures are values with positions.
 - `print`, `@write`, `List.write` and `str.format` share one template language; `std/fmt` adds presentations the templates leave out.
-- Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/path` and `std/bytes` cover the rest of text and data.
-- Files, time, randomness, logging and standard input are effects, so tests substitute them.
+- Builtin methods cover numbers, slices and strings; `std/str`, `std/text`, `std/regex`, `std/path` and `std/bytes` cover the rest of text and data.
+- Files, time, randomness, logging and standard input are effects, so tests substitute them; `std/glob` finds files by pattern.
 - Containers capture their allocator; sequences are iterators.
-- `std/hash`, `std/json` and `std/csv` cover checksums, digests, JSON and CSV; `std/stats` descriptive statistics; `std/url`, `std/http` and `std/term` the web and the terminal; cryptography proper stays in packages.
+- `std/hash`, `std/json`, `std/toml`, `std/csv` and `std/compress` cover checksums, digests, JSON, TOML, CSV and gzip; `std/stats` descriptive statistics; `std/big` integers of any size; `std/url`, `std/http` and `std/term` the web and the terminal; `std/image` pixels and image files; cryptography proper stays in packages.

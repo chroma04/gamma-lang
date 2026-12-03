@@ -1,0 +1,24 @@
+// §10.4: a bare `null` fallback on a result `E!T` discards the error, giving `?T`, also when
+// `T` is itself an optional: on `E!?S` it gives `??S`, so an error and an absent success
+// stay distinct, and taking one level at a time reaches the `S`.
+
+next :: fn(i: u32) -> IoError!?string {
+    if i is 0 { return !.NotFound }
+    if i is 1 { return null }
+    return "line"
+}
+
+main :: fn() needs Out {
+    for i in 0..3 {
+        r: ??string = next(i) else null
+        match r {
+            null => print("{}: error\n", i)
+            inner => if s := inner { print("{}: {}\n", i, s) } else { print("{}: absent\n", i) }
+        }
+    }
+    for i in 0..3 {
+        got := next(i) else continue
+        line := got else continue
+        print("{} has {} bytes\n", i, line.len)
+    }
+}

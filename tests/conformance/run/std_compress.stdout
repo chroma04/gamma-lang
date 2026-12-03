@@ -1,0 +1,30 @@
+adler32 1 11e60398 24d0127
+adler32 in pieces true
+zlib: "hello, hello, hello world"
+raw: used 7 of 11 "abcabcabcabcabcabc"
+dynamic: "Pack my box with five dozen liquor jugs; the five boxing wizards jump quickly. Sphinx of black quartz, judge my vow!"
+gzip with a name: "named member\n"
+round trips, compressed sizes at levels 0 1 4 6 9
+empty (0 bytes): 5 2 2 2 2
+one byte (1 bytes): 6 3 3 3 3
+zeros (3000 bytes): 3005 20 20 20 20
+text (30000 bytes): 30005 4315 3585 3097 3032
+noise (70000 bytes): 70010 70025 70025 70025 70025
+two members: 106 first beta e
+errors
+  empty !.Truncated
+  not gzip !.BadHeader(0)
+  truncated !.Truncated
+  no trailer !.Truncated
+  crc !.Checksum
+  size !.Checksum
+  junk after a member !.BadHeader(39)
+  reserved flag !.BadHeader(0)
+  too large !.TooLarge
+  exactly the limit ()
+  stored length !.Malformed(0)
+  block type 3 !.Malformed(0)
+  distance !.Malformed(1)
+  zlib header !.BadHeader(0)
+  zlib dictionary !.BadHeader(0)
+  adler !.Checksum

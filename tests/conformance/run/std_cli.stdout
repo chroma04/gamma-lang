@@ -43,3 +43,14 @@ options:
 usage: prog
 
 options:
+--
+usage: tool <command> [options]
+
+options:
+  -v, --verbose  print more
+
+commands:
+  add         add an item
+  remove-all
+  ls          list
+find: 2 0 null

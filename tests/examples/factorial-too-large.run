@@ -1,0 +1,3 @@
+example: factorial.gm
+args: 1000001
+exit: 2

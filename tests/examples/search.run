@@ -1,0 +1,2 @@
+example: search.gm
+args: -n \b[A-Z]\w+ data/grep-poem.txt

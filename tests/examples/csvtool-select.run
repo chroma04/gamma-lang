@@ -1,0 +1,2 @@
+example: csvtool.gm
+args: select -c city,5 data/cities.csv

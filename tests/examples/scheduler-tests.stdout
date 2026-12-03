@@ -1,0 +1,3 @@
+test "the most urgent ready job runs first" ... ok
+test "the worker waits for the next arrival" ... ok
+2 passed, 0 failed

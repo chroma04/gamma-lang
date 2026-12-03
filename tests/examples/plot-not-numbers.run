@@ -1,0 +1,4 @@
+example: plot.gm
+args: -
+stdin: data/cities.csv
+exit: 1

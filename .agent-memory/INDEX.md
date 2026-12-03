@@ -1,7 +1,7 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-03, s90)
-- `main` = PRs #1–#148 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
+## State (2026-12-03, s91)
+- `main` = PRs #1–#150 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
   above it). Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
   editors/* (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
@@ -36,12 +36,15 @@
   starter programs + ceilings; batch 1 std/csv, stats, url, http, term + 3 examples;
   progress table in examples/README.md "Starter programs". Then default op results +
   `Out/Err/In.terminal()` + per-stream std/term (081), seed refreshed.
+  s91 finished the std domains (080 batches 2–10, PR #151): std/compress, image, regex,
+  toml, big, glob, cli subcommands; a reference example for every starter row (51 std
+  modules); examples harness `os:` key; spec §10.4 `else null` on `E!?S` clarified.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-0. User direction (s90): build out the std domains — roadmap/next.md §4 (image+compress,
-   regex, toml, big, glob, and examples for rows that existing modules already cover).
+0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (compiler
+   toml → std/toml, big to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
    gaps), testing, language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
@@ -60,7 +63,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s90
+- history.md      compact project history, s1–s91
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

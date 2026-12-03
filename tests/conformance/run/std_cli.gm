@@ -97,6 +97,15 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     out.clear()
     try cli.help(&out, "prog", none_opts())
     print("{}", out.items)
+
+    // Subcommands.
+    print("--\n")
+    out.clear()
+    commands := [_]cli.Command(cli.Command(name: "add", help: "add an item"), cli.Command(name: "remove-all"), cli.Command(name: "ls", help: "list"))
+    try cli.help(&out, "tool <command> [options]", table[0..1])
+    try cli.commands_help(&out, commands[..])
+    print("{}", out.items)
+    print("find: {} {} {}\n", cli.find_command(commands[..], "ls"), cli.find_command(commands[..], "add"), cli.find_command(commands[..], "rm"))
     return ()
 }
 

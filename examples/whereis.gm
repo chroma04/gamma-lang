@@ -1,0 +1,226 @@
+//! whereis: ask a web service where an internet address is, and print its answer.
+//!
+//!     whereis [--api URL] [ADDRESS]
+//!
+//! Fetches `URL` followed by ADDRESS (an IP address or a host name; your own address if
+//! there is none) over HTTP, reads the JSON object that comes back and prints the place,
+//! the coordinates, the time zone and the network. The default service is ip-api.com,
+//! whose free JSON API speaks plain HTTP; any service that answers in its format will do.
+//! Exit status: 0 on success, 1 if the service cannot be reached or does not know the
+//! address, 2 on a usage error.
+//!
+//! Shows: `std/http` (`get`; a reply's status and header fields), `std/json` (parsing, and
+//! looking up members of the parsed value), `std/url` (encoding the address into the URL),
+//! and tests that serve canned answers over the in-memory network of `gamma test`.
+//!
+//! Run it from the examples/ directory:
+//!
+//!     gamma run whereis.gm 8.8.8.8
+//!     gamma test whereis.gm
+cli :: import "std/cli"
+http :: import "std/http"
+io :: import "std/io"
+json :: import "std/json"
+str :: import "std/str"
+url :: import "std/url"
+
+/// Where the service puts an address. The strings point into the parsed answer.
+Place :: struct {
+    address: string
+    city: string
+    region: string
+    country: string
+    latitude: f64
+    longitude: f64
+    time_zone: string
+    network: string
+}
+
+/// The string member `key` of `v`, or "".
+text :: fn(v: json.Value, key: string) -> string {
+    return match v.get(key) else .Null {
+        .String(s) => s
+        _ => ""
+    }
+}
+
+/// The number member `key` of `v`.
+number :: fn(v: json.Value, key: string) -> ?f64 {
+    return match v.get(key) else .Null {
+        .Number(n) => n.to_f64().value
+        _ => null
+    }
+}
+
+/// The place described by the service's answer `v`, or why there is none.
+decode :: fn(v: json.Value) -> string!Place {
+    if v is not .Object(_) { return !"the answer is not a JSON object" }
+    if text(v, "status") is not "success" {
+        message := text(v, "message")
+        return !(if message.len > 0 { message } else { "the service gave no reason" })
+    }
+    lat := number(v, "lat") else return !"the answer has no latitude"
+    lon := number(v, "lon") else return !"the answer has no longitude"
+    return Place(
+        address: text(v, "query"),
+        city: text(v, "city"),
+        region: text(v, "regionName"),
+        country: text(v, "country"),
+        latitude: lat,
+        longitude: lon,
+        time_zone: text(v, "timezone"),
+        network: text(v, "isp"),
+    )
+}
+
+/// Prints `p`, leaving out what the service did not say.
+show :: fn(p: Place) needs Out {
+    print("address      {}\n", p.address)
+    print("place        ")
+    first := true
+    for part in (p.city, p.region, p.country) {
+        if part.len is 0 { continue }
+        if not first { print(", ") }
+        print("{}", part)
+        first = false
+    }
+    print("\n")
+    // Hemispheres instead of signs.
+    ns := if p.latitude < 0.0 { "S" } else { "N" }
+    ew := if p.longitude < 0.0 { "W" } else { "E" }
+    print("coordinates  {:.4}°{} {:.4}°{}\n", p.latitude.abs(), ns, p.longitude.abs(), ew)
+    if p.time_zone.len > 0 { print("time zone    {}\n", p.time_zone) }
+    if p.network.len > 0 { print("network      {}\n", p.network) }
+}
+
+/// Reads and prints the reply to the question about `address`; false (with a message on
+/// standard error) if it is not a place.
+report :: fn(reply: ^const http.Reply, address: string) -> bool needs Out + Err + Alloc {
+    if reply.status is not 200 {
+        eprint("whereis: the service answered {} {}\n", reply.status, reply.reason)
+        return false
+    }
+    doc := json.parse(string(reply.body)) else e => {
+        eprint("whereis: the answer is not JSON: {}\n", e)
+        return false
+    }
+    defer doc.deinit()
+    p := decode(doc.root) else why => {
+        eprint("whereis: {}: {}\n", if address.len > 0 { address } else { "your address" }, why)
+        return false
+    }
+    show(p)
+    return true
+}
+
+/// The URL that asks the service at `api` about `address`.
+target :: fn(api, address: string, out: ^List(u8)) -> AllocError!() {
+    try out.extend(api)
+    try url.encode(out, address)
+}
+
+usage :: fn() needs Err => eprint("usage: whereis [--api URL] [ADDRESS]\n")
+
+main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
+    opts := [_]cli.Opt(cli.Opt(long: "api", value: "URL", help: "the service (default http://ip-api.com/json/)"))
+    api := "http://ip-api.com/json/"
+    address: ?string = null
+    for a in cli.parse(Env.args()[1..], opts[..]) {
+        match a {
+            .Opt(o) => { api = o.value }
+            .Pos(p) if address is null => { address = p }
+            _ => {
+                usage()
+                return 2
+            }
+        }
+    }
+    asked := address else ""
+    u := list(u8)
+    defer u.deinit()
+    target(api, asked, &u)!
+    reply := http.get(string(u.items)) else e => {
+        match e {
+            .Url(_), .UnsupportedUrl => {
+                eprint("whereis: {} is not an http:// URL\n", api)
+                return 2
+            }
+            .Io(err) => eprint("whereis: cannot reach the service: {}\n", io.describe(err))
+            _ => eprint("whereis: the service's reply is broken: {}\n", e)
+        }
+        return 1
+    }
+    defer reply.deinit()
+    return if report(&reply, asked) { 0 } else { 1 }
+}
+
+// The service of the tests: answers every request with `status` and `body`, and keeps
+// the path it was asked for.
+Canned :: struct {
+    status: u16
+    body: string
+    asked: List(u8)
+}
+
+/// Asks the canned service about `address` over the in-memory network, as `main` would.
+ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
+    l := Net.listen("localhost", 0)!
+    defer Net.close_listener(l)
+    port := l.local_port()!
+    base := str.format("http://localhost:{}/json/", port)!
+    defer free(base)
+    u := list(u8)
+    defer u.deinit()
+    target(base, address, &u)!
+    s := Net.connect("localhost", port)!
+    defer Net.close(s)
+    http.send_request(s, "GET", url.parse(string(u.items))!, empty_slice(http.Header), "")!
+    answer :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
+        try c.asked.extend(req.target)
+        res.status = c.status
+        try res.add_header("Content-Type", "application/json; charset=utf-8")
+        try res.body.extend(c.body)
+        return ()
+    }
+    _ = http.handle_connection(l.accept()!, answer)
+    return http.read_reply(s, "GET")!
+}
+
+test "a place" {
+    c := Canned(status: 200, body: `{"status":"success","country":"Iceland","regionName":"Capital Region","city":"Reykjavik","lat":64.1355,"lon":-21.8954,"timezone":"Atlantic/Reykjavik","isp":"Example Net","query":"192.0.2.7"}`, asked: list(u8))
+    defer c.asked.deinit()
+    reply := ask_canned(&c, "192.0.2.7")
+    defer reply.deinit()
+    expect_eq(string(c.asked.items), "/json/192.0.2.7")
+    out := list(u8)
+    defer out.deinit()
+    lo := io.ListOut(list: &out)
+    expect(with &lo { report(&reply, "192.0.2.7") })
+    expect_eq(string(out.items), "address      192.0.2.7\nplace        Reykjavik, Capital Region, Iceland\ncoordinates  64.1355°N 21.8954°W\ntime zone    Atlantic/Reykjavik\nnetwork      Example Net\n")
+}
+
+test "the service does not know the address" {
+    c := Canned(status: 200, body: `{"status":"fail","message":"invalid query","query":"what?"}`, asked: list(u8))
+    defer c.asked.deinit()
+    reply := ask_canned(&c, "what?")
+    defer reply.deinit()
+    expect_eq(string(c.asked.items), "/json/what%3F")
+    errors := list(u8)
+    defer errors.deinit()
+    lo := io.ListOut(list: &errors)
+    expect(not with &lo { report(&reply, "what?") })
+    expect_eq(string(errors.items), "whereis: what?: invalid query\n")
+}
+
+test "errors from the service" {
+    c := Canned(status: 503, body: "", asked: list(u8))
+    defer c.asked.deinit()
+    reply := ask_canned(&c, "")
+    defer reply.deinit()
+    errors := list(u8)
+    defer errors.deinit()
+    lo := io.ListOut(list: &errors)
+    expect(not with &lo { report(&reply, "") })
+    expect_eq(string(errors.items), "whereis: the service answered 503 Service Unavailable\n")
+    expect(decode(.Array(empty_slice(json.Value))) is !"the answer is not a JSON object")
+}

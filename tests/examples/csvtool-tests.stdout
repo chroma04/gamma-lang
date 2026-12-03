@@ -1,0 +1,4 @@
+test "columns by name or number" ... ok
+test "numeric sort puts text last" ... ok
+test "command lines" ... ok
+3 passed, 0 failed

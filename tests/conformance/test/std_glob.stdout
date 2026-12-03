@@ -1,0 +1,8 @@
+test "wildcards and sets" ... ok
+test "alternatives" ... ok
+test "components and **" ... ok
+test "hidden names" ... ok
+test "finding files" ... ok
+test "absolute patterns" ... ok
+test "a matching path is checked by matches too" ... ok
+7 passed, 0 failed

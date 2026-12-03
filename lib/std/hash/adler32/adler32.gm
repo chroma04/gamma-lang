@@ -1,0 +1,62 @@
+//! The Adler-32 checksum of RFC 1950, as used by zlib: two sums modulo 65521, the first
+//! of the bytes plus one and the second of the first's running values. The checksum of
+//! "Wikipedia" is 0x11E60398.
+//!
+//! ```gamma test
+//! adler32 :: import "std/hash/adler32"
+//!
+//! test "adler32" {
+//!     a := adler32.init()
+//!     a.update("Wiki")
+//!     a.update("pedia")
+//!     expect_eq(a.final(), 0x11e60398)
+//!     expect_eq(adler32.checksum("Wikipedia"), 0x11e60398)    // the same in one call
+//! }
+//! ```
+//!
+//! Adler-32 is faster than CRC-32 but weaker on short inputs; use it where a format asks
+//! for it.
+
+/// The running state of a checksum over the bytes given to `update` so far.
+pub Adler32 :: struct {
+    a: u32
+    b: u32
+}
+
+MOD: u32 : 65521
+
+// The most bytes that can be summed before `b` could overflow a u32 (from zlib).
+NMAX: usize : 5552
+
+/// A state for the empty input.
+pub init :: fn() -> Adler32 => Adler32(a: 1, b: 0)
+
+/// Adds `data` to the checksum.
+pub update :: fn(s: ^Adler32, data: []const u8) {
+    a := s.a
+    b := s.b
+    i: usize = 0
+    while i < data.len {
+        end := if data.len - i > NMAX { i + NMAX } else { data.len }
+        for x in data[i..end] {
+            a += u32(x)
+            b += a
+        }
+        a %= MOD
+        b %= MOD
+        i = end
+    }
+    s.a = a
+    s.b = b
+}
+
+/// The checksum of everything given to `update`. The state is unchanged, so more data can
+/// still be added.
+pub final :: fn(s: ^const Adler32) -> u32 => (s.b << 16) | s.a
+
+/// The checksum of `data`.
+pub checksum :: fn(data: []const u8) -> u32 {
+    s := init()
+    s.update(data)
+    return s.final()
+}

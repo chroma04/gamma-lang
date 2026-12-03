@@ -1,0 +1,2 @@
+example: fractal.gm
+args: --width 12 --height 8 --iterations 30 -

@@ -1,0 +1,1070 @@
+//! Regular expressions in the syntax of RE2 (and of Go's `regexp`), matched in time
+//! linear in the length of the text: no pattern makes matching slow.
+//!
+//! ```gamma test
+//! regex :: import "std/regex"
+//!
+//! test "find, capture and replace" {
+//!     re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"))
+//!     defer re.deinit()
+//!     m := re.find("x a=1 b=22")?
+//!     expect_eq((m.start, m.end), (2, 5))
+//!
+//!     groups: [3]?regex.Match = [3]?regex.Match(fill: null)
+//!     expect(re.captures("b=22", groups[..]))
+//!     expect_eq(groups[1]?.text("b=22"), "b")
+//!     expect_eq(groups[2]?.text("b=22"), "22")
+//!
+//!     n := 0
+//!     for _ in re.matches("a=1 b=2 c") { n += 1 }
+//!     expect_eq(n, 2)
+//!
+//!     out := list(u8)
+//!     defer out.deinit()
+//!     ok(re.replace_all("a=1 b=2", "${key}:$2", &out))
+//!     expect_eq(out.items, "a:1 b:2")
+//!     expect(regex.compile("a(b") is !.Syntax(_))
+//! }
+//! ```
+//!
+//! **Syntax.** Literal characters; `.` (any character but a line feed); character classes
+//! `[abc]`, `[^a-z]`, `[[:alpha:]]`; the classes `\d \w \s` and their complements
+//! `\D \W \S` (ASCII, as in RE2); escapes `\n \t \r \f \v \a \x7f \x{263a}` and `\` before
+//! any punctuation; anchors `^ $ \A \z` and word boundaries `\b \B`; groups `( )`,
+//! non-capturing `(?: )` and named `(?P<name> )` or `(?<name> )`; alternation `|`; and
+//! repetition `* + ? {n} {n,} {n,m}`, greedy, or lazy with a `?` after. Flags `i` (case
+//! insensitive), `m` (`^` and `$` match at line breaks too) and `s` (`.` matches a line
+//! feed) are set with `(?ims)` for the rest of the group or `(?i: )` for a part.
+//!
+//! **Semantics.** Patterns and texts are UTF-8; `.` and classes match whole characters
+//! (an ill-formed byte matches as U+FFFD), and offsets are byte offsets. Among the
+//! matches starting at the leftmost position, the one a backtracking engine (Perl, PCRE)
+//! would find is chosen: alternatives are tried left to right, greedy repetition prefers
+//! more. Case-insensitive matching folds ASCII letters only, and `\w`, `\b` and the POSIX
+//! classes are ASCII; Unicode classes (`\p{L}`) are not supported. Backreferences and
+//! lookaround are not part of the syntax: they cannot be matched in linear time. As in
+//! RE2, a repetition never takes an iteration that matches the empty string, so
+//! `(a|)+` matches `aa` with the group capturing the last `a`, where Perl and Python
+//! capture an empty string after it.
+//!
+//! A `Regex` keeps the memory matching needs, allocated when it is compiled, so matching
+//! never allocates and takes the regex by pointer: one regex serves one thread at a time.
+
+unicode :: import "std/text"
+
+/// Why a pattern did not compile.
+pub Error :: union {
+    /// The pattern is malformed at this byte offset; `what` says how.
+    Syntax: (at: usize, what: string)
+    /// The compiled pattern would exceed the size limit (counted repetition such as
+    /// `(a{100}){100}` multiplies it).
+    TooBig
+    Alloc: AllocError
+}
+
+/// The part of a text that a match or a group covered: byte offsets `start..end`.
+pub Match :: struct {
+    pub start: usize
+    pub end: usize
+}
+
+/// The covered text, from the text that was searched.
+pub text :: fn(m: Match, haystack: string) -> string => haystack[m.start..m.end]
+
+/// The largest compiled program, in instructions.
+MAX_PROGRAM: usize : 50000
+
+/// The largest count in `{n,m}`.
+MAX_REPEAT: u32 : 1000
+
+// No position: an unset capture slot.
+NONE: usize : @max_value(usize)
+
+// A zero-width assertion.
+Assertion :: union {
+    LineStart
+    LineEnd
+    TextStart
+    TextEnd
+    WordBoundary
+    NotWordBoundary
+}
+
+// A range of Unicode scalar values, both ends included.
+Range :: struct {
+    lo: u32
+    hi: u32
+}
+
+// The parse tree. Children of `Concat` and `Alt` are `count` entries of `kids` from
+// `first`; ranges of `Class` are entries of `ranges`.
+Node :: union {
+    Empty
+    Char: u32
+    Class: (first: u32, count: u32)
+    Any: bool
+    Assert: Assertion
+    Group: (capture: ?u32, child: u32)
+    Concat: (first: u32, count: u32)
+    Alt: (first: u32, count: u32)
+    Repeat: (child: u32, min: u32, max: ?u32, greedy: bool)
+}
+
+// An instruction of the compiled program.
+Inst :: union {
+    Char: u32
+    Class: (first: u32, count: u32)
+    // Any character; `false`: except a line feed.
+    Any: bool
+    Split: (x: u32, y: u32)
+    Jmp: u32
+    Save: u32
+    Assert: Assertion
+    Match
+}
+
+// A step of the epsilon closure: explore an instruction, or restore a capture slot.
+Step :: struct {
+    pc: u32
+    slot: u32
+    old: usize
+    // 1: restore `slot` to `old`; 0: explore `pc`.
+    restore: u8
+}
+
+// A set of threads: instructions in priority order, each with its capture slots.
+Queue :: struct {
+    dense: []u32
+    sparse: []u32
+    len: usize
+    caps: []usize
+}
+
+/// A compiled regular expression. It keeps the allocator it was compiled with, so it must
+/// be released with `deinit`.
+pub Regex :: struct {
+    prog: List(Inst)
+    ranges: List(Range)
+    // A copy of the pattern, and the span of each group's name in it, by group number
+    // (0 = the whole match; an empty span for an unnamed group).
+    source: []u8
+    names: List(Match)
+    ngroups: usize
+    // Matching state, sized for the program: two thread queues, the closure's stack, the
+    // capture slots being built and those of the last match.
+    a: Queue
+    b: Queue
+    stack: []Step
+    work: []usize
+    slots: []usize
+    // The byte every match starts with, if the pattern starts with a literal ASCII
+    // character: the search skips to it while no thread is alive.
+    first: ?u8
+    alloc: Allocator
+}
+
+// --- Parsing -------------------------------------------------------------------------
+
+Flags :: struct {
+    fold: bool = false
+    multiline: bool = false
+    dotall: bool = false
+}
+
+Parser :: struct {
+    pat: string
+    pos: usize
+    nodes: List(Node)
+    kids: List(u32)
+    ranges: List(Range)
+    names: List(Match)
+    ngroups: u32
+}
+
+fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
+
+add_node :: fn(p: ^Parser, n: Node) -> Error!u32 {
+    try p.nodes.push(n)
+    return (p.nodes.items.len - 1).trunc(u32)
+}
+
+// Consumes the next character.
+next_rune :: fn(p: ^Parser) -> ?u32 {
+    if p.pos >= p.pat.len { return null }
+    if d := unicode.decode_rune(p.pat[p.pos..]) {
+        p.pos += d.len
+        return d.rune
+    }
+    p.pos += 1
+    return 0xfffd
+}
+
+is_word :: fn(c: u32) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
+
+// alternation := concat ('|' concat)*
+parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
+    if depth > 1000 { return !fail(p.pos, "groups nested too deeply") }
+    branches := list(u32)
+    defer branches.deinit()
+    try branches.push(try parse_concat(p, flags, depth))
+    while p.pos < p.pat.len and p.pat[p.pos] is '|' {
+        p.pos += 1
+        try branches.push(try parse_concat(p, flags, depth))
+    }
+    if branches.items.len is 1 { return branches.items[0] }
+    first := p.kids.items.len.trunc(u32)
+    try p.kids.extend(branches.items)
+    return add_node(p, .Alt(first: first, count: branches.items.len.trunc(u32)))
+}
+
+// concat := repeat*, up to `|` or `)`.
+parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
+    items := list(u32)
+    defer items.deinit()
+    while p.pos < p.pat.len {
+        c := p.pat[p.pos]
+        if c is '|' or c is ')' { break }
+        if c is '(' and p.pat[p.pos..].starts_with("(?") and is_flag_group(p) {
+            // `(?ims)`: changes the flags for the rest of this group.
+            try parse_flags(p, flags)
+            continue
+        }
+        atom := try parse_atom(p, flags, depth)
+        atom = try parse_repeat(p, atom)
+        try items.push(atom)
+    }
+    if items.items.len is 0 { return add_node(p, .Empty) }
+    if items.items.len is 1 { return items.items[0] }
+    first := p.kids.items.len.trunc(u32)
+    try p.kids.extend(items.items)
+    return add_node(p, .Concat(first: first, count: items.items.len.trunc(u32)))
+}
+
+// Whether the `(?` at `pos` is a bare flag setting `(?flags)`.
+is_flag_group :: fn(p: ^const Parser) -> bool {
+    i := p.pos + 2
+    while i < p.pat.len and p.pat[i] in [_]u8('i', 'm', 's', '-')[..] { i += 1 }
+    return i < p.pat.len and p.pat[i] is ')'
+}
+
+// Reads flag letters after `(?` up to `)` or `:` (not consumed) into `flags`.
+read_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
+    on := true
+    while p.pos < p.pat.len {
+        c := p.pat[p.pos]
+        if c is ')' or c is ':' { return () }
+        if c is '-' {
+            if not on { return !fail(p.pos, "two '-' in flags") }
+            on = false
+        } else if c is 'i' {
+            flags.fold = on
+        } else if c is 'm' {
+            flags.multiline = on
+        } else if c is 's' {
+            flags.dotall = on
+        } else {
+            return !fail(p.pos, "unknown flag")
+        }
+        p.pos += 1
+    }
+    return !fail(p.pos, "missing ')'")
+}
+
+parse_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
+    p.pos += 2
+    try read_flags(p, flags)
+    p.pos += 1
+    return ()
+}
+
+parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
+    start := p.pos
+    c := next_rune(p)?
+    if c is '(' {
+        capture: ?u32 = null
+        inner := flags^
+        if p.pat[p.pos..].starts_with("?") {
+            rest := p.pat[p.pos..]
+            if rest.starts_with("?P<") or (rest.starts_with("?<") and not rest.starts_with("?<=") and not rest.starts_with("?<!")) {
+                p.pos += if rest.starts_with("?P<") { 3 } else { 2 }
+                name_start := p.pos
+                while p.pos < p.pat.len and is_word(u32(p.pat[p.pos])) { p.pos += 1 }
+                if p.pos >= p.pat.len or p.pat[p.pos] is not '>' or p.pos is name_start { return !fail(name_start, "bad group name") }
+                name := p.pat[name_start..p.pos]
+                for other in p.names.items {
+                    if p.pat[other.start..other.end] is name { return !fail(name_start, "duplicate group name") }
+                }
+                try p.names.push(Match(start: name_start, end: p.pos))
+                p.pos += 1
+                p.ngroups += 1
+                capture = p.ngroups
+            } else if rest.starts_with("?=") or rest.starts_with("?!") or rest.starts_with("?<") {
+                return !fail(start, "lookaround is not supported")
+            } else {
+                p.pos += 1
+                try read_flags(p, &inner)
+                if p.pat[p.pos] is not ':' { return !fail(start, "bad group") }
+                p.pos += 1
+            }
+        } else {
+            p.ngroups += 1
+            capture = p.ngroups
+            try p.names.push(Match(start: 0, end: 0))
+        }
+        child := try parse_alt(p, &inner, depth + 1)
+        if p.pos >= p.pat.len or p.pat[p.pos] is not ')' { return !fail(start, "missing ')'") }
+        p.pos += 1
+        return add_node(p, .Group(capture: capture, child: child))
+    }
+    if c is ')' { return !fail(start, "unmatched ')'") }
+    if c is '*' or c is '+' or c is '?' { return !fail(start, "repetition of nothing") }
+    if c is '{' and repeat_ahead(p, start) { return !fail(start, "repetition of nothing") }
+    if c is '.' { return add_node(p, .Any(flags.dotall)) }
+    if c is '^' { return add_node(p, .Assert(if flags.multiline { .LineStart } else { .TextStart })) }
+    if c is '$' { return add_node(p, .Assert(if flags.multiline { .LineEnd } else { .TextEnd })) }
+    if c is '[' { return parse_class(p, flags, start) }
+    if c is '\\' {
+        e := next_rune(p) else return !fail(start, "trailing '\\'")
+        if e is 'A' { return add_node(p, .Assert(.TextStart)) }
+        if e is 'z' { return add_node(p, .Assert(.TextEnd)) }
+        if e is 'b' { return add_node(p, .Assert(.WordBoundary)) }
+        if e is 'B' { return add_node(p, .Assert(.NotWordBoundary)) }
+        p.pos = start
+        first := p.ranges.items.len
+        if try class_escape(p) {
+            return finish_class(p, first, false, flags)
+        }
+        r := try escape_char(p, start)
+        return char_node(p, r, flags)
+    }
+    return char_node(p, c, flags)
+}
+
+// A literal character, as a class of both cases when folding.
+char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 {
+    if flags.fold and ((c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')) {
+        first := p.ranges.items.len.trunc(u32)
+        lower := c | 0x20
+        try p.ranges.push(Range(lo: lower - 32, hi: lower - 32))
+        try p.ranges.push(Range(lo: lower, hi: lower))
+        return add_node(p, .Class(first: first, count: 2))
+    }
+    return add_node(p, .Char(c))
+}
+
+// Whether `{` at `at` starts a repetition count (`{2}`, `{2,}`, `{2,5}`); otherwise it
+// is a literal brace, as in RE2.
+repeat_ahead :: fn(p: ^const Parser, at: usize) -> bool {
+    i := at + 1
+    digits := 0
+    while i < p.pat.len and p.pat[i] in '0'..='9' {
+        i += 1
+        digits += 1
+    }
+    if digits is 0 { return false }
+    if i < p.pat.len and p.pat[i] is ',' {
+        i += 1
+        while i < p.pat.len and p.pat[i] in '0'..='9' { i += 1 }
+    }
+    return i < p.pat.len and p.pat[i] is '}'
+}
+
+read_count :: fn(p: ^Parser) -> Error!u32 {
+    start := p.pos
+    n: u32 = 0
+    while p.pos < p.pat.len and p.pat[p.pos] in '0'..='9' {
+        n = n *? 10 +? u32(p.pat[p.pos] - '0') else return !fail(start, "repetition count too large")
+        p.pos += 1
+    }
+    if n > MAX_REPEAT { return !fail(start, "repetition count too large") }
+    return n
+}
+
+parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 {
+    node := atom
+    while p.pos < p.pat.len {
+        start := p.pos
+        c := p.pat[p.pos]
+        min: u32 = 0
+        max: ?u32 = null
+        if c is '*' {
+            p.pos += 1
+        } else if c is '+' {
+            min = 1
+            p.pos += 1
+        } else if c is '?' {
+            max = 1
+            p.pos += 1
+        } else if c is '{' and repeat_ahead(p, p.pos) {
+            p.pos += 1
+            min = try read_count(p)
+            max = min
+            if p.pat[p.pos] is ',' {
+                p.pos += 1
+                max = if p.pat[p.pos] is '}' { null } else { try read_count(p) }
+            }
+            p.pos += 1
+            if hi := max {
+                if hi < min { return !fail(start, "repetition range out of order") }
+            }
+        } else {
+            break
+        }
+        greedy := true
+        if p.pos < p.pat.len and p.pat[p.pos] is '?' {
+            greedy = false
+            p.pos += 1
+        }
+        if p.nodes.items[usize(node)] is .Repeat(_) {
+            // `a**` is an error, as in RE2; `(a*)*` is fine.
+            return !fail(start, "repetition of a repetition")
+        }
+        node = try add_node(p, .Repeat(child: node, min: min, max: max, greedy: greedy))
+    }
+    return node
+}
+
+// Appends the ranges of `\d \w \s \D \W \S` at `pos` (which holds the `\`) and returns
+// true, or returns false for any other escape, consuming nothing.
+class_escape :: fn(p: ^Parser) -> Error!bool {
+    if p.pos + 1 >= p.pat.len { return false }
+    e := p.pat[p.pos + 1]
+    lower := e | 0x20
+    if lower is not 'd' and lower is not 'w' and lower is not 's' { return false }
+    p.pos += 2
+    from := p.ranges.items.len
+    try add_named(p, if lower is 'd' { "digit" } else if lower is 'w' { "word" } else { "perl_space" })
+    if e is not lower { try negate(p, from) }
+    return true
+}
+
+// Appends the ranges of a named ASCII class.
+add_named :: fn(p: ^Parser, name: string) -> Error!() {
+    r := &p.ranges
+    if name is "digit" {
+        try r.push(Range(lo: '0', hi: '9'))
+    } else if name is "word" {
+        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: '_', hi: '_'), Range(lo: 'a', hi: 'z')))
+    } else if name is "perl_space" {
+        try r.extend([_]Range(Range(lo: '\t', hi: '\n'), Range(lo: 0x0c, hi: '\r'), Range(lo: ' ', hi: ' ')))
+    } else if name is "alpha" {
+        try r.extend([_]Range(Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
+    } else if name is "alnum" {
+        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
+    } else if name is "upper" {
+        try r.push(Range(lo: 'A', hi: 'Z'))
+    } else if name is "lower" {
+        try r.push(Range(lo: 'a', hi: 'z'))
+    } else if name is "space" {
+        try r.extend([_]Range(Range(lo: '\t', hi: '\r'), Range(lo: ' ', hi: ' ')))
+    } else if name is "blank" {
+        try r.extend([_]Range(Range(lo: '\t', hi: '\t'), Range(lo: ' ', hi: ' ')))
+    } else if name is "punct" {
+        try r.extend([_]Range(Range(lo: '!', hi: '/'), Range(lo: ':', hi: '@'), Range(lo: '[', hi: '`'), Range(lo: '{', hi: '~')))
+    } else if name is "xdigit" {
+        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'F'), Range(lo: 'a', hi: 'f')))
+    } else if name is "cntrl" {
+        try r.extend([_]Range(Range(lo: 0, hi: 0x1f), Range(lo: 0x7f, hi: 0x7f)))
+    } else if name is "print" {
+        try r.push(Range(lo: ' ', hi: '~'))
+    } else if name is "graph" {
+        try r.push(Range(lo: '!', hi: '~'))
+    } else {
+        try r.push(Range(lo: 0, hi: 0x7f))
+    }
+    return ()
+}
+
+POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct", "space", "upper", "word", "xdigit")
+
+// Sorts and merges the ranges from `from` on.
+normalize :: fn(p: ^Parser, from: usize) {
+    rs := p.ranges.items[from..]
+    rs.sort_by(fn(a, b) => a.lo < b.lo)
+    n: usize = 0
+    for i in 0..rs.len {
+        if n > 0 and rs[i].lo <= rs[n - 1].hi +| 1 {
+            if rs[i].hi > rs[n - 1].hi { rs[n - 1].hi = rs[i].hi }
+        } else {
+            rs[n] = rs[i]
+            n += 1
+        }
+    }
+    p.ranges.truncate(from + n)
+}
+
+// Replaces the ranges from `from` on with their complement in 0..=0x10FFFF.
+negate :: fn(p: ^Parser, from: usize) -> Error!() {
+    normalize(p, from)
+    count := p.ranges.items.len - from
+    next: u32 = 0
+    for i in 0..count {
+        r := p.ranges.items[from + i]
+        if r.lo > next { try p.ranges.push(Range(lo: next, hi: r.lo - 1)) }
+        next = r.hi +| 1
+    }
+    if next <= 0x10ffff { try p.ranges.push(Range(lo: next, hi: 0x10ffff)) }
+    // Move the complement down over the original ranges.
+    for i in 0..p.ranges.items.len - from - count { p.ranges.items[from + i] = p.ranges.items[from + count + i] }
+    p.ranges.truncate(p.ranges.items.len - count)
+    return ()
+}
+
+// Adds the other case of the ASCII letters in the ranges from `from` on.
+fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() {
+    end := p.ranges.items.len
+    for i in from..end {
+        r := p.ranges.items[i]
+        lo := r.lo.max('a')
+        hi := r.hi.min('z')
+        if lo <= hi { try p.ranges.push(Range(lo: lo - 32, hi: hi - 32)) }
+        lo2 := r.lo.max('A')
+        hi2 := r.hi.min('Z')
+        if lo2 <= hi2 { try p.ranges.push(Range(lo: lo2 + 32, hi: hi2 + 32)) }
+    }
+    return ()
+}
+
+finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 {
+    if flags.fold { try fold_ranges(p, first) }
+    if negated { try negate(p, first) } else { normalize(p, first) }
+    return add_node(p, .Class(first: first.trunc(u32), count: (p.ranges.items.len - first).trunc(u32)))
+}
+
+// An escape that stands for one character, at `p.pos` (the `\`).
+escape_char :: fn(p: ^Parser, start: usize) -> Error!u32 {
+    p.pos += 1
+    e := next_rune(p) else return !fail(start, "trailing '\\'")
+    if e is 'n' { return '\n' }
+    if e is 't' { return '\t' }
+    if e is 'r' { return '\r' }
+    if e is 'f' { return 0x0c }
+    if e is 'v' { return 0x0b }
+    if e is 'a' { return 0x07 }
+    if e is 'x' {
+        braced := p.pos < p.pat.len and p.pat[p.pos] is '{'
+        if braced { p.pos += 1 }
+        v: u32 = 0
+        digits := 0
+        while p.pos < p.pat.len and (not braced or p.pat[p.pos] is not '}') and (braced or digits < 2) {
+            d := hex_value(p.pat[p.pos]) else return !fail(start, "bad hexadecimal escape")
+            v = v *? 16 +? d else return !fail(start, "bad hexadecimal escape")
+            p.pos += 1
+            digits += 1
+        }
+        if braced {
+            if p.pos >= p.pat.len { return !fail(start, "bad hexadecimal escape") }
+            p.pos += 1
+        }
+        if digits is 0 or (not braced and digits is not 2) or v > 0x10ffff { return !fail(start, "bad hexadecimal escape") }
+        return v
+    }
+    if e < 0x80 and not is_word(e) { return e }
+    return !fail(start, "unknown escape")
+}
+
+hex_value :: fn(c: u8) -> ?u32 {
+    if c in '0'..='9' { return u32(c - '0') }
+    if c in 'a'..='f' { return u32(c - 'a') + 10 }
+    if c in 'A'..='F' { return u32(c - 'A') + 10 }
+    return null
+}
+
+// `[...]` after its `[`.
+parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 {
+    negated := p.pos < p.pat.len and p.pat[p.pos] is '^'
+    if negated { p.pos += 1 }
+    first := p.ranges.items.len
+    at_start := true
+    while true {
+        if p.pos >= p.pat.len { return !fail(start, "missing ']'") }
+        c := p.pat[p.pos]
+        if c is ']' and not at_start {
+            p.pos += 1
+            break
+        }
+        at_start = false
+        if p.pat[p.pos..].starts_with("[:") {
+            end := p.pos + 2
+            while end < p.pat.len and p.pat[end] in 'a'..='z' { end += 1 }
+            if p.pat[end..].starts_with(":]") {
+                name := p.pat[p.pos + 2..end]
+                if POSIX_NAMES[..].index_of(name) is null { return !fail(p.pos, "unknown class name") }
+                try add_named(p, name)
+                p.pos = end + 2
+                continue
+            }
+        }
+        if c is '\\' and (try class_escape(p)) { continue }
+        lo_at := p.pos
+        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+        hi := lo
+        if p.pos + 1 < p.pat.len and p.pat[p.pos] is '-' and p.pat[p.pos + 1] is not ']' {
+            p.pos += 1
+            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+            if hi < lo { return !fail(lo_at, "class range out of order") }
+        }
+        try p.ranges.push(Range(lo: lo, hi: hi))
+    }
+    return finish_class(p, first, negated, flags)
+}
+
+// --- Compiling -----------------------------------------------------------------------
+
+Compiler :: struct {
+    nodes: []const Node
+    kids: []const u32
+    prog: ^List(Inst)
+}
+
+emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 {
+    if c.prog.items.len >= MAX_PROGRAM { return !.TooBig }
+    try c.prog.push(i)
+    return (c.prog.items.len - 1).trunc(u32)
+}
+
+here :: fn(c: ^const Compiler) -> u32 => c.prog.items.len.trunc(u32)
+
+// Sets the targets of the split at `at`; `body` is preferred when `greedy`.
+patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
+    c.prog.items[usize(at)] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
+}
+
+gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
+    match c.nodes[usize(n)] {
+        .Empty => {}
+        .Char(r) => { _ = try emit(c, .Char(r)) }
+        .Class(first, count) => { _ = try emit(c, .Class(first: first, count: count)) }
+        .Any(dotall) => { _ = try emit(c, .Any(dotall)) }
+        .Assert(a) => { _ = try emit(c, .Assert(a)) }
+        .Group(?capture, child) => {
+            if k := capture { _ = try emit(c, .Save(2 * k)) }
+            try gen(c, child)
+            if k := capture { _ = try emit(c, .Save(2 * k + 1)) }
+        }
+        .Concat(first, count) => {
+            for i in first..first + count { try gen(c, c.kids[usize(i)]) }
+        }
+        .Alt(first, count) => {
+            ends := list(u32)
+            defer ends.deinit()
+            for i in first..first + count {
+                last := i + 1 is first + count
+                split: u32 = 0
+                if not last { split = try emit(c, .Jmp(0)) }
+                try gen(c, c.kids[usize(i)])
+                if not last {
+                    try ends.push(try emit(c, .Jmp(0)))
+                    patch_split(c, split, split + 1, here(c), true)
+                }
+            }
+            for j in ends.items { c.prog.items[usize(j)] = .Jmp(here(c)) }
+        }
+        .Repeat(child, min, ?max, greedy) => {
+            if hi := max {
+                for _ in 0..min { try gen(c, child) }
+                // Each optional copy skips straight to the end when not taken.
+                splits := list(u32)
+                defer splits.deinit()
+                for _ in min..hi {
+                    try splits.push(try emit(c, .Jmp(0)))
+                    try gen(c, child)
+                }
+                for s in splits.items { patch_split(c, s, s + 1, here(c), greedy) }
+            } else if min is 0 {
+                loop := try emit(c, .Jmp(0))
+                try gen(c, child)
+                _ = try emit(c, .Jmp(loop))
+                patch_split(c, loop, loop + 1, here(c), greedy)
+            } else {
+                for _ in 0..min - 1 { try gen(c, child) }
+                body := here(c)
+                try gen(c, child)
+                split := try emit(c, .Jmp(0))
+                patch_split(c, split, body, split + 1, greedy)
+            }
+        }
+    }
+    return ()
+}
+
+new_queue :: fn(n, ncap: usize) -> AllocError!Queue needs Alloc {
+    dense := try make(u32, n)
+    errdefer free(dense)
+    sparse := try make(u32, n)
+    errdefer free(sparse)
+    sparse.fill(0)
+    caps := try make(usize, n * ncap)
+    return Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
+}
+
+free_queue :: fn(q: ^Queue) needs Alloc {
+    free(q.dense)
+    free(q.sparse)
+    free(q.caps)
+}
+
+/// Compiles `pattern`, using the current allocator for the regex.
+pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
+    p := Parser(pat: pattern, pos: 0, nodes: list(Node), kids: list(u32), ranges: list(Range), names: list(Match), ngroups: 0)
+    defer p.nodes.deinit()
+    defer p.kids.deinit()
+    errdefer p.ranges.deinit()
+    errdefer p.names.deinit()
+    try p.names.push(Match(start: 0, end: 0))
+    flags := Flags()
+    root := try parse_alt(&p, &flags, 0)
+    if p.pos < pattern.len { return !fail(p.pos, "unmatched ')'") }
+    prog := list(Inst)
+    errdefer prog.deinit()
+    c := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &prog)
+    _ = try emit(&c, .Save(0))
+    try gen(&c, root)
+    _ = try emit(&c, .Save(1))
+    _ = try emit(&c, .Match)
+    n := prog.items.len
+    ncap := 2 * (usize(p.ngroups) + 1)
+    a := try new_queue(n, ncap)
+    errdefer free_queue(&a)
+    b := try new_queue(n, ncap)
+    errdefer free_queue(&b)
+    stack := try make(Step, 3 * n + 3)
+    errdefer free(stack)
+    work := try make(usize, ncap)
+    errdefer free(work)
+    slots := try make(usize, ncap)
+    errdefer free(slots)
+    source := try make(u8, pattern.len)
+    source.copy_from(pattern)
+    first: ?u8 = null
+    if .Char(ch) := prog.items[1] and ch < 0x80 { first = ch.trunc(u8) }
+    return Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current())
+}
+
+/// Releases the regex's memory.
+pub deinit :: fn(re: ^Regex) {
+    re.prog.deinit()
+    re.ranges.deinit()
+    re.names.deinit()
+    with re.alloc {
+        free_queue(&re.a)
+        free_queue(&re.b)
+        free(re.stack)
+        free(re.work)
+        free(re.slots)
+        free(re.source)
+    }
+}
+
+/// The number of capturing groups (not counting the whole match, group 0).
+pub group_count :: fn(re: ^const Regex) -> usize => re.ngroups
+
+/// The number of the group named `name`, or null if there is none.
+pub group_index :: fn(re: ^const Regex, name: string) -> ?usize {
+    if name.len is 0 { return null }
+    for k, span in enumerate(re.names.items) {
+        if string(re.source[span.start..span.end]) is name and span.end > span.start { return k }
+    }
+    return null
+}
+
+// --- Matching ------------------------------------------------------------------------
+
+clear :: fn(q: ^Queue) { q.len = 0 }
+
+contains :: fn(q: ^const Queue, pc: u32) -> bool {
+    i := usize(q.sparse[usize(pc)])
+    return i < q.len and q.dense[i] is pc
+}
+
+// Whether assertion `a` holds at byte `at` of `s`.
+holds :: fn(a: Assertion, s: string, at: usize) -> bool {
+    return match a {
+        .TextStart => at is 0
+        .TextEnd => at is s.len
+        .LineStart => at is 0 or s[at - 1] is '\n'
+        .LineEnd => at is s.len or s[at] is '\n'
+        .WordBoundary => word_before(s, at) is not word_after(s, at)
+        .NotWordBoundary => word_before(s, at) is word_after(s, at)
+    }
+}
+
+word_before :: fn(s: string, at: usize) -> bool => at > 0 and is_word(u32(s[at - 1]))
+word_after :: fn(s: string, at: usize) -> bool => at < s.len and is_word(u32(s[at]))
+
+// Adds the thread at `pc0` with the capture slots in `re.work`, and everything it reaches
+// without consuming a character, to `q`, in priority order.
+add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
+    ncap := 2 * (re.ngroups + 1)
+    top: usize = 0
+    re.stack[0] = Step(pc: pc0, slot: 0, old: 0, restore: 0)
+    top = 1
+    while top > 0 {
+        top -= 1
+        st := re.stack[top]
+        if st.restore is 1 {
+            re.work[usize(st.slot)] = st.old
+            continue
+        }
+        pc := st.pc
+        if contains(q, pc) { continue }
+        q.sparse[usize(pc)] = q.len.trunc(u32)
+        q.dense[q.len] = pc
+        q.len += 1
+        match re.prog.items[usize(pc)] {
+            .Jmp(x) => {
+                re.stack[top] = Step(pc: x, slot: 0, old: 0, restore: 0)
+                top += 1
+            }
+            .Split(x, y) => {
+                re.stack[top] = Step(pc: y, slot: 0, old: 0, restore: 0)
+                re.stack[top + 1] = Step(pc: x, slot: 0, old: 0, restore: 0)
+                top += 2
+            }
+            .Save(k) => {
+                re.stack[top] = Step(pc: 0, slot: k, old: re.work[usize(k)], restore: 1)
+                re.stack[top + 1] = Step(pc: pc + 1, slot: 0, old: 0, restore: 0)
+                top += 2
+                re.work[usize(k)] = at
+            }
+            .Assert(a) => {
+                if holds(a, s, at) {
+                    re.stack[top] = Step(pc: pc + 1, slot: 0, old: 0, restore: 0)
+                    top += 1
+                }
+            }
+            _ => {
+                base := usize(pc) * ncap
+                q.caps[base..base + ncap].copy_from(re.work)
+            }
+        }
+    }
+}
+
+// Whether the instruction at `pc` consumes the character `r`.
+step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
+    return match i {
+        .Char(c) => c is r
+        .Any(dotall) => dotall or r is not '\n'
+        .Class(first, count) => {
+            rs := re.ranges.items[usize(first)..usize(first + count)]
+            // Binary search over the sorted, disjoint ranges.
+            lo: usize = 0
+            hi := rs.len
+            found := false
+            while lo < hi {
+                mid := (lo + hi) / 2
+                if r < rs[mid].lo {
+                    hi = mid
+                } else if r > rs[mid].hi {
+                    lo = mid + 1
+                } else {
+                    found = true
+                    break
+                }
+            }
+            found
+        }
+        _ => false
+    }
+}
+
+// The character at byte `at` of `s` and its length; an ill-formed byte is U+FFFD.
+char_at :: fn(s: string, at: usize) -> (r: u32, len: usize) {
+    c := s[at]
+    if c < 0x80 { return (r: u32(c), len: 1) }
+    if d := unicode.decode_rune(s[at..]) { return (r: d.rune, len: d.len) }
+    return (r: 0xfffd, len: 1)
+}
+
+// Runs the program on `s` from byte `from`, and returns true if there is a match, whose
+// capture slots are then in `re.slots`. A match that is empty and at `not_empty_at` does
+// not count.
+run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
+    ncap := 2 * (re.ngroups + 1)
+    clist := &re.a
+    nlist := &re.b
+    clear(clist)
+    matched := false
+    at := from
+    while true {
+        if not matched {
+            if clist.len is 0 {
+                if b := re.first {
+                    // Nothing can match before the next occurrence of the first byte.
+                    while at < s.len and s[at] is not b { at += 1 }
+                    if at >= s.len { break }
+                }
+            }
+            re.work.fill(NONE)
+            add_thread(re, clist, 0, s, at)
+        }
+        if clist.len is 0 { break }
+        clear(nlist)
+        ch := if at < s.len { char_at(s, at) } else { (r: u32(0), len: usize(0)) }
+        for i in 0..clist.len {
+            pc := clist.dense[i]
+            base := usize(pc) * ncap
+            inst := re.prog.items[usize(pc)]
+            if inst is .Match {
+                // An empty match where the caller asked for none is not a match.
+                if clist.caps[base] is at and at is not_empty_at { continue }
+                matched = true
+                re.slots.copy_from(clist.caps[base..base + ncap])
+                // Lower-priority threads are cut off.
+                break
+            }
+            if at < s.len and step_matches(re, inst, ch.r) {
+                re.work.copy_from(clist.caps[base..base + ncap])
+                add_thread(re, nlist, pc + 1, s, at + ch.len)
+            }
+        }
+        tmp := clist
+        clist = nlist
+        nlist = tmp
+        if at >= s.len { break }
+        at += ch.len
+    }
+    return matched
+}
+
+/// The leftmost match in `haystack` at or after byte `from`, or null.
+pub find :: fn(re: ^Regex, haystack: string, from: usize = 0) -> ?Match {
+    if not run(re, haystack, from, NONE) { return null }
+    return Match(start: re.slots[0], end: re.slots[1])
+}
+
+/// Whether `haystack` contains a match.
+pub is_match :: fn(re: ^Regex, haystack: string) -> bool => find(re, haystack) is not null
+
+/// Finds the leftmost match in `haystack` at or after byte `from` and stores the span of
+/// each group in `groups`, as many as it holds: `groups[0]` is the whole match, `groups[k]`
+/// group k, null for a group that did not take part or does not exist. Returns whether
+/// there was a match.
+pub captures :: fn(re: ^Regex, haystack: string, groups: []?Match, from: usize = 0) -> bool {
+    if not run(re, haystack, from, NONE) { return false }
+    for k in 0..groups.len { groups[k] = group(re, k) }
+    return true
+}
+
+// Group `k` of the last match.
+group :: fn(re: ^const Regex, k: usize) -> ?Match {
+    if k > re.ngroups or re.slots[2 * k] is NONE or re.slots[2 * k + 1] is NONE { return null }
+    return Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
+}
+
+// The successive non-overlapping matches, each with its slots in `re.slots` while `each`
+// runs. An empty match next to the previous match is skipped, as in RE2 and Go.
+each_match :: fn(re: ^Regex, haystack: string, each: fn(m: Match) -> bool) {
+    at: usize = 0
+    prev_end: usize = NONE
+    while at <= haystack.len {
+        if not run(re, haystack, at, prev_end) { return }
+        m := Match(start: re.slots[0], end: re.slots[1])
+        if not each(m) { return }
+        if m.end > m.start {
+            at = m.end
+        } else if m.end < haystack.len {
+            at = m.end + char_at(haystack, m.end).len
+        } else {
+            return
+        }
+        prev_end = m.end
+    }
+}
+
+/// The successive non-overlapping matches in `haystack`, left to right. An empty match
+/// right after the previous match is skipped, as in RE2 and Go: `a*` in "baaac" matches
+/// "" at 0, "aaa" at 1 and "" at 5.
+pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
+    at: usize = 0
+    prev_end: usize = NONE
+    while at <= haystack.len {
+        if not run(re, haystack, at, prev_end) { return }
+        m := Match(start: re.slots[0], end: re.slots[1])
+        yield(m)
+        if m.end > m.start {
+            at = m.end
+        } else if m.end < haystack.len {
+            at = m.end + char_at(haystack, m.end).len
+        } else {
+            return
+        }
+        prev_end = m.end
+    }
+}
+
+/// Appends `text` to `out` with every match replaced by `template`, in which `$1` or
+/// `${1}` stands for group 1, `${name}` for a named group, `$0` for the whole match and
+/// `$$` for a dollar sign. A group that did not take part, or does not exist, is empty.
+pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) -> AllocError!() {
+    last: usize = 0
+    failed: ?AllocError = null
+    each_match(re, haystack, fn(m) -> bool {
+        out.extend(haystack[last..m.start]) else e => {
+            failed = e
+            return false
+        }
+        expand(re, haystack, template, out) else e => {
+            failed = e
+            return false
+        }
+        last = m.end
+        return true
+    })
+    if e := failed { return !e }
+    try out.extend(haystack[last..])
+    return ()
+}
+
+// Appends the template with its references to groups of the last match replaced.
+expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) -> AllocError!() {
+    i: usize = 0
+    while i < template.len {
+        c := template[i]
+        if c is not '$' or i + 1 >= template.len {
+            try out.push(c)
+            i += 1
+            continue
+        }
+        d := template[i + 1]
+        name := ""
+        if d is '$' {
+            try out.push('$')
+            i += 2
+            continue
+        } else if d is '{' {
+            close := i + 2
+            while close < template.len and template[close] is not '}' { close += 1 }
+            if close >= template.len {
+                try out.push(c)
+                i += 1
+                continue
+            }
+            name = template[i + 2..close]
+            i = close + 1
+        } else if d in '0'..='9' {
+            j := i + 1
+            while j < template.len and template[j] in '0'..='9' { j += 1 }
+            name = template[i + 1..j]
+            i = j
+        } else {
+            try out.push(c)
+            i += 1
+            continue
+        }
+        k := parse_index(name) else group_index(re, name) else continue
+        if m := group(re, k) { try out.extend(haystack[m.start..m.end]) }
+    }
+    return ()
+}
+
+parse_index :: fn(s: string) -> ?usize {
+    if s.len is 0 { return null }
+    n: usize = 0
+    for c in s {
+        if c not in '0'..='9' { return null }
+        n = n *? 10 +? usize(c - '0') else return null
+    }
+    return n
+}

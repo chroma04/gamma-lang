@@ -1,0 +1,4 @@
+test "messages go to the others" ... ok
+test "names and commands are checked" ... ok
+test "lines from a socket" ... ok
+3 passed, 0 failed
