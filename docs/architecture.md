@@ -328,7 +328,8 @@ stable text form, which tests of the compiler use.
 | compile-time evaluation requests (`@static_assert`, constants, array lengths) | `check/consts.gm`, `check/eval_prepare.gm` |
 | continuations used exactly once (§14.2) | `check/cont_check.gm` |
 | pointers to stack memory that outlive it | `check/escape.gm`, `check/dangling.gm` |
-| uses of dead values: pointers and slices certainly freed or past their local's scope (§15.6), a must-analysis of each body over the anchors its pointer locals hold | `check/dead.gm` |
+| uses of dead values: pointers and slices certainly freed, past their local's scope, or into memory a call declared `#invalidates` may move (§15.6, §15.7), a must-analysis of each body over the anchors its pointer locals hold; memory owned at a field path of a root has an anchor of its own, interned per body | `check/dead.gm` |
+| the same walk in may-mode for `gamma lint` (joins keep what holds on some path; only calls kill): each function's effect on the memory its pointer parameters own, and the parameter its result points into, inferred from its body as a summary, found callee first (bodies in post-order of the call graph, a caller followed again when a callee's summary grows) and applied at calls without a contract | `check/dead_lint.gm` |
 | `@stack_size` | `check/stack_size.gm` |
 | format templates | `check/template.gm` |
 | vectors, math vectors, `#soa` in bodies | `check/vector.gm`, `check/mathvec.gm`, `check/soa.gm` |
@@ -1459,15 +1460,14 @@ The lint rules are split by what they need. Rules that walk the syntax tree are 
 `compiler/lint/syntax.gm`; they walk the tokens and trees the loader made when it read the
 program (it keeps them when `Loader.parsed` is set), not a second parse of the files.
 Rules that read the checked program are in `checked.gm` (unused
-locals and declarations, variables that never change, comparisons with a known result),
-`stale.gm` (the `stale-element-pointer` rule: pointers into a list's items used after a call that may
-move them; a summary of the lists each function may grow through its pointer parameters,
-carried from callee to caller along the call edges until nothing is added, covers methods of the struct holding the list), `copy.gm` (the `mutated-copy` rule: locals holding a copy of a list or map that are changed as
+locals and declarations, variables that never change, comparisons with a known result; and,
+from `check.possible_dead_values`, the `stale-element-pointer`, `missing-invalidates` and
+`missing-tied` rules), `copy.gm` (the `mutated-copy` rule: locals holding a copy of a list or map that are changed as
 if they were the original) and `present.gm` (the `present-only-binding` rule: `match` arms
 whose present-only bindings leave the absent case to a catch-all arm). Addresses of locals
 kept where they outlive the local are a compile error where certain (§15.1,
 `check/dangling.gm`) and the `dangling-address` lint where likely; uses of pointers certainly
-freed or past their local's scope are compile errors as well (§15.6, `check/dead.gm`). `lint.gm` holds the table
+freed or past their local's scope, or used after a call declared `#invalidates`, are compile errors as well (§15.6, §15.7, `check/dead.gm`). `lint.gm` holds the table
 of rules, their levels (defaults, the `[lint]` table of `gamma.toml`, the command line,
 `#allow`) and the diagnostics. Each finding is a warning whose `code` is the rule's name, with
 a fix where one is safe. Linting checks the program with its tests (as `gamma test` would),

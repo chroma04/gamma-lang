@@ -741,6 +741,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
 }
 
 /// Releases the regex's memory.
+#invalidates(re)
 pub deinit :: fn(re: ^Regex) {
     re.prog.deinit()
     re.ranges.deinit()

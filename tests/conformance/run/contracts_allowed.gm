@@ -1,0 +1,84 @@
+// What §15.7 accepts: memory a list keeps (`clear`), a pointer taken again after the call,
+// a root replaced by assignment, a sibling field's list, a list used again after
+// `deinit`, a map pointer taken after each insertion, and a slice of a local returned
+// through a call that is not `#tied`.
+hm :: import "std/collections/hash_map"
+
+Pair :: struct { a: List(i32), b: List(i32) }
+
+kept_by_clear :: fn() -> i32 needs Alloc {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    s := l.items
+    l.clear()
+    return s.len.to(i32)
+}
+
+taken_again :: fn() -> i32 needs Alloc {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    p := &l[0]
+    l.push(2)
+    p = &l[1]
+    return p^
+}
+
+replaced_root :: fn() -> i32 needs Alloc {
+    l := list(i32)
+    l.push(3)
+    s := l.items
+    l = list(i32)
+    l.push(4)
+    defer l.deinit()
+    return s[0] + l[0]
+}
+
+sibling_field :: fn() -> i32 needs Alloc {
+    t := Pair(a: list(i32), b: list(i32))
+    defer t.a.deinit()
+    defer t.b.deinit()
+    t.a.push(5)
+    p := &t.a[0]
+    t.b.push(6)
+    return p^ + t.b[0]
+}
+
+reused_after_deinit :: fn() -> i32 needs Alloc {
+    l := list(i32)
+    l.push(1)
+    l.deinit()
+    l.push(7)
+    defer l.deinit()
+    return l[0]
+}
+
+map_pointers :: fn() -> i32 needs Alloc {
+    m := hm.hash_map(i32, i32)
+    defer m.deinit()
+    m.put(1, 10)
+    if v := m.get_ptr(1) { v^ += 1 }
+    m.put(2, 20)
+    if v := m.get_ptr(2) { v^ += 1 }
+    return (m.get(1) else 0) + (m.get(2) else 0)
+}
+
+refreshed_after_push :: fn(l: ^List(i32)) -> i32 needs Alloc {
+    s := l.items
+    l.push(8)
+    s = l.items
+    return s[s.len - 1]
+}
+
+main :: fn() needs Alloc + Out {
+    print("{}\n", kept_by_clear())
+    print("{}\n", taken_again())
+    print("{}\n", replaced_root())
+    print("{}\n", sibling_field())
+    print("{}\n", reused_after_deinit())
+    print("{}\n", map_pointers())
+    l := list(i32)
+    defer l.deinit()
+    print("{}\n", refreshed_after_push(&l))
+}

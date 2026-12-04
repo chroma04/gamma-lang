@@ -18,9 +18,41 @@ Versions and what each kind of change means are described in
   after `free`, double `free`, returning what a deferred `free` frees, returning or using
   a copy of a local's address after the local ends, and freeing a local's storage. No
   annotations are needed, and every build mode accepts the same programs.
+- **Contracts: `#tied(p)` and `#invalidates(p)` (§15.7).** Two function attributes tell
+  callers what a call does to the memory its arguments reach: `#invalidates(l)` may free
+  or move what `l` owns (the memory reached through the pointers stored in it), and the
+  result of a `#tied(m)` function points into memory reached through `m`. The rules of
+  §15.6 apply them at each call, telling fields apart (pushing to `t.a` leaves pointers
+  into `t.b` alone), and memory allocated inside `with a.allocator() { … }` belongs to
+  `a`. The standard library declares them: `push`, `insert`, `extend`, `reserve`,
+  `write`, `collect`, `into_slice` and `deinit` of `List`, `put`, `remove`,
+  `remove_entry`, `entry` and `deinit` of `HashMap`, and the growth functions and
+  `deinit` of `Deque`, `OrderedMap`, `SoaList`, `Heap`, `BitSet`, `Arena` and the other
+  types with a `deinit`, are `#invalidates`; `get_ptr` of `HashMap`, `Deque` and
+  `OrderedMap`, `HashMap.entry`, `Arena.allocator`, the `std/str` and `std/path` views
+  (`trim`, `strip_prefix`, `split_once`, `base_name`, …) and the fields of a `csv` record
+  are `#tied`. Breaking: a pointer into a list used after a `push` is now an error even
+  when the capacity happened to suffice; take it again after the call, or keep the index.
+  `gamma doc` and hover show the contracts.
+### Added
+
+- Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
+  function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
+
+### Changed
+
+- **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
+  after a call that may free or move the memory a pointer or slice points into on some
+  path, for any container with contracts and for functions whose bodies grow a list,
+  directly or through the functions they call (inferred by field path). It no longer
+  reports reading the length of such a slice, nor a slice of a list's items kept across
+  an assignment of a new list, and its message names the call.
 
 ### Fixed
 
+- Parallel builds sharing the cache on Windows could fail to link with "Permission
+  denied": a build put its copy of a cached object over the one another build was
+  linking. A cached file named after its contents is now kept when it is there already.
 - The address of a local whose type comes from a literal (`a := 5`) now converts to an
   optional pointer or a result of one (`p: ?^i32 = &a`, `r = q` for a `?^u8` `r`), giving
   the literal the pointee's type, instead of failing to unify.

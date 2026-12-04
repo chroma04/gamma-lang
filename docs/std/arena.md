@@ -47,6 +47,7 @@ An empty arena whose chunks come from the current allocator.
 ### `allocator`
 
 ```gamma
+#tied(a)
 allocator :: fn(a: ^Arena) -> Allocator
 ```
 
@@ -55,6 +56,7 @@ The `Allocator` handle of `a`, which must stay in place while the handle is used
 ### `deinit`
 
 ```gamma
+#invalidates(a)
 deinit :: fn(a: ^Arena)
 ```
 

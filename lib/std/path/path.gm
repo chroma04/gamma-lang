@@ -40,6 +40,7 @@ pub is_absolute :: fn(p: string) -> bool => p.len > 0 and is_sep(p[0])
 /// The last component of `p`; trailing slashes are ignored (`a/b/` gives `b`). The base
 /// name of `/` (or of any path of slashes only) is `/`, and of the empty path it is
 /// the empty path.
+#tied(p)
 pub base_name :: fn(p: string) -> string {
     if p.len is 0 { return p }
     end := trimmed_len(p)
@@ -52,6 +53,7 @@ pub base_name :: fn(p: string) -> string {
 /// All but the last component of `p`, as POSIX `dirname` has it: `a/b` gives `a`, `a`
 /// gives `.`, `/a` gives `/`, `/` gives `/`, and `a/b/` gives `a`. The empty path gives
 /// `.`.
+#tied(p)
 pub dir_name :: fn(p: string) -> string {
     if p.len is 0 { return "." }
     end := trimmed_len(p)
@@ -81,6 +83,7 @@ dot_index :: fn(b: string) -> ?usize {
 /// The extension of the base name of `p`, without the dot: `a.tar.gz` gives `gz`. It is
 /// empty when there is none; a leading dot does not start one (`.bashrc`) and neither
 /// does a trailing dot (`a.`).
+#tied(p)
 pub extension :: fn(p: string) -> string {
     b := base_name(p)
     i := dot_index(b) else return b[0..0]
@@ -89,6 +92,7 @@ pub extension :: fn(p: string) -> string {
 
 /// The base name of `p` without its extension and the dot before it: `a.tar.gz` gives
 /// `a.tar`.
+#tied(p)
 pub stem :: fn(p: string) -> string {
     b := base_name(p)
     i := dot_index(b) else return b
@@ -128,6 +132,7 @@ pub components :: fn(p: string) needs Yield(string) {
 /// `p.len` bytes (and one at least). `buf` must not overlap `p`. Trailing slashes are
 /// removed. The result is never longer than `p`, except for the `.` that replaces an
 /// empty path.
+#tied(buf)
 pub clean :: fn(p: string, buf: []u8) -> string {
     assert(buf.len >= p.len.max(1), "path.clean: buffer too small")
     rooted := is_absolute(p)
@@ -238,6 +243,7 @@ pub join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
 /// neither path is cleaned, and the remainder is a slice of `p` (with its own trailing
 /// slashes). Trailing slashes of `base` are ignored. An empty `base` contains only the
 /// empty path.
+#tied(p)
 pub relative_to :: fn(p, base: string) -> ?string {
     if base.len is 0 { return if p.len is 0 { "." } else { null } }
     bn := trimmed_len(base)

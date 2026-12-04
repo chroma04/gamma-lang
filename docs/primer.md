@@ -262,6 +262,9 @@ x-42 ....
 - A pointer or slice into freed memory or an ended local is dead: overwrite it or read
   its `len`, nothing else. A use that is certain within one function is a compile error
   (§15.6), such as returning what a `defer free` frees.
+- `#invalidates(l)` on a function: a call may free or move what `l` owns (`push`,
+  `deinit`); `#tied(m)`: the result points into it (`get_ptr`). Pointers into a list die
+  at a `push`; take them again after it (§15.7).
 - Arena: `a := arena.new(); defer a.deinit(); with a.allocator() { … }`.
 - `buf: [64]u8 = ---` is uninitialized. It is allowed only for plain data (numbers and
   arrays/structs of them; not bool, optionals, slices or pointers), and in generic code

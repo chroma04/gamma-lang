@@ -203,6 +203,7 @@ The value of the first field named `name` (in any case), if there is one.
 ### `deinit`
 
 ```gamma
+#invalidates(r)
 deinit :: fn(r: ^Reply)
 ```
 

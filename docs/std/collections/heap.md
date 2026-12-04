@@ -83,6 +83,7 @@ Like `heap_from`, ordered by `less` as for `heap_by`.
 ### `push`
 
 ```gamma
+#invalidates(h)
 push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc
 ```
 
@@ -131,6 +132,7 @@ Removes every element, keeping the storage.
 ### `deinit`
 
 ```gamma
+#invalidates(h)
 deinit :: fn(T: type, h: ^Heap(T))
 ```
 

@@ -173,7 +173,7 @@ You can see the pattern: almost everything on the list is a *memory* or *concurr
 
 ## What Checked mode does not check
 
-Checked mode checks *local facts*: arithmetic, bounds, unwraps, alignment of casts, and the continuation rules. It does **not** check use-after-free, dangling pointers, wrong-allocator frees or data races at run time; in every mode, the compiler rejects only the uses of freed or ended memory that are certain within one function ([chapter 9](09-memory.md#dead-values)). Telling these apart needs every pointer to know what it points to, which costs more than a release build should pay by default. Safe builds pay it (next section); Debug builds detect some of them with cheaper means.
+Checked mode checks *local facts*: arithmetic, bounds, unwraps, alignment of casts, and the continuation rules. It does **not** check use-after-free, dangling pointers, wrong-allocator frees or data races at run time; in every mode, the compiler rejects only the uses of freed, ended or moved memory that are certain within one function, including a pointer into a list kept across a `push` ([chapter 9](09-memory.md#dead-values)). Telling these apart needs every pointer to know what it points to, which costs more than a release build should pay by default. Safe builds pay it (next section); Debug builds detect some of them with cheaper means.
 
 Debug builds add the detection that is expensive:
 

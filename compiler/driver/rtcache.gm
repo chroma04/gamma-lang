@@ -67,7 +67,7 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
     if not load.is_file(c_file) {
         tmp := private_name(dir, stem, "c")
         fs.write_all(tmp, source) else return null
-        rename_or_remove(tmp, c_file) else return null
+        keep_or_rename(tmp, c_file) else return null
     }
     tmp := private_name(dir, stem, "o")
     tail := [4]string("-c", "-o", tmp, c_file)
@@ -76,7 +76,7 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
         _ = Fs.remove(tmp)
         return null
     }
-    rename_or_remove(tmp, obj) else return null
+    keep_or_rename(tmp, obj) else return null
     return obj
 }
 
@@ -87,11 +87,23 @@ private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
     return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
 }
 
-/// Renames `from` to `to` (replacing it), removing `from` if that fails. Every file of the
-/// cache is named after its contents, so when the rename fails but `to` exists, a concurrent
-/// build has put the same file there and that is success: Windows cannot replace a file
-/// that another process has open (an object being linked, an executable running). `null`
-/// if there is no `to`.
+/// Puts the private file `from` in the cache as `to`, a name that stands for its contents,
+/// and gives null if neither ends up there. A `to` that exists already is the same file,
+/// put there by a concurrent build, and is kept: replacing it could make another process
+/// that opens it meanwhile fail (Windows refuses to open a file being replaced, and cannot
+/// replace one that is open, such as an object being linked).
+keep_or_rename :: fn(from, to: string) -> ?() needs Fs {
+    if load.is_file(to) {
+        _ = Fs.remove(from)
+        return
+    }
+    return rename_or_remove(from, to)
+}
+
+/// Renames `from` to `to` (replacing it), removing `from` if that fails. When the rename
+/// fails but `to` exists, a concurrent build has put the file there and that is success:
+/// Windows cannot replace a file that another process has open. `null` if there is no
+/// `to`.
 rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
     Fs.rename(from, to) else {
         _ = Fs.remove(from)
@@ -117,7 +129,7 @@ adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + R
         _ = Fs.remove(tmp)
         return false
     }
-    return rename_or_remove(tmp, load.join(dir, str.format("{}.o", stem))) is not null
+    return keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
@@ -225,8 +237,8 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
         }
         for i, tmp in enumerate(todo_tmp.items) {
             // The source stays next to its object, for `#line` directives and debuggers.
-            _ = rename_or_remove(todo_c[i], todo_c_final[i])
-            rename_or_remove(tmp, todo_obj[i]) else {
+            _ = keep_or_rename(todo_c[i], todo_c_final[i])
+            keep_or_rename(tmp, todo_obj[i]) else {
                 eprint("gamma: cannot put {} in the cache\n", todo_obj[i])
                 return .Failed
             }
@@ -309,6 +321,23 @@ test "a cached file that cannot be replaced but is there is used" {
     ok(fs.write_all("/unit-1.o.tmp", "new"))
     expect(rename_or_remove("/unit-1.o.tmp", "/unit-1.o") is not null)
     expect(not load.is_file("/unit-1.o.tmp"))
+}
+
+test "a file named after its contents that is there already is kept" {
+    ok(fs.write_all("/unit-4.o", "object"))
+    ok(fs.write_all("/unit-4.o.tmp", "copy"))
+    expect(keep_or_rename("/unit-4.o.tmp", "/unit-4.o") is not null)
+    expect(not load.is_file("/unit-4.o.tmp"))
+    kept := ok(fs.read_all("/unit-4.o"))
+    defer free(kept)
+    expect_eq(string(kept), "object")
+    // A new one is renamed into place.
+    ok(fs.write_all("/unit-5.o.tmp", "fifth"))
+    expect(keep_or_rename("/unit-5.o.tmp", "/unit-5.o") is not null)
+    expect(not load.is_file("/unit-5.o.tmp"))
+    fifth := ok(fs.read_all("/unit-5.o"))
+    defer free(fifth)
+    expect_eq(string(fifth), "fifth")
 }
 
 /// Whether `version`, a compiler's `compiler_version`, is that of gcc (which clang's is

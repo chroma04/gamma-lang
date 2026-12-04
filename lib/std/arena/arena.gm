@@ -51,9 +51,11 @@ Block :: struct {
 pub new :: fn() -> Arena needs Alloc => Arena(parent: Alloc.current(), chunk: null, size: 0, used: 0, last: 0)
 
 /// The `Allocator` handle of `a`, which must stay in place while the handle is used.
+#tied(a)
 pub allocator :: fn(a: ^Arena) -> Allocator => Allocator(data: a.cast(rawptr), vt: &ARENA)
 
 /// Releases every chunk; the arena is empty again and can be reused.
+#invalidates(a)
 pub deinit :: fn(a: ^Arena) {
     when target.mode is .Safe {
         while c := a.chunk {

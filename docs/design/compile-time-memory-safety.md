@@ -1,8 +1,9 @@
 # Compile-time memory safety: a plan
 
-**Status: accepted; phase 1 implemented.** The questions of section 9 are settled as
-recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
-`gamma-spec.md`, which is normative where the two differ; phases 2 to 4 are still plans.
+**Status: accepted; phases 1 and 2 implemented, phase 3 for `stale-element-pointer`.** The questions of section 9 are settled
+as recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
+`gamma-spec.md`, and the contracts and regions of sections 6.3 and 6.4 are §15.7; the spec
+is normative where the two differ. The rest of phase 3 and phase 4 are still plans.
 
 ## 1. Summary
 
@@ -340,20 +341,46 @@ and `docs/architecture.md` in the same change.
   `gamma check compiler` time within +3%. Any hit on correct code is a bug in the rule, not
   a case to tune, since an under-approximation must have none.
 
-**Phase 2: contracts and regions.**
+**Phase 2: contracts and regions.** Done.
+- As built, `Owned` anchors carry a field path from an exact root (a local, or the object
+  a pointer points to as a whole), so pushing to `t.a` leaves pointers into `t.b` alone;
+  assigning to a place, or passing a mutable pointer to a call without a contract for it,
+  forgets (does not kill) what is owned below it. A `#tied` result points into owned
+  memory, and into the argument's own target only when that holds no pointer (a slice of
+  bytes), so `b := builder(); …; return b.str()` stays legal.
+- Mutation run (`defer` turned into an immediate call, 186 mutants in examples/): 27 of
+  the 29 `free` mutants are compile errors (the other two are in `test` blocks, which
+  `gamma check` does not analyse); the 157 `deinit` mutants reuse the container itself,
+  which is legal (`deinit` leaves it empty), so they are equivalent mutants.
+- Cost: the pass is 7.9% of `gamma check compiler`'s instructions (3.1% in phase 1); it
+  now follows 1,057 of 5,050 bodies instead of 317, since a body that calls an
+  `#invalidates` function and sets a pointer local must be followed.
 - Parse and record `#tied(p)`/`#invalidates(p)` (parse, sema signatures, `gamma doc` and
   LSP hover show them, `fmt`).
 - Annotate core (`List`, `HashMap`, allocation) and std (arena, str views, containers):
   about 60 functions, found by the lint below and reviewed by hand.
 - Allocation regions under `with` (section 6.4).
-- Lint `missing-tied`, `missing-invalidates` with fix-its.
+- Lint `missing-tied`, `missing-invalidates` with fix-its. As built, they come from the
+  summaries of phase 3 and are allowed by default; on the compiler they suggest 185 and
+  25 contracts, mostly methods that push to tables their receiver holds, and functions
+  that may return their argument (`join(a, b)` returning `b`).
 - Tests: cases e, f, g, i, plus false-positive guards (`clear`, `get` by value,
   `into_slice` result used after).
 - **Evaluation gate:** the corpus again. Then a mutation run: move every `defer free`/
   `deinit` in examples/ before a later use, and count how many mutants each tier catches
   (compile error / lint / Debug run). The numbers go in the decision record.
 
-**Phase 3: one engine for lint.** Re-base `dangling-address` and `stale-element-pointer`
+**Phase 3: one engine for lint.** Done for `stale-element-pointer`: `check/dead_lint.gm`
+runs the walk of `dead.gm` in may-mode (union joins, only calls kill) with summaries
+inferred per function by field path, found callee first, and `lint/stale.gm` is deleted.
+Before and after on the corpus: the old rule's eight cases are found (one of them, a
+read of `s.len`, no longer, since §15.6 allows it), and its one other finding, a slice of
+a list's items kept across an assignment of a new list, was a false positive and is gone.
+`gamma lint compiler` takes 1.1 s instead of 0.86 s. Left: `dangling-address` stays on
+`check/dangling.gm`, whose rule is about storing an address where it outlives the local,
+which the engine does not model (it follows locals, not stores into memory); merging the
+certain parts of `check/escape.gm` and `check/dangling.gm` would move code without
+changing what is rejected. Original plan: re-base `dangling-address` and `stale-element-pointer`
 on the engine in may-mode (union joins, summaries inferred across functions, the
 effect-derived no-escape fact of section 6.5). Delete the heuristics in `lint/stale.gm` that it
 subsumes, and compare findings before and after on the corpus.

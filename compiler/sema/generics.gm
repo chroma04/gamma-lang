@@ -607,3 +607,39 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
     }
     return v
 }
+
+/// Whether a value of type `t` can hold a pointer, a many-pointer, a slice or a `rawptr`,
+/// directly or in a part (§15.7). A type parameter may.
+pub holds_pointer :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
+    .Ptr(_), .ManyPtr(_), .Slice(_), .Rawptr, .Param(_), .Infer(_), .Error => true
+    .Array(_, elem, _), .ParamArray(_, elem) => s.holds_pointer(elem)
+    .Optional(x) => s.holds_pointer(x)
+    .Result(err, ok) => s.holds_pointer(err) or s.holds_pointer(ok)
+    .Tuple(elems, _) => {
+        for i, e in enumerate(elems) {
+            if elems[..i].index_of(e) is null and s.holds_pointer(e) { return true }
+        }
+        false
+    }
+    .Adt(id, _) => match s.adts[id].kind {
+        .Struct(def) => {
+            for f in def.fields {
+                if s.holds_pointer(f.ty) { return true }
+            }
+            false
+        }
+        .Union(_, variants) => {
+            for v in variants {
+                if p := v.payload and s.holds_pointer(p) { return true }
+            }
+            false
+        }
+        .CUnion(fields) => {
+            for f in fields {
+                if s.holds_pointer(f.ty) { return true }
+            }
+            false
+        }
+    }
+    _ => false
+}

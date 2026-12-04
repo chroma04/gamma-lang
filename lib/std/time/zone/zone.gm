@@ -363,6 +363,7 @@ release :: fn(T: type, a: Allocator, s: []T) {
 
 /// Releases the zone's tables through the allocator it was made with; the zone is `utc()`
 /// afterwards. Does nothing for the zones of `utc` and `fixed`.
+#invalidates(z)
 pub deinit :: fn(z: ^Zone) {
     if a := z.alloc {
         release(a, z.times)

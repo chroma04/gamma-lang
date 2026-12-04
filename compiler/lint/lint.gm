@@ -303,11 +303,23 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             d.add_note(str.format("the copy shares its elements with the original but not its length, so what is added through it is lost; to change the original, take its address: `{} := &{}`", name, src))
             return d
         }
-        .StaleElementPointer(span, name, list, growth) => {
-            src := text_of(sm, list)
-            d := lint_diag(span, "stale-element-pointer", str.format("`{}` points into the items of `{}`, which may have moved", name, src))
-            d.add_label(growth, str.format("this call may move the items `{}` points into", name))
-            d.add_note("a list that grows moves its items to a new block, so a pointer or slice into the old ones dangles; index the list again after growing it, or keep the index instead of a pointer")
+        .StaleElementPointer(span, name, call, param, at, inferred) => {
+            d := lint_diag(span, "stale-element-pointer", str.format("`{}` may be used after a call of `{}` freed or moved the memory it points into", name, call))
+            how := if inferred { str.format("`{}` may free or move what `{}` owns, through the calls it makes", call, param) } else { str.format("`{}` is declared `#invalidates({})`", call, param) }
+            d.add_label(at, how)
+            d.add_note("a list or map that grows moves its items to a new block, so a pointer or slice into the old ones dangles; take it again after the call, or keep the index instead of a pointer")
+            return d
+        }
+        .MissingInvalidates(name, span, item, params) => {
+            d := lint_diag(span, "missing-invalidates", str.format("`{}` may free or move what `{}` owns, but does not declare it", name, params))
+            d.add_note("with `#invalidates`, callers get a compile error for a pointer they keep into that memory across a call (§15.7)")
+            d.add_fix(str.format("declare `#invalidates({})`", params), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#invalidates({})\n", params))
+            return d
+        }
+        .MissingTied(name, span, item, param) => {
+            d := lint_diag(span, "missing-tied", str.format("the result of `{}` may point into memory reached through `{}`, but `{}` does not declare it", name, param, name))
+            d.add_note("with `#tied`, a caller's use of the result after that memory is freed or moved is a compile error (§15.7)")
+            d.add_fix(str.format("declare `#tied({})`", param), source.Span(file: item.file, lo: item.lo, hi: item.lo), str.format("#tied({})\n", param))
             return d
         }
         .BoolComparison(span, operand, same) => {

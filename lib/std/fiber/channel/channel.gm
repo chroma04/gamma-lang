@@ -73,6 +73,7 @@ pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
 }
 
 /// Frees the channel. No task may be waiting on it.
+#invalidates(c)
 pub deinit :: fn(T: type, c: ^Channel(T)) {
     c.receivers.deinit()
     c.senders.deinit()

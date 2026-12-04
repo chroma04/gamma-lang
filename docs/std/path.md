@@ -44,6 +44,7 @@ Whether `p` starts at the root (begins with `/`).
 ### `base_name`
 
 ```gamma
+#tied(p)
 base_name :: fn(p: string) -> string
 ```
 
@@ -54,6 +55,7 @@ the empty path.
 ### `dir_name`
 
 ```gamma
+#tied(p)
 dir_name :: fn(p: string) -> string
 ```
 
@@ -64,6 +66,7 @@ gives `.`, `/a` gives `/`, `/` gives `/`, and `a/b/` gives `a`. The empty path g
 ### `extension`
 
 ```gamma
+#tied(p)
 extension :: fn(p: string) -> string
 ```
 
@@ -74,6 +77,7 @@ does a trailing dot (`a.`).
 ### `stem`
 
 ```gamma
+#tied(p)
 stem :: fn(p: string) -> string
 ```
 
@@ -93,6 +97,7 @@ single `.`. `..` is yielded like any other component.
 ### `clean`
 
 ```gamma
+#tied(buf)
 clean :: fn(p: string, buf: []u8) -> string
 ```
 
@@ -126,6 +131,7 @@ join_alloc :: fn(parts: []const string) -> []u8 needs Alloc
 ### `relative_to`
 
 ```gamma
+#tied(p)
 relative_to :: fn(p, base: string) -> ?string
 ```
 

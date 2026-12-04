@@ -301,6 +301,7 @@ pub Reply :: struct {
 }
 
 /// Releases the reply's memory; its strings are no longer valid.
+#invalidates(r)
 pub deinit :: fn(r: ^Reply) {
     deinit_head(&r.head)
     r.content.deinit()

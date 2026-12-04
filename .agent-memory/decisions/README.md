@@ -18,7 +18,7 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 054 pain-point sweep · 060 stale-element-pointer through struct pointers
 - 071 struct-typed errors: no lifting, no variant shorthand (REJECTED)
 - 061 spreads in tuple expressions
-- 084 compile-time memory safety: dead values (§15.6, check/dead.gm), spec-defined must-analysis, `#tied`/`#invalidates` (ACCEPTED s98; phase 1 done, phase 2 next; docs/design/compile-time-memory-safety.md)
+- 084 compile-time memory safety: dead values (§15.6, check/dead.gm), spec-defined must-analysis, `#tied`/`#invalidates` (ACCEPTED s98; phases 1-3 done (§15.7 contracts, may-mode lint); phase 4 evidence-gated; docs/design/compile-time-memory-safety.md)
 - 082 s93 whole-language review: ranked proposals with counts (ACCEPTED in part; done in PRs #153, #154; item 9 and spec split not done by evidence; drops await the user)
 
 ## Compiler architecture

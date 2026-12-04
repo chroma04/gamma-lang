@@ -2356,7 +2356,7 @@ Every object is aligned to at least its type's alignment. Allocators must return
 
 When an object's lifetime ends (§15.1), every pointer, many-pointer and slice into it is **dead**, wherever it is held. A dead value may be overwritten, and its length and address (`s.len`, `p.addr()`, `s.ptr.addr()`), which are integers, may be read. Any other use is an error: dereferencing, indexing or slicing it, passing, returning, storing or copying it, comparing it with `is`, or freeing it again. Where the rules below show that a use is of a value that is dead on every path reaching it, the use is a compile error. Any other use of a dead value that accesses memory has undefined behavior (§18.4, case 1), and traps in a Safe build (§18.7).
 
-The rules follow one function body at a time, through the values held in its own locals, from its statements and the signatures of the core functions named below. What they do not see is taken to be alive: memory reached through pointers, other functions' bodies, and the paths of `try` failures and `esc` exits. So the code they reject is wrong on every path that reaches it, and it always has an accepted form: use the value before it dies, or not at all.
+The rules follow one function body at a time, through the values held in its own locals, from its statements, the signatures of the core functions named below and the contracts of the functions it calls (§15.7). What they do not see is taken to be alive: memory reached through pointers, other functions' bodies, and the paths of `try` failures and `esc` exits. So the code they reject is wrong on every path that reaches it, and it always has an accepted form: use the value before it dies, or not at all.
 
 **Tracked locals.** A local or parameter is *tracked* if its type is a pointer of any kind, a slice or `rawptr`, or an optional of one, its address is never taken (`&x`, as for a receiver `x.f()` whose parameter is a pointer), and no function or handler literal assigns it.
 
@@ -2374,6 +2374,7 @@ Initializing or assigning a tracked local gives it the anchors of the value; a v
 
 - The end of the scope of a local `x` (§4.6) kills the storage of `x`, after the deferred statements of the scope have run: the end of a block, of a `match` arm, and of the `then` branch of an `if` or one iteration of a loop for the bindings of its condition.
 - A call of `free`, `free_aligned` or `destroy` (§21.2) kills the anchors of its first argument. Freeing a value anchored at the storage of a local is a compile error, since no allocator provided it.
+- A call of a function declared `#invalidates` kills memory owned by its arguments (§15.7).
 - An exit (`return`, `break`, `continue`, the end of a block) runs the deferred statements of the scopes it leaves, innermost first, and ends their locals. An `errdefer` runs on a `return` of a value written `!e`. On a `return` from a function returning `E!T` with any other value, the tracked locals that an `errdefer` it leaves assigns lose their anchors.
 
 **Joins.** Where paths meet (after an `if`, a `match`, an `else`, `and` or `or`, at the start of each iteration of a loop, and after a loop or a labelled `with`), a tracked local keeps the anchors it has on every path, and is dead only if it is dead on every path. A loop is followed until its first iteration's state stops changing.
@@ -2396,7 +2397,60 @@ reuse :: fn() needs Alloc + Out {
 }
 ```
 
-*Rationale:* C makes a pointer to an ended object indeterminate, which is why using one is undefined rather than checked; Gamma keeps the rule and rejects the uses that are certain. The analysis is defined here, and not left to implementations, so that every implementation rejects the same programs (§23.2). It needs no annotations and follows no other function's body, so it misses what crosses a call; Safe builds catch everything else at run time (§18.7), and `gamma lint` reports likely cases (`dangling-address`, `stale-element-pointer`).
+*Rationale:* C makes a pointer to an ended object indeterminate, which is why using one is undefined rather than checked; Gamma keeps the rule and rejects the uses that are certain. The analysis is defined here, and not left to implementations, so that every implementation rejects the same programs (§23.2). It follows no other function's body, so it sees across a call only what the callee's contract says (§15.7); Safe builds catch everything else at run time (§18.7), and `gamma lint` reports likely cases (`dangling-address`, `stale-element-pointer`).
+
+### 15.7 Contracts
+
+Two attributes (§20.2) on a function state what a call does to the memory its arguments reach. They are part of the function's signature: the rules of §15.6 apply them at each direct call of the function by name (including a method call), and never look at its body.
+
+- **`#tied(p)`**: the result points into memory reached through the argument for `p`. A function has at most one `#tied` parameter, and its result type must be able to hold a pointer.
+- **`#invalidates(p, …)`**: a call may free or move the memory that the argument for each named parameter owns: the memory reached through the pointers stored in what the argument points to (or, for a struct passed by value, in the struct). What the argument itself points to stays valid.
+
+Each named parameter must be a parameter of the function, neither generic nor a rest parameter, whose type holds a pointer (a pointer, slice or `rawptr`, or an optional, array, tuple, struct or union holding one). Neither attribute is checked against the function's body: like a type, it is a promise to callers. Calls through a `^fn` value or a function value carry no contract.
+
+```
+#tied(m)
+pub get_ptr :: fn(K, V: type, m: ^HashMap(K, V), k: K) -> ?^V
+
+#invalidates(l)
+pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc
+```
+
+**Whole values.** Some anchors of a value (§15.6) are *whole*: the value points at the whole object the anchor stands for, not into the middle of it. `&x` of a local is whole at the storage of `x`; a new value is whole at itself; a value derived without moving or narrowing (a tracked local's value, a copy, `q.cast(P)`, `q!`, `try q`, a pattern's binding, a coercion) keeps the whole anchors of `q`. `&q.f`, `&q[i]`, slices, `q + n`, `q - n`, `q.get_ptr(i)`, the result of a `#tied` call and the parts of a tuple, struct, array or variant have none. At a join, an anchor stays whole only if it is whole on every path.
+
+**Owned memory.** A place (§7.2) has a *root* and a *field path* when it is a local `x` (root the storage of `x`, empty path), a field `e.f` of a place with a root (the path of `e` followed by `f`), or `q^` for a value `q` with exactly one whole anchor (root that anchor, empty path). Other places, such as `e[i]`, have none. A place with root `r` and path `P` *owns* the memory reached through the pointers stored in it, an anchor of its own: *the memory owned at `P` of `r`*. Memory owned at `P` is *below* a place with path `Q` of the same root when `Q` is a prefix of `P`.
+
+- A pointer read from a field of a place with a root (`l.items`, `q.data`) has, besides being a new value, the anchor of the memory owned at that field.
+- The *place of an argument* is `e` for an argument `&e`; `q^` for a pointer value `q`; and the argument itself for a struct value that is a place.
+- The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`. If the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
+- A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated.
+- Assigning to a place, and passing a pointer to a non-`const` place to a call whose contract does not name that parameter, may replace the pointers stored at or below it without freeing what they pointed to: the tracked locals holding the memory owned below the place lose those anchors, and stay alive.
+- A call of `new`, `make`, `make_fill`, `make_aligned` or `dupe` (§21.2) written directly in the body of a `with` that installs an `Allocator` value (not inside a function literal) also has the anchors of the memory owned that the allocator value has: memory from an arena's allocator dies when the arena releases its memory.
+
+```
+grow :: fn() needs Alloc + Out {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    p := &l[0]
+    l.push(2)
+    print("{}\n", p^)         // error: `p` is used after a call of `push`, which may move it
+    p = &l[0]
+    print("{}\n", p^)         // allowed: taken again after the call
+}
+
+scratch :: fn() needs Alloc + Out {
+    a := arena.new()
+    s: []u8 = empty_slice(u8)
+    with a.allocator() { s = make_fill(4, u8(1)) }
+    a.deinit()
+    print("{}\n", s[0])       // error: `s` is used after a call of `deinit`, which may free it
+}
+```
+
+The contracts of the core library: `List`'s `reserve`, `push`, `extend`, `insert`, `write`, `collect`, `into_slice` and `deinit`, and `HashMap`'s `put`, `remove`, `remove_entry`, `entry` and `deinit`, are `#invalidates` of the list or map; `HashMap`'s `get_ptr` and `entry` are `#tied` to the map. `clear`, `truncate`, `pop`, `remove` and `swap_remove` of a list keep its storage, and are not.
+
+*Rationale:* the rules of §15.6 see one body at a time, and the commonest mistakes cross a call: a pointer into a list kept across a `push`, a slice of a container used after `deinit`. A contract states what the function promises callers, so code that relies on more than the promise (that `push` did not reallocate this time) is rejected, as C++ makes iterator invalidation undefined even when the capacity sufficed. Contracts are optional: without them a call kills and ties nothing, so user code needs none, and adding one only rejects programs that break the promise it states. Ownership is not tracked (§15.4): "owned" names only where a pointer was read from.
 
 ---
 
@@ -2889,6 +2943,8 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | `#inline`, `#noinline`, `#cold` | function | inlining hints/requirements | 11.10 |
 | `#fast_math` | function | relaxed float semantics | 5.3 |
 | `#fuel(n)` | top-level declaration | compile-time step budget | 17.3 |
+| `#tied(p)` | function | the result points into memory reached through the argument for `p` | 15.7 |
+| `#invalidates(p, …)` | function | a call may free or move the memory the arguments for the named parameters own | 15.7 |
 | `#deprecated`, `#deprecated("msg")` | declaration | a warning at each use, quoting the message | — |
 | `#allow("rule", …)` | top-level declaration | no meaning for the program; tools that report on code (the `gamma` tool's `lint` command) report none of the named rules inside the declaration. The arguments are string literals; whether they name rules is for those tools to check, not for compiling (§23.2) | — |
 

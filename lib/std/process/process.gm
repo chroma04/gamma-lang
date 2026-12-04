@@ -58,6 +58,7 @@ pub Output :: struct {
 }
 
 /// Frees the output.
+#invalidates(o)
 pub deinit :: fn(o: ^Output) {
     o.out.deinit()
     o.err.deinit()

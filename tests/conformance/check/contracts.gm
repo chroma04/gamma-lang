@@ -1,0 +1,95 @@
+//! stage: check
+// A call of a function declared `#invalidates(p)` kills the memory owned below the place
+// of its argument, and the result of one declared `#tied(p)` has the anchor of the memory
+// owned there (§15.7). Allocations directly inside `with E` are owned where `E` is.
+arena :: import "std/arena"
+hm :: import "std/collections/hash_map"
+
+Pair :: struct { a: List(i32), b: List(i32) }
+
+stale_after_push :: fn() needs Alloc + Out {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    p := &l[0]
+    l.push(2)
+    print("{}\n", p^) //~ ERROR `p` is used after a call of `push`, which may free or move the memory it points into
+}
+
+items_after_deinit :: fn() needs Alloc + Out {
+    l := list(i32)
+    l.push(1)
+    s := l.items
+    l.deinit()
+    print("{}\n", s[0]) //~ ERROR `s` is used after a call of `deinit`
+}
+
+through_a_parameter :: fn(l: ^List(i32)) -> i32 needs Alloc {
+    s := l.items
+    l.push(1)
+    return s[0] //~ ERROR `s` is used after a call of `push`
+}
+
+field_of_a_struct :: fn(t: ^Pair) -> i32 needs Alloc {
+    p := &t.a.items[0]
+    t.a.push(2)
+    return p^ //~ ERROR `p` is used after a call of `push`
+}
+
+field_of_element :: fn(l: ^List(Pair)) needs Alloc {
+    c := &l[1].a
+    l.insert(0, Pair(a: list(i32), b: list(i32)))
+    c.push(1) //~ ERROR `c` is used after a call of `insert`
+}
+
+slice_kept :: fn(l: ^List(u32), more: []const u32) -> u32 needs Alloc {
+    s := l[1..3]
+    l.extend(more)
+    return s[0] //~ ERROR `s` is used after a call of `extend`
+}
+
+outer_invalidates_inner :: fn(t: ^Pair) -> i32 {
+    s := t.b.items
+    drop_all(t)
+    return s[0] //~ ERROR `s` is used after a call of `drop_all`
+}
+
+#invalidates(t)
+drop_all :: fn(t: ^Pair) {
+    t.a.deinit()
+    t.b.deinit()
+}
+
+map_pointer_after_put :: fn() needs Alloc {
+    m := hm.hash_map(i32, i32)
+    defer m.deinit()
+    m.put(1, 2)
+    v := m.get_ptr(1) else return
+    m.put(3, 4)
+    v^ += 1 //~ ERROR `v` is used after a call of `put`
+}
+
+arena_slice_after_deinit :: fn() needs Alloc + Out {
+    a := arena.new()
+    s: []u8 = empty_slice(u8)
+    with a.allocator() { s = make_fill(4, u8(1)) }
+    a.deinit()
+    print("{}\n", s[0]) //~ ERROR `s` is used after a call of `deinit`
+}
+
+#tied(s)
+first :: fn(s: []const u8) -> []const u8 => s[..1]
+
+returned_through_a_tied_call :: fn() -> []const u8 {
+    buf := [_]u8(1, 2, 3)
+    return first(buf[..]) //~ ERROR this value points into `buf` and is returned
+}
+
+deferred_deinit :: fn() -> []i32 needs Alloc {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    return l.items //~ ERROR this value is returned, but a deferred call of `deinit` may free or move the memory it points into first
+}
+
+main :: fn() {}

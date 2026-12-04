@@ -1,6 +1,8 @@
 //! stage: lint
 // A pointer or slice into a list's items, used after a call that may have grown the list
-// and so moved the items.
+// and so moved the items: a call of a function declared `#invalidates` on some path, or of
+// one whose body may grow the list, directly or through the functions it calls. A use after a call declared `#invalidates` on every path is a
+// compile error instead (§15.7; `tests/conformance/check/contracts.gm`).
 
 Node :: struct {
     count: u32
@@ -15,40 +17,16 @@ fresh :: fn() -> Node => Node(count: 0, next: 0)
 
 grow :: fn(l: ^List(Node)) needs Alloc { l.push(fresh()) }
 
-after_push :: fn(l: ^List(Node)) needs Alloc {
-    e := &l[0]
-    l.push(fresh())
-    e.count = 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`, which may have moved
-}
-
-last_element :: fn(g: ^Graph) -> u32 needs Alloc {
-    e := &g.nodes[g.nodes.len - 1]
-    g.nodes.push(fresh())
-    return e.count //~ WARNING [stale-element-pointer] `e` points into the items of `g.nodes`
-}
-
-field_of_element :: fn(l: ^List(Node)) needs Alloc {
-    c := &l[1].count
-    l.insert(0, fresh())
-    c^ += 1 //~ WARNING [stale-element-pointer] `c` points into the items of `l`
-}
-
-slice_kept :: fn(l: ^List(u32), more: []const u32) -> u32 needs Alloc {
-    s := l[1..3]
-    l.extend(more)
-    return s[0] //~ WARNING [stale-element-pointer] `s` points into the items of `l`
-}
-
 whole_items :: fn(l: ^List(u32)) -> usize needs Alloc {
     s := l.items
     l.reserve(100)
-    return s.len //~ WARNING [stale-element-pointer] `s` points into the items of `l`
+    return s.len // reading the length of a slice kept across the call is allowed (§15.6)
 }
 
 through_helper :: fn(l: ^List(Node)) needs Alloc {
     e := &l[0]
     grow(l)
-    e.next = 2 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
+    e.next = 2 //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
 }
 
 local_list :: fn() -> u32 needs Alloc {
@@ -56,7 +34,7 @@ local_list :: fn() -> u32 needs Alloc {
     l.push(fresh())
     e := &l[0]
     grow(&l)
-    n := e.count //~ WARNING [stale-element-pointer] `e` points into the items of `l`
+    n := e.count //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
     l.deinit()
     return n
 }
@@ -66,13 +44,13 @@ nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
     if again {
         l.push(fresh())
     }
-    e.count = 3 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
+    e.count = 3 //~ WARNING [stale-element-pointer] `e` may be used after a call of `push`
 }
 
 next_iteration :: fn(l: ^List(Node)) needs Alloc {
     e := &l[0]
     for _ in 0..3 {
-        e.count += 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
+        e.count += 1 //~ WARNING [stale-element-pointer] `e` may be used after a call of `push`
         l.push(fresh())
     }
 }
@@ -105,19 +83,19 @@ peek :: fn(p: ^Parser) -> u32 => p.depth
 through_method :: fn(p: ^Parser) needs Alloc {
     e := &p.graph.nodes[0]
     _ = p.new_node()
-    e.count = 1 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
+    e.count = 1 //~ WARNING [stale-element-pointer] `e` may be used after a call of `new_node`
 }
 
 through_calls :: fn(p: ^Parser) needs Alloc {
     e := &p.graph.nodes[0]
     _ = new_nested(p)
-    e.count = 2 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
+    e.count = 2 //~ WARNING [stale-element-pointer] `e` may be used after a call of `new_nested`
 }
 
 through_field :: fn(g: ^Graph, p: ^Parser) needs Alloc {
     e := &p.graph.nodes[0]
     grow(&p.graph.nodes)
-    e.count = 3 //~ WARNING [stale-element-pointer] `e` points into the items of `p.graph.nodes`
+    e.count = 3 //~ WARNING [stale-element-pointer] `e` may be used after a call of `grow`
     _ = g
 }
 
@@ -176,18 +154,14 @@ main :: fn() needs Alloc {
     l.push(fresh())
     l.push(fresh())
     o.push(fresh())
-    after_push(&l)
     _ = fine(&l, &o)
     _ = early(&l, false)
     g := Graph(nodes: list(Node))
     g.nodes.push(fresh())
-    _ = last_element(&g)
     u := list(u32)
     u.push(1)
     u.push(2)
     u.push(3)
-    field_of_element(&l)
-    _ = slice_kept(&u, [_]u32(1))
     _ = whole_items(&u)
     through_helper(&l)
     _ = local_list()

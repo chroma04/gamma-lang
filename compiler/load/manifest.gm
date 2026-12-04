@@ -349,7 +349,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [27]LintRule(
+pub LINT_RULES :: [29]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -364,6 +364,8 @@ pub LINT_RULES :: [27]LintRule(
     rule_def("present-only-binding", "a name in a `match` pattern that matches only a present optional, leaving `null` to a catch-all arm"),
     rule_def("mutated-copy", "a local holding a copy of a list, map or other value with a resizable buffer, changed as if it were the original"),
     rule_def("stale-element-pointer", "a pointer into a list's items, used after a call that may have moved them"),
+    LintRule(name: "missing-invalidates", allow_by_default: true, summary: "a `pub` function whose body may free or move what a parameter owns, without `#invalidates`"),
+    LintRule(name: "missing-tied", allow_by_default: true, summary: "a `pub` function whose result may point into a parameter's memory, without `#tied`"),
     rule_def("constant-condition", "an `if` or `while` whose condition is the literal `true` or `false`"),
     rule_def("useless-defer", "a `defer` or `errdefer` that is the last statement of its block"),
     rule_def("needless-bool", "`if c { true } else { false }` and the like, which are `c` or `not c`"),

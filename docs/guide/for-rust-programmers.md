@@ -641,6 +641,7 @@ Everything below is by comparison with what a Rust program gets for free from th
 | --- | --- | --- |
 | use after free | compile error | a compile error where certain within one function (`free(s)` then `s[0]`, or returning what a `defer` frees); otherwise undefined behavior; Debug builds fill freed memory with `0xDD` to make stale reads stand out; Safe builds trap |
 | double free | impossible (ownership) | a compile error where certain within one function; otherwise undefined behavior; Debug builds detect it in many cases; Safe builds trap |
+| iterator invalidation (a pointer into a list across a `push`) | compile error (borrow checker) | a compile error where certain within one function, from the `#invalidates` contracts of the containers (§15.7); otherwise undefined behavior, reported by `gamma lint` when likely and trapped in Safe builds |
 | dangling reference to a local | compile error | the certain cases are compile errors (returning `&x` or a slice of a local, or storing it where it outlives the local); other cases are undefined behavior, reported by `gamma lint` when likely and trapped in Safe builds |
 | leaks | allowed (`mem::forget`, cycles) | tests fail on leaks |
 | out-of-bounds index | panic | trap; undefined behavior only in Fast builds |

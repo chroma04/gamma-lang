@@ -95,6 +95,22 @@ first_line :: fn(s: ^const sema.Sema, span: Span) -> string needs Alloc {
     return str.trim_end(lines.items.first() else "")
 }
 
+/// The contract attributes of function `f` (§15.7), each on a line of its own, as its
+/// declaration writes them.
+fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
+    sig := &s.fns[f]
+    out := list(u8)
+    if t := sig.tied { out.write("#tied({})\n", sig.params[t].name) }
+    if sig.invalidates is not 0 {
+        names := list(string)
+        for i, p in enumerate(sig.params) {
+            if i < 64 and sig.invalidates & (u64(1) << i.wrap(u32)) is not 0 { names.push(p.name) }
+        }
+        out.write("#invalidates({})\n", str.join(names.items, ", "))
+    }
+    return out.items
+}
+
 /// The operation `index` of the effect declared by declaration `ed`, as a declaration
 /// shows it: `Eff.op :: fn(a: T) -> R`.
 op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover) needs Alloc {
@@ -141,7 +157,7 @@ decl_info :: fn(s: ^sema.Sema, d: usize) -> (kind: Kind, hover: Hover) needs All
         match v {
             .Fn(f) => {
                 kind = .Function
-                code = str.format("{} :: {}", name, fn_signature(s, f, false))
+                code = str.format("{}{} :: {}", fn_contracts(s, f), name, fn_signature(s, f, false))
             }
             .Const(ty) => {
                 kind = .Const

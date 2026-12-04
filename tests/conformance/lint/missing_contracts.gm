@@ -1,0 +1,56 @@
+// A `pub` function whose body may free or move what a pointer parameter owns, directly or
+// through the functions it calls, could declare `#invalidates`; one whose result may point
+// into a parameter's memory could declare `#tied` (§15.7). The rules are off by default.
+//! stage: lint
+//! lint: --warn=missing-invalidates,missing-tied
+
+pub Pool :: struct {
+    names: List(string)
+    sizes: List(u32)
+}
+
+pub add :: fn(p: ^Pool, name: string) needs Alloc { //~ WARNING [missing-invalidates] `add` may free or move what `p` owns
+    p.names.push(name)
+}
+
+pub add_twice :: fn(p: ^Pool, name: string) needs Alloc { //~ WARNING [missing-invalidates] `add_twice` may free or move what `p` owns
+    add(p, name)
+    add(p, name)
+}
+
+pub all_names :: fn(p: ^Pool) -> []string => p.names.items //~ WARNING [missing-tied] the result of `all_names` may point into memory reached through `p`
+
+// A string loaded from the list points wherever that string lives, not into the list.
+pub first :: fn(p: ^Pool) -> string => p.names[0]
+
+pub head :: fn(s: []const u8) -> []const u8 => s[..1] //~ WARNING [missing-tied] the result of `head` may point into memory reached through `s`
+
+// Declared ones, functions that change nothing a parameter owns, and private functions
+// are not reported.
+#invalidates(p)
+pub add_declared :: fn(p: ^Pool, name: string) needs Alloc { p.names.push(name) }
+
+#tied(s)
+pub tail :: fn(s: []const u8) -> []const u8 => s[1..]
+
+pub count :: fn(p: ^const Pool) -> usize => p.names.len
+
+pub reset_sizes :: fn(p: ^Pool) { p.sizes.clear() }
+
+private_add :: fn(p: ^Pool) needs Alloc { p.sizes.push(1) }
+
+main :: fn() needs Alloc {
+    p := Pool(names: list(string), sizes: list(u32))
+    defer p.names.deinit()
+    defer p.sizes.deinit()
+    add(&p, "a")
+    add_twice(&p, "b")
+    add_declared(&p, "c")
+    private_add(&p)
+    reset_sizes(&p)
+    _ = first(&p)
+    _ = all_names(&p)
+    _ = head("xy")
+    _ = tail("xy")
+    _ = count(&p)
+}

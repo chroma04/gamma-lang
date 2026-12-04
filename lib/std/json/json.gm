@@ -151,6 +151,7 @@ pub at :: fn(v: Value, i: usize) -> ?Value {
 
 /// Releases the document's memory. The root and everything reached from it are invalid
 /// afterwards.
+#invalidates(d)
 pub deinit :: fn(d: ^Document) {
     d.arena.deinit()
     d.root = .Null

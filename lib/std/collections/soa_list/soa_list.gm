@@ -52,6 +52,7 @@ pub is_empty :: fn(S: type, l: ^const SoaList(S)) -> bool => l.items.len is 0
 pub capacity :: fn(S: type, l: ^const SoaList(S)) -> usize => l.block.len
 
 /// Makes room for at least `extra` more elements without further allocation.
+#invalidates(l)
 pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc {
     if l.block.len - l.items.len >= extra { return }
     return regrow(l, extra, l.items[0..0])
@@ -77,6 +78,7 @@ regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) needs 
 }
 
 /// Appends `x`.
+#invalidates(l)
 pub push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc {
     reserve(l, 1)
     n := l.items.len
@@ -86,6 +88,7 @@ pub push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc {
 }
 
 /// Appends the elements of `xs`, which may be part of the list itself.
+#invalidates(l)
 pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
     n := l.items.len
     if l.block.len - n < xs.len {
@@ -99,6 +102,7 @@ pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
 /// length (`i` equal to the length appends).
+#invalidates(l)
 pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc {
     n := l.items.len
     if i > n { trap("soa_list.insert: index out of bounds") }
@@ -149,6 +153,7 @@ pub clear :: fn(S: type, l: ^SoaList(S)) {
 }
 
 /// Frees the list's storage through its own allocator and leaves it empty.
+#invalidates(l)
 pub deinit :: fn(S: type, l: ^SoaList(S)) {
     with trapping(l.alloc) { l.block.free() }
     l.items = l.block[0..0]

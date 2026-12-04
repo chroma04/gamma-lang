@@ -1120,7 +1120,7 @@ How does this compare with the C tools you use now?
 - **`NDEBUG`.** `assert(cond, msg)` is a checked operation that Fast removes, arguments and all, so never put work you need inside it. `expect` is for tests and is never removed.
 - **Debuggers and profilers.** `gamma build -g` maps machine code to `.gm` lines and ships gdb and lldb pretty-printers.
 
-What is still your job: lifetimes. Checked mode checks local facts (bounds, overflow, unwraps, cast alignment) but does not track whether a pointer is still valid. Test under Debug and, when memory safety matters more than speed, Safe. A trap is reported with a call chain and exits with status 134, the same as `abort()`:
+What is still your job: lifetimes. Checked mode checks local facts (bounds, overflow, unwraps, cast alignment) but does not track whether a pointer is still valid. The compiler rejects only the uses it can see are certainly dead within one function: after `free`, after a local's scope, and after a call such as `l.push(x)` that the container declares may move its items (`#invalidates`, §15.7), which is C++'s iterator-invalidation rule made checkable. Test under Debug and, when memory safety matters more than speed, Safe. A trap is reported with a call chain and exits with status 134, the same as `abort()`:
 
 ```text
 $ gamma run index.gm

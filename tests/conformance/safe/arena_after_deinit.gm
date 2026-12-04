@@ -1,16 +1,20 @@
 //! mode: safe
 //! exit: 134
 // The arena gives each allocation its own block in Safe builds, so a pointer into an
-// arena that was released traps when used (§18.7).
+// arena that was released traps when used (§18.7). The allocation is in another function,
+// whose result is not `#tied` to the arena, so the compile-time rule does not see it (§15.7).
 arena :: import "std/arena"
+
+boxed :: fn(ar: ^arena.Arena, v: u64) -> ^u64 needs Alloc {
+    with ar.allocator() {
+        return new(T: u64, v)
+    }
+}
 
 main :: fn() needs Out + Alloc {
     ar := arena.new()
-    p: ?^u64 = null
-    with ar.allocator() {
-        p = new(T: u64, 42)
-    }
-    print("alive {}\n", p!^)
+    p := boxed(&ar, 42)
+    print("alive {}\n", p^)
     ar.deinit()
-    print("released {}\n", p!^)
+    print("released {}\n", p^)
 }

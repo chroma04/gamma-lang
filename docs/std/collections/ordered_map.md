@@ -97,6 +97,7 @@ The value of `k`, if present.
 ### `get_ptr`
 
 ```gamma
+#tied(m)
 get_ptr :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?^V
 ```
 
@@ -114,6 +115,7 @@ Whether `k` is present.
 ### `put`
 
 ```gamma
+#invalidates(m)
 put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc
 ```
 
@@ -123,6 +125,7 @@ is kept (the new one is equal under the ordering).
 ### `remove`
 
 ```gamma
+#invalidates(m)
 remove :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?V
 ```
 
@@ -131,6 +134,7 @@ Removes `k`, returning its value if it was present.
 ### `remove_entry`
 
 ```gamma
+#invalidates(m)
 remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?(key: K, value: V)
 ```
 
@@ -189,6 +193,7 @@ iteration.
 ### `clear`
 
 ```gamma
+#invalidates(m)
 clear :: fn(K, V: type, m: ^OrderedMap(K, V))
 ```
 
@@ -197,6 +202,7 @@ Removes every entry and frees the nodes.
 ### `deinit`
 
 ```gamma
+#invalidates(m)
 deinit :: fn(K, V: type, m: ^OrderedMap(K, V))
 ```
 
