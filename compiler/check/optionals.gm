@@ -101,6 +101,7 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
     if c := capture {
         if e := err {
             id := cx.new_local(c.name, e, false, c.span)
+            cx.locals[id].origin = .Pattern
             cx.declare(c.name, .Var(id), c.span)
             cap = id
         } else {

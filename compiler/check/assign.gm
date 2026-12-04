@@ -145,15 +145,25 @@ one_expr :: fn(e: ^Expr) -> []Expr needs Alloc {
 assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     .Ident(id) := place.kind else return true
     immutable := true
+    origin := tir.LocalOrigin.Binding
     if found := cx.lookup_local_at(id.name) {
-        if .Var(l) := found.binding { immutable = not cx.local_at(found.depth, l).mutable }
+        if .Var(l) := found.binding {
+            local := cx.local_at(found.depth, l)
+            immutable = not local.mutable
+            origin = local.origin
+        }
     } else {
         d := cx.s.lookup_module_name(cx.module, id.name)
         // A `#global` is mutable storage (§19.3); a declaration with errors was reported.
         immutable = if x := d { cx.s.resolve_decl(x) not in (.Error, .Global(_)) } else { true }
     }
     if immutable {
-        cx.error(place.span, str.format("cannot assign to `{}`: it is immutable (declare it with `:=`)", id.name)!)
+        msg := match origin {
+            .Binding => str.format("cannot assign to `{}`: it is immutable (declare it with `:=`)", id.name)!
+            .Param => str.format("cannot assign to `{}`: parameters are immutable; to change it, copy it into a variable: `v := {}` (§11.2)", id.name, id.name)!
+            .Pattern => str.format("cannot assign to `{}`: a name bound by a pattern is immutable (a copy of the matched part); to change it, copy it into a variable: `v := {}` (§9.2)", id.name, id.name)!
+        }
+        cx.error(place.span, msg)
     }
     return not immutable
 }

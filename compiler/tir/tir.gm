@@ -569,7 +569,13 @@ pub LocalDecl :: struct {
     pub ty: Ty
     pub mutable: bool
     pub span: source.Span
+    /// What declared the name, for diagnostics.
+    pub origin: LocalOrigin = .Binding
 }
+
+/// What declares a local: a binding statement, a parameter (of a function or a clause), or
+/// a pattern (`if x := e`, a `match` arm, a `for` variable, `else e =>`).
+pub LocalOrigin :: union { Binding, Param, Pattern }
 
 pub FnKind :: union { Named, Literal, Clause, Foreign }
 

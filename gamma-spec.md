@@ -1332,7 +1332,7 @@ capture   = ident '=>' ( block | expr )
 
 The condition is a `bool` expression, or a **binding condition** `pattern := e`, or several of these joined by `and`.
 
-- A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Refutable patterns are the point: `if user := find(id)` (an irrefutable binding pattern on an optional matches only a present value, §9.3), `if .Circle(r) := shape`, `if f := Fs.open(path, opts)` on a result (matches only success).
+- A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Like every name a pattern binds, they are immutable copies (§9.2): the `:=` of a binding condition matches a pattern, which is why it does not declare a variable as the statement `x := e` does. Refutable patterns are the point: `if user := find(id)` (an irrefutable binding pattern on an optional matches only a present value, §9.3), `if .Circle(r) := shape`, `if f := Fs.open(path, opts)` on a result (matches only success).
 - In a chain `c1 and c2 and …`, parts are evaluated left to right and the chain stops at the first failure. Names bound by a part are in scope in the later parts and in the `then` block — not in `else` branches.
 - Binding conditions may not be combined with `or` or negated with `not`.
 - **Error capture.** If the *last* part of an `if` condition is a binding condition on a result, the final `else` may be `else e => …`, which binds the error value to `e`. This is permitted only when the `if` has exactly one condition part.
@@ -1486,7 +1486,7 @@ A pattern is matched against a value of a known type, the **scrutinee type**.
 - Range patterns are permitted for integer scrutinees. Bounds must be constant, `lo <= hi` (for `..`, `lo < hi`).
 - In a variant pattern with a tuple payload, the payload's elements are written directly: `.Rect(w, h)` or `.Rect(w: a, h: b)`. A single-element payload `.Circle(r)`. When the payload is a tuple of any size other than one and the pattern has exactly one positional sub-pattern, that sub-pattern matches the whole payload: `.Rect(r)` binds `r: (w: f64, h: f64)`, and a nested tuple pattern such as `.Pair((x, 0))` and `.Rect(_)` work the same way. With as many sub-patterns as elements the elements are matched one by one, as above.
 - In a struct pattern, the struct's fields must be visible (§3.3).
-- A binding pattern binds an immutable name (a copy of the matched part).
+- A binding pattern binds an immutable name (a copy of the matched part). To change the value, copy it into a variable (`v := x`); assigning to the bound name would change only the copy, which reads as a change to the matched value.
 - **Bare names always bind.** A pattern consisting of a bare identifier is always a binding, never a comparison. To prevent the classic mistake of a binding silently capturing everything, a bare identifier pattern that names a visible constant value (a top-level or local `::` binding of a number, string, `bool` or enum — not a function, type, module or effect) is a compile error: compare with a guard (`x if x is PAGE => …`) or, for a constant of another module, with a qualified pattern (`limits.MAX => …`).
 - A qualified pattern `a.b` or `a.b(…)` is a union variant if `a` names a union type, and a constant if `a` names a module and `b` a constant there.
 

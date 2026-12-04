@@ -26,6 +26,7 @@ bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List
     match p.kind {
         .Bind(name), .Whole(name) => if ctx is not .IsTest and not bound(binds, name.name) {
             id := cx.new_local(name.name, cx.s.tys.error(), false, name.span)
+            cx.locals[id].origin = .Pattern
             binds.push(PatBind(name: name.name, local: id, span: name.span))!
         }
         .Err(inner) => cx.bind_unchecked(inner, ctx, binds)
@@ -89,6 +90,7 @@ bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List
         cx.error(span, str.format("`{}` is a constant, but a bare name in a pattern always binds a new name; compare with a guard instead (`x if x is {}`)", name.name, name.name)!)
     }
     id := cx.new_local(name.name, ty, false, name.span)
+    cx.locals[id].origin = .Pattern
     if bound(binds, name.name) {
         // The name is declared once, by its first binding.
         cx.error(name.span, str.format("`{}` is bound twice in this pattern", name.name)!)

@@ -397,6 +397,7 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
     for p in sig.params {
         if p.generic is not null { continue }
         id := cx.new_local(p.name, p.ty, false, p.span)
+        cx.locals[id].origin = .Param
         if p.name is not "_" { cx.declare(p.name, .Var(id), p.span) }
         params.push(id)!
     }

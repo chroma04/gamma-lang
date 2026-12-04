@@ -74,6 +74,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     param_ids := list(u32)
     for p in params {
         id := cx.new_local(p.name, p.ty, false, p.span)
+        cx.locals[id].origin = .Param
         if p.name is not "_" { cx.declare(p.name, .Var(id), p.span) }
         param_ids.push(id)!
     }

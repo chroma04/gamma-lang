@@ -135,6 +135,9 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
     `constructed_type` keeps `X :: u8(3)` / `[N]T(…)` a Const (was read as a type alias).
     fmt/classify.gm lost its second-colon spacing. Migration: 83 files; `[N]T :` with a call
     initializer became a plain call (construction is not conversion).
+    Pattern `:=` mutability, s94: kept immutable (a copy that changes reads as changing the
+    matched value); instead tir.LocalDecl.origin (Binding/Param/Pattern) lets
+    check/assign.gm `assignable_name` explain and suggest `v := x`. Spec §8.2, §9.2.
 
 ## Drops proposed (unused or privileged)
 - Complex numbers as a language feature (`j` literals, complex untyped constants, complex

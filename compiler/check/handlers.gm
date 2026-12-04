@@ -477,6 +477,7 @@ declare_clause_params :: fn(cx: ^FnCx, c: ^const ast.Clause, params: []const sem
         name := if i < c.params.len { c.params[i].name } else { p.name }
         at := if i < c.params.len { c.params[i].span } else { c.span }
         id := cx.new_local(name, p.ty, false, at)
+        cx.locals[id].origin = .Param
         if name is not "_" { cx.declare(name, .Var(id), at) }
         ids.push(id)!
     }

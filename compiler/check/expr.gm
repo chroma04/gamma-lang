@@ -1250,6 +1250,7 @@ if_expr :: fn(cx: ^FnCx, i: ^const ast.IfExpr, value_: bool, expect: ?Ty) -> ^Ex
             if not ok { cx.error(pat.span, "with `else e =>`, the condition may fail only on an error (§8.2)") }
             cx.push_scope()
             id := cx.new_local(name.name, err, false, name.span)
+            cx.locals[id].origin = .Pattern
             cx.declare(name.name, .Var(id), name.span)
             d := cx.expr(body, if value { expect } else { null })
             cx.pop_scope()

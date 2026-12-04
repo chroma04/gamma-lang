@@ -178,6 +178,9 @@ Versions and what each kind of change means are described in
 
 ### Tooling
 
+- Assigning to a parameter or to a name bound by a pattern (`if x := o`, a `match` arm, a
+  `for` variable) explains that the name is an immutable copy and suggests `v := x`, instead
+  of suggesting `:=`, which the binding condition already used (spec §8.2, §9.2).
 - Two new lint rules with fixes: `needless-index-conversion` reports `a[usize(i)]` where `i`
   has an unsigned type already, which an index may have (spec §7.9), and
   `needless-unit-return` reports `return ()`, which `return` alone means. The compiler,
