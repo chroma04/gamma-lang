@@ -251,7 +251,7 @@ Move :: struct {
 }
 
 /// The `CallRec.ret_reg` of a call whose result goes elsewhere than to a register.
-NO_REG: u32 : 0xFFFF_FFFF
+NO_REG :: u32(0xFFFF_FFFF)
 
 /// The little-endian word of 1, 2, 4 or 8 bytes at `p`.
 #inline

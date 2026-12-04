@@ -129,7 +129,7 @@ are not checked, a name written anywhere in a `when` is never reported as unused
 | `needless-index-conversion` | `usize(i)` as an index or slice bound where `i` has an unsigned type already: an index may have any unsigned type (§7.9). | `a[usize(i)]` → `a[i]` |
 | `needless-unit-return` | `return ()`, which `return` alone means (§8.7) | `return` |
 | `unnecessary-parens` | parentheses around a whole condition, matched or iterated value, initializer, assigned or returned value (kept where they span several lines, or around a construct with `{` in the head of an `if`, `while`, `for` or `match`, where they are needed) | the parentheses are removed |
-| `prefer-immutable` (allowed by default) | a variable declared with `:=` that is never assigned, nor borrowed or sliced mutably, so `::` would do | `:=` → `::`, `x: T = e` → `x: T : e`; no fix where the initializer is a literal or a call with literal arguments, which `::` would evaluate at compile time |
+| `prefer-immutable` (allowed by default) | a variable declared with `:=` that is never assigned, nor borrowed or sliced mutably, so `::` would do | `:=` → `::`; no fix for `x: T = e`, nor where the initializer is a literal or a call with literal arguments, which `::` would evaluate at compile time |
 
 ### Naming
 

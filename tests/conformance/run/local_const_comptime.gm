@@ -6,7 +6,7 @@ square :: fn(x: usize) -> usize => x * x
 
 main :: fn() needs Out {
     K :: 4
-    Z: usize : 3
+    Z :: usize(3)
     S :: square(3)
     a: [K]u8 = ---
     b := [K * 2]u8(fill: 1)

@@ -30,12 +30,12 @@ pub Abort :: struct {}
 
 /// The deepest nesting of expressions, types and patterns before the parser gives up,
 /// which protects the native stack.
-MAX_DEPTH: u32 : 256
+MAX_DEPTH :: u32(256)
 
 /// The most postfix operations (calls, subscripts, field accesses, `?`, `^`, `!`) applied
 /// one after another to one operand. The parser reads them in a loop, but every later
 /// pass recurses over the chain.
-MAX_POSTFIX_CHAIN: u32 : 100_000
+MAX_POSTFIX_CHAIN :: u32(100_000)
 
 /// Context-dependent restrictions on what the expression parser accepts.
 Restr :: struct {

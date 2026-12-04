@@ -275,7 +275,7 @@ answer :: 42
 - Identifiers are ASCII letters, digits and `_`, case-sensitive. A lone `_` is the *discard* and cannot be read.
 - Tabs and spaces are whitespace. No other Unicode whitespace is allowed outside comments and strings, and a stray carriage return is an error.
 - **Newlines end statements.** You never need a `;` (you can use one to put two statements on a line). A line continues onto the next only in specific, predictable situations; [chapter 2](02-basics.md) lists them.
-- By convention, functions, variables and modules are `snake_case`, types and variants `PascalCase`, and constants `SCREAMING_CASE` (`MAX_EXPONENT: i64 : 100_000`). Layout is `gamma fmt`'s business: nothing is aligned by hand.
+- By convention, functions, variables and modules are `snake_case`, types and variants `PascalCase`, and constants `SCREAMING_CASE` (`MAX_EXPONENT :: i64(100_000)`). Layout is `gamma fmt`'s business: nothing is aligned by hand.
 
 ## Modules at a glance
 

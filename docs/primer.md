@@ -38,8 +38,8 @@ per line. A program is a `.gm` file or a directory (a module); `main` is the ent
 - **`is` / `is not`** for equality. Logic is `and`, `or`, `not`; there is no `==`, `!=`,
   `&&`, `||` or `!x`. `is` compares strings and slices by contents, structs by field.
   Mixing `and` with `or` needs parentheses. Comparisons do not chain.
-- **Bindings:** `x :: e` is immutable, `x := e` mutable; with a type, `x: T = e` or
-  `x: T : e`. **No shadowing** of any local or parameter in scope (also in nested blocks
+- **Bindings:** `x :: e` is immutable, `x := e` mutable; with a type, `x: T = e` (mutable)
+  or `x :: T(e)`. **No shadowing** of any local or parameter in scope (also in nested blocks
   and patterns): pick a new name.
 - **No implicit numeric conversion, no `as`.**
   - `T(x)` converts only when every value fits: `i64(an_i32)`.

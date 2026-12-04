@@ -7,7 +7,7 @@ hash_map :: import "std/collections/hash_map"
 /// The bytes of a fiber stack that `@stack_size` sets aside for the run time and its own
 /// start-up frames (`STACK_RESERVE` + `STACK_BASE` in compiler/check/stack_size.gm): the
 /// Gamma frames must fit in the rest.
-RESERVED: u64 : 8192 + 1024
+RESERVED :: u64(8192 + 1024)
 
 STACK_PROGRAM :: `
 leaf :: fn(x: u64) -> u64 {

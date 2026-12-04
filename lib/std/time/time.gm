@@ -49,8 +49,8 @@ pub DateTime :: struct {
     pub nanosecond: u32
 }
 
-NS_PER_SEC: i64 : 1_000_000_000
-NS_PER_DAY: i64 : 86_400_000_000_000
+NS_PER_SEC :: i64(1_000_000_000)
+NS_PER_DAY :: i64(86_400_000_000_000)
 
 // Division and remainder that round toward negative infinity (`b` > 0).
 floor_div :: fn(a, b: i64) -> i64 {

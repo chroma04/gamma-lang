@@ -5,7 +5,7 @@
         (block
           (binding const a (int 1))
           (binding var b (int 2))
-          (binding const c (ty (ident u8)) (int 3))
+          (binding const c (call (ident u8) (int 3)))
           (binding var d (ty (ident u8)) (int 4))
           (binding var e (ty (array-type (int 4) (ident u8))) uninit)
           (binding var (names f g) (call (ident pair)))

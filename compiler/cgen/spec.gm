@@ -22,7 +22,7 @@ pub SpecKey :: struct {
 
 /// The deepest nesting of specializations: a recursive iterator would otherwise nest
 /// without end.
-MAX_SPEC_DEPTH: u32 : 3
+MAX_SPEC_DEPTH :: u32(3)
 
 /// In a specialized clone, a perform of the effect it is specialized for, outside any
 /// `with` of the clone, calls the clause of the handler literal directly: the handler's

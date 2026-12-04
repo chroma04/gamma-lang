@@ -31,7 +31,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
             if not cx.is_plain_data(t) { cx.error(b.init.span, uninit_message(cx.s, t)) }
             tir.mk(t, .Uninit, b.init.span)
         } else {
-            cx.error(b.init.span, "`---` needs a type annotation")
+            if mutable { cx.error(b.init.span, "`---` needs a type annotation") }
             error_expr(cx.s, b.init.span)
         }
     } else if lit := handler_lit(b.init) and b.kind is .Const and annot is null and not cx.in_defer {
@@ -71,7 +71,7 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         if b.kind is not .Var { cx.error(b.init.span, "an immutable binding cannot be `---`: it could never be given a value (§4.4)") }
         if t := annot and cx.is_plain_data(t) {
             init = tir.mk(t, .Uninit, b.init.span)
-        } else {
+        } else if b.kind is .Var {
             cx.error(b.init.span, "`---` needs a plain-data tuple type annotation")
         }
     } else {

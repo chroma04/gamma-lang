@@ -411,7 +411,7 @@ NO_OWNER :: Owner(file: null, group: 0)
 
 /// How many groups the instances of the generic functions of one source file are dealt
 /// into, by their keys.
-INSTANCE_GROUPS: u64 : 16
+INSTANCE_GROUPS :: u64(16)
 
 /// Where function `f` goes in a split build: with the file it is written in (or, for a
 /// function nested in another, the file of the outermost one). An instance of a generic

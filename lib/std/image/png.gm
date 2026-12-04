@@ -5,7 +5,7 @@ crc32 :: import "std/hash/crc32"
 PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
 
 // The most bytes of compressed data written in one IDAT chunk.
-IDAT_SIZE: usize : 1 << 20
+IDAT_SIZE :: usize(1 << 20)
 
 be32 :: fn(b: []const u8, i: usize) -> u32 {
     return (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
@@ -123,7 +123,7 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
 }
 
 // The starting column and row and the steps of the seven passes of Adam7 interlacing.
-ADAM7: [7][4]usize : [_][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
+ADAM7 :: [7][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
 
 // What IHDR, PLTE and tRNS say about the pixels.
 PngInfo :: struct {

@@ -175,7 +175,7 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // name :: value      names : T : value      names : T = value      names := value
+    // name :: value      names : T = value      names := value
     const_declaration: $ => prec.dynamic(1, seq(
       field('name', $._lhs_list),
       '::',
@@ -185,7 +185,7 @@ module.exports = grammar({
       field('name', $._lhs_list),
       ':',
       field('type', $._type),
-      choice(':', '='),
+      '=',
       field('value', $._rhs_list),
     ),
     short_declaration: $ => seq(

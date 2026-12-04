@@ -544,18 +544,18 @@ inst_weight :: fn(i: ^const lir.Inst, cap: u32) -> u32 {
 }
 
 /// A list longer than this, in instructions (`list_weight`), is emitted in segments.
-LONG_LIST: u32 : 256
+LONG_LIST :: u32(256)
 
 /// The weight of a segment of a long list, each a C block of its own: the temporaries
 /// live in any C block stay few, which the C compilers' time depends on (Clang tracks the
 /// lifetime of each variable of a scope at every branch out of it, so a chain of tens of
 /// thousands of operations in one block takes minutes).
-SEG_WEIGHT: u32 : 64
+SEG_WEIGHT :: u32(64)
 
 /// The weight of a segment moved into a helper in a long function (`outline.gm`), and the
 /// least weight worth moving.
-LIR_RUN_WEIGHT: u32 : 600
-LIR_MIN_RUN: u32 : 60
+LIR_RUN_WEIGHT :: u32(600)
+LIR_MIN_RUN :: u32(60)
 
 /// A long list (`LONG_LIST`), in segments: each is a C block whose temporaries read later
 /// are copied to variables declared before it, or, in a function whose long runs move to

@@ -3,17 +3,17 @@
 
 str :: import "std/str"
 
-ARITH: [3]string : [_]string("+", "-", "*")
-DIVS: [2]string : [_]string("/", "%")
-BITS: [3]string : [_]string("&", "|", "~")
-COMPARE: [6]string : [_]string("is", "is not", "<", "<=", ">", ">=")
-ORDER: [4]string : [_]string("<", "<=", ">", ">=")
-OPT_OPS: [3]string : [_]string("+?", "-?", "*?")
-ROUNDS: [3]string : [_]string("floor", "ceil", "round")
-ARR_GETS: [4]string : [_]string("first", "last", "min", "max")
-SHIFT_BITS: [2]u32 : [_]u32(32, 64)
-TUP_OPS: [6]string : [_]string("==", "!=", "<", "<=", ">", ">=")
-FLT_OPS: [4]string : [_]string("+", "-", "*", "/")
+ARITH :: [3]string("+", "-", "*")
+DIVS :: [2]string("/", "%")
+BITS :: [3]string("&", "|", "~")
+COMPARE :: [6]string("is", "is not", "<", "<=", ">", ">=")
+ORDER :: [4]string("<", "<=", ">", ">=")
+OPT_OPS :: [3]string("+?", "-?", "*?")
+ROUNDS :: [3]string("floor", "ceil", "round")
+ARR_GETS :: [4]string("first", "last", "min", "max")
+SHIFT_BITS :: [2]u32(32, 64)
+TUP_OPS :: [6]string("==", "!=", "<", "<=", ">", ">=")
+FLT_OPS :: [4]string("+", "-", "*", "/")
 
 /// Absence of a name: a candidate leaf, with the integer type it must be converted from.
 Cand :: struct {

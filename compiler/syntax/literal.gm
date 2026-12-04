@@ -8,7 +8,7 @@ str :: import "std/str"
 
 /// Decimal and binary exponents beyond this magnitude are rejected so that a literal
 /// such as `1e999999999999` cannot exhaust memory (§23.5).
-MAX_EXPONENT: i64 : 100_000
+MAX_EXPONENT :: i64(100_000)
 
 /// A processed escape sequence.
 Escape :: union {

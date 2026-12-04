@@ -11,7 +11,7 @@ source :: import "../source"
 str :: import "std/str"
 
 /// The widest a node printed on one line may be, counting its indentation.
-WIDTH: isize : 92
+WIDTH :: isize(92)
 
 /// Appends the dump of `f` to `out`.
 pub dump_file :: fn(f: ^const File, out: ^List(u8)) needs Alloc {

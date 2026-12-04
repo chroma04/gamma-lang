@@ -72,13 +72,13 @@ pub Match :: struct {
 pub text :: fn(m: Match, haystack: string) -> string => haystack[m.start..m.end]
 
 /// The largest compiled program, in instructions.
-MAX_PROGRAM: usize : 50000
+MAX_PROGRAM :: usize(50000)
 
 /// The largest count in `{n,m}`.
-MAX_REPEAT: u32 : 1000
+MAX_REPEAT :: u32(1000)
 
 // No position: an unset capture slot.
-NONE: usize : @max_value(usize)
+NONE :: @max_value(usize)
 
 // A zero-width assertion.
 Assertion :: union {

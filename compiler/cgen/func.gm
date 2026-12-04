@@ -22,18 +22,18 @@
 
 /// The number of temporaries and labels (see `fresh`) above which a function is marked
 /// `GM_HUGE_FN`.
-HUGE_FN_NAMES: u32 : 20000
+HUGE_FN_NAMES :: u32(20000)
 
 /// The number of temporaries and labels above which a function is marked `GM_LONG_FN`,
 /// which recent versions of Clang compile without optimization (see `runtime/gm_rt.h`).
-LONG_FN_NAMES: u32 : 2000
+LONG_FN_NAMES :: u32(2000)
 
 /// The number of temporaries and labels up to which an optimized build declares a
 /// function without an `#inline` hint `inline`.
-SMALL_FN_NAMES: u32 : 64
+SMALL_FN_NAMES :: u32(64)
 
 /// The largest local, in bytes, that may be a C local of its own (`frame_locals`).
-MAX_C_LOCAL: u64 : 32
+MAX_C_LOCAL :: u64(32)
 
 /// The label and type of a `with` of the function: its result has a slot `wN` in the frame.
 WithSlot :: struct {
@@ -291,10 +291,10 @@ probe_free :: fn(g: ^Gen, def: ^const Func) -> bool needs Alloc {
 /// probed last, which the space kept below the stack's limit has room for. The accessors
 /// and predicates that are called everywhere, and inlined into their callers with their
 /// probes, are of this kind.
-SHALLOW_DEPTH: u32 : 3
+SHALLOW_DEPTH :: u32(3)
 
 /// The mark in `Gen.depth_memo` of a function whose calls have no known depth.
-DEPTH_UNKNOWN: u8 : 255
+DEPTH_UNKNOWN :: u8(255)
 
 /// How deep the calls of function `f` nest: 0 if it calls no function, one more than the
 /// deepest of the functions it calls if all its calls are direct calls of functions of a

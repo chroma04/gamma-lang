@@ -382,9 +382,7 @@ top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'test' string_lit block
          | 'bench' string_lit block
 binding  = ident '::' expr
-         | ident ':' type ':' expr
          | ident '.' ident '::' fn_lit                // a function in a type's namespace
-         | ident '.' ident ':' type ':' fn_lit
 ```
 
 Every top-level binding is immutable and its initializer is evaluated at compile time (§17). The kinds of value a top-level binding can denote are: a constant of any type whose value is known at compile time, a function, a type (`struct`, `union`, an alias), an effect, a named effect set (§12.3), a module (`import`), and a foreign block. The `#global` attribute (§19.3) introduces the only kind of mutable top-level storage.
@@ -505,7 +503,6 @@ A compiler may remove work whose result is unused or compute it at compile time,
 | Form | Meaning |
 | --- | --- |
 | `x :: e` | immutable binding; type from `e` |
-| `x: T : e` | immutable binding of type `T` |
 | `x := e` | mutable variable; type from `e` |
 | `x: T = e` | mutable variable of type `T` |
 | `x: T = ---` | mutable variable of type `T`, uninitialized (§4.4) |
@@ -1009,11 +1006,15 @@ TAU  :: 2 * PI
 
 Its value is computed exactly (integers are unbounded in principle, but an integer, or the numerator or denominator of a rational, of more than 2^22 bits is a compile error; float-valued expressions are exact rationals; `/` on two integer values is truncating integer division; mixing an integer and a float value makes a float value). A float value also has a sign when it is zero, as in IEEE arithmetic: unary `-` flips it, so `-0.0` is negative zero; a product or quotient whose exact value is zero is negative when exactly one operand is negative (counting negative zero); a sum or difference whose exact value is zero is negative zero only when it is `-0.0 + -0.0` or `-0.0 - 0.0`. Comparisons treat both zeros as equal. Each *use* of the constant is treated as if its exact value were written there as a literal, typed by literal inference (§6.1). `x: u8 = PAGE` is a compile error (4096 doesn't fit).
 
-Untyped constants are permitted at top level and as locals. A typed constant is written `MAX: usize : 4096`.
+Untyped constants are permitted at top level and as locals. A typed constant converts its value: `MAX :: usize(4096)`.
 
 ### 6.3 Typed constants and the meaning of `::`
 
 `x :: e` where `e` has a type is a typed immutable binding (§4.1). At top level its initializer is evaluated at compile time; locally it is evaluated at compile time if it can be (§17.2).
+
+An immutable binding takes its type from its value, so a constant of a chosen type converts its value: `MAX :: usize(4096)`, `SCALE :: f64(1 << 60)`, `TABLE :: [4]u8(1, 2, 4, 8)`. An untyped constant expression given to a numeric conversion is evaluated exactly first (§6.2), then converted: `f64(1 << 60)` is 2^60, not a shift of `f64`s. There is no `x: T : e` form; a binding with a type annotation, `x: T = e`, is mutable (§4.1).
+
+*Rationale:* `x: T : e` was a second way to write `x :: T(e)`, and it read as a mutable binding with a stray colon.
 
 ### 6.4 Implicit coercions
 
@@ -2515,7 +2516,7 @@ CRC32 :: crc_table(0xEDB88320)        // crc_table :: fn(poly: u32) -> [256]u32
 
 ### 17.2 Where compile-time evaluation happens
 
-**Required.** Compile-time evaluation is required — and failure to evaluate is a compile error — for: top-level `::` initializers; typed constants `x: T : e`; array lengths; `when` conditions; arguments for compile-time parameters (type parameters and compile-time value parameters of functions, all parameters of generic types); default values of parameters and fields (each evaluated once, where it is declared, except that a default of a parameter whose type mentions a type parameter is evaluated for each type it is used at, and `@caller_location()` is evaluated at each call); `@static_assert`; and `#global` initializers.
+**Required.** Compile-time evaluation is required — and failure to evaluate is a compile error — for: top-level `::` initializers; array lengths; `when` conditions; arguments for compile-time parameters (type parameters and compile-time value parameters of functions, all parameters of generic types); default values of parameters and fields (each evaluated once, where it is declared, except that a default of a parameter whose type mentions a type parameter is evaluated for each type it is used at, and `@caller_location()` is evaluated at each call); `@static_assert`; and `#global` initializers.
 
 **Opportunistic.** An immutable local `x :: e` whose initializer is a constant expression is evaluated at compile time if evaluation succeeds within the step budget; if it runs out of steps, it is evaluated at run time instead (no error). Any other failure (a failing check, UB, `trap`) is still a compile error, since the same call would fail at run time.
 
@@ -3341,7 +3342,6 @@ top_block     = '{' { NL } { top_decl NL { NL } } '}'
 
 binding       = IDENT '::' expr
               | IDENT '.' IDENT '::' fn_lit                     // top level only: §3.4
-              | IDENT ':' type ':' expr
               | IDENT ':' type '=' expr                         // only inside functions or with #global
               | IDENT ':=' expr                                 // only inside functions
               | ident_list ( '::' | ':=' ) expr                 // destructuring
@@ -3557,7 +3557,7 @@ Assignment (`=` and compound forms) is a statement.
 | `?` | maybe absent | `?T`, `x?.f`, `+?` |
 | `!` | may have failed; insists it did not | `E!T`, `!e`, `x!` |
 | `^` | pointer | `^T`, `^const T`, `[^]T`, `^fn`, `x^` |
-| `:` | naming | `x: T`, `x := e`, `x :: e`, `x: T : e`, `label:` |
+| `:` | naming | `x: T`, `x := e`, `x :: e`, `label:` |
 | `=>` | maps to | expression bodies, match arms, handler clauses, `else e =>` |
 | `..` | span, splice | ranges `a..b`, slicing `a[i..]`, spread `f(..t)`, rest parameters `args: ..A` |
 | `@` / `#` | intrinsic / attribute | `@size_of(T)`, `#packed` |

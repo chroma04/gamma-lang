@@ -66,7 +66,7 @@ pub NO_LIMIT :: @max_value(usize)
 // --- Decompression -------------------------------------------------------------------
 
 // Huffman codes whose length is at most this are decoded with one table lookup.
-FAST_BITS: u32 : 10
+FAST_BITS :: u32(10)
 
 // A canonical Huffman code (RFC 1951, section 3.2.2): the number of codes of each length, the
 // symbols in code order, and a table indexed by the next FAST_BITS input bits whose
@@ -214,13 +214,13 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
 
 // Base lengths and extra bits of the length symbols 257..285, and the same for the
 // distance symbols 0..29 (RFC 1951, section 3.2.5).
-LEN_BASE: [29]u16 : [_]u16(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258)
-LEN_EXTRA: [29]u8 : [_]u8(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
-DIST_BASE: [30]u16 : [_]u16(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
-DIST_EXTRA: [30]u8 : [_]u8(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13)
+LEN_BASE :: [29]u16(3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258)
+LEN_EXTRA :: [29]u8(0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0)
+DIST_BASE :: [30]u16(1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577)
+DIST_EXTRA :: [30]u8(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13)
 
 // The order in which the lengths of the code-length code are stored.
-CLEN_ORDER: [19]u8 : [_]u8(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
+CLEN_ORDER :: [19]u8(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
 
 // Decodes the symbols of one compressed block until its end-of-block symbol.
 codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!() {
@@ -426,12 +426,12 @@ pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
 // --- Compression ---------------------------------------------------------------------
 
 // The window: how far back a match may reach.
-WSIZE: usize : 32768
+WSIZE :: usize(32768)
 
-HASH_BITS: u32 : 15
+HASH_BITS :: u32(15)
 
 // Symbols per block: a block ends after this many, so its codes follow the data.
-BLOCK_SYMBOLS: usize : 16384
+BLOCK_SYMBOLS :: usize(16384)
 
 // How hard each level looks for matches (zlib's configuration table): a match this long
 // is good enough to search less for a better one, short enough to try a lazy match
@@ -443,7 +443,7 @@ Effort :: struct {
     chain: usize
 }
 
-EFFORT: [10]Effort : [_]Effort(
+EFFORT :: [10]Effort(
     Effort(good: 0, lazy: 0, nice: 0, chain: 0),
     Effort(good: 4, lazy: 4, nice: 8, chain: 4),
     Effort(good: 4, lazy: 5, nice: 16, chain: 8),
@@ -463,7 +463,7 @@ Sym :: struct {
 }
 
 // The length symbol (0..28, add 257) of each match length 0..258.
-LEN_SYM: [259]u8 : len_sym_table()
+LEN_SYM :: len_sym_table()
 
 len_sym_table :: fn() -> [259]u8 {
     t: [259]u8 = [259]u8(fill: 0)
@@ -478,8 +478,8 @@ len_sym_table :: fn() -> [259]u8 {
 
 // The distance symbol of distances 1..256 (index d - 1), and of longer ones (index
 // (d - 1) >> 7).
-DIST_SYM_LO: [256]u8 : dist_sym_table(0)
-DIST_SYM_HI: [256]u8 : dist_sym_table(7)
+DIST_SYM_LO :: dist_sym_table(0)
+DIST_SYM_HI :: dist_sym_table(7)
 
 dist_sym_table :: fn(shift: u32) -> [256]u8 {
     t: [256]u8 = [256]u8(fill: 0)
@@ -788,7 +788,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
     return n
 }
 
-CLEN_EXTRA: [19]u32 : [_]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
+CLEN_EXTRA :: [19]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
 
 // Writes the pending symbols (the data from `block_start` to `end`) as one block, in
 // whichever of the three block types is smallest.

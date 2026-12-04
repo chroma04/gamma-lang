@@ -20,7 +20,7 @@ libc :: foreign "c" {
 /// The stack `exec_compiler` runs an input on: as large as the one `gamma` runs on
 /// (`COMPILER_STACK` in the compiler's main.gm), which the compiler's recursion limits
 /// assume. Zeroed pages cost memory only as they are used.
-COMPILER_STACK: usize : 1 << 30
+COMPILER_STACK :: usize(1 << 30)
 
 #global compiler_stack: ?[^]u8 = null
 

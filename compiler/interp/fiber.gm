@@ -66,7 +66,7 @@ handler Coro for ^Sched needs Host {
 }
 
 /// `Coro.transfer`'s target that ends every coroutine but the root.
-EXIT_ALL: u32 : 0xFFFF_FFFF
+EXIT_ALL :: u32(0xFFFF_FFFF)
 
 /// The size of the host stack of the root coroutine, which runs the program's own thread:
 /// room for `MAX_DEPTH` calls, each of which takes 10 to 15 KB of host stack (more in
@@ -77,13 +77,13 @@ EXIT_ALL: u32 : 0xFFFF_FFFF
 /// would), and the C library clears every byte that `calloc` hands out, on each run, as
 /// it has no zero pages to map: so the stack there is small.
 when target.arch is .Wasm32 {
-    ROOT_STACK: u64 : 8 << 20
-    MIN_ROOT_STACK: u64 : 8 << 20
+    ROOT_STACK :: u64(8 << 20)
+    MIN_ROOT_STACK :: u64(8 << 20)
 } else {
-    ROOT_STACK: u64 : 4 << 30
+    ROOT_STACK :: u64(4 << 30)
     /// The smallest root stack tried when the host refuses a larger one (and the size on
     /// 32-bit hosts, whose address space has no room for more).
-    MIN_ROOT_STACK: u64 : 1 << 30
+    MIN_ROOT_STACK :: u64(1 << 30)
 }
 
 /// The root coroutine's host stack: `ROOT_STACK` bytes, or as many as the host gives.
@@ -111,7 +111,7 @@ host_stack :: fn(n: usize) -> ?[]u8 {
 }
 
 /// How much of a host stack the evaluation may use: the rest is kept for the host.
-STACK_MARGIN: usize : 1 << 20
+STACK_MARGIN :: usize(1 << 20)
 
 /// A message between coroutines.
 Msg :: union {
@@ -231,9 +231,9 @@ end_thread :: fn(m: ^Machine, id: u32) needs Run {
 }
 
 /// The size of a fiber's stack that `@min_stack` gives (§14.1).
-MIN_STACK: u64 : 16384
+MIN_STACK :: u64(16384)
 /// The part of a fiber stack kept for reporting its overflow.
-STACK_RESERVE: u64 : 8192
+STACK_RESERVE :: u64(8192)
 
 /// Runs `body` as the root coroutine, under the scheduler; returns what it returns.
 run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome needs Host {
@@ -311,7 +311,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     Coro.transfer(driver.driver)
 }
 
-FIBER_CHUNK: usize : 64 << 10
+FIBER_CHUNK :: usize(64 << 10)
 
 aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: fiber aborted", span: source.DUMMY, trace: list(TraceCall)))!)
 

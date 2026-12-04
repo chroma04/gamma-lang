@@ -52,7 +52,7 @@ pub Visibility :: union {
 }
 
 pub ItemKind :: union {
-    /// `name :: e`, `name: T : e`, and `#global name: T = e`.
+    /// `name :: e`, and `#global name: T = e`.
     Binding: Binding
     /// Top-level `when` (§3.6). Each branch holds items declared as if at top level.
     When: WhenItems
@@ -92,7 +92,7 @@ pub Attribute :: struct {
 // ---------------------------------------------------------------------------------
 
 pub BindingKind :: union {
-    /// `x :: e` or `x: T : e`: immutable.
+    /// `x :: e`: immutable.
     Const
     /// `x := e` or `x: T = e`: mutable.
     Var

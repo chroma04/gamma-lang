@@ -28,7 +28,7 @@ str :: import "std/str"
 COLORS :: [_]image.Color(image.rgb(200, 40, 40), image.rgb(30, 90, 200), image.rgb(30, 150, 60), image.rgb(220, 140, 0), image.rgb(130, 50, 170))
 COLOR_NAMES :: [_]string("red", "blue", "green", "orange", "purple")
 GRID :: image.rgba(0, 0, 0, 40)
-MARGIN: i64 : 20
+MARGIN :: i64(20)
 
 /// The columns of the CSV text: names and values, column by column.
 Table :: struct {

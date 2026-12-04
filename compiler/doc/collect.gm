@@ -343,9 +343,12 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
         k => {
             typed_value := false
             if t := b.ty { typed_value = cx.text(t.span) is not "type" }
+            // `u8(3)` and `[4]i32(…)` convert or construct a value: the binding is a constant.
+            made := cx.constructed_type(init)
+            conversion := made is not null
             if b.kind is .Var {
                 kind = .Var
-            } else if typed_value {
+            } else if typed_value or conversion {
                 kind = .Const
             } else if k in (.OptionalType(_), .PtrType(_), .SliceType(_), .ManyPtrType(_), .ArrayType(_), .ErrorUnionType(_), .FnType(_), .ContType(_)) {
                 kind = .TypeAlias
@@ -361,6 +364,8 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
                     sig = str.format("{} :: ...", name)!
                 } else if t := b.ty {
                     sig = str.format("{}: {}", name, cx.text(t.span))!
+                } else if t := made {
+                    sig = str.format("{} :: {}(...)", name, t)!
                 } else {
                     sig = str.format("{} :: ...", name)!
                 }
@@ -383,6 +388,17 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
 
 /// Whether `name` starts with an uppercase letter.
 is_upper :: fn(name: string) -> bool => name.len > 0 and name[0] in 'A'..='Z'
+
+/// The type that `init` converts to or constructs, as written: `u8` in `u8(3)`, `[4]i32` in
+/// `[4]i32(…)`, which parses as an array type around the call.
+constructed_type :: fn(cx: ^const Cx, init: ^const ast.Expr) -> ?string {
+    e := init
+    while .ArrayType(a) := e.kind { e = a.elem }
+    if .Call(c) := e.kind {
+        if e is not init or init_text_is_primitive(cx, c.callee) { return cx.src[init.span.lo..c.callee.span.hi] }
+    }
+    return null
+}
 
 init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx.text(init.span) in PRIMITIVES
 

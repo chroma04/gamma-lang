@@ -9,7 +9,7 @@ It :: struct {
     signed: bool
 }
 
-INTS: [8]It : [_]It(
+INTS :: [8]It(
     It(bits: 8, signed: true),
     It(bits: 16, signed: true),
     It(bits: 32, signed: true),
@@ -21,10 +21,10 @@ INTS: [8]It : [_]It(
 )
 
 /// 128-bit integers, which are picked less often.
-WIDE: [2]It : [_]It(It(bits: 128, signed: true), It(bits: 128, signed: false))
+WIDE :: [2]It(It(bits: 128, signed: true), It(bits: 128, signed: false))
 
-U8: It : It(bits: 8, signed: false)
-U32: It : It(bits: 32, signed: false)
+U8 :: It(bits: 8, signed: false)
+U32 :: It(bits: 32, signed: false)
 
 /// The name of the type in Gamma source.
 it_name :: fn(t: It) -> string {
@@ -114,7 +114,7 @@ Func :: struct {
     co: bool
 }
 
-COST_LIMIT: u64 : 6000
+COST_LIMIT :: u64(6000)
 
 /// The optional language areas a program uses.
 Features :: struct {
@@ -170,4 +170,4 @@ join :: fn(parts: []const string, sep: string) -> string needs Alloc => str.join
 
 format :: str.format
 
-FIELDS: [3]string : [_]string("a", "b", "c")
+FIELDS :: [3]string("a", "b", "c")

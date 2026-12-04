@@ -172,7 +172,7 @@ sides_of :: fn() {}
 
 pub twice :: fn(x: i32) -> i32 => x * 2
 
-pub MAX: i32 : 10
+pub MAX :: i32(10)
 pub LONG :: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 pub Names :: []string
 
@@ -228,7 +228,7 @@ test "signatures and members" {
         expect_eq(kind.members.len, 1)
         expect_eq(find_decl(&m, "draw")!.sig, "#inline\ndraw :: fn(p: Point) -> i32")
         expect_eq(find_decl(&m, "twice")!.sig, "twice :: fn(x: i32) -> i32")
-        expect_eq(find_decl(&m, "MAX")!.sig, "MAX: i32 : 10")
+        expect_eq(find_decl(&m, "MAX")!.sig, "MAX :: i32(10)")
         expect_eq(find_decl(&m, "LONG")!.sig, "LONG :: ...")
         expect_eq(find_decl(&m, "linux_only")!.sig, "// when target.os is .Linux\nlinux_only :: fn()")
         expect(find_decl(&m, "MAX")!.kind is .Const)
@@ -316,7 +316,7 @@ test "HTML output is escaped and has unique anchors" {
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
-        m := read_text("//! Text.\n\n/// Docs.\npub f: bool : 1 < 2 and 3 > 2\n\n/// More.\npub contents :: fn() {}\n")
+        m := read_text("//! Text.\n\n/// Docs.\npub f :: 1 < 2 and 3 > 2\n\n/// More.\npub contents :: fn() {}\n")
         html := html_module(&m, null)
         expect(str.contains(html, "1 &lt; 2 and 3 &gt; 2"))
         expect(not str.contains(html, "<script"))

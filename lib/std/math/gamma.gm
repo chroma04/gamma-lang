@@ -12,7 +12,7 @@
 // worst error measured is 0.4999 ulp); for results in the subnormal range the
 // double rounding costs at most one more half ulp of that range.
 
-GAMMA_HI: [41]f64 : [41]f64(
+GAMMA_HI :: [41]f64(
     0x1.c5bf891b4ef6bp-1, 0x1.08ea88ee561b1p-5,
     0x1.a8c4dba620d57p-2, -0x1.b77ac1ca2eba5p-4,
     0x1.283bd374eb2a9p-3, -0x1.3d88cfe50606ep-4,
@@ -36,7 +36,7 @@ GAMMA_HI: [41]f64 : [41]f64(
     0x1.a962d891fbbbdp-23,
 )
 
-GAMMA_LO: [41]f64 : [41]f64(
+GAMMA_LO :: [41]f64(
     -0x1.618f13eb7ca89p-55, 0x1.fbccaad53b656p-59,
     -0x1.bf1c49e14f74ap-56, -0x1.b413ab6bda8dfp-59,
     0x1.e7a7ab89b0943p-57, 0x1.76730e1e45cdap-59,

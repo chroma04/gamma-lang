@@ -13,7 +13,7 @@ process :: import "std/process"
 thread :: import "std/thread"
 
 /// How many calls or loop iterations a thread runs before letting another one in.
-SLICE: u32 : 2000
+SLICE :: u32(2000)
 
 ThreadState :: union {
     Ready

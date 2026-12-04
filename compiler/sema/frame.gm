@@ -4,7 +4,7 @@
 
 /// The largest `frame_cost` a function may have: far above any real thread's stack. A
 /// call of a function with a larger frame is a stack overflow.
-pub MAX_FRAME: u64 : 1 << 30
+pub MAX_FRAME :: u64(1 << 30)
 
 /// The number of bytes charged for one call of a function with these locals and body: a
 /// fixed overhead for the return address, saved registers and spills; the locals; every

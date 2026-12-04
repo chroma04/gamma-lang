@@ -510,11 +510,11 @@ declared_name :: fn(item: string) -> string {
 DATA_GROUPS :: 16
 
 /// The ranks of declarations (see `Decl`).
-RANK_TYPE: u8 : 0
-RANK_FRAME: u8 : 1
-RANK_PROTO: u8 : 2
-RANK_DATA: u8 : 3
-RANK_INLINE: u8 : 4
+RANK_TYPE :: u8(0)
+RANK_FRAME :: u8(1)
+RANK_PROTO :: u8(2)
+RANK_DATA :: u8(3)
+RANK_INLINE :: u8(4)
 
 /// `parts` split into units by the source files of the functions: unit 0 holds the entry
 /// code; then up to `DATA_GROUPS` units of data, one unit per source file, which also makes

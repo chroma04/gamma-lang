@@ -46,7 +46,7 @@ SYNONYMS :: [_]string(
 STOPWORDS :: [_]string("a", "an", "the", "of", "to", "how", "do", "does", "what", "with", "my", "can", "i")
 
 /// How many lines a word search prints.
-SHOWN_LINES: usize : 20
+SHOWN_LINES :: usize(20)
 
 /// A word of the query and the words that it matches the start of.
 Term :: struct {
@@ -219,7 +219,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
 }
 
 /// At most this many query words count.
-MAX_TERMS: usize : 32
+MAX_TERMS :: usize(32)
 
 bit :: fn(k: usize) -> u64 => u64(1) << k.wrap(u6)
 

@@ -56,7 +56,7 @@ pick :: fn(x: Gen(u16)) -> Wide(u16)!u8 {
     return !x
 }
 
-AT_COMPILE_TIME: Outer!u8 : outer(0)
+AT_COMPILE_TIME :: outer(0)
 
 main :: fn() needs Out {
     for ok in 0..3 { print("{}\n", load(ok.to(u8), "1")) }

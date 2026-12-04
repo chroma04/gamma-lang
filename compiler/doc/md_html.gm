@@ -6,7 +6,7 @@ str :: import "std/str"
 
 /// How many levels the headings of a doc comment move down, in Markdown and HTML output,
 /// so that they sit below the heading of the item they document.
-DEMOTE: usize : 3
+DEMOTE :: usize(3)
 
 /// Appends `s` with the characters that are special in HTML replaced by entities.
 escape_into :: fn(s: string, out: ^List(u8)) needs Alloc {

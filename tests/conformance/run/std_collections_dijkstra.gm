@@ -3,7 +3,7 @@
 // struct, which also yields the paths.
 hp :: import "std/collections/heap"
 
-INF: u32 : 0xffff_ffff
+INF :: u32(0xffff_ffff)
 
 Edge :: struct {
     to: u32

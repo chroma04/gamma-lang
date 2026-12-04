@@ -191,7 +191,7 @@ pub expm1 :: fn(x: f64) -> f64 {
     return y
 }
 
-EXP2_TABLE: [512]f64 : [512]f64(
+EXP2_TABLE :: [512]f64(
     0x1.6a09e667f3d5dp-1, 0x1.9880p-44, 0x1.6b052fa751744p-1, 0x1.8000p-50,
     0x1.6c012750bd9fep-1, -0x1.8780p-45, 0x1.6cfdcddd476bfp-1, 0x1.ec00p-46,
     0x1.6dfb23c651a29p-1, -0x1.8000p-50, 0x1.6ef9298593ae3p-1, -0x1.c000p-52,

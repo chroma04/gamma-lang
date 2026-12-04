@@ -86,17 +86,6 @@ Open :: struct {
     prefix: bool
     /// The `(` is the argument list of an attribute such as `#align(8)`.
     attr: bool
-    /// A `:` was seen in the current statement or argument at this level.
-    colon: bool
-}
-
-/// Marks the end of a statement or argument at the innermost level.
-reset_colon :: fn(stack: ^List(Open), top_colon: ^bool) {
-    if stack.len > 0 {
-        stack[stack.len - 1].colon = false
-    } else {
-        top_colon^ = false
-    }
 }
 
 /// Whether the `:` token `i` is a label: `name: with …`, also in an expression.
@@ -114,8 +103,6 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
     prev: ?usize = null
     stack := list(Open)
     defer stack.deinit()
-    // The same flag for the statements outside every bracket.
-    top_colon := false
     pending_matches := list(usize)
     defer pending_matches.deinit()
     for i in 0..toks.len {
@@ -133,7 +120,6 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             .Newline => {
                 ends = false
                 prev = null
-                reset_colon(&stack, &top_colon)
                 continue
             }
             .Eof => break
@@ -150,14 +136,14 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ta = true
                     open = true
                     attr := prev_kind is .Attribute(_)
-                    stack.push(Open(info: infos.len, prefix: false, attr: attr, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: attr))!
                     ends = false
                 }
                 .LBracket => {
                     tb = ends
                     ta = true
                     open = true
-                    stack.push(Open(info: infos.len, prefix: not ends, attr: false, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: not ends, attr: false))!
                     ends = false
                 }
                 .LBrace => {
@@ -167,7 +153,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     }
                     ta = adjacent_close(src, toks, i)
                     open = true
-                    stack.push(Open(info: infos.len, prefix: false, attr: false, colon: false))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: false))!
                     ends = false
                 }
                 .RParen, .RBracket, .RBrace => {
@@ -189,7 +175,6 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                 .Comma => {
                     tb = true
                     ends = false
-                    reset_colon(&stack, &top_colon)
                 }
                 .Dot, .DotDot, .DotDotEq => {
                     tb = ends
@@ -209,17 +194,9 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ends = false
                 }
                 .Colon => {
-                    if is_label_colon(toks, i) {
-                        tb = true
-                        ends = false
-                    } else {
-                        // `name: T : value` binds a constant; the second colon is spaced.
-                        seen := if stack.len > 0 { stack[stack.len - 1].colon } else { top_colon }
-                        tb = not seen
-                        ta = false
-                        if stack.len > 0 { stack[stack.len - 1].colon = true } else { top_colon = true }
-                        ends = false
-                    }
+                    tb = true
+                    if not is_label_colon(toks, i) { ta = false }
+                    ends = false
                 }
                 .Question, .Caret => {
                     // Postfix after an operand, prefix otherwise.

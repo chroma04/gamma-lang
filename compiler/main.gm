@@ -126,7 +126,7 @@ environment:
 
 /// The compiler's stack. Its passes recurse over the syntax tree, so a long operator chain
 /// or deeply nested code needs more than a thread's default; the memory is only reserved.
-COMPILER_STACK: usize : 1 << 30
+COMPILER_STACK :: usize(1 << 30)
 
 libc :: foreign "c" {
     calloc :: fn(n, size: usize) -> ?[^]u8 needs not

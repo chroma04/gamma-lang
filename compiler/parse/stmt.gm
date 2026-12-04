@@ -149,7 +149,7 @@ binding_ahead :: fn(p: ^const Parser) -> bool {
     return p.nth_is_name(k) and p.nth(k + 1) in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon))
 }
 
-/// `names (:: | :=) e`, `names : T (: | =) e`.
+/// `names (:: | :=) e`, `names : T = e`.
 parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     start := p.lo()
     names := list(ast.Ident)
@@ -157,6 +157,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     while p.eat(.Comma) { names.push(try p.parse_name("a name"))! }
     ty: ?^ast.Expr = null
     kind := ast.BindingKind.Const
+    typed_const := false
     if p.eat(.ColonColon) {
         kind = .Const
     } else if p.eat(.ColonEq) {
@@ -165,6 +166,7 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
         ty = box(try p.parse_type())
         if p.eat(.Colon) {
             kind = .Const
+            typed_const = true
         } else if p.eat(.Assign) {
             kind = .Var
         } else {
@@ -174,7 +176,22 @@ parse_binding :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
         return !p.expected("`::`, `:=` or `:` in a binding")
     }
     init := box(try p.parse_rhs(names.len))
+    if typed_const {
+        if t := ty { p.report_typed_const(names[names.len - 1].span, t.span, init.span) }
+    }
     return ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: kind, init: init, span: p.span_from(start))
+}
+
+/// `x: T : e` is not a form: a constant or immutable binding takes its type from its
+/// value, which a conversion gives (§4.1).
+report_typed_const :: fn(p: ^Parser, name: source.Span, ty: source.Span, init: source.Span) needs Alloc {
+    d := diag.error(name.to(init), "a constant takes its type from its value: write `x :: T(e)`, which converts `e` to `T` (§4.1)")
+    edits := list(diag.Edit)
+    edits.push(diag.Edit(span: source.Span(file: name.file, lo: name.hi, hi: ty.lo), text: " :: "))!
+    edits.push(diag.Edit(span: source.Span(file: name.file, lo: ty.hi, hi: init.lo), text: "("))!
+    edits.push(diag.Edit(span: source.Span(file: name.file, lo: init.hi, hi: init.hi), text: ")"))!
+    d.add_fix_edits("write `x :: T(e)`", edits.items)
+    p.report_diag(d)
 }
 
 /// The right side of a binding or assignment with `targets` names or places. With

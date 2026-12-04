@@ -70,7 +70,7 @@ pub Arg :: union {
 
 // `-` followed by each byte value, two bytes apiece, for reporting an unknown short
 // option without allocating.
-SHORT_FORMS: [512]u8 : short_forms()
+SHORT_FORMS :: short_forms()
 
 short_forms :: fn() -> [512]u8 {
     t: [512]u8 = ---

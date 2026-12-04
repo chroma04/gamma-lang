@@ -12,15 +12,15 @@
 mem :: import "std/fixed_buffer"
 
 /// The number of sides of a triangle.
-pub SIDES: u8 : 3
+pub SIDES :: u8(3)
 
 /// A rational approximation of pi.
 pub PI_APPROX :: 355.0 / 113.0
 
-pub NO_DOC: i32 : 7
+pub NO_DOC :: i32(7)
 
 /// A long table is not shown, only its type.
-pub TABLE: [25]u32 : [_]u32(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000, 22000, 23000, 24000, 25000)
+pub TABLE :: [25]u32(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000, 13000, 14000, 15000, 16000, 17000, 18000, 19000, 20000, 21000, 22000, 23000, 24000, 25000)
 
 /// A point in the plane.
 ///
@@ -137,10 +137,10 @@ sides_of :: fn(s: Shape) -> u8 => 0
 
 /// The platform's preferred unit.
 when target.os is .Windows {
-    pub UNIT: string : "inch"
+    pub UNIT :: "inch"
 } else {
     /// Meters, except on Windows.
-    pub UNIT: string : "meter"
+    pub UNIT :: "meter"
 }
 
 /// Foreign helpers.

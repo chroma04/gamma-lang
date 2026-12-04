@@ -263,8 +263,7 @@ commas_semicolons_and_colons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "a ; b\n", "a; b\n")
     try expect_format(t, "x : i32 = 1\n", "x: i32 = 1\n")
     try expect_format(t, "struct { a : i32 ; b :u8 }\n", "struct { a: i32; b: u8 }\n")
-    try expect_format(t, "MASK: u32 : 0xFF\n", "MASK: u32 : 0xFF\n")
-    try expect_format(t, "MASK : u32 :0xFF\n", "MASK: u32 : 0xFF\n")
+    try expect_format(t, "MASK :: u32(0xFF)\n", "MASK :: u32(0xFF)\n")
     return
 }
 

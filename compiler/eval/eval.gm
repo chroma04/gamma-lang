@@ -87,15 +87,15 @@ Machine :: struct {
 }
 
 /// The function of the frame of an evaluation's own expression.
-NO_FN: u32 : 0xFFFF_FFFF
+NO_FN :: u32(0xFFFF_FFFF)
 
 /// How deeply calls may nest.
-MAX_DEPTH: u32 : 200_000
+MAX_DEPTH :: u32(200_000)
 
 /// How much host stack an evaluation may use below the point where it starts. Each call
 /// evaluated takes several kilobytes, so the host stack, not `MAX_DEPTH`, usually limits
 /// recursion; the compiler runs on a stack of 1 GiB (`COMPILER_STACK` in main.gm).
-EVAL_STACK: usize : 1 << 29
+EVAL_STACK :: usize(1 << 29)
 
 /// What evaluating an expression gives.
 pub EvalResult :: union {

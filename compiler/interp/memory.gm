@@ -15,16 +15,16 @@
 // tombstones are dropped, after which stale pointers into them are reported as unmapped
 // addresses.
 
-PAGE_BITS: u64 : 12
-PAGE: u64 : 4096
+PAGE_BITS :: u64(12)
+PAGE :: u64(4096)
 /// The smallest slot is 16 bytes, the largest half a page.
-MIN_SHIFT: u64 : 4
-MAX_SHIFT: u64 : 11
-CLASSES: usize : 8
+MIN_SHIFT :: u64(4)
+MAX_SHIFT :: u64(11)
+CLASSES :: usize(8)
 /// The shift of the pages of a large allocation: every address of them is in slot 0.
-LARGE: u64 : 63
+LARGE :: u64(63)
 /// How many tombstones of retired pages are kept.
-TOMBSTONES: usize : 65536
+TOMBSTONES :: usize(65536)
 
 pub AllocKind :: union {
     Stack

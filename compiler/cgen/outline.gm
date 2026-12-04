@@ -21,7 +21,7 @@
 
 /// The size of a function body, in expression nodes, above which its long blocks are split
 /// into helpers. The largest functions of ordinary programs stay below it.
-LONG_BODY: u32 : 1500
+LONG_BODY :: u32(1500)
 
 /// A label outside a helper that its code jumps to, with the index of its scope (`null`
 /// for the function's own labels).

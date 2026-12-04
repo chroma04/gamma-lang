@@ -77,10 +77,10 @@ VmLoop :: struct {
 }
 
 /// The `VmLoop.defers` of a loop without deferred statements.
-NO_DEFERS: u32 : 0xFFFF_FFFF
+NO_DEFERS :: u32(0xFFFF_FFFF)
 
 /// The `VmLoop.cx` of a loop without `with`s.
-NO_CX: u32 : 0xFFFF_FFFF
+NO_CX :: u32(0xFFFF_FFFF)
 
 Ins :: union {
     Const: (r: u32, v: u64)
@@ -254,7 +254,7 @@ Dest :: union {
 // in is in `bc.gm`).
 
 /// What `vm_framed` returns as the next instruction when the body returned.
-VM_RETURN: usize : ~usize(0)
+VM_RETURN :: ~usize(0)
 
 /// Runs the compiled body `body` in the frame of `a`, whose storage has room for its slots
 /// and registers; its result goes to `ret`.
@@ -1766,7 +1766,7 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
 
 /// The arguments of a builtin operation that the machine keeps without allocating
 /// (`vm_builtin`).
-MAX_BUILTIN_ARGS: usize : 6
+MAX_BUILTIN_ARGS :: usize(6)
 
 /// Calls `f` (capturing `env`, in context `cx`, a clause of the `with` `installing` if any)
 /// with the arguments `args` of the body `caller`, after the handler

@@ -85,7 +85,7 @@ lint_diag :: fn(span: source.Span, code: string, message: string) -> diag.Diagno
 
 /// How a local's name is declared, which decides how an unused one can be fixed.
 pub Site :: union {
-    /// `x := e`, `x :: e`, `x: T = e` or `x: T : e`. `op` is the binding operator.
+    /// `x := e`, `x :: e` or `x: T = e`. `op` is the binding operator.
     /// `keep_mutable`: making it immutable could change what the initializer means (a
     /// literal becomes an untyped constant, an intrinsic may be evaluated at compile time),
     /// so there is no fix; `fn_lit`: the initializer is a function literal, which would
@@ -249,10 +249,14 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             site := sites.get(span) else return null
             .Single(mutable, typed, ?op, keep_mutable, fn_lit, uninit) := site else return null
             if not mutable or fn_lit or uninit { return null }
-            marker := if typed { ":" } else { "::" }
-            d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `{}`", name, marker)!)
+            if typed {
+                // `x: T = e` has no immutable form with the type written; `x :: e` or
+                // `x :: T(e)` may change what `e` means, so there is no fix.
+                return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name)!)
+            }
+            d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name)!)
             if o := op {
-                if not keep_mutable { d.add_fix("make the binding immutable", o, marker) }
+                if not keep_mutable { d.add_fix("make the binding immutable", o, "::") }
             }
             return d
         }

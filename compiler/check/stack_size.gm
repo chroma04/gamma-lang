@@ -8,13 +8,13 @@
 // `ctl` clauses count for the function containing it.
 
 /// The smallest fiber stack (§14.1), in bytes.
-MIN_STACK: u64 : 16384
+MIN_STACK :: u64(16384)
 
 /// The bytes at the end of every fiber stack that Gamma frames may not use.
-STACK_RESERVE: u64 : 8192
+STACK_RESERVE :: u64(8192)
 
 /// What `@stack_size` adds for the fiber's own start-up frames and for a `ctl` perform.
-STACK_BASE: u64 : 1024
+STACK_BASE :: u64(1024)
 
 /// A handler installed by an enclosing `with`, and its clauses by operation.
 StackHandler :: struct {

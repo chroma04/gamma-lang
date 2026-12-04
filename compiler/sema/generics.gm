@@ -276,7 +276,7 @@ pub add_shared_fn :: fn(s: ^Sema, sig: FnSig, kind: tir.FnKind) -> u32 needs All
 pub template_marker :: fn(s: ^Sema) -> Ty needs Alloc => s.tys.intern(.Value(.Str("{template}")))
 
 /// How deeply generic instantiations may nest (§16.7).
-MAX_MONO_DEPTH: u32 : 256
+MAX_MONO_DEPTH :: u32(256)
 
 /// An instance whose generic body's calls are still to be followed: the instances they
 /// call are instantiated in turn.

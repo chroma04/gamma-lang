@@ -2,8 +2,8 @@
 
 str :: import "std/str"
 
-ASSIGN_OPS: [9]string : [_]string("+%=", "-%=", "*%=", "+|=", "-|=", "*|=", "&=", "|=", "~=")
-TRAP_OPS: [3]string : [_]string("+=", "-=", "*=")
+ASSIGN_OPS :: [9]string("+%=", "-%=", "*%=", "+|=", "-|=", "*|=", "&=", "|=", "~=")
+TRAP_OPS :: [3]string("+=", "-=", "*=")
 
 push_var :: fn(g: ^Gen, name: string, ty: Ty, assignable: bool) needs Alloc {
     g.vars.push(Var(name: name, ty: ty, assignable: assignable))!

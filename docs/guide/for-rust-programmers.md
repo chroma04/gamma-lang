@@ -117,7 +117,7 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | --- | --- | --- |
 | `let x = e;` | `x :: e` | immutable binding |
 | `let mut x = e;` | `x := e` | mutable variable |
-| `let x: T = e;` / `let mut x: T = e;` | `x: T : e` / `x: T = e` | annotated forms |
+| `let x: T = e;` / `let mut x: T = e;` | `x :: T(e)` / `x: T = e` | a typed immutable binding converts its value |
 | shadowing, `let x = x + 1;` | not allowed in a function | pick a new name ([below](#bindings-and-mutability)) |
 | `Option<T>`, `None`, `Some(x)` | `?T`, `null`, `x` | `Some` wraps implicitly |
 | `Result<T, E>`, `Err(e)`, `Ok(x)` | `E!T`, `!e`, `x` | error type first |
@@ -178,7 +178,7 @@ main :: fn() needs Out {
     greeting :: "hello"       // let greeting = "hello";
     count := 0                // let mut count = ...;
     ratio: f32 = 0.5          // let mut ratio: f32 = 0.5;
-    LIMIT: usize : 4096       // let limit: usize = 4096;
+    LIMIT :: usize(4096)      // let limit: usize = 4096;
     count += 1
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }

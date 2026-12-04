@@ -455,6 +455,15 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         cx.obligations.push(.Conversion(v.ty, t, span))!
         return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
     }
+    // Arithmetic on literals is an untyped constant expression, evaluated exactly and then
+    // given the target type, as `x: T = e` would (§6.2): `f64(1 << 60)`.
+    if is_literal_tree(&x) and not (x.kind is .Int(_) or x.kind is .Float(_)) and (tys.is_integer(t) or tys.kind(t) is .Float(_)) {
+        if r := cx.try_untyped(&x) and .Ok(u) := r and u is not .Bool(_) {
+            c := cx.coerce(cx.untyped_literal(&u, x.span), t)
+            c.span = span
+            return c
+        }
+    }
     // Only an untyped literal (or arithmetic on literals) takes its type from the target.
     v := cx.expr(&x, if is_literal_tree(&x) { t } else { null })
     if cx.infer.var_kind(tys, v.ty) is not null and (tys.is_integer(t) or (tys.kind(t) is .Float(_) and tir_literal(v))) {

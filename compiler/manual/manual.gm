@@ -210,8 +210,8 @@ excerpt :: fn(line: string, at, len: usize) -> string needs Alloc {
     return str.format("{}{}{}", if lo > 0 { "…" } else { "" }, str.trim(line[lo..hi]), if hi < line.len { "…" } else { "" })!
 }
 
-EXCERPT_BEFORE: usize : 60
-EXCERPT_AFTER: usize : 140
+EXCERPT_BEFORE :: usize(60)
+EXCERPT_AFTER :: usize(140)
 
 is_continuation :: fn(b: u8) -> bool => b >= 0x80 and b < 0xC0
 

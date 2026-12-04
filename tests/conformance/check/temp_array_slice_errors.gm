@@ -25,6 +25,6 @@ mutable :: fn() {
     _ = ys
 }
 WHOLE :: [_]i64(1, 2)
-KEPT : []const i64 : [_]i64(1, 2)   //~ ERROR does not outlive compile-time evaluation
+KEPT :: [_]i64(1, 2)[..]   //~ ERROR does not outlive compile-time evaluation
 SLICED :: WHOLE[..]
 main :: fn() { _ = SLICED }

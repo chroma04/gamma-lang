@@ -18,7 +18,7 @@ features :: fn(r: ^rng.Rng) -> Features {
     return Features(generics: generics, strings: strings, effects: effects, fibers: fibers)
 }
 
-STRINGS: [16]string : [_]string(
+STRINGS :: [16]string(
     "",
     "a",
     "hello",
@@ -37,10 +37,10 @@ STRINGS: [16]string : [_]string(
     "日本",
 )
 
-NEEDLES: [10]string : [_]string("a", "e", "l", "o", "ab", "hello", "12", "-", "z", " ")
-CLOSURE_OPS: [4]string : [_]string("+%", "-%", "~", "*%")
-SPECS: [5]string : [_]string("{:>6}", "{:<5}", "{:^7}", "{:04}", "[{}]")
-SEPS: [5]string : [_]string("", "-", ",", " ", "/")
+NEEDLES :: [10]string("a", "e", "l", "o", "ab", "hello", "12", "-", "z", " ")
+CLOSURE_OPS :: [4]string("+%", "-%", "~", "*%")
+SPECS :: [5]string("{:>6}", "{:<5}", "{:^7}", "{:04}", "[{}]")
+SEPS :: [5]string("", "-", ",", " ", "/")
 
 /// The handlers installed around a block (see `open_with`).
 With :: struct {

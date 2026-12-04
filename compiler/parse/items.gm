@@ -25,7 +25,7 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
             ast.ItemKind.Intrinsic(box(try p.parse_expr()))
         }
         .Ident(_), .Underscore, .Keyword(_) if p.binding_ahead() => .Binding(try p.parse_binding())
-        .Ident(_) if p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) in (.Punct(.ColonColon), .Punct(.Colon)) => .Binding(try p.parse_type_member())
+        .Ident(_) if p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member())
         _ => return !p.expected("a declaration")
     }
     return ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
@@ -39,18 +39,12 @@ parse_type_member :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     _ = p.eat(.Dot)
     member := try p.parse_name("a name")
     name := ast.Ident(name: str.format("{}.{}", owner.name, member.name)!, span: owner.span.to(member.span))
-    ty: ?^ast.Expr = null
-    if p.eat(.Colon) {
-        ty = box(try p.parse_type())
-        if not p.eat(.Colon) { return !p.expected("`:` and a function after the type") }
-    } else if not p.eat(.ColonColon) {
-        return !p.expected("`::`")
-    }
+    if not p.eat(.ColonColon) { return !p.expected("`::`") }
     init := box(try p.parse_expr())
     if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)!) }
     names := list(ast.Ident)
     names.push(name)!
-    return ast.Binding(id: p.next_id(), names: names.items, ty: ty, kind: .Const, init: init, span: p.span_from(start))
+    return ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
 }
 
 /// `pub`, `pub(package)` or nothing (§3.3).

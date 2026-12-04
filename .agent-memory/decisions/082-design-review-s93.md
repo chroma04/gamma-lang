@@ -129,6 +129,12 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
     (check/methods.gm → handlers.gm `cancel_call`); keyword `cancel` removed (31 left;
     tree-sitter, editors, play.js updated). Migration script idea: text rewrite of the last
     call group, since every old `resume X(…)` was the call form.
+    DONE s94: `x: T : e` is a parse error with a fix to `x :: T(e)` (parse/stmt.gm
+    `report_typed_const`; type members accept only `::`). check/call.gm `conversion` folds
+    any untyped literal tree first, so `f64(1 << 100)` stays exact. doc/collect.gm
+    `constructed_type` keeps `X :: u8(3)` / `[N]T(…)` a Const (was read as a type alias).
+    fmt/classify.gm lost its second-colon spacing. Migration: 83 files; `[N]T :` with a call
+    initializer became a plain call (construction is not conversion).
 
 ## Drops proposed (unused or privileged)
 - Complex numbers as a language feature (`j` literals, complex untyped constants, complex

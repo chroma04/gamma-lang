@@ -15,11 +15,11 @@ thread :: import "std/thread"
 tir :: import "../tir"
 
 /// The error code of `EBADF`, which a handle that is not open gets.
-SYS_BADF: i64 : -1009
+SYS_BADF :: i64(-1009)
 /// The error code of `IoError.InvalidInput`.
-SYS_INVALID: i64 : -8
+SYS_INVALID :: i64(-8)
 /// The error code of `IoError.TimedOut`.
-SYS_TIMED_OUT: i64 : -12
+SYS_TIMED_OUT :: i64(-12)
 
 /// The open files, directories, sockets and children, by handle.
 SysState :: struct {

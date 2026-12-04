@@ -8,6 +8,12 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **A constant is `x :: e`; `x: T : e` is gone.** A constant's type is its value's, so a
+  constant of another type converts its value: `MASK :: u32(0xFF)`, `TABLE ::
+  [4]i32(1, 2, 3, 4)`. The conversion accepts any expression that evaluates to an untyped
+  constant, so `LIMIT :: u64(1 << 40)` keeps exact arithmetic. The old form is a parse
+  error with a fix, and the repository is migrated (spec §4.1, §6.2, §6.3, Appendix A).
+  `gamma doc` shows a long table as `TABLE :: [25]u32(...)`.
 - **`resume k, v` and `k.cancel()`.** `resume k` resumes a continuation with `()` and
   `resume k, v` with a value; `k` is any postfix expression, so `resume self.next()` resumes
   the continuation a call returns, which `resume k(v)` could not express. Cancelling, which

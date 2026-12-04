@@ -10,7 +10,7 @@
 rng :: import "../rng"
 str :: import "std/str"
 
-TRAP_BIAS: [6]usize : [_]usize(0, 0, 1, 3, 10, 40)
+TRAP_BIAS :: [6]usize(0, 0, 1, 3, 10, 40)
 
 /// The program of `seed`, allocated with the ambient allocator.
 pub program :: fn(seed: u64) -> string needs Alloc {

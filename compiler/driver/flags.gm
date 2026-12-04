@@ -338,7 +338,7 @@ pub format_of :: fn(value: string) -> diag.Format => match value {
 }
 
 /// The column where the descriptions of the options start.
-HELP_COLUMN: usize : 30
+HELP_COLUMN :: usize(30)
 
 /// How the usage text shows an option's spellings: `-j <n>`, `--jobs=<n>`.
 syntax :: fn(spec: ^const OptionSpec) -> string needs Alloc {

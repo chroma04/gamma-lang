@@ -185,13 +185,13 @@ Mark :: struct {
     top: usize
 }
 
-CHUNK: usize : 1 << 20
+CHUNK :: usize(1 << 20)
 
 /// Where code addresses (function pointers) start; each function has 16 bytes.
-CODE_BASE: u64 : 0x1000
+CODE_BASE :: u64(0x1000)
 
 /// How deeply calls may nest.
-MAX_DEPTH: u32 : 200_000
+MAX_DEPTH :: u32(200_000)
 
 pub Machine :: struct {
     p: ^Prog

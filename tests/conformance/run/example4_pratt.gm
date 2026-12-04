@@ -176,7 +176,7 @@ infix :: fn(k: Kind) -> ?Infix => match k {
     _ => null
 }
 
-PREFIX_BP: u8 : 15
+PREFIX_BP :: u8(15)
 
 parse_expr :: fn(p: ^Parser, min_bp: u8) -> Failure!^Node needs Alloc {
     t := bump(p)

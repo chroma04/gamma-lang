@@ -28,8 +28,8 @@ Header :: struct {
 @static_assert(@size_of(Header) is 16, "Header must match the on-disk format")
 
 BLOCK :: 4096
-MASK: u32 : 0xFF_FF
-LIMIT: usize : BLOCK * 2
+MASK :: u32(0xFF_FF)
+LIMIT :: usize(BLOCK * 2)
 
 main :: fn() -> u8 needs Out {
     print("hello, world\n")

@@ -46,7 +46,7 @@ Verifier :: struct {
 }
 
 /// What `Verifier.open` holds where a `defer`'s body starts: no branch may cross it.
-NO_LABEL: u32 : 0xFFFF_FFFF
+NO_LABEL :: u32(0xFFFF_FFFF)
 
 fault :: fn(v: ^Verifier, text: string) needs Alloc {
     v.errors.push(text)!

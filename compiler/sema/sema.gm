@@ -602,7 +602,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
 }
 
 /// The default number of steps of one compile-time evaluation (§17.3).
-STEP_BUDGET: u64 : 50_000_000
+STEP_BUDGET :: u64(50_000_000)
 
 /// The checked form of function `f`: an instance of a generic function has the body
 /// produced for its arguments, once it is.
@@ -613,7 +613,7 @@ pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
 
 /// The function id that stands for "no function" where code outside any function (a
 /// constant's initializer) is walked.
-pub NO_FN: u32 : 0xFFFF_FFFF
+pub NO_FN :: u32(0xFFFF_FFFF)
 
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {

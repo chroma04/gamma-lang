@@ -279,7 +279,7 @@ Note that `@atomic_cas` reports *success* as `null` and failure as the value it 
 Memory-mapped I/O needs loads and stores that the compiler may not elide, merge or reorder. `@volatile_load(p)` and `@volatile_store(p, v)` do that; `p` points to an integer, float, pointer or `#bits` type. Both perform `Sys`. Getting a pointer from a hardware address is `n.to_ptr(P)`, which gives a `?P` that is `null` for address 0:
 
 ```gamma
-UART_BASE: usize : 0x1000_0000
+UART_BASE :: usize(0x1000_0000)
 
 uart_ready :: fn() -> bool needs Sys {
     status := UART_BASE.to_ptr(^const u32) else return false
