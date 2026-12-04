@@ -217,6 +217,7 @@ The element `i` of an array, or `null` if `v` is not an array or `i` is out of r
 ### `deinit`
 
 ```gamma
+#invalidates(d)
 deinit :: fn(d: ^Document)
 ```
 

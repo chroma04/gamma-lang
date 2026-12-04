@@ -120,6 +120,7 @@ A copy of `a`, with memory from the same allocator.
 ### `deinit`
 
 ```gamma
+#invalidates(z)
 deinit :: fn(z: ^Int)
 ```
 

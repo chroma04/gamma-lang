@@ -139,6 +139,7 @@ The members in increasing order. The set must not change during the iteration.
 ### `deinit`
 
 ```gamma
+#invalidates(b)
 deinit :: fn(b: ^BitSet)
 ```
 

@@ -304,7 +304,26 @@ reuse :: fn() needs Alloc + Out {
 }
 ```
 
-The check follows each function body by itself and needs no annotations. It knows only `free`, `free_aligned`, `destroy` and the ends of scopes; it sees through copies (`alias := buf; free(alias)` kills `buf` too), through `if` and `match` (a value freed on every branch is dead after them), and through `defer` and `errdefer`. It assumes alive whatever it cannot see: a value freed on only one path, freed inside a call, or reached through a pointer or a struct field. So what it rejects is wrong on every path that reaches it, and it misses many mistakes; those are what Safe builds are for.
+The check follows each function body by itself and needs no annotations. It knows `free`, `free_aligned`, `destroy`, the ends of scopes and the contracts below; it sees through copies (`alias := buf; free(alias)` kills `buf` too), through `if` and `match` (a value freed on every branch is dead after them), and through `defer` and `errdefer`. It assumes alive whatever it cannot see: a value freed on only one path, or inside a call with no contract. So what it rejects is wrong on every path that reaches it, and it misses many mistakes; those are what Safe builds are for.
+
+### Contracts: `#tied` and `#invalidates`
+
+Two attributes on a function tell callers what it does to the memory its arguments reach. `#invalidates(l)` says a call may free or move the memory that `l` owns: the memory reached through the pointers stored in what `l` points to. `#tied(m)` says the result points into memory reached through `m`. The core containers declare them: `push`, `insert`, `extend`, `reserve` and `deinit` of a list, `put`, `remove` and `deinit` of a map, and `deinit` of an arena are `#invalidates`; a map's `get_ptr` and an arena's `allocator` are `#tied`. So a pointer into a list does not survive a `push`, even when the capacity happened to suffice:
+
+```gamma
+grow :: fn() needs Alloc + Out {
+    l := list(i32)
+    defer l.deinit()
+    l.push(1)
+    p := &l[0]
+    l.push(2)
+    print("{}\n", p^)        // error: `p` is used after a call of `push`, which may move it
+    p = &l[0]                // fine: taken again after the call
+    print("{}\n", p^)
+}
+```
+
+Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()`. Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l` leaves the old items alive. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7).
 
 ## What can still go wrong
 

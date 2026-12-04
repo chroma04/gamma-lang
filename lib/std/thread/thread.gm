@@ -308,6 +308,7 @@ pub close :: fn(T: type, c: ^Channel(T)) needs Sys {
 
 /// Frees the channel's buffer through its own allocator. No thread may use the channel
 /// afterwards.
+#invalidates(c)
 pub deinit :: fn(T: type, c: ^Channel(T)) {
     c.alloc.vt.free(c.alloc.data, c.buf.ptr.cast([^]u8), @size_of(T) * c.buf.len, @align_of(T))
     c.buf = empty_slice(T)

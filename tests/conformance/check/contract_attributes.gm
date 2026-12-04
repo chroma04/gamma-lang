@@ -1,0 +1,24 @@
+//! stage: check
+// `#tied` and `#invalidates` name parameters that hold a pointer; `#tied` names one, and
+// needs a result that can hold a pointer (§15.7, §20.2).
+Buf :: struct { data: []u8, n: usize }
+
+#tied(n) //~ ERROR `n` is a `usize`, which holds no pointer
+not_a_pointer :: fn(n: usize) -> []u8 => empty_slice(u8)
+
+#tied(b) //~ ERROR `#tied` needs a result that can hold a pointer, but `no_pointer_result` returns `usize`
+no_pointer_result :: fn(b: ^Buf) -> usize => b.n
+
+#invalidates(c) //~ ERROR `c` is not a parameter of `unknown_parameter`
+unknown_parameter :: fn(b: ^Buf) {}
+
+#tied //~ ERROR `#tied` names the parameter the result points into
+no_argument :: fn(b: ^Buf) -> ^Buf => b
+
+#tied(a, b) //~ ERROR `#tied` names the parameter the result points into
+two_arguments :: fn(a, b: ^Buf) -> ^Buf => b
+
+#invalidates(b) //~ ERROR `#invalidates` applies only to a function
+not_a_function :: 5
+
+main :: fn() {}

@@ -93,6 +93,7 @@ The number of elements the deque can hold before it must grow.
 ### `reserve`
 
 ```gamma
+#invalidates(d)
 reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc
 ```
 
@@ -101,6 +102,7 @@ Makes room for at least `extra` more elements without further allocation.
 ### `push_back`
 
 ```gamma
+#invalidates(d)
 push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc
 ```
 
@@ -109,6 +111,7 @@ Appends `x` at the back.
 ### `push_front`
 
 ```gamma
+#invalidates(d)
 push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc
 ```
 
@@ -157,6 +160,7 @@ The element at index `i`, counting from the front, if there is one.
 ### `get_ptr`
 
 ```gamma
+#tied(d)
 get_ptr :: fn(T: type, d: ^Deque(T), i: usize) -> ?^T
 ```
 
@@ -174,6 +178,7 @@ Removes every element, keeping the storage.
 ### `deinit`
 
 ```gamma
+#invalidates(d)
 deinit :: fn(T: type, d: ^Deque(T))
 ```
 

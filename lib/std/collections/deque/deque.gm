@@ -54,6 +54,7 @@ pub is_empty :: fn(T: type, d: ^const Deque(T)) -> bool => d.count is 0
 pub capacity :: fn(T: type, d: ^const Deque(T)) -> usize => d.buf.len
 
 /// Makes room for at least `extra` more elements without further allocation.
+#invalidates(d)
 pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc {
     n := d.count
     cap := d.buf.len
@@ -76,6 +77,7 @@ pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc {
 }
 
 /// Appends `x` at the back.
+#invalidates(d)
 pub push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
     reserve(d, 1)
     d.buf[slot(d, d.count)] = x
@@ -84,6 +86,7 @@ pub push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
 }
 
 /// Prepends `x` at the front.
+#invalidates(d)
 pub push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
     reserve(d, 1)
     d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 }
@@ -129,6 +132,7 @@ pub get :: fn(T: type, d: ^const Deque(T), i: usize) -> ?T {
 
 /// A pointer to the element at index `i`, so it can be read or updated in place. It is
 /// valid until the next push or `reserve`.
+#tied(d)
 pub get_ptr :: fn(T: type, d: ^Deque(T), i: usize) -> ?^T {
     if i >= d.count { return null }
     return &d.buf[slot(d, i)]
@@ -141,6 +145,7 @@ pub clear :: fn(T: type, d: ^Deque(T)) {
 }
 
 /// Frees the deque's storage through its own allocator.
+#invalidates(d)
 pub deinit :: fn(T: type, d: ^Deque(T)) {
     if d.buf.len > 0 {
         d.alloc.vt.free(d.alloc.data, d.buf.ptr.cast([^]u8), @size_of(T) * d.buf.len, @align_of(T))

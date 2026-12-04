@@ -98,6 +98,7 @@ sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
 }
 
 /// Adds `x`.
+#invalidates(h)
 pub push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc {
     h.data.push(x)
     sift_up(h, h.data.len - 1)
@@ -132,6 +133,7 @@ pub clear :: fn(T: type, h: ^Heap(T)) {
 }
 
 /// Frees the heap's storage through its own allocator.
+#invalidates(h)
 pub deinit :: fn(T: type, h: ^Heap(T)) {
     h.data.deinit()
 }

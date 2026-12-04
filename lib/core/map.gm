@@ -121,6 +121,7 @@ grow_raw :: fn(m: ^RawMap, size, align: usize, hash_slot: ^fn(slot: [^]const u8,
 }
 
 /// Sets the value of `k`, adding it if absent.
+#invalidates(m)
 pub put :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
               m: ^HashMap(K, V, hash, eq), k: K, v: V) needs Alloc {
     if i := m.find(&k) {
@@ -141,6 +142,7 @@ pub get :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?
 
 /// A pointer to the value stored for `k`, if present, so it can be read or updated in
 /// place. It is valid until the next insertion or removal.
+#tied(m)
 pub get_ptr :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                   m: ^HashMap(K, V, hash, eq), k: K) -> ?^V {
     i := m.find(&k) else return null
@@ -158,6 +160,7 @@ pub Entry :: struct(K, V: type) {
 /// The entry for `k`, first storing `k` and `default` if `k` is absent. When it was absent
 /// (`found` is false), the stored key may be replaced by an equal one, such as a copy the
 /// map should own: `if not e.found { e.key^ = dupe(word) }`.
+#tied(m) #invalidates(m)
 pub entry :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                 m: ^HashMap(K, V, hash, eq), k: K, default: V) -> Entry(K, V) needs Alloc {
     if i := m.find(&k) { return Entry(K, V)(key: &m.slots[i].key, value: &m.slots[i].value, found: true) }
@@ -174,6 +177,7 @@ pub contains :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq
 }
 
 /// Removes `k`, returning its value if it was present.
+#invalidates(m)
 pub remove :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                  m: ^HashMap(K, V, hash, eq), k: K) -> ?V {
     i := m.find(&k) else return null
@@ -184,6 +188,7 @@ pub remove :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :
 
 /// Removes `k`, returning the stored key and its value if it was present, so that a key
 /// the map owned can be released.
+#invalidates(m)
 pub remove_entry :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                        m: ^HashMap(K, V, hash, eq), k: K) -> ?(key: K, value: V) {
     i := m.find(&k) else return null
@@ -232,6 +237,7 @@ pub clear :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq ::
 }
 
 /// Frees the map's storage through its own allocator.
+#invalidates(m)
 pub deinit :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                  m: ^HashMap(K, V, hash, eq)) {
     if m.slots.len > 0 {

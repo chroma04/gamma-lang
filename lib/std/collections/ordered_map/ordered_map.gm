@@ -131,6 +131,7 @@ pub get :: fn(K, V: type, m: ^const OrderedMap(K, V), k: K) -> ?V {
 
 /// A pointer to the value stored for `k`, if present, so it can be read or updated in place.
 /// It is valid until the next insertion or removal.
+#tied(m)
 pub get_ptr :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?^V {
     r := locate(m, &k) else return null
     return &r.node.vals[r.at]
@@ -175,6 +176,7 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) needs 
 
 /// Sets the value of `k`, adding it if absent. When `k` is already present its stored key
 /// is kept (the new one is equal under the ordering).
+#invalidates(m)
 pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc {
     if r := locate(m, &k) {
         r.node.vals[r.at] = v
@@ -389,12 +391,14 @@ take :: fn(K, V: type, m: ^OrderedMap(K, V), k: ^const K) -> ?(key: K, value: V)
 }
 
 /// Removes `k`, returning its value if it was present.
+#invalidates(m)
 pub remove :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?V {
     r := take(m, &k) else return null
     return r.value
 }
 
 /// Removes `k`, returning the stored key and its value if it was present.
+#invalidates(m)
 pub remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?(key: K, value: V) {
     return take(m, &k)
 }
@@ -472,6 +476,7 @@ pub range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield(
 }
 
 /// Removes every entry and frees the nodes.
+#invalidates(m)
 pub clear :: fn(K, V: type, m: ^OrderedMap(K, V)) {
     if root := m.root { free_tree(m.alloc, root) }
     m.root = null
@@ -479,6 +484,7 @@ pub clear :: fn(K, V: type, m: ^OrderedMap(K, V)) {
 }
 
 /// Frees the map's storage through its own allocator.
+#invalidates(m)
 pub deinit :: fn(K, V: type, m: ^OrderedMap(K, V)) {
     clear(m)
 }

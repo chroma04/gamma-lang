@@ -1,4 +1,4 @@
-# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phase 1 done (s98), phase 2 next
+# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phases 1-2 done (s98), 2d lints + 3 next
 
 User brief (s98): beef up compile-time memory safety; permissive (reject only if provably
 unsafe), annotation-minimal (sacrifice power before demanding annotations); Safe = Fil-C
@@ -32,6 +32,35 @@ changes OK. Full plan, literature, alternatives: docs/design/compile-time-memory
 - Not done in phase 1: kills at `with … on` completion (moved to phase 4); a `break v`
   conformance case (only `with`/`for`-with-value can deliver one; covered by code only).
 - Bug fixed alongside: literal-typed `&a` into `?^T`/`E!^T` (check/coerce.gm wrap path).
+
+## Phase 2 as built (s98; spec §15.7 is normative)
+- sema: `FnSig.tied: ?u32`, `FnSig.invalidates: u64` (param-index bits), set by
+  `apply_contract` (sema.gm) from attrs collected in compute_decl; `holds_pointer`
+  (generics.gm). Hover: ide/info.gm `fn_contracts`. doc prints attrs from source; fmt keeps.
+- dead.gm anchors, 3 low bits: Local 0, Token 1, Param 2, Own 3, Owned(id) 4 (id into
+  `w.owned: List(DvOwnedKey{root, path: []u32})`, interned per body), whole-marker 5
+  (`dv_exact(a)`: value points at the WHOLE object a). `dv_locate` → DvLoc{anchors, root,
+  path}: Local → root itself; Field extends path; Deref(x) root = x's single whole anchor;
+  Index/other → no root. invalidate kills `dv_owned_under(root, path)` (prefix). Assign and
+  mutable `^T` args to contract-less params FORGET (not kill) owned-below. Tied result =
+  Owned(argplace) ∪ (arg anchors minus whole, only if param is ptr/slice to pointer-free
+  data: `dv_points_into`). Regions: new/make/make_fill/make_aligned/dupe directly in
+  `with E` (E: prelude Allocator) get E's owned anchors.
+- Prescan: contract calls set `kills` only if a non-param tracked local (or mutable param)
+  exists or the body has a defer (DvScan.contract/defers).
+- Annotated (48 std + core list/map/arena): see CHANGELOG Unreleased. NOT annotated on
+  purpose: bytes.Reader take/rest, str.Builder (no kills; tied adds nothing), csv `next`
+  #invalidates (would kill the header's fields too: owned granularity is per field path).
+- Corpus gate: full tools/test.sh clean except tests that did it on purpose
+  (safe/arena_after_deinit moved its allocation into a helper; lint stale_element_pointer
+  lost 4 cases that are now errors → check/contracts.gm).
+- Mutation run (scratch script: defer X → X): free 27/29 compile (2 in test blocks, not
+  analysed by check); deinit 157 equivalent (container reuse is legal). Lint 0, Debug 0.
+- Cost (callgrind, `check compiler`): pass 177M Ir = 7.9% (phase 1: 82M, 3.1%); walks
+  1,057/5,050 bodies (phase 1: 317). Dropped nothing else; idea if needed: fuse prescan
+  into check_dangling_addresses' walk (prescan alone ~60M).
+- Build: lib/core attrs need the two-stage build (stage A = new compiler/ + main's lib,
+  built by the old seed compiler; stage B by A) and `tools/refresh-seed.sh stageB`.
 
 ## Chosen shape
 - Compile errors = *manifest* errors (incorrectness-logic sense): a spec-defined MUST

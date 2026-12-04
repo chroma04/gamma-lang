@@ -88,6 +88,7 @@ pub reader :: fn(text: string, opts: Options = Options()) -> Reader needs Alloc 
 }
 
 /// Releases the reader's memory. Fields it returned are no longer valid.
+#invalidates(r)
 pub deinit :: fn(r: ^Reader) {
     r.buf.deinit()
     r.ends.deinit()
@@ -163,6 +164,7 @@ unquoted :: fn(r: ^Reader) -> Error!() needs Alloc {
 
 /// The next record, or `null` at the end of the text. The fields stay valid until the next
 /// call of `next` or `deinit`; copy those you keep (`dupe`).
+#tied(r)
 pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
     while line_break(r) {}                      // empty lines
     if r.at >= r.text.len { return null }
@@ -195,6 +197,7 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
 /// Reads the next record, as `next` does, as the header: its fields stay valid until
 /// `deinit` rather than until the next call. Call it first for a file whose first record
 /// names the columns; it returns the empty list at the end of the text.
+#tied(r)
 pub header :: fn(r: ^Reader) -> Error![]const string needs Alloc {
     if (try next(r)) is null { return empty_slice(string) }
     r.head_buf.clear()

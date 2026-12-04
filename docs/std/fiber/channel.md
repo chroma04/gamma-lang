@@ -80,6 +80,7 @@ allocator.
 ### `deinit`
 
 ```gamma
+#invalidates(c)
 deinit :: fn(T: type, c: ^Channel(T))
 ```
 

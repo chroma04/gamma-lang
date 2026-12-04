@@ -83,6 +83,7 @@ The number of elements the list can hold before it must grow.
 ### `reserve`
 
 ```gamma
+#invalidates(l)
 reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc
 ```
 
@@ -91,6 +92,7 @@ Makes room for at least `extra` more elements without further allocation.
 ### `push`
 
 ```gamma
+#invalidates(l)
 push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc
 ```
 
@@ -99,6 +101,7 @@ Appends `x`.
 ### `extend`
 
 ```gamma
+#invalidates(l)
 extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc
 ```
 
@@ -107,6 +110,7 @@ Appends the elements of `xs`, which may be part of the list itself.
 ### `insert`
 
 ```gamma
+#invalidates(l)
 insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc
 ```
 
@@ -158,6 +162,7 @@ Removes every element, keeping the storage.
 ### `deinit`
 
 ```gamma
+#invalidates(l)
 deinit :: fn(S: type, l: ^SoaList(S))
 ```
 

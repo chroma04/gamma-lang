@@ -326,6 +326,7 @@ Closes the channel: later sends fail, and blocked senders and receivers wake up.
 ### `deinit`
 
 ```gamma
+#invalidates(c)
 deinit :: fn(T: type, c: ^Channel(T))
 ```
 

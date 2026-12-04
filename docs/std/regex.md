@@ -118,6 +118,7 @@ Compiles `pattern`, using the current allocator for the regex.
 ### `deinit`
 
 ```gamma
+#invalidates(re)
 deinit :: fn(re: ^Regex)
 ```
 

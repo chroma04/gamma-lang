@@ -125,6 +125,7 @@ uses for the fields of the current record.
 ### `deinit`
 
 ```gamma
+#invalidates(r)
 deinit :: fn(r: ^Reader)
 ```
 
@@ -133,6 +134,7 @@ Releases the reader's memory. Fields it returned are no longer valid.
 ### `next`
 
 ```gamma
+#tied(r)
 next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc
 ```
 
@@ -142,6 +144,7 @@ call of `next` or `deinit`; copy those you keep (`dupe`).
 ### `header`
 
 ```gamma
+#tied(r)
 header :: fn(r: ^Reader) -> Error![]const string needs Alloc
 ```
 

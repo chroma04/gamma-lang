@@ -118,6 +118,7 @@ pub clone :: fn(a: Int) -> Int needs Alloc {
 }
 
 /// Releases the memory of `z`, which is zero afterwards.
+#invalidates(z)
 pub deinit :: fn(z: ^Int) {
     z.limbs.deinit()
     z.negative = false

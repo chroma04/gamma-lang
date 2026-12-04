@@ -36,13 +36,14 @@
   `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
   s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
   s98 compile-time memory safety (084, user-approved): plan doc + phase 1 = spec §15.6
-  dead values, compiler/check/dead.gm; literal `&a` into `?^T` bug fixed. `## Unreleased`
-  started in CHANGELOG (Breaking: dead values).
+  dead values, compiler/check/dead.gm; literal `&a` into `?^T` bug fixed (PR #157). Then
+  phase 2 = §15.7 contracts `#tied`/`#invalidates`, Owned(root, path) anchors, `with`
+  regions, std annotated, seed refreshed (two-stage build, 084).
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- Memory-safety phase 2 (roadmap/next.md §0, decisions/084).
+- Memory-safety phase 2d lints, then phase 3 (roadmap/next.md §0, decisions/084).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split

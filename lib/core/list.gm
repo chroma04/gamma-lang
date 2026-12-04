@@ -17,6 +17,7 @@ pub list :: fn(T: type) -> List(T) needs Alloc => List(T)(items: empty_slice(T),
 pub allocator :: fn(T: type, l: ^const List(T)) -> Allocator => l.alloc
 
 /// Makes room for at least `extra` more elements without further allocation.
+#invalidates(l)
 pub reserve :: fn(T: type, l: ^List(T), extra: usize) needs Alloc {
     n := l.items.len
     if l.cap - n >= extra { return }
@@ -67,6 +68,7 @@ regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, 
 
 /// Appends `x`.
 #inline
+#invalidates(l)
 pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
     n := l.items.len
     if l.cap is n { regrow(l, 1, empty_slice(T)) }
@@ -79,6 +81,7 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
 
 /// Appends the elements of `xs`.
 #inline
+#invalidates(l)
 pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
     n := l.items.len
     if l.cap - n < xs.len {
@@ -93,6 +96,7 @@ pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
 /// length (`i` equal to the length appends).
+#invalidates(l)
 pub insert :: fn(T: type, l: ^List(T), i: usize, x: T) needs Alloc {
     if i > l.items.len { trap("insert: index out of bounds") }
     reserve(l, 1)
@@ -145,6 +149,7 @@ pub clear :: fn(T: type, l: ^List(T)) {
 }
 
 /// Frees the list's storage through its own allocator.
+#invalidates(l)
 pub deinit :: fn(T: type, l: ^List(T)) {
     if l.cap > 0 {
         l.alloc.vt.free(l.alloc.data, l.items.ptr.cast([^]u8), @size_of(T) * l.cap, @align_of(T))
@@ -155,6 +160,7 @@ pub deinit :: fn(T: type, l: ^List(T)) {
 
 /// Hands the list's elements to the caller as one allocation that `free` releases under
 /// the list's allocator, and leaves the list empty.
+#invalidates(l)
 pub into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc {
     n := l.items.len
     if l.cap is 0 { return empty_slice(T) }
@@ -180,12 +186,14 @@ pub into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc {
 }
 
 /// Appends every value the iterator `it` yields (`l.collect(fn() => m.keys())`).
+#invalidates(l)
 pub collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc {
     for x in it() { l.push(x) }
     return
 }
 
 /// Appends formatted text (§21.6.1): `out.write("{}: {}\n", name, n)`.
+#invalidates(l)
 pub write :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc {
     @write(fn(b) => l.extend(b), template, ..args)
 }

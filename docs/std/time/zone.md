@@ -179,6 +179,7 @@ A zone with a constant offset from UTC (`seconds` east of it), the abbreviation 
 ### `deinit`
 
 ```gamma
+#invalidates(z)
 deinit :: fn(z: ^Zone)
 ```
 

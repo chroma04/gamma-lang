@@ -96,6 +96,7 @@ pub new :: fn(width, height: usize, fill: Color = TRANSPARENT) -> Error!Image ne
 }
 
 /// Releases the image's pixels.
+#invalidates(img)
 pub deinit :: fn(img: ^Image) {
     with trapping(img.alloc) { free(img.pixels) }
     img.pixels = empty_slice(Color)

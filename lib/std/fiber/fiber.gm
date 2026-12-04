@@ -214,6 +214,7 @@ pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc {
 }
 
 /// Frees the scheduler's queues. All tasks must have ended.
+#invalidates(s)
 pub deinit :: fn(E: effects, s: ^Scheduler(E)) {
     s.ready.deinit()
     s.sleepers.deinit()

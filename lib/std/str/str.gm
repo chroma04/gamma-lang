@@ -32,6 +32,7 @@ ascii :: import "std/ascii"
 
 /// `s` without leading ASCII whitespace (space, `\t`, `\n`, `\r`, `\v`, `\f`). For Unicode
 /// whitespace, see `text.trim_start`.
+#tied(s)
 pub trim_start :: fn(s: string) -> string {
     i: usize = 0
     while i < s.len and ascii.is_space(s[i]) { i += 1 }
@@ -39,6 +40,7 @@ pub trim_start :: fn(s: string) -> string {
 }
 
 /// `s` without trailing ASCII whitespace. For Unicode whitespace, see `text.trim_end`.
+#tied(s)
 pub trim_end :: fn(s: string) -> string {
     n := s.len
     while n > 0 and ascii.is_space(s[n - 1]) { n -= 1 }
@@ -46,6 +48,7 @@ pub trim_end :: fn(s: string) -> string {
 }
 
 /// `s` without leading and trailing ASCII whitespace. For Unicode whitespace, see `text.trim`.
+#tied(s)
 pub trim :: fn(s: string) -> string => trim_end(trim_start(s))
 
 // ---------------------------------------------------------------------------------
@@ -136,12 +139,14 @@ pub count :: fn(s, needle: string) -> usize {
 }
 
 /// `s` without the leading `prefix`, or `null` if `s` does not start with it.
+#tied(s)
 pub strip_prefix :: fn(s, prefix: string) -> ?string {
     if not s.starts_with(prefix) { return null }
     return s[prefix.len..s.len]
 }
 
 /// `s` without the trailing `suffix`, or `null` if `s` does not end with it.
+#tied(s)
 pub strip_suffix :: fn(s, suffix: string) -> ?string {
     if not s.ends_with(suffix) { return null }
     return s[0..s.len - suffix.len]
@@ -153,6 +158,7 @@ pub strip_suffix :: fn(s, suffix: string) -> ?string {
 
 /// Splits `s` at the first occurrence of `sep`: the text before it and the text after
 /// it, or `null` if `sep` does not occur. An empty `sep` splits at the start.
+#tied(s)
 pub split_once :: fn(s, sep: string) -> ?(before: string, after: string) {
     i := find(s, sep) else return null
     return (before: s[0..i], after: s[i + sep.len..s.len])
@@ -212,6 +218,7 @@ pub split_into :: fn(s, sep: string, parts: []string) -> usize {
 
 /// The piece number `n` (counting from 0) of `s` split at `sep` as `split` does, or
 /// `null` if there are not that many pieces.
+#tied(s)
 pub nth_field :: fn(s: string, sep: string, n: usize) -> ?string {
     i: usize = 0
     for p in split(s, sep) {
@@ -263,6 +270,7 @@ pub eq_ignore_case :: fn(a, b: string) -> bool {
 
 /// `s` with ASCII capitals made lowercase, written into `buf`; returns the part of
 /// `buf` written. Traps if `buf` is shorter than `s`.
+#tied(buf)
 pub to_lower :: fn(s: string, buf: []u8) -> string {
     if buf.len < s.len { trap("str: buffer too small for the converted string") }
     for i in 0..s.len { buf[i] = ascii.to_lower(s[i]) }
@@ -270,6 +278,7 @@ pub to_lower :: fn(s: string, buf: []u8) -> string {
 }
 
 /// `s` with ASCII lowercase letters made capitals, written into `buf`; see `to_lower`.
+#tied(buf)
 pub to_upper :: fn(s: string, buf: []u8) -> string {
     if buf.len < s.len { trap("str: buffer too small for the converted string") }
     for i in 0..s.len { buf[i] = ascii.to_upper(s[i]) }

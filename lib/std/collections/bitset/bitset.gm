@@ -125,6 +125,7 @@ pub items :: fn(b: ^const BitSet) needs Yield(usize) {
 }
 
 /// Frees the set's storage through its own allocator.
+#invalidates(b)
 pub deinit :: fn(b: ^BitSet) {
     if b.words.len > 0 {
         b.alloc.vt.free(b.alloc.data, b.words.ptr.cast([^]u8), 8 * b.words.len, 8)

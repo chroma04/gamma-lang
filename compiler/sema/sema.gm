@@ -99,6 +99,11 @@ pub FnSig :: struct {
     pub instance: ?FnInstance = null
     /// Whether the function has the Win64 calling convention (`#callconv(.Win64)`, §19.2).
     pub win64: bool = false
+    /// `#tied(p)` (§15.7): the index in `params` of the parameter the result points into.
+    pub tied: ?u32 = null
+    /// `#invalidates(p, …)` (§15.7): the parameters, as bits by index in `params`, whose
+    /// owned memory a call may free or move.
+    pub invalidates: u64 = 0
 }
 
 /// A `#global` variable (§19.3) or a variable of a `foreign` block, by its declaration.
@@ -875,6 +880,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     export: ?(sym: string, span: source.Span) = null
     callconv: ?(win64: bool, span: source.Span) = null
     trap_hook: ?source.Span = null
+    contracts := list(ast.Attribute)
     for attr in item.attrs {
         match attr.name.name {
             "global" => { global = true }
@@ -932,6 +938,8 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             }
             // Read by `gamma lint`.
             "allow" => s.check_allow_attr(&attr)
+            // Contracts on what a call does to its arguments' memory (§15.7).
+            "tied", "invalidates" => contracts.push(attr)
             // Uses of the declaration warn.
             "deprecated" => {
                 ok := true
@@ -997,7 +1005,56 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             _ => s.error(e.span, "`#export` applies only to a function")
         }
     }
+    for attr in contracts {
+        match v {
+            .Fn(f) => s.apply_contract(f, &attr)
+            .Error => {}
+            _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name))
+        }
+    }
     return v
+}
+
+/// Records `#tied(p)` or `#invalidates(p, …)` on function `f` (§15.7). Each argument names a
+/// parameter that holds a pointer, or a value that holds one; `#tied` names one, and the
+/// function must return a value that can hold a pointer.
+apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
+    tied := attr.name.name is "tied"
+    usage := if tied { "`#tied` names the parameter the result points into: `#tied(l)`" } else { "`#invalidates` names the parameters whose memory a call may free or move: `#invalidates(l)`" }
+    args := attr.args else {
+        s.error(attr.span, usage)
+        return
+    }
+    if args.len is 0 or (tied and args.len > 1) {
+        s.error(attr.span, usage)
+        return
+    }
+    sig := &s.fns[f]
+    if tied and sig.tied is not null { s.error(attr.span, "a function has one `#tied` parameter (§15.7)") }
+    for a in args {
+        .Ident(id) := a.kind else {
+            s.error(a.span, usage)
+            continue
+        }
+        found: ?u32 = null
+        for i, p in enumerate(sig.params) {
+            if p.name is id.name and p.generic is null and not p.rest { found = i.to(u32) }
+        }
+        i := found else {
+            s.error(a.span, str.format("`{}` is not a parameter of `{}` (§15.7)", id.name, sig.name))
+            continue
+        }
+        if not s.holds_pointer(sig.params[i].ty) {
+            s.error(a.span, str.format("`{}` is a `{}`, which holds no pointer (§15.7)", id.name, s.show(sig.params[i].ty)))
+            continue
+        }
+        if tied {
+            if not s.holds_pointer(sig.ret) { s.error(attr.span, str.format("`#tied` needs a result that can hold a pointer, but `{}` returns `{}` (§15.7)", sig.name, s.show(sig.ret))) }
+            sig.tied = i
+        } else if i < 64 {
+            sig.invalidates |= u64(1) << i
+        }
+    }
 }
 
 check_allow_attr :: fn(s: ^Sema, attr: ^const ast.Attribute) needs Alloc {

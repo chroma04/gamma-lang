@@ -118,6 +118,7 @@ How a child ended: `Exited(code)` or `Signaled(signal)`.
 ### `deinit`
 
 ```gamma
+#invalidates(o)
 deinit :: fn(o: ^Output)
 ```
 

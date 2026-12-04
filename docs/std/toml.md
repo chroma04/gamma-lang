@@ -334,6 +334,7 @@ no moment, and for a moment that the offset moves out of the years 0 to 9999.
 ### `deinit`
 
 ```gamma
+#invalidates(d)
 deinit :: fn(d: ^Document)
 ```
 

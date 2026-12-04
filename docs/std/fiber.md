@@ -211,6 +211,7 @@ perform the effects `E` (none if left out).
 ### `deinit`
 
 ```gamma
+#invalidates(s)
 deinit :: fn(E: effects, s: ^Scheduler(E))
 ```
 

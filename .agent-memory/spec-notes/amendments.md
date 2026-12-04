@@ -124,3 +124,4 @@
 - s93: `using` on a slice field (decisions/082): §5.10.3 slice embedding + example + rationale; §6.4 row; §7.7 row; §7.10 rule 4; §21.5 List `pub using items`.
 - s93: type namespaces (decisions/082): §3.4 `T.f :: fn` paragraph + example + rationale, grammar rows (§3.4, Appendix A binding); §7.10 candidates include `S.name`.
 - s98: dead values (decisions/084): §1.3 term; §15.1 dangling paragraph points to §15.6 + Safe note; new §15.6 (tracked locals, anchors, kills, joins, delivered values, examples, rationale); §18.4 case 1 cross-ref; C.5 bullet; C.8 rows (borrow checking, mode-dependent errors, inferring frees from bodies).
+- s98: contracts (decisions/084): new §15.7 (`#tied`/`#invalidates`, whole values, owned memory at field paths, forget on assign/mutable args, `with` regions, core contracts, rationale); §15.6 intro + kills bullet + rationale point to §15.7; §20.2 rows.

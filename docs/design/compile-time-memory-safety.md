@@ -1,8 +1,9 @@
 # Compile-time memory safety: a plan
 
-**Status: accepted; phase 1 implemented.** The questions of section 9 are settled as
-recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
-`gamma-spec.md`, which is normative where the two differ; phases 2 to 4 are still plans.
+**Status: accepted; phases 1 and 2 implemented.** The questions of section 9 are settled
+as recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
+`gamma-spec.md`, and the contracts and regions of sections 6.3 and 6.4 are §15.7; the spec
+is normative where the two differ. Phases 3 and 4 are still plans.
 
 ## 1. Summary
 
@@ -340,7 +341,20 @@ and `docs/architecture.md` in the same change.
   `gamma check compiler` time within +3%. Any hit on correct code is a bug in the rule, not
   a case to tune, since an under-approximation must have none.
 
-**Phase 2: contracts and regions.**
+**Phase 2: contracts and regions.** Done, except the suggesting lints.
+- As built, `Owned` anchors carry a field path from an exact root (a local, or the object
+  a pointer points to as a whole), so pushing to `t.a` leaves pointers into `t.b` alone;
+  assigning to a place, or passing a mutable pointer to a call without a contract for it,
+  forgets (does not kill) what is owned below it. A `#tied` result points into owned
+  memory, and into the argument's own target only when that holds no pointer (a slice of
+  bytes), so `b := builder(); …; return b.str()` stays legal.
+- Mutation run (`defer` turned into an immediate call, 186 mutants in examples/): 27 of
+  the 29 `free` mutants are compile errors (the other two are in `test` blocks, which
+  `gamma check` does not analyse); the 157 `deinit` mutants reuse the container itself,
+  which is legal (`deinit` leaves it empty), so they are equivalent mutants.
+- Cost: the pass is 7.9% of `gamma check compiler`'s instructions (3.1% in phase 1); it
+  now follows 1,057 of 5,050 bodies instead of 317, since a body that calls an
+  `#invalidates` function and sets a pointer local must be followed.
 - Parse and record `#tied(p)`/`#invalidates(p)` (parse, sema signatures, `gamma doc` and
   LSP hover show them, `fmt`).
 - Annotate core (`List`, `HashMap`, allocation) and std (arena, str views, containers):

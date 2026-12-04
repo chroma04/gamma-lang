@@ -71,6 +71,7 @@ Variants:
 ### `trim_start`
 
 ```gamma
+#tied(s)
 trim_start :: fn(s: string) -> string
 ```
 
@@ -80,6 +81,7 @@ whitespace, see `text.trim_start`.
 ### `trim_end`
 
 ```gamma
+#tied(s)
 trim_end :: fn(s: string) -> string
 ```
 
@@ -88,6 +90,7 @@ trim_end :: fn(s: string) -> string
 ### `trim`
 
 ```gamma
+#tied(s)
 trim :: fn(s: string) -> string
 ```
 
@@ -140,6 +143,7 @@ The number of non-overlapping occurrences of `needle` in `s`, found from the lef
 ### `strip_prefix`
 
 ```gamma
+#tied(s)
 strip_prefix :: fn(s, prefix: string) -> ?string
 ```
 
@@ -148,6 +152,7 @@ strip_prefix :: fn(s, prefix: string) -> ?string
 ### `strip_suffix`
 
 ```gamma
+#tied(s)
 strip_suffix :: fn(s, suffix: string) -> ?string
 ```
 
@@ -156,6 +161,7 @@ strip_suffix :: fn(s, suffix: string) -> ?string
 ### `split_once`
 
 ```gamma
+#tied(s)
 split_once :: fn(s, sep: string) -> ?(before: string, after: string)
 ```
 
@@ -196,6 +202,7 @@ does not split. This is `split` for a known number of fields, without an iterato
 ### `nth_field`
 
 ```gamma
+#tied(s)
 nth_field :: fn(s: string, sep: string, n: usize) -> ?string
 ```
 
@@ -231,6 +238,7 @@ Whether `a` and `b` are equal when ASCII letters are compared without case.
 ### `to_lower`
 
 ```gamma
+#tied(buf)
 to_lower :: fn(s: string, buf: []u8) -> string
 ```
 
@@ -240,6 +248,7 @@ to_lower :: fn(s: string, buf: []u8) -> string
 ### `to_upper`
 
 ```gamma
+#tied(buf)
 to_upper :: fn(s: string, buf: []u8) -> string
 ```
 

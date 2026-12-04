@@ -18,6 +18,22 @@ Versions and what each kind of change means are described in
   after `free`, double `free`, returning what a deferred `free` frees, returning or using
   a copy of a local's address after the local ends, and freeing a local's storage. No
   annotations are needed, and every build mode accepts the same programs.
+- **Contracts: `#tied(p)` and `#invalidates(p)` (§15.7).** Two function attributes tell
+  callers what a call does to the memory its arguments reach: `#invalidates(l)` may free
+  or move what `l` owns (the memory reached through the pointers stored in it), and the
+  result of a `#tied(m)` function points into memory reached through `m`. The rules of
+  §15.6 apply them at each call, telling fields apart (pushing to `t.a` leaves pointers
+  into `t.b` alone), and memory allocated inside `with a.allocator() { … }` belongs to
+  `a`. The standard library declares them: `push`, `insert`, `extend`, `reserve`,
+  `write`, `collect`, `into_slice` and `deinit` of `List`, `put`, `remove`,
+  `remove_entry`, `entry` and `deinit` of `HashMap`, and the growth functions and
+  `deinit` of `Deque`, `OrderedMap`, `SoaList`, `Heap`, `BitSet`, `Arena` and the other
+  types with a `deinit`, are `#invalidates`; `get_ptr` of `HashMap`, `Deque` and
+  `OrderedMap`, `HashMap.entry`, `Arena.allocator`, the `std/str` and `std/path` views
+  (`trim`, `strip_prefix`, `split_once`, `base_name`, …) and the fields of a `csv` record
+  are `#tied`. Breaking: a pointer into a list used after a `push` is now an error even
+  when the capacity happened to suffice; take it again after the call, or keep the index.
+  `gamma doc` and hover show the contracts.
 
 ### Fixed
 

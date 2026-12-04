@@ -163,6 +163,7 @@ An image of `width` × `height` pixels of the color `fill`, using the current al
 ### `deinit`
 
 ```gamma
+#invalidates(img)
 deinit :: fn(img: ^Image)
 ```
 
