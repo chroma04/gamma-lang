@@ -323,7 +323,7 @@ grow :: fn() needs Alloc + Out {
 }
 ```
 
-Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()`. Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l` leaves the old items alive. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7).
+Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()`. Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l` leaves the old items alive. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7). `gamma lint --warn=missing-invalidates,missing-tied --fix` finds the functions whose bodies imply one and adds it. Without contracts, `gamma lint` still follows what the bodies of the functions you call do, and warns where a pointer may be stale on some path (`stale-element-pointer`).
 
 ## What can still go wrong
 

@@ -12,14 +12,10 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
-- Phases 1-2 done s98 (§15.6, §15.7, compiler/check/dead.gm). Left of phase 2: lints
-  `missing-tied`/`missing-invalidates` with fix-its (infer from bodies: a fn that returns
-  a pointer derived from a param's owned memory / calls an #invalidates fn on a place
-  below a param), rule_def in compiler/load/manifest.gm, engine compiler/lint/.
-- Then phase 3: may-mode engine (∪ joins) for `stale-element-pointer` and
-  `dangling-address`, using the same inferred summaries for contract-less calls; retire
-  lint/stale.gm heuristics; merge certain parts of check/escape.gm + check/dangling.gm
-  into dead.gm; compare findings before/after on the corpus.
+- Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,
+  check/dead.gm, check/dead_lint.gm). Optional, only with evidence: `dangling-address` on
+  the engine (needs a store rule: phase 4 `#keeps`), merging escape.gm/dangling.gm,
+  applying the 185/25 suggested contracts to compiler/ (no user benefit: not a library).
 - Phase 4 only with evidence (`#keeps`, wrong-allocator free, `with … on` kills, constant
   index past a fixed array).
 

@@ -22,28 +22,21 @@
   (072-077; cgen's whole-program analyses stay on TIR, 075); s84 roadmap sweep (076).
   s86 bug sweep (gotchas/bug-sweeps.md) · s87 0.4.0 · s88 Peregrine Fil-C (078: wait for
   ucontext) · s89 agent-facing CLI: `gamma primer`, `gamma spec`, `gamma doc std/X` (079).
-  s90 std admission by domains (080, user-requested): spec §22 = 9 closed domains with
-  starter programs + ceilings; batch 1 std/csv, stats, url, http, term + 3 examples;
-  progress table in examples/README.md "Starter programs". Then default op results +
-  `Out/Err/In.terminal()` + per-stream std/term (081), seed refreshed.
-  s91 finished the std domains (080 batches 2–10, PR #151): std/compress, image, regex,
-  toml, big, glob, cli subcommands; a reference example for every starter row (51 std
-  modules); examples harness `os:` key; spec §10.4 `else null` on `E!?S` clarified.
-  s92 refactor sweep (std/toml replaces the compiler's reader; roadmap/next.md).
-  s93 design review (decisions/082), PR #153 (claude/gamma-language-review-hgm71k):
-  user-approved changes, progress in 082 "Status".
-  s96 dogfooding (083, user-requested): `#simd` in std/str `find` and std/json strings,
-  `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
+  s90-s91 std admission by domains (080): spec §22 = 9 closed domains, a reference
+  example per starter row (examples/README.md). s92 refactor sweep. s93 design review
+  (082, PR #153). s96 dogfooding `#simd`/`[E]T` (083).
   s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
   s98 compile-time memory safety (084, user-approved): plan doc + phase 1 = spec §15.6
   dead values, compiler/check/dead.gm; literal `&a` into `?^T` bug fixed (PR #157). Then
   phase 2 = §15.7 contracts `#tied`/`#invalidates`, Owned(root, path) anchors, `with`
-  regions, std annotated, seed refreshed (two-stage build, 084).
+  regions, std annotated, seed refreshed (two-stage build, 084); phase 3: lint
+  stale-element-pointer = engine in may-mode (check/dead_lint.gm), lint/stale.gm gone,
+  new allow-by-default rules missing-invalidates/missing-tied (PR #158).
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- Memory-safety phase 2d lints, then phase 3 (roadmap/next.md §0, decisions/084).
+- Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split

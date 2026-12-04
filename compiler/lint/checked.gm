@@ -38,7 +38,16 @@ pub Finding :: union {
     MutatedCopy: (span: source.Span, name: string, local: source.Span, origin: source.Span)
     /// Local `name`, bound to a pointer or slice into the items of the list written at
     /// `list`, is used at `span` after the call at `growth` that may have moved them.
-    StaleElementPointer: (span: source.Span, name: string, list: source.Span, growth: source.Span)
+    /// A use at `span` of local `name` after the call at `at` of function `call`, which may
+    /// free or move what its argument `param` owns; `inferred` if the function's body says
+    /// so rather than its contract.
+    StaleElementPointer: (span: source.Span, name: string, call: string, param: string, at: source.Span, inferred: bool)
+    /// A `pub` function declared at `item` (named at `span`) whose body may free or move
+    /// what the parameters `params` own, without `#invalidates`.
+    MissingInvalidates: (name: string, span: source.Span, item: source.Span, params: string)
+    /// A `pub` function whose result may point into memory reached through parameter
+    /// `param`, without `#tied`.
+    MissingTied: (name: string, span: source.Span, item: source.Span, param: string)
     /// The `.name` of a read of the slice a struct embeds, where the struct would do.
     NeedlessEmbedded: source.Span
     /// `usize(x)` as an index or slice bound (`span`), where `x` (at `arg`) has an
@@ -139,8 +148,35 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         }
     }
     for f in s.export_fns { c.as_value[f] = true }
+    // Uses that may be of dead values, and the contracts that bodies imply.
+    may := check.possible_dead_values(s)
+    for x in may.findings {
+        if file_ok(x.span) { c.out.push(Finding.StaleElementPointer(x.span, x.name, x.call, x.param, x.at, x.inferred)) }
+    }
+    for i in 0..s.l.decls.len {
+        d := &s.l.decls[i]
+        if d.item.vis is not .Public or not file_ok(d.name.span) { continue }
+        .Done(v) := s.state(i) else continue
+        .Fn(f) := v else continue
+        if usize(f) >= may.sums.len or s.fns[f].instance is not null { continue }
+        sum := &may.sums[f]
+        sig := &s.fns[f]
+        missing := list(string)
+        for x in sum.inval {
+            name := check.dv_param_name(sig, x.arg)
+            if name in missing { continue }
+            declared := false
+            for j, q in enumerate(sig.params) {
+                if q.name is name and j < 64 and sig.invalidates & (u64(1) << j.wrap(u32)) is not 0 { declared = true }
+            }
+            if not declared { missing.push(name) }
+        }
+        if missing.len > 0 { c.out.push(Finding.MissingInvalidates(d.name.name, d.name.span, d.item.span, str.join(missing.items, ", "))) }
+        if t := sum.tied and not sum.tied_many and sig.tied is null {
+            c.out.push(Finding.MissingTied(d.name.name, d.name.span, d.item.span, check.dv_param_name(sig, t)))
+        }
+    }
     // Locals and parameters.
-    growth := growth_summaries(s)
     for i in 0..s.defs.len {
         f := i.to(u32)
         if s.fns[i].instance is not null or s.defs[i].body is null or not file_ok(s.fns[i].span) { continue }
@@ -149,7 +185,6 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             if not d.certain { c.out.push(Finding.DanglingAddress(d.span, d.name, d.local, d.why)) }
         }
         mutated_copies(s, i, &c.out)
-        stale_element_pointers(s, i, growth.items, &c.out)
         def := &s.defs[i]
         own_params := def.kind is .Named and not c.as_value[i] and s.fns[i].name is not "main"
         for j, l in enumerate(def.locals) {

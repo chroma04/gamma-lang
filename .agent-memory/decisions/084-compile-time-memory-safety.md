@@ -1,4 +1,4 @@
-# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phases 1-2 done (s98), 2d lints + 3 next
+# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phases 1-2 + 3 (stale lint) done (s98)
 
 User brief (s98): beef up compile-time memory safety; permissive (reject only if provably
 unsafe), annotation-minimal (sacrifice power before demanding annotations); Safe = Fil-C
@@ -61,6 +61,29 @@ changes OK. Full plan, literature, alternatives: docs/design/compile-time-memory
   into check_dangling_addresses' walk (prescan alone ~60M).
 - Build: lib/core attrs need the two-stage build (stage A = new compiler/ + main's lib,
   built by the old seed compiler; stage B by A) and `tools/refresh-seed.sh stageB`.
+
+## Phase 2d + 3 as built (s98)
+- compiler/check/dead_lint.gm `possible_dead_values(s) -> DvLintResult{findings, sums}`:
+  dv_walk_body(may: true) — DvState.may ⇒ dv_join ∪ anchors / dead-if-any; dv_kill in
+  may-mode applies only kills with `why.call` (but records all kills in the summary);
+  dv_read pushes DvFinding; dv_check_leaves in may-mode only records the tied summary.
+- DvSummary{inval: [](arg, path ≤4), tied, tied_many}, by fn (templates). Recorded at
+  the call (`dv_note_place` in dv_call: a kill only reaches owned ids already interned,
+  so recording via kills alone missed `grow(l) { l.push() }`) and via free kills. Applied
+  at calls with no contract: kill owned under argplace.path ++ x.path.
+- Worklist seeded with a post-order of the call graph (callees first): 15,333 walks →
+  far fewer; `gamma lint compiler` 1.9 s → 1.1 s (old lint 0.86 s). Next idea if needed:
+  cache dv_scan per body across re-walks.
+- lint/stale.gm deleted; Finding.StaleElementPointer now (span, name, call, param, at,
+  inferred). New rules allow-by-default in load/manifest.gm (LINT_RULES [29]); findings
+  and suggestions pushed in lint/checked.gm run_checks; fix inserts the attribute at
+  item.span.lo (after the doc comment). Corpus: 185 missing-invalidates, 25 missing-tied
+  on compiler/examples/harness (plausible; not applied).
+- Before/after (scratch script over compiler, harness, tools, examples, conformance run
+  + lint test): old = 8 test cases + 1 FP (run/contracts_allowed.gm:35, slice kept across
+  `l = list()`); new = 7 test cases (the `s.len` one is allowed by §15.6), FP gone.
+- NOT done (reason in the design doc §8): `dangling-address` stays on check/dangling.gm
+  (a store rule the engine lacks); escape.gm/dangling.gm not merged into dead.gm.
 
 ## Chosen shape
 - Compile errors = *manifest* errors (incorrectness-logic sense): a spec-defined MUST

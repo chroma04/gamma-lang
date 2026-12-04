@@ -110,3 +110,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   check/dead_values + run/dead_values_allowed; fixed the literal-inference bug through `&`.
   Phase 2 (same session, user: "now do phase 2 and 3"): §15.7 contracts, Owned(root,
   path) anchors, `with` regions, 48 std + core annotations, check/contracts* tests.
+  Phase 3: stale-element-pointer on the engine in may-mode (check/dead_lint.gm, inferred
+  summaries), lint/stale.gm deleted, rules missing-invalidates/missing-tied. PR #158.

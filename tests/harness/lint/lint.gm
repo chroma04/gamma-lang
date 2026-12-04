@@ -14,6 +14,7 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     out.push(kit.Test(name: "reports_each_rule_by_name", run: reports_each_rule_by_name))
     out.push(kit.Test(name: "fix_applies_every_fix_and_keeps_the_program_working", run: fix_applies_every_fix))
+    out.push(kit.Test(name: "fix_declares_the_contracts_a_body_implies", run: fix_declares_contracts))
     out.push(kit.Test(name: "collapsible_else_if_fix_keeps_multi_line_raw_strings", run: collapsible_else_if_fix_keeps_raw_strings))
     out.push(kit.Test(name: "fix_leaves_out_fixes_that_break_the_program", run: fix_leaves_out_fixes_that_break_the_program))
     out.push(kit.Test(name: "deny_fails_the_command", run: deny_fails_the_command))
@@ -115,6 +116,24 @@ fix_applies_every_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A second run has nothing left to do.
     again := try run_in(t, d, [_]string("lint", "--fix", "main.gm"))
     try t.check(again.success() and again.err.len is 0, "{}", again.err)
+    return
+}
+
+/// `missing-invalidates` and `missing-tied` are off by default; asked for, their fixes
+/// put the attribute above the declaration, after its doc comment.
+fix_declares_contracts :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    d := try t.scratch(t.name)
+    main_gm := kit.join(d, "main.gm")
+    src := "pub Stack :: struct { items: List(i32) }\n\n/// Adds `x` on top.\npub push_on :: fn(s: ^Stack, x: i32) needs Alloc { s.items.push(x) }\n\n/// The top element.\npub top_ptr :: fn(s: ^Stack) -> ^i32 => &s.items[s.items.len - 1]\n\nmain :: fn() needs Alloc {\n    s := Stack(items: list(i32))\n    defer s.items.deinit()\n    push_on(&s, 1)\n    top_ptr(&s)^ = 2\n}\n"
+    try t.write(main_gm, src)
+    quiet := try run_in(t, d, [_]string("lint", "main.gm"))
+    try t.check(quiet.success() and quiet.err.len is 0, "off by default: {}", quiet.err)
+    out := try run_in(t, d, [_]string("lint", "--warn=missing-invalidates,missing-tied", "--fix", "main.gm"))
+    try t.expect_contains("stderr", out.err, "gamma: applied 2 fixes in 1 file")
+    want := "pub Stack :: struct { items: List(i32) }\n\n/// Adds `x` on top.\n#invalidates(s)\npub push_on :: fn(s: ^Stack, x: i32) needs Alloc { s.items.push(x) }\n\n/// The top element.\n#tied(s)\npub top_ptr :: fn(s: ^Stack) -> ^i32 => &s.items[s.items.len - 1]\n\nmain :: fn() needs Alloc {\n    s := Stack(items: list(i32))\n    defer s.items.deinit()\n    push_on(&s, 1)\n    top_ptr(&s)^ = 2\n}\n"
+    try t.expect_text("the fixed program", want, try t.read(main_gm))
+    checked := try run_in(t, d, [_]string("check", "main.gm"))
+    try t.check(checked.success(), "{}", checked.err)
     return
 }
 

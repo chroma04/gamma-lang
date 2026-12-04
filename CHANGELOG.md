@@ -34,6 +34,19 @@ Versions and what each kind of change means are described in
   are `#tied`. Breaking: a pointer into a list used after a `push` is now an error even
   when the capacity happened to suffice; take it again after the call, or keep the index.
   `gamma doc` and hover show the contracts.
+### Added
+
+- Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
+  function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
+
+### Changed
+
+- **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
+  after a call that may free or move the memory a pointer or slice points into on some
+  path, for any container with contracts and for functions whose bodies grow a list,
+  directly or through the functions they call (inferred by field path). It no longer
+  reports reading the length of such a slice, nor a slice of a list's items kept across
+  an assignment of a new list, and its message names the call.
 
 ### Fixed
 
