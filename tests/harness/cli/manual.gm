@@ -111,22 +111,24 @@ spec_installed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// A compiler built in a checkout (`target/<dir>/gamma`) uses the checkout's library and
 /// documents, two levels up, without environment variables.
 checkout_layout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    when target.os is .Windows { return }
-    dir := try t.scratch("cli-checkout")
-    try t.write(kit.join(dir, "gamma-spec.md"), FAKE_SPEC)
-    try t.write(kit.join(dir, "lib/core/prelude.gm"), "")
-    try t.write(kit.join(dir, "lib/std/io.gm"), "")
-    exe := kit.join(dir, kit.join("target/b", path.base_name(t.cfg.compiler)))
-    try t.write(exe, "")
-    fs.copy(t.cfg.compiler, exe) else e => return !t.fail("cannot copy the compiler: {}", e)
-    chmod := kit.command("chmod")
-    chmod.args([_]string("+x", exe))
-    _ = try t.run_ok(chmod)
-    c := kit.command(exe)
-    c.arg("spec")
-    for name in ("GAMMA_STD", "GAMMA_CORE", "GAMMA_RUNTIME") { c.unset(name) }
-    toc := try t.run_ok(c)
-    try t.expect_contains("the contents", toc.out, "1  One\n  1.1  Inner\nA  Grammar\n")
+    // Copying the compiler and making it executable takes `chmod`.
+    when target.os is not .Windows {
+        dir := try t.scratch("cli-checkout")
+        try t.write(kit.join(dir, "gamma-spec.md"), FAKE_SPEC)
+        try t.write(kit.join(dir, "lib/core/prelude.gm"), "")
+        try t.write(kit.join(dir, "lib/std/io.gm"), "")
+        exe := kit.join(dir, kit.join("target/b", path.base_name(t.cfg.compiler)))
+        try t.write(exe, "")
+        fs.copy(t.cfg.compiler, exe) else e => return !t.fail("cannot copy the compiler: {}", e)
+        chmod := kit.command("chmod")
+        chmod.args([_]string("+x", exe))
+        _ = try t.run_ok(chmod)
+        c := kit.command(exe)
+        c.arg("spec")
+        for name in ("GAMMA_STD", "GAMMA_CORE", "GAMMA_RUNTIME") { c.unset(name) }
+        toc := try t.run_ok(c)
+        try t.expect_contains("the contents", toc.out, "1  One\n  1.1  Inner\nA  Grammar\n")
+    }
     return
 }
 
