@@ -47,8 +47,9 @@
 
 ## Next steps
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
-  (OOM-as-esc, small items 6-8/10/11, hygiene). Left: item 9 (`fn(sink)` format arguments,
-  a design session); drop candidates `[E]T`, `#simd`, `?x` need the user's go-ahead.
+  (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
+  Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split
+  (§21.7 is 3% of the spec). Drop candidates `[E]T`, `#simd`, `?x` need the user's go-ahead.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager

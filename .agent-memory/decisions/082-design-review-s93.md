@@ -1,4 +1,4 @@
-# 082 Design review (s93, 2026-12-03): ACCEPTED in part, being implemented in PR #153
+# 082 Design review (s93, 2026-12-03): ACCEPTED in part, implemented in PRs #153 and #154
 User asked for an opinionated whole-language review (spec + all Gamma in the repo). The
 report went to the user in chat; this is its actionable record. Counts are from
 `grep -rE --include=*.gm` over compiler/ lib/ examples/ (tests/ excluded unless noted) at
@@ -117,6 +117,11 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
    only `B: u8 : 'é'` (that form goes with item 11).
 9. **Second-class `fn(sink)` values as format arguments** (rest tuples live only for the
    call): 376 `s.show(ty)` in compiler/ allocate a string just to be formatted again.
+   RE-CHECKED s95, NOT DONE: of 339 `.show(` in compiler/, ~210 are in diagnostic text,
+   the rest in `gamma decls/tir` dumps, tests, and cgen name keys (helpers.gm, names.gm,
+   views.gm, consts.gm), which need a `string` anyway (hash keys, once per type). None is
+   on the path of a clean `check`/`build`, so the allocation motive is gone. Revisit only
+   if a profile shows formatting through strings on a hot path.
 10. **`with` should show which effects it installs** when a type handles several:
     `with &lo` (io.ListOut) takes Out and Err; `system_io()` six. Adding a `handler E for T`
     silently changes distant `with` sites (P5). Candidate: `with Out: &lo`, required only
@@ -170,6 +175,8 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   check/intrinsics.gm now says "unknown intrinsic" / "internal to the core and standard
   libraries" instead of "gamma cannot check intrinsic".
 - Spec is 353 KB; §21.7's OS API detail and §22's governance belong in a library spec.
+  NOT DONE s95: spec is 363 KB, §21.7 is 10.8 KB (3%); a split breaks `gamma spec` section
+  numbers and cross-references for little gain. Revisit if the spec's size hurts readers.
 
 ## Settled, so not proposed (reasons in the report)
 Traits, operator overloading, shadowing, effect inference for private functions, string
