@@ -7,7 +7,7 @@ kind :: fn(m: ^const Machine, t: Ty) -> TyKind => m.s.tys.kind(t)
 size :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     i := usize(t.id)
     if i < m.sizes.len and m.sizes[i] is not ~u64(0) { return m.sizes[i] }
-    while m.sizes.len <= i { m.sizes.push(~u64(0))! }
+    while m.sizes.len <= i { m.sizes.push(~u64(0)) }
     n := m.lay.size_of(t)
     m.sizes[i] = n
     return n

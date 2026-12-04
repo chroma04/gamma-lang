@@ -22,15 +22,15 @@ pop_front :: fn(s: ^Sched) -> cont(()) {
 
 handler Task for ^Sched needs Alloc + Out {
     yield_now(self, k) => {
-        self.ready.push(k) else trap("oom")
+        self.ready.push(k)
         r := pop_front(self)
         resume r
     }
     spawn(self, entry, arg, k) => {
-        mem := make(u8, 32768) else trap("oom")
-        self.stacks.push(mem) else trap("oom")
+        mem := make(u8, 32768)
+        self.stacks.push(mem)
         self.live += 1
-        self.ready.push(@fiber(entry, arg, mem)) else trap("oom")
+        self.ready.push(@fiber(entry, arg, mem))
         resume k
     }
     exit(self, k) => {
@@ -43,7 +43,7 @@ handler Task for ^Sched needs Alloc + Out {
 }
 
 fib_task :: fn(j: ^Job) -> never needs Task + Alloc + Out {
-    scratch := make(u64, 3) else trap("oom")
+    scratch := make(u64, 3)
     defer free(scratch)
     scratch[0] = 0
     scratch[1] = 1
@@ -63,7 +63,7 @@ main :: fn() needs Out + Alloc {
     s := Sched(ready: list(cont(())), stacks: list([]u8))
     defer s.ready.deinit()
     defer s.stacks.deinit()
-    main_stack := make(u8, 32768) else trap("oom")
+    main_stack := make(u8, 32768)
     defer free(main_stack)
     with &s on main_stack {
         for p in each_ptr(jobs[..]) { Task.spawn(fib_task, p) }

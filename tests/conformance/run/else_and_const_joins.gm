@@ -13,7 +13,7 @@ read :: fn(buf: []u8, ok: bool) -> Missing![]u8 {
 }
 
 label :: fn(n: i32) -> string needs Alloc {
-    return str.format("#{}", n) else "?"
+    return str.format("#{}", n)
 }
 
 main :: fn() needs Alloc + Out {

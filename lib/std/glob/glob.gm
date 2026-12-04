@@ -17,7 +17,7 @@
 //!         for p in found { free(p) }
 //!         found.deinit()
 //!     }
-//!     for r in glob.glob("src/**/*.gm") { ok(found.push(ok(dupe(ok(r).path)))) }
+//!     for r in glob.glob("src/**/*.gm") { found.push(dupe(ok(r).path)) }
 //!     expect_eq(found.len, 2)
 //!     expect_eq(found[0], "src/main.gm")                // in sorted order
 //!     expect_eq(found[1], "src/util/str.gm")
@@ -363,40 +363,28 @@ pub glob :: fn(pattern: string, hidden: bool = false) needs Yield(IoError!Entry)
     defer w.path.deinit()
     start: usize = 0
     if pattern.starts_with("/") {
-        w.path.push('/') else {
-            yield(!.NoSpace)
-            return
-        }
+        w.path.push('/')
         start = 1
     }
     visit(&w, start)
 }
 
 // Appends `/name` (or `name` at the start of a relative path) to the path.
-push_name :: fn(w: ^Walker, name: string) -> bool {
+push_name :: fn(w: ^Walker, name: string) -> bool needs Alloc {
     if w.path.len > 0 and w.path[w.path.len - 1] is not '/' {
-        w.path.push('/') else {
-            w.stopped = true
-            return false
-        }
+        w.path.push('/')
     }
-    w.path.extend(name) else {
-        w.stopped = true
-        return false
-    }
+    w.path.extend(name)
     return true
 }
 
 // Appends the literal component `p` without its escapes.
-push_literal :: fn(w: ^Walker, p: string) -> bool {
+push_literal :: fn(w: ^Walker, p: string) -> bool needs Alloc {
     if not push_name(w, "") { return false }
     i: usize = 0
     while i < p.len {
         if p[i] is '\\' and i + 1 < p.len { i += 1 }
-        w.path.push(p[i]) else {
-            w.stopped = true
-            return false
-        }
+        w.path.push(p[i])
         i += 1
     }
     return true
@@ -484,16 +472,8 @@ for_each :: fn(w: ^Walker, body: fn(name: string, kind: fs.FileKind) needs Yield
             return
         }
         start := names.len
-        names.extend(e.name) else {
-            w.stopped = true
-            yield(!.NoSpace)
-            return
-        }
-        found.push(Name(start: start, len: e.name.len, kind: e.kind)) else {
-            w.stopped = true
-            yield(!.NoSpace)
-            return
-        }
+        names.extend(e.name)
+        found.push(Name(start: start, len: e.name.len, kind: e.kind))
     }
     all := names.items
     found.items.sort_by(fn(a, b: ^const Name) -> bool => all[a.start..a.start + a.len] < all[b.start..b.start + b.len])

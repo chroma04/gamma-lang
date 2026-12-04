@@ -228,20 +228,20 @@ main :: fn() needs Out + Alloc {
 
     // join
     parts := [_]string("alpha", "beta", "", "gamma")
-    j := str.join(parts[..], ", ") else return
+    j := str.join(parts[..], ", ")
     defer free(j)
     print("[{}] {}\n", j, j.len)
-    j2 := str.join(parts[0..1], "--") else return
+    j2 := str.join(parts[0..1], "--")
     defer free(j2)
     print("[{}]\n", j2)
-    j3 := str.join(parts[0..0], "--") else return
+    j3 := str.join(parts[0..0], "--")
     defer free(j3)
     print("[{}] {}\n", j3, j3.len)
-    j4 := str.join(parts[1..3], "") else return
+    j4 := str.join(parts[1..3], "")
     defer free(j4)
     print("[{}]\n", j4)
     both := [_]string("", "")
-    j5 := str.join(both[..], "|") else return
+    j5 := str.join(both[..], "|")
     defer free(j5)
     print("[{}]\n", j5)
 }

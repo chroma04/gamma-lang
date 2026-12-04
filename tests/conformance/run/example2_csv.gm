@@ -17,7 +17,7 @@ Short,Row
 
 Row :: []const string
 
-CsvError :: union { Unterminated: usize, Memory: AllocError }
+CsvError :: union { Unterminated: usize }
 
 // Splits `text` into records. Fields are copied into memory from the current allocator when they contain
 // quotes; plain fields are slices of `text`.
@@ -34,7 +34,7 @@ parse_csv :: fn(text: string) -> CsvError!List(Row) needs Alloc {
             field: string = ""
             if i < text.len and text[i] is '"' {
                 i += 1
-                buf := try make(u8, text.len - i)
+                buf := make(u8, text.len - i)
                 n: usize = 0
                 while true {
                     if i >= text.len { return !.Unterminated(line_no) }
@@ -59,7 +59,7 @@ parse_csv :: fn(text: string) -> CsvError!List(Row) needs Alloc {
                 while i < text.len and text[i] is not ',' and text[i] is not '\n' { i += 1 }
                 field = text[start..i]
             }
-            try fields.push(field)
+            fields.push(field)
             if i >= text.len { break }
             c := text[i]
             i += 1
@@ -68,10 +68,10 @@ parse_csv :: fn(text: string) -> CsvError!List(Row) needs Alloc {
                 break
             }
         }
-        copy := try make_fill(fields.items.len, "")
+        copy := make_fill(fields.items.len, "")
         copy.copy_from(fields.items)
         row: Row = copy
-        try rows.push(row)
+        rows.push(row)
     }
     return rows
 }

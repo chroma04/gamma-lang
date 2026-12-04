@@ -375,7 +375,7 @@ use `is` and `@hash` on unconstrained type parameters: the map's public construc
 compilation, so mistakes in it surface immediately.
 
 The program's entry is a synthesized function that calls `main` inside the prelude's default
-handlers for the ambient effects it performs: `with heap_allocator(), SystemIo: system_io() { main() }`
+handlers for the ambient effects it performs: `with trapping(heap_allocator()), SystemIo: system_io() { main() }`
 (only the providers for the effects `main` performs), where `system_io()` handles `In`,
 `Clock`, `Rand`, `Fs`, `Net` and `Proc` through the intrinsics above. The ambient effects with
 host-provided handlers (`Out`, `Err`, `Env`) are installed by the runtime itself. Tests run
@@ -1495,7 +1495,7 @@ released afterwards, and run in the interpreter:
   function. `x := e` parses as an item but is not a declaration, so it is read as a
   statement. Items that are plain `name :: value` bindings are tried as constants first and as
   local variables if that fails. An unfinished input asks for more lines.
-- `main` returns `AllocError!()` so `try` works on allocation.
+- `main` returns `IoError!()` so `try` works on the standard library's I/O.
 - An expression statement is tried as written (it must have type `()`), then as
   `__repl_v := e` followed by `print("{}\n", __repl_v)`.
 - Variables are replayed before the new input, with the output of `Out` and `Err` hidden until

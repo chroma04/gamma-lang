@@ -52,7 +52,7 @@ pub Config :: struct {
 /// The levels of the rules when nothing configures them.
 pub default_config :: fn() -> Config needs Alloc {
     c := Config(levels: list(Level))
-    for r in RULES[..] { c.levels.push(default_level(&r))! }
+    for r in RULES[..] { c.levels.push(default_level(&r)) }
     return c
 }
 
@@ -63,7 +63,7 @@ pub set :: fn(c: ^Config, name: string, level: Level) -> ?string needs Alloc {
         for i in 0..RULE_COUNT { c.levels[i] = level }
         return null
     }
-    i := rule(name) else return str.format("unknown lint rule `{}` (`gamma lint --rules` lists them)", name)!
+    i := rule(name) else return str.format("unknown lint rule `{}` (`gamma lint --rules` lists them)", name)
     c.levels[i] = level
     return null
 }
@@ -130,7 +130,7 @@ pub in_scope :: fn(sc: ^Scope, path: string) -> bool needs Alloc + Fs {
         owner = known
     } else {
         owner = find_root(dir) else ""
-        sc.owners.put(dir, owner)!
+        sc.owners.put(dir, owner)
     }
     return owner.len is 0 or canonical(owner) is sc.dir
 }
@@ -153,13 +153,13 @@ pub run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Sc
     diags := s.l.diags
     if diags.has_errors() { return null }
     scoped := list(bool)
-    for f in sm.files { scoped.push(in_scope(sc, f.path))! }
+    for f in sm.files { scoped.push(in_scope(sc, f.path)) }
     findings := analyze(s, program, scoped.items)
     found := list(diag.Diagnostic)
     w := walk(sm)
     when_names := hash_map.hash_map(string, bool)
     at := hash_map.hash_map(source.FileId, usize)
-    for i, p in enumerate(parsed) { at.put(p.file, i)! }
+    for i, p in enumerate(parsed) { at.put(p.file, i) }
     for i, f in enumerate(sm.files.items) {
         if f.path.starts_with("<") or not scoped[i] { continue }
         // The checked program has no errors, so the loader's tokens and tree of the file
@@ -171,14 +171,14 @@ pub run :: fn(s: ^sema.Sema, parsed: []const load.Parsed, program: bool, sc: ^Sc
     }
     facts := &w.facts
     for f in findings {
-        if d := finding_diag(sm, &f, &facts.sites, &when_names) { found.push(d)! }
+        if d := finding_diag(sm, &f, &facts.sites, &when_names) { found.push(d) }
     }
     out := Outcome(warnings: 0, errors: facts.errors.len)
     for d in facts.errors { diags.push(d) }
     // The warnings of the syntax rules come before those of the checked program.
     all := list(diag.Diagnostic)
-    all.extend(facts.diags.items)!
-    all.extend(found.items)!
+    all.extend(facts.diags.items)
+    all.extend(found.items)
     for i in 0..all.len {
         d := all[i]
         code := d.code else ""
@@ -212,14 +212,14 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         .UnusedLocal(name, span, param, assigned) => {
             if when_names.contains(name) { return null }
             if param {
-                d := lint_diag(span, "unused-parameter", str.format("the parameter `{}` is never used", name)!)
-                d.add_note(str.format("if the function must take it, name it `_{}`", name)!)
+                d := lint_diag(span, "unused-parameter", str.format("the parameter `{}` is never used", name))
+                d.add_note(str.format("if the function must take it, name it `_{}`", name))
                 return d
             }
             msg := if assigned {
-                str.format("the variable `{}` is assigned but never read", name)!
+                str.format("the variable `{}` is assigned but never read", name)
             } else {
-                str.format("the variable `{}` is never used", name)!
+                str.format("the variable `{}` is never used", name)
             }
             d := lint_diag(span, "unused-variable", msg)
             if site := sites.get(span) {
@@ -231,7 +231,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                         }
                     }
                     .Replace(at, to) => if not assigned {
-                        d.add_fix(str.format("write `{}`", to)!, at, to)
+                        d.add_fix(str.format("write `{}`", to), at, to)
                         return d
                     }
                     .Pattern(?fix) => if p := fix {
@@ -241,7 +241,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                     }
                 }
             }
-            d.add_note(str.format("if this is deliberate, name it `_{}`", name)!)
+            d.add_note(str.format("if this is deliberate, name it `_{}`", name))
             return d
         }
         .NeverAssigned(name, span) => {
@@ -252,9 +252,9 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             if typed {
                 // `x: T = e` has no immutable form with the type written; `x :: e` or
                 // `x :: T(e)` may change what `e` means, so there is no fix.
-                return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name)!)
+                return lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`, converting the value with `T(e)` if it needs the type", name))
             }
-            d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name)!)
+            d := lint_diag(span, "prefer-immutable", str.format("the variable `{}` is never assigned: declare it with `::`", name))
             if o := op {
                 if not keep_mutable { d.add_fix("make the binding immutable", o, "::") }
             }
@@ -263,11 +263,11 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         .UnusedDecl(name, span, item, what) => {
             if when_names.contains(name) { return null }
             if what is "import" {
-                d := lint_diag(span, "unused-import", str.format("the import `{}` is never used", name)!)
+                d := lint_diag(span, "unused-import", str.format("the import `{}` is never used", name))
                 if lines := whole_lines(sm, item) { d.add_fix("remove the import", lines, "") }
                 return d
             }
-            d := lint_diag(span, "unused-declaration", str.format("the {} `{}` is never used", what, name)!)
+            d := lint_diag(span, "unused-declaration", str.format("the {} `{}` is never used", what, name))
             d.add_note("it is private to its module: mark it `pub` if other modules are to use it")
             return d
         }
@@ -279,7 +279,7 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
                 marker = "pub(package)"
                 why = "no other module of its package uses it"
             }
-            d := lint_diag(span, "needless-pub", str.format("the {} `{}` is `{}`, but {}", what, name, marker, why)!)
+            d := lint_diag(span, "needless-pub", str.format("the {} `{}` is `{}`, but {}", what, name, marker, why))
             d.add_note("without the marker it is private to its module (§3.3)")
             return d
         }
@@ -291,22 +291,22 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
         .PresentOnlyBinding(span, name, catch_all, is_result) => {
             value := if is_result { "a success value" } else { "a present value" }
             absent := if is_result { "an error" } else { "`null`" }
-            d := lint_diag(span, "present-only-binding", str.format("`{}` matches only {}, so {} here goes to the catch-all arm", name, value, absent)!)
-            d.add_label(catch_all, str.format("{} is matched here", absent)!)
-            d.add_note(str.format("a name in the position of an optional or a result below the top of a pattern matches only a present or success value (§9.3); add an arm for the other case (such as `.V(null)`), or write `?{}` to bind the value as it is", name)!)
+            d := lint_diag(span, "present-only-binding", str.format("`{}` matches only {}, so {} here goes to the catch-all arm", name, value, absent))
+            d.add_label(catch_all, str.format("{} is matched here", absent))
+            d.add_note(str.format("a name in the position of an optional or a result below the top of a pattern matches only a present or success value (§9.3); add an arm for the other case (such as `.V(null)`), or write `?{}` to bind the value as it is", name))
             return d
         }
         .MutatedCopy(span, name, local, origin) => {
             src := text_of(sm, origin)
-            d := lint_diag(span, "mutated-copy", str.format("this changes `{}`, a copy of `{}`, which does not see the change", name, src)!)
-            d.add_label(local, str.format("`{}` is a copy", name)!)
-            d.add_note(str.format("the copy shares its elements with the original but not its length, so what is added through it is lost; to change the original, take its address: `{} := &{}`", name, src)!)
+            d := lint_diag(span, "mutated-copy", str.format("this changes `{}`, a copy of `{}`, which does not see the change", name, src))
+            d.add_label(local, str.format("`{}` is a copy", name))
+            d.add_note(str.format("the copy shares its elements with the original but not its length, so what is added through it is lost; to change the original, take its address: `{} := &{}`", name, src))
             return d
         }
         .StaleElementPointer(span, name, list, growth) => {
             src := text_of(sm, list)
-            d := lint_diag(span, "stale-element-pointer", str.format("`{}` points into the items of `{}`, which may have moved", name, src)!)
-            d.add_label(growth, str.format("this call may move the items `{}` points into", name)!)
+            d := lint_diag(span, "stale-element-pointer", str.format("`{}` points into the items of `{}`, which may have moved", name, src))
+            d.add_label(growth, str.format("this call may move the items `{}` points into", name))
             d.add_note("a list that grows moves its items to a new block, so a pointer or slice into the old ones dangles; index the list again after growing it, or keep the index instead of a pointer")
             return d
         }
@@ -317,27 +317,33 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             replacement := o
             if not same {
                 if str.contains(o, " and ") or str.contains(o, " or ") or str.contains(o, " else ") {
-                    replacement = str.format("not ({})", o)!
+                    replacement = str.format("not ({})", o)
                 } else {
-                    replacement = str.format("not {}", o)!
+                    replacement = str.format("not {}", o)
                 }
             }
             d := lint_diag(span, "bool-comparison", "comparing a `bool` with `true` or `false` is redundant")
-            d.add_fix(str.format("write `{}`", replacement)!, span, replacement)
+            d.add_fix(str.format("write `{}`", replacement), span, replacement)
             return d
         }
-        .SelfComparison(span, always) => return lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always)!)
+        .SelfComparison(span, always) => return lint_diag(span, "self-comparison", str.format("this compares a value with itself, so it is always `{}`", always))
         .SelfAssignment(span) => return lint_diag(span, "self-assignment", "this assigns a place to itself")
         .NeedlessEmbedded(span) => {
             field := text_of(sm, span)
-            d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field)!)
-            d.add_fix(str.format("remove `{}`", field)!, span, "")
+            d := lint_diag(span, "needless-embedded-field", str.format("`{}` is not needed: the struct embeds the slice with `using`", field))
+            d.add_fix(str.format("remove `{}`", field), span, "")
             return d
         }
         .NeedlessIndexConversion(span, arg) => {
             x := text_of(sm, arg)
-            d := lint_diag(span, "needless-index-conversion", str.format("`{}` already has an unsigned type, which an index may have", x)!)
-            d.add_fix(str.format("write `{}`", x)!, span, x)
+            d := lint_diag(span, "needless-index-conversion", str.format("`{}` already has an unsigned type, which an index may have", x))
+            d.add_fix(str.format("write `{}`", x), span, x)
+            return d
+        }
+        .NeedlessQualifiedMember(span, qual) => {
+            v := text_of(sm, source.Span(file: span.file, lo: qual.hi - 1, hi: span.hi))
+            d := lint_diag(span, "needless-qualified-member", str.format("the element of `in` already has this type, so `{}` is enough", v))
+            d.add_fix(str.format("write `{}`", v), qual, ".")
             return d
         }
     }

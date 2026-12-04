@@ -38,23 +38,23 @@ pub lookup_module_name :: fn(s: ^Sema, module: usize, name: string) -> ?usize ne
 
 /// Records that a name was resolved to declaration `d` (for `gamma lint`).
 note_decl_use :: fn(s: ^Sema, d: usize) needs Alloc {
-    while s.decl_uses.len <= d { s.decl_uses.push(false)! }
+    while s.decl_uses.len <= d { s.decl_uses.push(false) }
     s.decl_uses[d] = true
 }
 
 /// Records that declaration `d` is named from module `from` (for `gamma lint`).
 pub note_use_from :: fn(s: ^Sema, d: usize, from: usize) needs Alloc {
     if s.l.decls[d].module is from { return }
-    while s.outside_uses.len <= d { s.outside_uses.push(false)! }
+    while s.outside_uses.len <= d { s.outside_uses.push(false) }
     s.outside_uses[d] = true
 }
 
 /// Records that the local declared at `decl` is used by name at `at` (for `gamma lint`).
 pub note_local_use :: fn(s: ^Sema, decl: source.Span, at: source.Span) needs Alloc {
     if s.local_uses.contains((decl, at)) { return }
-    s.local_uses.put((decl, at), true)!
+    s.local_uses.put((decl, at), true)
     n := s.local_use_counts.get(decl) else 0
-    s.local_use_counts.put(decl, n + 1)!
+    s.local_use_counts.put(decl, n + 1)
 }
 
 /// Whether a name was resolved to declaration `d`.
@@ -71,15 +71,15 @@ pub universe_hidden :: fn(s: ^const Sema, d: usize) -> bool => s.l.decls[d].name
 universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
     // Names that left the universe scope for a standard module.
     if name in MOVED_TO_HASH_MAP {
-        return str.format("`{}` is declared by `std/collections/hash_map`: import it and write `hash_map.{}`", name, name)!
+        return str.format("`{}` is declared by `std/collections/hash_map`: import it and write `hash_map.{}`", name, name)
     }
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, name) else return null
     if not s.universe_hidden(d) or s.l.decls[d].state is .Module(_) { return null }
     if m := std_home(name) {
-        return str.format("`{}` is declared by `{}`: import it and write `{}.{}`", name, m, module_alias(m), name)!
+        return str.format("`{}` is declared by `{}`: import it and write `{}.{}`", name, m, module_alias(m), name)
     }
-    return str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)!
+    return str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)
 }
 
 /// The names of the hash map, which the universe scope held until 0.3.0.
@@ -102,8 +102,8 @@ std_home :: fn(name: string) -> ?string {
 
 /// The hint for a bare or module-qualified use of the operation `name` of `effect_`.
 op_hint :: fn(effect_: string, name: string, qualifier: ?string) -> string needs Alloc {
-    q: string = if m := qualifier { str.format("{}.", m)! } else { "" }
-    return str.format("`{}` is an operation of `{}`; call it as `{}{}.{}(…)` (§12.1)", name, effect_, q, effect_, name)!
+    q: string = if m := qualifier { str.format("{}.", m) } else { "" }
+    return str.format("`{}` is an operation of `{}`; call it as `{}{}.{}(…)` (§12.1)", name, effect_, q, effect_, name)
 }
 
 /// A fix for an unknown name that `universe_hint` attributes to a standard module: write
@@ -137,7 +137,7 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
         name_text = a
     } else {
         if s.l.lookup(module, alias) is not null { return null }
-        line := str.format("{} :: import \"{}\"\n", alias, path)!
+        line := str.format("{} :: import \"{}\"\n", alias, path)
         at: usize = 0
         if hi := last_import_end {
             // The start of the line after the last import.
@@ -148,12 +148,12 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
             while text[at..].starts_with("//") {
                 if nl := text[at..].index_of('\n') { at += nl + 1 } else { at = text.len }
             }
-            line = if at is 0 { str.format("{}\n", line)! } else { str.format("\n{}", line)! }
+            line = if at is 0 { str.format("{}\n", line) } else { str.format("\n{}", line) }
         }
-        edits.push(diag.Edit(span: source.span(span.file, at, at), text: line))!
+        edits.push(diag.Edit(span: source.span(span.file, at, at), text: line))
         name_text = alias
     }
-    edits.push(diag.Edit(span: span, text: str.format("{}.{}", name_text, name)!))!
+    edits.push(diag.Edit(span: span, text: str.format("{}.{}", name_text, name)))
     return edits
 }
 
@@ -213,9 +213,9 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
             return d
         }
         if s.l.decls[d].item.vis is .Package {
-            s.error(name.span, str.format("`{}` is visible only in the package of the module `{}` (§3.3)", name.name, module_name)!)
+            s.error(name.span, str.format("`{}` is visible only in the package of the module `{}` (§3.3)", name.name, module_name))
         } else {
-            s.error(name.span, str.format("`{}` is private to the module `{}` (§3.3)", name.name, module_name)!)
+            s.error(name.span, str.format("`{}` is private to the module `{}` (§3.3)", name.name, module_name))
         }
         return null
     }
@@ -223,10 +223,10 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
         s.error(name.span, op_hint(effect_, name.name, module_name))
         return null
     }
-    d := diag.error(name.span, str.format("the module `{}` has no declaration `{}`", module_name, name.name)!)
+    d := diag.error(name.span, str.format("the module `{}` has no declaration `{}`", module_name, name.name))
     // `str.starts_with(s, p)` for the built-in method `s.starts_with(p)` (§21.3).
     if name.name in SLICE_FNS[..] or name.name in ("first", "last") {
-        d.add_note(str.format("`{}` is a built-in method of slices and strings: write `s.{}(…)`", name.name, name.name)!)
+        d.add_note(str.format("`{}` is a built-in method of slices and strings: write `s.{}(…)`", name.name, name.name))
     }
     s.emit(d)
     return null
@@ -258,15 +258,15 @@ effect_with_op :: fn(s: ^const Sema, m: usize, name: string, public_only: bool) 
 pub unknown_name :: fn(s: ^Sema, module: usize, name: string, span: source.Span) needs Alloc {
     if effect_ := s.op_effect(module, name) {
         d := diag.error(span, op_hint(effect_, name, null))
-        d.add_fix(str.format("write `{}.{}`", effect_, name)!, source.Span(file: span.file, lo: span.lo, hi: span.lo), str.format("{}.", effect_)!)
+        d.add_fix(str.format("write `{}.{}`", effect_, name), source.Span(file: span.file, lo: span.lo, hi: span.lo), str.format("{}.", effect_))
         s.emit(d)
         return
     }
-    d := diag.error(span, str.format("unknown name `{}`", name)!)
+    d := diag.error(span, str.format("unknown name `{}`", name))
     if hint := s.universe_hint(name) {
         d.add_note(hint)
         if edits := s.import_fix(module, name, span) {
-            d.add_fix_edits(str.format("write `{}`", edits[edits.len - 1].text)!, edits.items)
+            d.add_fix_edits(str.format("write `{}`", edits[edits.len - 1].text), edits.items)
         }
     }
     s.emit(d)
@@ -295,10 +295,10 @@ pub check_deprecated :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc {
         msg := ""
         if args := attr.args {
             if args.len is 1 {
-                if .Str(lit) := args[0].kind { msg = str.format(": {}", lit.bytes)! }
+                if .Str(lit) := args[0].kind { msg = str.format(": {}", lit.bytes) }
             }
         }
-        w := diag.warning(span, str.format("`{}` is deprecated{}", decl.name.name, msg)!)
+        w := diag.warning(span, str.format("`{}` is deprecated{}", decl.name.name, msg))
         w.add_label(decl.name.span, "declared here")
         s.emit(w)
         return
@@ -314,5 +314,5 @@ check_freestanding_use :: fn(s: ^Sema, d: usize, span: source.Span) needs Alloc 
     if not s.l.modules[decl.module].is_prelude or name not in ("heap_allocator", "system_io", "system_output") { return }
     path := s.l.sm.file(span.file).path
     if path.starts_with("<core>") or path.starts_with(s.l.std_root) or path.starts_with(s.l.std_canon) { return }
-    s.error(span, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name)!)
+    s.error(span, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name))
 }

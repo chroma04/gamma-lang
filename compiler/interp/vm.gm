@@ -640,7 +640,7 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
         m.end_frame(fr)
         m.vm_pop(r)
         res else g => {
-            if .Trap(t) := g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span()))! }
+            if .Trap(t) := g and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
             return m.vm_raise(p, g)
         }
         if r.ret_reg is not NO_REG { p.regs[r.ret_reg] = m.rd_word(r.dst) }
@@ -690,7 +690,7 @@ vm_raise :: fn(m: ^Machine, start: ^CallRec, flow: Flow) -> Flow!^CallRec needs 
             m.end_frame(fr)
         }
         if not returned {
-            if .Trap(t) := f and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span()))! }
+            if .Trap(t) := f and m.mode is .Debug { t.trace.push(TraceCall(fn_id: r.f, span: p.code.ins[p.pc].call_span())) }
         }
         m.vm_pop(r)
         if returned {
@@ -853,7 +853,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
             s^ = t
             s.alt = a
         } else {
-            a := new(s^)!
+            a := new(s^)
             a.alt = null
             s.moves = empty_slice(Move)
             s.callee = null
@@ -913,12 +913,12 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
             .Reg(r) => {
                 // A word parameter kept in the frame's storage is a register there.
                 if m.word_locals and not info.addressed[p] and info.sizes[p] > 0 {
-                    moves.push(Move(kind: 0, src: r, dst: off / 8, size: 8))!
+                    moves.push(Move(kind: 0, src: r, dst: off / 8, size: 8))
                 } else {
-                    moves.push(Move(kind: 2, src: r, dst: off, size: info.sizes[p].to(u32)))!
+                    moves.push(Move(kind: 2, src: r, dst: off, size: info.sizes[p].to(u32)))
                 }
             }
-            .Slot(at, size) => moves.push(Move(kind: 1, src: at, dst: off, size: size))!
+            .Slot(at, size) => moves.push(Move(kind: 1, src: at, dst: off, size: size))
         }
     }
     if s.moves.len > 0 { free(s.moves) }
@@ -1283,19 +1283,19 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
         }
         .AlignCheck(r, align, n) => {
             addr := regs[r]
-            if addr is not 0 and addr % align is not 0 { return !m.trap(n.span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, align)!) }
+            if addr is not 0 and addr % align is not 0 { return !m.trap(n.span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, align)) }
         }
         .UnwrapTrap(at, ty, is_result, n) => {
             if not is_result { return !m.trap(n.span, "unwrap of null") }
             out := list(u8)
             m.format_value(&out, m.res_types(ty).err, m.res_payload(ty, fat(regs, usize(at))[0..us(m.size(ty))]), false) else {}
-            return !m.trap(n.span, str.format("unwrap of error value {}", out.items)!)
+            return !m.trap(n.span, str.format("unwrap of error value {}", out.items))
         }
         .AssertFail(at, has_msg, n) => {
             if not has_msg { return !m.trap(n.span, "assertion failed") }
             msg := try m.read_string(n.span, fat(regs, usize(at))[0..2 * us(m.ptr_bytes)])
             if msg is "assertion failed" { return !m.trap(n.span, msg) }
-            return !m.trap(n.span, str.format("assertion failed: {}", msg)!)
+            return !m.trap(n.span, str.format("assertion failed: {}", msg))
         }
         .NoArm(n) => return !m.trap(n.span, "no match arm matched the scrutinee")
         .ZeroSlot(at, size) => fat(regs, usize(at))[0..size].fill(0)
@@ -1359,7 +1359,7 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
         }
         .LocalAddr(r, local, n) => { regs[r] = try m.local_addr(n.span, fr, local) }
         .DeferHeight(r) => { regs[r] = u64(fr.defers.len) }
-        .DeferCode(is_err, sub) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx))!
+        .DeferCode(is_err, sub) => fr.defers.push(Deferred(is_err: is_err, code: sub, cx: a.cx))
         .GenF(g) => try m.vm_gen(act.cx, fr, regs, g)
         .Exit(x) => try m.vm_exit(a, regs, x)
         .WithOn(x) => try m.vm_with_on(a, regs, x)
@@ -1465,13 +1465,13 @@ conv_word :: fn(op: tir.Builtin, from: IntW, to: IntW, v: u64) -> u64 {
 /// The trap of a slice from `lo` to `hi` of something of length `len`, out of bounds.
 #noinline
 slice_trap :: fn(m: ^Machine, n: ^Node, lo: u64, hi: u64, len: ?u64) -> Flow needs Alloc {
-    text := if l := len { str.format("{}", l)! } else { "?" }
-    return m.trap(n.span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text)!)
+    text := if l := len { str.format("{}", l) } else { "?" }
+    return m.trap(n.span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
 }
 
 /// The trap of an index `i` out of bounds for `len`.
 #noinline
-bounds_trap :: fn(m: ^Machine, n: ^Node, i: u64, len: u64) -> Flow needs Alloc => m.trap(n.span, str.format("index {} out of bounds for length {}", i, len)!)
+bounds_trap :: fn(m: ^Machine, n: ^Node, i: u64, len: u64) -> Flow needs Alloc => m.trap(n.span, str.format("index {} out of bounds for length {}", i, len))
 
 /// Where a flow raised while running `code` continues: a `break` or `continue` to one of
 /// its loops jumps there (the exit releases to the iteration's mark and leaves the loop);
@@ -1581,7 +1581,7 @@ vm_call :: fn(m: ^Machine, cx: u32, caller: ^const Code, f: u32, args: []Arg, ds
     m.release(mk)
     r else fl => {
         if .Return(frame, _) := fl and frame is id {} else {
-            if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: n.span))! }
+            if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: n.span)) }
             return !fl
         }
     }
@@ -1660,7 +1660,7 @@ vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: 
     }
     addr := m.ptr_of(cv)
     if addr is 0 { return !m.trap(n.span, "call through a null function pointer") }
-    f := m.fn_from_addr(addr) else return !m.trap(n.span, str.format("call through an invalid function pointer {:#x}", addr)!)
+    f := m.fn_from_addr(addr) else return !m.trap(n.span, str.format("call through an invalid function pointer {:#x}", addr))
     return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
 }
 
@@ -1673,7 +1673,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
         _ => return !m.trap(n.span, "internal error: not an operation")
     }
     k := m.find_ctx(cx, &x.effect_)
-    if k is 0 { return !m.trap(n.span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(x.effect_.eff))!) }
+    if k is 0 { return !m.trap(n.span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(x.effect_.eff))) }
     if not m.p.is_ctl(x.effect_.eff, x.op) {
         node := &m.ctxs[us(k)]
         installing: ?(frame: ^Frame, label: u32) = null
@@ -1696,9 +1696,9 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
             .Reg(r) => {
                 b := m.tmp(x.args[i].size)
                 m.wr_word(b, regs[r])
-                m.argv.push(b)!
+                m.argv.push(b)
             }
-            .Slot(at, size) => m.argv.push(fat(regs, usize(at))[0..size])!
+            .Slot(at, size) => m.argv.push(fat(regs, usize(at))[0..size])
         }
         i += 1
     }
@@ -1725,7 +1725,7 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
     fixed := [MAX_BUILTIN_ARGS][]u8(fill: empty_slice(u8))
     // Most builtins have a few arguments; a vector shuffle may have many more.
     many := empty_slice([]u8)
-    if args.len > MAX_BUILTIN_ARGS { many = make_fill(args.len, empty_slice(u8))! }
+    if args.len > MAX_BUILTIN_ARGS { many = make_fill(args.len, empty_slice(u8)) }
     vs: [][]u8 = if args.len > MAX_BUILTIN_ARGS { many } else { fixed[..] }
     i: usize = 0
     while i < args.len {
@@ -1750,7 +1750,7 @@ vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, re
     match op {
         .HeapAlloc, .HeapFree, .AllocTag, .AllocCheck, .CopyElems, .AtomicLoad, .AtomicStore, .AtomicSwap, .AtomicCas, .AtomicRmw(_), .VolatileLoad, .VolatileStore, .Fence, .CstrLen, .VecLoad, .VecStore => try m.memory_builtin(n.span, op, xs, vals, n.ty, d)
         .Sys(sop) => {
-            r := if sop in (tir.SysOp.ThreadSpawn, tir.SysOp.ThreadJoin, tir.SysOp.ThreadDetach, tir.SysOp.ThreadYield, tir.SysOp.FutexWait, tir.SysOp.FutexWake) { m.thread_op(n.span, sop, vals, d) } else { m.sys_run(n.span, sop, xs, vals, d) }
+            r := if sop in (.ThreadSpawn, .ThreadJoin, .ThreadDetach, .ThreadYield, .FutexWait, .FutexWake) { m.thread_op(n.span, sop, vals, d) } else { m.sys_run(n.span, sop, xs, vals, d) }
             try r
         }
         _ => {
@@ -1776,8 +1776,8 @@ vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32,
     info := m.fn_info(f)
     if info.vm is null { return m.call_missing(n.span, f) }
     first: usize = if self_ is null { 0 } else { 1 }
-    if args.len + first is not info.params.len { return !m.trap(n.span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len + first, info.params.len)!) }
-    if info.cost > sema.MAX_FRAME { return !m.trap(n.span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)!) }
+    if args.len + first is not info.params.len { return !m.trap(n.span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len + first, info.params.len)) }
+    if info.cost > sema.MAX_FRAME { return !m.trap(n.span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
     mk := m.mark()
     store := m.tmp(info.frame_size)
     if v := self_ {

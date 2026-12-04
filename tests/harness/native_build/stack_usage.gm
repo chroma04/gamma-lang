@@ -66,8 +66,8 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
             target := quoted_after(line, "targetname: \"") else continue
             from := graph_name(source)
             l := g.calls.get(from) else list(string)
-            l.push(graph_name(target))!
-            g.calls.put(from, l)!
+            l.push(graph_name(target))
+            g.calls.put(from, l)
             continue
         }
         title := quoted_after(line, "title: \"") else continue
@@ -76,7 +76,7 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
         end := str.find(label, " bytes") else continue
         start := (str.rfind(label[0..end], "\\n") else continue) + 2
         bytes := str.parse_int(u64, label[start..end]) else continue
-        g.frames.put(graph_name(title), bytes)!
+        g.frames.put(graph_name(title), bytes)
     }
     return g
 }
@@ -86,14 +86,14 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
 deepest :: fn(g: ^CallGraph, f: string, path: ^List(string), memo: ^hash_map.HashMap(string, u64)) -> u64 needs Alloc {
     if m := memo.get(f) { return m }
     if f in path { return 0 }
-    path.push(f)!
+    path.push(f)
     below: u64 = 0
     if callees := g.calls.get(f) {
         for c in callees { below = below.max(deepest(g, c, path, memo)) }
     }
     _ = path.pop()
     total := (g.frames.get(f) else 0) + below
-    memo.put(f, total)!
+    memo.put(f, total)
     return total
 }
 
@@ -109,14 +109,14 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
     src := kit.join(dir, "top.gm")
     try t.write(src, STACK_PROGRAM)
     for mode in [_]string("debug", "checked", "fast") {
-        graphs := kit.join(dir, str.format("ci-{}", mode)!)
+        graphs := kit.join(dir, str.format("ci-{}", mode))
         _ = fs.remove_all(graphs)
         fs.make_dir_all(graphs) else e => return !t.fail("cannot create {}: {}", graphs, e)
         probe := t.gamma([_]string("build"))
         probe.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"))
-        probe.set("CFLAGS", str.format("-fcallgraph-info=su -dumpdir {}/", graphs)!)
-        exe := kit.join(dir, str.format("top-{}", mode)!)
-        probe.args([_]string(str.format("--mode={}", mode)!, "-o", exe, src))
+        probe.set("CFLAGS", str.format("-fcallgraph-info=su -dumpdir {}/", graphs))
+        exe := kit.join(dir, str.format("top-{}", mode))
+        probe.args([_]string(str.format("--mode={}", mode), "-o", exe, src))
         built := try t.run(probe)
         if not built.success() {
             // An older GCC without the option.
@@ -126,7 +126,7 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
         run := try t.run_ok(kit.command(exe))
         words := str.split_once(run.out, " ") else return !t.fail("unexpected output: {}", run.out)
         bound := str.parse_int(u64, words.before) else return !t.fail("unexpected output: {}", run.out)
-        text := try t.read(kit.join(graphs, str.format("top-{}.ci", mode)!))
+        text := try t.read(kit.join(graphs, str.format("top-{}.ci", mode)))
         g := read_call_graph(text)
         root: ?string = null
         for e in g.frames.entries() {

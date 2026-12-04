@@ -37,8 +37,8 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
                     try m.binop(span, .Add(.Checked), lane, lane, lane, acc, x, next)
                 } else {
                     args.truncate(0)
-                    args.push(acc)!
-                    args.push(x)!
+                    args.push(acc)
+                    args.push(x)
                     scalar: tir.Builtin = if op is .ReduceMin { .Min } else { .Max }
                     try m.apply_builtin(span, scalar, lane, lane, lane, args.items, next)
                 }
@@ -88,7 +88,7 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
             defer args.deinit()
             for i in 0..us(n) {
                 args.truncate(0)
-                for x in v { args.push(x[i * sz..(i + 1) * sz])! }
+                for x in v { args.push(x[i * sz..(i + 1) * sz]) }
                 try m.apply_builtin(span, scalar, lane, lane, lane, args.items, dst[i * sz..(i + 1) * sz])
             }
         }

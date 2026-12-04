@@ -45,7 +45,7 @@ show_decode :: fn(label: string, src: string, o: base64.Options) needs Out {
     if ascii { print("ok [{}]\n", data) } else { print("ok {} bytes, first {}, last {}\n", data.len, data[0], data[data.len - 1]) }
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     print("-- RFC 4648 section 10\n")
     vectors()
 
@@ -99,11 +99,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("-- append\n")
     list := list(u8)
     defer list.deinit()
-    try base64.encode_append(&list, "foob", std_pad)
-    try list.push(' ')
-    try base64.encode_append(&list, "foob", url_raw)
-    try list.push(' ')
-    try base64.encode_append(&list, "", std_pad)
+    base64.encode_append(&list, "foob", std_pad)
+    list.push(' ')
+    base64.encode_append(&list, "foob", url_raw)
+    list.push(' ')
+    base64.encode_append(&list, "", std_pad)
     print("[{}]\n", list.items)
     list.clear()
     base64.decode_append(&list, "Zm9vYg==", std_pad) else e => print("unexpected {}\n", e)
@@ -112,7 +112,6 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     if !e := base64.decode_append(&list, "Zm9v!", std_pad) {
         match e {
             .Decode(d) => print("decode error {}\n", d)
-            .Alloc(_) => print("alloc error\n")
         }
     }
     print("unchanged [{}]\n", list.items)

@@ -50,7 +50,7 @@ array_length :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> sema.ArrayLen
             for le in s.len_exprs {
                 if le.t is t and le.span is e.span { known = true }
             }
-            if not known { s.len_exprs.push((t: t, span: e.span))! }
+            if not known { s.len_exprs.push((t: t, span: e.span)) }
         }
         return .Param(t)
     }
@@ -104,7 +104,7 @@ const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, nam
     }
     if name not in ("<default>", "<length>", "<argument>", "<global>") {
         if bad := s.non_constant_part(ex.ty) {
-            s.error(e.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ex.ty), s.show(bad))!)
+            s.error(e.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ex.ty), s.show(bad)))
             return null
         }
     }
@@ -139,7 +139,7 @@ finish_const :: fn(s: ^Sema, id: u32) -> bool needs Load {
     s.consts[id].state = .Evaluating
     state: tir.ConstState = .Failed
     if v := evaluate(s, ex, c.fuel) {
-        s.consts[id].cell = new(Cell(v: v, is_static: true))!
+        s.consts[id].cell = new(Cell(v: v, is_static: true))
         state = .Done
     }
     s.consts[id].state = state
@@ -173,7 +173,7 @@ evaluate :: fn(s: ^Sema, e: ^Expr, budget: u64) -> ?Value needs Load {
     match eval.run(s, e, budget) {
         .Ok(v) => {
             if not escapes(v) { return v }
-            s.error(e.span, str.format("compile-time evaluation failed: {}", ESCAPE_MSG)!)
+            s.error(e.span, str.format("compile-time evaluation failed: {}", ESCAPE_MSG))
         }
         .Trap(t) => report_trap(s, e, t)
         .Unsupported(span, what) => s.unsupported(span, what)
@@ -184,16 +184,16 @@ evaluate :: fn(s: ^Sema, e: ^Expr, budget: u64) -> ?Value needs Load {
 
 /// Reports the failed evaluation of `e` with its call stack (§17.1).
 report_trap :: fn(s: ^Sema, e: ^const Expr, t: ^eval.EvalTrap) needs Alloc {
-    d := diag.error(e.span, str.format("compile-time evaluation failed: {}", t.message)!)
+    d := diag.error(e.span, str.format("compile-time evaluation failed: {}", t.message))
     if t.span is not source.DUMMY and t.span is not e.span { d.add_label(t.span, "the evaluation stopped here") }
     // The compile-time call stack, innermost call first.
     shown: usize = 12
     for c in t.trace[0..t.trace.len.min(shown)] {
         if c.span is source.DUMMY or c.span is e.span { continue }
-        what: string = if name := backtrace_name(s, c.fn_id) { str.format("`{}`", name)! } else { "a core library function" }
-        d.add_label(c.span, str.format("{} was called here", what)!)
+        what: string = if name := backtrace_name(s, c.fn_id) { str.format("`{}`", name) } else { "a core library function" }
+        d.add_label(c.span, str.format("{} was called here", what))
     }
-    if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)!) }
+    if t.trace.len > shown { d.add_note(str.format("{} more calls are not shown", t.trace.len - shown)) }
     s.emit(d)
 }
 
@@ -207,11 +207,11 @@ backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
     clause := def.kind is .Clause
     special := sig.name.len > 0 and sig.name[0] is '<'
     if p := parent {
-        if clause and special { return str.format("{} in {}", sig.name, p)! }
-        if clause { return str.format("`{}` clause in {}", sig.name, p)! }
-        if def.kind is .Literal and special { return str.format("{} in {}", sig.name, p)! }
+        if clause and special { return str.format("{} in {}", sig.name, p) }
+        if clause { return str.format("`{}` clause in {}", sig.name, p) }
+        if def.kind is .Literal and special { return str.format("{} in {}", sig.name, p) }
     } else if clause {
-        return str.format("`{}` clause", sig.name)!
+        return str.format("`{}` clause", sig.name)
     }
     return sig.name
 }
@@ -316,7 +316,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
     match eval.run(s, ex, s.fuel) {
         .Ok(x) => {
             if escapes(x) {
-                s.error(ex.span, str.format("compile-time evaluation failed: {}", ESCAPE_MSG)!)
+                s.error(ex.span, str.format("compile-time evaluation failed: {}", ESCAPE_MSG))
                 return null
             }
             v = x
@@ -332,7 +332,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
         .Blocked => return null
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: init, expected: annot, fuel: s.fuel, init: ex, state: .Done))
-    s.consts[id].cell = new(Cell(v: v, is_static: true))!
+    s.consts[id].cell = new(Cell(v: v, is_static: true))
     return id
 }
 
@@ -365,7 +365,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
     if args.len > 1 and .Positional(m) := args[1].kind { msg = const_string(s, module, &m) }
     if depends_on_params(s, ex) {
         id := s.deferred_asserts.len.to(u32)
-        s.deferred_asserts.push(msg)!
+        s.deferred_asserts.push(msg)
         return tir.mk(s.tys.unit(), .Builtin(.StaticAssert(id), one_expr(ex)), span)
     }
     check_static_assert(s, ex, msg, span, null)
@@ -378,7 +378,7 @@ check_static_assert :: fn(s: ^Sema, ex: ^Expr, msg: ?[]u8, span: source.Span, in
     v := evaluate(s, ex, s.fuel) else return
     if v is .Bool(false) {
         text: string = if t := msg { t } else { "(no message)" }
-        d := diag.error(span, str.format("static assertion failed: {}", text)!)
+        d := diag.error(span, str.format("static assertion failed: {}", text))
         if at := instance { d.add_label(at, "in the instance used here") }
         s.emit(d)
     }

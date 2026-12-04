@@ -22,25 +22,25 @@ free_csr :: fn(m: ^Csr) needs Alloc {
 }
 
 // Assembles duplicate (row, col) entries by summing them, then builds the CSR arrays.
-assemble :: fn(n: usize, entries: []const Entry) -> AllocError!Csr needs Alloc {
+assemble :: fn(n: usize, entries: []const Entry) -> Csr needs Alloc {
     sums := hm.hash_map((u32, u32), f64)
     defer sums.deinit()
     for e in entries {
-        slot := (try sums.entry((e.row, e.col), 0.0)).value
+        slot := (sums.entry((e.row, e.col), 0.0)).value
         slot^ += e.val
     }
     flat := list(Entry)
     defer flat.deinit()
     for kv in sums.entries() {
-        try flat.push(Entry(row: kv.key.0, col: kv.key.1, val: kv.value))
+        flat.push(Entry(row: kv.key.0, col: kv.key.1, val: kv.value))
     }
     flat.items.sort_by_key(fn(e) => (e.row, e.col))
 
-    row_start := try make_fill(T: usize, n + 1, 0)
+    row_start := make_fill(T: usize, n + 1, 0)
     errdefer free(row_start)
-    cols := try make(u32, flat.items.len)
+    cols := make(u32, flat.items.len)
     errdefer free(cols)
-    vals := try make(f64, flat.items.len)
+    vals := make(f64, flat.items.len)
     for i, e in enumerate(flat.items) {
         cols[i] = e.col
         vals[i] = e.val
@@ -65,13 +65,13 @@ dot :: fn(a, b: []const f64) -> f64 {
 }
 
 // Conjugate gradients; returns the iteration count or null if it did not converge.
-cg :: fn(m: ^const Csr, b, x: []f64, tol: f64, max_iter: u32) -> AllocError!?u32 needs Alloc {
+cg :: fn(m: ^const Csr, b, x: []f64, tol: f64, max_iter: u32) -> ?u32 needs Alloc {
     n := m.n
-    r := try make(f64, n)
+    r := make(f64, n)
     defer free(r)
-    p := try make(f64, n)
+    p := make(f64, n)
     defer free(p)
-    ap := try make(f64, n)
+    ap := make(f64, n)
     defer free(ap)
     x.fill(0.0)
     r.copy_from(b)
@@ -93,7 +93,7 @@ cg :: fn(m: ^const Csr, b, x: []f64, tol: f64, max_iter: u32) -> AllocError!?u32
     return null
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     fb: [400]u8 = ---
 
     // 2D Poisson (5-point Laplacian) on a K x K grid: unknown (i, j) is row i*K+j.
@@ -105,17 +105,17 @@ main :: fn() -> AllocError!() needs Alloc + Out {
         for j in 0..K {
             row := (i * K + j).to(u32)
             // split the diagonal over two entries to exercise duplicate summation
-            try triplets.push(Entry(row: row, col: row, val: 3.0))
-            try triplets.push(Entry(row: row, col: row, val: 1.0))
-            if i > 0 { try triplets.push(Entry(row: row, col: row - K, val: -1.0)) }
-            if i + 1 < K { try triplets.push(Entry(row: row, col: row + K, val: -1.0)) }
-            if j > 0 { try triplets.push(Entry(row: row, col: row - 1, val: -1.0)) }
-            if j + 1 < K { try triplets.push(Entry(row: row, col: row + 1, val: -1.0)) }
+            triplets.push(Entry(row: row, col: row, val: 3.0))
+            triplets.push(Entry(row: row, col: row, val: 1.0))
+            if i > 0 { triplets.push(Entry(row: row, col: row - K, val: -1.0)) }
+            if i + 1 < K { triplets.push(Entry(row: row, col: row + K, val: -1.0)) }
+            if j > 0 { triplets.push(Entry(row: row, col: row - 1, val: -1.0)) }
+            if j + 1 < K { triplets.push(Entry(row: row, col: row + 1, val: -1.0)) }
         }
     }
     print("{} triplets for a {}x{} system\n", triplets.items.len, n, n)
 
-    m := try assemble(n, triplets.items)
+    m := assemble(n, triplets.items)
     defer free_csr(&m)
     print("nonzeros after summing duplicates: {}\n", m.vals.len)
     diag_ok := true
@@ -127,16 +127,16 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     print("all diagonal entries are 4: {}\n", diag_ok)
 
     // Manufactured solution x* = sin-like values, b = A x*.
-    xstar := try make(f64, n)
+    xstar := make(f64, n)
     defer free(xstar)
     for i in 0..n { xstar[i] = 1.0 + (i % 7).to(f64) * 0.25 - (i % 3).to(f64) * 0.5 }
-    b := try make(f64, n)
+    b := make(f64, n)
     defer free(b)
     matvec(&m, xstar, b)
 
-    x := try make(f64, n)
+    x := make(f64, n)
     defer free(x)
-    iters := try cg(&m, b, x, 1e-10, 200)
+    iters := cg(&m, b, x, 1e-10, 200)
     if k := iters {
         print("cg converged in {} iterations\n", k)
     } else {
@@ -151,14 +151,14 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     print("x[0..4] = {}\n", (fmt.fixed(x[0], 6, fb[0..60]), fmt.fixed(x[1], 6, fb[60..120]), fmt.fixed(x[2], 6, fb[120..180]), fmt.fixed(x[3], 6, fb[180..240])))
 
     // Too few iterations: reported as null, not as a wrong answer.
-    short := try cg(&m, b, x, 1e-10, 3)
+    short := cg(&m, b, x, 1e-10, 3)
     print("3 iterations are not enough: {}\n", short is null)
 
     // Histogram of the coefficient values with a HashMap keyed by the bit pattern.
     hist := hm.hash_map(u64, u32)
     defer hist.deinit()
     for v in m.vals {
-        c := (try hist.entry(v.bits(u64), 0)).value
+        c := (hist.entry(v.bits(u64), 0)).value
         c^ += 1
     }
     print("distinct coefficient values: {}\n", hist.len())

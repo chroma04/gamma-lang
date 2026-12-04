@@ -40,13 +40,13 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
             cx.stmt_expr(arm.body)
         }
         cx.pop_scope()
-        arms.push(tir.Arm(pat: pat, guard: guard, body: body))!
+        arms.push(tir.Arm(pat: pat, guard: guard, body: body))
     }
     // Exhaustiveness and reachability.
     arm_spans := list(source.Span)
-    for i in 0..m.arms.len { arm_spans.push(m.arms[i].span)! }
+    for i in 0..m.arms.len { arm_spans.push(m.arms[i].span) }
     if deferred {
-        cx.deferred_matches.push(DeferredMatch(span: m.span, arm_spans: arm_spans.items))!
+        cx.deferred_matches.push(DeferredMatch(span: m.span, arm_spans: arm_spans.items))
     } else if not tys.is_error(sty) and not bad_pattern {
         cx.report_match(cx.check_arms(sty, arms.items), m.span, arm_spans.items)
     }
@@ -56,7 +56,7 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
             ty = t
         } else {
             branches := list(Ty)
-            for a in arms { branches.push(a.body.ty)! }
+            for a in arms { branches.push(a.body.ty) }
             ty = cx.join_type(branches.items)
         }
     } else {
@@ -79,15 +79,15 @@ check_arms :: fn(cx: ^FnCx, ty: Ty, arms: []const tir.Arm) -> MatchReport needs 
     pats := list(^Pat)
     guarded := list(bool)
     for a in arms {
-        pats.push(a.pat)!
-        guarded.push(a.guard is not null)!
+        pats.push(a.pat)
+        guarded.push(a.guard is not null)
     }
     return check_match(cx.s, ty, pats.items, guarded.items)
 }
 
 report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []const source.Span) needs Alloc {
     if missing := report.missing {
-        d := diag.error(span, str.format("this `match` is not exhaustive: `{}` is not covered", missing)!)
+        d := diag.error(span, str.format("this `match` is not exhaustive: `{}` is not covered", missing))
         if at := report.present_only {
             d.add_label(at, "this name matches only a present value")
             d.add_note("a name in the position of an optional matches only a present value (§9.3); to bind the optional as it is, absent value included, write `?` before the name (`.V(?x)`)")
@@ -140,16 +140,16 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
                         t1 := cx.locals[f.local].ty
                         t2 := cx.locals[b.local].ty
                         if t1 is not t2 {
-                            cx.error(b.span, str.format("`{}` has type `{}` here but `{}` in the first alternative", b.name, cx.show(t2), cx.show(t1))!)
+                            cx.error(b.span, str.format("`{}` has type `{}` here but `{}` in the first alternative", b.name, cx.show(t2), cx.show(t1)))
                         }
-                        map.push(LocalMap(from: b.local, to: f.local))!
+                        map.push(LocalMap(from: b.local, to: f.local))
                         break
                     }
                 }
             }
             remap_binds(pt, map.items)
         }
-        alts.push(pt)!
+        alts.push(pt)
     }
     cx.declare_binds(&first_binds)
     if alts.len is 1 { return alts[0] }
@@ -272,10 +272,10 @@ in_patterns :: fn(cx: ^FnCx, lhs: ^Expr, members: []const ast.TupleElem, negated
         }
         binds := list(PatBind)
         pat := cx.pattern(&pp, ty, .IsTest, &binds)
-        arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(tys.bool_ty(), .Bool(not negated), span)))!
+        arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(tys.bool_ty(), .Bool(not negated), span)))
     }
     otherwise := tir.mk(tys.bool_ty(), .Bool(negated), span)
-    arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))!
+    arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))
     return tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
 }
 
@@ -292,8 +292,8 @@ is_pattern_test :: fn(cx: ^FnCx, lhs: ^Expr, p: ^const ast.Pattern, negated: boo
     then := tir.mk(tys.bool_ty(), .Bool(not negated), span)
     otherwise := tir.mk(tys.bool_ty(), .Bool(negated), span)
     arms := list(tir.Arm)
-    arms.push(tir.Arm(pat: pat, guard: null, body: then))!
-    arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))!
+    arms.push(tir.Arm(pat: pat, guard: null, body: then))
+    arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))
     return tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
 }
 
@@ -304,7 +304,7 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
     match e.kind {
         .Underscore => {}
         .Null => { kind = .Null }
-        .DotIdent(_), .Field(_) => { kind = .Path(ast.PathPattern(path: new(e^)!, args: null)) }
+        .DotIdent(_), .Field(_) => { kind = .Path(ast.PathPattern(path: new(e^), args: null)) }
         .Call(callee, args, _) => {
             if callee.kind is not .DotIdent(_) and callee.kind is not .Field(_) { return null }
             pargs := list(ast.PatArg)
@@ -313,11 +313,11 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
                 match a.kind {
                     .Positional(v) => {
                         np := nested_pattern(&v) else return null
-                        pargs.push(ast.PatArg(name: null, pat: np, span: a.span))!
+                        pargs.push(ast.PatArg(name: null, pat: np, span: a.span))
                     }
                     .Named(n, v) => {
                         np := nested_pattern(&v) else return null
-                        pargs.push(ast.PatArg(name: n, pat: np, span: a.span))!
+                        pargs.push(ast.PatArg(name: n, pat: np, span: a.span))
                     }
                     .Spread(_) => return null
                 }
@@ -327,21 +327,21 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
         .Unary(op, operand) => {
             if op is .MakeErr {
                 inner := expr_to_pattern(operand) else return null
-                kind = .Err(new(inner)!)
+                kind = .Err(new(inner))
             } else if op is .Neg and operand.kind is .Int(_) {
-                kind = .Lit(new(e^)!)
+                kind = .Lit(new(e^))
             } else {
                 return null
             }
         }
-        .Int(_), .Str(_), .Bool(_) => { kind = .Lit(new(e^)!) }
+        .Int(_), .Str(_), .Bool(_) => { kind = .Lit(new(e^)) }
         .Tuple(elems) => {
             pargs := list(ast.PatArg)
             for i in 0..elems.len {
                 el := &elems[i]
                 if el.spread { return null }
                 np := nested_pattern(&el.value) else return null
-                pargs.push(ast.PatArg(name: el.name, pat: np, span: el.value.span))!
+                pargs.push(ast.PatArg(name: el.name, pat: np, span: el.value.span))
             }
             kind = .Tuple(pargs.items)
         }

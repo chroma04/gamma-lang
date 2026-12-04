@@ -139,7 +139,7 @@ parse_stmts :: fn(text: string) -> Parsed needs Alloc {
     sm := source.source_map()
     diags := diag.diagnostics()
     src := list(u8)
-    src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX)!
+    src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX)
     return parse_source(src.items, &sm, &diags)
 }
 
@@ -180,12 +180,12 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
                 names := list(string)
                 plain_const := false
                 if .Binding(b) := it.kind {
-                    for n in b.names { names.push(n.name)! }
+                    for n in b.names { names.push(n.name) }
                     plain_const = b.kind is .Const and b.ty is null and not is_definition(b.init.kind) and not has_attr(it.attrs, "global")
                     // `x := e` parses as a top-level item but is a local variable here.
                     if b.kind is .Var and not has_attr(it.attrs, "global") { all_decls = false }
                 }
-                items.push(Item(names: names.items, text: text[it.span.lo..it.span.hi], plain_const: plain_const))!
+                items.push(Item(names: names.items, text: text[it.span.lo..it.span.hi], plain_const: plain_const))
             }
             if all_decls { c.items = items.items }
         }
@@ -201,7 +201,7 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
                         for st in block.stmts {
                             if .Binding(bd) := st.kind {
                                 for n in bd.binding.names {
-                                    bindings.push(Bound(name: n.name, lo: n.span.lo - off, hi: n.span.hi - off))!
+                                    bindings.push(Bound(name: n.name, lo: n.span.lo - off, hi: n.span.hi - off))
                                 }
                             }
                         }
@@ -228,14 +228,14 @@ own :: fn(c: Classified) -> Classified needs Alloc {
         copy := list(Item)
         for it in items {
             names := list(string)
-            for n in it.names { names.push(dupe(n)!)! }
-            copy.push(Item(names: names.items, text: dupe(it.text)!, plain_const: it.plain_const))!
+            for n in it.names { names.push(dupe(n)) }
+            copy.push(Item(names: names.items, text: dupe(it.text), plain_const: it.plain_const))
         }
         out.items = copy.items
     }
     if s := c.stmts {
         copy := list(Bound)
-        for b in s.bindings { copy.push(Bound(name: dupe(b.name)!, lo: b.lo, hi: b.hi))! }
+        for b in s.bindings { copy.push(Bound(name: dupe(b.name), lo: b.lo, hi: b.hi)) }
         out.stmts = StmtInfo(bindings: copy.items, single_expr: s.single_expr)
     }
     return out
@@ -300,13 +300,13 @@ rename :: fn(text: string, defs: []const Def, uses: []const Var) -> string needs
     a := arena.new()
     defer a.deinit()
     result := with a.allocator() { rename_in(text, defs, uses) }
-    return dupe(result)!
+    return dupe(result)
 }
 
 rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string needs Alloc {
     tokens := scan(text).tokens
     edits := list(Edit)
-    for d in defs { edits.push(Edit(lo: usize(d.lo), hi: usize(d.hi), text: d.name))! }
+    for d in defs { edits.push(Edit(lo: usize(d.lo), hi: usize(d.hi), text: d.name)) }
     for i, t in enumerate(tokens) {
         .Ident(name) := t.kind else continue
         new := lookup_var(uses, name) else continue
@@ -319,17 +319,17 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
         if taken { continue }
         if i > 0 and tokens[i - 1].kind is .Punct(.Dot) { continue }
         if i + 1 < tokens.len and tokens[i + 1].kind is .Punct(.Colon) { continue }
-        edits.push(Edit(lo: lo, hi: hi, text: new))!
+        edits.push(Edit(lo: lo, hi: hi, text: new))
     }
     // Apply from the end, so that earlier offsets stay valid.
     edits.items.sort_by(fn(x, y: ^const Edit) -> bool => x.lo > y.lo)
     out := list(u8)
-    out.extend(text)!
+    out.extend(text)
     for e in edits {
-        tail := dupe(out[e.hi..])!
+        tail := dupe(out[e.hi..])
         out.truncate(e.lo)
-        out.extend(e.text)!
-        out.extend(tail)!
+        out.extend(e.text)
+        out.extend(tail)
     }
     return out.items
 }
@@ -340,7 +340,7 @@ syntax_errors :: fn(text: string, format: diag.Format) -> string needs Alloc {
     a := arena.new()
     defer a.deinit()
     result := with a.allocator() { syntax_errors_in(text, format) }
-    return dupe(result)!
+    return dupe(result)
 }
 
 syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc {
@@ -363,7 +363,7 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
     diags := diag.diagnostics()
     if use_stmts {
         src := list(u8)
-        src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX)!
+        src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX)
         _ = parse_source(src.items, &sm, &diags)
         return render_region(&sm, &diags, 0, pre, text, format)
     }

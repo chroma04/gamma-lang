@@ -25,7 +25,7 @@ test "find, capture and replace" {
 
     out := list(u8)
     defer out.deinit()
-    ok(re.replace_all("a=1 b=2", "${key}:$2", &out))
+    re.replace_all("a=1 b=2", "${key}:$2", &out)
     expect_eq(out.items, "a:1 b:2")
     expect(regex.compile("a(b") is !.Syntax(_))
 }
@@ -86,7 +86,6 @@ be released with `deinit`.
 Error :: union {
     Syntax: (at: usize, what: string)
     TooBig
-    Alloc: AllocError
 }
 ```
 
@@ -180,7 +179,7 @@ right after the previous match is skipped, as in RE2 and Go: `a*` in "baaac" mat
 ### `replace_all`
 
 ```gamma
-replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) -> AllocError!()
+replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) needs Alloc
 ```
 
 Appends `text` to `out` with every match replaced by `template`, in which `$1` or

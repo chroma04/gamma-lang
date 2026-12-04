@@ -119,26 +119,26 @@ In Gamma the same function says `needs Alloc`, and the allocator is whichever on
 ```gamma
 arena :: import "std/arena"
 
-join_words :: fn(words: []const string) -> AllocError![]u8 needs Alloc {
+join_words :: fn(words: []const string) -> []u8 needs Alloc {
     out := list(u8)
     errdefer out.deinit()
     for w in words {
-        try out.extend(w)
-        try out.push(' ')
+        out.extend(w)
+        out.push(' ')
     }
     return out.into_slice()             // toOwnedSlice
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     // The default allocator: the program's heap.
-    a := try join_words([_]string("on", "the", "heap"))
+    a := join_words([_]string("on", "the", "heap"))
     defer free(a)
     print("{}\n", string(a))
     // An arena for a region of code: everything inside allocates from it.
     ar := arena.new()
     defer ar.deinit()
     with ar.allocator() {
-        b := try join_words([_]string("in", "an", "arena"))
+        b := join_words([_]string("in", "an", "arena"))
         print("{}\n", string(b))
     }
     return
@@ -153,8 +153,8 @@ in an arena
 What carries over from Zig:
 
 - **The caller chooses**, per region of code. `with ar.allocator() { … }` is the Gamma spelling of "pass the arena's allocator to everything in here".
-- **Allocation is visible.** A function without `Alloc` in its signature does not allocate through the current allocator, so `needs Alloc` is as reliable a marker as an `Allocator` parameter.
-- **Failure is a value.** Allocation returns `AllocError!T`; nothing aborts behind your back.
+- **Allocation is visible.** A function without `Alloc` in its signature does not allocate, so `needs Alloc` is as reliable a marker as an `Allocator` parameter.
+- **Failure is decided once.** Allocation returns `T`, not `error{OutOfMemory}!T`. Running out performs `Alloc.exhausted`, and the `Alloc` handler chooses: the default traps, and a handler of your own can recover with `break`, unwinding through every `defer` and `errdefer` like `try` does. Nothing aborts behind your back that you did not choose.
 - **A container remembers its allocator.** Like `ArrayList`, a `List` keeps the allocator it was created with and uses it for every later operation, so it cannot be freed through another one (Debug builds also tag each block with its allocator and trap on a mismatch).
 
 What does not: there is no unmanaged/managed split, because a container always carries its allocator, and there is no way to call an allocating function without some allocator installed (the program's `main` starts with the system heap). A function that wants an allocator as data, to keep in a struct, takes an `Allocator` value, which is what `Alloc.current()` returns. [Chapter 9](09-memory.md) covers allocators and arenas.

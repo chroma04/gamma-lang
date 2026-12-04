@@ -103,7 +103,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
     // The operands' bytes: most instructions have a few.
     fixed := [4][]u8(fill: empty_slice(u8))
     many := empty_slice([]u8)
-    if g.args.len > 4 { many = make_fill(g.args.len, empty_slice(u8))! }
+    if g.args.len > 4 { many = make_fill(g.args.len, empty_slice(u8)) }
     defer if many.len > 0 { free(many) }
     v: [][]u8 = if g.args.len > 4 { many } else { fixed[0..g.args.len] }
     for k in 0..g.args.len { v[k] = gen_bytes(regs, g.args[k]) }
@@ -209,14 +209,14 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             bad := lo > hi
             if l := len and hi > l { bad = true }
             if bad {
-                text := if l := len { str.format("{}", l)! } else { "?" }
-                return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text)!)
+                text := if l := len { str.format("{}", l) } else { "?" }
+                return !m.trap(span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
             }
         }
         .Bounds => {
             i := gen_index(m, v[0])
             len := gen_index(m, v[1])
-            if i >= len { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)!) }
+            if i >= len { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
         }
         .TagIs(variant, t) => {
             x := m.variant_index(t, v[0])
@@ -248,7 +248,7 @@ vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) 
             c := try m.consume(span, f, v[0])
             saved := empty_slice(u8)
             if v[1].len > 0 {
-                saved = make(u8, v[1].len)!
+                saved = make(u8, v[1].len)
                 saved.copy_from(v[1])
             }
             m.fib.resume_value = saved
@@ -324,13 +324,13 @@ gen_fiber :: fn(m: ^Machine, fr: ^Frame, span: source.Span, fb: []u8, fty: Ty, a
     inst := fr.installing else return !m.trap(span, "internal error: `@fiber` outside a clause")
     key := WithKey(frame: inst.frame.id, label: inst.label)
     w := m.with_rec(key) else return !m.trap(span, "internal error: `@fiber` in a clause of a `with` without `on`")
-    f := make(u8, fb.len)!
+    f := make(u8, fb.len)
     f.copy_from(fb)
-    arg := make(u8, ab.len.max(1))!
+    arg := make(u8, ab.len.max(1))
     arg[0..ab.len].copy_from(ab)
     start := Start.Call(f, fty, arg[0..ab.len], w.body_cx, w.span)
     id := m.new_fiber(key, start, .Suspended(key), sb)
-    (m.with_rec(key) else return).suspended.push(id)!
+    (m.with_rec(key) else return).suspended.push(id)
     m.put_cont(dst, id, 1)
 }
 
@@ -378,7 +378,7 @@ vm_with_on :: fn(m: ^Machine, a: Act, regs: [^]u64, x: ^const WithOnIns) -> Flow
     try m.check_stack(x.span, stack)
     key := WithKey(frame: fr.id, label: x.label)
     if m.with_rec(key) is not null { return !m.trap(x.span, "internal error: a `with … on` is active twice") }
-    m.fib.withs.push(WithRec(key: key, driver: m.fib.cur, suspended: list(u32), body_cx: a.cx, owned: list(u32), span: x.span))!
+    m.fib.withs.push(WithRec(key: key, driver: m.fib.cur, suspended: list(u32), body_cx: a.cx, owned: list(u32), span: x.span))
     first := m.new_fiber(key, .Code(fr, a.cx, x.code), .Running, stack)
     r := m.drive(x.span, key, first)
     // Whatever way the driver ended, no fiber may outlive the records it uses.

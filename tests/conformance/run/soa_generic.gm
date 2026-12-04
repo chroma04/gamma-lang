@@ -28,16 +28,16 @@ reverse :: fn(T: type, xs: #soa []T) {
 }
 
 // Allocates a copy with room for `extra` more elements, from inside the generic body.
-grown :: fn(T: type, xs: #soa []const T, extra: usize) -> AllocError! #soa []T needs Alloc {
+grown :: fn(T: type, xs: #soa []const T, extra: usize) ->  #soa []T needs Alloc {
     Cols :: #soa []T
-    out := try Cols.make(xs.len + extra)
+    out := Cols.make(xs.len + extra)
     copy_into(out[0..xs.len], xs)
     return out
 }
 
 // Generic over generic: `grown` is instantiated with this function's `T`.
-doubled :: fn(T: type, xs: #soa []const T) -> AllocError! #soa []T needs Alloc {
-    out := try grown(xs, xs.len)
+doubled :: fn(T: type, xs: #soa []const T) ->  #soa []T needs Alloc {
+    out := grown(xs, xs.len)
     copy_into(out[xs.len..], xs)
     return out
 }
@@ -54,22 +54,22 @@ swap_sides :: fn(T: type, p: ^Pair(T)) {
 }
 
 // A function literal in a generic body that allocates (its temporaries are its own).
-each_copy :: fn(T: type, xs: #soa []const T, f: fn(ys: #soa []T)) -> AllocError!() needs Alloc {
-    run :: fn(n: usize) -> AllocError!() needs Alloc {
+each_copy :: fn(T: type, xs: #soa []const T, f: fn(ys: #soa []T)) needs Alloc {
+    run :: fn(n: usize) needs Alloc {
         Cols :: #soa []T
-        ys := try Cols.make(n)
+        ys := Cols.make(n)
         defer ys.free()
         copy_into(ys, xs[0..n])
         f(ys)
         return ()
     }
-    try run(xs.len)
+    run(xs.len)
     return ()
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     Ps :: #soa []P
-    ps := try Ps.make(4)
+    ps := Ps.make(4)
     defer ps.free()
     for i in 0..ps.len { ps[i] = P(x: i.to(i32), y: i.to(f64) / 4) }
     reverse(ps)
@@ -78,13 +78,13 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     qs := #soa [3]Q(Q(tag: 'a', big: 1, small: 2), Q(tag: 'b', big: 3, small: 4), Q(tag: 'c', big: 5, small: 6))
     reverse(qs[..])
     print("{}\n", qs)
-    two := try doubled(qs[..])
+    two := doubled(qs[..])
     defer two.free()
     print("{} {} {}\n", two.len, two[4], two.big)
     print("{}\n", two.big.ptr.addr() % 8)
     pair := Pair(P)(left: #soa [2]P(fill: P(x: 1, y: 1)), right: #soa [2]P(fill: P(x: 2, y: 2)))
     swap_sides(&pair)
     print("{} {}\n", pair.left.x, pair.right.y)
-    try each_copy(ps[..2], fn(ys: #soa []P) { print("{}\n", ys.x) })
+    each_copy(ps[..2], fn(ys: #soa []P) { print("{}\n", ys.x) })
     return ()
 }

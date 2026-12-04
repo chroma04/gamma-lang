@@ -8,13 +8,31 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Running out of memory is `Alloc.exhausted`, not an error value.** `Alloc` gains the
+  operation `exhausted: esc(size, align: usize) -> never`, performed when an allocator
+  cannot provide a block. `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `collect`,
+  `#soa` `T.make(n)` and the growing functions of `List` and the standard containers
+  (`push`, `extend`, `put`, `reserve`, `write`, …) return plain values and perform `Alloc`;
+  `AllocError` is gone, and with it the `Memory`/`Alloc` variants of the standard error
+  unions (`fs.ReadError`, `io.ReadError` and `process.RunError` become `IoError`; the
+  single-variant wrapper `csv.Error` is now the former `csv.ParseError`). The `Alloc`
+  handler decides once: an `Allocator` in a `with` changes where memory comes from and
+  passes running out on to the handler outside; `trapping(a)` traps, and is the default of
+  `main` and what code with no `Alloc` outside installs (exported functions, threads, a
+  function with no effects that grows a structure it owns); a handler literal recovers with
+  `break`, unwinding through every `defer` and `errdefer`; `out_of_memory(f)` runs `f`
+  under such a handler and says whether it ran out. A deferred statement may allocate,
+  under a handler that traps. A test that runs out of memory fails. The checker offers
+  fixes for the now-redundant `try`, `!`, `else` and `ok(…)`, and says when a `with` of an
+  `Allocator` needs `Alloc` outside it. The repository is migrated (spec §8.8, §15.2,
+  §21.2, §21.5, §22.5).
 - **`with` names what a multi-effect value installs.** `with Out + Err: &lines { … }`
   installs the handlers of exactly the listed effects from a value whose type has handler
   declarations. The list is required when the type handles two or more effects, so a new
   `handler E for T` can no longer change distant `with` sites unseen, and it may name fewer
   to install only some of them (`with Out: &lines`). The error offers the list as a fix. The
   prelude names `SystemIo :: In + Clock + Rand + Fs + Net + Proc`, the effects of
-  `system_io()`: `with heap_allocator(), SystemIo: system_io(), Out + Err: system_output()`.
+  `system_io()`: `with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output()`.
   The repository is migrated (spec §12.7, Appendix A).
 - **A constant is `x :: e`; `x: T : e` is gone.** A constant's type is its value's, so a
   constant of another type converts its value: `MASK :: u32(0xFF)`, `TABLE ::
@@ -194,6 +212,9 @@ Versions and what each kind of change means are described in
   `needless-unit-return` reports `return ()`, which `return` alone means. The compiler,
   the standard library and the examples are migrated (about 1,100 conversions and 400
   `return ()`).
+- New lint rule `needless-qualified-member`, with a fix: a variant written with its type
+  in an inline `in` tuple, `x in (T.A, T.B)`, where `x` has the type `T` already and
+  `x in (.A, .B)` means the same (spec §7.7). The compiler is migrated (222 members).
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
   chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
   `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`

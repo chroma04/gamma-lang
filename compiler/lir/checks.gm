@@ -17,7 +17,7 @@
 /// whose address is taken or that nested functions reach are not followed.
 #allow("needless-pub")
 pub elide_checks :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
-    e := Elider(s: s, f: f, val: make_fill(f.temps.len, Sym.None)!, cmps: list(TempCmp), gen: make_fill(f.locals.len, u32(0))!, copy: make_fill(f.locals.len, Sym.None)!, facts: list(Fact), log: list(u32), next_gen: 1)
+    e := Elider(s: s, f: f, val: make_fill(f.temps.len, Sym.None), cmps: list(TempCmp), gen: make_fill(f.locals.len, u32(0)), copy: make_fill(f.locals.len, Sym.None), facts: list(Fact), log: list(u32), next_gen: 1)
     f.body = e.walk(f.body)
     free(e.val)
     free(e.gen)
@@ -148,7 +148,7 @@ learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
     c := e.cmp_of(t) else return
     // Not (a < b) is b <= a; not (a <= b) is b < a.
     fact := if truth { Fact(a: c.a, b: c.b, strict: c.strict) } else { Fact(a: c.b, b: c.a, strict: not c.strict) }
-    e.facts.push(fact)!
+    e.facts.push(fact)
 }
 
 /// Whether `a <= b` (`a < b` if `strict`) holds without facts: both are constants, they
@@ -233,7 +233,7 @@ stored :: fn(e: ^Elider, l: u32, v: Sym, whole: bool) needs Alloc {
     if not e.followed(l) { return }
     e.havoc(l)
     if whole { e.copy[l] = v }
-    e.log.push(l)!
+    e.log.push(l)
 }
 
 /// Adds the locals stored in `insts` (at any depth) to the log, starting new generations
@@ -281,7 +281,7 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
             x := e.sym_of(a)
             y := e.sym_of(b)
             if x is not .None and y is not .None {
-                if c := comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c))! }
+                if c := comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c)) }
             }
         }
         .Store(p, v) => if .Local(l) := p.base { e.stored(l, e.sym_of(v), p.proj.len is 0) }

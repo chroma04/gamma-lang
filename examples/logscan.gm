@@ -68,7 +68,7 @@ summarize :: fn(text: string, show: string) -> Summary needs Out {
 }
 
 /// The text of a log file's contents: `data` itself, or its decompression into `out`.
-text_of :: fn(data: []const u8, out: ^List(u8)) -> compress.Error!string {
+text_of :: fn(data: []const u8, out: ^List(u8)) -> compress.Error!string needs Alloc {
     if not data.starts_with([_]u8(0x1f, 0x8b)) { return string(data) }
     try compress.gzip_decompress(data, out)
     return string(out.items)
@@ -76,10 +76,7 @@ text_of :: fn(data: []const u8, out: ^List(u8)) -> compress.Error!string {
 
 scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
     data := fs.read_all(name) else e => {
-        match e {
-            .Io(err) => eprint("logscan: {}: {}\n", name, io.describe(err))
-            .Alloc(_) => eprint("logscan: {}: out of memory\n", name)
-        }
+        eprint("logscan: {}: {}\n", name, io.describe(e))
         return false
     }
     defer free(data)
@@ -112,7 +109,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(o) => { show = o.value }
-            .Pos(p) => files.push(p)!
+            .Pos(p) => files.push(p)
             _ => {
                 eprint("usage: logscan [--show LEVEL] FILE...\n")
                 return 2
@@ -135,7 +132,7 @@ LOG :: "t1 INFO  GET / 200 3ms\nt2 ERROR GET /x 500 950ms boom\nt3 WARN  slow di
 test "plain and compressed logs read the same" {
     packed := list(u8)
     defer packed.deinit()
-    ok(compress.gzip_compress(LOG, &packed))
+    compress.gzip_compress(LOG, &packed)
     out := list(u8)
     defer out.deinit()
     expect_eq(ok(text_of(packed.items, &out)), LOG)

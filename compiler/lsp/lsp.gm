@@ -14,7 +14,7 @@ VERSION :: "0.4.0"
 /// input (`gamma lsp --worker`, the supervisor's child). Returns the process exit code: 0
 /// after `shutdown`, 1 otherwise.
 pub command :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    box := new(inbox())!
+    box := new(inbox())
     _ = thread.spawn(reader, box) else {
         eprint("gamma: cannot start the reader thread\n")
         return 1

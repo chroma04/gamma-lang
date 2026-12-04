@@ -5,11 +5,11 @@ str :: import "std/str"
 
 show :: fn(A: type, template :: string, args: ..A) needs Out + Alloc {
     print(template, ..args)
-    s := str.format(template, ..args)!
+    s := str.format(template, ..args)
     defer free(s)
     l := list(u8)
     defer l.deinit()
-    l.write(template, ..args)!
+    l.write(template, ..args)
     bytes: usize = 0
     @write(fn(b: []const u8) { bytes += b.len }, template, ..args)
     if not (s is l.items) or bytes is not s.len { print("MISMATCH: {} / {} ({} bytes)\n", s, l.items, bytes) }
@@ -32,8 +32,8 @@ main :: fn() needs Out + Alloc {
     // A list formatted into itself: the argument is the list's own storage.
     l := list(u8)
     defer l.deinit()
-    l.write("{}", "ab")!
-    for _ in 0..6 { l.write("{}{}", l.items, l.items.len)! }
+    l.write("{}", "ab")
+    for _ in 0..6 { l.write("{}{}", l.items, l.items.len) }
     print("{}\n", l.items.len)
     print("{}\n", l.items[0..40])
 }

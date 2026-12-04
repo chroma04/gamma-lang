@@ -25,7 +25,7 @@ pub format_source :: fn(src: string) -> FormatError!string needs Alloc {
     toks := try lex_checked(src)
     out := layout(src, toks)
     toks2 := lex_checked(out.items) else e => {
-        return !FormatError(message: str.format("internal error: formatted output does not lex: {}", e.message)!)
+        return !FormatError(message: str.format("internal error: formatted output does not lex: {}", e.message))
     }
     if i := first_difference(src, toks, out.items, toks2) {
         shown := str.format(
@@ -33,7 +33,7 @@ pub format_source :: fn(src: string) -> FormatError!string needs Alloc {
             i,
             show_token(src, toks, i),
             show_token(out.items, toks2, i),
-        )!
+        )
         return !FormatError(message: shown)
     }
     return out.items
@@ -54,7 +54,7 @@ lex_checked :: fn(src: string) -> FormatError![]const Token needs Alloc {
                 if b is '\n' { line += 1 }
             }
             col := source.char_count(last_line(before)) + 1
-            return !FormatError(message: str.format("{}:{}: {}", line, col, d.message)!)
+            return !FormatError(message: str.format("{}:{}: {}", line, col, d.message))
         }
     }
     return lexed.tokens.items
@@ -99,7 +99,7 @@ first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []cons
         if px := punct_of(x.kind) {
             if punct_of(y.kind) is not px { return i }
             // `is not` and `not in` are the same wherever they are written.
-            if px in (Punct.IsNot, Punct.NotIn) { continue }
+            if px in (.IsNot, .NotIn) { continue }
         }
         if x.kind in (.Newline, .Eof) { continue }
         if token_text(a_src, x) is not token_text(b_src, y) { return i }
@@ -116,20 +116,20 @@ trimmed_len :: fn(t: []const Token) -> usize {
 
 /// The text of token `i` as `{:?}` shows a string, or `<end>`.
 show_token :: fn(src: string, toks: []const Token, i: usize) -> []u8 needs Alloc {
-    t := toks.get(i) else return str.format("{}", "<end>")!
+    t := toks.get(i) else return str.format("{}", "<end>")
     out := list(u8)
-    out.push('"')!
+    out.push('"')
     for c in token_text(src, t) {
         match c {
-            '"' => out.extend("\\\"")!
-            '\\' => out.extend("\\\\")!
-            '\n' => out.extend("\\n")!
-            '\r' => out.extend("\\r")!
-            '\t' => out.extend("\\t")!
-            '\0' => out.extend("\\0")!
-            _ => out.push(c)!
+            '"' => out.extend("\\\"")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            '\r' => out.extend("\\r")
+            '\t' => out.extend("\\t")
+            '\0' => out.extend("\\0")
+            _ => out.push(c)
         }
     }
-    out.push('"')!
+    out.push('"')
     return out.items
 }

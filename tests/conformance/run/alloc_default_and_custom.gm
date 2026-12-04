@@ -19,16 +19,16 @@ count_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
 
 COUNTING :: AllocVtable(alloc: count_alloc, resize: count_resize, free: count_free)
 
-main :: fn() -> AllocError!() needs Out + Alloc {
-    b := try new(Big(a: [20]i64(fill: 7)))
+main :: fn() needs Out + Alloc {
+    b := new(Big(a: [20]i64(fill: 7)))
     b.a[19] += 1
-    u := try new(Unit())
+    u := new(Unit())
     c := Counter(allocs: 0)
     with Allocator(data: &c, vt: &COUNTING) {
-        q := try new(T: u64, 5)
+        q := new(T: u64, 5)
         destroy(q)
     }
-    p := try new(T: i32, 9)
+    p := new(T: i32, 9)
     print("{} {} {}\n", b.a[0], b.a[19], p^)
     print("custom allocations: {}\n", c.allocs)
     destroy(p)

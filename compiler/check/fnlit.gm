@@ -48,9 +48,9 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         kept := list(EffectRef)
         for e in f.effects.effects {
             if effect_has_param_args(tys, &e) {
-                open_effects.push(e.eff)!
+                open_effects.push(e.eff)
             } else {
-                kept.push(e)!
+                kept.push(e)
             }
         }
         effects = if open_effects.len is 0 { f.effects } else { types.effect_set(kept.items) }
@@ -67,7 +67,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     cx.enter_fn(fn_id, ret, effects)
     cx.open_ret = infer_block
     open := name is not null and (infer_ret or infer_block)
-    if open { cx.open_fns.push(fn_id)! }
+    if open { cx.open_fns.push(fn_id) }
     // The functions written inside this one are checked first: the self-reference check
     // looks into them too.
     nested_start := cx.nested.len
@@ -76,7 +76,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         id := cx.new_local(p.name, p.ty, false, p.span)
         cx.locals[id].origin = .Param
         if p.name is not "_" { cx.declare(p.name, .Var(id), p.span) }
-        param_ids.push(id)!
+        param_ids.push(id)
     }
     body := cx.declare_temps(0, cx.literal_body(&lit.body, ret, infer_ret))
     if open { _ = cx.open_fns.pop() }
@@ -93,7 +93,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
         if not yields {
             ty := cx.infer.resolve(cx.s, final_ret)
             if not tys.is_error(ty) {
-                cx.error(span, str.format("this call is not an iterator (it returns `{}` and yields nothing), but the parameter takes an iterator (§13.5)", cx.show(ty))!)
+                cx.error(span, str.format("this call is not an iterator (it returns `{}` and yields nothing), but the parameter takes an iterator (§13.5)", cx.show(ty)))
             }
             return error_expr(cx.s, span)
         }
@@ -109,14 +109,14 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     carries_context := own.len > 0
     if carries_context {
         all := list(EffectRef)
-        all.extend(effects.effects)!
-        all.extend(own)!
+        all.extend(effects.effects)
+        all.extend(own)
         cx.s.fns[fn_id].effects = types.effect_set(all.items)
     }
     if frame.captures { cx.s.defs[fn_id].parent = cx.fn_id }
-    cx.nested.push(NestedFn(fn_id: fn_id, params: param_ids.items, locals: frame.locals, body: body))!
+    cx.nested.push(NestedFn(fn_id: fn_id, params: param_ids.items, locals: frame.locals, body: body))
     ptys := list(Ty)
-    for p in params { ptys.push(p.ty)! }
+    for p in params { ptys.push(p.ty) }
     // A literal written where a pointer with a calling convention is expected has it.
     win64 := false
     if f := expected and wants_pointer and not frame.captures { win64 = f.win64 }
@@ -172,13 +172,13 @@ literal_params :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expected: ?types.FnTy) ->
                 // inferred (a generic call's `K`) say nothing yet.
                 ty = f.params[i]
             } else {
-                cx.error(n.span, str.format("the type of parameter `{}` cannot be inferred here; annotate it", n.name)!)
+                cx.error(n.span, str.format("the type of parameter `{}` cannot be inferred here; annotate it", n.name))
             }
-            params.push(sema.ParamInfo(name: n.name, ty: ty, span: n.span, default: null, generic: null, rest: false))!
+            params.push(sema.ParamInfo(name: n.name, ty: ty, span: n.span, default: null, generic: null, rest: false))
         }
     }
     if f := expected and f.params.len is not params.len {
-        cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.len)!)
+        cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.len))
     }
     return params.items
 }
@@ -226,14 +226,14 @@ route_performed :: fn(cx: ^FnCx, performed: []const Performed, effects: ^const E
     for p in performed {
         if set_contains(effects, &p.effect_) { continue }
         if pointer_literal {
-            cx.error(p.span, str.format("a function pointer performs only the effects in its type, and `{}` is not among them (§11.7)", cx.s.tys.show_ref(&p.effect_))!)
+            cx.error(p.span, str.format("a function pointer performs only the effects in its type, and `{}` is not among them (§11.7)", cx.s.tys.show_ref(&p.effect_)))
             continue
         }
-        own.push(p.effect_)!
+        own.push(p.effect_)
         if undeclared_is_error {
             cx.error(p.span, cx.undeclared_message(&p.effect_, p.span, effects).msg)
         } else {
-            cx.performed.push(p)!
+            cx.performed.push(p)
         }
     }
     return own.items
@@ -259,18 +259,18 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
         for x in found {
             if types.cmp_ref(&x, &p.effect_) is 0 { seen = true }
         }
-        if not seen { found.push(p.effect_)! }
+        if not seen { found.push(p.effect_) }
     }
     if found.len > 1 {
         names := list(string)
-        for e in found { names.push(str.format("`{}`", cx.s.tys.show_ref(&e))!)! }
-        cx.error(span, str.format("this performs {}, so the type it is passed at cannot be inferred; write the type argument", str.join(names.items, " and ")!)!)
+        for e in found { names.push(str.format("`{}`", cx.s.tys.show_ref(&e))) }
+        cx.error(span, str.format("this performs {}, so the type it is passed at cannot be inferred; write the type argument", str.join(names.items, " and ")))
         return false
     }
     if found.len is 1 {
         all := list(EffectRef)
-        all.extend(effects.effects)!
-        all.push(found[0])!
+        all.extend(effects.effects)
+        all.push(found[0])
         effects^ = types.effect_set(all.items)
         cx.s.fns[fn_id].effects = effects^
     }
@@ -278,7 +278,7 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
 }
 
 recursive_without_ret :: fn(cx: ^FnCx, name: string, span: source.Span) needs Alloc {
-    cx.error(span, str.format("`{}` refers to itself, so it needs a declared return type: write `-> R` (§11.1)", name)!)
+    cx.error(span, str.format("`{}` refers to itself, so it needs a declared return type: write `-> R` (§11.1)", name))
 }
 
 /// A capturing function cannot refer to itself (§11.8), in its body or in the function
@@ -294,7 +294,7 @@ check_no_self_reference :: fn(cx: ^FnCx, fn_id: u32, start: usize, name: string,
             }
         })
     }
-    if refers { cx.error(span, str.format("`{}` uses local variables of the enclosing function, so it cannot call itself (§11.8)", name)!) }
+    if refers { cx.error(span, str.format("`{}` uses local variables of the enclosing function, so it cannot call itself (§11.8)", name)) }
 }
 
 /// A generic nested function `name :: fn(T: type, …)`. It captures nothing (§11.8), so it
@@ -303,7 +303,7 @@ check_no_self_reference :: fn(cx: ^FnCx, fn_id: u32, start: usize, name: string,
 /// function's locals.
 nested_generic_fn :: fn(cx: ^FnCx, name: ast.Ident, lit: ^const ast.FnLit, span: source.Span) -> tir.Stmt needs Load {
     if .Fn(f) := cx.s.declare_fn(cx.module, name, lit) {
-        cx.s.nested_generic.push((fn_id: f, name: name))!
+        cx.s.nested_generic.push((fn_id: f, name: name))
         cx.declare(name.name, .NestedFn(f), name.span)
     }
     return .Expr(unit(cx.s, span))
@@ -328,6 +328,6 @@ nested_fn_binding :: fn(cx: ^FnCx, name: ast.Ident, lit: ^const ast.FnLit, span:
         }
         return .Let(id, v)
     }
-    if .FnRef(f) := v.kind { cx.s.local_fns.push(sema.LocalFn(name: name.name, fn_id: f))! }
+    if .FnRef(f) := v.kind { cx.s.local_fns.push(sema.LocalFn(name: name.name, fn_id: f)) }
     return .Expr(unit(cx.s, span))
 }

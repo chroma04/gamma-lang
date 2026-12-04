@@ -99,7 +99,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
     for i in 0..s.l.decls.len {
         if .Done(v) := s.state(i) {
             if .Fn(f) := v {
-                if not w.fn_decls.contains(f) { w.fn_decls.put(f, i)! }
+                if not w.fn_decls.contains(f) { w.fn_decls.put(f, i) }
             }
         }
     }
@@ -123,7 +123,7 @@ walker :: fn(s: ^sema.Sema, facts: ^const Facts, idx: ^IdeIndex, module: usize) 
 // --- scopes ---
 
 push_scope :: fn(w: ^Walker, end: u32) needs Alloc {
-    w.scopes.push(Scope(names: list(ScopeName), end: end))!
+    w.scopes.push(Scope(names: list(ScopeName), end: end))
 }
 
 pop_scope :: fn(w: ^Walker) {
@@ -146,7 +146,7 @@ lookup_local :: fn(w: ^Walker, name: string) -> ?Span {
 
 /// Registers `h` for the declared name at `span`, unless it has text already.
 def_once :: fn(w: ^Walker, span: Span, h: Hover) needs Alloc {
-    if not w.idx.defs.contains(span) { w.idx.defs.put(span, h)! }
+    if not w.idx.defs.contains(span) { w.idx.defs.put(span, h) }
 }
 
 /// Declares a local that is visible from offset `from` to the end of the scope.
@@ -154,23 +154,23 @@ declare :: fn(w: ^Walker, id: ast.Ident, kind: Kind, from: u32) needs Alloc {
     if id.name is "_" or w.scopes.len is 0 { return }
     last := &w.scopes[w.scopes.len - 1]
     end := last.end
-    last.names.push(ScopeName(name: id.name, span: id.span))!
+    last.names.push(ScopeName(name: id.name, span: id.span))
     code := id.name
     detail := ""
     if f := w.facts.locals.get(id.span) {
         shown := w.s.show(f.ty)
-        code = str.format("{}: {}", f.name, shown)!
+        code = str.format("{}: {}", f.name, shown)
         detail = shown
     }
     w.def_once(id.span, Hover(code: code, doc: null))
     item := Item(label: id.name, kind: kind, detail: detail, doc: null)
-    w.idx.scopes.push(LocalScope(item: item, def: id.span, from: from, to: end))!
+    w.idx.scopes.push(LocalScope(item: item, def: id.span, from: from, to: end))
 }
 
 // --- references ---
 
 add_ref :: fn(w: ^Walker, from, to: Span) needs Alloc {
-    if from is not source.DUMMY and to is not source.DUMMY { w.idx.refs.push(Ref(from: from, to: to))! }
+    if from is not source.DUMMY and to is not source.DUMMY { w.idx.refs.push(Ref(from: from, to: to)) }
 }
 
 /// The span of the name that declaration `d` declares.
@@ -187,7 +187,7 @@ decl_name_span :: fn(w: ^Walker, d: DeclRef) -> Span {
 ensure_hover :: fn(w: ^Walker, d: DeclRef) needs Alloc {
     key := ref_key(d)
     if w.hovered.contains(key) { return }
-    w.hovered.put(key, true)!
+    w.hovered.put(key, true)
     span := w.decl_name_span(d)
     if span is source.DUMMY { return }
     match d {
@@ -212,7 +212,7 @@ use_decl :: fn(w: ^Walker, from: Span, d: DeclRef) needs Alloc {
 note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
     key := ref_key(d)
     if r := w.receivers.get(key) {
-        w.idx.receivers.put(span, r)!
+        w.idx.receivers.put(span, r)
         return
     }
     .Decl(x) := d else return
@@ -223,8 +223,8 @@ note_receiver :: fn(w: ^Walker, span: Span, d: DeclRef) needs Alloc {
         .Effect(_) => operation_members(w.s, x)
         _ => return
     }
-    w.receivers.put(key, items.items)!
-    w.idx.receivers.put(span, items.items)!
+    w.receivers.put(key, items.items)
+    w.idx.receivers.put(span, items.items)
 }
 
 lookup_decl :: fn(w: ^Walker, name: string) -> ?DeclRef needs Alloc {
@@ -363,7 +363,7 @@ member_def :: fn(w: ^Walker, d: usize, name: string) -> ?Span needs Alloc {
     }
     f := found else return null
     text := str.trim(src(w.s, f.whole))
-    code := if f.is_variant { str.format("{}.{}", owner, text)! } else { text }
+    code := if f.is_variant { str.format("{}.{}", owner, text) } else { text }
     w.def_once(f.name_span, Hover(code: code, doc: null))
     return f.name_span
 }
@@ -581,7 +581,7 @@ call :: fn(w: ^Walker, e: ^const ast.Expr, callee: ^const ast.Expr, args: []cons
                 for p in w.s.fns[f].params {
                     if p.name is n.name {
                         w.add_ref(n.span, p.span)
-                        w.def_once(p.span, Hover(code: str.format("{}: {}", p.name, w.s.show(p.ty))!, doc: null))
+                        w.def_once(p.span, Hover(code: str.format("{}: {}", p.name, w.s.show(p.ty)), doc: null))
                         break
                     }
                 }
@@ -659,7 +659,7 @@ local_binding :: fn(w: ^Walker, b: ^const ast.Binding) needs Alloc {
             // A nested function can call itself.
             w.declare(name, .Function, name.span.hi)
             head := Span(file: name.span.file, lo: name.span.lo, hi: lit.sig.span.hi)
-            w.idx.defs.put(name.span, Hover(code: str.trim(src(w.s, head)), doc: null))!
+            w.idx.defs.put(name.span, Hover(code: str.trim(src(w.s, head)), doc: null))
             w.expr(b.init)
             return
         }
@@ -729,8 +729,8 @@ for_expr :: fn(w: ^Walker, f: ^const ast.ForExpr) needs Alloc {
 /// Puts `label`, if there is one, in scope.
 push_label :: fn(w: ^Walker, label: ?ast.Ident) needs Alloc {
     if l := label {
-        w.labels.push(Label(name: l.name, span: l.span))!
-        w.def_once(l.span, Hover(code: str.format("label {}", l.name)!, doc: null))
+        w.labels.push(Label(name: l.name, span: l.span))
+        w.def_once(l.span, Hover(code: str.format("label {}", l.name), doc: null))
     }
 }
 

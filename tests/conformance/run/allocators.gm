@@ -2,19 +2,19 @@
 fixed_buffer :: import "std/fixed_buffer"
 arena :: import "std/arena"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // A fixed buffer: allocations come from `store`, front to back.
     store: [64]u8 = ---
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {
-        a := try make(u8, 3)
-        b := try make(u64, 2)                 // aligned to 8
+        a := make(u8, 3)
+        b := make(u64, 2)                 // aligned to 8
         print("{} {} aligned: {}\n", a.len, b.len, b.ptr.addr() % 8 is 0)
         print("used {}\n", fb.bytes_used())
         free(b)                               // the most recent allocation is given back
         print("used {}\n", fb.bytes_used())
-        if !e := make(u8, 100) { print("too big: {}\n", e) }
-        c := try make(u8, 56)                 // exactly what is left after `a`
+        print("too big: {}\n", out_of_memory(fn() { _ = make(u8, 100) }))
+        c := make(u8, 56)                 // exactly what is left after `a`
         print("used {} with {} more\n", fb.bytes_used(), c.len)
     }
     fb.reset()
@@ -26,16 +26,16 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     total: u64 = 0
     with ar.allocator() {
         for i in 0..1000 {
-            p := try new(T: u64, 7)
+            p := new(T: u64, 7)
             total += p^
-            s := try make(u8, i % 50 + 1)
+            s := make(u8, i % 50 + 1)
             s.fill(1)
         }
-        big := try make(u8, 100_000)          // bigger than a chunk
+        big := make(u8, 100_000)          // bigger than a chunk
         big[99_999] = 5
         total += u64(big[99_999])
         l := list(u32)                        // a list keeps the arena it was made with
-        for i in 0..100 { try l.push(i) }
+        for i in 0..100 { l.push(i) }
         total += u64(l.items.len.to(u32))
     }
     print("arena total {}\n", total)

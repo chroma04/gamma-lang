@@ -46,9 +46,9 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
     args := fg.gamma_args(vals, tys)
     r := ""
     if fg.g.ty.by_ref(ret) {
-        r = fg.out_call(ret, name, str.format(", cx->env, cx->hctx, cx{}", args)!)
+        r = fg.out_call(ret, name, str.format(", cx->env, cx->hctx, cx{}", args))
     } else {
-        call := str.format("{}(cx->env, cx->hctx, cx{})", name, args)!
+        call := str.format("{}(cx->env, cx->hctx, cx{})", name, args)
         r = fg.call_result(ret, call)
     }
     // A clause that cannot exit needs no test after it: the common loop body.

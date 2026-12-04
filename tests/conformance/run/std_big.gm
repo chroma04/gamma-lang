@@ -5,7 +5,7 @@
 big :: import "std/big"
 
 show :: fn(label: string, a: big.Int) needs Alloc + Out {
-    s := a.to_string()!
+    s := a.to_string()
     defer free(s)
     print("{}: {}\n", label, s)
 }
@@ -13,21 +13,21 @@ show :: fn(label: string, a: big.Int) needs Alloc + Out {
 n :: fn(s: string) -> big.Int needs Alloc => big.parse(s)!
 
 ten_to :: fn(k: u32) -> big.Int needs Alloc {
-    t := big.from_i64(10)!
-    t.pow(k)!
+    t := big.from_i64(10)
+    t.pow(k)
     return t
 }
 
 main :: fn() needs Alloc + Out {
     print("construction and conversion\n")
     for x in [_]i128(0, 1, -1, 4294967296, -9223372036854775808, @max_value(i128), @min_value(i128)) {
-        a := big.from_i128(x)!
+        a := big.from_i128(x)
         defer a.deinit()
         print("  {}: sign {} bits {} i64 {} u64 {} i128 {} u128 {} f64 {}\n", x, a.sign(), a.bit_len(), a.to_i64(), a.to_u64(), a.to_i128(), a.to_u128(), a.to_f64())
     }
-    m := big.from_u128(@max_value(u128))!
+    m := big.from_u128(@max_value(u128))
     defer m.deinit()
-    m.add_i64(1)!
+    m.add_i64(1)
     show("  u128 max + 1", m)
     print("  to_u128 {}, f64 {}\n", m.to_u128(), m.to_f64())
     huge := ten_to(400)
@@ -39,87 +39,87 @@ main :: fn() needs Alloc + Out {
 
     print("division rounds toward zero\n")
     for pair in [_](a: i64, b: i64)((a: 7, b: 2), (a: -7, b: 2), (a: 7, b: -2), (a: -7, b: -2), (a: 6, b: 3)) {
-        q := big.from_i64(pair.a)!
+        q := big.from_i64(pair.a)
         defer q.deinit()
-        d := big.from_i64(pair.b)!
+        d := big.from_i64(pair.b)
         defer d.deinit()
         r := big.new()
         defer r.deinit()
-        q.div_rem(d, &r)!
+        q.div_rem(d, &r)
         print("  {} / {}: {} rem {} (as i64: {} rem {})\n", pair.a, pair.b, q.to_i64(), r.to_i64(), pair.a / pair.b, pair.a % pair.b)
     }
     print("shifts round toward negative infinity\n")
     for x in [_]i64(-7, -8, 7, -1) {
-        a := big.from_i64(x)!
+        a := big.from_i64(x)
         defer a.deinit()
-        a.shr(1)!
-        b := big.from_i64(x)!
+        a.shr(1)
+        b := big.from_i64(x)
         defer b.deinit()
-        b.shl(70)!
-        b.shr(71)!
+        b.shl(70)
+        b.shr(71)
         print("  {} >> 1: {} ({}), << 70 >> 71: {}\n", x, a.to_i64(), x >> 1, b.to_i64())
     }
 
     print("receiver as operand\n")
     a := n("123456789012345678901234567890")
     defer a.deinit()
-    a.add(a)!
+    a.add(a)
     show("  x + x", a)
-    a.mul(a)!
+    a.mul(a)
     show("  x * x", a)
-    a.sub(a)!
+    a.sub(a)
     show("  x - x", a)
 
     print("powers, gcd, roots\n")
-    p := big.from_i64(2)!
+    p := big.from_i64(2)
     defer p.deinit()
-    p.pow(200)!
+    p.pow(200)
     show("  2^200", p)
-    p.sub_i64(1)!
+    p.sub_i64(1)
     print("  2^200 - 1 has {} bits, compare_i64(5) is {}\n", p.bit_len(), p.compare_i64(5))
     e := n("65537")
     defer e.deinit()
     mod := n("1000000007")
     defer mod.deinit()
-    b := big.from_i64(-3)!
+    b := big.from_i64(-3)
     defer b.deinit()
-    b.pow_mod(e, mod)!
+    b.pow_mod(e, mod)
     show("  (-3)^65537 mod 1000000007", b)
     g := n("-2305843009213693952")
     defer g.deinit()
     h := n("1180591620717411303424")
     defer h.deinit()
-    g.gcd(h)!
+    g.gcd(h)
     show("  gcd(-2^61, 2^70)", g)
     r := ten_to(60)
     defer r.deinit()
-    r.sqrt()!
+    r.sqrt()
     show("  sqrt(10^60)", r)
     r2 := n("99999999999999999999")
     defer r2.deinit()
-    r2.sqrt()!
+    r2.sqrt()
     show("  sqrt(10^20 - 1)", r2)
 
     print("factorials\n")
-    f := big.from_i64(1)!
+    f := big.from_i64(1)
     defer f.deinit()
-    for i in 1..=1000 { f.mul_i64(i)! }
-    s := f.to_string()!
+    for i in 1..=1000 { f.mul_i64(i) }
+    s := f.to_string()
     defer free(s)
     print("  1000! has {} digits: {}...{}\n", s.len, s[0..20], s[s.len - 260..s.len - 240])
-    f2 := f.clone()!
+    f2 := f.clone()
     defer f2.deinit()
-    f2.mul(f)!
-    ff := f.clone()!
+    f2.mul(f)
+    ff := f.clone()
     defer ff.deinit()
-    f2.div(ff)!
+    f2.div(ff)
     print("  (1000!)^2 / 1000! is 1000!: {}\n", f2.equal(f))
 
     print("bases\n")
     x := n("-255")
     defer x.deinit()
     for base in [_]u32(2, 8, 16, 36) {
-        t := x.to_string(base)!
+        t := x.to_string(base)
         defer free(t)
         print("  base {}: {}\n", base, t)
     }

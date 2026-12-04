@@ -41,11 +41,11 @@ lines_of :: fn(text: string) -> List(string) needs Alloc {
         if text[i] is '\n' {
             end := i
             if end > start and text[end - 1] is '\r' { end -= 1 }
-            out.push(text[start..end])!
+            out.push(text[start..end])
             start = i + 1
         }
     }
-    if start < text.len { out.push(text[start..])! }
+    if start < text.len { out.push(text[start..]) }
     return out
 }
 
@@ -67,14 +67,14 @@ fn_signature :: fn(s: ^sema.Sema, f: u32, skip_receiver: bool) -> string needs A
         }
         value_param := false
         if g := p.generic { value_param = s.param_kind(g) is .Value(_) }
-        text := if value_param { str.format("{} :: {}", p.name, s.show(p.ty))! } else { str.format("{}: {}", p.name, s.show(p.ty))! }
-        if d := p.default { text = str.format("{} = {}", text, src(s, d.span))! }
-        params.push(text)!
+        text := if value_param { str.format("{} :: {}", p.name, s.show(p.ty)) } else { str.format("{}: {}", p.name, s.show(p.ty)) }
+        if d := p.default { text = str.format("{} = {}", text, src(s, d.span)) }
+        params.push(text)
     }
     out := list(u8)
-    out.write("fn({})", str.join(params.items, ", ")!)!
-    if not s.tys.is_unit(sig.ret) { out.write(" -> {}", s.show(sig.ret))! }
-    if sig.effects.effects.len > 0 { out.write(" needs {}", s.tys.show_effects(&sig.effects))! }
+    out.write("fn({})", str.join(params.items, ", "))
+    if not s.tys.is_unit(sig.ret) { out.write(" -> {}", s.show(sig.ret)) }
+    if sig.effects.effects.len > 0 { out.write(" needs {}", s.tys.show_effects(&sig.effects)) }
     return out.items
 }
 
@@ -84,8 +84,8 @@ item_text :: fn(s: ^const sema.Sema, span: Span) -> string needs Alloc {
     lines := lines_of(text)
     if lines.len <= HOVER_LINES { return str.trim(text) }
     out := list(u8)
-    out.extend(str.join(lines[0..HOVER_LINES], "\n")!)!
-    out.extend("\n    …\n}")!
+    out.extend(str.join(lines[0..HOVER_LINES], "\n"))
+    out.extend("\n    …\n}")
     return out.items
 }
 
@@ -111,14 +111,14 @@ op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover
             if usize(index) < info.ops.len {
                 op := &info.ops[index]
                 ps := list(string)
-                for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))!)! }
-                ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret))! }
+                for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))) }
+                ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret)) }
                 kw := match op.kind {
                     .Fn => "fn"
                     .Esc => "esc"
                     .Ctl => "ctl"
                 }
-                code = str.format("{}.{} :: {}({}){}", info.name, op.name, kw, str.join(ps.items, ", ")!, ret)!
+                code = str.format("{}.{} :: {}({}){}", info.name, op.name, kw, str.join(ps.items, ", "), ret)
             }
         }
     }
@@ -141,15 +141,15 @@ decl_info :: fn(s: ^sema.Sema, d: usize) -> (kind: Kind, hover: Hover) needs All
         match v {
             .Fn(f) => {
                 kind = .Function
-                code = str.format("{} :: {}", name, fn_signature(s, f, false))!
+                code = str.format("{} :: {}", name, fn_signature(s, f, false))
             }
             .Const(ty) => {
                 kind = .Const
-                code = str.format("{}: {}", name, s.show(ty))!
+                code = str.format("{}: {}", name, s.show(ty))
             }
             .Global(ty) => {
                 kind = .Variable
-                code = str.format("#global {}: {}", name, s.show(ty))!
+                code = str.format("#global {}: {}", name, s.show(ty))
             }
             .Module(_) => {
                 kind = .Module
@@ -221,11 +221,11 @@ op_item :: fn(s: ^sema.Sema, ed: usize, index: u32) -> Item needs Alloc {
 module_members :: fn(s: ^sema.Sema, m: usize, from: usize) -> List(Item) needs Alloc {
     ds := list(usize)
     for n in s.l.modules[m].scope {
-        if s.decl_visible(n.decl, from) { ds.push(n.decl)! }
+        if s.decl_visible(n.decl, from) { ds.push(n.decl) }
     }
     ds.items.sort()
     items := list(Item)
-    for d in ds { items.push(decl_item(s, d))! }
+    for d in ds { items.push(decl_item(s, d)) }
     return items
 }
 
@@ -236,37 +236,37 @@ universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
         ds := list(usize)
         for n in s.l.modules[p].scope {
             decl := &s.l.decls[n.decl]
-            if decl.item.vis is .Public and not sema.universe_hidden(s, n.decl) and decl.name.name is not "core" { ds.push(n.decl)! }
+            if decl.item.vis is .Public and not sema.universe_hidden(s, n.decl) and decl.name.name is not "core" { ds.push(n.decl) }
         }
         ds.items.sort()
         yield_decl := s.l.lookup(p, "Yield")
         for d in ds {
-            items.push(decl_item(s, d))!
+            items.push(decl_item(s, d))
             // `yield` is the one operation in the universe scope; its declaration follows
             // its effect's.
             if y := yield_decl {
-                if y is d { items.push(op_item(s, y, 0))! }
+                if y is d { items.push(op_item(s, y, 0)) }
             }
         }
     }
-    for n in TYPE_NAMES { items.push(Item(label: n, kind: .TypeAlias, detail: "builtin type", doc: null))! }
-    for n in BUILTIN_FNS { items.push(Item(label: n, kind: .Function, detail: "builtin function", doc: null))! }
-    for k in syntax.KEYWORD_TEXTS { items.push(Item(label: k, kind: .Keyword, detail: "", doc: null))! }
+    for n in TYPE_NAMES { items.push(Item(label: n, kind: .TypeAlias, detail: "builtin type", doc: null)) }
+    for n in BUILTIN_FNS { items.push(Item(label: n, kind: .Function, detail: "builtin function", doc: null)) }
+    for k in syntax.KEYWORD_TEXTS { items.push(Item(label: k, kind: .Keyword, detail: "", doc: null)) }
     return items
 }
 
 /// The module-level names of module `m`: its own declarations.
 module_scope_items :: fn(s: ^sema.Sema, m: usize) -> List(Item) needs Alloc {
     ds := list(usize)
-    for n in s.l.modules[m].scope { ds.push(n.decl)! }
+    for n in s.l.modules[m].scope { ds.push(n.decl) }
     ds.items.sort()
     items := list(Item)
-    for d in ds { items.push(decl_item(s, d))! }
+    for d in ds { items.push(decl_item(s, d)) }
     return items
 }
 
 builtin_methods :: fn(names: []const string, out: ^List(Item)) needs Alloc {
-    for n in names { out.push(Item(label: n, kind: .Method, detail: "builtin method", doc: null))! }
+    for n in names { out.push(Item(label: n, kind: .Method, detail: "builtin method", doc: null)) }
 }
 
 /// The members reached with `.` on a value of the nominal or builtin type `ty`: fields,
@@ -279,7 +279,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
             info := &s.adts[id]
             template := s.tys.template(id)
             ds := list(usize)
-            for n in s.l.modules[info.module].scope { ds.push(n.decl)! }
+            for n in s.l.modules[info.module].scope { ds.push(n.decl) }
             ds.items.sort()
             for d in ds {
                 v := decl_done(s, d) else continue
@@ -299,7 +299,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
                 if .Adt(x, _) := s.tys.kind(recv) { fits = s.tys.template(x) is template }
                 if fits {
                     decl := &s.l.decls[d]
-                    items.push(Item(label: decl.name.name, kind: .Method, detail: fn_signature(s, f, true), doc: decl.item.doc))!
+                    items.push(Item(label: decl.name.name, kind: .Method, detail: fn_signature(s, f, true), doc: decl.item.doc))
                 }
             }
         }
@@ -320,7 +320,7 @@ field_items :: fn(s: ^sema.Sema, ty: Ty, items: ^List(Item), depth: u32) needs A
         .Union(_) => return
     }
     for i, f in enumerate(fields) {
-        items.push(Item(label: f.name, kind: .Field, detail: s.show(f.ty), doc: null))!
+        items.push(Item(label: f.name, kind: .Field, detail: s.show(f.ty), doc: null))
         if i is 0 and depth < 4 and info.has_using { field_items(s, f.ty, items, depth + 1) }
     }
 }
@@ -332,8 +332,8 @@ variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
     info := &s.adts[id]
     .Union(_, variants) := info.kind else return items
     for v in variants {
-        detail := if p := v.payload { str.format(": {}", s.show(p))! } else { "" }
-        items.push(Item(label: v.name, kind: .Variant, detail: detail, doc: null))!
+        detail := if p := v.payload { str.format(": {}", s.show(p)) } else { "" }
+        items.push(Item(label: v.name, kind: .Variant, detail: detail, doc: null))
     }
     return items
 }
@@ -346,9 +346,9 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
     info := &s.effects[e]
     for op in info.ops {
         ps := list(string)
-        for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))!)! }
-        ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret))! }
-        items.push(Item(label: op.name, kind: .Operation, detail: str.format("({}){}", str.join(ps.items, ", ")!, ret)!, doc: null))!
+        for p in op.params { ps.push(str.format("{}: {}", p.name, s.show(p.ty))) }
+        ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret)) }
+        items.push(Item(label: op.name, kind: .Operation, detail: str.format("({}){}", str.join(ps.items, ", "), ret), doc: null))
     }
     return items
 }

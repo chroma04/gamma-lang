@@ -1,9 +1,9 @@
 // `free` and `destroy` accept read-only views of what was allocated (§21.2).
-main :: fn() -> AllocError!() needs Alloc + Out {
-    s := try make(u8, 3)
+main :: fn() needs Alloc + Out {
+    s := make(u8, 3)
     t: string = s
     free(t)
-    p := try new(T: i32, 4)
+    p := new(T: i32, 4)
     q: ^const i32 = p
     destroy(q)
     print("ok\n")

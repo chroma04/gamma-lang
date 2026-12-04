@@ -20,7 +20,7 @@ show_encode :: fn(cp: u32) needs Out {
     }
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // Decoding: one value of each length, and what follows is ignored.
     show_decode("A")
     show_decode("é!")
@@ -91,10 +91,10 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Appending to a list.
     out := list(u8)
     defer out.deinit()
-    try text.append_rune(&out, 'a')
-    try text.append_rune(&out, 0xe9)
-    try text.append_rune(&out, 0x20ac)
-    try text.append_rune(&out, 0x1f600)
+    text.append_rune(&out, 'a')
+    text.append_rune(&out, 0xe9)
+    text.append_rune(&out, 0x20ac)
+    text.append_rune(&out, 0x1f600)
     print("{} {}\n", out.items.len, out.items.utf8_valid())
     print("{}\n", out.items)
 

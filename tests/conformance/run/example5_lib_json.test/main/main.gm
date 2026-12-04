@@ -6,7 +6,6 @@ Doc :: json.Value
 describe :: fn(label: string, r: json.Error!Doc) needs Out + Alloc {
     match r {
         !.Syntax(e) => print("{}: syntax error at {}: {}\n", label, e.pos, e.kind)
-        !.Memory(_) => print("{}: out of memory\n", label)
         _ => print("{}: ok\n", label)
     }
     if v := r {

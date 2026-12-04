@@ -19,7 +19,6 @@ pub(package) parse_toml :: fn(text: string) -> TomlError![]toml.Entry needs Allo
         return !match e {
             .Invalid(x) => toml_error(text, x.at, x.what)
             .TooDeep(at) => toml_error(text, at, "nested too deeply")
-            .Alloc(_) => TomlError(line: 1, message: "out of memory")
         }
     }
     return toml.as_table(doc.root)!

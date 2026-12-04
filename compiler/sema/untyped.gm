@@ -55,7 +55,7 @@ pub UntypedOr :: union {
 /// An integer for a diagnostic: in full unless it is very large, then only its size.
 pub show_int :: fn(v: Int) -> string needs Alloc {
     if v.bits() <= 512 { return v.to_decimal() }
-    return str.format("<{}-bit integer>", v.bits())!
+    return str.format("<{}-bit integer>", v.bits())
 }
 
 /// Applies a binary operator to two untyped constants.
@@ -68,7 +68,7 @@ pub binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
         _ => 0
     }
     if bits > MAX_CONST_BITS {
-        return .Err(str.format("the result of this constant expression is too large (more than {} bits)", MAX_CONST_BITS)!)
+        return .Err(str.format("the result of this constant expression is too large (more than {} bits)", MAX_CONST_BITS))
     }
     return r
 }
@@ -125,8 +125,8 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
             return .Ok(float_result(op, a, b, r))
         }
         .Rem, .BitAnd, .BitOr, .BitXor, .Shl(_), .Shr => {
-            .Int(x) := a^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op))!)
-            .Int(y) := b^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op))!)
+            .Int(x) := a^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)))
+            .Int(y) := b^ else return .Err(str.format("`{}` requires integer constants", ast.binop_text(op)))
             return .Ok(.Int(match op {
                 .Rem => {
                     if y.is_zero() { return .Err(DIV_ZERO) }
@@ -143,7 +143,7 @@ binary_exact :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc
                 }
             }))
         }
-        _ => return .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(op))!)
+        _ => return .Err(str.format("`{}` is not allowed in an untyped constant expression", ast.binop_text(op)))
     }
 }
 
@@ -174,15 +174,15 @@ is_zero :: fn(v: ^const Untyped) -> bool needs Alloc {
 /// An untyped constant as `gamma decls` shows it: `int 5`, `float 1/3`, `float -0`,
 /// or `bool true`.
 dump_untyped :: fn(v: ^const Untyped) -> string needs Alloc => match v^ {
-    .Int(i) => str.format("int {}", show_int(i))!
-    .Float(q) => str.format("float {}", show_rational(q))!
+    .Int(i) => str.format("int {}", show_int(i))
+    .Float(q) => str.format("float {}", show_rational(q))
     .NegZero => "float -0"
-    .Bool(b) => str.format("bool {}", b)!
+    .Bool(b) => str.format("bool {}", b)
 }
 
 show_rational :: fn(q: Rat) -> string needs Alloc {
     if q.is_integer() { return show_int(q.num) }
-    return str.format("{}/{}", show_int(q.num), show_int(q.den))!
+    return str.format("{}/{}", show_int(q.num), show_int(q.den))
 }
 
 /// The exact value of a literal's natural number.
@@ -231,7 +231,7 @@ pub try_untyped :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedRe
             }
         }
         .Binary(op, lhs, rhs) => {
-            if op in (ast.BinOp.And, ast.BinOp.Or, ast.BinOp.In, ast.BinOp.NotIn, ast.BinOp.Range, ast.BinOp.RangeIncl) { return null }
+            if op in (.And, .Or, .In, .NotIn, .Range, .RangeIncl) { return null }
             // Flavored operators are not part of untyped constant expressions.
             match op {
                 .Add(f), .Sub(f), .Mul(f), .Shl(f) => if f is not .Checked { return null }

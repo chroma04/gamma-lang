@@ -13,8 +13,8 @@ pub table :: fn(T: type, name: string) -> Table(T) needs Alloc {
 pub deinit :: fn(T: type, t: ^Table(T)) { t.rows.deinit() }
 
 /// Appends a row and returns its row number.
-pub insert :: fn(T: type, t: ^Table(T), row: T) -> AllocError!usize {
-    try t.rows.push(row)
+pub insert :: fn(T: type, t: ^Table(T), row: T) -> usize needs Alloc {
+    t.rows.push(row)
     return t.rows.items.len - 1
 }
 
@@ -32,12 +32,12 @@ pub Index :: struct(T: type, K: type) {
     map: hm.HashMap(K, usize)
 }
 
-pub index :: fn(T: type, K: type, t: ^const Table(T), key: ^fn(row: ^const T) -> K) -> AllocError!Index(T, K) needs Alloc where Eq(K) {
+pub index :: fn(T: type, K: type, t: ^const Table(T), key: ^fn(row: ^const T) -> K) -> Index(T, K) needs Alloc where Eq(K) {
     m := hm.hash_map(K, usize)
     errdefer m.deinit()
     for i in 0..t.rows.items.len {
         k := key(&t.rows.items[i])
-        if not m.contains(k) { try m.put(k, i) }
+        if not m.contains(k) { m.put(k, i) }
     }
     return Index(T, K)(map: m)
 }

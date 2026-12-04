@@ -99,10 +99,10 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
                 info := m.int_info(u)!
                 sv = NumVal(neg: false, mag: m.get_uint(b[0..us(m.size(u))]) & num_mask(info.bits))
             } else {
-                return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty))!)
+                return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty)))
             }
         }
-        _ => return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty))!)
+        _ => return !m.trap(span, str.format("cannot convert from {}", m.s.show(src_ty)))
     }
     if tinfo := m.int_info(target) {
         signed := tinfo.signed
@@ -175,7 +175,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
             return
         }
     }
-    return !m.trap(span, str.format("unsupported conversion to {}", m.s.show(target))!)
+    return !m.trap(span, str.format("unsupported conversion to {}", m.s.show(target)))
 }
 
 // ---------------------------------------------------------------------------------
@@ -195,7 +195,7 @@ ptr_align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
 int_text :: fn(m: ^Machine, t: Ty, b: []const u8) -> string needs Alloc {
     v := m.get_int(t, b)
     info := m.int_info(t) else return ""
-    return if info.signed { str.format("{}", v.bits(i128))! } else { str.format("{}", v)! }
+    return if info.signed { str.format("{}", v.bits(i128)) } else { str.format("{}", v) }
 }
 
 /// Applies the builtin `op` to the argument values `v`, the types of the first two being
@@ -212,7 +212,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             addr := m.ptr_of(v[0])
             al := m.ptr_align(res_ty)
             if addr is not 0 and al > 1 and addr % al is not 0 and m.ptr_align(t0) < al and not m.fast() {
-                return !m.trap(span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, al)!)
+                return !m.trap(span, str.format("misaligned pointer cast: address {:#x} is not aligned to {} bytes", addr, al))
             }
             dst.copy_from(v[0])
         }
@@ -280,7 +280,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                 m.put_float(t0, r, dst)
                 return
             }
-            info := m.int_info(t0) else return !m.trap(span, str.format("min/max/clamp on {}", m.s.show(t0))!)
+            info := m.int_info(t0) else return !m.trap(span, str.format("min/max/clamp on {}", m.s.show(t0)))
             x := m.get_int(t0, v[0])
             y := m.get_int(t0, v[1])
             pick: usize = 0
@@ -386,7 +386,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
                     return
                 }
                 .Bswap => {
-                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)!) }
+                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)) }
                     for i in 0..n / 8 { r |= ((x >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8) }
                 }
                 _ => {
@@ -405,7 +405,7 @@ apply_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0,
             m.put_uint(dst, u128(h))
         }
         .LaneEq, .LaneNe, .LaneLt, .LaneLe, .LaneGt, .LaneGe, .ReduceSum, .ReduceMin, .ReduceMax, .MaskAll, .MaskAny, .MaskCount, .Select, .LaneMin, .LaneMax, .LaneAbs, .LaneConvert, .LaneMap(_), .Shuffle(_) => return m.vector_builtin(span, op, res_ty, t0, t1, v, dst)
-        _ => return !m.unsupported(span, str.format("the builtin `{}`", op)!)
+        _ => return !m.unsupported(span, str.format("the builtin `{}`", op))
     }
 }
 
@@ -504,14 +504,14 @@ hash_val :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8, h: ^u64) -> Flow!
                 }
                 return
             }
-            a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t))!)
-            .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t))!)
+            a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t)))
+            .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t)))
             for i in 0..def.fields.len {
                 fl := m.field_layout(t, i.to(u32))
                 off := us(fl.off)
                 try m.hash_val(span, fl.ty, b[off..off + us(m.size(fl.ty))], h)
             }
         }
-        _ => return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t))!)
+        _ => return !m.trap(span, str.format("{} cannot be hashed", m.s.show(t)))
     }
 }

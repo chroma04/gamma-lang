@@ -24,7 +24,7 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Err + Fs + In + Out 
                     eprint("gamma: unknown option `{}`\n\n{}", a, USAGE)
                     return 2
                 }
-                paths.push(a)!
+                paths.push(a)
             }
         }
     }
@@ -110,7 +110,7 @@ format_file :: fn(path: string, check: bool) -> bool needs Alloc + Err + Fs + Ou
 collect_gm_files :: fn(path: string, out: ^List(string)) -> IoError!() needs Alloc + Fs {
     if load.is_dir(path) { return collect_dir(path, out) }
     _ = try Fs.stat(path)
-    out.push(path)!
+    out.push(path)
     return
 }
 
@@ -118,9 +118,9 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
     names := list(string)
     for r in fs.entries(dir) {
         e := try r
-        copy := make(u8, e.name.len)!
+        copy := make(u8, e.name.len)
         copy.copy_from(e.name)
-        names.push(copy)!
+        names.push(copy)
     }
     names.items.sort()
     package_root := load.is_file(load.join(dir, "gamma.toml"))
@@ -130,7 +130,7 @@ collect_dir :: fn(dir: string, out: ^List(string)) -> IoError!() needs Alloc + F
             if name.starts_with(".") or (package_root and name is "target") { continue }
             try collect_dir(entry, out)
         } else if extension(name) is "gm" {
-            out.push(entry)!
+            out.push(entry)
         }
     }
     return

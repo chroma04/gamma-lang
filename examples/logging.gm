@@ -133,7 +133,7 @@ Captured :: struct {
 
 handler Log for ^Captured needs Alloc {
     log(self, level, order, msg) => {
-        self.lines.push(msg) else {}
+        self.lines.push(msg)
     }
 }
 

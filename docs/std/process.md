@@ -7,7 +7,7 @@ Running other programs over the `Proc` effect (§21.7).
 ```gamma
 process :: import "std/process"
 
-main :: fn() -> process.RunError!() needs Proc + Alloc + Out {
+main :: fn() -> IoError!() needs Proc + Alloc + Out {
     out := try process.output([_]string("echo", "hello"))
     defer out.deinit()
     if process.success(out.status) { print("{}", string(out.out.items)) }
@@ -61,19 +61,6 @@ Watchdog :: struct {
 The time limit on a running child: a thread that kills the child (with everything in its
 process group if it was started with `group`) once the limit is up, unless it is disarmed
 first.
-
-## Unions
-
-### `RunError`
-
-```gamma
-RunError :: union {
-    Io: IoError
-    Alloc: AllocError
-}
-```
-
-Why running a program to completion failed.
 
 ## Type aliases
 
@@ -147,7 +134,7 @@ True if the program ended with exit code 0.
 ### `output`
 
 ```gamma
-output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> RunError!Output needs Proc + Alloc
+output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!Output needs Proc + Alloc
 ```
 
 Runs the program to completion and collects what it writes to its standard output and
@@ -166,7 +153,7 @@ Runs the program to completion, with `opts` as given, and returns how it ended.
 ### `output_within`
 
 ```gamma
-output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> RunError!Output needs Proc + Alloc + Clock + Sys
+output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> IoError!Output needs Proc + Alloc + Clock + Sys
 ```
 
 Runs the program like `output`, but kills it once it has run for `limit` (with its whole
@@ -180,7 +167,7 @@ result with `deinit`. Needs `Sys` for the threads.
 ### `watch`
 
 ```gamma
-watch :: fn(child: Child, limit: Duration) -> RunError!Watchdog needs Alloc + Proc + Sys
+watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc + Proc + Sys
 ```
 
 Starts a watchdog that kills `child` after `limit`. If it cannot be started, the child is

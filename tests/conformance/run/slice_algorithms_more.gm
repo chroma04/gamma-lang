@@ -14,9 +14,9 @@ Item :: struct { key: u32, seq: u32 }
 
 check_select :: fn(n: usize, modulus: u32, seed: u64) -> bool needs Alloc {
     g := Lcg(state: seed)
-    xs := make(u32, n) else return false
+    xs := make(u32, n)
     defer free(xs)
-    sorted := make(u32, n) else return false
+    sorted := make(u32, n)
     defer free(sorted)
     for k in 0..n {
         for i in 0..n { xs[i] = next(&g) % modulus }

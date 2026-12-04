@@ -3,16 +3,16 @@ sl :: import "std/collections/soa_list"
 
 P :: struct { x: i32; y: f64; tag: u8 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     ps := sl.soa_list(P)
     defer ps.deinit()
-    for i in 0..10 { try ps.push(P(x: i, y: i.to(f64) / 2, tag: 'a' + i.to(u8))) }
+    for i in 0..10 { ps.push(P(x: i, y: i.to(f64) / 2, tag: 'a' + i.to(u8))) }
     print("{} {} {}\n", ps.len(), ps.capacity(), ps.items.x)
-    try ps.insert(0, P(x: -1, y: 0, tag: 'z'))
+    ps.insert(0, P(x: -1, y: 0, tag: 'z'))
     print("{}\n", ps.remove(3))
     print("{}\n", ps.swap_remove(0))
     print("{}\n", ps.pop())
-    try ps.extend(ps.items[0..3])
+    ps.extend(ps.items[0..3])
     print("{}\n", ps.items.x)
     for p in ps.items { if p.x > 7 { print("{} ", p.tag) } }
     print("\n")

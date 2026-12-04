@@ -15,23 +15,23 @@ Entry :: struct {
     n: u32
 }
 
-build_spec :: fn() -> AllocError!argp.Spec needs Alloc {
+build_spec :: fn() -> argp.Spec needs Alloc {
     s := argp.spec("tally", "Counts how often each word occurs in the arguments.")
     errdefer s.deinit()
-    try s.add(argp.Opt(name: "top", short: 'n', kind: argp.int_kind(u8), help: "Show at most N words", default: "10", metavar: "N"))
-    try s.add(argp.Opt(name: "min-len", short: 'm', kind: argp.int_kind(u16), help: "Ignore shorter words", default: "1", metavar: "LEN"))
-    try s.add(argp.Opt(name: "format", short: 'f', kind: .Choice(FORMAT_NAMES[..]), help: "Output format", default: "text"))
-    try s.add(argp.Opt(name: "sep", kind: .Str, help: "CSV separator", default: ",", metavar: "TEXT"))
-    try s.add(argp.Opt(name: "ignore-case", short: 'i', kind: .Flag, help: "Fold upper case"))
-    try s.add(argp.Opt(name: "verbose", short: 'v', kind: .Count, help: "Report more (repeatable)"))
-    try s.add_positional(argp.Positional(name: "text", help: "Text to scan", many: true))
+    s.add(argp.Opt(name: "top", short: 'n', kind: argp.int_kind(u8), help: "Show at most N words", default: "10", metavar: "N"))
+    s.add(argp.Opt(name: "min-len", short: 'm', kind: argp.int_kind(u16), help: "Ignore shorter words", default: "1", metavar: "LEN"))
+    s.add(argp.Opt(name: "format", short: 'f', kind: .Choice(FORMAT_NAMES[..]), help: "Output format", default: "text"))
+    s.add(argp.Opt(name: "sep", kind: .Str, help: "CSV separator", default: ",", metavar: "TEXT"))
+    s.add(argp.Opt(name: "ignore-case", short: 'i', kind: .Flag, help: "Fold upper case"))
+    s.add(argp.Opt(name: "verbose", short: 'v', kind: .Count, help: "Report more (repeatable)"))
+    s.add_positional(argp.Positional(name: "text", help: "Text to scan", many: true))
     return s
 }
 
-fold :: fn(w: string, owned: ^List([]u8)) -> AllocError!string needs Alloc {
-    buf := try make(u8, w.len)
+fold :: fn(w: string, owned: ^List([]u8)) -> string needs Alloc {
+    buf := make(u8, w.len)
     errdefer free(buf)
-    try owned.push(buf)
+    owned.push(buf)
     return str.to_lower(w, buf)
 }
 
@@ -54,7 +54,7 @@ emit :: fn(fmt: Format, rows: []const Entry, sep: string) needs Out {
     }
 }
 
-tally :: fn(m: ^const argp.Matches) -> AllocError!() needs Alloc + Out {
+tally :: fn(m: ^const argp.Matches) needs Alloc + Out {
     top := m.get(u8, "top") else 10
     min_len := m.get(u16, "min-len") else 1
     fmt := m.pick(T: Format, "format", FORMAT_TABLE[..]) else .Text
@@ -76,14 +76,14 @@ tally :: fn(m: ^const argp.Matches) -> AllocError!() needs Alloc + Out {
                 dropped += 1
                 continue
             }
-            key := if fold_case { try fold(w, &owned) } else { w }
-            slot := (try counts.entry(key, 0)).value
+            key := if fold_case { fold(w, &owned) } else { w }
+            slot := (counts.entry(key, 0)).value
             slot^ += 1
         }
     }
     rows := list(Entry)
     defer rows.deinit()
-    for e in counts.entries() { try rows.push(Entry(word: e.key, n: e.value)) }
+    for e in counts.entries() { rows.push(Entry(word: e.key, n: e.value)) }
     rows.items.sort_by_key(fn(r) => (~r.n, r.word))
     shown := rows.items[0..rows.items.len.min(usize(top))]
     emit(fmt, shown, sep)
@@ -92,14 +92,11 @@ tally :: fn(m: ^const argp.Matches) -> AllocError!() needs Alloc + Out {
 }
 
 run :: fn() needs Env + Out + Alloc {
-    sp := build_spec() else {
-        print("out of memory\n")
-        return
-    }
+    sp := build_spec()
     defer sp.deinit()
     m := argp.parse_or_exit(&sp)
     defer m.deinit()
-    tally(&m) else print("out of memory\n")
+    tally(&m)
 }
 
 scenario :: fn(argv: []const string) needs Out + Alloc {

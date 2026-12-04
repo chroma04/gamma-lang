@@ -31,16 +31,16 @@ scan_gap :: fn(gap: string, items: ^List(Item)) needs Alloc {
     while i < gap.len {
         b := gap[i]
         if b is '\n' {
-            items.push(.Nl)!
+            items.push(.Nl)
             i += 1
             ws_start = i
         } else if b is ';' {
-            items.push(.Semi)!
+            items.push(.Semi)
             i += 1
             ws_start = i
         } else if b is '/' and gap.get(i + 1) is '/' {
             end := line_end(gap, i)
-            items.push(.Line(LineItem(text: trim_end(gap[i..end]), ws: gap[ws_start..i])))!
+            items.push(.Line(LineItem(text: trim_end(gap[i..end]), ws: gap[ws_start..i])))
             i = end
             ws_start = i
         } else if b is '/' and gap.get(i + 1) is '*' {
@@ -57,7 +57,7 @@ scan_gap :: fn(gap: string, items: ^List(Item)) needs Alloc {
                     j += 1
                 }
             }
-            items.push(.Block(gap[i..j]))!
+            items.push(.Block(gap[i..j]))
             i = j
             ws_start = i
         } else {
@@ -86,7 +86,7 @@ would_merge :: fn(a, b: string, cache: ^MergeCache) -> bool needs Alloc {
     if glue.index_of(x) is not null or glue.index_of(y) is not null { return false }
     if known := cache.get((a, b)) { return known }
     merges := lexes_apart(a, b)
-    cache.put((a, b), merges)!
+    cache.put((a, b), merges)
     return merges
 }
 
@@ -96,8 +96,8 @@ lexes_apart :: fn(a, b: string) -> bool needs Alloc {
     defer scratch.deinit()
     with scratch.allocator() {
         joined := list(u8)
-        joined.extend(a)!
-        joined.extend(b)!
+        joined.extend(a)
+        joined.extend(b)
         diags := diag.diagnostics()
         lexed := syntax.lex(0, joined.items, &diags)
         first: string = ""
@@ -126,8 +126,8 @@ merges_with_tail :: fn(out: []const u8, b: string) -> bool needs Alloc {
     defer scratch.deinit()
     with scratch.allocator() {
         joined := list(u8)
-        joined.extend(tail)!
-        joined.extend(b)!
+        joined.extend(tail)
+        joined.extend(b)
         diags := diag.diagnostics()
         lexed := syntax.lex(0, joined.items, &diags)
         for t in lexed.tokens {
@@ -246,7 +246,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     for k in 0..infos.len {
         info := infos[k]
         scan_gap(src[prev_end..info.lo], &items)
-        items.push(.Tok(k))!
+        items.push(.Tok(k))
         prev_end = info.hi
     }
     scan_gap(src[prev_end..], &items)
@@ -254,7 +254,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     merges: MergeCache = hash_map.hash_map((string, string), bool)
     defer merges.deinit()
     out := list(u8)
-    if bom { out.extend("\u{feff}")! }
+    if bom { out.extend("\u{feff}") }
     line_open := false
     nl: usize = 0
     prev: Prev = .None
@@ -288,8 +288,8 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
         }
         trailing := line_open and nl is 0 and item is .Line(_)
         if nl > 0 and line_open {
-            out.push('\n')!
-            if nl >= 2 and not after_lbrace and not close_brace { out.push('\n')! }
+            out.push('\n')
+            if nl >= 2 and not after_lbrace and not close_brace { out.push('\n') }
             line_open = false
         }
         nl = 0
@@ -353,27 +353,27 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
         match item {
             .Nl => {}
             .Semi => {
-                out.push(';')!
+                out.push(';')
                 prev = .Other
                 cont_next = false
             }
             .Line(l) => {
                 if not first {
                     if l.ws.len > 0 and only_spaces(l.ws) {
-                        out.extend(l.ws)!
+                        out.extend(l.ws)
                     } else {
-                        out.push(' ')!
+                        out.push(' ')
                     }
                 }
-                out.extend(l.text)!
+                out.extend(l.text)
                 prev = .Other
             }
             .Block(text) => {
                 prev_ta := false
                 if .Tok(p) := prev { prev_ta = infos[p].ta }
-                if not first and not prev_ta { out.push(' ')! }
+                if not first and not prev_ta { out.push(' ') }
                 // The output has LF line ends, also inside the comment.
-                str.replace(&out, text, "\r\n", "\n")!
+                str.replace(&out, text, "\r\n", "\n")
                 prev = .Other
             }
             .Tok(k) => {
@@ -412,7 +412,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         }
                     }
                 }
-                out.extend(info.text)!
+                out.extend(info.text)
                 if info.open {
                     brace := info.text is "{"
                     chain := false
@@ -425,7 +425,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         paren: not brace,
                         visual: null,
                         chain: chain,
-                    ))!
+                    ))
                 }
                 cont_next = continues_line(info)
                 if not info.close { after_chain = false }
@@ -435,7 +435,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
         }
         after_lbrace = lbrace or (trailing and after_lbrace)
     }
-    if line_open { out.push('\n')! }
+    if line_open { out.push('\n') }
     return out
 }
 

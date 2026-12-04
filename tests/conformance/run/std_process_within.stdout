@@ -4,7 +4,7 @@
 cat: .Exited(0) 400000 false
 .Signaled(9) timed out true [started
 ]
-missing program: .Io(.NotFound)
+missing program: .NotFound
 watchdog read ends: true
 killed true: .Signaled(9)
 ended: .Exited(0)

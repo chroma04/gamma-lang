@@ -204,22 +204,22 @@ pieces :: fn(parts: []const string) needs Yield((sep: bool, text: string)) {
 /// slash is inserted between two parts unless the text before ends with one already.
 /// A later part that starts with `/` does not restart the path: its leading slashes are
 /// dropped (a part of slashes only is skipped). Nothing else is cleaned (use `clean`).
-pub join :: fn(out: ^List(u8), parts: []const string) -> AllocError!() {
+pub join :: fn(out: ^List(u8), parts: []const string) needs Alloc {
     for p in pieces(parts) {
-        if p.sep { try out.push('/') }
-        try out.extend(p.text)
+        if p.sep { out.push('/') }
+        out.extend(p.text)
     }
     return
 }
 
 /// `join` into new memory from the current allocator; release it with `free`.
-pub join_alloc :: fn(parts: []const string) -> AllocError![]u8 needs Alloc {
+pub join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
     n: usize = 0
     for p in pieces(parts) {
         if p.sep { n += 1 }
         n += p.text.len
     }
-    buf := try make(u8, n)
+    buf := make(u8, n)
     at: usize = 0
     for p in pieces(parts) {
         if p.sep {

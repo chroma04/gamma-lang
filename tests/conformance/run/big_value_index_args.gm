@@ -20,7 +20,7 @@ poke :: fn(p: ^V, v: V) -> f64 {
     return v.x
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     a := [_]V(V(x: 1.0, y: 2.0, z: 3.0, w: 4.0), V(x: 5.0, y: 6.0, z: 7.0, w: 8.0))
     show(mix(a[0], a[1]))
     // The result replaces an element that is an argument.
@@ -31,7 +31,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show(a[0])
     print("{}\n", poke(&a[1], a[1]))
     // An element of an array field, through a pointer.
-    g := try new(Grid(cells: [_]V(a[0], a[1], a[0]), n: 0))
+    g := new(Grid(cells: [_]V(a[0], a[1], a[0]), n: 0))
     g.cells[2] = mix(g.cells[1], g.cells[2])
     show(g.cells[2])
     // Elements of a slice.

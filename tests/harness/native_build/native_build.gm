@@ -14,23 +14,23 @@ str :: import "std/str"
 thread :: import "std/thread"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "debug_builds_reuse_a_cached_runtime", run: debug_builds_reuse_a_cached_runtime))!
-    out.push(kit.Test(name: "optimized_builds_and_builds_without_a_cache_are_one_unit", run: optimized_builds_are_one_unit))!
-    out.push(kit.Test(name: "safe_builds_need_fil_c", run: safe_builds_need_fil_c))!
-    out.push(kit.Test(name: "safe_builds_with_fil_c", run: safe_builds_with_fil_c))!
-    out.push(kit.Test(name: "run_reuses_cached_executables", run: run_reuses_cached_executables))!
-    out.push(kit.Test(name: "prints_and_black_boxes_do_not_grow_the_c_per_site", run: prints_do_not_grow_the_c))!
-    out.push(kit.Test(name: "constant_large_arguments_come_from_static_storage", run: constant_arguments_are_static))!
-    out.push(kit.Test(name: "large_results_are_built_where_they_go", run: results_built_in_place))!
-    out.push(kit.Test(name: "forwarded_templates_share_one_body", run: forwarded_templates_share))!
-    out.push(kit.Test(name: "builds_never_overwrite_files_they_did_not_generate", run: never_overwrite_own_files))!
-    out.push(kit.Test(name: "split_builds_compile_only_the_units_an_edit_changes", run: split_builds_reuse_units))!
+    out.push(kit.Test(name: "debug_builds_reuse_a_cached_runtime", run: debug_builds_reuse_a_cached_runtime))
+    out.push(kit.Test(name: "optimized_builds_and_builds_without_a_cache_are_one_unit", run: optimized_builds_are_one_unit))
+    out.push(kit.Test(name: "safe_builds_need_fil_c", run: safe_builds_need_fil_c))
+    out.push(kit.Test(name: "safe_builds_with_fil_c", run: safe_builds_with_fil_c))
+    out.push(kit.Test(name: "run_reuses_cached_executables", run: run_reuses_cached_executables))
+    out.push(kit.Test(name: "prints_and_black_boxes_do_not_grow_the_c_per_site", run: prints_do_not_grow_the_c))
+    out.push(kit.Test(name: "constant_large_arguments_come_from_static_storage", run: constant_arguments_are_static))
+    out.push(kit.Test(name: "large_results_are_built_where_they_go", run: results_built_in_place))
+    out.push(kit.Test(name: "forwarded_templates_share_one_body", run: forwarded_templates_share))
+    out.push(kit.Test(name: "builds_never_overwrite_files_they_did_not_generate", run: never_overwrite_own_files))
+    out.push(kit.Test(name: "split_builds_compile_only_the_units_an_edit_changes", run: split_builds_reuse_units))
     when target.os is not .Windows {
-        out.push(kit.Test(name: "run_reports_a_closed_pipe_as_a_signal_status", run: closed_pipe))!
-        out.push(kit.Test(name: "run_relinks_when_a_foreign_library_changes", run: relinks_foreign_library))!
-        out.push(kit.Test(name: "output_is_flushed_before_waiting", run: output_is_flushed_before_waiting))!
-        out.push(kit.Test(name: "a_new_cache_directory_is_private", run: a_new_cache_directory_is_private))!
-        out.push(kit.Test(name: "stack_size_covers_the_frames_gcc_reports", run: stack_size_covers_the_frames_gcc_reports))!
+        out.push(kit.Test(name: "run_reports_a_closed_pipe_as_a_signal_status", run: closed_pipe))
+        out.push(kit.Test(name: "run_relinks_when_a_foreign_library_changes", run: relinks_foreign_library))
+        out.push(kit.Test(name: "output_is_flushed_before_waiting", run: output_is_flushed_before_waiting))
+        out.push(kit.Test(name: "a_new_cache_directory_is_private", run: a_new_cache_directory_is_private))
+        out.push(kit.Test(name: "stack_size_covers_the_frames_gcc_reports", run: stack_size_covers_the_frames_gcc_reports))
     }
 }
 
@@ -41,14 +41,14 @@ SKIP_NO_CC :: "no C compiler"
 /// A fresh directory for the test `name`, holding the program; returns the directory and
 /// the source file.
 setup :: fn(t: ^kit.T, name: string) -> kit.Fail!(dir: string, src: string) needs kit.Run {
-    dir := try t.scratch(str.format("native_build-{}", name)!)
+    dir := try t.scratch(str.format("native_build-{}", name))
     src := kit.join(dir, "sum.gm")
     try t.write(src, PROGRAM)
     return (dir: dir, src: src)
 }
 
 /// The generated C next to the executable `exe`.
-c_of :: fn(exe: string) -> string needs Alloc => str.format("{}.c", exe)!
+c_of :: fn(exe: string) -> string needs Alloc => str.format("{}.c", exe)
 
 /// Builds `src` with `args` and the cache directory `cache`, runs it and checks its
 /// output; returns the generated C.
@@ -69,7 +69,7 @@ names_in :: fn(t: ^kit.T, dir: string) -> kit.Fail![]string needs kit.Run {
     if not fs.exists(dir) { return l.items }
     for r in fs.entries(dir) {
         e := r else err => return !t.fail("cannot list {}: {}", dir, err)
-        l.push(dupe(e.name)!)!
+        l.push(dupe(e.name))
     }
     l.items.sort()
     return l.items
@@ -80,7 +80,7 @@ objects :: fn(t: ^kit.T, cache: string) -> kit.Fail![]string needs kit.Run {
     all := try names_in(t, cache)
     l := list(string)
     for n in all {
-        if str.strip_suffix(n, ".o") is not null { l.push(n)! }
+        if str.strip_suffix(n, ".o") is not null { l.push(n) }
     }
     return l.items
 }
@@ -139,7 +139,7 @@ optimized_builds_are_one_unit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     cache := kit.join(s.dir, "cache")
     modes := [_]string("checked", "fast")
     for name in modes {
-        flag := str.format("--mode={}", name)!
+        flag := str.format("--mode={}", name)
         c := try build_and_run(t, s.src, kit.join(s.dir, name), cache, [_]string(flag))
         try t.check(not str.contains(c, "GM_RT_SEPARATE 1"), "{} build linked a separate runtime", name)
     }
@@ -196,7 +196,7 @@ run_reuses_cached_executables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the output", "45\n", try run_cached(t, s.src, cache, [_]string("--mode=fast")))
     n := (try names_in(t, programs)).len
     try t.check(n is 2, "expected two cached executables, found {}", n)
-    changed := str.replace_alloc(PROGRAM, "0..10", "0..11")!
+    changed := str.replace_alloc(PROGRAM, "0..10", "0..11")
     try t.write(s.src, changed)
     try t.expect_text("the output", "55\n", try run_cached(t, s.src, cache, empty_slice(string)))
     n = (try names_in(t, programs)).len
@@ -259,7 +259,7 @@ build_one_unit :: fn(t: ^kit.T, name, text, want: string) -> kit.Fail!string nee
 
 /// The C definition of the function whose name starts with `gm_f_<name>_` in `gen`.
 c_function :: fn(gen: string, name: string) -> ?string needs Alloc {
-    head := str.format("gm_f_{}_", name)!
+    head := str.format("gm_f_{}_", name)
     start: ?usize = null
     at: usize = 0
     for line in str.lines(gen) {
@@ -305,13 +305,13 @@ prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "many-prints")
     src := kit.join(s.dir, "many.gm")
     text := list(u8)
-    text.extend("main :: fn() needs Out {\n")!
+    text.extend("main :: fn() needs Out {\n")
     for i in 0..N {
-        text.extend("    { x: i32 = @black_box(")!
-        text.write("{}", i)!
-        text.extend("); print(\"v {} {}\\n\", x, x + 1) }\n")!
+        text.extend("    { x: i32 = @black_box(")
+        text.write("{}", i)
+        text.extend("); print(\"v {} {}\\n\", x, x + 1) }\n")
     }
-    text.extend("}\n")!
+    text.extend("}\n")
     try t.write(src, text.items)
     exe := kit.join(s.dir, "a")
     c := t.gamma([_]string("build", "-o", exe, src))
@@ -338,7 +338,7 @@ prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 unit_objects :: fn(t: ^kit.T, cache: string) -> kit.Fail![]string needs kit.Run {
     l := list(string)
     for n in try objects(t, cache) {
-        if n.starts_with("unit-") { l.push(n)! }
+        if n.starts_with("unit-") { l.push(n) }
     }
     return l.items
 }
@@ -431,7 +431,7 @@ make_dir :: fn(t: ^kit.T, dir: string) -> kit.Fail!() needs kit.Run {
 /// Builds `libs/libgmfoo.a`, whose function returns `value`.
 make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i32) -> kit.Fail!() needs kit.Run {
     c_file := kit.join(dir, "gmfoo.c")
-    text := str.format("const char gm_pad[{}] = {{1}};\nint gm_foo_value(void) {{ return {}; }}\n", value * 100, value)!
+    text := str.format("const char gm_pad[{}] = {{1}};\nint gm_foo_value(void) {{ return {}; }}\n", value * 100, value)
     try t.write(c_file, text)
     obj := kit.join(dir, "gmfoo.o")
     cc := kit.command("")
@@ -450,7 +450,7 @@ make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i3
 run_foreign :: fn(t: ^kit.T, src, dir, libs: string) -> kit.Fail!string needs kit.Run {
     c := t.gamma([_]string("run", "--backend=c", src))
     c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"))
-    c.set("LDFLAGS", str.format("-L{}", libs)!)
+    c.set("LDFLAGS", str.format("-L{}", libs))
     out := try t.run_ok(c)
     return out.out
 }
@@ -479,7 +479,7 @@ closed_pipe :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         while not str.contains(first.items, "\n") {
             chunk := Proc.read(child, buf[..]) else e => return !t.fail("{}: cannot read: {}", backend, e)
             got := chunk else break
-            first.extend(buf[0..got.len])!
+            first.extend(buf[0..got.len])
         }
         status := end_child(&g, guard)
         if g.timed_out { return !t.fail("{}: the program did not end after its output was closed", backend) }
@@ -521,7 +521,7 @@ output_is_flushed_before_waiting :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
                 break
             }
             got := chunk else break
-            out.extend(buf[0..got.len])!
+            out.extend(buf[0..got.len])
             if g.seen is 0 and str.contains(out.items, "\n") { @atomic_store(&g.seen, 1, .Release) }
         }
         status := end_child(&g, guard)
@@ -539,8 +539,8 @@ output_is_flushed_before_waiting :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// `errfile`) with a pipe for its standard output and `input` for its input.
 spawn_logged :: fn(t: ^kit.T, c: kit.Command, errfile: string, input: process.Stdio, what: string) -> kit.Fail!process.Child needs kit.Run {
     argv := list(string)
-    argv.extend([_]string("sh", "-c", "err=$1; shift; exec \"$@\" 2>\"$err\"", "sh", errfile))!
-    argv.extend(c.argv.items)!
+    argv.extend([_]string("sh", "-c", "err=$1; shift; exec \"$@\" 2>\"$err\"", "sh", errfile))
+    argv.extend(c.argv.items)
     opts := process.SpawnOptions(stdin: input, stdout: .Pipe, stderr: .Null, dir: c.dir, env: c.env.items, group: true)
     return Proc.spawn(argv.items, opts) else e => return !t.fail("{}: cannot run `{}`: {}", what, c.show(), e)
 }
@@ -618,7 +618,7 @@ reader :: fn(s: ^Shared) needs Sys {
 }
 
 main :: fn() needs Out + Alloc + Clock + Sys {
-    s := Shared(ch: thread.channel(u8, 1)!, reading: 0)
+    s := Shared(ch: thread.channel(u8, 1), reading: 0)
     t := thread.spawn(reader, &s)!
     // Print only once the reader waits on its input, so that its read does not flush.
     while @atomic_load(&s.reading, .Acquire) is 0 { thread.yield_now() }

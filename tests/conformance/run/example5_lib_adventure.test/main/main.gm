@@ -47,8 +47,8 @@ SCRIPT :: [_]string(
     "look",
 )
 
-main :: fn() -> AllocError!() needs Out + Alloc {
-    g := try content.manor()
+main :: fn() needs Out + Alloc {
+    g := content.manor()
     defer world.deinit(&g)
     console := engine.Console()
     dice := engine.Lcg(state: 7)
@@ -69,7 +69,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
                 continue
             }
             played += 1
-            try engine.step(&g, cmd)
+            engine.step(&g, cmd)
         }
     }
     print("played {} commands, {} lines of narration, {} moves, score {}\n", played, console.lines, g.moves, g.score)

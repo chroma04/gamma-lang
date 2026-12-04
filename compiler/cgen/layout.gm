@@ -71,7 +71,7 @@ pointer_words :: fn(lay: ^Layouts, t: Ty) -> ?[]bool needs Alloc {
     p := lay.target.ptr_bytes
     n := (lay.layout_of(t).size + p - 1) / p
     words := list(bool)
-    for _ in 0..n { words.push(false)! }
+    for _ in 0..n { words.push(false) }
     if not lay.mark_pointer_words(t, 0, words.items) { return null }
     return words.items
 }

@@ -107,36 +107,36 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
 
 /// Appends the image as a PPM file (color, 8 bits per sample) to `out`: raw (`P6`), or
 /// plain text (`P3`) if `plain`. Alpha is dropped.
-pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!() {
-    try out.write("P{}\n{} {}\n255\n", if plain { 3 } else { 6 }, img.width, img.height)
+pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc {
+    out.write("P{}\n{} {}\n255\n", if plain { 3 } else { 6 }, img.width, img.height)
     for y in 0..img.height {
         for x in 0..img.width {
             p := img.pixels[y * img.width + x]
             if plain {
-                try out.write("{}{} {} {}", if x > 0 { " " } else { "" }, p.r, p.g, p.b)
+                out.write("{}{} {} {}", if x > 0 { " " } else { "" }, p.r, p.g, p.b)
             } else {
-                try out.extend([_]u8(p.r, p.g, p.b))
+                out.extend([_]u8(p.r, p.g, p.b))
             }
         }
-        if plain { try out.push('\n') }
+        if plain { out.push('\n') }
     }
     return
 }
 
 /// Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
 /// `out`: raw (`P5`), or plain text (`P2`) if `plain`. Alpha is dropped.
-pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!() {
-    try out.write("P{}\n{} {}\n255\n", if plain { 2 } else { 5 }, img.width, img.height)
+pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc {
+    out.write("P{}\n{} {}\n255\n", if plain { 2 } else { 5 }, img.width, img.height)
     for y in 0..img.height {
         for x in 0..img.width {
             v := luma(img.pixels[y * img.width + x])
             if plain {
-                try out.write("{}{}", if x > 0 { " " } else { "" }, v)
+                out.write("{}{}", if x > 0 { " " } else { "" }, v)
             } else {
-                try out.push(v)
+                out.push(v)
             }
         }
-        if plain { try out.push('\n') }
+        if plain { out.push('\n') }
     }
     return
 }

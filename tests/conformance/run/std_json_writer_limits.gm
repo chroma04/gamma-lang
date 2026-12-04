@@ -5,8 +5,8 @@ json :: import "std/json"
 main :: fn() needs Out + Alloc {
     d := list(u8)
     defer d.deinit()
-    for _ in 0..512 { d.push('[') else return }
-    for _ in 0..512 { d.push(']') else return }
+    for _ in 0..512 { d.push('[') }
+    for _ in 0..512 { d.push(']') }
     doc := json.parse(d.items) else e => {
         print("parse {}\n", e)
         return

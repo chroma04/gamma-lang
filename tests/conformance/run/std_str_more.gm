@@ -16,24 +16,24 @@ show_into :: fn(s, sep: string, n: usize) needs Out {
     print("\n")
 }
 
-show_replace :: fn(s, from, to: string) -> AllocError!() needs Out + Alloc {
+show_replace :: fn(s, from, to: string) needs Out + Alloc {
     out := list(u8)
     defer out.deinit()
-    try str.replace(&out, s, from, to)
-    a := try str.replace_alloc(s, from, to)
+    str.replace(&out, s, from, to)
+    a := str.replace_alloc(s, from, to)
     defer free(a)
     same := a.len is out.items.len and str.find(a, out.items) is 0
     print("replace({}, {}, {}) = <{}> {}\n", s, from, to, a, same)
 }
 
-show_repeat :: fn(s: string, n: usize) -> AllocError!() needs Out + Alloc {
+show_repeat :: fn(s: string, n: usize) needs Out + Alloc {
     out := list(u8)
     defer out.deinit()
-    try str.repeat(&out, s, n)
+    str.repeat(&out, s, n)
     print("repeat({}, {}) = <{}>\n", s, n, out.items)
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // strip_prefix, strip_suffix
     print("{} {} {}\n", str.strip_prefix("foobar", "foo"), str.strip_prefix("foobar", "bar"), str.strip_prefix("foo", "foobar"))
     print("{} {} {}\n", str.strip_suffix("foobar", "bar"), str.strip_suffix("foobar", "foo"), str.strip_suffix("bar", "foobar"))
@@ -50,21 +50,21 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("{} {}\n", str.count("a,b,,c,", ","), str.count("ab", "abc"))
 
     // replace
-    try show_replace("hello world", "o", "0")
-    try show_replace("aaaa", "aa", "b")
-    try show_replace("aaa", "aa", "b")
-    try show_replace("abc", "abc", "")
-    try show_replace("abc", "x", "y")
-    try show_replace("", "x", "y")
-    try show_replace("a-b-c", "-", "--")
-    try show_replace("xaxbx", "x", "")
-    try show_replace("abcabc", "bc", "bcbc")
+    show_replace("hello world", "o", "0")
+    show_replace("aaaa", "aa", "b")
+    show_replace("aaa", "aa", "b")
+    show_replace("abc", "abc", "")
+    show_replace("abc", "x", "y")
+    show_replace("", "x", "y")
+    show_replace("a-b-c", "-", "--")
+    show_replace("xaxbx", "x", "")
+    show_replace("abcabc", "bc", "bcbc")
 
     // repeat
-    try show_repeat("ab", 3)
-    try show_repeat("ab", 0)
-    try show_repeat("", 5)
-    try show_repeat("-", 1)
+    show_repeat("ab", 3)
+    show_repeat("ab", 0)
+    show_repeat("", 5)
+    show_repeat("-", 1)
 
     // split_into: the last piece takes the rest
     show_into("a,b,c,d", ",", 2)
@@ -94,9 +94,9 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show_any("x", "xyz")
 
     // dupe
-    s := try dupe("copy me")
+    s := dupe("copy me")
     defer free(s)
-    e := try dupe("")
+    e := dupe("")
     defer free(e)
     print("<{}> {} <{}> {}\n", s, s.len, e, e.len)
 

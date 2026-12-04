@@ -493,6 +493,6 @@ test "other effects still work next to the file system" {
     expect(Clock.now().ns is 1_000_000)
     l := list(u8)
     defer l.deinit()
-    ok(l.push(7))
+    l.push(7)
     expect(l.items.len is 1)
 }

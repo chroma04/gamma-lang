@@ -17,7 +17,6 @@ Token :: struct {
 }
 
 Failure :: union {
-    Alloc: AllocError
     At: (pos: usize, msg: string)
 }
 
@@ -151,7 +150,7 @@ expect :: fn(p: ^Parser, kind: Kind, what: string) -> Failure!Token {
 }
 
 mk :: fn(pos: usize, kind: NodeKind) -> Failure!^Node needs Alloc {
-    return try new(Node(pos: pos, kind: kind))
+    return new(Node(pos: pos, kind: kind))
 }
 
 // Binding powers: (left, right). Right-associative operators have right < left.
@@ -188,7 +187,7 @@ parse_expr :: fn(p: ^Parser, min_bp: u8) -> Failure!^Node needs Alloc {
                 args := list(^Node)
                 if cur(p).kind is not .RParen {
                     while true {
-                        try args.push(try parse_expr(p, 0))
+                        args.push(try parse_expr(p, 0))
                         if cur(p).kind is not .Comma { break }
                         _ = bump(p)
                     }
@@ -260,7 +259,7 @@ parse_stmt :: fn(p: ^Parser) -> Failure!Stmt needs Alloc {
         if cur(p).kind is not .RParen {
             while true {
                 param := try expect(p, .Ident, "expected a parameter name")
-                try params.push(param.text)
+                params.push(param.text)
                 if cur(p).kind is not .Comma { break }
                 _ = bump(p)
             }
@@ -332,7 +331,7 @@ eval :: fn(it: ^Interp, sc: ^Scope, n: ^Node) -> Failure!i64 needs Alloc {
             if s := slot {
                 sc.vals[s] = v
             } else if not sc.in_call or it.globals.contains(name) {
-                try it.globals.put(name, v)
+                it.globals.put(name, v)
             } else {
                 return !at(n.pos, "assignment to an undefined variable")
             }
@@ -389,11 +388,11 @@ run_stmt :: fn(it: ^Interp, stmt: Stmt) -> Failure!?i64 needs Alloc {
     match stmt {
         .Let(name, value) => {
             v := try eval(it, &root, value)
-            try it.globals.put(name, v)
+            it.globals.put(name, v)
             return null
         }
         .Def(name, params, body) => {
-            try it.funcs.put(name, Def(params: params, body: body))
+            it.funcs.put(name, Def(params: params, body: body))
             return null
         }
         .Expr(e) => return try eval(it, &root, e)
@@ -426,7 +425,6 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
     if lexed is !_ {
         match lexed {
             !.At(pos, msg) => show_failure(src, pos, msg)
-            !.Alloc(_) => print("out of memory\n")
             _ => {}
         }
         return
@@ -440,10 +438,6 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
                 show_failure(src, pos, msg)
                 return
             }
-            !.Alloc(_) => {
-                print("out of memory\n")
-                return
-            }
             s => s
         }
         outcome := run_stmt(it, stmt)
@@ -452,7 +446,6 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
                 show_failure(src, pos, msg)
                 return
             }
-            !.Alloc(_) => return
             v => if x := v { print("= {}\n", x) }
         }
     }
@@ -460,7 +453,7 @@ run_source :: fn(it: ^Interp, src: string) needs Out + Alloc {
 
 try_collect :: fn(src: string, out: ^List(Token)) -> Failure!() needs Alloc {
     try for t in tokens(src) {
-        try out.push(t)
+        out.push(t)
     }
     return ()
 }

@@ -18,7 +18,7 @@ check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
         def := &s.defs[i]
         body := def.body else continue
         depth := list(i64)
-        for _ in def.locals { depth.push(UNKNOWN)! }
+        for _ in def.locals { depth.push(UNKNOWN) }
         for p in def.params { depth[p] = 0 }
         w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
         w.d_expr(body, true)
@@ -38,7 +38,7 @@ pub possible_dangling_addresses :: fn(s: ^Sema, f: usize) -> List(Dangling) need
     def := &s.defs[f]
     body := def.body else return found
     depth := list(i64)
-    for _ in def.locals { depth.push(UNKNOWN)! }
+    for _ in def.locals { depth.push(UNKNOWN) }
     for p in def.params { depth[p] = 0 }
     w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
     w.d_expr(body, true)
@@ -52,7 +52,7 @@ pub add_dangling_notes :: fn(d: ^diag.Diagnostic, name: string, local: source.Sp
         d.add_note("a temporary array used as a slice is held until the end of its block (§15.1); put it in a variable that lives long enough")
         return
     }
-    d.add_label(local, str.format("`{}` lives until the end of its scope", name)!)
+    d.add_label(local, str.format("`{}` lives until the end of its scope", name))
     d.add_note("a loop variable or a pattern binding is a copy, whose storage is gone or reused after its scope (§15.1); point into the original (`&items[i]`), or keep the value instead")
 }
 
@@ -65,9 +65,9 @@ pub dangling_message :: fn(name: string, why: string) -> string needs Alloc {
         }
     }
     return match why {
-        "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name)!
-        "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name)!
-        _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name)!
+        "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name)
+        "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name)
+        _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name)
     }
 }
 
@@ -154,9 +154,9 @@ d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage {
 /// inside another value.
 d_held :: fn(s: ^Sema, e: ^Expr, inside: bool, out: ^List(Held)) needs Alloc {
     match e.kind {
-        .AddrOf(p) => if l := d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside))! }
+        .AddrOf(p) => if l := d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
         .Slice(sl) => if s.tys.kind(sl.base.ty) is .Array(_) {
-            if l := d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside))! }
+            if l := d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
         }
         .Coerce(_, x) => d_held(s, x, inside, out)
         .MakeErr(x) => d_held(s, x, true, out)
@@ -175,8 +175,8 @@ d_report :: fn(w: ^DWalk, at: source.Span, l: u32, why: string, certain: bool) n
     local := w.def.locals[l]
     hidden := local.name.starts_with("<") and local.name is not TEMP_ARRAY
     if at is source.DUMMY or hidden or at in w.reported { return }
-    w.reported.push(at)!
-    w.out.push(Dangling(span: at, name: local.name, local: local.span, why: why, certain: certain))!
+    w.reported.push(at)
+    w.out.push(Dangling(span: at, name: local.name, local: local.span, why: why, certain: certain))
 }
 
 /// Reports the addresses that `value` holds of locals that `target` (a lifetime)
@@ -197,7 +197,7 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
     if inst := w.s.fns[c].instance { template = inst.template }
     params := list(Ty)
     for p in w.s.fns[template].params {
-        if p.generic is null { params.push(p.ty)! }
+        if p.generic is null { params.push(p.ty) }
     }
     // The longest-lived storage that the call may write to, through a mutable pointer.
     target: ?i64 = null

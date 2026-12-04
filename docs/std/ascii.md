@@ -15,7 +15,7 @@ test "letters folded to lower case" {
     out := list(u8)
     defer out.deinit()
     for c in "Hi, 2 U!" {
-        if ascii.is_alpha(c) { out.push(ascii.to_lower(c))! }
+        if ascii.is_alpha(c) { out.push(ascii.to_lower(c)) }
     }
     expect_eq(out.items, "hiu")
 }

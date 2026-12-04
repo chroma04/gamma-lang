@@ -32,7 +32,7 @@ pub Lsp :: struct {
 /// Starts the server with extra environment settings (`NAME=value`).
 pub start_with :: fn(t: ^kit.T, env: []const string) -> kit.Fail!Lsp needs kit.Run {
     c := t.gamma([_]string("lsp"))
-    for e in env { c.env.push(e)! }
+    for e in env { c.env.push(e) }
     opts := process.SpawnOptions(stdin: .Pipe, stdout: .Pipe, stderr: .Pipe, env: c.env.items, group: true)
     child := Proc.spawn(c.argv.items, opts) else e => return !t.fail("cannot run `{}`: {}", c.show(), e)
     w := try t.watchdog(child)
@@ -109,13 +109,13 @@ write_all :: fn(l: ^Lsp, bytes: []const u8) -> kit.Fail!() needs kit.Run {
 
 /// Sends a message with the given body, framed.
 send_raw :: fn(l: ^Lsp, body: string) -> kit.Fail!() needs kit.Run {
-    msg := str.format("Content-Length: {}\r\n\r\n{}", body.len, body)!
+    msg := str.format("Content-Length: {}\r\n\r\n{}", body.len, body)
     return l.write_all(msg)
 }
 
 /// Sends a notification; `params` is JSON text.
 notify :: fn(l: ^Lsp, method, params: string) -> kit.Fail!() needs kit.Run {
-    return l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"method\":{},\"params\":{}}}", jq(method), params)!)
+    return l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"method\":{},\"params\":{}}}", jq(method), params))
 }
 
 /// Reads more output of the server into the buffers: false once all of it has ended.
@@ -128,7 +128,7 @@ fill :: fn(l: ^Lsp) -> kit.Fail!bool needs kit.Run {
         return false
     }
     dst := if got.from is .Stdout { &l.inbuf } else { &l.err }
-    dst.extend(buf[0..got.len])!
+    dst.extend(buf[0..got.len])
     return true
 }
 
@@ -176,11 +176,11 @@ is_response :: fn(m: json.Value, id: i64) -> bool => field(m, "method") is .Null
 request :: fn(l: ^Lsp, method, params: string) -> kit.Fail!json.Value needs kit.Run {
     id := l.next_id
     l.next_id += 1
-    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":{},\"params\":{}}}", id, jq(method), params)!)
+    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"method\":{},\"params\":{}}}", id, jq(method), params))
     while true {
         m := try l.next_message()
         if is_response(m, id) { return m }
-        l.queued.push(m)!
+        l.queued.push(m)
     }
 }
 
@@ -201,7 +201,7 @@ pub initialize :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
 /// Like `initialize`, for a client that supports dynamic registration of file watchers.
 initialize_watching :: fn(l: ^Lsp) -> kit.Fail!() needs kit.Run {
     caps := "{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}"
-    _ = try l.result("initialize", str.format("{{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}}", caps)!)
+    _ = try l.result("initialize", str.format("{{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}}", caps))
     return l.notify("initialized", "{}")
 }
 
@@ -211,7 +211,7 @@ pub open :: fn(l: ^Lsp, path, text: string) -> kit.Fail!() needs kit.Run {
         "{{\"textDocument\":{{\"uri\":{},\"languageId\":\"gamma\",\"version\":1,\"text\":{}}}}}",
         jq(uri(path)),
         jq(text),
-    )!
+    )
     return l.notify("textDocument/didOpen", params)
 }
 
@@ -228,13 +228,13 @@ change :: fn(l: ^Lsp, path: string, version: i64, text: string) -> kit.Fail!() n
         jq(uri(path)),
         version,
         jq(text),
-    )!
+    )
     return l.notify("textDocument/didChange", params)
 }
 
 /// Closes the document `path`.
 close :: fn(l: ^Lsp, path: string) -> kit.Fail!() needs kit.Run {
-    return l.notify("textDocument/didClose", str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path)))!)
+    return l.notify("textDocument/didClose", str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path))))
 }
 
 /// True if `m` publishes diagnostics for `path` at `version`.
@@ -255,7 +255,7 @@ pub diagnostics :: fn(l: ^Lsp, path: string, version: i64) -> kit.Fail![]json.Va
     while true {
         m := try l.next_message()
         if publishes(m, path, version) { return try as_array(l.t, dig(m, "params.diagnostics")) }
-        l.queued.push(m)!
+        l.queued.push(m)
     }
 }
 
@@ -276,7 +276,7 @@ server_request :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
     while true {
         m := try l.next_message()
         if field(m, "id") is not .Null and field(m, "method") is not .Null { return m }
-        l.queued.push(m)!
+        l.queued.push(m)
     }
 }
 
@@ -289,7 +289,7 @@ uri :: fn(p: string) -> string needs Alloc {
     when target.os is .Windows {
         return str.format("file:///{}", str.replace_alloc(p, "\\", "/")!)!
     } else {
-        return str.format("file://{}", p)!
+        return str.format("file://{}", p)
     }
 }
 
@@ -318,12 +318,12 @@ at_with :: fn(path: string, line, character: u64, extra: string) -> string needs
         character,
         sep,
         extra,
-    )!
+    )
 }
 
 /// The parameters of a request about a whole document.
 of_document :: fn(path: string) -> string needs Alloc {
-    return str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path)))!
+    return str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path)))
 }
 
 /// `s` as a JSON string.

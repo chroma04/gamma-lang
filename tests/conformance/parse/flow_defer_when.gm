@@ -1,7 +1,7 @@
 //! stage: parse
 // Spec 8.8 defer/errdefer, 8.9 statement-level when, 8.1 nested blocks.
 
-f :: fn() -> AllocError!() {
+f :: fn() {
     buf := try make(u8, 256)
     defer free(buf)
     errdefer cleanup(buf)

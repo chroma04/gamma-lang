@@ -35,8 +35,10 @@ track_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
 
 TRACK_VT :: AllocVtable(alloc: track_alloc, resize: track_resize, free: track_free)
 
-handler Alloc for ^Tracker {
+// Running out is left to the handler outside the `with`.
+handler Alloc for ^Tracker needs Alloc {
     current(self) => Allocator(data: self, vt: &TRACK_VT)
+    exhausted(self, size, align) => Alloc.exhausted(size, align)
 }
 
 tracker :: fn() -> Tracker needs Alloc => Tracker(inner: Alloc.current())
@@ -74,25 +76,26 @@ bump_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {}
 
 BUMP_VT :: AllocVtable(alloc: bump_alloc, resize: bump_resize, free: bump_free)
 
-handler Alloc for ^Bump {
+handler Alloc for ^Bump needs Alloc {
     current(self) => Allocator(data: self, vt: &BUMP_VT)
+    exhausted(self, size, align) => Alloc.exhausted(size, align)
 }
 
 // ---- code under test -------------------------------------------------------------
 
 Matrix :: struct { rows, cols: usize, cells: []i64 }
 
-make_matrix :: fn(rows, cols: usize) -> AllocError!Matrix needs Alloc {
-    cells := try make_fill(T: i64, rows * cols, 0)
+make_matrix :: fn(rows, cols: usize) -> Matrix needs Alloc {
+    cells := make_fill(T: i64, rows * cols, 0)
     return Matrix(rows: rows, cols: cols, cells: cells)
 }
 
 free_matrix :: fn(m: Matrix) needs Alloc { free(m.cells) }
 
-two_matrices :: fn(n: usize) -> AllocError!i64 needs Alloc {
-    a := try make_matrix(n, n)
+two_matrices :: fn(n: usize) -> i64 needs Alloc {
+    a := make_matrix(n, n)
     defer free_matrix(a)
-    b := try make_matrix(n, n)     // may fail: `a` is released by the defer
+    b := make_matrix(n, n)     // may fail: `a` is released by the defer
     defer free_matrix(b)
     for i in 0..n { a.cells[i * n + i] = 1; b.cells[i * n + i] = i64(i.to(u32)) + 2 }
     total: i64 = 0
@@ -112,7 +115,7 @@ main :: fn() needs Out + Alloc {
         defer names.deinit()
         ws := [_]string("alpha", "beta", "gamma", "delta", "epsilon")
         for w in ws {
-            _ = names.push(w)
+            names.push(w)
         }
         report("inside list scope", &t)
     }
@@ -123,10 +126,11 @@ main :: fn() needs Out + Alloc {
     bump := Bump(buf: page.bytes[..])
     sizes := [_]usize(4, 8, 12, 16)
     for n in sizes {
-        res := with &bump { two_matrices(n) }
-        match res {
-            !.OutOfMemory => print("n={}: out of memory (used {} of {}, refused {})\n", n, bump.used, page.bytes.len, bump.refused)
-            v => print("n={}: total {} (used {})\n", n, v, bump.used)
+        total: i64 = 0
+        if out_of_memory(fn() { total = with &bump { two_matrices(n) } }) {
+            print("n={}: out of memory (used {} of {}, refused {})\n", n, bump.used, page.bytes.len, bump.refused)
+        } else {
+            print("n={}: total {} (used {})\n", n, total, bump.used)
         }
         bump.used = 0
     }

@@ -16,11 +16,11 @@ show :: fn(v: ??u8) needs Out {
         }
     }
 }
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     m := hm.hash_map(string, ?u32)
     defer m.deinit()
-    try m.put("none", null)
-    try m.put("five", 5)
+    m.put("none", null)
+    m.put("five", 5)
     for k in [3]string("none", "five", "missing") {
         if v := m.get(k) { print("{}: present {}\n", k, v) } else { print("{}: absent\n", k) }
     }

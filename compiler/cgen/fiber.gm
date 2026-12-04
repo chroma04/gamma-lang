@@ -17,7 +17,7 @@ types :: import "../types"
 /// context `cx`. Returns the function's text.
 detached :: fn(fg: ^FnGen, head: string, cx: string, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!string needs sema.Load {
     saved := fg.save(cx)
-    fg.out.write("{} {{\n", head)!
+    fg.out.write("{} {{\n", head)
     r := emit()
     fg.end_lines()
     text := fg.out
@@ -30,40 +30,40 @@ detached :: fn(fg: ^FnGen, head: string, cx: string, emit: fn() -> Unsup!() need
 /// request on the fiber's stack, and a per-site thunk calls the clause on the driver.
 ctl_perform :: fn(fg: ^FnGen, n: string, op: u32, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
     id := fg.fresh()
-    req := str.format("gm_pr{}_{}", fg.tag, id)!
-    thunk := str.format("gm_pt{}_{}", fg.tag, id)!
+    req := str.format("gm_pr{}_{}", fg.tag, id)
+    thunk := str.format("gm_pt{}_{}", fg.tag, id)
     fields := list(u8)
-    fields.extend("gm_node *n;")!
+    fields.extend("gm_node *n;")
     for i, t in enumerate(tys) {
-        fields.write(" {} a{};", fg.g.ty.cty(t), i)!
+        fields.write(" {} a{};", fg.g.ty.cty(t), i)
     }
-    fg.g.frames.write("struct {} {{ {} }};\n", req, string(fields.items))!
+    fg.g.frames.write("struct {} {{ {} }};\n", req, string(fields.items))
     kty := fg.g.ty.s.tys.intern(.Cont(ret))
     ptys := list(Ty)
-    for t in tys { ptys.push(t)! }
-    ptys.push(kty)!
+    for t in tys { ptys.push(t) }
+    ptys.push(kty)
     fp := fg.fn_ptr_type(fg.g.ty.s.tys.never_ty(), ptys.items)
     kc := fg.g.ty.cty(kty)
     args := list(string)
     for i in 0..tys.len {
         if fg.g.ty.by_ref(tys[i]) {
-            args.push(str.format("&r->a{}", i)!)!
+            args.push(str.format("&r->a{}", i))
         } else {
-            args.push(str.format("r->a{}", i)!)!
+            args.push(str.format("r->a{}", i))
         }
     }
-    args.push("kb")!
-    head := str.format("static void {}(void *req, gm_cont k)", thunk)!
-    fg.g.protos.write("{};\n", head)!
-    fg.g.bodies.write("{} {{ struct {} *r = (struct {} *)req; gm_node *n = r->n; {} kb; memcpy(&kb, &k, sizeof kb); (({})n->clauses[{}])(n->env, n->hctx, n, {}); }}\n", head, req, req, kc, fp, op, str.join(args.items, ", ")!)!
-    r := str.format("pr{}", fg.fresh())!
+    args.push("kb")
+    head := str.format("static void {}(void *req, gm_cont k)", thunk)
+    fg.g.protos.write("{};\n", head)
+    fg.g.bodies.write("{} {{ struct {} *r = (struct {} *)req; gm_node *n = r->n; {} kb; memcpy(&kb, &k, sizeof kb); (({})n->clauses[{}])(n->env, n->hctx, n, {}); }}\n", head, req, req, kc, fp, op, str.join(args.items, ", "))
+    r := str.format("pr{}", fg.fresh())
     init := list(string)
-    init.push(n)!
-    for v in vals { init.push(v)! }
-    fg.linef("struct {} {} = {{{}}};", req, r, str.join(init.items, ", ")!)
+    init.push(n)
+    for v in vals { init.push(v) }
+    fg.linef("struct {} {} = {{{}}};", req, r, str.join(init.items, ", "))
     res: ?string = null
     if not fg.g.ty.is_void(ret) { res = fg.tmp_uninit(ret) }
-    res_ptr: string = if x := res { str.format("&{}", x)! } else { "NULL" }
+    res_ptr: string = if x := res { str.format("&{}", x) } else { "NULL" }
     fg.linef("gm_ctl_perform({}->fw, {}, &{}, {});", n, thunk, r, res_ptr)
     fg.check_unwind()
     if x := res { return x }
@@ -80,28 +80,28 @@ fiber_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, sig: ^const types.FnTy,
     ac := fg.g.ty.cty(aty)
     size := fg.g.ty.size(aty)
     k := fg.fresh()
-    start := str.format("gm_fs{}_{}", fg.tag, k)!
+    start := str.format("gm_fs{}_{}", fg.tag, k)
     never_t := fg.g.ty.s.tys.never_ty()
     emit :: fn() -> Unsup!() needs sema.Load {
-        arg0 := if size is 0 { fg.zero(aty) } else { str.format("GM_LD({}, fb->arg)", ac)! }
+        arg0 := if size is 0 { fg.zero(aty) } else { str.format("GM_LD({}, fb->arg)", ac) }
         arg := fg.tmp(aty, arg0)
         vals := [1]string(arg)
         tys := [1]Ty(aty)
         _ = fg.call_indirect("fb->fn", "NULL", "fb->cx", vals[..], tys[..], never_t, hidden, false)
-        fg.out.extend("}\n")!
+        fg.out.extend("}\n")
     }
-    text := detached(fg, str.format("static void {}(gm_fiber *fb)", start)!, "fb->cx", emit) else ""
-    fg.g.protos.write("static void {}(gm_fiber *fb);\n", start)!
-    fg.g.bodies.extend(text)!
+    text := detached(fg, str.format("static void {}(gm_fiber *fb)", start), "fb->cx", emit) else ""
+    fg.g.protos.write("static void {}(gm_fiber *fb);\n", start)
+    fg.g.bodies.extend(text)
     loc := fg.g.src_loc(span)
-    fb := str.format("nf{}", fg.fresh())!
+    fb := str.format("nf{}", fg.fresh())
     fg.linef("gm_fiber *{} = gm_fiber_new(inst->fw, (uint8_t *){}, {}, {}, {}, {});", fb, p, l, start, size, loc)
     fg.linef("{}->fn = (void *){}; {}->cx = inst->fw->body_cx;", fb, f, fb)
     if size > 0 {
         fg.linef("GM_ST({}, {}->arg, {});", ac, fb, a)
     }
-    kc := str.format("kc{}", fg.fresh())!
+    kc := str.format("kc{}", fg.fresh())
     fg.linef("gm_cont {} = gm_fiber_cont(inst->fw, {});", kc, fb)
     c := fg.g.ty.cty(t)
-    return fg.tmp(t, str.format("GM_LD({}, &{})", c, kc)!)
+    return fg.tmp(t, str.format("GM_LD({}, &{})", c, kc))
 }

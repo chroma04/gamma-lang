@@ -12,14 +12,14 @@ str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     when target.os is not .Windows {
-        out.push(kit.Test(name: "cc_with_arguments", run: cc_with_arguments))!
-        out.push(kit.Test(name: "cflags_and_ldflags_reach_the_compiler", run: cflags_and_ldflags))!
-        out.push(kit.Test(name: "target_follows_the_compiler", run: target_follows_the_compiler))!
-        out.push(kit.Test(name: "unsupported_targets_are_reported", run: unsupported_targets))!
-        out.push(kit.Test(name: "cross_build_runs", run: cross_build_runs))!
-        out.push(kit.Test(name: "big_endian_cross_build_runs", run: big_endian_cross_build_runs))!
-        out.push(kit.Test(name: "target_flag_checks_the_compiler", run: target_flag_checks_the_compiler))!
-        out.push(kit.Test(name: "lint_checks_for_the_target", run: lint_checks_for_the_target))!
+        out.push(kit.Test(name: "cc_with_arguments", run: cc_with_arguments))
+        out.push(kit.Test(name: "cflags_and_ldflags_reach_the_compiler", run: cflags_and_ldflags))
+        out.push(kit.Test(name: "target_follows_the_compiler", run: target_follows_the_compiler))
+        out.push(kit.Test(name: "unsupported_targets_are_reported", run: unsupported_targets))
+        out.push(kit.Test(name: "cross_build_runs", run: cross_build_runs))
+        out.push(kit.Test(name: "big_endian_cross_build_runs", run: big_endian_cross_build_runs))
+        out.push(kit.Test(name: "target_flag_checks_the_compiler", run: target_flag_checks_the_compiler))
+        out.push(kit.Test(name: "lint_checks_for_the_target", run: lint_checks_for_the_target))
     }
 }
 
@@ -59,20 +59,20 @@ gamma :: fn(t: ^kit.T, args: []const string, env: []const string) -> kit.Fail!ki
     c.unset("CC")
     c.unset("CFLAGS")
     c.unset("LDFLAGS")
-    for e in env { c.env.push(e)! }
+    for e in env { c.env.push(e) }
     return t.run(c)
 }
 
 /// `NAME=value`.
-var :: fn(name, value: string) -> string needs Alloc => str.format("{}={}", name, value)!
+var :: fn(name, value: string) -> string needs Alloc => str.format("{}={}", name, value)
 
 /// Runs the executable `exe`, behind `GAMMA_RUNNER` if that is set; null if it cannot be
 /// started.
 run_exe :: fn(t: ^kit.T, exe: string) -> kit.Fail!?kit.Output needs kit.Run {
     runner := driver.runner_from_env() else e => return !t.fail("{}", e)
     argv := list(string)
-    argv.extend(runner.items)!
-    argv.push(exe)!
+    argv.extend(runner.items)
+    argv.push(exe)
     c := kit.command(argv[0])
     c.args(argv[1..])
     return t.try_run(c)
@@ -89,8 +89,8 @@ env_toolchain :: fn() -> ?driver.Toolchain needs Alloc + Env + Fs + Proc {
 quote :: fn(words: []const string) -> string needs Alloc {
     out := list(u8)
     for i, w in enumerate(words) {
-        if i > 0 { out.push(' ')! }
-        out.write("'{}'", w)!
+        if i > 0 { out.push(' ') }
+        out.write("'{}'", w)
     }
     return out.items
 }
@@ -103,7 +103,7 @@ cc_with_arguments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     tg := driver.target(&tc) else e => return !t.fail("{}", e)
     order := if tg.little_endian { "little\n" } else { "big\n" }
     // An argument added to CC, and CC with its program quoted.
-    for cc in [_]string(str.format("{} -DGAMMA_UNUSED=1", quote(tc.cc))!, str.format("'{}' -O1 {}", tc.cc[0], quote(tc.cc[1..]))!) {
+    for cc in [_]string(str.format("{} -DGAMMA_UNUSED=1", quote(tc.cc)), str.format("'{}' -O1 {}", tc.cc[0], quote(tc.cc[1..]))) {
         out := try gamma(t, [_]string("build", "-o", exe, s.src), [_]string(var("CC", cc), var("CFLAGS", cflags), var("LDFLAGS", ldflags)))
         try t.check(out.success(), "CC={}:\n{}", cc, out.err)
         if run := try run_exe(t, exe) {

@@ -35,7 +35,7 @@ pub(package) split :: fn(p: string) -> Parts needs Alloc {
     for i in root_len..p.len + 1 {
         if i is p.len or is_sep(p[i]) {
             name := p[start..i]
-            if name.len > 0 and name is not "." { names.push(name)! }
+            if name.len > 0 and name is not "." { names.push(name) }
             start = i + 1
         }
     }
@@ -45,10 +45,10 @@ pub(package) split :: fn(p: string) -> Parts needs Alloc {
 /// The path of `parts`, with the platform's separator.
 build :: fn(root: string, names: []const string) -> string needs Alloc {
     out := list(u8)
-    out.extend(root)!
+    out.extend(root)
     for i, n in enumerate(names) {
-        if i > 0 { out.push(SEP)! }
-        out.extend(n)!
+        if i > 0 { out.push(SEP) }
+        out.extend(n)
     }
     return out.items
 }
@@ -67,9 +67,9 @@ split_root_len :: fn(p: string) -> usize {
 pub join :: fn(a, b: string) -> string needs Alloc {
     if a.len is 0 or is_absolute(b) { return b }
     out := list(u8)
-    out.extend(a)!
-    if not is_sep(a[a.len - 1]) { out.push(SEP)! }
-    out.extend(b)!
+    out.extend(a)
+    if not is_sep(a[a.len - 1]) { out.push(SEP) }
+    out.extend(b)
     return out.items
 }
 
@@ -84,10 +84,10 @@ pub(package) normalize :: fn(p: string) -> string needs Alloc {
             if last is not null and last is not ".." {
                 _ = out.pop()
             } else if parts.root.len is 0 {
-                out.push("..")!
+                out.push("..")
             }
         } else {
-            out.push(n)!
+            out.push(n)
         }
     }
     return build(parts.root, out.items)
@@ -134,7 +134,7 @@ strip_prefix :: fn(p, base: string) -> ?string needs Alloc {
 /// `p` with `/` for every separator, for output that is the same on every platform.
 slashes :: fn(p: string) -> string needs Alloc {
     out := list(u8)
-    for c in p { out.push(if is_sep(c) { '/' } else { c })! }
+    for c in p { out.push(if is_sep(c) { '/' } else { c }) }
     return out.items
 }
 

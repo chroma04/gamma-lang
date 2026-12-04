@@ -20,14 +20,14 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Env 
     found := list(string)
     for r in fs.entries(kit.join(cfg.root, DIR)) {
         e := r else break
-        if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)!)! }
+        if path.extension(e.name) in ("gm", "test") { found.push(dupe(e.name)) }
     }
     found.items.sort()
     for f in found {
-        out.push(kit.Test(name: str.format("{}/{}", name, f)!, run: run_in_lane, param: f))!
+        out.push(kit.Test(name: str.format("{}/{}", name, f), run: run_in_lane, param: f))
     }
     // A check that the lane exists and finds the tests.
-    out.push(kit.Test(name: str.format("{}/(lane)", name)!, run: lane_finds_tests, param: str.format("{}", found.len)!))!
+    out.push(kit.Test(name: str.format("{}/(lane)", name), run: lane_finds_tests, param: str.format("{}", found.len)))
 }
 
 /// A way of building the run tests other than for the host in their own mode.
@@ -53,15 +53,15 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
         "safe" => Lane(name: name, args: empty_slice(string), env: empty_slice(string), arch: host_arch, endian: "little", os: "unix", ptr_bits: 64, lacks: empty_slice(string))
         "s390x" => Lane(
             name: name,
-            args: dupe([_]string("--target=s390x-linux-gnu"))!,
-            env: dupe([_]string("CC=s390x-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-s390x -L /usr/s390x-linux-gnu"))!,
+            args: dupe([_]string("--target=s390x-linux-gnu")),
+            env: dupe([_]string("CC=s390x-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-s390x -L /usr/s390x-linux-gnu")),
             arch: "s390x", endian: "big", os: "unix", ptr_bits: 64,
-            lacks: dupe([_]string("f16"))!,
+            lacks: dupe([_]string("f16")),
         )
         "aarch64" => Lane(
             name: name,
-            args: dupe([_]string("--target=aarch64-linux-gnu"))!,
-            env: dupe([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64 -L /usr/aarch64-linux-gnu"))!,
+            args: dupe([_]string("--target=aarch64-linux-gnu")),
+            env: dupe([_]string("CC=aarch64-linux-gnu-gcc", "CFLAGS=-static", "GAMMA_RUNNER=qemu-aarch64 -L /usr/aarch64-linux-gnu")),
             arch: "aarch64", endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         )
@@ -69,17 +69,17 @@ lane :: fn(t: ^kit.T, host_arch: string) -> ?Lane needs Alloc + Env + Fs {
         // temporary files go below it.
         "wasi" => Lane(
             name: name,
-            args: dupe([_]string("--target=wasm32-wasi"))!,
-            env: dupe([_]string(str.format("TMPDIR={}", wasi_tmp(t))!))!,
+            args: dupe([_]string("--target=wasm32-wasi")),
+            env: dupe([_]string(str.format("TMPDIR={}", wasi_tmp(t)))),
             arch: "wasm32", endian: "little", os: "wasi", ptr_bits: 32,
-            lacks: dupe([_]string("f16", "threads", "sockets"))!,
+            lacks: dupe([_]string("f16", "threads", "sockets")),
         )
         // The C the compiler generates, and the runtime, must have no undefined behavior in
         // any build mode: Fast builds leave overflow unspecified, not undefined.
         "ubsan" => Lane(
             name: name,
             args: empty_slice(string),
-            env: dupe([_]string(str.format("CFLAGS={}", UBSAN)!, str.format("LDFLAGS={}", UBSAN)!))!,
+            env: dupe([_]string(str.format("CFLAGS={}", UBSAN), str.format("LDFLAGS={}", UBSAN))),
             arch: host_arch, endian: "little", os: "unix", ptr_bits: 64,
             lacks: empty_slice(string),
         )
@@ -114,11 +114,11 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if is_dir {
         for r in fs.walk(p) {
             e := r else continue
-            if e.kind is .File and path.extension(e.path) is "gm" { files.push(dupe(e.path)!)! }
+            if e.kind is .File and path.extension(e.path) is "gm" { files.push(dupe(e.path)) }
         }
         files.items.sort()
     } else {
-        files.push(p)!
+        files.push(p)
     }
     exp := try conformance.parse_expectations(t, files.items)
     if exp.diags.len > 0 { return !t.skip("expects diagnostics") }
@@ -145,14 +145,14 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     base := p[0..p.len - path.extension(p).len - 1]
     c := t.gamma([_]string("run"))
     c.args(ln.args)
-    for e in ln.env { c.env.push(e)! }
-    c.arg(str.format("--mode={}", mode)!)
+    for e in ln.env { c.env.push(e) }
+    c.arg(str.format("--mode={}", mode))
     c.arg(root)
-    if input := try t.read_if_exists(str.format("{}.stdin", base)!) { c.stdin(input) }
+    if input := try t.read_if_exists(str.format("{}.stdin", base)) { c.stdin(input) }
     out := try t.run(c)
     if out.code() is not exp.exit {
         return !t.fail("exit status {}, expected {}:\n{}", out.status, exp.exit, out.err)
     }
-    if d := try t.golden_diff("the output", str.format("{}.stdout", base)!, out.out) { return !t.fail("{}", d) }
+    if d := try t.golden_diff("the output", str.format("{}.stdout", base), out.out) { return !t.fail("{}", d) }
     return
 }

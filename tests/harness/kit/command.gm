@@ -25,7 +25,7 @@ pub Command :: struct {
 /// A command running `program`.
 pub command :: fn(program: string) -> Command needs Alloc {
     c := Command(argv: list(string), env: list(string))
-    c.argv.push(program)!
+    c.argv.push(program)
     return c
 }
 
@@ -43,7 +43,7 @@ pub gamma_in :: fn(t: ^const T, dir: string, args: []const string) -> Command ne
 /// Like `gamma`, for the compiler `exe` (one that a test built).
 pub gamma_at :: fn(t: ^const T, exe: string, args: []const string) -> Command needs Alloc {
     c := command(exe)
-    c.argv.extend(args)!
+    c.argv.extend(args)
     c.set("GAMMA_STD", t.repo("lib/std"))
     c.set("GAMMA_RUNTIME", t.repo("runtime"))
     c.set("GAMMA_CACHE_DIR", t.cfg.cache)
@@ -51,16 +51,16 @@ pub gamma_at :: fn(t: ^const T, exe: string, args: []const string) -> Command ne
 }
 
 /// Adds an argument.
-pub arg :: fn(c: ^Command, a: string) { c.argv.push(a)! }
+pub arg :: fn(c: ^Command, a: string) needs Alloc { c.argv.push(a) }
 
 /// Adds arguments.
-pub args :: fn(c: ^Command, a: []const string) { c.argv.extend(a)! }
+pub args :: fn(c: ^Command, a: []const string) needs Alloc { c.argv.extend(a) }
 
 /// Sets the variable `name` for the program.
-pub set :: fn(c: ^Command, name, value: string) needs Alloc { c.env.push(str.format("{}={}", name, value)!)! }
+pub set :: fn(c: ^Command, name, value: string) needs Alloc { c.env.push(str.format("{}={}", name, value)) }
 
 /// Removes the variable `name` from the program's environment.
-pub unset :: fn(c: ^Command, name: string) { c.env.push(name)! }
+pub unset :: fn(c: ^Command, name: string) needs Alloc { c.env.push(name) }
 
 /// Gives the program `bytes` as its standard input.
 pub stdin :: fn(c: ^Command, bytes: []const u8) { c.input = .Bytes(bytes) }
@@ -82,7 +82,7 @@ pub code :: fn(o: ^const Output) -> ?u32 => match o.status {
 pub success :: fn(o: ^const Output) -> bool => o.status is .Exited(0)
 
 /// The program's command line, for messages.
-pub show :: fn(c: ^const Command) -> string needs Alloc => str.join(c.argv.items, " ")!
+pub show :: fn(c: ^const Command) -> string needs Alloc => str.join(c.argv.items, " ")
 
 /// Runs the command to completion and collects its output. A program that runs longer
 /// than the time limit is killed, together with everything it started, and fails the test,

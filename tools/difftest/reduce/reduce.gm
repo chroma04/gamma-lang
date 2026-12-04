@@ -12,8 +12,8 @@ Effects :: Alloc + Clock + Env + Err + Fs + Out + Proc + Sys
 program_text :: fn(lines: []const string) -> string needs Alloc {
     text := list(u8)
     for l in lines {
-        text.extend(l)!
-        text.push('\n')!
+        text.extend(l)
+        text.push('\n')
     }
     return text.items
 }
@@ -24,7 +24,7 @@ interesting :: fn(cfg: ^const runner.Config, lines: []const string, signature: s
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
-        file := path.join_alloc([_]string(scratch, "main.gm"))!
+        file := path.join_alloc([_]string(scratch, "main.gm"))
         fs.write_all(file, program_text(lines)) else return false
         results := runner.run_all(cfg, file)
         base := &results[0].outcome
@@ -41,10 +41,10 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
         eprint("difftest: cannot read {}: {}\n", file, e)
         Env.exit(2)
     }
-    scratch := path.join_alloc([_]string(cfg.work, "reduce"))!
+    scratch := path.join_alloc([_]string(cfg.work, "reduce"))
     _ = fs.make_dir_all(scratch)
     lines := list(string)
-    for l in str.lines(text) { lines.push(l)! }
+    for l in str.lines(text) { lines.push(l) }
     first := runner.run_all(cfg, file)
     signature := runner.disagreement(first.items) else {
         eprint("difftest: the back ends agree on {}\n", file)
@@ -58,8 +58,8 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
         while at < lines.len {
             end := if at + chunk < lines.len { at + chunk } else { lines.len }
             candidate := list(string)
-            candidate.extend(lines[0..at])!
-            candidate.extend(lines[end..])!
+            candidate.extend(lines[0..at])
+            candidate.extend(lines[end..])
             if candidate.len > 0 and interesting(cfg, candidate.items, signature, scratch) {
                 lines = candidate
                 changed = true
@@ -76,7 +76,7 @@ pub reduce_file :: fn(cfg: ^const runner.Config, file: string) needs Effects {
     }
     ext := path.extension(file)
     prefix := if ext.len > 0 { file[0..file.len - ext.len - 1] } else { file }
-    out := str.format("{}.min.gm", prefix)!
+    out := str.format("{}.min.gm", prefix)
     fs.write_all(out, program_text(lines.items)) else e => {
         eprint("difftest: cannot write {}: {}\n", out, e)
         Env.exit(2)

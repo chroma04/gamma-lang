@@ -21,8 +21,8 @@ Lru :: struct {
     evictions: u32 = 0
 }
 
-lru :: fn(capacity: usize) -> AllocError!Lru needs Alloc {
-    slots := try make_fill(capacity, Slot(key: 0, value: 0, stamp: 0, expires: 0))
+lru :: fn(capacity: usize) -> Lru needs Alloc {
+    slots := make_fill(capacity, Slot(key: 0, value: 0, stamp: 0, expires: 0))
     return Lru(slots: slots)
 }
 
@@ -77,7 +77,7 @@ get :: fn(c: ^Lru, key: u32) -> ?i64 needs Clock {
 
 // ---- persistence ---------------------------------------------------------------------------------
 
-save :: fn(c: ^const Lru, path: string) -> fs.ReadError!() needs Fs {
+save :: fn(c: ^const Lru, path: string) -> IoError!() needs Fs {
     f := try Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, truncate: true))
     defer Fs.close(f)
     for s in c.slots {
@@ -122,7 +122,7 @@ put_num :: fn(x: u64, out: []u8) -> usize {
 // ---- tests ---------------------------------------------------------------------------------------
 
 test "hits, misses and LRU eviction" {
-    c := lru(3) else return
+    c := lru(3)
     defer c.drop()
     c.put(1, 10, time.ms(0))
     c.put(2, 20, time.ms(0))
@@ -136,7 +136,7 @@ test "hits, misses and LRU eviction" {
 }
 
 test "updating a key does not evict" {
-    c := lru(2) else return
+    c := lru(2)
     defer c.drop()
     c.put(7, 1, time.ms(0))
     c.put(8, 2, time.ms(0))
@@ -146,7 +146,7 @@ test "updating a key does not evict" {
 }
 
 test "entries expire on the fake clock" {
-    c := lru(4) else return
+    c := lru(4)
     defer c.drop()
     c.put(1, 11, time.ms(50))
     c.put(2, 22, time.secs(10))
@@ -163,7 +163,7 @@ test "entries expire on the fake clock" {
 }
 
 test "saved cache round-trips through the in-memory file system" {
-    c := lru(4) else return
+    c := lru(4)
     defer c.drop()
     c.put(5, -50, time.ms(0))
     c.put(6, 60, time.ms(0))
@@ -177,10 +177,9 @@ test "saved cache round-trips through the in-memory file system" {
     expect(info.size is 36)
 }
 
-test "a failing allocation is reported, not fatal" {
+test "a failing allocation can be recovered from" {
     tiny: [64]u8 = ---
-    result := with Allocator(data: &tiny, vt: &NO_MEMORY) { lru(1000) }
-    expect(result is !.OutOfMemory)
+    expect(with Allocator(data: &tiny, vt: &NO_MEMORY) { out_of_memory(fn() { _ = lru(1000) }) })
 }
 
 refuse_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 => null

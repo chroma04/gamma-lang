@@ -11,12 +11,12 @@ process :: import "std/process"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "firmware_runs_against_a_harness", run: firmware_runs_against_a_harness))!
-    out.push(kit.Test(name: "trap_calls_the_hook", run: trap_calls_the_hook))!
-    out.push(kit.Test(name: "trap_without_a_hook_executes_the_trap_instruction", run: trap_without_a_hook))!
-    out.push(kit.Test(name: "freestanding_rules_are_checked", run: freestanding_rules_are_checked))!
-    out.push(kit.Test(name: "freestanding_programs_are_built_not_run", run: freestanding_programs_are_built_not_run))!
-    out.push(kit.Test(name: "fibers_work_on_freestanding_targets", run: fibers_work_on_freestanding_targets))!
+    out.push(kit.Test(name: "firmware_runs_against_a_harness", run: firmware_runs_against_a_harness))
+    out.push(kit.Test(name: "trap_calls_the_hook", run: trap_calls_the_hook))
+    out.push(kit.Test(name: "trap_without_a_hook_executes_the_trap_instruction", run: trap_without_a_hook))
+    out.push(kit.Test(name: "freestanding_rules_are_checked", run: freestanding_rules_are_checked))
+    out.push(kit.Test(name: "freestanding_programs_are_built_not_run", run: freestanding_programs_are_built_not_run))
+    out.push(kit.Test(name: "fibers_work_on_freestanding_targets", run: fibers_work_on_freestanding_targets))
 }
 
 FIRMWARE :: "tests/freestanding/firmware.gm"
@@ -50,7 +50,7 @@ setup :: fn(t: ^kit.T, test: string) -> kit.Fail!Setup needs kit.Run {
     if not kit.runs("clang") or not kit.runs("nm") or not kit.runs("cc") {
         return !t.skip("needs clang, nm and cc")
     }
-    dir := try t.scratch(str.format("freestanding-{}", test)!)
+    dir := try t.scratch(str.format("freestanding-{}", test))
     return Setup(triple: tr, dir: dir)
 }
 
@@ -71,7 +71,7 @@ last_words :: fn(text: string) -> []string needs Alloc {
     for line in str.lines(text) {
         last: ?string = null
         for w in str.fields(line) { last = w }
-        if w := last { l.push(w)! }
+        if w := last { l.push(w) }
     }
     return l.items
 }
@@ -116,15 +116,15 @@ link :: fn(t: ^kit.T, exe, harness, obj: string) -> kit.Fail!() needs kit.Run {
 /// Builds the firmware in build mode `mode` and checks that the object needs nothing from a C
 /// library, then links it with the harness and returns the executable.
 build_firmware :: fn(t: ^kit.T, s: Setup, mode: string) -> kit.Fail!string needs kit.Run {
-    obj := kit.join(s.dir, str.format("firmware-{}.o", mode)!)
-    c := gamma(t, [_]string("build", str.format("--target={}", s.triple)!, str.format("--mode={}", mode)!, FIRMWARE, "-o", obj))
+    obj := kit.join(s.dir, str.format("firmware-{}.o", mode))
+    c := gamma(t, [_]string("build", str.format("--target={}", s.triple), str.format("--mode={}", mode), FIRMWARE, "-o", obj))
     _ = try t.run_ok(c)
     // Only the entry points are defined, and only memory functions and what the program declares
     // foreign are undefined.
     defined := try global_symbols(t, obj)
-    try t.check(defined.len is 2 and defined[0] is "gm_crash" and defined[1] is "gm_entry", "the object defines other symbols: {}", str.join(defined, " ")!)
+    try t.check(defined.len is 2 and defined[0] is "gm_crash" and defined[1] is "gm_entry", "the object defines other symbols: {}", str.join(defined, " "))
     try assert_needs_only(t, obj, [_]string("uart_putc", "harness_trap"))
-    exe := kit.join(s.dir, str.format("firmware-{}", mode)!)
+    exe := kit.join(s.dir, str.format("firmware-{}", mode))
     try link(t, exe, t.repo(HARNESS), obj)
     return exe
 }
@@ -153,7 +153,7 @@ trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         expected := str.format(
             "in range: 3\nTRAP: index 9 out of bounds for length 4 (line 46, col 12, file name of {} bytes)\n",
             FIRMWARE.len,
-        )!
+        )
         try t.expect_text(mode, expected, out.out)
     }
     return
@@ -164,7 +164,7 @@ trap_without_a_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     src := kit.join(s.dir, "nohook.gm")
     try t.write(src, "#export(\"crash\")\ncrash :: fn(i: usize) -> u8 {\n    xs := [4]u8(1, 2, 3, 4)\n    return xs[i]\n}\n")
     obj := kit.join(s.dir, "nohook.o")
-    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple)!, src, "-o", obj)))
+    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), src, "-o", obj)))
     try assert_needs_only(t, obj, empty_slice(string))
     harness := kit.join(s.dir, "nohook.c")
     try t.write(harness, "extern unsigned char crash(unsigned long); int main(void) { return crash(7); }\n")
@@ -186,7 +186,7 @@ Checked :: struct {
 check_freestanding :: fn(t: ^kit.T, s: Setup, name, source: string) -> kit.Fail!Checked needs kit.Run {
     src := kit.join(s.dir, name)
     try t.write(src, source)
-    out := try t.run(gamma(t, [_]string("check", str.format("--target={}", s.triple)!, src)))
+    out := try t.run(gamma(t, [_]string("check", str.format("--target={}", s.triple), src)))
     return Checked(ok: out.success(), err: out.err)
 }
 
@@ -196,10 +196,10 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     export :: "#export(\"e\")\ne :: fn() needs Sys { }\n"
 
     // A program that is all right, with the hook.
-    r := try check_freestanding(t, s, "ok.gm", str.format("{}{}", hook, export)!)
+    r := try check_freestanding(t, s, "ok.gm", str.format("{}{}", hook, export))
     try t.check(r.ok, "{}", r.err)
     // A hook with an empty effect set is also fine.
-    r = try check_freestanding(t, s, "pure_hook.gm", str.format("#trap_hook\nh :: fn(msg: string, loc: SourceLocation) -> never {{ while true {{}} }}\n{}", export)!)
+    r = try check_freestanding(t, s, "pure_hook.gm", str.format("#trap_hook\nh :: fn(msg: string, loc: SourceLocation) -> never {{ while true {{}} }}\n{}", export))
     try t.check(r.ok, "{}", r.err)
 
     // No `main`.
@@ -209,9 +209,9 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
     // The default handlers do not exist.
     for name in ("heap_allocator", "system_io", "system_output") {
-        r = try check_freestanding(t, s, "default.gm", str.format("#export(\"e\")\ne :: fn() needs Sys {{ a := {}() }}\n", name)!)
+        r = try check_freestanding(t, s, "default.gm", str.format("#export(\"e\")\ne :: fn() needs Sys {{ a := {}() }}\n", name))
         try t.check(not r.ok, "`{}` passed", name)
-        try t.expect_contains("the error", r.err, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name)!)
+        try t.expect_contains("the error", r.err, str.format("`{}` does not exist on a freestanding target (§3.7.1)", name))
     }
 
     // A second hook.
@@ -219,7 +219,7 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         t,
         s,
         "two.gm",
-        str.format("{}#trap_hook\nh2 :: fn(msg: string, loc: SourceLocation) -> never needs Sys {{ while true {{}} }}\n{}", hook, export)!,
+        str.format("{}#trap_hook\nh2 :: fn(msg: string, loc: SourceLocation) -> never needs Sys {{ while true {{}} }}\n{}", hook, export),
     )
     try t.check(not r.ok, "two hooks passed")
     try t.expect_contains("the error", r.err, "at most one `#trap_hook`")
@@ -232,19 +232,19 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "fn(msg: u32, loc: SourceLocation) -> never",
     )
     for sig in sigs {
-        r = try check_freestanding(t, s, "sig.gm", str.format("#trap_hook\nh :: {} {{ while true {{}} }}\n{}", sig, export)!)
+        r = try check_freestanding(t, s, "sig.gm", str.format("#trap_hook\nh :: {} {{ while true {{}} }}\n{}", sig, export))
         try t.check(not r.ok, "{} passed", sig)
         try t.check(str.contains(r.err, "a `#trap_hook` function must have the type"), "{}: {}", sig, r.err)
     }
 
     // On something that is not a function.
-    r = try check_freestanding(t, s, "notfn.gm", str.format("#trap_hook\nX :: 5\n{}", export)!)
+    r = try check_freestanding(t, s, "notfn.gm", str.format("#trap_hook\nX :: 5\n{}", export))
     try t.check(not r.ok, "a hook that is not a function passed")
     try t.expect_contains("the error", r.err, "`#trap_hook` applies only to a function")
 
     // A hosted program cannot have a hook (this one checks for the host).
     src := kit.join(s.dir, "hosted.gm")
-    try t.write(src, str.format("{}main :: fn() {{ }}\n", hook)!)
+    try t.write(src, str.format("{}main :: fn() {{ }}\n", hook))
     out := try t.run(gamma(t, [_]string("check", src)))
     try t.check(not out.success(), "a hosted program with a hook passed")
     try t.expect_contains("the error", out.err, "`#trap_hook` applies only on a freestanding target")
@@ -253,7 +253,7 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 freestanding_programs_are_built_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "freestanding_programs_are_built_not_run")
-    target_flag := str.format("--target={}", s.triple)!
+    target_flag := str.format("--target={}", s.triple)
     for cmd in ("run", "test", "bench") {
         out := try t.run(gamma(t, [_]string(cmd, target_flag, FIRMWARE)))
         try t.check(not out.success(), "{} succeeded", cmd)
@@ -273,7 +273,7 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     src := kit.join(s.dir, "fibers.gm")
     try t.write(src, try t.read(t.repo("tests/freestanding/fibers.gm")))
     obj := kit.join(s.dir, "fibers.o")
-    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple)!, src, "-o", obj)))
+    _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), src, "-o", obj)))
     try assert_needs_only(t, obj, [_]string("put"))
     harness := kit.join(s.dir, "fibers_main.c")
     try t.write(harness, "#include <stdio.h>\nvoid put(int x) { printf(\"%d\\n\", x); }\nextern int run_fibers(void);\nint main(void) { printf(\"total %d\\n\", run_fibers()); return 0; }\n")

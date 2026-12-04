@@ -11,7 +11,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         return cx.coerce(cx.array_as_slice(e, target), target)
     }
     if .Slice(sc, _) := tys.kind(src) and .Slice(tc, _) := tys.kind(target) and sc and not tc and is_held_temp(e) {
-        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src))!)
+        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)))
         d.add_note("a slice of a temporary array is read-only; to pass the array for mutation, put it in a variable first (§7.2)")
         cx.s.emit(d)
         return e
@@ -25,7 +25,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     if tys.kind(src) is .Infer(_) {
         // Decided after inference: the literal's type becomes the target, or the target's
         // innermost wrapped type (§6.1).
-        cx.pending.push(PendingCoercion(source: src, target: target, span: e.span))!
+        cx.pending.push(PendingCoercion(source: src, target: target, span: e.span))
         return tir.mk(target, .Coerce(.Unresolved, e), e.span)
     }
     // A tuple with unresolved elements, to the same tuple with or without names (§5.9).
@@ -34,7 +34,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
             for i in 0..a.len {
                 if cx.infer.unify(tys, a[i], b[i]) is !_ {
                     found := cx.infer.resolve(cx.s, src)
-                    cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(found))!)
+                    cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(found)))
                     return e
                 }
             }
@@ -45,7 +45,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         if cx.infer.unify(tys, src, target) is !_ {
             s := cx.infer.resolve(cx.s, src)
             t := cx.infer.resolve(cx.s, target)
-            cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(t), cx.show(s))!)
+            cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(t), cx.show(s)))
         }
         return e
     }
@@ -56,11 +56,11 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         match tys.kind(src) {
             .FnPtr(a) => if same_shape(&a, &b) {
                 if a.win64 {
-                    cx.error(e.span, str.format("`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)", cx.show(src))!)
+                    cx.error(e.span, str.format("`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)", cx.show(src)))
                     return e
                 }
                 for x in a.effects.effects {
-                    if not set_contains(&b.effects, &x) { cx.performed.push(Performed(effect_: x, span: e.span))! }
+                    if not set_contains(&b.effects, &x) { cx.performed.push(Performed(effect_: x, span: e.span)) }
                 }
                 return tir.mk(target, .Coerce(.FnToPtr, e), e.span)
             }
@@ -78,7 +78,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     // coercions.
     if cx.embeds(src, target) { return tir.mk(target, .Coerce(.PtrToPtr, e), e.span) }
     steps := cx.coercion_steps(src, target) else {
-        cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src))!)
+        cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)))
         return e
     }
     return apply_steps(e, steps)
@@ -105,7 +105,7 @@ steps_for :: fn(cx: ^FnCx, src, target: Ty, lift: bool) -> ?[]Step needs Load {
 steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bool needs Load {
     if src is target { return true }
     if k := base_coercion(cx.s, src, target) {
-        out.push(Step(kind: k, ty: target))!
+        out.push(Step(kind: k, ty: target))
         return true
     }
     tys := &cx.s.tys
@@ -113,11 +113,11 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
     if lift and .Result(e, o1) := tys.kind(src) and .Result(f, o2) := tys.kind(target) and o1 is o2 {
         match cx.lift_variant(e, f) {
             .Ok(i) => {
-                out.push(Step(kind: .LiftErr(i), ty: target))!
+                out.push(Step(kind: .LiftErr(i), ty: target))
                 return true
             }
             .Spread => {
-                out.push(Step(kind: .SpreadErr, ty: target))!
+                out.push(Step(kind: .SpreadErr, ty: target))
                 return true
             }
             .Err(_) => {}
@@ -126,12 +126,12 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
     match tys.kind(target) {
         .Optional(inner) => {
             if not cx.steps_into(src, inner, lift, out) { return false }
-            out.push(Step(kind: .WrapOptional, ty: target))!
+            out.push(Step(kind: .WrapOptional, ty: target))
             return true
         }
         .Result(_, ok) => {
             if not cx.steps_into(src, ok, lift, out) { return false }
-            out.push(Step(kind: .WrapOk, ty: target))!
+            out.push(Step(kind: .WrapOk, ty: target))
             return true
         }
         _ => return false

@@ -10,10 +10,10 @@ wait :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) + Out {
     print("never printed\n")
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     s := fiber.scheduler(Out)
     defer s.deinit()
-    c := try chan.channel(u32, 1)
+    c := chan.channel(u32, 1)
     stack: [32768]u8 = ---
     main_stack: [32768]u8 = ---
     with &s on main_stack[..] {

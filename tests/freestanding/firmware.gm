@@ -21,7 +21,7 @@ entry :: fn() needs Sys {
     }
     store: [1024]u8 = ---
     fb := fixed_buffer.over(store[..])
-    with uart, fb.allocator() {
+    with uart, trapping(fb.allocator()) {
         print("hello from {} with {:.2} and {:x}\n", "firmware", 3.14159, 255)
         xs := list(u32)
         for i in 0..5 {

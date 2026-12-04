@@ -52,7 +52,7 @@ pub Threads :: struct {
 
 threads :: fn() -> Threads needs Alloc {
     l := list(ThreadRec)
-    l.push(ThreadRec(coro: 0, state: .Ready, joined: false))!
+    l.push(ThreadRec(coro: 0, state: .Ready, joined: false))
     return Threads(list: l, cur: 0, since_yield: 0, futex_seq: 0, fatal: null, exit: null)
 }
 
@@ -147,12 +147,12 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
     match op {
         .ThreadSpawn => {
             addr := m.ptr_of(vals[0])
-            f := m.fn_from_addr(addr) else return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr)!)
-            arg := make(u8, vals[1].len.max(1))!
+            f := m.fn_from_addr(addr) else return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr))
+            arg := make(u8, vals[1].len.max(1))
             arg[0..vals[1].len].copy_from(vals[1])
             id := m.threads.list.len.to(u32)
             c := m.new_coro(.Thread(f, arg[0..vals[1].len], span), id)
-            m.threads.list.push(ThreadRec(coro: c, state: .Ready, joined: false))!
+            m.threads.list.push(ThreadRec(coro: c, state: .Ready, joined: false))
             m.put_uint(res, u128(id))
         }
         .ThreadJoin => {
@@ -214,7 +214,7 @@ thread_main :: fn(m: ^Machine, f: u32, arg: []u8, span: source.Span) needs Run {
         if .Exit(c) := fl {
             if m.threads.exit is null { m.threads.exit = c }
         } else if m.threads.fatal is null {
-            t: ^Trap = if .Trap(x) := fl { x } else { new(Trap(message: "internal error: control flow left a thread", span: span, trace: list(TraceCall)))! }
+            t: ^Trap = if .Trap(x) := fl { x } else { new(Trap(message: "internal error: control flow left a thread", span: span, trace: list(TraceCall))) }
             m.threads.fatal = t
         }
     }
@@ -286,7 +286,7 @@ connected :: fn(r: IoError!net.Socket) -> HostResult {
 /// Makes the call `op`, which may block (reading a pipe, waiting for a connection), on a
 /// host thread while the other threads go on.
 on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!HostResult needs Run {
-    j := new(HostCall(op: op, result: HostResult(count: 0), done: 0))!
+    j := new(HostCall(op: op, result: HostResult(count: 0), done: 0))
     t := thread.spawn(host_main, j) else e => {
         destroy(j)
         return HostResult(count: !e)

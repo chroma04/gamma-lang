@@ -68,7 +68,7 @@ pub prog :: fn(s: ^Sema) -> Prog needs sema.Load {
 /// Function `f`.
 pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
     i := usize(f)
-    while p.funcs.len <= i { p.funcs.push(null)! }
+    while p.funcs.len <= i { p.funcs.push(null) }
     if x := p.funcs[i] { return x }
     s := p.s
     sig := &s.fns[i]
@@ -103,7 +103,7 @@ pub func :: fn(p: ^Prog, f: u32) -> ^const Func needs Alloc {
         win64: sig.win64,
         hints: hints,
         body: def.body,
-    ))!
+    ))
     p.funcs[i] = made
     return made
 }
@@ -147,12 +147,12 @@ pub backtrace_name :: fn(p: ^Prog, f: u32) -> ?string needs Alloc {
     match def.kind {
         .Clause => {
             if pn := parent {
-                if lit { return str.format("{} in {}", name, pn)! }
-                return str.format("`{}` clause in {}", name, pn)!
+                if lit { return str.format("{} in {}", name, pn) }
+                return str.format("`{}` clause in {}", name, pn)
             }
-            return str.format("`{}` clause", name)!
+            return str.format("`{}` clause", name)
         }
-        .Literal => if pn := parent and lit { return str.format("{} in {}", name, pn)! }
+        .Literal => if pn := parent and lit { return str.format("{} in {}", name, pn) }
         _ => {}
     }
     return name

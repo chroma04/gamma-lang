@@ -35,7 +35,7 @@ declaration_at :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Targ
     t := rq.a.source_text(span.file)
     name := ""
     if usize(span.hi) <= t.len and is_char_boundary(t, usize(span.lo)) and is_char_boundary(t, usize(span.hi)) { name = t[span.lo..span.hi] }
-    path := rq.a.real_path(span.file) else return !str.format("cannot rename `{}`: it is part of the core library", name)!
+    path := rq.a.real_path(span.file) else return !str.format("cannot rename `{}`: it is part of the core library", name)
     loc := Loc(path: path, lo: span.lo, hi: span.hi)
     return Target(span: span, loc: loc, name: name, local: is_local(rq, span))
 }
@@ -43,11 +43,11 @@ declaration_at :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Targ
 /// Refuses declarations outside the package being edited.
 check_editable :: fn(rq: ^const Request, t: ^const Target) -> ?string needs Alloc + Env + Fs {
     if load.starts_with(t.loc.path, load.canonical_path(driver.std_root())) {
-        return str.format("cannot rename `{}`: it is part of the standard library", t.name)!
+        return str.format("cannot rename `{}`: it is part of the standard library", t.name)
     }
     roots := package_roots(rq.dir)
     if not load.starts_with(t.loc.path, roots[0]) {
-        return str.format("cannot rename `{}`: it is declared in a dependency, outside this package", t.name)!
+        return str.format("cannot rename `{}`: it is declared in a dependency, outside this package", t.name)
     }
     return null
 }
@@ -56,7 +56,7 @@ check_editable :: fn(rq: ^const Request, t: ^const Target) -> ?string needs Allo
 /// modules of the package and of its path dependencies.
 find :: fn(rq: ^Request, t: ^const Target) -> Found needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     modules := list(^ModuleFacts)
-    modules.push(rq.ws.store(rq.dir, rq.a, rq.overlays))!
+    modules.push(rq.ws.store(rq.dir, rq.a, rq.overlays))
     if not t.local {
         roots := package_roots(rq.dir)
         under := false
@@ -66,7 +66,7 @@ find :: fn(rq: ^Request, t: ^const Target) -> Found needs Alloc + Clock + Env + 
         if under {
             for cand in module_dirs(roots.items, rq.overlays) {
                 if cand is not rq.dir and mentions(cand, t.name, rq.overlays) {
-                    modules.push(rq.ws.facts(cand, rq.overlays))!
+                    modules.push(rq.ws.facts(cand, rq.overlays))
                 }
             }
         }
@@ -74,7 +74,7 @@ find :: fn(rq: ^Request, t: ^const Target) -> Found needs Alloc + Clock + Env + 
     uses := list(Loc)
     for m in modules {
         for r in m.refs {
-            if loc_equal(&r.to, &t.loc) { uses.push(r.from)! }
+            if loc_equal(&r.to, &t.loc) { uses.push(r.from) }
         }
     }
     uses.items.sort_by(loc_less)
@@ -111,11 +111,11 @@ references_all :: fn(rq: ^Request, file: source.FileId, off: u32, include_declar
     }
     found := find(rq, &t)
     locs := list(Loc)
-    if include_declaration { locs.push(t.loc)! }
-    for u in found.uses { locs.push(u)! }
+    if include_declaration { locs.push(t.loc) }
+    for u in found.uses { locs.push(u) }
     out := list(Value)
     for i in 0..locs.len {
-        if l := location_in(rq, &found, &locs[i]) { out.push(l)! }
+        if l := location_in(rq, &found, &locs[i]) { out.push(l) }
     }
     return array(out.items)
 }
@@ -176,10 +176,10 @@ prepare_rename :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Valu
 
 /// Why `name` cannot be the name of a declaration, if it cannot.
 check_new_name :: fn(name: string) -> ?string needs Alloc {
-    if not load.is_identifier(name) { return str.format("`{}` is not an identifier", name)! }
+    if not load.is_identifier(name) { return str.format("`{}` is not an identifier", name) }
     if name is "_" { return "`_` cannot be the name of a declaration" }
-    if name in syntax.KEYWORD_TEXTS[..] { return str.format("`{}` is a keyword", name)! }
-    if load.is_reserved_type_name(name) { return str.format("`{}` is the name of a builtin type", name)! }
+    if name in syntax.KEYWORD_TEXTS[..] { return str.format("`{}` is a keyword", name) }
+    if load.is_reserved_type_name(name) { return str.format("`{}` is the name of a builtin type", name) }
     return null
 }
 
@@ -217,31 +217,31 @@ rename :: fn(rq: ^Request, file: source.FileId, off: u32, new_name: string) -> s
     by_file := list(FileEdits)
     texts := list(TextEntry)
     locs := list(Loc)
-    locs.push(t.loc)!
-    for u in found.uses { locs.push(u)! }
+    locs.push(t.loc)
+    for u in found.uses { locs.push(u) }
     for loc in locs {
         known: ?string = null
         for te in texts {
             if te.path is loc.path { known = te.text }
         }
         if known is null {
-            body := text_of(rq, &found, loc.path) else return !str.format("cannot read {}", loc.path)!
-            texts.push(TextEntry(path: loc.path, text: body))!
+            body := text_of(rq, &found, loc.path) else return !str.format("cannot read {}", loc.path)
+            texts.push(TextEntry(path: loc.path, text: body))
             known = body
         }
         t_text := known else ""
         r := narrow(t_text, loc.lo, loc.hi, t.name) else {
-            return !str.format("cannot rename `{}`: a use at {}:{} is not a plain name", t.name, loc.path, line_of(t_text, loc.lo))!
+            return !str.format("cannot rename `{}`: a use at {}:{} is not a plain name", t.name, loc.path, line_of(t_text, loc.lo))
         }
         idx: ?usize = null
         for i in 0..by_file.len {
             if by_file[i].path is loc.path { idx = i }
         }
         if idx is null {
-            by_file.push(FileEdits(path: loc.path, spans: list(Span2)))!
+            by_file.push(FileEdits(path: loc.path, spans: list(Span2)))
             idx = by_file.len - 1
         }
-        by_file[idx else 0].spans.push(Span2(lo: r.lo, hi: r.hi))!
+        by_file[idx else 0].spans.push(Span2(lo: r.lo, hi: r.hi))
     }
     changes := obj()
     for k in 0..by_file.len {
@@ -258,7 +258,7 @@ rename :: fn(rq: ^Request, file: source.FileId, off: u32, new_name: string) -> s
             e := obj()
             e.put("range", range_json(&ix, usize(sp.lo), usize(sp.hi), rq.enc))
             e.put("newText", text(new_name))
-            edits.push(e.value())!
+            edits.push(e.value())
         }
         changes.put(uri_of(rq.uris, fe.path), array(edits.items))
     }
@@ -278,17 +278,17 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
     m := module else rq.ws.facts(home, rq.overlays)
     if names := m.siblings.get(loc_key(t.loc)) {
         if new_name in names {
-            return str.format("cannot rename `{}` to `{}`: `{}` is already declared in the same scope", old, new_name, new_name)!
+            return str.format("cannot rename `{}` to `{}`: `{}` is already declared in the same scope", old, new_name, new_name)
         }
     }
     for me in m.locals {
         if not loc_equal(&me.def, &t.loc) { continue }
         if m.top_level.contains(new_name) {
-            return str.format("cannot rename `{}` to `{}`: it would hide the declaration `{}` of the module", old, new_name, new_name)!
+            return str.format("cannot rename `{}` to `{}`: it would hide the declaration `{}` of the module", old, new_name, new_name)
         }
         for l in m.locals {
             if l.label is new_name and not loc_equal(&l.def, &me.def) and l.def.path is me.def.path and l.from <= me.to and me.from <= l.to {
-                return str.format("cannot rename `{}` to `{}`: `{}` is already declared in a scope that overlaps", old, new_name, new_name)!
+                return str.format("cannot rename `{}` to `{}`: `{}` is already declared in a scope that overlaps", old, new_name, new_name)
             }
         }
         break
@@ -299,7 +299,7 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
                 if l.label is new_name and l.def.path is u.path and not loc_equal(&l.def, &t.loc) and l.from <= u.lo and u.lo <= l.to {
                     line: usize = 0
                     if body := text_in(fm, u.path) { line = line_of(body, u.lo) }
-                    return str.format("cannot rename `{}` to `{}`: `{}` is a local name where `{}` is used ({}:{})", old, new_name, new_name, old, u.path, line)!
+                    return str.format("cannot rename `{}` to `{}`: `{}` is a local name where `{}` is used ({}:{})", old, new_name, new_name, old, u.path, line)
                 }
             }
         }

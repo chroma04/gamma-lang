@@ -9,17 +9,17 @@ factorial of 1000.
 big :: import "std/big"
 
 test "a factorial and a power" {
-    f := ok(big.from_i64(1))
+    f := big.from_i64(1)
     defer f.deinit()
-    for i in 1..=30 { ok(f.mul_i64(i)) }                // f is now 30!
-    s := ok(f.to_string())
+    for i in 1..=30 { f.mul_i64(i) }                // f is now 30!
+    s := f.to_string()
     defer free(s)
     expect_eq(s, "265252859812191058636308480000000")
 
     p := ok(big.parse("-2"))
     defer p.deinit()
-    ok(p.pow(127))
-    ok(p.add(f))                                        // p = -2^127 + 30!
+    p.pow(127)
+    p.add(f)                                        // p = -2^127 + 30!
     expect_eq(p.sign(), -1)
     expect_eq(p.compare(f), -1)
     expect(p.to_i64() is null)                          // too large for an i64
@@ -30,7 +30,7 @@ An `Int` owns its digits, which it keeps in memory from the allocator current wh
 was made; `deinit` gives them back. The operations change their receiver in place,
 as `+=` does: `x.add(y)` makes `x` the sum and leaves `y` alone, and `x.add(x)` doubles
 `x`. To keep an operand, copy it first with `clone`. Every operation that can need
-more memory returns `AllocError!()`; a failure leaves the receiver unchanged.
+more memory returns `()`; a failure leaves the receiver unchanged.
 
 The arithmetic is that of mathematical integers, with Gamma's rules where they choose:
 `div` truncates toward zero and `rem` takes the sign of the dividend (as `/` and `%`
@@ -58,7 +58,6 @@ An integer of any size. Make one with `new`, `from_i64` (and its siblings) or
 ```gamma
 ParseError :: union {
     Syntax: usize
-    Alloc: AllocError
 }
 ```
 
@@ -81,7 +80,7 @@ Zero. It takes no memory until it grows.
 ### `from_i64`
 
 ```gamma
-from_i64 :: fn(x: i64) -> AllocError!Int needs Alloc
+from_i64 :: fn(x: i64) -> Int needs Alloc
 ```
 
 `x` as an `Int`.
@@ -89,7 +88,7 @@ from_i64 :: fn(x: i64) -> AllocError!Int needs Alloc
 ### `from_u64`
 
 ```gamma
-from_u64 :: fn(x: u64) -> AllocError!Int needs Alloc
+from_u64 :: fn(x: u64) -> Int needs Alloc
 ```
 
 `x` as an `Int`.
@@ -97,7 +96,7 @@ from_u64 :: fn(x: u64) -> AllocError!Int needs Alloc
 ### `from_i128`
 
 ```gamma
-from_i128 :: fn(x: i128) -> AllocError!Int needs Alloc
+from_i128 :: fn(x: i128) -> Int needs Alloc
 ```
 
 `x` as an `Int`.
@@ -105,7 +104,7 @@ from_i128 :: fn(x: i128) -> AllocError!Int needs Alloc
 ### `from_u128`
 
 ```gamma
-from_u128 :: fn(x: u128) -> AllocError!Int needs Alloc
+from_u128 :: fn(x: u128) -> Int needs Alloc
 ```
 
 `x` as an `Int`.
@@ -113,7 +112,7 @@ from_u128 :: fn(x: u128) -> AllocError!Int needs Alloc
 ### `clone`
 
 ```gamma
-clone :: fn(a: Int) -> AllocError!Int
+clone :: fn(a: Int) -> Int needs Alloc
 ```
 
 A copy of `a`, with memory from the same allocator.
@@ -129,7 +128,7 @@ Releases the memory of `z`, which is zero afterwards.
 ### `set`
 
 ```gamma
-set :: fn(z: ^Int, b: Int) -> AllocError!()
+set :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` equal to `b`.
@@ -137,7 +136,7 @@ Makes `z` equal to `b`.
 ### `set_i64`
 
 ```gamma
-set_i64 :: fn(z: ^Int, x: i64) -> AllocError!()
+set_i64 :: fn(z: ^Int, x: i64) needs Alloc
 ```
 
 Makes `z` equal to `x`.
@@ -241,7 +240,7 @@ The `f64` nearest to `a` (ties to even); infinite beyond the range of `f64`.
 ### `add`
 
 ```gamma
-add :: fn(z: ^Int, b: Int) -> AllocError!()
+add :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the sum `z + b`.
@@ -249,7 +248,7 @@ Makes `z` the sum `z + b`.
 ### `sub`
 
 ```gamma
-sub :: fn(z: ^Int, b: Int) -> AllocError!()
+sub :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the difference `z - b`.
@@ -257,7 +256,7 @@ Makes `z` the difference `z - b`.
 ### `add_i64`
 
 ```gamma
-add_i64 :: fn(z: ^Int, x: i64) -> AllocError!()
+add_i64 :: fn(z: ^Int, x: i64) needs Alloc
 ```
 
 Makes `z` the sum `z + x`.
@@ -265,7 +264,7 @@ Makes `z` the sum `z + x`.
 ### `sub_i64`
 
 ```gamma
-sub_i64 :: fn(z: ^Int, x: i64) -> AllocError!()
+sub_i64 :: fn(z: ^Int, x: i64) needs Alloc
 ```
 
 Makes `z` the difference `z - x`.
@@ -289,7 +288,7 @@ Makes `z` its absolute value.
 ### `mul`
 
 ```gamma
-mul :: fn(z: ^Int, b: Int) -> AllocError!()
+mul :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the product `z * b`.
@@ -297,7 +296,7 @@ Makes `z` the product `z * b`.
 ### `mul_i64`
 
 ```gamma
-mul_i64 :: fn(z: ^Int, x: i64) -> AllocError!()
+mul_i64 :: fn(z: ^Int, x: i64) needs Alloc
 ```
 
 Makes `z` the product `z * x`.
@@ -305,7 +304,7 @@ Makes `z` the product `z * x`.
 ### `pow`
 
 ```gamma
-pow :: fn(z: ^Int, n: u32) -> AllocError!()
+pow :: fn(z: ^Int, n: u32) needs Alloc
 ```
 
 Makes `z` the power `z^n` (1 when `n` is 0).
@@ -313,7 +312,7 @@ Makes `z` the power `z^n` (1 when `n` is 0).
 ### `div_rem`
 
 ```gamma
-div_rem :: fn(z: ^Int, b: Int, r: ^Int) -> AllocError!()
+div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc
 ```
 
 Makes `z` the quotient `z / b`, truncated toward zero, and `r` the remainder, which
@@ -323,7 +322,7 @@ Dividing by zero traps.
 ### `div`
 
 ```gamma
-div :: fn(z: ^Int, b: Int) -> AllocError!()
+div :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the quotient `z / b`, truncated toward zero. Dividing by zero traps.
@@ -331,7 +330,7 @@ Makes `z` the quotient `z / b`, truncated toward zero. Dividing by zero traps.
 ### `rem`
 
 ```gamma
-rem :: fn(z: ^Int, b: Int) -> AllocError!()
+rem :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the remainder of `z / b`, which has the sign of `z`. Dividing by zero traps.
@@ -339,7 +338,7 @@ Makes `z` the remainder of `z / b`, which has the sign of `z`. Dividing by zero 
 ### `pow_mod`
 
 ```gamma
-pow_mod :: fn(z: ^Int, e: Int, m: Int) -> AllocError!()
+pow_mod :: fn(z: ^Int, e: Int, m: Int) needs Alloc
 ```
 
 Makes `z` the power `z^e` modulo `m`, from 0 to `m` - 1. `e` must not be negative and
@@ -348,7 +347,7 @@ Makes `z` the power `z^e` modulo `m`, from 0 to `m` - 1. `e` must not be negativ
 ### `gcd`
 
 ```gamma
-gcd :: fn(z: ^Int, b: Int) -> AllocError!()
+gcd :: fn(z: ^Int, b: Int) needs Alloc
 ```
 
 Makes `z` the greatest common divisor of `z` and `b`, which is not negative (and 0
@@ -357,7 +356,7 @@ only when both are 0).
 ### `sqrt`
 
 ```gamma
-sqrt :: fn(z: ^Int) -> AllocError!()
+sqrt :: fn(z: ^Int) needs Alloc
 ```
 
 Makes `z` the integer square root of `z`: the largest integer whose square is at most
@@ -366,7 +365,7 @@ Makes `z` the integer square root of `z`: the largest integer whose square is at
 ### `shl`
 
 ```gamma
-shl :: fn(z: ^Int, n: usize) -> AllocError!()
+shl :: fn(z: ^Int, n: usize) needs Alloc
 ```
 
 Makes `z` the product `z * 2^n`.
@@ -374,7 +373,7 @@ Makes `z` the product `z * 2^n`.
 ### `shr`
 
 ```gamma
-shr :: fn(z: ^Int, n: usize) -> AllocError!()
+shr :: fn(z: ^Int, n: usize) needs Alloc
 ```
 
 Makes `z` the quotient `z / 2^n`, rounded toward negative infinity (as `>>` on a
@@ -383,7 +382,7 @@ signed integer).
 ### `write`
 
 ```gamma
-write :: fn(a: Int, out: ^List(u8), base: u32 = 10) -> AllocError!()
+write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc
 ```
 
 Appends `a` in `base` (2 to 36, lowercase letters above 9; a trap otherwise) to
@@ -392,7 +391,7 @@ Appends `a` in `base` (2 to 36, lowercase letters above 9; a trap otherwise) to
 ### `to_string`
 
 ```gamma
-to_string :: fn(a: Int, base: u32 = 10) -> AllocError!string needs Alloc
+to_string :: fn(a: Int, base: u32 = 10) -> string needs Alloc
 ```
 
 `a` in `base` (as `write` gives it), in new memory from the current allocator.

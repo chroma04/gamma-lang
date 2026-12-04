@@ -50,27 +50,26 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 - CI fix: `.to(usize)` in core io_result trapped on wasm32 for packed results
   (next_entry kind<<32, proc read/wait, seek, stat): those use `io_value` (raw i64).
   Tree-sitter grammar: `variant_spread`; parse-corpus must pass on every repo file.
-- TODO 1 OOM-as-esc: not started (s93 ran out of room; it is a session on its own).
-  Sized: 3,439 line-final `)!` in compiler/+lib/std, 117 `AllocError!` signatures, every
-  guide chapter's `try names.push`. Plan, in order, each step building and passing:
-  a. Design (decide, record here): `Alloc :: effect { current: fn() -> Allocator;
-     exhausted: esc(size, align: usize) -> never }`; core `handler Alloc for Allocator`
-     traps "out of memory" in `exhausted`. Every user `handler Alloc` gains a clause
-     (or: let an `esc -> never` op default to trapping? decide; fewer edits).
-     `new/make/dupe/str.format`, List `push/extend/insert/reserve/collect/write`, map
-     `put` etc. become infallible and `needs Alloc` (push consults the dynamic OOM policy
-     while still allocating from the captured allocator: spec §15.2 must say so; today it
-     says push needs no Alloc). Keep the fallible primitive: `Allocator.alloc -> ?[^]u8`.
-  b. Compiler fix-its first (so the migration is mechanical): postfix `!` and `try` on a
-     non-optional/non-result → error with fix "remove `!`"/"remove `try`"; missing `Alloc`
-     in `needs` → fix adds it (check whether one exists). gamma fix skips files outside
-     the package: std needs a script over `gamma check` output (see narrowing's
-     fixtrunc2.py approach: unique locations).
-  c. core + std signatures, then compiler, examples, tests, docs; unions with an Alloc
-     variant (json.WriteError.Memory, csv.Error.Alloc, examples' Failure.Mem) lose it;
-     the 19 `else return !.OutOfMemory` become local `handler Alloc` recoveries or go.
-  d. Two-stage build + seed refresh; measure `check compiler` Ir (fewer branches on
-     results expected) and record it.
+- DONE 1 OOM-as-esc (s94/95). Design as built:
+  `Alloc :: effect { current: fn() -> Allocator; exhausted: esc(size, align) -> never }`.
+  `handler Alloc for Allocator needs Alloc` FORWARDS exhausted (first version trapped:
+  json.parse's internal `with arena.allocator()` then overrode a caller's recovery
+  handler; std_json conformance test caught it). Roots that trap: `Trapping`/`trapping(a)`
+  (pub), `default_alloc()` (codegen.gm entry_point provider), `CleanupAlloc` (defer
+  statements; func.gm `cleanup_alloc_with`). Test runner: `trapping(TRACKING)` → OOM =
+  test failure. `out_of_memory(f: fn() needs Alloc) -> bool` in prelude (pain point:
+  the 4-line recovery literal recurred in http, tests, examples).
+  Effect-free code that grows owned structures: `with trapping(x.allocator())` (fiber,
+  channel, deinit fns that `free` through a stored allocator). Checker: effect_check.gm
+  says "this handler passes `Alloc` on…; install `trapping(…)`" (FnCx.passing_on: with
+  handlers whose clauses perform the effect they handle). generic.gm
+  report_cannot_infer: "`ok` takes a result, but this is T" + fix removing `ok(…)`.
+  optionals.gm: "remove `!`/`try`/else" fixes. Handler decl `exits` (break scan) in
+  HandlerDeclInfo so `with x { return … }` ends a function.
+  Gotcha: `break v` from a clause is not coerced to the with's type (E!T vs T): annotate
+  the binding (`r: E!bool = with …`). Clause params can't shadow locals: `exhausted(_, _)`.
+  Removed: AllocError, fs/io.ReadError, process.RunError (→ IoError), csv.Error wrapper
+  (ParseError renamed Error), Memory/Alloc variants everywhere.
 
 ## Proposals, ranked (each: evidence → change → cost)
 1. **Out-of-memory is context, not a result** (C.1's own rule: who decides? the installer).
@@ -158,6 +157,9 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
 - 1,020 `[usize(x)]` index conversions in compiler/ are redundant (§7.9 takes any unsigned
   type); 375 `return ()` where `return` or falling off the end does. A `gamma lint` rule
   with a fix, then run it. Inline-tuple `in` members qualified needlessly (`ast.BinOp.Range`).
+  DONE s95: lint `needless-qualified-member` (check/seq.gm `note_qualified_member` →
+  `Sema.needless_qualified`; not for pattern members, optional elements or `T.f`
+  namespace functions); compiler migrated (222; none in lib/examples).
   DONE s94: lints `needless-index-conversion` (check/index.gm `index_operand` →
   `Sema.needless_conversions`) and `needless-unit-return` (lint/syntax.gm); repo migrated.
   Bare `return` in `E!()`/`?()` fns was rejected against §8.7: fixed (check/jumps.gm

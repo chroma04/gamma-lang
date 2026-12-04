@@ -23,7 +23,7 @@ main :: fn() needs Out + Proc + Alloc + Clock + Sys {
     o.deinit()
 
     // Input is fed and closed; much of it, and much output, at once.
-    big := make_fill(400000, u8('x')) else return
+    big := make_fill(400000, u8('x'))
     c := process.output_within([_]string("cat"), limit, input: big) else e => {
         print("cat failed: {}\n", e)
         return

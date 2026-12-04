@@ -79,13 +79,13 @@ join :: fn(room: ^Room, socket: net.Socket) -> u32 needs Net + Alloc + Sys {
         m.name[m.name_len..m.name_len + part.len].copy_from(part)
         m.name_len += part.len
     }
-    room.members.push(m)!
+    room.members.push(m)
     text := list(u8)
     defer text.deinit()
-    text.write("* welcome, {}. /nick NAME changes your name, /who lists who is here, /quit leaves.\n", name_of(&m))!
+    text.write("* welcome, {}. /nick NAME changes your name, /who lists who is here, /quit leaves.\n", name_of(&m))
     net.send_all(socket, text.items) else {}
     text.clear()
-    text.write("* {} joined\n", name_of(&m))!
+    text.write("* {} joined\n", name_of(&m))
     tell_others(room, id, text.items)
     return id
 }
@@ -98,7 +98,7 @@ leave :: fn(room: ^Room, id: u32) needs Net + Alloc + Sys {
         if m.id is not id { continue }
         text := list(u8)
         defer text.deinit()
-        text.write("* {} left\n", name_of(&m))!
+        text.write("* {} left\n", name_of(&m))
         _ = room.members.remove(i)
         tell_others(room, id, text.items)
         return
@@ -131,26 +131,26 @@ handle :: fn(room: ^Room, id: u32, line: string) -> bool needs Net + Alloc + Sys
             if str.eq_ignore_case(name_of(&m), new_name) { taken = true }
         }
         if problem := bad_name(new_name) {
-            text.write("* {}\n", problem)!
+            text.write("* {}\n", problem)
         } else if taken {
-            text.write("* {} is taken\n", new_name)!
+            text.write("* {} is taken\n", new_name)
         } else {
-            text.write("* {} is now {}\n", name_of(me), new_name)!
+            text.write("* {} is now {}\n", name_of(me), new_name)
             me.name[0..new_name.len].copy_from(new_name)
             me.name_len = new_name.len
             tell_others(room, id, text.items)
         }
         net.send_all(me.socket, text.items) else {}
     } else if line is "/who" {
-        text.extend("* here:")!
-        for m in room.members { text.write(" {}", name_of(&m))! }
-        text.push('\n')!
+        text.extend("* here:")
+        for m in room.members { text.write(" {}", name_of(&m)) }
+        text.push('\n')
         net.send_all(me.socket, text.items) else {}
     } else if line.len > 0 and line[0] is '/' {
-        text.write("* unknown command {}\n", line)!
+        text.write("* unknown command {}\n", line)
         net.send_all(me.socket, text.items) else {}
     } else if str.trim(line).len > 0 {
-        text.write("{}: {}\n", name_of(me), line)!
+        text.write("{}: {}\n", name_of(me), line)
         tell_others(room, id, text.items)
     }
     return true
@@ -241,10 +241,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env + Sys {
     print("chat server on port {}; connect with: nc localhost {}\n", port, port)
     while true {
         socket := listener.accept() else continue
-        session := new(Session(room: &room, socket: socket)) else {
-            Net.close(socket)
-            continue
-        }
+        session := new(Session(room: &room, socket: socket))
         t := thread.spawn(session_main, session) else {
             destroy(session)
             Net.close(socket)

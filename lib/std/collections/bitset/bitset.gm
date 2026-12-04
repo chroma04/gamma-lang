@@ -4,11 +4,11 @@
 //! bs :: import "std/collections/bitset"
 //!
 //! test "a bitset" {
-//!     s := ok(bs.bitset(100))              // members are 0..100
+//!     s := bs.bitset(100)              // members are 0..100
 //!     defer s.deinit()
 //!     s.insert(3)
 //!     s.insert(64)
-//!     got := ok(collect(s.items()))
+//!     got := collect(s.items())
 //!     defer got.deinit()
 //!     expect_eq(got.items, [_]usize(3, 64)[..])
 //! }
@@ -31,11 +31,11 @@ pub BitSet :: struct {
 words_for :: fn(n: usize) -> usize => n / 64 + (if n % 64 is 0 { 0 } else { 1 })
 
 /// An empty set that can hold the integers `0..n`, using the current allocator.
-pub bitset :: fn(n: usize) -> AllocError!BitSet needs Alloc {
+pub bitset :: fn(n: usize) -> BitSet needs Alloc {
     a := Alloc.current()
     count := words_for(n)
     if count is 0 { return BitSet(words: empty_slice(u64), cap: n, alloc: a) }
-    raw := a.vt.alloc(a.data, 8 * count, 8) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, 8 * count, 8) else Alloc.exhausted(8 * count, 8)
     words := raw.cast([^]u64)[0..count]
     for i in 0..count { words[i] = 0 }
     return BitSet(words: words, cap: n, alloc: a)

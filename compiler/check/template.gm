@@ -41,7 +41,7 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
         c := t[i]
         next: ?u8 = if i + 1 < t.len { t[i + 1] } else { null }
         if (c is '{' and next is '{') or (c is '}' and next is '}') {
-            cur.push(c)!
+            cur.push(c)
             i += 2
         } else if c is '{' {
             // `{`, an optional value number, then `}` or `:spec}`.
@@ -64,9 +64,9 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
                 idx = n
             }
             if j < t.len and t[j] is '}' {
-                pieces.push(cur.items)!
+                pieces.push(cur.items)
                 cur = list(u8)
-                specs.push(tir.default_spec())!
+                specs.push(tir.default_spec())
                 i = j + 1
             } else if j < t.len and t[j] is ':' {
                 close: ?usize = null
@@ -84,26 +84,26 @@ parse_template :: fn(t: []const u8) -> Parsed needs Alloc {
                     .Ok(sp) => sp
                     .Bad(m) => return .Bad(TemplateError(message: m, stray: null))
                 }
-                pieces.push(cur.items)!
+                pieces.push(cur.items)
                 cur = list(u8)
-                specs.push(spec)!
+                specs.push(spec)
                 i = end + 1
             } else {
                 return .Bad(TemplateError(message: "use `{}` or `{:spec}` for an argument, `{0}` or `{0:spec}` for the value with that number, and `{{` for a literal brace", stray: null))
             }
             if v := idx {
-                indices.push(v)!
+                indices.push(v)
             } else {
                 plain += 1
             }
         } else if c is '}' {
             return .Bad(TemplateError(message: "use `}}` for a literal `}`", stray: i))
         } else {
-            cur.push(c)!
+            cur.push(c)
             i += 1
         }
     }
-    pieces.push(cur.items)!
+    pieces.push(cur.items)
     if plain > 0 and indices.len > 0 {
         return .Bad(TemplateError(message: "a template numbers all its placeholders or none: `{}` and `{0}` cannot be mixed", stray: null))
     }
@@ -190,12 +190,12 @@ parse_spec :: fn(s: []const u8) -> SpecResult needs Alloc {
             'b' => .Bin
             'e' => .Exp
             'q' => .Quote
-            _ => return .Bad(str.format("unknown format spec `{{:{}}}`", s)!)
+            _ => return .Bad(str.format("unknown format spec `{{:{}}}`", s))
         }
         i += 1
     }
     if i is not s.len {
-        return .Bad(str.format("invalid format spec `{{:{}}}`: expected `[[fill]align][+][#][0][width][.precision][kind]`", s)!)
+        return .Bad(str.format("invalid format spec `{{:{}}}`: expected `[[fill]align][+][#][0][width][.precision][kind]`", s))
     }
     if spec.zero and spec.align is not .Auto {
         return .Bad("a format spec has either `0` padding or an alignment, not both")
@@ -231,7 +231,7 @@ check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs All
     }
     w := want else return null
     if tys.is_error(t) { return null }
-    return str.format("this placeholder needs {}, not `{}`", w, s.show(t))!
+    return str.format("this placeholder needs {}, not `{}`", w, s.show(t))
 }
 
 /// The offset in the source text `lit` of a `"…"` string literal of the byte `at` of its
@@ -302,15 +302,15 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
     // A `#soa` slice is written as its columns, not its pointers (§5.6.4).
     for k in 0..ta.values.len {
         if cx.soa_of(&ta.values[k]) is not null {
-            value := new(ta.values[k])!
+            value := new(ta.values[k])
             ta.values[k] = cx.soa_columns_tuple(value, "formatting")^
         }
     }
-    write := tir.mk(cx.s.tys.unit(), .Write(new(tir.WriteExpr(sink: sink, pieces: ta.pieces, specs: ta.specs, args: ta.values))!), span)
+    write := tir.mk(cx.s.tys.unit(), .Write(new(tir.WriteExpr(sink: sink, pieces: ta.pieces, specs: ta.specs, args: ta.values))), span)
     if ta.stmts.len is 0 { return write }
     stmts := list(tir.Stmt)
-    for st in ta.stmts { stmts.push(st)! }
-    stmts.push(.Expr(write))!
+    for st in ta.stmts { stmts.push(st) }
+    stmts.push(.Expr(write))
     return block_of(cx.s, stmts.items, span)
 }
 
@@ -331,22 +331,22 @@ numbered_error :: fn(t: Template, m: usize) -> ?string needs Alloc {
     } else if m is 1 {
         "1 value is given"
     } else {
-        str.format("{} values are given", m)!
+        str.format("{} values are given", m)
     }
     for ix in t.indices {
-        if ix >= m { return str.format("the template writes value {}, but {}", ix, given)! }
+        if ix >= m { return str.format("the template writes value {}, but {}", ix, given) }
     }
     for k in 0..m {
         used := false
         for ix in t.indices {
             if ix is k { used = true }
         }
-        if not used { return str.format("value {} is not written by any placeholder of the template", k)! }
+        if not used { return str.format("value {} is not written by any placeholder of the template", k) }
     }
     return null
 }
 
-placeholders_text :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 placeholder" } else { str.format("{} placeholders", n)! }
+placeholders_text :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 placeholder" } else { str.format("{} placeholders", n) }
 
 /// The pieces of the template `bytes` (§21.6.1) and the argument values for its
 /// placeholders, with statements that must run first. `null` after reporting.
@@ -355,7 +355,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
     parsed := match parse_template(bytes) {
         .Ok(t) => t
         .Bad(err) => {
-            d := diag.error(template_span, str.format("invalid template: {}", err.message)!)
+            d := diag.error(template_span, str.format("invalid template: {}", err.message))
             // A lone `}` in a string literal: found in the literal's source text.
             if at := err.stray {
                 text := cx.s.l.sm.file(template_span.file).text[template_span.lo..template_span.hi]
@@ -380,11 +380,11 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         t := cx.infer.resolve(cx.s, v.ty)
         if .Tuple(elems, _) := tys.kind(t) and (if numbered { numbered_error(parsed, elems.len) is null } else { elems.len is n }) {
             tmp := cx.temp(t, a.span)
-            stmts.push(.Let(tmp, v))!
+            stmts.push(.Let(tmp, v))
             for i in 0..n {
                 at := if numbered { parsed.indices[i] } else { i }
                 base := tir.mk(t, .Local(tmp), a.span)
-                values.push(tir.mk(elems[at], .Field(base, at.to(u32)), a.span)^)!
+                values.push(tir.mk(elems[at], .Field(base, at.to(u32)), a.span)^)
             }
         } else if tys.is_error(t) {
             return null
@@ -392,11 +392,11 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
             if .Tuple(elems, _) := tys.kind(t) {
                 cx.error(a.span, numbered_error(parsed, elems.len) else "")
             } else {
-                cx.error(a.span, str.format("the template numbers its values, so this spread must be a tuple of them, not `{}`", cx.show(written))!)
+                cx.error(a.span, str.format("the template numbers its values, so this spread must be a tuple of them, not `{}`", cx.show(written)))
             }
             return null
         } else {
-            cx.error(a.span, str.format("the template has {}, so this spread must have {} values, not `{}`", placeholders_text(n), n, cx.show(written))!)
+            cx.error(a.span, str.format("the template has {}, so this spread must have {} values, not `{}`", placeholders_text(n), n, cx.show(written)))
             return null
         }
     } else {
@@ -406,7 +406,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
                 cx.error(a.span, "a spread passes a template's values only on its own")
                 return null
             }
-            vals.push(e)!
+            vals.push(e)
         }
         if numbered {
             if msg := numbered_error(parsed, vals.len) {
@@ -418,16 +418,16 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
             reads := list(Expr)
             for k in 0..vals.len {
                 v := cx.expr(&vals[k], null)
-                reads.push(cx.bind_temp(v, &stmts)^)!
+                reads.push(cx.bind_temp(v, &stmts)^)
             }
-            for ix in parsed.indices { values.push(reads[ix])! }
+            for ix in parsed.indices { values.push(reads[ix]) }
         } else if vals.len is not n {
-            given := if vals.len is 1 { "1 value is" } else { str.format("{} values are", vals.len)! }
-            cx.error(span, str.format("the template has {}, but {} given", placeholders_text(n), given)!)
+            given := if vals.len is 1 { "1 value is" } else { str.format("{} values are", vals.len) }
+            cx.error(span, str.format("the template has {}, but {} given", placeholders_text(n), given))
             return null
         }
         if not numbered {
-            for k in 0..vals.len { values.push(cx.expr(&vals[k], null)^)! }
+            for k in 0..vals.len { values.push(cx.expr(&vals[k], null)^) }
         }
     }
     for k in 0..n {
@@ -463,17 +463,17 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
                 cx.error(a.span, "a spread passes a template's values only on its own")
                 return error_expr(cx.s, span)
             }
-            elems.push(cx.expr(&e, null)^)!
+            elems.push(cx.expr(&e, null)^)
             cx.fn_written(&elems[elems.len - 1])
         }
         ts := list(Ty)
-        for x in elems { ts.push(cx.infer.resolve(cx.s, x.ty))! }
+        for x in elems { ts.push(cx.infer.resolve(cx.s, x.ty)) }
         ty := tys.intern(.Tuple(ts.items, empty_slice(string)))
         args = tir.mk(ty, .Aggregate(elems.items), span)
     }
     ty := if a := args { cx.infer.resolve(cx.s, a.ty) } else { tys.unit() }
     tmp := cx.temp(ty, span)
-    return tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))!), span)
+    return tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
 }
 
 /// Reports a named function written as a template's value: it has no value to write but its
@@ -486,8 +486,8 @@ fn_written :: fn(cx: ^FnCx, v: ^const Expr) needs Load {
         cx.s.emit(d)
         return
     }
-    d := diag.error(v.span, str.format("`{}` is a function, which is not a value to format (§21.6.1)", name)!)
-    d.add_note(str.format("to write its result, call it: `{}(…)`; to write its address, give it a function pointer type first: `p: ^fn(…) = {}`", name, name)!)
+    d := diag.error(v.span, str.format("`{}` is a function, which is not a value to format (§21.6.1)", name))
+    d.add_note(str.format("to write its result, call it: `{}(…)`; to write its address, give it a function pointer type first: `p: ^fn(…) = {}`", name, name))
     cx.s.emit(d)
 }
 
@@ -513,7 +513,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     e.kind = .Aggregate(empty_slice(Expr))
     if .Local(l) := w.template.kind and sites := mc.sites {
         for x in mc.erased {
-            if x.table is l { sites.push((param: x.param, args: if a := w.args { a.ty } else { null }))! }
+            if x.table is l { sites.push((param: x.param, args: if a := w.args { a.ty } else { null })) }
         }
         write_table(s, e, w)
         return
@@ -525,7 +525,7 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     parsed := match parse_template(text) {
         .Ok(t) => t
         .Bad(err) => {
-            s.error(span, str.format("invalid template (in an instantiation used here): {}", err.message)!)
+            s.error(span, str.format("invalid template (in an instantiation used here): {}", err.message))
             return
         }
     }
@@ -533,20 +533,20 @@ resolve_write :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     n := parsed.specs.len
     numbered := parsed.indices.len > 0
     a := w.args else {
-        e.kind = .Write(new(tir.WriteExpr(sink: w.sink, pieces: parsed.pieces, specs: parsed.specs, args: empty_slice(Expr)))!)
+        e.kind = .Write(new(tir.WriteExpr(sink: w.sink, pieces: parsed.pieces, specs: parsed.specs, args: empty_slice(Expr))))
         return
     }
     stmts := list(tir.Stmt)
-    stmts.push(.Let(w.tmp, a))!
+    stmts.push(.Let(w.tmp, a))
     fields := list(Expr)
     for i in 0..n {
         at := if numbered { parsed.indices[i] } else { i }
         base := tir.mk(a.ty, .Local(w.tmp), e.span)
-        fields.push(tir.mk(es[at], .Field(base, at.to(u32)), e.span)^)!
+        fields.push(tir.mk(es[at], .Field(base, at.to(u32)), e.span)^)
     }
-    write := tir.mk(s.tys.unit(), .Write(new(tir.WriteExpr(sink: w.sink, pieces: parsed.pieces, specs: parsed.specs, args: fields.items))!), e.span)
-    stmts.push(.Expr(write))!
-    e.kind = .Block(new(tir.Block(stmts: stmts.items, tail: null, span: e.span))!)
+    write := tir.mk(s.tys.unit(), .Write(new(tir.WriteExpr(sink: w.sink, pieces: parsed.pieces, specs: parsed.specs, args: fields.items))), e.span)
+    stmts.push(.Expr(write))
+    e.kind = .Block(new(tir.Block(stmts: stmts.items, tail: null, span: e.span)))
 }
 
 /// The types of the values of a write of the template `parsed` given values of type
@@ -563,24 +563,24 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
     }
     es := elems else {
         a := args else return null
-        s.error(span, str.format("the template has {}, but a `{}` is given (in an instantiation used here)", placeholders_text(n), s.show(a))!)
+        s.error(span, str.format("the template has {}, but a `{}` is given (in an instantiation used here)", placeholders_text(n), s.show(a)))
         return null
     }
     if parsed.indices.len > 0 {
         if msg := numbered_error(parsed, es.len) {
-            s.error(span, str.format("{} (in an instantiation used here)", msg)!)
+            s.error(span, str.format("{} (in an instantiation used here)", msg))
             return null
         }
     } else if es.len is not n {
-        given := if es.len is 1 { "1 value is" } else { str.format("{} values are", es.len)! }
-        s.error(span, str.format("the template has {}, but {} given (in an instantiation used here)", placeholders_text(n), given)!)
+        given := if es.len is 1 { "1 value is" } else { str.format("{} values are", es.len) }
+        s.error(span, str.format("the template has {}, but {} given (in an instantiation used here)", placeholders_text(n), given))
         return null
     }
     ok := true
     for k in 0..n {
         at := if parsed.indices.len > 0 { parsed.indices[k] } else { k }
         if msg := check_spec(s, &parsed.specs[k], es[at]) {
-            s.error(span, str.format("{} (in an instantiation used here)", msg)!)
+            s.error(span, str.format("{} (in an instantiation used here)", msg))
             ok = false
         }
     }
@@ -591,21 +591,21 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
 /// are each element of the tuple `w.args`, once.
 write_table :: fn(s: ^Sema, e: ^Expr, w: ^tir.WriteDeferredExpr) needs Load {
     a := w.args else {
-        e.kind = .Write(new(tir.WriteExpr(sink: w.sink, pieces: empty_slice([]const u8), specs: empty_slice(tir.FmtSpec), args: empty_slice(Expr), table: w.template))!)
+        e.kind = .Write(new(tir.WriteExpr(sink: w.sink, pieces: empty_slice([]const u8), specs: empty_slice(tir.FmtSpec), args: empty_slice(Expr), table: w.template)))
         return
     }
     // Values that are not a tuple are an error of every template.
     .Tuple(es, _) := s.tys.kind(a.ty) else return
     stmts := list(tir.Stmt)
-    stmts.push(.Let(w.tmp, a))!
+    stmts.push(.Let(w.tmp, a))
     fields := list(Expr)
     for i in 0..es.len {
         base := tir.mk(a.ty, .Local(w.tmp), e.span)
-        fields.push(tir.mk(es[i], .Field(base, i.to(u32)), e.span)^)!
+        fields.push(tir.mk(es[i], .Field(base, i.to(u32)), e.span)^)
     }
-    write := tir.mk(s.tys.unit(), .Write(new(tir.WriteExpr(sink: w.sink, pieces: empty_slice([]const u8), specs: empty_slice(tir.FmtSpec), args: fields.items, table: w.template))!), e.span)
-    stmts.push(.Expr(write))!
-    e.kind = .Block(new(tir.Block(stmts: stmts.items, tail: null, span: e.span))!)
+    write := tir.mk(s.tys.unit(), .Write(new(tir.WriteExpr(sink: w.sink, pieces: empty_slice([]const u8), specs: empty_slice(tir.FmtSpec), args: fields.items, table: w.template))), e.span)
+    stmts.push(.Expr(write))
+    e.kind = .Block(new(tir.Block(stmts: stmts.items, tail: null, span: e.span)))
 }
 
 test "spec fields" {

@@ -107,7 +107,7 @@ empty path.
 ### `join`
 
 ```gamma
-join :: fn(out: ^List(u8), parts: []const string) -> AllocError!()
+join :: fn(out: ^List(u8), parts: []const string) needs Alloc
 ```
 
 Appends `parts` to `out`, separated by single slashes. Empty parts are skipped; a
@@ -118,7 +118,7 @@ dropped (a part of slashes only is skipped). Nothing else is cleaned (use `clean
 ### `join_alloc`
 
 ```gamma
-join_alloc :: fn(parts: []const string) -> AllocError![]u8 needs Alloc
+join_alloc :: fn(parts: []const string) -> []u8 needs Alloc
 ```
 
 `join` into new memory from the current allocator; release it with `free`.

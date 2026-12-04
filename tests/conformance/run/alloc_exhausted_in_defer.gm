@@ -1,0 +1,18 @@
+//! exit: 134
+//! stderr
+// A deferred statement may allocate; running out there traps, since cleanup cannot
+// become a second exit (§8.8), even under a handler that would recover.
+main :: fn() needs Alloc + Out {
+    recovered := out_of_memory(fn() {
+        defer {
+            b := make(u8, 8)
+            free(b)
+            print("small allocation in a defer: fine\n")
+        }
+    })
+    print("recovered: {}\n", recovered)
+    _ = out_of_memory(fn() {
+        defer { _ = make(u64, @max_value(usize) / 4) }
+    })
+    print("unreachable\n")
+}

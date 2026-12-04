@@ -8,7 +8,7 @@
 //!     text := "to be or not to be, that is the question; to be or not to be"
 //!     packed := list(u8)
 //!     defer packed.deinit()
-//!     ok(compress.gzip_compress(text, &packed))
+//!     compress.gzip_compress(text, &packed)
 //!     expect(packed.len < text.len)
 //!
 //!     back := list(u8)
@@ -56,8 +56,6 @@ pub Error :: union {
     Checksum
     /// The output would be longer than the `limit` given.
     TooLarge
-    /// The output did not fit in memory.
-    Alloc: AllocError
 }
 
 /// The `limit` of the decompressors when none is given: no limit.
@@ -223,13 +221,13 @@ DIST_EXTRA :: [30]u8(0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8,
 CLEN_ORDER :: [19]u8(16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15)
 
 // Decodes the symbols of one compressed block until its end-of-block symbol.
-codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!() {
+codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!() needs Alloc {
     while true {
         at := offset(z)
         sym := try decode(z, lit)
         if sym < 256 {
             if z.out.len - z.start >= z.limit { return !.TooLarge }
-            try z.out.push(sym.wrap(u8))
+            z.out.push(sym.wrap(u8))
             continue
         }
         if sym is 256 { return }
@@ -242,9 +240,9 @@ codes :: fn(z: ^Inflater, lit: ^const Huffman, dist: ^const Huffman) -> Error!()
         n := z.out.len
         if d > n - z.start { return !.Malformed(at) }
         if len > z.limit - (n - z.start) { return !.TooLarge }
-        try z.out.reserve(len)
+        z.out.reserve(len)
         from := n - d
-        for i in 0..len { z.out.push(z.out[from + i])! }
+        for i in 0..len { z.out.push(z.out[from + i]) }
     }
 }
 
@@ -309,7 +307,7 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
 }
 
 // Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
-inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> Error!usize {
+inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> Error!usize needs Alloc {
     z := Inflater(data: data, pos: pos, bits: 0, nbits: 0, out: out, start: out.len, limit: limit)
     lit: Huffman = ---
     dist: Huffman = ---
@@ -327,7 +325,7 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
             z.pos += 4
             if data.len - z.pos < len { return !.Truncated }
             if len > limit - (out.len - z.start) { return !.TooLarge }
-            try out.extend(data[z.pos..z.pos + len])
+            out.extend(data[z.pos..z.pos + len])
             z.pos += len
         } else if kind is 1 {
             fixed_codes(&lit, &dist)
@@ -346,13 +344,13 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
 /// Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
 /// `out`. Returns the number of bytes of `data` the stream took: anything after it is not
 /// read.
-pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize {
+pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc {
     return inflate_at(data, 0, out, limit)
 }
 
 /// Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
 /// stream are an error (`Malformed`).
-pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() {
+pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
     if data.len < 2 { return !.Truncated }
     cmf := data[0]
     flg := data[1]
@@ -385,7 +383,7 @@ skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
 
 /// Decompresses the gzip data `data`, which may hold several members one after another,
 /// appending the output to `out`.
-pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() {
+pub gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc {
     pos: usize = 0
     start := out.len
     while true {
@@ -513,11 +511,11 @@ Deflater :: struct {
     block_start: usize
 }
 
-put :: fn(d: ^Deflater, value: u32, n: u32) -> AllocError!() {
+put :: fn(d: ^Deflater, value: u32, n: u32) needs Alloc {
     d.bits |= u64(value) << d.nbits
     d.nbits += n
     while d.nbits >= 8 {
-        try d.out.push(d.bits.wrap(u8))
+        d.out.push(d.bits.wrap(u8))
         d.bits >>= 8
         d.nbits -= 8
     }
@@ -525,8 +523,8 @@ put :: fn(d: ^Deflater, value: u32, n: u32) -> AllocError!() {
 }
 
 // Pads to a byte boundary with zero bits.
-flush_bits :: fn(d: ^Deflater) -> AllocError!() {
-    if d.nbits > 0 { try put(d, 0, 8 - d.nbits) }
+flush_bits :: fn(d: ^Deflater) needs Alloc {
+    if d.nbits > 0 { put(d, 0, 8 - d.nbits) }
     return
 }
 
@@ -577,21 +575,21 @@ longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> (len: usize, dist
     return (len: best, dist: best_dist)
 }
 
-literal :: fn(d: ^Deflater, i: usize) -> AllocError!() {
-    try d.syms.push(Sym(len: 0, val: u16(d.data[i])))
-    if d.syms.len >= BLOCK_SYMBOLS { try end_block(d, i + 1, false) }
+literal :: fn(d: ^Deflater, i: usize) needs Alloc {
+    d.syms.push(Sym(len: 0, val: u16(d.data[i])))
+    if d.syms.len >= BLOCK_SYMBOLS { end_block(d, i + 1, false) }
     return
 }
 
-match_at :: fn(d: ^Deflater, end: usize, len, dist: usize) -> AllocError!() {
-    try d.syms.push(Sym(len: len.wrap(u16), val: dist.wrap(u16)))
-    if d.syms.len >= BLOCK_SYMBOLS { try end_block(d, end, false) }
+match_at :: fn(d: ^Deflater, end: usize, len, dist: usize) needs Alloc {
+    d.syms.push(Sym(len: len.wrap(u16), val: dist.wrap(u16)))
+    if d.syms.len >= BLOCK_SYMBOLS { end_block(d, end, false) }
     return
 }
 
 // Finds the matches of the whole input, lazily (a match is taken only if the next
 // position does not start a longer one) from level 4.
-lz77 :: fn(d: ^Deflater, level: u8) -> AllocError!() {
+lz77 :: fn(d: ^Deflater, level: u8) needs Alloc {
     n := d.data.len
     i: usize = 0
     if level < 4 {
@@ -599,11 +597,11 @@ lz77 :: fn(d: ^Deflater, level: u8) -> AllocError!() {
             m := longest(d, i, 0)
             insert(d, i)
             if m.len >= 3 {
-                try match_at(d, i + m.len, m.len, m.dist)
+                match_at(d, i + m.len, m.len, m.dist)
                 for j in i + 1..i + m.len { insert(d, j) }
                 i += m.len
             } else {
-                try literal(d, i)
+                literal(d, i)
                 i += 1
             }
         }
@@ -618,20 +616,20 @@ lz77 :: fn(d: ^Deflater, level: u8) -> AllocError!() {
         if prev_len >= 3 and m.len <= prev_len {
             // The match starting at i - 1 wins.
             end := i - 1 + prev_len
-            try match_at(d, end, prev_len, prev_dist)
+            match_at(d, end, prev_len, prev_dist)
             for j in i + 1..end { insert(d, j) }
             i = end
             prev_len = 0
             pending = false
         } else {
-            if pending { try literal(d, i - 1) }
+            if pending { literal(d, i - 1) }
             prev_len = m.len
             prev_dist = m.dist
             pending = true
             i += 1
         }
     }
-    if pending { try literal(d, n - 1) }
+    if pending { literal(d, n - 1) }
     return
 }
 
@@ -792,7 +790,7 @@ CLEN_EXTRA :: [19]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
 
 // Writes the pending symbols (the data from `block_start` to `end`) as one block, in
 // whichever of the three block types is smallest.
-end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
+end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
     lfreq: [286]u32 = [286]u32(fill: 0)
     dfreq: [30]u32 = [30]u32(fill: 0)
     extra: u64 = 0
@@ -846,10 +844,10 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
     stored_bits := u64(raw) * 8 + u64(chunks) * 40 + 8
 
     if stored_bits <= dyn_bits and stored_bits <= fix_bits {
-        try stored(d, d.data[d.block_start..end], last)
+        stored(d, d.data[d.block_start..end], last)
     } else if fix_bits <= dyn_bits {
-        try put(d, if last { 1 } else { 0 }, 1)
-        try put(d, 1, 2)
+        put(d, if last { 1 } else { 0 }, 1)
+        put(d, 1, 2)
         flen: [288]u8 = ---
         for s in 0..144 { flen[s] = 8 }
         for s in 144..256 { flen[s] = 9 }
@@ -857,22 +855,22 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
         for s in 280..288 { flen[s] = 8 }
         fd: [30]u8 = [30]u8(fill: 5)
         // All 288 lengths: the two unused symbols still take part in the canonical codes.
-        try write_symbols(d, flen[..], fd[..])
+        write_symbols(d, flen[..], fd[..])
     } else {
-        try put(d, if last { 1 } else { 0 }, 1)
-        try put(d, 2, 2)
-        try put(d, (nlit - 257).wrap(u32), 5)
-        try put(d, (ndist - 1).wrap(u32), 5)
-        try put(d, (nclen - 4).wrap(u32), 4)
-        for i in 0..nclen { try put(d, u32(clen[CLEN_ORDER[i]]), 3) }
+        put(d, if last { 1 } else { 0 }, 1)
+        put(d, 2, 2)
+        put(d, (nlit - 257).wrap(u32), 5)
+        put(d, (ndist - 1).wrap(u32), 5)
+        put(d, (nclen - 4).wrap(u32), 4)
+        for i in 0..nclen { put(d, u32(clen[CLEN_ORDER[i]]), 3) }
         ccode: [19]u16 = [19]u16(fill: 0)
         canonical(clen[..], ccode[..])
         for c in csyms {
             s := usize(c & 255)
-            try put(d, u32(ccode[s]), u32(clen[s]))
-            if CLEN_EXTRA[s] > 0 { try put(d, u32(c >> 8), CLEN_EXTRA[s]) }
+            put(d, u32(ccode[s]), u32(clen[s]))
+            if CLEN_EXTRA[s] > 0 { put(d, u32(c >> 8), CLEN_EXTRA[s]) }
         }
-        try write_symbols(d, llen[..], dlen[..])
+        write_symbols(d, llen[..], dlen[..])
     }
     d.syms.clear()
     d.block_start = end
@@ -880,7 +878,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) -> AllocError!() {
 }
 
 // Writes the pending symbols and the end of the block with the codes of these lengths.
-write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) -> AllocError!() {
+write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) needs Alloc {
     lcode: [288]u16 = [288]u16(fill: 0)
     dcode: [30]u16 = [30]u16(fill: 0)
     canonical(llen, lcode[0..llen.len])
@@ -888,35 +886,35 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) -> AllocEr
     for s in d.syms {
         if s.len is 0 {
             v := usize(s.val)
-            try put(d, u32(lcode[v]), u32(llen[v]))
+            put(d, u32(lcode[v]), u32(llen[v]))
             continue
         }
         len := usize(s.len)
         ls := usize(LEN_SYM[len])
-        try put(d, u32(lcode[257 + ls]), u32(llen[257 + ls]))
-        if LEN_EXTRA[ls] > 0 { try put(d, (len - usize(LEN_BASE[ls])).wrap(u32), u32(LEN_EXTRA[ls])) }
+        put(d, u32(lcode[257 + ls]), u32(llen[257 + ls]))
+        if LEN_EXTRA[ls] > 0 { put(d, (len - usize(LEN_BASE[ls])).wrap(u32), u32(LEN_EXTRA[ls])) }
         dist := usize(s.val)
         ds := dist_sym(dist)
-        try put(d, u32(dcode[ds]), u32(dlen[ds]))
-        if DIST_EXTRA[ds] > 0 { try put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
+        put(d, u32(dcode[ds]), u32(dlen[ds]))
+        if DIST_EXTRA[ds] > 0 { put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
     }
-    try put(d, u32(lcode[256]), u32(llen[256]))
+    put(d, u32(lcode[256]), u32(llen[256]))
     return
 }
 
 // Writes `bytes` as stored blocks of at most 65535 bytes each.
-stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) -> AllocError!() {
+stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) needs Alloc {
     i: usize = 0
     while true {
         n := if bytes.len - i > 65535 { 65535 } else { bytes.len - i }
         final := last and i + n is bytes.len
-        try put(d, if final { 1 } else { 0 }, 1)
-        try put(d, 0, 2)
-        try flush_bits(d)
+        put(d, if final { 1 } else { 0 }, 1)
+        put(d, 0, 2)
+        flush_bits(d)
         len := n.wrap(u32)
-        try put(d, len, 16)
-        try put(d, len ~ 0xffff, 16)
-        try d.out.extend(bytes[i..i + n])
+        put(d, len, 16)
+        put(d, len ~ 0xffff, 16)
+        d.out.extend(bytes[i..i + n])
         i += n
         if i is bytes.len { break }
     }
@@ -925,51 +923,51 @@ stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) -> AllocError!() {
 
 /// Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
 /// (zlib's levels; a larger one traps).
-pub deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc {
+pub deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     assert(level <= 9, "compress: level above 9")
     d := Deflater(data: data, out: out, bits: 0, nbits: 0, effort: EFFORT[level], head: empty_slice(usize), prev: empty_slice(usize), syms: list(Sym), block_start: 0)
     defer d.syms.deinit()
     if level is 0 {
-        try stored(&d, data, true)
+        stored(&d, data, true)
         return
     }
-    d.head = try make(usize, usize(1) << HASH_BITS)
+    d.head = make(usize, usize(1) << HASH_BITS)
     defer free(d.head)
     d.head.fill(0)
-    d.prev = try make(usize, WSIZE)
+    d.prev = make(usize, WSIZE)
     defer free(d.prev)
     d.prev.fill(0)
-    try lz77(&d, level)
-    try end_block(&d, data.len, true)
-    try flush_bits(&d)
+    lz77(&d, level)
+    end_block(&d, data.len, true)
+    flush_bits(&d)
     return
 }
 
 /// Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
-pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc {
+pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     // The level hint of the header: fastest, fast, default or best.
     hint: u32 = if level < 2 { 0 } else if level < 6 { 1 } else if level is 6 { 2 } else { 3 }
     cmf: u32 = 0x78
     flg := hint << 6
     flg += 31 - (cmf * 256 + flg) % 31
-    try out.push(cmf.wrap(u8))
-    try out.push(flg.wrap(u8))
-    try deflate(data, out, level)
+    out.push(cmf.wrap(u8))
+    out.push(flg.wrap(u8))
+    deflate(data, out, level)
     sum := adler32.checksum(data)
-    for k in 0..4 { try out.push((sum >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
+    for k in 0..4 { out.push((sum >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
     return
 }
 
 /// Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header
 /// has no name, comment or time.
-pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc {
+pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     xfl: u8 = if level is 9 { 2 } else if level is 1 { 4 } else { 0 }
     // Magic, DEFLATE, no flags, no time, the level hint, and "unknown" for the OS.
-    try out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, 255))
-    try deflate(data, out, level)
+    out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, xfl, 255))
+    deflate(data, out, level)
     crc := crc32.checksum(data)
     size := data.len.wrap(u32)
-    for k in 0..4 { try out.push((crc >> (8 * k.wrap(u32))).wrap(u8)) }
-    for k in 0..4 { try out.push((size >> (8 * k.wrap(u32))).wrap(u8)) }
+    for k in 0..4 { out.push((crc >> (8 * k.wrap(u32))).wrap(u8)) }
+    for k in 0..4 { out.push((size >> (8 * k.wrap(u32))).wrap(u8)) }
     return
 }

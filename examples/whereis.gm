@@ -114,9 +114,9 @@ report :: fn(reply: ^const http.Reply, address: string) -> bool needs Out + Err 
 }
 
 /// The URL that asks the service at `api` about `address`.
-target :: fn(api, address: string, out: ^List(u8)) -> AllocError!() {
-    try out.extend(api)
-    try url.encode(out, address)
+target :: fn(api, address: string, out: ^List(u8)) needs Alloc {
+    out.extend(api)
+    url.encode(out, address)
 }
 
 usage :: fn() needs Err => eprint("usage: whereis [--api URL] [ADDRESS]\n")
@@ -138,7 +138,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
     asked := address else ""
     u := list(u8)
     defer u.deinit()
-    target(api, asked, &u)!
+    target(api, asked, &u)
     reply := http.get(string(u.items)) else e => {
         match e {
             .Url(_), .UnsupportedUrl => {
@@ -167,19 +167,19 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
     l := Net.listen("localhost", 0)!
     defer Net.close_listener(l)
     port := l.local_port()!
-    base := str.format("http://localhost:{}/json/", port)!
+    base := str.format("http://localhost:{}/json/", port)
     defer free(base)
     u := list(u8)
     defer u.deinit()
-    target(base, address, &u)!
+    target(base, address, &u)
     s := Net.connect("localhost", port)!
     defer Net.close(s)
     http.send_request(s, "GET", url.parse(string(u.items))!, empty_slice(http.Header), "")!
-    answer :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
-        try c.asked.extend(req.target)
+    answer :: fn(req: http.Request, res: ^http.Response) {
+        c.asked.extend(req.target)
         res.status = c.status
-        try res.add_header("Content-Type", "application/json; charset=utf-8")
-        try res.body.extend(c.body)
+        res.add_header("Content-Type", "application/json; charset=utf-8")
+        res.body.extend(c.body)
         return
     }
     _ = http.handle_connection(l.accept()!, answer)

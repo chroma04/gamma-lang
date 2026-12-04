@@ -68,9 +68,9 @@ unique :: fn(ids: ^IdAllocator, base: string) -> string needs Alloc {
     while find_used(ids, candidate) is not null {
         i := find_used(ids, base) else 0
         ids.used.items[i].count += 1
-        candidate = str.format("{}-{}", base, ids.used.items[i].count)!
+        candidate = str.format("{}-{}", base, ids.used.items[i].count)
     }
-    ids.used.push(UsedId(id: candidate, count: 0))!
+    ids.used.push(UsedId(id: candidate, count: 0))
     return candidate
 }
 
@@ -96,7 +96,7 @@ render_tree :: fn(t: ^Tree, doc: usize, cx: Context) -> Rendered needs Alloc + F
 // ----- writing -----
 
 write :: fn(r: ^Renderer, s: string) needs Alloc {
-    r.out.extend(s)!
+    r.out.extend(s)
 }
 
 write_escaped :: fn(r: ^Renderer, s: string) needs Alloc {
@@ -108,11 +108,11 @@ write_escaped :: fn(r: ^Renderer, s: string) needs Alloc {
             '>' => "&gt;"
             _ => continue
         }
-        r.out.extend(s[start..i])!
-        r.out.extend(entity)!
+        r.out.extend(s[start..i])
+        r.out.extend(entity)
         start = i + 1
     }
-    r.out.extend(s[start..])!
+    r.out.extend(s[start..])
 }
 
 /// Writes `s` as an attribute value: the body escapes and `"`.
@@ -123,7 +123,7 @@ write_attr :: fn(r: ^Renderer, s: string) needs Alloc {
             '<' => r.write("&lt;")
             '>' => r.write("&gt;")
             '"' => r.write("&quot;")
-            _ => r.out.push(c)!
+            _ => r.out.push(c)
         }
     }
 }
@@ -133,22 +133,22 @@ write_href :: fn(r: ^Renderer, s: string) needs Alloc {
     hex :: "0123456789ABCDEF"
     for c in s {
         if is_ascii_alnum(c) or c in "!#$%()*+,-./:;=?@_~" {
-            r.out.push(c)!
+            r.out.push(c)
         } else if c is '&' {
             r.write("&amp;")
         } else if c is '\'' {
             r.write("&#x27;")
         } else {
-            r.out.push('%')!
-            r.out.push(hex[c >> 4])!
-            r.out.push(hex[c & 15])!
+            r.out.push('%')
+            r.out.push(hex[c >> 4])
+            r.out.push(hex[c & 15])
         }
     }
 }
 
 /// Starts a new line unless the output is at the start of one.
 ensure_newline :: fn(r: ^Renderer) needs Alloc {
-    if r.out.items.len > 0 and r.out.items[r.out.items.len - 1] is not '\n' { r.out.push('\n')! }
+    if r.out.items.len > 0 and r.out.items[r.out.items.len - 1] is not '\n' { r.out.push('\n') }
 }
 
 // ----- blocks -----
@@ -214,7 +214,7 @@ render_block :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
                 if n.start is 1 {
                     r.write("<ol>\n")
                 } else {
-                    r.write(str.format("<ol start=\"{}\">\n", n.start)!)
+                    r.write(str.format("<ol start=\"{}\">\n", n.start))
                 }
             } else {
                 r.write("<ul>\n")
@@ -239,11 +239,11 @@ render_heading :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
     r.plain_text(id, &buf)
     text: string = buf.items
     hid := unique(&r.ids, slug(text))
-    r.write(str.format("<h{} id=\"{}\">", level, hid)!)
+    r.write(str.format("<h{} id=\"{}\">", level, hid))
     r.render_inlines(id)
-    if level in 2..=4 { r.write(str.format("<a class=\"anchor\" href=\"#{}\">#</a>", hid)!) }
-    r.write(str.format("</h{}>\n", level)!)
-    r.headings.push(Heading(level: level, id: hid, text: text))!
+    if level in 2..=4 { r.write(str.format("<a class=\"anchor\" href=\"#{}\">#</a>", hid)) }
+    r.write(str.format("</h{}>\n", level))
+    r.headings.push(Heading(level: level, id: hid, text: text))
 }
 
 render_table :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
@@ -313,7 +313,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         .Strike => r.wrap("del", id)
         .Link => {
             rw := links.rewrite_link(r.t.nodes.items[id].dest, r.cx.src, r.cx.out, r.cx.root)
-            if target := rw.target { r.link_targets.push(target)! }
+            if target := rw.target { r.link_targets.push(target) }
             r.write("<a href=\"")
             if r.t.nodes.items[id].email { r.write("mailto:") }
             r.write_href(rw.dest)
@@ -330,7 +330,7 @@ render_inline :: fn(r: ^Renderer, id: usize) needs Alloc + Fs {
         }
         .Image => {
             rw := links.rewrite_link(r.t.nodes.items[id].dest, r.cx.src, r.cx.out, r.cx.root)
-            if target := rw.target { r.link_targets.push(target)! }
+            if target := rw.target { r.link_targets.push(target) }
             r.write("<img src=\"")
             r.write_href(rw.dest)
             r.write("\" alt=\"")
@@ -368,8 +368,8 @@ plain_text :: fn(r: ^const Renderer, id: usize, out: ^List(u8)) needs Alloc {
     child := r.t.nodes.items[id].first
     while c := child {
         match r.t.nodes.items[c].kind {
-            .Text, .Code => out.extend(r.t.nodes.items[c].literal)!
-            .SoftBreak, .HardBreak => out.push(' ')!
+            .Text, .Code => out.extend(r.t.nodes.items[c].literal)
+            .SoftBreak, .HardBreak => out.push(' ')
             .HtmlInline => {}
             _ => r.plain_text(c, out)
         }

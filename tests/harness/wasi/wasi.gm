@@ -11,12 +11,12 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "services", run: services))!
-    out.push(kit.Test(name: "fibers", run: fibers))!
-    out.push(kit.Test(name: "exports_without_main", run: exports_without_main))!
-    out.push(kit.Test(name: "run_and_test_use_wasmtime", run: run_and_test_use_wasmtime))!
-    out.push(kit.Test(name: "traps_and_stack_overflow", run: traps_and_stack_overflow))!
-    out.push(kit.Test(name: "freestanding_wasm_is_still_freestanding", run: freestanding_wasm))!
+    out.push(kit.Test(name: "services", run: services))
+    out.push(kit.Test(name: "fibers", run: fibers))
+    out.push(kit.Test(name: "exports_without_main", run: exports_without_main))
+    out.push(kit.Test(name: "run_and_test_use_wasmtime", run: run_and_test_use_wasmtime))
+    out.push(kit.Test(name: "traps_and_stack_overflow", run: traps_and_stack_overflow))
+    out.push(kit.Test(name: "freestanding_wasm_is_still_freestanding", run: freestanding_wasm))
 }
 
 /// A fresh directory for test `name`.
@@ -25,7 +25,7 @@ tmp :: fn(t: ^kit.T, name: string) -> kit.Fail!string needs Alloc + Fs => t.scra
 /// Whether the tools are there.
 available :: fn(t: ^kit.T) -> kit.Fail!bool needs kit.Run {
     if not kit.runs("wasm-opt") or not kit.runs("wasmtime") or not kit.runs("clang") { return false }
-    dir := try tmp(t, str.format("probe-{}", t.name.len)!)
+    dir := try tmp(t, str.format("probe-{}", t.name.len))
     c := kit.join(dir, "probe.c")
     try t.write(c, "#include <stdio.h>\nint main(void) { puts(\"ok\"); return 0; }\n")
     cc := kit.command("clang")
@@ -211,13 +211,13 @@ STEPS :: [2]u64(100, 400)
 
 #export("fibers_sum")
 fibers_sum :: fn() -> u64 needs Sys {
-    return with heap_allocator(), Out + Err: system_output() { run() + STEPS[1] }
+    return with trapping(heap_allocator()), Out + Err: system_output() { run() + STEPS[1] }
 }
 `
 
 exports_without_main :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not try available(t) { return !t.skip("needs clang with a WASI sysroot, wasm-opt and wasmtime") }
-    b := try build(t, "exports", str.format("{}{}", FIBERS, EXPORTS)!, empty_slice(string))
+    b := try build(t, "exports", str.format("{}{}", FIBERS, EXPORTS), empty_slice(string))
     out := try t.run(wasmtime(b.dir, [_]string("run", "--invoke", "fibers_sum", b.module)))
     try t.check(out.success(), "{}", out.err)
     try t.expect_text("the output", "400 steps, sum 27800\n28200\n", out.out)

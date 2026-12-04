@@ -38,7 +38,7 @@ napper :: fn(s: ^Shared) needs fiber.Sched(Out + Clock) + Out + Clock {
     print("napper wakes\n")
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc + Clock {
+main :: fn() needs Out + Alloc + Clock {
     s := fiber.scheduler(Out + Clock)
     defer s.deinit()
     main_stack: [32768]u8 = ---

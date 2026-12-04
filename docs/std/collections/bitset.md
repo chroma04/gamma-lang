@@ -8,11 +8,11 @@ A set of small unsigned integers, one bit each.
 bs :: import "std/collections/bitset"
 
 test "a bitset" {
-    s := ok(bs.bitset(100))              // members are 0..100
+    s := bs.bitset(100)              // members are 0..100
     defer s.deinit()
     s.insert(3)
     s.insert(64)
-    got := ok(collect(s.items()))
+    got := collect(s.items())
     defer got.deinit()
     expect_eq(got.items, [_]usize(3, 64)[..])
 }
@@ -41,7 +41,7 @@ A set of the integers below its capacity, stored one bit each.
 ### `bitset`
 
 ```gamma
-bitset :: fn(n: usize) -> AllocError!BitSet needs Alloc
+bitset :: fn(n: usize) -> BitSet needs Alloc
 ```
 
 An empty set that can hold the integers `0..n`, using the current allocator.

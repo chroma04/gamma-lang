@@ -49,7 +49,7 @@ load :: fn(text: string, index: ^Index) -> usize!() needs Alloc {
         if fields.len is not 2 { return !row }
         at := moment(fields[0]) else return !row
         value := str.parse_float(f64, fields[1]) else return !row
-        index.put(at, value)!
+        index.put(at, value)
     }
     return
 }
@@ -88,10 +88,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         }
     }
     text := fs.read_all(args[1]) else e => {
-        match e {
-            .Io(err) => eprint("readings: {}: {}\n", args[1], io.describe(err))
-            .Alloc(_) => eprint("readings: out of memory\n")
-        }
+        eprint("readings: {}: {}\n", args[1], io.describe(e))
         return 2
     }
     defer free(text)

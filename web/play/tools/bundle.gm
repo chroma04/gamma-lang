@@ -27,7 +27,7 @@ main :: fn() needs Alloc + Env + Err + Fs {
         add_files(&w, spec[0..eq], spec[eq + 1..])
     }
     json.end_object(&w) else fail("cannot write JSON")
-    out.push('\n')!
+    out.push('\n')
     fs.write_all(args[1], out.items) else fail("cannot write the output")
 }
 
@@ -43,13 +43,13 @@ add_files :: fn(w: ^json.Writer, mount, dir: string) needs Alloc + Env + Err + F
     for r in fs.walk(dir) {
         e := r else fail("cannot read a directory")
         if e.kind is not .File or not e.path.ends_with(".gm") { continue }
-        found.push(dupe(e.path)!)!
+        found.push(dupe(e.path))
     }
     found.items.sort()
     for path in found.items {
         text := fs.read_all(path) else fail("cannot read a file")
         defer free(text)
-        json.key(w, str.format("{}{}", mount, path[dir.len..])!) else fail("cannot write JSON")
+        json.key(w, str.format("{}{}", mount, path[dir.len..])) else fail("cannot write JSON")
         json.write_string(w, string(text)) else fail("the file is not valid text")
     }
 }

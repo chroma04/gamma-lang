@@ -15,7 +15,7 @@ Tree :: struct(K, V: type) {
 
 tree :: fn(K, V: type) -> Tree(K, V) => Tree(K, V)()
 
-insert :: fn(K, V: type, t: ^Tree(K, V), key: K, value: V) -> AllocError!bool needs Alloc where Ord(K) {
+insert :: fn(K, V: type, t: ^Tree(K, V), key: K, value: V) -> bool needs Alloc where Ord(K) {
     link: ^?^Node(K, V) = &t.root
     while true {
         n := link^ else break
@@ -25,7 +25,7 @@ insert :: fn(K, V: type, t: ^Tree(K, V), key: K, value: V) -> AllocError!bool ne
         }
         link = if key < n.key { &n.left } else { &n.right }
     }
-    link^ = try new(T: Node(K, V), Node(K, V)(key: key, value: value))
+    link^ = new(T: Node(K, V), Node(K, V)(key: key, value: value))
     t.size += 1
     return true
 }
@@ -129,13 +129,13 @@ describe :: fn(a: ^const Animal) needs Out {
 
 teach :: fn(d: ^Dog) { d.tricks += 1 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     t := tree(i32, string)
     defer t.clear()
     keys := [_]i32(50, 30, 70, 20, 40, 60, 80, 35, 45, 65, 30)
     names := [_]string("fifty", "thirty", "seventy", "twenty", "forty", "sixty", "eighty", "t-five", "f-five", "s-five", "THIRTY")
     for i in 0..keys.len {
-        fresh := try t.insert(keys[i], names[i])
+        fresh := t.insert(keys[i], names[i])
         if not fresh { print("updated {}\n", keys[i]) }
     }
     print("size {}, height {}\n", t.size, height(t.root))
@@ -159,7 +159,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer words.clear()
     ws := [_]string("pear", "apple", "fig", "kiwi", "apple", "date")
     for w in ws {
-        _ = try words.insert(w, w.len.to(u32))
+        _ = words.insert(w, w.len.to(u32))
     }
     for k, v in words.entries() { print("{}:{} ", k, v) }
     print("\n")

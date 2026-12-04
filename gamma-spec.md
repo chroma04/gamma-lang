@@ -81,7 +81,7 @@ lines :: fn(text: string) needs Yield(string) {
 }
 
 // The signature says everything the function touches: a file system and an allocator.
-count_todos :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
+count_todos :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     text := try fs.read_all(path)            // from whatever allocator is current
     defer free(text)
     n: usize = 0
@@ -89,7 +89,7 @@ count_todos :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
     return n
 }
 
-main :: fn() -> fs.ReadError!() needs Fs + Alloc + Out {
+main :: fn() -> IoError!() needs Fs + Alloc + Out {
     scratch := arena.new()                   // the caller chooses where memory comes from
     defer scratch.deinit()
     with scratch.allocator() { print("{} to do\n", try count_todos("plan.txt")) }
@@ -447,7 +447,7 @@ Command-line arguments and the environment are obtained through the `Env` effect
 
 A target whose `target.os` is `.Freestanding` (§3.6) has no operating system: firmware, kernels, boot code. Everything that needs an operating system is absent, and the program supplies the rest itself through the same mechanisms a hosted program uses:
 
-- **No `main` and no ambient defaults.** The root module does not declare `main`. The program's entry points are its `#export`ed functions (§19.4), called by the startup code, interrupt table or host program it is linked with. An exported function's effect set is empty or `Sys`, so it installs every handler its body needs: an allocator over a static buffer (`std/fixed_buffer`), an `Out` handler that writes to a serial port with `@volatile_store`, a `Clock` handler that reads a timer register. The default handlers `heap_allocator()`, `system_io()` and `system_output()` (§21.1) do not exist there; naming one is a compile error.
+- **No `main` and no ambient defaults.** The root module does not declare `main`. The program's entry points are its `#export`ed functions (§19.4), called by the startup code, interrupt table or host program it is linked with. An exported function's effect set is empty or `Sys`, so it installs every handler its body needs: an allocator over a static buffer (`with trapping(fb.allocator())`, `std/fixed_buffer`), an `Out` handler that writes to a serial port with `@volatile_store`, a `Clock` handler that reads a timer register. The default handlers `heap_allocator()`, `system_io()` and `system_output()` (§21.1) do not exist there; naming one is a compile error.
 - **Traps call the program.** The program may declare one top-level function with the attribute `#trap_hook`, of type `fn(msg: string, loc: SourceLocation) -> never needs Sys`. A trap calls it with the reason and location (the location is unspecified in Fast builds) instead of writing to standard error and terminating the process (§18.5); it must not return, typically halting or resetting the machine. Without a hook, a trap executes the target's trap instruction. `#trap_hook` is a compile error on a hosted target.
 - **The build produces an object file** with the exported functions and the run-time support they use, to be linked by the target's toolchain; there is no executable. Fibers work as on hosted targets (their stacks are provided by the program, §14.1); Debug builds have no guard pages and no leak reports.
 
@@ -741,8 +741,8 @@ step :: fn(ps: Particles, dt: f32) {
     }
 }
 
-simulate :: fn(n: usize) -> AllocError!() needs Alloc + Out {
-    ps := try Particles.make(n)
+simulate :: fn(n: usize) needs Alloc + Out {
+    ps := Particles.make(n)
     defer ps.free()
     for i in 0..n { ps[i] = Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true) }
     step(ps, 0.5)
@@ -759,7 +759,7 @@ simulate :: fn(n: usize) -> AllocError!() needs Alloc + Out {
 - **Slicing and coercion.** `a[lo..hi]` and `a[..]` of an array place or a slice give a `#soa []S`, checked as slicing is (§7.9). `^#soa [N]S` coerces to `#soa []S`, `^const #soa [N]S` and `#soa []S` to `#soa []const S`, as for arrays (§5.5).
 - **Construction.** `#soa [N]S(e1, …, eN)`, `#soa [N]S(fill: s)`, and `---` when `S` is plain data.
 - **Iteration and comparison.** `for s in a` gathers each element in order. `is` compares the elements (for slices also the lengths), so it compares the columns; `@hash` agrees with it (§16.8). They are not ordered. Of the array methods (§21.3) they have only `a.copy_from(src)`, for an array place or a slice that is not `const`: `src` is coerced to `#soa []const S`, must have the same length (checked) and may overlap `a`; each column is copied as by the slice method. Formatting writes the columns: an array as `#soa [2]P(x: [1, 2], y: [3, 4])`, a slice as `(x: [1, 2], y: [3, 4])` (§21.6.1).
-- **Allocation.** For a slice type `T :: #soa []S`, `T.make(n) -> AllocError!T needs Alloc` allocates `n` elements, uninitialized as by `make` (§21.2), in one block that holds every column, each aligned for its type; `s.free() needs Alloc` releases it, and must be given exactly what `make` returned.
+- **Allocation.** For a slice type `T :: #soa []S`, `T.make(n) -> T needs Alloc` allocates `n` elements, uninitialized as by `make` (§21.2), in one block that holds every column, each aligned for its type; `s.free() needs Alloc` releases it, and must be given exactly what `make` returned.
 
 *Rationale:* the layout is one a C programmer would write (P1), and the costs are those of the C: `a[i].f` is one access, `a[i]` as a whole one per field (P2). Elements are not addressable because no `S` exists in memory; that rule is local to the expression (P5).
 
@@ -1431,6 +1431,8 @@ A deferred statement:
 - may not contain `return`, `try`, `resume`, or a `break`/`continue` that leaves the deferred statement;
 - may not perform `esc` or `ctl` operations that are not handled inside the deferred statement itself (that is, it may only *perform* `fn` operations; a `for` loop inside a `defer` is fine because the loop handles its own `Yield`).
 
+`Alloc` is the exception: a deferred statement may allocate. It runs under an `Alloc` handler whose `current` is the current allocator where the `defer` was written and whose `exhausted` traps (§15.2), so running out of memory during cleanup cannot become a second exit.
+
 *Rationale:* cleanup must run to completion and cannot be interrupted, suspended, or turned into a second exit.
 
 ### 8.9 Statement-level `when`
@@ -1727,7 +1729,7 @@ try retry(3, fn() => Net.send(conn, packet))   // Net is handled by retry's call
 `retry` performs no effects of its own and needs no effect annotation to accept callbacks that perform any. A callee that wants to *provide* an effect lists it:
 
 ```
-capture_output :: fn(body: fn() needs Out) -> AllocError![]u8 needs Alloc {
+capture_output :: fn(body: fn() needs Out) -> []u8 needs Alloc {
     text := list(u8)
     defer text.deinit()
     lo := io.ListOut(list: &text)             // io :: import "std/io"
@@ -1901,11 +1903,11 @@ with_expr = [ label ':' ] 'with' with_item { ',' with_item } [ 'on' expr ] block
 with_item = [ effect_set ':' ] expr
 ```
 
-`with h1, h2, … { B }` evaluates `h1`, `h2`, … left to right, then runs `B` with their handlers installed. `with a, b { B }` is equivalent to `with a { with b { B } }`: a later handler is inside the earlier ones, so effects required by `b`'s clauses (§12.6) may be handled by `a`, but not the reverse. List providers first: `with heap_allocator(), logger_that_allocates() { … }`. Two handlers for the same effect in one `with` is a compile error. `on s` is required if and only if some installed handler handles a `ctl` operation (§14.1).
+`with h1, h2, … { B }` evaluates `h1`, `h2`, … left to right, then runs `B` with their handlers installed. `with a, b { B }` is equivalent to `with a { with b { B } }`: a later handler is inside the earlier ones, so effects required by `b`'s clauses (§12.6) may be handled by `a`, but not the reverse. List providers first: `with trapping(heap_allocator()), logger_that_allocates() { … }`. Two handlers for the same effect in one `with` is a compile error. `on s` is required if and only if some installed handler handles a `ctl` operation (§14.1).
 
 A handler literal written directly in the `with` head must be parenthesized, since `{` begins the body: `with (handler Log { … }) { … }`.
 
-**Naming what a value installs.** A value `h` whose type has handler declarations (§12.6) installs one handler per declared effect. Written `E1 + E2: h`, a `with` item installs the handlers of exactly the listed effects (an effect set, §12.3, so a named set such as `SystemIo` stands for its effects); each must have a declaration for `h`'s type. The list is **required** when the type has declarations for two or more effects: `with Out + Err: &lines { … }`, `with heap_allocator(), SystemIo: system_io() { … }`. It may also name fewer than all of them, to install some of a value's handlers and leave the rest to the handlers outside. For a handler literal or a type with one declaration it is optional, and must name that one effect.
+**Naming what a value installs.** A value `h` whose type has handler declarations (§12.6) installs one handler per declared effect. Written `E1 + E2: h`, a `with` item installs the handlers of exactly the listed effects (an effect set, §12.3, so a named set such as `SystemIo` stands for its effects); each must have a declaration for `h`'s type. The list is **required** when the type has declarations for two or more effects: `with Out + Err: &lines { … }`, `with trapping(heap_allocator()), SystemIo: system_io() { … }`. It may also name fewer than all of them, to install some of a value's handlers and leave the rest to the handlers outside. For a handler literal or a type with one declaration it is optional, and must name that one effect.
 
 *Rationale:* a `with` that installs several effects at once should say so where it is written. Without the list, adding a `handler E for T` declaration would change, unseen, what every `with` over a `T` handles.
 
@@ -2084,7 +2086,7 @@ A general iterator can be turned into a pull-style generator by running it on a 
 A call of an iterator is not a value (§13.2), but an iterator can be passed to a function that runs it. An **iterator parameter** is a parameter of a second-class function type with no parameters whose effect set contains `Yield(T)`: `it: fn() needs Yield(T)` (§11.6). For such a parameter, an argument written as a call (`f(a1, …, an)`, a method call included) passes the iterator instead of running it. The callee `f` and the arguments `a1 … an` (and a method call's receiver) are evaluated once, left to right, before the call that receives the iterator and in the context outside it, as for the source of a `for` (§13.2). An operand that is a place (§7.2), such as a receiver the method takes by pointer or an array passed for a slice, is evaluated to that place: its indexes and dereferences are evaluated once, and the iterator uses the same storage each time. The function receives the function literal `fn() => f(v1, …, vn)` over those values and calls it to run the iterator, as many times as it chooses; only the call of `f` is repeated. `T` and the other type parameters in the parameter's type are inferred from the effects the call performs, as for any function literal argument (§16.2).
 
 ```
-words := try collect(str.fields(line))       // a List(string)
+words := collect(str.fields(line))       // a List(string)
 third := nth(str.split(csv, ","), 2)         // ?string
 n := count(runes(text))
 names.collect(m.keys())                      // List.collect appends
@@ -2291,13 +2293,14 @@ AllocVtable :: struct {
     pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool
     pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize)
 }
-Alloc :: effect { current: fn() -> Allocator }
-AllocError :: union { OutOfMemory }
+Alloc :: effect {
+    current:   fn() -> Allocator
+    exhausted: esc(size: usize, align: usize) -> never
+}
 ```
 
-An **`Allocator`** is a first-class handle. The **`Alloc`** effect supplies the *current* allocator. They serve different memory: **the effect for scoped memory, a value for owned memory.** Memory that dies inside the `with` that supplied the allocator comes from `Alloc`; a structure that outlives it captures an `Allocator` and frees through it, which is why `names.push(x)` does not need `Alloc`.
+An **`Allocator`** is a first-class handle. The **`Alloc`** effect supplies the *current* allocator, and decides what running out of memory means. Allocators serve different memory: **the effect for scoped memory, a value for owned memory.** Memory that dies inside the `with` that supplied the allocator comes from `Alloc.current()`; a structure that outlives it captures an `Allocator` and grows and frees through it.
 
-- **`Allocator` is itself a handler for `Alloc`**: the core library declares `handler Alloc for Allocator { current(self) => self }` (legal because both are declared in the same core module, §12.6), so `with arena.allocator() { … }` makes an arena current.
 - The core functions `new`, `make` and `free` (§21.2) perform `Alloc` and use `Alloc.current()`. They are for memory that dies inside the `with` that provided the allocator.
 - **Long-lived structures capture their allocator at construction** and use that stored handle for every later operation. A `List` created under the heap allocator keeps growing on the heap even when used inside an arena's `with`.
 
@@ -2305,14 +2308,33 @@ An **`Allocator`** is a first-class handle. The **`Alloc`** effect supplies the 
 names := list(string)                 // captures the current allocator (the heap)
 defer names.deinit()
 with arena.allocator() {
-    tmp := try make(u8, 256)          // from the arena
-    try names.push("ada")             // grows on the heap: the list kept its allocator
+    tmp := make(u8, 256)              // from the arena
+    names.push("ada")                 // grows on the heap: the list kept its allocator
+}
+```
+
+**Running out.** When an allocator cannot provide a block, the function that asked performs **`Alloc.exhausted(size, align)`**, whichever allocator it used: the current one, or one a structure stored. A request whose size overflows `usize` counts as `size` `@max_value(usize)`. So allocating functions return plain values (`make(u8, n)` is a `[]u8`, `names.push(x)` is `()`), and every function that may allocate performs `Alloc`, including `push` on a list that keeps its own allocator. The handler decides what happens, once, for everything under its `with`:
+
+- **`Allocator` is itself a handler for `Alloc`**: the core library declares `handler Alloc for Allocator needs Alloc { current(self) => self; exhausted(self, size, align) => Alloc.exhausted(size, align) }` (legal because both are declared in the same core module, §12.6). `with arena.allocator() { … }` makes an arena current and leaves running out to the `Alloc` handler outside.
+- **`trapping(a)`** is `a`, trapping when it runs out (`Trapping`, §21.2). Code with no `Alloc` handler outside it installs one of these: an exported function (§19.4), a thread's entry, a function that performs no effects but grows a structure it owns. The default handler of `main` is the heap, trapping (§21.2); a test that runs out of memory fails (§3.8); a deferred statement runs under a trapping handler (§8.8).
+- **A handler literal recovers**: its `exhausted` clause `break`s out of its `with` (or returns from the function). The exit unwinds every frame in between and runs their `defer` and `errdefer` statements (§12.7.1), so a structure that was half built is released as if an error had been returned. `out_of_memory(f)` (§21.2) runs `f` under such a handler and reports whether it ran out.
+
+```
+// A request handler that runs out answers 500; the server goes on.
+served := with (handler Alloc {
+    current() => Alloc.current()
+    exhausted(size, align) => break false
+}) {
+    handle(req, &res)
+    true
 }
 ```
 
 An allocator's `resize` and `free` receive the size and alignment that the block was allocated (or last resized) with; the core functions and library containers guarantee this. Freeing memory through an allocator other than the one that allocated it is undefined behavior. Debug builds tag every allocation with its allocator and trap on a mismatch, reporting both call sites.
 
-A function without `Alloc` in its effect set does not allocate through the current allocator, though it may allocate through an `Allocator` value it was given.
+A function without `Alloc` in its effect set does not allocate, unless it installs a handler for `Alloc` itself.
+
+*Rationale:* running out of memory is an `esc` operation rather than an error result because almost no caller of an individual allocation can do anything about it but pass it up. As a result type it put a `try` on every `push`, a `Memory` variant in error unions that had nothing to do with memory, and a choice on every call site that was the same at nearly all of them. As an effect operation the choice is made once, by the `with` that knows what to do, and recovery stays precise: the frames in between unwind through their `defer`s and `errdefer`s. An `Allocator` forwards `exhausted` rather than trapping so that a library that switches allocators (`with arena.allocator()` inside `json.parse`) cannot override its caller's choice.
 
 ### 15.3 No hidden allocation
 
@@ -2366,7 +2388,7 @@ At a call, type parameters may be omitted when they can be **inferred** from the
 biggest := max(scores) else 0        // T = i32, from scores: []i32 (coerced to []const T)
 names   := list(string)              // T is not inferable: a positional parameter
 bytes   := make_fill(T: u8, 64, 0)   // T by name: the literals alone would make it i32
-try names.push("ada")                // push(string, &names, "ada"): T inferred, & inserted (§7.10)
+names.push("ada")                    // push(string, &names, "ada"): T inferred, & inserted (§7.10)
 ```
 
 ### 16.3 Constraints
@@ -2404,7 +2426,7 @@ HashMap :: struct(K, V: type,
 }
 
 ids := hm.hash_map(string, u32)                             // @hash and `is`
-try ids.put("ada", 1)
+ids.put("ada", 1)
 
 names := hm.hash_map_with(K: string, u32, hash: ascii_fold_hash, eq: ascii_fold_eq)   // case-insensitive keys
 ```
@@ -2719,7 +2741,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 { … }
 
 #export("gm_load")
 load :: fn(path: cstring) -> c.c_int needs Sys {
-    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
         cfg := load_config(path_from(path)) else e => { last_error = code(e); return -1 }
         …
     }
@@ -2868,7 +2890,7 @@ The universe holds the **effects** but not their **operations**, with one except
 | Category | Names |
 | --- | --- |
 | reserved type names | `u1`…`u128`, `i1`…`i128`, `usize`, `isize`, `f16`, `f32`, `f64`, `bool`, `never`, `type`, `rawptr`, `cont` |
-| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Allocator`, `AllocVtable`, `AllocError`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `TermSize`, `MemoryOrder`, `List` |
+| types | `string`, `cstring`, `rune`, `Range`, `RangeIncl`, `Allocator`, `AllocVtable`, `Trapping`, `IoError`, `Instant`, `Duration`, `SourceLocation`, `TermSize`, `MemoryOrder`, `List` |
 | effects | `Yield`, `Alloc`, `Out`, `Err`, `In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, `Env`, `Sys`, `Test` |
 | operations | `yield` only; the others are reached through their effects |
 | functions | `range`, `range_incl`, `each`, `each_ptr`, `enumerate`, `reversed`, `zip`, `collect`, `count`, `nth`, `bytes`, `runes`, `empty_slice`, `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `free`, `free_aligned`, `destroy`, `list`, `print`, `eprint`, `trap`, `assert`, `expect`, `expect_eq`, `ok`, and the default handlers `heap_allocator`, `system_io` and `system_output` (§19.4) |
@@ -2877,15 +2899,25 @@ The universe holds the **effects** but not their **operations**, with one except
 ### 21.2 Allocation
 
 ```
-new          :: fn(T: type, init: T) -> AllocError!^T needs Alloc
-make         :: fn(T: type, n: usize) -> AllocError![]T needs Alloc where Plain(T)
-make_fill    :: fn(T: type, n: usize, x: T) -> AllocError![]T needs Alloc
-make_aligned :: fn(T: type, n: usize, align: usize) -> AllocError![]T needs Alloc where Plain(T)
+new          :: fn(T: type, init: T) -> ^T needs Alloc
+make         :: fn(T: type, n: usize) -> []T needs Alloc where Plain(T)
+make_fill    :: fn(T: type, n: usize, x: T) -> []T needs Alloc
+make_aligned :: fn(T: type, n: usize, align: usize) -> []T needs Alloc where Plain(T)
 free         :: fn(T: type, s: []const T) needs Alloc
 free_aligned :: fn(T: type, s: []const T, align: usize) needs Alloc
 destroy      :: fn(T: type, p: ^const T) needs Alloc
-dupe         :: fn(T: type, s: []const T) -> AllocError![]T needs Alloc
+dupe         :: fn(T: type, s: []const T) -> []T needs Alloc
 ```
+
+These functions return what they allocated: when the current allocator cannot provide it, they perform `Alloc.exhausted` (§15.2), and so does a size that overflows `usize`.
+
+```
+Trapping      :: struct { a: Allocator }                // handler Alloc for Trapping: running out traps
+trapping      :: fn(a: Allocator) -> Trapping
+out_of_memory :: fn(f: fn() needs Alloc) -> bool needs Alloc
+```
+
+`trapping(a)` is the handler for code with no `Alloc` handler outside it: memory comes from `a`, and running out traps (§15.2). The default handler of `main` (§19.4) is `trapping(heap_allocator())`. `out_of_memory(f)` runs `f`, with the current allocator, under a handler that ends it if it runs out: its pending `defer` and `errdefer` statements run (§12.7.1), and the result is `true`; otherwise `false`.
 
 `make` returns uninitialized storage (filled with `0xAA` in Debug builds), so it requires a plain-data element type; `make_fill` works for any type. `new(T: X, ---)` is allowed when `X` is plain-data (§4.4).
 
@@ -2932,7 +2964,7 @@ bytes      :: fn(s: string) needs Yield(u8)
 runes      :: fn(s: string) needs Yield(rune)
 zip        :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B))
 
-collect    :: fn(T: type, it: fn() needs Yield(T)) -> AllocError!List(T) needs Alloc
+collect    :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc
 count      :: fn(T: type, it: fn() needs Yield(T)) -> usize
 nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 ```
@@ -2949,22 +2981,23 @@ nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 // core/list
 List   :: struct(T: type) { pub using items: []T; cap: usize; alloc: Allocator }    // l.len is the length
 list   :: fn(T: type) -> List(T) needs Alloc                        // captures Alloc.current()
-push   :: fn(T: type, l: ^List(T), x: T) -> AllocError!()
-extend :: fn(T: type, l: ^List(T), xs: []const T) -> AllocError!()
-insert :: fn(T: type, l: ^List(T), i: usize, x: T) -> AllocError!()  // traps if i > len
-reserve :: fn(T: type, l: ^List(T), extra: usize) -> AllocError!()    // room for `extra` more
+push   :: fn(T: type, l: ^List(T), x: T) needs Alloc
+extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc
+insert :: fn(T: type, l: ^List(T), i: usize, x: T) needs Alloc       // traps if i > len
+reserve :: fn(T: type, l: ^List(T), extra: usize) needs Alloc         // room for `extra` more
 pop    :: fn(T: type, l: ^List(T)) -> ?T
 remove :: fn(T: type, l: ^List(T), i: usize) -> T                  // keeps the order
 swap_remove :: fn(T: type, l: ^List(T), i: usize) -> T             // moves the last element into i
 truncate :: fn(T: type, l: ^List(T), n: usize)                      // keeps the first n
 clear  :: fn(T: type, l: ^List(T))
 deinit :: fn(T: type, l: ^List(T))                                 // frees through l.alloc
-into_slice :: fn(T: type, l: ^List(T)) -> AllocError![]T          // hands over the storage, sized exactly
-collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) -> AllocError!()   // appends what `it` yields
-write  :: fn(A: type, l: ^List(u8), template :: string, args: ..A) -> AllocError!()  // @write into the list
+into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc          // hands over the storage, sized exactly
+collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc   // appends what `it` yields
+write  :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc  // @write into the list
+allocator :: fn(T: type, l: ^const List(T)) -> Allocator           // the allocator it captured
 ```
 
-The list captures `Alloc.current()` at construction and never performs `Alloc` afterwards (§15.2). To grow, it first asks that allocator to `resize` its block in place and allocates a larger one only if that fails. It embeds its `items` (§5.10.3): `l[i]`, `l.len`, `l[a..b]` and `for x in l` are those of the slice, and a list passes where a slice is expected. `into_slice` leaves the list empty; the slice is released with `free` under the allocator the list captured.
+The list captures `Alloc.current()` at construction and allocates from it afterwards; the functions that grow it perform `Alloc` only for `Alloc.exhausted`, when that allocator runs out (§15.2). To grow, it first asks that allocator to `resize` its block in place and allocates a larger one only if that fails. It embeds its `items` (§5.10.3): `l[i]`, `l.len`, `l[a..b]` and `for x in l` are those of the slice, and a list passes where a slice is expected. `into_slice` leaves the list empty; the slice is released with `free` under the allocator the list captured.
 
 ### 21.6 Diagnostics and output
 
@@ -3247,9 +3280,9 @@ Requirements:
 Modules follow the core library's conventions, so that learning one teaches the rest:
 
 - **Names.** A module is named by its subject as a noun (`std/time`, `std/path`), never `util` or `misc`. Functions are named by what they produce or do; a function and its allocating variant differ by a documented suffix or module, not by overloading.
-- **Text and bytes out.** An operation that produces text or bytes has a form writing into a caller-supplied buffer (returning the used part, trapping only on a documented size precondition) or appending to a `List(u8)` (returning `AllocError!()`); a form that allocates its result performs `Alloc` and returns `AllocError![]u8`, released with `free`.
+- **Text and bytes out.** An operation that produces text or bytes has a form writing into a caller-supplied buffer (returning the used part, trapping only on a documented size precondition) or appending to a `List(u8)`; a form that allocates its result performs `Alloc` and returns a `[]u8`, released with `free`. Running out of memory is `Alloc.exhausted` (§15.2), never a variant of a module's error union.
 - **Text in.** Parsers take a `string` and return `E!T` with an error union whose variants carry the position of the problem.
-- **Containers** capture the current allocator at construction and never perform `Alloc` afterwards, as `List` does (§21.5).
+- **Containers** capture the current allocator at construction and allocate from it afterwards, as `List` does (§21.5); their growing functions perform `Alloc` for `Alloc.exhausted`. A function that grows a container it owns without performing `Alloc` installs `trapping(c.allocator())` around the growth.
 - **Sequences** are produced by iterators (`Yield`, §13) rather than by returning allocated arrays, unless the caller asks for a collection.
 - **Effects.** A replaceable service (logging, randomness, time) is an effect or a handler of an ambient effect, so callers and tests can substitute it with `with`. A module that talks to the world (a client or a server) does so through the ambient effects, so its programs run against the test handlers too.
 - **Stability.** A released public name changes only through `#deprecated` (§20.2) for at least one release before removal.

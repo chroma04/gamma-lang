@@ -63,8 +63,8 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
             if id := cx.point(span) {
                 old := tir.mk(body.ty, body.kind, span)
                 stmts := list(tir.Stmt)
-                stmts.push(cover_stmt(s, id, span))!
-                block := new(tir.Block(stmts: stmts.items, tail: old, span: span))!
+                stmts.push(cover_stmt(s, id, span))
+                block := new(tir.Block(stmts: stmts.items, tail: old, span: span))
                 body^ = tir.Expr(ty: body.ty, kind: .Block(block), span: span)
             }
         }
@@ -83,7 +83,7 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
     for i in 0..s.fns.len {
         if not is_test(s.fns[i].name) { continue }
         b := s.def_of(i.to(u32)).body else continue
-        tests.push(b.span)!
+        tests.push(b.span)
     }
     out := list(bool)
     for i in 0..s.fns.len {
@@ -95,7 +95,7 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
             if t.file is sig.span.file and t.lo <= sig.span.lo and sig.span.hi <= t.hi { in_test = true }
         }
         has_body := s.def_of(i.to(u32)).body is not null
-        out.push(has_body and not generated and not is_test(name) and not in_test)!
+        out.push(has_body and not generated and not is_test(name) and not in_test)
     }
     return out
 }
@@ -107,7 +107,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
         path := cx.s.l.sm.file(span.file).path
         canon := pkg.canonicalize(path) else path
         yes := under(canon, cx.scope.root) and not under(canon, cx.scope.std)
-        cx.in_scope.put(span.file, yes)!
+        cx.in_scope.put(span.file, yes)
         yes
     }
     if not inside { return null }
@@ -115,8 +115,8 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     key := (span.file, line)
     if id := cx.ids.get(key) { return id }
     id := cx.map.points.len.to(u32)
-    cx.map.points.push((file: span.file, line: line))!
-    cx.ids.put(key, id)!
+    cx.map.points.push((file: span.file, line: line))
+    cx.ids.put(key, id)
     return id
 }
 
@@ -134,12 +134,12 @@ block :: fn(cx: ^Instrument, b: ^tir.Block) needs Alloc + Fs {
     stmts := list(tir.Stmt)
     for st in b.stmts {
         if span := stmt_span(st) {
-            if id := cx.point(span) { stmts.push(cover_stmt(cx.s, id, span))! }
+            if id := cx.point(span) { stmts.push(cover_stmt(cx.s, id, span)) }
         }
-        stmts.push(st)!
+        stmts.push(st)
     }
     if t := b.tail {
-        if id := cx.point(t.span) { stmts.push(cover_stmt(cx.s, id, t.span))! }
+        if id := cx.point(t.span) { stmts.push(cover_stmt(cx.s, id, t.span)) }
     }
     b.stmts = stmts.items
 }
@@ -166,7 +166,7 @@ add_counts :: fn(counts: ^List(u32), text: string) needs Alloc {
     i: usize = 0
     for l in str.lines(text) {
         n := str.parse_int(u32, str.trim(l)) else 0
-        while counts.len <= i { counts.push(0)! }
+        while counts.len <= i { counts.push(0) }
         counts[i] = counts[i] +% n
         i += 1
     }
@@ -182,9 +182,9 @@ Hit :: struct {
 /// Whether path `a` sorts before path `b`, name by name.
 path_less :: fn(a, b: string) -> bool needs Alloc {
     x := list(string)
-    for c in str.split(a, "/") { x.push(c)! }
+    for c in str.split(a, "/") { x.push(c) }
     y := list(string)
-    for c in str.split(b, "/") { y.push(c)! }
+    for c in str.split(b, "/") { y.push(c) }
     n := x.len.min(y.len)
     for i in 0..n {
         if x[i] is not y[i] { return bytes_less(x[i], y[i]) }
@@ -210,8 +210,8 @@ chars :: fn(s: string) -> usize {
 /// `s` followed by spaces up to `width` characters.
 pad :: fn(s: string, width: usize) -> string needs Alloc {
     out := list(u8)
-    out.extend(s)!
-    for _ in chars(s)..width { out.push(' ')! }
+    out.extend(s)
+    for _ in chars(s)..width { out.push(' ') }
     return out.items
 }
 
@@ -226,10 +226,10 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         path := canon.get(p.file) else {
             given := s.l.sm.file(p.file).path
             c := pkg.canonicalize(given) else given
-            canon.put(p.file, c)!
+            canon.put(p.file, c)
             c
         }
-        all.push(Hit(path: path, line: p.line, hits: if i < counts.len { counts[i] } else { 0 }))!
+        all.push(Hit(path: path, line: p.line, hits: if i < counts.len { counts[i] } else { 0 }))
     }
     all.items.sort_by(fn(a, b: ^const Hit) -> bool {
         if a.path is not b.path { return path_less(a.path, b.path) }
@@ -242,13 +242,13 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         if n > 0 and lines[n - 1].path is h.path and lines[n - 1].line is h.line {
             lines[n - 1].hits = lines[n - 1].hits.max(h.hits)
         } else {
-            lines.push(h)!
+            lines.push(h)
         }
     }
     // The files, as the ranges of their lines.
     files := list((lo: usize, hi: usize))
     for i, h in enumerate(lines.items) {
-        if i is 0 or lines[i - 1].path is not h.path { files.push((lo: i, hi: i + 1))! } else { files[files.len - 1].hi = i + 1 }
+        if i is 0 or lines[i - 1].path is not h.path { files.push((lo: i, hi: i + 1)) } else { files[files.len - 1].hi = i + 1 }
     }
     print("\n")
     if files.len is 0 {
@@ -263,7 +263,7 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
                 rel = path[scope.root.len..]
                 if rel.starts_with("/") { rel = rel[1..] }
             }
-            names.push(rel)!
+            names.push(rel)
             width = width.max(chars(rel))
         }
         print("coverage (lines run):\n")
@@ -277,20 +277,20 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
             n := f.hi - f.lo
             total_hit += hit
             total_all += n
-            print("  {} {:>5}/{:<5} {:>6}%\n", pad(names[i], width), hit, n, str.format("{:.1}", percent(hit, n))!)
+            print("  {} {:>5}/{:<5} {:>6}%\n", pad(names[i], width), hit, n, str.format("{:.1}", percent(hit, n)))
         }
-        print("  {} {:>5}/{:<5} {:>6}%\n", pad("total", width), total_hit, total_all, str.format("{:.1}", percent(total_hit, total_all))!)
+        print("  {} {:>5}/{:<5} {:>6}%\n", pad("total", width), total_hit, total_all, str.format("{:.1}", percent(total_hit, total_all)))
     }
     out := lcov else return true
     text := list(u8)
     for f in files {
-        text.write("TN:\nSF:{}\n", lines[f.lo].path)!
+        text.write("TN:\nSF:{}\n", lines[f.lo].path)
         hit: usize = 0
         for h in lines[f.lo..f.hi] {
-            text.write("DA:{},{}\n", h.line, h.hits)!
+            text.write("DA:{},{}\n", h.line, h.hits)
             if h.hits > 0 { hit += 1 }
         }
-        text.write("LF:{}\nLH:{}\nend_of_record\n", f.hi - f.lo, hit)!
+        text.write("LF:{}\nLH:{}\nend_of_record\n", f.hi - f.lo, hit)
     }
     fs.write_all(out, text.items) else e => {
         eprint("gamma: cannot write {}: {}\n", out, load.os_error_text(e))

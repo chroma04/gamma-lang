@@ -34,7 +34,7 @@ handler Coro for ^Sched needs Host {
         // is free again.
         if cur.finished {
             k.cancel()
-            f.free_stacks.push(cur.host_stack)!
+            f.free_stacks.push(cur.host_stack)
             cur.host_stack = empty_slice(u8)
         } else {
             cur.k = k
@@ -237,7 +237,7 @@ STACK_RESERVE :: u64(8192)
 
 /// Runs `body` as the root coroutine, under the scheduler; returns what it returns.
 run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome needs Host {
-    m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0))!
+    m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0))
     sched := Sched(m: m)
     stack := root_host_stack()!
     defer libc.free(stack.ptr)
@@ -271,7 +271,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     rec := &m.fib.coros[us(id)]
     m.set_stack_floor(rec.host_stack.len)
     m.scratch = Scratch(chunks: list([]u8), cur: 0, top: 0)
-    m.scratch.chunks.push(make_fill(FIBER_CHUNK, u8(0))!)!
+    m.scratch.chunks.push(make_fill(FIBER_CHUNK, u8(0)))
     m.argv = list([]u8)
     m.depth = 0
     m.fiber_stack = rec.stack
@@ -313,7 +313,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
 
 FIBER_CHUNK :: usize(64 << 10)
 
-aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: fiber aborted", span: source.DUMMY, trace: list(TraceCall)))!)
+aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: fiber aborted", span: source.DUMMY, trace: list(TraceCall))))
 
 /// Passes control to coroutine `to` with `msg` and waits until a message comes back.
 handoff :: fn(m: ^Machine, to: u32, msg: Msg) -> Msg needs Run {
@@ -360,7 +360,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     rec.owner = owner
     rec.state = state
     rec.stack = budget
-    if w := m.with_rec(owner) { w.owned.push(id)! }
+    if w := m.with_rec(owner) { w.owned.push(id) }
     return id
 }
 
@@ -378,14 +378,14 @@ add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs
     }
     if host.len is 0 { host = host_stack(want)! }
     id := m.fib.coros.len.to(u32)
-    arg := new(CoroArg(m: m, id: id))!
-    m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))!
+    arg := new(CoroArg(m: m, id: id))
+    m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))
     return id
 }
 
 check_stack :: fn(m: ^Machine, span: source.Span, stack: []const u8) -> Flow!() needs Alloc {
     len := m.slice_parts(stack).len
-    if not m.fast() and len < MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", MIN_STACK, len)!) }
+    if not m.fast() and len < MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", MIN_STACK, len)) }
 }
 
 /// The driver loop of a `with … on` whose body runs on fiber `first`.
@@ -399,8 +399,8 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
                 k := m.tmp(2 * m.ptr_bytes)
                 m.put_cont(k, x.fiber, epoch)
                 args := list([]u8)
-                args.extend(x.args)!
-                args.push(k)!
+                args.extend(x.args)
+                args.push(k)
                 r := m.call_clause(span, x.node, x.op, args.items, empty_slice(u8))
                 args.deinit()
                 m.release(mk)
@@ -433,7 +433,7 @@ complete_ok :: fn(m: ^Machine, span: source.Span, key: WithKey) -> Flow!() needs
     if n > 0 {
         m.abort_all(span, key)
         s := if n is 1 { "" } else { "s" }
-        return !m.trap(span, str.format("with completed while {} fiber{} {} suspended", n, s, if n is 1 { "is" } else { "are" })!)
+        return !m.trap(span, str.format("with completed while {} fiber{} {} suspended", n, s, if n is 1 { "is" } else { "are" }))
     }
 }
 
@@ -473,7 +473,7 @@ abort_all :: fn(m: ^Machine, span: source.Span, key: WithKey) needs Run {
     rest := list(u32)
     for id in w.owned {
         r := &m.fib.coros[us(id)]
-        if r.started and not r.finished { rest.push(id)! }
+        if r.started and not r.finished { rest.push(id) }
     }
     for id in rest { _ = m.switch_to(span, key, id, .Abort) }
     rest.deinit()
@@ -521,7 +521,7 @@ ctl_perform :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
     rec := &m.fib.coros[us(id)]
     rec.epoch += 1
     rec.state = .Suspended(key)
-    w.suspended.push(id)!
+    w.suspended.push(id)
     match m.handoff(w.driver, .Perform(id, n, op, args, span)) {
         .Resume(v) => {
             dst.copy_from(v[0..dst.len])

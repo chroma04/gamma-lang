@@ -9,7 +9,7 @@ next :: fn(c: ^i32) -> i32 needs Out {
 }
 
 forward :: fn(A: type, template :: string, args: ..A) needs Out + Alloc {
-    s := str.format(template, ..args)!
+    s := str.format(template, ..args)
     print("<{}>\n", s)
 }
 
@@ -26,7 +26,7 @@ main :: fn() needs Out + Alloc {
     bytes: []const u8 = "tab\there\x01"
     print("{:q}\n", bytes)
     print("{0}={0:q}\n", "")
-    s := str.format("{0}-{0}-{1:q}", 1, "z")!
+    s := str.format("{0}-{0}-{1:q}", 1, "z")
     print("{}\n", s)
     forward("{1} {0} {0:q}", "a b", "c")
     forward("{0:q}", "\n")

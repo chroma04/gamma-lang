@@ -11,7 +11,7 @@ test "allocations from a buffer" {
     store: [4096]u8 = ---
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {               // allocations come from `store`
-        xs := ok(make(u32, 10))
+        xs := make(u32, 10)
         xs[9] = 1
     }
     expect(fb.bytes_used() >= 40)
@@ -30,7 +30,7 @@ FixedBuffer :: struct {
 
 Allocates from a buffer the caller owns, front to back. Freeing or resizing works
 only for the most recent allocation (others are kept until `reset`); when the
-buffer is full, allocation fails with `OutOfMemory`.
+buffer is full, allocation fails (`Alloc.exhausted`).
 
 ## Functions
 

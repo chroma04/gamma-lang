@@ -81,7 +81,7 @@ pub defaults :: fn(body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs +
         var(name) => @env_var(name)
         exit(code) => break code
     }
-    exit_code: ?u8 = with heap_allocator(), SystemIo: system_io(), Out + Err: system_output(), environment {
+    exit_code: ?u8 = with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), environment {
         body()
         null
     }
@@ -219,10 +219,10 @@ pub Channel :: struct(T: type) {
 }
 
 /// A channel holding up to `capacity` (at least 1) values, using the current allocator.
-pub channel :: fn(T: type, capacity: usize) -> AllocError!Channel(T) needs Alloc {
+pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
     assert(capacity >= 1, "a channel needs room for at least one value")
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) else Alloc.exhausted(@size_of(T) * capacity, @align_of(T))
     return Channel(T)(
         buf: raw.cast([^]T)[0..capacity], head: 0, count: 0, closed: false,
         m: mutex(), not_empty: condvar(), not_full: condvar(), alloc: a)

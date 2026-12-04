@@ -93,7 +93,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
     for p in found {
         rel := path.relative_to(p, cfg.root) else p
         name := path.relative_to(p, kit.join(cfg.root, DIR)) else p
-        out.push(kit.Test(name: name, run: run_one, param: rel))!
+        out.push(kit.Test(name: name, run: run_one, param: rel))
     }
 }
 
@@ -103,9 +103,9 @@ collect :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
         e := r else return
         p := kit.join(dir, e.name)
         if e.kind is .Dir {
-            if path.extension(e.name) is "test" { out.push(p)! } else { collect(p, out) }
+            if path.extension(e.name) is "test" { out.push(p) } else { collect(p, out) }
         } else if path.extension(e.name) is "gm" {
-            out.push(p)!
+            out.push(p)
         }
     }
 }
@@ -114,7 +114,7 @@ collect :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
     for r in fs.walk(dir) {
         e := r else continue
-        if e.kind is .File and path.extension(e.path) is "gm" { out.push(dupe(e.path)!)! }
+        if e.kind is .File and path.extension(e.path) is "gm" { out.push(dupe(e.path)) }
     }
     out.items.sort()
 }
@@ -123,7 +123,7 @@ gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 with_ext :: fn(p, ext: string) -> string needs Alloc {
     e := path.extension(p)
     stem := if e.len > 0 { p[0..p.len - e.len - 1] } else { p }
-    return str.format("{}.{}", stem, ext)!
+    return str.format("{}.{}", stem, ext)
 }
 
 pub Stage :: union { Lex, Parse, Check, Run, Test, Lint }
@@ -206,7 +206,7 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
                 "NOTE" => "note"
                 _ => return !t.fail("{}:{}: unknown annotation `{}`", file, line_no, sev)
             }
-            e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))!
+            e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))
         }
     }
     return
@@ -224,7 +224,7 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
             _ => return !t.fail("{}: unknown stage `{}`", file, str.trim(v))
         }
     } else if v := str.strip_prefix(d, "lint:") {
-        for w in str.fields(v) { e.lint_args.push(w)! }
+        for w in str.fields(v) { e.lint_args.push(w) }
     } else if d is "dump" {
         e.dump = true
     } else if d is "stderr" {
@@ -293,7 +293,7 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         located: ?(file: string, rest: string) = null
         for f in files {
             // Diagnostics name files with `/` on every system.
-            prefix := str.format("{}:", forward_slashes(f))!
+            prefix := str.format("{}:", forward_slashes(f))
             if rest := str.strip_prefix(line, prefix) {
                 located = (file: f, rest: rest)
                 break
@@ -302,8 +302,8 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         at := located else {
             // Diagnostics without a location still count.
             for sev in ("error", "warning") {
-                if msg := str.strip_prefix(line, str.format("{}: ", sev)!) {
-                    out.push(Reported(file: null, line: 0, severity: sev, message: msg))!
+                if msg := str.strip_prefix(line, str.format("{}: ", sev)) {
+                    out.push(Reported(file: null, line: 0, severity: sev, message: msg))
                 }
             }
             continue
@@ -322,16 +322,16 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
         if sp := str.split_once(sev, "[") {
             sev = sp.before
             rule := str.strip_suffix(sp.after, "]") else sp.after
-            message = str.format("[{}] {}", rule, msg)!
+            message = str.format("[{}] {}", rule, msg)
         }
         if sev in ("error", "warning", "note") {
-            out.push(Reported(file: at.file, line: line_no, severity: sev, message: message))!
+            out.push(Reported(file: at.file, line: line_no, severity: sev, message: message))
         }
     }
     return out
 }
 
-forward_slashes :: fn(s: string) -> string needs Alloc => str.replace_alloc(s, "\\", "/")!
+forward_slashes :: fn(s: string) -> string needs Alloc => str.replace_alloc(s, "\\", "/")
 
 /// Standard error with the standard library's directory, which differs between checkouts,
 /// written as `<std>` and the rest of such a path with `/` separators, and without the
@@ -340,7 +340,7 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
     text := driver.strip_wasm_trap_report(stderr)
     native := t.repo("lib/std")
     forward := forward_slashes(native)
-    back := str.replace_alloc(native, "/", "\\")!
+    back := str.replace_alloc(native, "/", "\\")
     out := list(u8)
     for line in lines_with_breaks(text) {
         found: ?(at: usize, len: usize) = null
@@ -351,15 +351,15 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
             }
         }
         f := found else {
-            out.extend(line)!
+            out.extend(line)
             continue
         }
         rest := line[f.at + f.len..]
         end := str.find(rest, ":") else rest.len
-        out.extend(line[0..f.at])!
-        out.extend("<std>")!
-        out.extend(forward_slashes(rest[0..end]))!
-        out.extend(rest[end..])!
+        out.extend(line[0..f.at])
+        out.extend("<std>")
+        out.extend(forward_slashes(rest[0..end]))
+        out.extend(rest[end..])
     }
     return out.items
 }
@@ -396,9 +396,9 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     lane := if mode is "safe" { "[C back end, Safe build]" } else { "[C back end]" }
     c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"))
     if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" { c.arg("-g") }
-    if m := mode { c.arg(str.format("--mode={}", m)!) }
+    if m := mode { c.arg(str.format("--mode={}", m)) }
     if f := exp.filter {
-        if command is "test" { c.arg(str.format("--filter={}", f)!) }
+        if command is "test" { c.arg(str.format("--filter={}", f)) }
     }
     c.arg(target)
     if t.cfg.os_kind is "wasi" { c.set("TMPDIR", wasi_tmp_dir(t)) }
@@ -407,11 +407,11 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
     problems := list(u8)
     code := out.code()
     if code is not exp.exit {
-        problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, exp.exit, out.err)!
+        problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, exp.exit, out.err)
     }
-    if d := try t.golden_diff(str.format("{} output", lane)!, golden, out.out) { problems.write("{}", d)! }
+    if d := try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}", d) }
     if g := stderr_golden {
-        if d := try t.golden_diff(str.format("{} standard error", lane)!, g, normalize_stderr(t, out.err)) { problems.write("{}", d)! }
+        if d := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
     return
@@ -427,7 +427,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         main := kit.join(p, "main")
         if fs.exists(main) { target = main }
     } else {
-        files.push(p)!
+        files.push(p)
     }
     exp := try parse_expectations(t, files.items)
     cfg := t.cfg
@@ -449,10 +449,10 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if exp.stage is .Lint { c.args(exp.lint_args.items) }
     if exp.dump { c.arg("--dump") }
     if is_run_or_test(exp.stage) {
-        if m := exp.mode { c.arg(str.format("--mode={}", m)!) }
+        if m := exp.mode { c.arg(str.format("--mode={}", m)) }
     }
     if exp.stage is .Test {
-        if f := exp.filter { c.arg(str.format("--filter={}", f)!) }
+        if f := exp.filter { c.arg(str.format("--filter={}", f)) }
     }
     if exp.native and is_run_or_test(exp.stage) {
         if not cfg.c { return !t.skip("needs the C back end") }
@@ -479,17 +479,17 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             }
         }
         if i := found { _ = reported.remove(i) } else {
-            missing.write("  {}:{}: expected {} containing {}\n", d.file, d.line, d.severity, kit.quote(d.message))!
+            missing.write("  {}:{}: expected {} containing {}\n", d.file, d.line, d.severity, kit.quote(d.message))
         }
     }
-    if missing.len > 0 { problems.write("missing diagnostics:\n{}", missing.items)! }
+    if missing.len > 0 { problems.write("missing diagnostics:\n{}", missing.items) }
     // Notes (secondary locations) need not be expected.
     unexpected := list(u8)
     for r in reported {
         if r.severity is "note" { continue }
-        unexpected.write("  {}{}{}: {}: {}\n", r.file else "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)!
+        unexpected.write("  {}{}{}: {}: {}\n", r.file else "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)
     }
-    if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items)! }
+    if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items) }
 
     // Exit status.
     expects_errors := false
@@ -498,7 +498,7 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     want_code := if is_run_or_test(exp.stage) and not expects_errors { exp.exit } else if expects_errors { 1 } else { 0 }
     if out.code() is not want_code {
-        problems.write("exit status {} (expected {})\nstderr:\n{}\n", out.status, want_code, out.err)!
+        problems.write("exit status {} (expected {})\nstderr:\n{}\n", out.status, want_code, out.err)
     }
 
     // Golden output.
@@ -507,14 +507,14 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if exp.dump and exp.stage is .Parse { golden = with_ext(p, "ast") }
     if is_run_or_test(exp.stage) and not expects_errors { golden = with_ext(p, "stdout") }
     if g := golden {
-        if d := try t.golden("output", g, out.out) { problems.write("{}", d)! }
+        if d := try t.golden("output", g, out.out) { problems.write("{}", d) }
     }
 
     // Golden standard error.
     stderr_golden: ?string = null
     if exp.stderr and is_run_or_test(exp.stage) and not expects_errors { stderr_golden = with_ext(p, "stderr") }
     if g := stderr_golden {
-        if d := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d)! }
+        if d := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
 

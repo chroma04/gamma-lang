@@ -9,7 +9,7 @@ WAL :: "kv.wal"
 SNAP :: "kv.snap"
 SNAP_TMP :: "kv.snap.tmp"
 
-KvError :: union { Io: IoError, Mem: AllocError, KeyTooLong }
+KvError :: union { Io: IoError, KeyTooLong }
 
 Key :: struct {
     bytes: [KEY_MAX]u8
@@ -43,9 +43,9 @@ MemKv :: struct {
 
 mem_new :: fn() -> MemKv needs Alloc => MemKv(m: hm.hash_map(Key, i64))
 
-mem_put :: fn(s: ^MemKv, key: string, val: i64) -> KvError!() {
+mem_put :: fn(s: ^MemKv, key: string, val: i64) -> KvError!() needs Alloc {
     k := try key_of(key)
-    try s.m.put(k, val)
+    s.m.put(k, val)
 }
 
 mem_get :: fn(s: ^MemKv, key: string) -> ?i64 {
@@ -59,7 +59,7 @@ mem_del :: fn(s: ^MemKv, key: string) -> KvError!bool {
     return true
 }
 
-handler Kv for ^MemKv {
+handler Kv for ^MemKv needs Alloc {
     put(self, key, val) => mem_put(self, key, val)
     get(self, key) => mem_get(self, key)
     del(self, key) => mem_del(self, key)
@@ -71,7 +71,7 @@ sorted_entries :: fn(s: ^MemKv) -> KvError!List(Entry) needs Alloc {
     l := list(Entry)
     errdefer l.deinit()
     for e in s.m.entries() {
-        try l.push(Entry(key: e.key, val: e.value))
+        l.push(Entry(key: e.key, val: e.value))
     }
     l.items.sort_by(fn(a, b: ^const Entry) -> bool {
         n := a.key.len.min(b.key.len)
@@ -116,7 +116,7 @@ DiskKv :: struct {
     records: u32 = 0           // records in the log since the last compaction
 }
 
-handler Kv for ^DiskKv needs Fs {
+handler Kv for ^DiskKv needs Fs + Alloc {
     put(self, key, val) => {
         _ = try key_of(key)          // reject bad keys before they reach the log
         buf: [96]u8 = ---
@@ -147,7 +147,7 @@ Report :: struct {
 }
 
 // Applies the records in `data` to `mem` until the first bad one.
-replay :: fn(mem: ^MemKv, data: string, rep: ^Report) -> KvError!() {
+replay :: fn(mem: ^MemKv, data: string, rep: ^Report) -> KvError!() needs Alloc {
     rest := data
     while rest.len > 0 {
         nl := str.find(rest, "\n") else {
@@ -193,12 +193,7 @@ replay :: fn(mem: ^MemKv, data: string, rep: ^Report) -> KvError!() {
 
 // The contents of a file, which the caller frees.
 read_whole :: fn(path: string) -> KvError![]u8 needs Fs + Alloc {
-    data := fs.read_all(path) else e => {
-        match e {
-            .Io(io) => return !.Io(io)
-            .Alloc(a) => return !.Mem(a)
-        }
-    }
+    data := fs.read_all(path) else e => return !.Io(e)
     return data
 }
 

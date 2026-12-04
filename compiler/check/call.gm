@@ -8,7 +8,7 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
             if r := cx.try_untyped(&a) {
                 .Ok(v) := r else return error_expr(cx.s, span)
                 if v is .Bool(_) {
-                    cx.error(a.span, str.format("a boolean constant cannot be converted to `{}`", id.name)!)
+                    cx.error(a.span, str.format("a boolean constant cannot be converted to `{}`", id.name))
                     return error_expr(cx.s, span)
                 }
                 c := cx.coerce(cx.untyped_literal(&v, a.span), t)
@@ -25,7 +25,7 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
     match callee.kind {
         .DotIdent(name) => {
             t := expect else {
-                cx.error(callee.span, str.format("cannot infer the union type of `.{}` here", name.name)!)
+                cx.error(callee.span, str.format("cannot infer the union type of `.{}` here", name.name))
                 return error_expr(cx.s, span)
             }
             return cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, args, span)
@@ -54,14 +54,14 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
                     return cx.conversion(t, args, span)
                 }
                 if b is .Label {
-                    cx.error(callee.span, str.format("`{}` is a label", id.name)!)
+                    cx.error(callee.span, str.format("`{}` is a label", id.name))
                     return error_expr(cx.s, span)
                 }
                 return cx.call_value(cx.expr(callee, null), args, span)
             }
             if cx.s.type_param(id.name) is not null {
                 n := id.name
-                cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n)!)
+                cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n))
                 return error_expr(cx.s, span)
             }
             if d := cx.s.lookup_module_name(cx.module, id.name) {
@@ -107,12 +107,12 @@ call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) 
     sig := match cx.s.tys.kind(t) {
         .FnPtr(f), .Fn(f) => f
         _ => {
-            if not cx.s.tys.is_error(t) { cx.error(v.span, str.format("cannot call a value of type `{}`", cx.show(t))!) }
+            if not cx.s.tys.is_error(t) { cx.error(v.span, str.format("cannot call a value of type `{}`", cx.show(t))) }
             return error_expr(cx.s, span)
         }
     }
     params := list(sema.ParamInfo)
-    for p in sig.params { params.push(sema.ParamInfo(name: "_", ty: p, span: span, default: null, generic: null, rest: false))! }
+    for p in sig.params { params.push(sema.ParamInfo(name: "_", ty: p, span: span, default: null, generic: null, rest: false)) }
     bound := cx.bind_args(params.items, cx.module, args, span, "function") else return error_expr(cx.s, span)
     cx.record_effects(&sig.effects, span)
     callee := v
@@ -120,7 +120,7 @@ call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) 
     if bound.pre.len > 0 { callee = cx.bind_temp(v, &stmts) }
     call := tir.mk(sig.ret, .Call(.Indirect(callee), bound.args), span)
     if bound.pre.len is 0 { return call }
-    for st in bound.pre { stmts.push(st)! }
+    for st in bound.pre { stmts.push(st) }
     return block_typed(call.ty, stmts.items, call, span)
 }
 
@@ -133,7 +133,7 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
         .Op(eff, op) => return cx.perform_op(eff, op, args, span)
         .Const(_) => return cx.call_value(cx.expr(callee, null), args, span)
         _ => {
-            cx.error(callee.span, str.format("`{}` cannot be called", name)!)
+            cx.error(callee.span, str.format("`{}` cannot be called", name))
             return error_expr(cx.s, span)
         }
     }
@@ -150,8 +150,8 @@ call_fn :: fn(cx: ^FnCx, f: u32, args: []const ast.Arg, span: source.Span) -> ^E
     all := bound.args
     if variadic {
         vals := list(Expr)
-        vals.extend(bound.args)!
-        for a in args[n..] { vals.push(cx.variadic_arg(&a)^)! }
+        vals.extend(bound.args)
+        for a in args[n..] { vals.push(cx.variadic_arg(&a)^) }
         all = vals.items
     }
     cx.record_effects(&sig.effects, span)
@@ -204,13 +204,13 @@ next_positional :: fn(b: ^ArgBinder) -> ?usize {
 bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize, args0: []const ast.Arg, span: source.Span, what: string) -> ?Bound needs Load {
     named_here := list(string)
     for a in args0 {
-        if .Named(n, _) := a.kind { named_here.push(n.name)! }
+        if .Named(n, _) := a.kind { named_here.push(n.name) }
     }
     positional := list(bool)
     max: usize = 0
     for p in params {
         ok := not sema.is_site(&p) and p.name not in named_here
-        positional.push(ok)!
+        positional.push(ok)
         if ok { max += 1 }
     }
     args := args0
@@ -220,7 +220,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
             .Error(sp, msg) => {
                 cx.error(sp, msg)
                 out := list(Expr)
-                for _ in params { out.push(error_expr(cx.s, span)^)! }
+                for _ in params { out.push(error_expr(cx.s, span)^) }
                 return Bound(args: out.items, pre: empty_slice(tir.Stmt))
             }
         }
@@ -230,8 +230,8 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
     spreading := order.spreading
     b := ArgBinder(params: params, what: what, positional: positional.items, max: max, bound: list(?^Expr), explicit: list(bool), next: 0, seen_named: false, spread_failed: false)
     for _ in params {
-        b.bound.push(null)!
-        b.explicit.push(false)!
+        b.bound.push(null)
+        b.explicit.push(false)
     }
     stmts := list(tir.Stmt)
     written := list(usize)
@@ -240,7 +240,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
             .Positional(e) => {
                 if b.seen_named { cx.error(a.span, "positional arguments must come before a spread that supplies names") }
                 i := next_positional(&b) else {
-                    cx.error(a.span, str.format("too many arguments: the {} takes {}", what, max)!)
+                    cx.error(a.span, str.format("too many arguments: the {} takes {}", what, max))
                     _ = cx.expr(&e, null)
                     continue
                 }
@@ -252,12 +252,12 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
             }
             .Named(n, e) => {
                 i := param_index(params, n.name) else {
-                    cx.error(n.span, str.format("the {} has no parameter named `{}`", what, n.name)!)
+                    cx.error(n.span, str.format("the {} has no parameter named `{}`", what, n.name))
                     _ = cx.expr(&e, null)
                     continue
                 }
                 if b.explicit[i] or (b.bound[i] is not null and not has_spread) {
-                    cx.error(n.span, str.format("parameter `{}` is given more than once", n.name)!)
+                    cx.error(n.span, str.format("parameter `{}` is given more than once", n.name))
                 }
                 b.explicit[i] = true
                 // A later explicit named argument overrides one supplied by a spread.
@@ -286,9 +286,9 @@ argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (
     order := list(usize)
     for a in args {
         match a.kind {
-            .Positional(_) => order.push(order.len)!
+            .Positional(_) => order.push(order.len)
             .Named(n, _) => {
-                if i := param_index(params, n.name) { order.push(i)! }
+                if i := param_index(params, n.name) { order.push(i) }
             }
             .Spread(_) => { has_spread = true }
         }
@@ -308,12 +308,12 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
         if n := part.name {
             b.seen_named = true
             j := param_index(b.params, n) else {
-                cx.error(at, str.format("the {} has no parameter named `{}` (supplied by this spread)", b.what, n)!)
+                cx.error(at, str.format("the {} has no parameter named `{}` (supplied by this spread)", b.what, n))
                 b.spread_failed = true
                 break
             }
             if b.explicit[j] or b.bound[j] is not null {
-                cx.error(at, str.format("parameter `{}` is given more than once", n)!)
+                cx.error(at, str.format("parameter `{}` is given more than once", n))
                 b.spread_failed = true
                 break
             }
@@ -326,7 +326,7 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
                 break
             }
             j := next_positional(b) else {
-                cx.error(at, str.format("too many arguments: the {} takes {}", b.what, b.max)!)
+                cx.error(at, str.format("too many arguments: the {} takes {}", b.what, b.max))
                 b.spread_failed = true
                 break
             }
@@ -344,22 +344,22 @@ fill_defaults :: fn(cx: ^FnCx, b: ^ArgBinder, callee_module: usize, pre: []tir.S
     out := list(Expr)
     for i, slot in enumerate(b.bound.items) {
         if v := slot {
-            out.push(v^)!
+            out.push(v^)
             continue
         }
         p := &params[i]
         if d := p.default {
-            out.push(cx.param_default(p, callee_module, d, p.ty, span)^)!
+            out.push(cx.param_default(p, callee_module, d, p.ty, span)^)
             continue
         }
         if not b.spread_failed {
             if p.name is "_" {
-                cx.error(span, str.format("missing argument: the {} takes {}", b.what, params.len)!)
+                cx.error(span, str.format("missing argument: the {} takes {}", b.what, params.len))
             } else {
-                cx.error(span, str.format("missing argument for parameter `{}`", p.name)!)
+                cx.error(span, str.format("missing argument for parameter `{}`", p.name))
             }
         }
-        out.push(error_expr(cx.s, span)^)!
+        out.push(error_expr(cx.s, span)^)
     }
     return Bound(args: out.items, pre: pre)
 }
@@ -412,7 +412,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
             // A `#c_union` is built from exactly one of its fields (§5.11.1).
             .CUnion(fields) => {
                 if args.len is not 1 or args[0].kind is not .Named(_) {
-                    cx.error(span, str.format("`{}(field: value)` names exactly one field of the union", cx.show(t))!)
+                    cx.error(span, str.format("`{}(field: value)` names exactly one field of the union", cx.show(t)))
                     return error_expr(cx.s, span)
                 }
                 .Named(n, x) := args[0].kind else return error_expr(cx.s, span)
@@ -421,12 +421,12 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
                     if found is null and f.name is n.name { found = f }
                 }
                 f := found else {
-                    cx.error(n.span, str.format("`{}` has no field `{}`", cx.show(t), n.name)!)
+                    cx.error(n.span, str.format("`{}` has no field `{}`", cx.show(t), n.name))
                     return error_expr(cx.s, span)
                 }
                 v := cx.coerce(cx.expr(&x, f.ty), f.ty)
                 one := list(Expr)
-                one.push(v^)!
+                one.push(v^)
                 return tir.mk(t, .Aggregate(one.items), span)
             }
             _ => {}
@@ -443,7 +443,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         _ => {}
     }
     if args.len is not 1 or args[0].kind is not .Positional(_) {
-        cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t))!)
+        cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t)))
         return error_expr(cx.s, span)
     }
     .Positional(x) := args[0].kind else return error_expr(cx.s, span)
@@ -452,7 +452,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         v := cx.expr(&x, u)
         if cx.infer.var_kind(tys, v.ty) is not null { v = cx.coerce(v, u) }
         // Only a plain bit struct converts from its integer, a literal included.
-        cx.obligations.push(.Conversion(v.ty, t, span))!
+        cx.obligations.push(.Conversion(v.ty, t, span))
         return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
     }
     // Arithmetic on literals is an untyped constant expression, evaluated exactly and then
@@ -472,10 +472,10 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
             return v
         }
         if not tir_literal(v) or cx.infer.var_kind(tys, v.ty) is not .Float {
-            cx.obligations.push(.Conversion(v.ty, t, span))!
+            cx.obligations.push(.Conversion(v.ty, t, span))
             return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
         }
-        cx.error(x.span, str.format("a float literal cannot have the integer type `{}`", cx.show(t))!)
+        cx.error(x.span, str.format("a float literal cannot have the integer type `{}`", cx.show(t)))
         return v
     }
     // A value that coerces to `T` implicitly converts by that coercion.
@@ -483,14 +483,14 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     if not tys.has_infer(vt) and vt is not t and cx.coercion_steps(vt, t) is not null { return cx.coerce(v, t) }
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
-    cx.obligations.push(.Conversion(v.ty, t, span))!
+    cx.obligations.push(.Conversion(v.ty, t, span))
     return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
 }
 
 /// `?T(x)` holds `x`; `?T(null)` is the absent value (§7.11).
 construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     if args.len is not 1 or args[0].kind is not .Positional(_) {
-        cx.error(span, str.format("`{}(…)` takes exactly one value", cx.show(t))!)
+        cx.error(span, str.format("`{}(…)` takes exactly one value", cx.show(t)))
         return error_expr(cx.s, span)
     }
     .Positional(x) := args[0].kind else return error_expr(cx.s, span)
@@ -552,8 +552,8 @@ assert_ :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr need
         tir.mk(cx.s.tys.string_ty(), .Str("assertion failed"), span)
     }
     both := list(Expr)
-    both.push(cond^)!
-    both.push(m^)!
+    both.push(cond^)
+    both.push(m^)
     return tir.mk(cx.s.tys.unit(), .Builtin(.Assert, both.items), span)
 }
 
@@ -577,37 +577,37 @@ expect_eq :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr ne
     y := cx.temp(rt, b.span)
     differ := tir.mk(tys.bool_ty(), .Eq(tir.mk(lt, .Local(x), span), tir.mk(rt, .Local(y), span), true), span)
     one := list(EffectRef)
-    one.push(eref)!
+    one.push(eref)
     set := types.effect_set(one.items)
     cx.record_effects(&set, span)
     // `Test.note` (operation 0) takes the report; `Test.fail` (operation 1) ends it.
     pieces := list([]const u8)
-    pieces.push("expected: ")!
-    pieces.push("\nactual:   ")!
-    pieces.push("\n")!
+    pieces.push("expected: ")
+    pieces.push("\nactual:   ")
+    pieces.push("\n")
     specs := list(tir.FmtSpec)
-    specs.push(tir.default_spec())!
-    specs.push(tir.default_spec())!
+    specs.push(tir.default_spec())
+    specs.push(tir.default_spec())
     vals := list(Expr)
-    vals.push(tir.mk(rt, .Local(y), span)^)!
-    vals.push(tir.mk(lt, .Local(x), span)^)!
-    write := tir.mk(tys.unit(), .Write(new(tir.WriteExpr(sink: .Perform(eref, 0), pieces: pieces.items, specs: specs.items, args: vals.items))!), span)
+    vals.push(tir.mk(rt, .Local(y), span)^)
+    vals.push(tir.mk(lt, .Local(x), span)^)
+    write := tir.mk(tys.unit(), .Write(new(tir.WriteExpr(sink: .Perform(eref, 0), pieces: pieces.items, specs: specs.items, args: vals.items))), span)
     msg := tir.mk(tys.string_ty(), .Str("expectation failed: the values differ"), span)
     loc := cx.source_location(span)
     stop_args := list(Expr)
-    stop_args.push(msg^)!
-    stop_args.push(loc^)!
+    stop_args.push(msg^)
+    stop_args.push(loc^)
     stop := tir.mk(tys.never_ty(), .Call(.Perform(eref, 1), stop_args.items), span)
     fail_stmts := list(tir.Stmt)
-    fail_stmts.push(.Expr(write))!
+    fail_stmts.push(.Expr(write))
     fail := block_typed(tys.never_ty(), fail_stmts.items, stop, span)
     cond := list(tir.CondPart)
-    cond.push(.Bool(differ))!
+    cond.push(.Bool(differ))
     check := tir.mk(tys.unit(), .If(tir.IfExpr(cond: cond.items, then: fail, else_: null)), span)
     stmts := list(tir.Stmt)
-    stmts.push(.Let(x, eq.l))!
-    stmts.push(.Let(y, eq.r))!
-    stmts.push(.Expr(check))!
+    stmts.push(.Let(x, eq.l))
+    stmts.push(.Let(y, eq.r))
+    stmts.push(.Expr(check))
     return block_of(cx.s, stmts.items, span)
 }
 
@@ -627,7 +627,7 @@ print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -
     effect_name := if to_out { "Out" } else { "Err" }
     eref := cx.s.prelude_effect(effect_name) else return error_expr(cx.s, span)
     one := list(EffectRef)
-    one.push(eref)!
+    one.push(eref)
     set := types.effect_set(one.items)
     cx.record_effects(&set, span)
     return cx.build_write(.Perform(eref, 0), &template, args[1..], span)
@@ -649,6 +649,6 @@ variadic_arg :: fn(cx: ^FnCx, a: ^const ast.Arg) -> ^Expr needs Load {
         .Optional(inner) => cx.s.is_nullable_pointer(inner)
         _ => false
     }
-    if not ok { cx.error(e.span, str.format("`{}` cannot be passed to a variadic parameter: use a C-compatible scalar of at least C `int` width or `f64`, converting explicitly (§19.2)", cx.show(t))!) }
+    if not ok { cx.error(e.span, str.format("`{}` cannot be passed to a variadic parameter: use a C-compatible scalar of at least C `int` width or `f64`, converting explicitly (§19.2)", cx.show(t))) }
     return v
 }

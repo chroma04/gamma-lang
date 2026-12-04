@@ -34,14 +34,14 @@ test "expectations fail" {
 }
 
 test "leaks are caught" {
-    p := new(T: i32, 5) else return
+    p := new(T: i32, 5)
     _ = p
 }
 
 test "lists work" {
     l := list(u8)
     defer l.deinit()
-    l.push(1) else return
+    l.push(1)
     expect(l.items.len is 1)
 }
 //! safe: skip Debug builds name the test in failure locations

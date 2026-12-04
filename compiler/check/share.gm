@@ -18,15 +18,15 @@ template_params :: fn(s: ^Sema, f: u32) -> []const u32 needs Load {
     if r := s.template_params.get(f) { return r }
     // None while they are worked out: a function that forwards to itself through others
     // keeps an instance per template.
-    s.template_params.put(f, empty_slice(u32))!
+    s.template_params.put(f, empty_slice(u32))
     out := list(u32)
     def := s.defs[f]
     if def.kind is .Named and b := def.body {
         for g in s.fns[f].generics {
-            if only_templates(s, f, b, g) { out.push(g)! }
+            if only_templates(s, f, b, g) { out.push(g) }
         }
     }
-    s.template_params.put(f, out.items)!
+    s.template_params.put(f, out.items)
     return out.items
 }
 
@@ -92,7 +92,7 @@ scan_uses :: fn(u: ^TemplateUses, e: ^Expr, top: bool) needs Load {
             // The functions written in the body: `g` must not be used there.
             d := s.defs[c]
             if d.nested and c not in u.seen {
-                u.seen.push(c)!
+                u.seen.push(c)
                 if nb := d.body { scan_uses(u, nb, false) }
             }
         }
@@ -139,7 +139,7 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
     erased := list(Ty)
     for i, a in enumerate(inst.args) {
         if generics[i] not in tps {
-            erased.push(s.subst(a, mc.map))!
+            erased.push(s.subst(a, mc.map))
             continue
         }
         found: ?(param: u32, table: u32, text: u32) = null
@@ -147,8 +147,8 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
             sub := [1]sema.Subst(sema.Subst(param: x.param, ty: marker))
             if s.subst(a, sub[..]) is marker { found = x }
         }
-        hidden.push(found else return null)!
-        erased.push(marker)!
+        hidden.push(found else return null)
+        erased.push(marker)
     }
     shared := s.shared_writes.get((t, erased.items)) else {
         req := sema.MonoRequest(generic: t, instance: c, args: erased.items, span: mc.span, depth: s.mono_depth + 1)
@@ -157,18 +157,18 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
     if sites := mc.sites {
         for k, h in enumerate(tps) {
             for site in shared.sites {
-                if site.param is h { sites.push((param: hidden[k].param, args: site.args))! }
+                if site.param is h { sites.push((param: hidden[k].param, args: site.args)) }
             }
         }
     }
     span := mc.span
     if args.len > 0 { span = args[0].span }
     all := list(Expr)
-    all.extend(args)!
+    all.extend(args)
     raw := s.tys.intern(.Rawptr)
     for x in hidden {
-        all.push(tir.mk(raw, .Local(x.table), span)^)!
-        all.push(tir.mk(s.tys.string_ty(), .Local(x.text), span)^)!
+        all.push(tir.mk(raw, .Local(x.table), span)^)
+        all.push(tir.mk(s.tys.string_ty(), .Local(x.text), span)^)
     }
     return .Call(.Fn(shared.id), all.items)
 }
@@ -184,15 +184,15 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     for i, g in enumerate(generics) {
         if g in tps {
             .Value(.Str(text)) := s.tys.kind(req.args[i]) else return false
-            texts.push((param: g, text: text))!
-            erased.push(sema.template_marker(s))!
+            texts.push((param: g, text: text))
+            erased.push(sema.template_marker(s))
         } else {
-            erased.push(req.args[i])!
+            erased.push(req.args[i])
         }
     }
     shared := s.shared_writes.get((f, erased.items)) else make_shared(s, req, tps, erased.items)
     map := list(sema.Subst)
-    for i, g in enumerate(generics) { map.push(sema.Subst(param: g, ty: req.args[i]))! }
+    for i, g in enumerate(generics) { map.push(sema.Subst(param: g, ty: req.args[i])) }
     s.check_len_exprs(map.items, req.span)
     // Each template is checked against every write of it, as an instance of its own is.
     tables := list(Expr)
@@ -200,7 +200,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
         parsed := match parse_template(t.text) {
             .Ok(p) => p
             .Bad(err) => {
-                s.error(req.span, str.format("invalid template (in an instantiation used here): {}", err.message)!)
+                s.error(req.span, str.format("invalid template (in an instantiation used here): {}", err.message))
                 continue
             }
         }
@@ -208,10 +208,10 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
             if site.param is t.param { _ = check_template(s, req.span, parsed, site.args) }
         }
         index := list(u32)
-        for k in 0..parsed.specs.len { index.push(if parsed.indices.len > 0 { parsed.indices[k].to(u32) } else { k.to(u32) })! }
-        table := new(tir.TemplateTable(pieces: parsed.pieces, specs: parsed.specs, index: index.items))!
-        tables.push(tir.mk(s.tys.intern(.Rawptr), .Template(table), req.span)^)!
-        tables.push(tir.mk(s.tys.string_ty(), .Str(t.text), req.span)^)!
+        for k in 0..parsed.specs.len { index.push(if parsed.indices.len > 0 { parsed.indices[k].to(u32) } else { k.to(u32) }) }
+        table := new(tir.TemplateTable(pieces: parsed.pieces, specs: parsed.specs, index: index.items))
+        tables.push(tir.mk(s.tys.intern(.Rawptr), .Template(table), req.span)^)
+        tables.push(tir.mk(s.tys.string_ty(), .Str(t.text), req.span)^)
     }
     // The instance's body passes its parameters on, then the templates.
     def := s.defs[f]
@@ -223,13 +223,13 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     for l in def.locals[..used] {
         x := l
         x.ty = s.subst(l.ty, map.items)
-        locals.push(x)!
+        locals.push(x)
     }
     span := if b := def.body { b.span } else { req.span }
     args := list(Expr)
-    for p in def.params { args.push(tir.mk(locals[p].ty, .Local(p), span)^)! }
+    for p in def.params { args.push(tir.mk(locals[p].ty, .Local(p), span)^) }
     if tables.len is not 2 * texts.len { return true }
-    args.extend(tables.items)!
+    args.extend(tables.items)
     body := tir.mk(sig.ret, .Call(.Fn(shared.id), args.items), span)
     s.set_inst_def(req.instance, tir.FnDef(kind: def.kind, params: def.params, locals: locals.items, body: body, parent: def.parent, nested: def.nested))
     return true
@@ -243,18 +243,18 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     gsig := s.fns[f]
     def := s.defs[f]
     map := list(sema.Subst)
-    for i, g in enumerate(gsig.generics) { map.push(sema.Subst(param: g, ty: erased[i]))! }
+    for i, g in enumerate(gsig.generics) { map.push(sema.Subst(param: g, ty: erased[i])) }
     raw := s.tys.intern(.Rawptr)
     params := list(sema.ParamInfo)
     for p in gsig.params {
         if p.generic is not null { continue }
         q := p
         q.ty = s.subst(p.ty, map.items)
-        params.push(q)!
+        params.push(q)
     }
     for _ in tps {
-        params.push(sema.ParamInfo(name: "template", ty: raw, span: gsig.span, default: null, generic: null, rest: false))!
-        params.push(sema.ParamInfo(name: "template_text", ty: s.tys.string_ty(), span: gsig.span, default: null, generic: null, rest: false))!
+        params.push(sema.ParamInfo(name: "template", ty: raw, span: gsig.span, default: null, generic: null, rest: false))
+        params.push(sema.ParamInfo(name: "template_text", ty: s.tys.string_ty(), span: gsig.span, default: null, generic: null, rest: false))
     }
     sig := sema.FnSig(
         name: gsig.name,
@@ -274,21 +274,21 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     sites := list((param: u32, args: ?Ty))
     mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice((param: u32, table: u32, text: u32)), sites: &sites)
     // The functions written in the body belong to the shared one.
-    mc.fn_map.push(FnPair(from: f, to: id))!
+    mc.fn_map.push(FnPair(from: f, to: id))
     for l in def.locals {
         x := l
         x.ty = mono_ty(s, &mc, l.ty)
-        locals.push(x)!
+        locals.push(x)
     }
     ps := list(u32)
-    ps.extend(def.params)!
+    ps.extend(def.params)
     for g in tps {
         l := locals.len.to(u32)
-        locals.push(tir.LocalDecl(name: "template", ty: raw, mutable: false, span: gsig.span))!
-        locals.push(tir.LocalDecl(name: "template_text", ty: s.tys.string_ty(), mutable: false, span: gsig.span))!
-        hidden.push((param: g, table: l, text: l + 1))!
-        ps.push(l)!
-        ps.push(l + 1)!
+        locals.push(tir.LocalDecl(name: "template", ty: raw, mutable: false, span: gsig.span))
+        locals.push(tir.LocalDecl(name: "template_text", ty: s.tys.string_ty(), mutable: false, span: gsig.span))
+        hidden.push((param: g, table: l, text: l + 1))
+        ps.push(l)
+        ps.push(l + 1)
     }
     mc.erased = hidden.items
     body: ?^Expr = null
@@ -304,6 +304,6 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
         if not s.type_size_ok(s.subst(l.ty, map.items), req.span) { break }
     }
     shared := sema.SharedWrite(id: id, sites: sites.items)
-    s.shared_writes.put((f, erased), shared)!
+    s.shared_writes.put((f, erased), shared)
     return shared
 }

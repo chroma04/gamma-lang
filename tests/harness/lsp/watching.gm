@@ -18,7 +18,7 @@ file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(t: ^kit
     try expect_string(t, "the registered method", field(r, "method"), "workspace/didChangeWatchedFiles")
     watchers := elements(dig(r, "registerOptions.watchers"))
     try t.expect_text("the globs", "**/*.gm,**/gamma.toml", names_of(watchers, "globPattern"))
-    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":null}}", show(field(reg, "id")))!)
+    try l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"id\":{},\"result\":null}}", show(field(reg, "id"))))
 
     try l.open(main, text)
     try expect_clean(t, try l.diagnostics(main, 1))
@@ -37,7 +37,7 @@ file_watchers_are_registered_and_changes_on_disk_refresh_importers :: fn(t: ^kit
 /// The parameters of a notification that the file `path` changed (type 1: created, 2:
 /// changed).
 changed :: fn(path: string, kind: u32) -> string needs Alloc {
-    return str.format("{{\"changes\":[{{\"uri\":{},\"type\":{}}}]}}", jq(uri(path)), kind)!
+    return str.format("{{\"changes\":[{{\"uri\":{},\"type\":{}}}]}}", jq(uri(path)), kind)
 }
 
 no_watchers_are_registered_without_client_support :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

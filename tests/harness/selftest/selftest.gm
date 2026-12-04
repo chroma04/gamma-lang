@@ -6,16 +6,16 @@ str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     when target.os is not .Windows {
-        out.push(kit.Test(name: "input_and_output_are_streamed", run: input_and_output))!
-        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit))!
+        out.push(kit.Test(name: "input_and_output_are_streamed", run: input_and_output))
+        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit))
     }
-    out.push(kit.Test(name: "diff_shows_the_changed_lines", run: diff_lines))!
+    out.push(kit.Test(name: "diff_shows_the_changed_lines", run: diff_lines))
 }
 
 input_and_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // More than a pipe holds, in and out at once.
     big := list(u8)
-    for i in 0..100_000 { big.write("line {}\n", i)! }
+    for i in 0..100_000 { big.write("line {}\n", i) }
     c := kit.command("sh")
     c.args([_]string("-c", "cat; echo done >&2"))
     c.stdin(big.items)

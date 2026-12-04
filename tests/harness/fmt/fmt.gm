@@ -13,34 +13,34 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "corpus_keeps_tokens_and_is_idempotent", run: corpus_keeps_tokens_and_is_idempotent))!
-    out.push(kit.Test(name: "library_is_formatted", run: library_is_formatted))!
-    out.push(kit.Test(name: "crlf_input_gives_lf_output_inside_block_comments_too", run: crlf_input_gives_lf_output_inside_block_comments_too))!
-    out.push(kit.Test(name: "tokens_that_lex_differently_when_joined_stay_apart", run: tokens_that_lex_differently_when_joined_stay_apart))!
-    out.push(kit.Test(name: "dot_after_a_space_at_line_start_stays_apart", run: dot_after_a_space_at_line_start_stays_apart))!
-    out.push(kit.Test(name: "binary_operators_get_spaces", run: binary_operators_get_spaces))!
-    out.push(kit.Test(name: "unary_and_postfix_operators_are_tight", run: unary_and_postfix_operators_are_tight))!
-    out.push(kit.Test(name: "ranges_and_dots_are_tight", run: ranges_and_dots_are_tight))!
-    out.push(kit.Test(name: "commas_semicolons_and_colons", run: commas_semicolons_and_colons))!
-    out.push(kit.Test(name: "brackets", run: brackets))!
-    out.push(kit.Test(name: "braces", run: braces))!
-    out.push(kit.Test(name: "types", run: types))!
-    out.push(kit.Test(name: "effect_sets_are_tight", run: effect_sets_are_tight))!
-    out.push(kit.Test(name: "indentation_follows_brackets", run: indentation_follows_brackets))!
-    out.push(kit.Test(name: "continuation_lines", run: continuation_lines))!
-    out.push(kit.Test(name: "aligned_parameters_stay_aligned", run: aligned_parameters_stay_aligned))!
-    out.push(kit.Test(name: "blank_lines", run: blank_lines))!
-    out.push(kit.Test(name: "comments", run: comments))!
-    out.push(kit.Test(name: "aligned_columns_are_kept", run: aligned_columns_are_kept))!
-    out.push(kit.Test(name: "literals_are_verbatim", run: literals_are_verbatim))!
-    out.push(kit.Test(name: "lexical_errors_are_reported", run: lexical_errors_are_reported))!
-    out.push(kit.Test(name: "padding_is_kept_only_when_it_aligns", run: padding_is_kept_only_when_it_aligns))!
-    out.push(kit.Test(name: "else_chains_after_blocks_align_with_their_statement", run: else_chains_after_blocks_align_with_their_statement))!
-    out.push(kit.Test(name: "pattern_bindings_starting_with_a_dot_are_statements", run: pattern_bindings_starting_with_a_dot_are_statements))!
-    out.push(kit.Test(name: "a_variant_starting_a_block_is_not_a_continuation", run: a_variant_starting_a_block_is_not_a_continuation))!
-    out.push(kit.Test(name: "missing_final_newline_is_added", run: missing_final_newline_is_added))!
-    out.push(kit.Test(name: "aligned_padding_is_decided_the_same_after_reindenting", run: aligned_padding_is_decided_the_same_after_reindenting))!
-    out.push(kit.Test(name: "directory_walk_skips_hidden_directories_and_package_target", run: directory_walk_skips_hidden_directories_and_package_target))!
+    out.push(kit.Test(name: "corpus_keeps_tokens_and_is_idempotent", run: corpus_keeps_tokens_and_is_idempotent))
+    out.push(kit.Test(name: "library_is_formatted", run: library_is_formatted))
+    out.push(kit.Test(name: "crlf_input_gives_lf_output_inside_block_comments_too", run: crlf_input_gives_lf_output_inside_block_comments_too))
+    out.push(kit.Test(name: "tokens_that_lex_differently_when_joined_stay_apart", run: tokens_that_lex_differently_when_joined_stay_apart))
+    out.push(kit.Test(name: "dot_after_a_space_at_line_start_stays_apart", run: dot_after_a_space_at_line_start_stays_apart))
+    out.push(kit.Test(name: "binary_operators_get_spaces", run: binary_operators_get_spaces))
+    out.push(kit.Test(name: "unary_and_postfix_operators_are_tight", run: unary_and_postfix_operators_are_tight))
+    out.push(kit.Test(name: "ranges_and_dots_are_tight", run: ranges_and_dots_are_tight))
+    out.push(kit.Test(name: "commas_semicolons_and_colons", run: commas_semicolons_and_colons))
+    out.push(kit.Test(name: "brackets", run: brackets))
+    out.push(kit.Test(name: "braces", run: braces))
+    out.push(kit.Test(name: "types", run: types))
+    out.push(kit.Test(name: "effect_sets_are_tight", run: effect_sets_are_tight))
+    out.push(kit.Test(name: "indentation_follows_brackets", run: indentation_follows_brackets))
+    out.push(kit.Test(name: "continuation_lines", run: continuation_lines))
+    out.push(kit.Test(name: "aligned_parameters_stay_aligned", run: aligned_parameters_stay_aligned))
+    out.push(kit.Test(name: "blank_lines", run: blank_lines))
+    out.push(kit.Test(name: "comments", run: comments))
+    out.push(kit.Test(name: "aligned_columns_are_kept", run: aligned_columns_are_kept))
+    out.push(kit.Test(name: "literals_are_verbatim", run: literals_are_verbatim))
+    out.push(kit.Test(name: "lexical_errors_are_reported", run: lexical_errors_are_reported))
+    out.push(kit.Test(name: "padding_is_kept_only_when_it_aligns", run: padding_is_kept_only_when_it_aligns))
+    out.push(kit.Test(name: "else_chains_after_blocks_align_with_their_statement", run: else_chains_after_blocks_align_with_their_statement))
+    out.push(kit.Test(name: "pattern_bindings_starting_with_a_dot_are_statements", run: pattern_bindings_starting_with_a_dot_are_statements))
+    out.push(kit.Test(name: "a_variant_starting_a_block_is_not_a_continuation", run: a_variant_starting_a_block_is_not_a_continuation))
+    out.push(kit.Test(name: "missing_final_newline_is_added", run: missing_final_newline_is_added))
+    out.push(kit.Test(name: "aligned_padding_is_decided_the_same_after_reindenting", run: aligned_padding_is_decided_the_same_after_reindenting))
+    out.push(kit.Test(name: "directory_walk_skips_hidden_directories_and_package_target", run: directory_walk_skips_hidden_directories_and_package_target))
 }
 
 /// What `gamma fmt -` did with a text.
@@ -78,8 +78,8 @@ tokens_of_file :: fn(t: ^kit.T, file: string) -> kit.Fail!string needs kit.Run {
     text := list(u8)
     for line in str.lines(out.out) {
         sp := str.split_once(line, " ") else continue
-        text.extend(sp.after)!
-        text.push('\n')!
+        text.extend(sp.after)
+        text.push('\n')
     }
     return string(text.items)
 }
@@ -91,12 +91,12 @@ work_file :: fn(t: ^kit.T, name: string) -> string needs Alloc => kit.join(kit.j
 /// the tokens stay the same.
 expect_format :: fn(t: ^kit.T, input, expected: string) -> kit.Fail!() needs kit.Run {
     out := try format_ok(t, input)
-    try t.expect_text(str.format("formatting {}", kit.quote(input))!, expected, out)
+    try t.expect_text(str.format("formatting {}", kit.quote(input)), expected, out)
     again := try format_ok(t, out)
-    try t.expect_text(str.format("a second pass over {}", kit.quote(input))!, out, again)
+    try t.expect_text(str.format("a second pass over {}", kit.quote(input)), out, again)
     before := try tokens(t, work_file(t, "before.gm"), input)
     after := try tokens(t, work_file(t, "after.gm"), out)
-    try t.expect_text(str.format("the tokens of {}", kit.quote(input))!, before, after)
+    try t.expect_text(str.format("the tokens of {}", kit.quote(input)), before, after)
     return
 }
 
@@ -104,7 +104,7 @@ expect_format :: fn(t: ^kit.T, input, expected: string) -> kit.Fail!() needs kit
 gm_files :: fn(t: ^kit.T, dir: string, out: ^List(string)) -> kit.Fail!() needs Alloc + Fs {
     for r in fs.walk(dir) {
         e := r else err => return !t.fail("cannot list {}: {}", dir, err)
-        if e.kind is .File and str.strip_suffix(e.path, ".gm") is not null { out.push(dupe(e.path)!)! }
+        if e.kind is .File and str.strip_suffix(e.path, ".gm") is not null { out.push(dupe(e.path)) }
     }
     out.items.sort()
     return
@@ -127,9 +127,9 @@ corpus_keeps_tokens_and_is_idempotent :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
         formatted += 1
         before := try tokens_of_file(t, path)
         after := try tokens(t, work_file(t, "out.gm"), f.text)
-        try t.expect_text(str.format("{}: tokens", path)!, before, after)
+        try t.expect_text(str.format("{}: tokens", path), before, after)
         again := try format_ok(t, f.text)
-        try t.expect_text(str.format("{}: a second pass", path)!, f.text, again)
+        try t.expect_text(str.format("{}: a second pass", path), f.text, again)
     }
     try t.check(formatted > 250, "only {} files were formatted", formatted)
     return
@@ -195,7 +195,7 @@ aligned_padding_is_decided_the_same_after_reindenting :: fn(t: ^kit.T) -> kit.Fa
     ) {
         once := try format_ok(t, src)
         again := try format_ok(t, once)
-        try t.expect_text(str.format("a second pass over {}", kit.quote(src))!, once, again)
+        try t.expect_text(str.format("a second pass over {}", kit.quote(src)), once, again)
     }
     return
 }
@@ -245,7 +245,7 @@ unary_and_postfix_operators_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     try expect_format(t, "v = x ? + 1\nw = y ! + 1\n", "v = x? + 1\nw = y! + 1\n")
     try expect_format(t, "return - 1\n", "return -1\n")
     try expect_format(t, "f(-1, - x, ! e)\n", "f(-1, -x, !e)\n")
-    try expect_format(t, "return ! . OutOfMemory\n", "return !.OutOfMemory\n")
+    try expect_format(t, "return ! . NotFound\n", "return !.NotFound\n")
     return
 }
 
@@ -293,7 +293,7 @@ types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "p : [ ^ ] u8\nq : [] const u8\nr : ^ const T\n", "p: [^]u8\nq: []const u8\nr: ^const T\n")
     try expect_format(t, "p : ? [ ^ ] u8\nq : [] ? u8\n", "p: ?[^]u8\nq: []?u8\n")
     try expect_format(t, "r : IoError ! usize\ns : E ! ? ^ T\n", "r: IoError!usize\ns: E!?^T\n")
-    try expect_format(t, "f :: fn ( ) -> AllocError ! ( ) { }\n", "f :: fn() -> AllocError!() {}\n")
+    try expect_format(t, "f :: fn ( ) -> IoError ! ( ) { }\n", "f :: fn() -> IoError!() {}\n")
     try expect_format(t, "g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n")
     try expect_format(t, "h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n")
     try expect_format(t, "x = f ( ) !\ny = z ^ . w\n", "x = f()!\ny = z^.w\n")

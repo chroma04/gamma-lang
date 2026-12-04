@@ -33,18 +33,18 @@ MODULE_FILE :: "gamma_repl.gm"
 /// Checks the module `src` (the session so far plus the new input, which starts at byte
 /// `lo` and is the text `input`) and prepares it for running.
 check_source :: fn(src: string, mode: driver.Mode, lo: u32, input: string) -> Compiled needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    ar := new(arena.new())!
+    ar := new(arena.new())
     with ar.allocator() {
-        sm := new(source.source_map())!
-        diags := new(diag.diagnostics())!
-        next_id := new(ast.NodeId(0))!
+        sm := new(source.source_map())
+        diags := new(diag.diagnostics())
+        next_id := new(ast.NodeId(0))
         c := Compiled(arena: ar, sm: sm, diags: diags, prog: null, entry: 0, file: 0, lo: lo, input: input)
         std := driver.std_root()
-        l := new(load.loader(sm, diags, next_id, std, false))!
+        l := new(load.loader(sm, diags, next_id, std, false))
         root := load.join(load.working_dir(), MODULE_FILE)
-        l.overlays.push(load.Overlay(path: load.canonical_path(root), text: dupe(src)!))!
+        l.overlays.push(load.Overlay(path: load.canonical_path(root), text: dupe(src)))
         if l.load_core(driver.core_root(std), driver.mode_name(mode)) {
-            s := new(sema.sema(l))!
+            s := new(sema.sema(l))
             check.install(s)
             s.resolve_ambient()
             if m := l.load_root(root) {
@@ -69,7 +69,7 @@ prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^cgen.Prog needs Alloc 
     roots := [1]u32(entry)
     if not check.prepare_codegen(s, roots[..]) { return null }
     c.entry = entry
-    return new(cgen.prog(s))!
+    return new(cgen.prog(s))
 }
 
 /// The diagnostics of `c` as `render_region` shows them.

@@ -9,11 +9,11 @@ Graph :: struct {
 
 graph :: fn() -> Graph needs Alloc => Graph(adj: hm.hash_map(Pt, List(Pt)))
 
-add_edge :: fn(g: ^Graph, a, b: Pt) -> AllocError!() needs Alloc {
-    la := (try g.adj.entry(a, list(Pt))).value
-    try la.push(b)
-    lb := (try g.adj.entry(b, list(Pt))).value
-    try lb.push(a)
+add_edge :: fn(g: ^Graph, a, b: Pt) needs Alloc {
+    la := (g.adj.entry(a, list(Pt))).value
+    la.push(b)
+    lb := (g.adj.entry(b, list(Pt))).value
+    lb.push(a)
 }
 
 deinit :: fn(g: ^Graph) {
@@ -31,7 +31,7 @@ bfs :: fn(g: ^Graph, start: Pt, goal: Pt) -> ?u32 needs Alloc {
     ring: [64]Pt = ---
     head: usize = 0
     count: usize = 0
-    dist.put(start, 0) else trap("oom")
+    dist.put(start, 0)
     ring[0] = start
     count = 1
     while count > 0 {
@@ -43,7 +43,7 @@ bfs :: fn(g: ^Graph, start: Pt, goal: Pt) -> ?u32 needs Alloc {
         nbrs := g.adj.get_ptr(cur) else continue
         for n in nbrs.items {
             if dist.contains(n) { continue }
-            dist.put(n, d + 1) else trap("oom")
+            dist.put(n, d + 1)
             ring[(head + count) % 64] = n
             count += 1
         }
@@ -51,15 +51,15 @@ bfs :: fn(g: ^Graph, start: Pt, goal: Pt) -> ?u32 needs Alloc {
     return null
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     g := graph()
     defer deinit(&g)
     // a 4x4 grid with a wall
     for y in 0..4 {
         for x in 0..4 {
             p := Pt(x: x.to(i32), y: y.to(i32))
-            if x < 3 and not (x is 1 and y < 3) { try add_edge(&g, p, Pt(x: p.x + 1, y: p.y)) }
-            if y < 3 { try add_edge(&g, p, Pt(x: p.x, y: p.y + 1)) }
+            if x < 3 and not (x is 1 and y < 3) { add_edge(&g, p, Pt(x: p.x + 1, y: p.y)) }
+            if y < 3 { add_edge(&g, p, Pt(x: p.x, y: p.y + 1)) }
         }
     }
     print("nodes {}\n", g.adj.len())
@@ -69,9 +69,9 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     tuples := hm.hash_map((u8, bool), string)
     defer tuples.deinit()
-    try tuples.put((1, true), "a")
-    try tuples.put((1, false), "b")
-    try tuples.put((1, true), "c")
+    tuples.put((1, true), "a")
+    tuples.put((1, false), "b")
+    tuples.put((1, true), "c")
     print("{} {} {}\n", tuples.len(), tuples.get((1, true)), tuples.get((2, true)))
     names := hm.hash_map(string, List(u32))
     defer {
@@ -79,8 +79,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         names.deinit()
     }
     for w in [_]string("a", "b", "a", "c", "a") {
-        l := (try names.entry(w, list(u32))).value
-        try l.push(l.items.len.to(u32))
+        l := (names.entry(w, list(u32))).value
+        l.push(l.items.len.to(u32))
     }
     a := names.get("a")!
     print("{} {}\n", a.items, names.len())

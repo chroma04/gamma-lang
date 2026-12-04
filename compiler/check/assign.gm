@@ -10,7 +10,7 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     for i in 0..places.len {
         p := &places[i]
         if p.kind is .Underscore {
-            targets.push(null)!
+            targets.push(null)
             all_known = false
             continue
         }
@@ -20,13 +20,13 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
         }
         place := cx.expr(p, null)
         cx.require_mutable_place(place, p.span)
-        targets.push(place)!
+        targets.push(place)
     }
     expect: ?Ty = null
     if all_known {
         ts := list(Ty)
         for t in targets {
-            if x := t { ts.push(x.ty)! }
+            if x := t { ts.push(x.ty) }
         }
         expect = tys.tuple(ts.items)
     }
@@ -40,11 +40,11 @@ assign_tuple :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value:
     }
     if elems.len is not targets.len {
         n := targets.len
-        cx.error(value.span, str.format("assigning to {} places needs a tuple of {} elements, not `{}`", n, n, cx.show(vt))!)
+        cx.error(value.span, str.format("assigning to {} places needs a tuple of {} elements, not `{}`", n, n, cx.show(vt)))
         return .Expr(unit(cx.s, span))
     }
     ts := list(Ty)
-    for i, t in enumerate(targets.items) { ts.push(if x := t { x.ty } else { elems[i] })! }
+    for i, t in enumerate(targets.items) { ts.push(if x := t { x.ty } else { elems[i] }) }
     return .AssignTuple(targets.items, cx.coerce(v, tys.tuple(ts.items)))
 }
 
@@ -55,7 +55,7 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
         if op is not .Assign { cx.error(span, "`_` can only be assigned with `=`") }
         v := cx.expr(value, null)
         stmts := list(tir.Stmt)
-        stmts.push(.Expr(v))!
+        stmts.push(.Expr(v))
         return .Expr(block_of(cx.s, stmts.items, span))
     }
     if not cx.assignable_name(place_ast) {
@@ -97,8 +97,8 @@ assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.
             rhs := cx.compound_op(bop, deref(), value, span)
             rhs = cx.coerce(rhs, place.ty)
             stmts := list(tir.Stmt)
-            stmts.push(.Let(tmp, addr))!
-            stmts.push(.Assign(deref(), rhs))!
+            stmts.push(.Let(tmp, addr))
+            stmts.push(.Assign(deref(), rhs))
             return .Expr(block_of(cx.s, stmts.items, span))
         }
     }
@@ -106,7 +106,7 @@ assign_place :: fn(cx: ^FnCx, place: ^Expr, place_ast: ^const ast.Expr, op: ast.
 
 /// A copy of an expression tree, for a place used twice.
 copy_expr :: fn(e: ^Expr) -> ^Expr needs Alloc {
-    c := new(e^)!
+    c := new(e^)
     match c.kind {
         .Field(base, index) => { c.kind = .Field(copy_expr(base), index) }
         .Deref(p) => { c.kind = .Deref(copy_expr(p)) }
@@ -137,7 +137,7 @@ numeric :: fn(cx: ^FnCx, t: Ty) -> bool => cx.s.tys.is_integer(t) or cx.s.tys.ki
 /// A slice holding one expression.
 one_expr :: fn(e: ^Expr) -> []Expr needs Alloc {
     l := list(Expr)
-    l.push(e^)!
+    l.push(e^)
     return l.items
 }
 
@@ -159,9 +159,9 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
     }
     if immutable {
         msg := match origin {
-            .Binding => str.format("cannot assign to `{}`: it is immutable (declare it with `:=`)", id.name)!
-            .Param => str.format("cannot assign to `{}`: parameters are immutable; to change it, copy it into a variable: `v := {}` (§11.2)", id.name, id.name)!
-            .Pattern => str.format("cannot assign to `{}`: a name bound by a pattern is immutable (a copy of the matched part); to change it, copy it into a variable: `v := {}` (§9.2)", id.name, id.name)!
+            .Binding => str.format("cannot assign to `{}`: it is immutable (declare it with `:=`)", id.name)
+            .Param => str.format("cannot assign to `{}`: parameters are immutable; to change it, copy it into a variable: `v := {}` (§11.2)", id.name, id.name)
+            .Pattern => str.format("cannot assign to `{}`: a name bound by a pattern is immutable (a copy of the matched part); to change it, copy it into a variable: `v := {}` (§9.2)", id.name, id.name)
         }
         cx.error(place.span, msg)
     }

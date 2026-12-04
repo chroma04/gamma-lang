@@ -3,7 +3,7 @@
 //! ```gamma
 //! process :: import "std/process"
 //!
-//! main :: fn() -> process.RunError!() needs Proc + Alloc + Out {
+//! main :: fn() -> IoError!() needs Proc + Alloc + Out {
 //!     out := try process.output([_]string("echo", "hello"))
 //!     defer out.deinit()
 //!     if process.success(out.status) { print("{}", string(out.out.items)) }
@@ -48,12 +48,6 @@ pub Chunk :: core.Chunk
 /// How a child ended: `Exited(code)` or `Signaled(signal)`.
 pub ExitStatus :: core.ExitStatus
 
-/// Why running a program to completion failed.
-pub RunError :: union {
-    Io: IoError
-    Alloc: AllocError
-}
-
 /// A finished program: its status and everything it wrote to its standard output and error.
 pub Output :: struct {
     pub status: ExitStatus
@@ -78,7 +72,7 @@ pub success :: fn(s: ExitStatus) -> bool {
 }
 
 /// Reads both output streams of `c` to their ends into `out` and `err`.
-drain :: fn(c: Child, out, err: ^List(u8)) -> RunError!() needs Proc + Alloc {
+drain :: fn(c: Child, out, err: ^List(u8)) -> IoError!() needs Proc + Alloc {
     buf: [4096]u8 = ---
     while true {
         chunk := (try c.read(buf[..])) else break
@@ -86,7 +80,7 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> RunError!() needs Proc + Alloc {
             .Stdout => out
             .Stderr => err
         }
-        try dst.extend(buf[0..chunk.len])
+        dst.extend(buf[0..chunk.len])
     }
     return
 }
@@ -95,7 +89,7 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> RunError!() needs Proc + Alloc {
 /// error (`opts.stdout` and `opts.stderr` are replaced by pipes; `opts.stdin` is used as
 /// given). Release the result with `deinit`. If collecting fails, the child is killed and
 /// waited for.
-pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> RunError!Output needs Proc + Alloc {
+pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!Output needs Proc + Alloc {
     o := opts
     o.stdout = .Pipe
     o.stderr = .Pipe
@@ -112,7 +106,7 @@ pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> R
     status := c.wait() else e => {
         out.deinit()
         err.deinit()
-        return !.Io(e)
+        return !e
     }
     return Output(status: status, out: out, err: err)
 }
@@ -130,7 +124,7 @@ pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
 /// then closed (`opts.stdin` is replaced by a pipe); the writing runs on a thread of its own,
 /// so a program that writes much before it reads all its input does not block. Release the
 /// result with `deinit`. Needs `Sys` for the threads.
-pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> RunError!Output needs Proc + Alloc + Clock + Sys {
+pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> IoError!Output needs Proc + Alloc + Clock + Sys {
     o := opts
     o.stdout = .Pipe
     o.stderr = .Pipe
@@ -145,7 +139,7 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
     }
     out := list(u8)
     err := list(u8)
-    failed: ?RunError = null
+    failed: ?IoError = null
     drain(c, &out, &err) else e => {
         failed = e
         _ = c.kill()
@@ -163,7 +157,7 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
     s := status else e => {
         out.deinit()
         err.deinit()
-        return !.Io(e)
+        return !e
     }
     return Output(status: s, out: out, err: err, timed_out: fired)
 }
@@ -179,18 +173,14 @@ pub Watchdog :: struct {
 
 /// Starts a watchdog that kills `child` after `limit`. If it cannot be started, the child is
 /// killed and waited for, and the error is returned.
-pub watch :: fn(child: Child, limit: Duration) -> RunError!Watchdog needs Alloc + Proc + Sys {
+pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc + Proc + Sys {
     a := Alloc.current()
-    state := new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar())) else e => {
-        _ = child.kill()
-        _ = child.wait()
-        return !.Alloc(e)
-    }
+    state := new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()))
     th := thread.spawn(watch_main, state) else e => {
         _ = child.kill()
         _ = child.wait()
         a.vt.free(a.data, state.cast([^]u8), @size_of(Watch), @align_of(Watch))
-        return !.Io(e)
+        return !e
     }
     return Watchdog(state: state, thread: th, alloc: a)
 }

@@ -8,21 +8,21 @@ bs :: import "std/collections/bitset"
 
 test "a deque without deinit leaks" {
     d := dq.deque(u32)
-    ok(d.push_back(1))
+    d.push_back(1)
 }
 
 test "a heap without deinit leaks" {
     h := hp.heap(u32)
-    ok(h.push(1))
+    h.push(1)
 }
 
 test "a bit set without deinit leaks" {
-    s := ok(bs.bitset(10))
+    s := bs.bitset(10)
     s.insert(1)
 }
 
 test "an empty bit set and an unused deque leak nothing" {
-    s := ok(bs.bitset(0))
+    s := bs.bitset(0)
     _ = s
     d := dq.deque(u32)
     _ = d

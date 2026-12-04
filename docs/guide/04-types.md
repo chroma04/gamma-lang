@@ -112,8 +112,8 @@ step :: fn(ps: Particles, dt: f32) {
     }
 }
 
-soa_demo :: fn() -> AllocError!() needs Alloc + Out {
-    ps := try Particles.make(3)           // one block, one column per field
+soa_demo :: fn() needs Alloc + Out {
+    ps := Particles.make(3)           // one block, one column per field
     defer ps.free()
     for i in 0..ps.len { ps[i] = Particle(pos: V2(fill: 0), vel: V2(1, 2), alive: i is not 1) }
     step(ps, 0.5)

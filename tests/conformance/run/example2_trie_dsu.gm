@@ -13,7 +13,7 @@ Trie :: struct {
 }
 
 new_node :: fn() -> ^Node needs Alloc {
-    return new(Node(kids: [26]Slot(fill: Slot()))) else trap("oom")
+    return new(Node(kids: [26]Slot(fill: Slot())))
 }
 
 trie :: fn() -> Trie needs Alloc => Trie(root: new_node())

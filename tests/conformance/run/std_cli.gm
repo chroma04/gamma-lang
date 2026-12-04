@@ -28,7 +28,7 @@ show :: fn(args: []const string) needs Out {
     print("\n")
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     none := [_]string()
     show(none[..])
     a1 := [_]string("file1", "file2")
@@ -86,24 +86,24 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     out := list(u8)
     defer out.deinit()
     table := opts
-    try cli.help(&out, "tool [options] <file>", table[..])
+    cli.help(&out, "tool [options] <file>", table[..])
     print("{}", out.items)
     print("--\n")
     out.clear()
     plain := [_]cli.Opt(cli.Opt(short: 'h'), cli.Opt(long: "x-long-name", value: "v"), cli.Opt(), cli.Opt(short: 'z', value: "n", help: "zed"))
-    try cli.help(&out, "prog", plain[..])
+    cli.help(&out, "prog", plain[..])
     print("{}", out.items)
     print("--\n")
     out.clear()
-    try cli.help(&out, "prog", none_opts())
+    cli.help(&out, "prog", none_opts())
     print("{}", out.items)
 
     // Subcommands.
     print("--\n")
     out.clear()
     commands := [_]cli.Command(cli.Command(name: "add", help: "add an item"), cli.Command(name: "remove-all"), cli.Command(name: "ls", help: "list"))
-    try cli.help(&out, "tool <command> [options]", table[0..1])
-    try cli.commands_help(&out, commands[..])
+    cli.help(&out, "tool <command> [options]", table[0..1])
+    cli.commands_help(&out, commands[..])
     print("{}", out.items)
     print("find: {} {} {}\n", cli.find_command(commands[..], "ls"), cli.find_command(commands[..], "add"), cli.find_command(commands[..], "rm"))
     return ()

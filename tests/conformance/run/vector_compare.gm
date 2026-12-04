@@ -9,7 +9,7 @@ B4 :: #simd [4]bool
 
 same :: fn(T: type, a, b: T) -> bool where Eq(T) => a is b
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     a := I4(1, 5, 3, 7)
     b := I4(4, 2, 3, 8)
     print("{} {} {} {}\n", a is a, a is b, a is not b, a is not a)
@@ -43,8 +43,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // A vector is a map key.
     names := hm.hash_map(I4, string)
     defer names.deinit()
-    try names.put(a, "a")
-    try names.put(b, "b")
-    try names.put(I4(1, 5, 3, 7), "again")
+    names.put(a, "a")
+    names.put(b, "b")
+    names.put(I4(1, 5, 3, 7), "again")
     print("{} {} {}\n", names.len(), names.get(a), names.get(I4(fill: 0)))
 }

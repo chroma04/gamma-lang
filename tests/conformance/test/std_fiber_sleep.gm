@@ -261,7 +261,7 @@ test "channels and sleeping tasks work together" {
     sa: [32768]u8 = ---
     sb: [32768]u8 = ---
     sc: [32768]u8 = ---
-    h := Chat(c: ok(chan.channel(u32, 1)), log: &log, t0: Clock.now())
+    h := Chat(c: chan.channel(u32, 1), log: &log, t0: Clock.now())
     defer h.c.deinit()
     with &s on main_stack[..] {
         fiber.spawn(receiver, &h, sa[..])

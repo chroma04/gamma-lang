@@ -13,9 +13,9 @@ components_of :: fn(p: string, buf: []u8) -> string needs Alloc {
     defer list.deinit()
     first := true
     for c in path.components(p) {
-        if not first { list.push('|') else return "oom" }
+        if not first { list.push('|') }
         first = false
-        list.extend(c) else return "oom"
+        list.extend(c)
     }
     buf[0..list.items.len].copy_from(list.items)
     return buf[0..list.items.len]
@@ -119,12 +119,12 @@ check_join :: fn(parts: []const string, want: string) needs Out + Alloc {
     free(got)
 }
 
-join_ok :: fn(out: ^List(u8), parts: []const string) needs Out {
-    path.join(out, parts) else e => print("join failed: {}\n", e)
+join_ok :: fn(out: ^List(u8), parts: []const string) needs Out + Alloc {
+    path.join(out, parts)
 }
 
 try_join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
-    return path.join_alloc(parts) else return make(u8, 0) else return empty_slice(u8)
+    return path.join_alloc(parts)
 }
 
 try_components :: fn(p: string, buf: []u8) -> string needs Alloc => components_of(p, buf)

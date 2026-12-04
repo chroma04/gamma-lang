@@ -9,13 +9,13 @@ the reply, and a server that answers requests with a function of yours.
 http :: import "std/http"
 net :: import "std/net"
 
-hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
+hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     if req.path is not "/" {
         res.status = 404
         return
     }
-    try res.add_header("Content-Type", "text/html; charset=utf-8")
-    try res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") else "?")
+    res.add_header("Content-Type", "text/html; charset=utf-8")
+    res.body.write("<h1>Hello from {}</h1>\n", req.headers.find("Host") else "?")
     return
 }
 
@@ -157,7 +157,6 @@ Fields:
 ```gamma
 Error :: union {
     Io: IoError
-    Alloc: AllocError
     Url: url.ParseError
     UnsupportedUrl
     BadMessage: string
@@ -184,11 +183,12 @@ Variants:
 ### `Handler`
 
 ```gamma
-Handler :: fn(req: Request, res: ^Response) -> AllocError!()
+Handler :: fn(req: Request, res: ^Response) needs Alloc
 ```
 
-The handler a server calls for each request: it fills in the response. If it fails,
-the client gets `500 Internal Server Error` instead.
+The handler a server calls for each request: it fills in the response. Its allocations
+are the server's: if memory runs out, the client gets `500 Internal Server Error`
+instead, and the server goes on.
 
 ## Functions
 
@@ -248,7 +248,7 @@ Reads the reply to a request sent on `s` with `send_request`: the second half of
 ### `add_header`
 
 ```gamma
-add_header :: fn(r: ^Response, name, value: string) -> AllocError!()
+add_header :: fn(r: ^Response, name, value: string) needs Alloc
 ```
 
 Adds a header field to the response. The name must be a token and the value must not

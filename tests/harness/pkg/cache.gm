@@ -8,17 +8,17 @@ str :: import "std/str"
 
 /// A package that depends on `http` at the tag v1.0.0.
 git_dep_app :: fn(w: ^const World) -> kit.Fail!() needs kit.Run {
-    return w.sum_app(str.format("http = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of("http"))!, [_]string("http"))
+    return w.sum_app(str.format("http = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of("http")), [_]string("http"))
 }
 
 the_language_server_sees_fetched_git_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not kit.runs("git") { return !t.skip("git is not installed") }
     w := try world(t, "lsp")
     try w.new_lib("http", 7, "v1.0.0")
-    try w.sum_app(str.format("http = {{ git = \"{}\" }}\n", w.url_of("http"))!, [_]string("http"))
+    try w.sum_app(str.format("http = {{ git = \"{}\" }}\n", w.url_of("http")), [_]string("http"))
     _ = try w.ok("app", [_]string("fetch"))
     lock := w.get("app/gamma.lock")
-    l := try lsp.start_with(t, [_]string(str.format("GAMMA_CACHE_DIR={}", w.cache_dir())!))
+    l := try lsp.start_with(t, [_]string(str.format("GAMMA_CACHE_DIR={}", w.cache_dir())))
     defer l.stop()
     _ = try l.initialize()
     // The application's main file has no diagnostics: the fetched dependency is found.
@@ -156,21 +156,21 @@ symbolic_links_are_checksummed_and_must_stay_inside :: fn(t: ^kit.T) -> kit.Fail
     try w.commit("cpy", "copies", "v1.0.0")
     sums := list(string)
     for name in ("lnk", "cpy") {
-        try w.sum_app(str.format("{} = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", name, w.url_of(name))!, [_]string(name))
+        try w.sum_app(str.format("{} = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", name, w.url_of(name)), [_]string(name))
         _ = try w.ok("app", [_]string("fetch"))
         try w.prints("app", [_]string("run", "."), "3\n")
-        sums.push(try field(t, w.get("app/gamma.lock"), "lnk", "checksum"))!
+        sums.push(try field(t, w.get("app/gamma.lock"), "lnk", "checksum"))
     }
     try t.check(sums[0] is not sums[1], "links and copies have the checksum {}", sums[0])
 
     // Links that leave the package are refused, and no checkout is left behind.
     for i, target in enumerate([_]string("../../../etc/passwd", "/etc/passwd")) {
-        name := str.format("esc{}", i)!
+        name := str.format("esc{}", i)
         try w.new_repo(name, files, null)
-        try w.symlink(target, str.format("{}/leak.txt", name)!)
+        try w.symlink(target, str.format("{}/leak.txt", name))
         try w.commit(name, "escape", "v1.0.0")
         w.rm("app/gamma.lock")
-        try w.sum_app(str.format("lnk = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of(name))!, [_]string("lnk"))
+        try w.sum_app(str.format("lnk = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of(name)), [_]string("lnk"))
         before := w.checkouts().len
         out := try w.bad("app", [_]string("fetch"))
         try t.expect_contains("stderr", out.err, "leak.txt")

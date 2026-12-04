@@ -32,14 +32,14 @@ kind_at :: fn(toks: []const Token, j: usize) -> TokenKind {
 
 /// Keywords that are written tight against a following `(`.
 tight_paren_keyword :: fn(k: Keyword) -> bool => k in (
-    Keyword.Fn,
-    Keyword.Struct,
-    Keyword.Union,
-    Keyword.Effect,
-    Keyword.Ctl,
-    Keyword.Esc,
-    Keyword.Import,
-    Keyword.Pub,
+    .Fn,
+    .Struct,
+    .Union,
+    .Effect,
+    .Ctl,
+    .Esc,
+    .Import,
+    .Pub,
 )
 
 /// Whether the token is a keyword that is written tight against a following `(`.
@@ -127,8 +127,8 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             .Underscore, .Int(_), .Float(_), .Str(_), .Intrinsic(_) => { ends = true }
             .Attribute(_) => { ends = false }
             .Keyword(k) => {
-                if k is .Match { pending_matches.push(stack.len)! }
-                ends = k in (Keyword.True, Keyword.False, Keyword.Null)
+                if k is .Match { pending_matches.push(stack.len) }
+                ends = k in (.True, .False, .Null)
             }
             .Punct(p) => match p {
                 .LParen => {
@@ -136,14 +136,14 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     ta = true
                     open = true
                     attr := prev_kind is .Attribute(_)
-                    stack.push(Open(info: infos.len, prefix: false, attr: attr))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: attr))
                     ends = false
                 }
                 .LBracket => {
                     tb = ends
                     ta = true
                     open = true
-                    stack.push(Open(info: infos.len, prefix: not ends, attr: false))!
+                    stack.push(Open(info: infos.len, prefix: not ends, attr: false))
                     ends = false
                 }
                 .LBrace => {
@@ -153,7 +153,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
                     }
                     ta = adjacent_close(src, toks, i)
                     open = true
-                    stack.push(Open(info: infos.len, prefix: false, attr: false))!
+                    stack.push(Open(info: infos.len, prefix: false, attr: false))
                     ends = false
                 }
                 .RParen, .RBracket, .RBrace => {
@@ -230,7 +230,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
             }
         }
         if txt.len is 0 { txt = src[lo..hi] }
-        infos.push(Info(lo: lo, hi: hi, text: txt, tb: tb, ta: ta, open: open, close: close, match_body: match_body))!
+        infos.push(Info(lo: lo, hi: hi, text: txt, tb: tb, ta: ta, open: open, close: close, match_body: match_body))
         prev = i
     }
     return infos

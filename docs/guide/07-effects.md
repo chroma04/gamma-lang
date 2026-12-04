@@ -268,7 +268,7 @@ buf := list(u8)
 lines := io.ListOut(list: &buf)
 with Out + Err: &lines { run() }                       // both of ListOut's handlers
 with Out: &lines { run() }                             // only Out; Err stays as it was
-with heap_allocator(), SystemIo: system_io() { serve() }   // SystemIo is In + Clock + Rand + Fs + Net + Proc
+with trapping(heap_allocator()), SystemIo: system_io() { serve() }   // SystemIo is In + Clock + Rand + Fs + Net + Proc
 ```
 
 Leaving the list out is a compile error when the type handles more than one effect, and the error offers the list as a fix.
@@ -320,7 +320,7 @@ Effect sets get long when a family of functions does the same kinds of things. A
 ```gamma
 Io :: Fs + Alloc + Err
 
-load :: fn(path: string) -> fs.ReadError![]u8 needs Io { … }
+load :: fn(path: string) -> IoError![]u8 needs Io { … }
 save :: fn(path: string, data: []const u8) -> IoError!() needs Io + Clock { … }
 ```
 

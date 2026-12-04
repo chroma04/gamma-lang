@@ -30,7 +30,7 @@ roundtrip :: fn(T: type, x: T) needs Out where Int(T) {
     print(" {}\n", bytes.read_int(T, buf[0..n], .Big) is x)
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     roundtrip(T: u8, 0)
     roundtrip(T: u8, 0xAB)
     roundtrip(T: u16, 0x1234)
@@ -82,11 +82,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Appending to a list.
     out := list(u8)
     defer out.deinit()
-    try bytes.append_int(T: u8, &out, 7, .Big)
-    try bytes.append_int(T: u16, &out, 0x0102, .Big)
-    try bytes.append_int(T: u16, &out, 0x0102, .Little)
-    try bytes.append_int(T: i32, &out, -1, .Little)
-    try bytes.append_int(T: u64, &out, 1, .Big)
+    bytes.append_int(T: u8, &out, 7, .Big)
+    bytes.append_int(T: u16, &out, 0x0102, .Big)
+    bytes.append_int(T: u16, &out, 0x0102, .Little)
+    bytes.append_int(T: i32, &out, -1, .Little)
+    bytes.append_int(T: u64, &out, 1, .Big)
     print("appended {} bytes: ", out.items.len)
     hex(out.items)
     print("\n")

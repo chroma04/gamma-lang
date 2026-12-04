@@ -10,19 +10,19 @@ process :: import "std/process"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "c_sources_work_with_every_command", run: c_sources_work_with_every_command))!
-    out.push(kit.Test(name: "c_objects_follow_changes", run: c_objects_follow_changes))!
-    out.push(kit.Test(name: "c_compile_errors_are_reported", run: c_compile_errors_are_reported))!
-    out.push(kit.Test(name: "thread_local_c_variables", run: thread_local_c_variables))!
-    out.push(kit.Test(name: "profiles_and_precedence", run: profiles_and_precedence))!
-    out.push(kit.Test(name: "debug_info_comes_from_the_manifest", run: debug_info_comes_from_the_manifest))!
-    out.push(kit.Test(name: "manifest_errors_have_lines", run: manifest_errors_have_lines))!
-    out.push(kit.Test(name: "path_dependencies_can_wrap_c", run: path_dependencies_can_wrap_c))!
-    out.push(kit.Test(name: "git_dependencies_can_wrap_c", run: git_dependencies_can_wrap_c))!
+    out.push(kit.Test(name: "c_sources_work_with_every_command", run: c_sources_work_with_every_command))
+    out.push(kit.Test(name: "c_objects_follow_changes", run: c_objects_follow_changes))
+    out.push(kit.Test(name: "c_compile_errors_are_reported", run: c_compile_errors_are_reported))
+    out.push(kit.Test(name: "thread_local_c_variables", run: thread_local_c_variables))
+    out.push(kit.Test(name: "profiles_and_precedence", run: profiles_and_precedence))
+    out.push(kit.Test(name: "debug_info_comes_from_the_manifest", run: debug_info_comes_from_the_manifest))
+    out.push(kit.Test(name: "manifest_errors_have_lines", run: manifest_errors_have_lines))
+    out.push(kit.Test(name: "path_dependencies_can_wrap_c", run: path_dependencies_can_wrap_c))
+    out.push(kit.Test(name: "git_dependencies_can_wrap_c", run: git_dependencies_can_wrap_c))
     when target.os is not .Windows {
-        out.push(kit.Test(name: "libraries_and_library_directories", run: libraries_and_library_directories))!
+        out.push(kit.Test(name: "libraries_and_library_directories", run: libraries_and_library_directories))
     }
-    out.push(kit.Test(name: "ldflags_of_the_manifest_reach_the_linker", run: ldflags_of_the_manifest_reach_the_linker))!
+    out.push(kit.Test(name: "ldflags_of_the_manifest_reach_the_linker", run: ldflags_of_the_manifest_reach_the_linker))
 }
 
 // ---------------------------------------------------------------------------------
@@ -66,7 +66,7 @@ ok :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Out
 bad :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run {
     out := try w.gamma(dir, args)
     if out.success() {
-        return !w.t.fail("`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}", str.join(args, " ")!, out.out, out.err)
+        return !w.t.fail("`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}", str.join(args, " "), out.out, out.err)
     }
     return out
 }
@@ -97,9 +97,9 @@ package_objects :: fn(w: ^const World) -> []string needs Alloc + Fs {
     for r in fs.walk(w.cache_dir()) {
         e := r else break
         if e.kind is .Dir { continue }
-        name := dupe(base_name(e.path))!
+        name := dupe(base_name(e.path))
         if str.strip_suffix(name, ".o") is not null and not name.starts_with("gm_rt-") and not name.starts_with("unit-") and not name.starts_with("obj-") {
-            names.push(name)!
+            names.push(name)
         }
     }
     names.items.sort()
@@ -112,7 +112,7 @@ cached_objects :: fn(w: ^const World) -> []CachedObject needs Alloc + Fs {
     for e in kit.list_dir(kit.join(w.cache_dir(), "native")) else empty_slice(kit.Listed) {
         if not (e.name.starts_with("obj-") and e.name.ends_with(".o")) or str.contains(e.name, ".tmp-") { continue }
         info := Fs.stat(kit.join(kit.join(w.cache_dir(), "native"), e.name)) else continue
-        out.push(CachedObject(name: e.name, modified: info.modified))!
+        out.push(CachedObject(name: e.name, modified: info.modified))
     }
     return out.items
 }
@@ -131,7 +131,7 @@ base_name :: fn(p: string) -> string {
 no_objects :: fn(w: ^const World) -> kit.Fail!() needs Alloc + Fs {
     objects := w.package_objects()
     if objects.len > 0 {
-        return !w.t.fail("object files of packages stay in the cache: {}", str.join(objects, ", ")!)
+        return !w.t.fail("object files of packages stay in the cache: {}", str.join(objects, ", "))
     }
     return
 }
@@ -145,7 +145,7 @@ SHIM_H :: "int shim_add(int a, int b);\n"
 shim_c :: fn(extra: i32) -> string needs Alloc => str.format(
     "#include \"shim.h\"\n#ifndef BONUS\n#define BONUS 0\n#endif\nint shim_add(int a, int b) {{ return a + b + BONUS + {}; }}\n",
     extra,
-)!
+)
 
 SHIM_MAIN :: `
 c :: import "std/c"
@@ -178,7 +178,7 @@ main :: fn() needs Out {
 
 /// A package `app` with the C source `c/shim.c` and its header.
 shim_package :: fn(w: ^const World, build: string) -> kit.Fail!() needs kit.Run {
-    try w.write("app/gamma.toml", str.format("[package]\nname = \"app\"\n\n{}", build)!)
+    try w.write("app/gamma.toml", str.format("[package]\nname = \"app\"\n\n{}", build))
     try w.write("app/c/include/shim.h", SHIM_H)
     try w.write("app/c/shim.c", shim_c(0))
     try w.write("app/main.gm", SHIM_MAIN)
@@ -403,8 +403,8 @@ manifest_errors_have_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for c in cases {
         try w.write("app/gamma.toml", c.text)
         out := try w.bad("app", [_]string("run", "main.gm"))
-        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text))!, out.err, str.format("gamma.toml:{}: ", c.line)!)
-        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text))!, out.err, c.msg)
+        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text)), out.err, str.format("gamma.toml:{}: ", c.line))
+        try t.expect_contains(str.format("the error message for {}", kit.quote(c.text)), out.err, c.msg)
         checked := try w.gamma("app", [_]string("check", "main.gm"))
         try t.expect_contains("the message of `check`", checked.err, c.msg)
     }
@@ -414,16 +414,16 @@ manifest_errors_have_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// A dependency package that wraps C: its own C source and include directory.
 c_dependency :: fn(w: ^const World, dir: string) -> kit.Fail!() needs kit.Run {
     try w.write(
-        str.format("{}/gamma.toml", dir)!,
+        str.format("{}/gamma.toml", dir),
         "[package]\nname = \"wrap\"\nversion = \"1.0.0\"\n\n[build]\nc-sources = [\"native/wrap.c\"]\ninclude-dirs = [\"native\"]\nlibs = [\"m\"]\n",
     )
-    try w.write(str.format("{}/native/config.h", dir)!, "#define WRAP_BASE 40\n")
+    try w.write(str.format("{}/native/config.h", dir), "#define WRAP_BASE 40\n")
     try w.write(
-        str.format("{}/native/wrap.c", dir)!,
+        str.format("{}/native/wrap.c", dir),
         "#include \"config.h\"\n#include <math.h>\nint wrap_value(void) { return WRAP_BASE + (int)sqrt(4.0); }\n",
     )
     try w.write(
-        str.format("{}/lib.gm", dir)!,
+        str.format("{}/lib.gm", dir),
         `
 c :: import "std/c"
 lib :: foreign "c" {
@@ -456,7 +456,7 @@ wrap_app :: fn(w: ^const World, dep: string) -> kit.Fail!() needs kit.Run {
         str.format(
             "[package]\nname = \"app\"\n\n[dependencies]\nwrap = {}\n\n[build]\nc-sources = [\"own.c\"]\ninclude-dirs = [\"inc\"]\n",
             dep,
-        )!,
+        ),
     )
     try w.write("app/inc/config.h", "#define OWN_BASE 1000\n")
     try w.write("app/own.c", "#include \"config.h\"\nint own_value(void) { return OWN_BASE; }\n")
@@ -484,9 +484,9 @@ path_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 /// The `file:` URL of the local directory `p`, as git takes it (`file:///D:/x` on Windows).
 file_url :: fn(p: string) -> string needs Alloc {
-    s := str.replace_alloc(p, "\\", "/")!
-    if s.len > 0 and s[0] is '/' { return str.format("file://{}", s)! }
-    return str.format("file:///{}", s)!
+    s := str.replace_alloc(p, "\\", "/")
+    if s.len > 0 and s[0] is '/' { return str.format("file://{}", s) }
+    return str.format("file:///{}", s)
 }
 
 git_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -498,9 +498,9 @@ git_dependencies_can_wrap_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.git([_]string("add", "-A"))
     try w.git([_]string("commit", "-q", "-m", "wrap"))
     try w.git([_]string("tag", "v1.0.0"))
-    try wrap_app(&w, str.format("{{ git = \"{}\", version = \"1\" }}", file_url(w.at("wrap")))!)
+    try wrap_app(&w, str.format("{{ git = \"{}\", version = \"1\" }}", file_url(w.at("wrap"))))
     out := try w.ok("app", [_]string("run", "."))
-    try t.expect_text(str.format("the output (stderr: {})", out.err)!, "42 1000\n", out.out)
+    try t.expect_text(str.format("the output (stderr: {})", out.err), "42 1000\n", out.out)
     try w.prints("app", [_]string("run", "--backend=c", "."), "42 1000\n")
     _ = try w.ok("app", [_]string("test", "."))
     try w.no_objects()
@@ -556,7 +556,7 @@ main :: fn() needs Out + Sys {
 ldflags_of_the_manifest_reach_the_linker :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c or not kit.runs("cc") { return !t.skip("no C compiler") }
     w := try world(t, "ldflags")
-    try w.shim_package(str.format("{}ldflags = [\"-lnonexistent_library_for_test\"]\n", SHIM_BUILD)!)
+    try w.shim_package(str.format("{}ldflags = [\"-lnonexistent_library_for_test\"]\n", SHIM_BUILD))
     try w.fails_with("app", [_]string("build", "main.gm"), "nonexistent_library_for_test")
     return
 }

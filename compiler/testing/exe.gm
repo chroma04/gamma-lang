@@ -7,12 +7,12 @@ native_stderr :: fn(raw: string) -> string needs Alloc {
     err := driver.strip_wasm_trap_report(raw)
     i := str.rfind(err, PREFIX) else return err
     if i is not 0 and err[i - 1] is not '\n' { return err }
-    return str.format("{}{}", err[0..i], err[i + PREFIX.len..])!
+    return str.format("{}{}", err[0..i], err[i + PREFIX.len..])
 }
 
 /// The failure detail of a test that ran out of time.
 timed_out :: fn(limit: ?f64) -> string needs Alloc {
-    return str.format("timed out after {} s\n", limit_seconds(limit))!
+    return str.format("timed out after {} s\n", limit_seconds(limit))
 }
 
 /// A time limit rounded to whole nanoseconds.
@@ -40,7 +40,7 @@ Watch :: struct {
 }
 
 watch :: fn(w: ^Watch) needs Sys {
-    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
         thread.lock(&w.lock)
         while not w.done {
             now := Clock.now().ns
@@ -61,17 +61,17 @@ watch :: fn(w: ^Watch) needs Sys {
 /// writes its coverage counters to its file there.
 run_exe :: fn(cmd: []const string, selector: Selector, j: usize, timeout: ?f64, cover_dir: ?string) -> Finished needs Alloc + Clock + Proc + Sys {
     argv := list(string)
-    argv.extend(cmd)!
+    argv.extend(cmd)
     match selector {
-        .Native => argv.push(str.format("{}", j)!)!
-        .Interp => { argv[2] = str.format("--run-test={}", j)! }
+        .Native => argv.push(str.format("{}", j))
+        .Interp => { argv[2] = str.format("--run-test={}", j) }
     }
-    if dir := cover_dir { argv.push(cover_file(dir, j))! }
+    if dir := cover_dir { argv.push(cover_file(dir, j)) }
     exe := cmd[cmd.len - 1]
     if selector is .Interp { exe = cmd[0] }
     started := Clock.now().ns
     child := Proc.spawn(argv.items, process.SpawnOptions(stdin: .Null, stdout: .Pipe, stderr: .Pipe)) else {
-        return failed_to_run(str.format("cannot run {}: the process cannot be started\n", exe)!)
+        return failed_to_run(str.format("cannot run {}: the process cannot be started\n", exe))
     }
     return collect(child, exe, started, timeout)
 }
@@ -92,8 +92,8 @@ collect :: fn(child: process.Child, exe: string, started: u64, timeout: ?f64) ->
     while true {
         chunk := (child.read(buf[..]) else break) else break
         match chunk.from {
-            .Stdout => out.extend(buf[0..chunk.len])!
-            .Stderr => err.extend(buf[0..chunk.len])!
+            .Stdout => out.extend(buf[0..chunk.len])
+            .Stderr => err.extend(buf[0..chunk.len])
         }
     }
     // From here on nothing is killed, unless the watching thread already did.
@@ -107,16 +107,16 @@ collect :: fn(child: process.Child, exe: string, started: u64, timeout: ?f64) ->
         thread.join(t)
     }
     status := child.wait() else {
-        return failed_to_run(str.format("cannot run {}: the process cannot be waited for\n", exe)!)
+        return failed_to_run(str.format("cannot run {}: the process cannot be waited for\n", exe))
     }
     elapsed := Clock.now().ns - started
     output := list(u8)
-    output.extend(out.items)!
-    output.extend(native_stderr(string(err.items)))!
+    output.extend(out.items)
+    output.extend(native_stderr(string(err.items)))
     text := string(output.items)
     failure: ?string = null
     if expired {
-        failure = str.format("{}{}", text, timed_out(timeout))!
+        failure = str.format("{}{}", text, timed_out(timeout))
     } else if not process.success(status) {
         failure = text
     }

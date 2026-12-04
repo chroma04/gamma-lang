@@ -16,10 +16,10 @@ build :: fn() -> [6]u32 {
     store: [1024]u8 = ---
     fb := fixed_buffer.over(store[..])
     out: [6]u32 = [6]u32(fill: 0)
-    with fb.allocator() {
+    with trapping(fb.allocator()) {
         l := list(u32)
         defer l.deinit()
-        for i in 0..6 { l.push(u32(i) * 3) else trap("oom") }
+        for i in 0..6 { l.push(u32(i) * 3) }
         for i in 0..6 { out[i] = l.items[i] }
     }
     return out

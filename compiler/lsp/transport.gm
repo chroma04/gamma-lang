@@ -33,9 +33,9 @@ pub Taken :: union {
     Closed
 }
 
-push :: fn(b: ^Inbox, x: Incoming) needs Sys {
+push :: fn(b: ^Inbox, x: Incoming) needs Sys + Alloc {
     thread.lock(&b.lock)
-    b.items.push(x)!
+    b.items.push(x)
     thread.signal(&b.ready)
     thread.unlock(&b.lock)
 }
@@ -124,7 +124,7 @@ read_line :: fn(inp: ^Input, limit: usize, line: ^List(u8)) needs Alloc + In {
         }
         c := inp.buf[inp.pos]
         inp.pos += 1
-        line.push(c)!
+        line.push(c)
         if c is '\n' { return }
     }
 }
@@ -173,7 +173,7 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
             if not fill(inp) { return !.Ended }
         }
         take := (inp.end - inp.pos).min(n - body.len)
-        body.extend(inp.buf[inp.pos..inp.pos + take])!
+        body.extend(inp.buf[inp.pos..inp.pos + take])
         inp.pos += take
     }
     return body.items
@@ -195,13 +195,13 @@ parse_length :: fn(s: string) -> ?usize {
 /// The reader thread: reads messages from standard input into the inbox until the input
 /// ends.
 reader :: fn(b: ^Inbox) needs Sys {
-    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
-        inp := new(Input(buf: ---, pos: 0, end: 0, eof: false))!
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
+        inp := new(Input(buf: ---, pos: 0, end: 0, eof: false))
         while true {
             msg := read_message(inp) else e => {
                 match e {
                     .Invalid(m) => {
-                        b.push(.Bad(dupe(m)!))
+                        b.push(.Bad(dupe(m)))
                         continue
                     }
                     .Ended => break
@@ -219,7 +219,7 @@ reader :: fn(b: ^Inbox) needs Sys {
 write_message :: fn(body: string) needs Alloc + Out {
     msg := list(u8)
     defer msg.deinit()
-    msg.write("Content-Length: {}\r\n\r\n", body.len)!
-    msg.extend(body)!
+    msg.write("Content-Length: {}\r\n\r\n", body.len)
+    msg.extend(body)
     Out.write(msg.items)
 }

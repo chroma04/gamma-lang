@@ -24,7 +24,7 @@ ModuleFile :: struct {
 pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs Alloc {
     facts := collect_facts(s)
     ix := index()
-    for r in facts.refs { ix.refs.push(r)! }
+    for r in facts.refs { ix.refs.push(r) }
     texts := hash_map.hash_map(string, u32)
     for kv in facts.types.entries() {
         text := s.show(kv.value.ty)
@@ -33,10 +33,10 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
             id = known
         } else {
             id = texts.len().to(u32)
-            texts.put(text, id)!
-            ix.type_texts.push(text)!
+            texts.put(text, id)
+            ix.type_texts.push(text)
         }
-        ix.types.put(kv.key, TypeInfo(text: id, hover: kv.value.hover))!
+        ix.types.put(kv.key, TypeInfo(text: id, hover: kv.value.hover))
     }
     ix.universe = universe_items(s).items
     module := root_mod else {
@@ -51,7 +51,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         if not in_module and f.path.ends_with(".gm") {
             if p := load.parent(f.path) { in_module = p is root }
         }
-        if in_module { files.push(ModuleFile(id: i.to(u32), text: f.text))! }
+        if in_module { files.push(ModuleFile(id: i.to(u32), text: f.text)) }
     }
     ix.module_items = module_scope_items(s, module).items
     ids: ast.NodeId = 0
@@ -62,7 +62,7 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         tree := parse.parse_file(f.id, &lexed, &ids, &diags)
         out := list(DocSymbol)
         for i in 0..tree.items.len { w.item(&tree.items[i], &out) }
-        ix.outlines.push(Outline(file: f.id, symbols: out.items))!
+        ix.outlines.push(Outline(file: f.id, symbols: out.items))
     }
     // What `.` offers after each expression whose type has members.
     by_type := hash_map.hash_map(types.Ty, []const Item)
@@ -80,9 +80,9 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
             members = known
         } else {
             members = value_members(s, ty).items
-            by_type.put(ty, members)!
+            by_type.put(ty, members)
         }
-        if members.len > 0 and not ix.receivers.contains(kv.key) { ix.receivers.put(kv.key, members)! }
+        if members.len > 0 and not ix.receivers.contains(kv.key) { ix.receivers.put(kv.key, members) }
     }
     for i in 0..ix.scopes.len {
         sc := &ix.scopes[i]

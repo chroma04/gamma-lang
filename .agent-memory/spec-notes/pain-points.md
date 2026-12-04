@@ -5,7 +5,7 @@ Before flagging, check "Settled" below: those are decided.
 
 ## Open
 - s93 review (decisions/082; user accepted 1-5 + dropping complex, PR #153, progress in
-  082 "Status"): OOM as `!` (3,437 line-final `)!` in compiler/). Fixed: one-function-
+  082 "Status"). Fixed: OOM as `!` (now `Alloc.exhausted`), one-function-
   per-name splitting modules (`T.f :: fn`), `trunc` as "fits" (now `to`/`wrap`),
   error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
   removed from compiler/). Still only proposed: `b is 'é'` never
@@ -24,6 +24,12 @@ Before flagging, check "Settled" below: those are decided.
   `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
   options and positionals, so the program takes `args[0]` as the command itself).
 - Optional chaining: fixed s94 (`x?.f`, §10.3).
+- OOM recovery handler literal (s95, 4 lines, recurred in std/http, examples/allocators,
+  6 conformance tests): added core `out_of_memory(f) -> bool`. Watch: `break v` from a
+  clause is not coerced to the `with`'s type (`E!T` vs `T`): needed an annotation once
+  (example2_editor); generalize if it recurs. Every custom `handler Alloc for T` needs a
+  forwarding `exhausted` clause (`=> Alloc.exhausted(size, align)` + `needs Alloc`): 2
+  sites; consider a forwarding default for `esc` ops only if it recurs.
 - Choosing an output format by file extension (s91): all three image starter programs had
   the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
   most programs of its domain"). Done.
@@ -54,7 +60,7 @@ By design / not worth conceding:
   make meaning depend on the error types; the typed temporary states it.
 - `make(bool|string, n)`: `make` is uninitialized storage; `make_fill` exists.
 - Postfix `?` traps (that is its meaning; `try` propagates). `?string is string` (§7.6).
-- `str.format(...)!` (allocation fails visibly, 037). `[_]string("a")` (one construction
+- `[_]string("a")` (one construction
   syntax; note on `[...]`). `for` over a heterogeneous tuple; tuples are not sequences.
 - Arena lifetimes (no ownership system, C.8). `with … on` locals (implementation detail).
 - `assert` messages are runtime strings (like `trap`); format with `eprint` first.

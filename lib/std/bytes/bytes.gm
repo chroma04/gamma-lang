@@ -69,11 +69,11 @@ pub write_int :: fn(T: type, b: []u8, x: T, e: Endian) where Int(T) {
 }
 
 /// Appends the `@size_of(T)` bytes of `x` to `out`.
-pub append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) -> AllocError!() where Int(T) {
+pub append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) needs Alloc where Int(T) {
     tmp: [16]u8 = ---
     n := @size_of(T)
     write_int(tmp[0..n], x, e)
-    try out.extend(tmp[0..n])
+    out.extend(tmp[0..n])
     return
 }
 

@@ -128,13 +128,13 @@ main :: fn() needs Alloc + Out {
     print("written\n")
     out := list(u8)
     defer out.deinit()
-    toml.write(&out, r.as_table()!)!
+    toml.write(&out, r.as_table()!)
     print("{}", out.items)
     again := toml.parse(out.items)!
     defer again.deinit()
     out2 := list(u8)
     defer out2.deinit()
-    toml.write(&out2, again.root.as_table()!)!
+    toml.write(&out2, again.root.as_table()!)
     print("round trip {}\n", out2.items is out.items)
 
     print("writing built trees\n")
@@ -149,7 +149,7 @@ main :: fn() needs Alloc + Out {
         toml.Entry(key: "bad", value: .String("\xff")),
     )
     out.clear()
-    toml.write(&out, built[..])!
+    toml.write(&out, built[..])
     print("{}", out.items)
     check(out.items)
 
@@ -199,8 +199,8 @@ main :: fn() needs Alloc + Out {
     ) { check(text) }
     deep := list(u8)
     defer deep.deinit()
-    deep.extend("a = ")!
-    for _ in 0..600 { deep.push('[')! }
+    deep.extend("a = ")
+    for _ in 0..600 { deep.push('[') }
     check(deep.items)
     if !e2 := toml.parse("a = [[1]]", max_depth: 2) { print("  {}\n", e2) }
 }

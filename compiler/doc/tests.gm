@@ -76,7 +76,7 @@ test "links with an unsafe scheme are shown as text" {
     defer a.deinit()
     with a.allocator() {
         for url in ("javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html;base64,AA==", "file:///etc/passwd", "vbscript:x") {
-            html := inline(str.format("[x]({})", url)!)
+            html := inline(str.format("[x]({})", url))
             expect(not str.contains(html, "<a "))
             expect(str.contains(html, "[x]("))
         }
@@ -115,7 +115,7 @@ test "raw HTML in doc comments is shown as text" {
             "```\n</code></pre><script>alert(1)</script>\n```",
         )
         for text in hostile[..] {
-            html := str.format("{}{}", render(text), inline(text))!
+            html := str.format("{}{}", render(text), inline(text))
             expect(not str.contains(html, "<script"))
             expect(not str.contains(html, "<img"))
             expect(not str.contains(html, "<b>"))
@@ -245,7 +245,7 @@ test "missing documentation is reported" {
         warnings := missing(&m)
         text := join(warnings, "\n")
         for name in ("twice", "MAX", "LONG", "Names") {
-            expect(str.contains(text, str.format("`{}`", name)!))
+            expect(str.contains(text, str.format("`{}`", name)))
         }
         expect(not str.contains(text, "`draw`"))
         expect(not str.contains(text, "module"))
@@ -392,7 +392,7 @@ test "command line" {
 cli :: fn(line: string) -> Failure!Args needs Alloc {
     words := list(string)
     for w in str.split(line, " ") {
-        if w.len > 0 { words.push(w)! }
+        if w.len > 0 { words.push(w) }
     }
     return parse_args(words.items)
 }

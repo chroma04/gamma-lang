@@ -24,7 +24,7 @@ pub deinit :: fn(b: ^Buffer) { b.bytes.deinit() }
 handler Sink for ^Buffer needs Alloc {
     put(self, t) => {
         self.puts += 1
-        self.bytes.extend(t) else trap("out of memory")
+        self.bytes.extend(t)
     }
 }
 

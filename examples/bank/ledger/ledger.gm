@@ -9,7 +9,6 @@ pub LedgerError :: union {
     InsufficientFunds: (account: string, balance: i64, needed: i64)
     InvalidAmount
     SameAccount
-    OutOfMemory: AllocError
 }
 
 pub Account :: struct {
@@ -29,7 +28,7 @@ pub Ledger :: struct {
 pub new :: fn() -> Ledger needs Alloc => Ledger(accounts: list(Account), alloc: Alloc.current())
 
 pub deinit :: fn(l: ^Ledger) {
-    with l.alloc {
+    with trapping(l.alloc) {
         for a in l.accounts { free(a.name) }
     }
     l.accounts.deinit()
@@ -57,15 +56,15 @@ pub each :: fn(l: ^const Ledger) needs Yield(Account) {
 }
 
 /// Adds `amount` cents to `name`, opening the account if it is new.
-pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
+pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() needs Alloc {
     if amount <= 0 { return !.InvalidAmount }
     if i := find(l, name) {
         l.accounts[i].balance += amount
         return
     }
-    copy := try with l.alloc { dupe(name) }
+    copy := with l.alloc { dupe(name) }
     errdefer with l.alloc { free(copy) } // released if the push fails
-    try l.accounts.push(Account(name: copy, balance: amount))
+    l.accounts.push(Account(name: copy, balance: amount))
     return
 }
 
@@ -82,7 +81,7 @@ pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
 }
 
 /// Moves `amount` cents between two existing accounts, all or nothing.
-pub transfer :: fn(l: ^Ledger, from, to: string, amount: i64) -> LedgerError!() {
+pub transfer :: fn(l: ^Ledger, from, to: string, amount: i64) -> LedgerError!() needs Alloc {
     if from is to { return !.SameAccount }
     if find(l, to) is null { return !.UnknownAccount(to) }
     try withdraw(l, from, amount)
@@ -141,7 +140,7 @@ test "accounts come in opening order" {
     ok(deposit(&l, "amy", 2))
     names := list(string)
     defer names.deinit()
-    ok(names.collect(fn() => each_name(&l)))
+    names.collect(fn() => each_name(&l))
     expect_eq(names.len, 2)
     expect(names[0] is "zed")
     expect(names[1] is "amy")

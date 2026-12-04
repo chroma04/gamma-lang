@@ -3,10 +3,10 @@
 // extra words are empty is fine.
 bs :: import "std/collections/bitset"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
-    small := try bs.bitset(64)
+main :: fn() needs Out + Alloc {
+    small := bs.bitset(64)
     defer small.deinit()
-    big := try bs.bitset(200)
+    big := bs.bitset(200)
     defer big.deinit()
     big.insert(10)
     small.union_with(&big)

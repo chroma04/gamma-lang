@@ -16,7 +16,7 @@
 arena :: import "std/arena"
 
 // Counts the lines of a file. The signature says everything it touches.
-count_lines :: fn(path: string) -&gt; fs.ReadError!usize needs Fs + Alloc {
+count_lines :: fn(path: string) -&gt; IoError!usize needs Fs + Alloc {
     text := try fs.read_all(path)          // from the current allocator
     defer free(text)
     n: usize = 0
@@ -24,7 +24,7 @@ count_lines :: fn(path: string) -&gt; fs.ReadError!usize needs Fs + Alloc {
     return n
 }
 
-main :: fn() -&gt; fs.ReadError!() needs Fs + Alloc + Out {
+main :: fn() -&gt; IoError!() needs Fs + Alloc + Out {
     scratch := arena.new()                 // you choose where memory comes from
     defer scratch.deinit()
     with scratch.allocator() {
@@ -38,7 +38,7 @@ test "counts lines" {                      // tests get an in-memory file system
 }</code></pre>
   <ul class="notes">
     <li><b>Inputs</b><span>are the parameters. Top-level bindings are constants; a mutable global is a <code>#global</code>, and touching one is the <code>Sys</code> effect, visible in the signature.</span></li>
-    <li><b>Failures</b><span><code>fs.ReadError!usize</code> is a count or an error, and <code>try</code> passes the error up. No <code>errno</code>, no exceptions.</span></li>
+    <li><b>Failures</b><span><code>IoError!usize</code> is a count or an error, and <code>try</code> passes the error up. No <code>errno</code>, no exceptions.</span></li>
     <li><b>Absence</b><span>is <code>?T</code>. Pointers are never null unless their type says so.</span></li>
     <li><b>Context</b><span><code>needs Fs + Alloc</code> lists everything the function may touch. Calling <code>print</code> from it is a compile error, and the test swaps in an in-memory file system without changing a line.</span></li>
   </ul>

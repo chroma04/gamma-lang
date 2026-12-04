@@ -38,9 +38,9 @@ definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn
     _ = try put(t, std, "placeholder.txt", "")
     cache := kit.join(dir, "cache")
     env := [_]string(
-        str.format("GAMMA_STD={}", std)!,
-        str.format("GAMMA_CORE={}", t.repo("lib/core"))!,
-        str.format("GAMMA_CACHE_DIR={}", cache)!,
+        str.format("GAMMA_STD={}", std),
+        str.format("GAMMA_CORE={}", t.repo("lib/core")),
+        str.format("GAMMA_CACHE_DIR={}", cache),
     )
     l := try start_with(t, env)
     defer l.stop()

@@ -52,7 +52,7 @@ same_len :: fn(a, b: ?u64) -> bool {
 
 /// Function `name` of the core module `core/<module>`.
 core_fn_of :: fn(s: ^Sema, module: string, name: string) -> ?u32 needs Load {
-    mname := str.format("core/{}", module)!
+    mname := str.format("core/{}", module)
     for m in s.l.core_modules {
         if s.l.modules[m].name is not mname { continue }
         d := s.l.lookup(m, name) else return null
@@ -97,39 +97,39 @@ soa_type_of :: fn(s: ^Sema, elem: Ty, len: ?u64, is_const0: bool) -> SoaTy needs
     if tys.is_error(elem) { return .Ok(elem) }
     is_const := is_const0 and len is null
     if tys.has_param(elem) and tys.kind(elem) in (.Param(_), .Adt(_)) { return .Ok(s.soa_stand_in(elem, len, is_const)) }
-    not_struct := str.format("`#soa` stores the fields of a struct, and `{}` is not a struct", s.show(elem))!
+    not_struct := str.format("`#soa` stores the fields of a struct, and `{}` is not a struct", s.show(elem))
     .Adt(id, _) := tys.kind(elem) else return .Err(not_struct)
     info := s.adts[id]
     fields: []const FieldDef = empty_slice(FieldDef)
     match info.kind {
         .Struct(def) => {
-            if def.bits is not null { return .Err(str.format("`#soa` cannot store `{}`: the fields of a `#bits` struct have no address", s.show(elem))!) }
+            if def.bits is not null { return .Err(str.format("`#soa` cannot store `{}`: the fields of a `#bits` struct have no address", s.show(elem))) }
             fields = def.fields
         }
         _ => return .Err(not_struct)
     }
-    if fields.len is 0 { return .Err(str.format("`#soa` needs a struct with fields, and `{}` has none", s.show(elem))!) }
+    if fields.len is 0 { return .Err(str.format("`#soa` needs a struct with fields, and `{}` has none", s.show(elem))) }
     for f in fields {
-        if f.name is "len" { return .Err(str.format("`#soa` cannot store `{}`: its field `len` would hide the length, `a.len`", s.show(elem))!) }
+        if f.name is "len" { return .Err(str.format("`#soa` cannot store `{}`: its field `len` would hide the length, `a.len`", s.show(elem))) }
     }
     for m in s.soa_types {
         if m.elem is elem and same_len(m.len, len) and m.is_const is is_const { return .Ok(m.ty) }
     }
-    name := str.format("#soa {}{}", soa_shape(len, is_const), s.show(elem))!
+    name := str.format("#soa {}{}", soa_shape(len, is_const), s.show(elem))
     columns := list(FieldDef)
     for f in fields {
         ct: Ty = if n := len { tys.array(n, f.ty) } else { tys.many_ptr(is_const, f.ty) }
-        columns.push(FieldDef(name: f.name, ty: ct, vis: .Public, align: null))!
+        columns.push(FieldDef(name: f.name, ty: ct, vis: .Public, align: null))
     }
-    if len is null { columns.push(FieldDef(name: "len", ty: tys.usize_ty(), vis: .Public, align: null))! }
+    if len is null { columns.push(FieldDef(name: "len", ty: tys.usize_ty(), vis: .Public, align: null)) }
     // An instance of the stand-in's template, so that `#soa []T` binds `T` (§16.2).
     template := s.soa_template(len, is_const)
     soa := tys.fresh_adt(name)
     tys.set_template(soa, template)
-    s.adts.push(compiler_adt(name, info.module, .Struct(StructDef(fields: columns.items, packed: false, align: null, bits: null)), columns.len))!
-    s.soa.put(soa, SoaInfo(elem: elem, len: len, is_const: is_const))!
+    s.adts.push(compiler_adt(name, info.module, .Struct(StructDef(fields: columns.items, packed: false, align: null, bits: null)), columns.len))
+    s.soa.put(soa, SoaInfo(elem: elem, len: len, is_const: is_const))
     t := tys.adt(soa, [1]GenericArg(.Type(elem))[..])
-    s.soa_types.push(SoaMade(elem: elem, len: len, is_const: is_const, ty: t))!
+    s.soa_types.push(SoaMade(elem: elem, len: len, is_const: is_const, ty: t))
     return .Ok(t)
 }
 
@@ -138,8 +138,8 @@ compiler_adt :: fn(name: string, module: usize, kind: AdtKind, fields: usize) ->
     defaults := list(bool)
     default_exprs := list(?^ast.Expr)
     for _ in 0..fields {
-        defaults.push(false)!
-        default_exprs.push(null)!
+        defaults.push(false)
+        default_exprs.push(null)
     }
     info := new_adt_info(name, module, kind, source.DUMMY, null)
     info.defaults = defaults.items
@@ -158,10 +158,10 @@ soa_template :: fn(s: ^Sema, len: ?u64, is_const: bool) -> u32 needs Load {
     for tm in s.soa_templates {
         if same_len(tm.len, len) and tm.is_const is is_const { return tm.id }
     }
-    name := str.format("#soa {}", soa_shape(len, is_const))!
+    name := str.format("#soa {}", soa_shape(len, is_const))
     id := s.tys.fresh_adt(name)
-    s.adts.push(compiler_adt(name, 0, empty_struct(), 0))!
-    s.soa_templates.push(SoaTemplate(id: id, len: len, is_const: is_const))!
+    s.adts.push(compiler_adt(name, 0, empty_struct(), 0))
+    s.soa_templates.push(SoaTemplate(id: id, len: len, is_const: is_const))
     return id
 }
 
@@ -179,7 +179,7 @@ subst_soa :: fn(s: ^Sema, elem: Ty, shape: (len: ?u64, is_const: bool)) -> Ty ne
     match s.soa_type_of(elem, shape.len, shape.is_const) {
         .Ok(t) => return t
         .Err(msg) => {
-            s.soa_errors.push(msg)!
+            s.soa_errors.push(msg)
             return s.tys.error()
         }
     }
@@ -193,8 +193,8 @@ pub report_soa_errors :: fn(s: ^Sema, span: source.Span) needs Load {
     s.soa_errors = list(string)
     for msg in errors {
         if msg in seen { continue }
-        s.error(span, str.format("{} (in an instantiation used here)", msg)!)
-        seen.push(msg)!
+        s.error(span, str.format("{} (in an instantiation used here)", msg))
+        seen.push(msg)
     }
 }
 
@@ -226,7 +226,7 @@ pub soa_type_expr :: fn(s: ^Sema, module: usize, inner: ^const ast.Expr, span: s
 
 /// How a `#soa` type's name shows its shape: `[4]`, `[]` or `[]const `.
 soa_shape :: fn(len: ?u64, is_const: bool) -> string needs Alloc {
-    if n := len { return str.format("[{}]", n)! }
+    if n := len { return str.format("[{}]", n) }
     return if is_const { "[]const " } else { "[]" }
 }
 
@@ -235,14 +235,14 @@ soa_shape :: fn(len: ?u64, is_const: bool) -> string needs Alloc {
 
 pub soa_block :: fn(stmts: []tir.Stmt, tail: ^Expr, span: source.Span) -> ^Expr needs Alloc {
     if stmts.len is 0 { return tail }
-    return tir.mk(tail.ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))!), span)
+    return tir.mk(tail.ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
 }
 
 pub usize_lit :: fn(s: ^Sema, v: u64, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.tys.usize_ty(), .Int(bigint.from_u64(v)), span)
 
 /// A new compiler temporary among `locals`.
 soa_temp :: fn(locals: ^List(tir.LocalDecl), ty: Ty, span: source.Span) -> u32 needs Alloc {
-    locals.push(tir.LocalDecl(name: "<tmp>", ty: ty, mutable: true, span: span))!
+    locals.push(tir.LocalDecl(name: "<tmp>", ty: ty, mutable: true, span: span))
     return (locals.len - 1).to(u32)
 }
 
@@ -277,7 +277,7 @@ pub soa_gather_of :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, i: ^const Expr,
     parts := list(Expr)
     for k, f in enumerate(fields) {
         col := s.soa_column(v, info, k, span)
-        parts.push(tir.mk(f.ty, .Index(col, tir.clone_expr(i), true), span)^)!
+        parts.push(tir.mk(f.ty, .Index(col, tir.clone_expr(i), true), span)^)
     }
     return tir.mk(info.elem, .Aggregate(parts.items), span)
 }
@@ -290,7 +290,7 @@ pub soa_scatter :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, i: ^const Expr, x
         col := s.soa_column(v, info, k, span)
         place := tir.mk(f.ty, .Index(col, tir.clone_expr(i), true), span)
         part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)
-        stmts.push(.Assign(place, part))!
+        stmts.push(.Assign(place, part))
     }
     return stmts.items
 }
@@ -303,10 +303,10 @@ pub soa_slice_columns :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, is_const: b
     parts := list(Expr)
     for k in 0..fields.len {
         sl := s.soa_slice_column(v, info, k, is_const, lo, hi, inclusive, fields[k].ty, span)
-        parts.push(tir.mk(tys.many_ptr(is_const, fields[k].ty), .SlicePtr(sl), span)^)!
+        parts.push(tir.mk(tys.many_ptr(is_const, fields[k].ty), .SlicePtr(sl), span)^)
     }
     first := s.soa_slice_column(v, info, 0, is_const, lo, hi, inclusive, fields[0].ty, span)
-    parts.push(tir.mk(tys.usize_ty(), .SliceLen(first), span)^)!
+    parts.push(tir.mk(tys.usize_ty(), .SliceLen(first), span)^)
     return tir.mk(t, .Aggregate(parts.items), span)
 }
 
@@ -327,9 +327,9 @@ pub soa_to_const :: fn(s: ^Sema, v: ^const Expr, src: Ty, target: Ty, span: sour
     for k in 0..fields.len.min(target_fields.len) {
         part := tir.mk(fields[k].ty, .Field(tir.clone_expr(v), k.to(u32)), span)
         if fields[k].ty is target_fields[k].ty {
-            parts.push(part^)!
+            parts.push(part^)
         } else {
-            parts.push(tir.mk(target_fields[k].ty, .Coerce(.PtrToPtr, part), span)^)!
+            parts.push(tir.mk(target_fields[k].ty, .Coerce(.PtrToPtr, part), span)^)
         }
     }
     return tir.mk(target, .Aggregate(parts.items), span)
@@ -359,8 +359,8 @@ soa_layout :: fn(s: ^Sema, info: SoaInfo, span: source.Span) -> (sizes: ^Expr, a
     aligns := list(Expr)
     for f in fields {
         l := s.layout(f.ty)
-        sizes.push(s.usize_lit(l.size, span)^)!
-        aligns.push(s.usize_lit(l.align, span)^)!
+        sizes.push(s.usize_lit(l.size, span)^)
+        aligns.push(s.usize_lit(l.align, span)^)
     }
     n := u64(fields.len)
     t := s.tys.array(n, s.tys.usize_ty())
@@ -373,35 +373,28 @@ pub soa_make_columns :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), t: Ty, info: 
     c := s.soa_core("soa_alloc", info, span) else return tir.mk(tys.error(), .Aggregate(empty_slice(Expr)), span)
     rt := s.fns[c.f].ret
     args := list(Expr)
-    args.push(c.sizes^)!
-    args.push(c.aligns^)!
-    args.push(tir.clone_expr(n)^)!
-    args.push(site^)!
+    args.push(c.sizes^)
+    args.push(c.aligns^)
+    args.push(tir.clone_expr(n)^)
+    args.push(site^)
     call := tir.mk(rt, .Call(.Fn(c.f), args.items), span)
-    // match call { ok(p) => T(p[0].cast(…), …, n), err(e) => !e }
-    .Result(err, ok) := tys.kind(rt) else return tir.mk(tys.error(), .Aggregate(empty_slice(Expr)), span)
-    p := soa_temp(locals, ok, span)
-    e := soa_temp(locals, err, span)
+    // p := call; T(p[0].cast(…), …, n)
+    p := soa_temp(locals, rt, span)
+    stmts := list(tir.Stmt)
+    stmts.push(.Let(p, call))
     fields := s.struct_fields(t) else empty_slice(FieldDef)
     parts := list(Expr)
     for k in 0..fields.len - 1 {
-        raw := tir.mk(tys.intern(.Rawptr), .Index(tir.mk(ok, .Local(p), span), s.usize_lit(k.to(u64), span), false), span)
-        parts.push(tir.mk(fields[k].ty, .Builtin(.Cast, one_arg(raw)), span)^)!
+        raw := tir.mk(tys.intern(.Rawptr), .Index(tir.mk(rt, .Local(p), span), s.usize_lit(k.to(u64), span), false), span)
+        parts.push(tir.mk(fields[k].ty, .Builtin(.Cast, one_arg(raw)), span)^)
     }
-    parts.push(n^)!
-    result := tys.result(err, t)
-    value := tir.mk(t, .Aggregate(parts.items), span)
-    wrapped := tir.mk(result, .Coerce(.WrapOk, value), span)
-    failed := tir.mk(result, .MakeErr(tir.mk(err, .Local(e), span)), span)
-    arms := list(tir.Arm)
-    arms.push(tir.Arm(pat: tir.mk_pat(rt, .Ok(tir.mk_pat(ok, .Bind(p), span)), span), guard: null, body: wrapped))!
-    arms.push(tir.Arm(pat: tir.mk_pat(rt, .Err(tir.mk_pat(err, .Bind(e), span)), span), guard: null, body: failed))!
-    return tir.mk(result, .Match(call, arms.items), span)
+    parts.push(n^)
+    return soa_block(stmts.items, tir.mk(t, .Aggregate(parts.items), span), span)
 }
 
 one_arg :: fn(e: ^Expr) -> []Expr needs Alloc {
     out := list(Expr)
-    out.push(e^)!
+    out.push(e^)
     return out.items
 }
 
@@ -414,11 +407,11 @@ pub soa_free_columns :: fn(s: ^Sema, v: ^const Expr, info: SoaInfo, site: ^Expr,
     raw := tir.mk(tys.intern(.Rawptr), .Coerce(.PtrToPtr, base), span)
     len := s.soa_len_of(v, info, span)
     args := list(Expr)
-    args.push(c.sizes^)!
-    args.push(c.aligns^)!
-    args.push(len^)!
-    args.push(raw^)!
-    args.push(site^)!
+    args.push(c.sizes^)
+    args.push(c.aligns^)
+    args.push(len^)
+    args.push(raw^)
+    args.push(site^)
     return tir.mk(s.fns[c.f].ret, .Call(.Fn(c.f), args.items), span)
 }
 
@@ -445,11 +438,11 @@ pub soa_copy_columns :: fn(s: ^Sema, dst: ^const Expr, info: SoaInfo, src: ^cons
         inst := s.instantiate(f, [1]Ty(field.ty)[..], span)
         s.soa_errors = pending
         args := list(Expr)
-        args.push(d^)!
-        args.push(c^)!
-        stmts.push(.Expr(tir.mk(s.fns[inst].ret, .Call(.Fn(inst), args.items), span)))!
+        args.push(d^)
+        args.push(c^)
+        stmts.push(.Expr(tir.mk(s.fns[inst].ret, .Call(.Fn(inst), args.items), span)))
     }
-    return tir.mk(tys.unit(), .Block(new(tir.Block(stmts: stmts.items, tail: null, span: span))!), span)
+    return tir.mk(tys.unit(), .Block(new(tir.Block(stmts: stmts.items, tail: null, span: span))), span)
 }
 
 /// Lowers a `SoaDeferred` of an instance, whose types are now concrete. New temporaries go
@@ -461,19 +454,14 @@ pub soa_expand :: fn(s: ^Sema, locals: ^List(tir.LocalDecl), e: ^Expr) -> ^Expr 
     args := x.args
     err := tir.mk(s.tys.error(), .Aggregate(empty_slice(Expr)), span)
     // A `#soa` type that cannot exist was reported at the instantiation.
-    operand: Ty = s.tys.error()
-    if op is .Make {
-        if .Result(_, ok) := s.tys.kind(e.ty) { operand = ok }
-    } else {
-        operand = args[0].ty
-    }
+    operand := if op is .Make { e.ty } else { args[0].ty }
     info := s.soa_info(operand) else return err
     if s.soa_generic(info) { return err }
     match op {
         .Get => return s.soa_gather_of(&args[0], info, &args[1], span)
         .Set => {
             stmts := s.soa_scatter(&args[0], info, &args[1], &args[2], span)
-            return tir.mk(s.tys.unit(), .Block(new(tir.Block(stmts: stmts, tail: null, span: span))!), span)
+            return tir.mk(s.tys.unit(), .Block(new(tir.Block(stmts: stmts, tail: null, span: span))), span)
         }
         .Len => return s.soa_len_of(&args[0], info, span)
         .Slice(b) => {

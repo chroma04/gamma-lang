@@ -268,7 +268,7 @@ Some rules for `try`:
 
 ### Return, trap or report?
 
-Return a result when failure has a cause outside the program's control that a caller can act on. When failure is a bug, or nothing sensible can be done about it, unwrap with `x!` and let it trap with the error in the message. A compiler, for instance, treats running out of memory as fatal and writes `l.push(x)!` rather than threading `AllocError` through every function. Decide this once per program and say so in its documentation; a library should usually return the error and let its user decide.
+Return a result when failure has a cause outside the program's control that a caller can act on. When failure is a bug, or nothing sensible can be done about it, unwrap with `x!` and let it trap with the error in the message. Decide this once per program and say so in its documentation; a library should usually return the error and let its user decide. Running out of memory is already decided that way: it is not an error value but an effect operation, `Alloc.exhausted`, which the `Alloc` handler decides about once for everything under it ([chapter 9](09-memory.md#running-out-of-memory)).
 
 A problem in a tool's *input*, such as a syntax error or a bad option, is usually neither: report it to a collection of diagnostics and carry on, so the user sees every problem in one run.
 

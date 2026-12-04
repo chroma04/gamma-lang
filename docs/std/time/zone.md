@@ -97,7 +97,6 @@ The rules of a time zone. Make one with `load`, `local`, `parse`, `from_tz_strin
 ```gamma
 ZoneError :: union {
     Io: IoError
-    Alloc: AllocError
     Invalid: usize
 }
 ```
@@ -107,7 +106,6 @@ Why a zone could not be made.
 Variants:
 
 - `Io`: The file could not be read.
-- `Alloc`: The tables could not be allocated.
 - `Invalid`: The TZif data (or the rule string) is malformed; the byte offset where it is, or 0
   when it is not tied to one place.
 

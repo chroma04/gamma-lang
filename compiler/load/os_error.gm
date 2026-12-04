@@ -82,13 +82,10 @@ pub os_error_text :: fn(e: IoError) -> string needs Alloc {
 }
 
 /// Why a file could not be read, in the words of the operating system.
-pub describe_read_error :: fn(e: fs.ReadError) -> string needs Alloc => match e {
-    .Io(io) => os_error_text(io)
-    .Alloc(_) => "out of memory"
-}
+pub describe_read_error :: fn(e: IoError) -> string needs Alloc => os_error_text(e)
 
 with_code :: fn(e: IoError, code: i32, text: string) -> string needs Alloc {
     if code is 0 { return io.describe(e) }
-    if text.len is 0 { return str.format("Unknown error {} (os error {})", code, code)! }
-    return str.format("{} (os error {})", text, code)!
+    if text.len is 0 { return str.format("Unknown error {} (os error {})", code, code) }
+    return str.format("{} (os error {})", text, code)
 }

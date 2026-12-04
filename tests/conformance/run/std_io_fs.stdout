@@ -7,4 +7,4 @@ file: 4 lines, longest 8
 copy: 30 bytes, starts line 1
 rewritten: short
 exists: true false
-missing: .Io(.NotFound)
+missing: .NotFound

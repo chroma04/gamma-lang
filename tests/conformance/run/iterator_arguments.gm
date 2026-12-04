@@ -20,7 +20,7 @@ numbers :: fn(n: i32, calls: ^u32) needs Yield(i32) {
 
 main :: fn() needs Out + Alloc {
     line := "alpha beta  gamma"
-    words := collect(str.fields(line)) else trap()
+    words := collect(str.fields(line))
     defer words.deinit()
     print("{} {}\n", words.items.len, words.items)
     print("{}\n", count(str.fields(line)))
@@ -38,8 +38,8 @@ main :: fn() needs Out + Alloc {
     // `List.collect` appends.
     l := list(u32)
     defer l.deinit()
-    l.collect(range(u32(1), 4)) else trap()
-    l.collect(range(u32(7), 9)) else trap()
+    l.collect(range(u32(1), 4))
+    l.collect(range(u32(7), 9))
     print("{}\n", l.items)
     names := [3]string("ann", "bo", "cy")
     ages := [2]u8(31, 47)

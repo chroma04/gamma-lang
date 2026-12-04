@@ -60,7 +60,7 @@ feed :: fn(c: ^chan.Channel(u32)) needs Task {
     c.close()
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     s := fiber.scheduler(Out)
     defer s.deinit()
     s1: [32768]u8 = ---
@@ -68,7 +68,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     s3: [32768]u8 = ---
     main_stack: [32768]u8 = ---
 
-    p := Pipe(a: try chan.channel(u32, 2), b: try chan.channel(u32, 1))
+    p := Pipe(a: chan.channel(u32, 2), b: chan.channel(u32, 1))
     defer p.a.deinit()
     defer p.b.deinit()
     with &s on main_stack[..] {
@@ -78,7 +78,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         fiber.Sched.join()
     }
 
-    c := try chan.channel(u32, 2)
+    c := chan.channel(u32, 2)
     defer c.deinit()
     x := Worker(name: "x", c: &c)
     y := Worker(name: "y", c: &c)
@@ -90,7 +90,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     }
     print("x got {}, y got {}\n", x.got, y.got)
 
-    d := try chan.channel(u8, 1)
+    d := chan.channel(u8, 1)
     defer d.deinit()
     with &s on main_stack[..] {
         print("{} {} {}\n", d.try_send(1), d.try_send(2), d.len())

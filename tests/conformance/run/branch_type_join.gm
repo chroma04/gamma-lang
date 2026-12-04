@@ -3,13 +3,13 @@
 str :: import "std/str"
 
 describe :: fn(n: i32) -> string needs Alloc {
-    head := if n < 0 { "negative" } else { str.format("{} apples", n)! }
+    head := if n < 0 { "negative" } else { str.format("{} apples", n) }
     tail := match n {
         0 => "none"
         1 => "one"
-        _ => str.format("{}", n)!
+        _ => str.format("{}", n)
     }
-    return str.format("{}: {}", head, tail)!
+    return str.format("{}: {}", head, tail)
 }
 
 main :: fn() needs Alloc + Out {

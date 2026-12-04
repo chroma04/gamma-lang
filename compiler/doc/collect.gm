@@ -87,11 +87,11 @@ Module :: struct {
 missing :: fn(m: ^const Module) -> []string needs Alloc {
     out := list(string)
     if trim(m.doc).len is 0 {
-        out.push(str.format("{}: warning: module `{}` has no `//!` documentation", m.location, m.name)!)!
+        out.push(str.format("{}: warning: module `{}` has no `//!` documentation", m.location, m.name))
     }
     for d in m.decls {
         if d.doc is null and d.handler_target is null {
-            out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, noun(d.kind), d.name)!)!
+            out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, noun(d.kind), d.name))
         }
     }
     return out.items
@@ -123,7 +123,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
     r := reader()
     for f in files {
         src := fs.read_all(f) else e => {
-            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, load.describe_read_error(e))!)
+            r.diags.report(source.DUMMY, str.format("cannot read {}: {}", f, load.describe_read_error(e)))
             return !Failure(message: render_diagnostics(&r.sm, &r.diags))
         }
         try r.read_file(f, src)
@@ -135,7 +135,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
 read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
     if r.location.len is 0 { r.location = path }
     if not src.utf8_valid() {
-        r.diags.report(source.DUMMY, str.format("{}: source file is not valid UTF-8 (at byte {})", path, valid_up_to(src))!)
+        r.diags.report(source.DUMMY, str.format("{}: source file is not valid UTF-8 (at byte {})", path, valid_up_to(src)))
         return !Failure(message: render_diagnostics(&r.sm, &r.diags))
     }
     id := r.sm.add(path, src)
@@ -144,7 +144,7 @@ read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
     if r.diags.has_errors() { return !Failure(message: render_diagnostics(&r.sm, &r.diags)) }
     first := if tree.items.len > 0 { usize(tree.items[0].span.lo) } else { src.len }
     doc := module_doc(src[0..first])
-    if doc.len > 0 { r.docs.push(doc)! }
+    if doc.len > 0 { r.docs.push(doc) }
     cx := Cx(src: src, path: path, sm: &r.sm, file: id)
     cx.collect_items(tree.items, null, &r.decls)
     return
@@ -155,14 +155,14 @@ module_of :: fn(r: ^Reader, name, path: string) -> Module needs Alloc {
     // Handler declarations are listed only for a type that is a public declaration.
     public := list(string)
     for d in r.decls {
-        if d.kind is not .Handler { public.push(d.name)! }
+        if d.kind is not .Handler { public.push(d.name) }
     }
     kept := list(Decl)
     for d in r.decls {
         if t := d.handler_target {
             if t not in public { continue }
         }
-        kept.push(d)!
+        kept.push(d)
     }
     return Module(name: name, path: path, doc: join(r.docs.items, "\n\n"), decls: kept.items, location: r.location)
 }
@@ -198,7 +198,7 @@ module_doc :: fn(head: string) -> string needs Alloc {
     lines := list(string)
     for l in lines_of(head) {
         rest := str.strip_prefix(trim_start(l), "//!") else continue
-        lines.push(strip_one_space(rest))!
+        lines.push(strip_one_space(rest))
     }
     all := join(lines.items, "\n")
     start: usize = 0
@@ -226,18 +226,18 @@ text :: fn(cx: ^const Cx, s: source.Span) -> string => cx.src[s.lo..s.hi]
 
 location :: fn(cx: ^const Cx, lo: u32) -> string needs Alloc {
     lc := cx.sm.file(cx.file).line_col(lo)
-    return str.format("{}:{}", cx.path, lc.line)!
+    return str.format("{}:{}", cx.path, lc.line)
 }
 
 collect_items :: fn(cx: ^const Cx, items: []const ast.Item, cond: ?string, out: ^List(Decl)) needs Alloc {
     for item in items {
         match item.kind {
             .When(w) => {
-                c0 := str.format("when {}", squash(cx.text(w.cond.span)))!
-                c: string = if outer := cond { str.format("{}; {}", outer, c0)! } else { c0 }
+                c0 := str.format("when {}", squash(cx.text(w.cond.span)))
+                c: string = if outer := cond { str.format("{}; {}", outer, c0) } else { c0 }
                 cx.collect_items(w.then, c, out)
                 if e := w.else_ {
-                    c1: string = if outer := cond { str.format("{}; otherwise", outer)! } else { "otherwise" }
+                    c1: string = if outer := cond { str.format("{}; otherwise", outer) } else { "otherwise" }
                     cx.collect_items(e, c1, out)
                 }
             }
@@ -271,7 +271,7 @@ handler_decl :: fn(cx: ^const Cx, item: ^const ast.Item, h: ^const ast.HandlerDe
         members: list(Member).items,
         location: cx.location(item.span.lo),
         handler_target: target,
-    ))!
+    ))
 }
 
 /// The name of the type that `e` denotes, without pointers and generic arguments.
@@ -285,7 +285,7 @@ base_name :: fn(cx: ^const Cx, e: ^const ast.Expr) -> string => match e.kind {
 binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond: ?string, out: ^List(Decl)) needs Alloc {
     name_lo := usize(b.names[0].span.lo)
     names := list(string)
-    for n in b.names { names.push(cx.text(n.span))! }
+    for n in b.names { names.push(cx.text(n.span)) }
     name := join(names.items, ", ")
     init := strip_attrs(b.init)
     members := list(Member)
@@ -322,7 +322,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             label = "Operations"
             body := list(string)
             for op in e.ops {
-                body.push(cx.text(op.span))!
+                body.push(cx.text(op.span))
                 cx.member_doc(&members, cx.text(op.name.span), op.span.lo)
             }
             kind = .Effect
@@ -330,7 +330,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
         }
         .Foreign(f) => {
             body := list(string)
-            for m in f.members { body.push(cx.text(m.span))! }
+            for m in f.members { body.push(cx.text(m.span)) }
             open := find_open_brace(cx.src, usize(init.span.lo))
             head := trim_end(cx.src[name_lo..open])
             kind = .Foreign
@@ -361,13 +361,13 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             if full.index_of('\n') is not null or full.len > 100 {
                 // A long initializer is an implementation detail; show the declaration.
                 if kind is .TypeAlias {
-                    sig = str.format("{} :: ...", name)!
+                    sig = str.format("{} :: ...", name)
                 } else if t := b.ty {
-                    sig = str.format("{}: {}", name, cx.text(t.span))!
+                    sig = str.format("{}: {}", name, cx.text(t.span))
                 } else if t := made {
-                    sig = str.format("{} :: {}(...)", name, t)!
+                    sig = str.format("{} :: {}(...)", name, t)
                 } else {
-                    sig = str.format("{} :: ...", name)!
+                    sig = str.format("{} :: ...", name)
                 }
             } else {
                 sig = full
@@ -383,7 +383,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
         members: members.items,
         location: cx.location(item.span.lo),
         handler_target: null,
-    ))!
+    ))
 }
 
 /// Whether `name` starts with an uppercase letter.
@@ -415,9 +415,9 @@ fields :: fn(cx: ^const Cx, ms: []const ast.StructMember, body: ^List(string), d
         match m {
             .Field(f) => {
                 if f.vis is .Public {
-                    body.push(cx.text(f.span))!
+                    body.push(cx.text(f.span))
                     names := list(string)
-                    for n in f.names { names.push(cx.text(n.span))! }
+                    for n in f.names { names.push(cx.text(n.span)) }
                     cx.member_doc(docs, join(names.items, ", "), f.span.lo)
                 } else {
                     hidden^ = true
@@ -435,10 +435,10 @@ variants :: fn(cx: ^const Cx, ms: []const ast.UnionMember, body: ^List(string), 
     for m in ms {
         match m {
             .Variant(v) => {
-                body.push(cx.text(v.span))!
+                body.push(cx.text(v.span))
                 cx.member_doc(docs, cx.text(v.name.span), v.span.lo)
             }
-            .Spread(sp) => body.push(cx.text(sp.span))!
+            .Spread(sp) => body.push(cx.text(sp.span))
             .When(w) => {
                 cx.variants(w.then, body, docs)
                 if e := w.else_ { cx.variants(e, body, docs) }
@@ -463,12 +463,12 @@ member_doc :: fn(cx: ^const Cx, docs: ^List(Member), name: string, lo: u32) need
         line := trim(cx.src[start..end])
         rest := str.strip_prefix(line, "///") else break
         if rest.starts_with("/") { break }
-        lines.push(strip_one_space(rest))!
+        lines.push(strip_one_space(rest))
         end = start
     }
     if lines.len > 0 {
         lines.items.reverse()
-        docs.push(Member(name: name, doc: join(lines.items, "\n")))!
+        docs.push(Member(name: name, doc: join(lines.items, "\n")))
     }
 }
 
@@ -476,9 +476,9 @@ member_doc :: fn(cx: ^const Cx, docs: ^List(Member), name: string, lo: u32) need
 /// makes it exist.
 with_attrs :: fn(cx: ^const Cx, item: ^const ast.Item, cond: ?string, sig: string) -> string needs Alloc {
     out := list(u8)
-    if c := cond { out.write("// {}\n", c)! }
-    for a in item.attrs { out.write("{}\n", cx.text(a.span))! }
-    out.extend(sig)!
+    if c := cond { out.write("// {}\n", c) }
+    for a in item.attrs { out.write("{}\n", cx.text(a.span)) }
+    out.extend(sig)
     return out.items
 }
 
@@ -487,23 +487,23 @@ with_attrs :: fn(cx: ^const Cx, item: ^const ast.Item, cond: ?string, sig: strin
 join_braced :: fn(head: string, body: []const string, hidden: bool) -> string needs Alloc {
     out := list(u8)
     if body.len is 0 and not hidden {
-        out.write("{} {{}}", head)!
+        out.write("{} {{}}", head)
         return out.items
     }
-    out.write("{} {{\n", head)!
+    out.write("{} {{\n", head)
     for b in body {
         for i, line in enumerate(lines_of(b)) {
             // Continuation lines keep their indentation relative to the declaration.
             l := if i is 0 { trim_start(line) } else { line }
             if trim(l).len is 0 {
-                out.push('\n')!
+                out.push('\n')
             } else {
-                out.write("    {}\n", trim_end(l))!
+                out.write("    {}\n", trim_end(l))
             }
         }
     }
-    if hidden { out.extend("    // private fields omitted\n")! }
-    out.push('}')!
+    if hidden { out.extend("    // private fields omitted\n") }
+    out.push('}')
     return out.items
 }
 

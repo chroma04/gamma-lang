@@ -14,16 +14,16 @@ process :: import "std/process"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "checks_pass", run: checks_pass))!
-    out.push(kit.Test(name: "trap_flushes_stdout_and_reports_location", run: trap_flushes_stdout))!
+    out.push(kit.Test(name: "checks_pass", run: checks_pass))
+    out.push(kit.Test(name: "trap_flushes_stdout_and_reports_location", run: trap_flushes_stdout))
     when target.os is .Linux {
-        out.push(kit.Test(name: "failed_stdout_write_fails_the_program", run: failed_stdout_write))!
+        out.push(kit.Test(name: "failed_stdout_write_fails_the_program", run: failed_stdout_write))
     }
-    out.push(kit.Test(name: "trap_without_location_has_one_line", run: trap_without_location))!
-    out.push(kit.Test(name: "double_free_traps", run: double_free_traps))!
-    out.push(kit.Test(name: "invalid_free_traps", run: invalid_free_traps))!
-    out.push(kit.Test(name: "free_with_the_wrong_size_traps", run: wrong_size_free_traps))!
-    out.push(kit.Test(name: "compiles_separately", run: compiles_separately))!
+    out.push(kit.Test(name: "trap_without_location_has_one_line", run: trap_without_location))
+    out.push(kit.Test(name: "double_free_traps", run: double_free_traps))
+    out.push(kit.Test(name: "invalid_free_traps", run: invalid_free_traps))
+    out.push(kit.Test(name: "free_with_the_wrong_size_traps", run: wrong_size_free_traps))
+    out.push(kit.Test(name: "compiles_separately", run: compiles_separately))
 }
 
 /// The options the runtime is compiled with: warnings are errors.
@@ -49,13 +49,13 @@ windows_libs :: fn(tgt: ^const Target) -> []const string {
 test_binary :: fn(t: ^kit.T, name: string) -> kit.Fail!?string needs kit.Run {
     tc := try toolchain(t)
     cc := pkg.display(&tc)
-    dir := try t.scratch(str.format("runtime-{}", name)!)
+    dir := try t.scratch(str.format("runtime-{}", name))
     tgt := driver.target(&tc) else e => return !t.fail("the target of the C compiler: {}", e)
     exe := kit.join(dir, if tgt.os is "Windows" { "rt_test.exe" } else { "rt_test" })
     tail := list(string)
-    tail.extend([_]string("-I", t.repo("runtime"), t.repo("runtime/rt_test.c"), "-o", exe))!
-    tail.extend(tc.ldflags)!
-    tail.extend(windows_libs(&tgt))!
+    tail.extend([_]string("-I", t.repo("runtime"), t.repo("runtime/rt_test.c"), "-o", exe))
+    tail.extend(tc.ldflags)
+    tail.extend(windows_libs(&tgt))
     argv := pkg.command(&tc, FLAGS[..], tail.items)
     out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) else e => {
         t.log("skipping the runtime tests: cannot run the C compiler `{}`: {}", cc, driver.run_error(e))
@@ -73,15 +73,15 @@ run :: fn(t: ^kit.T, name: string, args: []const string) -> kit.Fail!kit.Output 
     exe := (try test_binary(t, name)) else return !t.skip("no C compiler")
     runner := driver.runner_from_env() else e => return !t.fail("GAMMA_RUNNER: {}", e)
     argv := list(string)
-    argv.extend(runner.items)!
-    argv.push(exe)!
-    argv.extend(args)!
+    argv.extend(runner.items)
+    argv.push(exe)
+    argv.extend(args)
     c := kit.Command(argv: argv, env: list(string))
     return t.run(c)
 }
 
 /// Fails the test unless the process was ended by `abort`, as a shell reports it.
-assert_exit_134 :: fn(t: ^kit.T, out: kit.Output) -> kit.Fail!() {
+assert_exit_134 :: fn(t: ^kit.T, out: kit.Output) -> kit.Fail!() needs Alloc {
     return t.check(out.code() is 134, "exit status {}, stderr: {}", out.status, out.err)
 }
 
@@ -156,8 +156,8 @@ compiles_separately :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     src := kit.join(dir, "gm_rt_separate.c")
     try t.write(src, "#define GM_RT_SEPARATE 1\n#include \"gm_rt.h\"\n#include \"gm_rt.c\"\nint gm_checks = 1;\n")
     flags := list(string)
-    flags.extend(FLAGS[..])!
-    flags.push("-c")!
+    flags.extend(FLAGS[..])
+    flags.push("-c")
     argv := pkg.command(&tc, flags.items, [_]string("-I", t.repo("runtime"), src, "-o", kit.join(dir, "gm_rt_separate.o")))
     c := kit.Command(argv: argv, env: list(string))
     out := try t.run(c)

@@ -49,7 +49,7 @@ pub deinit :: fn(S: type, E: type, st: ^Store(S, E)) { st.log.deinit() }
 
 handler(S: type, E: type) Events(E) for ^Store(S, E) {
     emit(self, e) => {
-        self.log.push(Stamped(E)(seq: self.next_seq, event: e)) else trap("out of memory")
+        with trapping(self.log.allocator()) { self.log.push(Stamped(E)(seq: self.next_seq, event: e)) }
         self.next_seq += 1
         self.state = self.step(self.state, e)
     }

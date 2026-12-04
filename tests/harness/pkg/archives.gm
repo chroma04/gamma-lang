@@ -27,7 +27,7 @@ put_octal :: fn(block: []u8, at, width: usize, value: u64) {
 
 /// Appends a tar entry: a file with `data`, or, if `link` is given, a symbolic link to it.
 tar_entry :: fn(out: ^List(u8), name, data: string, link: ?string) needs Alloc {
-    block := make(u8, 512)!
+    block := make(u8, 512)
     block.fill(0)
     for i, c in enumerate(name) { block[i] = c }
     is_link := link is not null
@@ -50,31 +50,31 @@ tar_entry :: fn(out: ^List(u8), name, data: string, link: ?string) needs Alloc {
     for b in block { sum += u64(b) }
     put_octal(block, 148, 7, sum)
     block[155] = ' '
-    out.extend(block)!
+    out.extend(block)
     if not is_link {
-        out.extend(data)!
+        out.extend(data)
         pad := (512 - data.len % 512) % 512
-        for _ in 0..pad { out.push(0)! }
+        for _ in 0..pad { out.push(0) }
     }
 }
 
 /// Appends a little-endian number of `bytes` bytes.
 push_le :: fn(out: ^List(u8), v: u32, bytes: usize) needs Alloc {
-    for i in 0..bytes { out.push(((v >> (8 * i.wrap(u32))) & 0xff).wrap(u8))! }
+    for i in 0..bytes { out.push(((v >> (8 * i.wrap(u32))) & 0xff).wrap(u8)) }
 }
 
 /// `data` as a gzip file, in blocks that are stored rather than compressed.
 gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
     out := list(u8)
-    out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff))!
+    out.extend([_]u8(0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 0xff))
     rest := data
     while true {
         n := if rest.len > 65535 { 65535 } else { rest.len }
         last := n is rest.len
-        out.push(if last { 1 } else { 0 })!
+        out.push(if last { 1 } else { 0 })
         push_le(&out, n.wrap(u32), 2)
         push_le(&out, (~n).wrap(u32) & 0xffff, 2)
-        out.extend(rest[0..n])!
+        out.extend(rest[0..n])
         rest = rest[n..]
         if last { break }
     }
@@ -89,7 +89,7 @@ make_tgz :: fn(w: ^const World, rel: string, files, links: []const Item) -> kit.
     tar := list(u8)
     for f in files { tar_entry(&tar, f.name, f.text, null) }
     for l in links { tar_entry(&tar, l.name, "", l.text) }
-    for _ in 0..1024 { tar.push(0)! }
+    for _ in 0..1024 { tar.push(0) }
     p := w.at(rel)
     try w.t.write(p, string(gzip_stored(tar.items)))
     return
@@ -100,7 +100,7 @@ sha256_of :: fn(w: ^const World, rel: string) -> kit.Fail!string needs Alloc + F
     p := w.at(rel)
     bytes := fs.read_all(p) else e => return !w.t.fail("cannot read {}: {}", p, e)
     digest := sha256.sum(bytes)
-    buf := make(u8, 64)!
+    buf := make(u8, 64)
     return hex.encode(digest[..], buf, false)
 }
 
@@ -129,15 +129,15 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     try util_archive(&w, "dist/util-1.0.0.tar.gz", 5)
     url := w.url_of("dist/util-1.0.0.tar.gz")
     hash := try sha256_of(&w, "dist/util-1.0.0.tar.gz")
-    try w.sum_app(str.format("util = {{ url = \"{}\" }}\n", url)!, [_]string("util"))
+    try w.sum_app(str.format("util = {{ url = \"{}\" }}\n", url), [_]string("util"))
 
     out := try w.ok("app", [_]string("run", "."))
     try t.expect_text("the output", "5\n", out.out)
     try t.expect_contains("stderr", out.err, "Fetching util")
     try t.expect_contains("stderr", out.err, "Locking util archive")
     lock := w.get("app/gamma.lock")
-    try expect_field(t, lock, "util", "source", str.format("url+{}", url)!)
-    try expect_field(t, lock, "util", "archive", str.format("sha256:{}", hash)!)
+    try expect_field(t, lock, "util", "source", str.format("url+{}", url))
+    try expect_field(t, lock, "util", "archive", str.format("sha256:{}", hash))
     checksum := try field(t, lock, "util", "checksum")
     try t.check(starts_with(checksum, "sha256:"), "checksum {}", checksum)
     try t.check(lock_field(lock, "util", "rev") is null, "an archive has a revision in gamma.lock")
@@ -186,24 +186,24 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     try util_archive(&w, "dist/util-1.1.0.tar.gz", 6)
     url2 := w.url_of("dist/util-1.1.0.tar.gz")
     hash2 := try sha256_of(&w, "dist/util-1.1.0.tar.gz")
-    try w.sum_app(str.format("util = {{ url = \"{}\" }}\n", url2)!, [_]string("util"))
+    try w.sum_app(str.format("util = {{ url = \"{}\" }}\n", url2), [_]string("util"))
     out = try w.ok("app", [_]string("run", "."))
     try t.expect_text("the output", "6\n", out.out)
     try t.expect_contains("stderr", out.err, "Fetching util")
-    try expect_field(t, w.get("app/gamma.lock"), "util", "archive", str.format("sha256:{}", hash2)!)
+    try expect_field(t, w.get("app/gamma.lock"), "util", "archive", str.format("sha256:{}", hash2))
 
     // A `sha256` in the manifest must match the file.
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, zeros())!, [_]string("util"))
+    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, zeros()), [_]string("util"))
     out = try w.bad("app", [_]string("run", "."))
     try t.expect_contains("stderr", out.err, "SHA-256")
     try t.expect_contains("stderr", out.err, "gamma.toml says")
-    upper := make(u8, hash2.len)!
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, str.to_upper(hash2, upper))!, [_]string("util"))
+    upper := make(u8, hash2.len)
+    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url2, str.to_upper(hash2, upper)), [_]string("util"))
     try w.prints("app", [_]string("run", "."), "6\n")
     // A hash in the manifest also stops a first download of another file.
     w.rm("app/gamma.lock")
     try force_remove(t, w.cache_dir())
-    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2)!, [_]string("util"))
+    try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2), [_]string("util"))
     try w.fails_with("app", [_]string("run", "."), "gamma.toml says")
     return
 }
@@ -228,11 +228,11 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
     )
     url := w.url_of("dist/mono.tgz")
     hash := try sha256_of(&w, "dist/mono.tgz")
-    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/inner\" }}\n", url)!, [_]string("inner"))
+    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/inner\" }}\n", url), [_]string("inner"))
     try w.prints("app", [_]string("run", "."), "8\n")
     try expect_field(t, w.get("app/gamma.lock"), "inner", "subdir", "pkgs/inner")
     // A subdirectory that is not there.
-    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/nope\" }}\n", url)!, [_]string("inner"))
+    try w.sum_app(str.format("inner = {{ url = \"{}\", subdir = \"pkgs/nope\" }}\n", url), [_]string("inner"))
     try w.fails_with("app", [_]string("run", "."), "has no directory `pkgs/nope`")
 
     // `gamma add --url`.
@@ -244,7 +244,7 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
     try t.expect_contains(
         "the manifest",
         manifest,
-        str.format("inner = {{ url = \"{}\", sha256 = \"{}\", subdir = \"pkgs/inner\" }}", url, hash)!,
+        str.format("inner = {{ url = \"{}\", sha256 = \"{}\", subdir = \"pkgs/inner\" }}", url, hash),
     )
     try w.prints("app2", [_]string("run", "."), "8\n")
     try t.expect_contains("gamma.lock", w.get("app2/gamma.lock"), "archive = ")
@@ -259,7 +259,7 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
 
     // Archives that are not acceptable.
     try w.put("dist/plain.tgz", "this is not an archive")
-    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/plain.tgz"))!, [_]string("bad"))
+    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/plain.tgz")), [_]string("bad"))
     try w.fails_with("app", [_]string("fetch"), "gzip")
     try make_tgz(
         &w,
@@ -267,7 +267,7 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         [_]Item(Item(name: "pkg/gamma.toml", text: lib_manifest("bad"))),
         [_]Item(Item(name: "pkg/leak", text: "../../../etc/passwd")),
     )
-    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/dots.tgz"))!, [_]string("bad"))
+    try w.sum_app(str.format("bad = {{ url = \"{}\" }}\n", w.url_of("dist/dots.tgz")), [_]string("bad"))
     try w.fails_with("app", [_]string("fetch"), "points outside the package")
     for d in w.archive_dirs() {
         try t.check(not fs.exists(kit.join(d, "leak")), "{} was unpacked", kit.join(d, "leak"))
@@ -281,9 +281,9 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         Bad(dep: "x = { url = \"\" }", msg: "is empty"),
     )
     for c in cases {
-        try w.put("app/gamma.toml", str.format("[package]\nname = \"app\"\n[dependencies]\n{}\n", c.dep)!)
+        try w.put("app/gamma.toml", str.format("[package]\nname = \"app\"\n[dependencies]\n{}\n", c.dep))
         out := try w.bad("app", [_]string("check", "."))
-        what := str.format("the error for {}", c.dep)!
+        what := str.format("the error for {}", c.dep)
         try t.expect_contains(what, out.err, "gamma.toml:4: ")
         try t.expect_contains(what, out.err, c.msg)
     }

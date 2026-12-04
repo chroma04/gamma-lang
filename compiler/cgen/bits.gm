@@ -3,8 +3,8 @@
 /// The bits of `v`, a value of `#bits` field type `t`, as an `unsigned __int128`.
 bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     match fg.g.ty.repr(t) {
-        .Bool => return str.format("(unsigned __int128)({} != 0)", v)!
-        .Int(_, _, storage) => return str.format("(unsigned __int128)({})({})", int_cty(false, storage), v)!
+        .Bool => return str.format("(unsigned __int128)({} != 0)", v)
+        .Int(_, _, storage) => return str.format("(unsigned __int128)({})({})", int_cty(false, storage), v)
         _ => {
             // An enum's tag, or a nested `#bits` struct's integer.
             under := fg.g.ty.int_ty(false, 8)
@@ -18,7 +18,7 @@ bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
             a := fg.addr_of(t, v)
             uc := fg.g.ty.cty(under)
             us := int_cty(false, fg.g.ty.size(under))
-            return str.format("(unsigned __int128)({})GM_LD({}, {})", us, uc, a)!
+            return str.format("(unsigned __int128)({})GM_LD({}, {})", us, uc, a)
         }
     }
 }
@@ -27,13 +27,13 @@ bits_raw :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
 bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
     w := fg.g.ty.bit_width(t)
     match fg.g.ty.repr(t) {
-        .Bool => return fg.tmp(t, str.format("(uint8_t)({} != 0)", raw)!)
+        .Bool => return fg.tmp(t, str.format("(uint8_t)({} != 0)", raw))
         .Int(signed, _, _) => {
             c := fg.g.ty.cty(t)
             if signed and w < 128 {
-                return fg.tmp(t, str.format("({})((__int128)({} << {}) >> {})", c, raw, 128 - w, 128 - w)!)
+                return fg.tmp(t, str.format("({})((__int128)({} << {}) >> {})", c, raw, 128 - w, 128 - w))
             }
-            return fg.tmp(t, str.format("({}){}", c, raw)!)
+            return fg.tmp(t, str.format("({}){}", c, raw))
         }
         _ => {
             under := fg.g.ty.int_ty(false, 8)
@@ -53,9 +53,9 @@ bits_value :: fn(fg: ^FnGen, t: Ty, raw: string) -> string needs sema.Load {
             uc := fg.g.ty.cty(under)
             v := ""
             if signed and w < 128 {
-                v = str.format("({})((__int128)({} << {}) >> {})", uc, raw, 128 - w, 128 - w)!
+                v = str.format("({})((__int128)({} << {}) >> {})", uc, raw, 128 - w, 128 - w)
             } else {
-                v = str.format("({}){}", uc, raw)!
+                v = str.format("({}){}", uc, raw)
             }
             b := fg.blob(t)
             off: u64 = if is_union { fg.g.ty.offsets(t)[0] } else { 0 }

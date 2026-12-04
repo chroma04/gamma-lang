@@ -10,8 +10,8 @@ hp :: import "std/collections/heap"
 test "a heap" {
     h := hp.heap(u32)                    // smallest first
     defer h.deinit()
-    ok(h.push(5))
-    ok(h.push(2))
+    h.push(5)
+    h.push(2)
     expect_eq(h.pop(), 2)
 }
 ```
@@ -21,8 +21,7 @@ The element that comes first is the one for which no other element is `less`.
 max-heap or a heap of structs needs no wrapper type. The comparison is stored in the
 heap (it is a plain function pointer: it cannot capture variables, so keep any
 context in the elements themselves). Like `List`, a heap keeps the allocator it was
-created with, performs no `Alloc` afterwards, and reports a failed growth as
-`AllocError`.
+created with and grows from it; running out of memory performs `Alloc.exhausted`.
 
 ## Structs
 
@@ -37,6 +36,15 @@ Heap :: struct(T: type) {
 A priority queue: a binary heap in a growable array.
 
 ## Functions
+
+### `allocator`
+
+```gamma
+allocator :: fn(T: type, h: ^const Heap(T)) -> Allocator
+```
+
+The allocator the heap grows from. Installed with `with h.allocator() { … }`, it lets
+code without `Alloc` grow the heap, trapping if memory runs out.
 
 ### `heap`
 
@@ -59,7 +67,7 @@ be a strict weak ordering (`fn(a, b) => a^ > b^` makes a max-heap).
 ### `heap_from`
 
 ```gamma
-heap_from :: fn(T: type, xs: []const T) -> AllocError!Heap(T) needs Alloc where Ord(T)
+heap_from :: fn(T: type, xs: []const T) -> Heap(T) needs Alloc where Ord(T)
 ```
 
 A heap holding a copy of `xs`, built in O(n) time, that yields the smallest element first.
@@ -67,7 +75,7 @@ A heap holding a copy of `xs`, built in O(n) time, that yields the smallest elem
 ### `heap_from_by`
 
 ```gamma
-heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> AllocError!Heap(T) needs Alloc
+heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> Heap(T) needs Alloc
 ```
 
 Like `heap_from`, ordered by `less` as for `heap_by`.
@@ -75,7 +83,7 @@ Like `heap_from`, ordered by `less` as for `heap_by`.
 ### `push`
 
 ```gamma
-push :: fn(T: type, h: ^Heap(T), x: T) -> AllocError!()
+push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc
 ```
 
 Adds `x`.

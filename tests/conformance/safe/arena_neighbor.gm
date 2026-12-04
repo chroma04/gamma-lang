@@ -4,12 +4,12 @@
 // allocation traps instead of reaching the next one (§18.7).
 arena :: import "std/arena"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     ar := arena.new()
     defer ar.deinit()
     with ar.allocator() {
-        a := try make(u8, 8)
-        b := try make(u8, 8)
+        a := make(u8, 8)
+        b := make(u8, 8)
         b.fill(7)
         p := a.ptr
         print("in bounds {}\n", p[7] is p[7])

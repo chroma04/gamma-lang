@@ -188,10 +188,10 @@ keyword_as_name :: fn(p: ^Parser, k: syntax.Keyword) -> ast.Ident needs Alloc {
     at := p.span()
     _ = p.bump()
     p.err_count += 1
-    if k not in p.kw_names { p.kw_names.push(k)! }
+    if k not in p.kw_names { p.kw_names.push(k) }
     text := syntax.keyword_text(k)
-    d := diag.error(at, str.format("`{}` is a keyword and cannot be used as a name", text)!)
-    d.add_note(str.format("rename it, for example to `{}_`", text)!)
+    d := diag.error(at, str.format("`{}` is a keyword and cannot be used as a name", text))
+    d.add_note(str.format("rename it, for example to `{}_`", text))
     p.diags.push(d)
     return ast.Ident(name: text, span: at)
 }
@@ -256,7 +256,7 @@ report :: fn(p: ^Parser, at: source.Span, message: string) needs Alloc {
 }
 
 /// Reports the error `d` without aborting.
-report_diag :: fn(p: ^Parser, d: diag.Diagnostic) {
+report_diag :: fn(p: ^Parser, d: diag.Diagnostic) needs Alloc {
     p.err_count += 1
     p.diags.push(d)
 }
@@ -266,7 +266,7 @@ report_diag :: fn(p: ^Parser, d: diag.Diagnostic) {
 fail :: fn(p: ^Parser, at: source.Span, message: string) -> Abort needs Alloc => p.fail_diag(diag.error(at, message))
 
 /// `fail` with the error `d`.
-fail_diag :: fn(p: ^Parser, d: diag.Diagnostic) -> Abort {
+fail_diag :: fn(p: ^Parser, d: diag.Diagnostic) -> Abort needs Alloc {
     if p.last_err_pos is not p.pos {
         p.last_err_pos = p.pos
         p.report_diag(d)
@@ -278,20 +278,20 @@ fail_diag :: fn(p: ^Parser, d: diag.Diagnostic) -> Abort {
 
 /// "expected `what`, found `token`" at the current token.
 expected :: fn(p: ^Parser, what: string) -> Abort needs Alloc {
-    return p.fail(p.span(), str.format("expected {}, found {}", what, syntax.describe(p.kind()))!)
+    return p.fail(p.span(), str.format("expected {}, found {}", what, syntax.describe(p.kind())))
 }
 
 /// Consumes the punctuation `x`, or fails with "expected `x` {ctx}".
 expect :: fn(p: ^Parser, x: syntax.Punct, ctx: string) -> Abort!source.Span needs Alloc {
     if p.at(x) { return p.bump().span }
-    if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.punct_text(x))!) }
-    return !p.expected(str.format("`{}` {}", syntax.punct_text(x), ctx)!)
+    if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.punct_text(x))) }
+    return !p.expected(str.format("`{}` {}", syntax.punct_text(x), ctx))
 }
 
 expect_kw :: fn(p: ^Parser, k: syntax.Keyword, ctx: string) -> Abort!source.Span needs Alloc {
     if p.at_kw(k) { return p.bump().span }
-    if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.keyword_text(k))!) }
-    return !p.expected(str.format("`{}` {}", syntax.keyword_text(k), ctx)!)
+    if ctx.len is 0 { return !p.expected(str.format("`{}`", syntax.keyword_text(k))) }
+    return !p.expected(str.format("`{}` {}", syntax.keyword_text(k), ctx))
 }
 
 /// Skips to the end of the current statement or declaration: stops before a newline or
@@ -318,7 +318,7 @@ recover_to_stmt_end :: fn(p: ^Parser) {
 expect_terminator :: fn(p: ^Parser, what: string) needs Alloc {
     if p.kind() in (.Newline, .Eof, .Punct(.RBrace)) { return }
     at := p.span()
-    d := diag.error(at, str.format("expected a newline or `;` after {}, found {}", what, syntax.describe(p.kind()))!)
+    d := diag.error(at, str.format("expected a newline or `;` after {}, found {}", what, syntax.describe(p.kind())))
     // A comma at the end of a line, as other languages put after match arms.
     if p.at(.Comma) {
         next := p.toks[(p.pos + 1).min(p.toks.len - 1)].span.lo
@@ -425,7 +425,7 @@ speculate :: fn(T: type, p: ^Parser, f: fn() -> Abort!T needs Alloc) -> ?T needs
 /// leaves the level with `defer p.leave()`.
 enter :: fn(p: ^Parser) -> Abort!() needs Alloc {
     if p.depth >= MAX_DEPTH {
-        return !p.fail(p.span(), str.format("this is nested more than {} levels deep, the limit of this implementation (§23.5)", MAX_DEPTH)!)
+        return !p.fail(p.span(), str.format("this is nested more than {} levels deep, the limit of this implementation (§23.5)", MAX_DEPTH))
     }
     p.depth += 1
     return
@@ -450,7 +450,7 @@ mk_expr :: fn(p: ^Parser, k: ast.ExprKind, at: source.Span) -> ast.Expr => ast.E
 error_expr :: fn(p: ^Parser, at: source.Span) -> ast.Expr => p.mk_expr(.Error, at)
 
 /// `e` on the heap (the compilation's arena).
-box :: fn(e: ast.Expr) -> ^ast.Expr needs Alloc => new(e)!
+box :: fn(e: ast.Expr) -> ^ast.Expr needs Alloc => new(e)
 
 // ---------------------------------------------------------------------------------
 // The file
@@ -468,7 +468,7 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
             continue
         }
         if item := p.parse_item() {
-            items.push(item)!
+            items.push(item)
             p.expect_terminator("the declaration")
         } else {
             p.recover_to_stmt_end()

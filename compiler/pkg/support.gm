@@ -16,11 +16,11 @@ str :: import "std/str"
 /// An IO error as the operating system words it, with its `(os error N)` code.
 pub io_message :: fn(e: IoError) -> string needs Alloc => load.os_error_text(e)
 
-read_message :: fn(e: fs.ReadError) -> string needs Alloc => load.describe_read_error(e)
+read_message :: fn(e: IoError) -> string needs Alloc => load.describe_read_error(e)
 
 /// The lowercase hexadecimal digits of `bytes`.
 pub hex :: fn(bytes: []const u8) -> string needs Alloc {
-    out := make(u8, bytes.len * 2)!
+    out := make(u8, bytes.len * 2)
     digits :: "0123456789abcdef"
     for i, b in enumerate(bytes) {
         out[2 * i] = digits[b >> 4]
@@ -51,13 +51,13 @@ pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 
 /// The text of the file at `path`, or the message `cannot read PATH: REASON`.
 read_text :: fn(path: string) -> string!string needs Alloc + Fs {
-    data := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_message(e))! }
+    data := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_message(e)) }
     return data
 }
 
 /// Writes `text` to `path` through a temporary file, so a reader never sees half a file.
 write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + Rand {
-    fs.write_atomic(path, text) else e => { return !str.format("cannot write {}: {}", path, io_message(e))! }
+    fs.write_atomic(path, text) else e => { return !str.format("cannot write {}: {}", path, io_message(e)) }
     return
 }
 
@@ -65,7 +65,7 @@ write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + R
 private_name :: fn(dir, what: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---
     Rand.fill(r[..])
-    return join(dir, str.format(".tmp-{}-{}", what, hex(r[..]))!)
+    return join(dir, str.format(".tmp-{}-{}", what, hex(r[..])))
 }
 
 /// What a finished program wrote and how it ended.
@@ -81,10 +81,7 @@ pub Ran :: struct {
 /// that cannot be started gives code 127 and the system's reason in `err`.
 pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
     o := process.output(argv) else e => {
-        reason := match e {
-            .Io(io) => load.os_error_text(io)
-            .Alloc(_) => "out of memory"
-        }
+        reason := load.os_error_text(e)
         return Ran(ok: false, code: 127, out: "", err: reason)
     }
     code: u32 = match o.status {
@@ -96,7 +93,7 @@ pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
 
 /// Makes `dir` and its parents, or says why not.
 make_dirs :: fn(dir: string) -> string!() needs Alloc + Fs {
-    fs.make_dir_all(dir) else e => { return !str.format("cannot create {}: {}", dir, io_message(e))! }
+    fs.make_dir_all(dir) else e => { return !str.format("cannot create {}: {}", dir, io_message(e)) }
     return
 }
 

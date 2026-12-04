@@ -18,7 +18,7 @@ const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> 
     // Any other initializer of a declared type is checked as an expression, with the
     // function bodies.
     if t := expected {
-        s.pending_consts.push(PendingConst(module: module, init: e, ty: t))!
+        s.pending_consts.push(PendingConst(module: module, init: e, ty: t))
         return t
     }
     s.unsupported(e.span, "this constant expression")
@@ -34,7 +34,7 @@ check_default :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) needs L
         _ = hook(s, module, d, ty, "<default>", d.span)
         return
     }
-    s.pending_consts.push(PendingConst(module: module, init: d, ty: ty))!
+    s.pending_consts.push(PendingConst(module: module, init: d, ty: ty))
 }
 
 /// The type of `e` if gamma can tell that it is a valid constant expression (of type
@@ -189,7 +189,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
     if s.adts[id].has_using { return null }
     // Every field by name, once; the others have defaults.
     given := list(bool)
-    for _ in def.fields { given.push(false)! }
+    for _ in def.fields { given.push(false) }
     for arg in args {
         .Named(n, x) := arg.kind else return null
         found: ?usize = null

@@ -12,31 +12,31 @@ rules :: import "gammac/lint"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
-    out.push(kit.Test(name: "reports_each_rule_by_name", run: reports_each_rule_by_name))!
-    out.push(kit.Test(name: "fix_applies_every_fix_and_keeps_the_program_working", run: fix_applies_every_fix))!
-    out.push(kit.Test(name: "collapsible_else_if_fix_keeps_multi_line_raw_strings", run: collapsible_else_if_fix_keeps_raw_strings))!
-    out.push(kit.Test(name: "fix_leaves_out_fixes_that_break_the_program", run: fix_leaves_out_fixes_that_break_the_program))!
-    out.push(kit.Test(name: "deny_fails_the_command", run: deny_fails_the_command))!
-    out.push(kit.Test(name: "a_program_that_does_not_compile_gets_its_errors", run: a_program_that_does_not_compile_gets_its_errors))!
-    out.push(kit.Test(name: "manifest_lint_table_sets_levels", run: manifest_lint_table_sets_levels))!
-    out.push(kit.Test(name: "allow_attribute_silences_a_declaration", run: allow_attribute_silences_a_declaration))!
-    out.push(kit.Test(name: "json_output_names_the_rule", run: json_output_names_the_rule))!
-    out.push(kit.Test(name: "rules_lists_every_rule", run: rules_lists_every_rule))!
+    out.push(kit.Test(name: "reports_each_rule_by_name", run: reports_each_rule_by_name))
+    out.push(kit.Test(name: "fix_applies_every_fix_and_keeps_the_program_working", run: fix_applies_every_fix))
+    out.push(kit.Test(name: "collapsible_else_if_fix_keeps_multi_line_raw_strings", run: collapsible_else_if_fix_keeps_raw_strings))
+    out.push(kit.Test(name: "fix_leaves_out_fixes_that_break_the_program", run: fix_leaves_out_fixes_that_break_the_program))
+    out.push(kit.Test(name: "deny_fails_the_command", run: deny_fails_the_command))
+    out.push(kit.Test(name: "a_program_that_does_not_compile_gets_its_errors", run: a_program_that_does_not_compile_gets_its_errors))
+    out.push(kit.Test(name: "manifest_lint_table_sets_levels", run: manifest_lint_table_sets_levels))
+    out.push(kit.Test(name: "allow_attribute_silences_a_declaration", run: allow_attribute_silences_a_declaration))
+    out.push(kit.Test(name: "json_output_names_the_rule", run: json_output_names_the_rule))
+    out.push(kit.Test(name: "rules_lists_every_rule", run: rules_lists_every_rule))
     // Every module of the standard library, every example program, and the compiler, this
     // harness and the differential tester.
     inputs := list(string)
-    inputs.extend([_]string("compiler", "tests/harness", "tools/difftest"))!
+    inputs.extend([_]string("compiler", "tests/harness", "tools/difftest"))
     modules(cfg, "lib/std", &inputs)
     examples := kit.join(cfg.root, "examples")
     for e in kit.list_dir(examples) else empty_slice(kit.Listed) {
         is_program := e.kind is .Dir and fs.exists(kit.join(kit.join(examples, e.name), "main.gm"))
         if is_program or (e.kind is .File and str.strip_suffix(e.name, ".gm") is not null) {
-            inputs.push(str.format("examples/{}", e.name)!)!
+            inputs.push(str.format("examples/{}", e.name))
         }
     }
     inputs.items.sort()
     for input in inputs {
-        out.push(kit.Test(name: str.format("library_and_examples_lint_clean/{}", input)!, run: library_and_examples_lint_clean, param: input))!
+        out.push(kit.Test(name: str.format("library_and_examples_lint_clean/{}", input), run: library_and_examples_lint_clean, param: input))
     }
 }
 
@@ -49,12 +49,12 @@ modules :: fn(cfg: ^const kit.Config, rel: string, out: ^List(string)) needs All
     for r in fs.entries(dir) {
         e := r else break
         if e.kind is .Dir {
-            subs.push(str.format("{}/{}", rel, e.name)!)!
+            subs.push(str.format("{}/{}", rel, e.name))
         } else if str.strip_suffix(e.name, ".gm") is not null {
             has_gm = true
         }
     }
-    if has_gm { out.push(rel)! }
+    if has_gm { out.push(rel) }
     for s in subs { modules(cfg, s, out) }
 }
 
@@ -94,7 +94,7 @@ reports_each_rule_by_name :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run_in(t, d, [_]string("lint", "main.gm"))
     try t.check(out.success(), "warnings alone do not fail: {}", out.err)
     for rule in [_]string("unused-import", "unused-variable", "bool-comparison", "collapsible-else-if", "double-negation") {
-        try t.check(str.contains(out.err, str.format("warning[{}]", rule)!), "no {} in:\n{}", rule, out.err)
+        try t.check(str.contains(out.err, str.format("warning[{}]", rule)), "no {} in:\n{}", rule, out.err)
     }
     try t.expect_contains("the summary", out.err, "gamma lint: 6 warnings")
     return
@@ -148,7 +148,7 @@ main :: fn() needs Out {
     try t.write(main_gm, src)
     out := try run_in(t, d, [_]string("lint", "--fix", "--warn=prefer-immutable", "main.gm"))
     try t.check(out.success(), "{}", out.err)
-    try t.expect_text("the program", str.replace_alloc(src, "unused := r", "_ = r")!, try t.read(main_gm))
+    try t.expect_text("the program", str.replace_alloc(src, "unused := r", "_ = r"), try t.read(main_gm))
     try t.expect_contains("stderr", out.err, "1 lint fix left the program failing to compile, so it was not applied")
     try t.expect_contains("stderr", out.err, "applied 1 fix in 1 file")
     try t.expect_contains("stderr", out.err, "warning[prefer-immutable]")
@@ -219,7 +219,7 @@ main :: fn() needs Out {
     try t.write(main_gm, src)
     out := try run_in(t, d, [_]string("lint", "main.gm"))
     try t.check(out.success() and out.err.len is 0, "{}", out.err)
-    try t.write(main_gm, str.replace_alloc(src, "unused-declaration", "unused-decl")!)
+    try t.write(main_gm, str.replace_alloc(src, "unused-declaration", "unused-decl"))
     // Which names are rules is the tool's concern: the program compiles, and the tool
     // reports the name it does not know.
     check := try run_in(t, d, [_]string("check", "main.gm"))

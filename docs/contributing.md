@@ -196,7 +196,7 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "every_command_takes_help", run: every_command_takes_help))!
+    out.push(kit.Test(name: "every_command_takes_help", run: every_command_takes_help))
 }
 
 every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {

@@ -5,5 +5,5 @@ after deinit: live=0
 arena: 1000 allocations reached the tracker as fewer than 10: true
 arena released: live=0
 formatted without the heap: orders/open: 42
-a 1000 byte request does not fit in 64 bytes: .OutOfMemory
+a 1000 byte request fits in 64 bytes: false
 heap allocations during that: 0

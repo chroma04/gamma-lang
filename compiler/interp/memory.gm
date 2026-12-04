@@ -75,20 +75,20 @@ pub MemError :: union {
 /// The message of the trap `e` causes.
 mem_message :: fn(e: MemError) -> string needs Alloc => match e {
     .Null => "invalid memory access: null pointer dereference"
-    .Unmapped(addr, len) => str.format("invalid memory access: {} byte(s) at address {:#x} are not inside any allocation", len, addr)!
+    .Unmapped(addr, len) => str.format("invalid memory access: {} byte(s) at address {:#x} are not inside any allocation", len, addr)
     .Dead(addr, kind) => {
         what := match kind {
             .Stack, .Temp => "a local variable whose lifetime has ended"
             .Heap => "freed memory"
             _ => "a dead allocation"
         }
-        str.format("invalid memory access: address {:#x} points into {}", addr, what)!
+        str.format("invalid memory access: address {:#x} points into {}", addr, what)
     }
-    .OutOfBounds(x) => str.format("invalid memory access: {} byte(s) at address {:#x} are out of bounds of the allocation at {:#x} ({} bytes)", x.len, x.addr, x.base, x.size)!
-    .Misaligned(addr, align) => str.format("invalid memory access: address {:#x} is not aligned to {} bytes", addr, align)!
-    .ReadOnly(addr) => str.format("invalid memory access: write to read-only memory at address {:#x}", addr)!
+    .OutOfBounds(x) => str.format("invalid memory access: {} byte(s) at address {:#x} are out of bounds of the allocation at {:#x} ({} bytes)", x.len, x.addr, x.base, x.size)
+    .Misaligned(addr, align) => str.format("invalid memory access: address {:#x} is not aligned to {} bytes", addr, align)
+    .ReadOnly(addr) => str.format("invalid memory access: write to read-only memory at address {:#x}", addr)
     .Exhausted => "address space exhausted"
-    .TooLarge(size, kind) => if kind in (AllocKind.Stack, AllocKind.Temp) { str.format("stack overflow: a local of {} bytes does not fit", size)! } else { str.format("out of memory allocating {} bytes", size)! }
+    .TooLarge(size, kind) => if kind in (.Stack, .Temp) { str.format("stack overflow: a local of {} bytes does not fit", size) } else { str.format("out of memory allocating {} bytes", size) }
 }
 
 pub Memory :: struct {
@@ -124,7 +124,16 @@ next_pages :: fn(m: ^const Memory, n: u64) -> ?u64 {
 alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -> MemError!u64 needs Alloc {
     if size > u64(@max_value(usize) >> 1) { return !.TooLarge(size, kind) }
     data := empty_slice(u8)
-    if size > 0 { data = make_fill(us(size), u8(0)) else return !.TooLarge(size, kind) }
+    if size > 0 {
+        // The program's request may be more than the host can give: that is the program's
+        // allocation failing, not the interpreter's.
+        data = with (handler Alloc {
+            current() => Alloc.current()
+            exhausted(_, _) => return !.TooLarge(size, kind)
+        }) {
+            make_fill(us(size), u8(0))
+        }
+    }
     slot := Slot(data: data.ptr, size: size, used: true, live: true, mutable: mutable, kind: kind)
     // The slot also holds the address one past the end.
     need := (size + 1).max(align)
@@ -138,11 +147,8 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
                 free(data)
                 return !.Exhausted
             }
-            slots := make_fill(usize(per), Slot(data: data.ptr, size: 0, used: false, live: false, mutable: false, kind: .Heap)) else {
-                free(data)
-                return !.TooLarge(size, kind)
-            }
-            m.pages.push(Page(slots: slots.ptr, base: addr, shift: shift, count: 0, dead: 0))!
+            slots := make_fill(usize(per), Slot(data: data.ptr, size: 0, used: false, live: false, mutable: false, kind: .Heap))
+            m.pages.push(Page(slots: slots.ptr, base: addr, shift: shift, count: 0, dead: 0))
             m.open[c] = m.pages.len
         }
         pg := &m.pages[m.open[c] - 1]
@@ -157,18 +163,15 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
             free(data)
             return !.Exhausted
         }
-        m.pages.push(Page(slots: null, base: 0, shift: LARGE, count: 0, dead: 0))!
+        m.pages.push(Page(slots: null, base: 0, shift: LARGE, count: 0, dead: 0))
     }
     n := size / PAGE + 1
     addr := m.next_pages(n) else {
         free(data)
         return !.Exhausted
     }
-    one := new(slot) else {
-        free(data)
-        return !.TooLarge(size, kind)
-    }
-    for _ in 0..us(n) { m.pages.push(Page(slots: (one).cast([^]Slot), base: addr, shift: LARGE, count: 1, dead: 0))! }
+    one := new(slot)
+    for _ in 0..us(n) { m.pages.push(Page(slots: (one).cast([^]Slot), base: addr, shift: LARGE, count: 1, dead: 0)) }
     return addr
 }
 
@@ -275,7 +278,7 @@ kill :: fn(m: ^Memory, base: u64) -> bool needs Alloc {
     full := if pg.shift is LARGE { 1 } else { (PAGE >> pg.shift).wrap(u32) }
     if pg.dead is full {
         // Every slot is dead: no allocation will be made in the page again.
-        m.retired.push(pi)!
+        m.retired.push(pi)
         m.tombstones += usize(full)
         while m.tombstones > TOMBSTONES { m.drop_oldest() }
     }

@@ -16,7 +16,7 @@ show :: fn(v: V) needs Out {
 // Passes fields of its own parameter on.
 step :: fn(m: M) -> M => M(a: mix(m.a, m.b), b: mix(m.b, m.a), n: m.n + 1)
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     m := M(a: V(x: 1.0, y: 2.0, z: 3.0, w: 4.0), b: V(x: 5.0, y: 6.0, z: 7.0, w: 8.0), n: 0)
     show(mix(m.a, m.b))
     // The result replaces the field that is the second argument, then the first.
@@ -29,7 +29,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show(m.b)
     print("{}\n", m.n)
     // Through a pointer, two levels down.
-    bx := try new(Box(m: m))
+    bx := new(Box(m: m))
     bx.m.a = mix(bx.m.b, bx.m.a)
     show(bx.m.a)
     bx.m = step(bx.m)

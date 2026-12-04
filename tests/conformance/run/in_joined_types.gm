@@ -3,7 +3,7 @@
 str :: import "std/str"
 
 main :: fn() needs Alloc + Out {
-    method := str.format("{}", "put")!
+    method := str.format("{}", "put")
     names := [_]string("get", "put")
     print("{} {}\n", method in ("get", "put"), method not in ("head", "post"))
     print("{} {}\n", method in names, method in names[..1])

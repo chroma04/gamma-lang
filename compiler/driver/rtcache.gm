@@ -29,7 +29,7 @@ NS_PER_SECOND :: 1_000_000_000
 cache_key :: fn(parts: []const string) -> string needs Alloc {
     buf := list(u8)
     defer buf.deinit()
-    for p in parts { buf.write("{}:{}", p.len, p)! }
+    for p in parts { buf.write("{}:{}", p.len, p) }
     return pkg.sha256_hex(buf.items)[0..16]
 }
 
@@ -37,8 +37,8 @@ cache_key :: fn(parts: []const string) -> string needs Alloc {
 /// `null` if the compiler cannot be run.
 compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
     argv := list(string)
-    argv.extend(tc.cc)!
-    argv.push("--version")!
+    argv.extend(tc.cc)
+    argv.push("--version")
     r := pkg.run(argv.items)
     if not r.ok { return null }
     return r.out
@@ -51,9 +51,9 @@ compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
 runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     dir := pkg.cache_dir() else return null
     version := compiler else return null
-    key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0")!, str.join(tc.cflags, "\0")!, str.join(flags, "\0")!, version)[..])
-    stem := str.format("{}-{}", prefix, key)!
-    obj := load.join(dir, str.format("{}.o", stem)!)
+    key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..])
+    stem := str.format("{}-{}", prefix, key)
+    obj := load.join(dir, str.format("{}.o", stem))
     if load.is_file(obj) {
         // Mark it as recently used, so the cache cleaner keeps it.
         touch(obj)
@@ -63,7 +63,7 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
     if adopt_object(source, dir, stem) { return obj }
     // The source stays next to the object (a debugger reads it); writing it is idempotent
     // but goes through a private file too, so a concurrent build never compiles a partial one.
-    c_file := load.join(dir, str.format("{}.c", stem)!)
+    c_file := load.join(dir, str.format("{}.c", stem))
     if not load.is_file(c_file) {
         tmp := private_name(dir, stem, "c")
         fs.write_all(tmp, source) else return null
@@ -84,7 +84,7 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
 private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---
     Rand.fill(r[..])
-    return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext)!)
+    return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
 }
 
 /// Renames `from` to `to` (replacing it), removing `from` if that fails. Every file of the
@@ -110,14 +110,14 @@ rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
 adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + Rand {
     ahead := Env.var("GAMMA_UNIT_OBJECTS") else return false
     if ahead.len is 0 { return false }
-    from := load.join(ahead, str.format("{}.o", pkg.sha256_hex(source)[0..16])!)
+    from := load.join(ahead, str.format("{}.o", pkg.sha256_hex(source)[0..16]))
     if not load.is_file(from) { return false }
     tmp := private_name(dir, stem, "o")
     fs.copy(from, tmp) else {
         _ = Fs.remove(tmp)
         return false
     }
-    return rename_or_remove(tmp, load.join(dir, str.format("{}.o", stem)!)) is not null
+    return rename_or_remove(tmp, load.join(dir, str.format("{}.o", stem))) is not null
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
@@ -149,7 +149,7 @@ prune :: fn(dir: string) needs Alloc + Clock + Fs {
             if info.modified < stale { _ = Fs.remove(p) }
             continue
         }
-        progs.push(CachedProgram(modified: info.modified, path: p))!
+        progs.push(CachedProgram(modified: info.modified, path: p))
     }
     if progs.len <= KEPT_PROGRAMS { return }
     // Oldest first, by time and then name.
@@ -185,9 +185,9 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
     dir := pkg.cache_dir() else return .NoCache
     version := compiler else return .NoCache
     pkg.make_cache_dirs(dir) else return .NoCache
-    cc := str.join(tc.cc, "\0")!
-    cflags := str.join(tc.cflags, "\0")!
-    fl := str.join(flags, "\0")!
+    cc := str.join(tc.cc, "\0")
+    cflags := str.join(tc.cflags, "\0")
+    fl := str.join(flags, "\0")
     objects := list(string)
     todo_c := list(string)
     todo_c_final := list(string)
@@ -196,26 +196,26 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
     day := Clock.wall() - 86400 * NS_PER_SECOND
     for src in sources {
         key := cache_key([6]string("unit", src, cc, cflags, fl, version)[..])
-        stem := load.join(dir, str.format("unit-{}", key)!)
-        obj := str.format("{}.o", stem)!
-        objects.push(obj)!
+        stem := load.join(dir, str.format("unit-{}", key))
+        obj := str.format("{}.o", stem)
+        objects.push(obj)
         if info := Fs.stat(obj) {
             // Mark it as used now and then, so the pruning keeps it.
             if info.modified < day { touch(obj) }
             continue
         }
         // With `line_paths` the text compiled names its place in the cache: never made ahead.
-        if not line_paths and adopt_object(src, dir, str.format("unit-{}", key)!) { continue }
-        c_file := str.format("{}.c", stem)!
+        if not line_paths and adopt_object(src, dir, str.format("unit-{}", key)) { continue }
+        c_file := str.format("{}.c", stem)
         text: string = if line_paths { cgen.resolve_lines(src, c_file) } else { src }
         // The compiler reads a private copy: a concurrent build of the same unit may be
         // replacing the cache's `.c` file, which Windows refuses while it is open.
-        tmp_c := private_name(dir, str.format("unit-{}", key)!, "c")
+        tmp_c := private_name(dir, str.format("unit-{}", key), "c")
         fs.write_all(tmp_c, text) else return .NoCache
-        todo_c.push(tmp_c)!
-        todo_c_final.push(c_file)!
-        todo_tmp.push(private_name(dir, str.format("unit-{}", key)!, "o"))!
-        todo_obj.push(obj)!
+        todo_c.push(tmp_c)
+        todo_c_final.push(c_file)
+        todo_tmp.push(private_name(dir, str.format("unit-{}", key), "o"))
+        todo_obj.push(obj)
     }
     if todo_c.len > 0 {
         if not compile_objects(tc, flags, todo_c.items, todo_tmp.items, jobs) {
@@ -258,11 +258,11 @@ prune_units :: fn(dir: string) needs Alloc + Clock + Fs {
             if info.modified < stale { _ = Fs.remove(p) }
             continue
         }
-        if e.name.ends_with(".o") { objs.push(CachedProgram(modified: info.modified, path: p))! }
+        if e.name.ends_with(".o") { objs.push(CachedProgram(modified: info.modified, path: p)) }
     }
     for o in units_to_prune(objs.items, now) {
         _ = Fs.remove(o)
-        _ = Fs.remove(str.format("{}.c", o[0..o.len - 2])!)
+        _ = Fs.remove(str.format("{}.c", o[0..o.len - 2]))
     }
 }
 
@@ -278,7 +278,7 @@ units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Al
     recent := now - 86400 * NS_PER_SECOND
     for i in 0..(objs.len - KEPT_UNITS) {
         if objs[i].modified >= recent { break }
-        out.push(objs[i].path)!
+        out.push(objs[i].path)
     }
     return out.items
 }
@@ -290,8 +290,8 @@ test "unit objects used in the last day are kept" {
         now: i64 = 10 * 86400 * NS_PER_SECOND
         objs := list(CachedProgram)
         // Two objects more than are kept: an old one, and the rest used just now.
-        objs.push(CachedProgram(modified: 0, path: "old.o"))!
-        for i in 0..(KEPT_UNITS + 1) { objs.push(CachedProgram(modified: now - i64(i), path: "new.o"))! }
+        objs.push(CachedProgram(modified: 0, path: "old.o"))
+        for i in 0..(KEPT_UNITS + 1) { objs.push(CachedProgram(modified: now - i64(i), path: "new.o")) }
         pruned := units_to_prune(objs.items, now)
         expect_eq(pruned.len, 1)
         expect_eq(pruned[0], "old.o")
@@ -349,7 +349,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
     for i, src in enumerate(extras.sources.items) {
         flags := pkg.object_flags(debug, debug_info, &src)
         if obj := package_object(tc, flags.items, &src, version) {
-            link.objects.push(obj)!
+            link.objects.push(obj)
             continue
         }
         obj := pkg.temporary_object(exe, i)
@@ -357,8 +357,8 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
             pkg.remove_objects(&link)
             return !e
         }
-        link.objects.push(obj)!
-        link.temporary.push(obj)!
+        link.objects.push(obj)
+        link.temporary.push(obj)
     }
     return link
 }
@@ -375,10 +375,10 @@ package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^cons
     version := compiler else return null
     text := fs.read_all(src.path) else return null
     dir := load.join(base, "native")
-    key := cache_key([7]string("package", src.path, string(text), str.join(tc.cc, "\0")!, str.join(tc.cflags, "\0")!, str.join(flags, "\0")!, version)[..])
-    stem := str.format("obj-{}", key)!
-    obj := load.join(dir, str.format("{}.o", stem)!)
-    deps := load.join(dir, str.format("{}.deps", stem)!)
+    key := cache_key([7]string("package", src.path, string(text), str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..])
+    stem := str.format("obj-{}", key)
+    obj := load.join(dir, str.format("{}.o", stem))
+    deps := load.join(dir, str.format("{}.deps", stem))
     if info := Fs.stat(obj) {
         if deps_current(deps) {
             // Mark it as used now and then, so the cache cleaner keeps it.
@@ -428,7 +428,7 @@ deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
     out := list(u8)
     for p in make_prerequisites(rule) {
         text := fs.read_all(p) else return null
-        out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)!
+        out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)
     }
     return out.items
 }
@@ -462,28 +462,28 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
                 i += if n is '\r' { 2 } else { 1 }
                 c = ' '
             } else if n in (' ', '#', '\\') {
-                word.push(n)!
+                word.push(n)
                 i += 1
                 continue
             }
         } else if c is '$' and i < rule.len and rule[i] is '$' {
-            word.push('$')!
+            word.push('$')
             i += 1
             continue
         }
         if c in (' ', '\t', '\n', '\r') {
             if word.len > 0 {
-                w := dupe(word.items)!
+                w := dupe(word.items)
                 word.clear()
                 if in_target {
                     if w.ends_with(":") { in_target = false }
                 } else {
-                    words.push(w)!
+                    words.push(w)
                 }
             }
             continue
         }
-        word.push(c)!
+        word.push(c)
     }
     return words
 }

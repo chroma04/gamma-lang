@@ -17,8 +17,8 @@ cell_addr :: fn(m: ^Machine, span: source.Span, cell: ^tir.Cell, t: Ty, align: u
     n := m.size(t)
     addr := try m.alloc_mem(span, n, align, if mutable { AllocKind.Global } else { AllocKind.Const }, mutable)
     // Registered first: the value may point into itself.
-    m.cells.put(key, (addr: addr, ty: t))!
-    b := make_fill(us(n), u8(0))!
+    m.cells.put(key, (addr: addr, ty: t))
+    b := make_fill(us(n), u8(0))
     defer free(b)
     try m.value_bytes(span, cell.v, t, b, 0)
     _ = m.mem.init(addr, b)
@@ -36,7 +36,7 @@ global_addr :: fn(m: ^Machine, span: source.Span, decl: usize) -> Flow!u64 needs
     } else if m.globals[i] is not 0 {
         return m.globals[i]
     }
-    if gl.link_name is not null { return !m.unsupported(span, str.format("the foreign variable `{}`", gl.name)!) }
+    if gl.link_name is not null { return !m.unsupported(span, str.format("the foreign variable `{}`", gl.name)) }
     al := m.align(gl.ty).max(gl.align else 1)
     addr: u64 = 0
     if cell := gl.value and not gl.thread_local {
@@ -44,14 +44,14 @@ global_addr :: fn(m: ^Machine, span: source.Span, decl: usize) -> Flow!u64 needs
     } else if cell := gl.value {
         // Each thread's instance starts from the initial value.
         addr = try m.alloc_mem(span, m.size(gl.ty), al, .Global, true)
-        b := make_fill(us(m.size(gl.ty)), u8(0))!
+        b := make_fill(us(m.size(gl.ty)), u8(0))
         defer free(b)
         try m.value_bytes(span, cell.v, gl.ty, b, 0)
         _ = m.mem.init(addr, b)
     } else {
         addr = try m.alloc_mem(span, m.size(gl.ty), al, .Global, true)
     }
-    if gl.thread_local { m.thread_globals.put(key, addr)! } else { m.globals[i] = addr }
+    if gl.thread_local { m.thread_globals.put(key, addr) } else { m.globals[i] = addr }
     return addr
 }
 

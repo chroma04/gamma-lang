@@ -18,7 +18,7 @@ pub Download :: struct {
 download :: fn(url: string, dir: string) -> string!Download needs Alloc + Fs + Proc + Rand {
     try make_dirs(dir)
     path := private_name(dir, "download")
-    max := str.format("{}", MAX_ARCHIVE_BYTES)!
+    max := str.format("{}", MAX_ARCHIVE_BYTES)
     args := list(string)
     for a in [23]string(
         "curl", "--fail", "--silent", "--show-error", "--location", "--retry", "2",
@@ -27,14 +27,14 @@ download :: fn(url: string, dir: string) -> string!Download needs Alloc + Fs + P
         "--max-filesize", max,
         "--proto", "=http,https,file", "--proto-redir", "=http,https",
         "--output", path, "--", url,
-    ) { args.push(a)! }
+    ) { args.push(a) }
     r := run(args.items)
     if r.code is 127 and r.err.len > 0 and not r.ok and not str.contains(r.err, "curl:") {
-        return !str.format("cannot run `curl` (is it installed?): {}", r.err)!
+        return !str.format("cannot run `curl` (is it installed?): {}", r.err)
     }
     if not r.ok {
         _ = fs.remove_all(path)
-        return !str.format("cannot download {}: {}", url, str.trim(r.err))!
+        return !str.format("cannot download {}: {}", url, str.trim(r.err))
     }
     sum := file_sha256(path) else e => {
         _ = fs.remove_all(path)
@@ -50,13 +50,13 @@ discard :: fn(d: Download) needs Alloc + Fs {
 
 /// The SHA-256 of the file at `path`, hexadecimal.
 file_sha256 :: fn(path: string) -> string!string needs Alloc + Fs {
-    f := Fs.open(path, fs.OpenOptions()) else e => { return !str.format("cannot read {}: {}", path, io_message(e))! }
+    f := Fs.open(path, fs.OpenOptions()) else e => { return !str.format("cannot read {}: {}", path, io_message(e)) }
     defer Fs.close(f)
     h := sha256.init()
-    buf := make(u8, 1 << 16)!
+    buf := make(u8, 1 << 16)
     defer free(buf)
     while true {
-        n := f.read(buf) else e => { return !str.format("cannot read {}: {}", path, io_message(e))! }
+        n := f.read(buf) else e => { return !str.format("cannot read {}: {}", path, io_message(e)) }
         if n is 0 { break }
         h.update(buf[0..n])
     }
@@ -76,7 +76,7 @@ pub unpack :: fn(archive: string, dest: string) -> string!() needs Alloc + Fs + 
     parent_dir := parent(dest) else return !"bad archive path"
     try make_dirs(parent_dir)
     tmp := private_name(parent_dir, "unpack")
-    Fs.make_dir(tmp) else e => { return !str.format("cannot create {}: {}", tmp, io_message(e))! }
+    Fs.make_dir(tmp) else e => { return !str.format("cannot create {}: {}", tmp, io_message(e)) }
     result := unpack_into(archive, tmp)
     if result is not !_ { result = place(tmp, dest) }
     _ = fs.remove_all(tmp)
@@ -84,7 +84,7 @@ pub unpack :: fn(archive: string, dest: string) -> string!() needs Alloc + Fs + 
 }
 
 unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
-    f := Fs.open(archive, fs.OpenOptions()) else e => { return !str.format("cannot read {}: {}", archive, io_message(e))! }
+    f := Fs.open(archive, fs.OpenOptions()) else e => { return !str.format("cannot read {}: {}", archive, io_message(e)) }
     magic: [2]u8 = ---
     n := f.read(magic[..]) else 0
     Fs.close(f)
@@ -94,33 +94,33 @@ unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
     // The entries are checked before anything is written: their types and paths.
     names_args := [3]string("tar", "-tzf", archive)
     names_run := run(names_args[..])
-    if not names_run.ok { return !str.format("cannot read the archive: {}", str.trim(names_run.err))! }
+    if not names_run.ok { return !str.format("cannot read the archive: {}", str.trim(names_run.err)) }
     types_args := [3]string("tar", "-tvzf", archive)
     types_run := run(types_args[..])
-    if not types_run.ok { return !str.format("cannot read the archive: {}", str.trim(types_run.err))! }
+    if not types_run.ok { return !str.format("cannot read the archive: {}", str.trim(types_run.err)) }
     names := list(string)
-    for line in str.lines(names_run.out) { names.push(line)! }
+    for line in str.lines(names_run.out) { names.push(line) }
     types := list(u8)
-    for line in str.lines(types_run.out) { types.push(line.get(0) else '-')! }
+    for line in str.lines(types_run.out) { types.push(line.get(0) else '-') }
     count: usize = 0
     for i, name in enumerate(names.items) {
         count += 1
         if count > MAX_ENTRIES {
-            return !str.format("the archive unpacks to more than {} entries, which is not allowed", MAX_ENTRIES)!
+            return !str.format("the archive unpacks to more than {} entries, which is not allowed", MAX_ENTRIES)
         }
         kind: u8 = types.items.get(i) else '-'
         if kind not in ('-', 'd', 'l') {
             what := if kind is 'h' { "a hard link" } else { "a special file" }
-            return !str.format("the archive contains {} (`{}`), which is not allowed", what, name)!
+            return !str.format("the archive contains {} (`{}`), which is not allowed", what, name)
         }
         if leaves_directory(name) {
-            return !str.format("the archive contains the path `{}`, which leaves its directory", name)!
+            return !str.format("the archive contains the path `{}`, which leaves its directory", name)
         }
     }
     // `-m`: the files get the time of unpacking, not the archive's.
     args := [7]string("tar", "-xzmf", archive, "-C", dir, "--no-same-owner", "--no-same-permissions")
     r := run(args[..])
-    if not r.ok { return !str.format("cannot unpack the archive: {}", str.trim(r.err))! }
+    if not r.ok { return !str.format("cannot unpack the archive: {}", str.trim(r.err)) }
     sanitize_modes(dir)
     return
 }
@@ -138,8 +138,8 @@ leaves_directory :: fn(name: string) -> bool needs Alloc {
 place :: fn(tmp, dest: string) -> string!() needs Alloc + Fs {
     names := list(string)
     for r in fs.entries(tmp) {
-        e := r else err => { return !str.format("cannot read {}: {}", tmp, io_message(err))! }
-        names.push(dupe(e.name)!)!
+        e := r else err => { return !str.format("cannot read {}: {}", tmp, io_message(err)) }
+        names.push(dupe(e.name))
     }
     src := tmp
     if names.len is 1 {
@@ -150,7 +150,7 @@ place :: fn(tmp, dest: string) -> string!() needs Alloc + Fs {
     }
     Fs.rename(src, dest) else e => {
         // Another process may have finished the same job first.
-        if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e))! }
+        if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e)) }
     }
     return
 }

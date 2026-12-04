@@ -18,10 +18,10 @@ body :: fn(input: string) needs Alloc {
     _ = parse.parse_file(0, &lexed, &next_id, &diags)
     if diags.has_errors() { return }
     out := fmt.format_source(input) else e => {
-        trap(str.format("cannot format valid source: {}", e.message)!)
+        trap(str.format("cannot format valid source: {}", e.message))
     }
     again := fmt.format_source(out) else e => {
-        trap(str.format("cannot format formatted source: {}", e.message)!)
+        trap(str.format("cannot format formatted source: {}", e.message))
     }
     if out is not again { trap("formatting is not idempotent") }
 }

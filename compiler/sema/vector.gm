@@ -23,14 +23,14 @@ lane_bytes :: fn(tys: ^const types.Types, t: Ty) -> u64 => match tys.kind(t) {
 pub vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Load {
     tys := &s.tys
     if not lane_type_ok(tys, elem) {
-        return str.format("a vector's lanes are `i8`–`i64`, `u8`–`u64`, `f32`, `f64` or `bool`, not `{}`", s.show(elem))!
+        return str.format("a vector's lanes are `i8`–`i64`, `u8`–`u64`, `f32`, `f64` or `bool`, not `{}`", s.show(elem))
     }
     if len < 2 or len & (len - 1) is not 0 {
-        return str.format("a vector has a power of two lanes, at least 2, not {}", len)!
+        return str.format("a vector has a power of two lanes, at least 2, not {}", len)
     }
     bytes := len *| lane_bytes(tys, elem)
     if bytes > MAX_VECTOR_BYTES {
-        return str.format("a vector holds at most {} bytes; {} lanes of `{}` are {}", MAX_VECTOR_BYTES, len, s.show(elem), bytes)!
+        return str.format("a vector holds at most {} bytes; {} lanes of `{}` are {}", MAX_VECTOR_BYTES, len, s.show(elem), bytes)
     }
     return null
 }
@@ -38,9 +38,9 @@ pub vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Load
 /// Why `len` elements of `elem` do not make a math vector, if they do not.
 math_vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Load {
     if not (s.tys.is_integer(elem) or s.tys.is_float(elem)) {
-        return str.format("a math vector's elements are integers or floats, not `{}`", s.show(elem))!
+        return str.format("a math vector's elements are integers or floats, not `{}`", s.show(elem))
     }
-    if len < 2 or len > 4 { return str.format("a math vector has 2, 3 or 4 elements, not {}", len)! }
+    if len < 2 or len > 4 { return str.format("a math vector has 2, 3 or 4 elements, not {}", len) }
     return null
 }
 
@@ -49,7 +49,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     tys := &s.tys
     for a in attrs {
         if a.name.name not in ("simd", "vec") {
-            s.error(a.span, str.format("`#{}` cannot precede an array type; only `#simd` and `#vec` can", a.name.name)!)
+            s.error(a.span, str.format("`#{}` cannot precede an array type; only `#simd` and `#vec` can", a.name.name))
             return tys.error()
         }
     }
@@ -58,13 +58,13 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     what := if math { "a math vector" } else { "a vector" }
     example := if math { "#vec [3]f32" } else { "#simd [4]f32" }
     if attrs.len > 1 or attrs[0].args is not null {
-        s.error(span, str.format("`#{}` takes no arguments and is written once: `#{} [N]T`", attr, attr)!)
+        s.error(span, str.format("`#{}` takes no arguments and is written once: `#{} [N]T`", attr, attr))
         return tys.error()
     }
     arr: ?ast.ArrayTypeExpr = null
     if .ArrayType(a) := inner.kind and a.len is not null { arr = a }
     a := arr else {
-        s.error(span, str.format("`#{}` makes {} of an array type with a constant length: `{}`", attr, what, example)!)
+        s.error(span, str.format("`#{}` makes {} of an array type with a constant length: `{}`", attr, what, example))
         return tys.error()
     }
     len := a.len else return tys.error()
@@ -72,7 +72,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     if tys.is_error(elem) { return tys.error() }
     if tys.has_param(elem) {
         part := if math { "element" } else { "lane" }
-        s.error(span, str.format("{} needs a concrete {} type, not `{}`", what, part, s.show(elem))!)
+        s.error(span, str.format("{} needs a concrete {} type, not `{}`", what, part, s.show(elem)))
         return tys.error()
     }
     n: u64 = 0
@@ -80,7 +80,7 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         .Known(k) => { n = k }
         .Param(_) => {
             part := if math { "length" } else { "lane count" }
-            s.error(len.span, str.format("{}'s {} is a constant, not a compile-time parameter", what, part)!)
+            s.error(len.span, str.format("{}'s {} is a constant, not a compile-time parameter", what, part))
             return tys.error()
         }
         .Failed => return tys.error()

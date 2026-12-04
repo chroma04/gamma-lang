@@ -42,7 +42,7 @@ pub Mismatch :: struct {}
 
 new_var :: fn(t: ^InferTable, tys: ^types.Types, kind: VarKind) -> Ty needs Alloc {
     v := t.vars.len.to(u32)
-    t.vars.push(Var(parent: v, kind: kind, unsigned: false, integer: false, fallback: .I32, resolved: null, settled_at: null))!
+    t.vars.push(Var(parent: v, kind: kind, unsigned: false, integer: false, fallback: .I32, resolved: null, settled_at: null))
     return tys.intern(.Infer(v))
 }
 
@@ -97,7 +97,7 @@ resolve :: fn(t: ^InferTable, s: ^Sema, ty: Ty) -> Ty needs Load {
         }
         .Tuple(elems, names) => {
             out := list(Ty)
-            for x in elems { out.push(t.resolve(s, x))! }
+            for x in elems { out.push(t.resolve(s, x)) }
             return s.tys.intern(.Tuple(out.items, names))
         }
         .Fn(sig) => return s.tys.intern(.Fn(t.resolve_sig(s, sig)))
@@ -114,20 +114,20 @@ resolve :: fn(t: ^InferTable, s: ^Sema, ty: Ty) -> Ty needs Load {
 resolve_args :: fn(t: ^InferTable, s: ^Sema, args: []const types.GenericArg) -> []const types.GenericArg needs Load {
     out := list(types.GenericArg)
     for a in args {
-        if .Type(x) := a { out.push(.Type(t.resolve(s, x)))! } else { out.push(a)! }
+        if .Type(x) := a { out.push(.Type(t.resolve(s, x))) } else { out.push(a) }
     }
     return out.items
 }
 
 resolve_effects :: fn(t: ^InferTable, s: ^Sema, set: types.EffectSet) -> types.EffectSet needs Load {
     out := list(types.EffectRef)
-    for e in set.effects { out.push(types.EffectRef(eff: e.eff, args: t.resolve_args(s, e.args)))! }
+    for e in set.effects { out.push(types.EffectRef(eff: e.eff, args: t.resolve_args(s, e.args))) }
     return types.effect_set(out.items)
 }
 
 resolve_sig :: fn(t: ^InferTable, s: ^Sema, sig: types.FnTy) -> types.FnTy needs Load {
     params := list(Ty)
-    for p in sig.params { params.push(t.resolve(s, p))! }
+    for p in sig.params { params.push(t.resolve(s, p)) }
     return types.FnTy(params: params.items, ret: t.resolve(s, sig.ret), effects: t.resolve_effects(s, sig.effects), win64: sig.win64)
 }
 
@@ -275,7 +275,7 @@ settle_vars :: fn(t: ^InferTable, s: ^Sema, ty: Ty, at: source.Span) -> Ty needs
     r := t.resolve(s, ty)
     vars := list(u32)
     s.walk(r, fn(x: Ty) {
-        if .Infer(v) := s.tys.kind(x) { vars.push(v)! }
+        if .Infer(v) := s.tys.kind(x) { vars.push(v) }
     })
     for v in vars {
         root_ := usize(t.root(v))

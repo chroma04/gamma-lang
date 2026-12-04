@@ -4,8 +4,8 @@
 /// The trap of a call of `f`, which has no body.
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
     def := m.func(f)
-    if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)!) }
-    return !m.trap(span, str.format("internal error: `{}` has no body", def.name)!)
+    if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)) }
+    return !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
 
 /// Calls the function value `cv` of type `cty` (a second-class function or a function
@@ -29,7 +29,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
     }
     addr := m.ptr_of(cv)
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
-    f := m.fn_from_addr(addr) else return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr)!)
+    f := m.fn_from_addr(addr) else return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr))
     return m.call_function(span, f, args, null, cx, null, false, dst)
 }
 
@@ -37,8 +37,8 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
 call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
     info := m.fn_info(f)
     if info.vm is null { return m.call_missing(span, f) }
-    if args.len is not info.params.len { return !m.trap(span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len, info.params.len)!) }
-    if info.cost > sema.MAX_FRAME { return !m.trap(span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)!) }
+    if args.len is not info.params.len { return !m.trap(span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len, info.params.len)) }
+    if info.cost > sema.MAX_FRAME { return !m.trap(span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
     mk := m.mark()
     store := m.tmp(info.frame_size)
     i: usize = 0
@@ -86,7 +86,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
     m.end_frame(fr)
     r else fl => {
         if .Return(frame, _) := fl and frame is id { return }
-        if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span))! }
+        if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span)) }
         return !fl
     }
 }
@@ -99,7 +99,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
 
 perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.EffectRef, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     n := m.find_ctx(cx, effect_)
-    if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))!) }
+    if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
     if m.p.is_ctl(effect_.eff, op) { return m.ctl_perform(span, n, op, args, dst) }
     return m.call_clause(span, n, op, args, dst)
 }
@@ -122,8 +122,8 @@ call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
                 clause := info.clauses[us(op)]
                 all := list([]u8)
                 defer all.deinit()
-                all.push(value)!
-                all.extend(args)!
+                all.push(value)
+                all.extend(args)
                 return m.call_function(span, clause, all.items, null, outer, installing, false, dst)
             }
             return !m.trap(span, "internal error: no handler declaration for the effect")
@@ -173,7 +173,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
                 taddr := try m.alloc_mem(span, u64(table.len), 16, .Heap, false)
                 _ = m.mem.init(taddr, table)
                 m.put_slice(dst, taddr, u64(m.args.len))
-                saved := make(u8, dst.len)!
+                saved := make(u8, dst.len)
                 saved.copy_from(dst)
                 m.env_args = saved
             }
@@ -192,7 +192,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
                 m.make_some(m.s.tys.optional(st), dst, s)
             }
             2 => return !.Exit(if args[0].len > 0 { args[0][0] } else { 0 })
-            _ => return !m.trap(span, str.format("internal error: native operation {} of `Env`", op)!)
+            _ => return !m.trap(span, str.format("internal error: native operation {} of `Env`", op))
         }
     }
 }

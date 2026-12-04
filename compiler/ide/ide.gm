@@ -246,7 +246,7 @@ consider_symbols :: fn(syms: []const DocSymbol, consider: fn(s: Span)) {
 pub uses_of :: fn(ix: ^const IdeIndex, def: Span) -> List(Span) needs Alloc {
     out := list(Span)
     for r in ix.refs {
-        if r.to is def { out.push(r.from)! }
+        if r.to is def { out.push(r.from) }
     }
     out.items.sort_by(fn(a, b: ^const Span) -> bool => (a.file, a.lo, a.hi) < (b.file, b.lo, b.hi))
     // Equal spans are adjacent now: keep one of each.
@@ -258,7 +258,7 @@ pub uses_of :: fn(ix: ^const IdeIndex, def: Span) -> List(Span) needs Alloc {
 pub locals_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> List(LocalScope) needs Alloc {
     out := list(LocalScope)
     for s in ix.scopes {
-        if s.def.file is file and s.from <= off and off <= s.to { out.push(s)! }
+        if s.def.file is file and s.from <= off and off <= s.to { out.push(s) }
     }
     return out
 }

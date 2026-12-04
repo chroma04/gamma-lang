@@ -1,0 +1,53 @@
+// Running out of memory performs `Alloc.exhausted` (§15.2): a handler literal recovers
+// with `break`, and the frames in between unwind through their `defer` and `errdefer`
+// statements (§12.7.1). An `Allocator` in a `with` passes running out on to the handler
+// outside it, so a callee that switches allocators does not change the outcome.
+fixed_buffer :: import "std/fixed_buffer"
+
+Log :: struct { lines: [8]string = [8]string(fill: ""), n: usize = 0 }
+
+note :: fn(log: ^Log, s: string) {
+    log.lines[log.n] = s
+    log.n += 1
+}
+
+// Builds a list of `n` blocks of 32 bytes, releasing them if it cannot finish.
+build :: fn(log: ^Log, n: usize) -> List([]u8) needs Alloc {
+    blocks := list([]u8)
+    errdefer {
+        for b in blocks { free(b) }
+        blocks.deinit()
+        note(log, "build: released")
+    }
+    for _ in 0..n { blocks.push(make(u8, 32)) }
+    return blocks
+}
+
+// Switches to its own allocator for part of the work, as a library might.
+scratch :: fn(log: ^Log, n: usize) -> usize needs Alloc {
+    store: [64]u8 = ---
+    fb := fixed_buffer.over(store[..])
+    defer note(log, "scratch: done")
+    return with fb.allocator() { make(u8, n).len }
+}
+
+main :: fn() needs Alloc + Out {
+    log := Log()
+    store: [256]u8 = ---
+    fb := fixed_buffer.over(store[..])
+    finished := with fb.allocator() {
+        with (handler Alloc {
+            current() => Alloc.current()
+            exhausted(size, align) => break false
+        }) {
+            blocks := build(&log, 100)
+            note(&log, "unreachable")
+            blocks.deinit()
+            true
+        }
+    }
+    print("finished: {}\n", finished)
+    print("small scratch ran out: {}\n", out_of_memory(fn() { _ = scratch(&log, 16) }))
+    print("large scratch ran out: {}\n", out_of_memory(fn() { _ = scratch(&log, 100) }))
+    for line in log.lines[..log.n] { print("{}\n", line) }
+}

@@ -49,9 +49,9 @@ deinit :: fn(m: ^Map) {
 place :: fn(m: ^Map, name: string) -> u32 needs Alloc {
     if i := m.index.get(name) { return i }
     i := m.names.len.to(u32)
-    m.names.push(name)!
-    m.index.put(name, i)!
-    m.roads.push(list(Road))!
+    m.names.push(name)
+    m.index.put(name, i)
+    m.roads.push(list(Road))
     return i
 }
 
@@ -80,8 +80,8 @@ parse_map :: fn(text: string) -> usize!Map needs Alloc {
         }
         a := place(&m, fields[0])
         b := place(&m, fields[1])
-        m.roads[a].push(Road(to: b, length: length))!
-        m.roads[b].push(Road(to: a, length: length))!
+        m.roads[a].push(Road(to: b, length: length))
+        m.roads[b].push(Road(to: a, length: length))
     }
     return m
 }
@@ -97,11 +97,11 @@ Paths :: struct {
 shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
     n := m.names.len
     none: ?u64 = null
-    p := Paths(dist: make_fill(n, none)!, prev: make_fill(n, start)!)
+    p := Paths(dist: make_fill(n, none), prev: make_fill(n, start))
     p.dist[start] = 0
     queue := hp.heap((dist: u64, at: u32))
     defer queue.deinit()
-    queue.push((dist: 0, at: start))!
+    queue.push((dist: 0, at: start))
     while next := queue.pop() {
         // An entry for a place already reached by a shorter route is out of date.
         if p.dist[next.at] is not next.dist { continue }
@@ -110,7 +110,7 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
             if p.dist[r.to] is null or d < p.dist[r.to]! {
                 p.dist[r.to] = d
                 p.prev[r.to] = next.at
-                queue.push((dist: d, at: r.to))!
+                queue.push((dist: d, at: r.to))
             }
         }
     }
@@ -122,7 +122,7 @@ route :: fn(p: Paths, to: u32, out: ^List(u32)) needs Alloc {
     out.clear()
     at := to
     while true {
-        out.push(at)!
+        out.push(at)
         if p.prev[at] is at { break }
         at = p.prev[at]
     }
@@ -138,10 +138,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         return 2
     }
     text := fs.read_all(args[1]) else e => {
-        match e {
-            .Io(err) => eprint("routes: {}: {}\n", args[1], io.describe(err))
-            .Alloc(_) => eprint("routes: out of memory\n")
-        }
+        eprint("routes: {}: {}\n", args[1], io.describe(e))
         return 2
     }
     defer free(text)
@@ -164,7 +161,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         order := list(u32)
         defer order.deinit()
         for i in 0..m.names.len {
-            if p.dist[i] is not null { order.push(i.to(u32))! }
+            if p.dist[i] is not null { order.push(i.to(u32)) }
         }
         order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]!, m.names[i^]))
         for i in order { print("{:>5}  {}\n", p.dist[i]!, m.names[i]) }

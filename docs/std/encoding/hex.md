@@ -42,7 +42,6 @@ Variants:
 ```gamma
 AppendError :: union {
     Decode: DecodeError
-    Alloc: AllocError
 }
 ```
 
@@ -62,7 +61,7 @@ capital digits if `upper` is set, and returns the part of `dst` written.
 ### `encode_append`
 
 ```gamma
-encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) -> AllocError!()
+encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Alloc
 ```
 
 Appends the encoding of `src` to `out`.
@@ -80,7 +79,7 @@ reported before an odd length.
 ### `decode_append`
 
 ```gamma
-decode_append :: fn(out: ^List(u8), src: string) -> AppendError!()
+decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs Alloc
 ```
 
 Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is

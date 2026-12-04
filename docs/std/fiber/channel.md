@@ -21,10 +21,10 @@ consume :: fn(s: ^Sum) needs fiber.Sched {
 
 STACK :: 64 * 1024
 
-main :: fn() -> AllocError!() needs Alloc + Out {
-    ch := try chan.channel(u32, 4)      // room for 4 values
+main :: fn() needs Alloc + Out {
+    ch := chan.channel(u32, 4)      // room for 4 values
     defer ch.deinit()
-    stacks := try make(u8, 3 * STACK)
+    stacks := make(u8, 3 * STACK)
     defer free(stacks)
     sum := Sum(ch: &ch)
     s := fiber.scheduler()
@@ -50,7 +50,8 @@ threads). `send` and `recv` perform the scheduler's `Sched(E)`, whose `E` they t
 from the task that calls them; the other operations perform no effect, so a `defer`
 may close a channel.
 
-A channel keeps the allocator it was created with and performs no `Alloc` afterwards.
+A channel keeps the allocator it was created with and performs no `Alloc` afterwards; it
+reserves its whole capacity at creation, so it never grows.
 
 ## Structs
 
@@ -70,7 +71,7 @@ and receives drain what is left.
 ### `channel`
 
 ```gamma
-channel :: fn(T: type, capacity: usize) -> AllocError!Channel(T) needs Alloc
+channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc
 ```
 
 An open channel holding up to `capacity` (at least 1) values, using the current

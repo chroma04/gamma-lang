@@ -14,7 +14,7 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
             p.deny_pub(is_pub, pub_span, "a `when` block")
             ast.ItemKind.When(try p.parse_when_items())
         }
-        .Ident("handler") if p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) => .Handler(new(try p.parse_handler_decl())!)
+        .Ident("handler") if p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) => .Handler(new(try p.parse_handler_decl()))
         .Ident(name) if name in ("test", "bench") and p.nth(1) is .Str(_) => {
             bench := name is "bench"
             p.deny_pub(is_pub, pub_span, if bench { "a benchmark" } else { "a test" })
@@ -38,12 +38,12 @@ parse_type_member :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     owner := try p.parse_name("a type name")
     _ = p.eat(.Dot)
     member := try p.parse_name("a name")
-    name := ast.Ident(name: str.format("{}.{}", owner.name, member.name)!, span: owner.span.to(member.span))
+    name := ast.Ident(name: str.format("{}.{}", owner.name, member.name), span: owner.span.to(member.span))
     if not p.eat(.ColonColon) { return !p.expected("`::`") }
     init := box(try p.parse_expr())
-    if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)!) }
+    if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)) }
     names := list(ast.Ident)
-    names.push(name)!
+    names.push(name)
     return ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
 }
 
@@ -58,7 +58,7 @@ parse_visibility :: fn(p: ^Parser) -> Abort!ast.Visibility needs Alloc {
 }
 
 deny_pub :: fn(p: ^Parser, is_pub: bool, at: source.Span, what: string) needs Alloc {
-    if is_pub { p.report(at, str.format("`pub` cannot be applied to {}", what)!) }
+    if is_pub { p.report(at, str.format("`pub` cannot be applied to {}", what)) }
 }
 
 /// `test "name" { … }` or `bench "name" { … }`.
@@ -119,7 +119,7 @@ parse_when_items :: fn(p: ^Parser) -> Abort!ast.WhenItems needs Alloc {
                 attrs: empty_slice(ast.Attribute),
                 vis: .Private,
                 kind: .When(nested),
-            ))!
+            ))
             else_ = items.items
         } else {
             else_ = try p.parse_top_block()
@@ -135,7 +135,7 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     defer p.leave()
     items := list(ast.Item)
     p.members("block", fn() -> Abort!() needs Alloc {
-        items.push(try p.parse_item())!
+        items.push(try p.parse_item())
         p.expect_terminator("the declaration")
         return
     })
@@ -165,8 +165,8 @@ doc_before :: fn(p: ^const Parser, item_lo: u32) -> ?string needs Alloc {
     if first is idx { return null }
     out := list(u8)
     for i in first..idx {
-        if i > first { out.push('\n')! }
-        out.extend(p.docs[i].text)!
+        if i > first { out.push('\n') }
+        out.extend(p.docs[i].text)
     }
     return out.items
 }

@@ -208,7 +208,7 @@ x!                            unwrap ?T or E!T, or TRAP (not propagation)
 x?.f                          null if x is null, else x!.f (one level of ?)
 ```
 
-Errors are usually unions. Combine them in one (`union { Io: IoError, Mem: AllocError }`)
+Errors are usually unions. Combine them in one (`union { Io: IoError, Parse: ParseError }`)
 and `try` lifts each into it. There are no exceptions. `trap("msg")` ends the program.
 To abort a whole operation, use an `esc` effect operation (§12.2).
 
@@ -218,25 +218,25 @@ To abort a whole operation, use an `esc` effect operation (§12.2).
 hm :: import "std/collections/hash_map"
 str :: import "std/str"
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     names := list(string)
     defer names.deinit()
-    try names.push("grace")
-    try names.extend([_]string("ada", "alan"))
+    names.push("grace")
+    names.extend([_]string("ada", "alan"))
     names.sort()
     print("{} {}\n", names.len, names.items)
 
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
     for w in str.fields("a b a c a") {
-        e := try counts.entry(w, 0)
+        e := counts.entry(w, 0)
         e.value^ += 1
     }
     print("a={} z={}\n", counts.get("a"), counts.get("z"))
 
-    msg := try str.format("{}-{}", "x", 42)
+    msg := str.format("{}-{}", "x", 42)
     defer free(msg)
-    buf := try make(u8, 4)
+    buf := make(u8, 4)
     defer free(buf)
     buf.fill('.')
     print("{} {}\n", msg, buf)
@@ -255,7 +255,8 @@ x-42 ....
   - Growable: `list(T)`. It embeds its slice `.items` (`using`), so `l[i]`, `l.len`,
     `l[a..b]`, `for x in l` and slice methods work on it, and it passes for a slice. It
     has `push`, `extend`, `pop`, `insert`, `remove`, `truncate`, `deinit`.
-- Allocating calls return `AllocError!…`: use `try`, or `!` to trap on out-of-memory.
+- Allocating calls return plain values. Running out of memory performs `Alloc.exhausted`:
+  it traps by default; `out_of_memory(fn() { … })` recovers (§15.2).
 - Values copy bitwise and own nothing. Put `defer x.deinit()` right after acquiring.
   `std/str` results point into their argument.
 - Arena: `a := arena.new(); defer a.deinit(); with a.allocator() { … }`.
@@ -348,7 +349,7 @@ evens :: fn(limit: u32) needs Yield(u32) {
     }
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     lines := 0
     counting :: handler Log {
         log(msg) => { lines += 1 }
@@ -360,7 +361,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     _ = with printing { connect("") }
     print("{} {}\n", ok, lines)
     for e in evens(7) { print("{} ", e) }
-    xs := try collect(evens(5))
+    xs := collect(evens(5))
     defer xs.deinit()
     print("\n{}\n", xs.items)
 }
@@ -412,7 +413,7 @@ str :: import "std/str"
 
 test "parse and split" {
     expect_eq(ok(str.parse_int(u32, "12")), 12)
-    parts := ok(collect(str.split("a,b", ",")))
+    parts := collect(str.split("a,b", ","))
     defer parts.deinit()
     expect_eq(parts.items, [_]string("a", "b")[..])
 }

@@ -68,17 +68,17 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     tps := template_params(s, req.generic)
     if tps.len > 0 and share_instance(s, req, tps) { return }
     map := list(sema.Subst)
-    for i, g in enumerate(s.fns[req.generic].generics) { map.push(sema.Subst(param: g, ty: req.args[i]))! }
+    for i, g in enumerate(s.fns[req.generic].generics) { map.push(sema.Subst(param: g, ty: req.args[i])) }
     outer := s.mono_depth
     s.mono_depth = req.depth
     s.check_len_exprs(map.items, req.span)
     locals := list(tir.LocalDecl)
     mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice((param: u32, table: u32, text: u32)), sites: null)
-    mc.fn_map.push(FnPair(from: req.generic, to: req.instance))!
+    mc.fn_map.push(FnPair(from: req.generic, to: req.instance))
     for l in def.locals {
         x := l
         x.ty = mono_ty(s, &mc, l.ty)
-        locals.push(x)!
+        locals.push(x)
     }
     copy := tir.clone_expr(body)
     mono_expr(s, &mc, copy)
@@ -163,7 +163,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         if s.tys.kind(t) is .Float(_) {
             e.kind = tir.untyped_float(ratio.from_int(v))
         } else if not s.int_fits(v, t) {
-            s.error(span, str.format("the literal {} does not fit in `{}` (in an instantiation used here)", sema.show_int(v), s.show(t))!)
+            s.error(span, str.format("the literal {} does not fit in `{}` (in an instantiation used here)", sema.show_int(v), s.show(t)))
         }
     }
     match e.kind {
@@ -195,12 +195,12 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         if .Float(bits) := s.tys.kind(t) {
             x: f64 = r.to_float(bits)
             if x - x is not 0.0 {
-                s.error(span, str.format("a literal is too large for `{}` (in an instantiation used here)", s.show(t))!)
+                s.error(span, str.format("a literal is too large for `{}` (in an instantiation used here)", s.show(t)))
             } else {
                 e.kind = .Float(x)
             }
         } else {
-            s.error(span, str.format("a float literal cannot have the type `{}` (in an instantiation used here)", s.show(t))!)
+            s.error(span, str.format("a float literal cannot have the type `{}` (in an instantiation used here)", s.show(t)))
         }
     }
     // The handler declarations for a handler value are chosen again for its instantiated type.
@@ -212,7 +212,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
                 kept := list(u32)
                 for d in all {
                     for o in old {
-                        if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff { kept.push(d)! }
+                        if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff { kept.push(d) }
                     }
                 }
                 w.handlers[i] = .Decl(if old.len is 0 { all } else { kept.items }, value)
@@ -246,7 +246,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     if .Write(w) := e.kind and mc.map.len > 0 {
         for k in 0..w.specs.len.min(w.args.len) {
             if msg := check_spec(s, &w.specs[k], w.args[k].ty) {
-                s.error(span, str.format("{} (in an instantiation used here)", msg)!)
+                s.error(span, str.format("{} (in an instantiation used here)", msg))
             }
         }
     }
@@ -271,7 +271,7 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
             a := s.layout(src).size
             b := s.layout(t).size
             if a is not b {
-                s.error(span, str.format("`.bits` needs equal sizes, but `{}` has {} bytes and `{}` has {} (in an instantiation used here)", s.show(src), a, s.show(t), b)!)
+                s.error(span, str.format("`.bits` needs equal sizes, but `{}` has {} bytes and `{}` has {} (in an instantiation used here)", s.show(src), a, s.show(t), b))
             }
         }
     }
@@ -302,7 +302,7 @@ subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> Effe
         args.push(match a {
             .Type(t) => types.GenericArg.Type(s.subst(t, map))
             v => v
-        })!
+        })
     }
     return EffectRef(eff: e.eff, args: args.items)
 }
@@ -318,7 +318,7 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
         }
         if not has_param { return id }
         args := list(Ty)
-        for a in inst.args { args.push(s.subst(a, mc.map))! }
+        for a in inst.args { args.push(s.subst(a, mc.map)) }
         return s.instantiate(inst.template, args.items, mc.span)
     }
     if not s.defs[id].nested { return id }
@@ -328,17 +328,17 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
     for p in sig.params {
         q := p
         q.ty = s.subst(p.ty, mc.map)
-        params.push(q)!
+        params.push(q)
     }
     def := s.defs[id]
     new_id := s.new_nested_fn(def.kind, sig.name, sig.span, sig.module, params.items, s.subst(sig.ret, mc.map), s.subst_effects(&sig.effects, mc.map))
-    mc.fn_map.push(FnPair(from: id, to: new_id))!
-    s.nested_owner.put(new_id, new_id)!
+    mc.fn_map.push(FnPair(from: id, to: new_id))
+    s.nested_owner.put(new_id, new_id)
     locals := list(tir.LocalDecl)
     for l in def.locals {
         x := l
         x.ty = mono_ty(s, mc, l.ty)
-        locals.push(x)!
+        locals.push(x)
     }
     parent: ?u32 = null
     if p := def.parent { parent = mono_fn(s, mc, p) }
@@ -369,10 +369,10 @@ mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     if n := find_pair(&mc.handler_map, h) { return n }
     lit := s.handlers[h]
     new_h := s.handlers.len.to(u32)
-    s.handlers.push(tir.HandlerLit(effect_: subst_eref(s, &lit.effect_, mc.map), clauses: empty_slice(u32)))!
-    mc.handler_map.push(FnPair(from: h, to: new_h))!
+    s.handlers.push(tir.HandlerLit(effect_: subst_eref(s, &lit.effect_, mc.map), clauses: empty_slice(u32)))
+    mc.handler_map.push(FnPair(from: h, to: new_h))
     clauses := list(u32)
-    for c in lit.clauses { clauses.push(mono_fn(s, mc, c))! }
+    for c in lit.clauses { clauses.push(mono_fn(s, mc, c)) }
     s.handlers[new_h].clauses = clauses.items
     return new_h
 }
@@ -382,7 +382,7 @@ check_inline :: fn(s: ^Sema) needs Alloc {
     for inl in s.inline_fns {
         seen := list(u32)
         work := list(u32)
-        work.push(inl.fn_id)!
+        work.push(inl.fn_id)
         recursive := false
         while g := work.pop() {
             body := s.defs[g].body else continue
@@ -392,19 +392,19 @@ check_inline :: fn(s: ^Sema) needs Alloc {
                 if c is inl.fn_id {
                     recursive = true
                 } else if seen.items.index_of(c) is null {
-                    seen.push(c)!
-                    work.push(c)!
+                    seen.push(c)
+                    work.push(c)
                 }
             }
         }
         if recursive {
-            s.error(inl.span, str.format("`{}` cannot be inlined at every call site: it can call itself (§11.10)", s.fns[inl.fn_id].name)!)
+            s.error(inl.span, str.format("`{}` cannot be inlined at every call site: it can call itself (§11.10)", s.fns[inl.fn_id].name))
         }
     }
 }
 
 collect_calls :: fn(e: ^Expr, out: ^List(u32)) needs Alloc {
-    if .Call(.Fn(c), _) := e.kind { out.push(c)! }
+    if .Call(.Fn(c), _) := e.kind { out.push(c) }
     tir.for_each_child(e, fn(x: ^Expr) { collect_calls(x, out) })
 }
 
@@ -417,10 +417,10 @@ find_main :: fn(s: ^Sema, id: usize) needs Load {
             if sig.params.len > 0 { s.error(span, "`main` must take no parameters") }
             ret_ok := s.tys.is_unit(sig.ret) or sig.ret is s.tys.u8_ty()
             if .Result(_, ok) := s.tys.kind(sig.ret) and s.tys.is_unit(ok) { ret_ok = true }
-            if not ret_ok { s.error(span, str.format("`main` must return `()`, `u8` or `E!()`, not `{}`", s.show(sig.ret))!) }
+            if not ret_ok { s.error(span, str.format("`main` must return `()`, `u8` or `E!()`, not `{}`", s.show(sig.ret))) }
             for e in sig.effects.effects {
                 if not s.is_ambient(e.eff) {
-                    s.error(span, str.format("`main` may only perform ambient effects, but performs `{}`", s.tys.effect_name(e.eff))!)
+                    s.error(span, str.format("`main` may only perform ambient effects, but performs `{}`", s.tys.effect_name(e.eff)))
                 }
             }
         }

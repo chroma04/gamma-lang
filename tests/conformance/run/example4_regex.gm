@@ -4,7 +4,6 @@ str :: import "std/str"
 MAXP :: 64
 
 RegexError :: union {
-    Alloc: AllocError
     Syntax: (msg: string, at: usize)
     TooBig
 }
@@ -66,7 +65,7 @@ Parser :: struct {
 
 add_node :: fn(p: ^Parser, n: Node) -> RegexError!u32 needs Alloc {
     id := p.nodes.items.len.to(u32)
-    try p.nodes.push(n)
+    p.nodes.push(n)
     return id
 }
 
@@ -214,21 +213,21 @@ parse_alt :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
 emit :: fn(re: ^Regex, n: u32) -> RegexError!() needs Alloc {
     match re.nodes.items[n] {
         .Empty => {}
-        .Lit(c) => try re.prog.push(.Char(c))
-        .Any => try re.prog.push(.Any)
-        .Set(s) => try re.prog.push(.Set(s))
-        .Bol => try re.prog.push(.Bol)
-        .Eol => try re.prog.push(.Eol)
+        .Lit(c) => re.prog.push(.Char(c))
+        .Any => re.prog.push(.Any)
+        .Set(s) => re.prog.push(.Set(s))
+        .Bol => re.prog.push(.Bol)
+        .Eol => re.prog.push(.Eol)
         .Cat(ca, cb) => {
             try emit(re, ca)
             try emit(re, cb)
         }
         .Alt(ca, cb) => {
             split := re.prog.items.len.to(u32)
-            try re.prog.push(.Jmp(0))
+            re.prog.push(.Jmp(0))
             try emit(re, ca)
             jmp := re.prog.items.len.to(u32)
-            try re.prog.push(.Jmp(0))
+            re.prog.push(.Jmp(0))
             second := re.prog.items.len.to(u32)
             try emit(re, cb)
             re.prog.items[split] = .Split(x: split + 1, y: second)
@@ -236,20 +235,20 @@ emit :: fn(re: ^Regex, n: u32) -> RegexError!() needs Alloc {
         }
         .Star(e) => {
             split := re.prog.items.len.to(u32)
-            try re.prog.push(.Jmp(0))
+            re.prog.push(.Jmp(0))
             try emit(re, e)
-            try re.prog.push(.Jmp(split))
+            re.prog.push(.Jmp(split))
             re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
         }
         .Plus(e) => {
             start := re.prog.items.len.to(u32)
             try emit(re, e)
             at := re.prog.items.len.to(u32)
-            try re.prog.push(.Split(x: start, y: at + 1))
+            re.prog.push(.Split(x: start, y: at + 1))
         }
         .Opt(e) => {
             split := re.prog.items.len.to(u32)
-            try re.prog.push(.Jmp(0))
+            re.prog.push(.Jmp(0))
             try emit(re, e)
             re.prog.items[split] = .Split(x: split + 1, y: re.prog.items.len.to(u32))
         }
@@ -264,7 +263,7 @@ compile :: fn(pattern: string) -> RegexError!Regex needs Alloc {
     re.root = try parse_alt(&p)
     if p.pos < pattern.len { return !fail(&p, "unmatched )") }
     try emit(&re, re.root)
-    try re.prog.push(.Match)
+    re.prog.push(.Match)
     if re.prog.items.len > MAXP { return !RegexError.TooBig }
     return re
 }
@@ -426,7 +425,6 @@ report :: fn(pattern, text: string) needs Out + Alloc {
         match e {
             .Syntax(msg, at) => print("/{}/: syntax error at {}: {}\n", pattern, at, msg)
             .TooBig => print("/{}/: program too big\n", pattern)
-            .Alloc(_) => print("/{}/: out of memory\n", pattern)
         }
         return
     }

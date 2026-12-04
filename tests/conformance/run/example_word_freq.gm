@@ -9,7 +9,7 @@ Entry :: struct {
     count: u32
 }
 
-Failure :: union { Io: IoError, Mem: AllocError }
+Failure :: union { Io: IoError }
 
 is_letter :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c is '\''
 
@@ -29,8 +29,8 @@ words_of :: fn(line: string) needs Yield(string) {
     if s := start { yield(line[s..]) }
 }
 
-dup_lower :: fn(w: string) -> AllocError!string needs Alloc {
-    buf := try make(u8, w.len)
+dup_lower :: fn(w: string) -> string needs Alloc {
+    buf := make(u8, w.len)
     for i in 0..w.len { buf[i] = lower(w[i]) }
     return buf
 }
@@ -59,12 +59,12 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
         lines += 1
         for w in words_of(line) {
             total += 1
-            key := try dup_lower(w)
+            key := dup_lower(w)
             if old := counts.get(key) {
-                try counts.put(key, old + 1)
+                counts.put(key, old + 1)
                 release(key)
             } else {
-                try counts.put(key, 1)
+                counts.put(key, 1)
             }
         }
     }
@@ -73,7 +73,7 @@ main :: fn() -> Failure!() needs Out + In + Alloc {
     entries := list(Entry)
     defer entries.deinit()
     for e in counts.entries() {
-        try entries.push(Entry(word: e.key, count: e.value))
+        entries.push(Entry(word: e.key, count: e.value))
     }
     entries.items.sort_by(more_frequent)
 

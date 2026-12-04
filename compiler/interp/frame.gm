@@ -8,7 +8,7 @@ mark_addressed :: fn(m: ^Machine, e: ^Expr, addressed: []bool) {
         .Slice(sl) => if m.kind(sl.base.ty) is .Array(_, _, _) {
             if l := m.s.root_local(sl.base) { addressed[us(l)] = true }
         }
-        .Builtin(op, args) => if op in (tir.Builtin.GetPtr, tir.Builtin.VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) {
+        .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) {
             if l := m.s.root_local(&args[0]) { addressed[us(l)] = true }
         }
         _ => {}
@@ -22,8 +22,8 @@ nested_head :: fn(m: ^Machine, f: u32) -> u32 needs Alloc {
     n := m.s.fns.len
     while m.next_nested.len < n {
         i := m.next_nested.len
-        m.next_nested.push(0)!
-        while m.first_nested.len < n { m.first_nested.push(0)! }
+        m.next_nested.push(0)
+        while m.first_nested.len < n { m.first_nested.push(0) }
         if p := m.s.def_of(i.to(u32)).parent {
             m.next_nested[i] = m.first_nested[us(p)]
             m.first_nested[us(p)] = i.to(u32) + 1
@@ -51,7 +51,7 @@ mark_upvar_addressed :: fn(m: ^Machine, e: ^Expr, depth: u32, addressed: []bool)
     target: ?^Expr = match e.kind {
         .AddrOf(x) => x
         .Slice(sl) => if m.kind(sl.base.ty) is .Array(_, _, _) { sl.base } else { null }
-        .Builtin(op, args) => if op in (tir.Builtin.GetPtr, tir.Builtin.VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) { &args[0] } else { null }
+        .Builtin(op, args) => if op in (.GetPtr, .VecStore) and args.len > 0 and m.kind(args[0].ty) is .Array(_, _, _) { &args[0] } else { null }
         _ => null
     }
     if x := target and u := root_upvar(m, x) and u.levels is depth { addressed[us(u.local)] = true }

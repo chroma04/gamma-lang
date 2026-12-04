@@ -70,7 +70,7 @@ fail :: fn(message: string) -> Failure => Failure(message: message)
 parse_format :: fn(v: string) -> Failure!Format needs Alloc => match v {
     "markdown", "md" => .Markdown
     "html" => .Html
-    _ => !fail(str.format("unknown format `{}` (markdown or html)", v)!)
+    _ => !fail(str.format("unknown format `{}` (markdown or html)", v))
 }
 
 parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
@@ -96,7 +96,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
                 if v := str.strip_prefix(a, "--format=") {
                     opts.format = try parse_format(v)
                 } else if a.starts_with("-") {
-                    return !fail(str.format("unknown option `{}`", a)!)
+                    return !fail(str.format("unknown option `{}`", a))
                 } else {
                     if path is not null { return !fail("more than one input given") }
                     path = a
@@ -118,12 +118,12 @@ pub command :: fn(args: []const string) -> u8 needs Alloc + Env + Err + Fs + Out
     defer a.deinit()
     with a.allocator() {
         opts := parse_args(args) else e => {
-            Err.write(str.format("gamma: {}\n\n{}\n", e.message, USAGE)!)
+            Err.write(str.format("gamma: {}\n\n{}\n", e.message, USAGE))
             return 2
         }
         opts.path = library_path(opts.path)
         run_with(&opts) else e => {
-            Err.write(str.format("{}\n", trim_end(e.message))!)
+            Err.write(str.format("{}\n", trim_end(e.message)))
             return 1
         }
         return 0
@@ -135,7 +135,7 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
     if args.missing {
         warnings := list(u8)
         for m in modules {
-            for w in missing(&m) { warnings.write("{}\n", w)! }
+            for w in missing(&m) { warnings.write("{}\n", w) }
         }
         Err.write(warnings.items)
     }
@@ -144,7 +144,7 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
         if not args.all and has_extension(out, ext) and not load.is_dir(out) {
             return write_file(out, render_module(&modules[0], args.format, null))
         }
-        title := str.format("{} modules", try root_name(args.path))!
+        title := str.format("{} modules", try root_name(args.path))
         for f in output_files(title, modules, args.format) {
             try write_file(load.join(out, f.path), f.text)
         }
@@ -168,12 +168,12 @@ output_files :: fn(title: string, modules: []const Module, format: Format) -> []
     for m in modules {
         index := list(u8)
         for c in m.path {
-            if c is '/' { index.extend("../")! }
+            if c is '/' { index.extend("../") }
         }
-        index.write("index.{}", ext)!
-        files.push(OutFile(path: str.format("{}.{}", m.path, ext)!, text: render_module(&m, format, index.items)))!
+        index.write("index.{}", ext)
+        files.push(OutFile(path: str.format("{}.{}", m.path, ext), text: render_module(&m, format, index.items)))
     }
-    files.push(OutFile(path: str.format("index.{}", ext)!, text: render_index(title, modules, format)))!
+    files.push(OutFile(path: str.format("index.{}", ext), text: render_index(title, modules, format)))
     return files.items
 }
 
@@ -181,11 +181,11 @@ write_file :: fn(path, text: string) -> Failure!() needs Alloc + Fs {
     parent := load.parent(path) else ""
     if parent.len > 0 {
         fs.make_dir_all(parent) else e => {
-            return !fail(str.format("gamma: {}: {}", parent, load.os_error_text(e))!)
+            return !fail(str.format("gamma: {}: {}", parent, load.os_error_text(e)))
         }
     }
     fs.write_all(path, text) else e => {
-        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e))!)
+        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e)))
     }
     return
 }
@@ -218,15 +218,15 @@ library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
 
 root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
     _ = Fs.stat(path) else e => {
-        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e))!)
+        return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e)))
     }
     canon := load.normalize(load.join(load.working_dir(), path))
     dir: ?string = if load.is_dir(canon) { canon } else { load.parent(canon) }
     parts := list(string)
     if d := dir {
         split := load.split(d)
-        if split.root.len > 0 { parts.push(split.root)! }
-        parts.extend(split.names.items)!
+        if split.root.len > 0 { parts.push(split.root) }
+        parts.extend(split.names.items)
     }
     p := parts.items
     i := p.len
@@ -250,34 +250,34 @@ ModuleDir :: struct {
 /// The module(s) to document: a file or a directory, and with `all` every module below it.
 load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs {
     if Fs.stat(path) is !_ {
-        return !fail(str.format("gamma: {}: no such file or directory", path)!)
+        return !fail(str.format("gamma: {}: no such file or directory", path))
     }
     root := try root_name(path)
     if load.is_file(path) {
         files := [1]string(path)
         one := list(Module)
-        one.push(try load_module(files[..], root, root))!
+        one.push(try load_module(files[..], root, root))
         return one.items
     }
     dirs := list(ModuleDir)
     if all {
         try module_dirs(path, "", &dirs)
     } else if (try gm_files(path)).len > 0 {
-        dirs.push(ModuleDir(dir: path, rel: ""))!
+        dirs.push(ModuleDir(dir: path, rel: ""))
     }
     if dirs.len is 0 {
         hint := if all { "" } else { " (`--all` documents the modules below a directory)" }
-        return !fail(str.format("gamma: {} has no `.gm` files{}", path, hint)!)
+        return !fail(str.format("gamma: {} has no `.gm` files{}", path, hint))
     }
     modules := list(Module)
     for d in dirs {
         name: string = root
         out_path: string = root
         if d.rel.len > 0 and all {
-            name = str.format("{}/{}", root, d.rel)!
+            name = str.format("{}/{}", root, d.rel)
             out_path = d.rel
         }
-        modules.push(try load_module(try gm_files(d.dir), name, out_path))!
+        modules.push(try load_module(try gm_files(d.dir), name, out_path))
     }
     modules.items.stable_sort_by(fn(a, b) => a.name < b.name)
     return modules.items
@@ -285,7 +285,7 @@ load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs
 
 /// The `.gm` files directly in `dir`, in name order.
 gm_files :: fn(dir: string) -> Failure![]string needs Alloc + Fs {
-    files := load.dir_gm_files(dir) else err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err))!)
+    files := load.dir_gm_files(dir) else err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err)))
     files.items.sort()
     return files.items
 }
@@ -293,16 +293,16 @@ gm_files :: fn(dir: string) -> Failure![]string needs Alloc + Fs {
 /// `dir` and the directories below it that hold `.gm` files, in name order. `rel` is the
 /// path of `dir` below the directory the search started in.
 module_dirs :: fn(dir, rel: string, out: ^List(ModuleDir)) -> Failure!() needs Alloc + Fs {
-    if (try gm_files(dir)).len > 0 { out.push(ModuleDir(dir: dir, rel: rel))! }
+    if (try gm_files(dir)).len > 0 { out.push(ModuleDir(dir: dir, rel: rel)) }
     subs := list(string)
     for r in fs.entries(dir) {
-        e := r else err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err))!)
-        if load.is_dir(load.join(dir, e.name)) { subs.push(str.format("{}", e.name)!)! }
+        e := r else err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err)))
+        if load.is_dir(load.join(dir, e.name)) { subs.push(str.format("{}", e.name)) }
     }
     subs.items.sort()
     for s in subs {
         if load.skipped_dir(s) { continue }
-        sub_rel := if rel.len is 0 { s } else { str.format("{}/{}", rel, s)! }
+        sub_rel := if rel.len is 0 { s } else { str.format("{}/{}", rel, s) }
         try module_dirs(load.join(dir, s), sub_rel, out)
     }
     return

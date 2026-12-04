@@ -42,11 +42,11 @@ without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
         .ManyPtrType(c, inner) => .ManyPtrType(c, box_mut(without_call(inner)))
         _ => return e
     }
-    return new(ast.Expr(id: e.id, kind: kind, span: e.span))!
+    return new(ast.Expr(id: e.id, kind: kind, span: e.span))
 }
 
 /// A copy of `e` that the syntax tree may own.
-box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)!
+box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)
 
 /// `[N]T(fill: x)` where `N` is a compile-time parameter: the only way to construct such
 /// an array (§16.5).
@@ -55,7 +55,7 @@ construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, s
         v := cx.field_value(&x, elem)
         return tir.mk(t, .ArrayFill(v), span)
     }
-    cx.error(span, str.format("`{}` has a length that is a compile-time parameter; construct it with `fill:`", cx.show(t))!)
+    cx.error(span, str.format("`{}` has a length that is a compile-time parameter; construct it with `fill:`", cx.show(t)))
     return error_expr(cx.s, span)
 }
 
@@ -64,7 +64,7 @@ construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, s
 construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     names := list(string)
     if uv := cx.s.union_variants(index) {
-        for v in uv.variants { names.push(v.name)! }
+        for v in uv.variants { names.push(v.name) }
     }
     if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" and n.name not in names {
         v := cx.field_value(&x, elem)
@@ -72,7 +72,7 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     }
     stmts := list(tir.Stmt)
     slots := list(?^Expr)
-    for _ in names { slots.push(null)! }
+    for _ in names { slots.push(null) }
     written := list(usize)
     bad_args := false
     for a in args {
@@ -80,20 +80,20 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
             .Named(name, x) => {
                 i := names.items.index_of(name.name) else {
                     fill := if name.name is "fill" { " (`fill:` must be the only argument)" } else { "" }
-                    cx.error(name.span, str.format("`{}` has no variant `{}`{}", cx.show(index), name.name, fill)!)
+                    cx.error(name.span, str.format("`{}` has no variant `{}`{}", cx.show(index), name.name, fill))
                     _ = cx.expr(&x, null)
                     bad_args = true
                     continue
                 }
-                if slots[i] is not null { cx.error(name.span, str.format("the element for `{}` is given twice", name.name)!) }
+                if slots[i] is not null { cx.error(name.span, str.format("the element for `{}` is given twice", name.name)) }
                 v := cx.field_value(&x, elem)
-                written.push(i)!
+                written.push(i)
                 slots[i] = v
             }
             _ => {
                 if not bad_args {
                     first := if names.len > 0 { names[0] } else { "A" }
-                    cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or with `fill:`", cx.show(ty), cx.show(index), cx.show(ty), first)!)
+                    cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or with `fill:`", cx.show(ty), cx.show(index), cx.show(ty), first))
                 }
                 bad_args = true
             }
@@ -111,15 +111,15 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     missing := list(u8)
     for i, n in enumerate(names.items) {
         if slots[i] is null {
-            if missing.len > 0 { missing.extend(", ")! }
-            missing.extend(str.format("`{}`", n)!)!
+            if missing.len > 0 { missing.extend(", ") }
+            missing.extend(str.format("`{}`", n))
         }
     }
     if missing.len > 0 and not bad_args {
-        cx.error(span, str.format("`{}` needs an element for every variant: missing {}", cx.show(ty), missing.items)!)
+        cx.error(span, str.format("`{}` needs an element for every variant: missing {}", cx.show(ty), missing.items))
     }
     values := list(Expr)
-    for s in slots { values.push((s else error_expr(cx.s, span))^)! }
+    for s in slots { values.push((s else error_expr(cx.s, span))^) }
     arr := tir.mk(ty, .Array(values.items), span)
     if stmts.len is 0 { return arr }
     return block_typed(ty, stmts.items, arr, span)
@@ -134,7 +134,7 @@ enum_array_index :: fn(cx: ^FnCx, b: ^Expr, e: Ty, elem: Ty, index_ast: ^const a
     if it is not e {
         bt := cx.infer.resolve(cx.s, b.ty)
         hint := if cx.s.tys.kind(it) is .Infer(_) or cx.s.tys.is_integer(it) or cx.s.range_of(it) is not null { "; its elements in the order of the variants are the slice `a[..]`" } else { "" }
-        cx.error(i.span, str.format("`{}` is indexed by `{}` values, not `{}`{}", cx.show(bt), cx.show(e), cx.show(it), hint)!)
+        cx.error(i.span, str.format("`{}` is indexed by `{}` values, not `{}`{}", cx.show(bt), cx.show(e), cx.show(it), hint))
         return error_expr(cx.s, span)
     }
     pos := cx.variant_position(i, e, span)
@@ -156,7 +156,7 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
     }
     arms := list(tir.Arm)
     for i in 0..uv.variants.len {
-        arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.to(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))!
+        arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.to(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))
     }
     return tir.mk(tys.usize_ty(), .Match(v, arms.items), span)
 }
@@ -194,11 +194,11 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
             }
             v = cx.coerce(v, elem)
             if n is not 1 {
-                cx.error(span, str.format("`{}` needs exactly {} elements, but 1 is given", cx.show(target), n)!)
+                cx.error(span, str.format("`{}` needs exactly {} elements, but 1 is given", cx.show(target), n))
                 return error_expr(cx.s, span)
             }
             values := list(Expr)
-            values.push(v^)!
+            values.push(v^)
             return tir.mk(target, .Array(values.items), span)
         }
     }
@@ -214,7 +214,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
         match a.kind {
             .Positional(e) => {
                 v := cx.field_value(&e, elem)
-                values.push((if spreading { cx.bind_temp(v, &stmts) } else { v })^)!
+                values.push((if spreading { cx.bind_temp(v, &stmts) } else { v })^)
             }
             .Spread(e) => {
                 parts := cx.spread_parts(&e, &stmts) else return error_expr(cx.s, span)
@@ -223,7 +223,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
                         cx.error(e.span, "array elements are written positionally; this spread has named parts")
                         return error_expr(cx.s, span)
                     }
-                    values.push(cx.coerce(p.value, elem)^)!
+                    values.push(cx.coerce(p.value, elem)^)
                 }
             }
             _ => cx.error(a.span, "array elements are written positionally")
@@ -231,7 +231,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
     }
     if n := len and n is not u64(values.len) {
         t := ty else tys.array(n, elem)
-        cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.len))!)
+        cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(values.len)))
         return error_expr(cx.s, span)
     }
     t := ty else tys.array(u64(values.len), elem)
@@ -241,4 +241,4 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
 }
 
 /// "1 is" or "3 are", for a count of given values.
-given :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 is" } else { str.format("{} are", n)! }
+given :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 is" } else { str.format("{} are", n) }

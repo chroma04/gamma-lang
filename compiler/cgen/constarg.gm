@@ -29,8 +29,8 @@ pub SiteConst :: struct {
 new_site_const :: fn(g: ^Gen, t: Ty) -> SiteConst needs sema.Load {
     size := g.ty.size(t)
     v := SiteConst(ty: t, bytes: list(u8), relocs: list(SiteReloc))
-    v.bytes.reserve(size.to(usize))!
-    for _ in 0..size { v.bytes.push(0)! }
+    v.bytes.reserve(size.to(usize))
+    for _ in 0..size { v.bytes.push(0) }
     return v
 }
 
@@ -47,13 +47,13 @@ site_const_storage :: fn(g: ^Gen, sc: SiteConst) -> string needs sema.Load {
     }
     if i is g.site_consts.len {
         key := list(u8)
-        key.write("{}|{}|", g.ty.show(v.ty), v.bytes.len)!
-        key.extend(v.bytes.items)!
-        for r in v.relocs { key.write("|{}:{}", r.offset, r.data)! }
+        key.write("{}|{}|", g.ty.show(v.ty), v.bytes.len)
+        key.extend(v.bytes.items)
+        for r in v.relocs { key.write("|{}:{}", r.offset, r.data) }
         v.name = g.names.keyed("gm_k", key.items)
-        g.site_consts.push(v)!
+        g.site_consts.push(v)
     }
-    return str.format("((uint8_t *){})", g.site_consts[i].name)!
+    return str.format("((uint8_t *){})", g.site_consts[i].name)
 }
 
 same_site_const :: fn(a, b: ^const SiteConst) -> bool {
@@ -87,7 +87,7 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
             i := defs[t] else return false
             match i.op {
                 .Str(_, s, cstr) => {
-                    sc.relocs.push(SiteReloc(offset: off, data: s))!
+                    sc.relocs.push(SiteReloc(offset: off, data: s))
                     if not cstr {
                         p := g.ty.lay.target.ptr_bytes
                         g.store_int(sc.bytes.items, off + p, u128(s.len), p)
@@ -106,7 +106,7 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
                 }
                 _ => return false
             }
-            parts.push(t)!
+            parts.push(t)
         }
     }
     return true
@@ -134,10 +134,10 @@ const_into :: fn(g: ^Gen, e: ^Expr, off: u64, v: ^SiteConst) -> bool needs sema.
         }
         .Str(s) => {
             p := g.ty.lay.target.ptr_bytes
-            v.relocs.push(SiteReloc(offset: off, data: s))!
+            v.relocs.push(SiteReloc(offset: off, data: s))
             g.store_int(v.bytes.items, off + p, u128(s.len), p)
         }
-        .CStr(s) => v.relocs.push(SiteReloc(offset: off, data: s))!
+        .CStr(s) => v.relocs.push(SiteReloc(offset: off, data: s))
         .Aggregate(elems) => {
             if g.ty.bits_layout(e.ty) is not null { return false }
             offs := g.ty.offsets(e.ty)

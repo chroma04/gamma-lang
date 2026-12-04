@@ -92,14 +92,14 @@ To keep text rather than print it, append to a list, or format into a new alloca
 ```gamma
 str :: import "std/str"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     line := list(u8)
     defer line.deinit()
-    try line.write("{:>5}|{:<5}|", 42, "ab")
-    try line.write("{}", true)
+    line.write("{:>5}|{:<5}|", 42, "ab")
+    line.write("{}", true)
     print("{}\n", line.items)
 
-    s := try str.format("{} + {} = {}", 2, 3, 5)
+    s := str.format("{} + {} = {}", 2, 3, 5)
     defer free(s)
     print("{}\n", s)
 }
@@ -184,11 +184,11 @@ main :: fn() needs Out {
 ```gamma
 hm :: import "std/collections/hash_map"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     names := list(string)
     defer names.deinit()
-    try names.push("ada")
-    try names.extend([_]string("grace", "alan"))
+    names.push("ada")
+    names.extend([_]string("grace", "alan"))
     names.sort()
     print("{} {}\n", names.len, names.items)
 
@@ -199,13 +199,13 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
     for w in [_]string("a", "b", "a", "c", "a", "b") {
-        e := try counts.entry(w, 0)
+        e := counts.entry(w, 0)
         e.value^ += 1
     }
     print("a={} b={} z={}\n", counts.get("a"), counts.get("b"), counts.get("z"))
 
     // Maps are unordered; sort the keys when the order matters.
-    keys := try collect(fn() => counts.keys())
+    keys := collect(fn() => counts.keys())
     defer keys.deinit()
     keys.sort()
     print("{}\n", keys.items)
@@ -218,12 +218,12 @@ Allocators are values. `std/arena` hands out memory from chunks and gives everyt
 arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     a := arena.new()                       // chunks come from the current allocator
     defer a.deinit()                       // releases every chunk at once
     with a.allocator() {
         words := list(u32)                 // no deinit needed: the arena owns the memory
-        for i in 0..1000 { try words.push(i) }
+        for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
 
@@ -231,10 +231,9 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {
         small := list(u8)
-        for i in 0..100 { try small.push(i.to(u8)) }
+        for i in 0..100 { small.push(i.to(u8)) }
         print("{} of {} bytes used\n", fb.bytes_used() > 100, store.len)
-        r := make(u8, 1000)
-        print("a 1000-byte block: {}\n", r)
+        print("a 1000-byte block runs out: {}\n", out_of_memory(fn() { _ = make(u8, 1000) }))
     }
 }
 ```
@@ -242,7 +241,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 ```
 1000
 true of 256 bytes used
-a 1000-byte block: !.OutOfMemory
+a 1000-byte block runs out: true
 ```
 
 ## Iterators
@@ -252,7 +251,7 @@ The iterators of the core library are `range`, `each`, `enumerate`, `reversed`, 
 ```gamma
 str :: import "std/str"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     for i, name in enumerate([_]string("ada", "grace")) { print("{}:{} ", i, name) }
     print("\n")
 
@@ -260,7 +259,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("\n")
 
     text := "alpha beta  gamma\ndelta"
-    fields := try collect(str.fields(text))         // an iterator is passed as a call
+    fields := collect(str.fields(text))         // an iterator is passed as a call
     defer fields.deinit()
     print("{} fields, the third is {}\n", fields.len, fields[2])
     print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1))
@@ -281,7 +280,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 ```gamma
 str :: import "std/str"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     s := "  key = value  "
     print("[{}]\n", str.trim(s))
     if kv := str.split_once(str.trim(s), "=") {
@@ -296,10 +295,10 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     out := list(u8)
     defer out.deinit()
-    try str.replace(&out, "a-b-c", "-", "+")
+    str.replace(&out, "a-b-c", "-", "+")
     print("{}\n", out.items)
 
-    joined := try str.join([_]string("x", "y", "z"), ", ")
+    joined := str.join([_]string("x", "y", "z"), ", ")
     defer free(joined)
     print("{}\n", joined)
 }
@@ -378,7 +377,7 @@ main :: fn() -> regex.Error!() needs Alloc + Out {
 
     out := list(u8)
     defer out.deinit()
-    try re.replace_all(text, "${user} (at ${host})", &out)
+    re.replace_all(text, "${user} (at ${host})", &out)
     print("{}\n", out.items)
 
     if !e := regex.compile("[0-9") { print("{}\n", e) }
@@ -404,7 +403,7 @@ fs :: import "std/fs"
 io :: import "std/io"
 path :: import "std/path"
 
-main :: fn() -> fs.ReadError!() needs Out + Fs + Rand + Alloc {
+main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc {
     dir := "/tmp/gamma-tour-16"
     try fs.make_dir_all(dir)
     file := "/tmp/gamma-tour-16/notes.txt"
@@ -448,12 +447,12 @@ lines_of :: fn(data: []const u8) needs Yield(string) {
 ```gamma
 path :: import "std/path"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     p := "/usr/lib/libc.so.6"
     print("{} {} {} {}\n", path.base_name(p), path.dir_name(p), path.extension(p), path.stem(p))
     buf: [64]u8 = ---
     print("{}\n", path.clean("a//b/./c/../d", buf[..]))
-    joined := try path.join_alloc([_]string("data", "2026", "report.txt"))
+    joined := path.join_alloc([_]string("data", "2026", "report.txt"))
     defer free(joined)
     print("{} {}\n", joined, path.relative_to("/srv/www/css", "/srv/www"))
 }
@@ -501,12 +500,12 @@ main :: fn() -> IoError!() needs Fs + Alloc + Rand + Env + Out {
     root := try fs.make_temp_dir(fs.temp_dir(), "guide-", buf[..])
     defer fs.remove_all(root) else {}
     for name in [_]string("src/main.gm", "src/net/http.gm", "src/net/notes.md", "README.md") {
-        file := path.join_alloc([_]string(root, name)) else return !.NoSpace
+        file := path.join_alloc([_]string(root, name))
         defer free(file)
         try fs.make_dir_all(path.dir_name(file))
         try fs.write_all(file, name)
     }
-    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}")) else return !.NoSpace
+    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}"))
     defer free(pattern)
     total: u64 = 0
     for r in glob.glob(pattern) {
@@ -538,7 +537,7 @@ Child processes are the `Proc` effect, like files are `Fs`. `process.output` run
 ```gamma
 process :: import "std/process"
 
-main :: fn() -> process.RunError!() needs Out + Proc + Alloc {
+main :: fn() -> IoError!() needs Out + Proc + Alloc {
     out := try process.output([_]string("sh", "-c", "echo hello; echo oops >&2; exit 3"))
     defer out.deinit()
     print("{} {} [{}] [{}]\n", out.status, process.success(out.status),
@@ -676,10 +675,8 @@ worker :: fn(j: ^Job) needs Sys {
     j.pending.done()
 }
 
-Fail :: union { Io: IoError, Mem: AllocError }
-
-main :: fn() -> Fail!() needs Out + Sys + Alloc {
-    j := Job(results: try thread.channel(u64, 8), pending: thread.wait_group(), base: 1)
+main :: fn() -> IoError!() needs Out + Sys + Alloc {
+    j := Job(results: thread.channel(u64, 8), pending: thread.wait_group(), base: 1)
     defer j.results.deinit()
 
     j.pending.add(3)
@@ -757,26 +754,26 @@ Job :: struct {
     cost: u32
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // A double-ended queue: constant time at both ends.
     d := dq.deque(u32)
     defer d.deinit()
-    try d.push_back(2)
-    try d.push_back(3)
-    try d.push_front(1)
+    d.push_back(2)
+    d.push_back(3)
+    d.push_front(1)
     print("{} {} {}\n", d.pop_front(), d.pop_back(), d.len())
 
     // A priority queue: the cheapest job first.
     h := hp.heap_by(fn(a, b: ^const Job) -> bool => a.cost < b.cost)
     defer h.deinit()
-    try h.push(Job(name: "compile", cost: 30))
-    try h.push(Job(name: "lint", cost: 5))
-    try h.push(Job(name: "test", cost: 20))
+    h.push(Job(name: "compile", cost: 30))
+    h.push(Job(name: "lint", cost: 5))
+    h.push(Job(name: "test", cost: 20))
     while j := h.pop() { print("{} ", j.name) }
     print("\n")
 
     // A set of small integers, one bit each.
-    seen := try bs.bitset(100)
+    seen := bs.bitset(100)
     defer seen.deinit()
     seen.insert(42)
     seen.insert(7)
@@ -787,10 +784,10 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // A map that keeps its keys in order, with range queries.
     m := om.ordered_map(u32, string)
     defer m.deinit()
-    try m.put(30, "thirty")
-    try m.put(10, "ten")
-    try m.put(20, "twenty")
-    try m.put(40, "forty")
+    m.put(30, "thirty")
+    m.put(10, "ten")
+    m.put(20, "twenty")
+    m.put(40, "forty")
     print("{} {}\n", m.first(), m.last())
     for e in m.range(15, 40) { print("{}={} ", e.key, e.value) }   // 15 <= key < 40
     print("\n")
@@ -811,10 +808,10 @@ Body :: struct {
     x, v: f64
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     bodies := sl.soa_list(Body)
     defer bodies.deinit()
-    for i in 0..4 { try bodies.push(Body(mass: i.to(f64) + 1, x: 0, v: i.to(f64))) }
+    for i in 0..4 { bodies.push(Body(mass: i.to(f64) + 1, x: 0, v: i.to(f64))) }
     for i in 0..bodies.len() { bodies.items[i].x += bodies.items[i].v * 0.5 }
     total: f64 = 0
     for m in bodies.items.mass { total += m }      // one column: []f64
@@ -831,12 +828,12 @@ bytes :: import "std/bytes"
 hex :: import "std/encoding/hex"
 base64 :: import "std/encoding/base64"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     packet := list(u8)
     defer packet.deinit()
-    try bytes.append_int(T: u16, &packet, 0xCAFE, .Big)
-    try bytes.append_int(T: u32, &packet, 7, .Little)
-    try packet.extend("hi")
+    bytes.append_int(T: u16, &packet, 0xCAFE, .Big)
+    bytes.append_int(T: u32, &packet, 7, .Little)
+    packet.extend("hi")
 
     hexbuf: [32]u8 = ---
     print("{}\n", hex.encode(packet.items, hexbuf[..], false))     // cafe070000006869
@@ -985,7 +982,7 @@ path = "/srv/data"
 keep = 7
 `
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     doc := toml.parse(CONFIG) else e => {
         if .Invalid(at, what) := e {
             p := toml.position(CONFIG, at)
@@ -1008,7 +1005,7 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     // Write a tree back as TOML.
     out := list(u8)
     defer out.deinit()
-    try toml.write(&out, cfg.get_table("server") else empty_slice(toml.Entry))
+    toml.write(&out, cfg.get_table("server") else empty_slice(toml.Entry))
     print("{}", out.items)
 
     bad := "port = 80\nport = 81\n"
@@ -1046,7 +1043,7 @@ main :: fn() -> csv.Error!() needs Alloc + Out {
     col := header.index_of("score")?
     scores := list(f64)
     defer scores.deinit()
-    while row := try r.next() { try scores.push(str.parse_float(f64, row[col])!) }
+    while row := try r.next() { scores.push(str.parse_float(f64, row[col])!) }
     s := stats.summarize(scores.items)
     scores.sort()
     print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()!, s.stddev()!, stats.median(scores.items)!)
@@ -1077,21 +1074,21 @@ big :: import "std/big"
 
 main :: fn() -> big.ParseError!() needs Alloc + Out {
     // 2^200, built in place: the operations change their receiver, as `*=` does.
-    x := try big.from_i64(2)
+    x := big.from_i64(2)
     defer x.deinit()
-    try x.pow(200)
-    s := try x.to_string()
+    x.pow(200)
+    s := x.to_string()
     defer free(s)
     print("2^200 = {}\n", s)
 
     // Numbers too large for any integer type, from text, in any base.
     y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16)
     defer y.deinit()
-    q := try x.clone()                      // keep x: copy it first
+    q := x.clone()                      // keep x: copy it first
     defer q.deinit()
     r := big.new()
     defer r.deinit()
-    try q.div_rem(y, &r)                    // q = x / y, r = x % y
+    q.div_rem(y, &r)                    // q = x / y, r = x % y
     print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len())
     print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64())
     if !e := big.parse("12x4") { print("{}\n", e) }
@@ -1117,8 +1114,8 @@ url :: import "std/url"
 http :: import "std/http"
 term :: import "std/term"
 
-hello :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
-    try res.body.write("hello, {}\n", req.query else "world")
+hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
+    res.body.write("hello, {}\n", req.query else "world")
     return
 }
 
@@ -1158,7 +1155,7 @@ main :: fn() -> compress.Error!() needs Alloc + Out {
     text := "how much wood would a woodchuck chuck if a woodchuck could chuck wood"
     packed := list(u8)
     defer packed.deinit()
-    try compress.gzip_compress(text, &packed, 9)
+    compress.gzip_compress(text, &packed, 9)
     print("{} -> {} bytes\n", text.len, packed.len)
 
     back := list(u8)
@@ -1195,7 +1192,7 @@ main :: fn() -> image.Error!() needs Alloc + Out {
 
     png := list(u8)
     defer png.deinit()
-    try img.write(&png, image.format_of("chart.png")!)     // the bytes of a .png file
+    img.write(&png, image.format_of("chart.png")!)     // the bytes of a .png file
     back := try image.read(png.items)
     defer back.deinit()
     print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels)
@@ -1205,7 +1202,7 @@ main :: fn() -> image.Error!() needs Alloc + Out {
     small.grayscale()
     text := list(u8)
     defer text.deinit()
-    try small.write_pgm(&text, plain: true)
+    small.write_pgm(&text, plain: true)
     print("{}", string(text.items))
 }
 ```

@@ -12,7 +12,7 @@ Cx :: struct {
     t: Table
 }
 
-add :: fn(t: ^Table, name: string) needs Alloc { t.names.push(name)! }
+add :: fn(t: ^Table, name: string) needs Alloc { t.names.push(name) }
 
 size :: fn(t: ^const Table) -> usize => t.names.len
 
@@ -20,7 +20,7 @@ lost :: fn(cx: ^Cx) needs Alloc {
     t := cx.t
     t.add("x") //~ WARNING [mutated-copy] this changes `t`, a copy of `cx.t`, which does not see the change
     names := cx.t.names
-    names.push("y")! //~ WARNING [mutated-copy] this changes `names`, a copy of `cx.t.names`
+    names.push("y") //~ WARNING [mutated-copy] this changes `names`, a copy of `cx.t.names`
     u := cx.t
     u.count = 2 //~ WARNING [mutated-copy] this changes `u`, a copy of `cx.t`
 }
@@ -36,7 +36,7 @@ fine :: fn(cx: ^Cx) -> usize needs Alloc {
     p := &cx.t
     p.add("y")
     c := cx.t.names
-    c.push("z")!
+    c.push("z")
     keep(c)
     return n
 }
@@ -44,7 +44,7 @@ fine :: fn(cx: ^Cx) -> usize needs Alloc {
 take :: fn(cx: ^Cx) -> List(string) needs Alloc {
     names := cx.t.names
     cx.t.names = list(string)
-    names.push("w")!
+    names.push("w")
     return names
 }
 

@@ -197,7 +197,7 @@ pub SoaOp :: union {
     Slice: (lo: bool, hi: bool, inclusive: bool)
     /// `#soa []S` to `#soa []const S`: `[a]`.
     ToConst
-    /// `T.make(n)`: `[n, site]`; the expression's type is `AllocError!T`.
+    /// `T.make(n)`: `[n, site]`; the expression's type is `T`.
     Make
     /// `s.free()`: `[s, site]`.
     Free
@@ -320,7 +320,7 @@ pub FieldPat :: struct {
 }
 
 /// A new pattern in the arena.
-pub mk_pat :: fn(ty: Ty, kind: PatKind, span: source.Span) -> ^Pat needs Alloc => new(Pat(ty: ty, kind: kind, span: span))!
+pub mk_pat :: fn(ty: Ty, kind: PatKind, span: source.Span) -> ^Pat needs Alloc => new(Pat(ty: ty, kind: kind, span: span))
 
 pub Callee :: union {
     /// A direct call to a known function, by its index.
@@ -597,10 +597,10 @@ pub FnDef :: struct {
 // ---------------------------------------------------------------------------------
 
 /// A new expression in the arena.
-pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc => new(Expr(ty: ty, kind: kind, span: span))!
+pub mk :: fn(ty: Ty, kind: ExprKind, span: source.Span) -> ^Expr needs Alloc => new(Expr(ty: ty, kind: kind, span: span))
 
 /// The untyped float constant `r`.
-pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(new(r)!)
+pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(new(r))
 
 /// Calls `f` on each direct sub-expression, including those inside statements and
 /// conditions.

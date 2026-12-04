@@ -21,7 +21,7 @@ env [1|two words|unset
 ]
 env changes [2|unset|unset|/bin:/usr/bin
 ]
-empty name: .Io(.InvalidInput)
+empty name: .InvalidInput
 null stdin gives 0 bytes
 writing to a closed pipe: .BrokenPipe
 write failed: true

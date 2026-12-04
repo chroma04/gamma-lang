@@ -24,11 +24,11 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
         hi := tir.mk(r.elem, .Field(tir.mk(it, .Local(t), span), 1), span)
         s := cx.slice_of(b, span, lo, hi, r.inclusive, span)
         stmts := list(tir.Stmt)
-        stmts.push(.Let(t, i))!
+        stmts.push(.Let(t, i))
         return block_typed(s.ty, stmts.items, s, span)
     }
     if not cx.infer.require_unsigned(tys, i.ty, .Usize) and not tys.is_error(i.ty) {
-        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(it))!)
+        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(it)))
     }
     bt := cx.infer.resolve(cx.s, b.ty)
     elem: Ty = bt
@@ -41,7 +41,7 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
         }
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("cannot index a value of type `{}`", cx.show(bt))!)
+            cx.error(span, str.format("cannot index a value of type `{}`", cx.show(bt)))
             return error_expr(cx.s, span)
         }
     }
@@ -64,7 +64,7 @@ index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     if not (cx.s.tys.kind(t) is .Usize or (cx.s.tys.kind(t) is .Int(false, _))) { return v }
     .Positional(a) := args[0].kind else return v
     found := (e.span, a.span)
-    if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found)! }
+    if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found) }
     return v
 }
 
@@ -127,7 +127,7 @@ TEMP_ARRAY :: "<temporary array>"
 /// the assignment that fills it, where `v` was, and the local.
 hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) needs Alloc {
     t := cx.new_local(TEMP_ARRAY, v.ty, false, v.span)
-    cx.block_temps.push(t)!
+    cx.block_temps.push(t)
     local := tir.mk(v.ty, .Local(t), v.span)
     return (hold: .Assign(local, v), local: local)
 }
@@ -135,7 +135,7 @@ hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) nee
 /// `{ hold; s }`: the slice `s` of a hidden local, after the assignment that fills it.
 held :: fn(s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
     stmts := list(tir.Stmt)
-    stmts.push(hold)!
+    stmts.push(hold)
     return block_typed(sl.ty, stmts.items, sl, sl.span)
 }
 
@@ -159,7 +159,7 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
     if s := cx.using_slice(b) { b = s } else { cx.note_embedded_read(b, null) }
     bt := cx.infer.resolve(cx.s, b.ty)
     if .Array(_, _, kind) := tys.kind(bt) and kind is .Enum(_) and (lo is not null or hi is not null) {
-        cx.error(span, str.format("`{}` is indexed by its enum, so it is sliced only whole: `a[..]`", cx.show(bt))!)
+        cx.error(span, str.format("`{}` is indexed by its enum, so it is sliced only whole: `a[..]`", cx.show(bt)))
         return error_expr(cx.s, span)
     }
     elem: Ty = bt
@@ -184,14 +184,14 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
         }
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("cannot slice a value of type `{}`", cx.show(bt))!)
+            cx.error(span, str.format("cannot slice a value of type `{}`", cx.show(bt)))
             return error_expr(cx.s, span)
         }
     }
     for x in [2]?^Expr(lo, hi) {
         v := x else continue
         if not cx.infer.require_unsigned(tys, v.ty, .Usize) and not tys.is_error(v.ty) {
-            cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty)))!)
+            cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty))))
         }
     }
     return tir.mk(tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: b, lo: lo, hi: hi, inclusive: inclusive)), span)

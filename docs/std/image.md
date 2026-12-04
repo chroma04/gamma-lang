@@ -18,7 +18,7 @@ test "draw, save and load" {
 
     png := list(u8)
     defer png.deinit()
-    ok(img.write_png(&png))                     // bytes of a .png file
+    img.write_png(&png)                     // bytes of a .png file
     back := ok(image.read(png.items))           // PNG or Netpbm, by its signature
     defer back.deinit()
     expect(back.pixels is img.pixels)
@@ -86,7 +86,6 @@ Error :: union {
     Unsupported: usize
     Compressed: compress.Error
     TooLarge
-    Alloc: AllocError
 }
 ```
 
@@ -293,7 +292,7 @@ any case), or null for any other.
 ### `write`
 
 ```gamma
-write :: fn(img: ^const Image, out: ^List(u8), f: Format) -> AllocError!() needs Alloc
+write :: fn(img: ^const Image, out: ^List(u8), f: Format) needs Alloc
 ```
 
 Appends the image as a file in format `f` to `out`, with the defaults of
@@ -320,7 +319,7 @@ that holds several is read.
 ### `write_ppm`
 
 ```gamma
-write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!()
+write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc
 ```
 
 Appends the image as a PPM file (color, 8 bits per sample) to `out`: raw (`P6`), or
@@ -329,7 +328,7 @@ plain text (`P3`) if `plain`. Alpha is dropped.
 ### `write_pgm`
 
 ```gamma
-write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) -> AllocError!()
+write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) needs Alloc
 ```
 
 Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
@@ -338,7 +337,7 @@ Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) t
 ### `write_png`
 
 ```gamma
-write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc
+write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) needs Alloc
 ```
 
 Appends the image as a PNG file to `out`: 8 bits per sample, RGB if every pixel is

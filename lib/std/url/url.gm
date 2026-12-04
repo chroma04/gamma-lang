@@ -230,17 +230,17 @@ pub Encoding :: union {
 
 /// Appends `s` to `out`, percent-encoding every byte that `how` does not keep (with
 /// capital hexadecimal digits, as the RFC recommends).
-pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) -> AllocError!() {
+pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Alloc {
     digits :: "0123456789ABCDEF"
     for c in s {
         if is_alpha(c) or is_digit(c) or c in "-._~" or (c is '/' and how is .Path) {
-            try out.push(c)
+            out.push(c)
         } else if c is ' ' and how is .Form {
-            try out.push('+')
+            out.push('+')
         } else {
-            try out.push('%')
-            try out.push(digits[c >> 4])
-            try out.push(digits[c & 15])
+            out.push('%')
+            out.push(digits[c >> 4])
+            out.push(digits[c & 15])
         }
     }
     return
@@ -263,37 +263,37 @@ pub query_pairs :: fn(query: string) needs Yield((key: string, value: string)) {
 
 /// Appends the text of `u` to `out`, as RFC 3986 section 5.3 recomposes it. An IPv6 host
 /// gets its brackets back.
-pub write :: fn(out: ^List(u8), u: Url) -> AllocError!() {
+pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
     if s := u.scheme {
-        try out.extend(s)
-        try out.push(':')
+        out.extend(s)
+        out.push(':')
     }
     if h := u.host {
-        try out.extend("//")
+        out.extend("//")
         if user := u.user {
-            try out.extend(user)
-            try out.push('@')
+            out.extend(user)
+            out.push('@')
         }
         ipv6 := find_any(h, 0, ":") < h.len
-        if ipv6 { try out.push('[') }
-        try out.extend(h)
-        if ipv6 { try out.push(']') }
-        if p := u.port { try out.write(":{}", p) }
+        if ipv6 { out.push('[') }
+        out.extend(h)
+        if ipv6 { out.push(']') }
+        if p := u.port { out.write(":{}", p) }
     }
-    try out.extend(u.path)
+    out.extend(u.path)
     if q := u.query {
-        try out.push('?')
-        try out.extend(q)
+        out.push('?')
+        out.extend(q)
     }
     if f := u.fragment {
-        try out.push('#')
-        try out.extend(f)
+        out.push('#')
+        out.extend(f)
     }
     return
 }
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
-remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
+remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
     base := out.len
     i: usize = 0
     while i < path.len {
@@ -305,7 +305,7 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
         } else if rest.starts_with("/./") {
             i += 2
         } else if rest is "/." {
-            try out.push('/')
+            out.push('/')
             i = path.len
         } else if rest.starts_with("/../") or rest is "/.." {
             // Drop the last segment written, and its `/`.
@@ -315,7 +315,7 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
                 if c is '/' { break }
             }
             if rest is "/.." {
-                try out.push('/')
+                out.push('/')
                 i = path.len
             } else {
                 i += 3
@@ -325,7 +325,7 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
         } else {
             // Move the first segment, with its leading `/` if any.
             end := find_any(path, i + 1, "/")
-            try out.extend(path[i..end])
+            out.extend(path[i..end])
             i = end
         }
     }
@@ -337,47 +337,47 @@ remove_dots :: fn(out: ^List(u8), path: string) -> AllocError!() {
 /// `base` = `http://a/b/c/d` and `ref` = `../g` gives `http://a/b/g`. `base` should have a
 /// scheme. Dot segments are removed from the result's path. Working space comes from
 /// the current allocator.
-pub resolve :: fn(out: ^List(u8), base, ref: Url) -> AllocError!() needs Alloc {
+pub resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc {
     t := Url()
     merged := list(u8)
     defer merged.deinit()
     if ref.scheme is not null {
         t = ref
         t.path = ""
-        try remove_dots(&merged, ref.path)
+        remove_dots(&merged, ref.path)
     } else {
         t.scheme = base.scheme
         if ref.host is not null {
             t.user = ref.user
             t.host = ref.host
             t.port = ref.port
-            try remove_dots(&merged, ref.path)
+            remove_dots(&merged, ref.path)
             t.query = ref.query
         } else {
             t.user = base.user
             t.host = base.host
             t.port = base.port
             if ref.path.len is 0 {
-                try merged.extend(base.path)
+                merged.extend(base.path)
                 t.query = if ref.query is not null { ref.query } else { base.query }
             } else {
                 if ref.path.starts_with("/") {
-                    try remove_dots(&merged, ref.path)
+                    remove_dots(&merged, ref.path)
                 } else {
                     // Merge: the base path up to its last `/`, then the reference.
                     joined := list(u8)
                     defer joined.deinit()
                     if base.host is not null and base.path.len is 0 {
-                        try joined.push('/')
+                        joined.push('/')
                     } else {
                         cut: usize = 0
                         for i in 0..base.path.len {
                             if base.path[i] is '/' { cut = i + 1 }
                         }
-                        try joined.extend(base.path[0..cut])
+                        joined.extend(base.path[0..cut])
                     }
-                    try joined.extend(ref.path)
-                    try remove_dots(&merged, joined.items)
+                    joined.extend(ref.path)
+                    remove_dots(&merged, joined.items)
                 }
                 t.query = ref.query
             }
@@ -385,6 +385,6 @@ pub resolve :: fn(out: ^List(u8), base, ref: Url) -> AllocError!() needs Alloc {
     }
     t.fragment = ref.fragment
     t.path = merged.items
-    try write(out, t)
+    write(out, t)
     return
 }

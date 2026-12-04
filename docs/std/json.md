@@ -140,7 +140,6 @@ ParseError :: union {
     InvalidUtf8: usize
     TrailingData: usize
     TooDeep: usize
-    Memory: AllocError
 }
 ```
 
@@ -158,13 +157,11 @@ Variants:
 - `InvalidUtf8`: A byte sequence in a string that is not UTF-8.
 - `TrailingData`: Something other than whitespace after the value.
 - `TooDeep`: Arrays and objects nested deeper than the limit.
-- `Memory`: The memory could not be obtained.
 
 ### `WriteError`
 
 ```gamma
 WriteError :: union {
-    Memory: AllocError
     NonFinite
     InvalidUtf8
 }
@@ -174,7 +171,6 @@ Why writing failed.
 
 Variants:
 
-- `Memory`: The output list could not grow.
 - `NonFinite`: A float that is NaN or infinite, which JSON cannot represent.
 - `InvalidUtf8`: A string that is not valid UTF-8.
 
@@ -269,7 +265,7 @@ each colon.
 ### `begin_object`
 
 ```gamma
-begin_object :: fn(w: ^Writer) -> WriteError!()
+begin_object :: fn(w: ^Writer) -> WriteError!() needs Alloc
 ```
 
 Starts an object.
@@ -277,7 +273,7 @@ Starts an object.
 ### `begin_array`
 
 ```gamma
-begin_array :: fn(w: ^Writer) -> WriteError!()
+begin_array :: fn(w: ^Writer) -> WriteError!() needs Alloc
 ```
 
 Starts an array.
@@ -285,7 +281,7 @@ Starts an array.
 ### `end_object`
 
 ```gamma
-end_object :: fn(w: ^Writer) -> WriteError!()
+end_object :: fn(w: ^Writer) -> WriteError!() needs Alloc
 ```
 
 Ends the innermost object, which must be open and have no key waiting for its value.
@@ -293,7 +289,7 @@ Ends the innermost object, which must be open and have no key waiting for its va
 ### `end_array`
 
 ```gamma
-end_array :: fn(w: ^Writer) -> WriteError!()
+end_array :: fn(w: ^Writer) -> WriteError!() needs Alloc
 ```
 
 Ends the innermost array, which must be open.
@@ -301,7 +297,7 @@ Ends the innermost array, which must be open.
 ### `key`
 
 ```gamma
-key :: fn(w: ^Writer, name: string) -> WriteError!()
+key :: fn(w: ^Writer, name: string) -> WriteError!() needs Alloc
 ```
 
 Writes an object member's name; its value follows.
@@ -309,7 +305,7 @@ Writes an object member's name; its value follows.
 ### `write_null`
 
 ```gamma
-write_null :: fn(w: ^Writer) -> WriteError!()
+write_null :: fn(w: ^Writer) -> WriteError!() needs Alloc
 ```
 
 Writes `null`.
@@ -317,7 +313,7 @@ Writes `null`.
 ### `write_bool`
 
 ```gamma
-write_bool :: fn(w: ^Writer, b: bool) -> WriteError!()
+write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() needs Alloc
 ```
 
 Writes `true` or `false`.
@@ -325,7 +321,7 @@ Writes `true` or `false`.
 ### `write_string`
 
 ```gamma
-write_string :: fn(w: ^Writer, s: string) -> WriteError!()
+write_string :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc
 ```
 
 Writes a string, escaping `"`, `\` and the control characters. Everything else,
@@ -334,7 +330,7 @@ non-ASCII text included, is written as it is. The string must be valid UTF-8.
 ### `write_int`
 
 ```gamma
-write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Int(T)
+write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Int(T)
 ```
 
 Writes an integer of any size.
@@ -342,7 +338,7 @@ Writes an integer of any size.
 ### `write_float`
 
 ```gamma
-write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Float(T)
+write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Float(T)
 ```
 
 Writes a float in the shortest form that reads back as the same value (the form
@@ -351,7 +347,7 @@ Writes a float in the shortest form that reads back as the same value (the form
 ### `write_number`
 
 ```gamma
-write_number :: fn(w: ^Writer, n: Number) -> WriteError!()
+write_number :: fn(w: ^Writer, n: Number) -> WriteError!() needs Alloc
 ```
 
 Writes a number literal as it is. The text must be a valid JSON number, such as the
@@ -360,7 +356,7 @@ Writes a number literal as it is. The text must be a valid JSON number, such as 
 ### `write_value`
 
 ```gamma
-write_value :: fn(w: ^Writer, v: Value) -> WriteError!()
+write_value :: fn(w: ^Writer, v: Value) -> WriteError!() needs Alloc
 ```
 
 Writes a whole value tree.
@@ -368,7 +364,7 @@ Writes a whole value tree.
 ### `write`
 
 ```gamma
-write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!()
+write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() needs Alloc
 ```
 
 Appends the JSON text of `v` to `out`: compact when `indent` is 0, otherwise indented

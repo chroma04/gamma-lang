@@ -13,7 +13,7 @@ test "an arena releases everything at once" {
     defer a.deinit()                        // releases everything at once
     with a.allocator() {
         xs := list(u32)                     // no deinit: the arena owns the memory
-        for i in 0..100 { xs.push(i)! }
+        for i in 0..100 { xs.push(i) }
         expect_eq(xs.len, 100)
     }
 }

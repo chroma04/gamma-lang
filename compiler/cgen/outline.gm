@@ -41,7 +41,7 @@ pub Run :: struct {
 /// file's comment).
 long_body :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     i := usize(f)
-    while g.long_memo.len <= i { g.long_memo.push(null)! }
+    while g.long_memo.len <= i { g.long_memo.push(null) }
     if known := g.long_memo[i] { return known }
     long := false
     if b := g.prog.func(f).body { long = weight(b, LONG_BODY + 1) > LONG_BODY }
@@ -73,7 +73,7 @@ jump :: fn(fg: ^FnGen, label: string, scope: ?usize) needs Alloc {
                     break
                 }
             }
-            if k is run.exits.len { run.exits.push(RunExit(label: label, scope: scope))! }
+            if k is run.exits.len { run.exits.push(RunExit(label: label, scope: scope)) }
             fg.linef("return {};", k + 1)
             return
         }
@@ -105,7 +105,7 @@ has_long_list :: fn(insts: []const lir.Inst) -> bool {
 /// Moves the code `emit` generates into a helper and calls it (see the file's comment).
 outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!() needs sema.Load {
     k := fg.fresh()
-    name := str.format("gm_c{}_{}", fg.tag, k)!
+    name := str.format("gm_c{}_{}", fg.tag, k)
     outer_cx := fg.cx
     own_cx := outer_cx is "cx"
     saved_out := fg.out
@@ -115,7 +115,7 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
     saved_names := fg.names
     fg.names = 0
     if not own_cx { fg.cx = "gm_hcx" }
-    fg.runs.push(Run(depth: fg.scopes.len, exits: list(RunExit)))!
+    fg.runs.push(Run(depth: fg.scopes.len, exits: list(RunExit)))
     r := emit()
     fg.end_lines()
     run := fg.runs.pop()!
@@ -129,55 +129,55 @@ outline_code :: fn(fg: ^FnGen, emit: fn() -> Unsup!() needs sema.Load) -> Unsup!
 
     fid := fg.fid
     params := list(string)
-    params.push(str.format("struct {} *gm_Fp", fg.g.frame_name(fid))!)!
-    params.push("void *env")!
-    params.push("gm_node *cx")!
-    params.push("gm_node *inst")!
+    params.push(str.format("struct {} *gm_Fp", fg.g.frame_name(fid)))
+    params.push("void *env")
+    params.push("gm_node *cx")
+    params.push("gm_node *inst")
     args := list(string)
-    args.push("&F")!
-    args.push("env")!
-    args.push("cx")!
-    args.push("inst")!
+    args.push("&F")
+    args.push("env")
+    args.push("cx")
+    args.push("inst")
     // A `with … on` body (`outlined`) is a function without `gm_out` or parameters.
     if not fg.outlined {
         if fg.g.ty.by_ref(fg.def.ret) {
-            params.push("void *gm_out")!
-            args.push("gm_out")!
+            params.push("void *gm_out")
+            args.push("gm_out")
         }
         for i, p in enumerate(fg.def.params) {
             if fg.borrowed[i] {
                 t := fg.def.locals[p].ty
-                params.push(str.format("{} a{}", fg.g.ty.param_cty(t), i)!)!
-                args.push(str.format("a{}", i)!)!
+                params.push(str.format("{} a{}", fg.g.ty.param_cty(t), i))
+                args.push(str.format("a{}", i))
             }
         }
     }
     debug := fg.g.opts.debug
     if debug {
-        params.push("gm_bt *gm_Bp")!
-        args.push("&B")!
+        params.push("gm_bt *gm_Bp")
+        args.push("&B")
     }
     if not own_cx {
-        params.push("gm_node *gm_hcx")!
-        args.push(outer_cx)!
+        params.push("gm_node *gm_hcx")
+        args.push(outer_cx)
     }
     attrs := list(u8)
-    attrs.extend("GM_NOINLINE ")!
-    if fg.def.hints.fast_math { attrs.extend("GM_FAST_MATH_ATTR ")! }
-    attrs.extend(size_attrs(names))!
-    head := str.format("static {}int {}({})", string(attrs.items), name, str.join(params.items, ", ")!)!
-    fg.g.protos.write("{};\n", head)!
+    attrs.extend("GM_NOINLINE ")
+    if fg.def.hints.fast_math { attrs.extend("GM_FAST_MATH_ATTR ") }
+    attrs.extend(size_attrs(names))
+    head := str.format("static {}int {}({})", string(attrs.items), name, str.join(params.items, ", "))
+    fg.g.protos.write("{};\n", head)
     text := list(u8)
-    text.write("{} {{\n#define F (*gm_Fp)\n", head)!
-    if debug { text.extend("#define B (*gm_Bp)\n")! }
-    if fg.def.hints.fast_math { text.extend("    GM_FAST_MATH_BODY\n")! }
-    text.extend(body.items)!
-    text.extend("    return 0;\n#undef F\n")!
-    if debug { text.extend("#undef B\n")! }
-    text.extend("}\n")!
-    fg.g.bodies.extend(text.items)!
+    text.write("{} {{\n#define F (*gm_Fp)\n", head)
+    if debug { text.extend("#define B (*gm_Bp)\n") }
+    if fg.def.hints.fast_math { text.extend("    GM_FAST_MATH_BODY\n") }
+    text.extend(body.items)
+    text.extend("    return 0;\n#undef F\n")
+    if debug { text.extend("#undef B\n") }
+    text.extend("}\n")
+    fg.g.bodies.extend(text.items)
 
-    call := str.format("{}({})", name, str.join(args.items, ", ")!)!
+    call := str.format("{}({})", name, str.join(args.items, ", "))
     if run.exits.len is 0 {
         fg.linef("{};", call)
     } else {

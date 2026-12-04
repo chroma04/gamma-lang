@@ -72,12 +72,12 @@ print_help :: fn(command: ?usize) needs Out + Alloc {
     out := list(u8)
     defer out.deinit()
     if c := command {
-        out.write("{}\n\n", COMMANDS[c].help)!
-        cli.help(&out, USAGES[c], options(c))!
+        out.write("{}\n\n", COMMANDS[c].help)
+        cli.help(&out, USAGES[c], options(c))
     } else {
-        cli.help(&out, "csvtool <command> [options] FILE", HELP_ONLY[..])!
-        cli.commands_help(&out, COMMANDS[..])!
-        out.extend("\n`csvtool help COMMAND` explains a command.\n")!
+        cli.help(&out, "csvtool <command> [options] FILE", HELP_ONLY[..])
+        cli.commands_help(&out, COMMANDS[..])
+        out.extend("\n`csvtool help COMMAND` explains a command.\n")
     }
     print("{}", out.items)
 }
@@ -90,8 +90,8 @@ Table :: struct {
 
 /// A copy of `fields` and their text.
 copy_fields :: fn(fields: []const string) -> csv.Error![]const string needs Alloc {
-    copy := make_fill(fields.len, "") else return !.Alloc(.OutOfMemory)
-    for i, f in enumerate(fields) { copy[i] = string(dupe(f) else return !.Alloc(.OutOfMemory)) }
+    copy := make_fill(fields.len, "")
+    for i, f in enumerate(fields) { copy[i] = string(dupe(f)) }
     return copy
 }
 
@@ -102,7 +102,7 @@ load :: fn(text: string) -> csv.Error!Table needs Alloc {
     header := try r.header()
     t := Table(header: header, rows: list([]const string))
     while fields := try r.next() {
-        t.rows.push(try copy_fields(fields)) else return !.Alloc(.OutOfMemory)
+        t.rows.push(try copy_fields(fields))
     }
     // The header's fields last only until `r.deinit()`.
     t.header = try copy_fields(header)
@@ -124,7 +124,7 @@ emit :: fn(fields: []const string) needs Out + Alloc {
     line := list(u8)
     defer line.deinit()
     w := csv.writer(&line, csv.Options(crlf: false))
-    w.record(fields)!
+    w.record(fields)
     print("{}", line.items)
 }
 
@@ -226,14 +226,14 @@ run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
                 picked.push(column(t, name) else {
                     eprint("csvtool: no column `{}`\n", name)
                     return false
-                })!
+                })
             }
             fields := list(string)
             defer fields.deinit()
             for i in 0..t.rows.len + 1 {
                 row := if i is 0 { t.header } else { t.rows[i - 1] }
                 fields.clear()
-                for c in picked { fields.push(if c < row.len { row[c] } else { "" })! }
+                for c in picked { fields.push(if c < row.len { row[c] } else { "" }) }
                 emit(fields.items)
             }
         }
@@ -278,20 +278,14 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         return 2
     }
     text := fs.read_all(path) else e => {
-        match e {
-            .Io(err) => eprint("csvtool: {}: {}\n", path, io.describe(err))
-            .Alloc(_) => eprint("csvtool: out of memory\n")
-        }
+        eprint("csvtool: {}: {}\n", path, io.describe(e))
         return 1
     }
     defer free(text)
     fields := arena.new()
     defer fields.deinit()
     t := with fields.allocator() { load(text) } else e => {
-        match e {
-            .Parse(p) => eprint("csvtool: {}: malformed CSV: {}\n", path, p)
-            .Alloc(_) => eprint("csvtool: out of memory\n")
-        }
+        eprint("csvtool: {}: malformed CSV: {}\n", path, e)
         return 1
     }
     return if run(req, &t) { 0 } else { 1 }

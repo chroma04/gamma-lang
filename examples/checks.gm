@@ -83,9 +83,9 @@ parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> 
         buf: [MAX_WORDS]string = [MAX_WORDS]string(fill: "")
         n := split_words(content[colon + 1..], buf[..]) else return !number
         if name.len is 0 or n is 0 or n > MAX_WORDS { return !number }
-        spans.push((start: words.len, len: n))!
-        words.extend(buf[0..n])!
-        checks.push(Check(name: name, argv: empty_slice(string)))!
+        spans.push((start: words.len, len: n))
+        words.extend(buf[0..n])
+        checks.push(Check(name: name, argv: empty_slice(string)))
     }
     for i, s in enumerate(spans.items) { checks[i].argv = words[s.start..s.start + s.len] }
     return
@@ -168,10 +168,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
         return 2
     }
     text := fs.read_all(path) else e => {
-        match e {
-            .Io(err) => eprint("checks: {}: {}\n", path, io.describe(err))
-            .Alloc(_) => eprint("checks: out of memory\n")
-        }
+        eprint("checks: {}: {}\n", path, io.describe(e))
         return 2
     }
     defer free(text)
@@ -187,9 +184,8 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
     for c in checks {
         out := process.output_within(c.argv, limit) else e => {
             match e {
-                .Io(.NotFound) => print("FAIL  {}: no program named {}\n", c.name, c.argv[0])
-                .Io(err) => print("FAIL  {}: cannot run {}: {}\n", c.name, c.argv[0], io.describe(err))
-                .Alloc(_) => print("FAIL  {}: out of memory\n", c.name)
+                .NotFound => print("FAIL  {}: no program named {}\n", c.name, c.argv[0])
+                err => print("FAIL  {}: cannot run {}: {}\n", c.name, c.argv[0], io.describe(err))
             }
             continue
         }
@@ -229,7 +225,7 @@ test "the checks file" {
 test "a failed check shows its errors" {
     out := process.Output(status: .Exited(3), out: list(u8), err: list(u8))
     defer out.deinit()
-    ok(out.err.extend("one\ntwo\nthree\nfour\nfive\nsix\nseven\n"))
+    out.err.extend("one\ntwo\nthree\nfour\nfive\nsix\nseven\n")
     buf: [512]u8 = ---
     cap := io.Capture(buf: buf[..])
     passed := with &cap { report("disk", out, time.secs(1), false) }

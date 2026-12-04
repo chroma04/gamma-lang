@@ -144,7 +144,7 @@ main :: fn() {
     try expect_int(t, "the kind of match", field(find_label(items, "match"), "kind"), 14)
 
     // Members after a dot: the buffer `pt.` does not check, so the server re-checks without it.
-    with_dot := str.replace_alloc(text, "    _ = pt\n", "    pt.\n")!
+    with_dot := str.replace_alloc(text, "    _ = pt\n", "    pt.\n")
     try l.change(path, 2, with_dot)
     r = try l.result("textDocument/completion", at(path, 10, 7))
     try t.expect_text("the labels", "x,y,shift", names_of(elements(field(r, "items")), "label"))
@@ -228,7 +228,7 @@ formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs k
     params := str.format(
         "{{\"textDocument\":{{\"uri\":{}}},\"options\":{{\"tabSize\":4,\"insertSpaces\":true}}}}",
         jq(uri(path)),
-    )!
+    )
     edits := try l.result("textDocument/formatting", params)
     edit := item(edits, 0)
     try expect_json(t, "the start", dig(edit, "range.start"), "{\"line\": 0, \"character\": 0}")
@@ -236,7 +236,7 @@ formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs k
     try expect_string(t, "newText", field(edit, "newText"), expected)
 
     // Already formatted: no edits. Unparsable: no edits.
-    plain := str.format("{{\"textDocument\":{{\"uri\":{}}},\"options\":{{}}}}", jq(uri(path)))!
+    plain := str.format("{{\"textDocument\":{{\"uri\":{}}},\"options\":{{}}}}", jq(uri(path)))
     try l.change(path, 2, expected)
     edits = try l.result("textDocument/formatting", plain)
     try expect_json(t, "the edits of formatted text", edits, "[]")

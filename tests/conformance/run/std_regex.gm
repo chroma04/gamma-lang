@@ -37,7 +37,7 @@ replace :: fn(pattern, text, template: string) needs Alloc + Out {
     defer re.deinit()
     out := list(u8)
     defer out.deinit()
-    re.replace_all(text, template, &out)!
+    re.replace_all(text, template, &out)
     print("{:q} -> {:q}\n", template, out.items)
 }
 
@@ -126,7 +126,7 @@ main :: fn() needs Alloc + Out {
     print("linear time\n")
     long := list(u8)
     defer long.deinit()
-    for _ in 0..3000 { long.push('a')! }
+    for _ in 0..3000 { long.push('a') }
     for pattern in [_]string("(a*)*b", "(a|aa)*c", "(a?){30}a{30}b") {
         r := regex.compile(pattern)!
         defer r.deinit()

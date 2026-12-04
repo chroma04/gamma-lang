@@ -45,7 +45,6 @@ deinit :: fn(t: ^Table) needs Alloc {
 
 ReadError :: union {
     Csv: csv.Error
-    Alloc: AllocError
     /// A field that is not a number: its line and column number.
     NotNumber: (line: usize, column: usize)
     /// Fewer than two columns or two rows.
@@ -59,14 +58,14 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
     r := csv.reader(text)
     defer r.deinit()
     for name in try r.header() {
-        try t.names.push(try str.format("{}", name))
-        try t.columns.push(list(f64))
+        t.names.push(str.format("{}", name))
+        t.columns.push(list(f64))
     }
     line: usize = 2
     while row := try r.next() {
         for i, field in enumerate(row) {
             x := str.parse_float(f64, str.trim(field)) else return !.NotNumber(line: line, column: i + 1)
-            if i < t.columns.len { try t.columns[i].push(x) }
+            if i < t.columns.len { t.columns[i].push(x) }
         }
         line += 1
     }
@@ -172,10 +171,9 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     defer free(text)
     t := read_table(text) else e => {
         match e {
-            .Csv(.Parse(p)) => eprint("plot: malformed CSV: {}\n", p)
+            .Csv(p) => eprint("plot: malformed CSV: {}\n", p)
             .NotNumber(at) => eprint("plot: line {}, column {}: not a number\n", at.line, at.column)
             .TooLittle => eprint("plot: need at least two columns and two rows\n")
-            _ => eprint("plot: out of memory\n")
         }
         return 1
     }
@@ -195,10 +193,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         eprint("plot: {}: unknown extension (use .png, .ppm or .pgm)\n", name)
         return 2
     }
-    written else {
-        eprint("plot: out of memory\n")
-        return 1
-    }
+    written
     legend(&t)
     if name is "-" {
         Out.write(file.items)

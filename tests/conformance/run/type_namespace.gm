@@ -27,7 +27,7 @@ UNIT_AREA :: Shape.unit().area()
 main :: fn() needs Out + Alloc {
     q := Queue.new()
     defer q.deinit()
-    q.items.push(5)!
+    q.items.push(5)
     print("{} {}\n", q.len(), Queue.len(&q))
     buf := [2]u16(1, 2)
     s := Stack(u16)(items: buf[..])

@@ -5,16 +5,16 @@
 can_begin_expr :: fn(k: syntax.TokenKind) -> bool => match k {
     .Ident(_), .Underscore, .Int(_), .Float(_), .Str(_), .Intrinsic(_), .Attribute(_) => true
     .Keyword(kw) => kw in (
-        syntax.Keyword.True, syntax.Keyword.False, syntax.Keyword.Null, syntax.Keyword.Fn,
-        syntax.Keyword.Struct, syntax.Keyword.Union, syntax.Keyword.Effect,
-        syntax.Keyword.Import, syntax.Keyword.If, syntax.Keyword.Match,
-        syntax.Keyword.With, syntax.Keyword.For, syntax.Keyword.Return, syntax.Keyword.Break,
-        syntax.Keyword.Continue, syntax.Keyword.Resume, syntax.Keyword.Try, syntax.Keyword.Not,
+        .True, .False, .Null, .Fn,
+        .Struct, .Union, .Effect,
+        .Import, .If, .Match,
+        .With, .For, .Return, .Break,
+        .Continue, .Resume, .Try, .Not,
     )
     .Punct(x) => x in (
-        syntax.Punct.LParen, syntax.Punct.LBracket, syntax.Punct.Dot, syntax.Punct.Minus,
-        syntax.Punct.Tilde, syntax.Punct.Amp, syntax.Punct.Bang, syntax.Punct.Question,
-        syntax.Punct.Caret, syntax.Punct.Uninit,
+        .LParen, .LBracket, .Dot, .Minus,
+        .Tilde, .Amp, .Bang, .Question,
+        .Caret, .Uninit,
     )
     .Newline, .Eof => false
 }
@@ -22,8 +22,8 @@ can_begin_expr :: fn(k: syntax.TokenKind) -> bool => match k {
 /// True if a token can begin a type (for the `!` rule, A.7 rule 3).
 can_begin_type :: fn(k: syntax.TokenKind) -> bool => match k {
     .Ident(_), .Attribute(_) => true
-    .Keyword(kw) => kw in (syntax.Keyword.Fn, syntax.Keyword.Struct, syntax.Keyword.Union, syntax.Keyword.Effect)
-    .Punct(x) => x in (syntax.Punct.Question, syntax.Punct.Caret, syntax.Punct.LBracket, syntax.Punct.LParen)
+    .Keyword(kw) => kw in (.Fn, .Struct, .Union, .Effect)
+    .Punct(x) => x in (.Question, .Caret, .LBracket, .LParen)
     _ => false
 }
 
@@ -84,7 +84,7 @@ mul_op :: fn(k: syntax.TokenKind) -> ?ast.BinOp => match k {
 /// An operand that none of them follows, as most are, is the whole expression of each of
 /// those levels (`operand`).
 binary_follows :: fn(k: syntax.TokenKind) -> bool => match k {
-    .Keyword(kw) => kw in (syntax.Keyword.Is, syntax.Keyword.In)
+    .Keyword(kw) => kw in (.Is, .In)
     .Punct(x) => match x {
         .IsNot, .NotIn, .Lt, .Le, .Gt, .Ge, .DotDot, .DotDotEq, .Amp, .Pipe, .Tilde => true
         .Shl, .ShlWrap, .ShlSat, .ShlOpt, .Shr => true
@@ -97,7 +97,7 @@ binary_follows :: fn(k: syntax.TokenKind) -> bool => match k {
 
 /// True for an unparenthesized arithmetic expression (levels 3 and 4).
 is_arith :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Binary(op, _, _) => op is .Add(_) or op is .Sub(_) or op is .Mul(_) or op in (ast.BinOp.Div, ast.BinOp.Rem)
+    .Binary(op, _, _) => op is .Add(_) or op is .Sub(_) or op is .Mul(_) or op in (.Div, .Rem)
     _ => false
 }
 
@@ -232,7 +232,7 @@ parse_cmp :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     fix: ?string = null
     if .Ident(mid) := rhs.kind {
         if first_rel and is_relational(p.kind()) and not negated {
-            fix = str.format("and {} {}", mid.name, op_text(p.kind()))!
+            fix = str.format("and {} {}", mid.name, op_text(p.kind()))
         }
     }
     count := 0
@@ -306,7 +306,7 @@ bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
         }
         t := p.bump()
         // C's `&&` and `||`: two adjacent tokens here.
-        if op in (ast.BinOp.BitAnd, ast.BinOp.BitOr) and p.at(if op is .BitAnd { .Amp } else { .Pipe }) and p.lo() is t.span.hi {
+        if op in (.BitAnd, .BitOr) and p.at(if op is .BitAnd { .Amp } else { .Pipe }) and p.lo() is t.span.hi {
             at := t.span.to(p.span())
             c := if op is .BitAnd { "&&" } else { "||" }
             word := if op is .BitAnd { "and" } else { "or" }
@@ -314,8 +314,8 @@ bit_from :: fn(p: ^Parser, first: ast.Expr) -> Abort!ast.Expr needs Alloc {
             before := if lhs.span.hi is at.lo { " " } else { "" }
             _ = p.bump()
             after := if p.lo() is at.hi { " " } else { "" }
-            d := diag.error(at, str.format("`{}` is not an operator; use `{}`", c, word)!)
-            d.add_fix(str.format("replace `{}` with `{}`", c, word)!, at, str.format("{}{}{}", before, word, after)!)
+            d := diag.error(at, str.format("`{}` is not an operator; use `{}`", c, word))
+            d.add_fix(str.format("replace `{}` with `{}`", c, word), at, str.format("{}{}{}", before, word, after))
             return !p.fail_diag(d)
         }
         rhs := try p.parse_shift()
@@ -426,7 +426,7 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
         if k in (.Punct(.Question), .Punct(.Caret), .Punct(.LParen), .Punct(.LBracket), .Punct(.Dot)) or (allow_bang and k is .Punct(.Bang)) {
             links += 1
             if links > MAX_POSTFIX_CHAIN {
-                return !p.fail(p.span(), str.format("more than {} postfix operations in a row, the limit of this implementation (§23.5)", MAX_POSTFIX_CHAIN)!)
+                return !p.fail(p.span(), str.format("more than {} postfix operations in a row, the limit of this implementation (§23.5)", MAX_POSTFIX_CHAIN))
             }
         }
         match k {
@@ -543,7 +543,7 @@ parse_subscript_inner :: fn(p: ^Parser) -> Abort!Subscript needs Alloc {
     }
     first := try p.parse_expr()
     if .Binary(op, lhs, rhs) := first.kind {
-        if op in (ast.BinOp.Range, ast.BinOp.RangeIncl) {
+        if op in (.Range, .RangeIncl) {
             inclusive := op is .RangeIncl
             open := rhs.kind is .Error and rhs.span.is_empty()
             if open and inclusive { p.report(first.span, "an inclusive range needs an upper bound") }
@@ -569,7 +569,7 @@ parse_call_args :: fn(p: ^Parser) -> Abort!CallArgs needs Alloc {
     args := list(ast.Arg)
     trailing := false
     while not p.at(.RParen) {
-        args.push(try p.parse_arg())!
+        args.push(try p.parse_arg())
         trailing = false
         if not p.eat(.Comma) { break }
         trailing = true
@@ -600,7 +600,7 @@ parse_arg :: fn(p: ^Parser) -> Abort!ast.Arg needs Alloc {
 
 /// Fails if a construct that contains a `{` appears in a head (A.7 rule 4).
 deny_in_head :: fn(p: ^Parser, what: string) -> Abort!() needs Alloc {
-    if p.restr.no_brace { return !p.fail(p.span(), str.format("{} must be parenthesized in this position", what)!) }
+    if p.restr.no_brace { return !p.fail(p.span(), str.format("{} must be parenthesized in this position", what)) }
     return
 }
 
@@ -715,7 +715,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
             _ = p.bump()
             if mode is not .Expr { p.report(source.Span(file: p.file, lo: elem_start, hi: p.span().hi), "a tuple type cannot contain a spread") }
             value := try (if mode is .Expr { p.parse_expr() } else { p.parse_type() })
-            elems.push(ast.TupleElem(name: null, value: value, spread: true))!
+            elems.push(ast.TupleElem(name: null, value: value, spread: true))
             comma = p.eat(.Comma)
             if not comma { break }
             continue
@@ -731,7 +731,7 @@ parse_paren :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
             p.report(source.Span(file: p.file, lo: elem_start, hi: p.span().hi), "tuple elements must be either all named or all unnamed")
         }
         value := try (if mode is .Expr { p.parse_expr() } else { p.parse_type() })
-        elems.push(ast.TupleElem(name: name, value: value))!
+        elems.push(ast.TupleElem(name: name, value: value))
         comma = p.eat(.Comma)
         if not comma { break }
     }
@@ -787,7 +787,7 @@ parse_break :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     if label is null {
         if .Ident(sym) := p.kind() {
             if ends_expr_after_name(p.nth(1)) {
-                return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym)!)
+                return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym))
             }
         }
     }
@@ -809,7 +809,7 @@ parse_continue :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     label := p.eat_label()
     if label is null {
         if .Ident(sym) := p.kind() {
-            return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym)!)
+            return !p.fail(p.span(), str.format("`{}` is not a label of an enclosing `while`, `for` or `with`", sym))
         }
     }
     return p.mk_expr(.Continue(label), p.span_from(start))

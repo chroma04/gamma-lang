@@ -19,7 +19,7 @@ compute :: fn(job: ^Job) needs Log + Alloc {
     l := list(u32)
     defer l.deinit()
     for v in gen(job.id + 10) {
-        l.push(v) else return
+        l.push(v)
         if v % 7 is 0 { Log.log(v) }
     }
     t: u64 = 0

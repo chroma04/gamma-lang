@@ -8,7 +8,7 @@ text :: import "std/text"
 pub sys_set :: fn(s: ^Sema) -> EffectSet needs Load {
     sys := s.sys_effect() else return types.empty_effects()
     one := list(EffectRef)
-    one.push(EffectRef(eff: sys, args: empty_slice(types.GenericArg)))!
+    one.push(EffectRef(eff: sys, args: empty_slice(types.GenericArg)))
     return types.effect_set(one.items)
 }
 
@@ -58,7 +58,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
     }
     if not lib_ok {
         if not lib.utf8_valid() { return s.unsupported_value(name.span, "library names with special characters") }
-        s.error(name.span, str.format("`{}` is not a library name: use letters, digits and `_ . + -`", escape_debug(lib))!)
+        s.error(name.span, str.format("`{}` is not a library name: use letters, digits and `_ . + -`", escape_debug(lib)))
     }
     m := s.l.add_module(name.name, empty_slice(ast.File))
     s.l.modules[m].dir = s.l.modules[module].dir
@@ -82,7 +82,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
                             link_name = sym
                         } else {
                             if not sym.utf8_valid() { return s.unsupported_value(args[0].span, "symbol names with special characters") }
-                            s.error(args[0].span, str.format("`{}` is not a symbol name: use letters, digits and `_ $ . @`", escape_debug(sym))!)
+                            s.error(args[0].span, str.format("`{}` is not a symbol name: use letters, digits and `_ $ . @`", escape_debug(sym)))
                         }
                     }
                     if not ok { s.error(a.span, "`#link_name` takes the symbol name: `#link_name(\"sym\")`") }
@@ -104,7 +104,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
                         s.error(a.span, "`#thread_local` applies only to a `#global`")
                     }
                 }
-                other => s.error(a.span, str.format("attribute `#{}` does not apply to a foreign member", other)!)
+                other => s.error(a.span, str.format("attribute `#{}` does not apply to a foreign member", other))
             }
         }
         own_name := match member.kind {
@@ -114,32 +114,32 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
         sym := link_name else own_name.name
         // The runtime's own symbols cannot be foreign members (§23.5).
         if is_runtime_symbol(sym) {
-            s.error(own_name.span, str.format("`{}` is a symbol of this implementation's runtime, so it cannot name a foreign member (§23.5)", sym)!)
+            s.error(own_name.span, str.format("`{}` is a symbol of this implementation's runtime, so it cannot name a foreign member (§23.5)", sym))
         }
         value: DeclValue = .Error
         match member.kind {
             .Fn(n, sig) => {
                 if f := s.declare_foreign_fn(module, n, &sig) {
                     if c := callconv { s.apply_callconv(f, c.win64, c.span) }
-                    s.foreign_fns.push(ForeignFn(fn_id: f, lib: lib, link_name: sym))!
+                    s.foreign_fns.push(ForeignFn(fn_id: f, lib: lib, link_name: sym))
                     value = .Fn(f)
                 }
             }
             .Global(n, ty_expr) => {
                 t := s.resolve_type(module, ty_expr)
-                if not s.tys.is_error(t) and not s.is_c_compatible(t, false) { s.error(ty_expr.span, str.format("`{}` is not a C-compatible type (§19.1)", s.show(t))!) }
+                if not s.tys.is_error(t) and not s.is_c_compatible(t, false) { s.error(ty_expr.span, str.format("`{}` is not a C-compatible type (§19.1)", s.show(t))) }
                 value = .Global(t)
             }
         }
         if s.l.lookup(m, own_name.name) is not null {
-            s.error(own_name.span, str.format("`{}` is declared twice in this foreign block", own_name.name)!)
+            s.error(own_name.span, str.format("`{}` is declared twice in this foreign block", own_name.name))
             continue
         }
-        item := ast.Item(id: 0xFFFF_FFFF, span: member.span, doc: null, attrs: empty_slice(ast.Attribute), vis: .Public, kind: .Intrinsic(new(ast.Expr(id: 0xFFFF_FFFF, kind: .Underscore, span: member.span))!))
+        item := ast.Item(id: 0xFFFF_FFFF, span: member.span, doc: null, attrs: empty_slice(ast.Attribute), vis: .Public, kind: .Intrinsic(new(ast.Expr(id: 0xFFFF_FFFF, kind: .Underscore, span: member.span))))
         d := s.l.add_member(m, own_name, item)
         s.set_state(d, .Done(value))
         if .Global(t) := value {
-            s.globals.push(GlobalInfo(decl: d, name: own_name.name, ty: t, module: module, init: null, thread_local: thread_local, link_name: sym, align: null))!
+            s.globals.push(GlobalInfo(decl: d, name: own_name.name, ty: t, module: module, init: null, thread_local: thread_local, link_name: sym, align: null))
         }
     }
     return .Module(m)
@@ -153,18 +153,18 @@ escape_debug :: fn(name: string) -> string needs Alloc {
     while rest.len > 0 {
         r := text.decode_rune(rest) else break
         match r.rune {
-            '"' => out.extend("\\\"")!
-            '\'' => out.extend("\\'")!
-            '\\' => out.extend("\\\\")!
-            '\n' => out.extend("\\n")!
-            '\r' => out.extend("\\r")!
-            '\t' => out.extend("\\t")!
-            0 => out.extend("\\0")!
+            '"' => out.extend("\\\"")
+            '\'' => out.extend("\\'")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            '\r' => out.extend("\\r")
+            '\t' => out.extend("\\t")
+            0 => out.extend("\\0")
             c => {
                 if c < 0x20 or (c >= 0x7F and c <= 0x9F) {
-                    out.write("\\u{{{:x}}}", c)!
+                    out.write("\\u{{{:x}}}", c)
                 } else {
-                    out.extend(rest[..r.len])!
+                    out.extend(rest[..r.len])
                 }
             }
         }
@@ -196,24 +196,24 @@ declare_foreign_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, sig: ^const a
     effects := r.effects
     if sig.effects is null { effects = s.sys_set() }
     for p in r.params {
-        if not s.tys.is_error(p.ty) and not s.is_c_compatible(p.ty, false) { s.error(p.span, str.format("`{}` is not a C-compatible parameter type (§19.1)", s.show(p.ty))!) }
+        if not s.tys.is_error(p.ty) and not s.is_c_compatible(p.ty, false) { s.error(p.span, str.format("`{}` is not a C-compatible parameter type (§19.1)", s.show(p.ty))) }
     }
     // `never`: a C function that does not return, such as `exit` (§19.2).
     ret := r.ret
     if not s.tys.is_error(ret) and not s.tys.is_unit(ret) and s.tys.kind(ret) is not .Never and not s.is_c_compatible(ret, false) {
-        s.error(name.span, str.format("`{}` is not a C-compatible result type (§19.1)", s.show(ret))!)
+        s.error(name.span, str.format("`{}` is not a C-compatible result type (§19.1)", s.show(ret)))
     }
     params := list(u32)
     locals := list(tir.LocalDecl)
     for i, p in enumerate(r.params) {
-        locals.push(tir.LocalDecl(name: p.name, ty: p.ty, mutable: false, span: p.span))!
-        params.push(i.to(u32))!
+        locals.push(tir.LocalDecl(name: p.name, ty: p.ty, mutable: false, span: p.span))
+        params.push(i.to(u32))
     }
     f := s.add_fn(
         FnSig(name: name.name, span: name.span, module: module, params: r.params, ret: ret, effects: effects, generics: empty_slice(u32)),
         tir.FnDef(kind: .Foreign, params: params.items, locals: locals.items, body: null),
     )
-    if sig.variadic { s.variadic_fns.push(f)! }
+    if sig.variadic { s.variadic_fns.push(f) }
     return f
 }
 
@@ -232,13 +232,13 @@ callconv_attr :: fn(s: ^Sema, a: ^const ast.Attribute) -> ?bool needs Alloc {
         "C" => return false
         "SysV", "Win64" => {
             if not x86_64 {
-                s.error(a.span, str.format("`.{}` is not supported on this target (x86-64 only)", id.name)!)
+                s.error(a.span, str.format("`.{}` is not supported on this target (x86-64 only)", id.name))
                 return null
             }
             return id.name is "Win64"
         }
         other => {
-            s.error(a.span, str.format("unknown calling convention `.{}`; the conventions are `.C`, `.SysV` and `.Win64`", other)!)
+            s.error(a.span, str.format("unknown calling convention `.{}`; the conventions are `.C`, `.SysV` and `.Win64`", other))
             return null
         }
     }
@@ -266,7 +266,7 @@ callconv_fn_ptr :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
     win64: ?bool = null
     for a in attrs {
         if a.name.name is not "callconv" {
-            s.error(a.span, str.format("attribute `#{}` does not apply to a function pointer type", a.name.name)!)
+            s.error(a.span, str.format("attribute `#{}` does not apply to a function pointer type", a.name.name))
         } else if win64 is not null {
             s.error(a.span, "a function pointer type has one calling convention")
         } else {
@@ -295,7 +295,7 @@ export_fn :: fn(s: ^Sema, f: u32, sym: string, span: source.Span) needs Load {
         if not (ascii.is_alnum(c) or c is '_') { ident = false }
     }
     if not ident {
-        s.error(span, str.format("`{}` is not a valid C symbol name", sym)!)
+        s.error(span, str.format("`{}` is not a valid C symbol name", sym))
         return
     }
     if sym is "main" {
@@ -303,11 +303,11 @@ export_fn :: fn(s: ^Sema, f: u32, sym: string, span: source.Span) needs Load {
         return
     }
     if is_runtime_symbol(sym) {
-        s.error(span, str.format("`{}` is a symbol of this implementation's runtime, so it cannot be exported (§23.5)", sym)!)
+        s.error(span, str.format("`{}` is a symbol of this implementation's runtime, so it cannot be exported (§23.5)", sym))
         return
     }
     if sym in s.exports {
-        s.error(span, str.format("another function is already exported as `{}`", sym)!)
+        s.error(span, str.format("another function is already exported as `{}`", sym))
         return
     }
     if sig.generics.len > 0 {
@@ -318,13 +318,13 @@ export_fn :: fn(s: ^Sema, f: u32, sym: string, span: source.Span) needs Load {
         s.error(span, "an exported function's effects must be empty or `{Sys}`: C callers cannot supply handlers (§19.4)")
     }
     for p in sig.params {
-        if not s.is_c_compatible(p.ty, false) { s.error(p.span, str.format("`{}` is not a C-compatible parameter type (§19.1)", s.show(p.ty))!) }
+        if not s.is_c_compatible(p.ty, false) { s.error(p.span, str.format("`{}` is not a C-compatible parameter type (§19.1)", s.show(p.ty))) }
     }
     if not s.tys.is_unit(sig.ret) and not s.is_c_compatible(sig.ret, false) {
-        s.error(span, str.format("`{}` is not a C-compatible result type (§19.1)", s.show(sig.ret))!)
+        s.error(span, str.format("`{}` is not a C-compatible result type (§19.1)", s.show(sig.ret)))
     }
-    s.exports.push(sym)!
-    s.export_fns.push(f)!
+    s.exports.push(sym)
+    s.export_fns.push(f)
 }
 
 /// `#trap_hook` on the function `f` (§3.7.1): only on a freestanding target, at most one per

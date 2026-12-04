@@ -82,14 +82,14 @@ ty_name :: fn(t: Ty) -> string needs Alloc => match t {
     .Int(i) => it_name(i)
     .Bool => "bool"
     .Pt => "P"
-    .Arr(i, n) => str.format("[{}]{}", n, it_name(i))!
-    .Opt(i) => str.format("?{}", it_name(i))!
-    .Res(i) => str.format("Er!{}", it_name(i))!
+    .Arr(i, n) => str.format("[{}]{}", n, it_name(i))
+    .Opt(i) => str.format("?{}", it_name(i))
+    .Res(i) => str.format("Er!{}", it_name(i))
     .Sh => "Sh"
-    .Tup(a, b) => str.format("({}, {})", it_name(a), it_name(b))!
-    .Flt(b) => str.format("f{}", b)!
+    .Tup(a, b) => str.format("({}, {})", it_name(a), it_name(b))
+    .Flt(b) => str.format("f{}", b)
     .Str => "string"
-    .Gp(i) => str.format("Pair({})", it_name(i))!
+    .Gp(i) => str.format("Pair({})", it_name(i))
 }
 
 /// A variable in scope.
@@ -166,7 +166,7 @@ SPACES :: "                                                                     
 indent :: fn(n: usize) -> string => SPACES[0..4 * n]
 
 /// Joins `parts` with `sep`.
-join :: fn(parts: []const string, sep: string) -> string needs Alloc => str.join(parts, sep)!
+join :: fn(parts: []const string, sep: string) -> string needs Alloc => str.join(parts, sep)
 
 format :: str.format
 

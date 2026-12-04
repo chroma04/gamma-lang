@@ -33,7 +33,6 @@ ErrorKind :: union {
     UnknownVariable: string
     UnknownFunction: string
     NotAssignable
-    Memory: AllocError
 }
 
 CalcError :: struct {
@@ -78,9 +77,7 @@ tokenize :: fn(line: string, out: ^List(Spanned)) -> CalcError!() needs Alloc {
                 }
             }
         }
-        out.push(Spanned(tok: tok, pos: start)) else e => {
-            return !CalcError(kind: .Memory(e), pos: start)
-        }
+        out.push(Spanned(tok: tok, pos: start))
     }
     return
 }

@@ -27,8 +27,8 @@ main :: fn() needs Out + Alloc {
 
     m := hm.hash_map(Value, i32)
     defer m.deinit()
-    m.put(x, 10) else return
-    m.put(z, 20) else return
+    m.put(x, 10)
+    m.put(z, 20)
     print("{} {}\n", m.get(y), m.get(z))
 
     l1 := list(Node)

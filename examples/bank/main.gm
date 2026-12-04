@@ -64,7 +64,7 @@ parse :: fn(line: string) -> ParseError!Command {
     }
 }
 
-apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() {
+apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() needs Alloc {
     match c {
         .Deposit(d) => try ledger.deposit(l, d.account, d.amount)
         .Withdraw(w) => try ledger.withdraw(l, w.account, w.amount)
@@ -79,7 +79,6 @@ describe :: fn(e: ledger.LedgerError) needs Out {
         .InsufficientFunds(f) => print("{} has {} but {} is needed", f.account, f.balance, f.needed)
         .InvalidAmount => print("amount must be positive")
         .SameAccount => print("cannot transfer to the same account")
-        .OutOfMemory(_) => print("out of memory")
     }
 }
 
@@ -92,9 +91,7 @@ report_parse_error :: fn(e: ParseError) needs Out {
     }
 }
 
-Failure :: union { Io: IoError, Mem: AllocError }
-
-main :: fn() -> Failure!() needs In + Out + Alloc {
+main :: fn() -> IoError!() needs In + Out + Alloc {
     l := ledger.new()
     defer l.deinit()
     failed := 0
@@ -123,7 +120,7 @@ main :: fn() -> Failure!() needs In + Out + Alloc {
     // Report in alphabetical order, whatever order the accounts were opened in.
     all := list(ledger.Account)
     defer all.deinit()
-    try all.collect(ledger.each(&l))
+    all.collect(ledger.each(&l))
     all.items.sort_by(fn(a, b: ^const ledger.Account) -> bool => a.name < b.name)
     print("\nbalances in cents ({} accounts):\n", ledger.count(&l))
     for a in all { print("  {:<8}{:>8}\n", a.name, a.balance) }

@@ -23,9 +23,9 @@ pub deinit :: fn(m: ^Matches) {
     m.rest.deinit()
 }
 
-pub set :: fn(m: ^Matches, name: string, v: Value) -> AllocError!() => m.vals.put(name, v)
+pub set :: fn(m: ^Matches, name: string, v: Value) needs Alloc => m.vals.put(name, v)
 
-pub push_positional :: fn(m: ^Matches, text: string) -> AllocError!() => m.rest.push(text)
+pub push_positional :: fn(m: ^Matches, text: string) needs Alloc => m.rest.push(text)
 
 pub value :: fn(m: ^const Matches, name: string) -> ?Value => m.vals.get(name)
 

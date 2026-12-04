@@ -64,7 +64,7 @@ task :: fn(j: ^Job) needs Sys {
     j.wg.done()
 }
 
-Fail :: union { Io: IoError, Mem: AllocError }
+Fail :: union { Io: IoError }
 
 main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
     // Mutex
@@ -79,7 +79,7 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc + Clock {
     c.m.unlock()
 
     // Channel pipeline: 3 producers send 1..=100 each, 2 consumers add them up.
-    p := Pipe(ch: try thread.channel(u64, 4), sum: 0, taken: 0, producers: thread.wait_group())
+    p := Pipe(ch: thread.channel(u64, 4), sum: 0, taken: 0, producers: thread.wait_group())
     p.producers.add(3)
     ps: [3]thread.Thread = ---
     cs: [2]thread.Thread = ---

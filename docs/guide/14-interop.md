@@ -324,7 +324,7 @@ hw :: foreign "c" {
 }
 
 #export("kernel_main")
-kernel_main :: fn() needs Sys {
+kernel_main :: fn() needs Sys + Alloc {
     // The program supplies what the operating system would have: output and memory.
     uart :: handler Out {
         write(bytes) => {

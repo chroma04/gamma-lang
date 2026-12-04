@@ -50,7 +50,7 @@ fit :: fn(m: ^Machine, exact: bigint.Int, flavor: ast.Flavor, t: Ty, sym: string
     match flavor {
         .Wrap => return m.wrap(bigint.bits128(exact), t)
         .Sat => return m.wrap(bigint.bits128(if exact.is_negative() { r.lo } else { r.hi }), t)
-        _ => return !m.trap(span, str.format("integer overflow in `{}`", sym)!)
+        _ => return !m.trap(span, str.format("integer overflow in `{}`", sym))
     }
 }
 
@@ -63,7 +63,7 @@ fit_small :: fn(m: ^Machine, exact: i128, flavor: ast.Flavor, t: Ty, sym: string
     match flavor {
         .Wrap => return m.wrap(exact.bits(u128), t)
         .Sat => return m.wrap((if exact < 0 { lo } else { hi }).bits(u128), t)
-        _ => return !m.trap(span, str.format("integer overflow in `{}`", sym)!)
+        _ => return !m.trap(span, str.format("integer overflow in `{}`", sym))
     }
 }
 
@@ -73,16 +73,16 @@ unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs L
     if .Agg(a) := v {
         lane := m.s.tys.vector_parts(e.ty)!.elem
         out := list(Value)
-        for el in a.elems { out.push(try m.unary_value(op, el, lane, x.span, e.span))! }
-        return .Agg(new(tir.Agg(elems: out.items))!)
+        for el in a.elems { out.push(try m.unary_value(op, el, lane, x.span, e.span)) }
+        return .Agg(new(tir.Agg(elems: out.items)))
     }
     return m.unary_value(op, v, x.ty, x.span, e.span)
 }
 
 /// The unary operator `op` on the scalar `v` of type `xt`.
 unary_value :: fn(m: ^Machine, op: tir.UnOp, v: Value, xt: Ty, xspan, span: source.Span) -> Flow!Value needs Load {
-    x := new(tir.Expr(ty: xt, kind: .Null, span: xspan))!
-    e := new(tir.Expr(ty: xt, kind: .Null, span: span))!
+    x := new(tir.Expr(ty: xt, kind: .Null, span: xspan))
+    e := new(tir.Expr(ty: xt, kind: .Null, span: span))
     match op {
         .Not => {
             .Bool(b) := v else return !m.unsupported(e.span, "this operator")
@@ -112,16 +112,16 @@ binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.S
             y := b
             if .Agg(ya) := b { y = ya.elems[i] }
             rlane := if m.s.tys.vector_parts(rt) is not null { lp.elem } else { rt }
-            out.push(try m.scalar_binary(op, x, y, lp.elem, rlane, span))!
+            out.push(try m.scalar_binary(op, x, y, lp.elem, rlane, span))
         }
-        return .Agg(new(tir.Agg(elems: out.items))!)
+        return .Agg(new(tir.Agg(elems: out.items)))
     }
     return m.scalar_binary(op, a, b, lt, rt, span)
 }
 
 scalar_binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.Span) -> Flow!Value needs Load {
     // Booleans, enums, tuples, arrays and slices are ordered too (§7.5).
-    if op in (tir.BinOp.Lt, .Le, .Gt, .Ge) and not (a is .Int(_)) and not (a is .Float(_)) {
+    if op in (.Lt, .Le, .Gt, .Ge) and not (a is .Int(_)) and not (a is .Float(_)) {
         return .Bool(match op {
             .Lt => try m.less(a, b, lt, span)
             .Le => (try m.less(a, b, lt, span)) or (try m.equal(a, b, lt, span))
@@ -210,7 +210,7 @@ int_op :: fn(m: ^Machine, op: tir.BinOp, x, y: u128, lt, rt: Ty, span: source.Sp
     match op {
         .Shl(_), .Shr => {
             amount := m.int_value(y, rt)
-            if amount < 0 or amount >= i128(info.bits) { return !m.trap(span, str.format("shift amount {} too large for {}", amount, m.s.show(lt))!) }
+            if amount < 0 or amount >= i128(info.bits) { return !m.trap(span, str.format("shift amount {} too large for {}", amount, m.s.show(lt))) }
             n := amount.wrap(u32)
             if .Shl(flavor) := op {
                 if info.bits <= 63 { return m.fit_small(m.int_value(x, lt) << n, flavor, lt, sym, span) }
@@ -270,10 +270,10 @@ coerce :: fn(m: ^Machine, kind: tir.Coercion, x: ^Expr, e: ^Expr) -> Flow!Value 
             return .Int(m.wrap(m.int_value(bits, x.ty).bits(u128), e.ty))
         }
         .FloatWiden => return v
-        .WrapOptional => return .Some(new(v)!)
-        .WrapOk => return .Ok(new(v)!)
+        .WrapOptional => return .Some(new(v))
+        .WrapOk => return .Ok(new(v))
         .LiftErr(i) => match v {
-            .Err(p) => return .Err(new(Value.Variant(i, p))!)
+            .Err(p) => return .Err(new(Value.Variant(i, p)))
             _ => return v
         }
         .Spread => {
@@ -285,7 +285,7 @@ coerce :: fn(m: ^Machine, kind: tir.Coercion, x: ^Expr, e: ^Expr) -> Flow!Value 
             .Variant(i, q) := p^ else return v
             .Result(ef, _) := m.s.tys.kind(x.ty) else return v
             .Result(et, _) := m.s.tys.kind(e.ty) else return v
-            return .Err(new(Value.Variant(m.s.spread_variant(ef, et, usize(i)), q))!)
+            return .Err(new(Value.Variant(m.s.spread_variant(ef, et, usize(i)), q)))
         }
         .ArrayPtrToSlice => {
             .Ptr(pl) := v else return !m.unsupported(e.span, "this coercion")
@@ -297,7 +297,7 @@ coerce :: fn(m: ^Machine, kind: tir.Coercion, x: ^Expr, e: ^Expr) -> Flow!Value 
             .Some(p) => {
                 .Optional(inner) := m.s.tys.kind(e.ty) else return v
                 .Optional(from) := m.s.tys.kind(x.ty) else return v
-                return .Some(new(try m.convert_value(p^, from, inner))!)
+                return .Some(new(try m.convert_value(p^, from, inner)))
             }
             _ => return v
         }
@@ -379,7 +379,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             msg := try m.eval(&args[1])
             if ok { return unit_value() }
             text := m.string_of(msg) else return !m.unsupported(span, "this assertion message")
-            return !m.trap(span, if text is "assertion failed" { text } else { str.format("assertion failed: {}", text)! })
+            return !m.trap(span, if text is "assertion failed" { text } else { str.format("assertion failed: {}", text) })
         }
         _ => {}
     }
@@ -429,14 +429,14 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     v := m.big_of(bits, at)
                     r := m.int_range(t)
                     if v.cmp(r.lo) < 0 or v.cmp(r.hi) > 0 { return .Null }
-                    return .Some(new(Value.Int(m.wrap(bigint.bits128(v), t)))!)
+                    return .Some(new(Value.Int(m.wrap(bigint.bits128(v), t))))
                 }
                 .Float(f) => {
                     q := float_exact(f) else return .Null
                     if not q.is_integer() { return .Null }
                     r := m.int_range(t)
                     if q.num.cmp(r.lo) < 0 or q.num.cmp(r.hi) > 0 { return .Null }
-                    return .Some(new(Value.Int(m.wrap(bigint.bits128(q.num), t)))!)
+                    return .Some(new(Value.Int(m.wrap(bigint.bits128(q.num), t))))
                 }
                 _ => return !m.unsupported(span, "this conversion")
             }
@@ -512,10 +512,10 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             r := m.int_range(t)
             fits := exact.cmp(r.lo) >= 0 and exact.cmp(r.hi) <= 0
             match flavor {
-                .Opt => return if fits { Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t)))!) } else { Value.Null }
+                .Opt => return if fits { Value.Some(new(Value.Int(m.wrap(bigint.bits128(exact), t)))) } else { Value.Null }
                 .Checked => if not fits {
                     text := m.big_of(base, at).to_decimal()
-                    return !m.trap(span, str.format("integer overflow in `pow` ({}^{})", text, n)!)
+                    return !m.trap(span, str.format("integer overflow in `pow` ({}^{})", text, n))
                 }
                 _ => {}
             }
@@ -564,15 +564,15 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             if i < 0 or i >= i128(n) { return .Null }
             k := i.wrap(u64)
             if op is .GetPtr {
-                if pl := start { return .Some(new(Value.Ptr(offset(pl, k)))!) }
+                if pl := start { return .Some(new(Value.Ptr(offset(pl, k)))) }
                 pl := try m.place(&args[0])
-                return .Some(new(Value.Ptr(Place(cell: pl.cell, path: append(pl.path, k))))!)
+                return .Some(new(Value.Ptr(Place(cell: pl.cell, path: append(pl.path, k)))))
             }
             v := if pl := start { m.load(offset(pl, k)) } else {
                 .Agg(a) := x else return !m.unsupported(span, "this builtin")
                 a.elems[k.wrap(usize)]
             }
-            return .Some(new(copy(v))!)
+            return .Some(new(copy(v)))
         }
         .BlackBox => return x
         .CopyElems => {
@@ -580,7 +580,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             .Slice(s) := vals[1] else return !m.unsupported(span, "this copy")
             // The elements are read first: the slices may overlap.
             elems := list(Value)
-            for k in 0..s.len { elems.push(copy(m.load(offset(s.start, k))))! }
+            for k in 0..s.len { elems.push(copy(m.load(offset(s.start, k)))) }
             for k, v in enumerate(elems.items) { try m.store(offset(d.start, u64(k)), v, span) }
             return unit_value()
         }
@@ -607,8 +607,8 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             // An address made from an integer is in no object the evaluator has: only a
             // read through it would need one.
             path := list(u64)
-            path.push(0)!
-            return .Some(new(Value.Ptr(Place(cell: new(Cell(v: unit_value(), is_static: true))!, path: path.items)))!)
+            path.push(0)
+            return .Some(new(Value.Ptr(Place(cell: new(Cell(v: unit_value(), is_static: true)), path: path.items))))
         }
         .Bits => return m.reinterpret(x, at, e.ty, span)
         .Sqrt => {
@@ -641,7 +641,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
                     return .Int(u128(c))
                 }
                 .Bswap => {
-                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)!) }
+                    if n % 8 is not 0 { return !m.trap(span, str.format("bswap requires a whole number of bytes, not {} bits", n)) }
                     for i in 0..n / 8 { r |= ((v >> u128(i * 8)) & 0xff) << u128((n / 8 - 1 - i) * 8) }
                 }
                 .Bitreverse => for i in 0..n {
@@ -667,7 +667,7 @@ builtin :: fn(m: ^Machine, op: tir.Builtin, args: []Expr, e: ^Expr) -> Flow!Valu
             try m.hash_value(x, at, &h, span)
             return .Int(u128(h))
         }
-        other => return !m.unsupported(span, str.format("the builtin `{}` at compile time", other)!)
+        other => return !m.unsupported(span, str.format("the builtin `{}` at compile time", other))
     }
 }
 
@@ -704,7 +704,7 @@ u8_elems :: fn(m: ^Machine, et: Ty, n: u64, elem: fn(k: u64) -> Value) -> ?[]u8 
     out := list(u8)
     for k in 0..n {
         .Int(b) := elem(k) else return null
-        out.push(b.wrap(u8))!
+        out.push(b.wrap(u8))
     }
     return out.items
 }
@@ -985,13 +985,13 @@ field_tys :: fn(m: ^Machine, t: Ty, n: usize) -> ?[]const Ty needs Alloc {
         .Tuple(elems, _) => return elems
         .Array(_, elem, _) => {
             out := list(Ty)
-            for _ in 0..n { out.push(elem)! }
+            for _ in 0..n { out.push(elem) }
             return out.items
         }
         .Adt(id, _) => {
             .Struct(def) := m.s.adts[id].kind else return null
             out := list(Ty)
-            for f in def.fields { out.push(f.ty)! }
+            for f in def.fields { out.push(f.ty) }
             return out.items
         }
         _ => return null
@@ -1010,11 +1010,11 @@ payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
 display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
     match v {
         .Int(bits) => if m.s.tys.is_integer(t) { return m.big_of(bits, t).to_decimal() }
-        .Bool(b) => return str.format("{}", b)!
+        .Bool(b) => return str.format("{}", b)
         .Variant(index, null) => {
             .Adt(id, _) := m.s.tys.kind(t) else return null
             .Union(_, variants) := m.s.adts[id].kind else return null
-            return str.format(".{}", variants[index].name)!
+            return str.format(".{}", variants[index].name)
         }
         _ => {}
     }
@@ -1032,7 +1032,7 @@ const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) 
     c := m.s.consts[id]
     match c.state {
         .Done => return c.cell!
-        .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name)!)
+        .Evaluating => return !m.trap(use_span, str.format("constant `{}` depends on itself", c.name))
         .Unchecked => return !m.unsupported(use_span, "this constant at compile time")
         _ => return !Flow.Blocked
     }
@@ -1047,7 +1047,7 @@ const_cell :: fn(m: ^Machine, span: source.Span, ty: Ty, use_span: source.Span) 
 reinterpret :: fn(m: ^Machine, v: Value, from: Ty, to: Ty, span: source.Span) -> Flow!Value needs Alloc {
     size := m.s.layout(from).size
     bytes := list(u8)
-    for _ in 0..size { bytes.push(0)! }
+    for _ in 0..size { bytes.push(0) }
     if not m.put_bytes(v, from, bytes.items, 0) { return !m.unsupported(span, "`bits` of this type at compile time") }
     r := m.get_bytes(to, bytes.items, 0) else return !m.unsupported(span, "`bits` to this type at compile time")
     return r
@@ -1062,8 +1062,8 @@ offsets :: fn(m: ^Machine, t: Ty) -> ?(tys: []const Ty, offs: []const u64) needs
             tys := list(Ty)
             offs := list(u64)
             for i in 0..len {
-                tys.push(elem)!
-                offs.push(i * size)!
+                tys.push(elem)
+                offs.push(i * size)
             }
             return (tys: tys.items, offs: offs.items)
         }
@@ -1072,7 +1072,7 @@ offsets :: fn(m: ^Machine, t: Ty) -> ?(tys: []const Ty, offs: []const u64) needs
             .Struct(def) := s.adts[id].kind else return null
             if def.bits is not null { return null }
             tys := list(Ty)
-            for f in def.fields { tys.push(f.ty)! }
+            for f in def.fields { tys.push(f.ty) }
             return (tys: tys.items, offs: s.layout(t).offsets)
         }
         _ => return null
@@ -1141,8 +1141,8 @@ get_bytes :: fn(m: ^Machine, t: Ty, b: []const u8, at: u64) -> ?Value needs Allo
         _ => {
             o := m.offsets(t) else return null
             elems := list(Value)
-            for i, et in enumerate(o.tys) { elems.push(m.get_bytes(et, b, at + o.offs[i]) else return null)! }
-            return .Agg(new(tir.Agg(elems: elems.items))!)
+            for i, et in enumerate(o.tys) { elems.push(m.get_bytes(et, b, at + o.offs[i]) else return null) }
+            return .Agg(new(tir.Agg(elems: elems.items)))
         }
     }
 }

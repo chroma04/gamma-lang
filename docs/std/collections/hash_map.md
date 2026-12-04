@@ -10,9 +10,9 @@ hm :: import "std/collections/hash_map"
 test "a hash map" {
     ages := hm.hash_map(string, u32)            // captures the current allocator
     defer ages.deinit()
-    ok(ages.put("ada", 36))
+    ages.put("ada", 36)
     expect_eq(ages.get("ada"), 36)
-    e := ok(ages.entry("bob", 0))               // stores 0 if "bob" is absent
+    e := ages.entry("bob", 0)               // stores 0 if "bob" is absent
     e.value^ += 1
     total: u32 = 0
     for kv in ages.entries() { total += kv.value }  // in no particular order
@@ -30,10 +30,10 @@ The methods (abbreviated: each takes the map type's parameters as leading compil
 parameters, inferred from the receiver):
 
 ```text
-put          :: fn(m: ^HashMap(…), k: K, v: V) -> AllocError!()
+put          :: fn(m: ^HashMap(…), k: K, v: V)
 get          :: fn(m: ^const HashMap(…), k: K) -> ?V
 get_ptr      :: fn(m: ^HashMap(…), k: K) -> ?^V
-entry        :: fn(m: ^HashMap(…), k: K, default: V) -> AllocError!Entry(K, V)
+entry        :: fn(m: ^HashMap(…), k: K, default: V) -> Entry(K, V)
 contains     :: fn(m: ^const HashMap(…), k: K) -> bool
 remove       :: fn(m: ^HashMap(…), k: K) -> ?V
 remove_entry :: fn(m: ^HashMap(…), k: K) -> ?(key: K, value: V)
@@ -45,8 +45,8 @@ clear        :: fn(m: ^HashMap(…))                  // keeps the storage
 deinit       :: fn(m: ^HashMap(…))
 ```
 
-A map keeps the allocator it was created with, performs no `Alloc` afterwards, and
-reports a failed allocation as `AllocError`, leaving the map as it was. `entries`,
+A map keeps the allocator it was created with and grows from it; running out of memory
+performs `Alloc.exhausted`, leaving the map as it was. `entries`,
 `keys` and `values` visit the entries in an unspecified order, the same for all three.
 A map must not change during an iteration. The pointers from `get_ptr` and `entry` are
 valid until the next insertion or removal. When `entry` stores a new key (`found` is

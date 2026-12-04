@@ -7,11 +7,11 @@ dir_of :: fn(p: string) -> string needs Alloc => load.parent(p) else ""
 /// A `file://` URI for `path`.
 path_to_uri :: fn(path: string) -> string needs Alloc {
     out := list(u8)
-    out.extend("file://")!
+    out.extend("file://")
     for b in path {
         match b {
-            'A'..='Z', 'a'..='z', '0'..='9', '-', '.', '_', '~', '/', ':' => out.push(b)!
-            _ => out.write("%{:02X}", b)!
+            'A'..='Z', 'a'..='z', '0'..='9', '-', '.', '_', '~', '/', ':' => out.push(b)
+            _ => out.write("%{:02X}", b)
         }
     }
     return out.items
@@ -38,12 +38,12 @@ uri_to_path :: fn(uri: string) -> ?string needs Alloc {
             hi := hex_value(bytes[i + 1])
             lo := hex_value(bytes[i + 2])
             if hi is not null and lo is not null {
-                out.push((hi else 0) * 16 + (lo else 0))!
+                out.push((hi else 0) * 16 + (lo else 0))
                 i += 3
                 continue
             }
         }
-        out.push(bytes[i])!
+        out.push(bytes[i])
         i += 1
     }
     if not out.items.utf8_valid() { return null }
@@ -77,23 +77,23 @@ make_analysis :: fn(ar: ^arena.Arena, primary: string) -> ^Analysis needs Alloc 
             next_id: 0,
             index: ide.index(),
             files: hash_map.hash_map(string, source.FileId),
-            primary: dupe(primary)!,
+            primary: dupe(primary),
             core_files: hash_map.hash_map(source.FileId, ?string),
             line_cache: hash_map.hash_map(source.FileId, LineStarts),
-        ))!
+        ))
     }
 }
 
 /// Checks the module in `dir`, reading the open documents from `overlays`.
 check_module :: fn(dir: string, overlays: []const load.Overlay, primary: string) -> ^Analysis needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    ar := new(arena.new())!
+    ar := new(arena.new())
     a := make_analysis(ar, primary)
     with ar.allocator() {
         analyze(a, dir, overlays)
         for i in 0..a.sm.files.len {
             p := a.sm.files[i].path
             if p.starts_with("<") { continue }
-            a.files.put(load.canonical_path(p), i.to(u32))!
+            a.files.put(load.canonical_path(p), i.to(u32))
         }
     }
     return a
@@ -112,7 +112,7 @@ analyze :: fn(a: ^Analysis, dir: string, overlays: []const load.Overlay) needs A
     std := driver.std_root()
     l := load.loader(&a.sm, &a.diags, &a.next_id, std, true)
     l.keep_going = true
-    for o in overlays { l.overlays.push(o)! }
+    for o in overlays { l.overlays.push(o) }
     // The git dependencies of the package are used as locked and fetched: the server never
     // touches the network or rewrites gamma.lock. If they are not available, checking
     // reports the dependency as needing `gamma fetch`.
@@ -147,7 +147,7 @@ resolve_core :: fn(s: ^sema.Sema) needs Alloc + Fs {
     for m in 0..s.l.modules.len {
         if not s.l.modules[m].is_prelude { continue }
         ids := list(usize)
-        for n in s.l.modules[m].scope { ids.push(n.decl)! }
+        for n in s.l.modules[m].scope { ids.push(n.decl) }
         ids.items.sort()
         for d in ids { _ = s.resolve_decl(d) }
     }
@@ -175,7 +175,7 @@ open_path :: fn(a: ^Analysis, file: source.FileId) -> ?string needs Alloc + Env 
     if not is_core(f.path) { return null }
     if known := a.core_files.get(file) { return known }
     found := core_path_for(f.path, f.text)
-    a.core_files.put(file, found)!
+    a.core_files.put(file, found)
     return found
 }
 
@@ -188,7 +188,7 @@ lines :: fn(a: ^Analysis, file: source.FileId) -> LineIndex needs Alloc {
     t := a.source_text(file)
     if known := a.line_cache.get(file) { return line_index_from(t, known) }
     starts := scan_lines(a, t)
-    a.line_cache.put(file, starts)!
+    a.line_cache.put(file, starts)
     return line_index_from(t, starts)
 }
 
@@ -262,12 +262,12 @@ diagnostics :: fn(a: ^Analysis, enc: Encoding, uris: ^const UriMap) -> List(Path
         }
         value := a.diagnostic(d, range_value, enc, uris)
         if k := index.get(path) {
-            out[k].items.push(value)!
+            out[k].items.push(value)
         } else {
-            index.put(path, out.len)!
+            index.put(path, out.len)
             items := list(Value)
-            items.push(value)!
-            out.push(PathDiags(path: path, items: items))!
+            items.push(value)
+            out.push(PathDiags(path: path, items: items))
         }
     }
     return out
@@ -282,10 +282,10 @@ range_json_zero :: fn() -> Value needs Alloc {
 
 diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, enc: Encoding, uris: ^const UriMap) -> Value needs Alloc + Env + Fs {
     message := list(u8)
-    message.extend(d.message)!
+    message.extend(d.message)
     for n in d.notes {
-        message.extend("\nnote: ")!
-        message.extend(n)!
+        message.extend("\nnote: ")
+        message.extend(n)
     }
     related := list(Value)
     for l in d.labels {
@@ -297,7 +297,7 @@ diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, en
         item := obj()
         item.put("location", loc.value())
         item.put("message", text(l.message))
-        related.push(item.value())!
+        related.push(item.value())
     }
     severity: i64 = match d.severity {
         .Error => 1
@@ -314,7 +314,7 @@ diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, en
     // `textDocument/codeAction` requests that offer them.
     fixes := list(Value)
     for fx in d.fixes {
-        if j := a.fix_json(&fx, enc, uris) { fixes.push(j)! }
+        if j := a.fix_json(&fx, enc, uris) { fixes.push(j) }
     }
     if fixes.len > 0 {
         data := obj()
@@ -344,15 +344,15 @@ fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const Ur
         found := false
         for i in 0..changes.len {
             if changes[i].uri is uri {
-                changes[i].edits.push(edit.value())!
+                changes[i].edits.push(edit.value())
                 found = true
                 break
             }
         }
         if not found {
             es := list(Value)
-            es.push(edit.value())!
-            changes.push(ChangeSet(uri: uri, edits: es))!
+            es.push(edit.value())
+            changes.push(ChangeSet(uri: uri, edits: es))
         }
     }
     cs := obj()
@@ -378,14 +378,14 @@ is_core :: fn(name: string) -> bool => name.starts_with(CORE_PREFIX)
 core_path_for :: fn(name, body: string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
     file := name[CORE_PREFIX.len..]
     if file.len is 0 or file.index_of('/') is not null or str.contains(file, "..") { return null }
-    in_tree := load.join(load.join(driver.std_root(), ".."), str.format("core/{}", file)!)
+    in_tree := load.join(load.join(driver.std_root(), ".."), str.format("core/{}", file))
     if existing := fs.read_all(in_tree) {
         if existing is body { return load.canonical_path(in_tree) }
     }
     h: u64 = 0xcbf29ce484222325
     for b in body { h = (h ~ u64(b)) *% 0x100000001b3 }
     cache := pkg.cache_dir() else load.join(fs.temp_dir(), "gamma-cache")
-    dir := load.join(load.join(cache, "core"), str.format("{:016x}", h)!)
+    dir := load.join(load.join(cache, "core"), str.format("{:016x}", h))
     path := load.join(dir, file)
     if existing := fs.read_all(path) {
         if existing is body { return path }

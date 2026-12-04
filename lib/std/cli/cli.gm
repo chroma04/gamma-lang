@@ -192,8 +192,8 @@ left_len :: fn(o: Opt) -> usize {
     return n
 }
 
-spaces :: fn(out: ^List(u8), n: usize) -> AllocError!() {
-    for _ in 0..n { try out.push(' ') }
+spaces :: fn(out: ^List(u8), n: usize) needs Alloc {
+    for _ in 0..n { out.push(' ') }
 }
 
 /// Appends help text for `opts` to `out`: `usage: ` and `usage`, a blank line, `options:`
@@ -213,10 +213,10 @@ spaces :: fn(out: ^List(u8), n: usize) -> AllocError!() {
 /// An option without a short form is indented to line up with the long forms; one
 /// without a help text ends its line after the option; one with neither a short nor a
 /// long form is left out.
-pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) -> AllocError!() {
-    try out.extend("usage: ")
-    try out.extend(usage)
-    try out.extend("\n\noptions:\n")
+pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) needs Alloc {
+    out.extend("usage: ")
+    out.extend(usage)
+    out.extend("\n\noptions:\n")
     width: usize = 0
     for o in opts {
         if o.short is 0 and o.long.len is 0 { continue }
@@ -224,28 +224,28 @@ pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) -> AllocError!(
     }
     for o in opts {
         if o.short is 0 and o.long.len is 0 { continue }
-        try out.extend("  ")
+        out.extend("  ")
         if o.short is not 0 {
-            try out.push('-')
-            try out.push(o.short)
+            out.push('-')
+            out.push(o.short)
             if o.long.len > 0 {
-                try out.extend(", --")
-                try out.extend(o.long)
+                out.extend(", --")
+                out.extend(o.long)
             }
         } else {
-            try out.extend("    --")
-            try out.extend(o.long)
+            out.extend("    --")
+            out.extend(o.long)
         }
         if o.value.len > 0 {
-            try out.extend(" <")
-            try out.extend(o.value)
-            try out.push('>')
+            out.extend(" <")
+            out.extend(o.value)
+            out.push('>')
         }
         if o.help.len > 0 {
-            try spaces(out, width - left_len(o) + 2)
-            try out.extend(o.help)
+            spaces(out, width - left_len(o) + 2)
+            out.extend(o.help)
         }
-        try out.push('\n')
+        out.push('\n')
     }
 }
 
@@ -276,17 +276,17 @@ pub find_command :: fn(commands: []const Command, name: string) -> ?usize {
 ///   add   add an item
 ///   list  show the items
 /// ```
-pub commands_help :: fn(out: ^List(u8), commands: []const Command) -> AllocError!() {
-    try out.extend("\ncommands:\n")
+pub commands_help :: fn(out: ^List(u8), commands: []const Command) needs Alloc {
+    out.extend("\ncommands:\n")
     width: usize = 0
     for c in commands { width = width.max(c.name.len) }
     for c in commands {
-        try out.extend("  ")
-        try out.extend(c.name)
+        out.extend("  ")
+        out.extend(c.name)
         if c.help.len > 0 {
-            try spaces(out, width - c.name.len + 2)
-            try out.extend(c.help)
+            spaces(out, width - c.name.len + 2)
+            out.extend(c.help)
         }
-        try out.push('\n')
+        out.push('\n')
     }
 }

@@ -31,6 +31,6 @@ id 7 is row 6: Gus
 id 3 is row 2: Cy
 id 42 not found
 -- out of memory --
-sorted scan failed: .OutOfMemory
+sorted scan ran out of memory
 n = 0
 18 steps in total

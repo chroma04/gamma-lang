@@ -13,7 +13,7 @@ lines :: fn(text: string) needs Yield(string) {
 }
 
 // The signature says everything the function touches: a file system and an allocator.
-count_todos :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
+count_todos :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     text := try fs.read_all(path)            // from whatever allocator is current
     defer free(text)
     n: usize = 0
@@ -21,7 +21,7 @@ count_todos :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
     return n
 }
 
-main :: fn() -> fs.ReadError!() needs Fs + Alloc + Out {
+main :: fn() -> IoError!() needs Fs + Alloc + Out {
     scratch := arena.new()                   // the caller chooses where memory comes from
     defer scratch.deinit()
     with scratch.allocator() { print("{} to do\n", try count_todos("plan.txt")) }

@@ -36,14 +36,14 @@ str :: import "std/str"
 CHECKED_DOCS :: [_]string("docs/primer.md", "docs/guide/for-c-programmers.md", "docs/guide/for-rust-programmers.md", "docs/guide/for-zig-programmers.md")
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
-    out.push(kit.Test(name: "fence_parsing", run: fence_parsing))!
-    out.push(kit.Test(name: "doc_comment_documents", run: doc_comment_documents))!
-    out.push(kit.Test(name: "documents_are_well_formed", run: documents_are_well_formed))!
+    out.push(kit.Test(name: "fence_parsing", run: fence_parsing))
+    out.push(kit.Test(name: "doc_comment_documents", run: doc_comment_documents))
+    out.push(kit.Test(name: "documents_are_well_formed", run: documents_are_well_formed))
     for doc in all_documents(cfg.root) {
         text := document_text(cfg.root, doc) else continue
         bs := blocks(doc, text) else continue
         for b in bs {
-            out.push(kit.Test(name: b.name, run: doc_example, param: b.name))!
+            out.push(kit.Test(name: b.name, run: doc_example, param: b.name))
         }
     }
 }
@@ -52,7 +52,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
 /// relative to the repository root.
 all_documents :: fn(root: string) -> []string needs Alloc + Fs {
     out := list(string)
-    out.extend(CHECKED_DOCS)!
+    out.extend(CHECKED_DOCS)
     library_files(root, "lib", &out)
     return out.items
 }
@@ -60,11 +60,11 @@ all_documents :: fn(root: string) -> []string needs Alloc + Fs {
 library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
     entries := kit.list_dir(kit.join(root, rel)) else return
     for e in entries {
-        child := str.format("{}/{}", rel, e.name)!
+        child := str.format("{}/{}", rel, e.name)
         if e.kind is .Dir {
             library_files(root, child, out)
         } else if e.name.ends_with(".gm") {
-            out.push(child)!
+            out.push(child)
         }
     }
 }
@@ -94,19 +94,19 @@ doc_comments :: fn(source: string) -> string!string needs Alloc {
             text := str.strip_prefix(r, " ") else r
             fence := str.trim(text).starts_with("```")
             if fence and not in_fence and str.trim(str.trim(text)[3..]).len is 0 {
-                return !str.format("line {}: a code block in a doc comment must name its language (```gamma, ```text, ...)", n)!
+                return !str.format("line {}: a code block in a doc comment must name its language (```gamma, ```text, ...)", n)
             }
             if fence { in_fence = not in_fence }
             if not in_fence and not fence and previous_blank and text.starts_with("    ") and str.trim(text).len > 0 {
-                return !str.format("line {}: an indented code block in a doc comment; fence it and name its language (```gamma, ```text, ...)", n)!
+                return !str.format("line {}: an indented code block in a doc comment; fence it and name its language (```gamma, ```text, ...)", n)
             }
             previous_blank = str.trim(text).len is 0
-            out.extend(text)!
+            out.extend(text)
         } else {
-            if in_fence { return !str.format("line {}: a code block is not closed in its doc comment", n)! }
+            if in_fence { return !str.format("line {}: a code block is not closed in its doc comment", n) }
             previous_blank = true
         }
-        out.push('\n')!
+        out.push('\n')
     }
     return out.items
 }
@@ -163,14 +163,14 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
                 body = list(u8)
             }
         } else if str.strip_prefix(trimmed, "```") is not null and str.trim(trimmed) is "```" {
-            out.push(Fence(line: start, info: info, body: string(body.items)))!
+            out.push(Fence(line: start, info: info, body: string(body.items)))
             is_open = false
         } else {
-            body.extend(str.strip_prefix(line, indent) else line)!
-            body.push('\n')!
+            body.extend(str.strip_prefix(line, indent) else line)
+            body.push('\n')
         }
     }
-    if is_open { return !str.format("line {}: unclosed code block", start)! }
+    if is_open { return !str.format("line {}: unclosed code block", start) }
     return out
 }
 
@@ -179,7 +179,7 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
     found := try fences(text)
     out := list(Block)
     for f in found {
-        name := str.format("{}:{}", doc, f.line)!
+        name := str.format("{}:{}", doc, f.line)
         lang := ""
         kind_word: ?string = null
         first := true
@@ -192,9 +192,9 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
             }
         }
         if lang is "output" {
-            last := out.items.last() else return !str.format("{}: an `output` block must follow a `gamma` program block", name)!
+            last := out.items.last() else return !str.format("{}: an `output` block must follow a `gamma` program block", name)
             if last.kind is not .Run or last.expected is not null {
-                return !str.format("{}: an `output` block must follow a `gamma` program block", name)!
+                return !str.format("{}: an `output` block must follow a `gamma` program block", name)
             }
             out[out.len - 1].expected = f.body
             continue
@@ -206,10 +206,10 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
                 "test" => { kind = .Test }
                 "error" => { kind = .Error }
                 "fragment" => continue
-                _ => return !str.format("{}: unknown block kind `{}` (expected test, error or fragment)", name, w)!
+                _ => return !str.format("{}: unknown block kind `{}` (expected test, error or fragment)", name, w)
             }
         }
-        out.push(Block(name: name, kind: kind, code: f.body, expected: null))!
+        out.push(Block(name: name, kind: kind, code: f.body, expected: null))
     }
     return out
 }
@@ -234,9 +234,9 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     problems := list(u8)
     for doc in all_documents(t.cfg.root) {
         source := try t.read(t.repo(doc))
-        text := if doc.ends_with(".gm") { doc_comments(source) else e => { problems.write("{}: {}\n", doc, e)!; continue } } else { source }
+        text := if doc.ends_with(".gm") { doc_comments(source) else e => { problems.write("{}: {}\n", doc, e); continue } } else { source }
         _ = blocks(doc, text) else e => {
-            problems.write("{}: {}\n", doc, e)!
+            problems.write("{}: {}\n", doc, e)
             continue
         }
     }
@@ -259,7 +259,7 @@ find_block :: fn(t: ^kit.T, name: string) -> kit.Fail!Block needs Alloc + Fs {
 /// Checks one block, as its kind says.
 doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     block := try find_block(t, t.param)
-    dir := try t.scratch(sanitize(str.format("doc-examples/{}", block.name)!))
+    dir := try t.scratch(sanitize(str.format("doc-examples/{}", block.name)))
     file := kit.join(dir, "example.gm")
     try t.write(file, block.code)
     if block.kind is .Error { return check_error(t, &block, dir) }
@@ -282,12 +282,12 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args: []const string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
     out := try t.run(gamma_in(t, dir, args))
     if not out.success() {
-        problems.write("{} exit status {}\nstdout:\n{}stderr:\n{}\n", lane, out.status, out.out, out.err)!
+        problems.write("{} exit status {}\nstdout:\n{}stderr:\n{}\n", lane, out.status, out.out, out.err)
         return
     }
     if expected := block.expected {
         if expected is not out.out {
-            problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)!
+            problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)
         }
     }
     return
@@ -309,7 +309,7 @@ sanitize :: fn(name: string) -> string needs Alloc {
             'a'..='z', 'A'..='Z', '0'..='9' => true
             _ => false
         }
-        out.push(if keep { c } else { '_' })!
+        out.push(if keep { c } else { '_' })
     }
     return out.items
 }
@@ -322,7 +322,7 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
     n: usize = 0
     for line in str.lines(block.code) {
         n += 1
-        if str.contains(line, "// error:") { marked.push(n)! }
+        if str.contains(line, "// error:") { marked.push(n) }
     }
     if marked.len is 0 { return !t.fail("an `error` block needs at least one line with a `// error:` comment") }
     reported := list(usize)
@@ -334,12 +334,12 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
             second := str.split_once(first.after, ":") else continue
             if str.strip_prefix(str.trim_start(second.after), "error") is null { continue }
             l := str.parse_int(usize, first.before) else return !t.fail("cannot read diagnostic `{}`", line)
-            reported.push(l)!
+            reported.push(l)
             found := false
             for m in marked {
                 if m is l { found = true }
             }
-            if not found { problems.write("error on a line not marked `// error:`: {}\n", line)! }
+            if not found { problems.write("error on a line not marked `// error:`: {}\n", line) }
         }
     }
     for m in marked {
@@ -347,7 +347,7 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
         for r in reported {
             if r is m { found = true }
         }
-        if not found { problems.write("line {} is marked `// error:` but gets no error\n", m)! }
+        if not found { problems.write("line {} is marked `// error:` but gets no error\n", m) }
     }
     if problems.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
     return

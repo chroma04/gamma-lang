@@ -11,7 +11,7 @@ test "sections are numbered headings outside code blocks" {
     with a.allocator() {
         secs := sections(SPEC)
         ids := list(string)
-        for s in secs { ids.push(s.id)! }
+        for s in secs { ids.push(s.id) }
         expect_eq(ids.items, [_]string("1", "1.1", "1.1.1", "1.2", "C", "C.5")[..])
         c := find(secs.items, "C")!
         expect_eq(c.title, "Rationale")
@@ -103,9 +103,9 @@ test "excerpts cut long lines around the match at character boundaries" {
     with a.allocator() {
         expect_eq(excerpt("short line", 6, 4), "short line")
         buf := list(u8)
-        str.repeat(&buf, "é", 100)!
-        buf.extend("needle")!
-        str.repeat(&buf, "x", 300)!
+        str.repeat(&buf, "é", 100)
+        buf.extend("needle")
+        str.repeat(&buf, "x", 300)
         line := string(buf.items)
         e := excerpt(line, 200, 6)
         expect(e.starts_with("…é"))

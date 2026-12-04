@@ -46,7 +46,7 @@ params :: fn(w: ^Walker, ps: []const ast.Param, declare: bool) needs Alloc {
             ty := ""
             if t := p.ty { ty = src(w.s, t.span) }
             for n in p.names {
-                w.def_once(n.span, Hover(code: str.format("{}: {}", n.name, ty)!, doc: null))
+                w.def_once(n.span, Hover(code: str.format("{}: {}", n.name, ty), doc: null))
             }
             continue
         }
@@ -123,7 +123,7 @@ type_lit :: fn(w: ^Walker, e: ^const ast.Expr, out: ^List(DocSymbol)) needs Allo
                     range: op.span,
                     name_span: op.name.span,
                     children: empty_slice(DocSymbol),
-                ))!
+                ))
             }
             w.pop_scope()
         }
@@ -149,7 +149,7 @@ struct_members :: fn(w: ^Walker, members: []const ast.StructMember, out: ^List(D
                         range: f.span,
                         name_span: n.span,
                         children: empty_slice(DocSymbol),
-                    ))!
+                    ))
                 }
             }
             .When(x) => {
@@ -170,7 +170,7 @@ union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(Doc
                 text := str.trim(src(w.s, v.span))
                 w.def_once(v.name.span, Hover(code: text, doc: null))
                 detail := ""
-                if p := v.payload { detail = str.format(": {}", src(w.s, p.span))! }
+                if p := v.payload { detail = str.format(": {}", src(w.s, p.span)) }
                 out.push(DocSymbol(
                     name: v.name.name,
                     kind: .Variant,
@@ -178,7 +178,7 @@ union_members :: fn(w: ^Walker, members: []const ast.UnionMember, out: ^List(Doc
                     range: v.span,
                     name_span: v.name.span,
                     children: empty_slice(DocSymbol),
-                ))!
+                ))
             }
             .Spread(sp) => w.expr(sp.ty)
             .When(x) => {
@@ -224,19 +224,19 @@ item :: fn(w: ^Walker, it: ^const ast.Item, out: ^List(DocSymbol)) needs Alloc {
                 range: it.span,
                 name_span: h.effect_.span,
                 children: empty_slice(DocSymbol),
-            ))!
+            ))
         }
         .Test(t) => {
             w.block(&t.body)
             word := if t.bench { "bench" } else { "test" }
             out.push(DocSymbol(
-                name: str.format("{} \"{}\"", word, t.name.bytes)!,
+                name: str.format("{} \"{}\"", word, t.name.bytes),
                 kind: .Test,
                 detail: "",
                 range: it.span,
                 name_span: t.name_span,
                 children: empty_slice(DocSymbol),
-            ))!
+            ))
         }
         .Intrinsic(e) => w.expr(e)
     }
@@ -312,7 +312,7 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
                         range: m.span,
                         name_span: n.span,
                         children: empty_slice(DocSymbol),
-                    ))!
+                    ))
                 }
             }
         }
@@ -325,7 +325,7 @@ top_binding :: fn(w: ^Walker, it: ^const ast.Item, b: ^const ast.Binding, out: ^
         range: it.span,
         name_span: name.span,
         children: children.items,
-    ))!
+    ))
 }
 
 /// The first file of module `m`, by file id.

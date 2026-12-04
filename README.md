@@ -12,7 +12,7 @@ fs    :: import "std/fs"
 arena :: import "std/arena"
 
 // Counts the lines of a file. The signature says everything it touches.
-count_lines :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
+count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     text := try fs.read_all(path)          // memory from whatever allocator is current
     defer free(text)
     n: usize = 0
@@ -20,7 +20,7 @@ count_lines :: fn(path: string) -> fs.ReadError!usize needs Fs + Alloc {
     return n
 }
 
-main :: fn() -> fs.ReadError!() needs Fs + Alloc + Out {
+main :: fn() -> IoError!() needs Fs + Alloc + Out {
     scratch := arena.new()                 // you choose where memory comes from
     defer scratch.deinit()
     with scratch.allocator() {

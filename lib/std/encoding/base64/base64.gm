@@ -49,7 +49,6 @@ pub DecodeError :: union {
 /// grow.
 pub AppendError :: union {
     Decode: DecodeError
-    Alloc: AllocError
 }
 
 // ---------------------------------------------------------------------------------
@@ -110,14 +109,14 @@ pub encode :: fn(src: []const u8, dst: []u8, o: Options) -> string {
 }
 
 /// Appends the encoding of `src` to `out`.
-pub encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) -> AllocError!() {
-    try out.reserve(encoded_len(src.len, o))
+pub encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) needs Alloc {
+    out.reserve(encoded_len(src.len, o))
     t := table(o.alphabet)
     group: [4]u8 = ---
     i: usize = 0
     while i < src.len {
         n := encode_group(src, i, t, o, group[..])
-        try out.extend(group[0..n])
+        out.extend(group[0..n])
         i += 3
     }
     return
@@ -208,14 +207,14 @@ pub decode :: fn(src: string, dst: []u8, o: Options) -> DecodeError![]u8 {
 
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
 /// invalid nothing is appended.
-pub decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!() {
+pub decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!() needs Alloc {
     data := try check(src, o)
-    try out.reserve(decoded_len_max(data))
+    out.reserve(decoded_len_max(data))
     group: [3]u8 = ---
     i: usize = 0
     while i < data {
         n := decode_group(src, data, i, o.alphabet, group[..])
-        try out.extend(group[0..n])
+        out.extend(group[0..n])
         i += 4
     }
     return

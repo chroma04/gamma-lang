@@ -5,18 +5,18 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "fix_applies_every_single_fix_until_the_program_checks", run: fix_applies_every_single_fix))!
-    out.push(kit.Test(name: "fix_leaves_ambiguous_diagnostics_and_reports_them", run: fix_leaves_ambiguous_diagnostics))!
-    out.push(kit.Test(name: "fix_changes_only_the_files_of_the_package", run: fix_changes_only_the_files_of_the_package))!
-    out.push(kit.Test(name: "json_diagnostics_have_locations_and_fixes", run: json_diagnostics_have_locations_and_fixes))!
-    out.push(kit.Test(name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions", run: fix_stray_braces_chained_comparisons))!
-    out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace))!
-    out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators))!
-    out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone))!
-    out.push(kit.Test(name: "fix_adds_the_import_and_the_module_prefix_of_std_names", run: fix_adds_the_import_and_the_module_prefix))!
-    out.push(kit.Test(name: "fix_qualifies_effect_operations", run: fix_qualifies_effect_operations))!
-    out.push(kit.Test(name: "fix_adds_undeclared_effects_to_signatures", run: fix_adds_undeclared_effects))!
-    out.push(kit.Test(name: "effects_not_named_as_written_get_no_needs_fix", run: effects_not_named_as_written))!
+    out.push(kit.Test(name: "fix_applies_every_single_fix_until_the_program_checks", run: fix_applies_every_single_fix))
+    out.push(kit.Test(name: "fix_leaves_ambiguous_diagnostics_and_reports_them", run: fix_leaves_ambiguous_diagnostics))
+    out.push(kit.Test(name: "fix_changes_only_the_files_of_the_package", run: fix_changes_only_the_files_of_the_package))
+    out.push(kit.Test(name: "json_diagnostics_have_locations_and_fixes", run: json_diagnostics_have_locations_and_fixes))
+    out.push(kit.Test(name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions", run: fix_stray_braces_chained_comparisons))
+    out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace))
+    out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators))
+    out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone))
+    out.push(kit.Test(name: "fix_adds_the_import_and_the_module_prefix_of_std_names", run: fix_adds_the_import_and_the_module_prefix))
+    out.push(kit.Test(name: "fix_qualifies_effect_operations", run: fix_qualifies_effect_operations))
+    out.push(kit.Test(name: "fix_adds_undeclared_effects_to_signatures", run: fix_adds_undeclared_effects))
+    out.push(kit.Test(name: "effects_not_named_as_written_get_no_needs_fix", run: effects_not_named_as_written))
 }
 
 /// Runs `gamma` with `args` in `dir`.
@@ -184,7 +184,7 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
 /// Runs `gamma fix main.gm` on `broken` in a directory of its own, expecting `fixed`
 /// afterwards and a clean check.
 fixes_to :: fn(t: ^kit.T, name, broken, fixed: string) -> kit.Fail!() needs kit.Run {
-    d := try t.scratch(str.format("{}/{}", t.name, name)!)
+    d := try t.scratch(str.format("{}/{}", t.name, name))
     main_gm := kit.join(d, "main.gm")
     try t.write(main_gm, broken)
     out := try run_in(t, d, [_]string("fix", "main.gm"))
@@ -253,7 +253,7 @@ chained_comparisons_are_left_alone :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
         d := try t.scratch(t.name)
         main_gm := kit.join(d, "main.gm")
         template := "f :: fn() -> i32 => 2\n\nmain :: fn() {\n    a := 1\n    b := 2\n    c := 3\n    if COND {\n    }\n}\n"
-        text := str.replace_alloc(template, "COND", cond)!
+        text := str.replace_alloc(template, "COND", cond)
         try t.write(main_gm, text)
         out := try run_in(t, d, [_]string("fix", "main.gm"))
         try t.check(not out.success(), "{}: the program was fixed:\n{}", cond, out.err)

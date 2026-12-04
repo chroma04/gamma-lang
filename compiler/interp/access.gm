@@ -25,6 +25,6 @@ string_literal :: fn(m: ^Machine, span: source.Span, bytes: []const u8, nul: boo
     n := u64(bytes.len) + (if nul { 1 } else { 0 })
     addr := try m.alloc_mem(span, n, 1, .Static, false)
     _ = m.mem.init(addr, bytes)
-    cache.put(key, addr)!
+    cache.put(key, addr)
     return addr
 }

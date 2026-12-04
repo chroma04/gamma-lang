@@ -113,7 +113,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
                 3 => { o.only = true }
                 _ => { color = x.value }
             }
-            .Pos(s) => args.push(s)!
+            .Pos(s) => args.push(s)
             _ => {
                 usage()
                 return 2
@@ -128,7 +128,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     // pipes, files and NO_COLOR.
     p := if color is "auto" { term.painter() } else { term.Painter(enabled: color is "always") }
     pattern := args[0]
-    full := if fold { str.format("(?i){}", pattern)! } else { str.format("{}", pattern)! }
+    full := if fold { str.format("(?i){}", pattern) } else { str.format("{}", pattern) }
     defer free(full)
     re := regex.compile(full) else e => {
         match e {
@@ -140,7 +140,6 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
                 eprint("^\n")
             }
             .TooBig => eprint("search: the pattern is too large\n")
-            .Alloc(_) => eprint("search: out of memory\n")
         }
         return 2
     }
@@ -158,10 +157,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
     }
     for name in files {
         text := fs.read_all(name) else e => {
-            match e {
-                .Io(err) => eprint("search: {}: {}\n", name, io.describe(err))
-                .Alloc(_) => eprint("search: {}: out of memory\n", name)
-            }
+            eprint("search: {}: {}\n", name, io.describe(e))
             failed = true
             continue
         }

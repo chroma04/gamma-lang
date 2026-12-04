@@ -17,7 +17,7 @@ render_region :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics,
     a := arena.new()
     defer a.deinit()
     text := with a.allocator() { region_text(sm, diags, file, lo, input, format) }
-    return dupe(text)!
+    return dupe(text)
 }
 
 region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
@@ -35,7 +35,7 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
             if (p.file, p.lo) <= k { break }
             at -= 1
         }
-        order.insert(at, i)!
+        order.insert(at, i)
     }
     out := list(u8)
     for i in order {
@@ -48,7 +48,7 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
         if not inside and d.severity is not .Error { continue }
         labels := list(diag.Label)
         for l in d.labels {
-            if s := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message))! }
+            if s := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
         }
         nd := diag.Diagnostic(
             severity: d.severity,
@@ -78,7 +78,7 @@ remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, 
 /// The report for a trap that happened at `t.span` while running the program of `c`.
 trap_report :: fn(c: ^const Compiled, t: ^const interp.Trap) -> string needs Alloc {
     out := list(u8)
-    out.write("trap: {}\n", t.message)!
+    out.write("trap: {}\n", t.message)
     span := t.span
     if span is source.DUMMY { return out.items }
     f := c.sm.file(span.file)
@@ -86,9 +86,9 @@ trap_report :: fn(c: ^const Compiled, t: ^const interp.Trap) -> string needs All
     if span.file is c.file and span.lo >= c.lo and span.lo <= c.lo + c.input.len.to(u32) {
         start := c.sm.file(c.file).line_col(c.lo)
         col := if at.line is start.line { at.col + 1 - start.col } else { at.col }
-        out.write("  at <repl>:{}:{}\n", at.line - start.line + 1, col)!
+        out.write("  at <repl>:{}:{}\n", at.line - start.line + 1, col)
     } else if span.file is not c.file {
-        out.write("  at {}:{}:{}\n", f.path, at.line, at.col)!
+        out.write("  at {}:{}:{}\n", f.path, at.line, at.col)
     }
     return out.items
 }

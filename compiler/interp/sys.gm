@@ -144,7 +144,7 @@ sys_strings :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!List(st
     out := list(string)
     for i in 0..us(sp.len) {
         s := try m.sys_src(span, items[i * 2 * ps..(i + 1) * 2 * ps])
-        out.push(s)!
+        out.push(s)
     }
     return out
 }
@@ -210,7 +210,7 @@ sys_read :: fn(m: ^Machine, span: source.Span, vals: []const []u8) -> Flow!i64 n
 /// The file-system services.
 sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8) -> Flow!i64 needs Run {
     h: i64 = -1
-    if args.len > 0 and op not in (tir.SysOp.FsOpen, .FsStat, .FsLstat, .FsRemove, .FsRename, .FsMakeDir, .FsRemoveDir, .FsOpenDir, .FsCwd, .FsCanonical, .FsReadLink, .FsSymlink, .FsSetMode, .FsSetModified) {
+    if args.len > 0 and op not in (.FsOpen, .FsStat, .FsLstat, .FsRemove, .FsRename, .FsMakeDir, .FsRemoveDir, .FsOpenDir, .FsCwd, .FsCanonical, .FsReadLink, .FsSymlink, .FsSetMode, .FsSetModified) {
         h = sys_int(m, args[0].ty, vals[0])
     }
     match op {
@@ -227,7 +227,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             )
             f := Fs.open(path, opts) else err => return sys_code(err)
             handle := sys_next_handle(&m.sys)
-            m.sys.files.put(handle, f)!
+            m.sys.files.put(handle, f)
             return handle
         }
         .FsClose => {
@@ -282,7 +282,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
             path := try m.sys_src(span, vals[0])
             d := Fs.open_dir(path) else err => return sys_code(err)
             handle := sys_next_handle(&m.sys)
-            m.sys.dirs.put(handle, d)!
+            m.sys.dirs.put(handle, d)
             return handle
         }
         .FsNextEntry => {
@@ -340,7 +340,7 @@ sys_fs :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals:
 /// The network services, run under the system's default `Net` handler.
 sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals: []const []u8) -> Flow!i64 needs Run {
     h: i64 = -1
-    if op not in (tir.SysOp.NetConnect, .NetListen) { h = sys_int(m, args[0].ty, vals[0]) }
+    if op not in (.NetConnect, .NetListen) { h = sys_int(m, args[0].ty, vals[0]) }
     match op {
         .NetConnect => {
             host := try m.sys_src(span, vals[0])
@@ -353,7 +353,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             }
             s := r else err => return sys_code(err)
             handle := sys_next_handle(&m.sys)
-            m.sys.streams.put(handle, s)!
+            m.sys.streams.put(handle, s)
             return handle
         }
         .NetListen => {
@@ -363,7 +363,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             thread.defaults(fn() needs Net { r = Net.listen(host, port) })
             l := r else err => return sys_code(err)
             handle := sys_next_handle(&m.sys)
-            m.sys.listeners.put(handle, l)!
+            m.sys.listeners.put(handle, l)
             return handle
         }
         .NetLocalPort => {
@@ -383,7 +383,7 @@ sys_net :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
             }
             s := r else err => return sys_code(err)
             handle := sys_next_handle(&m.sys)
-            m.sys.streams.put(handle, s)!
+            m.sys.streams.put(handle, s)
             return handle
         }
         .NetSend => {
@@ -503,7 +503,7 @@ sys_proc :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, val
         )
         c := Proc.spawn(argv.items, opts) else err => return sys_code(err)
         handle := sys_next_handle(&m.sys)
-        m.sys.procs.put(handle, c)!
+        m.sys.procs.put(handle, c)
         return handle
     }
     h := sys_int(m, args[0].ty, vals[0])

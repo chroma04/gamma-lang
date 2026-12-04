@@ -72,7 +72,7 @@ parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) ->
         i += 1
         // After `--`, everything is positional (a directory named `-x`).
         if a is "--" {
-            for rest in args[i..] { p.pos.push(rest)! }
+            for rest in args[i..] { p.pos.push(rest) }
             break
         }
         if opt := str.strip_prefix(a, "--") {
@@ -83,32 +83,32 @@ parse_args :: fn(args: []const string, value_opts, flag_opts: []const string) ->
                 inline = split.after
             }
             if contains(flag_opts, name) and inline is not null {
-                return !str.format("`--{}` takes no value", name)!
+                return !str.format("`--{}` takes no value", name)
             } else if contains(flag_opts, name) {
-                if not has_flag(&p, name) { p.flags.push(name)! }
+                if not has_flag(&p, name) { p.flags.push(name) }
             } else if contains(value_opts, name) {
                 v := inline else {
-                    if i >= args.len { return !str.format("`--{}` needs a value", name)! }
+                    if i >= args.len { return !str.format("`--{}` needs a value", name) }
                     i += 1
                     args[i - 1]
                 }
-                if value_of(&p, name) is not null { return !str.format("`--{}` given twice", name)! }
-                p.values.push(Pair(name: name, value: v))!
+                if value_of(&p, name) is not null { return !str.format("`--{}` given twice", name) }
+                p.values.push(Pair(name: name, value: v))
             } else {
-                return !str.format("unknown option `{}`", a)!
+                return !str.format("unknown option `{}`", a)
             }
         } else if a.starts_with("-") and a.len > 1 {
-            return !str.format("unknown option `{}`", a)!
+            return !str.format("unknown option `{}`", a)
         } else {
-            p.pos.push(a)!
+            p.pos.push(a)
         }
     }
     return p
 }
 
 root_of :: fn(dir: string) -> string!string needs Alloc + Fs {
-    if Fs.stat(dir) is !_ { return !str.format("{} does not exist", dir)! }
-    return find_root(dir) else !str.format("no gamma.toml found in {} or any parent directory (`gamma init` creates one)", dir)!
+    if Fs.stat(dir) is !_ { return !str.format("{} does not exist", dir) }
+    return find_root(dir) else !str.format("no gamma.toml found in {} or any parent directory (`gamma init` creates one)", dir)
 }
 
 /// How a package command failed: a bad command line (with the usage) or a plain error.
@@ -128,7 +128,7 @@ pub run_command :: fn(tool: string, command: string, args: []const string) -> u8
         "new" => new_package(args, true)
         "init" => new_package(args, false)
         "cache" => cache_command(args)
-        _ => !Failure.Usage(str.format("unknown command `{}`", command)!)
+        _ => !Failure.Usage(str.format("unknown command `{}`", command))
     }
     match result {
         !.Usage(e) => {
@@ -153,8 +153,8 @@ fetch :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err 
     p := try usage_failure(parse_args(args, [1]string("dir")[..], [2]string("offline", "locked")[..]))
     // The directory may also be given as `--dir`, as for the other commands.
     given := list(string)
-    for d in p.pos { given.push(d)! }
-    if d := value_of(&p, "dir") { given.push(d)! }
+    for d in p.pos { given.push(d) }
+    if d := value_of(&p, "dir") { given.push(d) }
     if given.len > 1 { return !Failure.Usage("more than one directory given") }
     dir := given.items.first() else "."
     root := root_of(dir) else e => { return !fail(e) }
@@ -178,10 +178,10 @@ relative_path :: fn(from, target: string) -> string needs Alloc {
     common: usize = 0
     while common < f.len and common < t.len and f[common] is t[common] { common += 1 }
     parts := list(string)
-    for _ in common..f.len { parts.push("..")! }
-    for x in t[common..] { parts.push(x)! }
+    for _ in common..f.len { parts.push("..") }
+    for x in t[common..] { parts.push(x) }
     if parts.len is 0 { return "." }
-    return str.join(parts.items, "/")!
+    return str.join(parts.items, "/")
 }
 
 add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
@@ -193,7 +193,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     root := root_of(value_of(&p, "dir") else ".") else e => { return !fail(e) }
     refs := list(string)
     for k in ("tag", "branch", "rev", "version") {
-        if value_of(&p, k) is not null { refs.push(k)! }
+        if value_of(&p, k) is not null { refs.push(k) }
     }
     sources: usize = 0
     for k in ("path", "git", "url") {
@@ -212,7 +212,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
             return !Failure.Usage("`--tag`, `--branch`, `--rev`, `--version` and `--subdir` need `--git`")
         }
         abs := canonicalize(path) else {
-            return !fail(str.format("cannot use the path {}: No such file or directory (os error 2)", path)!)
+            return !fail(str.format("cannot use the path {}: No such file or directory (os error 2)", path))
         }
         dep = NewDep.Path(relative_path(root, abs))
     } else if url := value_of(&p, "git") {
@@ -224,12 +224,12 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
             v := value_of(&p, k)!
             if k is "version" {
                 _ = load.parse_version_req(load.trim_ascii(v)) else e => {
-                    return !fail(str.format("invalid version requirement `{}`: {}", v, e)!)
+                    return !fail(str.format("invalid version requirement `{}`: {}", v, e))
                 }
             }
             reference = (key: k, value: v)
         } else if v := try newest_version(url) {
-            reference = (key: "version", value: str.format("^{}", load.version_string(v))!)
+            reference = (key: "version", value: str.format("^{}", load.version_string(v)))
         }
         dep = NewDep.Git(url: url, reference: reference, subdir: value_of(&p, "subdir"))
     } else {
@@ -238,12 +238,12 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     manifest_path := join(root, "gamma.toml")
     old_text := read_text(manifest_path) else e => { return !fail(e) }
     _ = load.parse_manifest(old_text) else e => {
-        return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg)!)
+        return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     }
     new_text := add_dependency(old_text, name, dep) else e => { return !fail(e) }
     // The manifest is checked as it would be written, and put back if resolving fails.
     _ = load.parse_manifest(new_text) else e => {
-        return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg)!)
+        return !fail(str.format("{}:{}: {}", manifest_path, e.line, e.msg))
     }
     write_atomic(manifest_path, new_text) else e => { return !fail(e) }
     _ = sync(root, Options(), Refresh.None, true) else e => {
@@ -306,7 +306,7 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             days: u64 = 30
             if v := value_of(&p, "older-than") {
                 days = str.parse_int(u64, v) else {
-                    return !Failure.Usage(str.format("`--older-than` needs a number of days, not `{}`", v)!)
+                    return !Failure.Usage(str.format("`--older-than` needs a number of days, not `{}`", v))
                 }
             }
             if has_flag(&p, "all") and value_of(&p, "older-than") is not null {
@@ -321,10 +321,10 @@ cache_command :: fn(args: []const string) -> Failure!() needs Alloc + Clock + En
             )
             report := clean(d, policy)
             print("{} in {}\n", summary(&report, policy.dry_run), d)
-            if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")!) }
+            if report.failures.len > 0 { return !fail(str.join(report.failures.items, "\n")) }
             return
         }
-        _ => return !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub)!)
+        _ => return !Failure.Usage(str.format("unknown `cache` subcommand `{}`: use `dir` or `clean`", sub))
     }
 }
 
@@ -343,7 +343,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         match v {
             "git" => {}
             "none" => { git_init = false }
-            _ => return !Failure.Usage(str.format("unknown --vcs `{}`: use `git` or `none`", v)!)
+            _ => return !Failure.Usage(str.format("unknown --vcs `{}`: use `git` or `none`", v))
         }
     }
     // A bad name is reported before anything is created.
@@ -359,20 +359,20 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
                 if e is .NotFound {
                     missing = true
                 } else {
-                    return !fail(str.format("cannot use {}: {}", dir, io_message(e))!)
+                    return !fail(str.format("cannot use {}: {}", dir, io_message(e)))
                 }
                 break
             }
             non_empty = true
             break
         }
-        if non_empty { return !fail(str.format("the directory {} exists and is not empty", dir)!) }
+        if non_empty { return !fail(str.format("the directory {} exists and is not empty", dir)) }
         if missing {
-            fs.make_dir_all(dir) else e => { return !fail(str.format("cannot create {}: {}", dir, io_message(e))!) }
+            fs.make_dir_all(dir) else e => { return !fail(str.format("cannot create {}: {}", dir, io_message(e))) }
             created_here = true
         }
     } else if not is_dir(dir) {
-        return !fail(str.format("{} is not a directory (`gamma new` creates one)", dir)!)
+        return !fail(str.format("{} is not a directory (`gamma new` creates one)", dir))
     }
     derived_from: ?string = null
     name := ""
@@ -380,13 +380,13 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         name = n
     } else {
         abs := canonicalize(dir) else {
-            return !fail(str.format("cannot use {}: No such file or directory (os error 2)", dir)!)
+            return !fail(str.format("cannot use {}: No such file or directory (os error 2)", dir))
         }
         dir_name := load.file_name(abs) else ""
         name = sanitize_name(dir_name)
         if problem := load.name_problem(name, "package") {
             if created_here { _ = Fs.remove_dir(dir) }
-            return !fail(str.format("the directory name `{}` gives the package name `{}`: {}; choose one with `--name`", dir_name, name, problem)!)
+            return !fail(str.format("the directory name `{}` gives the package name `{}`: {}; choose one with `--name`", dir_name, name, problem))
         }
         if name is not dir_name { derived_from = dir_name }
     }
@@ -401,7 +401,7 @@ new_package :: fn(args: []const string, create: bool) -> Failure!() needs Alloc 
         if f is "gamma.toml" { existing_manifest = true }
     }
     if existing_manifest {
-        print("     Created {} in {} (the existing gamma.toml is unchanged)\n", str.join(report.created.items, ", ")!, dir)
+        print("     Created {} in {} (the existing gamma.toml is unchanged)\n", str.join(report.created.items, ", "), dir)
     } else {
         print("     Created package `{}` in {}\n", name, dir)
     }

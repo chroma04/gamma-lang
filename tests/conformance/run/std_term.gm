@@ -43,7 +43,7 @@ painters :: fn() needs Env + Err + Out {
     }
 }
 
-main :: fn() -> AllocError!() needs Alloc + Env + Err + Out {
+main :: fn() needs Alloc + Env + Err + Out {
     buf: [term.SGR_MAX]u8 = ---
     styles := [_]term.Style(
         term.Style(),
@@ -60,10 +60,10 @@ main :: fn() -> AllocError!() needs Alloc + Env + Err + Out {
     off := term.Painter(enabled: false)
     out := list(u8)
     defer out.deinit()
-    try on.write(&out, term.Style(fg: .Green), "{} ok", 3)
-    try off.write(&out, term.Style(fg: .Green), " {} plain", 4)
-    try on.write(&out, term.Style(), " unstyled")
-    try term.write_sgr(&out, term.Style(bold: true))
+    on.write(&out, term.Style(fg: .Green), "{} ok", 3)
+    off.write(&out, term.Style(fg: .Green), " {} plain", 4)
+    on.write(&out, term.Style(), " unstyled")
+    term.write_sgr(&out, term.Style(bold: true))
     print("{:q}\n", out.items)
 
     on.print(term.Style(fg: .Yellow), "warn {}", 1)

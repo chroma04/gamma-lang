@@ -127,7 +127,7 @@ pow :: fn(r: Rat, exp: i32) -> Rat needs Alloc {
 pub write :: fn(r: Rat, out: ^List(u8)) needs Alloc {
     r.num.write_decimal(out)
     if r.is_integer() { return }
-    out.push('/')!
+    out.push('/')
     r.den.write_decimal(out)
 }
 

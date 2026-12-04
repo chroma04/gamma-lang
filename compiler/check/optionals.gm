@@ -8,16 +8,16 @@ opt_link :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr ne
     match cx.s.tys.kind(t) {
         .Optional(x) => {
             local := cx.new_local("<chain>", x, false, span)
-            cx.chain_links.push(ChainLink(local: local, value: v))!
+            cx.chain_links.push(ChainLink(local: local, value: v))
             return tir.mk(x, .Local(local), span)
         }
         .Error => return error_expr(cx.s, span)
         .Result(_) => {
-            cx.error(span, str.format("`?.` needs an optional, but this is the result `{}`; `(x else null)?.` discards the error", cx.show(t))!)
+            cx.error(span, str.format("`?.` needs an optional, but this is the result `{}`; `(x else null)?.` discards the error", cx.show(t)))
             return error_expr(cx.s, span)
         }
         _ => {
-            cx.error(span, str.format("`?.` needs an optional, but this is `{}`", cx.show(t))!)
+            cx.error(span, str.format("`?.` needs an optional, but this is `{}`", cx.show(t)))
             return error_expr(cx.s, span)
         }
     }
@@ -36,7 +36,7 @@ opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr ne
     first := cx.chain_links.len
     b := cx.expr(body, null)
     links := list(ChainLink)
-    while cx.chain_links.len > first { links.push(cx.chain_links.pop()!)! }
+    while cx.chain_links.len > first { links.push(cx.chain_links.pop()!) }
     bt := cx.infer.resolve(cx.s, b.ty)
     if tys.is_error(bt) { return b }
     plain := tys.is_unit(bt) or tys.kind(bt) is .Never
@@ -49,7 +49,7 @@ opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr ne
         .Optional(inner) := x else continue
         pat := tir.mk_pat(l.value.ty, .Some(tir.mk_pat(inner, .Bind(l.local), span)), span)
         cond := list(tir.CondPart)
-        cond.push(.Match(pat, l.value))!
+        cond.push(.Match(pat, l.value))
         absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) }
         value = tir.mk(ty, .If(tir.IfExpr(cond: cond.items, then: value, else_: absent)), span)
     }
@@ -65,8 +65,11 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
         .Optional(x) => return tir.mk(x, .Unwrap(v, false), span)
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t))!)
-            return error_expr(cx.s, span)
+            d := diag.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t)))
+            d.add_fix("remove `!`", source.Span(file: span.file, lo: inner.span.hi, hi: span.hi), "")
+            cx.s.emit(d)
+            // The value is what was meant: checking goes on with it.
+            return v
         }
     }
 }
@@ -90,7 +93,14 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
         }
         _ => {
             if not tys.mentions_error(lt) {
-                cx.error(lhs.span, str.format("`else` needs an optional or a result on its left, but this is `{}`", cx.show(lt))!)
+                d := diag.error(lhs.span, str.format("`else` needs an optional or a result on its left, but this is `{}`", cx.show(lt)))
+                d.add_fix("remove the `else` branch, which cannot run", source.Span(file: span.file, lo: lhs.span.hi, hi: span.hi), "")
+                cx.s.emit(d)
+                cx.else_after_error(capture, rhs)
+                // The value is what was meant, unless it does not fit where it goes either:
+                // that is one mistake, reported once.
+                if t := expect and cx.infer.resolve(cx.s, t).id is not lt.id { return error_expr(cx.s, span) }
+                return l
             }
             cx.else_after_error(capture, rhs)
             return error_expr(cx.s, span)
@@ -200,8 +210,10 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
             return tir.mk(ok, .Try(tir.TryExpr(expr: v, lift: lift, levels: levels)), span)
         }
         _ => {
-            cx.error(span, str.format("`try` needs an optional or a result, but this is `{}`", cx.show(vt))!)
-            return error_expr(cx.s, span)
+            d := diag.error(span, str.format("`try` needs an optional or a result, but this is `{}`", cx.show(vt)))
+            d.add_fix("remove `try`", source.Span(file: span.file, lo: span.lo, hi: operand.span.lo), "")
+            cx.s.emit(d)
+            return v
         }
     }
     if tys.kind(ret) in (.Optional(_), .Result(_)) {
@@ -211,13 +223,13 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
         // `try x` becomes `ok(x)` (only `ok` of a result is defined).
         if tys.kind(vt) is .Result(_) {
             edits := list(diag.Edit)
-            edits.push(diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: operand.span.lo), text: "ok("))!
-            edits.push(diag.Edit(span: source.Span(file: span.file, lo: operand.span.hi, hi: operand.span.hi), text: ")"))!
+            edits.push(diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: operand.span.lo), text: "ok("))
+            edits.push(diag.Edit(span: source.Span(file: span.file, lo: operand.span.hi, hi: operand.span.hi), text: ")"))
             d.add_fix_edits("write `ok(x)`", edits.items)
         }
         cx.s.emit(d)
     } else {
-        cx.error(span, str.format("`try` needs the function to return an optional or a result, not `{}`", cx.show(ret))!)
+        cx.error(span, str.format("`try` needs the function to return an optional or a result, not `{}`", cx.show(ret)))
     }
     return error_expr(cx.s, span)
 }
@@ -231,7 +243,7 @@ LiftResult :: union {
 }
 
 lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
-    uv := cx.s.union_variants(f) else return .Err(str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only a union error type lifts (§10.6); convert it with `else e => return !…`", cx.show(e), cx.show(f))!)
+    uv := cx.s.union_variants(f) else return .Err(str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only a union error type lifts (§10.6); convert it with `else e => return !…`", cx.show(e), cx.show(f)))
     found: ?u32 = null
     count := 0
     for i, v in enumerate(uv.variants) {
@@ -242,11 +254,11 @@ lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
     }
     if cx.s.spreads(f, e) {
         if count is 0 { return .Spread }
-        return .Err(str.format("`{}` both includes the variants of `{}` and has a variant carrying it, so lifting is ambiguous; handle the error explicitly", cx.show(f), cx.show(e))!)
+        return .Err(str.format("`{}` both includes the variants of `{}` and has a variant carrying it, so lifting is ambiguous; handle the error explicitly", cx.show(f), cx.show(e)))
     }
     if count is 1 { return .Ok(found else 0) }
-    if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so the error cannot be lifted (§10.6)", cx.show(f), cx.show(e))!) }
-    return .Err(str.format("`{}` has several variants carrying `{}`; handle the error explicitly", cx.show(f), cx.show(e))!)
+    if count is 0 { return .Err(str.format("`{}` has no variant carrying `{}`, so the error cannot be lifted (§10.6)", cx.show(f), cx.show(e))) }
+    return .Err(str.format("`{}` has several variants carrying `{}`; handle the error explicitly", cx.show(f), cx.show(e)))
 }
 
 /// `!e`: an error value of the expected result type.
@@ -272,6 +284,6 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
     }
     hint := ""
     if expect is null or expect is tys.bool_ty() { hint = " (`!e` makes an error; logical negation is `not e`)" }
-    cx.error(span, str.format("cannot infer the result type of `!e` here{}", hint)!)
+    cx.error(span, str.format("cannot infer the result type of `!e` here{}", hint))
     return error_expr(cx.s, span)
 }

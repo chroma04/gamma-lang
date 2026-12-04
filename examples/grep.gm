@@ -35,7 +35,7 @@ matches :: fn(line, pattern: string, ignore_case: bool) -> bool {
 
 // Searches one file and prints what the options ask for. Returns the number of
 // matching lines. The whole file is read into memory and released on every path.
-search :: fn(file, pattern: string, opts: Options) -> fs.ReadError!u32 needs Fs + Alloc + Out {
+search :: fn(file, pattern: string, opts: Options) -> IoError!u32 needs Fs + Alloc + Out {
     data := try fs.read_all(file)
     defer free(data)
 
@@ -55,11 +55,6 @@ search :: fn(file, pattern: string, opts: Options) -> fs.ReadError!u32 needs Fs 
         print("{}\n", found)
     }
     return found
-}
-
-describe :: fn(e: fs.ReadError) -> string => match e {
-    .Io(io_err) => io.describe(io_err)
-    .Alloc(_) => "out of memory"
 }
 
 usage :: fn() needs Err {
@@ -88,7 +83,7 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
                 if pattern is null {
                     pattern = p
                 } else {
-                    files.push(p) else Env.exit(2)
+                    files.push(p)
                 }
             }
             .Unknown(u) => {
@@ -116,7 +111,7 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
     failed := false
     for file in files {
         n := search(file, pat, opts) else e => {
-            eprint("grep: {}: {}\n", file, describe(e))
+            eprint("grep: {}: {}\n", file, io.describe(e))
             failed = true
             continue
         }
@@ -159,7 +154,7 @@ test "count only" {
 
 test "a missing file is an error that names the cause" {
     if !e := search("/no/such/file", "x", Options()) {
-        expect_eq(describe(e), "file or directory not found")
+        expect_eq(io.describe(e), "file or directory not found")
     } else {
         expect(false)
     }

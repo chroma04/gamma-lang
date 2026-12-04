@@ -54,12 +54,11 @@ to the second: `2026-10-12T04:38:42Z INFO message`.
 ListLog :: struct {
     pub list: ^List(u8)
     pub min: Level = .Debug
-    pub err: ?AllocError = null
 }
 ```
 
 A handler that appends records of level `min` and above to `list`, one line each, as
-`INFO message`. The first allocation failure is kept in `err` and later output is dropped.
+`INFO message`. The list grows with the `Alloc` handler of the `with` that installs it.
 
 ### `Discard`
 
@@ -116,7 +115,7 @@ handler Log for ^StampedLog needs Err + Clock
 ### `handler Log for ^ListLog`
 
 ```gamma
-handler Log for ^ListLog
+handler Log for ^ListLog needs Alloc
 ```
 
 ### `handler Log for ^Discard`
