@@ -557,6 +557,61 @@ test "the writer" {
     doc.deinit()
 }
 
+// `s` written as a JSON string literal byte by byte, to compare the writer with.
+quoted_slowly :: fn(s: string, out: ^List(u8)) needs Alloc {
+    out.push('"')
+    for c in s {
+        match c {
+            '"' => out.extend("\\\"")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            _ => out.push(c)
+        }
+    }
+    out.push('"')
+}
+
+test "long strings, with a special byte anywhere" {
+    // The writer and the parser take sixteen plain bytes at a time: put each kind of byte
+    // that is not plain at every position of strings around that size and longer.
+    specials := [_]string("\"", "\\", "\n", "\u{e9}", "\u{1f600}")
+    for special in specials {
+        for len in 0..40 {
+            for at in 0..=len {
+                text := list(u8)
+                defer text.deinit()
+                for k in 0..at { text.push(u8('a' + (k % 26).wrap(u8))) }
+                text.extend(special)
+                for k in at..len { text.push(u8('A' + (k % 26).wrap(u8))) }
+                out := list(u8)
+                defer out.deinit()
+                w := json.writer(&out)
+                ok(w.write_string(text.items))
+                want := list(u8)
+                defer want.deinit()
+                quoted_slowly(text.items, &want)
+                expect(out.items is want.items, "written as escaped byte by byte")
+                doc := ok(json.parse(out.items))
+                defer doc.deinit()
+                match doc.root {
+                    .String(t) => expect(t is text.items, "read back")
+                    _ => expect(false, "a string")
+                }
+            }
+        }
+    }
+    // A control character in a long string is an error at its offset.
+    expect(fails("\"0123456789abcdef0123\u{1}456789\"") is .ControlCharacter(21))
+    expect(fails("\"0123456789abcdef0123456789") is .UnexpectedEnd(27))
+    // So is a byte that is not UTF-8.
+    bad := list(u8)
+    defer bad.deinit()
+    bad.extend("\"0123456789abcdef0123")
+    bad.push(0xFF)
+    bad.extend("456789\"")
+    expect(fails(bad.items) is .InvalidUtf8(21))
+}
+
 test "writer errors" {
     out := list(u8)
     defer out.deinit()

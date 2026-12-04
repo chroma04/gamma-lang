@@ -154,7 +154,7 @@ perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, 
         .Out, .Err if op is 1 => m.native_terminal(kind, dst)
         .Out, .Err => {
             data := try m.read_string(span, args[0])
-            m.host_write(if kind is .Out { 1 } else { 2 }, data)
+            m.host_write(if kind is .Out { .Out } else { .Err }, data)
             free(data)
         }
         .Env => match op {

@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-03, s93)
+## State (2026-12-04, s96)
 - `main` = PRs #1–#150 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
   above it). Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -17,15 +17,8 @@
   bootstrap/build.sh then tools/test.sh (subsets for the Safe, s390x, aarch64, WASI
   lanes; Windows via cross-built gamma.exe + harness.exe), plus fuzz smoke, difftest,
   benchmarks, editors.
-- Last sessions: s77 perf round 10 (072); s78 shared template bodies (073); s79 LLVM
-  re-evaluated (074): stay on C; s79–s83 lowered IR (075), plan DONE: s81 interp from
-  LIR (tree evaluator deleted), s82 bounds-check elimination, s83 cgen from LIR for every
-  body, TIR body translation deleted, seed refreshed; cgen's whole-program analyses
-  (borrow.gm, may-exit, call depth) deliberately stay on TIR (075). s84 roadmap sweep
-  (076): what was done, measured and dropped; what is blocked (32-bit embedded needs a
-  software i128; Windows/FreeBSD/real-editor items need machines this box lacks).
-  s85 perf follow-ups (077): in-place results, `let` result hint, statement-run C
-  blocks, template forwarding; roadmap §2 now empty.
+- Last sessions (details: history.md, decisions/): s77-s85 perf rounds and the lowered IR
+  (072-077; cgen's whole-program analyses stay on TIR, 075); s84 roadmap sweep (076).
   s86 bug sweep (history.md): six small fixes; how to sweep: gotchas/bug-sweeps.md.
   s87 0.4.0 release prep + cleanup (`scripts/` folded into `tools/`).
   s88 Peregrine Fil-C evaluated for Safe on Windows/macOS (078): wait for ucontext.
@@ -42,6 +35,8 @@
   s92 refactor sweep (std/toml replaces the compiler's reader; roadmap/next.md).
   s93 design review (decisions/082), PR #153 (claude/gamma-language-review-hgm71k):
   user-approved changes, progress in 082 "Status".
+  s96 dogfooding (083, user-requested): `#simd` in std/str `find` and std/json strings,
+  `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
@@ -49,7 +44,8 @@
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split
-  (§21.7 is 3% of the spec). Drop candidates `[E]T`, `#simd`, `?x` need the user's go-ahead.
+  (§21.7 is 3% of the spec). Drop candidate `?x` needs the user's go-ahead; `[E]T` and
+  `#simd` stay, dogfooded s96 (083).
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
@@ -70,7 +66,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s92
+- history.md      compact project history, s1–s96
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

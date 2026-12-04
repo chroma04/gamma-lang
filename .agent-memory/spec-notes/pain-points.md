@@ -10,6 +10,13 @@ Before flagging, check "Settled" below: those are decided.
   error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
   removed from compiler/). Still only proposed: `b is 'é'` never
   matching bytes, `s.show(t)` strings only to format again (376).
+- Vector masks have no "index of the first set lane" (s96, std/str find, once): the
+  candidate loop tests all 16 lanes after `.any()`. Candidate: mask `first() -> ?usize`
+  (movemask+ctz); would also enable deflate's match-length compare (083). Add only if a
+  second use appears.
+- Small helper fns are costly in Debug builds (s96, std/json masks): frame + backtrace +
+  0xDD poison per call; inlining the expression made Debug parse 1.8× faster. Not a
+  language issue; consider cheaper frames for leaf fns without locals' addresses taken.
 - Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
   header fields from `next()` and they were overwritten by later rows. Fixed for the
   common case by `header()` (own copy); general rule for std: a reader that reuses its

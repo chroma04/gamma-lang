@@ -44,31 +44,29 @@ BracketKind :: union {
     MatchBrace
 }
 
-opener :: fn(k: BracketKind) -> Punct => match k {
-    .Paren => .LParen
-    .Bracket => .LBracket
-    .Brace, .MatchBrace => .LBrace
+/// What a bracket looks like, whatever it opens: `MatchBrace` is a `Brace` to look at.
+/// Open brackets are counted per shape.
+Shape :: union { Paren, Bracket, Brace }
+
+OPENER :: [Shape]Punct(Paren: .LParen, Bracket: .LBracket, Brace: .LBrace)
+CLOSER :: [Shape]Punct(Paren: .RParen, Bracket: .RBracket, Brace: .RBrace)
+
+shape :: fn(k: BracketKind) -> Shape => match k {
+    .Paren => .Paren
+    .Bracket => .Bracket
+    .Brace, .MatchBrace => .Brace
 }
 
-closer :: fn(k: BracketKind) -> Punct => match k {
-    .Paren => .RParen
-    .Bracket => .RBracket
-    .Brace, .MatchBrace => .RBrace
+/// The shape of the bracket that the closing `p` closes.
+closed_shape :: fn(p: Punct) -> Shape => match p {
+    .RParen => .Paren
+    .RBracket => .Bracket
+    _ => .Brace
 }
 
-/// The index into the open-bracket counts: parentheses, square brackets, braces.
-slot :: fn(k: BracketKind) -> usize => match k {
-    .Paren => 0
-    .Bracket => 1
-    .Brace, .MatchBrace => 2
-}
+opener :: fn(k: BracketKind) -> Punct => OPENER[shape(k)]
 
-/// The slot of the bracket that the closing `p` closes.
-closer_slot :: fn(p: Punct) -> usize => match p {
-    .RParen => 0
-    .RBracket => 1
-    _ => 2
-}
+closer :: fn(k: BracketKind) -> Punct => CLOSER[shape(k)]
 
 /// `p` if the token is a closing bracket.
 closing :: fn(k: TokenKind) -> ?Punct => match k {
@@ -91,8 +89,8 @@ Lexer :: struct {
     docs: List(DocComment)
     /// Currently open brackets, innermost last.
     brackets: List(Bracket)
-    /// How many brackets of each kind (`slot`) are open.
-    open_counts: [3]usize
+    /// How many brackets of each shape are open.
+    open_counts: [Shape]usize
     /// Bracket depths at which a `match` keyword was seen and whose body `{` has not been
     /// opened yet; the innermost is last.
     pending_matches: List(usize)
@@ -113,7 +111,7 @@ new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> L
         tokens: list(Token),
         docs: list(DocComment),
         brackets: list(Bracket),
-        open_counts: [3]usize(fill: 0),
+        open_counts: [Shape]usize(fill: 0),
         pending_matches: list(usize),
         pending_newline: null,
         joined_lines: list(u32),
@@ -560,7 +558,7 @@ flavors :: fn(c: u8) -> Flavors => match c {
 emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
     here := lx.span(lo, hi)
     if c := closing(kind) {
-        if lx.open_counts[closer_slot(c)] is 0 {
+        if lx.open_counts[closed_shape(c)] is 0 {
             lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c)))
             return
         }
@@ -611,7 +609,7 @@ close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
     lx.pending_newline = null
     here := lx.span(lo, lo)
     while b := lx.brackets.pop() {
-        lx.open_counts[slot(b.kind)] -= 1
+        lx.open_counts[shape(b.kind)] -= 1
         open := punct_text(opener(b.kind))
         d := diag.error(b.span, str.format("unclosed `{}`", open))
         d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open))
@@ -623,7 +621,7 @@ close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
 }
 
 open_bracket :: fn(lx: ^Lexer, kind: BracketKind, at: source.Span) needs Alloc {
-    lx.open_counts[slot(kind)] += 1
+    lx.open_counts[shape(kind)] += 1
     lx.brackets.push(Bracket(kind: kind, span: at))
 }
 
@@ -635,13 +633,13 @@ close_bracket :: fn(lx: ^Lexer, c: Punct, at: source.Span) needs Alloc {
     while i > 0 and closer(items[i].kind) is not c { i -= 1 }
     for k in i + 1..items.len {
         skipped := items[k]
-        lx.open_counts[slot(skipped.kind)] -= 1
+        lx.open_counts[shape(skipped.kind)] -= 1
         open := punct_text(opener(skipped.kind))
         d := diag.error(skipped.span, str.format("unclosed `{}`", open))
         d.add_label(at, str.format("this `{}` does not match the open `{}`", punct_text(c), open))
         lx.diags.push(d)
     }
-    lx.open_counts[closer_slot(c)] -= 1
+    lx.open_counts[closed_shape(c)] -= 1
     lx.brackets.truncate(i)
     depth := i
     while true {

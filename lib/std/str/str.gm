@@ -60,16 +60,34 @@ matches_at :: fn(s, needle: string, at: usize) -> bool {
     return true
 }
 
+// Sixteen bytes, compared at once.
+B16 :: #simd [16]u8
+
 /// The byte index of the first occurrence of `needle` in `s`, or `null`. An empty
 /// `needle` is found at index 0.
 pub find :: fn(s, needle: string) -> ?usize {
     if needle.len > s.len { return null }
     if needle.len is 0 { return 0 }
-    first := needle[0]
     last := s.len - needle.len
     i: usize = 0
+    // Sixteen starts at a time: only those where both the first and the last byte of the
+    // needle match are compared in full.
+    if last >= 16 {
+        first := B16(fill: needle[0])
+        final := B16(fill: needle[needle.len - 1])
+        end := needle.len - 1
+        while i + 16 <= last + 1 {
+            hits := B16.load(s[i..]).lanes_eq(first) & B16.load(s[i + end..]).lanes_eq(final)
+            if hits.any() {
+                for j in 0..16 {
+                    if hits[j] and matches_at(s, needle, i + j) { return i + j }
+                }
+            }
+            i += 16
+        }
+    }
     while i <= last {
-        if s[i] is first and matches_at(s, needle, i) { return i }
+        if s[i] is needle[0] and matches_at(s, needle, i) { return i }
         i += 1
     }
     return null

@@ -55,3 +55,5 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
   perform site, −3% with.gm; dropped: frame memset, consts as immediates)
 - 077 s85 perf follow-ups: results built in place, `let` result hint, statement-run C
   blocks, template forwarding; nested helpers dropped (numbers)
+- 083 s96 dogfooding `#simd` (std/str find, std/json strings; deflate dropped) and `[E]T`
+  (lexer, interp filter, doc); Debug cgen fixes for vector fill and mask tests (numbers)

@@ -172,7 +172,7 @@ sys_run :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, args: []^Node, vals
         }
         .SysWrite => {
             data := try m.sys_src(span, vals[1])
-            m.host_write(if sys_int(m, args[0].ty, vals[0]) is 2 { 2 } else { 1 }, data)
+            m.host_write(if sys_int(m, args[0].ty, vals[0]) is 2 { .Err } else { .Out }, data)
             return
         }
         .CpuCount => { n = i64(thread.cpu_count()) }
