@@ -1,7 +1,8 @@
 # Compile-time memory safety: a plan
 
-**Status: proposal.** This document has not been accepted. Nothing in it is part of the language until
-`gamma-spec.md` says so.
+**Status: accepted; phase 1 implemented.** The questions of section 9 are settled as
+recommended there. The rule of section 6.1 and the analysis of section 6.2 are §15.6 of
+`gamma-spec.md`, which is normative where the two differ; phases 2 to 4 are still plans.
 
 ## 1. Summary
 
@@ -236,9 +237,9 @@ Properties:
   cost, and only on request.
 - Calls through `^fn` values and second-class `fn` values carry no contract (optimistic).
 
-The spelling is open (section 9, question 3). An alternative to attributes is signature
-syntax next to `needs` (`-> []const T from l`). Attributes keep the grammar and the type
-system untouched.
+The spelling is attributes (section 9, question 3). The alternative was signature syntax
+next to `needs` (`-> []const T from l`); attributes keep the grammar and the type system
+untouched.
 
 ### 6.4 Allocation under `with`: regions without region types
 
@@ -315,15 +316,20 @@ error: `s` points into the items of `l`, which `l.push(2)` may have moved
 Each phase is one PR that leaves `main` green: spec, conformance tests, guide, CHANGELOG
 and `docs/architecture.md` in the same change.
 
-**Phase 0: agree on the design** (this document). Settle the questions of section 9.
+**Phase 0: agree on the design** (this document). Done: section 9 records the answers.
 
-**Phase 1: dead values with built-in kills.** About 600–900 lines.
+**Phase 1: dead values with built-in kills.** Done.
 - `compiler/check/dead.gm`: the analysis on TIR, structured like `check/cont_check.gm`
-  (evaluation order, fixed point for loops, defers on exit paths). It replaces the
-  local-return part of `check/escape.gm` and the certain part of `check/dangling.gm`,
-  which become one engine with a `certain` flag. The lint keeps using it in may-mode.
+  (evaluation order, fixed point for loops, defers on exit paths). `check/escape.gm` and
+  `check/dangling.gm` stay as they are for now: the new check leaves to them the direct
+  addresses they already reject (`return &x`, `p = &x` into an outer local), so that
+  each mistake gets one error. Merging the three into one engine, with the lint using it
+  in may-mode, is phase 3.
 - Kills: scope ends, `free`/`free_aligned`/`destroy` (core functions known by identity),
-  defers at exits, `with … on` completion.
+  defers at exits. A body that frees nothing and keeps no local's address beyond the call
+  it is given to cannot kill anything a local holds, so it is skipped; with that, the
+  check costs about 3% of `gamma check compiler`'s instructions. Kills at the completion of `with … on` move to phase 4 with the other
+  fiber-stack cases.
 - Spec: §1.3, §15.1 rewrite, a new section 15.6, §18.4 case 1 cross-reference, C.5/C.8 rows (rows
   for A, D, E above). Guide: 09-memory, 13-safety, for-rust/for-c pages.
 - Tests: `tests/conformance/check/` cases a–d and h from section 2, each with its accepted form
@@ -358,7 +364,9 @@ stack pointers kept past `with … on` through continuations. Independent of the
 small: a constant index or slice bound past a fixed-length array's end as a compile error
 (section 6.5).
 
-## 9. Open questions
+## 9. Questions, and how they were settled
+
+Each was settled as recommended.
 
 1. **Read-based dead values, with `len` and `addr()` exempt** (recommended), or
    access-based (only dereference, index and slice are uses: more permissive, but then

@@ -259,6 +259,9 @@ x-42 ....
   it traps by default; `out_of_memory(fn() { … })` recovers (§15.2).
 - Values copy bitwise and own nothing. Put `defer x.deinit()` right after acquiring.
   `std/str` results point into their argument.
+- A pointer or slice into freed memory or an ended local is dead: overwrite it or read
+  its `len`, nothing else. A use that is certain within one function is a compile error
+  (§15.6), such as returning what a `defer free` frees.
 - Arena: `a := arena.new(); defer a.deinit(); with a.allocator() { … }`.
 - `buf: [64]u8 = ---` is uninitialized. It is allowed only for plain data (numbers and
   arrays/structs of them; not bool, optionals, slices or pointers), and in generic code

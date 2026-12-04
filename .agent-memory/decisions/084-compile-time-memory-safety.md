@@ -1,11 +1,39 @@
-# 084 Compile-time memory safety: plan (s98, 2026-12-04) — PROPOSED, awaiting the user
+# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phase 1 done (s98), phase 2 next
 
 User brief (s98): beef up compile-time memory safety; permissive (reject only if provably
 unsafe), annotation-minimal (sacrifice power before demanding annotations); Safe = Fil-C
 stays the safety mode; Debug/Checked get static checks only (no run-time cost); breaking
 changes OK. Full plan, literature, alternatives: docs/design/compile-time-memory-safety.md.
 
-## Chosen shape (pending the user's answers to the doc's §9)
+## User's answers (s98): all four as recommended
+1 read-based dead values, `len`/`addr()` exempt · 2 growth fns (`push` etc.) get
+`#invalidates` · 3 attributes `#tied(p)`/`#invalidates(p)` · 4 Safe stays a run-time mode.
+
+## Phase 1 as built (spec §15.6 is normative)
+- compiler/check/dead.gm (`check_dead_values`, run in check/program.gm after
+  check_dangling_addresses). Anchors encoded u64: Local `l<<2`, Token(expr addr)`|1`,
+  Param `|2`, Own `|3`. Loop fixpoint; delivered values checked per leaf against the kill
+  log of the exit. errdefer on `return` of non-`!e` with unknown err → forget assigned.
+- Overlap with escape.gm/dangling.gm avoided, NOT merged (merge = phase 3): Return leaves
+  that `d_held` sees as direct addresses are skipped; `p = &x` with x in a deeper scope than
+  p drops Local(x) (`dv_without_outlived`), since §15.1 already reports the store.
+- Exempt reads: `s.len` (SliceLen of bare local), `addr()` of a local or of its `.ptr`.
+- Corpus gate: self-build + full tools/test.sh produced zero hits on correct code (the one
+  hit, tests/conformance/run/double_free.gm, double-frees on purpose: frees moved into a
+  helper so the Debug trap is still tested).
+- Speed (callgrind Ir, `gamma check compiler`, `gamma build compiler -o` both ways, call
+  commented out in a scratch copy): without pass 2,053M. First version: >2 min (upvar
+  scan was O(defs × program); now one pass, `dv_upvar_writes`) → 2,395M (+17%). Kept:
+  skip bodies with no free and no stored local address (`dv_scan` → `kills`), kill only
+  `addressed` locals at scope end, an address passed straight to a non-free call (method
+  receivers) does not count as stored, lazy copy in `dv_join`/`dv_inter`, sized arrays →
+  2,119M (+3.2%; ~2/3 of it is the prescan walk of all 5,024 bodies). Wall ~+5% (noisy).
+  Next idea if needed: fuse the prescan into check_dangling_addresses' walk.
+- Not done in phase 1: kills at `with … on` completion (moved to phase 4); a `break v`
+  conformance case (only `with`/`for`-with-value can deliver one; covered by code only).
+- Bug fixed alongside: literal-typed `&a` into `?^T`/`E!^T` (check/coerce.gm wrap path).
+
+## Chosen shape
 - Compile errors = *manifest* errors (incorrectness-logic sense): a spec-defined MUST
   analysis (∩ joins, JLS-ch.16 style, modelled on check/cont_check.gm) over locals only.
 - New rule "dead values": after an object's lifetime ends, pointers into it are dead; any

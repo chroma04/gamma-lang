@@ -131,6 +131,7 @@ In code examples, `...` stands for elided code and is not Gamma syntax.
 - **Undefined behavior (UB).** The program has no meaning. The complete list of operations that can cause UB is in §18.4; anything not on that list is defined, unspecified, implementation-defined, or a trap.
 - **Implementation-defined.** The implementation chooses and documents the behavior.
 - **Place.** An expression that denotes a storage location (§7.2).
+- **Dead value.** A pointer, many-pointer or slice into an object whose lifetime has ended (§15.6).
 
 ### 1.4 Conformance and build modes
 
@@ -2271,7 +2272,7 @@ Storage comes from four places:
 
 **Temporary arrays used as slices.** A temporary array that is sliced (§7.9), or that stands for a `[]const T` at a coercion site (§6.4), is held in an unnamed immutable local declared just before the statement it is part of, and lives until the end of that statement's block, as a local declared there would. Where that statement is the final expression that gives a block its value (§7.12), the statement containing that block is used instead, and so on outward, so `xs: []const i64 = if c { [_]i64(1) } else { [_]i64(2, 3) }` holds either array until the end of the block of `xs`. The rules below apply to it as to a named local: returning a slice of it, or storing one where it outlives the block, is an error. A constant's initializer (§17.2) is in no block; there a temporary lives as long as the evaluation, so a constant cannot keep a slice of one, and the array is made a constant of its own (`ARR :: [_]i64(1, 2)`, then `ARR[..]`).
 
-Using a pointer to an object after its lifetime ends is undefined behavior (§18.4). Gamma does not track lifetimes in general; it rejects only the cases where an address certainly outlives its object. With `x` a local or parameter of the function, and *an address of `x`* meaning `&x` (or `&` of a field or element of `x`), `x[..]` or a slice of an array `x`, those are:
+Using a pointer to an object after its lifetime ends is an error: the pointer is dead (§15.6). Gamma does not track lifetimes in general; it rejects only the uses that are certain, which §15.6 defines, and these direct cases. With `x` a local or parameter of the function, and *an address of `x`* meaning `&x` (or `&` of a field or element of `x`), `x[..]` or a slice of an array `x`, those are:
 
 - returning an address of `x`, by itself or held in another value (a tuple, struct, array, variant or error);
 - storing an address of `x`, by itself or held in another value, by assignment to a place that outlives `x`: one rooted at a local declared in an enclosing scope, at a local of an enclosing function (from a function literal or nested function, §11.6), or at a `#global`;
@@ -2279,7 +2280,7 @@ Using a pointer to an object after its lifetime ends is undefined behavior (§18
 
 Every local lives until the end of the block, arm or condition that declares it, so these rules matter most for the bindings of a loop and of patterns: a loop variable or pattern binding is a copy of the element or payload, and its storage is gone after its scope, or reused by the next iteration. A pointer into the original is written `&xs[i]`. Storing an address through a pointer or a slice, or passing it to a function that may keep it, is not rejected, since the target may live no longer than `x`; `gamma lint` reports the likely cases (`dangling-address`).
 
-*Note:* Debug builds poison freed allocations and dead stack frames, which detects most other dangling uses (§18.3).
+*Note:* Debug builds poison freed allocations and dead stack frames, which detects some other dangling uses at run time (§18.3); Safe builds detect all of them (§18.7).
 
 ### 15.2 Allocators
 
@@ -2349,6 +2350,53 @@ Assignment, argument passing and return copy values bitwise, like C. Copying a s
 ### 15.5 Alignment
 
 Every object is aligned to at least its type's alignment. Allocators must return memory aligned to the requested alignment (any power of two up to the page size). `make_aligned(T, n, align)` requests a larger alignment; its storage is released with `free_aligned(s, align)`.
+
+
+### 15.6 Dead values
+
+When an object's lifetime ends (§15.1), every pointer, many-pointer and slice into it is **dead**, wherever it is held. A dead value may be overwritten, and its length and address (`s.len`, `p.addr()`, `s.ptr.addr()`), which are integers, may be read. Any other use is an error: dereferencing, indexing or slicing it, passing, returning, storing or copying it, comparing it with `is`, or freeing it again. Where the rules below show that a use is of a value that is dead on every path reaching it, the use is a compile error. Any other use of a dead value that accesses memory has undefined behavior (§18.4, case 1), and traps in a Safe build (§18.7).
+
+The rules follow one function body at a time, through the values held in its own locals, from its statements and the signatures of the core functions named below. What they do not see is taken to be alive: memory reached through pointers, other functions' bodies, and the paths of `try` failures and `esc` exits. So the code they reject is wrong on every path that reaches it, and it always has an accepted form: use the value before it dies, or not at all.
+
+**Tracked locals.** A local or parameter is *tracked* if its type is a pointer of any kind, a slice or `rawptr`, or an optional of one, its address is never taken (`&x`, as for a receiver `x.f()` whose parameter is a pointer), and no function or handler literal assigns it.
+
+**Anchors.** At each point of the body, a tracked local has a set of *anchors*: what its value is certainly derived from. An anchor is the storage of a local of the function, or one value, produced by one evaluation of an expression.
+
+- An address of a local `x` (`&x`, `&` of a field or array element of `x`, a slice of an array `x`, including a temporary array, §15.1) has the anchor *the storage of `x`*.
+- A pointer, slice or address derived from a value `q` has the anchors of `q`: `&q^`, `&q.f` and `&q[i]` through a pointer or slice `q`, `q[a..b]`, `q + n`, `q - n`, `q.cast(P)`, `q.get_ptr(i)`, `q.ptr`, `q!`, `try q`, a value bound from `q` by a pattern's name or its `?`/`!` payload, and an implicit coercion of `q` (§6.4).
+- A tracked local's value has the local's anchors. A tuple, struct, array, variant or error value has the anchors of all its parts.
+- An `if`, `match` or `else` value has the anchors that every one of its branches has.
+- Any other pointer value is a new value, its own anchor: a call's result, a value loaded from memory, an untracked local's or a `#global`'s value, a parameter's value on entry.
+
+Initializing or assigning a tracked local gives it the anchors of the value; a value with none is its own anchor, so that freeing it is seen through its copies.
+
+**Kills.** A kill makes dead every tracked local that holds one of its anchors:
+
+- The end of the scope of a local `x` (§4.6) kills the storage of `x`, after the deferred statements of the scope have run: the end of a block, of a `match` arm, and of the `then` branch of an `if` or one iteration of a loop for the bindings of its condition.
+- A call of `free`, `free_aligned` or `destroy` (§21.2) kills the anchors of its first argument. Freeing a value anchored at the storage of a local is a compile error, since no allocator provided it.
+- An exit (`return`, `break`, `continue`, the end of a block) runs the deferred statements of the scopes it leaves, innermost first, and ends their locals. An `errdefer` runs on a `return` of a value written `!e`. On a `return` from a function returning `E!T` with any other value, the tracked locals that an `errdefer` it leaves assigns lose their anchors.
+
+**Joins.** Where paths meet (after an `if`, a `match`, an `else`, `and` or `or`, at the start of each iteration of a loop, and after a loop or a labelled `with`), a tracked local keeps the anchors it has on every path, and is dead only if it is dead on every path. A loop is followed until its first iteration's state stops changing.
+
+**Delivered values.** A value given by a block (§7.12), by a `break` or by a `return` must not be dead when it arrives: it is a compile error if a kill made on the way out, by the deferred statements and the ends of the scopes it leaves, hits an anchor that the value has on that branch. Each branch of an `if` or `match` that gives the value is judged by itself.
+
+```
+shouted :: fn(name: string) -> string needs Alloc {
+    buf := dupe(name)
+    defer free(buf)
+    buf[0] = '*'
+    return buf[1..]           // error: returned, but the deferred `free` frees `buf` first
+}
+
+reuse :: fn() needs Alloc + Out {
+    buf := make(u8, 16)
+    free(buf)
+    print("{}\n", buf.len)   // allowed: the length of a dead slice
+    buf[0] = 1                // error: `buf` is used after it was freed
+}
+```
+
+*Rationale:* C makes a pointer to an ended object indeterminate, which is why using one is undefined rather than checked; Gamma keeps the rule and rejects the uses that are certain. The analysis is defined here, and not left to implementations, so that every implementation rejects the same programs (§23.2). It needs no annotations and follows no other function's body, so it misses what crosses a call; Safe builds catch everything else at run time (§18.7), and `gamma lint` reports likely cases (`dangling-address`, `stale-element-pointer`).
 
 ---
 
@@ -2620,7 +2668,7 @@ Debug builds may skip optimizations, including handler specialization; this neve
 
 The following, and only the following, have undefined behavior in Checked and Fast builds (Debug builds catch some of them, §18.3; Safe builds turn most of them into traps, §18.7):
 
-1. Accessing an object outside its lifetime: use after `free`, use of a dangling pointer to a dead local or fiber stack.
+1. Accessing an object outside its lifetime: use after `free`, use of a dangling pointer to a dead local or fiber stack. (The uses of a dead value that are certain are compile errors, §15.6.)
 2. Accessing memory through a pointer `^T` that is misaligned for `T`, or that does not point to `@size_of(T)` bytes of one object (for example a `^u64` to the last four bytes of an array, or a `downcast_unchecked` to an `Outer` that the object is not the start of, when the access runs past the object). Accessing in-bounds, aligned bytes as another type is defined (below).
 3. Indexing or slicing out of bounds in Fast builds (§18.2), and any access through a many-pointer outside its allocation; pointer arithmetic that leaves an allocation (other than one-past-the-end); subtracting or comparing many-pointers into different allocations.
 4. Writing to an object through a pointer derived (by `cast`) from a `const` pointer when the object is a constant, string literal, or otherwise in read-only static memory.
@@ -3680,6 +3728,7 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 - **Unions are tagged and matches exhaustive** (§8.6). Integers become enums only through `from_tag`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
 - **Arithmetic is never undefined.** Overflow without a check gives an unspecified value, so an optimizer cannot use overflow to delete a program's own safety checks; undefined behavior is confined to a closed list of memory and concurrency errors that cannot be checked cheaply (§18.4). The overflow flavors are spelled by the sigil story: `+%` wraps, `+|` saturates, `+?` gives an optional; their method forms follow the conversions, where `wrap`, `sat` and `checked` name the flavors and the plain name is checked (`x.to(T)`, `x.wrap(T)`, `x.checked(T)`; `x.pow(n)`, `x.pow_checked(n)`).
 - **Literals are typed by inference, not defaults.** `count := 0` takes its type from how `count` is used, and a literal that does not fit its type is an error, not a wrap (§6.1). Only a literal that nothing constrains falls back: to `usize` if it counts or positions something (a range bound, a length, an index, a shift amount), otherwise `i32` or `f64`.
+- **A dead pointer is rejected where its death is certain.** Using a value after a `free` or a scope end that it certainly points into is a compile error (§15.6). The rule follows one body and the core functions' signatures and needs no annotations; it does not try to prove the rest safe, which is what Safe builds are for (§18.7).
 - **`usize` is not `u64`.** Code correct on a 64-bit target must not silently break on a 32-bit one (§5.1).
 - **Ignored results must be discarded explicitly** (`_ = f()`), so an unhandled error is always visible in the source (§7.14).
 - **Struct construction is by name only**, so reordering fields can never silently change a constructor's meaning, and `S(x)` with one positional argument is always a conversion (§7.11).
@@ -3723,7 +3772,10 @@ The first four already exist, each with its cost and its code visible where it i
 | --- | --- | --- |
 | User-defined traits / interfaces / typeclasses | P5 | implicit, global resolution (C.6) |
 | Operator overloading | P2 | operators would hide calls and costs |
-| Move semantics, destructors or a `#no_copy` marker | P1 | an ownership system; Debug tagging catches the double frees it would prevent |
+| Move semantics, destructors or a `#no_copy` marker | P1 | an ownership system; Debug tagging catches the double frees it would prevent, and the certain ones are compile errors (§15.6) |
+| Borrow checking, or lifetimes in pointer types | P1, P5 | rejects correct programs to prove incorrect ones absent, and asks for annotations; §15.6 rejects only what is certainly wrong, Safe builds catch the rest (§18.7) |
+| Compile errors that depend on the build mode (a stricter Safe mode) | §23.2 | a program would compile in one mode and not another; every mode accepts the same programs |
+| Inferring which calls free or move memory from their bodies | P5 | a body's change would break its callers; §15.6 knows only the core functions' signatures |
 | Lexicographic ordering of structs | P4 | field order records layout, not priority; order key tuples instead |
 | Bitwise equality for floats (to find NaN keys) | one feature per job | two notions of equality is worse than one documented caveat |
 | A default literal type without inference | P4 | `i := 0; while i < xs.len` would fail or wrap |

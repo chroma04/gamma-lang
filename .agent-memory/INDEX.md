@@ -3,7 +3,7 @@
 ## State (2026-12-04, s98)
 - `main` = PRs #1–#155 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
-  No `## Unreleased` section yet. Release recipe: docs/versioning.md;
+  Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
   editors/* (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
   src/parser.c metadata), docs/editors.md (`git grep` the old version; the vscode lock's `asynckit 0.4.0` is a dependency).
@@ -35,13 +35,14 @@
   s96 dogfooding (083, user-requested): `#simd` in std/str `find` and std/json strings,
   `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
   s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
-  s98 compile-time memory safety PLAN (084, docs/design/compile-time-memory-safety.md):
-  awaits the user's answers to the doc's §9; no compiler change yet.
+  s98 compile-time memory safety (084, user-approved): plan doc + phase 1 = spec §15.6
+  dead values, compiler/check/dead.gm; literal `&a` into `?^T` bug fixed. `## Unreleased`
+  started in CHANGELOG (Breaking: dead values).
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- If the user approved decisions/084: phase 1 of the memory-safety plan (roadmap/next.md §0).
+- Memory-safety phase 2 (roadmap/next.md §0, decisions/084).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split

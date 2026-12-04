@@ -1,0 +1,1035 @@
+// Dead values (§15.6): a pointer into an object whose lifetime has ended is dead, and a use
+// of a local that holds a dead value on every path reaching the use is a compile error, as
+// is a value that is dead when a block, a `break` or a `return` delivers it.
+//
+// The analysis walks each function body once in evaluation order, with loops iterated to a
+// fixed point, as the continuation check does (cont_check.gm). It knows, for each tracked
+// local, the *anchors* of its value: what the value is certainly derived from. An anchor is
+// the storage of a local (`&x`, a slice of an array `x`), or a value that came from outside
+// the function's locals (a call, a load, a parameter), named by where it came from. The
+// end of a local's scope kills its storage; `free`, `free_aligned` and `destroy` kill the
+// anchors of their argument. Where paths meet, a local keeps only the anchors it has on
+// every path, and is dead only if it is dead on every path, so what is reported is certain.
+//
+// Tracked locals are those of a pointer, many-pointer, slice or `rawptr` type (or an
+// optional of one) whose address is never taken and that no nested function assigns:
+// nothing but the function's own statements can change them. The direct forms that
+// `check_escapes` and `check_dangling_addresses` report (returning `&x`) are left to them.
+
+/// The storage of local `l`.
+dv_local :: fn(l: u32) -> u64 => u64(l) << 2
+/// The value produced by the expression at address `site` (plus a component index).
+dv_token :: fn(site: usize) -> u64 => (u64(site) << 2) | 1
+/// The value parameter `l` arrived with.
+dv_param :: fn(l: u32) -> u64 => (u64(l) << 2) | 2
+/// The value local `l` was declared with, when nothing more is known of it.
+dv_own :: fn(l: u32) -> u64 => (u64(l) << 2) | 3
+
+/// The local whose storage `a` is, if it is a `dv_local` anchor.
+dv_local_of :: fn(a: u64) -> ?u32 {
+    if a & 3 is not 0 { return null }
+    return (a >> 2).wrap(u32)
+}
+
+/// The set holding only `a`.
+dv_one :: fn(a: u64) -> []const u64 needs Alloc {
+    out := list(u64)
+    out.push(a)
+    return out.items
+}
+
+/// Why a value died: freed by the call at `span`, or (`freed` false) the end of the scope of
+/// `local`, declared at `span`.
+DvKill :: struct {
+    span: source.Span
+    freed: bool
+    local: u32
+}
+
+DvFact :: struct {
+    anchors: []const u64
+    dead: bool
+    why: DvKill
+}
+
+/// The facts on the paths reaching a point; `live` is false where no path does.
+DvState :: struct {
+    live: bool
+    facts: []const DvFact
+}
+
+/// A value an expression may produce, with its anchors: one per branch of an `if` or a
+/// `match`, so that a value delivered out of a block is judged on each path.
+DvLeaf :: struct {
+    e: ^Expr
+    anchors: []const u64
+}
+
+DvDefer :: struct {
+    is_err: bool
+    body: ^Expr
+}
+
+DvScope :: struct {
+    locals: List(u32)
+    defers: List(DvDefer)
+}
+
+/// An enclosing loop or labelled `with`: its label, the number of scopes outside it, and
+/// the states and values of its `continue`s and `break`s.
+DvLoop :: struct {
+    label: u32
+    depth: usize
+    is_loop: bool
+    cont: DvState
+    brk: DvState
+    leaves: List(DvLeaf)
+}
+
+DvLogged :: struct {
+    anchor: u64
+    why: DvKill
+}
+
+DvError :: struct {
+    span: source.Span
+    message: string
+    at: source.Span
+    label: string
+}
+
+DvWalk :: struct {
+    s: ^Sema
+    def: ^const tir.FnDef
+    fid: usize
+    tracked: []bool
+    /// Whether each local's storage may be pointed into: only those are killed at the end
+    /// of their scope.
+    addressed: []bool
+    scopes: List(DvScope)
+    loops: List(DvLoop)
+    errors: List(DvError)
+    /// The kills made while leaving scopes for an exit, which a delivered value is judged
+    /// against.
+    log: List(DvLogged)
+    logging: bool
+    /// The function's body, whose value is judged as a returned one.
+    root: ?^tir.Block
+    /// Whether the local being read is the argument of `free` (a second free).
+    freeing: bool
+    dead_end: DvState
+}
+
+/// Reports the uses of dead values in every function but the instances of generic ones,
+/// which repeat their template's.
+check_dead_values :: fn(s: ^Sema) needs Alloc {
+    errors := list(DvError)
+    writes := dv_upvar_writes(s)
+    for i in 0..s.defs.len {
+        if s.fns[i].instance is not null { continue }
+        def := &s.defs[i]
+        body := def.body else continue
+        scan := dv_scan(s, i, writes[i].items)
+        // Without a free and without the address of a local, nothing dies that a local
+        // could point into.
+        if not scan.kills { continue }
+        w := DvWalk(s: s, def: def, fid: i, tracked: scan.tracked, addressed: scan.addressed, scopes: list(DvScope), loops: list(DvLoop), errors: list(DvError), log: list(DvLogged), logging: false, root: null, freeing: false, dead_end: DvState(live: false, facts: empty_slice(DvFact)))
+        facts := list(DvFact)
+        for _ in def.locals { facts.push(DvFact(anchors: empty_slice(u64), dead: false, why: DvKill(span: source.DUMMY, freed: false, local: 0))) }
+        for p in def.params {
+            if w.tracked[p] { facts[p].anchors = dv_one(dv_param(p)) }
+        }
+        if .Block(b) := body.kind { w.root = b }
+        leaves := list(DvLeaf)
+        st := DvState(live: true, facts: facts.items)
+        w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+        for p in def.params { w.scopes[0].locals.push(p) }
+        st = w.dv_expr(body, st, &leaves)
+        if st.live {
+            // The body's block logged the kills at its end (dv_block); the parameters end
+            // after them.
+            w.logging = true
+            if w.root is null { w.log.truncate(0) }
+            _ = w.dv_leave(st, 0, .Normal)
+            w.logging = false
+            w.dv_check_leaves(leaves.items, .Return)
+        }
+        errors.extend(w.errors.items)
+    }
+    seen := list(source.Span)
+    for e in errors {
+        if e.span in seen { continue }
+        seen.push(e.span)
+        d := diag.error(e.span, e.message)
+        if e.at is not source.DUMMY { d.add_label(e.at, e.label) }
+        s.emit(d)
+    }
+}
+
+/// Whether a value of type `t` is a pointer of some kind, or an optional of one.
+dv_ptrish :: fn(s: ^Sema, t: Ty) -> bool {
+    match s.tys.kind(t) {
+        .Ptr(_), .ManyPtr(_), .Slice(_), .Rawptr => return true
+        .Optional(inner) => return dv_ptrish(s, inner)
+        _ => return false
+    }
+}
+
+/// For each local of function `f`: whether the analysis follows it.
+/// What the analysis of function `f` needs to know before it starts: which locals are
+/// tracked, which may be pointed into, and whether the body kills anything at all.
+DvScan :: struct {
+    tracked: []bool
+    addressed: []bool
+    kills: bool
+}
+
+dv_scan :: fn(s: ^Sema, f: usize, upvar_writes: []const u32) -> DvScan needs Alloc {
+    def := &s.defs[f]
+    out := DvScan(tracked: make_fill(def.locals.len, false), addressed: make_fill(def.locals.len, false), kills: false)
+    for i, l in enumerate(def.locals) { out.tracked[i] = dv_ptrish(s, l.ty) }
+    if body := def.body { dv_scan_expr(s, body, &out) }
+    // A nested function that assigns a local, or takes its address, may change it whenever
+    // it runs.
+    for l in upvar_writes {
+        if usize(l) < out.tracked.len { out.tracked[l] = false }
+    }
+    return out
+}
+
+/// For each function, the locals of it that nested functions assign or take the address of.
+dv_upvar_writes :: fn(s: ^Sema) -> []List(u32) needs Alloc {
+    out := list(List(u32))
+    for _ in 0..s.defs.len { out.push(list(u32)) }
+    for j in 0..s.defs.len {
+        if s.defs[j].parent is null { continue }
+        b := s.defs[j].body else continue
+        dv_upvar_assigns(s, j, b, out.items)
+    }
+    return out.items
+}
+
+dv_scan_expr :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
+    match e.kind {
+        .AddrOf(p), .AddrOfTemp(p) => if l := root_local(s, p) {
+            out.tracked[l] = false
+            out.addressed[l] = true
+            out.kills = true
+        }
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and l := d_root(s, sl.base) {
+            out.addressed[l] = true
+            out.kills = true
+        }
+        .Call(callee, args) => {
+            if .Fn(c) := callee and dv_frees(s, c) {
+                out.kills = true
+            } else {
+                // An address given straight to a call (a receiver `l.push(x)`) is consumed
+                // by it: the call's result is a new value, so no local or delivered value
+                // holds the address, and the local need not be killed for it.
+                if .Indirect(f) := callee { dv_scan_expr(s, f, out) }
+                for i in 0..args.len { dv_scan_arg(s, &args[i], out) }
+                return
+            }
+        }
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
+}
+
+/// Scans an argument of a call that does not free.
+dv_scan_arg :: fn(s: ^Sema, e: ^Expr, out: ^DvScan) {
+    x := dv_bare(e)
+    match x.kind {
+        .AddrOf(p), .AddrOfTemp(p) => {
+            if l := root_local(s, p) { out.tracked[l] = false }
+            tir.for_each_child(p, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
+        }
+        .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) and d_root(s, sl.base) is not null {
+            tir.for_each_child(x, fn(c: ^Expr) { dv_scan_expr(s, c, out) })
+        } else {
+            dv_scan_expr(s, e, out)
+        }
+        _ => dv_scan_expr(s, e, out)
+    }
+}
+
+/// Adds to `out[f]` each local of function `f` that the body `e` of nested function `j`
+/// assigns or takes the address of.
+dv_upvar_assigns :: fn(s: ^Sema, j: usize, e: ^Expr, out: []List(u32)) needs Alloc {
+    mark :: fn(p: ^Expr) {
+        if r := dv_upvar_root(s, p) and a := dv_ancestor(s, j, r.levels) { out[a].push(r.local) }
+    }
+    stmts :: fn(b: ^tir.Block) {
+        for st in b.stmts {
+            match st {
+                .Assign(place, _) => mark(place)
+                .AssignTuple(places, _) => for p in places {
+                    if x := p { mark(x) }
+                }
+                _ => {}
+            }
+        }
+    }
+    match e.kind {
+        .AddrOf(p), .AddrOfTemp(p) => mark(p)
+        .Block(b) => stmts(b)
+        .Loop(x) => stmts(x.body)
+        _ => {}
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { dv_upvar_assigns(s, j, c, out) })
+}
+
+/// The upvar a place is rooted at, through fields and array elements.
+dv_upvar_root :: fn(s: ^Sema, e: ^Expr) -> ?(levels: u32, local: u32) {
+    match e.kind {
+        .Upvar(levels, l) => return (levels: levels, local: l)
+        .Field(base, _) => return dv_upvar_root(s, base)
+        .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_) { return dv_upvar_root(s, base) }
+        _ => {}
+    }
+    return null
+}
+
+/// The function `levels` frames out from function `j`.
+dv_ancestor :: fn(s: ^Sema, j: usize, levels: u32) -> ?u32 {
+    k := j.to(u32)
+    for _ in 0..levels {
+        k = s.defs[k].parent else return null
+    }
+    return k
+}
+
+// ---------------------------------------------------------------------------------
+// Anchor sets and states
+// ---------------------------------------------------------------------------------
+
+dv_inter :: fn(a, b: []const u64) -> []const u64 needs Alloc {
+    if a.len is 0 or b.len is 0 { return empty_slice(u64) }
+    if dv_subset(a, b) { return a }
+    out := list(u64)
+    for x in a {
+        if x in b { out.push(x) }
+    }
+    return out.items
+}
+
+/// Whether every anchor of `a` is in `b`.
+dv_subset :: fn(a, b: []const u64) -> bool {
+    for x in a {
+        if x not in b { return false }
+    }
+    return true
+}
+
+dv_union :: fn(a, b: []const u64) -> []const u64 needs Alloc {
+    if a.len is 0 { return b }
+    if b.len is 0 { return a }
+    out := list(u64)
+    out.extend(a)
+    for x in b {
+        if x not in a { out.push(x) }
+    }
+    return out.items
+}
+
+dv_same_set :: fn(a, b: []const u64) -> bool {
+    if a.len is not b.len { return false }
+    for x in a {
+        if x not in b { return false }
+    }
+    return true
+}
+
+/// The anchors a value has on every path: those of all its leaves.
+dv_must :: fn(leaves: []const DvLeaf) -> []const u64 needs Alloc {
+    if leaves.len is 0 { return empty_slice(u64) }
+    acc := leaves[0].anchors
+    for x in leaves[1..] { acc = dv_inter(acc, x.anchors) }
+    return acc
+}
+
+dv_join :: fn(a, b: DvState) -> DvState needs Alloc {
+    if not a.live { return b }
+    if not b.live { return a }
+    if a.facts.ptr is b.facts.ptr { return a }
+    // Copied only from the first fact that the join changes.
+    out: ?[]DvFact = null
+    for i in 0..a.facts.len {
+        fa := a.facts[i]
+        fb := b.facts[i]
+        if fa.anchors.len is 0 and not fa.dead { continue }
+        anchors := dv_inter(fa.anchors, fb.anchors)
+        dead := fa.dead and fb.dead
+        if anchors.len is fa.anchors.len and dead is fa.dead { continue }
+        if out is null { out = dupe(a.facts) }
+        out![i] = DvFact(anchors: anchors, dead: dead, why: fa.why)
+    }
+    facts := out else return a
+    return DvState(live: true, facts: facts)
+}
+
+dv_same :: fn(w: ^DvWalk, a, b: DvState) -> bool {
+    if a.live is not b.live { return false }
+    if not a.live { return true }
+    for i in 0..a.facts.len {
+        if not w.tracked[i] { continue }
+        if a.facts[i].dead is not b.facts[i].dead { return false }
+        if not dv_same_set(a.facts[i].anchors, b.facts[i].anchors) { return false }
+    }
+    return true
+}
+
+/// `st` with local `l` holding a live value with anchors `anchors`.
+dv_assign :: fn(w: ^DvWalk, st: DvState, l: u32, anchors: []const u64) -> DvState needs Alloc {
+    if not st.live or not w.tracked[l] { return st }
+    facts := dupe(st.facts)
+    facts[l] = DvFact(anchors: anchors, dead: false, why: facts[l].why)
+    return DvState(live: true, facts: facts)
+}
+
+/// `st` after the storage or values `anchors` stop existing, for the reason `why`.
+dv_kill :: fn(w: ^DvWalk, st: DvState, anchors: []const u64, why: DvKill) -> DvState needs Alloc {
+    if not st.live or anchors.len is 0 { return st }
+    if w.logging {
+        for a in anchors { w.log.push(DvLogged(anchor: a, why: why)) }
+    }
+    facts: ?[]DvFact = null
+    for i in 0..st.facts.len {
+        f := st.facts[i]
+        if not w.tracked[i] or f.dead { continue }
+        hit := false
+        for a in anchors {
+            if a in f.anchors { hit = true }
+        }
+        if not hit { continue }
+        fs := facts else dupe(st.facts)
+        fs[i] = DvFact(anchors: f.anchors, dead: true, why: why)
+        facts = fs
+    }
+    fs := facts else return st
+    return DvState(live: true, facts: fs)
+}
+
+// ---------------------------------------------------------------------------------
+// Reports
+// ---------------------------------------------------------------------------------
+
+/// Whether a local of this name is one the program wrote (not one the checker made), or a
+/// temporary array, which diagnostics name.
+dv_named :: fn(name: string) -> bool => not name.starts_with("<") or name is TEMP_ARRAY
+
+dv_report :: fn(w: ^DvWalk, span: source.Span, message: string, at: source.Span, label: string) needs Alloc {
+    if span is source.DUMMY { return }
+    w.errors.push(DvError(span: span, message: message, at: at, label: label))
+}
+
+/// What a kill was, for a label: the call that freed, or the local that ended.
+dv_kill_label :: fn(w: ^DvWalk, why: DvKill, first: bool) -> string needs Alloc {
+    if why.freed { return if first { "first freed here" } else { "freed here" } }
+    name := w.def.locals[why.local].name
+    if name is TEMP_ARRAY { return "this array lives until the end of the block of the statement it is in" }
+    return str.format("`{}` lives until the end of its scope", name)
+}
+
+/// Checks a use of local `l` at `span`.
+dv_read :: fn(w: ^DvWalk, st: DvState, l: u32, span: source.Span) needs Alloc {
+    if not st.live or not w.tracked[l] { return }
+    f := st.facts[l]
+    if not f.dead { return }
+    name := w.def.locals[l].name
+    if not dv_named(name) { return }
+    if f.why.freed {
+        if w.freeing {
+            w.dv_report(span, str.format("`{}` is freed again after it was freed (§15.6)", name), f.why.span, w.dv_kill_label(f.why, true))
+        } else {
+            w.dv_report(span, str.format("`{}` is used after it was freed (§15.6)", name), f.why.span, w.dv_kill_label(f.why, false))
+        }
+        return
+    }
+    target := w.def.locals[f.why.local].name
+    if not dv_named(target) { return }
+    if target is TEMP_ARRAY {
+        w.dv_report(span, str.format("`{}` is used after the temporary array it points into has ended (§15.6)", name), f.why.span, w.dv_kill_label(f.why, false))
+    } else {
+        w.dv_report(span, str.format("`{}` is used after `{}`, which it points into, has ended (§15.6)", name, target), f.why.span, w.dv_kill_label(f.why, false))
+    }
+}
+
+/// The index of the scope that declares local `l`, if it is declared yet.
+dv_scope_of :: fn(w: ^DvWalk, l: u32) -> ?usize {
+    for i in 0..w.scopes.len {
+        if l in w.scopes[i].locals { return i }
+    }
+    return null
+}
+
+/// The anchors `a` of `value`, assigned to local `target`, without the storage of locals
+/// declared inside `target`'s scope whose address `value` holds directly: storing one is
+/// already an error (§15.1), so its later uses are not reported again.
+dv_without_outlived :: fn(w: ^DvWalk, target: u32, value: ^Expr, a: []const u64) -> []const u64 needs Alloc {
+    t := w.dv_scope_of(target) else return a
+    held := list(Held)
+    d_held(w.s, value, false, &held)
+    drop := list(u64)
+    for h in held {
+        if d := w.dv_scope_of(h.local) and d > t { drop.push(dv_local(h.local)) }
+    }
+    if drop.len is 0 { return a }
+    kept := list(u64)
+    for x in a {
+        if x not in drop { kept.push(x) }
+    }
+    return kept.items
+}
+
+/// Where a value is delivered: out of a block, by a `break`, or by a `return`.
+DvDelivery :: union { Block, Break, Return }
+
+/// Judges the values `leaves` against the kills logged while leaving for their delivery.
+dv_check_leaves :: fn(w: ^DvWalk, leaves: []const DvLeaf, how: DvDelivery) needs Alloc {
+    for leaf in leaves {
+        if how is .Return {
+            // `return &x` and the like are reported by `check_escapes` and
+            // `check_dangling_addresses`.
+            held := list(Held)
+            d_held(w.s, leaf.e, false, &held)
+            if held.len > 0 { continue }
+        }
+        found: ?DvKill = null
+        for a in leaf.anchors {
+            if found is not null { break }
+            for x in w.log {
+                if x.anchor is a {
+                    found = x.why
+                    break
+                }
+            }
+        }
+        why := found else continue
+        if why.freed {
+            msg := match how {
+                .Return => "this value is returned, but a deferred `free` frees it before the caller receives it (§15.6)"
+                .Block => "this value is the value of its block, but a deferred `free` frees it when the block ends (§15.6)"
+                .Break => "this value is given by `break`, but a deferred `free` frees it on the way out (§15.6)"
+            }
+            w.dv_report(leaf.e.span, msg, why.span, "freed here")
+            continue
+        }
+        name := w.def.locals[why.local].name
+        if not dv_named(name) { continue }
+        what := if name is TEMP_ARRAY { "a temporary array" } else { str.format("`{}`", name) }
+        msg := match how {
+            .Return => str.format("this value points into {} and is returned, but {} ends with the call (§15.6)", what, what)
+            .Block => str.format("this value points into {}, which ends with the block it is the value of (§15.6)", what)
+            .Break => str.format("this value points into {}, which ends before `break` delivers it (§15.6)", what)
+        }
+        w.dv_report(leaf.e.span, msg, why.span, w.dv_kill_label(why, false))
+    }
+}
+
+// ---------------------------------------------------------------------------------
+// Scopes and exits
+// ---------------------------------------------------------------------------------
+
+/// How a block is left: falling off its end or jumping, or returning (`error` tells whether
+/// the value is an error, which runs `errdefer` statements; `null` when unknown).
+DvExit :: union {
+    Normal
+    Return: ?bool
+}
+
+/// The state after leaving the scopes at index `depth` and above, innermost first: their
+/// deferred statements run, then their locals end.
+dv_leave :: fn(w: ^DvWalk, st0: DvState, depth: usize, how: DvExit) -> DvState needs Alloc {
+    st := st0
+    i := w.scopes.len
+    while i > depth and st.live {
+        i -= 1
+        st = w.dv_leave_one(st, i, how)
+    }
+    return st
+}
+
+dv_leave_one :: fn(w: ^DvWalk, st0: DvState, i: usize, how: DvExit) -> DvState needs Alloc {
+    st := st0
+    // A deferred body's blocks push scopes, which may move `w.scopes`: index it afresh.
+    j := w.scopes[i].defers.len
+    while j > 0 and st.live {
+        j -= 1
+        d := w.scopes[i].defers[j]
+        if d.is_err {
+            match how {
+                .Normal => continue
+                .Return(?err) => if e := err {
+                    if not e { continue }
+                } else {
+                    // Whether it runs is not known: what it assigns is no longer known.
+                    st = w.dv_forget_assigned(st, d.body)
+                    continue
+                }
+            }
+        }
+        st = w.dv_expr(d.body, st, null)
+    }
+    for l in w.scopes[i].locals {
+        if not w.addressed[l] { continue }
+        st = w.dv_kill(st, dv_one(dv_local(l)), DvKill(span: w.def.locals[l].span, freed: false, local: l))
+    }
+    return st
+}
+
+/// `st` with the tracked locals that `e` assigns holding values nothing is known of.
+dv_forget_assigned :: fn(w: ^DvWalk, st0: DvState, e: ^Expr) -> DvState needs Alloc {
+    st := st0
+    body: ?^tir.Block = null
+    if .Block(b) := e.kind { body = b }
+    if .Loop(x) := e.kind { body = x.body }
+    if b := body {
+        for x in b.stmts {
+            match x {
+                .Assign(place, _) => if .Local(l) := place.kind { st = w.dv_assign(st, l, empty_slice(u64)) }
+                .AssignTuple(places, _) => for p in places {
+                    if px := p and .Local(l) := px.kind { st = w.dv_assign(st, l, empty_slice(u64)) }
+                }
+                _ => {}
+            }
+        }
+    }
+    tir.for_each_child(e, fn(c: ^Expr) { st = w.dv_forget_assigned(st, c) })
+    return st
+}
+
+/// Leaves the scopes inside the enclosing loop or `with` labelled `label` for a `break`
+/// (with the values `leaves`) or a `continue`, and records the state there.
+dv_jump :: fn(w: ^DvWalk, target: tir.Target, st: DvState, is_break: bool, leaves: []const DvLeaf) needs Alloc {
+    .Label(levels, label) := target else return
+    if levels is not 0 { return }
+    i := w.loops.len
+    while i > 0 {
+        i -= 1
+        if w.loops[i].label is not label { continue }
+        depth := w.loops[i].depth
+        // A `continue` stays inside the scope of the loop's condition.
+        if not is_break and w.loops[i].is_loop { depth += 1 }
+        w.logging = true
+        w.log.truncate(0)
+        out := w.dv_leave(st, depth, .Normal)
+        w.logging = false
+        if is_break {
+            w.dv_check_leaves(leaves, .Break)
+            w.loops[i].brk = dv_join(w.loops[i].brk, out)
+            w.loops[i].leaves.extend(leaves)
+        } else {
+            w.loops[i].cont = dv_join(w.loops[i].cont, out)
+        }
+        return
+    }
+}
+
+dv_declare :: fn(w: ^DvWalk, l: u32) needs Alloc {
+    if w.scopes.len > 0 { w.scopes[w.scopes.len - 1].locals.push(l) }
+}
+
+/// Binds the locals of pattern `p`, matched against a value with anchors `anchors`.
+dv_bind :: fn(w: ^DvWalk, st0: DvState, p: ^tir.Pat, anchors: []const u64) -> DvState needs Alloc {
+    st := st0
+    match p.kind {
+        .Bind(l) => {
+            w.dv_declare(l)
+            a := if anchors.len > 0 { anchors } else { dv_one(dv_own(l)) }
+            return w.dv_assign(st, l, a)
+        }
+        .Some(q), .Ok(q) => return w.dv_bind(st, q, anchors)
+        .Or(alts) => {
+            for q in alts { st = w.dv_bind(st, q, anchors) }
+            return st
+        }
+        _ => {}
+    }
+    tir.for_each_subpat(p, fn(q: ^tir.Pat) { st = w.dv_bind(st, q, empty_slice(u64)) })
+    return st
+}
+
+// ---------------------------------------------------------------------------------
+// Expressions
+// ---------------------------------------------------------------------------------
+
+/// Pushes the leaf of a value that is not a branch.
+dv_leaf :: fn(out: ?^List(DvLeaf), e: ^Expr, anchors: []const u64) needs Alloc {
+    if o := out { o.push(DvLeaf(e: e, anchors: anchors)) }
+}
+
+/// The anchors of a pointer value produced by `e` from outside the tracked locals.
+dv_fresh :: fn(w: ^DvWalk, e: ^Expr) -> []const u64 needs Alloc {
+    if not dv_ptrish(w.s, e.ty) { return empty_slice(u64) }
+    return dv_one(dv_token(e.addr()))
+}
+
+/// Evaluates `e` and gives its anchors (those on every path).
+dv_value :: fn(w: ^DvWalk, e: ^Expr, st: ^DvState) -> []const u64 needs Alloc {
+    leaves := list(DvLeaf)
+    st^ = w.dv_expr(e, st^, &leaves)
+    return dv_must(leaves.items)
+}
+
+/// Evaluates the place `p` for the reads it makes, and gives the anchors of its address.
+dv_place :: fn(w: ^DvWalk, p: ^Expr, st: ^DvState) -> []const u64 needs Alloc {
+    match p.kind {
+        .Local(l) => return dv_one(dv_local(l))
+        .Upvar(_), .Global(_) => return empty_slice(u64)
+        .Field(base, _) => return w.dv_place(base, st)
+        .Index(base, index, _) => {
+            if w.s.tys.kind(base.ty) in (.Array(_), .ParamArray(_)) {
+                a := w.dv_place(base, st)
+                st^ = w.dv_expr(index, st^, null)
+                return a
+            }
+            a := w.dv_value(base, st)
+            st^ = w.dv_expr(index, st^, null)
+            return a
+        }
+        .Deref(x) => return w.dv_value(x, st)
+        _ => return w.dv_value(p, st)
+    }
+}
+
+/// Whether `e` is a local, or the `ptr` of one, whose address may be read when dead.
+dv_names_local :: fn(e: ^Expr) -> bool {
+    x := dv_bare(e)
+    if .SlicePtr(y) := x.kind { return dv_bare(y).kind is .Local(_) }
+    return x.kind is .Local(_)
+}
+
+/// `e` without the coercions around it.
+dv_bare :: fn(e: ^Expr) -> ^Expr {
+    if .Coerce(_, x) := e.kind { return dv_bare(x) }
+    return e
+}
+
+/// The state after `e` completes normally, given `st0` before it; its values go to `out`.
+dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvState needs Alloc {
+    if not st0.live { return st0 }
+    st := st0
+    match e.kind {
+        .Local(l) => {
+            w.dv_read(st, l, e.span)
+            a := if w.tracked[l] { st.facts[l].anchors } else { w.dv_fresh(e) }
+            dv_leaf(out, e, a)
+        }
+        .Upvar(_), .Global(_) => dv_leaf(out, e, w.dv_fresh(e))
+        .AddrOf(p), .AddrOfTemp(p) => {
+            a := w.dv_place(p, &st)
+            dv_leaf(out, e, a)
+        }
+        .Slice(sl) => {
+            a := if w.s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) { w.dv_place(sl.base, &st) } else { w.dv_value(sl.base, &st) }
+            if x := sl.lo { st = w.dv_expr(x, st, null) }
+            if x := sl.hi { st = w.dv_expr(x, st, null) }
+            dv_leaf(out, e, a)
+        }
+        .SliceLen(x) => {
+            // The length of a dead slice may be read (§15.6).
+            if dv_bare(x).kind is not .Local(_) { st = w.dv_expr(x, st, null) }
+            dv_leaf(out, e, empty_slice(u64))
+        }
+        .SlicePtr(x), .Unwrap(x, _), .MakeErr(x), .ArrayFill(x) => {
+            a := w.dv_value(x, &st)
+            dv_leaf(out, e, a)
+        }
+        .Coerce(_, x) => { st = w.dv_expr(x, st, out) }
+        .Builtin(op, args) => {
+            match op {
+                // The address of a dead pointer may be read (§15.6).
+                .Addr => {
+                    if args.len is 0 or not dv_names_local(&args[0]) {
+                        for i in 0..args.len { st = w.dv_expr(&args[i], st, null) }
+                    }
+                    dv_leaf(out, e, empty_slice(u64))
+                }
+                .Cast, .PtrAdd, .PtrSub, .GetPtr => {
+                    a: []const u64 = empty_slice(u64)
+                    for i in 0..args.len {
+                        if i is 0 { a = w.dv_value(&args[0], &st) } else { st = w.dv_expr(&args[i], st, null) }
+                    }
+                    dv_leaf(out, e, if dv_ptrish(w.s, e.ty) { a } else { empty_slice(u64) })
+                }
+                _ => {
+                    for i in 0..args.len { st = w.dv_expr(&args[i], st, null) }
+                    dv_leaf(out, e, w.dv_fresh(e))
+                }
+            }
+        }
+        .Call(callee, args) => {
+            if .Indirect(f) := callee { st = w.dv_expr(f, st, null) }
+            if .Fn(c) := callee and dv_frees(w.s, c) and args.len > 0 {
+                w.freeing = dv_bare(&args[0]).kind is .Local(_)
+                a := w.dv_value(&args[0], &st)
+                w.freeing = false
+                for i in 1..args.len { st = w.dv_expr(&args[i], st, null) }
+                for x in a {
+                    if l := dv_local_of(x) {
+                        name := w.def.locals[l].name
+                        if dv_named(name) {
+                            what := if name is TEMP_ARRAY { "a temporary array" } else { str.format("the local `{}`", name) }
+                            w.dv_report(e.span, str.format("this frees the storage of {}, which no allocator provided (§15.6)", what), source.DUMMY, "")
+                        }
+                    }
+                }
+                st = w.dv_kill(st, a, DvKill(span: e.span, freed: true, local: 0))
+            } else {
+                for i in 0..args.len { st = w.dv_expr(&args[i], st, null) }
+            }
+            dv_leaf(out, e, w.dv_fresh(e))
+        }
+        .Aggregate(xs), .Array(xs) => {
+            a: []const u64 = empty_slice(u64)
+            for i in 0..xs.len { a = dv_union(a, w.dv_value(&xs[i], &st)) }
+            dv_leaf(out, e, a)
+        }
+        .Variant(v) => {
+            a: []const u64 = empty_slice(u64)
+            if x := v.payload { a = w.dv_value(x, &st) }
+            dv_leaf(out, e, a)
+        }
+        .Try(x) => {
+            // The error path leaves the function; the value is the unwrapped one.
+            a := w.dv_value(x.expr, &st)
+            dv_leaf(out, e, a)
+        }
+        .Else(x) => {
+            left := st
+            ll := list(DvLeaf)
+            left = w.dv_expr(x.lhs, left, &ll)
+            w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+            right := left
+            if l := x.capture {
+                w.dv_declare(l)
+                right = w.dv_assign(right, l, dv_one(dv_own(l)))
+            }
+            right = w.dv_expr(x.rhs, right, out)
+            right = w.dv_leave(right, w.scopes.len - 1, .Normal)
+            _ = w.scopes.pop()
+            if o := out { o.extend(ll.items) }
+            st = dv_join(left, right)
+        }
+        .Logic(_, lhs, rhs) => {
+            left := w.dv_expr(lhs, st, null)
+            st = dv_join(left, w.dv_expr(rhs, left, null))
+            dv_leaf(out, e, empty_slice(u64))
+        }
+        .Block(b) => { st = w.dv_block(b, st, out) }
+        .If(x) => {
+            w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+            r := w.dv_cond(x.cond, st)
+            depth := w.scopes.len - 1
+            t := w.dv_expr(x.then, r.pass, out)
+            t = w.dv_leave(t, depth, .Normal)
+            _ = w.scopes.pop()
+            f := r.fail
+            if el := x.else_ { f = w.dv_expr(el, f, out) } else { dv_leaf(out, e, empty_slice(u64)) }
+            st = dv_join(t, f)
+        }
+        .Match(scrutinee, arms) => {
+            a := w.dv_value(scrutinee, &st)
+            entry := st
+            acc := w.dead_end
+            for arm in arms {
+                w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+                depth := w.scopes.len - 1
+                g := w.dv_bind(entry, arm.pat, a)
+                if gx := arm.guard {
+                    g = w.dv_expr(gx, g, null)
+                    entry = dv_join(entry, g)
+                }
+                b := w.dv_expr(arm.body, g, out)
+                b = w.dv_leave(b, depth, .Normal)
+                _ = w.scopes.pop()
+                acc = dv_join(acc, b)
+            }
+            st = acc
+        }
+        .Loop(l) => { st = w.dv_loop(l, st, out) }
+        .With(x) => {
+            for h in x.handlers {
+                hx := match h {
+                    .Literal(v) => v
+                    .Decl(_, v) => v
+                }
+                st = w.dv_expr(hx, st, null)
+            }
+            if o := x.on { st = w.dv_expr(o, st, null) }
+            w.loops.push(DvLoop(label: x.label, depth: w.scopes.len, is_loop: false, cont: w.dead_end, brk: w.dead_end, leaves: list(DvLeaf)))
+            b := w.dv_expr(x.body, st, out)
+            top := w.loops.pop() else return w.dead_end
+            if o := out { o.extend(top.leaves.items) }
+            st = dv_join(b, top.brk)
+        }
+        .Break(b) => {
+            leaves := list(DvLeaf)
+            if v := b.value { st = w.dv_expr(v, st, &leaves) }
+            w.dv_jump(b.target, st, true, leaves.items)
+            return w.dead_end
+        }
+        .Continue(t) => {
+            w.dv_jump(t, st, false, empty_slice(DvLeaf))
+            return w.dead_end
+        }
+        .Return(levels, value) => {
+            leaves := list(DvLeaf)
+            st = w.dv_expr(value, st, &leaves)
+            if not st.live { return st }
+            err: ?bool = false
+            if .Result(_) := w.s.tys.kind(w.s.fns[w.fid].ret) {
+                err = if .MakeErr(_) := dv_bare(value).kind { true } else { null }
+            }
+            if levels is 0 {
+                w.logging = true
+                w.log.truncate(0)
+                _ = w.dv_leave(st, 0, .Return(err))
+                w.logging = false
+                w.dv_check_leaves(leaves.items, .Return)
+            } else {
+                _ = w.dv_leave(st, 0, .Return(null))
+            }
+            return w.dead_end
+        }
+        .Trap(m) => {
+            _ = w.dv_expr(m, st, null)
+            return w.dead_end
+        }
+        .Resume(c, v) => {
+            st = w.dv_expr(c, st, null)
+            _ = w.dv_expr(v, st, null)
+            return w.dead_end
+        }
+        _ => {
+            tir.for_each_child(e, fn(c: ^Expr) { st = w.dv_expr(c, st, null) })
+            dv_leaf(out, e, w.dv_fresh(e))
+        }
+    }
+    if w.s.tys.kind(e.ty) is .Never { return w.dead_end }
+    return st
+}
+
+/// Whether function `c` is `free`, `free_aligned` or `destroy` of the core library.
+dv_frees :: fn(s: ^Sema, c: u32) -> bool {
+    t := c
+    if inst := s.fns[c].instance { t = inst.template }
+    sig := &s.fns[t]
+    if not s.l.modules[sig.module].is_prelude { return false }
+    return sig.name in ("free", "free_aligned", "destroy")
+}
+
+/// The states after `cond` succeeds and after it fails; the locals it binds are declared
+/// in the innermost scope.
+dv_cond :: fn(w: ^DvWalk, cond: []tir.CondPart, st: DvState) -> (pass: DvState, fail: DvState) needs Alloc {
+    pass := st
+    fail := w.dead_end
+    for c in cond {
+        match c {
+            .Bool(x) => {
+                pass = w.dv_expr(x, pass, null)
+                if x.kind is not .Bool(true) { fail = dv_join(fail, pass) }
+            }
+            .Match(p, value) => {
+                a := w.dv_value(value, &pass)
+                fail = dv_join(fail, pass)
+                pass = w.dv_bind(pass, p, a)
+            }
+        }
+    }
+    return (pass: pass, fail: fail)
+}
+
+dv_loop :: fn(w: ^DvWalk, l: tir.LoopExpr, st: DvState, out: ?^List(DvLeaf)) -> DvState needs Alloc {
+    entry := st
+    while true {
+        saved := w.errors.len
+        depth := w.scopes.len
+        w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+        r := w.dv_cond(l.cond, entry)
+        w.loops.push(DvLoop(label: l.label, depth: depth, is_loop: true, cont: w.dead_end, brk: w.dead_end, leaves: list(DvLeaf)))
+        b := w.dv_block(l.body, r.pass, null)
+        top := w.loops.pop() else return w.dead_end
+        back := dv_join(b, top.cont)
+        if x := l.step { back = w.dv_expr(x, back, null) }
+        back = w.dv_leave(back, depth, .Normal)
+        fail := w.dv_leave(r.fail, depth, .Normal)
+        _ = w.scopes.pop()
+        next := dv_join(entry, back)
+        if w.dv_same(next, entry) {
+            if o := out { o.extend(top.leaves.items) }
+            return dv_join(fail, top.brk)
+        }
+        // Report only what the final iteration of the fixed point finds.
+        w.errors.truncate(saved)
+        entry = next
+    }
+}
+
+dv_block :: fn(w: ^DvWalk, b: ^tir.Block, st0: DvState, out: ?^List(DvLeaf)) -> DvState needs Alloc {
+    st := st0
+    w.scopes.push(DvScope(locals: list(u32), defers: list(DvDefer)))
+    depth := w.scopes.len - 1
+    for x in b.stmts {
+        if not st.live { break }
+        match x {
+            .Let(l, null) => {
+                w.dv_declare(l)
+                st = w.dv_assign(st, l, dv_one(dv_own(l)))
+            }
+            .Let(l, init) => {
+                a := w.dv_value(init, &st)
+                w.dv_declare(l)
+                if a.len is 0 { a = dv_one(dv_own(l)) }
+                st = w.dv_assign(st, l, a)
+            }
+            .LetTuple(ls, init) => {
+                st = w.dv_expr(init, st, null)
+                for id in ls {
+                    if l := id {
+                        w.dv_declare(l)
+                        st = w.dv_assign(st, l, dv_one(dv_own(l)))
+                    }
+                }
+            }
+            .Assign(place, value) => {
+                if .Local(l) := place.kind {
+                    a := w.dv_without_outlived(l, value, w.dv_value(value, &st))
+                    if a.len is 0 { a = dv_one(dv_token(value.addr())) }
+                    st = w.dv_assign(st, l, a)
+                } else {
+                    _ = w.dv_place(place, &st)
+                    st = w.dv_expr(value, st, null)
+                }
+            }
+            .AssignTuple(places, value) => {
+                for p in places {
+                    if px := p and px.kind is not .Local(_) { _ = w.dv_place(px, &st) }
+                }
+                st = w.dv_expr(value, st, null)
+                for i, p in enumerate(places) {
+                    if px := p and .Local(l) := px.kind { st = w.dv_assign(st, l, dv_one(dv_token(value.addr() + i))) }
+                }
+            }
+            .Expr(e) => { st = w.dv_expr(e, st, null) }
+            .Defer(is_err, body) => w.scopes[depth].defers.push(DvDefer(is_err: is_err, body: body))
+        }
+    }
+    leaves := list(DvLeaf)
+    if t := b.tail { st = w.dv_expr(t, st, &leaves) }
+    if st.live {
+        is_root := if r := w.root { r is b } else { false }
+        w.logging = true
+        w.log.truncate(0)
+        st = w.dv_leave_one(st, depth, .Normal)
+        w.logging = false
+        // The function body's own value is judged as a returned one, when the function
+        // ends (check_dead_values).
+        if not is_root { w.dv_check_leaves(leaves.items, .Block) }
+    }
+    _ = w.scopes.pop()
+    if o := out { o.extend(leaves.items) }
+    return st
+}

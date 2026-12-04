@@ -105,5 +105,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   only; same as 0.4.0).
 - s98: user asked for a researched plan for compile-time memory safety (permissive,
   annotation-minimal, Safe stays Fil-C). Probes + literature + plan: decisions/084 and
-  docs/design/compile-time-memory-safety.md; no compiler change. Found a literal-inference
-  bug through `&` in assignments (roadmap/bugs.md).
+  docs/design/compile-time-memory-safety.md. User approved all 4 recommendations; phase 1
+  done the same session: spec §15.6 dead values, compiler/check/dead.gm, conformance
+  check/dead_values + run/dead_values_allowed; fixed the literal-inference bug through `&`.

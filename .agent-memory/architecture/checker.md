@@ -34,3 +34,7 @@ Contributor-facing design is in docs/architecture.md; these are the non-obvious 
   mono_expr/mono_fn), depth limit 256.
 - Gotcha hit 7x while writing the checker: a bare name at an optional position below the
   top of a pattern matches only present values; bind with `?x` (decisions/047).
+- Body analyses after checking (program.gm order): check_escapes, check_dangling_addresses,
+  check_dead_values (dead.gm, §15.6), check_continuations. dead.gm names are prefixed
+  `dv_`/`Dv` (check/ is one namespace); it reuses dangling.gm's `d_held`/`Held`. Its
+  probes for phase 2 (cases e/f/g/i) are listed in docs/design/compile-time-memory-safety.md §2.

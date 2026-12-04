@@ -1,0 +1,79 @@
+// What §15.6 accepts: a dead value may be overwritten and its length and address read; a
+// value freed on only some paths, or by a call the rule does not follow, is not judged;
+// each iteration of a loop starts from what holds on every path into it.
+Node :: struct { v: i32 }
+
+/// Frees `s` only when asked; the caller's slice is not known to be dead.
+maybe_free :: fn(s: []u8, really: bool) needs Alloc {
+    if really { free(s) }
+}
+
+/// A value freed by an `errdefer` stays alive when the function succeeds.
+filled :: fn(n: usize, fail: bool) -> Oops![]u8 needs Alloc {
+    buf := make(u8, n)
+    errdefer free(buf)
+    if fail { return !.Bad }
+    for i in 0..n { buf[i] = i.wrap(u8) }
+    return buf
+}
+
+Oops :: union { Bad }
+
+main :: fn() needs Alloc + Out {
+    // Overwritten after `free`, then used.
+    buf := make(u8, 4)
+    free(buf)
+    print("{} {}\n", buf.len, buf.ptr.addr() is not 0)
+    buf = make(u8, 2)
+    buf[0] = 1
+    print("{}\n", buf[0])
+    free(buf)
+
+    // Freed on one path only.
+    xs := make_fill(3, 7)
+    keep := xs.len > 5
+    if not keep { free(xs) } else { xs[0] = 1 }
+    if keep { print("{}\n", xs[0]) }
+
+    // Freed by a call: not followed.
+    ys := make(u8, 1)
+    maybe_free(ys, false)
+    ys[0] = 9
+    print("{}\n", ys[0])
+    free(ys)
+
+    // A pointer into a local used within the local's scope, and one kept by an outer local
+    // whose scope the local outlives.
+    total := 0
+    for i in 0..3 {
+        n := Node(v: i)
+        p := &n
+        total += p.v
+    }
+    m := Node(v: 10)
+    q: ?^Node = null
+    if total > 0 { q = &m }
+    print("{} {}\n", total, q!.v)
+
+    // Reallocated each iteration, freed at its end.
+    for i in 1..=2 {
+        tmp := make_fill(i, i.wrap(u8))
+        defer free(tmp)
+        print("{}\n", tmp.len)
+    }
+
+    // `errdefer` only on failure.
+    if b := filled(3, false) {
+        print("{}\n", b[2])
+        free(b)
+    }
+    _ = filled(3, true)
+
+    // A list's storage after `deinit` may be reused through the same list.
+    l := list(i32)
+    l.push(1)
+    l.deinit()
+    l.push(2)
+    print("{}\n", l[0])
+    l.deinit()
+}

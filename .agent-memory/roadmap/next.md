@@ -11,11 +11,15 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
-## 0. Awaiting the user
-- Compile-time memory safety (decisions/084, docs/design/compile-time-memory-safety.md):
-  plan proposed s98 with 4 questions (doc §9). On approval: phase 1 (dead values, built-in
-  kills, compiler/check/dead.gm), then phases 2–4 in order; each gated on zero new errors
-  over the repo's corpus.
+## 0. Compile-time memory safety (user-approved, decisions/084)
+- Phase 1 done s98 (§15.6, compiler/check/dead.gm). Next: phase 2 per the design doc §8:
+  `#tied(p)`/`#invalidates(p)` attributes (parse, sema, doc/LSP, fmt), annotate ~60 core/std
+  fns (List push/put/reserve/deinit/into_slice, HashMap, arena deinit/reset; NOT clear),
+  Owned(r.path) anchors, lexical allocation regions under `with`, lints missing-tied /
+  missing-invalidates; cases e, f, g, i (probes in the doc §2); corpus gate + mutation run.
+- Then phase 3 (lint on the engine; merge escape.gm/dangling.gm certain parts into dead.gm),
+  phase 4 only with evidence (`#keeps`, wrong-allocator free, `with … on` kills, constant
+  index past a fixed array).
 
 ## 1. Tooling gaps
 - Safe on Windows/macOS: Peregrine Fil-C evaluated s88 (decisions/078): blocked on its

@@ -6,7 +6,7 @@ This page is for programmers who know Rust well and want to know how Gamma diffe
 
 Gamma and Rust share more than their syntax suggests. Both are compiled systems languages without a garbage collector, both reject null, both have tagged unions with exhaustive `match`, both monomorphize generics, both have a package manager and built-in tests. They disagree about two large questions, and most of this page follows from the answers:
 
-1. **How is memory safety achieved?** Rust proves it at compile time with ownership, borrowing and lifetimes. Gamma does not try to prove it. Values are copied bitwise and own nothing, memory is managed explicitly (as in C), and the language narrows the dangerous part through checks that are always on in development, a Debug build that poisons and tags memory, a leak-checking test heap, and an optional Safe build that traps on memory errors. The price is that use-after-free and double free are still your responsibility; the benefit is a language with no borrow checker, no lifetime annotations and no `Pin`.
+1. **How is memory safety achieved?** Rust proves it at compile time with ownership, borrowing and lifetimes. Gamma does not try to prove it. Values are copied bitwise and own nothing, memory is managed explicitly (as in C), and the language narrows the dangerous part through checks that are always on in development, a Debug build that poisons and tags memory, a leak-checking test heap, and an optional Safe build that traps on memory errors. The compiler rejects only the uses after `free` or after a scope's end that it can see are certain, within one function. The price is that the rest of use-after-free and double free are still your responsibility; the benefit is a language with no borrow checker, no lifetime annotations and no `Pin`.
 2. **How is code made generic and configurable?** Rust uses traits. Gamma has no user-defined traits: generic code is constrained by a closed set of built-in predicates, behavior is passed as a parameter, dynamic dispatch is a struct of function pointers, and everything that a function takes from its surroundings (allocation, I/O, time, logging, early exit, coroutines) is an **effect** listed in its signature and supplied by a **handler** at the call site.
 
 Gamma's own summary is that *everything a function depends on appears in its signature*. In Rust you get part of that from the type system (inputs, errors, `Option`) and the rest from conventions and globals; Gamma writes down the rest, too.
@@ -639,8 +639,8 @@ Everything below is by comparison with what a Rust program gets for free from th
 
 | Mistake | Rust | Gamma |
 | --- | --- | --- |
-| use after free | compile error | undefined behavior; Debug builds fill freed memory with `0xDD` to make stale reads stand out; Safe builds trap |
-| double free | impossible (ownership) | undefined behavior; Debug builds detect it in many cases; Safe builds trap |
+| use after free | compile error | a compile error where certain within one function (`free(s)` then `s[0]`, or returning what a `defer` frees); otherwise undefined behavior; Debug builds fill freed memory with `0xDD` to make stale reads stand out; Safe builds trap |
+| double free | impossible (ownership) | a compile error where certain within one function; otherwise undefined behavior; Debug builds detect it in many cases; Safe builds trap |
 | dangling reference to a local | compile error | the certain cases are compile errors (returning `&x` or a slice of a local, or storing it where it outlives the local); other cases are undefined behavior, reported by `gamma lint` when likely and trapped in Safe builds |
 | leaks | allowed (`mem::forget`, cycles) | tests fail on leaks |
 | out-of-bounds index | panic | trap; undefined behavior only in Fast builds |

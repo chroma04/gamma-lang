@@ -328,6 +328,7 @@ stable text form, which tests of the compiler use.
 | compile-time evaluation requests (`@static_assert`, constants, array lengths) | `check/consts.gm`, `check/eval_prepare.gm` |
 | continuations used exactly once (§14.2) | `check/cont_check.gm` |
 | pointers to stack memory that outlive it | `check/escape.gm`, `check/dangling.gm` |
+| uses of dead values: pointers and slices certainly freed or past their local's scope (§15.6), a must-analysis of each body over the anchors its pointer locals hold | `check/dead.gm` |
 | `@stack_size` | `check/stack_size.gm` |
 | format templates | `check/template.gm` |
 | vectors, math vectors, `#soa` in bodies | `check/vector.gm`, `check/mathvec.gm`, `check/soa.gm` |
@@ -1465,7 +1466,8 @@ carried from callee to caller along the call edges until nothing is added, cover
 if they were the original) and `present.gm` (the `present-only-binding` rule: `match` arms
 whose present-only bindings leave the absent case to a catch-all arm). Addresses of locals
 kept where they outlive the local are a compile error where certain (§15.1,
-`check/dangling.gm`) and the `dangling-address` lint where likely. `lint.gm` holds the table
+`check/dangling.gm`) and the `dangling-address` lint where likely; uses of pointers certainly
+freed or past their local's scope are compile errors as well (§15.6, `check/dead.gm`). `lint.gm` holds the table
 of rules, their levels (defaults, the `[lint]` table of `gamma.toml`, the command line,
 `#allow`) and the diagnostics. Each finding is a warning whose `code` is the rule's name, with
 a fix where one is safe. Linting checks the program with its tests (as `gamma test` would),
