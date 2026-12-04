@@ -113,6 +113,18 @@ dv_owned_under :: fn(w: ^DvWalk, root: u64, path: []const u32) -> []const u64 ne
     return out.items
 }
 
+/// The anchors that freeing a value with anchors `a` kills: all but the memory owned at a
+/// whole place (from an allocator, or a `#tied` call), which is more than the one block
+/// freed (§15.6).
+dv_freed :: fn(w: ^DvWalk, a: []const u64) -> []const u64 needs Alloc {
+    out := list(u64)
+    for x in a {
+        if dv_is_owned(x) and w.owned[(x >> 3).wrap(usize)].path.len is 0 { continue }
+        out.push(x)
+    }
+    return out.items
+}
+
 /// The anchors of the memory owned at or below the place `loc`.
 dv_owned_below :: fn(w: ^DvWalk, loc: DvLoc) -> []const u64 needs Alloc {
     r := loc.root else return empty_slice(u64)
@@ -991,7 +1003,7 @@ dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvStat
                         }
                     }
                 }
-                st = w.dv_kill(st, a, DvKill(span: e.span, freed: true, local: 0))
+                st = w.dv_kill(st, w.dv_freed(a), DvKill(span: e.span, freed: true, local: 0))
                 dv_leaf(out, e, w.dv_fresh(e))
             } else if .Fn(c) := callee {
                 st = w.dv_call(e, c, args, st, out)

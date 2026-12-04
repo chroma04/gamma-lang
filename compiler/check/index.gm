@@ -196,3 +196,64 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
     }
     return tir.mk(tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: b, lo: lo, hi: hi, inclusive: inclusive)), span)
 }
+
+// ---------------------------------------------------------------------------------
+// Constant bounds (§7.9), checked once types are settled
+// ---------------------------------------------------------------------------------
+
+/// The value of an index or slice bound written with integer constants: literals,
+/// constants, and plain `+ - * / %` on them. Null for anything else, and where the
+/// arithmetic would trap or go negative, which is reported as such.
+const_bound :: fn(cx: ^FnCx, e: ^const Expr) -> ?u128 needs Load {
+    match e.kind {
+        .Int(v) => return u128(v.to_u64() else return null)
+        .Coerce(_, x) => return cx.const_bound(x)
+        .Const(name, span) => {
+            if name is "<default>" or not cx.s.tys.is_integer(e.ty) { return null }
+            cell := const_value(cx.s, span, e.ty) else return null
+            .Int(bits) := cell.v else return null
+            if .Int(true, w) := cx.s.tys.kind(e.ty) and w > 0 and (bits >> (w - 1)) & 1 is 1 { return null }
+            return bits
+        }
+        .Binary(op, l, r) => {
+            a := cx.const_bound(l) else return null
+            b := cx.const_bound(r) else return null
+            return match op {
+                .Add(.Checked) => a +? b
+                .Sub(.Checked) => if a >= b { a - b } else { null }
+                .Mul(.Checked) => a *? b
+                .Div => if b is 0 { null } else { a / b }
+                .Rem => if b is 0 { null } else { a % b }
+                _ => null
+            }
+        }
+        _ => return null
+    }
+}
+
+/// `b[i]`, checked: an error if `b` has a fixed length that the constant `i` is not less
+/// than.
+check_const_index :: fn(cx: ^FnCx, b: ^const Expr, i: ^const Expr) needs Load {
+    .Array(n, _, kind) := cx.s.tys.kind(b.ty) else return
+    if kind is .Enum(_) { return }
+    k := cx.const_bound(i) else return
+    if k >= u128(n) { cx.error(i.span, str.format("index {} is out of bounds: `{}` has {} elements (§7.9)", k, cx.show(b.ty), n)) }
+}
+
+/// A slice with constant bounds that its check (`lo <= hi <= len`) is certain to reject.
+check_const_slice :: fn(cx: ^FnCx, sx: ^const tir.SliceExpr) needs Load {
+    l: ?u128 = null
+    if x := sx.lo { l = cx.const_bound(x) }
+    h: ?u128 = null
+    if x := sx.hi { h = cx.const_bound(x) }
+    // The end of the slice: one past `hi` for `lo..=hi`.
+    end: ?u128 = null
+    if v := h { end = if sx.inclusive { v +? 1 } else { v } }
+    if .Array(n, _, kind) := cx.s.tys.kind(sx.base.ty) and kind is not .Enum(_) {
+        if v := l and v > u128(n) { cx.error(sx.lo!.span, str.format("slice bound {} is out of bounds: `{}` has {} elements (§7.9)", v, cx.show(sx.base.ty), n)) }
+        if v := end and v > u128(n) { cx.error(sx.hi!.span, str.format("slice bound {} is out of bounds: `{}` has {} elements (§7.9)", h!, cx.show(sx.base.ty), n)) }
+    }
+    if a := l and z := end and a > z {
+        cx.error(sx.lo!.span.to(sx.hi!.span), str.format("the slice starts at {} and ends at {}, before its start (§7.9)", a, z))
+    }
+}

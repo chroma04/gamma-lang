@@ -122,6 +122,8 @@ Features :: struct {
     strings: bool
     effects: bool
     fibers: bool
+    /// Pointer code over the heap, an arena and a list (`../memory`).
+    memory: bool = false
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
@@ -158,6 +160,8 @@ Gen :: struct {
     in_main: bool = false
     /// Element type of the channels of the fiber blocks.
     fib_it: It
+    /// The call of the pointer-code function, for `main`.
+    mem_call: string = ""
 }
 
 SPACES :: "                                                                                                                                                                                                                                                                "

@@ -1,7 +1,7 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-04, s99)
-- `main` = PRs #1–#155 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
+## State (2026-12-04, s100)
+- `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -33,11 +33,13 @@
   stale-element-pointer = engine in may-mode (check/dead_lint.gm), lint/stale.gm gone,
   new allow-by-default rules missing-invalidates/missing-tied (PR #158).
   s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
-- Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
-  068/069/072 are of that build (Fast is ~15% fewer Ir).
+  s100 Safe C lessons (085): difftest dead-value oracle (tools/difftest/memory; found 2
+  spec/checker issues, fixed), constant bounds §7.9, no std handle pool (guide idiom).
+- Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084).
+- Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
+  oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split

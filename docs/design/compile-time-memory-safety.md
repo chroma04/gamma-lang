@@ -274,7 +274,7 @@ partial answer without an ownership system.
 | Pointers in heap data structures (graphs, intrusive lists) | Not tracked through memory, by design | Safe builds |
 | Data races | Needs a type-level `Send`-like rule (rejected, C.8) | Safe builds (§18.7, case 7), future lint |
 | Wrong-allocator `free` | Provable only in narrow lexical cases | candidate, phase 4 |
-| Bounds | Checked at run time already. One certain case is not rejected today: a constant index or constant slice bound past the end of a fixed-length array (`a[5]` on `[4]i32`) | small candidate: a constant-expression rule (§7.15), not an analysis; phase 4 or any time |
+| Bounds | Checked at run time already. The certain case, a constant index or constant slice bound past the end of a fixed-length array (`a[5]` on `[4]i32`), is now a compile error | done: a constant-expression rule (§7.9), not an analysis |
 
 Facts that lint gets from the effect system for free, which make "may" findings precise:
 a function without `Sys` cannot store into a `#global` (§12.10). One whose result type and
@@ -388,8 +388,9 @@ subsumes, and compare findings before and after on the corpus.
 **Phase 4 (only with evidence).** `#keeps(x in p)` for APIs that retain arguments (the
 store rule across calls), wrong-allocator `free` in the provable lexical case, and fiber
 stack pointers kept past `with … on` through continuations. Independent of the rest and
-small: a constant index or slice bound past a fixed-length array's end as a compile error
-(section 6.5).
+small, and done: a constant index or slice bound past a fixed-length array's end, or
+reversed constant slice bounds, is a compile error (§7.9; `check_const_index` and
+`check_const_slice` in `compiler/check/index.gm`, run by `finalize` once types settle).
 
 ## 9. Questions, and how they were settled
 
@@ -407,6 +408,43 @@ Each was settled as recommended.
    errors, and Fil-C already checks completely. A project that wants the "may" findings
    as errors sets those rules to `deny` in the `[lint]` table of `gamma.toml`, or runs
    `gamma lint --deny=dangling-address,stale-element-pointer` in CI.
+
+## 10. Testing the promise
+
+The rules promise two things: every implementation rejects the same programs (§23.2),
+and what they reject is wrong on every path that reaches it. `tools/difftest` tests both
+on random code (`docs/contributing.md`, "Differential testing"). For each seed,
+`tools/difftest/memory` generates one function over heap and arena slices, element
+pointers and a list: allocations, copies, sub-slices, frees, `push`, `a.deinit()`, a call
+given the list without a contract, reads and writes, under `if`, `for`,
+`with a.allocator()` and `defer free(..)`. Two things are worked out for it:
+
+- a **model** of sections 15.6 and 15.7, written from the spec's text and independent of
+  `compiler/check/dead.gm`: the uses it must reject;
+- a **simulation** of every run, over all values of the function's parameters (two
+  conditions, a loop count of 0, 1 or 2): the uses of memory that has ended, where a
+  pointer into a list ends at any `push`, as its contract says.
+
+`gamma check` must report exactly the model's lines, and each reported line that runs
+must use ended memory every time it runs. The same function, with every statement that
+uses ended memory in some run left out, also goes into the generated program, where every
+back end must run it alike.
+
+Its first runs found two disagreements, both settled in the spec and the checker:
+
+- **Freeing one arena block killed all of them.** `free` killed every anchor of its
+  argument, including the arena's owned memory that every block allocated in its `with`
+  has, so a block used after a *different* block of the same arena was freed was
+  rejected (a false rejection, against the promise). §15.6 now keeps memory owned at an
+  empty field path (an allocator's, or a `#tied` result's) out of what `free` kills.
+- **Forgetting owned memory and dead locals.** §15.7 said that passing a list to a call
+  without a contract makes every local holding its owned memory lose that anchor; the
+  checker did it only for live locals, and so rejected more. A dead value stays dead
+  whatever becomes of the memory, so the checker's reading is sound, and the spec now says
+  "live".
+
+After those, 10,000 seeds show no disagreement (about 2.5 errors per program, a mix of
+use after `free`, double `free` and uses after `push` and `deinit`).
 
 ## References
 

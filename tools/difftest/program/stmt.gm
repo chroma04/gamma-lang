@@ -418,6 +418,8 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
     eff := g.effect_set(false, false)
     text := list(u8)
     text.write("main :: fn() needs {} {{\n", eff)
+    // First, so that a trap in the rest of `main` does not keep it from running.
+    if g.feat.memory { text.write("    {}\n", g.mem_call) }
     count := 3 + g.rng.below(6)
     for _ in 0..count { g.stmt(&text, 1) }
     g.fiber_blocks(&text)

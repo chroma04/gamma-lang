@@ -1,0 +1,32 @@
+//! stage: check
+// A bounds check that an integer constant is certain to fail is a compile error (§7.9).
+LAST :: 4
+
+index_past_end :: fn() -> i32 {
+    a := [4]i32(fill: 1)
+    return a[4] //~ ERROR index 4 is out of bounds: `[4]i32` has 4 elements
+}
+
+index_by_constant :: fn() -> i32 {
+    a := [4]i32(fill: 1)
+    return a[LAST + 1] //~ ERROR index 5 is out of bounds
+}
+
+through_a_pointer :: fn(p: ^[3]u8) -> u8 {
+    return p[3] //~ ERROR index 3 is out of bounds: `[3]u8` has 3 elements
+}
+
+slice_past_end :: fn() -> usize {
+    a := [4]i32(fill: 1)
+    s := a[1..5] //~ ERROR slice bound 5 is out of bounds
+    t := a[5..] //~ ERROR slice bound 5 is out of bounds
+    u := a[..=4] //~ ERROR slice bound 4 is out of bounds
+    return s.len + t.len + u.len
+}
+
+reversed :: fn(xs: []const u8) -> usize {
+    s := xs[3..2] //~ ERROR the slice starts at 3 and ends at 2
+    return s.len
+}
+
+main :: fn() {}

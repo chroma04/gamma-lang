@@ -7,6 +7,7 @@
 //! and calls from multiplying into long runs. Checked operations may trap; the point of the
 //! test is that every back end traps in the same way.
 
+memory :: import "../memory"
 rng :: import "../rng"
 str :: import "std/str"
 
@@ -24,6 +25,10 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     sh1 := pick_int(&r)
     er_bad := pick_int(&r)
     feat := features(&r)
+    // The pointer code has a random source of its own, so that it leaves the rest of
+    // the program of a seed as it was.
+    mr := rng.new(seed ~ 0x6D65_6D6F_7279_0002)
+    feat.memory = mr.chance(40)
     ev0 := pick_int(&r)
     ev1 := pick_int(&r)
     ev2 := pick_int(&r)
@@ -50,6 +55,13 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out.write("Sh :: union {{ Circle: {}, Rect: (w: {}, h: {}), Empty }}\n", sh_circle.it_name(), sh0.it_name(), sh1.it_name())
     out.write("Er :: union {{ Bad: {}, Worse }}\n", er_bad.it_name())
     out.extend(g.extra_decls())
+    mem: ?memory.Case = null
+    if feat.memory {
+        m := memory.generate(seed)
+        out.extend(m.decls)
+        g.mem_call = m.call
+        mem = m
+    }
     out.extend("\n")
     // Constructors of results: the variant follows the first argument.
     for i in 0..10 {
@@ -67,6 +79,10 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     nfuncs := 2 + g.rng.below(6)
     for i in 0..nfuncs {
         out.extend(g.function(i))
+        out.extend("\n")
+    }
+    if m := mem {
+        out.extend(m.func)
         out.extend("\n")
     }
     out.extend(g.fiber_decls())

@@ -24,7 +24,7 @@ Versions and what each kind of change means are described in
   result of a `#tied(m)` function points into memory reached through `m`. The rules of
   §15.6 apply them at each call, telling fields apart (pushing to `t.a` leaves pointers
   into `t.b` alone), and memory allocated inside `with a.allocator() { … }` belongs to
-  `a`. The standard library declares them: `push`, `insert`, `extend`, `reserve`,
+  `a` (freeing one such block leaves the others alive). The standard library declares them: `push`, `insert`, `extend`, `reserve`,
   `write`, `collect`, `into_slice` and `deinit` of `List`, `put`, `remove`,
   `remove_entry`, `entry` and `deinit` of `HashMap`, and the growth functions and
   `deinit` of `Deque`, `OrderedMap`, `SoaList`, `Heap`, `BitSet`, `Arena` and the other
@@ -34,8 +34,18 @@ Versions and what each kind of change means are described in
   are `#tied`. Breaking: a pointer into a list used after a `push` is now an error even
   when the capacity happened to suffice; take it again after the call, or keep the index.
   `gamma doc` and hover show the contracts.
+- **Constant bounds past an array's end are compile errors (§7.9).** An index or slice
+  bound written with literals and constants (combined by plain `+ - * / %`) that the
+  bounds check is certain to reject is now an error: `a[4]` on a `[4]i32`, `buf[SIZE]` on
+  a `[SIZE]u8`, `a[1..5]`, and a slice whose constant bounds are reversed (`s[3..2]`) on
+  any base. Such code trapped before; `a.get(4)` still gives `null`.
+
 ### Added
 
+- `tools/difftest` tests the dead-value rules: each seed adds a function of heap and arena
+  pointer code, which every back end must run alike, and checks that `gamma check` rejects
+  exactly the uses that a model of §15.6 and §15.7 rejects, and only uses of memory that
+  has ended in every run (`--oracle-only`, `--print-oracle SEED`).
 - Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
   function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
 

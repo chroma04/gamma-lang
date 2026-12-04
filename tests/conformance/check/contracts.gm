@@ -77,6 +77,17 @@ arena_slice_after_deinit :: fn() needs Alloc + Out {
     print("{}\n", s[0]) //~ ERROR `s` is used after a call of `deinit`
 }
 
+arena_block_after_free :: fn() needs Alloc + Out {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        p := make_fill(2, u8(1))
+        q := p
+        free(p)
+        print("{}\n", q[0]) //~ ERROR `q` is used after it was freed
+    }
+}
+
 #tied(s)
 first :: fn(s: []const u8) -> []const u8 => s[..1]
 

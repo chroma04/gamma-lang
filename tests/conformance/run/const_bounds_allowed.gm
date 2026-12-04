@@ -1,0 +1,16 @@
+// What the constant-bounds rule of §7.9 leaves alone: bounds at the end, `get` past
+// the end, an index that is not a constant, and constant bounds on a slice, whose length
+// is not known.
+first_past_end :: fn(xs: []const i32) -> usize {
+    s := xs[1..]
+    return s.len
+}
+
+main :: fn() needs Out {
+    a := [4]i32(1, 2, 3, 4)
+    print("{} {} {}\n", a[3], a[4..].len, a[..=3].len)
+    print("{}\n", a.get(4))
+    i: usize = 2
+    print("{}\n", a[i + 1])
+    print("{}\n", first_past_end(a[..]))
+}

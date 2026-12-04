@@ -119,4 +119,5 @@ gate: ~197k lines of .gm in the repo; uses: 1209 `.deinit()`, 142 `defer free`, 
 0 agree · 1 dead values + built-in kills, new compiler/check/dead.gm replacing the certain
 parts of check/escape.gm + check/dangling.gm, spec §1.3/§15.1/§15.6 · 2 contracts +
 regions + std annotations + suggesting lints · 3 lint on the engine (retire lint/stale.gm
-heuristics) · 4 evidence-gated: `#keeps(x in p)`, wrong-allocator free, constant index.
+heuristics) · 4 evidence-gated: `#keeps(x in p)`, wrong-allocator free (constant index:
+done s100, 085). Oracle-found spec fixes (free vs arena anchors, forget on live only): 085.

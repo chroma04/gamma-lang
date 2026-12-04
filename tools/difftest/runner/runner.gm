@@ -70,6 +70,29 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string) -> Outcome needs Al
     return Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE"), code: o.code)
 }
 
+/// `gamma check` of `file`.
+pub check :: fn(cfg: ^const Config, file: string) -> Outcome needs Alloc + Clock + Proc + Sys {
+    argv := [_]string(cfg.gamma, "check", "--diag-format=short", file)
+    env := [_]string(str.format("GAMMA_CACHE_DIR={}", path.join_alloc([_]string(cfg.work, "cache"))))
+    return run_with_timeout(argv[..], env[..], cfg.timeout_s)
+}
+
+/// The lines of `file` at which the short diagnostics of `o` report an error.
+pub error_lines :: fn(o: ^const Outcome, file: string) -> List(u32) needs Alloc {
+    lines := list(u32)
+    prefix := str.format("{}:", file)
+    for text in [_]string(o.stdout, o.stderr) {
+        for line in str.split(text, "\n") {
+            if not line.starts_with(prefix) or not str.contains(line, ": error") { continue }
+            rest := line[prefix.len..]
+            colon := str.find(rest, ":") else continue
+            n := str.parse_int(u32, rest[..colon]) else continue
+            if n not in lines { lines.push(n) }
+        }
+    }
+    return lines
+}
+
 /// The outcomes of every configuration: the interpreter first, then each C compiler.
 pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc + Clock + Proc + Sys {
     v := list(Result)

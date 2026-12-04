@@ -39,6 +39,8 @@ An operation with a precondition that is verified at run time in Debug, Checked 
 | `assert` | condition is true | removed |
 | integer `/` and `%` | divisor is not 0; not `MIN / -1` | **always traps** |
 
+A bounds check that cannot pass is a compile error instead: an index or slice bound written with literals and constants, past the end of an array (`a[4]` on a `[4]i32`, `buf[SIZE]` on a `[SIZE]u8`), or a slice whose constant bounds are reversed (`s[3..2]`). Bounds that are not constants are checked at run time as above.
+
 An *unspecified value* is a valid value of the right type, so using it cannot cause undefined behavior by itself. A Fast-build overflow simply gives you some number. The consequence is that an optimizer can never use overflow to delete your own checks, which is the C failure mode.
 
 Division is the exception to "checks vanish in Fast builds": dividing by zero and `MIN / -1` **trap in every mode**, since the hardware does.

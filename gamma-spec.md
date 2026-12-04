@@ -1258,6 +1258,7 @@ The tuple form is written inline: `c in ('\n', '\r')`, `d in (.N, .S)`. `x` and 
 - `a[e]` where `a` is an enum-indexed array `[E]T` or a pointer to one: `e` must have type `E`. The access needs no check, since every value of `E` has an element (§5.6.1).
 - `p[i]` where `p` is a many-pointer: unchecked.
 - `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]` give a slice. Open-ended ranges are allowed only here. `a` must be an array, a pointer to an array, a slice, or a many-pointer (for which both bounds are required). Checked: `lo <= hi <= len`. The result is `[]const T` if `a` is an immutable place, a `const` view or a temporary array, `[]T` otherwise. A temporary array (`[_]i64(1, 2, 3)[1..]`) is held until the end of its block (§15.1); its slice is read-only, since nothing else names the array to see a change.
+- **Constant bounds.** An index or slice bound written with integer literals and constants (§6.2, §6.3), combined only by plain `+`, `-`, `*`, `/` and `%`, has a value known at compile time, and a check that this value is certain to fail is a compile error: an index `i` with `i >= len`, or a slice bound past `len`, where `a` has a fixed length (an array or a pointer to one: `a[5]` on a `[4]i32`), and a slice whose bounds give `lo > hi` (`a[3..2]`), on any base. Only what the check would trap on is rejected: `a.get(5)` stays `null`, and any other index is checked at run time.
 - `a.get(i)` on arrays and slices gives `?T` (the element value) without a check failure; `a.get_ptr(i)` gives `?^T` (or `?^const T`).
 
 Indexing a `string` gives a `u8`.
@@ -2373,7 +2374,7 @@ Initializing or assigning a tracked local gives it the anchors of the value; a v
 **Kills.** A kill makes dead every tracked local that holds one of its anchors:
 
 - The end of the scope of a local `x` (§4.6) kills the storage of `x`, after the deferred statements of the scope have run: the end of a block, of a `match` arm, and of the `then` branch of an `if` or one iteration of a loop for the bindings of its condition.
-- A call of `free`, `free_aligned` or `destroy` (§21.2) kills the anchors of its first argument. Freeing a value anchored at the storage of a local is a compile error, since no allocator provided it.
+- A call of `free`, `free_aligned` or `destroy` (§21.2) kills the anchors of its first argument, except memory owned at an empty field path (§15.7), such as the anchor a block allocated in a `with` has from its arena: that stands for every block the place owns, and freeing one block leaves the others alive. Freeing a value anchored at the storage of a local is a compile error, since no allocator provided it.
 - A call of a function declared `#invalidates` kills memory owned by its arguments (§15.7).
 - An exit (`return`, `break`, `continue`, the end of a block) runs the deferred statements of the scopes it leaves, innermost first, and ends their locals. An `errdefer` runs on a `return` of a value written `!e`. On a `return` from a function returning `E!T` with any other value, the tracked locals that an `errdefer` it leaves assigns lose their anchors.
 
@@ -2424,7 +2425,7 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc
 - The *place of an argument* is `e` for an argument `&e`; `q^` for a pointer value `q`; and the argument itself for a struct value that is a place.
 - The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`. If the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
 - A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated.
-- Assigning to a place, and passing a pointer to a non-`const` place to a call whose contract does not name that parameter, may replace the pointers stored at or below it without freeing what they pointed to: the tracked locals holding the memory owned below the place lose those anchors, and stay alive.
+- Assigning to a place, and passing a pointer to a non-`const` place to a call whose contract does not name that parameter, may replace the pointers stored at or below it without freeing what they pointed to: the live tracked locals holding the memory owned below the place lose those anchors, and stay alive. (A dead one stays dead, whatever becomes of the memory it pointed into.)
 - A call of `new`, `make`, `make_fill`, `make_aligned` or `dupe` (§21.2) written directly in the body of a `with` that installs an `Allocator` value (not inside a function literal) also has the anchors of the memory owned that the allocator value has: memory from an arena's allocator dies when the arena releases its memory.
 
 ```
