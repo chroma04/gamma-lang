@@ -4,7 +4,8 @@ Homebrew, macOS signing, VS Code Marketplace/Open VSX and Zed extension publishi
 Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.)
 
 ## Always
-- Keep `CHANGELOG.md` `## Unreleased` current (0.4.0 is the last release section).
+- Keep `CHANGELOG.md` current: 0.5.0 is the last release section; the first change after
+  it starts a new `## Unreleased` above it.
 - Keep `docs/primer.md` true and short when the language changes (its examples are tested;
   its prose is not). Std doc comments: fenced, language-tagged blocks only (checked). New spec sections renumbered? `cli/section_citations_name_sections`.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
