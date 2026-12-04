@@ -98,3 +98,8 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
 - s96: user asked to use `#simd` and `[E]T` where natural: decisions/083 (std/str find,
   std/json strings, lexer/interp/doc tables; deflate SIMD measured and dropped; cgen
   Debug fixes for vector fill and mask tests).
+- s97: 0.5.0 release prep: Unreleased became `## 0.5.0 - 2026-12-04` with an intro and a
+  Breaking section (OOM, `with` lists, constants, resume/cancel, narrowing, complex, char
+  literals, `?E!T`, bare `x?`, removed waiters/wait_group modules, strict TOML manifests);
+  versions bumped in the usual files (INDEX.md list). Seed not refreshed (version string
+  only; same as 0.4.0).

@@ -1,11 +1,12 @@
 # Gamma: agent memory INDEX (read first)
 
 ## State (2026-12-04, s96)
-- `main` = PRs #1–#150 merged. 0.4.0 is the last release (CHANGELOG `## Unreleased` is
-  above it). Release recipe: docs/versioning.md;
+- `main` = PRs #1–#155 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
+  versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
+  No `## Unreleased` section yet. Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
   editors/* (emacs, zed toml+lock, vscode json+lock+README, tree-sitter json+lock and
-  src/parser.c metadata), docs/editors.md (`git grep` the old version).
+  src/parser.c metadata), docs/editors.md (`git grep` the old version; the vscode lock's `asynckit 0.4.0` is a dependency).
   Tag `rust-reference-final` marks the last Rust implementation.
 - The compiler is self-hosted: `compiler/` (Gamma) builds `gamma` from the C seed in
   `bootstrap/seed/` (= the build's C units; refresh with `tools/refresh-seed.sh` after
@@ -37,6 +38,7 @@
   user-approved changes, progress in 082 "Status".
   s96 dogfooding (083, user-requested): `#simd` in std/str `find` and std/json strings,
   `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
+  s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
@@ -66,7 +68,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s96
+- history.md      compact project history, s1–s97
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure
