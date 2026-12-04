@@ -62,7 +62,7 @@ wrap :: fn(w: ^const With, body: string) -> string needs Alloc {
 effect_set :: fn(g: ^const Gen, ev: bool, co: bool) -> string needs Alloc {
     s := list(u8)
     s.extend("Out")
-    if g.feat.strings or g.feat.fibers { s.extend(" + Alloc") }
+    if g.feat.strings or g.feat.fibers or g.feat.memory { s.extend(" + Alloc") }
     if ev { s.extend(" + Ev") }
     if co { s.extend(" + Co") }
     return s.items

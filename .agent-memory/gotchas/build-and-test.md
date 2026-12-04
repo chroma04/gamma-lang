@@ -94,3 +94,6 @@
   migration also run `gamma check --target=x86_64-w64-mingw32 compiler` (and
   tests/harness; aarch64-w64-mingw32, wasm32-wasi), and `gamma bench bench` (bench/ is in
   no test suite). s95: PR #154 was red on Windows exe.gm/source.gm and bench/.
+- `pkg/archive_subdirectories_add_and_bad_archives` fails in cloud containers on clean
+  `main` too (s100): `gamma fetch` of the symlink-escape archive succeeds there. Not a
+  regression signal; CI is the reference. Not investigated.

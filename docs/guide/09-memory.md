@@ -262,6 +262,64 @@ for i in 0..exprs.len { terms.push(&exprs[i]) }
 
 Storing such an address where it certainly outlives the binding is a compile error (§15.1), and `gamma lint` reports a call like `push` that may keep it. When the data has no stable place (a payload bound by a pattern), keep a copy of the value instead. The same goes for a slot about to be overwritten: a function that keeps the pointer it is given must not be handed the address of the slot that receives its result. `args[0] = wrap(&args[0])^` makes the kept pointer see the new value; `args[0] = wrap(new(args[0]))^` gives the old value a place of its own.
 
+### Structures that refer to each other
+
+Graphs, trees with parent links and tables of entities refer to their parts, and pointers between parts break as soon as their list grows. Store indices instead: a node is `nodes[i]`, and its edges are lists of indices. An index survives every `push`, and the bounds check still guards it. When parts are also removed and their slots reused, an old index silently names the new occupant; pair the index with a generation that the slot counts up on each removal, and an old handle is detected instead:
+
+```gamma test
+/// A handle: a slot's index, and the generation of the slot when the handle was made.
+Handle :: struct { index: u32, gen: u32 }
+
+Slot :: struct(T: type) { gen: u32, value: ?T }
+
+Pool :: struct(T: type) {
+    slots: List(Slot(T))
+    free: List(u32)
+}
+
+pool :: fn(T: type) -> Pool(T) needs Alloc => Pool(T)(slots: list(Slot(T)), free: list(u32))
+
+deinit :: fn(T: type, p: ^Pool(T)) {
+    p.slots.deinit()
+    p.free.deinit()
+}
+
+add :: fn(T: type, p: ^Pool(T), v: T) -> Handle needs Alloc {
+    if i := p.free.pop() {
+        p.slots[i].value = v
+        return Handle(index: i, gen: p.slots[i].gen)
+    }
+    p.slots.push(Slot(T)(gen: 0, value: v))
+    return Handle(index: (p.slots.len - 1).to(u32), gen: 0)
+}
+
+/// The value of `h`, or null once it was removed (even if its slot was reused).
+get :: fn(T: type, p: ^const Pool(T), h: Handle) -> ?T {
+    s := p.slots.get(usize(h.index)) else return null
+    if s.gen is not h.gen { return null }
+    return s.value
+}
+
+remove :: fn(T: type, p: ^Pool(T), h: Handle) needs Alloc {
+    if p.get(h) is null { return }
+    p.slots[h.index] = Slot(T)(gen: h.gen +% 1, value: null)
+    p.free.push(h.index)
+}
+
+test "a handle to a removed value is stale" {
+    p := pool(string)
+    defer p.deinit()
+    ada := p.add("ada")
+    p.remove(ada)
+    alan := p.add("alan")
+    expect(alan.index is ada.index)
+    expect(p.get(ada) is null)
+    expect(p.get(alan)! is "alan")
+}
+```
+
+`get` gives `null` for a removed value even after its slot was reused, and the slot keeps no pointer into anything, so nothing can dangle. The code is short and shaped by each program (what a slot holds, how removal works, whether a value lives in the slot or elsewhere), so the standard library leaves it to you.
+
 ## Nothing allocates behind your back
 
 No language construct allocates heap memory. Closures capture by reference, so there is no environment to allocate. Continuations live on stacks that you provide. A `for` loop allocates nothing. String literals are static. Only a call to a function that performs `Alloc`, or one that is handed an `Allocator`, allocates. This is the property that lets you read a signature and know the cost.
@@ -323,7 +381,7 @@ grow :: fn() needs Alloc + Out {
 }
 ```
 
-Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()`. Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l` leaves the old items alive. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7). `gamma lint --warn=missing-invalidates,missing-tied --fix` finds the functions whose bodies imply one and adds it. Without contracts, `gamma lint` still follows what the bodies of the functions you call do, and warns where a pointer may be stale on some path (`stale-element-pointer`).
+Memory allocated inside `with a.allocator() { … }` belongs to the arena `a`, so a slice of it is dead after `a.deinit()` (freeing one block of it leaves the others alive). Two lists in one struct are told apart (pushing to `t.a` leaves pointers into `t.b` alone), `clear` keeps the storage, and assigning a new list to `l` leaves the old items alive. Your own functions need no contracts; add them to a library whose callers should be held to them, and the compiler uses them at every call (§15.7). `gamma lint --warn=missing-invalidates,missing-tied --fix` finds the functions whose bodies imply one and adds it. Without contracts, `gamma lint` still follows what the bodies of the functions you call do, and warns where a pointer may be stale on some path (`stale-element-pointer`).
 
 ## What can still go wrong
 

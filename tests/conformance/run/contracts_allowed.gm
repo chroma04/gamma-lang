@@ -1,7 +1,9 @@
 // What §15.7 accepts: memory a list keeps (`clear`), a pointer taken again after the call,
 // a root replaced by assignment, a sibling field's list, a list used again after
 // `deinit`, a map pointer taken after each insertion, and a slice of a local returned
-// through a call that is not `#tied`.
+// through a call that is not `#tied`, and a block of an arena used after another block
+// of the same arena was freed.
+arena :: import "std/arena"
 hm :: import "std/collections/hash_map"
 
 Pair :: struct { a: List(i32), b: List(i32) }
@@ -71,6 +73,18 @@ refreshed_after_push :: fn(l: ^List(i32)) -> i32 needs Alloc {
     return s[s.len - 1]
 }
 
+other_arena_block :: fn() -> i32 needs Alloc {
+    a := arena.new()
+    defer a.deinit()
+    p: []i32 = empty_slice(i32)
+    with a.allocator() {
+        p = make_fill(2, i32(9))
+        q := make_fill(2, i32(1))
+        free(q)
+    }
+    return p[0]
+}
+
 main :: fn() needs Alloc + Out {
     print("{}\n", kept_by_clear())
     print("{}\n", taken_again())
@@ -81,4 +95,5 @@ main :: fn() needs Alloc + Out {
     l := list(i32)
     defer l.deinit()
     print("{}\n", refreshed_after_push(&l))
+    print("{}\n", other_arena_block())
 }

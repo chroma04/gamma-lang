@@ -572,7 +572,7 @@ and `for`, local variables and assignment, functions and bounded recursion, stru
 arrays, unions and `match`, optionals and results with `try`, and `print`. Checked
 operations may trap; the back ends must then trap in the same way.
 
-Four optional areas are switched on per program by the seed (so some programs stay small and
+Five optional areas are switched on per program by the seed (so some programs stay small and
 focused), and the generator keeps them well typed and terminating:
 
 - **Generics**: generic functions with inferred or written type arguments instantiated at
@@ -594,6 +594,25 @@ focused), and the generator keeps them well typed and terminating:
 - **Fibers**: producer and consumer tasks that talk through `std/fiber/channel` under the
   cooperative scheduler of `std/fiber` (`fiber.spawn`, `fiber.Sched.yield_now`, `fiber.Sched.join`).
   Scheduling is round-robin and uses no clock, so the output is deterministic.
+- **Memory**: a function over heap and arena slices, element pointers and a list
+  (`tools/difftest/memory`): allocations, copies, sub-slices, `free`, `push`,
+  `a.deinit()`, reads and writes, under `if`, `for`, `with a.allocator()` and
+  `defer free(..)`. The generator simulates every run of it and leaves out each statement
+  that would use memory that has ended, so the function is correct; `main` calls it first.
+  It has a random source of its own, so the rest of a seed's program does not depend on it.
+
+**The dead-value oracle.** For every seed, the whole memory function, statements that use
+ended memory included, is also written to `oracle.gm` and checked with `gamma check`,
+which tests the rules of spec §15.6 and §15.7 (`docs/design/compile-time-memory-safety.md`,
+section 10). The generator holds a model of those rules, written from the spec, and a
+simulation of every run of the function, for each value of its parameters (two
+conditions, a loop count of 0, 1 or 2). The errors `gamma check` reports must be at
+exactly the lines the model rejects, and every reported line that runs must use ended
+memory each time it runs (a pointer into a list ends at any `push`, as its contract
+says): what the rules reject must be wrong on every path. A failure names the lines and
+what is wrong with each; decide from the spec whether the model, the checker or the spec is
+wrong. `--oracle-only` checks only the oracle programs (10,000 seeds take about half a minute on four cores);
+`--print-oracle SEED` prints one.
 
 Each program runs with the interpreter (`gamma run --backend=interp`) and with the C back
 end (`gamma run --backend=c`) compiled by every C compiler listed in `--cc` (default: gcc and
@@ -606,6 +625,7 @@ target/bootstrap/gamma build tools/difftest -o target/difftest
 target/difftest --start 0 --count 1000      # seeds 0..1000, in parallel
 target/difftest --print 17                  # show the program of seed 17
 target/difftest --save 17 /tmp/p.gm         # write it to a file
+target/difftest --oracle-only --count 10000 # only the dead-value oracle
 target/difftest --reduce /tmp/p.gm          # shrink a program that disagrees
 ```
 

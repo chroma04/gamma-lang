@@ -16,8 +16,11 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
   check/dead.gm, check/dead_lint.gm). Optional, only with evidence: `dangling-address` on
   the engine (needs a store rule: phase 4 `#keeps`), merging escape.gm/dangling.gm,
   applying the 185/25 suggested contracts to compiler/ (no user benefit: not a library).
-- Phase 4 only with evidence (`#keeps`, wrong-allocator free, `with … on` kills, constant
-  index past a fixed array).
+- Phase 4 only with evidence (`#keeps`, wrong-allocator free, `with … on` kills).
+  Constant bounds done s100 (§7.9, decisions/085).
+- Oracle (tools/difftest/memory, 085): extend the generated sublanguage when the rules
+  change or grow (struct field paths, `#tied` results, returns, `try`/`else`, params);
+  a new rule without oracle coverage is a gap.
 
 ## 1. Tooling gaps
 - Safe on Windows/macOS: Peregrine Fil-C evaluated s88 (decisions/078): blocked on its

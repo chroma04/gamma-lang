@@ -9,6 +9,7 @@ arena :: import "std/arena"
 fs :: import "std/fs"
 path :: import "std/path"
 process :: import "std/process"
+memory :: import "./memory"
 program :: import "./program"
 reduce :: import "./reduce"
 runner :: import "./runner"
@@ -32,9 +33,12 @@ value may also be written --option=value.
                      programs of seeds that disagree are kept there
   --timeout SECS     per run (default 60)
   --print SEED       print the program of SEED and exit
+  --print-oracle SEED
+                     print the dead-value oracle program of SEED and exit
   --save SEED FILE   write the program of SEED to FILE and exit
   --reduce FILE      shrink a program that the back ends disagree on; writes FILE.min.gm
-  --stop-first       stop at the first disagreement`
+  --stop-first       stop at the first disagreement
+  --oracle-only      check only the dead-value oracle programs (no runs)`
 
 Effects :: Alloc + Clock + Env + Err + Fs + Out + Proc + Sys
 
@@ -95,11 +99,12 @@ run :: fn() -> u8 needs Effects {
     work: string = path.join_alloc([_]string(fs.temp_dir(), "difftest"))
     timeout: u64 = 60
     keep_going := true
+    oracle_only := false
     i: usize = 1
     while i < args.len {
         opt := args[i]
         step: usize = 2
-        if opt is "--stop-first" or opt is "-h" or opt is "--help" { step = 1 }
+        if opt is "--stop-first" or opt is "--oracle-only" or opt is "-h" or opt is "--help" { step = 1 }
         value := ""
         // `--mode=checked` is `--mode checked`, as for `gamma` itself.
         inline: ?string = null
@@ -110,7 +115,7 @@ run :: fn() -> u8 needs Effects {
                 step = 1
             }
         }
-        known := opt in [_]string("--start", "--count", "--jobs", "-j", "--gamma", "--cc", "--mode", "--work", "--timeout", "--print", "--save", "--reduce")
+        known := opt in [_]string("--start", "--count", "--jobs", "-j", "--gamma", "--cc", "--mode", "--work", "--timeout", "--print", "--print-oracle", "--save", "--reduce")
         if v := inline {
             if not known { usage_error(str.format("{} takes no value", opt)) }
             value = v
@@ -133,8 +138,13 @@ run :: fn() -> u8 needs Effects {
             "--work" => { work = value }
             "--timeout" => { timeout = number(value) }
             "--stop-first" => { keep_going = false }
+            "--oracle-only" => { oracle_only = true }
             "--print" => {
                 print("{}", generate(number(value)))
+                return 0
+            }
+            "--print-oracle" => {
+                print("{}", memory.generate(number(value)).oracle)
                 return 0
             }
             "--save" => {
@@ -168,7 +178,7 @@ run :: fn() -> u8 needs Effects {
     cache := path.join_alloc([_]string(work, "cache"))
     _ = fs.make_dir_all(cache)
     cfg := runner.Config(gamma: gamma, ccs: ccs.items, mode: mode, work: work, timeout_s: timeout)
-    shared := Shared(cfg: &cfg, next: start, end: start + count, keep_going: keep_going, print_lock: thread.mutex())
+    shared := Shared(cfg: &cfg, next: start, end: start + count, keep_going: keep_going, oracle_only: oracle_only, print_lock: thread.mutex())
     workers := list(thread.Thread)
     for _ in 0..jobs {
         w := thread.spawn(worker, &shared) else {
@@ -180,8 +190,8 @@ run :: fn() -> u8 needs Effects {
     for w in workers { thread.join(w) }
     configs := list(u8)
     for cc in ccs { configs.write(", {}", cc) }
-    print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements; configurations: interp{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, string(configs.items))
-    return if shared.mismatches > 0 or shared.invalid > 0 { 1 } else { 0 }
+    print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures, string(configs.items))
+    return if shared.mismatches > 0 or shared.invalid > 0 or shared.oracle_failures > 0 { 1 } else { 0 }
 }
 
 /// The compilers of `ccs` that run; a missing one is reported if `say` is set.
@@ -204,11 +214,13 @@ Shared :: struct {
     next: u64
     end: u64
     keep_going: bool
+    oracle_only: bool
     stop: u32 = 0
     done: u64 = 0
     trapped: u64 = 0
     invalid: u64 = 0
     mismatches: u64 = 0
+    oracle_failures: u64 = 0
     print_lock: thread.Mutex
 }
 
@@ -241,6 +253,11 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
             eprint("difftest: cannot write the program: {}\n", e)
             return
         }
+        oracle_ok := check_oracle(s, seed, dir)
+        if s.oracle_only {
+            if oracle_ok { _ = fs.remove_all(dir) }
+            return
+        }
         results := runner.run_all(cfg, file)
         base := &results[0].outcome
         // A program the compiler rejects is a bug of the generator (or of the compiler).
@@ -251,7 +268,9 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
         }
         if base.code is 134 { _ = @atomic_add(&s.trapped, 1, .SeqCst) }
         match runner.disagreement(results.items) {
-            null => { _ = fs.remove_all(dir) }
+            null => {
+                if oracle_ok { _ = fs.remove_all(dir) }
+            }
             who => {
                 _ = @atomic_add(&s.mismatches, 1, .SeqCst)
                 report(s, str.format("seed {}: interp disagrees with {} ({})\n{}\n", seed, who, file, runner.describe(results.items)))
@@ -259,6 +278,25 @@ check_seed :: fn(s: ^Shared, seed: u64) needs Alloc + Clock + Err + Fs + Out + P
             }
         }
     }
+}
+
+/// Checks the dead-value oracle program of `seed` (`memory.gm`) in `dir`: whether the
+/// errors of `gamma check` are the ones the rules of §15.6 give, and whether each line it
+/// rejects uses ended memory every time it runs.
+check_oracle :: fn(s: ^Shared, seed: u64, dir: string) -> bool needs Alloc + Clock + Err + Fs + Out + Proc + Sys {
+    c := memory.generate(seed)
+    file := path.join_alloc([_]string(dir, "oracle.gm"))
+    fs.write_all(file, c.oracle) else e => {
+        eprint("difftest: cannot write the oracle program: {}\n", e)
+        return false
+    }
+    o := runner.check(s.cfg, file)
+    lines := runner.error_lines(&o, file)
+    problem := memory.verdict(&c, lines.items) else return true
+    _ = @atomic_add(&s.oracle_failures, 1, .SeqCst)
+    report(s, str.format("seed {}: dead-value oracle ({})\n{}{}{}\n", seed, file, problem, o.stdout, o.stderr))
+    if not s.keep_going { @atomic_store(&s.stop, 1, .SeqCst) }
+    return false
 }
 
 /// Prints `text` without mixing it with another thread's.

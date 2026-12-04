@@ -119,3 +119,7 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   generic body was never compile-time (consts.gm guard → bindings.gm closed_const +
   closed_fn); a non-constant template was reported twice (template.gm build_write).
   Probed clean: dead values §15.6 (false/true positives), REPL, fmt comments, gamma test.
+- s100: Safe C comparison (user question) → decisions/085: difftest memory area + dead-value
+  oracle (model of §15.6/§15.7 + run simulation); it found a false rejection (free of one
+  arena block killed the others) and a spec/checker wording gap (forget on dead locals);
+  constant bounds as compile errors (§7.9); generational pool kept out of std (guide idiom).
