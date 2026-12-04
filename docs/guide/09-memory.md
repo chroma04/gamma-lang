@@ -13,7 +13,7 @@ Gamma manages memory the way C does: you decide where objects live and when they
 | fiber stack | locals of code running on a fiber ([chapter 12](12-fibers.md)) | as automatic |
 | allocated | an allocator | freed through the same allocator |
 
-Automatic storage works exactly as in C, and so does the danger: a pointer to a local is invalid once the block ends. Gamma does not track lifetimes in general, but it rejects the direct cases at compile time: returning `&x`, `x[..]` or a slice of a local or parameter of the function being returned from.
+Automatic storage works exactly as in C, and so does the danger: a pointer to a local is invalid once the block ends. Gamma does not track lifetimes in general, but it rejects the cases it can see for certain at compile time: returning `&x`, `x[..]` or a slice of a local or parameter of the function being returned from, and using a pointer after the local it points into has ended (see [Dead values](#dead-values) below).
 
 ```gamma
 bad_slice :: fn() -> []u8 {
@@ -22,7 +22,7 @@ bad_slice :: fn() -> []u8 {
 }
 ```
 
-Using a dangling pointer is one of the few sources of undefined behavior ([chapter 13](13-safety.md)); Debug builds poison dead stack frames and freed memory to catch most such uses.
+Using a dangling pointer that the compiler cannot see is one of the few sources of undefined behavior ([chapter 13](13-safety.md)); Debug builds poison dead stack frames and freed memory to catch some such uses, and Safe builds catch all of them.
 
 Many programs need no heap at all. A fixed buffer on the stack is an ordinary array, and a slice of it is an ordinary slice:
 
@@ -283,11 +283,34 @@ Remove the `defer` line and the test fails with a leak report, which lists each 
 
 Every object is aligned to at least its type's alignment, and allocators must honor any alignment up to the page size that you ask for: `make_aligned(T, n, align)`. `@size_of(T)` and `@align_of(T)` are compile-time intrinsics. Struct layout follows the C rules, so a struct allocated with `new` has exactly the layout C code would expect ([chapter 14](14-interop.md)).
 
+## Dead values
+
+When an object's lifetime ends, by `free`, `destroy` or the end of a local's scope, every pointer and slice into it is *dead*. You may overwrite a dead value and read its length or address, nothing else. Where a use is certainly of a dead value, on every path that reaches it, the compiler rejects it:
+
+```gamma
+shouted :: fn(name: string) -> string needs Alloc {
+    buf := dupe(name)
+    defer free(buf)
+    buf[0] = '*'
+    return buf[1..]           // error: returned, but the deferred `free` frees `buf` first
+}
+
+reuse :: fn() needs Alloc + Out {
+    buf := make(u8, 16)
+    free(buf)
+    print("{}\n", buf.len)   // fine: the length of a dead slice
+    buf[0] = 1                // error: `buf` is used after it was freed
+    buf = make(u8, 16)        // fine: overwritten, alive again
+}
+```
+
+The check follows each function body by itself and needs no annotations. It knows only `free`, `free_aligned`, `destroy` and the ends of scopes; it sees through copies (`alias := buf; free(alias)` kills `buf` too), through `if` and `match` (a value freed on every branch is dead after them), and through `defer` and `errdefer`. It assumes alive whatever it cannot see: a value freed on only one path, freed inside a call, or reached through a pointer or a struct field. So what it rejects is wrong on every path that reaches it, and it misses many mistakes; those are what Safe builds are for.
+
 ## What can still go wrong
 
-Gamma removes C's *implicit* memory hazards but not all of them. These are undefined behavior (§18.4):
+Gamma removes C's *implicit* memory hazards but not all of them. These are undefined behavior (§18.4) where the compiler cannot see them:
 
-- using memory after it was freed, or after its stack frame ended;
+- using memory after it was freed, or after its stack frame ended (the certain cases are compile errors, above);
 - freeing through the wrong allocator, or twice;
 - out-of-allocation pointer arithmetic or a many-pointer access out of bounds;
 - a data race.
@@ -301,7 +324,7 @@ Safe builds protect whole allocations, not pieces of them: an allocator that car
 - Memory comes from static data, the stack, or an allocator; allocating functions say `needs Alloc`.
 - Pair every acquisition with a `defer` (or `errdefer`) on the next line.
 - The caller can swap the allocator with `with`; long-lived containers remember the allocator they were created with.
-- No construct allocates implicitly, and there is no ownership tracking, so double frees and use-after-free remain your responsibility (with Debug builds and tests to help).
+- No construct allocates implicitly, and there is no ownership tracking: the compiler rejects only the uses after `free` or a scope's end that are certain, so the rest of use-after-free and double frees remain your responsibility (with Safe and Debug builds and tests to help).
 
 Next, [chapter 10](10-generics.md) covers generic code.
 

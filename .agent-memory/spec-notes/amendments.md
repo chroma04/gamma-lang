@@ -123,3 +123,4 @@
 - s93: union spread `..E` (decisions/082): Appendix A `variant | '..' type`; §5.11 "Spread" bullet + example + rationale; §10.6 lifting split into "by payload" and "by spread" (ambiguity when both apply; one level).
 - s93: `using` on a slice field (decisions/082): §5.10.3 slice embedding + example + rationale; §6.4 row; §7.7 row; §7.10 rule 4; §21.5 List `pub using items`.
 - s93: type namespaces (decisions/082): §3.4 `T.f :: fn` paragraph + example + rationale, grammar rows (§3.4, Appendix A binding); §7.10 candidates include `S.name`.
+- s98: dead values (decisions/084): §1.3 term; §15.1 dangling paragraph points to §15.6 + Safe note; new §15.6 (tracked locals, anchors, kills, joins, delivered values, examples, rationale); §18.4 case 1 cross-ref; C.5 bullet; C.8 rows (borrow checking, mode-dependent errors, inferring frees from bodies).

@@ -42,6 +42,18 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         }
     }
     if tys.has_infer(src) or tys.has_infer(target) {
+        // A value with unresolved parts where an optional or result of it is expected
+        // (`&x` of a literal-typed `x` for a `?^i32`): converted to the wrapped type, then
+        // wrapped (§6.4).
+        match tys.kind(target) {
+            .Optional(inner) => if tys.kind(src) is not .Optional(_) {
+                return tir.mk(target, .Coerce(.WrapOptional, cx.coerce(e, inner)), e.span)
+            }
+            .Result(_, ok) => if tys.kind(src) is not .Result(_) {
+                return tir.mk(target, .Coerce(.WrapOk, cx.coerce(e, ok)), e.span)
+            }
+            _ => {}
+        }
         if cx.infer.unify(tys, src, target) is !_ {
             s := cx.infer.resolve(cx.s, src)
             t := cx.infer.resolve(cx.s, target)

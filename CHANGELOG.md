@@ -4,6 +4,27 @@ All notable changes to the Gamma language, its standard library and the `gamma` 
 Versions and what each kind of change means are described in
 [`docs/versioning.md`](docs/versioning.md).
 
+## Unreleased
+
+### Breaking
+
+- **Uses of dead values are compile errors (§15.6).** A pointer, many-pointer or slice
+  into an object whose lifetime has ended is dead: it may be overwritten, and its length
+  and address read, but any other use is an error, and a compile error where the
+  compiler can see it is certain. Each function body is followed by itself, through the
+  pointers its own locals hold, knowing only `free`, `free_aligned`, `destroy`, the ends
+  of scopes and the deferred statements that run at them; whatever it cannot see is taken
+  to be alive, so only code that is wrong on every path is rejected. This rejects use
+  after `free`, double `free`, returning what a deferred `free` frees, returning or using
+  a copy of a local's address after the local ends, and freeing a local's storage. No
+  annotations are needed, and every build mode accepts the same programs.
+
+### Fixed
+
+- The address of a local whose type comes from a literal (`a := 5`) now converts to an
+  optional pointer or a result of one (`p: ?^i32 = &a`, `r = q` for a `?^u8` `r`), giving
+  the literal the pointee's type, instead of failing to unify.
+
 ## 0.5.0 - 2026-12-04
 
 This release completes the standard library's domains: a newcomer can write a first real

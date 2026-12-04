@@ -1,8 +1,11 @@
 //! exit: 134
-// Freeing a block twice traps in debug mode.
+// Freeing a block twice traps in debug mode. The frees are in another function, which the
+// compile-time rule does not follow (§15.6).
+release :: fn(s: []u8) needs Alloc { free(s) }
+
 main :: fn() needs Out + Alloc {
     s := make(u8, 8)
-    free(s)
+    release(s)
     print("freed once\n")
-    free(s)
+    release(s)
 }

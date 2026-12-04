@@ -1,0 +1,70 @@
+# 084 Compile-time memory safety (s98, 2026-12-04) — ACCEPTED; phase 1 done (s98), phase 2 next
+
+User brief (s98): beef up compile-time memory safety; permissive (reject only if provably
+unsafe), annotation-minimal (sacrifice power before demanding annotations); Safe = Fil-C
+stays the safety mode; Debug/Checked get static checks only (no run-time cost); breaking
+changes OK. Full plan, literature, alternatives: docs/design/compile-time-memory-safety.md.
+
+## User's answers (s98): all four as recommended
+1 read-based dead values, `len`/`addr()` exempt · 2 growth fns (`push` etc.) get
+`#invalidates` · 3 attributes `#tied(p)`/`#invalidates(p)` · 4 Safe stays a run-time mode.
+
+## Phase 1 as built (spec §15.6 is normative)
+- compiler/check/dead.gm (`check_dead_values`, run in check/program.gm after
+  check_dangling_addresses). Anchors encoded u64: Local `l<<2`, Token(expr addr)`|1`,
+  Param `|2`, Own `|3`. Loop fixpoint; delivered values checked per leaf against the kill
+  log of the exit. errdefer on `return` of non-`!e` with unknown err → forget assigned.
+- Overlap with escape.gm/dangling.gm avoided, NOT merged (merge = phase 3): Return leaves
+  that `d_held` sees as direct addresses are skipped; `p = &x` with x in a deeper scope than
+  p drops Local(x) (`dv_without_outlived`), since §15.1 already reports the store.
+- Exempt reads: `s.len` (SliceLen of bare local), `addr()` of a local or of its `.ptr`.
+- Corpus gate: self-build + full tools/test.sh produced zero hits on correct code (the one
+  hits: conformance run/double_free, safe/double_free, safe/use_after_free do it on
+  purpose; frees moved into helper fns so the run-time traps are still tested).
+- Speed (callgrind Ir, `gamma check compiler`, `gamma build compiler -o` both ways, call
+  commented out in a scratch copy): without pass 2,053M. First version: >2 min (upvar
+  scan was O(defs × program); now one pass, `dv_upvar_writes`) → 2,395M (+17%). Kept:
+  skip bodies with no free and no stored local address (`dv_scan` → `kills`), kill only
+  `addressed` locals at scope end, an address passed straight to a non-free call (method
+  receivers) does not count as stored, lazy copy in `dv_join`/`dv_inter`, sized arrays →
+  2,119M (+3.2%; ~2/3 of it is the prescan walk of all 5,024 bodies). Wall ~+5% (noisy).
+  Next idea if needed: fuse the prescan into check_dangling_addresses' walk.
+- Not done in phase 1: kills at `with … on` completion (moved to phase 4); a `break v`
+  conformance case (only `with`/`for`-with-value can deliver one; covered by code only).
+- Bug fixed alongside: literal-typed `&a` into `?^T`/`E!^T` (check/coerce.gm wrap path).
+
+## Chosen shape
+- Compile errors = *manifest* errors (incorrectness-logic sense): a spec-defined MUST
+  analysis (∩ joins, JLS-ch.16 style, modelled on check/cont_check.gm) over locals only.
+- New rule "dead values": after an object's lifetime ends, pointers into it are dead; any
+  use but overwrite / `len` / `addr()` is an error where certain, UB otherwise.
+- Anchors: Local(x), Token(t) (fresh per evaluation), Owned(root.path). Kills: scope end,
+  free/free_aligned/destroy, defers on exit paths BEFORE the exit's value is delivered,
+  `with … on` end, `#invalidates(p)` calls. Resets: assignment; a call given `&b`
+  mutably resets b's tracked components; address-escaped/captured locals untracked.
+- Contracts (attributes, never inferred for legality, std-only in practice, ~60 fns):
+  `#tied(p)` result points into p's memory; `#invalidates(p)` call may free/move what p
+  owns (push/put/reserve/deinit/into_slice/arena deinit+reset; NOT clear). Lint
+  `missing-tied`/`missing-invalidates` suggests them with fix-its.
+- Lexical regions: core allocations directly inside `with E` get E's Owned anchors
+  (arena block after `a.deinit()` → error). No region types.
+- Lint (may-mode, same engine, cross-function summaries, effect-derived no-escape: no
+  Sys ⇒ no #global stores) covers latent cases. Safe builds unchanged.
+- Rejected: borrow checking/lifetime types (C.8), Cyclone region types, whole-program
+  inference as errors (P5, §23.2), mode-dependent errors (§23.2), second-class `^T`
+  params by default (too big a break). Lesson from D DIP1000: never infer contracts.
+
+## Evidence (s98 probes, programs in the doc's §2 table)
+9 certain bugs: compile errors 0 (only direct `return &x` / `buf[..]` / store-to-outer
+are caught, syntactically: check/escape.gm, check/dangling.gm `d_held` sees only a
+literal `&x`, not a copy); lint 2 (stale-element-pointer); Debug run 1 trap (double
+free), others print poison/garbage. Constant index past a fixed array (`a[5]` on [4]i32)
+is NOT rejected today (small independent candidate). Corpus for the zero-false-positive
+gate: ~197k lines of .gm in the repo; uses: 1209 `.deinit()`, 142 `defer free`, 899
+`defer …deinit`, 254 `with …allocator()`.
+
+## Phases (each one PR; details in the doc §8)
+0 agree · 1 dead values + built-in kills, new compiler/check/dead.gm replacing the certain
+parts of check/escape.gm + check/dangling.gm, spec §1.3/§15.1/§15.6 · 2 contracts +
+regions + std annotations + suggesting lints · 3 lint on the engine (retire lint/stale.gm
+heuristics) · 4 evidence-gated: `#keeps(x in p)`, wrong-allocator free, constant index.

@@ -489,14 +489,22 @@ main :: fn() needs Out {
 6 2 1
 ```
 
-Two conversions deserve a note. A pointer to an array coerces to a slice, and a slice has its pointer and length as read-only fields `.ptr` and `.len`. And the explicit pointer operations are methods, so they are easy to grep for: `p.cast(P)` (checked for alignment), `p.addr()` (the address as a `usize`) and `n.to_ptr(P)` (an integer to a `?P`, null for 0). Gamma does not track pointer lifetimes in general, but it rejects the simplest dangling pointers at compile time:
+Two conversions deserve a note. A pointer to an array coerces to a slice, and a slice has its pointer and length as read-only fields `.ptr` and `.len`. And the explicit pointer operations are methods, so they are easy to grep for: `p.cast(P)` (checked for alignment), `p.addr()` (the address as a `usize`) and `n.to_ptr(P)` (an integer to a `?P`, null for 0). Gamma does not track pointer lifetimes in general, but it rejects the dangling pointers it can see for certain at compile time, by following each function body by itself:
 
 ```gamma error
 first_word :: fn() -> []u8 {
     buf: [16]u8 = ---
     return buf[..]              // error: returns a slice of a local variable
 }
+
+reuse :: fn() -> u8 needs Alloc {
+    buf := make(u8, 16)
+    free(buf)
+    return buf[0]               // error: `buf` is used after it was freed
+}
 ```
+
+What it cannot see (a pointer freed on only one path, or inside another function, or kept in a struct) it assumes is still valid, as C does.
 
 ### Arrays are values; slices carry their length
 
