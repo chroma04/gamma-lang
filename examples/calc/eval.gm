@@ -9,20 +9,20 @@ hm :: import "std/collections/hash_map"
 Vars :: hm.HashMap(string, f64)
 
 /// A map preloaded with `pi`.
-new_vars :: fn() -> AllocError!Vars needs Alloc {
+new_vars :: fn() -> Vars needs Alloc {
     vars := hm.hash_map(string, f64)
     errdefer free_vars(&vars)
-    try store(&vars, "pi", math.pi)
+    store(&vars, "pi", math.pi)
     return vars
 }
 
 /// Sets a variable. The first time a name is seen the map keeps its own copy of it,
 /// because `name` usually points into a line buffer that is about to be reused.
-store :: fn(vars: ^Vars, name: string, value: f64) -> AllocError!() needs Alloc {
-    e := try vars.entry(name, 0)
-    if not e.found { e.key^ = try dupe(name) }
+store :: fn(vars: ^Vars, name: string, value: f64) needs Alloc {
+    e := vars.entry(name, 0)
+    if not e.found { e.key^ = dupe(name) }
     e.value^ = value
-    return ()
+    return
 }
 
 free_vars :: fn(vars: ^Vars) needs Alloc {
@@ -81,16 +81,16 @@ run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
     a := arena.new()
     defer a.deinit()
     outcome := try with a.allocator() { evaluate(line, vars) }
-    store(vars, "ans", outcome.value) else err => return !CalcError(kind: .Memory(err), pos: 0)
+    store(vars, "ans", outcome.value)
     if name := outcome.target {
-        store(vars, name, outcome.value) else err => return !CalcError(kind: .Memory(err), pos: 0)
+        store(vars, name, outcome.value)
     }
     return outcome.value
 }
 
 /// Runs one line in a fresh variable map and returns the value, for the tests.
 calc :: fn(line: string) -> CalcError!f64 needs Alloc {
-    vars := new_vars() else err => return !CalcError(kind: .Memory(err), pos: 0)
+    vars := new_vars()
     defer free_vars(&vars)
     return run_line(line, &vars)
 }
@@ -106,7 +106,7 @@ test "arithmetic and precedence" {
 }
 
 test "variables" {
-    vars := ok(new_vars())
+    vars := new_vars()
     defer free_vars(&vars)
     expect_eq(ok(run_line("x = 3 * (2 + 1)", &vars)), 9.0)
     expect_eq(ok(run_line("x + 1", &vars)), 10.0)

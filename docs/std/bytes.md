@@ -87,7 +87,7 @@ Stores `x` in the first `@size_of(T)` bytes of `b`. Traps if `b` is shorter.
 ### `append_int`
 
 ```gamma
-append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) -> AllocError!() where Int(T)
+append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) needs Alloc where Int(T)
 ```
 
 Appends the `@size_of(T)` bytes of `x` to `out`.

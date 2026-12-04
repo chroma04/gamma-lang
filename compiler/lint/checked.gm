@@ -41,6 +41,12 @@ pub Finding :: union {
     StaleElementPointer: (span: source.Span, name: string, list: source.Span, growth: source.Span)
     /// The `.name` of a read of the slice a struct embeds, where the struct would do.
     NeedlessEmbedded: source.Span
+    /// `usize(x)` as an index or slice bound (`span`), where `x` (at `arg`) has an
+    /// unsigned type, which an index may have.
+    NeedlessIndexConversion: (span: source.Span, arg: source.Span)
+    /// `T.V` (`span`) as a member of an inline `in` tuple whose element has the type `T`:
+    /// `qual` is the `T.` that `.V` leaves out.
+    NeedlessQualifiedMember: (span: source.Span, qual: source.Span)
 }
 
 /// How a local is changed (its uses by name are in `Sema.local_uses`).
@@ -90,21 +96,21 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
         bound: hash_map.hash_map(LocalKey, bool),
         out: list(Finding),
     )
-    for _ in 0..s.l.decls.len { c.fn_uses.push(false)! }
-    for _ in 0..s.fns.len { c.as_value.push(false)! }
+    for _ in 0..s.l.decls.len { c.fn_uses.push(false) }
+    for _ in 0..s.fns.len { c.as_value.push(false) }
     c.run_checks(scoped)
     return c.out
 }
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     s := c.s
-    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
+    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
     fn_decl := list(?usize)
-    for _ in 0..s.fns.len { fn_decl.push(null)! }
+    for _ in 0..s.fns.len { fn_decl.push(null) }
     for i in 0..s.l.decls.len {
         if .Done(v) := s.state(i) {
             if .Fn(f) := v {
-                if fn_decl[usize(f)] is null { fn_decl[usize(f)] = i }
+                if fn_decl[f] is null { fn_decl[f] = i }
             }
         }
     }
@@ -116,10 +122,10 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         calls := list(u32)
         c.visit(f, body, &calls)
         outer := s.nested_owner.get(f) else f
-        me := fn_decl[usize(outer)]
+        me := fn_decl[outer]
         for callee in calls {
             g := sema.generic_of(s, callee)
-            if d := fn_decl[usize(g)] {
+            if d := fn_decl[g] {
                 if me is not d { c.fn_uses[d] = true }
             }
         }
@@ -129,10 +135,10 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         calls := list(u32)
         c.visit(sema.NO_FN, init, &calls)
         for callee in calls {
-            if d := fn_decl[usize(sema.generic_of(s, callee))] { c.fn_uses[d] = true }
+            if d := fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
         }
     }
-    for f in s.export_fns { c.as_value[usize(f)] = true }
+    for f in s.export_fns { c.as_value[f] = true }
     // Locals and parameters.
     growth := growth_summaries(s)
     for i in 0..s.defs.len {
@@ -140,7 +146,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         if s.fns[i].instance is not null or s.defs[i].body is null or not file_ok(s.fns[i].span) { continue }
         dangling := check.possible_dangling_addresses(s, i)
         for d in dangling {
-            if not d.certain { c.out.push(Finding.DanglingAddress(d.span, d.name, d.local, d.why))! }
+            if not d.certain { c.out.push(Finding.DanglingAddress(d.span, d.name, d.local, d.why)) }
         }
         mutated_copies(s, i, &c.out)
         stale_element_pointers(s, i, growth.items, &c.out)
@@ -161,9 +167,9 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             uses: usize = 0
             if n := s.local_use_counts.get(l.span) { uses = usize(n) }
             if uses is writes {
-                c.out.push(Finding.UnusedLocal(l.name, l.span, param, writes > 0))!
+                c.out.push(Finding.UnusedLocal(l.name, l.span, param, writes > 0))
             } else if l.mutable and not param and not mutated and writes is 0 {
-                c.out.push(Finding.NeverAssigned(l.name, l.span))!
+                c.out.push(Finding.NeverAssigned(l.name, l.span))
             }
         }
     }
@@ -172,7 +178,7 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
         d := &s.l.decls[i]
         name := d.name.name
         if what := c.needless_pub(i, scoped) {
-            c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))!
+            c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))
         }
         if d.item.vis is .Public or name is "main" or name.starts_with("_") or s.l.modules[d.module].is_prelude or not file_ok(d.name.span) or s.is_decl_used(i) or c.fn_uses[i] { continue }
         .Binding(b) := d.item.kind else continue
@@ -203,9 +209,11 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
                 }
             }
         }
-        c.out.push(Finding.UnusedDecl(d.name.name, d.name.span, d.item.span, what))!
+        c.out.push(Finding.UnusedDecl(d.name.name, d.name.span, d.item.span, what))
     }
-    for span in s.needless_embedded { c.out.push(Finding.NeedlessEmbedded(span))! }
+    for span in s.needless_embedded { c.out.push(Finding.NeedlessEmbedded(span)) }
+    for (span, arg) in s.needless_conversions { c.out.push(Finding.NeedlessIndexConversion(span, arg)) }
+    for (span, qual) in s.needless_qualified { c.out.push(Finding.NeedlessQualifiedMember(span, qual)) }
     kept := list(Finding)
     for f in c.out {
         keep := match f {
@@ -213,9 +221,11 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
             .SelfComparison(span, _) => file_ok(span)
             .SelfAssignment(span) => file_ok(span)
             .NeedlessEmbedded(span) => file_ok(span)
+            .NeedlessIndexConversion(span, _) => file_ok(span)
+            .NeedlessQualifiedMember(span, _) => file_ok(span)
             _ => true
         }
-        if keep { kept.push(f)! }
+        if keep { kept.push(f) }
     }
     c.out = kept
 }
@@ -232,7 +242,7 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
         .Public => c.program
     }
     span := decl.name.span
-    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[usize(span.file)]
+    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
     if not candidate or name is "main" or s.l.modules[decl.module].is_prelude or not file_ok or s.is_used_outside(d) {
         return null
     }
@@ -277,8 +287,8 @@ mutate :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
 
 /// The record of how local `k` is changed.
 use_of :: fn(c: ^Checked, k: LocalKey) -> ^Use needs Alloc {
-    if c.uses.get_ptr(k) is null { c.uses.put(k, Use(writes: list(source.Span), mutated: false))! }
-    return c.uses.get_ptr(k)?
+    if c.uses.get_ptr(k) is null { c.uses.put(k, Use(writes: list(source.Span), mutated: false)) }
+    return c.uses.get_ptr(k)!
 }
 
 /// Records the uses of locals in `e` (an expression of function `f`), and the functions it
@@ -292,15 +302,15 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
         .Slice(sl) => if .Slice(is_const, _) := tys.kind(e.ty) {
             if not is_const { c.mutate(f, sl.base) }
         }
-        .Call(callee, _) => if .Fn(g) := callee { calls.push(g)! }
+        .Call(callee, _) => if .Fn(g) := callee { calls.push(g) }
         .FnRef(g), .Closure(g) => {
-            calls.push(g)!
-            c.as_value[usize(sema.generic_of(c.s, g))] = true
+            calls.push(g)
+            c.as_value[sema.generic_of(c.s, g)] = true
         }
         .Block(b) => c.block_stmts(f, b.stmts)
         .Match(_, arms) => {
             for a in arms { c.binds(f, a.pat) }
-            if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[usize(f)], arms, &c.out) }
+            if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[f], arms, &c.out) }
         }
         .If(x) => {
             for cp in x.cond {
@@ -312,23 +322,23 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
                 if .Match(pat, _) := cp { c.binds(f, pat) }
             }
         }
-        .Else(x) => if l := x.capture { c.bound.put((f, l), true)! }
+        .Else(x) => if l := x.capture { c.bound.put((f, l), true) }
         .Eq(lhs, rhs, negated) => {
             lb := bool_lit(lhs)
             rb := bool_lit(rhs)
             if (lb is not null) is not (rb is not null) {
-                b := lb else rb?
+                b := lb else rb!
                 other := if lb is not null { rhs } else { lhs }
                 if tys.kind(other.ty) is .Bool and e.span is not source.DUMMY {
-                    c.out.push(Finding.BoolComparison(e.span, other.span, b is not negated))!
+                    c.out.push(Finding.BoolComparison(e.span, other.span, b is not negated))
                 }
             } else if c.same_value(lhs, rhs) {
-                c.out.push(Finding.SelfComparison(e.span, not negated))!
+                c.out.push(Finding.SelfComparison(e.span, not negated))
             }
         }
         .Binary(op, lhs, rhs) => {
-            if op in (tir.BinOp.Lt, tir.BinOp.Le, tir.BinOp.Gt, tir.BinOp.Ge) and c.same_value(lhs, rhs) {
-                c.out.push(Finding.SelfComparison(e.span, op in (tir.BinOp.Le, tir.BinOp.Ge)))!
+            if op in (.Lt, .Le, .Gt, .Ge) and c.same_value(lhs, rhs) {
+                c.out.push(Finding.SelfComparison(e.span, op in (.Le, .Ge)))
             }
         }
         _ => {}
@@ -346,7 +356,7 @@ bool_lit :: fn(x: ^const Expr) -> ?bool {
 /// Records the locals that pattern `p` binds.
 binds :: fn(c: ^Checked, f: u32, p: ^tir.Pat) needs Alloc {
     match p.kind {
-        .Bind(l) => c.bound.put((f, l), true)!
+        .Bind(l) => c.bound.put((f, l), true)
         _ => tir.for_each_subpat(p, fn(q: ^tir.Pat) { c.binds(f, q) })
     }
 }
@@ -355,16 +365,16 @@ binds :: fn(c: ^Checked, f: u32, p: ^tir.Pat) needs Alloc {
 block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
     for st in stmts {
         match st {
-            .Let(local, _) => c.bound.put((f, local), true)!
+            .Let(local, _) => c.bound.put((f, local), true)
             .LetTuple(locals, _) => {
                 for l in locals {
-                    if id := l { c.bound.put((f, id), true)! }
+                    if id := l { c.bound.put((f, id), true) }
                 }
             }
             .Assign(place, value) => {
                 c.assigned(f, place)
                 if c.same_value(place, value) and place.span is not source.DUMMY and value.span is not source.DUMMY {
-                    c.out.push(Finding.SelfAssignment(source.to(place.span, value.span)))!
+                    c.out.push(Finding.SelfAssignment(source.to(place.span, value.span)))
                 }
             }
             .AssignTuple(places, _) => {
@@ -386,7 +396,7 @@ assigned :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
             for w in u.writes {
                 if w is place.span { seen = true }
             }
-            if not seen { u.writes.push(place.span)! }
+            if not seen { u.writes.push(place.span) }
         }
     }
 }

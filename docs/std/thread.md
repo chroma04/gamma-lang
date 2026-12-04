@@ -266,7 +266,7 @@ Waits until no work is outstanding.
 ### `channel`
 
 ```gamma
-channel :: fn(T: type, capacity: usize) -> AllocError!Channel(T) needs Alloc
+channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc
 ```
 
 A channel holding up to `capacity` (at least 1) values, using the current allocator.

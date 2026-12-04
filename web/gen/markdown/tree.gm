@@ -62,7 +62,7 @@ tree :: fn() -> Tree needs Alloc => Tree(nodes: list(Node))
 
 /// Adds a new, unattached node and returns its index.
 new_node :: fn(t: ^Tree, kind: Kind) -> usize needs Alloc {
-    t.nodes.push(Node(kind: kind, content: list(u8), aligns: list(Align)))!
+    t.nodes.push(Node(kind: kind, content: list(u8), aligns: list(Align)))
     return t.nodes.items.len - 1
 }
 

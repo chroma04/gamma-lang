@@ -2,8 +2,8 @@
 //! exit: 134
 // Safe builds trap on use after free (§18.7), which Checked builds leave undefined.
 
-main :: fn() -> AllocError!() needs Out + Alloc {
-    p := try new(T: u64, 7)
+main :: fn() needs Out + Alloc {
+    p := new(T: u64, 7)
     print("before {}\n", p^)
     destroy(p)
     print("after {}\n", p^)

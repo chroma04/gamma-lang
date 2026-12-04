@@ -31,13 +31,13 @@ repo_dir_name :: fn(url: string) -> string needs Alloc {
         }
         i = if j > 0 { j - 1 } else { 0 }
     }
-    clean := make(u8, last.len)!
+    clean := make(u8, last.len)
     for k, c in enumerate(last) {
         clean[k] = if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('-', '_', '.') { c } else { '_' }
     }
     start: usize = 0
     while start < clean.len and clean[start] is '.' { start += 1 }
-    return str.format("{}-{}", string(clean[start..]), sha256_hex(url)[0..16])!
+    return str.format("{}-{}", string(clean[start..]), sha256_hex(url)[0..16])
 }
 
 /// The store for the package at `root`: under the cache directory, or, when the cache is
@@ -73,23 +73,23 @@ GIT_LOCATION_VARS :: [6]string(
 /// output. `env` are `NAME=value` entries added to the environment.
 git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string!string needs Alloc + Proc {
     argv := list(string)
-    argv.push("env")!
+    argv.push("env")
     for v in GIT_LOCATION_VARS {
-        argv.push("-u")!
-        argv.push(v)!
+        argv.push("-u")
+        argv.push(v)
     }
-    argv.push("GIT_TERMINAL_PROMPT=0")!
-    argv.extend(env)!
-    argv.push("git")!
+    argv.push("GIT_TERMINAL_PROMPT=0")
+    argv.extend(env)
+    argv.push("git")
     // The `ext::` transport runs a command named in the URL: never allow it, whatever the
     // user's git configuration says.
-    argv.push("-c")!
-    argv.push("protocol.ext.allow=never")!
+    argv.push("-c")
+    argv.push("protocol.ext.allow=never")
     if d := git_dir {
-        argv.push("--git-dir")!
-        argv.push(d)!
+        argv.push("--git-dir")
+        argv.push(d)
     }
-    argv.extend(args)!
+    argv.extend(args)
     r := run(argv.items)
     if r.code is 127 and (str.contains(r.err, "No such file") or r.err.len is 0 or str.contains(r.err, "not found")) {
         return !"cannot run `git` (is it installed?): No such file or directory (os error 2)"
@@ -102,7 +102,7 @@ git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string
             break
         }
     }
-    return !str.format("`git {}` failed: {}", sub, str.trim(r.err))!
+    return !str.format("`git {}` failed: {}", sub, str.trim(r.err))
 }
 
 /// A name and the commit it names.
@@ -126,8 +126,8 @@ fetch_mirror :: fn(db: string, url: string) -> string!() needs Alloc + Fs + Proc
         _ = try git(null, init_args[..], empty_slice(string))
     }
     args := [9]string("fetch", "-q", "--force", "--prune", "--", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", "+HEAD:refs/gamma/head")
-    _ = git(db, args[..], [0]string()[..]) else e => { return !str.format("cannot fetch {}: {}", url, e)! }
-    return ()
+    _ = git(db, args[..], [0]string()[..]) else e => { return !str.format("cannot fetch {}: {}", url, e) }
+    return
 }
 
 list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
@@ -136,16 +136,16 @@ list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
     refs := Refs(tags: list(RefName), branches: list(RefName))
     for line in str.lines(out) {
         parts := list(string)
-        for p in str.split(line, "\t") { parts.push(p)! }
+        for p in str.split(line, "\t") { parts.push(p) }
         if parts.len < 2 { continue }
         name := parts[0]
         obj := parts[1]
         target := obj
         if parts.len > 2 and parts[2].len > 0 { target = parts[2] }
         if t := str.strip_prefix(name, "refs/tags/") {
-            refs.tags.push(RefName(name: t, rev: target))!
+            refs.tags.push(RefName(name: t, rev: target))
         } else if b := str.strip_prefix(name, "refs/heads/") {
-            refs.branches.push(RefName(name: b, rev: target))!
+            refs.branches.push(RefName(name: b, rev: target))
         } else if name is "refs/gamma/head" {
             refs.head = target
         }
@@ -155,7 +155,7 @@ list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
 
 /// The full commit id for `rev` (an id prefix), if the mirror has exactly one.
 rev_parse :: fn(db: string, rev: string) -> ?string needs Alloc + Proc {
-    spec := str.format("{}^{{commit}}", rev)!
+    spec := str.format("{}^{{commit}}", rev)
     args := [4]string("rev-parse", "--verify", "--quiet", spec)
     out := git(db, args[..], [0]string()[..]) else return null
     t := str.trim(out)
@@ -166,13 +166,13 @@ rev_parse :: fn(db: string, rev: string) -> ?string needs Alloc + Proc {
 /// The names of the tags of the repository at `url`, without cloning it.
 remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
     args := [5]string("ls-remote", "--tags", "--refs", "--", url)
-    out := git(null, args[..], [0]string()[..]) else e => { return !str.format("cannot list {}: {}", url, e)! }
+    out := git(null, args[..], [0]string()[..]) else e => { return !str.format("cannot list {}: {}", url, e) }
     tags := list(string)
     for line in str.lines(out) {
         parts := list(string)
-        for p in str.split(line, "\t") { parts.push(p)! }
+        for p in str.split(line, "\t") { parts.push(p) }
         if parts.len > 1 {
-            if t := str.strip_prefix(parts[1], "refs/tags/") { tags.push(t)! }
+            if t := str.strip_prefix(parts[1], "refs/tags/") { tags.push(t) }
         }
     }
     return tags
@@ -181,14 +181,14 @@ remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
 /// Checks out `rev` into `dest`, through a temporary directory so that a failure never
 /// leaves a partial checkout. Does nothing if `dest` exists.
 checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc + Fs + Proc + Rand {
-    if is_dir(dest) { return () }
+    if is_dir(dest) { return }
     parent_dir := parent(dest) else return !"bad checkout path"
     try make_dirs(parent_dir)
     tmp := private_name(parent_dir, "checkout")
-    index := str.format("{}.index", tmp)!
-    Fs.make_dir(tmp) else e => { return !str.format("cannot create {}: {}", tmp, io_message(e))! }
+    index := str.format("{}.index", tmp)
+    Fs.make_dir(tmp) else e => { return !str.format("cannot create {}: {}", tmp, io_message(e)) }
     args := [10]string("-c", "core.bare=false", "--work-tree", tmp, "checkout", "-q", "-f", rev, "--", ".")
-    env := [1]string(str.format("GIT_INDEX_FILE={}", index)!)
+    env := [1]string(str.format("GIT_INDEX_FILE={}", index))
     res := git(db, args[..], env[..])
     _ = fs.remove_all(index)
     if res is !_ {
@@ -198,9 +198,9 @@ checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc +
     Fs.rename(tmp, dest) else e => {
         _ = fs.remove_all(tmp)
         // Another process may have finished the same checkout first.
-        if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e))! }
+        if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e)) }
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ TreeEntry :: struct {
 link_target :: fn(path: string) -> string!string needs Alloc + Proc {
     args := [2]string("readlink", path)
     r := run(args[..])
-    if not r.ok { return !str.format("cannot read {}: {}", path, if r.err.len > 0 { str.trim(r.err) } else { "not a symbolic link" })! }
+    if not r.ok { return !str.format("cannot read {}: {}", path, if r.err.len > 0 { str.trim(r.err) } else { "not a symbolic link" }) }
     out := r.out
     if out.ends_with("\n") { out = out[0..out.len - 1] }
     return out
@@ -228,33 +228,33 @@ collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() nee
     names := list(string)
     kinds := list(fs.FileKind)
     for r in fs.entries(root) {
-        e := r else err => { return !str.format("cannot read {}: {}", root, io_message(err))! }
-        names.push(dupe(e.name)!)!
-        kinds.push(e.kind)!
+        e := r else err => { return !str.format("cannot read {}: {}", root, io_message(err)) }
+        names.push(dupe(e.name))
+        kinds.push(e.kind)
     }
     for i, name in enumerate(names.items) {
         if name is ".git" { continue }
         path := join(root, name)
-        entry_rel := if rel.len is 0 { name } else { str.format("{}/{}", rel, name)! }
+        entry_rel := if rel.len is 0 { name } else { str.format("{}/{}", rel, name) }
         match kinds[i] {
             .Dir => { try collect_entries(path, entry_rel, out) }
-            .File => { out.push(TreeEntry(rel: entry_rel, path: path, link: null))! }
+            .File => { out.push(TreeEntry(rel: entry_rel, path: path, link: null)) }
             .Symlink => {
                 target := try link_target(path)
                 try check_link(entry_rel, target)
-                out.push(TreeEntry(rel: entry_rel, path: path, link: target))!
+                out.push(TreeEntry(rel: entry_rel, path: path, link: target))
             }
             .Other => {}
         }
     }
-    return ()
+    return
 }
 
 /// The names of a path, without empty ones and `.`.
 path_names :: fn(p: string) -> List(string) needs Alloc {
     names := list(string)
     for c in str.split(p, "/") {
-        if c.len > 0 and c is not "." { names.push(c)! }
+        if c.len > 0 and c is not "." { names.push(c) }
     }
     return names
 }
@@ -268,7 +268,7 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
         "the package contains the symbolic link `{}` -> `{}`, which points outside the package; links must stay inside the package directory",
         rel,
         target,
-    )!
+    )
     if target.starts_with("/") { return !outside }
     depth: usize = 0
     for _ in str.split(rel, "/") { depth += 1 }
@@ -281,7 +281,7 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
             depth += 1
         }
     }
-    return ()
+    return
 }
 
 /// Checks that every symbolic link stays inside the tree when it is resolved the way the
@@ -292,7 +292,7 @@ check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
     for e in entries {
         target := e.link else continue
         dir := list(string)
-        for c in str.split(e.rel, "/") { dir.push(c)! }
+        for c in str.split(e.rel, "/") { dir.push(c) }
         _ = dir.pop()
         hops: u32 = 0
         if not resolve_within(&dir, target, entries, &hops) {
@@ -300,15 +300,15 @@ check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
                 "the package contains the symbolic link `{}` -> `{}`, which points outside the package through other links; links must stay inside the package directory",
                 e.rel,
                 target,
-            )!
+            )
         }
     }
-    return ()
+    return
 }
 
 /// The target of the link at the path `at`, if there is one.
 link_at :: fn(entries: []const TreeEntry, at: []const string) -> ?string needs Alloc {
-    joined := str.join(at, "/")!
+    joined := str.join(at, "/")
     for e in entries {
         if e.rel is joined { return e.link }
     }
@@ -324,7 +324,7 @@ resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEnt
         if c is ".." {
             if at.pop() is null { return false }
         } else {
-            at.push(c)!
+            at.push(c)
             if next := link_at(entries, at.items) {
                 hops^ += 1
                 if hops^ > 40 { return false }
@@ -359,13 +359,13 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
             h.update(le_bytes(target.len)[..])
             h.update(target)
         } else {
-            data := fs.read_all(e.path) else err => { return !str.format("cannot read {}: {}", e.path, read_message(err))! }
+            data := fs.read_all(e.path) else err => { return !str.format("cannot read {}: {}", e.path, read_message(err)) }
             h.update(le_bytes(data.len)[..])
             h.update(data)
         }
     }
     d := h.final()
-    return str.format("sha256:{}", hex(d[..]))!
+    return str.format("sha256:{}", hex(d[..]))
 }
 
 /// `n` as 8 little-endian bytes.
@@ -407,7 +407,7 @@ remove_tree :: fn(path: string) -> IoError!() needs Alloc + Fs + Proc {
 
 /// The file whose modification time is the last use of the checkout `dir`: next to it,
 /// since the checkout itself is read-only.
-stamp_of :: fn(dir: string) -> string needs Alloc => str.format("{}.used", dir)!
+stamp_of :: fn(dir: string) -> string needs Alloc => str.format("{}.used", dir)
 
 /// Records that the checkout `dir` is in use now.
 mark_used :: fn(dir: string) needs Alloc + Proc {

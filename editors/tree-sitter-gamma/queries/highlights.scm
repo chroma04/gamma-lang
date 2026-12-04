@@ -161,7 +161,6 @@
   "break"
   "continue"
   "resume"
-  "cancel"
   "with"
   "on"
 ] @keyword
@@ -169,6 +168,7 @@
 ; `needs`, `handler` and `foreign` are keywords only in these positions; elsewhere they
 ; are identifiers.
 (effect_set "needs" @keyword)
+(installed_effects (identifier) @type)
 
 [
   "defer"

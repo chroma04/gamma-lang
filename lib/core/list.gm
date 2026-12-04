@@ -12,19 +12,23 @@ pub List :: struct(T: type) {
 /// An empty list using the current allocator.
 pub list :: fn(T: type) -> List(T) needs Alloc => List(T)(items: empty_slice(T), cap: 0, alloc: Alloc.current())
 
+/// The allocator the list grows from. Installed with `with l.allocator() { … }`, it lets
+/// code without `Alloc` grow the list, trapping if memory runs out.
+pub allocator :: fn(T: type, l: ^const List(T)) -> Allocator => l.alloc
+
 /// Makes room for at least `extra` more elements without further allocation.
-pub reserve :: fn(T: type, l: ^List(T), extra: usize) -> AllocError!() {
+pub reserve :: fn(T: type, l: ^List(T), extra: usize) needs Alloc {
     n := l.items.len
-    if l.cap - n >= extra { return () }
-    return regrow(l, extra, empty_slice(T))
+    if l.cap - n >= extra { return }
+    regrow(l, extra, empty_slice(T))
 }
 
 // Moves the list into a larger block with room for `extra` more elements and appends `tail`
 // (which may point into the old block) after the existing ones. The work depends on `T`
 // only through its size and alignment, so one function, `regrow_raw`, does it for every
 // element type.
-regrow :: fn(T: type, l: ^List(T), extra: usize, tail: []const T) -> AllocError!() {
-    return regrow_raw(l.cast(^RawList), extra, tail.ptr.cast([^]const u8), tail.len, @size_of(T), @align_of(T))
+regrow :: fn(T: type, l: ^List(T), extra: usize, tail: []const T) needs Alloc {
+    regrow_raw(l.cast(^RawList), extra, tail.ptr.cast([^]const u8), tail.len, @size_of(T), @align_of(T))
 }
 
 // The layout of every `List(T)`, with the elements seen as bytes: `items.len` is still the
@@ -37,67 +41,67 @@ RawList :: struct {
 
 // `regrow` for elements of `size` bytes aligned to `align`; `tail` points to `tail_len` of
 // them.
-regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, size: usize, align: usize) -> AllocError!() {
+regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, size: usize, align: usize) needs Alloc {
     n := l.items.len
-    if extra > @max_value(usize) - n { return !.OutOfMemory }
+    if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), align) }
     new_cap := n + extra
     if l.cap <= @max_value(usize) / 2 and l.cap * 2 > new_cap { new_cap = l.cap * 2 }
     if l.cap is 0 and new_cap < 4 { new_cap = 4 }
-    if size > 0 and new_cap > @max_value(usize) / size { return !.OutOfMemory }
+    if size > 0 and new_cap > @max_value(usize) / size { Alloc.exhausted(@max_value(usize), align) }
     // An allocator that can grow the block where it is (an arena, for its latest block)
     // saves the copy.
     if l.cap > 0 and l.alloc.vt.resize(l.alloc.data, l.items.ptr, size * l.cap, size * new_cap, align) {
         @copy_elems(l.items.ptr[n * size..(n + tail_len) * size], tail[0..tail_len * size])
         l.cap = new_cap
-        return ()
+        return
     }
-    raw := l.alloc.vt.alloc(l.alloc.data, size * new_cap, align) else return !.OutOfMemory
+    raw := l.alloc.vt.alloc(l.alloc.data, size * new_cap, align) else Alloc.exhausted(size * new_cap, align)
     p := raw
     @copy_elems(p[0..n * size], l.items.ptr[0..n * size])
     @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size])
     if l.cap > 0 { l.alloc.vt.free(l.alloc.data, l.items.ptr, size * l.cap, align) }
     l.items = p[0..n]
     l.cap = new_cap
-    return ()
+    return
 }
 
 /// Appends `x`.
 #inline
-pub push :: fn(T: type, l: ^List(T), x: T) -> AllocError!() {
+pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
     n := l.items.len
-    if l.cap is n { try regrow(l, 1, empty_slice(T)) }
+    if l.cap is n { regrow(l, 1, empty_slice(T)) }
     // Written through the pointer: `n` is below the capacity, and this function is
     // inlined wherever it is called, so it is kept free of checks that cannot fail.
     l.items.ptr[n] = x
     l.items = l.items.ptr[0..n +% 1]
-    return ()
+    return
 }
 
 /// Appends the elements of `xs`.
 #inline
-pub extend :: fn(T: type, l: ^List(T), xs: []const T) -> AllocError!() {
+pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
     n := l.items.len
     if l.cap - n < xs.len {
         // `xs` may be part of the list's own storage: it is copied before that is released.
-        try regrow(l, xs.len, xs)
+        regrow(l, xs.len, xs)
     } else {
         @copy_elems(l.items.ptr[n..n + xs.len], xs)
     }
     l.items = l.items.ptr[0..n + xs.len]
-    return ()
+    return
 }
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
 /// length (`i` equal to the length appends).
-pub insert :: fn(T: type, l: ^List(T), i: usize, x: T) -> AllocError!() {
+pub insert :: fn(T: type, l: ^List(T), i: usize, x: T) needs Alloc {
     if i > l.items.len { trap("insert: index out of bounds") }
-    try reserve(l, 1)
+    reserve(l, 1)
     n := l.items.len
     grown := l.items.ptr[0..n + 1]
     @copy_elems(grown[i + 1..n + 1], grown[i..n])
     grown[i] = x
     l.items = grown
-    return ()
+    return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
@@ -151,7 +155,7 @@ pub deinit :: fn(T: type, l: ^List(T)) {
 
 /// Hands the list's elements to the caller as one allocation that `free` releases under
 /// the list's allocator, and leaves the list empty.
-pub into_slice :: fn(T: type, l: ^List(T)) -> AllocError![]T {
+pub into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc {
     n := l.items.len
     if l.cap is 0 { return empty_slice(T) }
     if n is 0 {
@@ -162,7 +166,7 @@ pub into_slice :: fn(T: type, l: ^List(T)) -> AllocError![]T {
     if n < l.cap {
         old := l.items.ptr.cast([^]u8)
         if not l.alloc.vt.resize(l.alloc.data, old, size * l.cap, size * n, @align_of(T)) {
-            raw := l.alloc.vt.alloc(l.alloc.data, size * n, @align_of(T)) else return !.OutOfMemory
+            raw := l.alloc.vt.alloc(l.alloc.data, size * n, @align_of(T)) else Alloc.exhausted(size * n, @align_of(T))
             p := raw.cast([^]T)
             @copy_elems(p[0..n], l.items)
             l.alloc.vt.free(l.alloc.data, old, size * l.cap, @align_of(T))
@@ -176,21 +180,12 @@ pub into_slice :: fn(T: type, l: ^List(T)) -> AllocError![]T {
 }
 
 /// Appends every value the iterator `it` yields (`l.collect(fn() => m.keys())`).
-pub collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) -> AllocError!() {
-    for x in it() { try l.push(x) }
-    return ()
+pub collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc {
+    for x in it() { l.push(x) }
+    return
 }
 
 /// Appends formatted text (§21.6.1): `out.write("{}: {}\n", name, n)`.
-pub write :: fn(A: type, l: ^List(u8), template :: string, args: ..A) -> AllocError!() {
-    failed := false
-    @write(fn(b) {
-        if not failed {
-            l.extend(b) else {
-                failed = true
-            }
-        }
-    }, template, ..args)
-    if failed { return !.OutOfMemory }
-    return ()
+pub write :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc {
+    @write(fn(b) => l.extend(b), template, ..args)
 }

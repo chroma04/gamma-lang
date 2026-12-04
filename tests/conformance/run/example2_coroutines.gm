@@ -32,10 +32,10 @@ take :: fn(want: usize, limit: i64) -> i64 needs Out {
             sum += x
             seen += 1
             if seen is want {
-                cancel k
+                k.cancel()
                 break
             }
-            resume k()
+            resume k
         }
     }) on stack[..] {
         fib(limit)
@@ -76,7 +76,7 @@ guarded :: fn() -> i32 needs Out {
         with (handler Gen {
             next(x, k) => {
                 total += x
-                resume k()
+                resume k
             }
         }) on stack[..] {
             risky(10)

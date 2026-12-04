@@ -49,8 +49,6 @@ fs :: import "std/fs"
 pub ZoneError :: union {
     /// The file could not be read.
     Io: IoError
-    /// The tables could not be allocated.
-    Alloc: AllocError
     /// The TZif data (or the rule string) is malformed; the byte offset where it is, or 0
     /// when it is not tied to one place.
     Invalid: usize
@@ -354,7 +352,7 @@ pub fixed :: fn(seconds: i32) -> Zone {
     return z
 }
 
-alloc_slice :: fn(T: type, n: usize) -> AllocError![]T needs Alloc where Plain(T) {
+alloc_slice :: fn(T: type, n: usize) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
     return make(T, n)
 }
@@ -402,16 +400,13 @@ give_rule :: fn(z: ^Zone, rule: Rule, base: usize) -> ZoneError!() needs Alloc {
     z.rule = rule
     n1 := rule.std_abbr.len
     n2 := rule.dst_abbr.len
-    z.abbrs = alloc_slice(u8, base + n1 + n2) else e => {
-        deinit(z)
-        return !.Alloc(e)
-    }
-    if not rule.has { return () }
+    z.abbrs = alloc_slice(u8, base + n1 + n2)
+    if not rule.has { return }
     z.abbrs[base..base + n1].copy_from(rule.std_abbr)
     z.abbrs[base + n1..base + n1 + n2].copy_from(rule.dst_abbr)
     z.rule.std_abbr = z.abbrs[base..base + n1]
     z.rule.dst_abbr = z.abbrs[base + n1..base + n1 + n2]
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -496,7 +491,7 @@ fill :: fn(z: ^Zone, d: []const u8, h: Header, body: usize, wide: bool) -> ZoneE
         if e >= h.charcnt { return !.Invalid(cpos + ai) }
         z.types[i] = LType(off: off, dst: d[p + 4], abbr_start: ai.to(u32), abbr_len: (e - ai).to(u32))
     }
-    return ()
+    return
 }
 
 /// A zone from the bytes of a TZif file (RFC 8536 versions 1 to 4). The data is copied and
@@ -534,18 +529,9 @@ pub parse :: fn(data: []const u8) -> ZoneError!Zone needs Alloc {
     z := empty_zone()
     z.alloc = Alloc.current()
     try give_rule(&z, rule, h.charcnt)
-    z.times = alloc_slice(i64, h.timecnt) else e => {
-        deinit(&z)
-        return !.Alloc(e)
-    }
-    z.idx = alloc_slice(u8, h.timecnt) else e => {
-        deinit(&z)
-        return !.Alloc(e)
-    }
-    z.types = alloc_slice(LType, h.typecnt) else e => {
-        deinit(&z)
-        return !.Alloc(e)
-    }
+    z.times = alloc_slice(i64, h.timecnt)
+    z.idx = alloc_slice(u8, h.timecnt)
+    z.types = alloc_slice(LType, h.typecnt)
     fill(&z, data, h, body, wide) else e => {
         deinit(&z)
         return !e
@@ -572,12 +558,7 @@ name_is_safe :: fn(name: string) -> bool {
 
 // Reads and parses the file at `path`.
 load_file :: fn(path: string) -> ZoneError!Zone needs Fs + Alloc {
-    data := fs.read_all(path) else e => {
-        match e {
-            .Io(io) => { return !.Io(io) }
-            .Alloc(a) => { return !.Alloc(a) }
-        }
-    }
+    data := fs.read_all(path) else e => return !.Io(e)
     defer free(data)
     return parse(data)
 }
@@ -640,12 +621,7 @@ from_name_or_rule :: fn(tz: string) -> ZoneError!Zone needs Fs + Env + Alloc {
     z := load(tz) else e => {
         match e {
             .Io(_) => {
-                return from_tz_string(tz) else e2 => {
-                    match e2 {
-                        .Alloc(a) => { return !.Alloc(a) }
-                        _ => { return utc() }
-                    }
-                }
+                return from_tz_string(tz) else utc()
             }
             _ => { return !e }
         }

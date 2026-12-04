@@ -21,7 +21,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     effects := types.empty_effects()
     match call.kind {
         .Call(callee, _) => match callee {
-            .Fn(id) => { effects = cx.s.fns[usize(id)].effects }
+            .Fn(id) => { effects = cx.s.fns[id].effects }
             .Indirect(c) => match tys.kind(cx.infer.resolve(cx.s, c.ty)) {
                 .Fn(sig), .FnPtr(sig) => { effects = sig.effects }
                 _ => {}
@@ -32,7 +32,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     }
     yields := list(EffectRef)
     for e in effects.effects {
-        if e.eff is yield_eff { yields.push(e)! }
+        if e.eff is yield_eff { yields.push(e) }
     }
     if yields.len is 0 {
         // A call returning an array or slice is iterated like any such value.
@@ -60,7 +60,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     result_ty := call.ty
     // The arguments are bound first, so that they are evaluated outside the loop's handler.
     pre := list(tir.Stmt)
-    pre.extend(bound)!
+    pre.extend(bound)
     cx.hoist_args(call, &pre)
     cx.push_scope()
     label_name: ?string = null
@@ -70,10 +70,10 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     }
     label := cx.new_label(label_name, true, .Loop(result_ty))
     hid := cx.s.handlers.len.to(u32)
-    cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)))!
+    cx.s.handlers.push(tir.HandlerLit(effect_: eref, clauses: empty_slice(u32)))
     // The clause `yield(x) => { p :: x; B }`.
     params := list(sema.ParamInfo)
-    params.push(sema.ParamInfo(name: "<item>", ty: elem, span: span, default: null, generic: null, rest: false))!
+    params.push(sema.ParamInfo(name: "<item>", ty: elem, span: span, default: null, generic: null, rest: false))
     fn_id := cx.s.new_nested_fn(.Clause, "<for body>", span, cx.module, params.items, tys.unit(), types.empty_effects())
     cx.enter_fn(fn_id, tys.unit(), types.empty_effects())
     cx.clause = ClauseInfo(op_kind: .Esc, handler_: hid, decl_clause: null, with_expect: null, for_label: ForLabel(name: label_name, label: label), break_ty: result_ty, effect_: eref)
@@ -82,7 +82,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     pat_ast := f.pats[0]
     if f.pats.len is not 1 {
         args := list(ast.PatArg)
-        for p in f.pats { args.push(ast.PatArg(name: null, pat: p, span: p.span))! }
+        for p in f.pats { args.push(ast.PatArg(name: null, pat: p, span: p.span)) }
         pat_ast = ast.Pattern(id: f.pats[0].id, kind: .Tuple(args.items), span: f.pats[0].span)
     }
     binds := list(PatBind)
@@ -93,22 +93,22 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     cx.declare_binds(&binds)
     body := cx.block(&f.body, false)
     arms := list(tir.Arm)
-    arms.push(tir.Arm(pat: pat, guard: null, body: body))!
+    arms.push(tir.Arm(pat: pat, guard: null, body: body))
     m := tir.mk(tys.unit(), .Match(tir.mk(elem, .Local(xid), span), arms.items), span)
     frame := cx.exit_fn()
-    cx.performed.extend(frame.performed)!
-    cx.s.defs[usize(fn_id)].parent = cx.fn_id
+    cx.performed.extend(frame.performed)
+    cx.s.defs[fn_id].parent = cx.fn_id
     ids := list(u32)
-    ids.push(xid)!
-    cx.nested.push(NestedFn(fn_id: fn_id, params: ids.items, locals: frame.locals, body: m))!
+    ids.push(xid)
+    cx.nested.push(NestedFn(fn_id: fn_id, params: ids.items, locals: frame.locals, body: m))
     _ = cx.labels.pop()
     _ = cx.forget_label_breaks(label)
     cx.pop_scope()
     clauses := list(u32)
-    clauses.push(fn_id)!
-    cx.s.handlers[usize(hid)].clauses = clauses.items
+    clauses.push(fn_id)
+    cx.s.handlers[hid].clauses = clauses.items
     handlers := list(tir.HandlerValue)
-    handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)))!
+    handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)))
     w := tir.mk(result_ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)), span)
     if pre.len is 0 { return w }
     return block_typed(result_ty, pre.items, w, span)
@@ -120,7 +120,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
 enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir.Stmt, elem: Ty) -> ?^Expr needs Load {
     .Call(callee, args) := call.kind else return null
     .Fn(fid) := callee else return null
-    sig := &cx.s.fns[usize(fid)]
+    sig := &cx.s.fns[fid]
     if sig.name is not "enumerate" or not cx.s.l.modules[sig.module].is_prelude or args.len is not 1 { return null }
     tys := &cx.s.tys
     sty := cx.infer.resolve(cx.s, args[0].ty)
@@ -131,15 +131,15 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
     i := cx.temp(usize_t, span)
     local :: fn(id: u32, ty: Ty) -> ^Expr needs Alloc => tir.mk(ty, .Local(id), span)
     fields := list(Expr)
-    fields.push(local(i, usize_t)^)!
-    fields.push(tir.mk(x_ty, .Index(local(s, sty), local(i, usize_t), false), span)^)!
+    fields.push(local(i, usize_t)^)
+    fields.push(tir.mk(x_ty, .Index(local(s, sty), local(i, usize_t), false), span)^)
     item := tir.mk(elem, .Aggregate(fields.items), span)
     lp := cx.counting_loop(f, elem, i, usize_t, tir.mk(usize_t, .SliceLen(local(s, sty)), span), item)
     stmts := list(tir.Stmt)
-    stmts.extend(bound)!
-    stmts.push(.Let(s, &args[0]))!
-    stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))!
-    stmts.push(.Expr(lp))!
+    stmts.extend(bound)
+    stmts.push(.Let(s, &args[0]))
+    stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))
+    stmts.push(.Expr(lp))
     return block_of(cx.s, stmts.items, span)
 }
 
@@ -163,9 +163,9 @@ hoist_args :: fn(cx: ^FnCx, call: ^Expr, pre: ^List(tir.Stmt)) needs Load {
         // too, rather than dying with the statement that binds the argument.
         cx.lift_temps(a, pre)
         t := cx.temp(a.ty, a.span)
-        v := new(a^)!
+        v := new(a^)
         a^ = tir.mk(a.ty, .Local(t), a.span)^
-        pre.push(.Let(t, v))!
+        pre.push(.Let(t, v))
     }
 }
 
@@ -176,9 +176,9 @@ lift_temps :: fn(cx: ^FnCx, e: ^Expr, pre: ^List(tir.Stmt)) needs Load {
     if .AddrOfTemp(inner) := e.kind {
         cx.lift_temps(inner, pre)
         t := cx.temp(inner.ty, inner.span)
-        v := new(inner^)!
+        v := new(inner^)
         inner^ = tir.mk(inner.ty, .Local(t), inner.span)^
-        pre.push(.Let(t, v))!
+        pre.push(.Let(t, v))
         e.kind = .AddrOf(inner)
         return
     }
@@ -194,12 +194,12 @@ iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty
     tys := &cx.s.tys
     if e.kind is not .Call(_) or not tys.is_unit(cx.infer.resolve(cx.s, v.ty)) or tys.is_unit(cx.infer.resolve(cx.s, param)) { return false }
     if e.span not in cx.iterator_calls { return false }
-    text := cx.s.l.sm.file(e.span.file).text[usize(e.span.lo)..usize(e.span.hi)]
+    text := cx.s.l.sm.file(e.span.file).text[e.span.lo..e.span.hi]
     if i := str.find(text, "(") { text = text[..i] }
     if i := str.rfind(text, ".") { text = text[i + 1..] }
     c := str.trim(text)
     p := cx.show(cx.infer.resolve(cx.s, param))
-    cx.error(e.span, str.format("`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)", c, p, c, c)!)
+    cx.error(e.span, str.format("`{}(…)` is an iterator, not a value: it cannot be passed for a parameter of type `{}`; run it with `for x in {}(…)`, or gather its values with `collect({}(…))` (§13.5)", c, p, c, c))
     i: usize = 0
     while i < cx.performed.len {
         if cx.performed[i].span is e.span {
@@ -229,8 +229,8 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
     // the call (§13.5).
     call := cx.hoist_iterator_call(inner)
     fsig := ast.FnSig(params: empty_slice(ast.Param), variadic: false, ret: null, effects: null, span: e.span)
-    lit := new(ast.FnLit(sig: fsig, where_: empty_slice(ast.Constraint), body: .Expr(new(call)!), span: e.span))!
-    cx.iterator_args.push(e.span)!
+    lit := new(ast.FnLit(sig: fsig, where_: empty_slice(ast.Constraint), body: .Expr(new(call)), span: e.span))
+    cx.iterator_args.push(e.span)
     return ast.Expr(id: e.id, kind: .Fn(lit), span: e.span)
 }
 
@@ -243,10 +243,10 @@ place_iter_pre :: fn(cx: ^FnCx, bound: ^List(?^Expr), written: ^List(usize), i: 
         for j in written {
             if v := bound[j] { bound[j] = cx.bind_temp(v, stmts) }
         }
-        stmts.extend(cx.iter_pre.items)!
+        stmts.extend(cx.iter_pre.items)
         cx.iter_pre = list(tir.Stmt)
     }
-    written.push(i)!
+    written.push(i)
 }
 
 /// `f(a1, …, an)` rewritten so that `a1 … an` and a method call's receiver are evaluated
@@ -258,7 +258,7 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
     if .Field(base, name) := callee.kind {
         if not cx.denotes_type(base) {
             b := cx.hoist_iter_value(base, true)
-            new_callee = ast.Expr(id: callee.id, kind: .Field(base: new(b)!, name: name), span: callee.span)
+            new_callee = ast.Expr(id: callee.id, kind: .Field(base: new(b), name: name), span: callee.span)
         }
     }
     out := list(ast.Arg)
@@ -268,9 +268,9 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
             .Named(n, e) => .Named(name: n, value: cx.hoist_iter_value(&e, false))
             .Spread(e) => .Spread(e)
         }
-        out.push(ast.Arg(kind: kind, span: a.span))!
+        out.push(ast.Arg(kind: kind, span: a.span))
     }
-    return ast.Expr(id: call.id, kind: .Call(callee: new(new_callee)!, args: out.items, trailing_comma: trailing_comma), span: call.span)
+    return ast.Expr(id: call.id, kind: .Call(callee: new(new_callee), args: out.items, trailing_comma: trailing_comma), span: call.span)
 }
 
 /// Whether `e` is a constant expression or names a global: evaluating it again is
@@ -281,7 +281,7 @@ iter_stable :: fn(cx: ^FnCx, e: ^const ast.Expr) -> bool needs Load {
         .Ident(id) => return cx.lookup_local(id.name) is null
         .Paren(x) => return cx.iter_stable(x)
         .Field(base, _) => return cx.iter_stable(base)
-        .Unary(op, operand) => return op in (ast.UnOp.Neg, ast.UnOp.BitNot, ast.UnOp.Not) and cx.iter_stable(operand)
+        .Unary(op, operand) => return op in (.Neg, .BitNot, .Not) and cx.iter_stable(operand)
         .Binary(_, lhs, rhs) => return cx.iter_stable(lhs) and cx.iter_stable(rhs)
         // `.V(args)`: a union value built from its context.
         .Call(callee, args, _) => {
@@ -311,24 +311,24 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
         .Ident(_) => { place = e^ }
         .Field(base, name) => {
             b := cx.hoist_iter_value(base, true)
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Field(base: new(b)!, name: name), span: e.span)
+            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Field(base: new(b), name: name), span: e.span)
         }
         .TupleField(base, index, index_span) => {
             b := cx.hoist_iter_value(base, true)
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .TupleField(base: new(b)!, index: index, index_span: index_span), span: e.span)
+            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .TupleField(base: new(b), index: index, index_span: index_span), span: e.span)
         }
         .Index(base, index) => {
             b := cx.hoist_iter_value(base, true)
             i := cx.hoist_iter_value(index, false)
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Index(base: new(b)!, index: new(i)!), span: e.span)
+            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Index(base: new(b), index: new(i)), span: e.span)
         }
         .Deref(x) => {
             v := cx.hoist_iter_value(x, false)
-            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Deref(new(v)!), span: e.span)
+            place = ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Deref(new(v)), span: e.span)
         }
         .Unary(.AddrOf, operand) => {
             o := cx.hoist_iter_value(operand, true)
-            return ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Unary(op: .AddrOf, operand: new(o)!), span: e.span)
+            return ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Unary(op: .AddrOf, operand: new(o)), span: e.span)
         }
         _ => {}
     }
@@ -349,9 +349,9 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
     pre := cx.iter_pre
     cx.iter_pre = list(tir.Stmt)
     cx.lift_temps(v, &pre)
-    name: string = str.format("<iter{}>", cx.locals.len)!
+    name: string = str.format("<iter{}>", cx.locals.len)
     local := cx.new_local(name, ty, true, e.span)
-    pre.push(.Let(local, v))!
+    pre.push(.Let(local, v))
     cx.iter_pre = pre
     cx.declare(name, .Var(local), e.span)
     return ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Ident(ast.Ident(name: name, span: e.span)), span: e.span)

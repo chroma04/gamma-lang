@@ -22,7 +22,7 @@ pub Crc32 :: struct {
 }
 
 // The checksum of each byte value, computed when the program is compiled.
-TABLE: [256]u32 : build_table()
+TABLE :: build_table()
 
 build_table :: fn() -> [256]u32 {
     t: [256]u32 = ---

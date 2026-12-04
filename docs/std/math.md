@@ -28,7 +28,7 @@ The module also has integer functions, generic over every integer type: `gcd`,
 ### `inf`
 
 ```gamma
-inf: f64 : (0x7ff0_0000_0000_0000u64).bits(f64)
+inf :: (0x7ff0_0000_0000_0000u64).bits(f64)
 ```
 
 Positive infinity.
@@ -36,7 +36,7 @@ Positive infinity.
 ### `nan`
 
 ```gamma
-nan: f64 : (0x7ff8_0000_0000_0000u64).bits(f64)
+nan :: (0x7ff8_0000_0000_0000u64).bits(f64)
 ```
 
 A quiet NaN.
@@ -44,7 +44,7 @@ A quiet NaN.
 ### `pi`
 
 ```gamma
-pi: f64 : 3.14159265358979323846264338327950288
+pi :: f64(3.14159265358979323846264338327950288)
 ```
 
 The ratio of a circle's circumference to its diameter.
@@ -52,7 +52,7 @@ The ratio of a circle's circumference to its diameter.
 ### `tau`
 
 ```gamma
-tau: f64 : 6.28318530717958647692528676655900577
+tau :: f64(6.28318530717958647692528676655900577)
 ```
 
 Twice `pi`, the number of radians in a full turn.
@@ -60,7 +60,7 @@ Twice `pi`, the number of radians in a full turn.
 ### `e`
 
 ```gamma
-e: f64 : 2.71828182845904523536028747135266250
+e :: f64(2.71828182845904523536028747135266250)
 ```
 
 Euler's number, the base of the natural logarithm.
@@ -68,7 +68,7 @@ Euler's number, the base of the natural logarithm.
 ### `ln2`
 
 ```gamma
-ln2: f64 : 0.693147180559945309417232121458176568
+ln2 :: f64(0.693147180559945309417232121458176568)
 ```
 
 The natural logarithm of 2.
@@ -76,7 +76,7 @@ The natural logarithm of 2.
 ### `ln10`
 
 ```gamma
-ln10: f64 : 2.30258509299404568401799145468436421
+ln10 :: f64(2.30258509299404568401799145468436421)
 ```
 
 The natural logarithm of 10.
@@ -84,7 +84,7 @@ The natural logarithm of 10.
 ### `sqrt2`
 
 ```gamma
-sqrt2: f64 : 1.41421356237309504880168872420969808
+sqrt2 :: f64(1.41421356237309504880168872420969808)
 ```
 
 The square root of 2.

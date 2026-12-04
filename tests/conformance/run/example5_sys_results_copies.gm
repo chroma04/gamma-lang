@@ -62,7 +62,7 @@ main :: fn() needs Out {
     o: ?Big = mk(1)
     if v := o {
         o = mk(2)
-        print("opt copy {} now {}\n", sum(v), sum(o?))
+        print("opt copy {} now {}\n", sum(v), sum(o!))
     }
     // union payload binding is a copy
     s: Shape = .Box(mk(3))
@@ -110,7 +110,7 @@ main :: fn() needs Out {
     if p := opt_pair(3) { print("pair {} {}\n", p.0.a[0], p.1.a[0]) }
     print("pair none {}\n", opt_pair(-1) is null)
     // wide optionals and results
-    print("wide opt {} {}\n", wide_opt(0) is null, wide_opt(1 << 60)?)
+    print("wide opt {} {}\n", wide_opt(0) is null, wide_opt(1 << 60)!)
     wr := wide_res(5)
     if v := wr { print("wide res {}\n", v) }
     wr2 := wide_res(500)

@@ -78,9 +78,9 @@ found :: fn(pattern: string, hidden: bool = false) -> []u8 needs Alloc + Fs + Te
     out := list(u8)
     for r in glob.glob(pattern, hidden: hidden) {
         e := ok(r)
-        ok(out.write("{}{}\n", e.path, if e.kind is .Dir { "/" } else { "" }))
+        out.write("{}{}\n", e.path, if e.kind is .Dir { "/" } else { "" })
     }
-    return ok(out.into_slice())
+    return out.into_slice()
 }
 
 make_tree :: fn() needs Fs + Test {
@@ -125,12 +125,12 @@ test "absolute patterns" {
     cwd := buf[0..n]
     pattern := list(u8)
     defer pattern.deinit()
-    ok(pattern.write("{}/p/*.md", if cwd is "/" { "" } else { cwd }))
+    pattern.write("{}/p/*.md", if cwd is "/" { "" } else { cwd })
     got := found(pattern.items)
     defer free(got)
     want := list(u8)
     defer want.deinit()
-    ok(want.write("{}/p/README.md\n", if cwd is "/" { "" } else { cwd }))
+    want.write("{}/p/README.md\n", if cwd is "/" { "" } else { cwd })
     expect_eq(string(got), string(want.items))
 }
 

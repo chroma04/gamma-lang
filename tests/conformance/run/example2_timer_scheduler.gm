@@ -34,7 +34,7 @@ heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) {
     h.len += 1
     while i > 0 {
         p := (i - 1) / 2
-        if not h.less(h.items[i]?, h.items[p]?) { break }
+        if not h.less(h.items[i]!, h.items[p]!) { break }
         swap_at(h, i, p)
         i = p
     }
@@ -50,8 +50,8 @@ heap_pop :: fn(T: type, N :: usize, h: ^Heap(T, N)) -> ?T {
     while true {
         l := 2 * i + 1
         m := i
-        if l < h.len and h.less(h.items[l]?, h.items[m]?) { m = l }
-        if l + 1 < h.len and h.less(h.items[l + 1]?, h.items[m]?) { m = l + 1 }
+        if l < h.len and h.less(h.items[l]!, h.items[m]!) { m = l }
+        if l + 1 < h.len and h.less(h.items[l + 1]!, h.items[m]!) { m = l + 1 }
         if m is i { break }
         swap_at(h, i, m)
         i = m
@@ -80,22 +80,22 @@ wait :: fn(self: ^Kernel, ms: u64, k: cont(())) {
 handler Task for ^Kernel needs Out {
     sleep(self, ms, k) => {
         wait(self, ms, k)
-        s := heap_pop(&self.sleepers)?
+        s := heap_pop(&self.sleepers)!
         self.clock = s.wake
         if self.clock > self.deadline {
             print("  [t={}] deadline: cancelling a sleeper\n", self.clock)
             self.cancelled += 1
-            cancel s.k
+            s.k.cancel()
             self.live -= 1
             // keep draining: cancel everything still asleep
             while rest := heap_pop(&self.sleepers) {
                 self.cancelled += 1
-                cancel rest.k
+                rest.k.cancel()
                 self.live -= 1
             }
             break
         }
-        resume s.k()
+        resume s.k
     }
     now(self) => self.clock
     spawn(self, entry, id, k) => {
@@ -103,15 +103,15 @@ handler Task for ^Kernel needs Out {
         self.nstacks += 1
         self.live += 1
         wait(self, 0, @fiber(entry, id, mem))
-        resume k()
+        resume k
     }
     done(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         s := heap_pop(&self.sleepers) else break
         self.clock = if s.wake > self.clock { s.wake } else { self.clock }
-        resume s.k()
+        resume s.k
     }
 }
 

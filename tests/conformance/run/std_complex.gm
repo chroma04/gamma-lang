@@ -4,9 +4,9 @@
 math :: import "std/math"
 cx :: import "std/complex"
 
-NZ: f64 : (0x8000_0000_0000_0000u64).bits(f64)
-inf: f64 : math.inf
-nan: f64 : math.nan
+NZ :: (0x8000_0000_0000_0000u64).bits(f64)
+inf :: math.inf
+nan :: math.nan
 
 c :: fn(re, im: f64) -> cx.Complex(f64) => cx.Complex(f64)(re: re, im: im)
 

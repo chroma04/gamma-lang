@@ -50,9 +50,9 @@ find :: fn(ch: u8) -> Cell {
     trap("not found")
 }
 
-NONE: u32 : 0xffff_ffff
+NONE :: u32(0xffff_ffff)
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     start := find('S')
     goal := find('E')
 
@@ -61,7 +61,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     queue := dq.deque(Cell)
     defer queue.deinit()
     dist[start.y * W + start.x] = 0
-    try queue.push_back(start)
+    queue.push_back(start)
     visited: u32 = 0
     while cur := queue.pop_front() {
         visited += 1
@@ -73,7 +73,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
             if MAZE[nx.y][nx.x] is '#' { continue }
             if dist[nx.y * W + nx.x] is not NONE { continue }
             dist[nx.y * W + nx.x] = d + 1
-            try queue.push_back(nx)
+            queue.push_back(nx)
         }
     }
     print("visited {} cells, shortest path to E: {}\n", visited, dist[goal.y * W + goal.x])
@@ -82,7 +82,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     path := dq.deque(Cell)
     defer path.deinit()
     cur := goal
-    try path.push_front(cur)
+    path.push_front(cur)
     while dist[cur.y * W + cur.x] > 0 {
         nb: [4]Cell = ---
         n := neighbors(cur, &nb)
@@ -93,7 +93,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
                 break
             }
         }
-        try path.push_front(cur)
+        path.push_front(cur)
     }
     first := path.front() else start
     end := path.back() else start
@@ -108,7 +108,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     work := dq.deque(Cell)
     defer work.deinit()
     cost[start.y * W + start.x] = 0
-    try work.push_back(start)
+    work.push_back(start)
     while cur2 := work.pop_front() {
         d := cost[cur2.y * W + cur2.x]
         nb: [4]Cell = ---
@@ -120,7 +120,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
             step: u32 = if MAZE[nx.y][nx.x] is '#' or collapsed { 2 } else { 0 }
             if d + step < cost[nx.y * W + nx.x] {
                 cost[nx.y * W + nx.x] = d + step
-                if step is 0 { try work.push_front(nx) } else { try work.push_back(nx) }
+                if step is 0 { work.push_front(nx) } else { work.push_back(nx) }
             }
         }
     }

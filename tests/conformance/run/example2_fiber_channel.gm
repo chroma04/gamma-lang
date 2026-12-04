@@ -33,7 +33,7 @@ enqueue :: fn(rt: ^Runtime, k: cont(())) {
 
 dequeue :: fn(rt: ^Runtime) -> cont(()) {
     if rt.qn is 0 { trap("deadlock") }
-    k := rt.ready[rt.qh]?
+    k := rt.ready[rt.qh]!
     rt.ready[rt.qh] = null
     rt.qh = (rt.qh + 1) % 8
     rt.qn -= 1
@@ -45,26 +45,26 @@ handler Sched for ^Runtime needs Out {
     yield_now(self, k) => {
         enqueue(self, k)
         r := dequeue(self)
-        resume r()
+        resume r
     }
     block(self, k) => {
         enqueue(self, k)        // simple model: a blocked task is requeued and retries
         r := dequeue(self)
-        resume r()
+        resume r
     }
     spawn(self, entry, a, k) => {
         mem := self.stacks[self.nspawned][..]
         self.nspawned += 1
         self.live += 1
         enqueue(self, @fiber(entry, a, mem))
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         r := dequeue(self)
-        resume r()
+        resume r
     }
 }
 

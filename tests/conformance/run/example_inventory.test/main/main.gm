@@ -8,7 +8,6 @@ report :: fn(label: string, r: store.Failure!()) needs Out {
         !.Stock(.Insufficient(have, want)) => print("{}: only {} in stock, wanted {}\n", label, have, want)
         !.Stock(.Unknown(sku)) => print("{}: unknown sku {}\n", label, sku)
         !.Stock(.Duplicate(sku)) => print("{}: sku {} already registered\n", label, sku)
-        !.Memory(_) => print("{}: out of memory\n", label)
         _ => print("{}: ok\n", label)
     }
 }

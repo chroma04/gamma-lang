@@ -53,7 +53,7 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
         for l in def.locals {
             if l.span is not source.DUMMY and not l.name.starts_with("<") {
                 if facts.locals.contains(l.span) { continue }
-                facts.locals.put(l.span, LocalFact(name: l.name, ty: l.ty, mutable: l.mutable))!
+                facts.locals.put(l.span, LocalFact(name: l.name, ty: l.ty, mutable: l.mutable))
             }
         }
         if body := def.body { visit_fact(s, f, body, &facts) }
@@ -73,25 +73,25 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
         .Block(_), .If(_), .Match(_), .Loop(_), .With(_), .Coerce(_), .Return(_), .Break(_), .Continue(_) => false
         _ => true
     }
-    if not facts.types.contains(e.span) { facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover))! }
-    all := facts.all_types.entry(e.span, list(Ty))!
-    if e.ty not in all.value { all.value.push(e.ty)! }
+    if not facts.types.contains(e.span) { facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover)) }
+    all := facts.all_types.entry(e.span, list(Ty))
+    if e.ty not in all.value { all.value.push(e.ty) }
     match e.kind {
         .Local(id) => {
             if usize(f) < s.defs.len {
-                locals := s.defs[usize(f)].locals
-                if usize(id) < locals.len { local_ref(e.span, locals[usize(id)], facts) }
+                locals := s.defs[f].locals
+                if usize(id) < locals.len { local_ref(e.span, locals[id], facts) }
             }
         }
         .Upvar(levels, local) => {
             if owner := sema.frame_up(s, f, levels) {
-                locals := s.defs[usize(owner)].locals
-                if usize(local) < locals.len { local_ref(e.span, locals[usize(local)], facts) }
+                locals := s.defs[owner].locals
+                if usize(local) < locals.len { local_ref(e.span, locals[local], facts) }
             }
         }
         .Call(callee, _) => {
             if .Fn(c) := callee {
-                if not facts.calls.contains(e.span) { facts.calls.put(e.span, sema.generic_of(s, c))! }
+                if not facts.calls.contains(e.span) { facts.calls.put(e.span, sema.generic_of(s, c)) }
             }
         }
         _ => {}
@@ -99,5 +99,5 @@ visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs
 }
 
 local_ref :: fn(from: Span, l: tir.LocalDecl, facts: ^Facts) needs Alloc {
-    if l.span is not source.DUMMY and not l.name.starts_with("<") { facts.refs.push(Ref(from: from, to: l.span))! }
+    if l.span is not source.DUMMY and not l.name.starts_with("<") { facts.refs.push(Ref(from: from, to: l.span)) }
 }

@@ -43,12 +43,12 @@ collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoEr
             // Symbolic links count as what they point to.
             info := try Fs.stat(e.path)
             if info.kind is not .File { continue }
-            path := dupe(e.path) else return !.NoSpace
-            seen.put(path, true) else return !.NoSpace
-            out.push(Found(path: path, size: info.size)) else return !.NoSpace
+            path := dupe(e.path)
+            seen.put(path, true)
+            out.push(Found(path: path, size: info.size))
         }
     }
-    return ()
+    return
 }
 
 release :: fn(files: ^List(Found)) needs Alloc {
@@ -100,7 +100,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
                 1 => { by_size = true }
                 _ => { hidden = true }
             }
-            .Pos(p) => patterns.push(p)!
+            .Pos(p) => patterns.push(p)
             _ => {
                 usage()
                 return 2

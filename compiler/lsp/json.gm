@@ -20,7 +20,7 @@ put :: fn(o: ^Obj, key: string, v: Value) needs Alloc {
             return
         }
     }
-    o.members.push(json.Member(key: key, value: v))!
+    o.members.push(json.Member(key: key, value: v))
 }
 
 /// The object with the members put so far.
@@ -30,7 +30,7 @@ value :: fn(o: ^const Obj) -> Value => Value.Object(o.members.items)
 pub text :: fn(s: string) -> Value => Value.String(s)
 
 /// An integer value.
-int :: fn(n: i64) -> Value needs Alloc => Value.Number(json.Number(text: str.format("{}", n)!))
+int :: fn(n: i64) -> Value needs Alloc => Value.Number(json.Number(text: str.format("{}", n)))
 
 bool_value :: fn(b: bool) -> Value => Value.Bool(b)
 
@@ -39,7 +39,7 @@ NULL :: Value.Null
 /// An array value.
 array :: fn(items: []const Value) -> Value needs Alloc {
     l := list(Value)
-    l.extend(items)!
+    l.extend(items)
     return Value.Array(l.items)
 }
 
@@ -95,17 +95,17 @@ is_true :: fn(v: Value) -> bool => match v {
 /// by key (a later member of the same name replaces an earlier one).
 write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
     match v {
-        .Null => out.extend("null")!
-        .Bool(b) => out.extend(if b { "true" } else { "false" })!
-        .Number(n) => out.extend(n.text)!
+        .Null => out.extend("null")
+        .Bool(b) => out.extend(if b { "true" } else { "false" })
+        .Number(n) => out.extend(n.text)
         .String(s) => diag.json_string(s, out)
         .Array(xs) => {
-            out.push('[')!
+            out.push('[')
             for i, x in enumerate(xs) {
-                if i > 0 { out.push(',')! }
+                if i > 0 { out.push(',') }
                 write_value(out, x)
             }
-            out.push(']')!
+            out.push(']')
         }
         .Object(ms) => {
             // The index of the member that counts for each key, in key order.
@@ -116,17 +116,17 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
                 for j in (i + 1)..ms.len {
                     if ms[j].key is ms[i].key { last = false }
                 }
-                if last { order.push(i)! }
+                if last { order.push(i) }
             }
             order.items.sort_by(fn(a, b: ^const usize) -> bool => ms[a^].key < ms[b^].key)
-            out.push('{')!
+            out.push('{')
             for k, i in enumerate(order.items) {
-                if k > 0 { out.push(',')! }
+                if k > 0 { out.push(',') }
                 diag.json_string(ms[i].key, out)
-                out.push(':')!
+                out.push(':')
                 write_value(out, ms[i].value)
             }
-            out.push('}')!
+            out.push('}')
         }
     }
 }

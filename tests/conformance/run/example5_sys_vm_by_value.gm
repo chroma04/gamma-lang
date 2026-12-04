@@ -171,7 +171,7 @@ main :: fn() needs Out {
     // The same machine on a fiber.
     stack: [32768]u8 = ---
     given: i64 = 0
-    g := with (handler Gen { give(v, k) => { given += v + 1; resume k() } }) on stack[..] {
+    g := with (handler Gen { give(v, k) => { given += v + 1; resume k } }) on stack[..] {
         run_gen(fresh(), code)
     }
     print("fiber: out {} given {} steps {}\n", g.out[0], given, g.steps)

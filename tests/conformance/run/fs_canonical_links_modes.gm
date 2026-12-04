@@ -16,13 +16,13 @@ main :: fn() needs Out + Fs + Rand + Env + Alloc {
     run(root) else e => print("failed: {}\n", e)
 }
 
-run :: fn(root: string) -> fs.ReadError!() needs Out + Fs + Alloc {
-    dir := str.format("{}/real", root)!
-    file := str.format("{}/real/data.txt", root)!
-    link := str.format("{}/link", root)!
-    to_file := str.format("{}/to_file", root)!
-    dotted := str.format("{}/real/../link/./data.txt", root)!
-    none := str.format("{}/none", root)!
+run :: fn(root: string) -> IoError!() needs Out + Fs + Alloc {
+    dir := str.format("{}/real", root)
+    file := str.format("{}/real/data.txt", root)
+    link := str.format("{}/link", root)
+    to_file := str.format("{}/to_file", root)
+    dotted := str.format("{}/real/../link/./data.txt", root)
+    none := str.format("{}/none", root)
     try Fs.make_dir(dir)
     try fs.write_all(file, "hello")
     try Fs.symlink("real", link)
@@ -48,7 +48,7 @@ run :: fn(root: string) -> fs.ReadError!() needs Out + Fs + Alloc {
     print("same: {} {}\n", string(a) is string(b), string(a) is string(c))
     print("absolute: {}\n", a.len > 0 and a[0] is '/')
     print("ends with: {}\n", string(a).ends_with("/real/data.txt"))
-    print("missing canonical: {}\n", fs.canonical_alloc(none) is !.Io(.NotFound))
+    print("missing canonical: {}\n", fs.canonical_alloc(none) is !.NotFound)
     tiny: [3]u8 = ---
     print("small canonical: {}\n", Fs.canonical(file, tiny[..]) is !.InvalidInput)
 

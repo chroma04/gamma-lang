@@ -19,7 +19,7 @@
 //!     text := list(u8)
 //!     defer text.deinit()
 //!     lo := io.ListOut(list: &text)          // `print` appends to a list
-//!     with &lo { report(n) }
+//!     with Out + Err: &lo { report(n) }
 //!     print("{}", text.items)
 //! }
 //! ```
@@ -117,32 +117,25 @@ trim_cr :: fn(line: []u8) -> string {
 }
 
 /// Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace`.
-pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In {
+pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
     buf: [4096]u8 = ---
     while true {
         n := try In.read(buf[..])
-        if n is 0 { return () }
+        if n is 0 { return }
         for b in buf[0..n] {
-            out.push(b) else return !.NoSpace
+            out.push(b)
         }
     }
 }
 
-/// Why `read_all` failed: the same type as `fs.ReadError`, so one error path can
-/// handle both.
-pub ReadError :: fs.ReadError
-
 /// All of `In`, in memory from the current allocator; release it with `free(data)`.
-pub read_all :: fn() -> ReadError![]u8 needs In + Alloc {
+pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
     cap: usize = 4096
-    data := try make(u8, cap)
+    data := make(u8, cap)
     len: usize = 0
     while true {
         if len is cap {
-            bigger := make(u8, cap * 2) else e => {
-                free(data)
-                return !.Alloc(e)
-            }
+            bigger := make(u8, cap * 2)
             bigger[0..len].copy_from(data)
             free(data)
             data = bigger
@@ -150,17 +143,14 @@ pub read_all :: fn() -> ReadError![]u8 needs In + Alloc {
         }
         n := In.read(data[len..cap]) else e => {
             free(data)
-            return !.Io(e)
+            return !e
         }
         if n is 0 { break }
         len += n
     }
     if len is cap { return data }
     // Return exactly `len` bytes: copy into storage of the right size.
-    exact := make(u8, len) else e => {
-        free(data)
-        return !.Alloc(e)
-    }
+    exact := make(u8, len)
     exact.copy_from(data[0..len])
     free(data)
     return exact
@@ -191,7 +181,7 @@ handler In for FileIn needs Fs {
 ///     f := try Fs.open("/dev/null", fs.OpenOptions(write: true))
 ///     defer Fs.close(f)
 ///     out := io.file_out(f)
-///     with &out { report() }
+///     with Out + Err: &out { report() }
 ///     try out.flush()                     // before the file is closed
 /// }
 /// ```
@@ -232,7 +222,7 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
     flush_buffer(o)
     if e := o.err { return !e }
-    return ()
+    return
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
@@ -292,26 +282,18 @@ handler Out for ^Capture {
 pub text :: fn(c: ^const Capture) -> string => c.buf[0..c.len]
 
 /// A handler for `Out` (and `Err`) that appends to the list `list`, so any code that
-/// prints can build a growable string. The first allocation failure is kept in `err` and
-/// later output is dropped.
+/// prints can build a growable string. The list grows with the `Alloc` handler of the
+/// `with` that installs it.
 pub ListOut :: struct {
     pub list: ^List(u8)
-    pub err: ?AllocError = null
 }
 
-write_list_out :: fn(o: ^ListOut, bytes: []const u8) {
-    if o.err is not null { return }
-    o.list.extend(bytes) else e => {
-        o.err = e
-    }
+handler Out for ^ListOut needs Alloc {
+    write(self, bytes) => self.list.extend(bytes)
 }
 
-handler Out for ^ListOut {
-    write(self, bytes) => write_list_out(self, bytes)
-}
-
-handler Err for ^ListOut {
-    write(self, bytes) => write_list_out(self, bytes)
+handler Err for ^ListOut needs Alloc {
+    write(self, bytes) => self.list.extend(bytes)
 }
 
 /// A short, lower-case description of `e`, for messages such as `error: {}`.

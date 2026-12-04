@@ -1,0 +1,26 @@
+// A member of an inline `in` tuple takes the element's type (§7.7), so `T.V` there may be `.V`.
+//! stage: lint
+
+Dir :: union { N, E, S, W }
+
+Box :: union {
+    Open
+    Shut
+}
+
+Box.opened :: fn() -> Box => .Open
+
+vertical :: fn(d: Dir) -> bool => d in (Dir.N, Dir.S)  //~ WARNING [needless-qualified-member] the element of `in` already has this type, so `.N` is enough //~ WARNING [needless-qualified-member] the element of `in` already has this type, so `.S`
+
+main :: fn() {
+    d := Dir.E
+    _ = vertical(d)
+    _ = d in (.E, Dir.W)  //~ WARNING [needless-qualified-member] the element of `in` already has this type, so `.W`
+    // Not reported: the shorthand already, a function in the type's namespace, and an
+    // element whose type is not the member's.
+    _ = d not in (.N, .S)
+    b := Box.Shut
+    _ = b in (Box.opened(), .Shut)
+    o: ?Dir = .N
+    _ = o in (Dir.N, null)
+}

@@ -39,7 +39,7 @@ may_hold_pointers :: fn(lay: ^Layouts, t: Ty) -> bool needs Alloc {
         }
         .Optional(inner) => return lay.may_hold_pointers(inner)
         .Result(err, ok) => return lay.may_hold_pointers(err) or lay.may_hold_pointers(ok)
-        .Adt(id, _) => match lay.s.adts[usize(id)].kind {
+        .Adt(id, _) => match lay.s.adts[id].kind {
             .Struct(def) => {
                 if def.bits is not null { return false }
                 for f in def.fields {
@@ -71,7 +71,7 @@ pointer_words :: fn(lay: ^Layouts, t: Ty) -> ?[]bool needs Alloc {
     p := lay.target.ptr_bytes
     n := (lay.layout_of(t).size + p - 1) / p
     words := list(bool)
-    for _ in 0..n { words.push(false)! }
+    for _ in 0..n { words.push(false) }
     if not lay.mark_pointer_words(t, 0, words.items) { return null }
     return words.items
 }
@@ -102,7 +102,7 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
             return true
         }
         .Adt(id, _) => {
-            if .Struct(def) := lay.s.adts[usize(id)].kind and def.bits is null {
+            if .Struct(def) := lay.s.adts[id].kind and def.bits is null {
                 offs := lay.layout_of(t).offsets
                 for i, f in enumerate(def.fields) {
                     if not lay.mark_pointer_words(f.ty, off + offs[i], words) { return false }

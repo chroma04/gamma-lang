@@ -38,7 +38,6 @@ EditError :: union {
     BadNumber: str.ParseError
     OutOfRange: (index: usize, len: usize)
     NothingToUndo
-    Memory: AllocError
 }
 
 // What it takes to reverse one edit.
@@ -60,14 +59,14 @@ release :: fn(s: string) needs Alloc {
     free(T: u8, s.ptr.cast([^]u8)[0..s.len])
 }
 
-copy_of :: fn(s: string) -> AllocError!string needs Alloc {
-    buf := try make(u8, s.len)
+copy_of :: fn(s: string) -> string needs Alloc {
+    buf := make(u8, s.len)
     buf.copy_from(s)
     return buf
 }
 
-upper_copy :: fn(s: string) -> AllocError!string needs Alloc {
-    buf := try make(u8, s.len)
+upper_copy :: fn(s: string) -> string needs Alloc {
+    buf := make(u8, s.len)
     for i in 0..s.len {
         c := s[i]
         buf[i] = if c in 'a'..='z' { c - 32 } else { c }
@@ -76,8 +75,8 @@ upper_copy :: fn(s: string) -> AllocError!string needs Alloc {
 }
 
 // Inserts `x` before index `at`.
-list_insert :: fn(T: type, l: ^List(T), at: usize, x: T) -> AllocError!() {
-    try l.push(x)
+list_insert :: fn(T: type, l: ^List(T), at: usize, x: T) needs Alloc {
+    l.push(x)
     i := l.items.len - 1
     while i > at {
         l.items[i] = l.items[i - 1]
@@ -96,18 +95,18 @@ list_remove :: fn(T: type, l: ^List(T), at: usize) -> T {
 }
 
 // Records how to reverse the next edit. Called before the edit, so a full budget aborts it cleanly.
-log_undo :: fn(ed: ^Editor, u: Undo) -> AllocError!() {
-    try ed.undo.push(u)
+log_undo :: fn(ed: ^Editor, u: Undo) needs Alloc {
+    ed.undo.push(u)
     return ()
 }
 
 // Adds `text` as a new line at `at`. Either everything happens or nothing does.
 insert_line :: fn(ed: ^Editor, at: usize, text: string) -> EditError!() needs Alloc {
-    mine := try copy_of(text)
+    mine := copy_of(text)
     errdefer release(mine)
-    try list_insert(&ed.lines, at, mine)
+    list_insert(&ed.lines, at, mine)
     errdefer { _ = list_remove(&ed.lines, at) }
-    try log_undo(ed, Undo.Remove(at))
+    log_undo(ed, Undo.Remove(at))
     ed.edits += 1
     return ()
 }
@@ -140,16 +139,16 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
         }
         "del" => {
             n := try check_index(ed, try number(rest, "del N"))
-            try log_undo(ed, Undo.Reinsert(at: n, text: ed.lines.items[n]))
+            log_undo(ed, Undo.Reinsert(at: n, text: ed.lines.items[n]))
             _ = list_remove(&ed.lines, n)
             ed.edits += 1
         }
         "up" => {
             n := try check_index(ed, try number(rest, "up N"))
             old := ed.lines.items[n]
-            fresh := try upper_copy(old)
+            fresh := upper_copy(old)
             errdefer release(fresh)
-            try log_undo(ed, Undo.Restore(at: n, text: old))
+            log_undo(ed, Undo.Restore(at: n, text: old))
             ed.lines.items[n] = fresh
             ed.edits += 1
         }
@@ -157,7 +156,7 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
             sp := str.split_once(rest, " ") else return !.Usage("swap A B")
             a := try check_index(ed, try number(sp.before, "swap A B"))
             b := try check_index(ed, try number(sp.after, "swap A B"))
-            try log_undo(ed, Undo.Swap(a: a, b: b))
+            log_undo(ed, Undo.Swap(a: a, b: b))
             ed.lines.items.swap(a, b)
             ed.edits += 1
         }
@@ -181,7 +180,7 @@ execute :: fn(ed: ^Editor, line: string) -> EditError!bool needs Alloc + Out {
             // Reinserting may need to grow the list; do that before the undo record is dropped.
             match u {
                 .Remove(at) => release(list_remove(&ed.lines, at))
-                .Reinsert(at, text) => try list_insert(&ed.lines, at, text)
+                .Reinsert(at, text) => list_insert(&ed.lines, at, text)
                 .Restore(at, text) => {
                     release(ed.lines.items[at])
                     ed.lines.items[at] = text
@@ -220,7 +219,22 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
         text := str.trim(line)
         if text.len is 0 or text[0] is '#' { continue }
         print("> {}\n", text)
-        if done := execute(&ed, text) {
+        // Running out of memory abandons the command: its `errdefer`s undo what it did.
+        oom := false
+        outcome: EditError!bool = with (handler Alloc {
+            current() => Alloc.current()
+            exhausted(size, align) => {
+                oom = true
+                break false
+            }
+        }) {
+            execute(&ed, text)
+        }
+        if oom {
+            print("  out of memory ({} of {} bytes live)\n", budget.live, budget.limit)
+            continue
+        }
+        if done := outcome {
             if done { break }
         } else e => match e {
             .Unknown(c) => print("  unknown command: {}\n", c)
@@ -228,7 +242,6 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
             .BadNumber(pe) => print("  bad number: {}\n", pe)
             .OutOfRange(index: i, len: l) => print("  index {} out of range (have {} lines)\n", i, l)
             .NothingToUndo => print("  nothing to undo\n")
-            .Memory(_) => print("  out of memory ({} of {} bytes live)\n", budget.live, budget.limit)
         }
     }
     print("processed {} lines\n", n)

@@ -127,7 +127,7 @@ pow :: fn(r: Rat, exp: i32) -> Rat needs Alloc {
 pub write :: fn(r: Rat, out: ^List(u8)) needs Alloc {
     r.num.write_decimal(out)
     if r.is_integer() { return }
-    out.push('/')!
+    out.push('/')
     r.den.write_decimal(out)
 }
 
@@ -161,7 +161,7 @@ round_scaled :: fn(r: Rat, p: u32, emin: i64, emax: i64) -> Scaled needs Alloc {
     den := d
     if k > 0 { num = n.shl(k.wrap(u64)) } else if k < 0 { den = d.shl((-k).wrap(u64)) }
     qi, ri := num.div_rem(den)
-    q := qi.to_u64()?
+    q := qi.to_u64()!
     sticky := not ri.is_zero()
     len := qi.bits().wrap(i64)
     // The leading bit of the value has exponent e; below emin the significand shrinks.

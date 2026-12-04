@@ -18,7 +18,7 @@ walk :: fn(r: ^io.Reader) needs In + Out {
     }
 }
 
-main :: fn() -> io.ReadError!() needs In + Out + Alloc {
+main :: fn() -> IoError!() needs In + Out + Alloc {
     // Everything on standard input.
     data := try io.read_all()
     defer free(data)
@@ -75,11 +75,11 @@ main :: fn() -> io.ReadError!() needs In + Out + Alloc {
     text := list(u8)
     defer text.deinit()
     lo := io.ListOut(list: &text)
-    with &lo {
+    with Out + Err: &lo {
         print("{} + {} = {}\n", 1, 2, 3)
         eprint("(err) ")
         for i in 0..3 { print("{} ", i) }
     }
-    print("list: {} err {}\n", text.items, lo.err)
+    print("list: {}\n", text.items)
     return ()
 }

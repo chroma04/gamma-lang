@@ -1,0 +1,44 @@
+// `x?.f` is `null` when `x` is, and the rest of the chain is not evaluated; otherwise the
+// chain goes on with the present value (§10.3).
+Port :: struct { number: u16 }
+Server :: struct {
+    name: string
+    port: ?Port
+}
+
+Port.show :: fn(p: Port) needs Out { print("port {}\n", p.number) }
+
+Server.port_number :: fn(s: ^const Server) -> ?u16 => s.port?.number
+
+Config :: struct { servers: []const Server }
+
+Config.find :: fn(c: ^const Config, name: string) -> ?^const Server {
+    for i in 0..c.servers.len {
+        if c.servers[i].name is name { return &c.servers[i] }
+    }
+    return null
+}
+
+noisy :: fn(n: u16) -> u16 needs Out {
+    print("evaluated {}\n", n)
+    return n
+}
+
+main :: fn() needs Out {
+    servers := [2]Server(Server(name: "web", port: Port(number: 80)), Server(name: "db", port: null))
+    cfg := Config(servers: servers[..])
+    // A chain through functions returning optionals stays one level deep.
+    web: ?u16 = cfg.find("web")?.port_number()
+    db: ?u16 = cfg.find("db")?.port_number()
+    none: ?u16 = cfg.find("cache")?.port_number()
+    print("{} {} {}\n", web, db, none)
+    print("{}\n", cfg.find("web")?.port?.number else 0)
+    // The rest of a chain is not evaluated past a `null`.
+    p: ?Port = null
+    q: ?Port = Port(number: 7)
+    print("{} {}\n", p?.number.max(noisy(1)), q?.number.max(noisy(2)))
+    // A chain ending in `()` is a statement.
+    p?.show()
+    q?.show()
+    print("{}\n", cfg.find("web")?.name.len)
+}

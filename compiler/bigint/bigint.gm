@@ -37,8 +37,8 @@ make :: fn(negative: bool, m: List(u32)) -> Int {
 /// A list of `n` zero limbs.
 zeros :: fn(n: usize) -> List(u32) needs Alloc {
     l := list(u32)
-    l.reserve(n)!
-    for _ in 0..n { l.push(0)! }
+    l.reserve(n)
+    for _ in 0..n { l.push(0) }
     return l
 }
 
@@ -60,28 +60,28 @@ mag_add :: fn(a, b: []const u32) -> List(u32) needs Alloc {
     y := b
     if x.len < y.len { x, y = y, x }
     r := list(u32)
-    r.reserve(x.len + 1)!
+    r.reserve(x.len + 1)
     carry: u64 = 0
     for i in 0..x.len {
         s := u64(x[i]) + carry
         if i < y.len { s += u64(y[i]) }
-        r.push(s.wrap(u32))!
+        r.push(s.wrap(u32))
         carry = s >> 32
     }
-    if carry > 0 { r.push(carry.wrap(u32))! }
+    if carry > 0 { r.push(carry.wrap(u32)) }
     return r
 }
 
 /// `a - b`, where `a` is at least `b`.
 mag_sub :: fn(a, b: []const u32) -> List(u32) needs Alloc {
     r := list(u32)
-    r.reserve(a.len)!
+    r.reserve(a.len)
     borrow: u64 = 0
     for i in 0..a.len {
         s: u64 = 0
         if i < b.len { s = u64(b[i]) }
         t := u64(a[i]) + 0x1_0000_0000 - s - borrow
-        r.push(t.wrap(u32))!
+        r.push(t.wrap(u32))
         borrow = 1 - (t >> 32)
     }
     trim(&r)
@@ -124,18 +124,18 @@ mag_divrem_small :: fn(a: []const u32, d: u32) -> (q: List(u32), r: u32) needs A
 /// The limbs of `a <<% s` for `s` below 32, with one limb more than `a` when `extra`.
 shl_small :: fn(a: []const u32, s: u32, extra: bool) -> List(u32) needs Alloc {
     r := list(u32)
-    r.reserve(a.len + 1)!
+    r.reserve(a.len + 1)
     if s is 0 {
-        r.extend(a)!
-        if extra { r.push(0)! }
+        r.extend(a)
+        if extra { r.push(0) }
         return r
     }
     carry: u32 = 0
     for x in a {
-        r.push((x <<% s) | carry)!
+        r.push((x <<% s) | carry)
         carry = x >> (32 - s)
     }
-    if extra { r.push(carry)! } else if carry > 0 { r.push(carry)! }
+    if extra { r.push(carry) } else if carry > 0 { r.push(carry) }
     return r
 }
 
@@ -143,13 +143,13 @@ shl_small :: fn(a: []const u32, s: u32, extra: bool) -> List(u32) needs Alloc {
 mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc {
     if mag_cmp(a, b) < 0 {
         r := list(u32)
-        r.extend(a)!
+        r.extend(a)
         return (list(u32), r)
     }
     if b.len is 1 {
         q, r := mag_divrem_small(a, b[0])
         rl := list(u32)
-        if r > 0 { rl.push(r)! }
+        if r > 0 { rl.push(r) }
         return (q, rl)
     }
     n := b.len
@@ -201,7 +201,7 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
     trim(&q)
     // The remainder is u[0..n] >> s.
     r := list(u32)
-    r.reserve(n)!
+    r.reserve(n)
     for i in 0..n {
         x := u[i]
         if s > 0 {
@@ -209,7 +209,7 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
             if i + 1 is n { hi = 0 }
             x = (x >> s) | (hi <<% (32 - s))
         }
-        r.push(x)!
+        r.push(x)
     }
     trim(&r)
     return (q, r)
@@ -221,17 +221,17 @@ mag_shl :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
     limbs := (n >> 5).wrap(usize)
     bits := (n & 31).wrap(u32)
     r := zeros(limbs)
-    r.reserve(a.len + 1)!
+    r.reserve(a.len + 1)
     if bits is 0 {
-        r.extend(a)!
+        r.extend(a)
         return r
     }
     carry: u32 = 0
     for x in a {
-        r.push((x <<% bits) | carry)!
+        r.push((x <<% bits) | carry)
         carry = x >> (32 - bits)
     }
-    if carry > 0 { r.push(carry)! }
+    if carry > 0 { r.push(carry) }
     return r
 }
 
@@ -242,7 +242,7 @@ mag_shr :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
     if skip >= u64(a.len) { return r }
     limbs := skip.wrap(usize)
     bits := (n & 31).wrap(u32)
-    r.reserve(a.len - limbs)!
+    r.reserve(a.len - limbs)
     for i in limbs..a.len {
         x := a[i]
         if bits > 0 {
@@ -250,7 +250,7 @@ mag_shr :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
             if i + 1 < a.len { hi = a[i + 1] }
             x = (x >> bits) | (hi <<% (32 - bits))
         }
-        r.push(x)!
+        r.push(x)
     }
     trim(&r)
     return r
@@ -292,7 +292,7 @@ pub from_u64 :: fn(v: u64) -> Int needs Alloc {
     l := list(u32)
     m := v
     while m > 0 {
-        l.push(m.wrap(u32))!
+        l.push(m.wrap(u32))
         m >>= 32
     }
     return Int(negative: false, mag: l)
@@ -310,7 +310,7 @@ pub from_u128 :: fn(v: u128) -> Int needs Alloc {
     l := list(u32)
     m := v
     while m > 0 {
-        l.push(m.wrap(u32))!
+        l.push(m.wrap(u32))
         m >>= 32
     }
     return Int(negative: false, mag: l)
@@ -327,7 +327,7 @@ pub from_i128 :: fn(v: i128) -> Int needs Alloc {
 /// A copy of `a` that shares no memory with it.
 copy :: fn(a: Int) -> Int needs Alloc {
     l := list(u32)
-    l.extend(a.mag.items)!
+    l.extend(a.mag.items)
     return Int(negative: a.negative, mag: l)
 }
 
@@ -596,9 +596,9 @@ bit_not :: fn(a: Int) -> Int needs Alloc => neg(a).sub(one())
 
 /// Appends `a` in decimal to `out`, with a `-` for a negative number.
 pub write_decimal :: fn(a: Int, out: ^List(u8)) needs Alloc {
-    if a.negative { out.push('-')! }
+    if a.negative { out.push('-') }
     if a.is_zero() {
-        out.push('0')!
+        out.push('0')
         return
     }
     // Base-10^9 chunks, least significant first.
@@ -606,14 +606,14 @@ pub write_decimal :: fn(a: Int, out: ^List(u8)) needs Alloc {
     m := a.mag.items
     while m.len > 0 {
         qr := mag_divrem_small(m, 1_000_000_000)
-        chunks.push(qr.r)!
+        chunks.push(qr.r)
         m = qr.q.items
     }
     i := chunks.len - 1
-    out.write("{}", chunks[i])!
+    out.write("{}", chunks[i])
     while i > 0 {
         i -= 1
-        out.write("{:09}", chunks[i])!
+        out.write("{:09}", chunks[i])
     }
 }
 
@@ -621,7 +621,7 @@ pub write_decimal :: fn(a: Int, out: ^List(u8)) needs Alloc {
 pub to_decimal :: fn(a: Int) -> []u8 needs Alloc {
     out := list(u8)
     write_decimal(a, &out)
-    return out.into_slice()!
+    return out.into_slice()
 }
 
 /// The value of a hexadecimal digit (either case); 0 for other bytes.
@@ -639,7 +639,7 @@ pub parse :: fn(text: string, radix: u32) -> Int needs Alloc {
     if '_' in text {
         kept := list(u8)
         for c in text {
-            if c is not '_' { kept.push(c)! }
+            if c is not '_' { kept.push(c) }
         }
         digits = kept.items
     }
@@ -668,7 +668,7 @@ pub parse :: fn(text: string, radix: u32) -> Int needs Alloc {
             l[i] = t.wrap(u32)
             carry = t >> 32
         }
-        if carry > 0 { l.push(carry.wrap(u32))! }
+        if carry > 0 { l.push(carry.wrap(u32)) }
         start = end
     }
     return make(false, l)
@@ -1051,7 +1051,7 @@ test "decimal text" {
         }
         out := list(u8)
         write_decimal(from_i64(-12), &out)
-        out.push(' ')!
+        out.push(' ')
         write_decimal(from_i64(0), &out)
         expect_eq(string(out.items), "-12 0")
     })

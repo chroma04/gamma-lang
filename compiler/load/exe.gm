@@ -80,19 +80,19 @@ when target.os is .Linux {
                 i += 1
             }
             if c < 0x80 {
-                out.push(c.wrap(u8))!
+                out.push(c.wrap(u8))
             } else if c < 0x800 {
-                out.push((0xc0 | (c >> 6)).wrap(u8))!
-                out.push((0x80 | (c & 0x3f)).wrap(u8))!
+                out.push((0xc0 | (c >> 6)).wrap(u8))
+                out.push((0x80 | (c & 0x3f)).wrap(u8))
             } else if c < 0x10000 {
-                out.push((0xe0 | (c >> 12)).wrap(u8))!
-                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))!
-                out.push((0x80 | (c & 0x3f)).wrap(u8))!
+                out.push((0xe0 | (c >> 12)).wrap(u8))
+                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))
+                out.push((0x80 | (c & 0x3f)).wrap(u8))
             } else {
-                out.push((0xf0 | (c >> 18)).wrap(u8))!
-                out.push((0x80 | ((c >> 12) & 0x3f)).wrap(u8))!
-                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))!
-                out.push((0x80 | (c & 0x3f)).wrap(u8))!
+                out.push((0xf0 | (c >> 18)).wrap(u8))
+                out.push((0x80 | ((c >> 12) & 0x3f)).wrap(u8))
+                out.push((0x80 | ((c >> 6) & 0x3f)).wrap(u8))
+                out.push((0x80 | (c & 0x3f)).wrap(u8))
             }
         }
         return string(out.items)
@@ -104,7 +104,7 @@ when target.os is .Linux {
 /// A copy of `bytes` as a string.
 clone :: fn(bytes: []const u8) -> string needs Alloc {
     out := list(u8)
-    out.extend(bytes)!
+    out.extend(bytes)
     return string(out.items)
 }
 
@@ -114,7 +114,7 @@ pub program_on_path :: fn(prog: string) -> bool needs Alloc + Env + Fs {
     for dir in str.split(path, PATH_SEP) {
         if is_file(join(dir, prog)) { return true }
         when target.os is .Windows {
-            if is_file(join(dir, str.format("{}.exe", prog)!)) { return true }
+            if is_file(join(dir, str.format("{}.exe", prog))) { return true }
         }
     }
     return false

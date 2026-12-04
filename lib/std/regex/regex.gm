@@ -7,7 +7,7 @@
 //! test "find, capture and replace" {
 //!     re := ok(regex.compile("(?P<key>\\w+)=(\\d+)"))
 //!     defer re.deinit()
-//!     m := re.find("x a=1 b=22")?
+//!     m := re.find("x a=1 b=22")!
 //!     expect_eq((m.start, m.end), (2, 5))
 //!
 //!     groups: [3]?regex.Match = [3]?regex.Match(fill: null)
@@ -21,7 +21,7 @@
 //!
 //!     out := list(u8)
 //!     defer out.deinit()
-//!     ok(re.replace_all("a=1 b=2", "${key}:$2", &out))
+//!     re.replace_all("a=1 b=2", "${key}:$2", &out)
 //!     expect_eq(out.items, "a:1 b:2")
 //!     expect(regex.compile("a(b") is !.Syntax(_))
 //! }
@@ -59,7 +59,6 @@ pub Error :: union {
     /// The compiled pattern would exceed the size limit (counted repetition such as
     /// `(a{100}){100}` multiplies it).
     TooBig
-    Alloc: AllocError
 }
 
 /// The part of a text that a match or a group covered: byte offsets `start..end`.
@@ -72,13 +71,13 @@ pub Match :: struct {
 pub text :: fn(m: Match, haystack: string) -> string => haystack[m.start..m.end]
 
 /// The largest compiled program, in instructions.
-MAX_PROGRAM: usize : 50000
+MAX_PROGRAM :: usize(50000)
 
 /// The largest count in `{n,m}`.
-MAX_REPEAT: u32 : 1000
+MAX_REPEAT :: u32(1000)
 
 // No position: an unset capture slot.
-NONE: usize : @max_value(usize)
+NONE :: @max_value(usize)
 
 // A zero-width assertion.
 Assertion :: union {
@@ -183,8 +182,8 @@ Parser :: struct {
 
 fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
 
-add_node :: fn(p: ^Parser, n: Node) -> Error!u32 {
-    try p.nodes.push(n)
+add_node :: fn(p: ^Parser, n: Node) -> Error!u32 needs Alloc {
+    p.nodes.push(n)
     return (p.nodes.len - 1).to(u32)
 }
 
@@ -206,14 +205,14 @@ parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc 
     if depth > 1000 { return !fail(p.pos, "groups nested too deeply") }
     branches := list(u32)
     defer branches.deinit()
-    try branches.push(try parse_concat(p, flags, depth))
+    branches.push(try parse_concat(p, flags, depth))
     while p.pos < p.pat.len and p.pat[p.pos] is '|' {
         p.pos += 1
-        try branches.push(try parse_concat(p, flags, depth))
+        branches.push(try parse_concat(p, flags, depth))
     }
     if branches.len is 1 { return branches[0] }
     first := p.kids.len.to(u32)
-    try p.kids.extend(branches.items)
+    p.kids.extend(branches.items)
     return add_node(p, .Alt(first: first, count: branches.len.to(u32)))
 }
 
@@ -231,12 +230,12 @@ parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs All
         }
         atom := try parse_atom(p, flags, depth)
         atom = try parse_repeat(p, atom)
-        try items.push(atom)
+        items.push(atom)
     }
     if items.len is 0 { return add_node(p, .Empty) }
     if items.len is 1 { return items[0] }
     first := p.kids.len.to(u32)
-    try p.kids.extend(items.items)
+    p.kids.extend(items.items)
     return add_node(p, .Concat(first: first, count: items.len.to(u32)))
 }
 
@@ -252,7 +251,7 @@ read_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
     on := true
     while p.pos < p.pat.len {
         c := p.pat[p.pos]
-        if c is ')' or c is ':' { return () }
+        if c is ')' or c is ':' { return }
         if c is '-' {
             if not on { return !fail(p.pos, "two '-' in flags") }
             on = false
@@ -274,12 +273,12 @@ parse_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
     p.pos += 2
     try read_flags(p, flags)
     p.pos += 1
-    return ()
+    return
 }
 
 parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
     start := p.pos
-    c := next_rune(p)?
+    c := next_rune(p)!
     if c is '(' {
         capture: ?u32 = null
         inner := flags^
@@ -294,7 +293,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
                 for other in p.names {
                     if p.pat[other.start..other.end] is name { return !fail(name_start, "duplicate group name") }
                 }
-                try p.names.push(Match(start: name_start, end: p.pos))
+                p.names.push(Match(start: name_start, end: p.pos))
                 p.pos += 1
                 p.ngroups += 1
                 capture = p.ngroups
@@ -309,7 +308,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         } else {
             p.ngroups += 1
             capture = p.ngroups
-            try p.names.push(Match(start: 0, end: 0))
+            p.names.push(Match(start: 0, end: 0))
         }
         child := try parse_alt(p, &inner, depth + 1)
         if p.pos >= p.pat.len or p.pat[p.pos] is not ')' { return !fail(start, "missing ')'") }
@@ -341,12 +340,12 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
 }
 
 // A literal character, as a class of both cases when folding.
-char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 {
+char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 needs Alloc {
     if flags.fold and ((c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z')) {
         first := p.ranges.len.to(u32)
         lower := c | 0x20
-        try p.ranges.push(Range(lo: lower - 32, hi: lower - 32))
-        try p.ranges.push(Range(lo: lower, hi: lower))
+        p.ranges.push(Range(lo: lower - 32, hi: lower - 32))
+        p.ranges.push(Range(lo: lower, hi: lower))
         return add_node(p, .Class(first: first, count: 2))
     }
     return add_node(p, .Char(c))
@@ -380,7 +379,7 @@ read_count :: fn(p: ^Parser) -> Error!u32 {
     return n
 }
 
-parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 {
+parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
     node := atom
     while p.pos < p.pat.len {
         start := p.pos
@@ -415,7 +414,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 {
             greedy = false
             p.pos += 1
         }
-        if p.nodes[usize(node)] is .Repeat(_) {
+        if p.nodes[node] is .Repeat(_) {
             // `a**` is an error, as in RE2; `(a*)*` is fine.
             return !fail(start, "repetition of a repetition")
         }
@@ -426,7 +425,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 {
 
 // Appends the ranges of `\d \w \s \D \W \S` at `pos` (which holds the `\`) and returns
 // true, or returns false for any other escape, consuming nothing.
-class_escape :: fn(p: ^Parser) -> Error!bool {
+class_escape :: fn(p: ^Parser) -> Error!bool needs Alloc {
     if p.pos + 1 >= p.pat.len { return false }
     e := p.pat[p.pos + 1]
     lower := e | 0x20
@@ -439,40 +438,40 @@ class_escape :: fn(p: ^Parser) -> Error!bool {
 }
 
 // Appends the ranges of a named ASCII class.
-add_named :: fn(p: ^Parser, name: string) -> Error!() {
+add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     r := &p.ranges
     if name is "digit" {
-        try r.push(Range(lo: '0', hi: '9'))
+        r.push(Range(lo: '0', hi: '9'))
     } else if name is "word" {
-        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: '_', hi: '_'), Range(lo: 'a', hi: 'z')))
+        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: '_', hi: '_'), Range(lo: 'a', hi: 'z')))
     } else if name is "perl_space" {
-        try r.extend([_]Range(Range(lo: '\t', hi: '\n'), Range(lo: 0x0c, hi: '\r'), Range(lo: ' ', hi: ' ')))
+        r.extend([_]Range(Range(lo: '\t', hi: '\n'), Range(lo: 0x0c, hi: '\r'), Range(lo: ' ', hi: ' ')))
     } else if name is "alpha" {
-        try r.extend([_]Range(Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
+        r.extend([_]Range(Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
     } else if name is "alnum" {
-        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
+        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'Z'), Range(lo: 'a', hi: 'z')))
     } else if name is "upper" {
-        try r.push(Range(lo: 'A', hi: 'Z'))
+        r.push(Range(lo: 'A', hi: 'Z'))
     } else if name is "lower" {
-        try r.push(Range(lo: 'a', hi: 'z'))
+        r.push(Range(lo: 'a', hi: 'z'))
     } else if name is "space" {
-        try r.extend([_]Range(Range(lo: '\t', hi: '\r'), Range(lo: ' ', hi: ' ')))
+        r.extend([_]Range(Range(lo: '\t', hi: '\r'), Range(lo: ' ', hi: ' ')))
     } else if name is "blank" {
-        try r.extend([_]Range(Range(lo: '\t', hi: '\t'), Range(lo: ' ', hi: ' ')))
+        r.extend([_]Range(Range(lo: '\t', hi: '\t'), Range(lo: ' ', hi: ' ')))
     } else if name is "punct" {
-        try r.extend([_]Range(Range(lo: '!', hi: '/'), Range(lo: ':', hi: '@'), Range(lo: '[', hi: '`'), Range(lo: '{', hi: '~')))
+        r.extend([_]Range(Range(lo: '!', hi: '/'), Range(lo: ':', hi: '@'), Range(lo: '[', hi: '`'), Range(lo: '{', hi: '~')))
     } else if name is "xdigit" {
-        try r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'F'), Range(lo: 'a', hi: 'f')))
+        r.extend([_]Range(Range(lo: '0', hi: '9'), Range(lo: 'A', hi: 'F'), Range(lo: 'a', hi: 'f')))
     } else if name is "cntrl" {
-        try r.extend([_]Range(Range(lo: 0, hi: 0x1f), Range(lo: 0x7f, hi: 0x7f)))
+        r.extend([_]Range(Range(lo: 0, hi: 0x1f), Range(lo: 0x7f, hi: 0x7f)))
     } else if name is "print" {
-        try r.push(Range(lo: ' ', hi: '~'))
+        r.push(Range(lo: ' ', hi: '~'))
     } else if name is "graph" {
-        try r.push(Range(lo: '!', hi: '~'))
+        r.push(Range(lo: '!', hi: '~'))
     } else {
-        try r.push(Range(lo: 0, hi: 0x7f))
+        r.push(Range(lo: 0, hi: 0x7f))
     }
-    return ()
+    return
 }
 
 POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct", "space", "upper", "word", "xdigit")
@@ -494,38 +493,38 @@ normalize :: fn(p: ^Parser, from: usize) {
 }
 
 // Replaces the ranges from `from` on with their complement in 0..=0x10FFFF.
-negate :: fn(p: ^Parser, from: usize) -> Error!() {
+negate :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
     normalize(p, from)
     count := p.ranges.len - from
     next: u32 = 0
     for i in 0..count {
         r := p.ranges[from + i]
-        if r.lo > next { try p.ranges.push(Range(lo: next, hi: r.lo - 1)) }
+        if r.lo > next { p.ranges.push(Range(lo: next, hi: r.lo - 1)) }
         next = r.hi +| 1
     }
-    if next <= 0x10ffff { try p.ranges.push(Range(lo: next, hi: 0x10ffff)) }
+    if next <= 0x10ffff { p.ranges.push(Range(lo: next, hi: 0x10ffff)) }
     // Move the complement down over the original ranges.
     for i in 0..p.ranges.len - from - count { p.ranges[from + i] = p.ranges[from + count + i] }
     p.ranges.truncate(p.ranges.len - count)
-    return ()
+    return
 }
 
 // Adds the other case of the ASCII letters in the ranges from `from` on.
-fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() {
+fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
     end := p.ranges.len
     for i in from..end {
         r := p.ranges[i]
         lo := r.lo.max('a')
         hi := r.hi.min('z')
-        if lo <= hi { try p.ranges.push(Range(lo: lo - 32, hi: hi - 32)) }
+        if lo <= hi { p.ranges.push(Range(lo: lo - 32, hi: hi - 32)) }
         lo2 := r.lo.max('A')
         hi2 := r.hi.min('Z')
-        if lo2 <= hi2 { try p.ranges.push(Range(lo: lo2 + 32, hi: hi2 + 32)) }
+        if lo2 <= hi2 { p.ranges.push(Range(lo: lo2 + 32, hi: hi2 + 32)) }
     }
-    return ()
+    return
 }
 
-finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 {
+finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 needs Alloc {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
     return add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
@@ -571,7 +570,7 @@ hex_value :: fn(c: u8) -> ?u32 {
 }
 
 // `[...]` after its `[`.
-parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 {
+parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 needs Alloc {
     negated := p.pos < p.pat.len and p.pat[p.pos] is '^'
     if negated { p.pos += 1 }
     first := p.ranges.len
@@ -597,14 +596,14 @@ parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 {
         }
         if c is '\\' and (try class_escape(p)) { continue }
         lo_at := p.pos
-        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+        lo := if c is '\\' { try escape_char(p, p.pos) } else { next_rune(p)! }
         hi := lo
         if p.pos + 1 < p.pat.len and p.pat[p.pos] is '-' and p.pat[p.pos + 1] is not ']' {
             p.pos += 1
-            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)? }
+            hi = if p.pat[p.pos] is '\\' { try escape_char(p, p.pos) } else { next_rune(p)! }
             if hi < lo { return !fail(lo_at, "class range out of order") }
         }
-        try p.ranges.push(Range(lo: lo, hi: hi))
+        p.ranges.push(Range(lo: lo, hi: hi))
     }
     return finish_class(p, first, negated, flags)
 }
@@ -617,9 +616,9 @@ Compiler :: struct {
     prog: ^List(Inst)
 }
 
-emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 {
+emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 needs Alloc {
     if c.prog.len >= MAX_PROGRAM { return !.TooBig }
-    try c.prog.push(i)
+    c.prog.push(i)
     return (c.prog.len - 1).to(u32)
 }
 
@@ -627,11 +626,11 @@ here :: fn(c: ^const Compiler) -> u32 => c.prog.len.to(u32)
 
 // Sets the targets of the split at `at`; `body` is preferred when `greedy`.
 patch_split :: fn(c: ^Compiler, at, body, out: u32, greedy: bool) {
-    c.prog[usize(at)] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
+    c.prog[at] = if greedy { .Split(x: body, y: out) } else { .Split(x: out, y: body) }
 }
 
 gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
-    match c.nodes[usize(n)] {
+    match c.nodes[n] {
         .Empty => {}
         .Char(r) => { _ = try emit(c, .Char(r)) }
         .Class(first, count) => { _ = try emit(c, .Class(first: first, count: count)) }
@@ -643,7 +642,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
             if k := capture { _ = try emit(c, .Save(2 * k + 1)) }
         }
         .Concat(first, count) => {
-            for i in first..first + count { try gen(c, c.kids[usize(i)]) }
+            for i in first..first + count { try gen(c, c.kids[i]) }
         }
         .Alt(first, count) => {
             ends := list(u32)
@@ -652,13 +651,13 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
                 last := i + 1 is first + count
                 split: u32 = 0
                 if not last { split = try emit(c, .Jmp(0)) }
-                try gen(c, c.kids[usize(i)])
+                try gen(c, c.kids[i])
                 if not last {
-                    try ends.push(try emit(c, .Jmp(0)))
+                    ends.push(try emit(c, .Jmp(0)))
                     patch_split(c, split, split + 1, here(c), true)
                 }
             }
-            for j in ends { c.prog[usize(j)] = .Jmp(here(c)) }
+            for j in ends { c.prog[j] = .Jmp(here(c)) }
         }
         .Repeat(child, min, ?max, greedy) => {
             if hi := max {
@@ -667,7 +666,7 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
                 splits := list(u32)
                 defer splits.deinit()
                 for _ in min..hi {
-                    try splits.push(try emit(c, .Jmp(0)))
+                    splits.push(try emit(c, .Jmp(0)))
                     try gen(c, child)
                 }
                 for s in splits { patch_split(c, s, s + 1, here(c), greedy) }
@@ -685,16 +684,16 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
             }
         }
     }
-    return ()
+    return
 }
 
-new_queue :: fn(n, ncap: usize) -> AllocError!Queue needs Alloc {
-    dense := try make(u32, n)
+new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
+    dense := make(u32, n)
     errdefer free(dense)
-    sparse := try make(u32, n)
+    sparse := make(u32, n)
     errdefer free(sparse)
     sparse.fill(0)
-    caps := try make(usize, n * ncap)
+    caps := make(usize, n * ncap)
     return Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
 }
 
@@ -711,7 +710,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     defer p.kids.deinit()
     errdefer p.ranges.deinit()
     errdefer p.names.deinit()
-    try p.names.push(Match(start: 0, end: 0))
+    p.names.push(Match(start: 0, end: 0))
     flags := Flags()
     root := try parse_alt(&p, &flags, 0)
     if p.pos < pattern.len { return !fail(p.pos, "unmatched ')'") }
@@ -724,17 +723,17 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     _ = try emit(&c, .Match)
     n := prog.len
     ncap := 2 * (usize(p.ngroups) + 1)
-    a := try new_queue(n, ncap)
+    a := new_queue(n, ncap)
     errdefer free_queue(&a)
-    b := try new_queue(n, ncap)
+    b := new_queue(n, ncap)
     errdefer free_queue(&b)
-    stack := try make(Step, 3 * n + 3)
+    stack := make(Step, 3 * n + 3)
     errdefer free(stack)
-    work := try make(usize, ncap)
+    work := make(usize, ncap)
     errdefer free(work)
-    slots := try make(usize, ncap)
+    slots := make(usize, ncap)
     errdefer free(slots)
-    source := try make(u8, pattern.len)
+    source := make(u8, pattern.len)
     source.copy_from(pattern)
     first: ?u8 = null
     if .Char(ch) := prog[1] and ch < 0x80 { first = ch.wrap(u8) }
@@ -746,7 +745,7 @@ pub deinit :: fn(re: ^Regex) {
     re.prog.deinit()
     re.ranges.deinit()
     re.names.deinit()
-    with re.alloc {
+    with trapping(re.alloc) {
         free_queue(&re.a)
         free_queue(&re.b)
         free(re.stack)
@@ -773,7 +772,7 @@ pub group_index :: fn(re: ^const Regex, name: string) -> ?usize {
 clear :: fn(q: ^Queue) { q.len = 0 }
 
 contains :: fn(q: ^const Queue, pc: u32) -> bool {
-    i := usize(q.sparse[usize(pc)])
+    i := usize(q.sparse[pc])
     return i < q.len and q.dense[i] is pc
 }
 
@@ -803,15 +802,15 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
         top -= 1
         st := re.stack[top]
         if st.restore is 1 {
-            re.work[usize(st.slot)] = st.old
+            re.work[st.slot] = st.old
             continue
         }
         pc := st.pc
         if contains(q, pc) { continue }
-        q.sparse[usize(pc)] = q.len.to(u32)
+        q.sparse[pc] = q.len.to(u32)
         q.dense[q.len] = pc
         q.len += 1
-        match re.prog[usize(pc)] {
+        match re.prog[pc] {
             .Jmp(x) => {
                 re.stack[top] = Step(pc: x, slot: 0, old: 0, restore: 0)
                 top += 1
@@ -822,10 +821,10 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
                 top += 2
             }
             .Save(k) => {
-                re.stack[top] = Step(pc: 0, slot: k, old: re.work[usize(k)], restore: 1)
+                re.stack[top] = Step(pc: 0, slot: k, old: re.work[k], restore: 1)
                 re.stack[top + 1] = Step(pc: pc + 1, slot: 0, old: 0, restore: 0)
                 top += 2
-                re.work[usize(k)] = at
+                re.work[k] = at
             }
             .Assert(a) => {
                 if holds(a, s, at) {
@@ -847,7 +846,7 @@ step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
         .Char(c) => c is r
         .Any(dotall) => dotall or r is not '\n'
         .Class(first, count) => {
-            rs := re.ranges[usize(first)..usize(first + count)]
+            rs := re.ranges[first..first + count]
             // Binary search over the sorted, disjoint ranges.
             lo: usize = 0
             hi := rs.len
@@ -905,7 +904,7 @@ run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
         for i in 0..clist.len {
             pc := clist.dense[i]
             base := usize(pc) * ncap
-            inst := re.prog[usize(pc)]
+            inst := re.prog[pc]
             if inst is .Match {
                 // An empty match where the caller asked for none is not a match.
                 if clist.caps[base] is at and at is not_empty_at { continue }
@@ -997,47 +996,38 @@ pub matches :: fn(re: ^Regex, haystack: string) needs Yield(Match) {
 /// Appends `text` to `out` with every match replaced by `template`, in which `$1` or
 /// `${1}` stands for group 1, `${name}` for a named group, `$0` for the whole match and
 /// `$$` for a dollar sign. A group that did not take part, or does not exist, is empty.
-pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) -> AllocError!() {
+pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List(u8)) needs Alloc {
     last: usize = 0
-    failed: ?AllocError = null
     each_match(re, haystack, fn(m) -> bool {
-        out.extend(haystack[last..m.start]) else e => {
-            failed = e
-            return false
-        }
-        expand(re, haystack, template, out) else e => {
-            failed = e
-            return false
-        }
+        out.extend(haystack[last..m.start])
+        expand(re, haystack, template, out)
         last = m.end
         return true
     })
-    if e := failed { return !e }
-    try out.extend(haystack[last..])
-    return ()
+    out.extend(haystack[last..])
 }
 
 // Appends the template with its references to groups of the last match replaced.
-expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) -> AllocError!() {
+expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) needs Alloc {
     i: usize = 0
     while i < template.len {
         c := template[i]
         if c is not '$' or i + 1 >= template.len {
-            try out.push(c)
+            out.push(c)
             i += 1
             continue
         }
         d := template[i + 1]
         name := ""
         if d is '$' {
-            try out.push('$')
+            out.push('$')
             i += 2
             continue
         } else if d is '{' {
             close := i + 2
             while close < template.len and template[close] is not '}' { close += 1 }
             if close >= template.len {
-                try out.push(c)
+                out.push(c)
                 i += 1
                 continue
             }
@@ -1049,14 +1039,14 @@ expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) -> Al
             name = template[i + 1..j]
             i = j
         } else {
-            try out.push(c)
+            out.push(c)
             i += 1
             continue
         }
         k := parse_index(name) else group_index(re, name) else continue
-        if m := group(re, k) { try out.extend(haystack[m.start..m.end]) }
+        if m := group(re, k) { out.extend(haystack[m.start..m.end]) }
     }
-    return ()
+    return
 }
 
 parse_index :: fn(s: string) -> ?usize {

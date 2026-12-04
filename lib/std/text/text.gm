@@ -9,7 +9,7 @@
 //! text :: import "std/text"
 //!
 //! test "graphemes" {
-//!     gs := ok(collect(text.graphemes("e\u{301}🇫🇷")))
+//!     gs := collect(text.graphemes("e\u{301}🇫🇷"))
 //!     defer gs.deinit()
 //!     expect_eq(gs.items, [_]string("e\u{301}", "🇫🇷")[..])
 //! }
@@ -299,10 +299,10 @@ pub encode_rune :: fn(cp: u32, buf: []u8) -> ?string {
 
 /// Appends the UTF-8 encoding of `cp` to `out`. Traps if `cp` is a surrogate or above
 /// U+10FFFF.
-pub append_rune :: fn(out: ^List(u8), cp: u32) -> AllocError!() {
+pub append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc {
     tmp: [4]u8 = ---
     enc := encode_rune(cp, tmp[..]) else trap("text: append_rune of a value that is not a scalar value")
-    try out.extend(enc)
+    out.extend(enc)
 }
 
 // ---------------------------------------------------------------------------------
@@ -345,14 +345,14 @@ pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
 }
 
 /// Appends the UTF-16 encoding of `s` (read like `runes` reads it) to `out`.
-pub append_utf16 :: fn(out: ^List(u16), s: string) -> AllocError!() {
+pub append_utf16 :: fn(out: ^List(u16), s: string) needs Alloc {
     for r in runes(s) {
         if r >= 0x10000 {
             v := r - 0x10000
-            try out.push((0xd800 | (v >> 10)).wrap(u16))
-            try out.push((0xdc00 | (v & 0x3ff)).wrap(u16))
+            out.push((0xd800 | (v >> 10)).wrap(u16))
+            out.push((0xdc00 | (v & 0x3ff)).wrap(u16))
         } else {
-            try out.push(r.to(u16))
+            out.push(r.to(u16))
         }
     }
 }
@@ -369,7 +369,7 @@ pub append_utf16 :: fn(out: ^List(u16), s: string) -> AllocError!() {
 ///     units := [_]u16(0x48, 0xd83d, 0xde00)      // "H😀"
 ///     out := list(u8)
 ///     defer out.deinit()
-///     for r in text.decode_utf16(units[..]) { ok(text.append_rune(&out, r)) }
+///     for r in text.decode_utf16(units[..]) { text.append_rune(&out, r) }
 ///     expect_eq(string(out.items), "H😀")
 /// }
 /// ```

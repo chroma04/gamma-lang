@@ -42,7 +42,7 @@ pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.Fil
             edits := p.edits_of(e.span.file)
             at: usize = 0
             while at < edits.len and (edits[at].span.lo, edits[at].span.hi) <= (e.span.lo, e.span.hi) { at += 1 }
-            edits.insert(at, e)!
+            edits.insert(at, e)
         }
         p.count += 1
     }
@@ -54,7 +54,7 @@ edits_of :: fn(p: ^Plan, file: source.FileId) -> ^List(diag.Edit) needs Alloc {
     mut_at: usize = 0
     while mut_at < p.files.len and p.files[mut_at].file < file { mut_at += 1 }
     if mut_at < p.files.len and p.files[mut_at].file is file { return &p.files[mut_at].edits }
-    p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)))!
+    p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)))
     return &p.files[mut_at].edits
 }
 
@@ -98,11 +98,11 @@ pub apply :: fn(text: string, edits: []const diag.Edit) -> string needs Alloc {
     out := list(u8)
     at: usize = 0
     for e in edits {
-        out.extend(text[at..usize(e.span.lo)])!
-        out.extend(e.text)!
+        out.extend(text[at..e.span.lo])
+        out.extend(e.text)
         at = usize(e.span.hi)
     }
-    out.extend(text[at..])!
+    out.extend(text[at..])
     return out.items
 }
 
@@ -126,7 +126,7 @@ pub Setup :: struct {
 pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
     if root := lint.find_root(path) { return root }
     abs := lint.canonical(path)
-    if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path)! }
+    if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
     if load.is_dir(abs) { return abs }
     return load.parent(abs) else abs
 }
@@ -177,7 +177,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
             n: usize = 0
             if round < 10 {
                 todo := list(^const diag.Diagnostic)
-                for i in 0..diags.list.len { todo.push(&diags.list[i])! }
+                for i in 0..diags.list.len { todo.push(&diags.list[i]) }
                 p := plan(todo.items, fn(f: source.FileId) -> bool => editable(&scope, sm.file(f).path))
                 n = p.count
                 if n > 0 {
@@ -189,7 +189,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                             return 1
                         }
                         if not contains_path(files.items, file.path) {
-                            with outer { files.push(dupe(file.path)!)! }
+                            with outer { files.push(dupe(file.path)) }
                         }
                     }
                     fixes += n

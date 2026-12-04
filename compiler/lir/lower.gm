@@ -12,9 +12,9 @@ pub Ctx :: struct {
 #allow("needless-pub")
 pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     cx := Ctx(s: s, nested: list(List(u32)))
-    for _ in 0..s.defs.len { cx.nested.push(list(u32))! }
+    for _ in 0..s.defs.len { cx.nested.push(list(u32)) }
     for g in 0..s.defs.len {
-        if p := s.defs[g].parent { cx.nested[usize(p)].push(g.to(u32))! }
+        if p := s.defs[g].parent { cx.nested[p].push(g.to(u32)) }
     }
     return cx
 }
@@ -29,10 +29,10 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     lw := Lw(s: s, f: f, locals: list(Local), temps: list(Ty), cur: list(Inst), labels: 0, loops: list(LoopLabels), escapes: 0, results: list(?u32))
     for i, l in enumerate(def.locals) {
         lay := s.layout(l.ty)
-        lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.to(u32)) is not null))!
+        lw.locals.push(Local(ty: l.ty, size: lay.size, align: lay.align, param: def.params.index_of(i.to(u32)) is not null))
     }
     mark_captured(cx, f, 1, f, lw.locals.items)
-    ret := s.fns[usize(f)].ret
+    ret := s.fns[f].ret
     if b := def.body {
         v := lw.expr(b)
         if not lw.diverges(b) { lw.emit(.Return(v), b.span) }
@@ -65,11 +65,11 @@ Lw :: struct {
 }
 
 emit :: fn(lw: ^Lw, op: Op, span: source.Span) needs Alloc {
-    lw.cur.push(Inst(op: op, span: span))!
+    lw.cur.push(Inst(op: op, span: span))
 }
 
 temp :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
-    lw.temps.push(t)!
+    lw.temps.push(t)
     return (lw.temps.len - 1).to(u32)
 }
 
@@ -81,7 +81,7 @@ label :: fn(lw: ^Lw) -> u32 {
 /// A local of type `t` that lowering adds.
 synthetic :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lay := lw.s.layout(t)
-    lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true))!
+    lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true))
     return (lw.locals.len - 1).to(u32)
 }
 
@@ -100,8 +100,8 @@ local_place :: fn(l: u32) -> Place => Place(base: .Local(l))
 /// `p` with `x` applied after its projections.
 project :: fn(p: Place, x: Proj) -> Place needs Alloc {
     proj := list(Proj)
-    proj.extend(p.proj)!
-    proj.push(x)!
+    proj.extend(p.proj)
+    proj.push(x)
     return Place(base: p.base, proj: proj.items)
 }
 
@@ -215,7 +215,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
         .AddrOfTemp(x) => {
             v := lw.expr(x)
             l := lw.synthetic(x.ty)
-            lw.locals[usize(l)].addressed = true
+            lw.locals[l].addressed = true
             lw.emit(.Store(local_place(l), v), x.span)
             d := lw.temp(e.ty)
             lw.emit(.AddrOf(d, local_place(l)), e.span)
@@ -435,7 +435,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
 /// The values of `xs`, left to right.
 exprs :: fn(lw: ^Lw, xs: []Expr) -> []Value needs Alloc {
     out := list(Value)
-    for i in 0..xs.len { out.push(lw.expr(&xs[i]))! }
+    for i in 0..xs.len { out.push(lw.expr(&xs[i])) }
     return out.items
 }
 
@@ -564,7 +564,7 @@ place :: fn(lw: ^Lw, e: ^Expr) -> ?Place needs Alloc {
             if lw.is_bits(base.ty) { return null }
             p := lw.operand_place(base) else return null
             offs := s.layout(base.ty).offsets
-            off: u64 = if usize(index) < offs.len { offs[usize(index)] } else { 0 }
+            off: u64 = if usize(index) < offs.len { offs[index] } else { 0 }
             return project(p, .Field(index, off))
         }
         .Index(base, index, checked) => return lw.index_place(e, base, index, checked)
@@ -599,7 +599,7 @@ bits_field :: fn(lw: ^Lw, e: ^const Expr) -> bool {
 /// Whether `t` is a `#bits` struct, whose fields are not at byte offsets.
 is_bits :: fn(lw: ^Lw, t: Ty) -> bool {
     .Adt(id, _) := lw.s.tys.kind(t) else return false
-    .Struct(def) := lw.s.adts[usize(id)].kind else return false
+    .Struct(def) := lw.s.adts[id].kind else return false
     return def.bits is not null
 }
 
@@ -647,7 +647,7 @@ check_bounds :: fn(lw: ^Lw, index, len: Value, span: source.Span) needs Alloc {
 
 one :: fn(x: Proj) -> []Proj needs Alloc {
     l := list(Proj)
-    l.push(x)!
+    l.push(x)
     return l.items
 }
 
@@ -658,24 +658,24 @@ mark_addressed :: fn(lw: ^Lw, p: ^const Place) {
     for x in p.proj {
         if x is .Deref { return }
     }
-    lw.locals[usize(l)].addressed = true
+    lw.locals[l].addressed = true
 }
 
 /// Marks the local at the root of the place expression `e` as addressed, if there is one
 /// (`sema.root_local`).
 mark_root :: fn(lw: ^Lw, e: ^Expr) {
     l := lw.s.root_local(e) else return
-    if usize(l) < lw.locals.len { lw.locals[usize(l)].addressed = true }
+    if usize(l) < lw.locals.len { lw.locals[l].addressed = true }
 }
 
 /// Marks the locals of `f` that the functions nested in `outer` reach, `depth` frames out
 /// from them.
 mark_captured :: fn(cx: ^Ctx, f: u32, depth: u32, outer: u32, locals: []Local) {
-    for g in cx.nested[usize(outer)] {
-        if b := cx.s.defs[usize(g)].body {
+    for g in cx.nested[outer] {
+        if b := cx.s.defs[g].body {
             visit(b, fn(n: ^Expr) {
                 if .Upvar(levels, l) := n.kind {
-                    if levels is depth and usize(l) < locals.len { locals[usize(l)].captured = true }
+                    if levels is depth and usize(l) < locals.len { locals[l].captured = true }
                 }
             })
         }
@@ -765,7 +765,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 chain := list(^Expr)
                 root := place
                 while lw.bits_field(root) {
-                    chain.push(root)!
+                    chain.push(root)
                     .Field(base, _) := root.kind else break
                     root = base
                 }
@@ -777,14 +777,14 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 if lw.diverges(value) { return }
                 // The wholes from the root's value down to the field's struct.
                 wholes := list(Value)
-                wholes.push(lw.load(bp, root.ty, place.span))!
+                wholes.push(lw.load(bp, root.ty, place.span))
                 k := chain.len
                 while k > 1 {
                     k -= 1
                     .Field(_, index) := chain[k].kind else break
                     d := lw.temp(chain[k].ty)
                     lw.emit(.BitsGet(d, wholes[wholes.len - 1], index), place.span)
-                    wholes.push(.Temp(d))!
+                    wholes.push(.Temp(d))
                 }
                 // Then each set back into its struct, up to the root.
                 nv := v
@@ -811,7 +811,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
             ps := list(?Place)
             for x in places {
                 q := x else {
-                    ps.push(null)!
+                    ps.push(null)
                     continue
                 }
                 if lw.bits_field(q) {
@@ -821,7 +821,7 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
                 ps.push(lw.place(q) else {
                     lw.escape_stmt(st, value.span)
                     return
-                })!
+                })
             }
             v := lw.expr(value)
             if lw.diverges(value) { return }
@@ -849,8 +849,8 @@ stmt :: fn(lw: ^Lw, st: ^tir.Stmt) needs Alloc {
 /// A statement this lowering does not handle, as a TIR block of that one statement.
 escape_stmt :: fn(lw: ^Lw, st: ^tir.Stmt, span: source.Span) needs Alloc {
     stmts := list(tir.Stmt)
-    stmts.push(st^)!
-    b := new(tir.Block(stmts: stmts.items, tail: null, span: span))!
+    stmts.push(st^)
+    b := new(tir.Block(stmts: stmts.items, tail: null, span: span))
     e := tir.mk(lw.s.tys.unit(), .Block(b), span)
     _ = lw.escape(e)
 }
@@ -867,7 +867,7 @@ result_local :: fn(lw: ^Lw, t: Ty) -> ?u32 needs Alloc {
 result_for :: fn(lw: ^Lw, e: ^Expr) -> ?u32 needs Alloc {
     if h := lw.into and h.e is e {
         lw.into = null
-        if lw.s.layout(e.ty).size > 0 and lw.s.tys.kind(e.ty) is not .Never and lw.locals[usize(h.l)].ty is e.ty {
+        if lw.s.layout(e.ty).size > 0 and lw.s.tys.kind(e.ty) is not .Never and lw.locals[h.l].ty is e.ty {
             lw.into_taken = true
             return h.l
         }
@@ -957,7 +957,7 @@ loop_labels :: fn(lw: ^Lw, tl: u32) -> ?LoopLabels {
 
 result_of :: fn(lw: ^Lw, tl: u32) -> ?u32 {
     if usize(tl) >= lw.results.len { return null }
-    return lw.results[usize(tl)]
+    return lw.results[tl]
 }
 
 /// A loop: `brk: { loop { conditions (failing: break); cont: { body }; step } }`.
@@ -966,9 +966,9 @@ loop_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.LoopExpr) -> Value needs Alloc {
     brk := lw.label()
     top := lw.label()
     next_ := lw.label()
-    lw.loops.push(LoopLabels(label: x.label, brk: brk, cont: next_, result: res))!
-    while lw.results.len <= usize(x.label) { lw.results.push(null)! }
-    lw.results[usize(x.label)] = res
+    lw.loops.push(LoopLabels(label: x.label, brk: brk, cont: next_, result: res))
+    while lw.results.len <= usize(x.label) { lw.results.push(null) }
+    lw.results[x.label] = res
     outer := lw.region(fn() {
         looped := lw.region(fn() {
             lw.conds(x.cond, brk)
@@ -1086,7 +1086,7 @@ pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
             }
             offs := s.layout(pat.ty).offsets
             for x in fs {
-                off: u64 = if usize(x.index) < offs.len { offs[usize(x.index)] } else { 0 }
+                off: u64 = if usize(x.index) < offs.len { offs[x.index] } else { 0 }
                 lw.pattern(x.pat, project(p, .Field(x.index, off)), fail)
             }
         }
@@ -1137,9 +1137,9 @@ escape_pattern :: fn(lw: ^Lw, pat: ^tir.Pat, p: Place, fail: u32) needs Alloc {
     lw.emit(.Store(local_place(l), v), pat.span)
     scrut := tir.mk(pat.ty, .Local(l), pat.span)
     arms := list(tir.Arm)
-    arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(bool_ty, .Bool(true), pat.span)))!
+    arms.push(tir.Arm(pat: pat, guard: null, body: tir.mk(bool_ty, .Bool(true), pat.span)))
     wild := tir.mk_pat(pat.ty, .Wild, pat.span)
-    arms.push(tir.Arm(pat: wild, guard: null, body: tir.mk(bool_ty, .Bool(false), pat.span)))!
+    arms.push(tir.Arm(pat: wild, guard: null, body: tir.mk(bool_ty, .Bool(false), pat.span)))
     m := tir.mk(bool_ty, .Match(scrut, arms.items), pat.span)
     matched := lw.escape(m)
     lw.emit(.BrIf(matched, true, fail), pat.span)
@@ -1207,7 +1207,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
 try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
     s := lw.s
     target := ancestor(s, lw.f, x.levels) else return lw.escape(e)
-    ret := s.fns[usize(target)].ret
+    ret := s.fns[target].ret
     is_result := s.tys.kind(x.expr.ty) is .Result(_)
     p := lw.operand_place(x.expr) else return lw.escape(e)
     present := lw.temp(s.tys.bool_ty())
@@ -1257,9 +1257,9 @@ with_expr :: fn(lw: ^Lw, e: ^Expr, w: tir.WithExpr) -> Value needs Alloc {
     if st := w.on { on = lw.expr(st) }
     res := lw.result_local(e.ty)
     l := lw.label()
-    lw.loops.push(LoopLabels(label: w.label, brk: l, cont: l, result: res))!
-    while lw.results.len <= usize(w.label) { lw.results.push(null)! }
-    lw.results[usize(w.label)] = res
+    lw.loops.push(LoopLabels(label: w.label, brk: l, cont: l, result: res))
+    while lw.results.len <= usize(w.label) { lw.results.push(null) }
+    lw.results[w.label] = res
     install := lw.region(fn() {
         for h in w.handlers {
             match h {

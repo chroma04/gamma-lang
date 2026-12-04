@@ -31,19 +31,6 @@ WalkEntry :: struct {
 An entry found by `walk`: its path (the root joined with the names down to it), what it
 is, and its depth, which is 0 for the entries directly in the root.
 
-## Unions
-
-### `ReadError`
-
-```gamma
-ReadError :: union {
-    Io: IoError
-    Alloc: AllocError
-}
-```
-
-Why reading a whole file failed (`io.ReadError` is the same type).
-
 ## Type aliases
 
 ### `File`
@@ -119,7 +106,7 @@ separator and 16 hex digits).
 ### `read_all`
 
 ```gamma
-read_all :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc
+read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc
 ```
 
 The contents of the file at `path`, in memory from the current allocator; release it
@@ -128,7 +115,7 @@ with `free(data)`.
 ### `canonical_alloc`
 
 ```gamma
-canonical_alloc :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc
+canonical_alloc :: fn(path: string) -> IoError![]u8 needs Fs + Alloc
 ```
 
 The absolute path of `path` with symbolic links, `.` and `..` resolved, in memory from the

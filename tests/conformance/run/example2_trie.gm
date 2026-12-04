@@ -7,17 +7,17 @@ Node :: struct {
     hits: u32 = 0
 }
 
-new_node :: fn() -> AllocError!^Node needs Alloc {
-    return try new(Node(kids: hm.hash_map(u8, ^Node)))
+new_node :: fn() -> ^Node needs Alloc {
+    return new(Node(kids: hm.hash_map(u8, ^Node)))
 }
 
-insert :: fn(root: ^Node, word: string) -> AllocError!() needs Alloc {
+insert :: fn(root: ^Node, word: string) needs Alloc {
     cur := root
     for c in bytes(word) {
         next := cur.kids.get(c) else {
-            n := try new_node()
+            n := new_node()
             errdefer destroy(n)
-            try cur.kids.put(c, n)
+            cur.kids.put(c, n)
             n
         }
         cur = next
@@ -59,20 +59,20 @@ complete :: fn(root: ^const Node, prefix: string, buf: []u8) needs Yield(string)
     walk(start, buf, prefix.len)
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
-    root := try new_node()
+main :: fn() needs Out + Alloc {
+    root := new_node()
     defer free_trie(root)
     words := [_]string("tea", "ten", "inn", "in", "i", "team", "tea", "teapot", "to", "tent")
-    for w in words { try insert(root, w) }
+    for w in words { insert(root, w) }
     buf: [32]u8 = ---
     all := list(string)
     defer all.deinit()
     for w in walk(root, buf[..], 0) {
         // copy out of the shared buffer
-        m := try make(u8, w.len)
+        m := make(u8, w.len)
         m.copy_from(w)
         s: string = m
-        try all.push(s)
+        all.push(s)
     }
     all.items.sort()
     for w in all.items { print("{} ", w) }
@@ -83,6 +83,6 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     cnt: u32 = 0
     for w in complete(root, "te", buf[..]) { cnt += 1; _ = w }
     print("te*: {}\n", cnt)
-    print("{}\n", (find_prefix(root, "tea")?).hits)
+    print("{}\n", (find_prefix(root, "tea")!).hits)
     return ()
 }

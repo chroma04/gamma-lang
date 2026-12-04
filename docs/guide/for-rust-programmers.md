@@ -117,12 +117,13 @@ The table lists the Rust construct you would reach for and what Gamma uses. The 
 | --- | --- | --- |
 | `let x = e;` | `x :: e` | immutable binding |
 | `let mut x = e;` | `x := e` | mutable variable |
-| `let x: T = e;` / `let mut x: T = e;` | `x: T : e` / `x: T = e` | annotated forms |
+| `let x: T = e;` / `let mut x: T = e;` | `x :: T(e)` / `x: T = e` | a typed immutable binding converts its value |
 | shadowing, `let x = x + 1;` | not allowed in a function | pick a new name ([below](#bindings-and-mutability)) |
 | `Option<T>`, `None`, `Some(x)` | `?T`, `null`, `x` | `Some` wraps implicitly |
 | `Result<T, E>`, `Err(e)`, `Ok(x)` | `E!T`, `!e`, `x` | error type first |
 | `e?` | `try e` | error types *lift* instead of using `From`; pending `defer`s run |
-| `x.unwrap()` | `x?` (optional), `x!` (result) | traps; checked operation |
+| `x.unwrap()` | `x!` (optional or result) | traps; checked operation |
+| `x.map(\|v\| v.f)` | `x?.f` | `null` if `x` is; a chain of `?.` stays one level deep |
 | `x.unwrap_or(d)` / `unwrap_or_else` | `x else d` | `d` is evaluated lazily; `else e => d` sees the error |
 | `if let Some(v) = x { }` | `if v := x { }` | binding condition |
 | `let Some(v) = x else { return None };` | `v := x else return null` | the fallback has type `never` |
@@ -177,7 +178,7 @@ main :: fn() needs Out {
     greeting :: "hello"       // let greeting = "hello";
     count := 0                // let mut count = ...;
     ratio: f32 = 0.5          // let mut ratio: f32 = 0.5;
-    LIMIT: usize : 4096       // let limit: usize = 4096;
+    LIMIT :: usize(4096)      // let limit: usize = 4096;
     count += 1
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
@@ -289,7 +290,7 @@ The default build mode of the `gamma` tool is Debug. See [chapter 2](02-basics.m
 | fallback value | `x.unwrap_or(d)` | `x else d` |
 | fallback from the error | `r.unwrap_or_else(\|e\| f(e))` | `r else e => f(e)` |
 | propagate | `x?` | `try x` |
-| assert | `x.unwrap()` | `x?` for an optional, `x!` for a result |
+| assert | `x.unwrap()` | `x!` |
 | turn a result into an option | `r.ok()` | `r else null` |
 | turn an option into a result | `o.ok_or(e)` | `o else return !e` |
 | match on all cases | `match r { Ok(v) => .., Err(e) => .. }` | `match r { !e => .., v => .. }` |
@@ -356,7 +357,7 @@ main :: fn() -> ConfigError!() needs Out {
     print("port {}\n", port)
     print("{}\n", port_from(null))
     print("{}\n", port_from("80x"))
-    return ()
+    return
 }
 ```
 
@@ -370,7 +371,7 @@ port 8080
 
 ### Traps are not panics
 
-`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x?` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
+`panic!` unwinds and can be caught with `catch_unwind`. A Gamma **trap** terminates the process at once: it cannot be caught, it does not unwind and it does not run `defer` statements. Debug builds print the call chain. Traps are for bugs (a failed check, an `assert`, `x!` on `null`), and everything recoverable is a value. For the cases where Rust programmers reach for panics to exit early across several frames, Gamma has `esc` operations, which unwind visibly and run cleanup ([effects](#effects-the-new-idea)).
 
 ## Unions and `match`
 
@@ -548,25 +549,25 @@ hm :: import "std/collections/hash_map"
 
 Point :: struct { x, y: i32 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
-    p := try new(Point(x: 1, y: 2))       // Box::new
+main :: fn() needs Alloc + Out {
+    p := new(Point(x: 1, y: 2))       // Box::new
     defer destroy(p)
     p.x += 10
 
     names := list(string)                 // Vec::new
     defer names.deinit()
-    try names.push("ada")
-    try names.push("grace")
+    names.push("ada")
+    names.push("grace")
 
     ages := hm.hash_map(string, u32)      // HashMap::new
     defer ages.deinit()
-    try ages.put("ada", 36)
+    ages.put("ada", 36)
 
     for name in names {
         age := ages.get(name) else 0
         print("{} is {}, p.x = {}\n", name, age, p.x)
     }
-    return ()
+    return
 }
 ```
 
@@ -580,8 +581,8 @@ Compare with Rust:
 | | Rust | Gamma |
 | --- | --- | --- |
 | who picks the allocator | one global (`#[global_allocator]`), or an `Allocator` type parameter on nightly | the caller, per region of code, with `with` |
-| can a function allocate? | invisible in the signature | `needs Alloc`, or it was handed an `Allocator` value |
-| allocation failure | aborts (or `try_reserve`) | `AllocError!T`, handled like any result |
+| can a function allocate? | invisible in the signature | `needs Alloc` |
+| allocation failure | aborts (or `try_reserve`) | `Alloc.exhausted`: traps by default; a handler can recover, unwinding through `defer`s |
 | freeing | `Drop`, automatic | `defer destroy(p)` / `names.deinit()`, written by you |
 | a container's allocator | fixed when the type is chosen | captured when the container is created, used for its whole life |
 
@@ -590,19 +591,19 @@ Because `Alloc` is an ordinary effect, arenas and fixed buffers are not special:
 ```gamma
 arena :: import "std/arena"
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     a := arena.new()
     defer a.deinit()                      // frees everything at once
     total: usize = 0
     with a.allocator() {
         for i in 0..4 {
-            buf := try make(u8, 64 * (i + 1))   // from the arena; no individual free
+            buf := make(u8, 64 * (i + 1))   // from the arena; no individual free
             buf.fill(0)
             total += buf.len
         }
     }
     print("{}\n", total)
-    return ()
+    return
 }
 ```
 
@@ -729,12 +730,12 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     return true
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq)
     defer names.deinit()
-    try names.put("Ada", 1)
+    names.put("Ada", 1)
     print("{} {}\n", names.get("ADA"), names.get("grace"))
-    return ()
+    return
 }
 ```
 
@@ -918,7 +919,7 @@ Things you might look for, and where they went:
 | `xs.iter().rev()` | `for x in reversed(xs)` |
 | `a.iter().zip(b.iter())` | `for x, y in zip(a, b)` |
 | `s.bytes()`, `s.chars()` | `bytes(s)`, `runes(s)`; grapheme clusters from `std/text` |
-| `iter.collect::<Vec<_>>()` | `try collect(words(s))`, or `l.collect(...)` into an existing list |
+| `iter.collect::<Vec<_>>()` | `collect(words(s))`, or `l.collect(...)` into an existing list |
 | `iter.count()`, `iter.nth(n)` | `count(words(s))`, `nth(words(s), n)` |
 | `map`, `filter`, `take`, `fold` | write the loop; or an adapter function that loops over one iterator and yields |
 | `peekable`, `chain`, two iterators advanced alternately | cursors (`xs.cursor()` with `while x := c.next()`), or a pull-style generator on a fiber |
@@ -1109,7 +1110,7 @@ main :: fn() needs Out {
     answerer :: handler Ask {
         ask(question, k) => {
             n += 1
-            resume k(n * 10)
+            resume k, n * 10
         }
     }
     total := with answerer on stack[..] {
@@ -1123,7 +1124,7 @@ main :: fn() needs Out {
 30
 ```
 
-The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume k(v)`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
+The handler gets a continuation `k` (a `cont(u32)`, because the operation returns a `u32`) and ends with `resume k, v`, which makes the suspended `ask` return `v`. A continuation can be stored in a queue, which is all a scheduler needs; the specification's example is a short cooperative round-robin scheduler, and the standard library module `std/fiber` provides one, together with channels and sleeping (`std/fiber/channel`, `fiber.sleep`) and pull-style generators (`std/fiber/generator`).
 
 How this compares with `async`/`await`:
 
@@ -1134,7 +1135,7 @@ How this compares with `async`/`await`:
 | what holds the state | a compiler-generated state machine, sized by the compiler | a stack you provide, so memory use is explicit |
 | scheduler | a runtime crate (Tokio, async-std, ...) | a handler; `std/fiber` has a cooperative one |
 | allocation | boxing futures, `Pin<Box<...>>` | none unless you allocate the stacks yourself |
-| cancellation | dropping the future | `cancel k` unwinds the fiber, running its `defer`s |
+| cancellation | dropping the future | `k.cancel()` unwinds the fiber, running its `defer`s |
 | concurrency | usually multi-threaded executors, `Send` bounds | cooperative on one thread; fibers do not migrate between threads |
 | parallelism | threads or the runtime | `std/thread` (requires `Sys`) with the C11 memory model |
 
@@ -1320,7 +1321,7 @@ test "sorting" {
 test "no leaks" {
     names := list(string)
     defer names.deinit()
-    ok(names.push("ada"))
+    names.push("ada")
     expect_eq(names.len, 1)
 }
 ```
@@ -1356,7 +1357,7 @@ narrow :: fn(x: u32) -> u8 {
 }
 ```
 
-**`x?` means something else.** Postfix `x?` *asserts* that an optional is present and traps if it is `null`; it is the analog of `unwrap()`. Propagation is the prefix `try x`. Postfix `x!` likewise unwraps a result, and `!e` is how an error value is written. Typing `x?` out of habit in a fallible function compiles and traps at run time, so check which one you typed.
+**`x?` is not propagation.** Propagation is the prefix `try x`. Postfix `x!` *asserts* that an optional is present or a result succeeded and traps otherwise; it is the analog of `unwrap()`, and `!e` is how an error value is written. A bare postfix `x?` is a compile error that says so; `x?.f` is optional chaining, as in Swift.
 
 **Relying on `Drop`.** Nothing runs when a value goes out of scope. A `List` that is not `deinit`ed leaks, a file that is not closed stays open, and the compiler does not tell you. Put `defer` on the line after the acquisition, and run your tests so the leak checker can tell you.
 
@@ -1393,7 +1394,7 @@ make :: fn() -> Point {
 **Smaller habits.**
 
 - A returned or stored closure, `Box<dyn Fn>`, `impl Trait for T` and `trait` have no counterpart; see [closures](#closures) and [generics](#generics-without-traits).
-- `push` and other allocating calls are fallible: `names.push("ada")` needs a `try` (or an `else`) because it returns `AllocError!()`.
+- `push` and other allocating calls perform `Alloc`, even on a list that keeps its own allocator: the `Alloc` handler decides what running out of memory means.
 - `e.name(args)` finds a field, a built-in method, or a function of the module that declares `e`'s type. You cannot add methods to a type from another module, so you call a free function: `str.trim(s)` (from `std/str`), not `s.trim()`. And `len` is a field: `s.len`, not `s.len()`.
 - Structs are not ordered, so there is no `#[derive(Ord)]`; sort by a tuple of keys.
 - `&mut` does not exist. A pointer to a local is `&x`, only the call site shows that the callee can modify it, and nothing prevents two pointers to one variable.

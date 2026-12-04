@@ -350,8 +350,8 @@ main :: fn() needs Out {
 A `defer` that is never reached is never registered, so you can safely write the cleanup right after the acquisition:
 
 ```gamma
-copy_into :: fn(src: []const u8) -> AllocError!usize needs Alloc {
-    buf := try make(u8, 64)
+copy_into :: fn(src: []const u8) -> usize needs Alloc {
+    buf := make(u8, 64)
     defer free(buf)                   // runs on every exit below
     n := src.len
     if n > buf.len { n = buf.len }
@@ -365,10 +365,10 @@ copy_into :: fn(src: []const u8) -> AllocError!usize needs Alloc {
 `errdefer S` runs only when the block is left *abnormally*: by returning an error value (including a `try` that propagates one) or when the frame is unwound by an early exit through it (chapter 7). It is for undoing partial work:
 
 ```gamma
-make_pair :: fn() -> AllocError!(a: []u8, b: []u8) needs Alloc {
-    first := try make(u8, 64)
+make_pair :: fn() -> (a: []u8, b: []u8) needs Alloc {
+    first := make(u8, 64)
     errdefer free(first)              // only if we fail after this point
-    second := try make(u8, 64)        // if this fails, `first` is freed
+    second := make(u8, 64)        // if this fails, `first` is freed
     return (first, second)
 }
 ```

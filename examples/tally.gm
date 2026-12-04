@@ -97,10 +97,7 @@ count_lines :: fn(text: []const u8) -> ?u64 {
 /// Adds the file at `p` to `t`.
 add_file :: fn(t: ^Tally, p: string) needs Fs + Alloc + log.Log {
     text := fs.read_all(p) else e => {
-        match e {
-            .Io(err) => log.warn("cannot read {}: {}", p, io.describe(err))
-            .Alloc(_) => log.warn("cannot read {}: out of memory", p)
-        }
+        log.warn("cannot read {}: {}", p, io.describe(e))
         t.unreadable += 1
         return
     }
@@ -113,10 +110,10 @@ add_file :: fn(t: ^Tally, p: string) needs Fs + Alloc + log.Log {
     ext := path.extension(p)
     c := t.by_ext.get_ptr(ext) else {
         // A new extension: the map keeps a copy of the name.
-        name := dupe(ext)!
-        t.names.push(name)!
-        t.by_ext.put(string(name), Count())!
-        t.by_ext.get_ptr(ext)?
+        name := dupe(ext)
+        t.names.push(name)
+        t.by_ext.put(string(name), Count())
+        t.by_ext.get_ptr(ext)!
     }
     c.files += 1
     c.lines += lines
@@ -146,11 +143,11 @@ scan :: fn(t: ^Tally, dir: string) needs Fs + Alloc + Clock + log.Log {
 print_table :: fn(t: ^const Tally) needs Out + Alloc {
     exts := list(string)
     defer exts.deinit()
-    for e in t.by_ext.entries() { exts.push(e.key)! }
-    exts.items.sort_by_key(fn(e: ^const string) => (@max_value(u64) - t.by_ext.get(e^)?.lines, e^))
+    for e in t.by_ext.entries() { exts.push(e.key) }
+    exts.items.sort_by_key(fn(e: ^const string) => (@max_value(u64) - t.by_ext.get(e^)!.lines, e^))
     print("{:<10} {:>6} {:>8} {:>10}\n", "extension", "files", "lines", "bytes")
     for e in exts {
-        c := t.by_ext.get(e)?
+        c := t.by_ext.get(e)!
         print("{:<10} {:>6} {:>8} {:>10}\n", if e.len is 0 { "(none)" } else { e }, c.files, c.lines, c.bytes)
     }
     print("{:<10} {:>6} {:>8} {:>10}\n", "total", t.total.files, t.total.lines, t.total.bytes)
@@ -169,7 +166,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Clock {
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(o) => { logger.min = if o.index is 0 { .Debug } else { .Warn } }
-            .Pos(p) => dirs.push(p)!
+            .Pos(p) => dirs.push(p)
             _ => {
                 usage()
                 return 2
@@ -201,10 +198,10 @@ test "counts by extension" {
     defer t.deinit()
     quiet := log.Discard()
     with &quiet { scan(&t, "src") }
-    expect_eq(t.by_ext.get("gm")?.files, 2)
-    expect_eq(t.by_ext.get("gm")?.lines, 3)
-    expect_eq(t.by_ext.get("md")?.lines, 3)
-    expect_eq(t.by_ext.get("")?.bytes, 5)
+    expect_eq(t.by_ext.get("gm")!.files, 2)
+    expect_eq(t.by_ext.get("gm")!.lines, 3)
+    expect_eq(t.by_ext.get("md")!.lines, 3)
+    expect_eq(t.by_ext.get("")!.bytes, 5)
     expect(t.by_ext.get("png") is null)
     expect_eq((t.total.files, t.total.lines), (4, 7))
 }
@@ -219,7 +216,7 @@ test "the log has the time, the elapsed time and the level" {
     lines := list(u8)
     defer lines.deinit()
     err := io.ListOut(list: &lines)
-    with &err, &logger {
+    with Out + Err: &err, &logger {
         Clock.sleep(time.ms(5))
         scan(&t, "logs")
     }
@@ -228,7 +225,7 @@ test "the log has the time, the elapsed time and the level" {
     stamp := time.format_rfc3339(time.from_unix(Clock.wall()), buf[..])
     expected := list(u8)
     defer expected.deinit()
-    ok(expected.write("{0}  +5.0ms  INFO   scanning logs\n{0}  +5.0ms  WARN   skipped logs/b.bin: not text\n{0}  +5.0ms  INFO   scanned logs: 1 files in 0.0ms\n", stamp))
+    expected.write("{0}  +5.0ms  INFO   scanning logs\n{0}  +5.0ms  WARN   skipped logs/b.bin: not text\n{0}  +5.0ms  INFO   scanned logs: 1 files in 0.0ms\n", stamp)
     expect_eq(string(lines.items), string(expected.items))
 }
 

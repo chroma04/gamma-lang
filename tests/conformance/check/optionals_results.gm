@@ -43,7 +43,7 @@ twice :: fn(k: u8) -> ?u8 {
 }
 
 conversions :: fn(k: u8) -> LoadError!u8 {
-    a := find(k)? + 1
+    a := find(k)! + 1
     b := find(k) else 0
     c := try (find(k) else !.Missing)
     d := read("p") else e => "fallback"

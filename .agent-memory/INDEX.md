@@ -46,9 +46,10 @@
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
-- Finish decisions/082 "Status" in PR #153 (done: complex, narrowing, union spread, using on a
-  slice, type namespaces; next: OOM-as-esc, planned step by step in 082 "Status" — the user
-  wants it in the same PR/branch). Its "Hygiene" list needs no decision.
+- decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
+  (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
+  Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split
+  (§21.7 is 3% of the spec). Drop candidates `[E]T`, `#simd`, `?x` need the user's go-ahead.
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
 1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
@@ -76,6 +77,9 @@
   foreign fn `needs not`.
 - `print("{} {}", a, b)`: values are rest args. Ops are always qualified (`Clock.now()`,
   `Log.log(..)`, `f.read(buf)`); only `yield` is bare.
+- Allocation never returns an error: OOM performs `Alloc.exhausted` (§15.2). Recover with
+  `out_of_memory(fn() needs Alloc {…})` or a local handler; effect-free code growing an
+  owned structure uses `with trapping(x.allocator()) {…}`.
 - Inferable type params by name, first: `new(T: Page, ---)`. Tests: `ok(x)`, no `try`.
 - Core modules (`lib/core`) may use @heap_*, prelude privates, `is`/@hash on params.
 - New examples need a case in tests/examples/*.run and `gamma fmt`.

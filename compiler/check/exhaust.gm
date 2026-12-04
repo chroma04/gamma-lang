@@ -54,20 +54,20 @@ check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -
         any_useful := false
         for alt in alts {
             one := list(DPat)
-            one.push(alt)!
+            one.push(alt)
             if useful(s, rows.items, one.items) is not null { any_useful = true }
         }
-        if not any_useful { unreachable.push(i)! }
+        if not any_useful { unreachable.push(i) }
         if not guarded[i] {
             for alt in alts {
                 row := list(DPat)
-                row.push(alt)!
-                rows.push(row.items)!
+                row.push(alt)
+                rows.push(row.items)
             }
         }
     }
     q := list(DPat)
-    q.push(.Wild(ty))!
+    q.push(.Wild(ty))
     missing: ?string = null
     present_only: ?source.Span = null
     if w := useful(s, rows.items, q.items) {
@@ -129,18 +129,18 @@ irrefutable :: fn(s: ^Sema, p: ^const Pat) -> bool needs Alloc {
     rows := list(Row)
     for d in alternatives(s, p) {
         row := list(DPat)
-        row.push(d)!
-        rows.push(row.items)!
+        row.push(d)
+        rows.push(row.items)
     }
     q := list(DPat)
-    q.push(.Wild(p.ty))!
+    q.push(.Wild(p.ty))
     return useful(s, rows.items, q.items) is null
 }
 
 alternatives :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
     if .Or(ps) := p.kind {
         out := list(DPat)
-        for q in ps { out.extend(alternatives(s, q))! }
+        for q in ps { out.extend(alternatives(s, q)) }
         return out.items
     }
     return lower_product(s, p)
@@ -152,49 +152,49 @@ lower_product :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
     out := list(DPat)
     no_subs := empty_slice(DPat)
     match p.kind {
-        .Wild, .Bind(_) => out.push(.Wild(ty))!
-        .Or(ps) => for q in ps { out.extend(lower_product(s, q))! }
+        .Wild, .Bind(_) => out.push(.Wild(ty))
+        .Or(ps) => for q in ps { out.extend(lower_product(s, q)) }
         .Const(e) => match e.kind {
-            .Bool(b) => out.push(.Ctor(ty, .Bool(b), no_subs))!
-            .Int(v) => out.push(.Ctor(ty, .Range(v, v), no_subs))!
-            .Str(b) => out.push(.Ctor(ty, .Str(b), no_subs))!
-            _ => out.push(.Wild(ty))!
+            .Bool(b) => out.push(.Ctor(ty, .Bool(b), no_subs))
+            .Int(v) => out.push(.Ctor(ty, .Range(v, v), no_subs))
+            .Str(b) => out.push(.Ctor(ty, .Str(b), no_subs))
+            _ => out.push(.Wild(ty))
         }
         .Range(lo, hi, inclusive) => {
             h := if inclusive { hi } else { hi.sub(bigint.one()) }
-            out.push(.Ctor(ty, .Range(lo, h), no_subs))!
+            out.push(.Ctor(ty, .Range(lo, h), no_subs))
         }
-        .Null => out.push(.Ctor(ty, .Null, no_subs))!
+        .Null => out.push(.Ctor(ty, .Null, no_subs))
         .Some(q) => wrap_each(ty, .Some, lower_product(s, q), &out)
         .Ok(q) => wrap_each(ty, .Ok, lower_product(s, q), &out)
         .Err(q) => wrap_each(ty, .Err, lower_product(s, q), &out)
         .Variant(v, null) => {
             subs_tys := sub_types(s, ty, &.Variant(v))
             subs := list(DPat)
-            if subs_tys.len > 0 { subs.push(.Wild(subs_tys[0]))! }
-            out.push(.Ctor(ty, .Variant(v), subs.items))!
+            if subs_tys.len > 0 { subs.push(.Wild(subs_tys[0])) }
+            out.push(.Ctor(ty, .Variant(v), subs.items))
         }
         .Variant(v, q) => wrap_each(ty, .Variant(v), lower_product(s, q), &out)
         .Fields(fs) => {
             tys := sub_types(s, ty, &.Single)
             first := list(DPat)
-            for t in tys { first.push(.Wild(t))! }
+            for t in tys { first.push(.Wild(t)) }
             combos := list(Row)
-            combos.push(first.items)!
+            combos.push(first.items)
             for f in fs {
                 options := lower_product(s, f.pat)
                 next := list(Row)
                 for c in combos {
                     for o in options {
                         c2 := list(DPat)
-                        c2.extend(c)!
-                        if usize(f.index) < c2.len { c2[usize(f.index)] = o }
-                        next.push(c2.items)!
+                        c2.extend(c)
+                        if usize(f.index) < c2.len { c2[f.index] = o }
+                        next.push(c2.items)
                     }
                 }
                 combos = next
             }
-            for subs in combos { out.push(.Ctor(ty, .Single, subs))! }
+            for subs in combos { out.push(.Ctor(ty, .Single, subs)) }
         }
     }
     return out.items
@@ -203,8 +203,8 @@ lower_product :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
 wrap_each :: fn(ty: Ty, c: Ctor, ds: []DPat, out: ^List(DPat)) needs Alloc {
     for d in ds {
         subs := list(DPat)
-        subs.push(d)!
-        out.push(.Ctor(ty, c, subs.items))!
+        subs.push(d)
+        out.push(.Ctor(ty, c, subs.items))
     }
 }
 
@@ -212,20 +212,20 @@ wrap_each :: fn(ty: Ty, c: Ctor, ds: []DPat, out: ^List(DPat)) needs Alloc {
 sub_types :: fn(s: ^Sema, ty: Ty, c: ^const Ctor) -> []Ty needs Alloc {
     out := list(Ty)
     match s.tys.kind(ty) {
-        .Optional(t) => if c^ is .Some { out.push(t)! }
+        .Optional(t) => if c^ is .Some { out.push(t) }
         .Result(err, ok) => {
-            if c^ is .Ok { out.push(ok)! }
-            if c^ is .Err { out.push(err)! }
+            if c^ is .Ok { out.push(ok) }
+            if c^ is .Err { out.push(err) }
         }
-        .Tuple(elems, _) => if c^ is .Single { out.extend(elems)! }
+        .Tuple(elems, _) => if c^ is .Single { out.extend(elems) }
         .Adt(_) => {
             if c^ is .Single {
                 if fields := s.struct_fields(ty) {
-                    for f in fields { out.push(f.ty)! }
+                    for f in fields { out.push(f.ty) }
                 }
             } else if .Variant(v) := c^ {
                 if uv := s.union_variants(ty) {
-                    if p := uv.variants[usize(v)].payload { out.push(p)! }
+                    if p := uv.variants[v].payload { out.push(p) }
                 }
             }
         }
@@ -241,24 +241,24 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
     tys := &s.tys
     match tys.kind(ty) {
         .Bool => {
-            out.push(.Bool(false))!
-            out.push(.Bool(true))!
+            out.push(.Bool(false))
+            out.push(.Bool(true))
         }
         .Optional(_) => {
-            out.push(.Null)!
-            out.push(.Some)!
+            out.push(.Null)
+            out.push(.Some)
         }
         .Result(_) => {
-            out.push(.Ok)!
-            out.push(.Err)!
+            out.push(.Ok)
+            out.push(.Err)
         }
-        .Tuple(_) => out.push(.Single)!
+        .Tuple(_) => out.push(.Single)
         .Never => {}
         .Adt(_) => {
             if s.struct_fields(ty) is not null {
-                out.push(.Single)!
+                out.push(.Single)
             } else if uv := s.union_variants(ty) {
-                for i in 0..uv.variants.len { out.push(.Variant(i.to(u32)))! }
+                for i in 0..uv.variants.len { out.push(.Variant(i.to(u32))) }
             } else {
                 return null
             }
@@ -268,23 +268,23 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             min := r.min
             end := r.max.add(bigint.one())
             cuts := list(Int)
-            cuts.push(min)!
-            cuts.push(end)!
+            cuts.push(min)
+            cuts.push(end)
             for d in column {
                 if .Ctor(_, c, _) := d and .Range(lo, hi) := c {
-                    cuts.push(lo)!
-                    cuts.push(hi.add(bigint.one()))!
+                    cuts.push(lo)
+                    cuts.push(hi.add(bigint.one()))
                 }
             }
             cuts.items.sort_by(fn(a, b: ^const Int) -> bool => a.cmp(b^) < 0)
             uniq := list(Int)
             for c in cuts {
-                if uniq.len is 0 or uniq[uniq.len - 1].cmp(c) is not 0 { uniq.push(c)! }
+                if uniq.len is 0 or uniq[uniq.len - 1].cmp(c) is not 0 { uniq.push(c) }
             }
             for k in 1..uniq.len {
                 a := uniq[k - 1]
                 b := uniq[k]
-                if a.cmp(min) >= 0 and b.cmp(end) <= 0 and a.cmp(b) < 0 { out.push(.Range(a, b.sub(bigint.one())))! }
+                if a.cmp(min) >= 0 and b.cmp(end) <= 0 and a.cmp(b) < 0 { out.push(.Range(a, b.sub(bigint.one()))) }
             }
         }
     }
@@ -337,13 +337,13 @@ specialize :: fn(row: []const DPat, c: ^const Ctor, arity_tys: []const Ty) -> ?R
     if row.len is 0 { return null }
     out := list(DPat)
     match row[0] {
-        .Wild(_) => for t in arity_tys { out.push(.Wild(t))! }
+        .Wild(_) => for t in arity_tys { out.push(.Wild(t)) }
         .Ctor(_, hc, subs) => {
             if not covers(&hc, c) { return null }
-            out.extend(subs)!
+            out.extend(subs)
         }
     }
-    out.extend(row[1..])!
+    out.extend(row[1..])
     return out.items
 }
 
@@ -358,7 +358,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
     ty := dpat_ty(head)
     column := list(DPat)
     for r in rows {
-        if r.len > 0 { column.push(r[0])! }
+        if r.len > 0 { column.push(r[0]) }
     }
     match head^ {
         .Ctor(_, c, _) => {
@@ -366,20 +366,20 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             pieces := list(Ctor)
             if .Range(lo, hi) := c {
                 with_head := list(DPat)
-                with_head.extend(column.items)!
-                with_head.push(head^)!
+                with_head.extend(column.items)
+                with_head.push(head^)
                 all := all_ctors(s, ty, with_head.items) else empty_slice(Ctor)
                 for p in all {
-                    if .Range(x, y) := p and x.cmp(lo) >= 0 and y.cmp(hi) <= 0 { pieces.push(p)! }
+                    if .Range(x, y) := p and x.cmp(lo) >= 0 and y.cmp(hi) <= 0 { pieces.push(p) }
                 }
             } else {
-                pieces.push(c)!
+                pieces.push(c)
             }
             for piece in pieces {
                 tys := sub_types(s, ty, &piece)
                 spec_rows := list(Row)
                 for r in rows {
-                    if x := specialize(r, &piece, tys) { spec_rows.push(x)! }
+                    if x := specialize(r, &piece, tys) { spec_rows.push(x) }
                 }
                 spec_q := specialize(q, &piece, tys) else return null
                 if w := useful(s, spec_rows.items, spec_q) { return rebuild(ty, piece, tys.len, w) }
@@ -396,7 +396,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
                     tys := sub_types(s, ty, &c)
                     spec_rows := list(Row)
                     for r in rows {
-                        if x := specialize(r, &c, tys) { spec_rows.push(x)! }
+                        if x := specialize(r, &c, tys) { spec_rows.push(x) }
                     }
                     spec_q := specialize(q, &c, tys) else return null
                     if w := useful(s, spec_rows.items, spec_q) { return rebuild(ty, c, tys.len, w) }
@@ -405,7 +405,7 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             }
             default := list(Row)
             for r in rows {
-                if r.len > 0 and r[0] is .Wild(_) { default.push(r[1..])! }
+                if r.len > 0 and r[0] is .Wild(_) { default.push(r[1..]) }
             }
             w := useful(s, default.items, q[1..]) else return null
             // Name a constructor that no row covers, if there is one to name.
@@ -413,12 +413,12 @@ useful :: fn(s: ^Sema, rows: []const Row, q: []const DPat) -> ?[]DPat needs Allo
             if cs := ctors and i := missing {
                 c := cs[i]
                 subs := list(DPat)
-                for t in sub_types(s, ty, &c) { subs.push(.Wild(t))! }
+                for t in sub_types(s, ty, &c) { subs.push(.Wild(t)) }
                 first = .Ctor(ty, c, subs.items)
             }
             out := list(DPat)
-            out.push(first)!
-            out.extend(w)!
+            out.push(first)
+            out.extend(w)
             return out.items
         }
     }
@@ -434,12 +434,12 @@ first_uncovered :: fn(column: []const DPat, cs: []const Ctor) -> ?usize needs Al
     }
     seen := list(bool)
     defer seen.deinit()
-    for _ in 0..n { seen.push(false)! }
+    for _ in 0..n { seen.push(false) }
     for d in column {
-        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen[usize(v)] = true }
+        if .Ctor(_, .Variant(v), _) := d and usize(v) < n { seen[v] = true }
     }
     for i, c in enumerate(cs) {
-        covered := if .Variant(v) := c { seen[usize(v)] } else { column_covers(column, &c) }
+        covered := if .Variant(v) := c { seen[v] } else { column_covers(column, &c) }
         if not covered { return i }
     }
     return null
@@ -456,8 +456,8 @@ column_covers :: fn(column: []const DPat, c: ^const Ctor) -> bool {
 rebuild :: fn(ty: Ty, c: Ctor, arity: usize, w: []DPat) -> []DPat needs Alloc {
     n := arity.min(w.len)
     out := list(DPat)
-    out.push(.Ctor(ty, c, w[..n]))!
-    out.extend(w[n..])!
+    out.push(.Ctor(ty, c, w[..n]))
+    out.extend(w[n..])
     return out.items
 }
 
@@ -468,10 +468,10 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
         .Bool(b) => return if b { "true" } else { "false" }
         .Null => return "null"
         .Some, .Ok => return show_witness(s, &subs[0])
-        .Err => return str.format("!{}", show_witness(s, &subs[0]))!
+        .Err => return str.format("!{}", show_witness(s, &subs[0]))
         .Range(lo, hi) => {
             if lo.eq(hi) { return sema.show_int(lo) }
-            return str.format("{}..={}", sema.show_int(lo), sema.show_int(hi))!
+            return str.format("{}..={}", sema.show_int(lo), sema.show_int(hi))
         }
         .Str(b) => {
             out := list(u8)
@@ -480,23 +480,23 @@ show_witness :: fn(s: ^Sema, d: ^const DPat) -> string needs Alloc {
         }
         .Variant(v) => {
             name := "?"
-            if uv := s.union_variants(ty) { name = uv.variants[usize(v)].name }
-            if subs.len is 0 { return str.format(".{}", name)! }
-            return str.format(".{}({})", name, show_witness(s, &subs[0]))!
+            if uv := s.union_variants(ty) { name = uv.variants[v].name }
+            if subs.len is 0 { return str.format(".{}", name) }
+            return str.format(".{}({})", name, show_witness(s, &subs[0]))
         }
         .Single => {
             inner := list(string)
-            for i in 0..subs.len { inner.push(show_witness(s, &subs[i]))! }
+            for i in 0..subs.len { inner.push(show_witness(s, &subs[i])) }
             if .Adt(id, _) := s.tys.kind(ty) {
                 parts := list(string)
                 if fields := s.struct_fields(ty) {
                     for i, f in enumerate(fields) {
-                        if i < inner.len and inner[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner[i])!)! }
+                        if i < inner.len and inner[i] is not "_" { parts.push(str.format("{}: {}", f.name, inner[i])) }
                     }
                 }
-                return str.format("{}({})", s.adts[usize(id)].name, str.join(parts.items, ", ")!)!
+                return str.format("{}({})", s.adts[id].name, str.join(parts.items, ", "))
             }
-            return str.format("({})", str.join(inner.items, ", ")!)!
+            return str.format("({})", str.join(inner.items, ", "))
         }
     }
 }

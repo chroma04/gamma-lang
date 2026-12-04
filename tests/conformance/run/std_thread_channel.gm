@@ -3,7 +3,7 @@
 time :: import "std/time"
 thread :: import "std/thread"
 
-Fail :: union { Io: IoError, Mem: AllocError }
+Fail :: union { Io: IoError }
 
 // Receives everything until the channel is closed and drained, in order.
 drain :: fn(arg: ^thread.Channel(u32)) needs Sys {
@@ -32,7 +32,7 @@ notify :: fn(s: ^Signal) needs Sys {
 }
 
 main :: fn() -> Fail!() needs Out + Sys + Alloc {
-    ch := try thread.channel(u32, 2)
+    ch := thread.channel(u32, 2)
 
     // Empty, full and closed, without blocking.
     print("try_recv empty: {} drained {}\n", ch.try_recv(), ch.drained())
@@ -58,7 +58,7 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc {
     print("closed: send {} try_send {} recv {} try_recv {}\n", ch.send(1), ch.try_send(1), ch.recv(), ch.try_recv())
 
     // Values sent before the close are still delivered.
-    ch2 := try thread.channel(u32, 3)
+    ch2 := thread.channel(u32, 3)
     _ = ch2.send(5)
     _ = ch2.send(6)
     ch2.close()

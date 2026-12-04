@@ -502,7 +502,7 @@ test "float conversion and exactness" {
 dump :: fn(v: json.Value, indent: usize) -> []u8 needs Alloc {
     out := list(u8)
     json.write(&out, v, indent) else return empty_slice(u8)
-    return out.into_slice() else empty_slice(u8)
+    return out.into_slice()
 }
 
 test "writing a tree" {
@@ -584,34 +584,31 @@ test "indented writer output" {
     expect(out.items is "[\n    1,\n    {\n        \"k\": \"v\"\n    }\n]")
 }
 
-test "running out of memory is an error" {
+test "running out of memory ends a parse cleanly" {
     // A text of a few thousand bytes, parsed in buffers of every size: the parse either
-    // succeeds or reports `Memory`, never anything else.
+    // succeeds or runs out of memory, never anything else.
     text := list(u8)
     defer text.deinit()
-    ok(text.extend("["))
+    text.extend("[")
     for i in 0..100 {
-        if i > 0 { ok(text.extend(",")) }
-        ok(text.write("{{\"id\":{},\"name\":\"item {}\",\"tags\":[\"a\",\"b\"]}}", i, i))
+        if i > 0 { text.extend(",") }
+        text.write("{{\"id\":{},\"name\":\"item {}\",\"tags\":[\"a\",\"b\"]}}", i, i)
     }
-    ok(text.extend("]"))
+    text.extend("]")
     store: [100000]u8 = ---
     failed: u32 = 0
     worked: u32 = 0
     size: usize = 0
     while size <= 100000 {
         fb := fixed_buffer.over(store[0..size])
-        with fb.allocator() {
-            r := json.parse(text.items)
-            match r {
-                !.Memory(_) => { failed += 1 }
-                !_ => expect(false, "only Memory can fail")
-                doc => {
-                    worked += 1
-                    expect(doc.root.at(99) is not null)
-                }
-            }
+        ran_out := with fb.allocator() {
+            out_of_memory(fn() {
+                doc := json.parse(text.items) else return expect(false, "valid JSON")
+                worked += 1
+                expect(doc.root.at(99) is not null)
+            })
         }
+        if ran_out { failed += 1 }
         size += 4999
     }
     expect(failed > 0 and worked > 0)
@@ -637,7 +634,7 @@ generate :: fn(w: ^json.Writer, seed: ^u64, depth: u32) -> json.WriteError!() ne
             s := list(u8)
             defer s.deinit()
             n := next(seed) % 8
-            for _ in 0..n { try s.extend(pieces[(next(seed) % 11).to(usize)]) }
+            for _ in 0..n { s.extend(pieces[(next(seed) % 11).to(usize)]) }
             try w.write_string(s.items)
         }
         6 => {

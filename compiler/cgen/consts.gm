@@ -32,17 +32,17 @@ const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup
     id := s.const_id(span, t) else return !unsupported(at, "a constant that was not evaluated")
     def := &s.consts[(id).wrap(usize)]
     cell := def.cell else return !unsupported(at, "a constant without a compile-time value")
-    return g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t))!)
+    return g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t)))
 }
 
 /// The storage of `cell`, holding a value of type `t`; `key` names it if it has none yet.
 cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs Alloc {
     addr := usize(cell.addr())
-    if i := g.cell_ids.get(addr) { return g.statics_cells[usize(i)].name }
+    if i := g.cell_ids.get(addr) { return g.statics_cells[i].name }
     i := g.statics_cells.len.to(u32)
     name := g.names.keyed("gm_c", key)
-    g.statics_cells.push(StaticCell(cell: cell, ty: t, name: name))!
-    g.cell_ids.put(addr, i)!
+    g.statics_cells.push(StaticCell(cell: cell, ty: t, name: name))
+    g.cell_ids.put(addr, i)
     return name
 }
 
@@ -50,7 +50,7 @@ cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs
 gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
     decls := list(u8)
     init := list(u8)
-    init.extend("static void gm_init_consts(void) {\n")!
+    init.extend("static void gm_init_consts(void) {\n")
     i: usize = 0
     // Values may point into cells not seen yet, and the functions they reach may use
     // more constants: both add to the list.
@@ -62,17 +62,17 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
             i += 1
             size := g.ty.size(sc.ty)
             al := g.ty.align(sc.ty).max(1)
-            decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), al)!
+            decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), al)
             bytes := list(u8)
-            for _ in 0..size { bytes.push(0)! }
+            for _ in 0..size { bytes.push(0) }
             relocs := list(Reloc)
             try g.value_bytes(sc.cell.v, sc.ty, bytes.items, 0, &relocs)
             if bytes.len > 0 {
                 sb := g.static_bytes(bytes.items)
-                init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)!
+                init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
             }
             for r in relocs {
-                init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)!
+                init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
             }
         }
         // Constants may refer to functions not otherwise reached.
@@ -81,42 +81,42 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
     }
     for gi, gl in enumerate(g.prog.s.globals.items) {
         t := g.global_tag(gi)
-        g.cell_referrer = str.format("gm_g{}", t)!
+        g.cell_referrer = str.format("gm_g{}", t)
         size := g.ty.size(gl.ty)
         al := g.ty.align(gl.ty).max(gl.align else 1).max(1)
         // `errno` is the C library's macro for the calling thread's variable, not a
         // symbol to link with.
         if gl.link_name is "errno" {
-            decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t)!
+            decls.write("#define gm_g{} ((uint8_t *)&errno)\n", t)
             continue
         }
         if link := gl.link_name {
             tls := if gl.thread_local { "GM_TLS " } else { "" }
-            decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link))!
+            decls.write("extern {}uint8_t gm_g{}[] __asm__(GM_SYM({}));\n", tls, t, c_string(link))
             continue
         }
         tls := if gl.thread_local { "GM_TLS " } else { "" }
-        decls.write("static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n", tls, t, size.max(1), al)!
+        decls.write("static {}uint8_t gm_g{}[{}] __attribute__((aligned({})));\n", tls, t, size.max(1), al)
         // A thread-local variable gets its initial value in each thread, on first use,
         // through its accessor `gm_ga…()`.
         tls_init := list(u8)
         target: ^List(u8) = if gl.thread_local { &tls_init } else { &init }
         if cell := gl.value {
             bytes := list(u8)
-            for _ in 0..size { bytes.push(0)! }
+            for _ in 0..size { bytes.push(0) }
             relocs := list(Reloc)
             try g.value_bytes(cell.v, gl.ty, bytes.items, 0, &relocs)
             if bytes.len > 0 {
                 sb := g.static_bytes(bytes.items)
-                target.write("    memcpy(gm_g{}, {}, {});\n", t, sb, bytes.len)!
+                target.write("    memcpy(gm_g{}, {}, {});\n", t, sb, bytes.len)
             }
             for r in relocs {
-                target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset)!
+                target.write("    {{ void *p = (uint8_t *){} + {}; memcpy(gm_g{} + {}, &p, sizeof p); }}\n", r.target, r.addend, t, r.offset)
             }
         }
         if gl.thread_local {
-            decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t)!
-            g.bodies.write("static void gm_ginit{}(void) {{\n{}}}\n", t, tls_init.items)!
+            decls.write("static GM_TLS uint8_t gm_gi{};\nstatic void gm_ginit{}(void);\nstatic inline uint8_t *gm_ga{}(void) {{ if (!gm_gi{}) {{ gm_gi{} = 1; gm_ginit{}(); }} return gm_g{}; }}\n", t, t, t, t, t, t, t)
+            g.bodies.write("static void gm_ginit{}(void) {{\n{}}}\n", t, tls_init.items)
         }
     }
     // Their values may refer to cells and functions not seen yet.
@@ -126,17 +126,17 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         g.cell_referrer = name
         i += 1
         size := g.ty.size(sc.ty)
-        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), g.ty.align(sc.ty).max(1))!
+        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, size.max(1), g.ty.align(sc.ty).max(1))
         bytes := list(u8)
-        for _ in 0..size { bytes.push(0)! }
+        for _ in 0..size { bytes.push(0) }
         relocs := list(Reloc)
         try g.value_bytes(sc.cell.v, sc.ty, bytes.items, 0, &relocs)
         if bytes.len > 0 {
             sb := g.static_bytes(bytes.items)
-            init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)!
+            init.write("    memcpy({}, {}, {});\n", name, sb, bytes.len)
         }
         for r in relocs {
-            init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)!
+            init.write("    {{ void *p = (uint8_t *){} + {}; memcpy({} + {}, &p, sizeof p); }}\n", r.target, r.addend, name, r.offset)
         }
     }
     try g.drain()
@@ -144,17 +144,17 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
     // Large constant arguments of calls (see `constarg.gm`).
     for sc in g.site_consts {
         name := sc.name
-        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, g.ty.size(sc.ty).max(1), g.ty.align(sc.ty).max(1))!
+        decls.write("static uint8_t {}[{}] __attribute__((aligned({})));\n", name, g.ty.size(sc.ty).max(1), g.ty.align(sc.ty).max(1))
         if sc.bytes.len > 0 {
             sb := g.static_bytes(sc.bytes.items)
-            init.write("    memcpy({}, {}, {});\n", name, sb, sc.bytes.len)!
+            init.write("    memcpy({}, {}, {});\n", name, sb, sc.bytes.len)
         }
         for r in sc.relocs {
             target := g.static_bytes(r.data)
-            init.write("    {{ void *p = (uint8_t *){} + 0; memcpy({} + {}, &p, sizeof p); }}\n", target, name, r.offset)!
+            init.write("    {{ void *p = (uint8_t *){} + 0; memcpy({} + {}, &p, sizeof p); }}\n", target, name, r.offset)
         }
     }
-    init.extend("}\n")!
+    init.extend("}\n")
     return ConstsText(decls: decls.items, init: init.items)
 }
 
@@ -241,14 +241,14 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
                 _ => return !unsupported(source.DUMMY, "a compile-time pointer of this type")
             }
             r := try g.place_reloc(pl, pointee, off)
-            relocs.push(r)!
+            relocs.push(r)
         }
         .Slice(start, len) => {
             .Slice(_, elem) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this compile-time slice")
             p := g.ty.lay.target.ptr_bytes
             if len > 0 or start.path.len > 0 {
                 r := try g.place_reloc(start, elem, off)
-                relocs.push(r)!
+                relocs.push(r)
             }
             g.store_int(out, off + p, u128(len), p)
         }
@@ -259,11 +259,11 @@ value_bytes :: fn(g: ^Gen, v: tir.Value, t: Ty, out: []u8, off: u64, relocs: ^Li
             // conversion at run time tags it (see `call_indirect`), so the two are the same
             // pointer.
             target: string = if g.is_plain(f) and not g.fn_ptr_type_plain(t) {
-                str.format("GM_PTR_TAG({})", g.addr_name(f))!
+                str.format("GM_PTR_TAG({})", g.addr_name(f))
             } else {
-                str.format("(void *){}", g.addr_name(f))!
+                str.format("(void *){}", g.addr_name(f))
             }
-            relocs.push(Reloc(offset: off, target: target, addend: 0))!
+            relocs.push(Reloc(offset: off, target: target, addend: 0))
         }
         .Closure(_), .Handler(_) => return !unsupported(source.DUMMY, "a compile-time function literal")
     }
@@ -302,7 +302,7 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
             _ => return !unsupported(source.DUMMY, "a compile-time pointer into this value")
         }
     }
-    return Reloc(offset: off, target: g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off)!), addend: addend)
+    return Reloc(offset: off, target: g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off)), addend: addend)
 }
 
 /// The type of the value in `cell` if it already has storage.
@@ -331,7 +331,7 @@ bits_of :: fn(g: ^Gen, v: tir.Value, t: Ty) -> Unsup!u128 needs Alloc {
         .Variant(index, _) => {
             .Adt(id, _) := g.ty.kind(t) else return !unsupported(source.DUMMY, "this `#bits` field value")
             .Union(tag_ty, variants) := g.prog.adt(id).kind else return !unsupported(source.DUMMY, "this `#bits` field value")
-            tag := bigint.to_i128(variants[usize(index)].tag) else 0
+            tag := bigint.to_i128(variants[index].tag) else 0
             return g.bits_of(.Int(u128(tag.to(u128))), tag_ty)
         }
         .Agg(a) => {

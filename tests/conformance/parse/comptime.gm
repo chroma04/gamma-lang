@@ -19,8 +19,8 @@ CRC32 :: crc_table(0xEDB88320)
 @static_assert(CRC32[1] is 0x77073096)
 
 N :: 8 * 4
-buf: [N]u8 : zeros()
-pair: (u8, u8) : (1, 2)
+buf :: zeros()
+pair :: (u8, u8)(1, 2)
 
 f :: fn() {
     @static_assert(@size_of(u32) is 4, "u32 is four bytes")

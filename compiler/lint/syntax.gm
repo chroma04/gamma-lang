@@ -68,10 +68,10 @@ Case :: union {
     Any
 }
 
-text :: fn(w: ^const Walk, span: source.Span) -> string => w.sm.file(span.file).text[usize(span.lo)..usize(span.hi)]
+text :: fn(w: ^const Walk, span: source.Span) -> string => w.sm.file(span.file).text[span.lo..span.hi]
 
 push :: fn(w: ^Walk, d: diag.Diagnostic) needs Alloc {
-    w.facts.diags.push(d)!
+    w.facts.diags.push(d)
 }
 
 walk_file :: fn(w: ^Walk, file: ^const ast.File, tokens: []const syntax.Token) needs Alloc {
@@ -85,7 +85,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
         if a.name.name is not "allow" { continue }
         args := a.args else continue
         for e in args {
-            if .Str(s) := e.kind { allowed.push(s.bytes)! }
+            if .Str(s) := e.kind { allowed.push(s.bytes) }
         }
     }
     for a in it.attrs {
@@ -95,14 +95,14 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
             if .Str(s) := e.kind {
                 name := s.bytes
                 if name is not "all" and rule(name) is null {
-                    d := diag.error(e.span, str.format("unknown lint rule `{}`", name)!)
+                    d := diag.error(e.span, str.format("unknown lint rule `{}`", name))
                     d.add_note("`gamma lint --rules` lists the rules")
-                    w.facts.errors.push(d)!
+                    w.facts.errors.push(d)
                 }
             }
         }
     }
-    if allowed.len > 0 { w.facts.allows.push(Allow(item: it.span, rules: allowed))! }
+    if allowed.len > 0 { w.facts.allows.push(Allow(item: it.span, rules: allowed)) }
     match it.kind {
         .Binding(b) => {
             foreign_ := b.init.kind is .Foreign(_)
@@ -111,7 +111,7 @@ item :: fn(w: ^Walk, it: ^const ast.Item) needs Alloc {
             w.expr(b.init)
         }
         .When(wh) => {
-            w.facts.whens.push(wh.span)!
+            w.facts.whens.push(wh.span)
             w.expr(wh.cond)
             for i in 0..wh.then.len { w.item(&wh.then[i]) }
             if els := wh.else_ {
@@ -195,8 +195,8 @@ check_name :: fn(w: ^Walk, name: ast.Ident, case: Case, what: string) needs Allo
         .Snake => "snake_case"
         .Any => "snake_case, SCREAMING_SNAKE_CASE or UpperCamelCase"
     }
-    d := lint_diag(name.span, "naming", str.format("the {} `{}` is not written in {}", what, name.name, want)!)
-    d.add_note(str.format("write `{}`", case.convert(s))!)
+    d := lint_diag(name.span, "naming", str.format("the {} `{}` is not written in {}", what, name.name, want))
+    d.add_note(str.format("write `{}`", case.convert(s)))
     w.push(d)
 }
 
@@ -230,11 +230,11 @@ binding_stmt :: fn(w: ^Walk, b: ^const ast.Binding) needs Alloc {
             fn_lit: b.init.kind is .Fn(_),
             uninit: b.init.kind is .Uninit,
         )
-        w.facts.sites.put(name.span, site)!
+        w.facts.sites.put(name.span, site)
     } else {
         for n in b.names {
             w.check_name(n, .Snake, "local")
-            w.facts.sites.put(n.span, Site.Replace(at: n.span, to: "_"))!
+            w.facts.sites.put(n.span, Site.Replace(at: n.span, to: "_"))
         }
     }
     if t := b.ty { w.expr(t) }
@@ -262,7 +262,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
                 .Nested => Site.Pattern(fix: (at: id.span, to: "_"))
                 .Shorthand => Site.Pattern(fix: (at: shrink_to_hi(id.span), to: ": _"))
             }
-            w.facts.sites.put(id.span, site)!
+            w.facts.sites.put(id.span, site)
         }
         .Whole(id) => {
             w.check_name(id, .Snake, "local")
@@ -270,7 +270,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
             // always succeeds), and in a struct pattern it names the field.
             fix: ?(at: source.Span, to: string) = null
             if ctx is .Nested { fix = (at: p.span, to: "_") }
-            w.facts.sites.put(id.span, Site.Pattern(fix: fix))!
+            w.facts.sites.put(id.span, Site.Pattern(fix: fix))
         }
         .Err(inner) => w.pattern(inner, .Nested)
         .Path(pp) => {
@@ -297,7 +297,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
 /// The error capture `else e => …`; `removable` if `else …` without it means the same.
 capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
     w.check_name(name, .Snake, "local")
-    src := w.sm.file(name.span.file).text[usize(name.span.hi)..]
+    src := w.sm.file(name.span.file).text[name.span.hi..]
     fix: ?(at: source.Span, to: string) = null
     trimmed := str.trim_start(src)
     if removable and trimmed.starts_with("=>") {
@@ -307,7 +307,7 @@ capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
         end := src.len - (rest.len - k)
         fix = (at: source.Span(file: name.span.file, lo: name.span.lo, hi: name.span.hi + end.to(u32)), to: "")
     }
-    w.facts.sites.put(name.span, Site.Pattern(fix: fix))!
+    w.facts.sites.put(name.span, Site.Pattern(fix: fix))
 }
 
 // --- statements ---
@@ -342,7 +342,7 @@ unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
     if name.name.starts_with("_") { return }
     what := declared_kind(b.init) else return
     if w.mentions(name.name, s.span.hi, end) { return }
-    d := lint_diag(name.span, "unused-declaration", str.format("the local {} `{}` is never used", what, name.name)!)
+    d := lint_diag(name.span, "unused-declaration", str.format("the local {} `{}` is never used", what, name.name))
     d.add_note("nothing after it in its block names it")
     w.push(d)
 }
@@ -401,7 +401,6 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
             w.block(&wl.body)
             w.pop_label(wl.label)
         }
-        .Cancel(e) => w.expr(e)
         .LetElse(pat, value, fallback) => {
             w.pattern(&pat, .Top)
             w.expr(value)
@@ -412,7 +411,7 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
 }
 
 when_stmt :: fn(w: ^Walk, wh: ^const ast.WhenStmt) needs Alloc {
-    w.facts.whens.push(wh.span)!
+    w.facts.whens.push(wh.span)
     w.expr(wh.cond)
     w.block(&wh.then)
     if els := wh.else_ {
@@ -441,7 +440,7 @@ cond :: fn(w: ^Walk, c: ^const ast.Cond, head: bool) needs Alloc {
 /// Puts `label` in scope.
 push_label :: fn(w: ^Walk, label: ?ast.Ident) needs Alloc {
     l := label else return
-    w.labels.push(LabelUse(name: l.name, span: l.span, used: false))!
+    w.labels.push(LabelUse(name: l.name, span: l.span, used: false))
 }
 
 /// Takes `label` out of scope, and reports it if nothing breaks to or continues it.
@@ -451,12 +450,12 @@ pop_label :: fn(w: ^Walk, label: ?ast.Ident) needs Alloc {
     if entry.used { return }
     file := l.span.file
     // `name:` and the blanks after it.
-    rest := w.sm.file(file).text[usize(l.span.hi)..]
+    rest := w.sm.file(file).text[l.span.hi..]
     colon := rest.index_of(':') else 0
     after: usize = 0
     while colon + 1 + after < rest.len and rest[colon + 1 + after] in (' ', '\t') { after += 1 }
     end := l.span.hi + (colon + 1 + after).to(u32)
-    d := lint_diag(l.span, "unused-label", str.format("the label `{}` is never used", l.name)!)
+    d := lint_diag(l.span, "unused-label", str.format("the label `{}` is never used", l.name))
     d.add_fix("remove the label", source.Span(file: file, lo: l.span.lo, hi: end), "")
     w.push(d)
 }
@@ -478,7 +477,7 @@ use_label :: fn(w: ^Walk, label: ?ast.Ident) {
 expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
     match e.kind {
         .Int(_), .Float(_), .Str(_), .Bool(_), .Null, .Uninit, .Ident(_), .Underscore, .DotIdent(_), .Import(_), .Error => {}
-        .Paren(_), .Elements(_), .OptUnwrap(_), .ResUnwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .PtrType(_, _),
+        .Paren(_), .Elements(_), .OptLink(_), .OptChain(_), .Unwrap(_), .Deref(_), .OptionalType(_), .ContType(_), .PtrType(_, _),
         .SliceType(_, _), .ManyPtrType(_, _), .Tuple(_), .Binary(_, _, _), .Bang(_, _), .ErrorUnionType(_, _),
         .Call(_, _, _), .Intrinsic(_), .Index(_, _), .Slice(_), .Field(_, _), .TupleField(_, _, _), .ArrayType(_),
         .Attributed(_, _), .Resume(_) => ast.for_each_child(e, fn(c: ^const ast.Expr) { w.expr(c) })
@@ -539,6 +538,11 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
         .Block(b) => w.block(&b)
         .Return(?v) => {
             if x := v {
+                if .Tuple(elems) := x.kind and elems.len is 0 {
+                    d := lint_diag(e.span, "needless-unit-return", "`return ()` is `return`")
+                    d.add_fix("write `return`", e.span, "return")
+                    w.push(d)
+                }
                 w.paren_at("the returned value", x, false)
                 w.expr(x)
             }
@@ -663,7 +667,7 @@ needless_bool :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Al
     value := if negate { w.negation(c) } else { t }
     msg := if negate { "this `if` gives the negation of its condition" } else { "this `if` gives the value of its condition" }
     d := lint_diag(e.span, "needless-bool", msg)
-    d.add_fix(str.format("replace the `if` with `{}{}`", prefix, value)!, e.span, str.format("{}{}", prefix, value)!)
+    d.add_fix(str.format("replace the `if` with `{}{}`", prefix, value), e.span, str.format("{}{}", prefix, value))
     w.push(d)
 }
 
@@ -677,9 +681,9 @@ negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
             .NotIn => .In
             _ => null
         }
-        if f := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span))! }
+        if f := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
     }
-    return str.format("not {}", paren_unless_simple(c, w.text(c.span), true))!
+    return str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
 }
 
 empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
@@ -747,8 +751,8 @@ identical_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
 normalize_space :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     for word in str.fields(s) {
-        if out.len > 0 { out.push(' ')! }
-        out.extend(word)!
+        if out.len > 0 { out.push(' ') }
+        out.extend(word)
     }
     return out.items
 }
@@ -762,7 +766,7 @@ paren_at :: fn(w: ^Walk, what: string, e: ^const ast.Expr, head: bool) needs All
     t := w.text(e.span)
     if '\n' in t or (head and '{' in t) { return }
     file := e.span.file
-    d := lint_diag(e.span, "unnecessary-parens", str.format("unnecessary parentheses around {}", what)!)
+    d := lint_diag(e.span, "unnecessary-parens", str.format("unnecessary parentheses around {}", what))
     edits := [2]diag.Edit(
         diag.Edit(span: source.Span(file: file, lo: e.span.lo, hi: inner.span.lo), text: ""),
         diag.Edit(span: source.Span(file: file, lo: inner.span.hi, hi: e.span.hi), text: ""),
@@ -813,8 +817,8 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
         .Upper => {
             for word in str.split(s, "_") {
                 if word.len is 0 { continue }
-                out.push(if is_lower(word[0]) { word[0] - 32 } else { word[0] })!
-                out.extend(word[1..])!
+                out.push(if is_lower(word[0]) { word[0] - 32 } else { word[0] })
+                out.extend(word[1..])
             }
         }
         .Snake, .Any => {
@@ -823,10 +827,10 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
                     prev_lower := i > 0 and (is_lower(s[i - 1]) or s[i - 1] in '0'..='9')
                     next_lower := i + 1 < s.len and is_lower(s[i + 1])
                     ends_us := out.len > 0 and out[out.len - 1] is '_'
-                    if i > 0 and not ends_us and (prev_lower or next_lower) { out.push('_')! }
-                    out.push(c + 32)!
+                    if i > 0 and not ends_us and (prev_lower or next_lower) { out.push('_') }
+                    out.push(c + 32)
                 } else {
-                    out.push(c)!
+                    out.push(c)
                 }
             }
         }
@@ -839,7 +843,7 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
 is_literal :: fn(e: ^const ast.Expr) -> bool {
     match e.kind {
         .Int(_), .Float(_), .Str(_), .Bool(_) => return true
-        .Unary(op, operand) => return op in (ast.UnOp.Neg, ast.UnOp.BitNot) and is_literal(operand)
+        .Unary(op, operand) => return op in (.Neg, .BitNot) and is_literal(operand)
         .Paren(operand) => return is_literal(operand)
         .Binary(_, lhs, rhs) => return is_literal(lhs) and is_literal(rhs)
         _ => return false
@@ -877,16 +881,16 @@ paren_unless_simple :: fn(e: ^const ast.Expr, t: string, comparisons: bool) -> s
     wrap := false
     match e.kind {
         .Binary(op, _, _) => {
-            if op in (ast.BinOp.And, ast.BinOp.Or) {
+            if op in (.And, .Or) {
                 wrap = true
             } else if comparisons {
-                wrap = op in (ast.BinOp.Is, ast.BinOp.IsNot, ast.BinOp.In, ast.BinOp.NotIn, ast.BinOp.Lt, ast.BinOp.Le, ast.BinOp.Gt, ast.BinOp.Ge)
+                wrap = op in (.Is, .IsNot, .In, .NotIn, .Lt, .Le, .Gt, .Ge)
             }
         }
         .Else(_) => { wrap = true }
         _ => {}
     }
-    return if wrap { str.format("({})", t)! } else { t }
+    return if wrap { str.format("({})", t) } else { t }
 }
 
 /// `t` with its lines after the first moved left from indentation `from` to `to`.
@@ -896,14 +900,14 @@ dedent :: fn(t: string, from: usize, to: usize) -> string needs Alloc {
     first := true
     for line in str.split(t, "\n") {
         if first {
-            out.extend(line)!
+            out.extend(line)
             first = false
             continue
         }
-        out.push('\n')!
+        out.push('\n')
         blanks: usize = 0
         while blanks < line.len and line[blanks] in (' ', '\t') { blanks += 1 }
-        out.extend(line[blanks.min(shift)..])!
+        out.extend(line[blanks.min(shift)..])
     }
     return out.items
 }
@@ -915,7 +919,7 @@ names_in :: fn(tokens: []const syntax.Token, spans: []const source.Span, out: ^h
         if .Ident(s) := t.kind {
             for w in spans {
                 if w.file is t.span.file and w.lo <= t.span.lo and t.span.hi <= w.hi {
-                    if not out.contains(s) { out.put(s, true)! }
+                    if not out.contains(s) { out.put(s, true) }
                     break
                 }
             }

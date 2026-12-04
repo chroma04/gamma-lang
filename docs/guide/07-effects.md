@@ -204,7 +204,7 @@ The operation `fail` is declared `-> never`, because a handler for it can only e
 | `continue` (unlabeled, at clause level) | not allowed | same as producing `()` | not allowed |
 | `break` (unlabeled, at clause level) | not allowed | exit the installing `with` | exit the `with` |
 | `break L`, `continue L`, `return` (handler literals only) | not allowed | exit to that target | likewise |
-| `resume k(v)` | no | no | continue the suspended code ([chapter 12](12-fibers.md)) |
+| `resume k, v` | no | no | continue the suspended code ([chapter 12](12-fibers.md)) |
 
 "At clause level" means not inside a loop within the clause; inside one, `break` refers to that loop as usual. A `return` in a handler literal's clause returns from the function that contains the literal, and `try` behaves the same way.
 
@@ -261,6 +261,18 @@ collect_demo :: fn() needs Out {
 
 Declarations may not overlap. A type may match only one declaration of a given effect, so finding the handlers of a value is a lookup and never a choice between candidates. A specific `handler Yield(u8) for ^Collector(u8, 4)` next to the generic one above is therefore a compile error, and so are two generic declarations that could match the same type for some arguments.
 
+A type may have declarations for several effects. A `with` over such a value then names the effects it installs, written before the value and followed by a colon, so a reader sees what the block handles and a later declaration cannot change it unseen:
+
+```gamma
+buf := list(u8)
+lines := io.ListOut(list: &buf)
+with Out + Err: &lines { run() }                       // both of ListOut's handlers
+with Out: &lines { run() }                             // only Out; Err stays as it was
+with trapping(heap_allocator()), SystemIo: system_io() { serve() }   // SystemIo is In + Clock + Rand + Fs + Net + Proc
+```
+
+Leaving the list out is a compile error when the type handles more than one effect, and the error offers the list as a fix.
+
 ## Ambient effects
 
 Some effects are predeclared, and the runtime installs a default handler for each before calling `main`:
@@ -308,7 +320,7 @@ Effect sets get long when a family of functions does the same kinds of things. A
 ```gamma
 Io :: Fs + Alloc + Err
 
-load :: fn(path: string) -> fs.ReadError![]u8 needs Io { … }
+load :: fn(path: string) -> IoError![]u8 needs Io { … }
 save :: fn(path: string, data: []const u8) -> IoError!() needs Io + Clock { … }
 ```
 

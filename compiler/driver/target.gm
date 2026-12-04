@@ -37,12 +37,12 @@ chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + F
         t := with_manifest_flags(try for_safe_build(), opts.manifest_cflags, opts.manifest_ldflags)
         tg := try target(&t)
         if not tg.filc {
-            return !str.format("Safe builds compile with the Fil-C compiler (https://fil-c.org), but the C compiler `{}` is not Fil-C", pkg.display(&t))!
+            return !str.format("Safe builds compile with the Fil-C compiler (https://fil-c.org), but the C compiler `{}` is not Fil-C", pkg.display(&t))
         }
         opts.target = tg
         return t
     }
-    t := with_manifest_flags(try host_from_env(opts.mode in (Mode.Checked, Mode.Fast)), opts.manifest_cflags, opts.manifest_ldflags)
+    t := with_manifest_flags(try host_from_env(opts.mode in (.Checked, .Fast)), opts.manifest_cflags, opts.manifest_ldflags)
     opts.target = try target(&t)
     return t
 }
@@ -62,8 +62,8 @@ pub refuse_freestanding :: fn(opts: ^const Options, command: string) -> bool nee
 pub native_exe_name :: fn(opts: ^const Options, stem: string) -> string needs Alloc {
     if opts.toolchain is null { return stem }
     return match opts.target.os {
-        "Windows" => str.format("{}.exe", stem)!
-        "Wasi" => str.format("{}.wasm", stem)!
+        "Windows" => str.format("{}.exe", stem)
+        "Wasi" => str.format("{}.wasm", stem)
         _ => stem
     }
 }

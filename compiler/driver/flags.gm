@@ -279,13 +279,13 @@ pub scan :: fn(args: []const string, at: usize, repl: bool) -> Scan needs Alloc 
                 match spec.form {
                     .None, .Optional => return .Found(Hit(id: spec.id, value: null, next: at + 1))
                     .Separate, .Either => {
-                        if at + 1 >= args.len { return .Bad(str.format("`{}` needs {}", a, spec.needs)!) }
+                        if at + 1 >= args.len { return .Bad(str.format("`{}` needs {}", a, spec.needs)) }
                         return .Found(Hit(id: spec.id, value: args[at + 1], next: at + 2))
                     }
                     .Attached => {}
                 }
             }
-            if not is_long or spec.form in (ValueForm.None, ValueForm.Separate) { continue }
+            if not is_long or spec.form in (.None, .Separate) { continue }
             if a.len > name.len and a.starts_with(name) and a[name.len] is '=' {
                 value := a[name.len + 1..]
                 if message := value_error(&spec, value) { return .Bad(message) }
@@ -302,24 +302,24 @@ value_error :: fn(spec: ^const OptionSpec, value: string) -> ?string needs Alloc
     name := words(spec.names)[0]
     if spec.choices.len > 0 {
         choices := words(spec.choices)
-        if value not in choices { return str.format("invalid value `{}` for {} (expected {})", value, name, choice_list(choices.items))! }
+        if value not in choices { return str.format("invalid value `{}` for {} (expected {})", value, name, choice_list(choices.items)) }
     }
-    if spec.nonempty and value.len is 0 { return str.format("`{}=` needs {}", name, spec.needs)! }
+    if spec.nonempty and value.len is 0 { return str.format("`{}=` needs {}", name, spec.needs) }
     return null
 }
 
 /// The words of `text`, which are separated by spaces.
 words :: fn(text: string) -> List(string) needs Alloc {
     out := list(string)
-    for w in str.split(text, " ") { out.push(w)! }
+    for w in str.split(text, " ") { out.push(w) }
     return out
 }
 
 /// `a, b or c`.
 choice_list :: fn(choices: []const string) -> string needs Alloc {
     last := choices.len - 1
-    head := str.join(choices[..last], ", ")!
-    return str.format("{} or {}", head, choices[last])!
+    head := str.join(choices[..last], ", ")
+    return str.format("{} or {}", head, choices[last])
 }
 
 /// The mode that the value of a `--mode=` option names.
@@ -338,23 +338,23 @@ pub format_of :: fn(value: string) -> diag.Format => match value {
 }
 
 /// The column where the descriptions of the options start.
-HELP_COLUMN: usize : 30
+HELP_COLUMN :: usize(30)
 
 /// How the usage text shows an option's spellings: `-j <n>`, `--jobs=<n>`.
 syntax :: fn(spec: ^const OptionSpec) -> string needs Alloc {
-    placeholder := if spec.choices.len > 0 { str.join(words(spec.choices).items, "|")! } else { str.format("<{}>", spec.arg)! }
+    placeholder := if spec.choices.len > 0 { str.join(words(spec.choices).items, "|") } else { str.format("<{}>", spec.arg) }
     parts := list(string)
     for name in str.split(spec.names, " ") {
         is_long := name.starts_with("--")
         parts.push(match spec.form {
             .None => name
-            .Attached => str.format("{}={}", name, placeholder)!
-            .Separate => str.format("{} {}", name, placeholder)!
-            .Either => if is_long { str.format("{}={}", name, placeholder)! } else { str.format("{} {}", name, placeholder)! }
-            .Optional => str.format("{}[={}]", name, placeholder)!
-        })!
+            .Attached => str.format("{}={}", name, placeholder)
+            .Separate => str.format("{} {}", name, placeholder)
+            .Either => if is_long { str.format("{}={}", name, placeholder) } else { str.format("{} {}", name, placeholder) }
+            .Optional => str.format("{}[={}]", name, placeholder)
+        })
     }
-    return str.join(parts.items, ", ")!
+    return str.join(parts.items, ", ")
 }
 
 /// Writes the lines of the options of the usage text.
@@ -362,27 +362,27 @@ pub options_help :: fn(out: ^List(u8)) needs Alloc {
     for spec in OPTIONS[..] {
         if spec.hidden { continue }
         text := syntax(&spec)
-        out.extend("  ")!
-        out.extend(text)!
+        out.extend("  ")
+        out.extend(text)
         if text.len + 2 < HELP_COLUMN {
-            for _ in text.len + 2..HELP_COLUMN { out.push(' ')! }
+            for _ in text.len + 2..HELP_COLUMN { out.push(' ') }
         } else {
-            out.push('\n')!
-            for _ in 0..HELP_COLUMN { out.push(' ')! }
+            out.push('\n')
+            for _ in 0..HELP_COLUMN { out.push(' ') }
         }
         if spec.commands.len > 0 {
-            out.extend(str.format("({}) ", str.join(words(spec.commands).items, ", ")!)!)!
+            out.extend(str.format("({}) ", str.join(words(spec.commands).items, ", ")))
         }
         first := true
         for line in str.split(spec.help, "\n") {
             if not first {
-                out.push('\n')!
-                for _ in 0..HELP_COLUMN { out.push(' ')! }
+                out.push('\n')
+                for _ in 0..HELP_COLUMN { out.push(' ') }
             }
             first = false
-            out.extend(line)!
+            out.extend(line)
         }
-        out.push('\n')!
+        out.push('\n')
     }
 }
 
@@ -410,8 +410,8 @@ test "the usage text lists every option once" {
 hit_at :: fn(args: []const string, at: usize, repl: bool, loc: SourceLocation = @caller_location()) -> Hit needs Alloc + Test {
     match scan(args, at, repl) {
         .Found(h) => return h
-        .Other => Test.fail(str.format("`{}` is not an option", args[at])!, loc)
-        .Bad(m) => Test.fail(str.format("`{}`: {}", args[at], m)!, loc)
+        .Other => Test.fail(str.format("`{}` is not an option", args[at]), loc)
+        .Bad(m) => Test.fail(str.format("`{}`: {}", args[at], m), loc)
     }
 }
 

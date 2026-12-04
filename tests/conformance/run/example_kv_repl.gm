@@ -11,7 +11,6 @@ CmdError :: union {
     MissingArg: string
     BadNumber: string
     NoSuchKey: string
-    Memory: AllocError
 }
 
 Words :: struct {
@@ -60,8 +59,8 @@ Db :: struct {
     ops: u32 = 0
 }
 
-intern :: fn(a: Allocator, s: string) -> AllocError!string {
-    buf := try with a { make(u8, s.len) }
+intern :: fn(a: Allocator, s: string) -> string needs Alloc {
+    buf := with a { make(u8, s.len) }
     buf.copy_from(s)
     return buf
 }
@@ -71,7 +70,7 @@ arg :: fn(w: Words, i: usize, what: string) -> CmdError!string {
     return w.parts[i]
 }
 
-execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out {
+execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
     cmd := w.parts[0]
     alloc := db.arena.allocator()
     db.ops += 1
@@ -79,9 +78,9 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out {
         key := try arg(w, 1, "key")
         value := try parse_i64(try arg(w, 2, "value"))
         if db.data.contains(key) {
-            try db.data.put(key, value)
+            db.data.put(key, value)
         } else {
-            try with alloc { db.data.put(try intern(alloc, key), value) }
+            with alloc { db.data.put(intern(alloc, key), value) }
         }
         print("OK\n")
     } else if cmd is "GET" {
@@ -93,7 +92,7 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out {
         by := if w.count > 2 { try parse_i64(w.parts[2]) } else { 1 }
         old := db.data.get(key) else return !.NoSuchKey(key)
         sum := old +? by else return !.BadNumber("overflow")
-        try db.data.put(key, sum)
+        db.data.put(key, sum)
         print("{}\n", sum)
     } else if cmd is "DEL" {
         key := try arg(w, 1, "key")
@@ -138,7 +137,6 @@ main :: fn() -> IoError!() needs Out + In + Alloc + Env {
                 .MissingArg(a) => print("line {}: missing {}\n", line_no, a)
                 .BadNumber(n) => print("line {}: bad number {}\n", line_no, n)
                 .NoSuchKey(k) => print("line {}: no such key {}\n", line_no, k)
-                .Memory(_) => print("line {}: out of memory\n", line_no)
             }
         }
     }

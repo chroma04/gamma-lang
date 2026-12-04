@@ -37,12 +37,12 @@ test "traps" {
 }
 
 test "leaks are caught" {
-    p := new(T: i32, 5) else return
+    p := new(T: i32, 5)
     _ = p
 }
 
 test "allocation is balanced" {
-    p := new(T: i32, 5) else return
+    p := new(T: i32, 5)
     defer destroy(p)
     p^ = c.c_int(libc.absolute(-3))
     expect(p^ is 3)

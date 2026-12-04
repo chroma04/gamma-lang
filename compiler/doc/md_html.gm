@@ -6,18 +6,18 @@ str :: import "std/str"
 
 /// How many levels the headings of a doc comment move down, in Markdown and HTML output,
 /// so that they sit below the heading of the item they document.
-DEMOTE: usize : 3
+DEMOTE :: usize(3)
 
 /// Appends `s` with the characters that are special in HTML replaced by entities.
 escape_into :: fn(s: string, out: ^List(u8)) needs Alloc {
     for c in s {
         match c {
-            '&' => out.extend("&amp;")!
-            '<' => out.extend("&lt;")!
-            '>' => out.extend("&gt;")!
-            '"' => out.extend("&quot;")!
-            '\'' => out.extend("&#39;")!
-            _ => out.push(c)!
+            '&' => out.extend("&amp;")
+            '<' => out.extend("&lt;")
+            '>' => out.extend("&gt;")
+            '"' => out.extend("&quot;")
+            '\'' => out.extend("&#39;")
+            _ => out.push(c)
         }
     }
 }
@@ -32,7 +32,7 @@ lines_of :: fn(text: string) -> []string needs Alloc {
         while end < text.len and text[end] is not '\n' { end += 1 }
         line_end := end
         if end < text.len and line_end > start and text[line_end - 1] is '\r' { line_end -= 1 }
-        out.push(text[start..line_end])!
+        out.push(text[start..line_end])
         start = end + 1
     }
     return out.items
@@ -101,9 +101,9 @@ squash :: fn(s: string) -> string needs Alloc {
             pending = out.len > 0
             i += n
         } else {
-            if pending { out.push(' ')! }
+            if pending { out.push(' ') }
             pending = false
-            out.push(s[i])!
+            out.push(s[i])
             i += 1
         }
     }
@@ -113,12 +113,12 @@ squash :: fn(s: string) -> string needs Alloc {
 /// `s` with each line feed replaced by a space.
 unwrap_lines :: fn(s: string) -> string needs Alloc {
     out := list(u8)
-    for c in s { out.push(if c is '\n' { ' ' } else { c })! }
+    for c in s { out.push(if c is '\n' { ' ' } else { c }) }
     return out.items
 }
 
 /// The lines of `parts` joined by `sep`.
-join :: fn(parts: []const string, sep: string) -> string needs Alloc => str.join(parts, sep)!
+join :: fn(parts: []const string, sep: string) -> string needs Alloc => str.join(parts, sep)
 
 /// A code fence for `content`: backticks, three or one more than the longest run in it,
 /// so that the content cannot close the fence.
@@ -130,7 +130,7 @@ pub fence :: fn(content: string) -> string needs Alloc {
         longest = longest.max(run)
     }
     out := list(u8)
-    for _ in 0..(longest + 1).max(3) { out.push('`')! }
+    for _ in 0..(longest + 1).max(3) { out.push('`') }
     return out.items
 }
 
@@ -139,8 +139,8 @@ url_path :: fn(path: string) -> string needs Alloc {
     out := list(u8)
     for b in path {
         match b {
-            'A'..='Z', 'a'..='z', '0'..='9', '-', '.', '_', '~', '/' => out.push(b)!
-            _ => out.write("%{:02X}", b)!
+            'A'..='Z', 'a'..='z', '0'..='9', '-', '.', '_', '~', '/' => out.push(b)
+            _ => out.write("%{:02X}", b)
         }
     }
     return out.items
@@ -154,15 +154,15 @@ demote_headings :: fn(text: string, by: usize) -> string needs Alloc {
     for i, line in enumerate(lines_of(text)) {
         t := trim_start(line)
         if t.starts_with("```") { in_fence = not in_fence }
-        if i > 0 { out.push('\n')! }
+        if i > 0 { out.push('\n') }
         if h := heading(t) {
             if not in_fence and not is_indented(line) {
-                for _ in 0..(h.level + by).min(6) { out.push('#')! }
-                out.write(" {}", h.title)!
+                for _ in 0..(h.level + by).min(6) { out.push('#') }
+                out.write(" {}", h.title)
                 continue
             }
         }
-        out.extend(line)!
+        out.extend(line)
     }
     return out.items
 }
@@ -186,59 +186,59 @@ render_into :: fn(text: string, out: ^List(u8)) needs Alloc {
             i += 1
             code := list(string)
             while i < lines.len and not trim_start(lines[i]).starts_with("```") {
-                code.push(lines[i])!
+                code.push(lines[i])
                 i += 1
             }
             i += 1
             code_block(code.items, out)
         } else if h := heading(t) {
             level := (h.level + DEMOTE).min(6)
-            out.write("<h{}>", level)!
+            out.write("<h{}>", level)
             inline_into(h.title, out)
-            out.write("</h{}>\n", level)!
+            out.write("</h{}>\n", level)
             i += 1
         } else if is_indented(line) {
             code := list(string)
             while i < lines.len and (is_indented(lines[i]) or trim(lines[i]).len is 0) {
-                code.push(if lines[i].len >= 4 { lines[i][4..] } else { "" })!
+                code.push(if lines[i].len >= 4 { lines[i][4..] } else { "" })
                 i += 1
             }
             while code.len > 0 and code[code.len - 1].len is 0 { _ = code.pop() }
             code_block(code.items, out)
         } else if t.starts_with(">") {
             quote := list(string)
-            quote.push(strip_one_space(t[1..]))!
+            quote.push(strip_one_space(t[1..]))
             i += 1
             while i < lines.len and trim_start(lines[i]).starts_with(">") {
-                quote.push(strip_one_space(trim_start(lines[i])[1..]))!
+                quote.push(strip_one_space(trim_start(lines[i])[1..]))
                 i += 1
             }
-            out.extend("<blockquote>\n")!
+            out.extend("<blockquote>\n")
             render_into(join(quote.items, "\n"), out)
-            out.extend("</blockquote>\n")!
+            out.extend("</blockquote>\n")
         } else if item_marker(t) is not null {
             i = render_list(lines, i, out)
         } else if t.starts_with("|") and i + 1 < lines.len and is_table_rule(lines[i + 1]) {
             i = render_table(lines, i, out)
         } else {
             para := list(string)
-            para.push(t)!
+            para.push(t)
             i += 1
             while i < lines.len and not starts_block(lines[i]) {
-                para.push(trim(lines[i]))!
+                para.push(trim(lines[i]))
                 i += 1
             }
-            out.extend("<p>")!
+            out.extend("<p>")
             inline_into(join(para.items, " "), out)
-            out.extend("</p>\n")!
+            out.extend("</p>\n")
         }
     }
 }
 
 code_block :: fn(code: []const string, out: ^List(u8)) needs Alloc {
-    out.extend("<pre><code>")!
+    out.extend("<pre><code>")
     escape_into(join(code, "\n"), out)
-    out.extend("</code></pre>\n")!
+    out.extend("</code></pre>\n")
 }
 
 strip_one_space :: fn(s: string) -> string => str.strip_prefix(s, " ") else s
@@ -281,13 +281,13 @@ render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize 
     i := start
     numbered := (item_marker(trim_start(lines[i])) else return i).numbered
     tag := if numbered { "ol" } else { "ul" }
-    out.write("<{}>\n", tag)!
+    out.write("<{}>\n", tag)
     while i < lines.len {
         t := trim_start(lines[i])
         marker := item_marker(t) else break
         if marker.numbered is not numbered { break }
         body := list(string)
-        body.push(t[marker.len..])!
+        body.push(t[marker.len..])
         i += 1
         // Continuation lines are indented; a blank line followed by more indented text
         // continues the item as well.
@@ -295,14 +295,14 @@ render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize 
             l := lines[i]
             if trim(l).len is 0 {
                 if i + 1 < lines.len and lines[i + 1].starts_with("  ") {
-                    body.push("")!
+                    body.push("")
                     i += 1
                     continue
                 }
                 break
             }
             if l.starts_with("  ") or not starts_block(l) {
-                body.push(trim_start(l))!
+                body.push(trim_start(l))
                 i += 1
             } else {
                 break
@@ -314,16 +314,16 @@ render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize 
             if b.len is 0 or (j > 0 and item_marker(b) is not null) { nested = true }
         }
         if nested {
-            out.extend("<li>\n")!
+            out.extend("<li>\n")
             render_into(text, out)
-            out.extend("</li>\n")!
+            out.extend("</li>\n")
         } else {
-            out.extend("<li>")!
+            out.extend("<li>")
             inline_into(unwrap_lines(text), out)
-            out.extend("</li>\n")!
+            out.extend("</li>\n")
         }
     }
-    out.write("</{}>\n", tag)!
+    out.write("</{}>\n", tag)
     return i
 }
 
@@ -340,43 +340,43 @@ cells :: fn(line: string) -> []string needs Alloc {
     while i < t.len {
         c := t[i]
         if c is '\\' and t.get(i + 1) is '|' {
-            cur.push('|')!
+            cur.push('|')
             i += 2
         } else {
             if c is '|' {
-                out.push(trim(cur.items))!
+                out.push(trim(cur.items))
                 cur = list(u8)
             } else {
-                cur.push(c)!
+                cur.push(c)
             }
             i += 1
         }
     }
-    out.push(trim(cur.items))!
+    out.push(trim(cur.items))
     return out.items
 }
 
 render_table :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize needs Alloc {
     i := start
-    out.extend("<table>\n<thead><tr>")!
+    out.extend("<table>\n<thead><tr>")
     for c in cells(lines[i]) {
-        out.extend("<th>")!
+        out.extend("<th>")
         inline_into(c, out)
-        out.extend("</th>")!
+        out.extend("</th>")
     }
-    out.extend("</tr></thead>\n<tbody>\n")!
+    out.extend("</tr></thead>\n<tbody>\n")
     i += 2
     while i < lines.len and trim_start(lines[i]).starts_with("|") {
-        out.extend("<tr>")!
+        out.extend("<tr>")
         for c in cells(lines[i]) {
-            out.extend("<td>")!
+            out.extend("<td>")
             inline_into(c, out)
-            out.extend("</td>")!
+            out.extend("</td>")
         }
-        out.extend("</tr>\n")!
+        out.extend("</tr>\n")
         i += 1
     }
-    out.extend("</tbody>\n</table>\n")!
+    out.extend("</tbody>\n</table>\n")
     return i
 }
 
@@ -390,9 +390,9 @@ inline_into :: fn(s: string, out: ^List(u8)) needs Alloc {
         after := start + n
         if len := closing_run(s[after..], n) {
             emphasis_into(s[plain_from..start], out)
-            out.extend("<code>")!
+            out.extend("<code>")
             escape_into(code_span(s[after..after + len]), out)
-            out.extend("</code>")!
+            out.extend("</code>")
             plain_from = after + len + n
             pos = plain_from
         } else {
@@ -442,11 +442,11 @@ emphasis_into :: fn(s: string, out: ^List(u8)) needs Alloc {
         if c is '[' {
             if l := link(s, i) {
                 if safe_url(l.url) {
-                    out.extend("<a href=\"")!
+                    out.extend("<a href=\"")
                     escape_into(l.url, out)
-                    out.extend("\">")!
+                    out.extend("\">")
                     emphasis_into(l.label, out)
-                    out.extend("</a>")!
+                    out.extend("</a>")
                 } else {
                     escape_into(s[i..l.next], out)
                 }
@@ -465,16 +465,16 @@ emphasis_into :: fn(s: string, out: ^List(u8)) needs Alloc {
                     1 => "<em>"
                     2 => "<strong>"
                     _ => "<em><strong>"
-                })!
+                })
                 emphasis_into(s[i + n..j], out)
                 out.extend(match n {
                     1 => "</em>"
                     2 => "</strong>"
                     _ => "</strong></em>"
-                })!
+                })
                 i = j + n
             } else {
-                out.push('*')!
+                out.push('*')
                 i += 1
             }
             continue

@@ -20,7 +20,7 @@ Entry :: struct {
 is_letter :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c is '\''
 
 // Yields each maximal run of letters in `line`, lower-cased into memory from the current allocator.
-words_of :: fn(line: string) -> AllocError!() needs Yield(string) + Alloc {
+words_of :: fn(line: string) needs Yield(string) + Alloc {
     i: usize = 0
     while i < line.len {
         if not is_letter(line[i]) {
@@ -29,7 +29,7 @@ words_of :: fn(line: string) -> AllocError!() needs Yield(string) + Alloc {
         }
         start := i
         while i < line.len and is_letter(line[i]) { i += 1 }
-        w := try make(u8, i - start)
+        w := make(u8, i - start)
         for k in 0..w.len {
             c := line[start + k]
             w[k] = if c in 'A'..='Z' { c + 32 } else { c }
@@ -58,7 +58,7 @@ bar :: fn(n: u32, out: []u8) -> string {
     return out[0..k]
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     a := arena.new()
     defer a.deinit()
     counts := hm.hash_map(string, u32)
@@ -70,8 +70,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         for line in str.lines(TEXT) {
             if str.trim(line).len is 0 { continue }
             nlines += 1
-            try for w in words_of(line) {
-                c := (try counts.entry(w, 0)).value
+            for w in words_of(line) {
+                c := (counts.entry(w, 0)).value
                 c^ += 1
                 total += 1
             }
@@ -82,7 +82,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     entries := list(Entry)
     defer entries.deinit()
     for e in counts.entries() {
-        try entries.push(Entry(word: e.key, count: e.value))
+        entries.push(Entry(word: e.key, count: e.value))
     }
     // Highest count first, then alphabetical.
     entries.items.sort_by_key(fn(e) => (0 - i64(e.count), e.word))

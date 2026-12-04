@@ -14,14 +14,14 @@ test "read and write" {
     defer r.deinit()
     header := ok(r.header())                    // valid until deinit
     expect_eq(header, [_]string("name", "qty")[..])
-    row := ok(r.next())?
+    row := ok(r.next())!
     expect_eq(row[0], "Smith, J")
     expect(ok(r.next()) is null)
 
     out := list(u8)
     defer out.deinit()
     w := csv.writer(&out, csv.Options(crlf: false))
-    ok(w.record([_]string("a b", "say \"hi\"", "x,y")))
+    w.record([_]string("a b", "say \"hi\"", "x,y"))
     expect_eq(out.items, "a b,\"say \"\"hi\"\"\",\"x,y\"\n")
 }
 ```
@@ -92,10 +92,10 @@ Writes records, field by field or a whole record at a time, appending to a list.
 
 ## Unions
 
-### `ParseError`
+### `Error`
 
 ```gamma
-ParseError :: union {
+Error :: union {
     QuoteInField: Position
     AfterQuote: Position
     UnterminatedQuote: Position
@@ -110,17 +110,6 @@ Variants:
 - `AfterQuote`: Something other than a delimiter or a line break after a closing quote, such as
   `"ab"c`.
 - `UnterminatedQuote`: A quoted field still open at the end of the text; the position is its opening quote.
-
-### `Error`
-
-```gamma
-Error :: union {
-    Parse: ParseError
-    Alloc: AllocError
-}
-```
-
-The error of `Reader.next`: the text was malformed, or the record did not fit in memory.
 
 ## Functions
 
@@ -144,7 +133,7 @@ Releases the reader's memory. Fields it returned are no longer valid.
 ### `next`
 
 ```gamma
-next :: fn(r: ^Reader) -> Error!?[]const string
+next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc
 ```
 
 The next record, or `null` at the end of the text. The fields stay valid until the next
@@ -153,7 +142,7 @@ call of `next` or `deinit`; copy those you keep (`dupe`).
 ### `header`
 
 ```gamma
-header :: fn(r: ^Reader) -> Error![]const string
+header :: fn(r: ^Reader) -> Error![]const string needs Alloc
 ```
 
 Reads the next record, as `next` does, as the header: its fields stay valid until
@@ -171,7 +160,7 @@ A writer appending to `out` with the dialect `opts`.
 ### `field`
 
 ```gamma
-field :: fn(w: ^Writer, s: string) -> AllocError!()
+field :: fn(w: ^Writer, s: string) needs Alloc
 ```
 
 Writes one field of the current record, in quotes if it needs them.
@@ -179,7 +168,7 @@ Writes one field of the current record, in quotes if it needs them.
 ### `formatted`
 
 ```gamma
-formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> AllocError!()
+formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) needs Alloc
 ```
 
 Writes one field formatted like `print` (a number, say: `w.formatted("{:.2}", x)`), in
@@ -188,7 +177,7 @@ quotes if the result needs them.
 ### `end_record`
 
 ```gamma
-end_record :: fn(w: ^Writer) -> AllocError!()
+end_record :: fn(w: ^Writer) needs Alloc
 ```
 
 Ends the current record with a line break. A record that would be an empty line (no
@@ -198,7 +187,7 @@ skip empty lines.
 ### `record`
 
 ```gamma
-record :: fn(w: ^Writer, fields: []const string) -> AllocError!()
+record :: fn(w: ^Writer, fields: []const string) needs Alloc
 ```
 
 Writes a whole record: each of `fields`, then the line break.

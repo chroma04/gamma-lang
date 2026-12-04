@@ -120,7 +120,7 @@ Overflow :: union { TooMany }
 limited :: fn(xs: []const u32, cap: usize) -> Overflow!() needs Yield(u32) {
     if xs.len > cap { return !.TooMany }
     for x in xs { yield(x) }
-    return ()
+    return
 }
 
 total_of :: fn(xs: []const u32) -> Overflow!u32 {
@@ -181,7 +181,7 @@ index_of_word :: fn(text, target: string) -> ?usize {
 A call of an iterator is not a value: `parts := str.split(line, ",")` is an error. But a function can take an iterator and run it. Its parameter is a second-class function with `Yield(T)` in its effect set, and a call written as the argument is passed as `fn() => call`:
 
 ```gamma
-words := try collect(str.fields(line))     // List(string)
+words := collect(str.fields(line))     // List(string)
 n := count(runes(text))                    // usize
 third := nth(str.split(row, ","), 2)       // ?string; stops the iterator there
 

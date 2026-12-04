@@ -11,6 +11,6 @@ test "doubles" {
 test "maps free their storage" {
     m := hm.hash_map(string, i32)
     defer m.deinit()
-    m.put("a", 1) else return
+    m.put("a", 1)
     expect(m.get("a") is 1)
 }

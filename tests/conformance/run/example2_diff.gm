@@ -30,17 +30,17 @@ Op :: union {
     Add: string
 }
 
-split_lines :: fn(text: string, out: ^List(string)) -> AllocError!() needs Alloc {
-    for l in str.lines(text) { try out.push(l) }
+split_lines :: fn(text: string, out: ^List(string)) needs Alloc {
+    for l in str.lines(text) { out.push(l) }
     return ()
 }
 
 // Yields the edit script turning `a` into `b`.
-edits :: fn(a, b: []const string) -> AllocError!() needs Yield(Op) + Alloc {
+edits :: fn(a, b: []const string) needs Yield(Op) + Alloc {
     n := a.len
     m := b.len
     w := m + 1
-    table := try make(u32, (n + 1) * w)
+    table := make(u32, (n + 1) * w)
     defer free(table)
     // table[i * w + j] = LCS length of a[i..] and b[j..]
     table.fill(0)
@@ -75,18 +75,18 @@ edits :: fn(a, b: []const string) -> AllocError!() needs Yield(Op) + Alloc {
     return ()
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     a := list(string)
     defer a.deinit()
     b := list(string)
     defer b.deinit()
-    try split_lines(OLD, &a)
-    try split_lines(NEW, &b)
+    split_lines(OLD, &a)
+    split_lines(NEW, &b)
     print("{} lines -> {} lines\n", a.items.len, b.items.len)
 
     ops := list(Op)
     defer ops.deinit()
-    try for op in edits(a.items, b.items) { try ops.push(op) }
+    for op in edits(a.items, b.items) { ops.push(op) }
 
     added: u32 = 0
     removed: u32 = 0
@@ -114,7 +114,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer rebuilt.deinit()
     for op in ops.items {
         match op {
-            .Keep(l), .Add(l) => try rebuilt.push(l)
+            .Keep(l), .Add(l) => rebuilt.push(l)
             .Del(_) => {}
         }
     }

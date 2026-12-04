@@ -10,5 +10,5 @@ test "spawn is refused in tests" {
 test "the conveniences report the refusal" {
     expect(process.status([_]string("true")) is !.PermissionDenied)
     r := process.output([_]string("true"))
-    expect(r is !.Io(.PermissionDenied))
+    expect(r is !.PermissionDenied)
 }

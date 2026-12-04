@@ -46,9 +46,11 @@ track_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
 
 TRACK :: AllocVtable(alloc: track_alloc, resize: track_resize, free: track_free)
 
-// `with &tracker { ... }` makes the tracker the current allocator.
-handler Alloc for ^Tracker {
+// `with &tracker { ... }` makes the tracker the current allocator. Running out of
+// memory is left to whoever handles `Alloc` outside the `with`.
+handler Alloc for ^Tracker needs Alloc {
     current(self) => Allocator(data: self, vt: &TRACK)
+    exhausted(self, size, align) => Alloc.exhausted(size, align)
 }
 
 tracker :: fn() -> Tracker needs Alloc => Tracker(inner: Alloc.current())
@@ -60,10 +62,10 @@ report :: fn(label: string, t: ^const Tracker) needs Out {
 // ---- code that allocates, unaware of who is listening -------------------------------
 
 // Two temporary buffers; both are released by `defer` on every path out.
-checksum :: fn(n: usize) -> AllocError!u32 needs Alloc {
-    bytes := try make_fill(T: u8, n, 7)
+checksum :: fn(n: usize) -> u32 needs Alloc {
+    bytes := make_fill(T: u8, n, 7)
     defer free(bytes)
-    words := try make_fill(T: u32, n / 2, 1)
+    words := make_fill(T: u32, n / 2, 1)
     defer free(words)
     total: u32 = 0
     for b in bytes { total += u32(b) }
@@ -73,10 +75,10 @@ checksum :: fn(n: usize) -> AllocError!u32 needs Alloc {
 
 // ---- the four demonstrations -----------------------------------------------------------
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // 1. Count what `checksum` allocates: 100 + 200 bytes at once, all freed again.
     t := tracker()
-    sum := try with &t { checksum(100) }
+    sum := with &t { checksum(100) }
     print("checksum = {}\n", sum)
     report("tracked", &t)
 
@@ -84,7 +86,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     //    `with` is still tracked, and so is `deinit`.
     t2 := tracker()
     nums := with &t2 { list(u32) }
-    for i in 0..1000 { try nums.push(i) }
+    for i in 0..1000 { nums.push(i) }
     print("list holds {} numbers, tracker saw allocations: {}\n", nums.len, t2.allocs > 0)
     nums.deinit()
     print("after deinit: live={}\n", t2.live)
@@ -97,7 +99,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         defer scratch.deinit() // gives them all back at once
         with scratch.allocator() {
             for i in 0..1000 {
-                buf := try make(u8, i % 40 + 1)
+                buf := make(u8, i % 40 + 1)
                 buf.fill(7)
             }
         }
@@ -113,22 +115,29 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         with fb.allocator() {
             line := list(u8)
             defer line.deinit()
-            try line.write("{}/{}: {}", "orders", "open", 42)
+            line.write("{}/{}: {}", "orders", "open", 42)
             print("formatted without the heap: {}\n", line.items)
-            if !err := make(u8, 1000) {
-                print("a 1000 byte request does not fit in 64 bytes: {}\n", err)
+            // Running out of memory traps unless a handler says otherwise; this one
+            // turns it into a value.
+            fits := with (handler Alloc {
+                current() => Alloc.current()
+                exhausted(size, align) => break false
+            }) {
+                _ = make(u8, 1000)
+                true
             }
+            print("a 1000 byte request fits in 64 bytes: {}\n", fits)
         }
     }
     print("heap allocations during that: {}\n", t4.allocs)
-    return ()
+    return
 }
 
 // ---- tests ---------------------------------------------------------------------------------
 
 test "checksum frees everything it allocates" {
     t := tracker()
-    total := ok(with &t { checksum(10) })
+    total := with &t { checksum(10) }
     expect_eq(total, 10 * 7 + 5)
     expect_eq(t.live, 0)
     expect_eq(t.allocs, t.frees)
@@ -140,8 +149,16 @@ test "failure part way still frees" {
     // `defer` after the first one still runs.
     store: [64]u8 = ---
     fb := fixed_buffer.over(store[..])
-    r := with fb.allocator() { checksum(40) }
-    expect(r is !.OutOfMemory)
+    finished := with fb.allocator() {
+        with (handler Alloc {
+            current() => Alloc.current()
+            exhausted(size, align) => break false
+        }) {
+            _ = checksum(40)
+            true
+        }
+    }
+    expect(not finished)
 }
 
 // The test heap reports any block that is not freed, so this test passing means the
@@ -149,9 +166,9 @@ test "failure part way still frees" {
 test "the test heap checks for leaks" {
     names := list(string)
     defer names.deinit()
-    ok(names.push("ada"))
-    ok(names.push("grace"))
-    p := ok(new(u64(7)))
+    names.push("ada")
+    names.push("grace")
+    p := new(u64(7))
     defer destroy(p)
     expect_eq(names.len, 2)
     expect_eq(p^, 7)

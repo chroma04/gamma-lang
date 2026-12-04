@@ -28,8 +28,8 @@ WASI_STACK_SIZE :: 64 << 20
 /// off its end is an out-of-bounds access rather than a write over the data.
 pub wasi_link_flags :: fn() -> []const string needs Alloc {
     flags := list(string)
-    flags.push("-Wl,--stack-first")!
-    flags.push(str.format("-Wl,-z,stack-size={}", WASI_STACK_SIZE)!)!
+    flags.push("-Wl,--stack-first")
+    flags.push(str.format("-Wl,-z,stack-size={}", WASI_STACK_SIZE))
     return flags.items
 }
 
@@ -51,45 +51,39 @@ pub wasm_opt_version :: fn() -> string needs Alloc + Env + Proc {
 /// (it imports from `asyncify`), then optimizes it at the build's level `opt` (`-Og`, ...).
 /// `debug_info` keeps the debugging information.
 pub asyncify :: fn(path: string, opt: string, debug_info: bool) -> string!() needs Alloc + Env + Fs + Proc {
-    bytes := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_error(e))! }
-    modules := import_modules(bytes) else e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e)! }
+    bytes := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_error(e)) }
+    modules := import_modules(bytes) else e => { return !str.format("{} is not a WebAssembly module I can read: {}", path, e) }
     asyncified := false
     for m in modules {
         if m is "asyncify" { asyncified = true }
     }
-    if not asyncified { return () }
+    if not asyncified { return }
     tool := wasm_opt()
     argv := list(string)
-    argv.push(tool)!
-    argv.push(path)!
-    argv.push("--asyncify")!
+    argv.push(tool)
+    argv.push(path)
+    argv.push("--asyncify")
     // No import starts an unwind except those of the module `asyncify`, which the pass knows
     // about: naming a module that does not exist says so.
-    argv.push("--pass-arg=asyncify-imports@gamma.none")!
+    argv.push("--pass-arg=asyncify-imports@gamma.none")
     // Optimizing after the transformation recovers most of what it costs.
     // `wasm-opt` has no `-Og`: a Debug build's module is optimized at `-O1`.
-    if opt is not "-O0" { argv.push(if opt is "-Og" { "-O1" } else { opt })! }
-    if debug_info { argv.push("-g")! }
-    argv.push("-o")!
-    argv.push(path)!
+    if opt is not "-O0" { argv.push(if opt is "-Og" { "-O1" } else { opt }) }
+    if debug_info { argv.push("-g") }
+    argv.push("-o")
+    argv.push(path)
     out := process.output(argv.items) else e => {
-        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, run_error_text(e))!
+        return !str.format("this program switches fibers, which on WASI needs Binaryen's `wasm-opt` (https://github.com/WebAssembly/binaryen), but `{}` cannot be run: {}; install Binaryen or set WASM_OPT to its wasm-opt", tool, run_error_text(e))
     }
     if not process.success(out.status) {
-        return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))!
+        return !str.format("`{} --asyncify` failed:\n{}", tool, string(out.err.items))
     }
-    return ()
+    return
 }
 
-read_error :: fn(e: fs.ReadError) -> string needs Alloc => match e {
-    .Io(io) => loader.os_error_text(io)
-    .Alloc(_) => "out of memory"
-}
+read_error :: fn(e: IoError) -> string needs Alloc => loader.os_error_text(e)
 
-run_error_text :: fn(e: process.RunError) -> string needs Alloc => match e {
-    .Io(io) => loader.os_error_text(io)
-    .Alloc(_) => "out of memory"
-}
+run_error_text :: fn(e: IoError) -> string needs Alloc => loader.os_error_text(e)
 
 /// The module names of the imports of WebAssembly module `wasm`.
 import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
@@ -106,7 +100,7 @@ import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
         s := WasmReader(b: body, at: 0)
         count := try s.wasm_uleb()
         for _ in 0..count {
-            modules.push(try s.wasm_name())!
+            modules.push(try s.wasm_name())
             _ = try s.wasm_name()
             kind := try s.wasm_byte()
             match kind {
@@ -126,7 +120,7 @@ import_modules :: fn(wasm: []const u8) -> string!List(string) needs Alloc {
                     _ = try s.wasm_byte()
                     _ = try s.wasm_uleb()
                 }
-                _ => { return !str.format("unknown import kind {}", kind)! }
+                _ => { return !str.format("unknown import kind {}", kind) }
             }
         }
     }
@@ -171,7 +165,7 @@ wasm_limits :: fn(r: ^WasmReader) -> string!() {
     flags := try r.wasm_byte()
     _ = try r.wasm_uleb()
     if flags & 1 is not 0 { _ = try r.wasm_uleb() }
-    return ()
+    return
 }
 
 /// The error of reading imports, or "" when it succeeded.

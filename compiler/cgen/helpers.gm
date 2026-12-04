@@ -25,15 +25,15 @@ new_helpers :: fn() -> Helpers needs Alloc => Helpers(
 
 /// A C name for a helper of this `kind` (`eq`, `lt`, `hash`) for type `t`, made from the
 /// type's text.
-helper_name :: fn(h: ^Helpers, ty: ^CTypes, kind: string, t: Ty) -> string needs Alloc => h.names.keyed(str.format("gm_{}", kind)!, ty.show(t))
+helper_name :: fn(h: ^Helpers, ty: ^CTypes, kind: string, t: Ty) -> string needs Alloc => h.names.keyed(str.format("gm_{}", kind), ty.show(t))
 
 /// Registers a new helper of this `kind` for the type `t` in `memo` and declares it
 /// (`static ret name(params);`). Returns its name; the caller generates the body and passes
 /// it to `define_helper`.
 declare_helper :: fn(h: ^Helpers, ty: ^CTypes, memo: ^hash_map.HashMap(u32, string), kind: string, t: Ty, ret: string, params: string) -> string needs Alloc {
     name := h.helper_name(ty, kind, t)
-    memo.put(t.id, name)!
-    h.protos.write("static {} {}({});\n", ret, name, params)!
+    memo.put(t.id, name)
+    h.protos.write("static {} {}({});\n", ret, name, params)
     return name
 }
 
@@ -41,9 +41,9 @@ declare_helper :: fn(h: ^Helpers, ty: ^CTypes, memo: ^hash_map.HashMap(u32, stri
 /// is `inline`, as the small functions of an optimized build are: comparing two strings or
 /// hashing a key is less work than a call.
 define_helper :: fn(h: ^Helpers, name: string, ret: string, params: string, body: []const u8) needs Alloc {
-    h.bodies.write("static inline {} {}({}) {{\n", ret, name, params)!
-    h.bodies.extend(body)!
-    h.bodies.extend("}\n")!
+    h.bodies.write("static inline {} {}({}) {{\n", ret, name, params)
+    h.bodies.extend(body)
+    h.bodies.extend("}\n")
 }
 
 /// `bool f(const uint8_t *a, const uint8_t *b)`: `is` on values of type `t`.
@@ -55,46 +55,46 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     match ty.repr(t) {
         .Int(_, _, _), .Float(_), .Ptr => {
             c := ty.cty(t)
-            b.write("    return GM_LD({}, a) == GM_LD({}, b);\n", c, c)!
+            b.write("    return GM_LD({}, a) == GM_LD({}, b);\n", c, c)
         }
-        .Bool => b.extend("    return (a[0] != 0) == (b[0] != 0);\n")!
+        .Bool => b.extend("    return (a[0] != 0) == (b[0] != 0);\n")
         _ => match ty.kind(t) {
             .Tuple(elems, _) => {
                 offs := ty.offsets(t)
                 for i, et in enumerate(elems) {
                     f := h.eq_fn(ty, et)
-                    b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])!
+                    b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])
                 }
-                b.extend("    return true;\n")!
+                b.extend("    return true;\n")
             }
             .Array(len, elem, _) => {
                 esz := ty.size(elem)
                 if bytewise_eq(ty, elem) {
-                    b.write("    return memcmp(a, b, {}) == 0;\n", len * esz)!
+                    b.write("    return memcmp(a, b, {}) == 0;\n", len * esz)
                 } else {
                     f := h.eq_fn(ty, elem)
-                    b.write("    for (uint64_t i = 0; i < {}; i++) if (!{}(a + i * {}, b + i * {})) return false;\n", len, f, esz, esz)!
-                    b.extend("    return true;\n")!
+                    b.write("    for (uint64_t i = 0; i < {}; i++) if (!{}(a + i * {}, b + i * {})) return false;\n", len, f, esz, esz)
+                    b.extend("    return true;\n")
                 }
             }
             .Slice(_, elem) => {
                 esz := ty.size(elem)
-                b.write("    uintptr_t n = GM_LD(uintptr_t, a + {});\n", p)!
-                b.write("    if (n != GM_LD(uintptr_t, b + {})) return false;\n", p)!
-                b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")!
+                b.write("    uintptr_t n = GM_LD(uintptr_t, a + {});\n", p)
+                b.write("    if (n != GM_LD(uintptr_t, b + {})) return false;\n", p)
+                b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")
                 if bytewise_eq(ty, elem) {
-                    b.write("    return n == 0 || memcmp(pa, pb, n * {}) == 0;\n", esz)!
+                    b.write("    return n == 0 || memcmp(pa, pb, n * {}) == 0;\n", esz)
                 } else {
                     f := h.eq_fn(ty, elem)
-                    b.write("    for (uintptr_t i = 0; i < n; i++) if (!{}(pa + i * {}, pb + i * {})) return false;\n", f, esz, esz)!
-                    b.extend("    return true;\n")!
+                    b.write("    for (uintptr_t i = 0; i < n; i++) if (!{}(pa + i * {}, pb + i * {})) return false;\n", f, esz, esz)
+                    b.extend("    return true;\n")
                 }
             }
             .Optional(inner) => {
                 f := h.eq_fn(ty, inner)
                 flag := ty.offsets(t)[1]
-                b.write("    if (a[{}] != b[{}]) return false;\n", flag, flag)!
-                b.write("    return !a[{}] || {}(a, b);\n", flag, f)!
+                b.write("    if (a[{}] != b[{}]) return false;\n", flag, flag)
+                b.write("    return !a[{}] || {}(a, b);\n", flag, f)
             }
             .Result(err, ok) => {
                 fe := h.eq_fn(ty, err)
@@ -102,39 +102,39 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 offs := ty.offsets(t)
                 tg := offs[0]
                 pl := offs[1]
-                b.write("    if ((a[{}] != 0) != (b[{}] != 0)) return false;\n", tg, tg)!
-                b.write("    return a[{}] ? {}(a + {}, b + {}) : {}(a + {}, b + {});\n", tg, fe, pl, pl, fo, pl, pl)!
+                b.write("    if ((a[{}] != 0) != (b[{}] != 0)) return false;\n", tg, tg)
+                b.write("    return a[{}] ? {}(a + {}, b + {}) : {}(a + {}, b + {});\n", tg, fe, pl, pl, fo, pl, pl)
             }
             .Adt(_, _) => match ty.adt_of(t).kind {
                 .Struct(sd) => {
                     if u := sd.bits {
                         f := h.eq_fn(ty, u)
-                        b.write("    return {}(a, b);\n", f)!
+                        b.write("    return {}(a, b);\n", f)
                     } else {
                         offs := ty.offsets(t)
                         for i, fd in enumerate(sd.fields) {
                             f := h.eq_fn(ty, fd.ty)
-                            b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])!
+                            b.write("    if (!{}(a + {}, b + {})) return false;\n", f, offs[i], offs[i])
                         }
-                        b.extend("    return true;\n")!
+                        b.extend("    return true;\n")
                     }
                 }
                 .Union(tag, variants) => {
                     offs := ty.offsets(t)
                     tc := ty.cty(tag)
-                    b.write("    {} ta = GM_LD({}, a + {}), tb = GM_LD({}, b + {});\n", tc, tc, offs[0], tc, offs[0])!
-                    b.extend("    if (ta != tb) return false;\n")!
+                    b.write("    {} ta = GM_LD({}, a + {}), tb = GM_LD({}, b + {});\n", tc, tc, offs[0], tc, offs[0])
+                    b.extend("    if (ta != tb) return false;\n")
                     for v in variants {
                         if pt := v.payload {
                             f := h.eq_fn(ty, pt)
-                            b.write("    if (ta == ({}){}) return {}(a + {}, b + {});\n", tc, string(v.tag.to_decimal()), f, offs[1], offs[1])!
+                            b.write("    if (ta == ({}){}) return {}(a + {}, b + {});\n", tc, string(v.tag.to_decimal()), f, offs[1], offs[1])
                         }
                     }
-                    b.extend("    return true;\n")!
+                    b.extend("    return true;\n")
                 }
-                .CUnion(_) => b.extend("    return false;\n")!
+                .CUnion(_) => b.extend("    return false;\n")
             }
-            _ => b.extend("    return true;\n")!
+            _ => b.extend("    return true;\n")
         }
     }
     h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items)
@@ -157,7 +157,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     match ty.repr(t) {
         .Int(_, _, _), .Float(_), .Ptr, .Bool => {
             c := ty.cty(t)
-            b.write("    return GM_LD({}, a) < GM_LD({}, b);\n", c, c)!
+            b.write("    return GM_LD({}, a) < GM_LD({}, b);\n", c, c)
         }
         _ => match ty.kind(t) {
             .Tuple(elems, _) => {
@@ -166,9 +166,9 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                     fe := h.eq_fn(ty, et)
                     fl := h.less_fn(ty, et)
                     o := offs[i]
-                    b.write("    if (!{}(a + {}, b + {})) return {}(a + {}, b + {});\n", fe, o, o, fl, o, o)!
+                    b.write("    if (!{}(a + {}, b + {})) return {}(a + {}, b + {});\n", fe, o, o, fl, o, o)
                 }
-                b.extend("    return false;\n")!
+                b.extend("    return false;\n")
             }
             .Array(_, _, _), .Slice(_, _) => {
                 elem := t
@@ -183,38 +183,38 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
                 }
                 esz := ty.size(elem)
                 if n := array_len {
-                    b.write("    uintptr_t na = {}, nb = {};\n    const uint8_t *pa = a, *pb = b;\n", n, n)!
+                    b.write("    uintptr_t na = {}, nb = {};\n    const uint8_t *pa = a, *pb = b;\n", n, n)
                 } else {
-                    b.write("    uintptr_t na = GM_LD(uintptr_t, a + {}), nb = GM_LD(uintptr_t, b + {});\n", p, p)!
-                    b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")!
+                    b.write("    uintptr_t na = GM_LD(uintptr_t, a + {}), nb = GM_LD(uintptr_t, b + {});\n", p, p)
+                    b.extend("    const uint8_t *pa = GM_LD(void *, a), *pb = GM_LD(void *, b);\n")
                 }
                 if ty.repr(elem) is .Int(false, 8, 1) {
                     // Bytes compare as `memcmp` compares them.
-                    b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(pa, pb, m);\n    return c != 0 ? c < 0 : na < nb;\n")!
+                    b.extend("    uintptr_t m = na < nb ? na : nb;\n    int c = m == 0 ? 0 : memcmp(pa, pb, m);\n    return c != 0 ? c < 0 : na < nb;\n")
                 } else {
                     fe := h.eq_fn(ty, elem)
                     fl := h.less_fn(ty, elem)
-                    b.write("    for (uintptr_t i = 0; i < na && i < nb; i++) {{ if (!{}(pa + i * {}, pb + i * {})) return {}(pa + i * {}, pb + i * {}); }}\n", fe, esz, esz, fl, esz, esz)!
-                    b.extend("    return na < nb;\n")!
+                    b.write("    for (uintptr_t i = 0; i < na && i < nb; i++) {{ if (!{}(pa + i * {}, pb + i * {})) return {}(pa + i * {}, pb + i * {}); }}\n", fe, esz, esz, fl, esz, esz)
+                    b.extend("    return na < nb;\n")
                 }
             }
             .Adt(_, _) => match ty.adt_of(t).kind {
                 .Union(tag, _) => {
                     tc := ty.cty(tag)
                     o := ty.offsets(t)[0]
-                    b.write("    return GM_LD({}, a + {}) < GM_LD({}, b + {});\n", tc, o, tc, o)!
+                    b.write("    return GM_LD({}, a + {}) < GM_LD({}, b + {});\n", tc, o, tc, o)
                 }
                 .Struct(sd) => {
                     if u := sd.bits {
                         f := h.less_fn(ty, u)
-                        b.write("    return {}(a, b);\n", f)!
+                        b.write("    return {}(a, b);\n", f)
                     } else {
-                        b.extend("    return false;\n")!
+                        b.extend("    return false;\n")
                     }
                 }
-                _ => b.extend("    return false;\n")!
+                _ => b.extend("    return false;\n")
             }
-            _ => b.extend("    return false;\n")!
+            _ => b.extend("    return false;\n")
         }
     }
     h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items)
@@ -231,31 +231,31 @@ hash_scalar :: fn(ty: ^CTypes, t: Ty, at: string) -> ?string needs Alloc {
     match ty.repr(t) {
         .Int(signed, _, storage) => {
             c := ty.cty(t)
-            if storage > 8 { return str.format("gm_mix128(h, (unsigned __int128)GM_LD({}, {}))", c, at)! }
+            if storage > 8 { return str.format("gm_mix128(h, (unsigned __int128)GM_LD({}, {}))", c, at) }
             wide := if signed { "(uint64_t)(int64_t)" } else { "(uint64_t)" }
-            return str.format("gm_mix64(h, {}GM_LD({}, {}))", wide, c, at)!
+            return str.format("gm_mix64(h, {}GM_LD({}, {}))", wide, c, at)
         }
-        .Float(_) => return str.format("gm_mix_float(h, (double)GM_LD({}, {}))", ty.cty(t), at)!
-        .Bool => return str.format("gm_mix64(h, ({})[0] != 0)", at)!
-        .Ptr => return str.format("gm_mix64(h, (uint64_t)(uintptr_t)GM_LD(void *, {}))", at)!
+        .Float(_) => return str.format("gm_mix_float(h, (double)GM_LD({}, {}))", ty.cty(t), at)
+        .Bool => return str.format("gm_mix64(h, ({})[0] != 0)", at)
+        .Ptr => return str.format("gm_mix64(h, (uint64_t)(uintptr_t)GM_LD(void *, {}))", at)
         _ => return null
     }
 }
 
 /// The statement that mixes the value of type `t` at C address `at` into `h`.
 hash_step :: fn(h: ^Helpers, ty: ^CTypes, t: Ty, at: string) -> string needs Alloc {
-    if e := hash_scalar(ty, t, at) { return str.format("h = {};", e)! }
-    return str.format("h = {}({}, h);", h.hash_fn(ty, t), at)!
+    if e := hash_scalar(ty, t, at) { return str.format("h = {};", e) }
+    return str.format("h = {}({}, h);", h.hash_fn(ty, t), at)
 }
 
 /// The statements that mix the `count` (a C expression) elements of type `elem` at C
 /// address `data` into `h`: bytes eight at a time, others one by one.
 hash_elems :: fn(h: ^Helpers, ty: ^CTypes, elem: Ty, data: string, count: string) -> string needs Alloc {
     if .Int(signed, bits, _) := ty.repr(elem) and not signed and bits is 8 {
-        return str.format("    h = gm_mix_bytes(h, {}, {});\n", data, count)!
+        return str.format("    h = gm_mix_bytes(h, {}, {});\n", data, count)
     }
-    step := h.hash_step(ty, elem, str.format("{} + i * {}", data, ty.size(elem))!)
-    return str.format("    for (uint64_t i = 0; i < {}; i++) {}\n", count, step)!
+    step := h.hash_step(ty, elem, str.format("{} + i * {}", data, ty.size(elem)))
+    return str.format("    for (uint64_t i = 0; i < {}; i++) {}\n", count, step)
 }
 
 /// `uint64_t f(const uint8_t *v, uint64_t h)`: mixes the value into the hash state `h`.
@@ -265,7 +265,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     b := list(u8)
     p := ty.lay.target.ptr_bytes
     if e := hash_scalar(ty, t, "v") {
-        b.write("    return {};\n", e)!
+        b.write("    return {};\n", e)
         h.define_helper(name, "uint64_t", "const uint8_t *v, uint64_t h", b.items)
         return name
     }
@@ -273,55 +273,55 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
         .Tuple(elems, _) => {
             offs := ty.offsets(t)
             for i, et in enumerate(elems) {
-                b.write("    {}\n", h.hash_step(ty, et, str.format("v + {}", offs[i])!))!
+                b.write("    {}\n", h.hash_step(ty, et, str.format("v + {}", offs[i])))
             }
         }
-        .Array(len, elem, _) => b.extend(h.hash_elems(ty, elem, "v", str.format("{}", len)!))!
+        .Array(len, elem, _) => b.extend(h.hash_elems(ty, elem, "v", str.format("{}", len)))
         .Slice(_, elem) => {
-            b.write("    uint64_t n = GM_LD(uintptr_t, v + {}); const uint8_t *d = GM_LD(void *, v);\n", p)!
-            b.extend("    h = gm_mix64(h, n);\n")!
-            b.extend(h.hash_elems(ty, elem, "d", "n"))!
+            b.write("    uint64_t n = GM_LD(uintptr_t, v + {}); const uint8_t *d = GM_LD(void *, v);\n", p)
+            b.extend("    h = gm_mix64(h, n);\n")
+            b.extend(h.hash_elems(ty, elem, "d", "n"))
         }
         .Optional(inner) => {
             flag := ty.offsets(t)[1]
-            b.write("    uint8_t s = v[{}] != 0; h = gm_mix64(h, s);\n", flag)!
-            b.write("    if (s) {}\n", h.hash_step(ty, inner, "v"))!
+            b.write("    uint8_t s = v[{}] != 0; h = gm_mix64(h, s);\n", flag)
+            b.write("    if (s) {}\n", h.hash_step(ty, inner, "v"))
         }
         .Result(err, ok) => {
             offs := ty.offsets(t)
-            b.write("    uint8_t e = v[{}] != 0; h = gm_mix64(h, e);\n", offs[0])!
-            at := str.format("v + {}", offs[1])!
-            b.write("    if (e) {} else {}\n", h.hash_step(ty, err, at), h.hash_step(ty, ok, at))!
+            b.write("    uint8_t e = v[{}] != 0; h = gm_mix64(h, e);\n", offs[0])
+            at := str.format("v + {}", offs[1])
+            b.write("    if (e) {} else {}\n", h.hash_step(ty, err, at), h.hash_step(ty, ok, at))
         }
         .Adt(_, _) => match ty.adt_of(t).kind {
             .Struct(sd) => {
                 if u := sd.bits {
-                    b.write("    {}\n", h.hash_step(ty, u, "v"))!
+                    b.write("    {}\n", h.hash_step(ty, u, "v"))
                 } else {
                     offs := ty.offsets(t)
                     for i, fd in enumerate(sd.fields) {
-                        b.write("    {}\n", h.hash_step(ty, fd.ty, str.format("v + {}", offs[i])!))!
+                        b.write("    {}\n", h.hash_step(ty, fd.ty, str.format("v + {}", offs[i])))
                     }
                 }
             }
             .Union(tag, variants) => {
                 offs := ty.offsets(t)
                 tc := ty.cty(tag)
-                b.write("    {} tg = GM_LD({}, v + {});\n", tc, tc, offs[0])!
+                b.write("    {} tg = GM_LD({}, v + {});\n", tc, tc, offs[0])
                 for i, var in enumerate(variants) {
-                    b.write("    if (tg == ({}){}) {{\n", tc, string(var.tag.to_decimal()))!
-                    b.write("        h = gm_mix64(h, {});\n", i)!
+                    b.write("    if (tg == ({}){}) {{\n", tc, string(var.tag.to_decimal()))
+                    b.write("        h = gm_mix64(h, {});\n", i)
                     if pt := var.payload {
-                        b.write("        {}\n", h.hash_step(ty, pt, str.format("v + {}", offs[1])!))!
+                        b.write("        {}\n", h.hash_step(ty, pt, str.format("v + {}", offs[1])))
                     }
-                    b.extend("        return h;\n    }\n")!
+                    b.extend("        return h;\n    }\n")
                 }
             }
             .CUnion(_) => {}
         }
         _ => {}
     }
-    b.extend("    return h;\n")!
+    b.extend("    return h;\n")
     h.define_helper(name, "uint64_t", "const uint8_t *v, uint64_t h", b.items)
     return name
 }

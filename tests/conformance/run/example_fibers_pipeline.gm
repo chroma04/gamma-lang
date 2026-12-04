@@ -24,12 +24,12 @@ collect :: fn(limit: i64, take: usize, out: []i64) -> usize needs Out {
     with (handler Emit {
         emit(x, k) => {
             if n is take {
-                cancel k
+                k.cancel()
                 break
             }
             out[n] = x
             n += 1
-            resume k()
+            resume k
         }
     }) on stack[..] {
         defer print("  generator unwound\n")
@@ -50,7 +50,7 @@ filter_stage :: fn(limit: i64) needs Out2 {
     with (handler Emit {
         emit(x, k) => {
             if x % 2 is 0 { Out2.pass(x * 10) }
-            resume k()
+            resume k
         }
     }) on stack[..] {
         fib_gen(limit)
@@ -65,7 +65,7 @@ pipeline :: fn(limit: i64) -> (count: u32, sum: i64) {
         pass(x, k) => {
             count += 1
             sum += x
-            resume k()
+            resume k
         }
     }) on stack[..] {
         filter_stage(limit)
@@ -104,21 +104,21 @@ handler Task for ^Sched needs Alloc + Out {
     yield_now(self, k) => {
         _ = self.ready.push(k)
         r := pop_front(self)
-        resume r()
+        resume r
     }
     spawn(self, entry, id, k) => {
         mem := self.stacks[self.used * STACK..(self.used + 1) * STACK]
         self.used += 1
         self.live += 1
         _ = self.ready.push(@fiber(entry, id, mem))
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         r := pop_front(self)
-        resume r()
+        resume r
     }
 }
 

@@ -7,7 +7,7 @@ main :: fn() needs Out + Alloc {
     a := arena.new()
     defer a.deinit()
     s := with a.allocator() {
-        make(u8, 32) else return
+        make(u8, 32)
     }
     print("allocated {} bytes from the arena\n", s.len)
     // Wrong: `s` came from the arena, but the current allocator is the heap.

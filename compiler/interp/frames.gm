@@ -25,7 +25,7 @@ fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
 #noinline
 make_fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     i := us(f)
-    while m.infos.len <= i { m.infos.push(null)! }
+    while m.infos.len <= i { m.infos.push(null) }
     if x := m.infos[i] { return x }
     def := m.func(f)
     made := m.make_info(f, def.locals, def.body)
@@ -58,7 +58,7 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
     sizes := list(u64)
     aligns := list(u64)
     addressed := list(bool)
-    for _ in locals { addressed.push(false)! }
+    for _ in locals { addressed.push(false) }
     if b := body { mark_addressed(m, b, addressed.items) }
     mark_captured_addressed(m, f, 0, addressed.items)
     top: u64 = 0
@@ -68,12 +68,12 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
         word := n > 0 and n <= 8 and not addressed[i]
         if word { a = 8 }
         top = (top + a - 1) / a * a
-        offs.push(top)!
-        sizes.push(n)!
-        aligns.push(m.align(l.ty).max(1))!
+        offs.push(top)
+        sizes.push(n)
+        aligns.push(m.align(l.ty).max(1))
         top += if word { 8 } else { n }
     }
-    return new(FnInfo(offsets: offs.items, sizes: sizes.items, aligns: aligns.items, addressed: addressed.items, store_size: top, cost: 0))!
+    return new(FnInfo(offsets: offs.items, sizes: sizes.items, aligns: aligns.items, addressed: addressed.items, store_size: top, cost: 0))
 }
 
 /// The frame with handle `h`.
@@ -112,7 +112,7 @@ new_frame :: fn(m: ^Machine, fn_id: u32, info: ^FnInfo, ret: []u8, env: ?^Frame,
 /// `new_frame` takes it from.
 #noinline
 alloc_frame :: fn(m: ^Machine, info: ^FnInfo, ret: []u8) -> ^Frame needs Alloc {
-    fr := new(Frame(id: 0, handle: 0, fn_id: 0, info: info, ret: ret, env: null, store: empty_slice(u8), mem: empty_slice(u64), mem_buf: empty_slice(u64), allocs: list(u64), defers: list(Deferred), installing: null, is_clause_lit: false, next_free: null))!
+    fr := new(Frame(id: 0, handle: 0, fn_id: 0, info: info, ret: ret, env: null, store: empty_slice(u8), mem: empty_slice(u64), mem_buf: empty_slice(u64), allocs: list(u64), defers: list(Deferred), installing: null, is_clause_lit: false, next_free: null))
     fr.next_free = m.frame_pool
     m.frame_pool = fr
     m.pooled += 1
@@ -123,7 +123,7 @@ alloc_frame :: fn(m: ^Machine, info: ^FnInfo, ret: []u8) -> ^Frame needs Alloc {
 #noinline
 grow_mem_buf :: fn(m: ^Machine, fr: ^Frame, n: usize) needs Alloc {
     if fr.mem_buf.len > 0 { free(fr.mem_buf) }
-    fr.mem_buf = make_fill(n.max(8), u64(0))!
+    fr.mem_buf = make_fill(n.max(8), u64(0))
 }
 
 /// The handle of frame `fr` (by which function and handler values refer to it), given now if
@@ -134,7 +134,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
         m.frames[us(h)] = fr
         fr.handle = h + 1
     } else {
-        m.frames.push(fr)!
+        m.frames.push(fr)
         fr.handle = m.frames.len.to(u32)
     }
     return fr.handle
@@ -145,7 +145,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
 end_frame :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
     if fr.allocs.len > 0 or fr.defers.len > 0 or fr.handle is not 0 or m.pooled >= 256 {
         m.end_frame_slow(fr)
-        return ()
+        return
     }
     fr.next_free = m.frame_pool
     m.frame_pool = fr
@@ -163,13 +163,13 @@ end_frame_slow :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
     if fr.defers.len > 0 { fr.defers.clear() }
     if fr.handle is not 0 {
         m.frames[us(fr.handle - 1)] = null
-        m.free_frames.push(fr.handle - 1)!
+        m.free_frames.push(fr.handle - 1)
     }
     if m.pooled < 256 {
         fr.next_free = m.frame_pool
         m.frame_pool = fr
         m.pooled += 1
-        return ()
+        return
     }
     fr.allocs.deinit()
     fr.defers.deinit()
@@ -201,6 +201,6 @@ local_alloc :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32) -> Flow!u6
     off := us(fr.info.offsets[i])
     _ = m.mem.init(addr, fr.store[off..off + us(fr.info.sizes[i])])
     fr.mem[i] = addr
-    fr.allocs.push(addr)!
+    fr.allocs.push(addr)
     return addr
 }

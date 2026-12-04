@@ -58,7 +58,7 @@ quoted_char :: fn(text: string) -> string needs Alloc {
         '\n' => "'\\n'"
         '\t' => "'\\t'"
         '\r' => "'\\r'"
-        _ => str.format("'{}'", text[0..char_len(text)])!
+        _ => str.format("'{}'", text[0..char_len(text)])
     }
 }
 
@@ -78,13 +78,13 @@ sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
     value: u64 = 0
     while d := input.get(len) {
         if d < '0' or d > '9' { break }
-        if value is 0 and len > 0 { return !str.format("invalid leading zero in {}", sem_pos_name(pos))! }
-        value = value *? 10 +? u64(d - '0') else return !str.format("value of {} exceeds u64::MAX", sem_pos_name(pos))!
+        if value is 0 and len > 0 { return !str.format("invalid leading zero in {}", sem_pos_name(pos)) }
+        value = value *? 10 +? u64(d - '0') else return !str.format("value of {} exceeds u64::MAX", sem_pos_name(pos))
         len += 1
     }
     if len > 0 { return SemStep(value: value, rest: input[len..]) }
-    if input.len > 0 { return !str.format("unexpected character {} while parsing {}", quoted_char(input), sem_pos_name(pos))! }
-    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))!
+    if input.len > 0 { return !str.format("unexpected character {} while parsing {}", quoted_char(input), sem_pos_name(pos)) }
+    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
 /// The text after a wildcard `*`, `x` or `X` at the start of `input`.
@@ -96,8 +96,8 @@ sem_wildcard :: fn(input: string) -> ?(ch: u8, rest: string) {
 
 sem_dot :: fn(input: string, pos: SemPos) -> string!string needs Alloc {
     if input.starts_with(".") { return input[1..] }
-    if input.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(input), sem_pos_name(pos))! }
-    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))!
+    if input.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(input), sem_pos_name(pos)) }
+    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
 /// A pre-release or build identifier: dot-separated segments of `[0-9A-Za-z-]`. Returns
@@ -116,10 +116,10 @@ sem_identifier :: fn(input: string, pos: SemPos) -> string!(ident: string, rest:
         } else {
             if seg is 0 {
                 if acc is 0 and c is not '.' { return (ident: "", rest: input) }
-                return !str.format("empty identifier segment in {}", sem_pos_name(pos))!
+                return !str.format("empty identifier segment in {}", sem_pos_name(pos))
             }
             if pos is .Pre and seg > 1 and not nondigit and input[acc] is '0' {
-                return !str.format("invalid leading zero in {}", sem_pos_name(pos))!
+                return !str.format("invalid leading zero in {}", sem_pos_name(pos))
             }
             acc += seg
             if c is '.' {
@@ -162,7 +162,7 @@ pub parse_version :: fn(text: string) -> string!Version needs Alloc {
         v.build = id.ident
         rest = id.rest
     }
-    if rest.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(rest), sem_pos_name(pos))! }
+    if rest.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(rest), sem_pos_name(pos)) }
     return v
 }
 
@@ -263,7 +263,7 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
         rest := trim_spaces(w.rest)
         if rest.len is 0 { return VersionReq(comparators: list(Comparator)) }
         if rest.starts_with(",") {
-            return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])!
+            return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])
         }
         return !"unexpected character after wildcard in version req"
     }
@@ -274,15 +274,15 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
             if w := sem_wildcard(text) {
                 rest := trim_spaces(w.rest)
                 if rest.len is 0 or rest.starts_with(",") {
-                    return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])!
+                    return !str.format("wildcard req ({}) must be the only comparator in the version req", text[0..1])
                 }
             }
             return !e
         }
-        req.comparators.push(parsed.cmp)!
+        req.comparators.push(parsed.cmp)
         if parsed.rest.len is 0 { break }
         if not parsed.rest.starts_with(",") {
-            return !str.format("expected comma after {}, found {}", sem_pos_name(parsed.pos), quoted_char(parsed.rest))!
+            return !str.format("expected comma after {}, found {}", sem_pos_name(parsed.pos), quoted_char(parsed.rest))
         }
         text = trim_spaces(parsed.rest[1..])
         if depth + 1 is 31 { return !"excessive number of version comparators" }
@@ -298,9 +298,9 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
 /// `v` as text: `1.2.3-pre+build`.
 pub version_string :: fn(v: Version) -> string needs Alloc {
     out := list(u8)
-    out.write("{}.{}.{}", v.major, v.minor, v.patch)!
-    if v.pre.len > 0 { out.write("-{}", v.pre)! }
-    if v.build.len > 0 { out.write("+{}", v.build)! }
+    out.write("{}.{}.{}", v.major, v.minor, v.patch)
+    if v.pre.len > 0 { out.write("-{}", v.pre) }
+    if v.build.len > 0 { out.write("+{}", v.build) }
     return out.items
 }
 
@@ -309,7 +309,7 @@ req_string :: fn(req: ^const VersionReq) -> string needs Alloc {
     if req.comparators.len is 0 { return "*" }
     out := list(u8)
     for i, c in enumerate(req.comparators.items) {
-        if i > 0 { out.extend(", ")! }
+        if i > 0 { out.extend(", ") }
         out.extend(match c.op {
             .Exact => "="
             .Greater => ">"
@@ -319,18 +319,18 @@ req_string :: fn(req: ^const VersionReq) -> string needs Alloc {
             .Tilde => "~"
             .Caret => "^"
             .Wildcard => ""
-        })!
-        out.write("{}", c.major)!
+        })
+        out.write("{}", c.major)
         if m := c.minor {
-            out.write(".{}", m)!
+            out.write(".{}", m)
             if p := c.patch {
-                out.write(".{}", p)!
-                if c.pre.len > 0 { out.write("-{}", c.pre)! }
+                out.write(".{}", p)
+                if c.pre.len > 0 { out.write("-{}", c.pre) }
             } else if c.op is .Wildcard {
-                out.extend(".*")!
+                out.extend(".*")
             }
         } else if c.op is .Wildcard {
-            out.extend(".*")!
+            out.extend(".*")
         }
     }
     return out.items

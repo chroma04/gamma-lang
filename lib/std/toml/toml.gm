@@ -16,7 +16,7 @@
 //!
 //!     out := list(u8)
 //!     defer out.deinit()
-//!     ok(toml.write(&out, doc.root.as_table()?))
+//!     toml.write(&out, doc.root.as_table()!)
 //!     expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
 //! }
 //! ```
@@ -115,7 +115,6 @@ pub Error :: union {
     Invalid: (at: usize, what: string)
     /// Nesting deeper than the limit, at this byte offset.
     TooDeep: usize
-    Alloc: AllocError
 }
 
 /// A line and a column, counting from 1; the column counts bytes.
@@ -356,7 +355,7 @@ fail :: fn(at: usize, what: string) -> Error => .Invalid(at: at, what: what)
 
 new_table :: fn(p: ^Parser, kind: Kind) -> Error!^Table needs Alloc {
     p.ids += 1
-    return try new(Table(id: p.ids, kind: kind, entries: list(Slot)))
+    return new(Table(id: p.ids, kind: kind, entries: list(Slot)))
 }
 
 find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
@@ -364,10 +363,10 @@ find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
     return &t.entries[i]
 }
 
-add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() {
-    try p.index.put((t.id, key.name), t.entries.len.to(u32))
-    try t.entries.push(Slot(key: key.name, at: key.at, node: node))
-    return ()
+add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() needs Alloc {
+    p.index.put((t.id, key.name), t.entries.len.to(u32))
+    t.entries.push(Slot(key: key.name, at: key.at, node: node))
+    return
 }
 
 // Marks `t` and every table inside it complete.
@@ -419,14 +418,14 @@ freeze :: fn(n: Node) -> Error!Value needs Alloc {
         .Leaf(v) => return v
         .Table(t) => {
             entries := list(Entry)
-            try entries.reserve(t.entries.len)
-            for s in t.entries { try entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
+            entries.reserve(t.entries.len)
+            for s in t.entries { entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
             return .Table(entries.items)
         }
         .Array(a) => {
             items := list(Value)
-            try items.reserve(a.items.len)
-            for x in a.items { try items.push(try freeze(x)) }
+            items.reserve(a.items.len)
+            for x in a.items { items.push(try freeze(x)) }
             return .Array(items.items)
         }
     }
@@ -440,7 +439,7 @@ skip_space :: fn(p: ^Parser) {
 
 // Skips a comment, if one starts here, up to its line break.
 skip_comment :: fn(p: ^Parser) -> Error!() {
-    if peek(p) is not '#' { return () }
+    if peek(p) is not '#' { return }
     t := p.text
     i := p.pos + 1
     while i < t.len {
@@ -457,7 +456,7 @@ skip_comment :: fn(p: ^Parser) -> Error!() {
         }
     }
     p.pos = i
-    return ()
+    return
 }
 
 // Consumes a line break: true if there was one.
@@ -481,14 +480,14 @@ skip_blank :: fn(p: ^Parser) -> Error!() {
         try skip_comment(p)
         if not newline(p) { break }
     }
-    return ()
+    return
 }
 
 // After a key/value pair or a header: blanks, a comment, then the end of the line.
 end_of_line :: fn(p: ^Parser) -> Error!() {
     skip_space(p)
     try skip_comment(p)
-    if p.pos >= p.text.len or newline(p) { return () }
+    if p.pos >= p.text.len or newline(p) { return }
     return !fail(p.pos, "expected the end of the line")
 }
 
@@ -512,7 +511,7 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
             if p.pos is at { return !fail(at, "expected a key") }
             p.text[at..p.pos]
         }
-        try parts.push(Key(name: name, at: at))
+        parts.push(Key(name: name, at: at))
         skip_space(p)
         if peek(p) is not '.' { break }
         p.pos += 1
@@ -549,7 +548,7 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
     last := keys[keys.len - 1]
     if find(p, target, last.name) is not null { return !fail(last.at, "duplicate key") }
     try add(p, target, last, node)
-    return ()
+    return
 }
 
 // `[a.b]` or `[[a.b]]`: the table that the following keys go into.
@@ -600,12 +599,12 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
                 _ => return !fail(last.at, "the key is already defined")
             }
         } else {
-            a := try new(Array(items: list(Node), of_tables: true))
+            a := new(Array(items: list(Node), of_tables: true))
             try add(p, t, last, .Array(a))
             a
         }
         sub := try new_table(p, .Header)
-        try a.items.push(.Table(sub))
+        a.items.push(.Table(sub))
         return sub
     }
     if s := existing {
@@ -654,11 +653,11 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
 
 array :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
     p.pos += 1
-    a := try new(Array(items: list(Node), of_tables: false))
+    a := new(Array(items: list(Node), of_tables: false))
     while true {
         try skip_blank(p)
         if peek(p) is ']' { break }
-        try a.items.push(try value(p, depth + 1))
+        a.items.push(try value(p, depth + 1))
         try skip_blank(p)
         c := peek(p)
         if c is ',' {
@@ -725,24 +724,24 @@ utf8_len :: fn(t: string, i: usize) -> usize {
 }
 
 // Appends the character at `p.pos` of a string to `out`, checking it.
-string_char :: fn(p: ^Parser, out: ^List(u8)) -> Error!() {
+string_char :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
     t := p.text
     c := t[p.pos]
     if (c < 0x20 and c is not '\t') or c is 0x7f { return !fail(p.pos, "control characters must be escaped in a string") }
     if c < 0x80 {
-        try out.push(c)
+        out.push(c)
         p.pos += 1
-        return ()
+        return
     }
     n := utf8_len(t, p.pos)
     if n is 0 { return !fail(p.pos, "invalid UTF-8") }
-    try out.extend(t[p.pos..p.pos + n])
+    out.extend(t[p.pos..p.pos + n])
     p.pos += n
-    return ()
+    return
 }
 
 // The escape sequence at `p.pos` (a backslash), appended to `out`.
-escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() {
+escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
     t := p.text
     at := p.pos
     e := t.get(at + 1) else return !fail(at, "unterminated string")
@@ -757,9 +756,9 @@ escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() {
         _ => 0
     }
     if single is not 0 {
-        try out.push(single)
+        out.push(single)
         p.pos += 2
-        return ()
+        return
     }
     if e is not 'u' and e is not 'U' { return !fail(at, "invalid escape sequence") }
     n: usize = if e is 'u' { 4 } else { 8 }
@@ -771,9 +770,9 @@ escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() {
         cp = cp * 16 + d
     }
     if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) { return !fail(at, "the escape is not a Unicode scalar value") }
-    try unicode.append_rune(out, cp)
+    unicode.append_rune(out, cp)
     p.pos = at + 2 + n
-    return ()
+    return
 }
 
 hex_value :: fn(c: u8) -> u32 {
@@ -832,14 +831,14 @@ multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
         c := p.text[p.pos]
         if c is '"' {
             if extra := try closing(p, '"') {
-                for _ in 0..extra { try out.push('"') }
+                for _ in 0..extra { out.push('"') }
                 p.pos += 3 + extra
                 break
             }
-            try out.push('"')
+            out.push('"')
             p.pos += 1
         } else if newline(p) {
-            try out.push('\n')
+            out.push('\n')
         } else if c is '\\' {
             // A backslash at the end of a line removes the line break and the blanks
             // after it.
@@ -873,14 +872,14 @@ multiline_literal :: fn(p: ^Parser) -> Error!string needs Alloc {
         c := p.text[p.pos]
         if c is '\'' {
             if extra := try closing(p, '\'') {
-                for _ in 0..extra { try out.push('\'') }
+                for _ in 0..extra { out.push('\'') }
                 p.pos += 3 + extra
                 break
             }
-            try out.push('\'')
+            out.push('\'')
             p.pos += 1
         } else if newline(p) {
-            try out.push('\n')
+            out.push('\n')
         } else {
             try string_char(p, &out)
         }
@@ -1053,9 +1052,9 @@ Path :: struct {
 }
 
 /// Appends `table` to `out` as a TOML document.
-pub write :: fn(out: ^List(u8), table: []Entry) -> AllocError!() {
-    try write_table(out, table, null)
-    return ()
+pub write :: fn(out: ^List(u8), table: []Entry) needs Alloc {
+    write_table(out, table, null)
+    return
 }
 
 // Whether `v` is written as a section of its own rather than after `key =`.
@@ -1072,142 +1071,142 @@ all_tables :: fn(items: []Value) -> bool {
     return true
 }
 
-write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) -> AllocError!() {
+write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Alloc {
     for e in entries {
         if is_section(e.value) { continue }
-        try write_key(out, e.key)
-        try out.extend(" = ")
-        try write_value(out, e.value)
-        try out.push('\n')
+        write_key(out, e.key)
+        out.extend(" = ")
+        write_value(out, e.value)
+        out.push('\n')
     }
     for e in entries {
         here := Path(key: e.key, parent: path)
         match e.value {
             .Table(sub) => {
-                if out.len > 0 { try out.push('\n') }
-                try out.push('[')
-                try write_path(out, &here)
-                try out.extend("]\n")
-                try write_table(out, sub, &here)
+                if out.len > 0 { out.push('\n') }
+                out.push('[')
+                write_path(out, &here)
+                out.extend("]\n")
+                write_table(out, sub, &here)
             }
             .Array(items) => {
                 if not is_section(e.value) { continue }
                 for x in items {
-                    if out.len > 0 { try out.push('\n') }
-                    try out.extend("[[")
-                    try write_path(out, &here)
-                    try out.extend("]]\n")
-                    try write_table(out, x.as_table() else empty_slice(Entry), &here)
+                    if out.len > 0 { out.push('\n') }
+                    out.extend("[[")
+                    write_path(out, &here)
+                    out.extend("]]\n")
+                    write_table(out, x.as_table() else empty_slice(Entry), &here)
                 }
             }
             _ => {}
         }
     }
-    return ()
+    return
 }
 
-write_path :: fn(out: ^List(u8), path: ^const Path) -> AllocError!() {
+write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
     if parent := path.parent {
-        try write_path(out, parent)
-        try out.push('.')
+        write_path(out, parent)
+        out.push('.')
     }
-    try write_key(out, path.key)
-    return ()
+    write_key(out, path.key)
+    return
 }
 
-write_key :: fn(out: ^List(u8), key: string) -> AllocError!() {
+write_key :: fn(out: ^List(u8), key: string) needs Alloc {
     bare := key.len > 0
     for c in key {
         if not is_bare(c) { bare = false }
     }
-    if bare { try out.extend(key) } else { try write_string(out, key) }
-    return ()
+    if bare { out.extend(key) } else { write_string(out, key) }
+    return
 }
 
-write_string :: fn(out: ^List(u8), s: string) -> AllocError!() {
-    try out.push('"')
+write_string :: fn(out: ^List(u8), s: string) needs Alloc {
+    out.push('"')
     i: usize = 0
     while i < s.len {
         c := s[i]
         if c >= 0x80 {
             n := utf8_len(s, i)
             if n is 0 {
-                try out.extend("\u{fffd}")
+                out.extend("\u{fffd}")
                 i += 1
             } else {
-                try out.extend(s[i..i + n])
+                out.extend(s[i..i + n])
                 i += n
             }
             continue
         }
         i += 1
         match c {
-            '"' => try out.extend("\\\"")
-            '\\' => try out.extend("\\\\")
-            '\n' => try out.extend("\\n")
-            '\t' => try out.extend("\\t")
-            '\r' => try out.extend("\\r")
-            _ => if c < 0x20 or c is 0x7f { try out.write("\\u{:04x}", c) } else { try out.push(c) }
+            '"' => out.extend("\\\"")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            '\t' => out.extend("\\t")
+            '\r' => out.extend("\\r")
+            _ => if c < 0x20 or c is 0x7f { out.write("\\u{:04x}", c) } else { out.push(c) }
         }
     }
-    try out.push('"')
-    return ()
+    out.push('"')
+    return
 }
 
-write_value :: fn(out: ^List(u8), v: Value) -> AllocError!() {
+write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
     match v {
-        .String(s) => try write_string(out, s)
-        .Integer(n) => try out.write("{}", n)
+        .String(s) => write_string(out, s)
+        .Integer(n) => out.write("{}", n)
         .Float(x) => {
             if x.is_nan() {
-                try out.extend("nan")
+                out.extend("nan")
             } else if x.is_inf() {
-                try out.extend(if x < 0.0 { "-inf" } else { "inf" })
+                out.extend(if x < 0.0 { "-inf" } else { "inf" })
             } else {
                 start := out.len
-                try out.write("{}", x)
+                out.write("{}", x)
                 plain := true
                 for c in out[start..] {
                     if c is '.' or c is 'e' { plain = false }
                 }
-                if plain { try out.extend(".0") }
+                if plain { out.extend(".0") }
             }
         }
-        .Bool(b) => try out.extend(if b { "true" } else { "false" })
-        .Datetime(d) => try write_datetime(out, d)
+        .Bool(b) => out.extend(if b { "true" } else { "false" })
+        .Datetime(d) => write_datetime(out, d)
         .Array(items) => {
-            try out.push('[')
+            out.push('[')
             for i, x in enumerate(items) {
-                if i > 0 { try out.extend(", ") }
-                try write_value(out, x)
+                if i > 0 { out.extend(", ") }
+                write_value(out, x)
             }
-            try out.push(']')
+            out.push(']')
         }
         .Table(entries) => {
             if entries.len is 0 {
-                try out.extend("{}")
-                return ()
+                out.extend("{}")
+                return
             }
-            try out.extend("{ ")
+            out.extend("{ ")
             for i, e in enumerate(entries) {
-                if i > 0 { try out.extend(", ") }
-                try write_key(out, e.key)
-                try out.extend(" = ")
-                try write_value(out, e.value)
+                if i > 0 { out.extend(", ") }
+                write_key(out, e.key)
+                out.extend(" = ")
+                write_value(out, e.value)
             }
-            try out.extend(" }")
+            out.extend(" }")
         }
     }
-    return ()
+    return
 }
 
-write_datetime :: fn(out: ^List(u8), d: Datetime) -> AllocError!() {
+write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
     if date := d.date {
-        try out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day)
-        if d.clock is not null { try out.push('T') }
+        out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day)
+        if d.clock is not null { out.push('T') }
     }
     if c := d.clock {
-        try out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second)
+        out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second)
         if c.nanosecond > 0 {
             frac := c.nanosecond
             width: usize = 9
@@ -1215,22 +1214,22 @@ write_datetime :: fn(out: ^List(u8), d: Datetime) -> AllocError!() {
                 frac /= 10
                 width -= 1
             }
-            try out.push('.')
+            out.push('.')
             buf: [9]u8 = ---
             for k in 0..width {
                 buf[width - 1 - k] = '0' + (frac % 10).to(u8)
                 frac /= 10
             }
-            try out.extend(buf[0..width])
+            out.extend(buf[0..width])
         }
         if off := d.offset {
             if off is 0 {
-                try out.push('Z')
+                out.push('Z')
             } else {
                 m := if off < 0 { -i32(off) } else { i32(off) }
-                try out.write("{}{:02}:{:02}", if off < 0 { "-" } else { "+" }, m / 60, m % 60)
+                out.write("{}{:02}:{:02}", if off < 0 { "-" } else { "+" }, m / 60, m % 60)
             }
         }
     }
-    return ()
+    return
 }

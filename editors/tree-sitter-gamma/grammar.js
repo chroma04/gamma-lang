@@ -103,6 +103,8 @@ module.exports = grammar({
     [$.foreign_block, $.identifier],
     [$.handler_expression, $.identifier],
     [$.handler_declaration, $.identifier],
+    [$._installed_effect, $._primary_expression],
+    [$._installed_effect, $.label],
   ],
 
   rules: {
@@ -175,7 +177,7 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // name :: value      names : T : value      names : T = value      names := value
+    // name :: value      names : T = value      names := value
     const_declaration: $ => prec.dynamic(1, seq(
       field('name', $._lhs_list),
       '::',
@@ -185,7 +187,7 @@ module.exports = grammar({
       field('name', $._lhs_list),
       ':',
       field('type', $._type),
-      choice(':', '='),
+      '=',
       field('value', $._rhs_list),
     ),
     short_declaration: $ => seq(
@@ -216,7 +218,6 @@ module.exports = grammar({
       $.defer_statement,
       $.when_statement,
       $.while_statement,
-      $.cancel_statement,
       $.block,
       $._expression,
     ),
@@ -231,8 +232,6 @@ module.exports = grammar({
       choice('defer', 'errdefer'),
       choice($.block, $.assignment_statement, $._expression),
     ),
-
-    cancel_statement: $ => seq('cancel', $._expression),
 
     when_statement: $ => seq(
       'when',
@@ -512,10 +511,14 @@ module.exports = grammar({
     with_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),
       'with',
-      commaSep1(field('handler', $._expression)),
+      commaSep1(seq(optional(seq(field('installs', $.installed_effects), ':')), field('handler', $._expression))),
       optional(seq('on', field('on', $._expression))),
       field('body', $.block),
     ),
+
+    // `Out + Err: h` in a `with` head: the effects a handler value installs.
+    installed_effects: $ => seq($._installed_effect, repeat(seq('+', $._installed_effect))),
+    _installed_effect: $ => seq($.identifier, repeat(seq('.', $.identifier)), optional($.arguments)),
 
     for_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),
@@ -543,7 +546,7 @@ module.exports = grammar({
       optional($._expression),
     )),
     continue_expression: $ => prec.right(seq('continue', optional(field('label', $.label)))),
-    resume_expression: $ => prec.right(seq('resume', $._expression)),
+    resume_expression: $ => prec.right(seq('resume', field('continuation', $._expression), optional(seq(',', field('value', $._expression))))),
 
     import_expression: $ => seq('import', $._string),
 

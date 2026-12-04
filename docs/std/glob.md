@@ -21,7 +21,7 @@ test "match names and find files" {
         for p in found { free(p) }
         found.deinit()
     }
-    for r in glob.glob("src/**/*.gm") { ok(found.push(ok(dupe(ok(r).path)))) }
+    for r in glob.glob("src/**/*.gm") { found.push(dupe(ok(r).path)) }
     expect_eq(found.len, 2)
     expect_eq(found[0], "src/main.gm")                // in sorted order
     expect_eq(found[1], "src/util/str.gm")

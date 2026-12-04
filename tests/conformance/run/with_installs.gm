@@ -1,0 +1,41 @@
+// A `with` item names the effects it installs from a value whose type handles several
+// (§12.7); naming fewer leaves the others to the handlers outside.
+Note :: effect { note: fn(s: string) }
+Tally :: effect { add: fn(n: i32) }
+
+Book :: struct { notes: i32 = 0, total: i32 = 0 }
+
+handler Note for ^Book needs Out {
+    note(self, s) => { self.notes += 1; print("book: {}\n", s) }
+}
+
+handler Tally for ^Book {
+    add(self, n) => { self.total += n }
+}
+
+work :: fn() needs Note + Tally {
+    Note.note("one")
+    Tally.add(5)
+    Tally.add(7)
+}
+
+main :: fn() needs Out + Alloc {
+    b := Book()
+    with Note + Tally: &b { work() }
+    print("notes {} total {}\n", b.notes, b.total)
+    outer := Book()
+    inner := Book()
+    with Tally: &outer {
+        with Note + Tally: &inner {
+            with Note: &b { work() }      // Note goes to `b`, Tally to `inner`
+        }
+    }
+    print("b {} {}, inner {} {}, outer {} {}\n", b.notes, b.total, inner.notes, inner.total, outer.notes, outer.total)
+    lines := list(u8)
+    defer lines.deinit()
+    lo := io.ListOut(list: &lines)
+    with Out: &lo { print("captured") }
+    print("[{}]\n", string(lines[..]))
+}
+
+io :: import "std/io"

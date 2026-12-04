@@ -4,21 +4,21 @@ show :: fn(l: ^const List(i32)) needs Out {
     print("(len {})\n", l.items.len)
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     l := list(i32)
     defer l.deinit()
-    try l.reserve(10)
-    for i in 0..5 { try l.push(i * 10) }
+    l.reserve(10)
+    for i in 0..5 { l.push(i * 10) }
     show(&l)
-    try l.insert(0, -1)
-    try l.insert(3, 15)
-    try l.insert(l.items.len, 99)
+    l.insert(0, -1)
+    l.insert(3, 15)
+    l.insert(l.items.len, 99)
     show(&l)
     print("removed {}\n", l.remove(1))
     print("swap-removed {}\n", l.swap_remove(0))
     show(&l)
     more := [3]i32(7, 8, 9)
-    try l.extend(more[..])
+    l.extend(more[..])
     show(&l)
     l.truncate(3)
     show(&l)
@@ -26,7 +26,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show(&l)
     big := list(u8)
     defer big.deinit()
-    for i in 0..100 { try big.insert(0, i.to(u8)) }
+    for i in 0..100 { big.insert(0, i.to(u8)) }
     print("{} {} {}\n", big.items.len, big.items[0], big.items[99])
     return ()
 }

@@ -1,0 +1,15 @@
+//! stage: check
+// An `Allocator` handler passes running out on to the `Alloc` handler outside its
+// `with` (§15.2), so a function that installs one performs `Alloc`; `trapping(a)` is a
+// handler that needs none.
+fixed_buffer :: import "std/fixed_buffer"
+
+passes_on :: fn(fb: ^fixed_buffer.FixedBuffer) -> usize {
+    with fb.allocator() { return make(u8, 4).len } //~ ERROR this handler passes `Alloc` on to the handler outside its `with`
+}
+
+traps :: fn(fb: ^fixed_buffer.FixedBuffer) -> usize {
+    with trapping(fb.allocator()) { return make(u8, 4).len }
+}
+
+main :: fn() {}

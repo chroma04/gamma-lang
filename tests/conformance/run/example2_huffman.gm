@@ -43,7 +43,7 @@ assign :: fn(nodes: []const Node, at: i32, bits: u32, len: u8, table: []Code) {
     assign(nodes, n.right, (bits << 1) | 1, len + 1, table)
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     freq := [256]u32(fill: 0)
     for c in bytes(TEXT) { freq[c] += 1 }
 
@@ -53,8 +53,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     defer live.deinit()
     for s in 0..256 {
         if freq[s] > 0 {
-            try live.push(nodes.items.len.to(i32))
-            try nodes.push(Node(weight: freq[s], sym: s.to(u8)))
+            live.push(nodes.items.len.to(i32))
+            nodes.push(Node(weight: freq[s], sym: s.to(u8)))
         }
     }
     print("{} symbols, {} bytes\n", live.items.len, TEXT.len)
@@ -62,11 +62,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // so the two lightest are popped from the end; ties go to the older node.
     while live.items.len > 1 {
         live.items.sort_by_key(fn(i) => (0 - i64(nodes.items[i^.to(usize)].weight), 0 - i64(i^)))
-        a := live.pop()?
-        b := live.pop()?
+        a := live.pop()!
+        b := live.pop()!
         w := nodes.items[a.to(usize)].weight + nodes.items[b.to(usize)].weight
-        try live.push(nodes.items.len.to(i32))
-        try nodes.push(Node(weight: w, left: a, right: b))
+        live.push(nodes.items.len.to(i32))
+        nodes.push(Node(weight: w, left: a, right: b))
     }
     root := live.items[0]
     table := [256]Code(fill: Code())
@@ -82,7 +82,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         print("{}: len {} bits {}\n", s, c.len, fmt.bin(c.bits, buf[..]))
     }
 
-    packed := try make(u8, (total_bits + 7) / 8)
+    packed := make(u8, (total_bits + 7) / 8)
     defer free(packed)
     w := BitWriter(buf: packed)
     for c in bytes(TEXT) {
@@ -97,7 +97,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     for i in 0..4 { print("{} ", fmt.hex(packed[i], hex[..])) }
     print("\n")
 
-    decoded := try make(u8, TEXT.len)
+    decoded := make(u8, TEXT.len)
     defer free(decoded)
     n: usize = 0
     at := root

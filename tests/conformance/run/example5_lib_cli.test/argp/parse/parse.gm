@@ -14,7 +14,6 @@ pub Error :: union {
     MissingPositional: string
     Extra: string
     Help
-    Memory: AllocError
 }
 
 /// Prints a one-line description of a parse failure.
@@ -30,18 +29,17 @@ pub report :: fn(e: Error) needs Out {
         .MissingPositional(n) => print("missing argument <{}>\n", n)
         .Extra(a) => print("unexpected argument `{}`\n", a)
         .Help => print("help requested\n")
-        .Memory(_) => print("out of memory\n")
     }
 }
 
 /// Validates `text` against the option's kind and records it.
 store :: fn(m: ^matches.Matches, o: ^const spec.Opt, text: string) -> Error!() needs Alloc {
     match o.kind {
-        .Str => try m.set(o.name, .Str(text))
+        .Str => m.set(o.name, .Str(text))
         .Int(fits) => {
             n := str.parse_int(i64, text) else return !.BadValue(name: o.name, text: text)
             if not fits(n) { return !.OutOfRange(name: o.name, text: text) }
-            try m.set(o.name, .Int(n))
+            m.set(o.name, .Int(n))
         }
         .Choice(names) => {
             ok := false
@@ -49,7 +47,7 @@ store :: fn(m: ^matches.Matches, o: ^const spec.Opt, text: string) -> Error!() n
                 if nm is text { ok = true }
             }
             if not ok { return !.NotAChoice(name: o.name, text: text) }
-            try m.set(o.name, .Str(text))
+            m.set(o.name, .Str(text))
         }
         .Flag, .Count => {}
     }
@@ -66,12 +64,12 @@ take :: fn(m: ^matches.Matches, o: ^const spec.Opt, attached: ?string, args: []c
     match o.kind {
         .Flag => {
             if attached is not null { return !.NoValueAllowed(o.name) }
-            try m.set(o.name, .Flag(true))
+            m.set(o.name, .Flag(true))
             return next
         }
         .Count => {
             if attached is not null { return !.NoValueAllowed(o.name) }
-            try m.set(o.name, .Count(m.count(o.name) + 1))
+            m.set(o.name, .Count(m.count(o.name) + 1))
             return next
         }
         _ => {
@@ -97,8 +95,8 @@ finish :: fn(sp: ^const spec.Spec, m: ^matches.Matches) -> Error!() needs Alloc 
             continue
         }
         match o.kind {
-            .Flag => try m.set(o.name, .Flag(false))
-            .Count => try m.set(o.name, .Count(0))
+            .Flag => m.set(o.name, .Flag(false))
+            .Count => m.set(o.name, .Count(0))
             _ => if o.required { return !.MissingRequired(o.name) }
         }
     }
@@ -124,7 +122,7 @@ pub parse :: fn(sp: ^const spec.Spec, args: []const string) -> Error!matches.Mat
         a := args[i]
         i += 1
         if only_positional or a.len < 2 or a[0] is not '-' {
-            try m.push_positional(a)
+            m.push_positional(a)
             continue
         }
         if a is "--" {

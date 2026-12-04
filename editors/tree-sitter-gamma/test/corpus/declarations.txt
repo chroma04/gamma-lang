@@ -230,7 +230,7 @@ f :: fn() {
     a := 1
     b :: 2
     c: i32 = 3
-    d: i32 : 4
+    d :: i32(4)
     e, g := 1, 2
     x, y: f64 = 1.0, 2.0
     buf: [64]u8 = ---
@@ -256,10 +256,12 @@ f :: fn() {
           (identifier)
           (identifier)
           (integer_literal))
-        (typed_declaration
+        (const_declaration
           (identifier)
-          (identifier)
-          (integer_literal))
+          (call_expression
+            (identifier)
+            (arguments
+              (integer_literal))))
         (short_declaration
           (identifier)
           (identifier)

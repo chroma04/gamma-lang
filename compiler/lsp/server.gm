@@ -91,7 +91,7 @@ code_actions :: fn(params: Value) -> Value needs Alloc {
             e := obj()
             e.put("changes", field(fx, "changes"))
             o.put("edit", e.value())
-            actions.push(o.value())!
+            actions.push(o.value())
         }
     }
     return array(actions.items)
@@ -151,7 +151,7 @@ syntax_error :: fn(bytes: []const u8, offset: usize, at_end: bool) -> string nee
     // a key, `:` the colon, `v` a value, `,` a comma or `}`; in an array `[` a value or `]`,
     // `a` a value, `;` a comma or `]`.
     stack := list(u8)
-    stack.push('0')!
+    stack.push('0')
     i: usize = 0
     word_start: usize = 0
     word_end: usize = 0
@@ -178,7 +178,7 @@ syntax_error :: fn(bytes: []const u8, offset: usize, at_end: bool) -> string nee
             stack[top] = if value_start { after_value(st) } else { ':' }
         } else if value_start and (c is '{' or c is '[') {
             stack[top] = after_value(st)
-            stack.push(c)!
+            stack.push(c)
             stack[stack.len - 1] = if c is '{' { '{' } else { '[' }
             i += 1
             done = true
@@ -284,11 +284,10 @@ parse_error_text :: fn(bytes: []const u8, e: json.ParseError) -> string needs Al
             offset = o
             what = "recursion limit exceeded"
         }
-        .Memory(_) => return "out of memory"
     }
     p := json.position(bytes, offset)
     column := if at_eof and p.column > 0 { p.column - 1 } else { p.column }
-    return str.format("{} at line {} column {}", what, p.line, column)!
+    return str.format("{} at line {} column {}", what, p.line, column)
 }
 
 handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
@@ -385,7 +384,7 @@ did_open :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
     if not is_gm_file(raw) { return }
     version := as_i64(field(td, "version")) else 0
     path := load.canonical_path(raw)
-    srv.docs.put(path, Doc(uri: dupe(uri)!, version: version, text: dupe(body)!))!
+    srv.docs.put(path, Doc(uri: dupe(uri), version: version, text: dupe(body)))
     srv.invalidate(path)
 }
 
@@ -400,7 +399,7 @@ did_change :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
     // The last change holds the whole text.
     if changes := as_array(field(params, "contentChanges")) {
         if changes.len > 0 {
-            if body := as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body)! }
+            if body := as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body) }
         }
     }
     srv.invalidate(path)
@@ -411,14 +410,14 @@ did_change :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
 register_watchers :: fn(srv: ^Server) needs Alloc + Fs + Out {
     if not srv.can_watch { return }
     srv.next_request += 1
-    id := str.format("gamma-register-{}", srv.next_request)!
+    id := str.format("gamma-register-{}", srv.next_request)
     w1 := obj()
     w1.put("globPattern", text("**/*.gm"))
     w2 := obj()
     w2.put("globPattern", text("**/gamma.toml"))
     ws := list(Value)
-    ws.push(w1.value())!
-    ws.push(w2.value())!
+    ws.push(w1.value())
+    ws.push(w2.value())
     ro := obj()
     ro.put("watchers", array(ws.items))
     reg := obj()
@@ -483,12 +482,12 @@ is_gm_file :: fn(p: string) -> bool needs Alloc {
 /// Marks the analyses that read the file at `path` as out of date.
 invalidate :: fn(srv: ^Server, path: string) needs Alloc {
     dir := dir_of(path)
-    srv.stale.put(dir, true)!
+    srv.stale.put(dir, true)
     for kv in srv.analyses.entries() {
         a := kv.value
         for fe in a.files.entries() {
             if dir_of(fe.key) is dir {
-                srv.stale.put(kv.key, true)!
+                srv.stale.put(kv.key, true)
                 break
             }
         }
@@ -517,8 +516,8 @@ watched_files_changed :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
         everything = true
     }
     if everything {
-        for kv in srv.analyses.entries() { srv.stale.put(kv.key, true)! }
-        for d in srv.open_dirs() { srv.stale.put(d, true)! }
+        for kv in srv.analyses.entries() { srv.stale.put(kv.key, true) }
+        for d in srv.open_dirs() { srv.stale.put(d, true) }
     }
 }
 
@@ -526,7 +525,7 @@ watched_files_changed :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
 
 open_dirs :: fn(srv: ^const Server) -> List(string) needs Alloc {
     dirs := list(string)
-    for kv in srv.docs.entries() { dirs.push(dir_of(kv.key))! }
+    for kv in srv.docs.entries() { dirs.push(dir_of(kv.key)) }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
     dirs.truncate(dirs.items.dedup())
     return dirs
@@ -546,13 +545,13 @@ refresh :: fn(srv: ^Server) needs Fx {
 
 overlays :: fn(srv: ^const Server) -> List(load.Overlay) needs Alloc {
     out := list(load.Overlay)
-    for kv in srv.docs.entries() { out.push(load.Overlay(path: kv.key, text: kv.value.text))! }
+    for kv in srv.docs.entries() { out.push(load.Overlay(path: kv.key, text: kv.value.text)) }
     return out
 }
 
 uri_map :: fn(srv: ^const Server) -> UriMap needs Alloc {
     m := UriMap(uris: hash_map.hash_map(string, string))
-    for kv in srv.docs.entries() { m.uris.put(kv.key, kv.value.uri)! }
+    for kv in srv.docs.entries() { m.uris.put(kv.key, kv.value.uri) }
     return m
 }
 
@@ -575,20 +574,20 @@ ensure :: fn(srv: ^Server, dir: string) needs Fx {
     _ = srv.stale.remove(dir)
     srv.publish(dir, a)
     if old := srv.analyses.get(dir) { release(old) }
-    srv.analyses.put(dir, a)!
+    srv.analyses.put(dir, a)
 }
 
 publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
     uris := srv.uri_map()
     diags := a.diagnostics(srv.enc, &uris)
     targets := list(string)
-    for d in diags { targets.push(d.path)! }
+    for d in diags { targets.push(d.path) }
     for kv in srv.docs.entries() {
-        if dir_of(kv.key) is dir and kv.key not in targets { targets.push(kv.key)! }
+        if dir_of(kv.key) is dir and kv.key not in targets { targets.push(kv.key) }
     }
     if old := srv.published.get(dir) {
         for p in old {
-            if p not in targets { targets.push(p)! }
+            if p not in targets { targets.push(p) }
         }
     }
     targets.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
@@ -606,8 +605,8 @@ publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
         notify("textDocument/publishDiagnostics", params.value())
     }
     paths := list(string)
-    for d in diags { paths.push(d.path)! }
-    srv.published.put(dir, paths)!
+    for d in diags { paths.push(d.path) }
+    srv.published.put(dir, paths)
 }
 
 // --- requests ---
@@ -638,7 +637,7 @@ request :: fn(srv: ^Server, id: Value, method: string, params: Value) needs Fx {
         }
         // An internal error on demand, to test the supervisor: only with the variable set.
         "gamma/debugTrap" if Env.var("GAMMA_LSP_DEBUG_TRAP") is not null => trap("gamma/debugTrap")
-        _ => respond_error(id, METHOD_NOT_FOUND, str.format("method not found: {}", method)!)
+        _ => respond_error(id, METHOD_NOT_FOUND, str.format("method not found: {}", method))
     }
 }
 
@@ -692,7 +691,7 @@ initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
 /// The document a request is about.
 target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
     uri := as_str(path2(params, "textDocument", "uri")) else return !fail(INVALID_PARAMS, "missing textDocument.uri")
-    raw := uri_to_path(uri) else return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri)!)
+    raw := uri_to_path(uri) else return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri))
     return load.canonical_path(raw)
 }
 
@@ -774,7 +773,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
         } else {
             // The text up to the dot did not check as a receiver: check it again without
             // the dot and what follows it up to the cursor.
-            patched := str.format("{}{}", t[0..mc.dot], t[off..])!
+            patched := str.format("{}{}", t[0..mc.dot], t[off..])
             ovs := srv.overlays()
             replaced := false
             for i in 0..ovs.len {
@@ -783,7 +782,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
                     replaced = true
                 }
             }
-            if not replaced { ovs.push(load.Overlay(path: path, text: patched))! }
+            if not replaced { ovs.push(load.Overlay(path: path, text: patched)) }
             b := check_module(dir, ovs.items, path)
             if f := b.file_id(path) {
                 bcx := Ctx(a: b, enc: srv.enc, uris: &uris)

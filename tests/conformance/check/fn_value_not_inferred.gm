@@ -6,7 +6,7 @@ str :: import "std/str"
 three :: fn() -> i32 => 3
 id :: fn(T: type, x: T) -> T => x
 call :: fn(f: ^fn() -> i32) -> i32 => f()
-log :: fn(A: type, template :: string, args: ..A) -> string needs Alloc => str.format(template, ..args)!
+log :: fn(A: type, template :: string, args: ..A) -> string needs Alloc => str.format(template, ..args)
 
 inferred :: fn() needs Alloc {
     _ = id(three)                                     //~ ERROR cannot be inferred from the function `three`

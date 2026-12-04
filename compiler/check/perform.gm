@@ -12,7 +12,7 @@ available :: fn(cx: ^const FnCx, eff: u32) -> []EffectRef needs Alloc {
             for x in out {
                 if types.cmp_ref(&x, &e) is 0 { seen = true }
             }
-            if not seen { out.push(e)! }
+            if not seen { out.push(e) }
         }
     }
     add(cx.declared.effects)
@@ -28,8 +28,8 @@ available :: fn(cx: ^const FnCx, eff: u32) -> []EffectRef needs Alloc {
 /// For a generic effect the instantiation is the one available, or the one the arguments
 /// give.
 perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    info := cx.s.effects[usize(eff)]
-    o := info.ops[usize(op)]
+    info := cx.s.effects[eff]
+    o := info.ops[op]
     if info.params.len is 0 {
         bound := cx.bind_args(o.params, info.module, args, span, "operation") else return error_expr(cx.s, span)
         eref := types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
@@ -54,7 +54,7 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
         if i < o.params.len {
             cx.s.match_params(o.params[i].ty, cx.infer.resolve(cx.s, v.ty), &binds)
         }
-        probe.push(v^)!
+        probe.push(v^)
     }
     complete := true
     gargs := list(types.GenericArg)
@@ -63,7 +63,7 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
             complete = false
             break
         }
-        gargs.push(.Type(t))!
+        gargs.push(.Type(t))
     }
     eref := types.EffectRef(eff: eff, args: gargs.items)
     if complete {
@@ -77,7 +77,7 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
         eref = one
     } else {
         what := if avail.len is 0 { "no instantiation is available here" } else { "several are available" }
-        cx.error(span, str.format("cannot infer which `{}` this performs; {}", info.name, what)!)
+        cx.error(span, str.format("cannot infer which `{}` this performs; {}", info.name, what))
         return error_expr(cx.s, span)
     }
     m := effect_map(info.params, eref.args)
@@ -85,25 +85,25 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
     for i in 0..probe.len {
         v := &probe[i]
         if i < o.params.len {
-            vals.push(cx.coerce(v, cx.s.subst(o.params[i].ty, m))^)!
+            vals.push(cx.coerce(v, cx.s.subst(o.params[i].ty, m))^)
         } else {
             cx.error(v.span, "too many arguments")
         }
     }
     if vals.len < o.params.len or positional is not args.len {
-        cx.error(span, str.format("`{}` takes {} positional argument(s)", o.name, o.params.len)!)
+        cx.error(span, str.format("`{}` takes {} positional argument(s)", o.name, o.params.len))
     }
-    cx.performed.push(Performed(effect_: eref, span: span))!
-    if o.kind is .Fn { cx.fn_performs.push(span)! }
+    cx.performed.push(Performed(effect_: eref, span: span))
+    if o.kind is .Fn { cx.fn_performs.push(span) }
     return tir.mk(cx.s.subst(o.ret, m), .Call(.Perform(eref, op), vals.items), span)
 }
 
 /// Performs operation `op` of the given instantiation of its effect (`Yield(u8).yield(x)`).
 perform_op_as :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    info := cx.s.effects[usize(eref.eff)]
-    o := info.ops[usize(op)]
+    info := cx.s.effects[eref.eff]
+    o := info.ops[op]
     if eref.args.len is not info.params.len {
-        cx.error(span, str.format("`{}` needs {} type argument(s)", info.name, info.params.len)!)
+        cx.error(span, str.format("`{}` needs {} type argument(s)", info.name, info.params.len))
         return error_expr(cx.s, span)
     }
     m := effect_map(info.params, eref.args)
@@ -111,7 +111,7 @@ perform_op_as :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, args: []const ast
     for p in o.params {
         q := p
         q.ty = cx.s.subst(p.ty, m)
-        ps.push(q)!
+        ps.push(q)
     }
     bound := cx.bind_args(ps.items, info.module, args, span, "operation") else return error_expr(cx.s, span)
     return cx.perform_bound(eref, op, cx.s.subst(o.ret, m), bound, span)
@@ -119,8 +119,8 @@ perform_op_as :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, args: []const ast
 
 /// The perform of operation `op` of `eref` with its bound arguments.
 perform_bound :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, ret: Ty, bound: Bound, span: source.Span) -> ^Expr needs Load {
-    cx.performed.push(Performed(effect_: eref, span: span))!
-    if cx.s.effects[usize(eref.eff)].ops[usize(op)].kind is .Fn { cx.fn_performs.push(span)! }
+    cx.performed.push(Performed(effect_: eref, span: span))
+    if cx.s.effects[eref.eff].ops[op].kind is .Fn { cx.fn_performs.push(span) }
     call := tir.mk(ret, .Call(.Perform(eref, op), bound.args), span)
     return cx.finish_call(bound.pre, call, false)
 }
@@ -129,7 +129,7 @@ perform_bound :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, ret: Ty, bound: B
 effect_map :: fn(params: []const u32, args: []const types.GenericArg) -> []sema.Subst needs Alloc {
     out := list(sema.Subst)
     for i, p in enumerate(params) {
-        if i < args.len and .Type(t) := args[i] { out.push(sema.Subst(param: p, ty: t))! }
+        if i < args.len and .Type(t) := args[i] { out.push(sema.Subst(param: p, ty: t)) }
     }
     return out.items
 }

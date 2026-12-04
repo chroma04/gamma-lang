@@ -71,8 +71,8 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | `sizeof(T)`, `_Alignof(T)` | `@size_of(T)`, `@align_of(T)` | compile-time constants |
 | `offsetof(S, f)` | `@offset_of(S, f)` | |
 | `_Static_assert(c, "m")` | `@static_assert(c, "m")` | |
-| `malloc(n * sizeof(T))` | `make(T, n)` | returns `AllocError![]T`; needs `Alloc` |
-| `malloc(sizeof(T))` | `new(init)` | returns `AllocError!^T` |
+| `malloc(n * sizeof(T))` | `make(T, n)` | returns `[]T`; needs `Alloc` |
+| `malloc(sizeof(T))` | `new(init)` | returns `^T` |
 | `free(p)` | `free(s)`, `destroy(p)` | |
 | `printf("%d\n", x)` | `print("{}\n", x)` | checked against the arguments at compile time |
 | `fprintf(stderr, ...)` | `eprint(...)` | performs `Err` |
@@ -191,7 +191,7 @@ main :: fn() needs Out {
 
 `int` is whatever the platform says; `i32` is 32 bits everywhere. `usize` and `isize` are the pointer-sized types, and they are distinct from `u64` and `i64` on purpose, so code that is right on a 64-bit machine does not silently break on a 32-bit one. Any width from `u1` to `u128` exists, which makes protocol fields exact. When you need C's own platform-dependent types (`int`, `long`, `size_t`, `char`), `std/c` provides them as aliases: `c.c_int`, `c.c_long`, and so on.
 
-There is no `char` type. A character literal like `'a'` is an integer literal whose value is the code point, usable as a `u8` or a `rune` (`u32`) as long as it fits.
+There is no `char` type. A character literal like `'a'` is an integer literal whose value is the code point, usable as a `u8` or a `rune` (`u32`) as long as it fits; as a `u8` it must be ASCII.
 
 ### No implicit conversions
 
@@ -414,19 +414,19 @@ out:
 ```gamma
 Pair :: struct { a, b: []u8 }
 
-make_pair :: fn(n: usize) -> AllocError!Pair needs Alloc {
-    a := try make(u8, n)
+make_pair :: fn(n: usize) -> Pair needs Alloc {
+    a := make(u8, n)
     errdefer free(a)                // only if we fail after this point
-    b := try make(u8, n)
+    b := make(u8, n)
     return Pair(a: a, b: b)
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
-    p := try make_pair(16)
+main :: fn() needs Alloc + Out {
+    p := make_pair(16)
     defer free(p.a)
     defer free(p.b)
     print("{} {}\n", p.a.len, p.b.len)
-    return ()
+    return
 }
 ```
 
@@ -774,7 +774,7 @@ main :: fn() -> ConfigError!() needs Out {
     print("{}\n", try count_digits("8080"))
     print("{}\n", count_digits(null))
     print("{}\n", count_digits("80x"))
-    return ()
+    return
 }
 ```
 
@@ -786,7 +786,7 @@ main :: fn() -> ConfigError!() needs Out {
 
 The error type of `count_digits` differs from the callee's, and that is allowed: if the target is a union with *exactly one* variant that carries the source error type, the error is wrapped into it automatically (error *lifting*). `try` is the one place where a failure leaves the function; had `main` written `try count_digits("80x")`, `main` would have returned the error, and the runtime would have written it to standard error and exited with status 1, which is what `return 1;` from `main` did. Fallbacks are `digits(s) else 0`, or `else e => ...` when the fallback depends on the error; `r!` asserts success and traps otherwise, for the places where failure cannot happen.
 
-Allocation failure is a result too (`AllocError`), so the whole `malloc`-returned-`NULL` class is in the types.
+Allocation failure is not a result. Running out of memory performs `Alloc.exhausted`, which the `Alloc` handler decides about once, for everything under its `with`: the default traps with a report, and a handler of your own can recover, unwinding through every `defer` and `errdefer` on the way ([memory](09-memory.md#running-out-of-memory)). So the `malloc`-returned-`NULL` check is not forgotten at one call site: there is none to forget.
 
 ## Memory
 
@@ -794,8 +794,8 @@ C's `malloc` is available to any function without saying so. In Gamma, allocatio
 
 | C | Gamma |
 | --- | --- |
-| `T *p = malloc(sizeof *p); *p = init;` | `p := try new(init)` |
-| `T *a = malloc(n * sizeof *a);` (then initialize) | `a := try make_fill(n, x)` or `try make(T, n)` (uninitialized, plain data only) |
+| `T *p = malloc(sizeof *p); *p = init;` | `p := new(init)` |
+| `T *a = malloc(n * sizeof *a);` (then initialize) | `a := make_fill(n, x)` or `make(T, n)` (uninitialized, plain data only) |
 | `free(p)` | `destroy(p)` for `new`, `free(s)` for slices |
 | `strdup`, `memdup` | `dupe(s)` |
 | `realloc` growth in a loop | `list(T)`, then `push` |
@@ -804,25 +804,25 @@ C's `malloc` is available to any function without saying so. In Gamma, allocatio
 ```gamma
 Point :: struct { x, y: i32 }
 
-demo :: fn() -> AllocError!() needs Alloc + Out {
-    p := try new(Point(x: 1, y: 2))
+demo :: fn() needs Alloc + Out {
+    p := new(Point(x: 1, y: 2))
     defer destroy(p)
     p.x += 10
 
-    buf := try make(u8, 64)
+    buf := make(u8, 64)
     defer free(buf)
     buf.fill(0)
 
     names := list(string)
     defer names.deinit()
-    try names.push("ada")
-    try names.push("grace")
+    names.push("ada")
+    names.push("grace")
     print("{} {} {} {}\n", p.x, buf.len, names.len, names.items)
-    return ()
+    return
 }
 
-main :: fn() -> AllocError!() needs Alloc + Out {
-    try demo()
+main :: fn() needs Alloc + Out {
+    demo()
 }
 ```
 
@@ -840,12 +840,12 @@ C libraries take a custom allocator through a global or a struct field of functi
 arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
-main :: fn() -> AllocError!() needs Alloc + Out {
+main :: fn() needs Alloc + Out {
     a := arena.new()                     // chunks come from the current allocator
     defer a.deinit()                     // releases everything at once
     with a.allocator() {
         words := list(u32)               // no deinit: the arena owns the memory
-        for i in 0..1000 { try words.push(i) }
+        for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
 
@@ -853,16 +853,15 @@ main :: fn() -> AllocError!() needs Alloc + Out {
     fb := fixed_buffer.over(store[..])   // allocates from a buffer you own
     with fb.allocator() {
         small := list(u8)
-        for i in 0..100 { try small.push(i.to(u8)) }
-        r := make(u8, 1000)
-        print("{} {}\n", small.len, r)
+        for i in 0..100 { small.push(i.to(u8)) }
+        print("{} {}\n", small.len, out_of_memory(fn() { _ = make(u8, 1000) }))
     }
 }
 ```
 
 ```output
 1000
-100 !.OutOfMemory
+100 true
 ```
 
 Long-lived structures (`list`, `hm.hash_map`) *capture* the allocator they were created with and use that same handle for every later operation, so the C bug of freeing through a different allocator than the one that produced the memory cannot arise from ordinary use (Debug builds additionally tag every allocation with its allocator and trap on a mismatch). An `Allocator` is a data pointer plus a table of three functions (allocate, resize, free), so writing your own is a few lines; see `examples/allocators.gm` for a tracking allocator.
@@ -1289,7 +1288,7 @@ test "parse reports where it went wrong" {
 test "no leaks" {
     names := list(string)
     defer names.deinit()
-    ok(names.push("ada"))
+    names.push("ada")
     expect_eq(names.len, 1)
 }
 ```

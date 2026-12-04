@@ -27,7 +27,7 @@ soa_deref :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Load {
 /// The operands as expressions, for an operation kept as `SoaDeferred`.
 soa_args :: fn(items: []const ^Expr) -> []Expr needs Alloc {
     out := list(Expr)
-    for a in items { out.push(a^)! }
+    for a in items { out.push(a^) }
     return out.items
 }
 
@@ -42,7 +42,7 @@ soa_operand :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, stmts: ^List(tir.Stmt
             span := b.span
             pty := cx.s.tys.ptr(not m, t)
             p := cx.temp(pty, span)
-            stmts.push(.Let(p, tir.mk(pty, .AddrOf(b), span)))!
+            stmts.push(.Let(p, tir.mk(pty, .AddrOf(b), span)))
             return tir.mk(t, .Deref(tir.mk(pty, .Local(p), span)), span)
         }
     }
@@ -51,7 +51,7 @@ soa_operand :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, stmts: ^List(tir.Stmt
 
 /// The error for an operation on a `#soa` of a type parameter that needs the fields.
 soa_needs_fields :: fn(cx: ^FnCx, info: sema.SoaInfo, what: string, span: source.Span) -> ^Expr needs Load {
-    cx.error(span, str.format("{} needs the fields of `{}`, which a generic function does not know; a `#soa` of a type parameter has whole elements (`a[i]`), `len`, slicing, `copy_from`, `make` and `free` (§5.6.4)", what, cx.show(info.elem))!)
+    cx.error(span, str.format("{} needs the fields of `{}`, which a generic function does not know; a `#soa` of a type parameter has whole elements (`a[i]`), `len`, slicing, `copy_from`, `make` and `free` (§5.6.4)", what, cx.show(info.elem)))
     return error_expr(cx.s, span)
 }
 
@@ -93,7 +93,7 @@ soa_index_value :: fn(cx: ^FnCx, index_ast: ^const ast.Expr) -> ^Expr needs Load
     tys := &cx.s.tys
     i := cx.expr(index_ast, null)
     if not cx.infer.require_unsigned(tys, i.ty, .Usize) and not tys.is_error(i.ty) {
-        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, i.ty)))!)
+        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, i.ty))))
     }
     return i
 }
@@ -105,7 +105,7 @@ soa_element :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast
     i := cx.soa_index_value(index_ast)
     i = cx.bind_temp(i, &stmts)
     g := cx.soa_gather(v, info, i, span)
-    if not span in cx.s.soa_gathers { cx.s.soa_gathers.push(span)! }
+    if not span in cx.s.soa_gathers { cx.s.soa_gathers.push(span) }
     return sema.soa_block(stmts.items, g, span)
 }
 
@@ -113,12 +113,12 @@ soa_element :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast
 soa_element_field :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast.Expr, name: ast.Ident, span: source.Span) -> ^Expr needs Load {
     if cx.s.soa_generic(info) {
         _ = cx.expr(index_ast, null)
-        return cx.soa_needs_fields(info, str.format("`a[i].{}`", name.name)!, span)
+        return cx.soa_needs_fields(info, str.format("`a[i].{}`", name.name), span)
     }
     fields := cx.s.soa_fields(info)
     k := soa_field_index(fields, name.name) else {
         _ = cx.expr(index_ast, null)
-        cx.error(name.span, str.format("type `{}` has no field `{}`", cx.show(info.elem), name.name)!)
+        cx.error(name.span, str.format("type `{}` has no field `{}`", cx.show(info.elem), name.name))
         return error_expr(cx.s, span)
     }
     if not cx.field_visible_here(fields[k].vis, info.elem) {
@@ -138,12 +138,12 @@ soa_member :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, name: ast.Ident, span:
         return sema.soa_block(stmts.items, len, span)
     }
     if cx.s.soa_generic(info) {
-        return cx.soa_needs_fields(info, str.format("the column `a.{}`", name.name)!, span)
+        return cx.soa_needs_fields(info, str.format("the column `a.{}`", name.name), span)
     }
     fields := cx.s.soa_fields(info)
     k := soa_field_index(fields, name.name) else {
         t := cx.infer.resolve(cx.s, b.ty)
-        cx.error(name.span, str.format("type `{}` has no column `{}`", cx.show(t), name.name)!)
+        cx.error(name.span, str.format("type `{}` has no column `{}`", cx.show(t), name.name))
         return error_expr(cx.s, span)
     }
     if not cx.field_visible_here(fields[k].vis, info.elem) {
@@ -162,7 +162,7 @@ soa_store :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast.E
     }
     if not writable {
         what := if info.len is not null { "an immutable `#soa` array" } else { "a `#soa []const` slice" }
-        cx.error(span, str.format("cannot assign to an element of {}", what)!)
+        cx.error(span, str.format("cannot assign to an element of {}", what))
     }
     stmts := list(tir.Stmt)
     v := cx.soa_operand(b, info, &stmts)
@@ -172,9 +172,9 @@ soa_store :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast.E
     x = cx.coerce(x, info.elem)
     x = cx.bind_temp(x, &stmts)
     if cx.s.soa_generic(info) {
-        stmts.push(.Expr(tir.mk(tys.unit(), .SoaDeferred(op: .Set, args: soa_args([3]^Expr(v, i, x)[..])), span)))!
+        stmts.push(.Expr(tir.mk(tys.unit(), .SoaDeferred(op: .Set, args: soa_args([3]^Expr(v, i, x)[..])), span)))
     } else {
-        for st in cx.s.soa_scatter(v, info, i, x, span) { stmts.push(st)! }
+        for st in cx.s.soa_scatter(v, info, i, x, span) { stmts.push(st) }
     }
     return .Expr(block_of(cx.s, stmts.items, span))
 }
@@ -184,7 +184,7 @@ soa_bound :: fn(cx: ^FnCx, e: ?^Expr, stmts: ^List(tir.Stmt)) -> ?^Expr needs Lo
     v := e else return null
     tys := &cx.s.tys
     if not cx.infer.require_unsigned(tys, v.ty, .Usize) and not tys.is_error(v.ty) {
-        cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty)))!)
+        cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty))))
     }
     return cx.bind_temp(v, stmts)
 }
@@ -207,9 +207,9 @@ soa_slice :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, lo: ?^Expr, hi: ?^Expr,
     if cx.s.soa_generic(info) {
         t := cx.s.soa_type(info.elem, null, is_const, span)
         args := list(Expr)
-        args.push(v^)!
-        if x := lo2 { args.push(x^)! }
-        if x := hi2 { args.push(x^)! }
+        args.push(v^)
+        if x := lo2 { args.push(x^) }
+        if x := hi2 { args.push(x^) }
         op := tir.SoaOp.Slice(lo: lo2 is not null, hi: hi2 is not null, inclusive: inclusive)
         return sema.soa_block(stmts.items, tir.mk(t, .SoaDeferred(op: op, args: args.items), span), span)
     }
@@ -252,11 +252,11 @@ soa_coerce :: fn(cx: ^FnCx, e: ^Expr, src: Ty, target: Ty) -> ?^Expr needs Load 
 soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
     n := info.len else {
-        cx.error(span, str.format("`{}` is made by slicing an array or by `.make(n)`, not constructed", cx.show(t))!)
+        cx.error(span, str.format("`{}` is made by slicing an array or by `.make(n)`, not constructed", cx.show(t)))
         return error_expr(cx.s, span)
     }
     if cx.s.soa_generic(info) {
-        return cx.soa_needs_fields(info, str.format("constructing `{}`", cx.show(t))!, span)
+        return cx.soa_needs_fields(info, str.format("constructing `{}`", cx.show(t)), span)
     }
     fields := cx.s.soa_fields(info)
     stmts := list(tir.Stmt)
@@ -269,7 +269,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             x = cx.bind_temp(x, &stmts)
             for k, f in enumerate(fields) {
                 part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)
-                columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)!
+                columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)
             }
         }
     }
@@ -279,7 +279,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             match a.kind {
                 .Positional(e) => {
                     x := cx.field_value(&e, info.elem)
-                    elems.push(cx.bind_temp(x, &stmts))!
+                    elems.push(cx.bind_temp(x, &stmts))
                 }
                 _ => {
                     cx.error(a.span, "the elements of a `#soa` array are written positionally, or as `fill: s`")
@@ -288,13 +288,13 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             }
         }
         if u64(elems.len) is not n {
-            cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(elems.len))!)
+            cx.error(span, str.format("`{}` needs exactly {} elements, but {} given", cx.show(t), n, given(elems.len)))
             return error_expr(cx.s, span)
         }
         for k, f in enumerate(fields) {
             parts := list(Expr)
-            for x in elems { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)^)! }
-            columns.push(tir.mk(tys.array(n, f.ty), .Array(parts.items), span)^)!
+            for x in elems { parts.push(tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span)^) }
+            columns.push(tir.mk(tys.array(n, f.ty), .Array(parts.items), span)^)
         }
     }
     return sema.soa_block(stmts.items, tir.mk(t, .Aggregate(columns.items), span), span)
@@ -310,11 +310,11 @@ soa_for :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src: ^Expr, info: sema.SoaInfo) 
     i := cx.temp(usize_, span)
     n := cx.temp(usize_, span)
     len := cx.soa_len(v, info, span)
-    stmts.push(.Let(i, cx.s.usize_lit(0, span)))!
-    stmts.push(.Let(n, len))!
+    stmts.push(.Let(i, cx.s.usize_lit(0, span)))
+    stmts.push(.Let(n, len))
     item := cx.soa_gather(v, info, tir.mk(usize_, .Local(i), span), span)
     lp := cx.counting_loop(f, info.elem, i, usize_, tir.mk(usize_, .Local(n), span), item)
-    stmts.push(.Expr(lp))!
+    stmts.push(.Expr(lp))
     return block_of(cx.s, stmts.items, span)
 }
 
@@ -357,9 +357,9 @@ soa_columns_tuple :: fn(cx: ^FnCx, e: ^Expr, what: string) -> ^Expr needs Load {
     names := list(string)
     for k, f in enumerate(fields) {
         c := cx.s.soa_column(v, info, k, span)
-        elems.push(c.ty)!
-        names.push(f.name)!
-        cols.push(c^)!
+        elems.push(c.ty)
+        names.push(f.name)
+        cols.push(c^)
     }
     ty := cx.s.tys.intern(.Tuple(elems.items, names.items))
     return sema.soa_block(stmts.items, tir.mk(ty, .Aggregate(cols.items), span), span)
@@ -372,7 +372,7 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
         cx.error(span, "`#soa` allocation is missing from the core library")
         return null
     }
-    effects := cx.s.fns[usize(f)].effects
+    effects := cx.s.fns[f].effects
     cx.record_effects(&effects, span)
     return cx.source_location(span)
 }
@@ -381,7 +381,7 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
 soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
     if info.len is not null {
-        cx.error(span, str.format("`.make(n)` makes a `#soa` slice; `{}` is an array", cx.show(t))!)
+        cx.error(span, str.format("`.make(n)` makes a `#soa` slice; `{}` is an array", cx.show(t)))
         return error_expr(cx.s, span)
     }
     if not cx.arity(args, 1, "make", span) { return error_expr(cx.s, span) }
@@ -391,11 +391,7 @@ soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span
     n = cx.bind_temp(n, &stmts)
     m: ^Expr = n
     if cx.s.soa_generic(info) {
-        err := tys.error()
-        if f := cx.core_fn("slice", "soa_alloc") {
-            if .Result(e, _) := tys.kind(cx.s.fns[usize(f)].ret) { err = e }
-        }
-        m = tir.mk(tys.result(err, t), .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
+        m = tir.mk(t, .SoaDeferred(op: .Make, args: soa_args([2]^Expr(n, site)[..])), span)
     } else {
         m = cx.s.soa_make_columns(&cx.locals, t, info, n, site, span)
     }
@@ -437,7 +433,7 @@ soa_copy_from :: fn(cx: ^FnCx, recv: ^Expr, info: sema.SoaInfo, args: []const as
         if info.len is not null {
             what = if mutability is null { "a temporary `#soa` array" } else { "an immutable `#soa` array" }
         }
-        cx.error(span, str.format("cannot copy into {}", what)!)
+        cx.error(span, str.format("cannot copy into {}", what))
     }
     if not cx.arity(args, 1, "copy_from", span) { return error_expr(cx.s, span) }
     stmts := list(tir.Stmt)

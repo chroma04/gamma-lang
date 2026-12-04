@@ -8,15 +8,15 @@ net :: import "std/net"
 url :: import "std/url"
 
 // A handler that echoes what it was asked.
-echo :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
+echo :: fn(req: http.Request, res: ^http.Response) needs Alloc {
     if req.path is "/missing" {
         res.status = 404
         return ()
     }
-    if req.path is "/fail" { return !.OutOfMemory }
-    if req.path is "/json" { try res.add_header("Content-Type", "application/json") }
-    try res.add_header("X-Method", req.method)
-    try res.body.write("{} {} query={} host={} body={:q}", req.method, req.path, req.query, req.headers.find("host"), string(req.body))
+    if req.path is "/fail" { Alloc.exhausted(1 << 20, 1) } // as if out of memory
+    if req.path is "/json" { res.add_header("Content-Type", "application/json") }
+    res.add_header("X-Method", req.method)
+    res.body.write("{} {} query={} host={} body={:q}", req.method, req.path, req.query, req.headers.find("host"), string(req.body))
     return ()
 }
 
@@ -49,7 +49,7 @@ raw :: fn(request: string, out: ^List(u8)) -> http.Error!() needs Alloc + Net {
     while true {
         n := c.recv(buf[..]) else e => return !.Io(e)
         if n is 0 { break }
-        try out.extend(buf[0..n])
+        out.extend(buf[0..n])
     }
     return ()
 }

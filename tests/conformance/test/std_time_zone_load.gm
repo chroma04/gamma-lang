@@ -235,7 +235,7 @@ test "the data may be freed after parsing" {
     expect_eq(zone.offset_at(&z, at("2024-07-01T00:00:00Z")).abbreviation, "CEST")
 }
 
-test "a full allocator is an error, not a trap" {
+test "a full allocator ends parsing through `Alloc.exhausted`" {
     raw: [512]u8 = ---
     data := ok(hex.decode(NO_FOOTER, raw[..]))
     store: [4096]u8 = ---
@@ -244,22 +244,19 @@ test "a full allocator is an error, not a trap" {
     size: usize = 0
     while size <= 512 {
         fb := fixed_buffer.over(store[0..size])
-        with fixed_buffer.allocator(&fb) {
-            if z := zone.parse(data) {
-                succeeded += 1
-                var_z := z
-                zone.deinit(&var_z)
-            } else e => {
-                expect(e is .Alloc(_))
-                failed += 1
-            }
-            if t := zone.from_tz_string("CET-1CEST,M3.5.0,M10.5.0/3") {
-                var_t := t
-                zone.deinit(&var_t)
-            } else e => {
-                expect(e is .Alloc(_))
+        parsed := with fixed_buffer.allocator(&fb) {
+            with (handler Alloc {
+                current() => Alloc.current()
+                exhausted(n, align) => break false
+            }) {
+                z := ok(zone.parse(data))
+                zone.deinit(&z)
+                t := ok(zone.from_tz_string("CET-1CEST,M3.5.0,M10.5.0/3"))
+                zone.deinit(&t)
+                true
             }
         }
+        if parsed { succeeded += 1 } else { failed += 1 }
         size += 8
     }
     expect(failed > 0 and succeeded > 0)

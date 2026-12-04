@@ -16,7 +16,7 @@ test "parse a URL" {
     expect_eq(u.path, "/a%20b/c")
     buf: [16]u8 = ---
     expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c")
-    for key, value in url.query_pairs(u.query?) {
+    for key, value in url.query_pairs(u.query!) {
         if key is "lang" { expect_eq(value, "en") }
     }
 }
@@ -143,7 +143,7 @@ result may be any bytes; check it with `text.valid_utf8` if it must be text.
 ### `encode`
 
 ```gamma
-encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) -> AllocError!()
+encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Alloc
 ```
 
 Appends `s` to `out`, percent-encoding every byte that `how` does not keep (with
@@ -161,7 +161,7 @@ The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part w
 ### `write`
 
 ```gamma
-write :: fn(out: ^List(u8), u: Url) -> AllocError!()
+write :: fn(out: ^List(u8), u: Url) needs Alloc
 ```
 
 Appends the text of `u` to `out`, as RFC 3986 section 5.3 recomposes it. An IPv6 host
@@ -170,7 +170,7 @@ gets its brackets back.
 ### `resolve`
 
 ```gamma
-resolve :: fn(out: ^List(u8), base, ref: Url) -> AllocError!() needs Alloc
+resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc
 ```
 
 Appends to `out` the URL that the reference `ref` denotes relative to `base` (RFC 3986

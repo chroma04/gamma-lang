@@ -17,10 +17,10 @@
 //!
 //! STACK :: 64 * 1024
 //!
-//! main :: fn() -> AllocError!() needs Alloc + Out {
-//!     ch := try chan.channel(u32, 4)      // room for 4 values
+//! main :: fn() needs Alloc + Out {
+//!     ch := chan.channel(u32, 4)      // room for 4 values
 //!     defer ch.deinit()
-//!     stacks := try make(u8, 3 * STACK)
+//!     stacks := make(u8, 3 * STACK)
 //!     defer free(stacks)
 //!     sum := Sum(ch: &ch)
 //!     s := fiber.scheduler()
@@ -46,7 +46,8 @@
 //! from the task that calls them; the other operations perform no effect, so a `defer`
 //! may close a channel.
 //!
-//! A channel keeps the allocator it was created with and performs no `Alloc` afterwards.
+//! A channel keeps the allocator it was created with and performs no `Alloc` afterwards; it
+//! reserves its whole capacity at creation, so it never grows.
 
 fiber :: import "std/fiber"
 queue :: import "std/collections/deque"
@@ -63,10 +64,10 @@ pub Channel :: struct(T: type) {
 
 /// An open channel holding up to `capacity` (at least 1) values, using the current
 /// allocator.
-pub channel :: fn(T: type, capacity: usize) -> AllocError!Channel(T) needs Alloc {
+pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
     assert(capacity >= 1, "a channel needs room for at least one value")
     items := queue.deque(T)
-    try items.reserve(capacity)
+    items.reserve(capacity)
     return Channel(T)(
         items: items, capacity: capacity, closed: false, receivers: fiber.waiters(), senders: fiber.waiters())
 }
@@ -82,7 +83,8 @@ pub deinit :: fn(T: type, c: ^Channel(T)) {
 pub send :: fn(T: type, E: effects, c: ^Channel(T), x: T) -> bool needs fiber.Sched(E) {
     while c.items.len() is c.capacity and not c.closed { fiber.Sched.park(&c.senders) }
     if c.closed { return false }
-    c.items.push_back(x) else trap("a channel's buffer cannot grow")
+    // The buffer was reserved at full capacity, so this never allocates.
+    with trapping(c.items.allocator()) { c.items.push_back(x) }
     _ = c.receivers.wake()
     return true
 }
@@ -99,7 +101,8 @@ pub recv :: fn(T: type, E: effects, c: ^Channel(T)) -> ?T needs fiber.Sched(E) {
 /// Sends `x` if there is room right now; returns whether it did.
 pub try_send :: fn(T: type, c: ^Channel(T), x: T) -> bool {
     if c.closed or c.items.len() is c.capacity { return false }
-    c.items.push_back(x) else trap("a channel's buffer cannot grow")
+    // The buffer was reserved at full capacity, so this never allocates.
+    with trapping(c.items.allocator()) { c.items.push_back(x) }
     _ = c.receivers.wake()
     return true
 }

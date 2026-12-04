@@ -27,10 +27,7 @@ escape_time :: fn(z0, c: C64) -> u32 {
 
 main :: fn() needs Out + Alloc {
     c := C64(re: -0.8, im: 0.156)
-    row_buf := make_fill(T: u8, 64, ' ') else {
-        print("out of memory\n")
-        return
-    }
+    row_buf := make_fill(T: u8, 64, ' ')
     defer free(row_buf)
     for row in 0..24 {
         for col in 0..64 {

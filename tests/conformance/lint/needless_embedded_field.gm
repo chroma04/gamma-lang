@@ -29,8 +29,8 @@ check :: fn(l: ^List(u32), w: Wrapper, c: Counted) -> usize needs Out {
 main :: fn() needs Out + Alloc {
     l := list(u32)
     defer l.deinit()
-    l.push(3)!
-    l.push(4)!
+    l.push(3)
+    l.push(4)
     w := Wrapper(inner: l)
     _ = check(&l, w, Counted(items: "ab", len: 2))
 }

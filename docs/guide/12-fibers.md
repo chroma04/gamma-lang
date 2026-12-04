@@ -46,7 +46,7 @@ main :: fn() needs Out {
     answerer :: handler Ask {
         ask(question, k) => {
             n += 1
-            resume k(n * 10)
+            resume k, n * 10
         }
     }
     total := with answerer on stack[..] {
@@ -60,7 +60,7 @@ What happens when `quiz` calls `ask(...)`:
 
 1. The fiber running `quiz` is **suspended** at the call.
 2. The `ask` clause runs on the driver's stack (`main`'s). Besides the operation's parameter, it receives a **continuation** `k`, a `cont(u32)` because the operation's result type is `u32`.
-3. `resume k(n * 10)` transfers control back to the suspended fiber, where the call to `ask` now returns `10`.
+3. `resume k, n * 10` transfers control back to the suspended fiber, where the call to `ask` now returns `10`.
 
 A few rules are visible in this small example. A `ctl` clause has type `never`: every path must end in `resume`, an exit (`break`, labeled `break`/`continue`, `return`), a call to a `never` function such as `trap`, or an infinite loop. `resume` is a **transfer**, not a call: it ends the clause (its pending `defer`s run) and the driver switches to the fiber. And the `with` here is an expression whose value is what the body returned.
 
@@ -68,18 +68,18 @@ A few rules are visible in this small example. A `ctl` clause has type `never`: 
 
 `cont(R)` is the type of a one-shot continuation that expects an `R`. Unlike second-class functions, continuations are first-class: you can store them in variables, structs and queues. That is what lets a scheduler hold many suspended fibers. The rules that keep this safe:
 
-1. **One-shot.** Each suspension produces a continuation that must be consumed exactly once, by `resume` or `cancel`. Consuming one twice, through any copy, is a checked error.
+1. **One-shot.** Each suspension produces a continuation that must be consumed exactly once, by `resume` or `k.cancel()`. Consuming one twice, through any copy, is a checked error.
 2. **Bounded by its `with`.** Every continuation produced under a `with` must be consumed before the `with` completes.
 3. **Same `with`.** A continuation may only be consumed by code running in a `ctl` clause of a handler installed by the `with` that produced it.
 4. **Same thread.** It may only be consumed on the thread that created it.
 
-If a clause uses `k` only as the operand of `resume` or `cancel`, never storing, copying or passing it, the compiler verifies statically that no path consumes it twice and that every path ending in `resume` or in a `break` out of the `with` has consumed it, so no run-time check is needed for it. The checks exist for the cases where you do store it, as a scheduler does.
+If a clause uses `k` only with `resume` or `k.cancel()`, never storing, copying or passing it, the compiler verifies statically that no path consumes it twice and that every path ending in `resume` or in a `break` out of the `with` has consumed it, so no run-time check is needed for it. The checks exist for the cases where you do store it, as a scheduler does.
 
 Rule 2 has a convenient consequence for exits that go *past* the `with`: a `return`, a labeled `break` to an outer loop, or an `esc` operation handled outside. Such an exit cancels every fiber the `with` still holds, running their `defer`s, before it continues. Only a plain `break` out of the `with` itself expects you to have consumed everything first.
 
-### Cancelling with `cancel`
+### Cancelling with `k.cancel()`
 
-`cancel k` cancels the suspended fiber. Control switches to it, and its frames unwind from the point of suspension to the base of the fiber, running their `defer` and `errdefer` statements, exactly like an `esc` exit. Then control returns to the clause. This is how a handler abandons work without leaking whatever the work had acquired:
+`k.cancel()` cancels the suspended fiber. Control switches to it, and its frames unwind from the point of suspension to the base of the fiber, running their `defer` and `errdefer` statements, exactly like an `esc` exit. Then control returns to the clause. This is how a handler abandons work without leaking whatever the work had acquired:
 
 ```gamma
 Budget :: effect {
@@ -104,17 +104,17 @@ run_limited :: fn(limit: u32) needs Out {
         tick(k) => {
             seen += 1
             if seen > limit {
-                cancel k                  // unwind the job, running its defers
+                k.cancel()                  // unwind the job, running its defers
                 break                     // then leave the `with`
             }
-            resume k()
+            resume k
         }
     }
     with meter on stack[..] { job() }
 }
 ```
 
-`run_limited(2)` prints steps 1, 2 and 3 and then `job: cleanup`: the third `tick` exceeds the budget, `cancel` runs the job's `defer`, and `break` ends the `with`. The job never prints "finished". Note that `tick(k)` has the continuation as its only parameter because the operation has none of its own; a `ctl` clause always gets one extra, final parameter for `k`.
+`run_limited(2)` prints steps 1, 2 and 3 and then `job: cleanup`: the third `tick` exceeds the budget, `k.cancel()` runs the job's `defer`, and `break` ends the `with`. The job never prints "finished". Note that `tick(k)` has the continuation as its only parameter because the operation has none of its own; a `ctl` clause always gets one extra, final parameter for `k`.
 
 ## How a `with ... on` ends
 
@@ -123,7 +123,7 @@ A `with ... on` completes in one of two ways:
 - **The body finishes** on its fiber with a value. Control returns to the driver and the `with`'s value is that value.
 - **A `ctl` clause exits** with `break` (or a labeled `break`/`continue` or `return`, in a handler literal).
 
-In both cases, every continuation produced under the `with` must already have been consumed, or the program has violated rule 2: Debug and Checked builds trap with a message like "with completed while N fibers are suspended". To shut down cleanly, `cancel` the suspended fibers first.
+In both cases, every continuation produced under the `with` must already have been consumed, or the program has violated rule 2: Debug and Checked builds trap with a message like "with completed while N fibers are suspended". To shut down cleanly, cancel the suspended fibers first.
 
 A third way is an exit that *crosses* the `with`: code on one of its fibers performs an `esc` operation whose target is outside the `with`. The fiber's frames are unwound, every other unconsumed continuation of the `with` is cancelled (most recently created first), and then the exit continues. So exits never leave suspended fibers behind.
 
@@ -158,31 +158,28 @@ Scheduler :: struct {
 handler Sched for ^Scheduler {
     yield_now(self, k) => {
         self.ready.push(k)             // put myself at the back of the queue
-        r := self.next()               // run whoever is at the front
-        resume r()
+        resume self.next()             // run whoever is at the front
     }
     spawn(self, entry, arg, stack, k) => {
         self.ready.push(@fiber(entry, arg, stack))
         self.live += 1
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k                       // this task is over: unwind it
+        k.cancel()                     // this task is over: unwind it
         self.live -= 1
         if self.live is 0 {
             if j := self.joiner {
                 self.joiner = null
-                resume j()
+                resume j
             }
         }
-        r := self.next()
-        resume r()
+        resume self.next()
     }
     join(self, k) => {
-        if self.live is 0 { resume k() }
+        if self.live is 0 { resume k }
         self.joiner = k
-        r := self.next()
-        resume r()
+        resume self.next()
     }
 }
 ```
@@ -190,9 +187,9 @@ handler Sched for ^Scheduler {
 Several points of the design show up here:
 
 - The continuations are stored in a queue inside the scheduler, which is why `cont(())` is first-class.
-- `resume r()` is written with `r` bound to a name first. `resume k(v)` takes the continuation from a postfix expression *without its final call*, so you cannot write `resume self.next()()`.
+- `resume self.next()` resumes the continuation that `next` returns. A value for the fiber follows a comma, `resume k, v`, so the continuation can be any expression.
 - Every clause ends in `resume`, and since `resume` transfers rather than calls, the scheduler can switch between any number of fibers **without its own stack growing**.
-- `exit` uses `cancel` on the exiting task's continuation, because a fiber ends by being cancelled; this runs the task's `defer`s.
+- `exit` calls `cancel()` on the exiting task's continuation, because a fiber ends by being cancelled; this runs the task's `defer`s.
 
 A program using it hands the scheduler a main stack, spawns tasks, and `join`s them. Because the `with` cannot complete while a task is suspended, `join` is what keeps it alive:
 
@@ -280,14 +277,14 @@ To `return` or `break` out of the consumer's code, write the scope yourself with
 >
 > - **A `ctl` handler without `on`, or `on` without a `ctl` handler.** The two must go together.
 > - **A stack that is too small, or that is reused** while the `with` is running.
-> - **Finishing the `with` with fibers still suspended.** `cancel` them or `join` them first.
+> - **Finishing the `with` with fibers still suspended.** Cancel them or `join` them first.
 > - **Consuming a continuation twice,** or from a clause of a different `with`.
 > - **A `ctl` clause that does not end by transferring or exiting.** Its type is `never`.
 
 ## Summary
 
 - `ctl` operations suspend the performer; `with h on stack { ... }` provides the stack for the fiber that runs the body.
-- A `ctl` clause gets a one-shot continuation and ends with `resume k(v)`, `cancel k` plus an exit, or another exit.
+- A `ctl` clause gets a one-shot continuation and ends with `resume k, v` (or `resume k`), `k.cancel()` plus an exit, or another exit.
 - Continuations are first-class so schedulers can queue them; one-shot use is checked.
 - `@fiber(f, arg, stack)` starts new fibers from function pointers.
 - Nothing allocates: you provide every stack.

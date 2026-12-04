@@ -1,0 +1,24 @@
+//! stage: check
+// A value whose type handles several effects must name the ones a `with` installs, and
+// each named effect must have a declaration for the type (§12.7).
+Note :: effect { note: fn(s: string) }
+Tally :: effect { add: fn(n: i32) }
+Other :: effect { other: fn() }
+
+Book :: struct { n: i32 = 0 }
+handler Note for ^Book { note(self, s) => {} }
+handler Tally for ^Book { add(self, n) => {} }
+
+Single :: struct {}
+handler Note for Single { note(self, s) => {} }
+
+main :: fn() {
+    b := Book()
+    with &b {} //~ ERROR `^Book` handles Note + Tally: name the effects this `with` installs, `Note + Tally: …`
+    with Note + Other: &b {} //~ ERROR no handler for `Other` is declared for `^Book`
+    with Note: Single() {}
+    with Single() {}
+    quiet :: handler Note { note(s) => {} }
+    with Tally: quiet {} //~ ERROR this handler literal handles `Note` and nothing else
+    with Note: quiet {}
+}

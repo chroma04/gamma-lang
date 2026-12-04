@@ -27,7 +27,7 @@ diagnostics_follow_the_buffer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try l.change(path, 2, "main :: fn() {\n    x := 1\n    _ = x\n}\n")
     try expect_clean(t, try l.diagnostics(path, 2))
     try l.shutdown()
-    return ()
+    return
 }
 
 diagnostics_carry_related_locations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -45,19 +45,19 @@ diagnostics_carry_related_locations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     try expect_string(t, "related uri", dig(related, "location.uri"), uri(path))
     try expect_int(t, "related line", dig(related, "location.range.start.line"), 0)
     try l.shutdown()
-    return ()
+    return
 }
 
 /// The parameters of a code action request on line 3 with the diagnostic `d` in its context,
 /// limited to the kinds in `only` (JSON text of an array) if that is not empty.
 code_action_params :: fn(path: string, d: json.Value, only: string) -> string needs Alloc {
-    only_member := if only.len > 0 { str.format(",\"only\":{}", only)! } else { "" }
+    only_member := if only.len > 0 { str.format(",\"only\":{}", only) } else { "" }
     return str.format(
         "{{\"textDocument\":{{\"uri\":{}}},\"range\":{{\"start\":{{\"line\":3,\"character\":0}},\"end\":{{\"line\":3,\"character\":0}}}},\"context\":{{\"diagnostics\":[{}]{}}}}}",
         jq(uri(path)),
         show(d),
         only_member,
-    )!
+    )
 }
 
 fixes_are_offered_as_quick_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -95,7 +95,7 @@ fixes_are_offered_as_quick_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     refactors := try l.result("textDocument/codeAction", code_action_params(path, amb, "[\"refactor\"]"))
     try expect_json(t, "the refactorings", refactors, "[]")
     try l.shutdown()
-    return ()
+    return
 }
 
 syntax_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -113,7 +113,7 @@ syntax_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(line <= 2, "a diagnostic is on line {}: {}", line, show(x))
     }
     try l.shutdown()
-    return ()
+    return
 }
 
 syntax_errors_in_conditions_are_not_checked_again :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -131,7 +131,7 @@ syntax_errors_in_conditions_are_not_checked_again :: fn(t: ^kit.T) -> kit.Fail!(
         try t.check(not str.contains(message, "cannot check"), "the checker reports a syntax error again: {}", show(x))
     }
     try l.shutdown()
-    return ()
+    return
 }
 
 names_after_a_syntax_error_are_still_resolved :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -159,12 +159,12 @@ later :: fn() -> i32 {
     // Definition and hover work in the function before and in the one after the error.
     for line in (3, 7) {
         def := try l.result("textDocument/definition", at(path, line, 11))
-        try expect_position(t, str.format("the definition from line {}", line)!, dig(def, "range.start"), 0, 0)
+        try expect_position(t, str.format("the definition from line {}", line), dig(def, "range.start"), 0, 0)
     }
     h := try l.result("textDocument/hover", at(path, 7, 4))
     try expect_contains_text(t, "the hover", dig(h, "contents.value"), "y: i32")
     try l.shutdown()
-    return ()
+    return
 }
 
 hover_shows_no_type_for_an_expression_in_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -184,10 +184,10 @@ hover_shows_no_type_for_an_expression_in_error :: fn(t: ^kit.T) -> kit.Fail!() n
     // The call and the sum have no type; the hover shows nothing rather than a placeholder.
     for col in (10, 20) {
         h := try l.result("textDocument/hover", at(path, 1, col))
-        try expect_null(t, str.format("the hover at column {}", col)!, h)
+        try expect_null(t, str.format("the hover at column {}", col), h)
     }
     try l.shutdown()
-    return ()
+    return
 }
 
 /// Fails the test unless the string `v` contains `needle`.
@@ -216,5 +216,5 @@ later :: fn() -> i32 => helper(2)
     def := try l.result("textDocument/definition", at(path, 7, 28))
     try expect_position(t, "the definition", dig(def, "range.start"), 0, 0)
     try l.shutdown()
-    return ()
+    return
 }

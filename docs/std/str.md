@@ -248,7 +248,7 @@ to_upper :: fn(s: string, buf: []u8) -> string
 ### `replace`
 
 ```gamma
-replace :: fn(out: ^List(u8), s, from, to: string) -> AllocError!()
+replace :: fn(out: ^List(u8), s, from, to: string) needs Alloc
 ```
 
 Appends `s` to `out` with every non-overlapping occurrence of `from` (found from the
@@ -257,7 +257,7 @@ left) replaced by `to`. Traps if `from` is empty.
 ### `replace_alloc`
 
 ```gamma
-replace_alloc :: fn(s, from, to: string) -> AllocError![]u8 needs Alloc
+replace_alloc :: fn(s, from, to: string) -> []u8 needs Alloc
 ```
 
 `s` with every non-overlapping occurrence of `from` replaced by `to`, in memory from
@@ -266,7 +266,7 @@ the current allocator (release it with `free`). Traps if `from` is empty.
 ### `repeat`
 
 ```gamma
-repeat :: fn(out: ^List(u8), s: string, n: usize) -> AllocError!()
+repeat :: fn(out: ^List(u8), s: string, n: usize) needs Alloc
 ```
 
 Appends `n` copies of `s` to `out`.
@@ -376,7 +376,7 @@ Appends `args` formatted by `template`, as `print` would write them (§21.6.1):
 ### `format`
 
 ```gamma
-format :: fn(A: type, template :: string, args: ..A) -> AllocError![]u8 needs Alloc
+format :: fn(A: type, template :: string, args: ..A) -> []u8 needs Alloc
 ```
 
 Formatted text (§21.6.1) in memory from the current allocator (release it with
@@ -386,7 +386,7 @@ Formatted text (§21.6.1) in memory from the current allocator (release it with
 ### `join`
 
 ```gamma
-join :: fn(parts: []const string, sep: string) -> AllocError![]u8 needs Alloc
+join :: fn(parts: []const string, sep: string) -> []u8 needs Alloc
 ```
 
 The `parts` with `sep` between them, in memory from the current allocator. The result

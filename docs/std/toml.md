@@ -20,7 +20,7 @@ test "read a configuration" {
 
     out := list(u8)
     defer out.deinit()
-    ok(toml.write(&out, doc.root.as_table()?))
+    toml.write(&out, doc.root.as_table()!)
     expect_eq(string(out.items), "title = \"demo\"\n\n[server]\nport = 8080\nhosts = [\"a\", \"b\"]\n")
 }
 ```
@@ -162,7 +162,6 @@ A TOML value.
 Error :: union {
     Invalid: (at: usize, what: string)
     TooDeep: usize
-    Alloc: AllocError
 }
 ```
 
@@ -352,7 +351,7 @@ Parses the TOML document `text`.
 ### `write`
 
 ```gamma
-write :: fn(out: ^List(u8), table: []Entry) -> AllocError!()
+write :: fn(out: ^List(u8), table: []Entry) needs Alloc
 ```
 
 Appends `table` to `out` as a TOML document.

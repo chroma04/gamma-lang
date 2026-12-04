@@ -22,7 +22,6 @@ pub SyntaxError :: struct {
 
 pub Error :: union {
     Syntax: SyntaxError
-    Memory: AllocError
 }
 
 MAX_DEPTH :: 6
@@ -99,10 +98,7 @@ array :: fn(p: ^Parser) -> Error!Value needs Alloc {
     }
     while true {
         item := try parse_value(p)
-        items.push(item) else e => {
-            value.free_value(&item)
-            return !e
-        }
+        items.push(item)
         skip_ws(p)
         c := peek(p) else return !fail(p, .Eof)
         p.pos += 1
@@ -144,11 +140,7 @@ object :: fn(p: ^Parser) -> Error!Value needs Alloc {
             free(key)
             return !e
         }
-        members.push(Member(key: key, val: val)) else e => {
-            free(key)
-            value.free_value(&val)
-            return !e
-        }
+        members.push(Member(key: key, val: val))
         skip_ws(p)
         d := peek(p) else return !fail(p, .Eof)
         p.pos += 1
@@ -311,7 +303,7 @@ string_value :: fn(p: ^Parser) -> Error!string needs Alloc {
     save := p.pos
     n := try scan_string(p, empty_slice(u8), false)
     p.pos = save
-    buf := try make(u8, n)
+    buf := make(u8, n)
     errdefer free(buf)
     _ = try scan_string(p, buf, true)
     return buf

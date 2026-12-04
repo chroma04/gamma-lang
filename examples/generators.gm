@@ -70,13 +70,13 @@ Node :: struct {
     right: ?^Node = null
 }
 
-insert :: fn(root: ^?^Node, key: i32) -> AllocError!() needs Alloc {
+insert :: fn(root: ^?^Node, key: i32) needs Alloc {
     link := root
     while n := link^ {
         link = if key < n.key { &n.left } else { &n.right }
     }
-    link^ = try new(Node(key: key))
-    return ()
+    link^ = new(Node(key: key))
+    return
 }
 
 // Recursion works: every level performs `yield` for the same handler.
@@ -166,7 +166,7 @@ producer :: fn() needs Feed + Out {
 }
 
 // Runs the producer on its own stack; the consumer is the clause. It takes `limit` lines,
-// then either asks the producer to stop (`resume k(false)`) or abandons it (`cancel k`),
+// then either asks the producer to stop (`resume k, false`) or abandons it (`cancel k`),
 // which unwinds the producer from where it is suspended.
 consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
     stack: [16384]u8 = ---
@@ -177,13 +177,13 @@ consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
             print("consumer: got {} ({})\n", line, got)
             if got is limit {
                 if polite {
-                    resume k(false)
+                    resume k, false
                 } else {
-                    cancel k
+                    k.cancel()
                     break
                 }
             } else {
-                resume k(true)
+                resume k, true
             }
         }
     }
@@ -191,7 +191,7 @@ consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
     return got
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     show("fibonacci", fn() => taking(12, fib()))
     show("even fibonacci", fn() => taking(6, filtered(fib(), fn(x: u64) -> bool => x % 2 is 0)))
     show("squares of primes", fn() => taking(5, mapped(primes(), fn(p: u32) -> u64 => u64(p) * u64(p))))
@@ -203,7 +203,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Build a tree from unsorted keys and walk it in order.
     root: ?^Node = null
     defer free_tree(root)
-    for k in [_]i32(50, 30, 70, 20, 40, 60, 80, 35, 65) { try insert(&root, k) }
+    for k in [_]i32(50, 30, 70, 20, 40, 60, 80, 35, 65) { insert(&root, k) }
     print("tree:")
     for k in in_order(root) { print(" {}", k) }
     print("\n")
@@ -220,7 +220,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     other: ?^Node = null
     defer free_tree(other)
-    for k in [_]i32(10, 45, 62, 90) { try insert(&other, k) }
+    for k in [_]i32(10, 45, 62, 90) { insert(&other, k) }
     merge_walks(&root, &other)
 
     for n in countdown(10) {
@@ -230,13 +230,13 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     print("consumer took {}\n", consume(2, true))
     print("consumer took {}\n", consume(3, false))
-    return ()
+    return
 }
 
 test "fib starts 0 1 1 2 3 5" {
     l := list(u64)
     defer l.deinit()
-    ok(l.collect(taking(6, fib())))
+    l.collect(taking(6, fib()))
     expect_eq(l.len, 6)
     expect(l[5] is 5)
 }
@@ -250,10 +250,10 @@ test "primes" {
 test "tree walk is sorted" {
     root: ?^Node = null
     defer free_tree(root)
-    for k in [_]i32(5, 2, 8, 1, 9, 3) { ok(insert(&root, k)) }
+    for k in [_]i32(5, 2, 8, 1, 9, 3) { insert(&root, k) }
     l := list(i32)
     defer l.deinit()
-    ok(l.collect(in_order(root)))
+    l.collect(in_order(root))
     expect_eq(l.len, 6)
     for i in 1..l.len { expect(l[i - 1] < l[i]) }
 }

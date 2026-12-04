@@ -22,18 +22,18 @@
 
 /// The number of temporaries and labels (see `fresh`) above which a function is marked
 /// `GM_HUGE_FN`.
-HUGE_FN_NAMES: u32 : 20000
+HUGE_FN_NAMES :: u32(20000)
 
 /// The number of temporaries and labels above which a function is marked `GM_LONG_FN`,
 /// which recent versions of Clang compile without optimization (see `runtime/gm_rt.h`).
-LONG_FN_NAMES: u32 : 2000
+LONG_FN_NAMES :: u32(2000)
 
 /// The number of temporaries and labels up to which an optimized build declares a
 /// function without an `#inline` hint `inline`.
-SMALL_FN_NAMES: u32 : 64
+SMALL_FN_NAMES :: u32(64)
 
 /// The largest local, in bytes, that may be a C local of its own (`frame_locals`).
-MAX_C_LOCAL: u64 : 32
+MAX_C_LOCAL :: u64(32)
 
 /// The label and type of a `with` of the function: its result has a slot `wN` in the frame.
 WithSlot :: struct {
@@ -44,24 +44,24 @@ WithSlot :: struct {
 /// `text` with the first occurrence of `from` replaced by `to`.
 replacen1 :: fn(text: string, from: string, to: string) -> string needs Alloc {
     i := str.find(text, from) else return text
-    return str.format("{}{}{}", text[0..i], to, text[i + from.len..])!
+    return str.format("{}{}{}", text[0..i], to, text[i + from.len..])
 }
 
 /// Generates function `f` into `g`, or its clone specialized by `spec`.
 gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     def := g.prog.func(f)
     if def.kind is .Foreign(_) { return g.foreign_decl(f) }
-    body := def.body else return !unsupported(def.span, str.format("the function `{}` has no body", def.name)!)
+    body := def.body else return !unsupported(def.span, str.format("the function `{}` has no body", def.name))
     if g.frame_done(f) { return gen_body(g, f, def, body, spec) }
     in_frame := g.frame_locals(f)
     // The frame struct, shared by the function and its clones.
     frame := list(u8)
-    frame.write("struct {} {{\n    gm_frame h;\n", g.frame_name(f))!
+    frame.write("struct {} {{\n    gm_frame h;\n", g.frame_name(f))
     // With `-g`, a field also has its local's name, with the type's debugger view.
     names: []const ?string = empty_slice(?string)
     if g.opts.debug_info {
         local_names := list(string)
-        for l in def.locals { local_names.push(l.name)! }
+        for l in def.locals { local_names.push(l.name) }
         taken := hash_map.hash_map(string, bool)
         names = unique_members(local_names.items, &taken)
     }
@@ -69,7 +69,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
         if not in_frame[i] { continue }
         c := g.ty.cty(l.ty)
         if i < names.len and names[i] is not null {
-            n := names[i]?
+            n := names[i]!
             alias := c
             dims := ""
             if view := g.ty.debug_view(l.ty) {
@@ -77,25 +77,25 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
                 dims = view.dims
             }
             g.ty.add_member_name(n)
-            frame.write("    union {{ {} l{}; {} {}{}; }};\n", c, i, alias, n, dims)!
+            frame.write("    union {{ {} l{}; {} {}{}; }};\n", c, i, alias, n, dims)
         } else {
-            frame.write("    {} l{}; /* {} */\n", c, i, l.name)!
+            frame.write("    {} l{}; /* {} */\n", c, i, l.name)
         }
     }
     // The body of a `with … on` from LIR is a C function of its own, which reaches the
     // locals lowering adds through the frame too.
     if lir_framed(g, f, body) {
         lf := g.lir_of(f)
-        for i in def.locals.len..lf.locals.len { frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i)! }
+        for i in def.locals.len..lf.locals.len { frame.write("    {} l{};\n", g.ty.cty(lf.locals[i].ty), i) }
     }
-    frame.write("    {} ret;\n", g.ty.cty(def.ret))!
+    frame.write("    {} ret;\n", g.ty.cty(def.ret))
     withs := list(WithSlot)
     collect_withs(body, &withs)
     for w in withs {
-        frame.write("    {} w{};\n", g.ty.cty(w.ty), w.label)!
+        frame.write("    {} w{};\n", g.ty.cty(w.ty), w.label)
     }
-    frame.extend("};\n")!
-    g.frames.extend(frame.items)!
+    frame.extend("};\n")
+    g.frames.extend(frame.items)
     return gen_body(g, f, def, body, spec)
 }
 
@@ -118,19 +118,19 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         ret = g.ty.plain_cty(def.ret)
     }
     params := list(string)
-    if out_ret { params.push("void *gm_out")! }
+    if out_ret { params.push("void *gm_out") }
     if not plain {
-        params.push("void *env")!
-        params.push("gm_node *cx")!
-        params.push("gm_node *inst")!
+        params.push("void *env")
+        params.push("gm_node *cx")
+        params.push("gm_node *inst")
     }
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
+        t := def.locals[p].ty
         c := ""
         if plain and not g.ty.by_ref(t) { c = g.ty.plain_cty(t) } else { c = g.ty.param_cty(t) }
-        params.push(str.format("{} a{}", c, i)!)!
+        params.push(str.format("{} a{}", c, i))
     }
-    if params.len is 0 { params.push("void")! }
+    if params.len is 0 { params.push("void") }
     if spec is null and g.needs_wrapper(f) { c_abi_wrapper(g, f, def) }
     borrowed := g.borrowed_params(f)
     in_frame := g.frame_locals(f)
@@ -140,21 +140,21 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     try g.lir_check(def, &lf)
     // The locals lowering adds are C locals, or frame fields where the frame holds them all.
     all := list(bool)
-    all.extend(in_frame)!
+    all.extend(in_frame)
     framed := lir_framed(g, f, body)
-    while all.len < lf.locals.len { all.push(framed)! }
+    while all.len < lf.locals.len { all.push(framed) }
     in_frame = all.items
     cname := ""
     if sp := spec { cname = g.spec_name(f, sp) } else { cname = g.fn_name(f) }
-    sig := str.format("static __attribute__((aligned(4))) {}{}{} {}({})", hint_attrs(def.hints), conv_attr(def.win64), ret, cname, str.join(params.items, ", ")!)!
-    g.protos.write("{};\n", sig)!
+    sig := str.format("static __attribute__((aligned(4))) {}{}{} {}({})", hint_attrs(def.hints), conv_attr(def.win64), ret, cname, str.join(params.items, ", "))
+    g.protos.write("{};\n", sig)
     // A frame that no stack can hold makes every call a stack overflow: the body is only
     // the trap, which names the function and its frame as the interpreter's does.
     cost := g.prog.s.frame_cost(def.locals, def.body)
     if cost > sema.MAX_FRAME {
         name := c_string(def.name)
-        g.bodies.write("{} {{\n    gm_frame_overflow({}, {}ull);\n}}\n", sig, name, cost)!
-        return ()
+        g.bodies.write("{} {{\n    gm_frame_overflow({}, {}ull);\n}}\n", sig, name, cost)
+        return
     }
     tag := g.fn_tag(f, spec)
     fg := FnGen(
@@ -170,7 +170,7 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
         split_runs: split_runs,
         runs: list(Run),
     )
-    fg.out.write("{} {{\n", sig)!
+    fg.out.write("{} {{\n", sig)
     fg.src_line(def.span)
     if def.hints.fast_math { fg.line("GM_FAST_MATH_BODY") }
     if plain { fg.line("void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;") }
@@ -204,14 +204,14 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     fg.linef("F.h.clause_lit = {} && env != NULL;", clause_lit)
     fg.line("(void)inst;")
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
+        t := def.locals[p].ty
         if fg.borrowed[i] { continue }
         if fg.g.ty.by_ref(t) {
             lv := fg.local_lv(p)
             fg.linef("memcpy(&{}, a{}, sizeof {});", lv, i, lv)
             continue
         }
-        an := str.format("a{}", i)!
+        an := str.format("a{}", i)
         a: string = an
         if plain { a = fg.gamma_value(t, an) }
         lv := fg.local_lv(p)
@@ -226,22 +226,22 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     }
     // Debug builds fill a dead frame with 0xDD (§18.3).
     kill := ""
-    if fg.g.opts.debug { kill = str.format("{}gm_poison(&F, 0xDD, sizeof F); ", pop)! }
+    if fg.g.opts.debug { kill = str.format("{}gm_poison(&F, 0xDD, sizeof F); ", pop) }
     if out_ret {
         // `gm_fdone`: a `return` that wrote its value to `gm_out` itself.
-        fg.out.write("gm_fret:\n    memcpy(gm_out, &F.ret, sizeof F.ret);\ngm_fdone:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)!
+        fg.out.write("gm_fret:\n    memcpy(gm_out, &F.ret, sizeof F.ret);\ngm_fdone:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)
     } else if void_ret {
-        fg.out.write("gm_fret:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)!
+        fg.out.write("gm_fret:\n    {}return;\ngm_fprop:\n    {}return;\n}}\n", kill, kill)
     } else if kill.len is 0 {
         r := "F.ret"
         if not blob_ret { r = fg.plain_value(def.ret, "F.ret") }
-        fg.out.write("gm_fret:\n    return {};\ngm_fprop:\n    return {};\n}}\n", r, r)!
+        fg.out.write("gm_fret:\n    return {};\ngm_fprop:\n    return {};\n}}\n", r, r)
     } else {
         r := "gm_r"
         if not blob_ret { r = fg.plain_value(def.ret, "gm_r") }
         ct := fg.g.ty.cty(def.ret)
-        tail := str.format("{{ {} gm_r = F.ret; {}return {}; }}", ct, kill, r)!
-        fg.out.write("gm_fret:\n    {}\ngm_fprop:\n    {}\n}}\n", tail, tail)!
+        tail := str.format("{{ {} gm_r = F.ret; {}return {}; }}", ct, kill, r)
+        fg.out.write("gm_fret:\n    {}\ngm_fprop:\n    {}\n}}\n", tail, tail)
     }
     // The epilogue copies the result (and a plain function converts it).
     if not out_ret { fg.temp_bytes += 2 * fg.g.ty.size(def.ret) }
@@ -262,13 +262,13 @@ gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Un
     if fg.names > LONG_FN_NAMES and header.starts_with("static ") and not str.contains(header, "always_inline") {
         header = replacen1(header, "static ", "static GM_LONG_FN ")
     }
-    g.bodies.extend(header)!
+    g.bodies.extend(header)
     if at := fg.probe_at {
-        g.bodies.extend(text[nl..at])!
-        g.bodies.write("{}u", fg.temp_bytes)!
-        g.bodies.extend(text[at + "GM_TEMP_BYTES".len..])!
+        g.bodies.extend(text[nl..at])
+        g.bodies.write("{}u", fg.temp_bytes)
+        g.bodies.extend(text[at + "GM_TEMP_BYTES".len..])
     } else {
-        g.bodies.extend(text[nl..])!
+        g.bodies.extend(text[nl..])
     }
 }
 
@@ -291,10 +291,10 @@ probe_free :: fn(g: ^Gen, def: ^const Func) -> bool needs Alloc {
 /// probed last, which the space kept below the stack's limit has room for. The accessors
 /// and predicates that are called everywhere, and inlined into their callers with their
 /// probes, are of this kind.
-SHALLOW_DEPTH: u32 : 3
+SHALLOW_DEPTH :: u32(3)
 
 /// The mark in `Gen.depth_memo` of a function whose calls have no known depth.
-DEPTH_UNKNOWN: u8 : 255
+DEPTH_UNKNOWN :: u8(255)
 
 /// How deep the calls of function `f` nest: 0 if it calls no function, one more than the
 /// deepest of the functions it calls if all its calls are direct calls of functions of a
@@ -303,7 +303,7 @@ DEPTH_UNKNOWN: u8 : 255
 /// or enters a `with`: what runs then is not known here).
 call_depth :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
     i := usize(f)
-    while g.depth_memo.len <= i { g.depth_memo.push(0)! }
+    while g.depth_memo.len <= i { g.depth_memo.push(0) }
     known := g.depth_memo[i]
     // A function that is being computed calls itself.
     if known is 1 { return u32(DEPTH_UNKNOWN) }
@@ -367,54 +367,54 @@ c_abi_wrapper :: fn(g: ^Gen, f: u32, def: ^const Func) needs Alloc {
     params := list(string)
     args := list(string)
     for i, p in enumerate(def.params) {
-        t := def.locals[usize(p)].ty
-        params.push(str.format("{} a{}", g.ty.plain_cty(t), i)!)!
-        if g.ty.by_ref(t) { args.push(str.format("&a{}", i)!)! } else { args.push(str.format("a{}", i)!)! }
+        t := def.locals[p].ty
+        params.push(str.format("{} a{}", g.ty.plain_cty(t), i))
+        if g.ty.by_ref(t) { args.push(str.format("&a{}", i)) } else { args.push(str.format("a{}", i)) }
     }
-    if params.len is 0 { params.push("void")! }
-    call := str.format("{}({})", g.fn_name(f), str.join(args.items, ", ")!)!
+    if params.len is 0 { params.push("void") }
+    call := str.format("{}({})", g.fn_name(f), str.join(args.items, ", "))
     ret := ""
     body := ""
     if g.ty.is_unit(def.ret) {
         ret = "void"
-        body = str.format("{};", call)!
+        body = str.format("{};", call)
     } else if g.ty.by_ref(def.ret) {
         ret = g.ty.plain_cty(def.ret)
         c := g.ty.cty(def.ret)
         with_out := list(string)
-        with_out.push("&gm_r")!
-        with_out.extend(args.items)!
-        out_call := str.format("{}({})", g.fn_name(f), str.join(with_out.items, ", ")!)!
+        with_out.push("&gm_r")
+        with_out.extend(args.items)
+        out_call := str.format("{}({})", g.fn_name(f), str.join(with_out.items, ", "))
         v := "gm_r"
-        if m := g.ty.mirror(def.ret) { v = str.format("GM_CONV({}, gm_r)", m)! }
-        body = str.format("{} gm_r; {}; return {};", c, out_call, v)!
+        if m := g.ty.mirror(def.ret) { v = str.format("GM_CONV({}, gm_r)", m) }
+        body = str.format("{} gm_r; {}; return {};", c, out_call, v)
     } else {
         ret = g.ty.plain_cty(def.ret)
         v := call
         if m := g.ty.mirror(def.ret) {
-            if g.ty.by_ref(def.ret) { v = str.format("GM_CONV({}, {})", m, call)! }
+            if g.ty.by_ref(def.ret) { v = str.format("GM_CONV({}, {})", m, call) }
         }
-        body = str.format("return {};", v)!
+        body = str.format("return {};", v)
     }
-    sig := str.format("static __attribute__((aligned(4))) {}{} {}_c({})", conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", ")!)!
-    g.protos.write("{};\n", sig)!
-    g.bodies.write("{} {{ {} }}\n", sig, body)!
+    sig := str.format("static __attribute__((aligned(4))) {}{} {}_c({})", conv_attr(def.win64), ret, g.fn_name(f), str.join(params.items, ", "))
+    g.protos.write("{};\n", sig)
+    g.bodies.write("{} {{ {} }}\n", sig, body)
 }
 
 /// The C attributes (each with a trailing space) for a function's hints (§11.10).
 hint_attrs :: fn(h: Hints) -> string needs Alloc {
     s := list(u8)
     if x := h.inline {
-        if x { s.extend("__attribute__((always_inline)) inline ")! } else { s.extend("__attribute__((noinline)) ")! }
+        if x { s.extend("__attribute__((always_inline)) inline ") } else { s.extend("__attribute__((noinline)) ") }
     }
-    if h.cold { s.extend("__attribute__((cold)) ")! }
-    if h.fast_math { s.extend("GM_FAST_MATH_ATTR ")! }
+    if h.cold { s.extend("__attribute__((cold)) ") }
+    if h.fast_math { s.extend("GM_FAST_MATH_ATTR ") }
     return s.items
 }
 
 /// The labels and types of the `with`s in `e` (excluding nested functions).
 collect_withs :: fn(e: ^Expr, out: ^List(WithSlot)) needs Alloc {
-    if .With(w) := e.kind { out.push(WithSlot(label: w.label, ty: e.ty))! }
+    if .With(w) := e.kind { out.push(WithSlot(label: w.label, ty: e.ty)) }
     tir.for_each_child(e, fn(c: ^Expr) { collect_withs(c, out) })
 }
 
@@ -422,22 +422,22 @@ collect_withs :: fn(e: ^Expr, out: ^List(WithSlot)) needs Alloc {
 
 /// With `-g`, maps the code that follows to the source line where `span` starts.
 src_line :: fn(fg: ^FnGen, span: source.Span) needs sema.Load {
-    if d := fg.g.line_directive(span) { fg.out.write("{}\n", d)! }
+    if d := fg.g.line_directive(span) { fg.out.write("{}\n", d) }
 }
 
 /// With `-g`, ends the text of a C function: what follows is mapped to the C file.
 end_lines :: fn(fg: ^FnGen) needs Alloc {
-    if fg.g.opts.debug_info { fg.out.write("{}\n", LINE_RESET)! }
+    if fg.g.opts.debug_info { fg.out.write("{}\n", LINE_RESET) }
 }
 
 /// Appends the indentation of the current line.
 indent_line :: fn(fg: ^FnGen) needs Alloc {
     n := fg.indent * 4
     while n > INDENT.len {
-        fg.out.extend(INDENT)!
+        fg.out.extend(INDENT)
         n -= INDENT.len
     }
-    fg.out.extend(INDENT[0..n])!
+    fg.out.extend(INDENT[0..n])
 }
 
 /// Spaces for `indent_line`, eight levels at a time.
@@ -446,8 +446,8 @@ INDENT :: "                                "
 /// Emits `s` as a line at the current indentation.
 line :: fn(fg: ^FnGen, s: string) needs Alloc {
     fg.indent_line()
-    fg.out.extend(s)!
-    fg.out.push('\n')!
+    fg.out.extend(s)
+    fg.out.push('\n')
 }
 
 /// Emits the formatted text (as `str.format` builds it) as a line at the current
@@ -456,8 +456,8 @@ linef :: fn(A: type, fg: ^FnGen, template :: string, args: ..A) needs Alloc {
     fg.indent_line()
     // As `List(u8).write`, written out: one function per template instead of two.
     out := &fg.out
-    @write(fn(bytes) { out.extend(bytes)! }, template, ..args)
-    fg.out.push('\n')!
+    @write(fn(bytes) { out.extend(bytes) }, template, ..args)
+    fg.out.push('\n')
 }
 
 /// A fresh number for temporaries and labels.
@@ -471,7 +471,7 @@ fresh :: fn(fg: ^FnGen) -> u32 {
 fresh_tmp :: fn(fg: ^FnGen) -> string needs Alloc {
     n := usize(fg.fresh())
     names := &fg.g.tmp_names
-    while names.len < n { names.push(str.format("t{}", names.len + 1)!)! }
+    while names.len < n { names.push(str.format("t{}", names.len + 1)) }
     return names[n - 1]
 }
 
@@ -497,14 +497,14 @@ tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 /// (`(void *){}`) is C23, which older compilers (GCC 11, Apple clang 15) reject.
 zero :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
     cty := fg.g.ty.cty(t)
-    if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) { return str.format("(({})0)", cty)! }
-    return str.format("GM_ZERO({})", cty)!
+    if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) { return str.format("(({})0)", cty) }
+    return str.format("GM_ZERO({})", cty)
 }
 
 unit :: fn(fg: ^FnGen) -> string needs Alloc => fg.zero(fg.g.ty.unit_ty())
 
 label :: fn(fg: ^FnGen, name: string) needs Alloc {
-    fg.out.write("{}:;\n", name)!
+    fg.out.write("{}:;\n", name)
 }
 
 // --- frames ------------------------------------------------------------------------------
@@ -521,9 +521,9 @@ param_index :: fn(fg: ^const FnGen, l: u32) -> ?usize {
 /// parameter read in place.
 local_addr :: fn(fg: ^const FnGen, l: u32) -> string needs Alloc {
     if i := fg.param_index(l) {
-        if fg.borrowed[i] { return str.format("((uint8_t *)a{})", i)! }
+        if fg.borrowed[i] { return str.format("((uint8_t *)a{})", i) }
     }
-    return str.format("((uint8_t *)&{})", fg.local_lv(l))!
+    return str.format("((uint8_t *)&{})", fg.local_lv(l))
 }
 
 /// Whether `l` is a parameter read in place from the caller's value (`local_addr`).
@@ -537,10 +537,10 @@ local_lv :: fn(fg: ^const FnGen, l: u32) -> string needs Alloc {
     g := fg.g
     i := usize(l)
     if fg.in_frame[i] {
-        while g.frame_names.len <= i { g.frame_names.push(str.format("F.l{}", g.frame_names.len)!)! }
+        while g.frame_names.len <= i { g.frame_names.push(str.format("F.l{}", g.frame_names.len)) }
         return g.frame_names[i]
     }
-    while g.local_names.len <= i { g.local_names.push(str.format("gm_l{}", g.local_names.len)!)! }
+    while g.local_names.len <= i { g.local_names.push(str.format("gm_l{}", g.local_names.len)) }
     return g.local_names[i]
 }
 
@@ -549,7 +549,7 @@ frame_up :: fn(fg: ^FnGen, levels: u32) -> (string, u32) needs Alloc {
     expr := "(&F.h)"
     f := fg.fid
     for _ in 0..levels {
-        expr = str.format("({}->up)", expr)!
+        expr = str.format("({}->up)", expr)
         if p := fg.g.prog.func(f).parent { f = p }
     }
     return (expr, f)
@@ -557,9 +557,9 @@ frame_up :: fn(fg: ^FnGen, levels: u32) -> (string, u32) needs Alloc {
 
 /// The C lvalue of field `field` of the frame `levels` up.
 frame_field :: fn(fg: ^FnGen, levels: u32, field: string) -> string needs Alloc {
-    if levels is 0 { return str.format("F.{}", field)! }
+    if levels is 0 { return str.format("F.{}", field) }
     p, f := fg.frame_up(levels)
-    return str.format("((struct {} *){})->{}", fg.g.frame_name(f), p, field)!
+    return str.format("((struct {} *){})->{}", fg.g.frame_name(f), p, field)
 }
 
 // --- non-local exits ---------------------------------------------------------------------
@@ -610,11 +610,11 @@ ladder_target :: fn(fg: ^FnGen) -> (string, ?usize) needs Alloc {
             .Block => {
                 if s.defers.len is 0 { continue }
                 if s.defers.len > s.used { s.used = s.defers.len }
-                return (str.format("gm_ld{}_{}", s.id, s.defers.len)!, found)
+                return (str.format("gm_ld{}_{}", s.id, s.defers.len), found)
             }
             .Loop(_), .With(_) => {
                 s.used = 1
-                return (str.format("gm_ll{}", s.id)!, found)
+                return (str.format("gm_ll{}", s.id), found)
             }
         }
     }
@@ -640,14 +640,14 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
     if s.used is 0 { return }
     skip := ""
     if fallthrough {
-        skip = str.format("gm_ls{}", fg.fresh())!
+        skip = str.format("gm_ls{}", fg.fresh())
         fg.linef("goto {};", skip)
     }
     match s.kind {
         .Block => {
             k := s.used
             while k >= 1 {
-                fg.label(str.format("gm_ld{}_{}", s.id, k)!)
+                fg.label(str.format("gm_ld{}_{}", s.id, k))
                 d := s.defers[k - 1]
                 guard: ?string = null
                 if d.is_err { guard = "gm_errdefer_runs(&F.h)" }
@@ -656,14 +656,14 @@ end_scope :: fn(fg: ^FnGen, s: Scope, fallthrough: bool) needs sema.Load {
             }
         }
         .Loop(l) => {
-            fg.label(str.format("gm_ll{}", s.id)!)
+            fg.label(str.format("gm_ll{}", s.id))
             fg.linef("if (gm_unw.frame == &F.h && gm_unw.label == {}) {{", l.label)
             fg.linef("    if (gm_unw.kind == GM_BREAK) {{ gm_unw.kind = GM_NONE; goto {}; }}", l.brk)
             fg.linef("    if (gm_unw.kind == GM_CONTINUE) {{ gm_unw.kind = GM_NONE; goto {}; }}", l.cont)
             fg.line("}")
         }
         .With(w) => {
-            fg.label(str.format("gm_ll{}", s.id)!)
+            fg.label(str.format("gm_ll{}", s.id))
             fg.linef("if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == {}) {{ gm_unw.kind = GM_NONE; goto {}; }}", w.label, w.end)
         }
     }
@@ -739,8 +739,8 @@ local_exit :: fn(fg: ^FnGen, kind: ExitKind, label: string, is_err: string) -> b
             s := fg.scopes[i]
             hit := false
             match s.kind {
-                .Loop(l) => { hit = str.format("{}", l.label)! is label }
-                .With(w) => { hit = kind is .Break and str.format("{}", w.label)! is label }
+                .Loop(l) => { hit = str.format("{}", l.label) is label }
+                .With(w) => { hit = kind is .Break and str.format("{}", w.label) is label }
                 .Block => {}
             }
             if hit {
@@ -806,19 +806,19 @@ no_defers :: fn(fg: ^const FnGen) -> bool {
 /// above it, and could report an overflow on a stack that suffices.
 frame_locals :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     at := usize(f)
-    while g.frame_memo.len <= at { g.frame_memo.push(null)! }
+    while g.frame_memo.len <= at { g.frame_memo.push(null) }
     if known := g.frame_memo[at] { return known }
     def := g.prog.func(f)
     out := list(bool)
     all := g.opts.debug or g.opts.debug_info or outlines(g, f)
     if b := def.body { all = all or has_fiber_with(b) }
     if all {
-        for _ in def.locals { out.push(true)! }
+        for _ in def.locals { out.push(true) }
     } else {
         set := captured_locals(g)
         filc := g.ty.lay.target.filc
         for i, l in enumerate(def.locals) {
-            out.push((not filc and g.ty.size(l.ty) > MAX_C_LOCAL) or set.get((f, i.to(u32))) is not null)!
+            out.push((not filc and g.ty.size(l.ty) > MAX_C_LOCAL) or set.get((f, i.to(u32))) is not null)
         }
     }
     g.frame_memo[at] = out.items
@@ -858,7 +858,7 @@ collect_upvars :: fn(prog: ^Prog, f: u32, e: ^Expr, out: ^hash_map.HashMap((u32,
         for _ in 0..levels {
             if p := prog.func(owner).parent { owner = p }
         }
-        out.put((owner, local), true)!
+        out.put((owner, local), true)
     }
     tir.for_each_child(e, fn(c: ^Expr) { collect_upvars(prog, f, c, out) })
 }

@@ -42,18 +42,18 @@ Pair :: struct { a: i32, b: string }
 main :: fn() needs Out + Alloc {
     print("{} {}\n", measure("x={} y={}", 1, 22), measure("{1}{0}{1}", 7, 800))
     print("{} {}\n", measure("no values"), measure(""))
-    a := str.format("{:>6}|{:<4}|{:^5}|{:+}", 42, "ab", true, 9)!
-    b := str.format("{1:x} {0:08.3} {1:#b}", 3.25, 10)!
-    c := str.format("{} {{literal}} {}", Pair(a: -1, b: "q"), [3]u8(1, 2, 3))!
-    d := str.format("{}", "just a string")!
-    e := str.format("{}{}", "", "")!
+    a := str.format("{:>6}|{:<4}|{:^5}|{:+}", 42, "ab", true, 9)
+    b := str.format("{1:x} {0:08.3} {1:#b}", 3.25, 10)
+    c := str.format("{} {{literal}} {}", Pair(a: -1, b: "q"), [3]u8(1, 2, 3))
+    d := str.format("{}", "just a string")
+    e := str.format("{}{}", "", "")
     print("{}\n{}\n{}\n{}\n[{}]\n", a, b, c, d, e)
     log("log {} {}\n", "one", 2)
     log("log {1}-{0}\n", "one", 2)
     out := list(u8)
     defer out.deinit()
-    into(&out, fn(l, bytes) { l.extend(bytes)! }, "<{}:{:03}>", "k", 5)
-    into(&out, fn(l, bytes) { l.extend(bytes)! }, "<{}>", "plain")
+    into(&out, fn(l, bytes) { l.extend(bytes) }, "<{}:{:03}>", "k", 5)
+    into(&out, fn(l, bytes) { l.extend(bytes) }, "<{}>", "plain")
     print("{}\n", string(out.items))
     for t in [2]u32(0, 1) {
         r: u32 = 0

@@ -17,9 +17,9 @@ b12 :: a!b!c
 b13 :: !e
 b14 :: !!e
 b15 :: x! + 1
-b16 :: ?u8!bool
+b16 :: (?u8)!bool
 b17 :: x!y.z
 b18 :: x! and y
 b19 :: x! is .A
 
-f :: fn(r: IoError!usize, s: ?E!T) -> E!T { }
+f :: fn(r: IoError!usize, s: ?(E!T)) -> E!T { }

@@ -1,14 +1,15 @@
 // `x!` on a result whose success type is `()` (or another empty type) checks the error
 // flag and gives back the empty value.
 Empty :: struct {}
+TooBig :: union { TooBig }
 
-check :: fn(n: usize) -> AllocError!() {
-    if n > 5 { return !.OutOfMemory }
+check :: fn(n: usize) -> TooBig!() {
+    if n > 5 { return !.TooBig }
     return ()
 }
 
-empty :: fn(n: usize) -> AllocError!Empty {
-    if n > 5 { return !.OutOfMemory }
+empty :: fn(n: usize) -> TooBig!Empty {
+    if n > 5 { return !.TooBig }
     return Empty()
 }
 

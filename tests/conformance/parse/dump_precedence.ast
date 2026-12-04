@@ -36,11 +36,11 @@
   (item
     (binding const a16 (else (binary and (ident a) (ident b)) (ident c))))
   (item
-    (binding const a17 (opt-unwrap (index (field (field (deref (ident p)) f) g) (int 0)))))
+    (binding const a17 (unwrap (index (field (field (deref (ident p)) f) g) (int 0)))))
   (item
     (binding const a18 (unary addr-of (field (ident x) y))))
   (item
-    (binding const a19 (unary neg (opt-unwrap (ident x)))))
+    (binding const a19 (unary neg (unwrap (ident x)))))
   (item
     (binding const a20
       (binary -% (binary +? (ident a) (ident b)) (binary *| (ident c) (ident d))))))

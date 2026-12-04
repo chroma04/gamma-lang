@@ -18,7 +18,7 @@ parse_pattern :: fn(p: ^Parser) -> Abort!ast.Pattern needs Alloc {
         .Punct(.Bang) => {
             _ = p.bump()
             inner := try p.parse_pattern()
-            return p.mk_pat(.Err(new(inner)!), p.span_from(start))
+            return p.mk_pat(.Err(new(inner)), p.span_from(start))
         }
         .Punct(.Dot) => {
             _ = p.bump()
@@ -135,7 +135,7 @@ parse_pat_args :: fn(p: ^Parser) -> Abort![]ast.PatArg needs Alloc {
     defer p.restr = old
     args := list(ast.PatArg)
     while not p.at(.RParen) {
-        args.push(try p.parse_pat_arg())!
+        args.push(try p.parse_pat_arg())
         if not p.eat(.Comma) { break }
     }
     _ = try p.expect(.RParen, "to close the pattern arguments")

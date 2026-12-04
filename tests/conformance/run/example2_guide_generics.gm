@@ -59,16 +59,16 @@ dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
 
 use_dot :: fn(xs, ys: []const i32) -> i32 => dot(SAT_RING, xs, ys)
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     st := stack(i32, 4)
     _ = st.push(10)
     _ = st.push(20)
     while v := st.pop() { print("{}\n", v) }
     names := hm.hash_map_with(hash: fold_hash, eq: fold_eq, K: string, u32)
     defer names.deinit()
-    try names.put("Ada", 1)
-    try names.put("ADA", 2)
-    try names.put("grace", 3)
+    names.put("Ada", 1)
+    names.put("ADA", 2)
+    names.put("grace", 3)
     print("{} {}\n", names.len(), names.get("aDa"))
     a := [_]i32(2000000000, 5)
     b := [_]i32(2, 3)

@@ -6,16 +6,16 @@ str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     when target.os is not .Windows {
-        out.push(kit.Test(name: "input_and_output_are_streamed", run: input_and_output))!
-        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit))!
+        out.push(kit.Test(name: "input_and_output_are_streamed", run: input_and_output))
+        out.push(kit.Test(name: "the_time_limit_kills_what_the_program_started", run: time_limit))
     }
-    out.push(kit.Test(name: "diff_shows_the_changed_lines", run: diff_lines))!
+    out.push(kit.Test(name: "diff_shows_the_changed_lines", run: diff_lines))
 }
 
 input_and_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // More than a pipe holds, in and out at once.
     big := list(u8)
-    for i in 0..100_000 { big.write("line {}\n", i)! }
+    for i in 0..100_000 { big.write("line {}\n", i) }
     c := kit.command("sh")
     c.args([_]string("-c", "cat; echo done >&2"))
     c.stdin(big.items)
@@ -30,7 +30,7 @@ input_and_output :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     e.unset("HOME")
     got := try t.run_ok(e)
     try t.expect_text("the environment", "2|path|unset\n", got.out)
-    return ()
+    return
 }
 
 time_limit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -47,12 +47,12 @@ time_limit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the report", string(inner.report.items), "did not finish within 1 s")
     try t.expect_contains("the report", string(inner.report.items), "started")
     try t.check(took < 20_000, "killing took {} ms", took)
-    return ()
+    return
 }
 
 diff_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := kit.diff("a\nb\nc\nd\n", "a\nb\nx\nd\n")
     try t.expect_text("the diff", "@@ line 1 @@\n  a\n  b\n- c\n+ x\n  d\n", d)
     try t.expect_text("a quoted string", "\"a\\n\\\"\\xff\"", kit.quote("a\n\"\xff"))
-    return ()
+    return
 }

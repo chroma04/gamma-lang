@@ -17,7 +17,7 @@ test "an unused list takes nothing" {
 test "growth frees each old block and keeps the columns aligned" {
     l := sl.soa_list(P)
     defer l.deinit()
-    for i in 0..100 { ok(l.push(p(i))) }
+    for i in 0..100 { l.push(p(i)) }
     expect(l.len() is 100 and l.capacity() is 128)
     expect(l.items.b.ptr.addr() % 8 is 0 and l.items.c.ptr.addr() % 2 is 0)
     expect(l.items[57] is p(57))
@@ -27,10 +27,10 @@ test "growth frees each old block and keeps the columns aligned" {
 test "extend copies the list's own elements before growing" {
     l := sl.soa_list(P)
     defer l.deinit()
-    for i in 0..4 { ok(l.push(p(i))) }
+    for i in 0..4 { l.push(p(i)) }
     expect(l.capacity() is 4)
-    ok(l.extend(l.items))
-    ok(l.extend(l.items[1..3]))
+    l.extend(l.items)
+    l.extend(l.items[1..3])
     expect(l.len() is 10)
     for i in 0..8 { expect(l.items[i] is p(i % 4)) }
     expect(l.items[8] is p(1) and l.items[9] is p(2))
@@ -39,9 +39,9 @@ test "extend copies the list's own elements before growing" {
 test "insert, remove and swap_remove keep the other elements in order" {
     l := sl.soa_list(P)
     defer l.deinit()
-    for i in 0..5 { ok(l.push(p(i))) }
-    ok(l.insert(2, p(9)))
-    ok(l.insert(6, p(8)))
+    for i in 0..5 { l.push(p(i)) }
+    l.insert(2, p(9))
+    l.insert(6, p(8))
     want := [7]u8(0, 1, 9, 2, 3, 4, 8)
     expect(l.items.a is want[..])
     expect(l.remove(0) is p(0))
@@ -57,11 +57,11 @@ test "insert, remove and swap_remove keep the other elements in order" {
 
 test "a list can be reused after deinit" {
     l := sl.soa_list(P)
-    for i in 0..10 { ok(l.push(p(i))) }
+    for i in 0..10 { l.push(p(i)) }
     l.deinit()
     expect(l.len() is 0 and l.capacity() is 0)
     l.deinit()
-    ok(l.push(p(3)))
+    l.push(p(3))
     expect(l.items[0] is p(3))
     l.deinit()
 }
@@ -73,7 +73,7 @@ test "a list frees through the allocator it was created with" {
     store: [16]u8 = ---
     fb := fixed_buffer.over(store[..])
     with fb.allocator() {
-        for i in 0..20 { ok(l.push(p(i))) }
+        for i in 0..20 { l.push(p(i)) }
     }
     expect(l.len() is 20)
 }

@@ -26,7 +26,6 @@ pub DecodeError :: union {
 /// The error of `decode_append`: the input was invalid, or the list could not grow.
 pub AppendError :: union {
     Decode: DecodeError
-    Alloc: AllocError
 }
 
 // The digit for the value `d` (0 to 15).
@@ -55,13 +54,13 @@ pub encode :: fn(src: []const u8, dst: []u8, upper: bool) -> string {
 }
 
 /// Appends the encoding of `src` to `out`.
-pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) -> AllocError!() {
-    try out.reserve(2 * src.len)
+pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Alloc {
+    out.reserve(2 * src.len)
     for b in src {
-        try out.push(digit(b >> 4, upper))
-        try out.push(digit(b & 15, upper))
+        out.push(digit(b >> 4, upper))
+        out.push(digit(b & 15, upper))
     }
-    return ()
+    return
 }
 
 // Checks that `src` is made of digit pairs.
@@ -70,7 +69,7 @@ check :: fn(src: string) -> DecodeError!() {
         if value(src[i]) is 255 { return !.InvalidByte(i) }
     }
     if src.len % 2 is not 0 { return !.OddLength }
-    return ()
+    return
 }
 
 /// Decodes `src`, digits of either case, into `dst`, which must hold `src.len / 2` bytes
@@ -88,11 +87,11 @@ pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
 
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
 /// invalid nothing is appended.
-pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() {
+pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs Alloc {
     try check(src)
-    try out.reserve(src.len / 2)
+    out.reserve(src.len / 2)
     for i in 0..src.len / 2 {
-        try out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
+        out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
     }
-    return ()
+    return
 }

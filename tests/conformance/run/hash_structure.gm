@@ -18,7 +18,7 @@ h :: fn(T: type, x: T) -> u64 where Eq(T) => @hash(@black_box(x), 7)
 spread :: fn(hashes: []const u64, bits: u6) -> usize needs Alloc {
     seen := list(bool)
     defer seen.deinit()
-    for _ in 0..usize(1) << bits { seen.push(false)! }
+    for _ in 0..usize(1) << bits { seen.push(false) }
     count: usize = 0
     for x in hashes {
         i := (x & ((u64(1) << bits) - 1)).wrap(usize)
@@ -60,11 +60,11 @@ main :: fn() needs Alloc + Out {
     pairs := list(u64)
     defer pairs.deinit()
     for i in 0..1024 {
-        ints.push(h(u32(i)))!
-        name := str.format("name{}", i)!
+        ints.push(h(u32(i)))
+        name := str.format("name{}", i)
         defer free(name)
-        names.push(h(string(name)))!
-        pairs.push(h(((i / 32).to(u16), (i % 32).to(u16))))!
+        names.push(h(string(name)))
+        pairs.push(h(((i / 32).to(u16), (i % 32).to(u16))))
     }
     print("{} {} {}\n", spread(ints.items, 10), spread(names.items, 10), spread(pairs.items, 10))
     print("{} {} {}\n", spread(ints.items, 4), spread(names.items, 4), spread(pairs.items, 4))

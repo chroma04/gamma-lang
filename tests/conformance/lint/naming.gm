@@ -16,7 +16,7 @@ Good :: struct { good_field: u32 }
 
 CU :: #c_union union { Raw: u32, other: f32 }
 
-SCREAMING_LIMIT: u32 : 10
+SCREAMING_LIMIT :: u32(10)
 
 generic :: fn(T: type, x: T) -> T => x
 

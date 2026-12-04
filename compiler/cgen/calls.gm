@@ -17,31 +17,31 @@ fn_ptr_type :: fn(fg: ^FnGen, ret: Ty, params: []const Ty) -> string needs sema.
     ps := list(string)
     if fg.g.ty.by_ref(ret) {
         r = "void"
-        ps.push("void *")!
+        ps.push("void *")
     } else {
         r = fg.g.ty.cty(ret)
     }
-    ps.extend([3]string("void *", "gm_node *", "gm_node *")[..])!
-    for p in params { ps.push(fg.g.ty.param_cty(p))! }
-    return str.format("{} (*)({})", r, str.join(ps.items, ", ")!)!
+    ps.extend([3]string("void *", "gm_node *", "gm_node *")[..])
+    for p in params { ps.push(fg.g.ty.param_cty(p)) }
+    return str.format("{} (*)({})", r, str.join(ps.items, ", "))
 }
 
 /// The value `v` of type `t` as the plain C convention passes it (its mirror).
 plain_value :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
-    if m := fg.g.ty.mirror(t) { return str.format("GM_CONV({}, {})", m, v)! }
+    if m := fg.g.ty.mirror(t) { return str.format("GM_CONV({}, {})", m, v) }
     return v
 }
 
 /// A value of type `t` received in the plain C convention, as a Gamma value.
 gamma_value :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
-    if fg.g.ty.mirror(t) is not null { return str.format("GM_CONV({}, {})", fg.g.ty.cty(t), v)! }
+    if fg.g.ty.mirror(t) is not null { return str.format("GM_CONV({}, {})", fg.g.ty.cty(t), v) }
     return v
 }
 
 /// The arguments `vals` of types `tys` in the plain C convention.
 plain_args :: fn(fg: ^FnGen, vals: []const string, tys: []const Ty) -> List(string) needs sema.Load {
     out := list(string)
-    for i in 0..vals.len.min(tys.len) { out.push(fg.plain_value(tys[i], vals[i]))! }
+    for i in 0..vals.len.min(tys.len) { out.push(fg.plain_value(tys[i], vals[i])) }
     return out
 }
 
@@ -51,14 +51,14 @@ gamma_arg :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     if not fg.g.ty.by_ref(t) { return v }
     // Temporaries and the places `call` passes are lvalues already.
     n := if is_temp(v) or v.starts_with("(*(") { v } else { fg.tmp(t, v) }
-    return str.format("&{}", n)!
+    return str.format("&{}", n)
 }
 
 /// The arguments `vals` of types `tys` of a call of a Gamma function, each preceded
 /// by a comma.
 gamma_args :: fn(fg: ^FnGen, vals: []const string, tys: []const Ty) -> string needs sema.Load {
     out := list(u8)
-    for i in 0..vals.len.min(tys.len) { out.write(", {}", fg.gamma_arg(tys[i], vals[i]))! }
+    for i in 0..vals.len.min(tys.len) { out.write(", {}", fg.gamma_arg(tys[i], vals[i])) }
     return out.items
 }
 
@@ -114,7 +114,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         if s := fg.passed_spec(f) { name = fg.g.queue_spec(f, s) } else { name = fg.g.callee_name(f) }
     }
     tys := list(Ty)
-    for p in def.params { tys.push(def.locals[usize(p)].ty)! }
+    for p in def.params { tys.push(def.locals[p].ty) }
     r := ""
     if fg.g.is_plain(f) {
         // C's `_Bool` crosses the boundary as 0 or 1 either way.
@@ -125,16 +125,16 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
             t := tys[i]
             // Gamma's plain functions take large values by address (see `gen_body`).
             if not foreign_ and fg.g.ty.by_ref(t) {
-                args.push(fg.gamma_arg(t, vals[i]))!
+                args.push(fg.gamma_arg(t, vals[i]))
             } else {
-                args.push(fg.plain_value(t, vals[i]))!
+                args.push(fg.plain_value(t, vals[i]))
             }
         }
-        args.extend(vals[n..])! // variadic
-        call: string = str.format("{}({})", name, str.join(args.items, ", ")!)!
+        args.extend(vals[n..]) // variadic
+        call: string = str.format("{}({})", name, str.join(args.items, ", "))
         if not foreign_ and fg.g.ty.by_ref(def.ret) {
             rest := list(u8)
-            for a in args { rest.write(", {}", a)! }
+            for a in args { rest.write(", {}", a) }
             r = fg.out_call(def.ret, name, rest.items)
         } else if fg.g.ty.is_void(def.ret) {
             fg.linef("{};", call)
@@ -147,9 +147,9 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         cx := fg.cx
         args := fg.gamma_args(vals, tys.items)
         if fg.g.ty.by_ref(def.ret) {
-            r = fg.out_call(def.ret, name, str.format(", (void *){}, {}, NULL{}", env, cx, args)!)
+            r = fg.out_call(def.ret, name, str.format(", (void *){}, {}, NULL{}", env, cx, args))
         } else {
-            call := str.format("{}((void *){}, {}, NULL{})", name, env, cx, args)!
+            call := str.format("{}((void *){}, {}, NULL{})", name, env, cx, args)
             r = fg.call_result(rt, call)
         }
     }
@@ -162,15 +162,15 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
 call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: []const Ty, ret: Ty) -> Unsup!string needs sema.Load {
     .Fn(sig) := fg.g.ty.kind(cty) else @unreachable()
     c := fg.tmp(cty, cv)
-    ccx := str.format("ccx{}", fg.fresh())!
+    ccx := str.format("ccx{}", fg.fresh())
     fg.linef("gm_node *{} = {}.cx;", ccx, c)
     for eff in sig.effects.effects {
         id := fg.g.effect_id(&eff)
-        n := str.format("cn{}", fg.fresh())!
+        n := str.format("cn{}", fg.fresh())
         cx := fg.cx
         fg.linef("gm_node {}; {{ gm_node *f = gm_find({}, {}); if (f) {{ {} = *f; {}.next = {}; {} = &{}; }} }}", n, cx, id, n, n, ccx, ccx, n)
     }
-    r := fg.call_indirect(str.format("{}.code", c)!, str.format("{}.env", c)!, ccx, vals, tys, ret, true, false)
+    r := fg.call_indirect(str.format("{}.code", c), str.format("{}.env", c), ccx, vals, tys, ret, true, false)
     fg.check_unwind()
     return r
 }
@@ -204,23 +204,23 @@ calls_emit_plain :: fn(fg: ^FnGen, res: ?string, ret: Ty, plain_call: string) ne
 call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []const string, tys: []const Ty, ret: Ty, hidden: bool, win64: bool) -> string needs sema.Load {
     plain_ret: string = if fg.g.ty.is_void(ret) { "void" } else { fg.g.ty.plain_cty(ret) }
     ps := list(string)
-    for p in tys { ps.push(fg.g.ty.plain_cty(p))! }
-    plain_params: string = if ps.len is 0 { "void" } else { str.join(ps.items, ", ")! }
-    plain_ty := str.format("{} ({}*)({})", plain_ret, conv_attr(win64), plain_params)!
+    for p in tys { ps.push(fg.g.ty.plain_cty(p)) }
+    plain_params: string = if ps.len is 0 { "void" } else { str.join(ps.items, ", ") }
+    plain_ty := str.format("{} ({}*)({})", plain_ret, conv_attr(win64), plain_params)
     p := fg.tmp(fg.g.prog.s.tys.intern(.Rawptr), code)
     res: ?string = null
     if not fg.g.ty.is_never(ret) { res = fg.result_var(ret) }
     pargs := fg.plain_args(vals, tys)
-    plain_call: string = str.format("(({})GM_PTR_UNTAG({}))({})", plain_ty, p, str.join(pargs.items, ", ")!)!
+    plain_call: string = str.format("(({})GM_PTR_UNTAG({}))({})", plain_ty, p, str.join(pargs.items, ", "))
     plain_call = fg.gamma_value(ret, plain_call)
     if hidden {
         fp := fg.fn_ptr_type(ret, tys)
         args := fg.gamma_args(vals, tys)
         out := ""
         if r := res {
-            if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r)! }
+            if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r) }
         }
-        hidden_call := str.format("(({}){})({}{}, {}, NULL{})", fp, p, out, env, cx, args)!
+        hidden_call := str.format("(({}){})({}{}, {}, NULL{})", fp, p, out, env, cx, args)
         fg.linef("if (GM_PTR_TAGGED({})) {{", p)
         fg.indent += 1
         fg.calls_emit_plain(res, ret, plain_call)
@@ -229,7 +229,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
         fg.indent += 1
         rv := res
         if rv is not null and out.len is 0 {
-            fg.linef("{} = {};", rv?, hidden_call)
+            fg.linef("{} = {};", rv!, hidden_call)
         } else {
             fg.linef("{};", hidden_call)
         }
@@ -253,7 +253,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     id := fg.g.effect_id(effect_)
     if r := fg.direct_perform(id, effect_, op, vals, tys, ret) { return r }
     if r := fg.stub_perform(span, effect_, id, op, vals, tys, ret) { return r }
-    n := str.format("pn{}", fg.fresh())!
+    n := str.format("pn{}", fg.fresh())
     cx := fg.cx
     loc := fg.g.src_loc(span)
     name := fg.g.prog.s.tys.effect_name(effect_.eff)
@@ -266,9 +266,9 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     args := fg.gamma_args(vals, tys)
     out := ""
     if r := res {
-        if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r)! }
+        if fg.g.ty.by_ref(ret) { out = str.format("(void *)&{}, ", r) }
     }
-    clause_call := str.format("(({}){}->clauses[{}])({}{}->env, {}->hctx, {}{})", fp, n, op, out, n, n, n, args)!
+    clause_call := str.format("(({}){}->clauses[{}])({}{}->env, {}->hctx, {}{})", fp, n, op, out, n, n, n, args)
     amb := fg.g.prog.ambient
     native := amb.out is effect_.eff or amb.err is effect_.eff or amb.env is effect_.eff
     if native {
@@ -281,7 +281,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     }
     rv := res
     if rv is not null and out.len is 0 {
-        fg.linef("{} = {};", rv?, clause_call)
+        fg.linef("{} = {};", rv!, clause_call)
     } else {
         fg.linef("{};", clause_call)
     }
@@ -316,13 +316,13 @@ out_stub :: fn(fg: ^FnGen, effect_: ^const EffectRef, id: u32, op: u32, tys: []c
     pt := fg.g.ty.param_cty(tys[0])
     p := fg.ptr_bytes()
     name := fg.g.prog.s.tys.effect_name(effect_.eff)
-    key := str.format("{}|{}|{}|{}", id, op, writer, pt)!
+    key := str.format("{}|{}|{}|{}", id, op, writer, pt)
     if f := fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key)
-    fg.g.stubs.put(key, f)!
-    sig := str.format("static void {}(gm_node *cx, {} a, const char *file, uint32_t line, uint32_t col)", f, pt)!
-    fg.g.helpers.protos.write("GM_NOINLINE {};\n", sig)!
-    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        {}(GM_LD(void *, &a), GM_LD(uintptr_t, (uint8_t *)&a + {}));\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, writer, p, fp, op)!
+    fg.g.stubs.put(key, f)
+    sig := str.format("static void {}(gm_node *cx, {} a, const char *file, uint32_t line, uint32_t col)", f, pt)
+    fg.g.helpers.protos.write("GM_NOINLINE {};\n", sig)
+    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        {}(GM_LD(void *, &a), GM_LD(uintptr_t, (uint8_t *)&a + {}));\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, writer, p, fp, op)
     return f
 }
 
@@ -333,15 +333,15 @@ fn_sink_stub :: fn(fg: ^FnGen, str_ty: Ty) -> string needs sema.Load {
     key := "fnsink"
     if f := fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key)
-    fg.g.stubs.put(key, f)!
+    fg.g.stubs.put(key, f)
     unit_ty := fg.g.ty.unit_ty()
     tys := [1]Ty(str_ty)
-    head := str.format("static bool {}(void *code, void *env, gm_node *cx, const void *d, uintptr_t n)", f)!
-    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)!
+    head := str.format("static bool {}(void *code, void *env, gm_node *cx, const void *d, uintptr_t n)", f)
+    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)
     pt := fg.g.ty.param_cty(str_ty)
-    plain := str.format("((void (*)({}))GM_PTR_UNTAG(code))({})", fg.g.ty.plain_cty(str_ty), fg.plain_value(str_ty, "a"))!
-    hidden := str.format("(({})code)(env, cx, NULL, a)", fg.fn_ptr_type(unit_ty, tys[..]))!
-    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)(d));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)(n));\n    if (GM_PTR_TAGGED(code)) {}; else {};\n    return gm_unw.kind != 0;\n}}\n", head, pt, fg.ptr_bytes(), plain, hidden)!
+    plain := str.format("((void (*)({}))GM_PTR_UNTAG(code))({})", fg.g.ty.plain_cty(str_ty), fg.plain_value(str_ty, "a"))
+    hidden := str.format("(({})code)(env, cx, NULL, a)", fg.fn_ptr_type(unit_ty, tys[..]))
+    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)(d));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)(n));\n    if (GM_PTR_TAGGED(code)) {}; else {};\n    return gm_unw.kind != 0;\n}}\n", head, pt, fg.ptr_bytes(), plain, hidden)
     return f
 }
 
@@ -353,10 +353,10 @@ fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
     key := "fnformat"
     if f := fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key)
-    fg.g.stubs.put(key, f)!
-    head := str.format("static bool {}(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *s)", f)!
-    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)!
-    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *d;\n    size_t n;\n    if (s) {{ gm_format_spec(&b, t, v, s); d = b.data; n = b.len; }} else n = gm_format_view(&b, sb, t, v, &d);\n    bool u = n != 0 && {}(code, env, cx, d, n);\n    if (b.data) gm_buf_free(&b);\n    return u;\n}}\n", head, sink)!
+    fg.g.stubs.put(key, f)
+    head := str.format("static bool {}(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *s)", f)
+    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)
+    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *d;\n    size_t n;\n    if (s) {{ gm_format_spec(&b, t, v, s); d = b.data; n = b.len; }} else n = gm_format_view(&b, sb, t, v, &d);\n    bool u = n != 0 && {}(code, env, cx, d, n);\n    if (b.data) gm_buf_free(&b);\n    return u;\n}}\n", head, sink)
     return f
 }
 
@@ -365,20 +365,20 @@ fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
 /// way `{}` of a template does). It returns whether the write started an unwind.
 piece_stub :: fn(fg: ^FnGen, core: string, kind: u8, str_ty: Ty) -> string needs sema.Load {
     kind_text := if kind is 's' { "s" } else { "f" }
-    key := str.format("piece|{}|{}", core, kind_text)!
+    key := str.format("piece|{}|{}", core, kind_text)
     if f := fg.g.stubs.get(key) { return f }
     f := fg.g.names.keyed("gm_pf", key)
-    fg.g.stubs.put(key, f)!
+    fg.g.stubs.put(key, f)
     pt := fg.g.ty.param_cty(str_ty)
     p := fg.ptr_bytes()
     loc := "const char *file, uint32_t line, uint32_t col"
     head := ""
     if kind is 's' {
-        head = str.format("static bool {}(gm_node *cx, const void *d, uintptr_t n, {})", f, loc)!
+        head = str.format("static bool {}(gm_node *cx, const void *d, uintptr_t n, {})", f, loc)
     } else {
-        head = str.format("static bool {}(gm_node *cx, const gm_type *d, const void *v, {})", f, loc)!
+        head = str.format("static bool {}(gm_node *cx, const gm_type *d, const void *v, {})", f, loc)
     }
-    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)!
+    fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)
     // A formatted value that comes out empty is not written (as by the interpreter).
     pre := ""
     data := "d"
@@ -392,7 +392,7 @@ piece_stub :: fn(fg: ^FnGen, core: string, kind: u8, str_ty: Ty) -> string needs
         call = "if (fn != 0) "
         post = "    if (b.data) gm_buf_free(&b);\n"
     }
-    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n{}    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)({}));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)({}));\n    {}{}(cx, a, file, line, col);\n{}    return gm_unw.kind != 0;\n}}\n", head, pre, pt, data, p, len, call, core, post)!
+    fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n{}    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)({}));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)({}));\n    {}{}(cx, a, file, line, col);\n{}    return gm_unw.kind != 0;\n}}\n", head, pre, pt, data, p, len, call, core, post)
     return f
 }
 
@@ -451,7 +451,7 @@ native_op :: fn(fg: ^FnGen, effect_: ^const EffectRef, op: u32, vals: []const st
                 s := fg.make_slice(fg.g.ty.string_ty(), "ev", "evn")
                 some := fg.make_some(ret, s)
                 none := fg.make_none(ret)
-                fg.calls_native_set(res, str.format("evok ? {} : {}", some, none)!)
+                fg.calls_native_set(res, str.format("evok ? {} : {}", some, none))
             }
             _ => {
                 fg.linef("gm_unw.code = (uint8_t){};", vals[0])
@@ -475,7 +475,7 @@ equal :: fn(fg: ^FnGen, t: Ty, a: string, b: string) -> string needs sema.Load {
         f := fg.g.helpers.eq_fn(&fg.g.ty, t)
         pa := fg.addr_of(t, a)
         pb := fg.addr_of(t, b)
-        return str.format("{}({}, {})", f, pa, pb)!
+        return str.format("{}({}, {})", f, pa, pb)
     }
-    return str.format("({} == {})", a, b)!
+    return str.format("({} == {})", a, b)
 }

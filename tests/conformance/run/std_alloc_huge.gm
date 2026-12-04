@@ -1,12 +1,9 @@
 //! ptr_bits: 64
-// An allocation no allocator can provide is an `AllocError` value, never a trap.
+// An allocation no allocator can provide reaches `Alloc.exhausted` (§21.2), whose
+// handler here turns it into a value.
 arena :: import "std/arena"
 
-ok_alloc :: fn(n: usize) -> bool needs Alloc {
-    p := make(u8, n) else return false
-    free(p)
-    return true
-}
+ok_alloc :: fn(n: usize) -> bool needs Alloc => not out_of_memory(fn() { free(make(u8, n)) })
 
 main :: fn() needs Out + Alloc {
     print("{}\n", ok_alloc(1 << 62))
@@ -14,7 +11,7 @@ main :: fn() needs Out + Alloc {
     print("{}\n", ok_alloc(100))
     l := list(u64)
     defer l.deinit()
-    print("{}\n", l.reserve(1 << 60))
+    print("{}\n", out_of_memory(fn() { l.reserve(1 << 60) }))
     a := arena.new()
     defer a.deinit()
     with a.allocator() {

@@ -12,7 +12,7 @@ Particle :: struct { pos, vel: #vec [2]f32; alive: bool }
 test "a list stored by columns" {
     ps := sl.soa_list(Particle)          // captures the current allocator
     defer ps.deinit()
-    ok(ps.push(Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true)))
+    ps.push(Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true))
     for i in 0..ps.len() { ps.items[i].pos += ps.items[i].vel }
     xs: [] #vec [2]f32 = ps.items.pos     // a whole column, contiguous
     expect_eq(xs[0][0], 1)
@@ -21,8 +21,8 @@ test "a list stored by columns" {
 
 `items` is a `#soa []S` slice of the elements (§5.6.4): `items[i]` is element `i`,
 `items[i].f` its field `f` in place, and `items.f` the column of `f`. The list grows
-like `List`: it keeps the allocator it was created with, performs no `Alloc`
-afterwards, reports a failed growth as `AllocError`, and at least doubles its
+like `List`: it keeps the allocator it was created with and grows from it, running out
+of memory performs `Alloc.exhausted`, and it at least doubles its
 capacity when it grows, so that pushing takes amortized constant time; moving
 elements (growing, `insert`, `remove`) copies whole columns. All the
 columns live in one block of `capacity()` elements, which growing replaces, so a
@@ -83,7 +83,7 @@ The number of elements the list can hold before it must grow.
 ### `reserve`
 
 ```gamma
-reserve :: fn(S: type, l: ^SoaList(S), extra: usize) -> AllocError!()
+reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc
 ```
 
 Makes room for at least `extra` more elements without further allocation.
@@ -91,7 +91,7 @@ Makes room for at least `extra` more elements without further allocation.
 ### `push`
 
 ```gamma
-push :: fn(S: type, l: ^SoaList(S), x: S) -> AllocError!()
+push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc
 ```
 
 Appends `x`.
@@ -99,7 +99,7 @@ Appends `x`.
 ### `extend`
 
 ```gamma
-extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) -> AllocError!()
+extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc
 ```
 
 Appends the elements of `xs`, which may be part of the list itself.
@@ -107,7 +107,7 @@ Appends the elements of `xs`, which may be part of the list itself.
 ### `insert`
 
 ```gamma
-insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) -> AllocError!()
+insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc
 ```
 
 Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the

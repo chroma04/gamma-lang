@@ -1,7 +1,7 @@
 // Bit-level helpers shared by the files of std/math. Everything here is private.
 
 // Negative zero (the literal -0.0 would be an exact constant and lose its sign).
-NEG_ZERO: f64 : (0x8000_0000_0000_0000u64).bits(f64)
+NEG_ZERO :: (0x8000_0000_0000_0000u64).bits(f64)
 
 // The high word of `x` as a signed 32-bit integer (sign bit, exponent and the
 // top 20 fraction bits).

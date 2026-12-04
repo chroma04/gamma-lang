@@ -43,56 +43,56 @@ stack_demo :: fn() -> usize {
 
 ## Allocators and the `Alloc` effect
 
-An `Allocator` is a first-class handle: a pointer to some state plus a table of three functions (allocate, resize, free). The **`Alloc` effect** supplies the *current* allocator. Its one operation is `current: fn() -> Allocator`, called as `Alloc.current()`. The ambient default for `Alloc` is the system heap, so `main` can simply list `Alloc` and allocate; tests get a heap that reports leaks.
+An `Allocator` is a first-class handle: a pointer to some state plus a table of three functions (allocate, resize, free). The **`Alloc` effect** supplies the *current* allocator, through its operation `current: fn() -> Allocator` (called as `Alloc.current()`), and decides what running out of memory means, through its other operation, `exhausted` (below). The ambient default for `Alloc` is the system heap, so `main` can simply list `Alloc` and allocate; tests get a heap that reports leaks.
 
 The core functions that allocate perform `Alloc`, which is why you see `needs Alloc` in signatures:
 
 | Function | Meaning |
 | --- | --- |
-| `new(init)` | allocate one `T` holding `init`, giving `AllocError!^T` |
-| `make(T, n)` | allocate `n` uninitialized `T` (plain-data `T` only), giving `AllocError![]T` |
+| `new(init)` | allocate one `T` holding `init`, giving a `^T` |
+| `make(T, n)` | allocate `n` uninitialized `T` (plain-data `T` only), giving a `[]T` |
 | `make_fill(n, x)` | allocate `n` copies of `x`, for any `T` |
 | `make_aligned(T, n, align)` | like `make`, with a larger alignment |
 | `free(s)` | release a slice from `make` or `make_fill` |
 | `free_aligned(s, align)` | release a slice from `make_aligned`, with the same `align` |
 | `destroy(p)` | release a pointer from `new` |
 
-Allocation can fail, so each of these returns a result and you handle it the usual way, with `try` in a function that returns an `AllocError!...`:
+Each of these returns what it allocated; running out of memory is handled elsewhere (below), so there is nothing to check at the call:
 
 ```gamma
 Point :: struct { x, y: i32 }
 
-heap_demo :: fn() -> AllocError!() needs Alloc + Out {
-    p := try new(Point(x: 1, y: 2))
+heap_demo :: fn() needs Alloc + Out {
+    p := new(Point(x: 1, y: 2))
     defer destroy(p)                    // release on every path out
     p.x += 10
 
-    buf := try make(u8, 256)            // uninitialized; fine for plain data
+    buf := make(u8, 256)            // uninitialized; fine for plain data
     defer free(buf)
     buf.fill(0)
 
     print("{} {}\n", p.x, buf.len)    // 11 256
-    return ()
+    return
 }
 ```
 
 A few details:
 
-- `new(T: Point, ---)` leaves the object uninitialized, and `make` returns uninitialized storage (Debug builds fill it with `0xAA`), so both are restricted to plain-data types. For anything else, such as `bool` or pointers, use `make_fill`: `flags := try make_fill(8, false)`. The element type of `new` and `make_fill` comes from the value you give, so it is written (by name, `T: u8`) only when a literal would pick the wrong one: `try make_fill(T: u8, 64, 0)`.
+- `new(T: Point, ---)` leaves the object uninitialized, and `make` returns uninitialized storage (Debug builds fill it with `0xAA`), so both are restricted to plain-data types. For anything else, such as `bool` or pointers, use `make_fill`: `flags := make_fill(8, false)`. The element type of `new` and `make_fill` comes from the value you give, so it is written (by name, `T: u8`) only when a literal would pick the wrong one: `make_fill(T: u8, 64, 0)`.
 - `free` and `destroy` must receive exactly what the allocator returned. Freeing an empty slice does nothing.
-- If the allocation fails, the `defer` after it is never reached, so you never free what you did not get. When a function allocates something to *return* to its caller, use `errdefer` instead of `defer`, so the memory is released only if a later step fails ([chapter 3](03-control-flow.md)).
+- If the allocation fails, the `defer` after it is never reached, so you never free what you did not get. When a function allocates something to *return* to its caller, use `errdefer` instead of `defer`, so the memory is released only if a later step fails or runs out of memory ([chapter 3](03-control-flow.md)).
 
 The `defer` right after acquisition is Gamma's standard replacement for the `goto cleanup` ladder. Nothing runs implicitly: a value that is not freed stays allocated.
 
 > **Common mistake.** Gamma has no move semantics or destructors, so values copy bitwise like in C. Copying a struct that holds a pointer copies the pointer; freeing through both copies is a double free, which is undefined behavior (Debug builds detect it).
 >
 > ```gamma
-> double_free :: fn() -> AllocError!() needs Alloc {
+> double_free :: fn() needs Alloc {
 >     a := list(u8)
 >     b := a                  // b shares a's storage
 >     a.deinit()
 >     b.deinit()              // undefined behavior: freed twice
->     return ()
+>     return
 > }
 > ```
 
@@ -101,27 +101,50 @@ The `defer` right after acquisition is Gamma's standard replacement for the `got
 Because `Alloc` is an effect, the caller decides where memory comes from. `Allocator` is itself a handler for `Alloc` (the core library declares `handler Alloc for Allocator`), so any `Allocator` value can be used in a `with`:
 
 ```gamma
-make_in :: fn(a: Allocator, n: usize) -> AllocError![]u8 {
+make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
     return with a { make(u8, n) }       // allocated from `a`, whatever the context is
 }
 ```
 
-`make_in` declares no `Alloc` effect: it handles it itself with the allocator it was given. This is how arenas and fixed-buffer allocators work: some library provides a value of type `Allocator`, and you install it for a region of code. The core library itself defines no arena type, but `std/arena` (`a := arena.new()`, then `a.allocator()`, released all at once by `a.deinit()`) and `std/fixed_buffer` (`fixed_buffer.over(store[..])` on a buffer you own) do. Here `arena` is such an `Allocator`:
+`make_in` allocates from the allocator it was given, not the current one; it still declares `Alloc`, because what running out means is up to its caller (below). This is how arenas and fixed-buffer allocators work: some library provides a value of type `Allocator`, and you install it for a region of code. The core library itself defines no arena type, but `std/arena` (`a := arena.new()`, then `a.allocator()`, released all at once by `a.deinit()`) and `std/fixed_buffer` (`fixed_buffer.over(store[..])` on a buffer you own) do. Here `arena` is such an `Allocator`:
 
 ```gamma
-scratch_demo :: fn(arena: Allocator) -> AllocError!() needs Alloc {
+scratch_demo :: fn(arena: Allocator) needs Alloc {
     names := list(string)               // captures the current allocator: the heap
     defer names.deinit()
     with arena {
-        tmp := try make(u8, 256)        // from the arena
+        tmp := make(u8, 256)        // from the arena
         tmp.fill(0)
-        try names.push("ada")           // still grows on the heap
+        names.push("ada")           // still grows on the heap
     }
-    return ()
+    return
 }
 ```
 
 `new`, `make` and `free` always use whatever allocator is current at the call, which suits memory that dies inside the `with` that provided it. **Long-lived structures capture their allocator when they are constructed** and use that same handle for every later operation. `names` above was created outside the `with arena`, so `push` keeps growing it on the heap even inside the block. That is the design that prevents the C bug of freeing memory through a different allocator than the one that produced it. Debug builds additionally tag every allocation with its allocator and trap on a mismatch.
+
+## Running out of memory
+
+When an allocator cannot provide a block, the function that asked performs `Alloc.exhausted(size, align)`, an `esc` operation ([chapter 7](07-effects.md)): it does not return, and the `Alloc` handler decides what happens. That is why `push` needs `Alloc` even though a list grows from its own allocator, and why none of these calls has an error to check. The handlers you meet:
+
+- **The default of `main`** is the heap, trapping when it runs out, with a trap report. A test that runs out of memory fails.
+- **An `Allocator` in a `with`** changes where memory comes from and passes running out on to the handler outside. A library that switches to an arena internally cannot change what its caller decided.
+- **`trapping(a)`** is `a`, trapping when it runs out: for code that has no `Alloc` handler outside it, such as an exported function, or a function with no effects that grows a structure it owns (`with trapping(q.allocator()) { q.push_back(x) }`).
+- **A handler of your own** can recover. Its `exhausted` clause leaves the `with` with `break`; every function in between unwinds through its `defer` and `errdefer` statements, so half-built structures are released as if an error had been returned:
+
+```gamma
+serve_one :: fn(req: Request, res: ^Response) -> bool needs Alloc {
+    return with (handler Alloc {
+        current() => Alloc.current()
+        exhausted(size, align) => break false   // answer 500 instead
+    }) {
+        handle(req, res)
+        true
+    }
+}
+```
+
+The core function `out_of_memory(f)` is that handler, packaged: it runs `f` and tells you whether it ran out (`if out_of_memory(fn() { load(big) }) { … }`).
 
 A function without `Alloc` in its effect set does not allocate through the current allocator, though it may allocate through an `Allocator` value it was handed. So `needs Alloc` in a signature is a reliable "this function may allocate" marker.
 
@@ -147,30 +170,30 @@ The core library provides one container, `List(T)`, the growable array; the stan
 ```gamma
 hm :: import "std/collections/hash_map"
 
-list_demo :: fn() -> AllocError!() needs Alloc + Out {
+list_demo :: fn() needs Alloc + Out {
     names := list(string)               // constructed with the current allocator
     defer names.deinit()
-    try names.push("ada")               // push can fail to allocate
-    try names.push("grace")
+    names.push("ada")                   // grows from the allocator the list captured
+    names.push("grace")
     for name in names {                 // a list is used as its items
         print("{}\n", name)
     }
     if last := names.pop() {            // pop returns ?T
         print("popped {}\n", last)
     }
-    return ()
+    return
 }
 
-map_demo :: fn() -> AllocError!() needs Alloc + Out {
+map_demo :: fn() needs Alloc + Out {
     ages := hm.hash_map(string, u32)
     defer ages.deinit()
-    try ages.put("ada", 36)
-    try ages.put("grace", 45)
+    ages.put("ada", 36)
+    ages.put("grace", 45)
     if age := ages.get("ada") {         // get returns ?V
         print("ada is {}\n", age)
     }
     _ = ages.remove("grace")            // remove returns the old value, if any
-    return ()
+    return
 }
 ```
 
@@ -178,13 +201,13 @@ The element and key types are written explicitly where the compiler cannot infer
 
 Besides `put`, `get` and `remove`, a map has `contains(k)`, `len()`, `clear()` (which keeps the storage) and `entries()`, an iterator over `(key, value)` pairs in an unspecified order: `for e in ages.entries() { print("{} {}\n", e.key, e.value) }`.
 
-`get` returns a copy of the value. To update a value in place, `get_ptr(k)` returns a `?^V` pointing into the map, and `entry(k, default)` stores `default` if `k` was absent and returns an `AllocError!Entry`, whose `value` field points at the stored value, which makes counting a one-liner. A pointer is valid until the next insertion or removal:
+`get` returns a copy of the value. To update a value in place, `get_ptr(k)` returns a `?^V` pointing into the map, and `entry(k, default)` stores `default` if `k` was absent and returns an `Entry`, whose `value` field points at the stored value, which makes counting a one-liner. A pointer is valid until the next insertion or removal:
 
 ```gamma
 counts := hm.hash_map(string, u32)
 defer counts.deinit()
 for w in words {
-    c := (try counts.entry(w, 0)).value
+    c := (counts.entry(w, 0)).value
     c^ += 1
 }
 if p := counts.get_ptr("ada") { p^ = 0 }
@@ -193,21 +216,21 @@ if p := counts.get_ptr("ada") { p^ = 0 }
 That map stores the slices it is given. When the words live in a buffer that is reused (a line reader's, for instance), the map must own copies of its keys, or the keys change under it. The entry also says whether the key was found (`found`) and points at the stored key (`key`), so a copy is made only for a new word, and `remove_entry(k)` hands the stored key back for freeing:
 
 ```gamma
-e := try counts.entry(word, 0)
-if not e.found { e.key^ = try dupe(word) }    // the map now owns this copy
+e := counts.entry(word, 0)
+if not e.found { e.key^ = dupe(word) }    // the map now owns this copy
 e.value^ += 1
 ...
 for k in counts.keys() { free(k) }            // release the owned keys before deinit
 ```
 
-`keys()` and `values()` iterate like `entries()`. To sort them, collect them into a list: `try names.collect(fn() => counts.keys())`, then `names.sort()`.
+`keys()` and `values()` iterate like `entries()`. To sort them, collect them into a list: `names.collect(fn() => counts.keys())`, then `names.sort()`.
 
 A `List(u8)` doubles as a growable string. `write` appends formatted text with the same templates as `print`, and `into_slice` hands the bytes over as one allocation, released with `free`:
 
 ```gamma
 out := list(u8)
-try out.write("{:<8}{:>6}\n", name, total)
-report := try out.into_slice()
+out.write("{:<8}{:>6}\n", name, total)
+report := out.into_slice()
 defer free(report)
 ```
 
@@ -233,11 +256,11 @@ A `List` or a hash map is itself a small struct: a slice of its elements, a coun
 A loop variable, and a name a pattern binds, hold a *copy* of the element or payload in a slot that is reused. A pointer to one is fine for a call, but stored, it points at whatever the next iteration puts there:
 
 ```gamma
-for e in exprs { terms.push(&e)! }            // wrong: every pointer is to `e`
-for i in 0..exprs.len { terms.push(&exprs[i])! }
+for e in exprs { terms.push(&e) }            // wrong: every pointer is to `e`
+for i in 0..exprs.len { terms.push(&exprs[i]) }
 ```
 
-Storing such an address where it certainly outlives the binding is a compile error (§15.1), and `gamma lint` reports a call like `push` that may keep it. When the data has no stable place (a payload bound by a pattern), keep a copy of the value instead. The same goes for a slot about to be overwritten: a function that keeps the pointer it is given must not be handed the address of the slot that receives its result. `args[0] = wrap(&args[0])^` makes the kept pointer see the new value; `args[0] = wrap(new(args[0])!)^` gives the old value a place of its own.
+Storing such an address where it certainly outlives the binding is a compile error (§15.1), and `gamma lint` reports a call like `push` that may keep it. When the data has no stable place (a payload bound by a pattern), keep a copy of the value instead. The same goes for a slot about to be overwritten: a function that keeps the pointer it is given must not be handed the address of the slot that receives its result. `args[0] = wrap(&args[0])^` makes the kept pointer see the new value; `args[0] = wrap(new(args[0]))^` gives the old value a place of its own.
 
 ## Nothing allocates behind your back
 
@@ -249,7 +272,7 @@ It also makes leak checking practical. Tests run with a heap that notices leaks,
 test "list of names" {
     names := list(string)
     defer names.deinit()
-    ok(names.push("ada"))
+    names.push("ada")
     expect(names.len is 1)
 }
 ```

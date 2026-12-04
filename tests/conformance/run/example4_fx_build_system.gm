@@ -139,7 +139,7 @@ CacheEntry :: struct {
     output: u64
 }
 
-BuildError :: union { CommandFailed: string, Cyclic: string, Oom: AllocError }
+BuildError :: union { CommandFailed: string, Cyclic: string }
 
 Stats :: struct {
     built: u32 = 0
@@ -190,20 +190,20 @@ build :: fn(b: ^Build, graph: []const Task, root: string) -> BuildError!() needs
                 input = fnv(input, dep) ~ out
             }
             if t.cmd.len is 0 {
-                try b.outputs.put(t.name, Files.fingerprint(t.name))
+                b.outputs.put(t.name, Files.fingerprint(t.name))
                 continue
             }
             if hit := b.cache.get(t.name) {
                 if hit.input is input {
                     say(1, "cached", t.name)
-                    try b.outputs.put(t.name, hit.output)
+                    b.outputs.put(t.name, hit.output)
                     b.stats.cached += 1
                     continue
                 }
             }
             if out := Exec.run(t.cmd, input) {
-                try b.cache.put(t.name, CacheEntry(input: input, output: out))
-                try b.outputs.put(t.name, out)
+                b.cache.put(t.name, CacheEntry(input: input, output: out))
+                b.outputs.put(t.name, out)
                 b.stats.built += 1
                 say(1, "built", t.name)
             } else {

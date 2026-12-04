@@ -22,7 +22,7 @@ main :: fn() needs Out + Alloc {
     // use it are unaffected.
     a := Alloc.current()
     _ = a
-    xs := make(u8, 4) else return
+    xs := make(u8, 4)
     defer free(xs)
     print("{}\n", xs.len)
     for i in 0..3 { print("{}\n", i) }

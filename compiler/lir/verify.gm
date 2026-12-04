@@ -20,10 +20,10 @@ verify_structure :: fn(f: ^const Func) -> []string needs Alloc => run_verifier(n
 run_verifier :: fn(s: ?^Sema, f: ^const Func) -> []string needs Alloc {
     v := Verifier(s: s, f: f, errors: list(string), written: list(bool), visible: list(bool), labels: list(bool), open: list(u32))
     for _ in 0..f.temps.len {
-        v.written.push(false)!
-        v.visible.push(false)!
+        v.written.push(false)
+        v.visible.push(false)
     }
-    for _ in 0..f.labels { v.labels.push(false)! }
+    for _ in 0..f.labels { v.labels.push(false) }
     v.check_list(f.body, true)
     return v.errors.items
 }
@@ -46,10 +46,10 @@ Verifier :: struct {
 }
 
 /// What `Verifier.open` holds where a `defer`'s body starts: no branch may cross it.
-NO_LABEL: u32 : 0xFFFF_FFFF
+NO_LABEL :: u32(0xFFFF_FFFF)
 
 fault :: fn(v: ^Verifier, text: string) needs Alloc {
-    v.errors.push(text)!
+    v.errors.push(text)
 }
 
 /// Checks a list; `block_body` if it is the body of a block or of the function.
@@ -60,22 +60,22 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
         v.check_inst(&insts[i], block_body)
         if t := dst_of(&insts[i].op) {
             if usize(t) < v.visible.len {
-                v.visible[usize(t)] = true
-                made.push(t)!
+                v.visible[t] = true
+                made.push(t)
             }
         }
     }
-    for t in made { v.visible[usize(t)] = false }
+    for t in made { v.visible[t] = false }
 }
 
 check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
     if t := dst_of(&i.op) {
         if usize(t) >= v.written.len {
-            v.fault(str.format("%{} is not a temporary", t)!)
-        } else if v.written[usize(t)] {
-            v.fault(str.format("%{} is written twice", t)!)
+            v.fault(str.format("%{} is not a temporary", t))
+        } else if v.written[t] {
+            v.fault(str.format("%{} is written twice", t))
         } else {
-            v.written[usize(t)] = true
+            v.written[t] = true
         }
     }
     match i.op {
@@ -106,8 +106,8 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
                 v.check_value(a)
                 v.check_value(b)
                 if s := v.s {
-                    if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) { v.fault(str.format("a bounds check of an index of type {}", s.show(value_type(v.f, a)))!) }
-                    if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize { v.fault(str.format("a bounds check against a length of type {}", s.show(value_type(v.f, b)))!) }
+                    if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) { v.fault(str.format("a bounds check of an index of type {}", s.show(value_type(v.f, a)))) }
+                    if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize { v.fault(str.format("a bounds check against a length of type {}", s.show(value_type(v.f, b)))) }
                 }
             }
             .Range(lo, hi, ?len, _) => {
@@ -134,14 +134,14 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         }
         .Block(l, body) => {
             v.check_define(l)
-            v.open.push(l)!
+            v.open.push(l)
             v.check_list(body, true)
             _ = v.open.pop()
         }
         .Loop(l, body) => {
             v.check_define(l)
             // Not a target: its body is not a block.
-            v.open.push(NO_LABEL - 1)!
+            v.open.push(NO_LABEL - 1)
             v.check_list(body, false)
             _ = v.open.pop()
         }
@@ -158,7 +158,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         .Return(?x) => if y := x { v.check_value(y) }
         .Defer(_, body) => {
             if not block_body { v.fault("a defer is not directly in a block") }
-            v.open.push(NO_LABEL)!
+            v.open.push(NO_LABEL)
             v.check_list(body, true)
             _ = v.open.pop()
         }
@@ -173,7 +173,7 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         .With(l, _, install, ?on, body) => {
             if x := on { v.check_value(x) }
             v.check_define(l)
-            v.open.push(l)!
+            v.open.push(l)
             v.installing += 1
             v.check_list(install, false)
             v.installing -= 1
@@ -198,11 +198,11 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
 
 check_define :: fn(v: ^Verifier, l: u32) needs Alloc {
     if usize(l) >= v.labels.len {
-        v.fault(str.format("@{} is not a label", l)!)
+        v.fault(str.format("@{} is not a label", l))
         return
     }
-    if v.labels[usize(l)] { v.fault(str.format("@{} is defined twice", l)!) }
-    v.labels[usize(l)] = true
+    if v.labels[l] { v.fault(str.format("@{} is defined twice", l)) }
+    v.labels[l] = true
 }
 
 /// Checks that `l` is the label of an enclosing block, inside the innermost defer body.
@@ -214,7 +214,7 @@ check_target :: fn(v: ^Verifier, l: u32) needs Alloc {
         if x is NO_LABEL { break }
         if x is l { return }
     }
-    v.fault(str.format("br @{} does not go to an enclosing block", l)!)
+    v.fault(str.format("br @{} does not go to an enclosing block", l))
 }
 
 check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
@@ -224,15 +224,15 @@ check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
 
 check_read :: fn(v: ^Verifier, t: u32) needs Alloc {
     if usize(t) >= v.visible.len {
-        v.fault(str.format("%{} is not a temporary", t)!)
-    } else if not v.visible[usize(t)] {
-        v.fault(str.format("%{} is read where it is not written before", t)!)
+        v.fault(str.format("%{} is not a temporary", t))
+    } else if not v.visible[t] {
+        v.fault(str.format("%{} is read where it is not written before", t))
     }
 }
 
 check_place :: fn(v: ^Verifier, p: Place) needs Alloc {
     match p.base {
-        .Local(l) => if usize(l) >= v.f.locals.len { v.fault(str.format("l{} is not a local", l)!) }
+        .Local(l) => if usize(l) >= v.f.locals.len { v.fault(str.format("l{} is not a local", l)) }
         .Deref(t) => v.check_read(t)
         .Upvar(_), .Global(_), .Const(_) => {}
     }
@@ -251,14 +251,14 @@ typed :: fn(v: ^Verifier, x: Value) -> bool {
 }
 
 /// The type of temporary `t`, if it exists.
-d_type :: fn(v: ^Verifier, t: u32) -> ?Ty => if usize(t) < v.f.temps.len { v.f.temps[usize(t)] } else { null }
+d_type :: fn(v: ^Verifier, t: u32) -> ?Ty => if usize(t) < v.f.temps.len { v.f.temps[t] } else { null }
 
 /// Checks that the value an instruction (`what`) moves in or out of `p` has `p`'s type.
 same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {
     s := v.s else return
     vt := t else return
     pt := place_type(s, v.f, &p) else return
-    if pt is not vt { v.fault(str.format("{} of a {} at a place of type {}", what, s.show(vt), s.show(pt))!) }
+    if pt is not vt { v.fault(str.format("{} of a {} at a place of type {}", what, s.show(vt), s.show(pt))) }
 }
 
 // Tests of the structural checks, on functions built by hand.
@@ -266,9 +266,9 @@ same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {
 /// A function of `temps` temporaries (all of one type) and `labels` labels, with `body`.
 test_fn :: fn(temps: usize, labels: u32, body: []Inst) -> Func needs Alloc {
     ts := list(Ty)
-    for _ in 0..temps { ts.push(Ty(id: 0))! }
+    for _ in 0..temps { ts.push(Ty(id: 0)) }
     ls := list(Local)
-    ls.push(Local(ty: Ty(id: 0), size: 8, align: 8))!
+    ls.push(Local(ty: Ty(id: 0), size: 8, align: 8))
     return Func(fn_id: 0, locals: ls.items, temps: ts.items, ret: Ty(id: 0), body: body, labels: labels, loops: empty_slice(LoopLabels), escapes: 0)
 }
 
@@ -277,7 +277,7 @@ at :: fn(op: Op) -> Inst => Inst(op: op, span: source.DUMMY)
 /// The instructions as a list of their own.
 insts_of :: fn(xs: []const Inst) -> []Inst needs Alloc {
     l := list(Inst)
-    l.extend(xs)!
+    l.extend(xs)
     return l.items
 }
 

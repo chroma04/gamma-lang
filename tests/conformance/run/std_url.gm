@@ -9,7 +9,7 @@ show :: fn(text: string) needs Alloc + Out {
         u => {
             out := list(u8)
             defer out.deinit()
-            url.write(&out, u)!
+            url.write(&out, u)
             print("{:q}: scheme {} user {} host {} port {} path {:q} query {} fragment {}{}\n", text, u.scheme, u.user, u.host, u.port, u.path, u.query, u.fragment, if out.items is text { "" } else { " REWRITTEN" })
         }
     }
@@ -18,7 +18,7 @@ show :: fn(text: string) needs Alloc + Out {
 resolve :: fn(base: url.Url, ref: string) needs Alloc + Out {
     out := list(u8)
     defer out.deinit()
-    url.resolve(&out, base, url.parse(ref)!)!
+    url.resolve(&out, base, url.parse(ref)!)
     print("{:q} -> {}\n", ref, out.items)
 }
 
@@ -62,11 +62,11 @@ main :: fn() needs Alloc + Out {
     print("encoding\n")
     out := list(u8)
     defer out.deinit()
-    url.encode(&out, "a b/c?d=é~")!
-    out.push('|')!
-    url.encode(&out, "/dir name/file.txt", .Path)!
-    out.push('|')!
-    url.encode(&out, "x y&z=1", .Form)!
+    url.encode(&out, "a b/c?d=é~")
+    out.push('|')
+    url.encode(&out, "/dir name/file.txt", .Path)
+    out.push('|')
+    url.encode(&out, "x y&z=1", .Form)
     print("{}\n", out.items)
 
     print("query pairs\n")

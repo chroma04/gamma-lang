@@ -23,7 +23,7 @@ main :: fn() -> IoError!() needs Alloc + Out {
     text := list(u8)
     defer text.deinit()
     lo := io.ListOut(list: &text)          // `print` appends to a list
-    with &lo { report(n) }
+    with Out + Err: &lo { report(n) }
     print("{}", text.items)
 }
 ```
@@ -83,7 +83,7 @@ main :: fn() -> IoError!() needs Fs {
     f := try Fs.open("/dev/null", fs.OpenOptions(write: true))
     defer Fs.close(f)
     out := io.file_out(f)
-    with &out { report() }
+    with Out + Err: &out { report() }
     try out.flush()                     // before the file is closed
 }
 ```
@@ -116,24 +116,12 @@ rest is dropped). `text()` gives what was written.
 ```gamma
 ListOut :: struct {
     pub list: ^List(u8)
-    pub err: ?AllocError = null
 }
 ```
 
 A handler for `Out` (and `Err`) that appends to the list `list`, so any code that
-prints can build a growable string. The first allocation failure is kept in `err` and
-later output is dropped.
-
-## Type aliases
-
-### `ReadError`
-
-```gamma
-ReadError :: fs.ReadError
-```
-
-Why `read_all` failed: the same type as `fs.ReadError`, so one error path can
-handle both.
+prints can build a growable string. The list grows with the `Alloc` handler of the
+`with` that installs it.
 
 ## Handlers
 
@@ -170,13 +158,13 @@ handler Out for ^Capture
 ### `handler Out for ^ListOut`
 
 ```gamma
-handler Out for ^ListOut
+handler Out for ^ListOut needs Alloc
 ```
 
 ### `handler Err for ^ListOut`
 
 ```gamma
-handler Err for ^ListOut
+handler Err for ^ListOut needs Alloc
 ```
 
 ## Functions
@@ -217,7 +205,7 @@ longer lines.
 ### `read_to_list`
 
 ```gamma
-read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In
+read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc
 ```
 
 Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace`.
@@ -225,7 +213,7 @@ Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace
 ### `read_all`
 
 ```gamma
-read_all :: fn() -> ReadError![]u8 needs In + Alloc
+read_all :: fn() -> IoError![]u8 needs In + Alloc
 ```
 
 All of `In`, in memory from the current allocator; release it with `free(data)`.

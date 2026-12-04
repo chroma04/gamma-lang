@@ -5,19 +5,19 @@ arena :: import "std/arena"
 
 Node :: struct { value: i64, next: ?^Node }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     ar := arena.new()
     defer ar.deinit()
     total: i64 = 0
     with ar.allocator() {
         head: ?^Node = null
-        for i in 0..1000 { head = try new(Node(value: i, next: head)) }
+        for i in 0..1000 { head = new(Node(value: i, next: head)) }
         cur := head
         while n := cur {
             total += n.value
             cur = n.next
         }
-        xs := try make(u16, 10)
+        xs := make(u16, 10)
         p := xs.ptr + 10
         for i in 0..10 {
             p = p - 1

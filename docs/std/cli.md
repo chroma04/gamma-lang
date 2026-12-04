@@ -129,7 +129,7 @@ yields one `Arg` for each option or positional argument, in order.
 ### `help`
 
 ```gamma
-help :: fn(out: ^List(u8), usage: string, opts: []const Opt) -> AllocError!()
+help :: fn(out: ^List(u8), usage: string, opts: []const Opt) needs Alloc
 ```
 
 Appends help text for `opts` to `out`: `usage: ` and `usage`, a blank line, `options:`
@@ -161,7 +161,7 @@ The index of the command called `name` in `commands`, or null if there is none.
 ### `commands_help`
 
 ```gamma
-commands_help :: fn(out: ^List(u8), commands: []const Command) -> AllocError!()
+commands_help :: fn(out: ^List(u8), commands: []const Command) needs Alloc
 ```
 
 Appends a list of `commands` to `out`, to follow the text of `help`: a blank line,

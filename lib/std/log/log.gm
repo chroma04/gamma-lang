@@ -103,21 +103,15 @@ handler Log for ^StampedLog needs Err + Clock {
 }
 
 /// A handler that appends records of level `min` and above to `list`, one line each, as
-/// `INFO message`. The first allocation failure is kept in `err` and later output is dropped.
+/// `INFO message`. The list grows with the `Alloc` handler of the `with` that installs it.
 pub ListLog :: struct {
     pub list: ^List(u8)
     pub min: Level = .Debug
-    pub err: ?AllocError = null
 }
 
-add :: fn(l: ^ListLog, bytes: []const u8) {
-    if l.err is not null { return }
-    l.list.extend(bytes) else e => {
-        l.err = e
-    }
-}
+add :: fn(l: ^ListLog, bytes: []const u8) needs Alloc => l.list.extend(bytes)
 
-handler Log for ^ListLog {
+handler Log for ^ListLog needs Alloc {
     begin(self, level) => {
         if level < self.min { return false }
         add(self, name(level))

@@ -63,7 +63,7 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     cases := if bench { s.benches.items } else { s.tests.items }
     chosen := list(usize)
     for i, c in enumerate(cases) {
-        if selected(c, opts.filter) { chosen.push(i)! }
+        if selected(c, opts.filter) { chosen.push(i) }
     }
     // A process started by `run_interp_tests` runs one of them.
     if j := opts.run_test {
@@ -105,7 +105,7 @@ Cover :: struct {
 /// up. Fails if the executable cannot be built, reporting why.
 run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report, cover: ?^Cover) -> ?() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     entries := list(u32)
-    for i in chosen { entries.push(entry_of(s, cases[i], bench))! }
+    for i in chosen { entries.push(entry_of(s, cases[i], bench)) }
     buf: [4096]u8 = ---
     dir := fs.make_temp_dir(fs.temp_dir(), if bench { "gamma-bench-" } else { "gamma-test-" }, buf[..]) else {
         eprint("gamma: cannot create a temporary directory in `{}`\n", fs.temp_dir())
@@ -115,8 +115,8 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
     if c := cover {
         // Every body the executable needs is produced first, so that all are instrumented.
         roots := list(u32)
-        roots.extend(entries.items)!
-        for f in s.export_fns { if f not in roots { roots.push(f)! } }
+        roots.extend(entries.items)
+        for f in s.export_fns { if f not in roots { roots.push(f) } }
         if not check.prepare_codegen(s, roots.items) { return null }
         c.map = instrument(s, &c.scope)
     }
@@ -132,7 +132,7 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
             add_counts(&c.counts, string(text))
         }
     }
-    return ()
+    return
 }
 
 /// Compiles the tests and benchmarks `entries` into one executable in `dir`, which runs the
@@ -147,8 +147,8 @@ build_tests :: fn(s: ^sema.Sema, opts: driver.Options, entries: []const u32, dir
         Env.exit(2)
     }
     cmd := list(string)
-    cmd.extend(runner.items)!
-    cmd.push(exe)!
+    cmd.extend(runner.items)
+    cmd.push(exe)
     return cmd.items
 }
 
@@ -170,13 +170,13 @@ entry_of :: fn(s: ^sema.Sema, c: sema.TestCase, bench: bool) -> u32 needs sema.L
 run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases: []const sema.TestCase, chosen: []const usize, bench: bool, report: ^Report) -> ?() needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     args := Env.args()
     cmd := list(string)
-    cmd.push(load.executable())!
-    cmd.push(args[1])!
-    cmd.push("--run-test=")!
-    cmd.extend(args[2..])!
+    cmd.push(load.executable())
+    cmd.push(args[1])
+    cmd.push("--run-test=")
+    cmd.extend(args[2..])
     jobs := if bench { 1 } else { opts.jobs }
     roots := list(u32)
-    for i in chosen { roots.push(entry_of(s, cases[i], bench))! }
+    for i in chosen { roots.push(entry_of(s, cases[i], bench)) }
     // Every test's code is prepared here once, rather than in each copy of this process.
     if not check.prepare_codegen(s, roots.items) { return null }
     ip := InProcess(s: s, input: input, opts: opts, entries: roots.items)
@@ -186,16 +186,16 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
         p := cgen.prog(s)
         for e in roots {
             if driver.needs_native(&p, e) {
-                at.push(native.len)!
-                native.push(e)!
+                at.push(native.len)
+                native.push(e)
             } else {
-                at.push(null)!
+                at.push(null)
             }
         }
     }
     if native.len is 0 {
         run_all(cmd.items, .Interp, null, &ip, cases, chosen, jobs, opts.timeout, null, report)
-        return ()
+        return
     }
     buf: [4096]u8 = ---
     dir := fs.make_temp_dir(fs.temp_dir(), if bench { "gamma-bench-" } else { "gamma-test-" }, buf[..]) else {
@@ -206,7 +206,7 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     native_cmd := build_tests(s, opts, native.items, dir) else return null
     fallback := Fallback(cmd: native_cmd, at: at.items)
     run_all(cmd.items, .Interp, &fallback, &ip, cases, chosen, jobs, opts.timeout, null, report)
-    return ()
+    return
 }
 
 /// The tests that run natively among tests that are otherwise interpreted: the command
@@ -264,7 +264,7 @@ Selector :: union {
 }
 
 /// The file the `j`th test writes its coverage counters to.
-cover_file :: fn(dir: string, j: usize) -> string needs Alloc => load.join(dir, str.format("coverage-{}", j)!)
+cover_file :: fn(dir: string, j: usize) -> string needs Alloc => load.join(dir, str.format("coverage-{}", j))
 
 /// What the threads that run tests share: the next test to take and the results so far.
 Pool :: struct {
@@ -297,10 +297,10 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
     threads := list(thread.Thread)
     pool := Pool(cmd: cmd, selector: selector, fallback: fallback, timeout: timeout, cover_dir: cover_dir, forking: ip is not null, fork_busy: false, fork_ask: null, fork_answer: null, n: n, next: 0, results: list(?Finished), lock: thread.mutex(), ready: thread.condvar())
     if jobs > 1 and n > 1 {
-        for _ in 0..n { pool.results.push(null)! }
+        for _ in 0..n { pool.results.push(null) }
         for _ in 0..(if jobs < n { jobs } else { n }) {
             t := thread.spawn(worker, &pool) else break
-            threads.push(t)!
+            threads.push(t)
         }
     }
     if threads.len is 0 {
@@ -339,7 +339,7 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
 
 /// A thread that takes tests in turn until none are left.
 worker :: fn(p: ^Pool) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
         while true {
             thread.lock(&p.lock)
             j := p.next

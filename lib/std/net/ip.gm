@@ -220,7 +220,7 @@ put_hex :: fn(buf: []u8, pos: usize, v: u16) -> usize {
     while true {
         d := (v >> shift) & 15
         if d is not 0 or started or shift is 0 {
-            p = put(buf, p, digits[usize(d)])
+            p = put(buf, p, digits[d])
             started = true
         }
         if shift is 0 { break }

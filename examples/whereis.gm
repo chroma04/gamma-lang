@@ -114,9 +114,9 @@ report :: fn(reply: ^const http.Reply, address: string) -> bool needs Out + Err 
 }
 
 /// The URL that asks the service at `api` about `address`.
-target :: fn(api, address: string, out: ^List(u8)) -> AllocError!() {
-    try out.extend(api)
-    try url.encode(out, address)
+target :: fn(api, address: string, out: ^List(u8)) needs Alloc {
+    out.extend(api)
+    url.encode(out, address)
 }
 
 usage :: fn() needs Err => eprint("usage: whereis [--api URL] [ADDRESS]\n")
@@ -138,7 +138,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
     asked := address else ""
     u := list(u8)
     defer u.deinit()
-    target(api, asked, &u)!
+    target(api, asked, &u)
     reply := http.get(string(u.items)) else e => {
         match e {
             .Url(_), .UnsupportedUrl => {
@@ -167,20 +167,20 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
     l := Net.listen("localhost", 0)!
     defer Net.close_listener(l)
     port := l.local_port()!
-    base := str.format("http://localhost:{}/json/", port)!
+    base := str.format("http://localhost:{}/json/", port)
     defer free(base)
     u := list(u8)
     defer u.deinit()
-    target(base, address, &u)!
+    target(base, address, &u)
     s := Net.connect("localhost", port)!
     defer Net.close(s)
     http.send_request(s, "GET", url.parse(string(u.items))!, empty_slice(http.Header), "")!
-    answer :: fn(req: http.Request, res: ^http.Response) -> AllocError!() {
-        try c.asked.extend(req.target)
+    answer :: fn(req: http.Request, res: ^http.Response) {
+        c.asked.extend(req.target)
         res.status = c.status
-        try res.add_header("Content-Type", "application/json; charset=utf-8")
-        try res.body.extend(c.body)
-        return ()
+        res.add_header("Content-Type", "application/json; charset=utf-8")
+        res.body.extend(c.body)
+        return
     }
     _ = http.handle_connection(l.accept()!, answer)
     return http.read_reply(s, "GET")!
@@ -195,7 +195,7 @@ test "a place" {
     out := list(u8)
     defer out.deinit()
     lo := io.ListOut(list: &out)
-    expect(with &lo { report(&reply, "192.0.2.7") })
+    expect(with Out + Err: &lo { report(&reply, "192.0.2.7") })
     expect_eq(string(out.items), "address      192.0.2.7\nplace        Reykjavik, Capital Region, Iceland\ncoordinates  64.1355°N 21.8954°W\ntime zone    Atlantic/Reykjavik\nnetwork      Example Net\n")
 }
 
@@ -208,7 +208,7 @@ test "the service does not know the address" {
     errors := list(u8)
     defer errors.deinit()
     lo := io.ListOut(list: &errors)
-    expect(not with &lo { report(&reply, "what?") })
+    expect(not with Out + Err: &lo { report(&reply, "what?") })
     expect_eq(string(errors.items), "whereis: what?: invalid query\n")
 }
 
@@ -220,7 +220,7 @@ test "errors from the service" {
     errors := list(u8)
     defer errors.deinit()
     lo := io.ListOut(list: &errors)
-    expect(not with &lo { report(&reply, "") })
+    expect(not with Out + Err: &lo { report(&reply, "") })
     expect_eq(string(errors.items), "whereis: the service answered 503 Service Unavailable\n")
     expect(decode(.Array(empty_slice(json.Value))) is !"the answer is not a JSON object")
 }

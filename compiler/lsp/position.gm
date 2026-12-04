@@ -42,9 +42,9 @@ pub LineStarts :: struct {
 
 line_starts :: fn(text: string) -> LineStarts needs Alloc {
     starts := list(usize)
-    starts.push(0)!
+    starts.push(0)
     for i, b in enumerate(text) {
-        if b is '\n' { starts.push(i + 1)! }
+        if b is '\n' { starts.push(i + 1) }
     }
     return LineStarts(starts: starts.items)
 }

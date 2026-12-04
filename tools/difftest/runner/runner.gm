@@ -55,26 +55,26 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
 /// Runs `file` with the interpreter (`cc` is null) or the C back end compiled by `cc`.
 run_one :: fn(cfg: ^const Config, file: string, cc: ?string) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := list(string)
-    argv.push(cfg.gamma)!
-    argv.push("run")!
-    argv.push(str.format("--mode={}", cfg.mode)!)!
-    argv.push(if cc is null { "--backend=interp" } else { "--backend=c" })!
-    argv.push("--diag-format=short")!
-    argv.push(file)!
+    argv.push(cfg.gamma)
+    argv.push("run")
+    argv.push(str.format("--mode={}", cfg.mode))
+    argv.push(if cc is null { "--backend=interp" } else { "--backend=c" })
+    argv.push("--diag-format=short")
+    argv.push(file)
     env := list(string)
-    if c := cc { env.push(str.format("CC={}", c)!)! }
-    cache := path.join_alloc([_]string(cfg.work, "cache"))!
-    env.push(str.format("GAMMA_CACHE_DIR={}", cache)!)!
+    if c := cc { env.push(str.format("CC={}", c)) }
+    cache := path.join_alloc([_]string(cfg.work, "cache"))
+    env.push(str.format("GAMMA_CACHE_DIR={}", cache))
     o := run_with_timeout(argv.items, env.items, cfg.timeout_s)
     // Diagnostics and trap reports name the file; the directory differs per seed.
-    return Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE")!, code: o.code)
+    return Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE"), code: o.code)
 }
 
 /// The outcomes of every configuration: the interpreter first, then each C compiler.
 pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc + Clock + Proc + Sys {
     v := list(Result)
-    v.push(Result(name: "interp", outcome: run_one(cfg, file, null)))!
-    for cc in cfg.ccs { v.push(Result(name: cc, outcome: run_one(cfg, file, cc)))! }
+    v.push(Result(name: "interp", outcome: run_one(cfg, file, null)))
+    for cc in cfg.ccs { v.push(Result(name: cc, outcome: run_one(cfg, file, cc))) }
     return v
 }
 
@@ -83,10 +83,10 @@ pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc 
 pub disagreement :: fn(results: []const Result) -> ?string needs Alloc {
     names := list(string)
     for i in 1..results.len {
-        if not same(&results[i].outcome, &results[0].outcome) { names.push(results[i].name)! }
+        if not same(&results[i].outcome, &results[0].outcome) { names.push(results[i].name) }
     }
     if names.len is 0 { return null }
-    return str.join(names.items, "+")!
+    return str.join(names.items, "+")
 }
 
 /// Whether the compiler rejected the program, which is a bug of the generator (or of the
@@ -97,11 +97,11 @@ pub rejected :: fn(base: ^const Outcome) -> bool => base.code is 1 and base.stdo
 pub describe :: fn(results: []const Result) -> string needs Alloc {
     s := list(u8)
     for r in results {
-        s.write("--- {}: exit {}\n", r.name, r.outcome.code)!
-        s.extend("stdout:\n")!
-        s.extend(r.outcome.stdout)!
-        s.extend("stderr:\n")!
-        s.extend(r.outcome.stderr)!
+        s.write("--- {}: exit {}\n", r.name, r.outcome.code)
+        s.extend("stdout:\n")
+        s.extend(r.outcome.stdout)
+        s.extend("stderr:\n")
+        s.extend(r.outcome.stderr)
     }
     return s.items
 }

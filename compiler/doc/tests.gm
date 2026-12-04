@@ -76,7 +76,7 @@ test "links with an unsafe scheme are shown as text" {
     defer a.deinit()
     with a.allocator() {
         for url in ("javascript:alert(1)", "JaVaScRiPt:alert(1)", "data:text/html;base64,AA==", "file:///etc/passwd", "vbscript:x") {
-            html := inline(str.format("[x]({})", url)!)
+            html := inline(str.format("[x]({})", url))
             expect(not str.contains(html, "<a "))
             expect(str.contains(html, "[x]("))
         }
@@ -115,7 +115,7 @@ test "raw HTML in doc comments is shown as text" {
             "```\n</code></pre><script>alert(1)</script>\n```",
         )
         for text in hostile[..] {
-            html := str.format("{}{}", render(text), inline(text))!
+            html := str.format("{}{}", render(text), inline(text))
             expect(not str.contains(html, "<script"))
             expect(not str.contains(html, "<img"))
             expect(not str.contains(html, "<b>"))
@@ -172,7 +172,7 @@ sides_of :: fn() {}
 
 pub twice :: fn(x: i32) -> i32 => x * 2
 
-pub MAX: i32 : 10
+pub MAX :: i32(10)
 pub LONG :: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 pub Names :: []string
 
@@ -217,23 +217,23 @@ test "signatures and members" {
     defer a.deinit()
     with a.allocator() {
         m := read_text(SHAPES)
-        point := find_decl(&m, "Point")?
+        point := find_decl(&m, "Point")!
         expect_eq(point.sig, "Point :: struct {\n    pub x, y: i32\n    // private fields omitted\n}")
         expect_eq(point.member_label, "Fields")
         expect_eq(point.members.len, 1)
         expect_eq(point.members[0].name, "x, y")
         expect_eq(point.members[0].doc, "The abscissa.")
-        kind := find_decl(&m, "Kind")?
+        kind := find_decl(&m, "Kind")!
         expect_eq(kind.sig, "Kind :: union {\n    Circle: i32\n    Square\n}")
         expect_eq(kind.members.len, 1)
-        expect_eq(find_decl(&m, "draw")?.sig, "#inline\ndraw :: fn(p: Point) -> i32")
-        expect_eq(find_decl(&m, "twice")?.sig, "twice :: fn(x: i32) -> i32")
-        expect_eq(find_decl(&m, "MAX")?.sig, "MAX: i32 : 10")
-        expect_eq(find_decl(&m, "LONG")?.sig, "LONG :: ...")
-        expect_eq(find_decl(&m, "linux_only")?.sig, "// when target.os is .Linux\nlinux_only :: fn()")
-        expect(find_decl(&m, "MAX")?.kind is .Const)
-        expect(find_decl(&m, "Names")?.kind is .TypeAlias)
-        expect(find_decl(&m, "Point")?.location is "m.gm:8")
+        expect_eq(find_decl(&m, "draw")!.sig, "#inline\ndraw :: fn(p: Point) -> i32")
+        expect_eq(find_decl(&m, "twice")!.sig, "twice :: fn(x: i32) -> i32")
+        expect_eq(find_decl(&m, "MAX")!.sig, "MAX :: i32(10)")
+        expect_eq(find_decl(&m, "LONG")!.sig, "LONG :: ...")
+        expect_eq(find_decl(&m, "linux_only")!.sig, "// when target.os is .Linux\nlinux_only :: fn()")
+        expect(find_decl(&m, "MAX")!.kind is .Const)
+        expect(find_decl(&m, "Names")!.kind is .TypeAlias)
+        expect(find_decl(&m, "Point")!.location is "m.gm:8")
     }
 }
 
@@ -245,7 +245,7 @@ test "missing documentation is reported" {
         warnings := missing(&m)
         text := join(warnings, "\n")
         for name in ("twice", "MAX", "LONG", "Names") {
-            expect(str.contains(text, str.format("`{}`", name)!))
+            expect(str.contains(text, str.format("`{}`", name)))
         }
         expect(not str.contains(text, "`draw`"))
         expect(not str.contains(text, "module"))
@@ -316,7 +316,7 @@ test "HTML output is escaped and has unique anchors" {
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
-        m := read_text("//! Text.\n\n/// Docs.\npub f: bool : 1 < 2 and 3 > 2\n\n/// More.\npub contents :: fn() {}\n")
+        m := read_text("//! Text.\n\n/// Docs.\npub f :: 1 < 2 and 3 > 2\n\n/// More.\npub contents :: fn() {}\n")
         html := html_module(&m, null)
         expect(str.contains(html, "1 &lt; 2 and 3 &gt; 2"))
         expect(not str.contains(html, "<script"))
@@ -392,7 +392,7 @@ test "command line" {
 cli :: fn(line: string) -> Failure!Args needs Alloc {
     words := list(string)
     for w in str.split(line, " ") {
-        if w.len > 0 { words.push(w)! }
+        if w.len > 0 { words.push(w) }
     }
     return parse_args(words.items)
 }

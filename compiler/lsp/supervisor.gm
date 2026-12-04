@@ -24,9 +24,9 @@ Events :: struct {
     head: usize
 }
 
-post :: fn(q: ^Events, e: Event) needs Sys {
+post :: fn(q: ^Events, e: Event) needs Sys + Alloc {
     thread.lock(&q.lock)
-    q.items.push(e)!
+    q.items.push(e)
     thread.signal(&q.ready)
     thread.unlock(&q.lock)
 }
@@ -46,7 +46,7 @@ next_event :: fn(q: ^Events) -> Event needs Sys {
 
 /// The thread that hands the client's messages, which `reader` reads, to the supervisor.
 forward_client :: fn(p: ^(box: ^Inbox, q: ^Events)) needs Sys {
-    with heap_allocator() {
+    with trapping(heap_allocator()) {
         while true {
             m := p.box.take() else break
             post(p.q, .Client(m))
@@ -68,7 +68,7 @@ MAX_ERR_TAIL :: 16 * 1024
 /// The thread that reads one child's output: its messages go to the supervisor, its
 /// standard error to ours (and the last of it into the report of how it ended).
 read_worker :: fn(w: ^WorkerOut) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
         pending := list(u8)
         tail := list(u8)
         buf: [65536]u8 = ---
@@ -77,16 +77,16 @@ read_worker :: fn(w: ^WorkerOut) needs Sys {
             data := buf[0..chunk.len]
             match chunk.from {
                 .Stdout => {
-                    pending.extend(data)!
+                    pending.extend(data)
                     while body := take_frame(&pending) { post(w.q, .Worker(gen: w.gen, body: body)) }
                 }
                 .Stderr => {
                     Err.write(data)
-                    tail.extend(data)!
+                    tail.extend(data)
                     if tail.len > 2 * MAX_ERR_TAIL {
                         keep := tail[tail.len - MAX_ERR_TAIL..]
                         rest := list(u8)
-                        rest.extend(keep)!
+                        rest.extend(keep)
                         tail.deinit()
                         tail = rest
                     }
@@ -113,9 +113,9 @@ take_frame :: fn(pending: ^List(u8)) -> ?[]u8 needs Alloc {
     }
     start := end + 4
     if pending.len - start < length { return null }
-    body := dupe(pending[start..start + length])!
+    body := dupe(pending[start..start + length])
     rest := list(u8)
-    rest.extend(pending[start + length..])!
+    rest.extend(pending[start + length..])
     pending.deinit()
     pending^ = rest
     return body
@@ -161,21 +161,21 @@ MAX_CRASHES :: 50
 
 /// Runs the server behind a supervisor, as `command` does.
 pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    q := new(Events(lock: thread.mutex(), ready: thread.condvar(), items: list(Event), head: 0))!
-    box := new(inbox())!
+    q := new(Events(lock: thread.mutex(), ready: thread.condvar(), items: list(Event), head: 0))
+    box := new(inbox())
     _ = thread.spawn(reader, box) else {
         eprint("gamma: cannot start the reader thread\n")
         return 1
     }
-    link := new((box: box, q: q))!
+    link := new((box: box, q: q))
     _ = thread.spawn(forward_client, link) else {
         eprint("gamma: cannot start the reader thread\n")
         return 1
     }
     argv := list(string)
-    argv.push(load.executable())!
-    argv.push("lsp")!
-    argv.push("--worker")!
+    argv.push(load.executable())
+    argv.push("lsp")
+    argv.push("--worker")
     sup := Supervisor(q: q, argv: argv.items, kept: list(Kept), unanswered: list(Unanswered))
     if not sup.start() {
         // Without a child, serve in this process.
@@ -227,7 +227,7 @@ start :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
     sup.alive = true
     sup.fresh = true
     sup.drop_initialize = false
-    w := new(WorkerOut(q: sup.q, child: child, gen: sup.gen))!
+    w := new(WorkerOut(q: sup.q, child: child, gen: sup.gen))
     _ = thread.spawn(read_worker, w) else {
         _ = child.kill()
         _ = child.wait()
@@ -253,8 +253,8 @@ to_worker :: fn(sup: ^Supervisor, body: []const u8) needs Alloc + Proc {
     c := sup.child else return
     msg := list(u8)
     defer msg.deinit()
-    msg.write("Content-Length: {}\r\n\r\n", body.len)!
-    msg.extend(body)!
+    msg.write("Content-Length: {}\r\n\r\n", body.len)
+    msg.extend(body)
     rest := msg[..]
     while rest.len > 0 {
         n := c.write(rest) else return
@@ -285,10 +285,10 @@ seen :: fn(body: []const u8) -> Seen needs Alloc {
     doc := json.parse(body) else return Seen()
     defer doc.deinit()
     r := Seen()
-    if m := as_str(field(doc.root, "method")) { r.method = dupe(m)! }
-    if id := json.get(doc.root, "id") { r.id = dupe(to_text(id))! }
+    if m := as_str(field(doc.root, "method")) { r.method = dupe(m) }
+    if id := json.get(doc.root, "id") { r.id = dupe(to_text(id)) }
     params := field(doc.root, "params")
-    if u := as_str(path2(params, "textDocument", "uri")) { r.uri = dupe(u)! }
+    if u := as_str(path2(params, "textDocument", "uri")) { r.uri = dupe(u) }
     if changes := as_array(field(params, "contentChanges")) {
         r.whole_change = true
         for c in changes {
@@ -326,7 +326,7 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
     if method is "exit" { sup.exiting = true }
     // A request (a response to a request of the server's has an id too, but no method).
     if id := s.id {
-        if s.method is not null { sup.unanswered.push(Unanswered(id: id))! } else { free(id) }
+        if s.method is not null { sup.unanswered.push(Unanswered(id: id)) } else { free(id) }
     }
     kept := sup.keep(method, body, s)
     defer if not kept { free(body) }
@@ -350,7 +350,7 @@ from_client :: fn(sup: ^Supervisor, m: Incoming) needs Alloc + Fs + Out + Proc +
 keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs Alloc {
     match method {
         "initialize", "initialized", "workspace/didChangeConfiguration", "workspace/didChangeWorkspaceFolders" => {
-            sup.kept.push(Kept(body: body, uri: null, whole: false))!
+            sup.kept.push(Kept(body: body, uri: null, whole: false))
             return true
         }
         "textDocument/didOpen", "textDocument/didChange", "textDocument/didClose" => {
@@ -373,7 +373,7 @@ keep :: fn(sup: ^Supervisor, method: string, body: []u8, s: Seen) -> bool needs 
                 }
             }
             if method is "textDocument/didClose" { return false }
-            sup.kept.push(Kept(body: body, uri: dupe(uri)!, whole: whole))!
+            sup.kept.push(Kept(body: body, uri: dupe(uri), whole: whole))
             return true
         }
         _ => return false
@@ -411,15 +411,15 @@ crashed :: fn(sup: ^Supervisor, status: ?process.ExitStatus, err: string) needs 
     how: string = "ended"
     if st := status {
         how = match st {
-            .Exited(c) => str.format("exited with status {}", c)!
-            .Signaled(n) => str.format("was ended by signal {}", n)!
+            .Exited(c) => str.format("exited with status {}", c)
+            .Signaled(n) => str.format("was ended by signal {}", n)
         }
     }
     summary := if what.len > 0 { what } else { how }
-    notify("window/showMessage", message(1, str.format("internal error in the Gamma language server: {}. The server restarted; please report this, with the file that caused it, at https://github.com/chroma04/gamma-lang/issues", summary)!))
-    notify("window/logMessage", message(1, str.format("the Gamma language server {}:\n{}", how, err)!))
+    notify("window/showMessage", message(1, str.format("internal error in the Gamma language server: {}. The server restarted; please report this, with the file that caused it, at https://github.com/chroma04/gamma-lang/issues", summary)))
+    notify("window/logMessage", message(1, str.format("the Gamma language server {}:\n{}", how, err)))
     for u in sup.unanswered {
-        respond_raw_error(u.id, str.format("internal error in the Gamma language server: {}", summary)!)
+        respond_raw_error(u.id, str.format("internal error in the Gamma language server: {}", summary))
         free(u.id)
     }
     sup.unanswered.clear()

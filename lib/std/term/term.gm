@@ -110,10 +110,10 @@ pub sgr :: fn(style: Style, buf: []u8) -> string {
 }
 
 /// Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
-pub write_sgr :: fn(out: ^List(u8), style: Style) -> AllocError!() {
+pub write_sgr :: fn(out: ^List(u8), style: Style) needs Alloc {
     buf: [SGR_MAX]u8 = ---
-    try out.extend(sgr(style, buf[..]))
-    return ()
+    out.extend(sgr(style, buf[..]))
+    return
 }
 
 /// Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
@@ -167,13 +167,8 @@ pub eprint :: fn(A: type, p: Painter, style: Style, template :: string, args: ..
 }
 
 /// Appends formatted text in `style` to `out`.
-pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) -> AllocError!() {
-    failed := false
-    styled(p, style, fn(bytes) {
-        if not failed { out.extend(bytes) else { failed = true } }
-    }, template, ..args)
-    if failed { return !.OutOfMemory }
-    return ()
+pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) needs Alloc {
+    styled(p, style, fn(bytes) => out.extend(bytes), template, ..args)
 }
 
 /// Clears the whole screen (the cursor does not move).

@@ -21,7 +21,6 @@ ParseError :: union {
     BadEscape: usize
     BadNumber: usize
     Trailing: usize
-    Memory: AllocError
 }
 
 Parser :: struct {
@@ -61,7 +60,7 @@ expect_word :: fn(p: ^Parser, word: string) -> ParseError!() {
 // Parses a string literal; escapes are decoded into a fresh buffer from the current allocator.
 parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
     try expect_byte(p, '"')
-    buf := try make(u8, p.src.len - p.pos)
+    buf := make(u8, p.src.len - p.pos)
     n: usize = 0
     while true {
         if p.pos >= p.src.len { return !.Eof(p.pos) }
@@ -147,7 +146,7 @@ parse_array :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
     }
     while true {
         v := try parse_value(p)
-        try items.push(v)
+        items.push(v)
         c := try peek(p)
         p.pos += 1
         if c is ']' { break }
@@ -168,7 +167,7 @@ parse_object :: fn(p: ^Parser) -> ParseError!Json needs Alloc {
         k := try parse_string(p)
         try expect_byte(p, ':')
         v := try parse_value(p)
-        try members.push(Member(key: k, val: v))
+        members.push(Member(key: k, val: v))
         c := try peek(p)
         p.pos += 1
         if c is '}' { break }
@@ -250,7 +249,6 @@ main :: fn() needs Out + Alloc {
                 !.BadEscape(at) => print("error: bad escape at {}\n", at)
                 !.BadNumber(at) => print("error: bad number at {}\n", at)
                 !.Trailing(at) => print("error: trailing input at {}\n", at)
-                !.Memory(_) => print("error: out of memory\n")
                 v => {
                     show(v, 0)
                     print("\n")

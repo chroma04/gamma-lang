@@ -196,7 +196,7 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "every_command_takes_help", run: every_command_takes_help))!
+    out.push(kit.Test(name: "every_command_takes_help", run: every_command_takes_help))
 }
 
 every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -205,7 +205,7 @@ every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err)
         try t.expect_contains("the help", out.out, "usage: gamma")
     }
-    return ()
+    return
 }
 ```
 

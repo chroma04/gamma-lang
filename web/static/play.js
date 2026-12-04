@@ -15,7 +15,7 @@
 
   // ------------------------------------------------------------------ highlighting
 
-  const KEYWORDS = new Set(("and break cancel continue ctl defer effect else errdefer esc false fn for foreign " +
+  const KEYWORDS = new Set(("and break continue ctl defer effect else errdefer esc false fn for foreign " +
     "handler if import in is match needs not null or pub resume return struct true try union using when while with " +
     "const on where test").split(" "));
   const TOKEN = new RegExp([

@@ -68,7 +68,7 @@ pub world :: fn() -> World needs Alloc {
 
 pub deinit :: fn(w: ^World) {
     for i in 0..w.rooms.len() {
-        r := w.rooms.get(i.to(u16))?
+        r := w.rooms.get(i.to(u16))!
         r.items.deinit()
     }
     w.rooms.deinit()
@@ -76,30 +76,30 @@ pub deinit :: fn(w: ^World) {
     w.carried.deinit()
 }
 
-pub add_room :: fn(w: ^World, name, desc: string) -> AllocError!u16 needs Alloc {
+pub add_room :: fn(w: ^World, name, desc: string) -> u16 needs Alloc {
     return w.rooms.add(name, Room(name: name, desc: desc, items: list(u16)))
 }
 
-pub add_item :: fn(w: ^World, item: Item) -> AllocError!u16 => w.things.add(item.name, item)
+pub add_item :: fn(w: ^World, item: Item) -> u16 needs Alloc => w.things.add(item.name, item)
 
 /// Connects `a` to `b` going `d`, and `b` to `a` the other way.
 pub link :: fn(w: ^World, a: u16, d: Dir, b: u16) {
-    w.rooms.get(a)?.exits[slot(d)] = b
-    w.rooms.get(b)?.exits[slot(opposite(d))] = a
+    w.rooms.get(a)!.exits[slot(d)] = b
+    w.rooms.get(b)!.exits[slot(opposite(d))] = a
 }
 
 /// Locks the exit `d` of room `a` (the way back stays open).
 pub lock :: fn(w: ^World, a: u16, d: Dir) {
-    w.rooms.get(a)?.locked[slot(d)] = true
+    w.rooms.get(a)!.locked[slot(d)] = true
 }
 
-pub place :: fn(w: ^World, item, room: u16) -> AllocError!() {
-    return w.rooms.get(room)?.items.push(item)
+pub place :: fn(w: ^World, item, room: u16) needs Alloc {
+    return w.rooms.get(room)!.items.push(item)
 }
 
-pub current :: fn(w: ^World) -> ^Room => w.rooms.get(w.here)?
+pub current :: fn(w: ^World) -> ^Room => w.rooms.get(w.here)!
 
-pub item :: fn(w: ^const World, id: u16) -> ^const Item => w.things.view(id)?
+pub item :: fn(w: ^const World, id: u16) -> ^const Item => w.things.view(id)!
 
 pub holds :: fn(w: ^const World, id: u16) -> bool {
     for c in w.carried.items {
@@ -115,7 +115,7 @@ pub load :: fn(w: ^const World) -> u32 {
 }
 
 /// Moves an item from the current room into the inventory.
-pub pick_up :: fn(w: ^World, id: u16) -> AllocError!() {
+pub pick_up :: fn(w: ^World, id: u16) needs Alloc {
     r := w.current()
     for i, x in enumerate(r.items.items) {
         if x is id {
@@ -127,7 +127,7 @@ pub pick_up :: fn(w: ^World, id: u16) -> AllocError!() {
 }
 
 /// Moves an item from the inventory into the current room.
-pub drop :: fn(w: ^World, id: u16) -> AllocError!() {
+pub drop :: fn(w: ^World, id: u16) needs Alloc {
     for i, x in enumerate(w.carried.items) {
         if x is id {
             _ = w.carried.remove(i)

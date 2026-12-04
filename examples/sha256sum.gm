@@ -125,7 +125,7 @@ test "known vectors" {
 
 test "a file is hashed in pieces" {
     // More than one 4 KiB buffer, and not a multiple of the block size.
-    data := ok(make(u8, 10_000))
+    data := make(u8, 10_000)
     defer free(data)
     for i in 0..data.len { data[i] = (i % 251).to(u8) }
     ok(fs.write_all("/big.bin", data))

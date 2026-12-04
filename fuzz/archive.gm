@@ -11,12 +11,12 @@ PREFIX :: "gamma-fuzz-archive-"
 
 body :: fn(input: string) needs Alloc + Env + Fs + Proc + Rand {
     dir := fs.temp_dir()
-    buf := make(u8, dir.len + PREFIX.len + fs.TEMP_EXTRA)!
+    buf := make(u8, dir.len + PREFIX.len + fs.TEMP_EXTRA)
     base := fs.make_temp_dir(dir, PREFIX, buf) else return
     defer _ = fs.remove_all(base)
-    file := str.format("{}/in.tar.gz", base)!
-    dest := str.format("{}/store/pkg", base)!
-    fs.make_dir_all(str.format("{}/store", base)!) else trap("cannot create the scratch directory")
+    file := str.format("{}/in.tar.gz", base)
+    dest := str.format("{}/store/pkg", base)
+    fs.make_dir_all(str.format("{}/store", base)) else trap("cannot create the scratch directory")
     fs.write_all(file, input) else trap("cannot write the archive")
     _ = pkg.unpack(file, dest)
     // Nothing but the archive file and the store may exist in the scratch directory.

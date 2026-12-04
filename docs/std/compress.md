@@ -12,7 +12,7 @@ test "a round trip through gzip" {
     text := "to be or not to be, that is the question; to be or not to be"
     packed := list(u8)
     defer packed.deinit()
-    ok(compress.gzip_compress(text, &packed))
+    compress.gzip_compress(text, &packed)
     expect(packed.len < text.len)
 
     back := list(u8)
@@ -53,7 +53,6 @@ Error :: union {
     BadHeader: usize
     Checksum
     TooLarge
-    Alloc: AllocError
 }
 ```
 
@@ -69,7 +68,6 @@ Variants:
   magic bytes, a method other than DEFLATE, reserved flags, or a preset dictionary.
 - `Checksum`: The checksum or length stored after the data does not match the data.
 - `TooLarge`: The output would be longer than the `limit` given.
-- `Alloc`: The output did not fit in memory.
 
 ## Constants
 
@@ -86,7 +84,7 @@ The `limit` of the decompressors when none is given: no limit.
 ### `inflate`
 
 ```gamma
-inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize
+inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc
 ```
 
 Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
@@ -96,7 +94,7 @@ read.
 ### `zlib_decompress`
 
 ```gamma
-zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!()
+zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc
 ```
 
 Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
@@ -105,7 +103,7 @@ stream are an error (`Malformed`).
 ### `gzip_decompress`
 
 ```gamma
-gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!()
+gzip_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!() needs Alloc
 ```
 
 Decompresses the gzip data `data`, which may hold several members one after another,
@@ -114,7 +112,7 @@ appending the output to `out`.
 ### `deflate`
 
 ```gamma
-deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc
+deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
 ```
 
 Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
@@ -123,7 +121,7 @@ Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
 ### `zlib_compress`
 
 ```gamma
-zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc
+zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
 ```
 
 Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
@@ -131,7 +129,7 @@ Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
 ### `gzip_compress`
 
 ```gamma
-gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc
+gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc
 ```
 
 Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header

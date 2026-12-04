@@ -185,6 +185,10 @@ pub FnCx :: struct {
     pending: List(PendingCoercion)
     obligations: List(Obligation)
     failed_coercions: List(source.Span)
+    /// Character literals beyond ASCII, which may not have an 8-bit type (§2.5.3).
+    wide_chars: List(source.Span)
+    /// The links of the optional chains being checked, innermost chain last (§10.3).
+    chain_links: List(ChainLink)
     fn_id: ?u32
     needs_at: ?NeedsAt
     label_breaks: List(LabelBreak)
@@ -221,6 +225,9 @@ pub FnCx :: struct {
     handler_breaks: List(HandlerBreak)
     /// Where iterators are called (§13.2).
     iterator_calls: List(source.Span)
+    /// The handlers installed by a `with` whose clauses perform the effect they handle,
+    /// passing it on to the handler outside: an `Allocator` for `Alloc` (§21.2).
+    passing_on: List(source.Span)
     /// The effects handled by the `with`s enclosing the point being checked, in the
     /// current function.
     handled: List(EffectRef)
@@ -274,9 +281,9 @@ Shielded :: struct {
 
 fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs Alloc {
     scopes := list(List(Binding))
-    scopes.push(list(Binding))!
+    scopes.push(list(Binding))
     depths := list(u32)
-    depths.push(0)!
+    depths.push(0)
     return FnCx(
         s: s,
         module: module,
@@ -291,6 +298,8 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         pending: list(PendingCoercion),
         obligations: list(Obligation),
         failed_coercions: list(source.Span),
+        wide_chars: list(source.Span),
+        chain_links: list(ChainLink),
         fn_id: null,
         needs_at: null,
         label_breaks: list(LabelBreak),
@@ -310,6 +319,7 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
         clause: null,
         handler_breaks: list(HandlerBreak),
         iterator_calls: list(source.Span),
+        passing_on: list(source.Span),
         handled: list(EffectRef),
         pending_handlers: list(PendingHandler),
         shielded_performs: list(Shielded),
@@ -362,14 +372,14 @@ check_bodies :: fn(s: ^Sema) needs Load {
 
 /// Checks the body of a top-level function and stores it.
 check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) needs Load {
-    sig := s.fns[usize(fn_id)]
+    sig := s.fns[fn_id]
     // A generic body is checked once, with its type parameters opaque (§16.1).
     scope_len := s.scope_type_params(sig.params)
     numeric := list(u32)
     for g in sig.generics {
-        if s.param_has(g, .Num) { numeric.push(g)! }
+        if s.param_has(g, .Num) { numeric.push(g) }
     }
-    s.checking.push(fn_id)!
+    s.checking.push(fn_id)
     defer _ = s.checking.pop()
     outer := s.enter_module_scope()
     defer s.leave_module_scope(outer)
@@ -391,13 +401,14 @@ check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) 
     for p in sig.params {
         if p.generic is not null { continue }
         id := cx.new_local(p.name, p.ty, false, p.span)
+        cx.locals[id].origin = .Param
         if p.name is not "_" { cx.declare(p.name, .Var(id), p.span) }
-        params.push(id)!
+        params.push(id)
     }
     body := cx.fn_body(&lit.body)
     cx.finish(body)
     s.unscope_type_params(scope_len)
-    s.defs[usize(fn_id)] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
+    s.defs[fn_id] = tir.FnDef(kind: .Named, params: params.items, locals: cx.locals.items, body: body)
 }
 
 /// Runs the final inference pass and the effect check, and finishes the nested
@@ -409,13 +420,13 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
         cx.locals[i].ty = cx.infer.resolve(cx.s, cx.locals[i].ty)
     }
     for n in cx.nested {
-        if root := cx.fn_id { cx.s.nested_owner.put(n.fn_id, root)! }
+        if root := cx.fn_id { cx.s.nested_owner.put(n.fn_id, root) }
         cx.fin_expr(n.body)
         for i in 0..n.locals.len { n.locals[i].ty = cx.infer.resolve(cx.s, n.locals[i].ty) }
         // An inferred return type may still have been a literal's variable.
-        sig := &cx.s.fns[usize(n.fn_id)]
+        sig := &cx.s.fns[n.fn_id]
         sig.ret = cx.infer.resolve(cx.s, sig.ret)
-        def := &cx.s.defs[usize(n.fn_id)]
+        def := &cx.s.defs[n.fn_id]
         def.params = n.params
         def.locals = n.locals
         def.body = n.body
@@ -429,7 +440,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
 // ---------------------------------------------------------------------------------
 
 new_local :: fn(cx: ^FnCx, name: string, ty: Ty, mutable: bool, span: source.Span) -> u32 needs Alloc {
-    cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span))!
+    cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span))
     return (cx.locals.len - 1).to(u32)
 }
 
@@ -501,27 +512,27 @@ lookup_local :: fn(cx: ^const FnCx, name: string) -> ?LocalBinding {
 declare :: fn(cx: ^FnCx, name: string, b: LocalBinding, span: source.Span) needs Load {
     if name is "_" { return }
     if cx.lookup_local(name) is not null {
-        cx.error(span, str.format("`{}` is already declared in this function; locals may not be shadowed", name)!)
+        cx.error(span, str.format("`{}` is already declared in this function; locals may not be shadowed", name))
     } else if b is not .Label and cx.s.names_type(cx.module, name) {
-        cx.error(span, str.format("`{}` names a type; a local may not have the name of a type (§4.6)", name)!)
+        cx.error(span, str.format("`{}` names a type; a local may not have the name of a type (§4.6)", name))
     } else if load.is_reserved_type_name(name) {
-        cx.error(span, str.format("`{}` is a reserved type name and cannot be redeclared", name)!)
+        cx.error(span, str.format("`{}` is a reserved type name and cannot be redeclared", name))
     }
     // Compile-time expressions of the body see its constants, and its variables hide the
     // top-level names they shadow (`n := 3; a: [n]u8` is an error, §4.6).
     match b {
-        .Untyped(v) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Untyped(v)))!
-        .Const(c) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Const(..c)))!
-        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals[usize(id)].mutable)))!
+        .Untyped(v) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Untyped(v)))
+        .Const(c) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Const(..c)))
+        .Var(id) => cx.s.local_consts.push(sema.LocalConst(name: name, kind: .Var(cx.locals[id].mutable)))
         _ => {}
     }
-    cx.scopes[cx.scopes.len - 1].push(Binding(name: name, value: b))!
+    cx.scopes[cx.scopes.len - 1].push(Binding(name: name, value: b))
 }
 
 push_scope :: fn(cx: ^FnCx) needs Alloc {
-    cx.scopes.push(list(Binding))!
-    cx.scope_depths.push(cx.depth())!
-    cx.scope_marks.push(cx.s.scope_mark())!
+    cx.scopes.push(list(Binding))
+    cx.scope_depths.push(cx.depth())
+    cx.scope_marks.push(cx.s.scope_mark())
 }
 
 pop_scope :: fn(cx: ^FnCx) {
@@ -554,8 +565,8 @@ depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.len.to(u32)
 
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {
-    if depth is cx.depth() { return cx.locals[usize(id)] }
-    return cx.outer[usize(depth)].locals[usize(id)]
+    if depth is cx.depth() { return cx.locals[id] }
+    return cx.outer[depth].locals[id]
 }
 
 /// Marks the functions above `depth` as capturing: they use a local of that function.
@@ -568,7 +579,7 @@ note_capture :: fn(cx: ^FnCx, depth: u32) {
 /// Saves the current function's state and starts checking the body of nested function
 /// `fn_id`.
 enter_fn :: fn(cx: ^FnCx, fn_id: u32, ret: Ty, declared: EffectSet) needs Alloc {
-    cx.outer.push(cx.save_frame())!
+    cx.outer.push(cx.save_frame())
     cx.block_temps = list(u32)
     cx.handled = list(EffectRef)
     cx.clause = null
@@ -647,7 +658,7 @@ swap_frame :: fn(cx: ^FnCx, f: Frame) -> Frame {
 new_label :: fn(cx: ^FnCx, name: ?string, is_loop: bool, value: LabelValue) -> u32 needs Alloc {
     id := cx.next_label
     cx.next_label += 1
-    cx.labels.push(LabelInfo(name: name, id: id, is_loop: is_loop, value: value))!
+    cx.labels.push(LabelInfo(name: name, id: id, is_loop: is_loop, value: value))
     return id
 }
 
@@ -675,7 +686,7 @@ declare_temps :: fn(cx: ^FnCx, mark: usize, e: ^Expr) -> ^Expr needs Alloc {
 
 /// Adds to `stmts` the declarations of the hidden locals made since `mark`.
 push_temps :: fn(cx: ^FnCx, mark: usize, stmts: ^List(tir.Stmt)) needs Alloc {
-    for t in cx.block_temps[mark..] { stmts.push(.Let(t, null))! }
+    for t in cx.block_temps[mark..] { stmts.push(.Let(t, null)) }
     cx.block_temps.truncate(mark)
 }
 
@@ -688,7 +699,7 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
         span := source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)
         success := cx.coerce(unit(cx.s, span), ret)
         stmts := list(tir.Stmt)
-        stmts.push(.Expr(block))!
+        stmts.push(.Expr(block))
         return block_typed(ret, stmts.items, success, b.span)
     }
     if not tys.is_unit(ret) and tys.kind(block.ty) is not .Never { cx.missing_return(b, ret) }
@@ -707,12 +718,12 @@ missing_return :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) needs Load {
                 t := cx.infer.resolve(cx.s, ty)
                 if cx.s.tys.is_unit(t) or cx.s.tys.kind(t) is .Never { continue }
                 _ = cx.obligations.remove(k)
-                cx.error(e.span, str.format("a block body's last expression is not its value: write `return …`, or `=> …` for a body that is one expression (this function returns `{}`)", cx.show(ret))!)
+                cx.error(e.span, str.format("a block body's last expression is not its value: write `return …`, or `=> …` for a body that is one expression (this function returns `{}`)", cx.show(ret)))
                 return
             }
         }
     }
-    cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret))!)
+    cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret)))
 }
 
 /// Checks a block. If `value` is true, the block's value is used: its final statement,
@@ -739,13 +750,13 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
             rest_span := if i + 1 < n { b.stmts[i + 1].span.to(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)) } else { source.Span(file: s.span.file, lo: s.span.hi, hi: s.span.hi) }
             rest := ast.Block(id: b.id, stmts: b.stmts[i + 1..], span: rest_span)
             fb_stmts := list(ast.Stmt)
-            fb_stmts.push(ast.Stmt(id: s.id, kind: .Expr(fallback), span: fallback.span))!
+            fb_stmts.push(ast.Stmt(id: s.id, kind: .Expr(fallback), span: fallback.span))
             fb := ast.Block(id: b.id, stmts: fb_stmts.items, span: fallback.span)
             parts := list(ast.CondPart)
-            parts.push(.Bind(pat, v))!
+            parts.push(.Bind(pat, v))
             branches := list(ast.IfBranch)
-            branches.push(ast.IfBranch(cond: ast.Cond(parts: parts.items, span: pat.span.to(v.span)), block: rest))!
-            lowered := new(ast.IfExpr(branches: branches.items, else_: .Block(fb), span: s.span))!
+            branches.push(ast.IfBranch(cond: ast.Cond(parts: parts.items, span: pat.span.to(v.span)), block: rest))
+            lowered := new(ast.IfExpr(branches: branches.items, else_: .Block(fb), span: s.span))
             mark := cx.block_temps.len
             ex := cx.if_expr(lowered, value, expected)
             if not value { cx.push_temps(mark, &stmts) }
@@ -769,7 +780,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
                     }
                 }
             }
-            if value { tail = ex } else { stmts.push(.Expr(ex))! }
+            if value { tail = ex } else { stmts.push(.Expr(ex)) }
             break
         }
         if i + 1 is n and value {
@@ -785,7 +796,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
         cx.push_temps(mark, &stmts)
         diverges = stmt_diverges(cx.s, st)
         if diverges { cause = stmt_never_cause(cx.s, st) }
-        stmts.push(st)!
+        stmts.push(st)
     }
     if cx.pending_handlers.len > 0 { cx.check_pending_handlers_of_scope() }
     cx.pop_scope()
@@ -797,7 +808,7 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
     match s.kind {
         .Binding(attrs, binding) => {
             for a in attrs {
-                cx.error(a.span, str.format("attribute `#{}` does not apply to a local binding (§20.2)", a.name.name)!)
+                cx.error(a.span, str.format("attribute `#{}` does not apply to a local binding (§20.2)", a.name.name))
             }
             return cx.binding(&binding)
         }
@@ -807,7 +818,6 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
         .Block(b) => return .Expr(cx.block(&b, false))
         .Defer(is_err, body) => return cx.defer_stmt(is_err, body)
         .When(w) => return .Expr(cx.when_stmt(w))
-        .Cancel(k) => return .Expr(cx.cancel_stmt(k, s.span))
         .LetElse(_, value, _) => {
             cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block")
             return .Expr(cx.expr(value, null))
@@ -838,15 +848,22 @@ defer_stmt :: fn(cx: ^FnCx, is_err: bool, body: ^const ast.Stmt) -> tir.Stmt nee
     cx.push_scope()
     inner := cx.stmt(body)
     cx.pop_scope()
+    // A deferred statement may allocate: it runs under a handler for `Alloc` that traps when
+    // memory runs out (§8.8).
+    allocates := false
     for i in performed_base..cx.performed.len {
         p := cx.performed[i]
         if p.span in cx.fn_performs { continue }
+        if cx.s.is_ambient(p.effect_.eff) and cx.s.tys.effect_name(p.effect_.eff) is "Alloc" {
+            allocates = true
+            continue
+        }
         exits := false
-        for o in cx.s.effects[usize(p.effect_.eff)].ops {
+        for o in cx.s.effects[p.effect_.eff].ops {
             if o.kind is not .Fn { exits = true }
         }
         if exits {
-            cx.error(p.span, str.format("a deferred statement may not perform `{}`, whose operations can exit or suspend, unless it handles it (§8.8)", cx.s.tys.show_ref(&p.effect_))!)
+            cx.error(p.span, str.format("a deferred statement may not perform `{}`, whose operations can exit or suspend, unless it handles it (§8.8)", cx.s.tys.show_ref(&p.effect_)))
         }
     }
     cx.in_defer = was
@@ -855,11 +872,28 @@ defer_stmt :: fn(cx: ^FnCx, is_err: bool, body: ^const ast.Stmt) -> tir.Stmt nee
         .Expr(e) => e
         _ => {
             stmts := list(tir.Stmt)
-            stmts.push(inner)!
+            stmts.push(inner)
             block_of(cx.s, stmts.items, body.span)
         }
     }
+    if allocates { x = cx.cleanup_alloc_with(x) }
     return .Defer(is_err, x)
+}
+
+/// `x` inside a `with` of the core library's handler for deferred statements, which takes
+/// the current allocator and traps when memory runs out (§8.8).
+cleanup_alloc_with :: fn(cx: ^FnCx, x: ^Expr) -> ^Expr needs Load {
+    s := cx.s
+    prelude := s.l.prelude else return x
+    d := s.l.lookup(prelude, "cleanup_alloc") else return x
+    .Fn(f) := s.resolve_decl(d) else return x
+    ty := s.fns[f].ret
+    value := tir.mk(ty, .Call(.Fn(f), empty_slice(Expr)), x.span)
+    handlers := list(tir.HandlerValue)
+    handlers.push(.Decl(handlers_of_type(s, ty), value))
+    label := cx.new_label(null, false, .With(null))
+    _ = cx.labels.pop()
+    return tir.mk(x.ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: x)), x.span)
 }
 
 /// An expression in statement position: its value must be `()` or `never` (§7.14).
@@ -879,7 +913,7 @@ stmt_expr :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
             x
         }
     }
-    cx.obligations.push(.UnitStatement(ex.ty, e.span))!
+    cx.obligations.push(.UnitStatement(ex.ty, e.span))
     return ex
 }
 
@@ -919,9 +953,9 @@ cond :: fn(cx: ^FnCx, c: ^const ast.Cond) -> []tir.CondPart needs Load {
         match p {
             .Expr(e) => {
                 ex := cx.expr(e, cx.s.tys.bool_ty())
-                parts.push(.Bool(cx.expect_bool(ex)))!
+                parts.push(.Bool(cx.expect_bool(ex)))
             }
-            .Bind(pat, value) => parts.push(cx.binding_cond(&pat, value))!
+            .Bind(pat, value) => parts.push(cx.binding_cond(&pat, value))
         }
     }
     return parts.items
@@ -934,7 +968,7 @@ expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
         mask := false
         if p := cx.s.tys.vector_parts(t) { mask = cx.s.tys.is_bool(p.elem) }
         hint := if mask { "; a mask is tested with `.all()` or `.any()`" } else { " (there are no truthy values)" }
-        cx.error(e.span, str.format("expected `bool`, found `{}`{}", cx.show(t), hint)!)
+        cx.error(e.span, str.format("expected `bool`, found `{}`{}", cx.show(t), hint))
     }
     return e
 }
@@ -950,7 +984,7 @@ error_expr :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.t
 /// The error for `---` at a type that is not plain data (§4.4).
 uninit_message :: fn(s: ^Sema, ty: Ty) -> string needs Alloc {
     hint := if s.tys.kind(ty) is .Array(_) { "; an array can start filled: `[N]T(fill: v)`" } else { "" }
-    return str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)!
+    return str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
 }
 
 /// Forgets the `break`s to the label `id` of the current function; returns whether
@@ -977,14 +1011,14 @@ block_of :: fn(s: ^Sema, stmts: []tir.Stmt, span: source.Span) -> ^Expr needs Al
 
 /// A block of type `ty` running `stmts`, then `tail` if there is one.
 block_typed :: fn(ty: Ty, stmts: []tir.Stmt, tail: ?^Expr, span: source.Span) -> ^Expr needs Alloc {
-    return tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))!), span)
+    return tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
 }
 
 /// The error for a literal whose type an earlier use already fixed (§6.1).
 early_fallback_error :: fn(s: ^Sema, span: source.Span, ty: Ty, settled_at: source.Span) -> diag.Diagnostic needs Alloc {
     t := s.show(ty)
-    d := diag.error(span, str.format("the type of this value was already fixed as `{}` at an earlier use (§6.1); annotate it, e.g. `n: usize = 0`", t)!)
-    d.add_label(settled_at, str.format("this use fixed the type as `{}`", t)!)
+    d := diag.error(span, str.format("the type of this value was already fixed as `{}` at an earlier use (§6.1); annotate it, e.g. `n: usize = 0`", t))
+    d.add_label(settled_at, str.format("this use fixed the type as `{}`", t))
     return d
 }
 
@@ -1019,7 +1053,6 @@ never_cause :: fn(s: ^Sema, e: ^Expr) -> ?(span: source.Span, why: string) {
         .If(_) => "this `if` never completes: each of its branches leaves"
         .Try(_) => "this `try` always returns"
         .Resume(_) => "this `resume` ends the handler clause"
-        .Cancel(_) => "this `cancel` ends the handler clause"
         .Match(_) => "this `match` never completes: each of its arms leaves"
         .With(_) => "the body of this `with` never completes"
         .Block(b) => {

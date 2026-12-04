@@ -65,9 +65,9 @@ is_float_op :: fn(op: tir.BinOp) -> bool => match op {
 /// The operator and flavor of `+`, `-` or `*`, checked or wrapping, for `Arith64` and
 /// `Arith32`.
 arith_kind :: fn(op: tir.BinOp) -> ?(op: u8, wrap: bool) => match op {
-    .Add(fl) => if fl in (ast.Flavor.Checked, .Wrap) { (op: 0, wrap: fl is .Wrap) } else { null }
-    .Sub(fl) => if fl in (ast.Flavor.Checked, .Wrap) { (op: 1, wrap: fl is .Wrap) } else { null }
-    .Mul(fl) => if fl in (ast.Flavor.Checked, .Wrap) { (op: 2, wrap: fl is .Wrap) } else { null }
+    .Add(fl) => if fl in (.Checked, .Wrap) { (op: 0, wrap: fl is .Wrap) } else { null }
+    .Sub(fl) => if fl in (.Checked, .Wrap) { (op: 1, wrap: fl is .Wrap) } else { null }
+    .Mul(fl) => if fl in (.Checked, .Wrap) { (op: 2, wrap: fl is .Wrap) } else { null }
     _ => null
 }
 
@@ -113,7 +113,7 @@ read_string :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!string 
     sp := m.slice_parts(b)
     if sp.len is 0 { return "" }
     data := m.mem.read(sp.ptr, sp.len, 1) else e => return !m.mem_trap(span, e)
-    out := make(u8, data.len)!
+    out := make(u8, data.len)
     out.copy_from(data)
     return out
 }

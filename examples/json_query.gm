@@ -32,7 +32,6 @@ PathError :: union {
     ExpectedStep: usize
     BadIndex: usize
     Unclosed: usize
-    Memory: AllocError
 }
 
 /// Splits a query such as `.store.books[1].title` into steps (slices of `query`).
@@ -45,22 +44,22 @@ parse_path :: fn(query: string, out: ^List(Step)) -> PathError!() needs Alloc {
             while i < query.len and query[i] is not '.' and query[i] is not '[' { i += 1 }
             if i is start {
                 // A lone "." is the root; "..a" or a trailing "." is an error.
-                if query.len is 1 { return () }
+                if query.len is 1 { return }
                 return !.ExpectedStep(start)
             }
-            try out.push(Step(kind: .Key(query[start..i]), end: i))
+            out.push(Step(kind: .Key(query[start..i]), end: i))
         } else if query[i] is '[' {
             start := i + 1
             close := query[start..].index_of(']') else return !.Unclosed(i)
             digits := query[start..start + close]
             n := str_to_index(digits) else return !.BadIndex(start)
             i = start + close + 1
-            try out.push(Step(kind: .Index(n), end: i))
+            out.push(Step(kind: .Index(n), end: i))
         } else {
             return !.ExpectedStep(i)
         }
     }
-    return ()
+    return
 }
 
 str_to_index :: fn(digits: string) -> ?usize {
@@ -89,14 +88,14 @@ select :: fn(root: json.Value, steps: []const Step) -> usize!json.Value {
 show :: fn(v: json.Value, indent: usize) -> json.WriteError!() needs Out + Alloc {
     if .String(s) := v {
         print("{}\n", s)
-        return ()
+        return
     }
     buf := list(u8)
     defer buf.deinit()
     try json.write(&buf, v, indent)
     text: string = buf.items
     print("{}\n", text)
-    return ()
+    return
 }
 
 /// A short name and the byte offset of a JSON syntax error.
@@ -110,7 +109,6 @@ describe_parse_error :: fn(e: json.ParseError) -> (what: string, at: usize) => m
     .InvalidUtf8(at) => (what: "invalid UTF-8", at: at)
     .TrailingData(at) => (what: "unexpected data after the value", at: at)
     .TooDeep(at) => (what: "nesting too deep", at: at)
-    .Memory(_) => (what: "out of memory", at: 0)
 }
 
 OPTS :: [_]cli.Opt(
@@ -162,7 +160,6 @@ main :: fn() -> u8 needs Out + Err + In + Fs + Alloc + Env {
             .ExpectedStep(at) => at
             .BadIndex(at) => at
             .Unclosed(at) => at
-            .Memory(_) => 0
         }
         eprint("error: bad path '{}': cannot parse at column {}\n", q, at + 1)
         return 1
@@ -201,20 +198,12 @@ usage :: fn() needs Out + Alloc {
 read_input :: fn(file: ?string) -> ?[]u8 needs In + Fs + Alloc + Err {
     if path := file {
         return fs.read_all(path) else e => {
-            what := match e {
-                .Io(err) => io.describe(err)
-                .Alloc(_) => "out of memory"
-            }
-            eprint("error: cannot read {}: {}\n", path, what)
+            eprint("error: cannot read {}: {}\n", path, io.describe(e))
             return null
         }
     }
     return io.read_all() else e => {
-        what := match e {
-            .Io(err) => io.describe(err)
-            .Alloc(_) => "out of memory"
-        }
-        eprint("error: cannot read input: {}\n", what)
+        eprint("error: cannot read input: {}\n", io.describe(e))
         return null
     }
 }

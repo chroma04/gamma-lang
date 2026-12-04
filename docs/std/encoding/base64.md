@@ -79,7 +79,6 @@ Variants:
 ```gamma
 AppendError :: union {
     Decode: DecodeError
-    Alloc: AllocError
 }
 ```
 
@@ -108,7 +107,7 @@ otherwise), and returns the part of `dst` written.
 ### `encode_append`
 
 ```gamma
-encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) -> AllocError!()
+encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) needs Alloc
 ```
 
 Appends the encoding of `src` to `out`.
@@ -139,7 +138,7 @@ written, and the first problem, in the order bytes, length, padding, is reported
 ### `decode_append`
 
 ```gamma
-decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!()
+decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!() needs Alloc
 ```
 
 Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is

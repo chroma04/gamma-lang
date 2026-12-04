@@ -42,8 +42,8 @@ words :: fn(text: string) needs Yield(string) {
 }
 
 // Copies `w` into the current allocator, folded to lower case.
-lowered :: fn(w: string) -> AllocError!string needs Alloc {
-    buf := try make(u8, w.len)
+lowered :: fn(w: string) -> string needs Alloc {
+    buf := make(u8, w.len)
     for i in 0..w.len { buf[i] = if is_upper(w[i]) { w[i] + 32 } else { w[i] } }
     return buf
 }
@@ -52,10 +52,10 @@ is_upper :: fn(c: u8) -> bool => c in 'A'..='Z'
 
 // Adds the words of `text` to `counts`. The map keeps the words it first saw, so
 // they are copied into `keys`, an arena that outlives the map.
-count_words :: fn(counts: ^hm.HashMap(string, u32), keys: ^arena.Arena, text: string) -> AllocError!() needs Alloc {
+count_words :: fn(counts: ^hm.HashMap(string, u32), keys: ^arena.Arena, text: string) needs Alloc {
     for w in words(text) {
-        key := with keys.allocator() { try lowered(w) }
-        e := try counts.entry(key, 0)
+        key := with keys.allocator() { lowered(w) }
+        e := counts.entry(key, 0)
         e.value^ += 1
     }
 }
@@ -66,27 +66,25 @@ more_frequent :: fn(a, b: ^const Count) -> bool {
 }
 
 // The `top` most frequent words, most frequent first.
-ranking :: fn(counts: ^hm.HashMap(string, u32), top: usize) -> AllocError!List(Count) needs Alloc {
+ranking :: fn(counts: ^hm.HashMap(string, u32), top: usize) -> List(Count) needs Alloc {
     all := list(Count)
     errdefer all.deinit()
-    for e in counts.entries() { try all.push(Count(word: e.key, n: e.value)) }
+    for e in counts.entries() { all.push(Count(word: e.key, n: e.value)) }
     all.items.sort_by(more_frequent)
     if all.len > top { all.truncate(top) }
     return all
 }
 
-Failure :: union { Io: IoError, Mem: AllocError }
-
-run :: fn(top: usize) -> Failure!() needs In + Alloc + Out {
+run :: fn(top: usize) -> IoError!() needs In + Alloc + Out {
     keys := arena.new()
     defer keys.deinit()
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
 
     r := io.reader()
-    while line := try r.next_line() { try count_words(&counts, &keys, line) }
+    while line := try r.next_line() { count_words(&counts, &keys, line) }
 
-    table := try ranking(&counts, top)
+    table := ranking(&counts, top)
     defer table.deinit()
     for c in table { print("{:<12} {:>5}\n", c.word, c.n) }
 }
@@ -134,7 +132,7 @@ test "counting folds case and keeps apostrophes" {
     defer keys.deinit()
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
-    ok(count_words(&counts, &keys, "The cat, the CAT; don't. Don't! 42 cats"))
+    count_words(&counts, &keys, "The cat, the CAT; don't. Don't! 42 cats")
     expect_eq(counts.get("the"), 2)
     expect_eq(counts.get("cat"), 2)
     expect_eq(counts.get("don't"), 2)
@@ -147,8 +145,8 @@ test "ranking breaks ties alphabetically and truncates" {
     defer keys.deinit()
     counts := hm.hash_map(string, u32)
     defer counts.deinit()
-    ok(count_words(&counts, &keys, "b a c b a d"))
-    table := ok(ranking(&counts, 3))
+    count_words(&counts, &keys, "b a c b a d")
+    table := ranking(&counts, 3)
     defer table.deinit()
     expect_eq(table.len, 3)
     expect(table[0].word is "a" and table[0].n is 2)

@@ -97,7 +97,7 @@ scenario_plain :: fn(l: ^Ledger) needs Out {
 
 scenario_nested :: fn(l: ^Ledger) needs Out {
     print("-- nested savepoints\n")
-    outer: fn() needs Store + Abort : fn() {
+    outer :: fn() needs Store + Abort {
         transfer(1, 2, 10)
         inner := atomically(l, "inner", fn() {
             transfer(2, 0, 999)       // aborts: only the inner part is undone

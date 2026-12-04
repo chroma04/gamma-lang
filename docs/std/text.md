@@ -13,7 +13,7 @@ bytes come back unchanged.
 text :: import "std/text"
 
 test "graphemes" {
-    gs := ok(collect(text.graphemes("e\u{301}🇫🇷")))
+    gs := collect(text.graphemes("e\u{301}🇫🇷"))
     defer gs.deinit()
     expect_eq(gs.items, [_]string("e\u{301}", "🇫🇷")[..])
 }
@@ -123,7 +123,7 @@ Traps if `buf` is shorter than 4 bytes.
 ### `append_rune`
 
 ```gamma
-append_rune :: fn(out: ^List(u8), cp: u32) -> AllocError!()
+append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc
 ```
 
 Appends the UTF-8 encoding of `cp` to `out`. Traps if `cp` is a surrogate or above
@@ -152,7 +152,7 @@ become U+FFFD) at the start of `buf` and returns the code units written, a slice
 ### `append_utf16`
 
 ```gamma
-append_utf16 :: fn(out: ^List(u16), s: string) -> AllocError!()
+append_utf16 :: fn(out: ^List(u16), s: string) needs Alloc
 ```
 
 Appends the UTF-16 encoding of `s` (read like `runes` reads it) to `out`.
@@ -175,7 +175,7 @@ test "UTF-16 to UTF-8" {
     units := [_]u16(0x48, 0xd83d, 0xde00)      // "H😀"
     out := list(u8)
     defer out.deinit()
-    for r in text.decode_utf16(units[..]) { ok(text.append_rune(&out, r)) }
+    for r in text.decode_utf16(units[..]) { text.append_rune(&out, r) }
     expect_eq(string(out.items), "H😀")
 }
 ```

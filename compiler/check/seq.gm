@@ -6,12 +6,12 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     tys := &cx.s.tys
     elem := checked
     // Ranges: `lo <= x and x < hi` with `x` evaluated once.
-    if .Binary(op, lhs, rhs) := container.kind and op in (ast.BinOp.Range, ast.BinOp.RangeIncl) {
+    if .Binary(op, lhs, rhs) := container.kind and op in (.Range, .RangeIncl) {
         lo := cx.expr(lhs, elem.ty)
         hi := cx.expr(rhs, elem.ty)
         ty := cx.unify_operands(elem.ty, lo.ty, span, "the operands of `in`")
         _ = cx.unify_operands(ty, hi.ty, span, "the operands of `in`")
-        cx.obligations.push(.Ord(ty, span))!
+        cx.obligations.push(.Ord(ty, span))
         return cx.range_test(elem, empty_slice(tir.Stmt), lo, hi, ty, op is .RangeIncl, negated, span)
     }
     // An inline tuple with a pattern member: `k in (.Fn(_), .Type)` (§7.7).
@@ -33,12 +33,13 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
         et := cx.infer.resolve(cx.s, elem.ty)
         wraps := tys.kind(et) in (.Optional(_), .Result(_)) and not tys.has_infer(et)
         for i in 0..elems.len {
+            cx.note_qualified_member(&elems[i].value, et)
             v := cx.expr(&elems[i].value, elem.ty)
             vt := cx.infer.resolve(cx.s, v.ty)
             if wraps and vt is not et and (tys.kind(vt) is .Infer(_) or cx.coercion_steps(vt, et) is not null) {
                 v = cx.coerce(v, et)
             }
-            vals.push(v)!
+            vals.push(v)
         }
         joined := cx.join_members(elem, vals.items)
         if joined is not elem.ty { elem = cx.coerce(elem, joined) }
@@ -50,8 +51,8 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
             mt := cx.infer.resolve(cx.s, m.ty)
             if mt is not jr and not tys.has_infer(mt) and cx.coercion_steps(mt, jr) is not null { m = cx.coerce(m, jr) }
             _ = cx.unify_operands(elem.ty, m.ty, m.span, "the element and the tuple members of `in`")
-            members.push(m^)!
-            etys.push(m.ty)!
+            members.push(m^)
+            etys.push(m.ty)
         }
         tir.mk(tys.tuple(etys.items), .Aggregate(members.items), container.span)
     } else {
@@ -64,7 +65,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
         _ = cx.unify_operands(elem.ty, r.elem, span, "the element and the range of `in`")
         t := cx.temp(ct, span)
         lets := list(tir.Stmt)
-        lets.push(.Let(t, c))!
+        lets.push(.Let(t, c))
         lo := tir.mk(r.elem, .Field(tir.mk(ct, .Local(t), span), 0), span)
         hi := tir.mk(r.elem, .Field(tir.mk(ct, .Local(t), span), 1), span)
         return cx.range_test(elem, lets.items, lo, hi, r.elem, r.inclusive, negated, span)
@@ -77,7 +78,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
         .Tuple(es, _) => if es.len > 0 { item = es[0] }
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(container.span, str.format("`in` needs a range, array, slice or tuple, not `{}`", cx.show(ct))!)
+            cx.error(container.span, str.format("`in` needs a range, array, slice or tuple, not `{}`", cx.show(ct)))
             return error_expr(cx.s, span)
         }
     }
@@ -90,7 +91,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
             if joined is null and cx.infer.unify(tys, item, es[k]) is !_ {
                 a := cx.infer.resolve(cx.s, item)
                 b := cx.infer.resolve(cx.s, es[k])
-                cx.error(container.span, str.format("the members of a tuple compared by `in` must have one type, but found `{}` and `{}`", cx.show(a), cx.show(b))!)
+                cx.error(container.span, str.format("the members of a tuple compared by `in` must have one type, but found `{}` and `{}`", cx.show(a), cx.show(b)))
                 return error_expr(cx.s, span)
             }
         }
@@ -101,12 +102,12 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
             jts := list(Ty)
             for k in 0..es.len {
                 field := tir.mk(es[k], .Field(tir.mk(ct, .Local(t), span), k.to(u32)), span)
-                items.push(cx.coerce(field, j)^)!
-                jts.push(j)!
+                items.push(cx.coerce(field, j)^)
+                jts.push(j)
             }
             jt := tys.tuple(jts.items)
             stmts := list(tir.Stmt)
-            stmts.push(.Let(t, c))!
+            stmts.push(.Let(t, c))
             agg := tir.mk(jt, .Aggregate(items.items), span)
             c = block_typed(jt, stmts.items, agg, span)
         }
@@ -122,7 +123,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     // The members are compared with `is` (§7.7).
     et := cx.infer.resolve(cx.s, item)
     if not tys.has_infer(et) and not tys.is_error(et) and not cx.eq_allowed(et) {
-        cx.error(span, str.format("`in` compares with `is`, which is not defined for `{}` (§7.6)", cx.show(et))!)
+        cx.error(span, str.format("`in` compares with `is`, which is not defined for `{}` (§7.6)", cx.show(et)))
     }
     return tir.mk(tys.bool_ty(), .In(elem, c, negated), span)
 }
@@ -134,11 +135,11 @@ join_members :: fn(cx: ^FnCx, elem: ^Expr, members: []const ^Expr) -> Ty needs L
     tys := &cx.s.tys
     all := list(Ty)
     defer all.deinit()
-    all.push(elem.ty)!
+    all.push(elem.ty)
     for m in members {
         t := cx.infer.resolve(cx.s, m.ty)
         if tys.has_infer(t) or tys.is_error(t) { return elem.ty }
-        all.push(t)!
+        all.push(t)
     }
     if tys.has_infer(cx.infer.resolve(cx.s, elem.ty)) { return elem.ty }
     joined := cx.join_type(all.items)
@@ -181,8 +182,8 @@ range_test :: fn(cx: ^FnCx, elem: ^Expr, lets: []const tir.Stmt, lo, hi: ^Expr, 
     test := tir.mk(b, .Logic(true, tir.mk(b, .Binary(.Le, lo, x()), span), tir.mk(b, .Binary(upper, x(), hi), span)), span)
     if negated { test = tir.mk(b, .Unary(.Not, test), span) }
     stmts := list(tir.Stmt)
-    stmts.push(.Let(tmp, elem))!
-    stmts.extend(lets)!
+    stmts.push(.Let(tmp, elem))
+    stmts.extend(lets)
     return block_typed(b, stmts.items, test, span)
 }
 
@@ -190,7 +191,7 @@ range_test :: fn(cx: ^FnCx, elem: ^Expr, lets: []const tir.Stmt, lo, hi: ^Expr, 
 for_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     span := f.span
     is_range := false
-    if .Binary(op, _, _) := f.iter.kind { is_range = op in (ast.BinOp.Range, ast.BinOp.RangeIncl) }
+    if .Binary(op, _, _) := f.iter.kind { is_range = op in (.Range, .RangeIncl) }
     if not is_range {
         if f.iter.kind is .Call(_) { return cx.for_iterator(f) }
         src := cx.expr(f.iter, null)
@@ -208,7 +209,7 @@ for_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
             break
         }
     }
-    cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: f.iter.span, op: "range", int_only: true, signed_only: false)))!
+    cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: f.iter.span, op: "range", int_only: true, signed_only: false)))
     return cx.range_loop(f, lo, hi, elem, op is .RangeIncl)
 }
 
@@ -228,26 +229,26 @@ range_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, lo, hi: ^Expr, elem: Ty, incl
     i := cx.temp(elem, span)
     local :: fn(id: u32, ty: Ty) -> ^Expr needs Alloc => tir.mk(ty, .Local(id), span)
     stmts := list(tir.Stmt)
-    stmts.push(.Let(i, lo))!
-    stmts.push(.Let(hi_t, hi))!
+    stmts.push(.Let(i, lo))
+    stmts.push(.Let(hi_t, hi))
     if not inclusive {
-        stmts.push(.Expr(cx.counting_loop(f, elem, i, elem, local(hi_t, elem), local(i, elem))))!
+        stmts.push(.Expr(cx.counting_loop(f, elem, i, elem, local(hi_t, elem), local(i, elem))))
         return block_of(cx.s, stmts.items, span)
     }
     going := cx.temp(b, span)
-    stmts.push(.Let(going, tir.mk(b, .Binary(.Le, local(i, elem), local(hi_t, elem)), span)))!
+    stmts.push(.Let(going, tir.mk(b, .Binary(.Le, local(i, elem), local(hi_t, elem)), span)))
     at_end := tir.mk(b, .Eq(local(i, elem), local(hi_t, elem), false), span)
     stop := list(tir.Stmt)
-    stop.push(.Assign(local(going, b), tir.mk(b, .Bool(false), span)))!
+    stop.push(.Assign(local(going, b), tir.mk(b, .Bool(false), span)))
     more := list(tir.Stmt)
-    more.push(increment(i, elem, span))!
+    more.push(increment(i, elem, span))
     parts := list(tir.CondPart)
-    parts.push(.Bool(at_end))!
+    parts.push(.Bool(at_end))
     step := tir.mk(cx.s.tys.unit(), .If(tir.IfExpr(cond: parts.items, then: block_of(cx.s, stop.items, span), else_: block_of(cx.s, more.items, span))), span)
     cond := list(tir.CondPart)
-    cond.push(.Bool(local(going, b)))!
+    cond.push(.Bool(local(going, b)))
     lp := cx.loop_with_pattern(f, elem, local(i, elem), cond.items, step)
-    stmts.push(.Expr(lp))!
+    stmts.push(.Expr(lp))
     return block_of(cx.s, stmts.items, span)
 }
 
@@ -264,9 +265,9 @@ counting_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, i: u32, ity: Ty,
     span := f.span
     lt := tir.mk(cx.s.tys.bool_ty(), .Binary(.Lt, tir.mk(ity, .Local(i), span), bound), span)
     cond := list(tir.CondPart)
-    cond.push(.Bool(lt))!
+    cond.push(.Bool(lt))
     more := list(tir.Stmt)
-    more.push(increment(i, ity, span))!
+    more.push(increment(i, ity, span))
     return cx.loop_with_pattern(f, elem, item, cond.items, block_of(cx.s, more.items, span))
 }
 
@@ -279,7 +280,7 @@ loop_with_pattern :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, item: ^Expr,
     pat_ast := f.pats[0]
     if f.pats.len is not 1 {
         args := list(ast.PatArg)
-        for p in f.pats { args.push(ast.PatArg(name: null, pat: p, span: p.span))! }
+        for p in f.pats { args.push(ast.PatArg(name: null, pat: p, span: p.span)) }
         sp := source.to(f.pats[0].span, f.pats[f.pats.len - 1].span)
         pat_ast = ast.Pattern(id: f.pats[0].id, kind: .Tuple(args.items), span: sp)
     }
@@ -297,11 +298,11 @@ loop_with_pattern :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, item: ^Expr,
     _ = cx.forget_label_breaks(id)
     cx.pop_scope()
     arms := list(tir.Arm)
-    arms.push(tir.Arm(pat: pat, guard: null, body: body))!
+    arms.push(tir.Arm(pat: pat, guard: null, body: body))
     m := tir.mk(cx.s.tys.unit(), .Match(item, arms.items), span)
     stmts := list(tir.Stmt)
-    stmts.push(.Expr(m))!
-    lb := new(tir.Block(stmts: stmts.items, tail: null, span: span))!
+    stmts.push(.Expr(m))
+    lb := new(tir.Block(stmts: stmts.items, tail: null, span: span))
     return tir.mk(cx.s.tys.unit(), .Loop(tir.LoopExpr(label: id, cond: cond, body: lb, step: step)), span)
 }
 
@@ -337,7 +338,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
                 sty := tys.slice(true, e)
                 s := tir.mk(sty, .Slice(tir.SliceExpr(base: tir.mk(st, .Local(t), span), lo: null, hi: null, inclusive: false)), span)
                 stmts := list(tir.Stmt)
-                stmts.push(.Let(t, src))!
+                stmts.push(.Let(t, src))
                 slice = block_typed(sty, stmts.items, s, span)
             }
         }
@@ -364,7 +365,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
                 if joined is null and cx.infer.unify(tys, e0, elems[k]) is !_ {
                     a := cx.infer.resolve(cx.s, e0)
                     b := cx.infer.resolve(cx.s, elems[k])
-                    cx.error(f.iter.span, str.format("the elements of a tuple iterated by `for` must have one type, but found `{}` and `{}`", cx.show(a), cx.show(b))!)
+                    cx.error(f.iter.span, str.format("the elements of a tuple iterated by `for` must have one type, but found `{}` and `{}`", cx.show(a), cx.show(b)))
                     return error_expr(cx.s, span)
                 }
             }
@@ -372,20 +373,20 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             items := list(Expr)
             for k in 0..elems.len {
                 field := tir.mk(elems[k], .Field(tir.mk(st, .Local(t), span), k.to(u32)), span)
-                items.push(cx.coerce(field, e0)^)!
+                items.push(cx.coerce(field, e0)^)
             }
             arr := tir.mk(tys.array(u64(elems.len), e0), .Array(items.items), span)
             lp := cx.for_each_value(f, arr) else return null
             stmts := list(tir.Stmt)
-            stmts.push(.Let(t, src))!
-            stmts.push(.Expr(lp))!
+            stmts.push(.Let(t, src))
+            stmts.push(.Expr(lp))
             return block_of(cx.s, stmts.items, span)
         }
         .Adt(_) => {
             // A range value: `{ r := src; for i in r.lo..r.hi { body } }`.
             r := cx.s.range_of(st) else return null
             if not tys.is_integer(r.elem) {
-                cx.error(f.iter.span, str.format("`for` iterates over ranges of integers, not of `{}`", cx.show(r.elem))!)
+                cx.error(f.iter.span, str.format("`for` iterates over ranges of integers, not of `{}`", cx.show(r.elem)))
                 return error_expr(cx.s, span)
             }
             t := cx.temp(st, span)
@@ -393,8 +394,8 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
             hi := tir.mk(r.elem, .Field(tir.mk(st, .Local(t), span), 1), span)
             lp := cx.range_loop(f, lo, hi, r.elem, r.inclusive)
             stmts := list(tir.Stmt)
-            stmts.push(.Let(t, src))!
-            stmts.push(.Expr(lp))!
+            stmts.push(.Let(t, src))
+            stmts.push(.Expr(lp))
             return block_of(cx.s, stmts.items, span)
         }
         _ => return null
@@ -409,8 +410,20 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
     item := tir.mk(elem, .Index(local(s, sty), local(i, usize_t), false), span)
     lp := cx.counting_loop(f, elem, i, usize_t, len, item)
     stmts := list(tir.Stmt)
-    stmts.push(.Let(s, slice))!
-    stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))!
-    stmts.push(.Expr(lp))!
+    stmts.push(.Let(s, slice))
+    stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))
+    stmts.push(.Expr(lp))
     return block_of(cx.s, stmts.items, span)
+}
+
+/// Records `T.V` as an inline `in` member whose element `et` is of the union `T` already,
+/// where `.V` would do (§7.7), for `gamma lint`.
+note_qualified_member :: fn(cx: ^FnCx, m: ^const ast.Expr, et: Ty) needs Load {
+    .Field(base, name) := m.kind else return
+    if cx.module_of(base) is not null { return }
+    t := cx.type_of_name(base) else return
+    .Adt(adt, _) := cx.s.tys.kind(t) else return
+    if t is not et or cx.type_member(adt, name.name) is not null { return }
+    found := (m.span, source.Span(file: m.span.file, lo: base.span.lo, hi: name.span.lo))
+    if found not in cx.s.needless_qualified { cx.s.needless_qualified.push(found) }
 }

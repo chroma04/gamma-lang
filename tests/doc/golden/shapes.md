@@ -168,7 +168,7 @@ Counts creations.
 ### `SIDES`
 
 ```gamma
-SIDES: u8 : 3
+SIDES :: u8(3)
 ```
 
 The number of sides of a triangle.
@@ -184,13 +184,13 @@ A rational approximation of pi.
 ### `NO_DOC`
 
 ```gamma
-NO_DOC: i32 : 7
+NO_DOC :: i32(7)
 ```
 
 ### `TABLE`
 
 ```gamma
-TABLE: [25]u32
+TABLE :: [25]u32(...)
 ```
 
 A long table is not shown, only its type.
@@ -199,14 +199,14 @@ A long table is not shown, only its type.
 
 ```gamma
 // when target.os is .Windows
-UNIT: string : "inch"
+UNIT :: "inch"
 ```
 
 ### `UNIT`
 
 ```gamma
 // otherwise
-UNIT: string : "meter"
+UNIT :: "meter"
 ```
 
 Meters, except on Windows.

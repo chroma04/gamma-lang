@@ -8,7 +8,7 @@ Sched :: effect(E: effects) {
 H :: struct(E: effects) { n: u8 = 0 }
 
 handler(E: effects) Sched(E) for ^H(E) {
-    pause(self, k) => resume k()
+    pause(self, k) => resume k
 }
 
 plain :: fn() needs Sched {

@@ -223,7 +223,7 @@ pub to_ms :: fn(d: Duration) -> u64 => d.ns / 1_000_000
 
 // The default handlers of `In`, `Clock` and `Rand` (§12.9), installed around `main`.
 
-SystemIo :: struct {}
+SystemIoHandlers :: struct {}
 
 /// The result of a system read or write: a count, or an error code.
 io_result :: fn(n: i64) -> IoError!usize {
@@ -259,7 +259,7 @@ io_error :: fn(n: i64) -> IoError {
     return e
 }
 
-handler In for SystemIo {
+handler In for SystemIoHandlers {
     read(self, buf) => io_result(@sys_read(buf))
     terminal(self) => system_terminal(0)
 }
@@ -271,20 +271,20 @@ system_terminal :: fn(fd: i32) -> ?TermSize {
     return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
 }
 
-handler Clock for SystemIo {
+handler Clock for SystemIoHandlers {
     now(self) => Instant(ns: @clock_now())
     wall(self) => @clock_wall()
     sleep(self, d) => @clock_sleep(d.ns)
 }
 
-handler Rand for SystemIo {
+handler Rand for SystemIoHandlers {
     fill(self, buf) => @rand_fill(buf)
 }
 
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
     _ = try io_value(n)
-    return ()
+    return
 }
 
 /// The kind a system call reports (0 file, 1 directory, 2 symbolic link).
@@ -303,7 +303,7 @@ timeout_ns :: fn(d: ?Duration) -> u64 {
     return 0
 }
 
-handler Fs for SystemIo {
+handler Fs for SystemIoHandlers {
     open(self, path, o) => {
         flags: u32 = 0
         if o.read { flags |= 1 }
@@ -358,7 +358,7 @@ handler Fs for SystemIo {
     set_modified(self, path, ns) => io_unit(@fs_set_modified(path, ns))
 }
 
-handler Net for SystemIo {
+handler Net for SystemIoHandlers {
     connect(self, host, port) => {
         h := try io_value(@net_connect(host, port))
         return Socket(handle: h)
@@ -395,7 +395,7 @@ stdio_flags :: fn(o: SpawnOptions) -> u32 {
     return flags
 }
 
-handler Proc for SystemIo {
+handler Proc for SystemIoHandlers {
     spawn(self, argv, o) => {
         if argv.len is 0 { return !.InvalidInput }
         dir := o.dir else ""
@@ -425,9 +425,13 @@ handler Proc for SystemIo {
     kill(self, c) => io_unit(@proc_kill(c.handle))
 }
 
+/// The effects whose default handlers `system_io()` gives: `with SystemIo: system_io()`.
+pub SystemIo :: In + Clock + Rand + Fs + Net + Proc
+
 /// The default handlers of `In`, `Clock`, `Rand`, `Fs`, `Net` and `Proc`, for code that starts
-/// without handlers: a new thread, or a function exported to C (§19.4, §19.6).
-pub system_io :: fn() -> SystemIo => SystemIo()
+/// without handlers: a new thread, or a function exported to C (§19.4, §19.6). Install them
+/// with `with SystemIo: system_io()`.
+pub system_io :: fn() -> SystemIoHandlers => SystemIoHandlers()
 
 SystemOutput :: struct {}
 
@@ -508,11 +512,10 @@ pub zip :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B)) {
     }
 }
 
-/// The values the iterator `it` yields, in a new list: `words := try collect(str.fields(line))`.
-pub collect :: fn(T: type, it: fn() needs Yield(T)) -> AllocError!List(T) needs Alloc {
+/// The values the iterator `it` yields, in a new list: `words := collect(str.fields(line))`.
+pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
     l := list(T)
-    errdefer l.deinit()
-    for x in it() { try l.push(x) }
+    for x in it() { l.push(x) }
     return l
 }
 
@@ -597,9 +600,6 @@ pub runes :: fn(s: string) needs Yield(rune) {
 
 // Allocation (§15.2, §21.2).
 
-/// Allocation failure.
-pub AllocError :: union { OutOfMemory }
-
 /// The operations of an allocator.
 pub AllocVtable :: struct {
     pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8
@@ -613,14 +613,62 @@ pub Allocator :: struct {
     pub vt:   ^const AllocVtable
 }
 
-/// The current allocator.
+/// The current allocator, and what happens when memory runs out (§15.2).
 pub Alloc :: effect {
     current: fn() -> Allocator
+    /// Performed when an allocation of `size` bytes aligned to `align` fails. The handler
+    /// decides: an `Allocator` traps, and a handler literal may `break` out of its `with`.
+    exhausted: esc(size: usize, align: usize) -> never
 }
 
-/// An `Allocator` value is a handler for `Alloc`: `with arena.allocator() { … }`.
-handler Alloc for Allocator {
+/// An `Allocator` value is a handler for `Alloc`: `with arena.allocator() { … }` changes
+/// where memory comes from. What running out means stays with the `Alloc` handler outside
+/// the `with`.
+handler Alloc for Allocator needs Alloc {
     current(self) => self
+    exhausted(self, size, align) => Alloc.exhausted(size, align)
+}
+
+/// An allocator that traps when it runs out, for code with no `Alloc` handler outside it,
+/// such as an exported function or a function that performs no effects (§15.2).
+pub Trapping :: struct { a: Allocator }
+
+handler Alloc for Trapping {
+    current(self) => self.a
+    exhausted(self, size, align) => trap("out of memory")
+}
+
+/// `a`, trapping when it runs out: `with trapping(fb.allocator()) { … }`.
+pub trapping :: fn(a: Allocator) -> Trapping => Trapping(a: a)
+
+/// The `Alloc` handler of `main`: the system heap, trapping when it runs out (§21.2).
+default_alloc :: fn() -> Trapping => Trapping(a: heap_allocator())
+
+// The `Alloc` handler a deferred statement runs under (§8.8): the current allocator, and a
+// trap when memory runs out, since cleanup cannot become a second exit.
+CleanupAlloc :: struct { a: Allocator }
+
+handler Alloc for CleanupAlloc {
+    current(self) => self.a
+    exhausted(self, size, align) => trap("out of memory in a deferred statement")
+}
+
+cleanup_alloc :: fn() -> CleanupAlloc needs Alloc => CleanupAlloc(a: Alloc.current())
+
+/// Reports a request larger than the address space: it asks for the most bytes there are.
+too_large :: fn(align: usize) -> never needs Alloc => Alloc.exhausted(@max_value(usize), align)
+
+/// Runs `f` and reports whether it ran out of memory. Running out abandons `f` where it
+/// was, running its pending `defer` and `errdefer` statements on the way out (§12.7.1),
+/// instead of trapping; `f` gets the current allocator.
+pub out_of_memory :: fn(f: fn() needs Alloc) -> bool needs Alloc {
+    return with (handler Alloc {
+        current() => Alloc.current()
+        exhausted(size, align) => break true
+    }) {
+        f()
+        false
+    }
 }
 
 heap_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 => @heap_alloc(size, align)
@@ -638,7 +686,7 @@ pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
 
 /// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
 pub empty_slice :: fn(T: type) -> []T {
-    p := @align_of(T).to_ptr([^]T)?
+    p := @align_of(T).to_ptr([^]T)!
     return p[0..0]
 }
 
@@ -654,9 +702,9 @@ tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
 }
 
 /// A new object holding `init`.
-pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> AllocError!^T needs Alloc {
+pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T needs Alloc {
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) else Alloc.exhausted(@size_of(T), @align_of(T))
     tag(raw, a, site)
     p := raw.cast(^T)
     p^ = init
@@ -664,32 +712,32 @@ pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> Al
 }
 
 /// `n` objects of plain data, uninitialized.
-pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> AllocError![]T needs Alloc where Plain(T) {
+pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
-    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { return !.OutOfMemory }
+    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else Alloc.exhausted(@size_of(T) * n, @align_of(T))
     tag(raw, a, site)
     return raw.cast([^]T)[0..n]
 }
 
 /// `n` objects of plain data, uninitialized, at an address that is a multiple of
 /// `align` (a power of two; at least the type's own alignment is used).
-pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> AllocError![]T needs Alloc where Plain(T) {
+pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
-    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { return !.OutOfMemory }
+    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) else Alloc.exhausted(@size_of(T) * n, align.max(@align_of(T)))
     tag(raw, a, site)
     return raw.cast([^]T)[0..n]
 }
 
 /// `n` copies of `x`.
-pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> AllocError![]T needs Alloc {
+pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     if n is 0 { return empty_slice(T) }
-    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { return !.OutOfMemory }
+    if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else Alloc.exhausted(@size_of(T) * n, @align_of(T))
     tag(raw, a, site)
     s := raw.cast([^]T)[0..n]
     for i in 0..n { s[i] = x }
@@ -697,11 +745,11 @@ pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_loca
 }
 
 /// A copy of `s` in memory from the current allocator, released with `free`.
-pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> AllocError![]T needs Alloc {
+pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     if s.len is 0 { return empty_slice(T) }
-    if @size_of(T) > 0 and s.len > @max_value(usize) / @size_of(T) { return !.OutOfMemory }
+    if @size_of(T) > 0 and s.len > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
     a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * s.len, @align_of(T)) else return !.OutOfMemory
+    raw := a.vt.alloc(a.data, @size_of(T) * s.len, @align_of(T)) else Alloc.exhausted(@size_of(T) * s.len, @align_of(T))
     tag(raw, a, site)
     d := raw.cast([^]T)[0..s.len]
     @copy_elems(d, s)
@@ -810,14 +858,14 @@ TestTracker :: struct {
 
 test_tracker :: fn() -> TestTracker {
     heap := heap_allocator()
-    return TestTracker(live: 0, inner: heap, blocks: with heap { map.hash_map(usize, LiveBlock) })
+    return TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
 }
 
 track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     t := data.cast(^TestTracker)
     p := t.inner.vt.alloc(t.inner.data, size, align) else return null
     t.live += size
-    t.blocks.put(p.addr(), LiveBlock(size: size)) else {}
+    with trapping(t.inner) { t.blocks.put(p.addr(), LiveBlock(size: size)) }
     return p
 }
 
@@ -838,11 +886,11 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
     if t.live is 0 { return 0 }
     eprint("leaked {} bytes\n", t.live)
     // Sorted by site, so the report does not depend on addresses.
-    sites := with t.inner { list((file: string, line: u32, column: u32, size: usize)) }
+    sites := with trapping(t.inner) { list((file: string, line: u32, column: u32, size: usize)) }
     defer sites.deinit()
     for b in t.blocks.values() {
         s := b.site else SourceLocation(file: "", line: 0, column: 0, function: "")
-        sites.push((file: s.file, line: s.line, column: s.column, size: b.size)) else {}
+        with trapping(t.inner) { sites.push((file: s.file, line: s.line, column: s.column, size: b.size)) }
     }
     sites.items.sort()
     shown: usize = 0
@@ -966,7 +1014,7 @@ MEM_FILE_MAX :: 1 << 30
 /// An empty file system, holding just the root directory.
 mem_fs :: fn() -> MemFs {
     a := heap_allocator()
-    m := with a {
+    m := with trapping(a) {
         MemFs(alloc: a, nodes: list(MemNode), files: list(MemOpen), dirs: list(MemDir))
     }
     _ = new_node(&m, true, 0, "", 0)
@@ -986,7 +1034,7 @@ mem_fs_free :: fn(m: ^MemFs) {
 /// Adds a node named `name` in `parent`; its id.
 new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -> IoError!usize {
     a := m.alloc
-    node := with a {
+    node := with trapping(a) {
         MemNode(used: true, linked: true, is_dir: is_dir, parent: parent, opens: 0, modified: now,
                 mode: if is_dir { 0o755 } else { 0o644 }, name: list(u8), data: list(u8))
     }
@@ -1000,10 +1048,15 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
         m.nodes.items[i] = node
         return i
     }
-    if !e := m.nodes.push(node) {
-        node.name.deinit()
-        node.data.deinit()
-        return !.NoSpace
+    with (handler Alloc {
+        current() => m.alloc
+        exhausted(_, _) => {
+            node.name.deinit()
+            node.data.deinit()
+            return !.NoSpace
+        }
+    }) {
+        m.nodes.push(node)
     }
     return i
 }
@@ -1011,9 +1064,14 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
 /// Copies `name` into the empty list `l`; on failure frees `l` and returns false.
 fill_name :: fn(l: ^List(u8), name: string) -> bool {
     for b in name {
-        if !e := l.push(b) {
-            l.deinit()
-            return false
+        with (handler Alloc {
+            current() => l.allocator()
+            exhausted(_, _) => {
+                l.deinit()
+                return false
+            }
+        }) {
+            l.push(b)
         }
     }
     return true
@@ -1146,7 +1204,12 @@ mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!Fil
         node.modified = now
     }
     h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append)
-    m.files.push(h) else return !.NoSpace
+    with (handler Alloc {
+        current() => m.alloc
+        exhausted(_, _) => return !.NoSpace
+    }) {
+        m.files.push(h)
+    }
     node.opens += 1
     return File(handle: m.files.items.len.to(i64))
 }
@@ -1190,15 +1253,25 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
     start := p.pos.to(usize)
     // Seeking past the end and writing leaves a gap of zeros.
     while n.data.items.len < start {
-        n.data.push(0) else return !.NoSpace
+        with (handler Alloc {
+            current() => m.alloc
+            exhausted(_, _) => return !.NoSpace
+        }) {
+            n.data.push(0)
+        }
     }
     written: usize = 0
-    while written < bytes.len {
+    copy: while written < bytes.len {
         at := start + written
         if at < n.data.items.len {
             n.data.items[at] = bytes[written]
         } else {
-            n.data.push(bytes[written]) else break
+            with (handler Alloc {
+                current() => m.alloc
+                exhausted(_, _) => break copy
+            }) {
+                n.data.push(bytes[written])
+            }
         }
         written += 1
     }
@@ -1259,13 +1332,13 @@ mem_canonical :: fn(m: ^MemFs, path: string, buf: []u8) -> IoError!usize {
 mem_set_mode :: fn(m: ^MemFs, path: string, mode: u32) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].mode = mode & 0o7777
-    return ()
+    return
 }
 
 mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].modified = ns
-    return ()
+    return
 }
 
 mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
@@ -1276,15 +1349,20 @@ mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
     want := size.to(usize)
     while n.data.items.len > want { _ = n.data.pop() }
     while n.data.items.len < want {
-        n.data.push(0) else return !.NoSpace
+        with (handler Alloc {
+            current() => m.alloc
+            exhausted(_, _) => return !.NoSpace
+        }) {
+            n.data.push(0)
+        }
     }
     n.modified = now
-    return ()
+    return
 }
 
 mem_sync :: fn(m: ^MemFs, f: File) -> IoError!() {
     _ = try get_open(m, f)
-    return ()
+    return
 }
 
 /// The working directory of the in-memory file system is its root, `/`.
@@ -1299,7 +1377,7 @@ mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if m.nodes.items[id].is_dir { return !.Other(21) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return ()
+    return
 }
 
 mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1308,7 +1386,7 @@ mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if find_child(m, p.parent, p.name) is not null { return !.AlreadyExists }
     _ = try new_node(m, true, p.parent, p.name, now)
     touch(m, p.parent, now)
-    return ()
+    return
 }
 
 mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1318,7 +1396,7 @@ mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if has_children(m, id) { return !.Other(39) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return ()
+    return
 }
 
 mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
@@ -1337,7 +1415,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     }
     existing := find_child(m, dest.parent, dest.name)
     if e := existing {
-        if e is id { return () }
+        if e is id { return }
         if m.nodes.items[e].is_dir {
             if not is_dir { return !.Other(21) }
             if has_children(m, e) { return !.Other(39) }
@@ -1347,7 +1425,7 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     }
     // Build the new name before changing anything.
     a := m.alloc
-    name := with a { list(u8) }
+    name := with trapping(a) { list(u8) }
     if not fill_name(&name, dest.name) { return !.NoSpace }
     if e := existing { unlink(m, e) }
     n := &m.nodes.items[id]
@@ -1356,13 +1434,18 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     touch(m, n.parent, now)
     touch(m, dest.parent, now)
     n.parent = dest.parent
-    return ()
+    return
 }
 
 mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
     id := try resolve(m, path)
     if not m.nodes.items[id].is_dir { return !.Other(20) }
-    m.dirs.push(MemDir(open: true, node: id, next: 1)) else return !.NoSpace
+    with (handler Alloc {
+        current() => m.alloc
+        exhausted(_, _) => return !.NoSpace
+    }) {
+        m.dirs.push(MemDir(open: true, node: id, next: 1))
+    }
     m.nodes.items[id].opens += 1
     return Dir(handle: m.dirs.items.len.to(i64))
 }
@@ -1474,7 +1557,7 @@ MEM_CLIENT_FIRST :: 32768
 /// An empty network.
 mem_net :: fn() -> MemNet {
     a := heap_allocator()
-    return with a {
+    return with trapping(a) {
         MemNet(alloc: a, socks: list(MemSock), listeners: list(MemListener), next_port: MEM_PORT_FIRST, next_client: MEM_CLIENT_FIRST)
     }
 }
@@ -1534,10 +1617,15 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
         return !.Other(98)
     }
     a := n.alloc
-    l := with a {
+    l := with trapping(a) {
         MemListener(open: true, port: p, backlog: list(usize), head: 0)
     }
-    n.listeners.push(l) else return !.NoSpace
+    with (handler Alloc {
+        current() => n.alloc
+        exhausted(_, _) => return !.NoSpace
+    }) {
+        n.listeners.push(l)
+    }
     return Listener(handle: n.listeners.items.len.to(i64))
 }
 
@@ -1553,17 +1641,25 @@ mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
     cport := n.next_client
     n.next_client = if cport is 49151 { MEM_CLIENT_FIRST } else { cport + 1 }
     a := n.alloc
-    c := with a { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) }
-    s := with a { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) }
-    n.socks.push(c) else return !.NoSpace
-    if !e := n.socks.push(s) {
-        _ = n.socks.pop()
-        return !.NoSpace
-    }
-    if !e := n.listeners.items[li].backlog.push(client + 1) {
-        _ = n.socks.pop()
-        _ = n.socks.pop()
-        return !.NoSpace
+    c := with trapping(a) { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) }
+    s := with trapping(a) { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) }
+    // Running out undoes what was added, so the table holds both ends or neither.
+    pushed := 0
+    with (handler Alloc {
+        current() => n.alloc
+        exhausted(_, _) => {
+            while pushed > 0 {
+                _ = n.socks.pop()
+                pushed -= 1
+            }
+            return !.NoSpace
+        }
+    }) {
+        n.socks.push(c)
+        pushed += 1
+        n.socks.push(s)
+        pushed += 1
+        n.listeners.items[li].backlog.push(client + 1)
     }
     return Socket(handle: (client + 1).to(i64))
 }
@@ -1585,8 +1681,13 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
     peer := &n.socks.items[p.peer]
     if not peer.open or p.write_shut { return !.BrokenPipe }
     sent: usize = 0
-    while sent < bytes.len {
-        peer.inbox.push(bytes[sent]) else break
+    copy: while sent < bytes.len {
+        with (handler Alloc {
+            current() => n.alloc
+            exhausted(_, _) => break copy
+        }) {
+            peer.inbox.push(bytes[sent])
+        }
         sent += 1
     }
     if sent is 0 and bytes.len > 0 { return !.NoSpace }
@@ -1634,12 +1735,12 @@ mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
             p.write_shut = true
         }
     }
-    return ()
+    return
 }
 
 mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
     _ = try get_sock(n, s)
-    return ()
+    return
 }
 
 mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
@@ -1714,7 +1815,7 @@ run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
             break true
         }
     }
-    failed := with Allocator(data: &t, vt: &TRACKING), &io, checks {
+    failed := with trapping(Allocator(data: &t, vt: &TRACKING)), SystemIo + Env: &io, checks {
         body()
         false
     }

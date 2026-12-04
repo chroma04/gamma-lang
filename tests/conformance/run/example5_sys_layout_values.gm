@@ -79,7 +79,7 @@ main :: fn() needs Out {
         give(ln, k) => {
             m := ln
             m.data[0] += 1
-            resume k(m)
+            resume k, m
         }
     }) on stack[..] {
         fiber_line()

@@ -12,7 +12,7 @@ collect_sum :: fn(T: type, items: []const T) -> T where Num(T) {
     with (handler Gen(T) {
         next(x, k) => {
             total += x
-            resume k()
+            resume k
         }
     }) on stack[..] {
         producer(items)
@@ -35,7 +35,7 @@ answer :: fn() -> u32 needs Out {
         ask(q, k) => {
             print("asked {}\n", q)
             n += 1
-            resume k(n)
+            resume k, n
         }
     }) on stack[..] {
         quiz()
@@ -58,7 +58,7 @@ outer_body :: fn() needs Tick + Out {
         next(x, k) => {
             acc += x
             Tick.tick(acc)       // performed in the outer fiber's context: suspends the whole outer fiber
-            resume k()
+            resume k
         }
     }) on stack[..] {
         inner_gen()
@@ -72,10 +72,10 @@ run_outer :: fn(stop_at: u32) needs Out {
         tick(n, k) => {
             print("tick {}\n", n)
             if n >= stop_at {
-                cancel k
+                k.cancel()
                 break
             }
-            resume k()
+            resume k
         }
     }) on stack[..] {
         outer_body()

@@ -46,7 +46,7 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     // Jobs not yet arrived, earliest first; their index breaks ties.
     pending := hp.heap((arrives: u64, index: u32))
     defer pending.deinit()
-    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32)))! }
+    for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32))) }
     ready := hp.heap_by(sooner)
     defer ready.deinit()
     now: u64 = 0
@@ -54,14 +54,14 @@ simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
         // Everything that has arrived by now is ready.
         while next := pending.peek() and next.arrives <= now {
             _ = pending.pop()
-            ready.push(jobs[next.index])!
+            ready.push(jobs[next.index])
         }
         job := ready.pop() else {
             // Idle until the next arrival.
-            now = pending.peek()?.arrives
+            now = pending.peek()!.arrives
             continue
         }
-        out.push(Run(job: job, start: now, end: now + job.takes))!
+        out.push(Run(job: job, start: now, end: now + job.takes))
         now += job.takes
     }
 }
@@ -83,9 +83,9 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
         arrives := str.parse_int(u64, fields[1]) else return !number
         takes := str.parse_int(u64, fields[2]) else return !number
         priority := str.parse_int(u32, fields[3]) else return !number
-        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))!
+        out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))
     }
-    return ()
+    return
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
@@ -95,10 +95,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         return 2
     }
     text := fs.read_all(args[1]) else e => {
-        match e {
-            .Io(err) => eprint("scheduler: {}: {}\n", args[1], io.describe(err))
-            .Alloc(_) => eprint("scheduler: out of memory\n")
-        }
+        eprint("scheduler: {}: {}\n", args[1], io.describe(e))
         return 2
     }
     defer free(text)

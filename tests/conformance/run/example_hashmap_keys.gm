@@ -19,13 +19,13 @@ neighbors :: fn(c: Cell) needs Yield(Cell) {
     }
 }
 
-step :: fn(l: ^Life) -> AllocError!() needs Alloc {
+step :: fn(l: ^Life) needs Alloc {
     counts := hm.hash_map(Cell, u32)
     defer counts.deinit()
     for e in l.alive.entries() {
         for n in neighbors(e.key) {
             old := counts.get(n) else 0
-            try counts.put(n, old + 1)
+            counts.put(n, old + 1)
         }
     }
     next := hm.hash_map(Cell, bool)
@@ -34,7 +34,7 @@ step :: fn(l: ^Life) -> AllocError!() needs Alloc {
         n := e.value
         was := l.alive.contains(e.key)
         if n is 3 or (n is 2 and was) {
-            try next.put(e.key, true)
+            next.put(e.key, true)
         }
     }
     l.alive.deinit()
@@ -70,16 +70,16 @@ draw :: fn(l: ^const Life) needs Out {
     }
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     life := Life(alive: hm.hash_map(Cell, bool))
     defer life_free(&life)
     // a glider
     glider := [_]Cell(Cell(x: 1, y: 0), Cell(x: 2, y: 1), Cell(x: 0, y: 2), Cell(x: 1, y: 2), Cell(x: 2, y: 2))
-    for c in glider { try life.alive.put(c, true) }
+    for c in glider { life.alive.put(c, true) }
     print("gen 0: {} cells\n", life.alive.len())
     draw(&life)
     for g in 1..=4 {
-        try step(&life)
+        step(&life)
         print("gen {}: {} cells\n", g, life.alive.len())
     }
     draw(&life)
@@ -104,12 +104,12 @@ main :: fn() -> AllocError!() needs Out + Alloc {
                 start = j + 1
                 if p := index.get(w) {
                     l := p
-                    try l.push(i.to(u32))
-                    try index.put(w, l)
+                    l.push(i.to(u32))
+                    index.put(w, l)
                 } else {
                     l := list(u32)
-                    try l.push(i.to(u32))
-                    try index.put(w, l)
+                    l.push(i.to(u32))
+                    index.put(w, l)
                 }
             }
         }
@@ -126,8 +126,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // nested optionals from a map of optionals
     opt := hm.hash_map(string, ?i32)
     defer opt.deinit()
-    try opt.put("some", 5)
-    try opt.put("none", null)
+    opt.put("some", 5)
+    opt.put("none", null)
     print("{} {} {}\n", opt.get("some"), opt.get("none"), opt.get("missing"))
     r := opt.get("none")
     print("present key with null value: {}\n", r is not null)
@@ -136,9 +136,9 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // tuple keys and removal
     pairs := hm.hash_map((u8, u8), string)
     defer pairs.deinit()
-    try pairs.put((1, 2), "one-two")
-    try pairs.put((2, 1), "two-one")
-    try pairs.put((1, 2), "again")
+    pairs.put((1, 2), "one-two")
+    pairs.put((2, 1), "two-one")
+    pairs.put((1, 2), "again")
     print("{} {} {}\n", pairs.len(), pairs.get((1, 2)), pairs.get((9, 9)))
     print("removed {}, then {}\n", pairs.remove((2, 1)), pairs.remove((2, 1)))
     print("len {}\n", pairs.len())

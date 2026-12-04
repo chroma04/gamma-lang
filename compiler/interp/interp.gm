@@ -77,7 +77,7 @@ Flow :: union {
     /// `Env.exit`: unwinds every frame.
     Exit: u8
     Trap: ^Trap
-    /// `resume k(v)` ends a `ctl` clause; the driver switches to the fiber.
+    /// `resume k, v` ends a `ctl` clause; the driver switches to the fiber.
     Resume: u32
     /// Unwinds a discarded fiber to its base (§14.5).
     Cancel
@@ -185,13 +185,13 @@ Mark :: struct {
     top: usize
 }
 
-CHUNK: usize : 1 << 20
+CHUNK :: usize(1 << 20)
 
 /// Where code addresses (function pointers) start; each function has 16 bytes.
-CODE_BASE: u64 : 0x1000
+CODE_BASE :: u64(0x1000)
 
 /// How deeply calls may nest.
-MAX_DEPTH: u32 : 200_000
+MAX_DEPTH :: u32(200_000)
 
 pub Machine :: struct {
     p: ^Prog
@@ -279,7 +279,7 @@ host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out
         i := if fd is 2 { 1 } else { 0 }
         if f.hiding[i] {
             p := &f.pending[i]
-            p.extend(data)!
+            p.extend(data)
             at := str.find(p.items, f.marker) else {
                 // Only the end can still be part of the marker.
                 if p.len > f.marker.len {
@@ -288,13 +288,13 @@ host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out
                     for k in 0..tail.len { p[k] = tail[k] }
                     p.truncate(f.marker.len)
                 }
-                return ()
+                return
             }
             f.hiding[i] = false
             shown = p[at + f.marker.len..p.len]
         }
     }
-    if shown.len is 0 { return () }
+    if shown.len is 0 { return }
     if fd is 2 { Err.write(shown) } else { Out.write(shown) }
 }
 
@@ -351,10 +351,10 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
         filter: null,
         threads: threads(),
     )
-    m.scratch.chunks.push(make_fill(CHUNK, u8(0))!)!
+    m.scratch.chunks.push(make_fill(CHUNK, u8(0)))
     // Handle 0 is the empty context.
-    m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null))!
-    for _ in s.globals { m.globals.push(0)! }
+    m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null))
+    for _ in s.globals { m.globals.push(0) }
     return m
 }
 
@@ -419,11 +419,11 @@ tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
         sc.cur += 1
         top = 0
         if sc.cur is sc.chunks.len {
-            sc.chunks.push(make_fill(size.max(CHUNK) + 8, u8(0))!)!
+            sc.chunks.push(make_fill(size.max(CHUNK) + 8, u8(0)))
         } else if sc.chunks[sc.cur].len < size {
             // A chunk too small for this buffer is replaced.
             free(sc.chunks[sc.cur])
-            sc.chunks[sc.cur] = make_fill(size.max(CHUNK) + 8, u8(0))!
+            sc.chunks[sc.cur] = make_fill(size.max(CHUNK) + 8, u8(0))
         }
     }
 }
@@ -432,10 +432,10 @@ tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
 // Traps
 // ---------------------------------------------------------------------------------
 
-trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(Trap(message: message, span: span, trace: list(TraceCall)))!)
+trap :: fn(m: ^const Machine, span: source.Span, message: string) -> Flow needs Alloc => .Trap(new(Trap(message: message, span: span, trace: list(TraceCall))))
 
 /// A construct the interpreter cannot run yet.
-unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow needs Alloc => m.trap(span, str.format("internal error: not supported by the interpreter yet: {}", what)!)
+unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow needs Alloc => m.trap(span, str.format("internal error: not supported by the interpreter yet: {}", what))
 
 mem_trap :: fn(m: ^const Machine, span: source.Span, e: MemError) -> Flow needs Alloc => m.trap(span, mem_message(e))
 
@@ -470,7 +470,7 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
             return match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
                 !.Exit(code) => .Exit(code)
                 !.Trap(t) => .Trap(t)
-                !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall)))!)
+                !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall))))
                 _ => .Exit(mp.exit_status(ret_ty, ret))
             }
         }
@@ -523,11 +523,11 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     payload := m.res_payload(t, b)
     if not m.res_is_err(t, b) { return int_status(ok, payload) }
     out := list(u8)
-    out.extend("error: ")!
+    out.extend("error: ")
     // A union's value is named with its type: `E.NotFound` (§3.7).
-    if m.union_def(err) is not null { out.extend(m.s.tys.show(err))! }
-    m.format_value(&out, err, payload, true) else { out.extend("<unprintable error>")! }
-    out.push('\n')!
+    if m.union_def(err) is not null { out.extend(m.s.tys.show(err)) }
+    m.format_value(&out, err, payload, true) else { out.extend("<unprintable error>") }
+    out.push('\n')
     Err.write(out.items)
     return 1
 }
@@ -536,22 +536,22 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
 /// calls leading to it (the report the C runtime prints), after `trap: `.
 pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
     out := list(u8)
-    out.write("{}\n", t.message)!
+    out.write("{}\n", t.message)
     name :: fn(i: usize) -> ?string {
         c := t.trace.items.get(i) else return null
         return p.backtrace_name(c.fn_id)
     }
     if at := location(p, t.span) {
-        out.write("  at {}", at)!
-        if n := name(0) { out.write(" in {}", n)! }
-        out.push('\n')!
+        out.write("  at {}", at)
+        if n := name(0) { out.write(" in {}", n) }
+        out.push('\n')
     }
     // Each call site lies in the function that the next (outer) entry called.
     callers := list(string)
     for i in 0..t.trace.len {
         at := location(p, t.trace[i].span) else continue
         n := name(i + 1) else continue
-        callers.push(str.format("  called from {} in {}\n", at, n)!)!
+        callers.push(str.format("  called from {} in {}\n", at, n))
     }
     // Past 20 callers, only the first and last 10, with a line that does not count the
     // calls in between (a stack overflow reaches different depths on different back ends).
@@ -559,9 +559,9 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
     n := callers.len
     for i, line in enumerate(callers.items) {
         if n <= max or i < max / 2 or i >= n - max / 2 {
-            out.extend(line)!
+            out.extend(line)
         } else if i is max / 2 {
-            out.extend("  ... more calls\n")!
+            out.extend("  ... more calls\n")
         }
     }
     return out.items
@@ -572,7 +572,7 @@ location :: fn(p: ^Prog, span: source.Span) -> ?string needs Alloc {
     if span is source.DUMMY { return null }
     f := p.s.l.sm.file(span.file)
     lc := f.line_col(span.lo)
-    return str.format("{}:{}:{}", f.path, lc.line, lc.col)!
+    return str.format("{}:{}:{}", f.path, lc.line, lc.col)
 }
 
 /// `x` as a `usize` (sizes and offsets of the interpreter's own buffers fit).

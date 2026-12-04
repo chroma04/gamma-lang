@@ -1,0 +1,2 @@
+small allocation in a defer: fine
+recovered: false

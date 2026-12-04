@@ -32,7 +32,7 @@ pub CleanReport :: struct {
 
 report_is_empty :: fn(r: ^const CleanReport) -> bool => r.checkouts + r.mirrors + r.builds is 0
 
-plural :: fn(n: usize, one, many: string) -> string needs Alloc => str.format("{} {}", n, if n is 1 { one } else { many })!
+plural :: fn(n: usize, one, many: string) -> string needs Alloc => str.format("{} {}", n, if n is 1 { one } else { many })
 
 /// One line for the user.
 summary :: fn(r: ^const CleanReport, dry_run: bool) -> string needs Alloc {
@@ -45,7 +45,7 @@ summary :: fn(r: ^const CleanReport, dry_run: bool) -> string needs Alloc {
         plural(r.builds, "cached build", "cached builds"),
         human_size(r.bytes),
         if dry_run { "to free" } else { "freed" },
-    )!
+    )
 }
 
 /// `n` bytes as `12.3 MiB`.
@@ -57,8 +57,8 @@ human_size :: fn(n: u64) -> string needs Alloc {
         v /= 1024.0
         u += 1
     }
-    if u is 0 { return str.format("{} B", n)! }
-    return str.format("{:.1} {}", v, units[u])!
+    if u is 0 { return str.format("{} B", n) }
+    return str.format("{:.1} {}", v, units[u])
 }
 
 /// How a clean selects what to remove.
@@ -98,7 +98,7 @@ subdirs :: fn(p: string) -> List(string) needs Alloc + Fs {
     out := list(string)
     for r in fs.entries(p) {
         e := r else return out
-        out.push(join(p, e.name))!
+        out.push(join(p, e.name))
     }
     out.items.sort()
     return out
@@ -123,7 +123,7 @@ delete :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
             !e => {
                 // Gone already (a stamp removed with its tree) is fine.
                 if e is not .NotFound {
-                    c.report.failures.push(str.format("cannot remove {}: {}", path, io_message(e))!)!
+                    c.report.failures.push(str.format("cannot remove {}: {}", path, io_message(e)))
                     return false
                 }
             }
@@ -171,7 +171,7 @@ trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
         }
         // Only an empty directory goes: a build may be writing a new tree into it.
         if left is 0 and not c.policy.dry_run { _ = Fs.remove_dir(repo) }
-        if left > 0 { kept.push(base_name(repo))! }
+        if left > 0 { kept.push(base_name(repo)) }
     }
     return kept
 }
@@ -215,9 +215,9 @@ with_extension :: fn(p: string, ext: string) -> string needs Alloc {
     dot := str.rfind(p, ".")
     slash := str.rfind(p, "/")
     if d := dot {
-        if slash is null or d > slash? { return str.format("{}.{}", p[0..d], ext)! }
+        if slash is null or d > slash! { return str.format("{}.{}", p[0..d], ext) }
     }
-    return str.format("{}.{}", p, ext)!
+    return str.format("{}.{}", p, ext)
 }
 
 /// Cleans the cache directory `dir` as `policy` says.
@@ -235,7 +235,7 @@ clean :: fn(dir: string, policy: Policy) -> CleanReport needs Alloc + Clock + Fs
             d := join(dir, sub)
             if fs.exists(d) {
                 remove_tree(d) else e => {
-                    c.report.failures.push(str.format("cannot remove {}: {}", d, io_message(e))!)!
+                    c.report.failures.push(str.format("cannot remove {}: {}", d, io_message(e)))
                 }
             }
         }

@@ -23,10 +23,10 @@ pub apply_layout :: fn(template: string, meta: Meta, root, body: string) -> stri
     out := list(u8)
     rest := template
     while start := str.find(rest, "{{") {
-        out.extend(rest[0..start])!
+        out.extend(rest[0..start])
         after := rest[start + 2..]
         end := str.find(after, "}}") else {
-            out.extend("{{")!
+            out.extend("{{")
             rest = after
             continue
         }
@@ -34,19 +34,19 @@ pub apply_layout :: fn(template: string, meta: Meta, root, body: string) -> stri
         match name {
             "title" => highlight.push_escaped(&out, meta.title)
             "description" => highlight.push_escaped(&out, meta.description)
-            "root" => out.extend(root)!
+            "root" => out.extend(root)
             "layout" => highlight.push_escaped(&out, meta.layout)
             "section" => highlight.push_escaped(&out, meta.section)
-            "body" => out.extend(body)!
+            "body" => out.extend(body)
             _ => {
-                out.extend("{{")!
-                out.extend(name)!
-                out.extend("}}")!
+                out.extend("{{")
+                out.extend(name)
+                out.extend("}}")
             }
         }
         rest = after[end + 2..]
     }
-    out.extend(rest)!
+    out.extend(rest)
     return out.items
 }
 
@@ -93,11 +93,11 @@ pub highlight_fragment_code :: fn(body: string) -> string needs Alloc {
     while start := str.find(rest, open) {
         inner_start := start + open.len
         len := str.find(rest[inner_start..], close) else break
-        out.extend(rest[0..inner_start])!
+        out.extend(rest[0..inner_start])
         highlight.write_highlighted(&out, highlight.unescape(rest[inner_start..inner_start + len]))
         rest = rest[inner_start + len..]
     }
-    out.extend(rest)!
+    out.extend(rest)
     return out.items
 }
 
@@ -115,7 +115,7 @@ pub Doc :: struct {
 pub meta :: fn(doc: ^const Doc) -> Meta needs Alloc {
     description := markdown.truncate(doc.rendered.first_paragraph, 200)
     return Meta(
-        title: str.format("{} · Gamma", doc.title)!,
+        title: str.format("{} · Gamma", doc.title),
         description: if description.len is 0 { SITE_DESCRIPTION } else { description },
         section: doc.target.section,
         layout: "doc",
@@ -128,18 +128,18 @@ pub meta :: fn(doc: ^const Doc) -> Meta needs Alloc {
 ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> List(usize) needs Alloc {
     order := list(usize)
     index := position_of(docs, index_src) else return order
-    order.push(index)!
+    order.push(index)
     if not by_name {
         for target in docs[index].rendered.link_targets.items {
             if i := position_of(docs, target) {
-                if target.starts_with(prefix) and not contains_index(order.items, i) { order.push(i)! }
+                if target.starts_with(prefix) and not contains_index(order.items, i) { order.push(i) }
             }
         }
     }
     rest := list(usize)
     defer rest.deinit()
     for i in 0..docs.len {
-        if docs[i].src.starts_with(prefix) and not contains_index(order.items, i) { rest.push(i)! }
+        if docs[i].src.starts_with(prefix) and not contains_index(order.items, i) { rest.push(i) }
     }
     // Insertion sort by path: the lists are short.
     for i in 1..rest.items.len {
@@ -151,7 +151,7 @@ ordered :: fn(docs: []const Doc, index_src, prefix: string, by_name: bool) -> Li
             j -= 1
         }
     }
-    order.extend(rest.items)!
+    order.extend(rest.items)
     return order
 }
 
@@ -196,39 +196,39 @@ pub doc_body :: fn(s: ^const Site, i: usize) -> string needs Alloc {
     doc := &s.docs[i]
     h2 := list(markdown.Heading)
     defer h2.deinit()
-    for h in doc.rendered.headings.items { if h.level is 2 { h2.push(h)! } }
+    for h in doc.rendered.headings.items { if h.level is 2 { h2.push(h) } }
     aside := list(u8)
     match doc.target.section {
         "guide" => {
-            aside.extend(s.chapter_list(s.guide.items, i, "ol"))!
-            aside.extend(flat_toc(h2.items, 1))!
+            aside.extend(s.chapter_list(s.guide.items, i, "ol"))
+            aside.extend(flat_toc(h2.items, 1))
         }
         "std" => {
-            aside.extend(s.chapter_list(s.std.items, i, "ul"))!
-            aside.extend(flat_toc(h2.items, 2))!
+            aside.extend(s.chapter_list(s.std.items, i, "ul"))
+            aside.extend(flat_toc(h2.items, 2))
         }
-        "spec" => aside.extend(nested_toc(doc.rendered.headings.items))!
-        _ => aside.extend(flat_toc(h2.items, 2))!
+        "spec" => aside.extend(nested_toc(doc.rendered.headings.items))
+        _ => aside.extend(flat_toc(h2.items, 2))
     }
     article := list(u8)
-    article.write("<article class=\"prose\">\n{}", doc.rendered.html)!
-    if doc.target.section is "guide" { article.extend(s.pager(i))! }
-    article.extend("</article>\n")!
-    if aside.items.len is 0 { return str.format("<div class=\"doc solo\">\n{}</div>\n", article.items)! }
-    return str.format("<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n", aside.items, article.items)!
+    article.write("<article class=\"prose\">\n{}", doc.rendered.html)
+    if doc.target.section is "guide" { article.extend(s.pager(i)) }
+    article.extend("</article>\n")
+    if aside.items.len is 0 { return str.format("<div class=\"doc solo\">\n{}</div>\n", article.items) }
+    return str.format("<div class=\"doc\">\n<aside class=\"side\">\n{}</aside>\n{}</div>\n", aside.items, article.items)
 }
 
 /// A `<nav class="chapters">` list of the pages in `order`, marking page `current`.
 chapter_list :: fn(s: ^const Site, order: []const usize, current: usize, tag: string) -> string needs Alloc {
     cur := s.docs[current].target.out
     out := list(u8)
-    out.write("<nav class=\"chapters\"><{}>\n", tag)!
+    out.write("<nav class=\"chapters\"><{}>\n", tag)
     for j in order {
         here := if j is current { " class=\"here\"" } else { "" }
         href := links.relative(cur, s.docs[j].target.out)
-        out.write("<li><a{} href=\"{}\">{}</a></li>\n", here, href, highlight.escape(s.label(j)))!
+        out.write("<li><a{} href=\"{}\">{}</a></li>\n", here, href, highlight.escape(s.label(j)))
     }
-    out.write("</{}></nav>\n", tag)!
+    out.write("</{}></nav>\n", tag)
     return out.items
 }
 
@@ -244,52 +244,52 @@ pager :: fn(s: ^const Site, current: usize) -> string needs Alloc {
     }
     if not found { return "" }
     out := list(u8)
-    out.extend("<nav class=\"pager\">")!
+    out.extend("<nav class=\"pager\">")
     if pos > 0 { s.write_pager_link(&out, s.guide.items[pos - 1], current, "prev", "← ", "") }
     if pos + 1 < s.guide.items.len { s.write_pager_link(&out, s.guide.items[pos + 1], current, "next", "", " →") }
-    out.extend("</nav>\n")!
+    out.extend("</nav>\n")
     return out.items
 }
 
 write_pager_link :: fn(s: ^const Site, out: ^List(u8), j, current: usize, class, before, after: string) needs Alloc {
     href := links.relative(s.docs[current].target.out, s.docs[j].target.out)
-    out.write("<a class=\"{}\" href=\"{}\">{}{}{}</a>", class, href, before, highlight.escape(s.label(j)), after)!
+    out.write("<a class=\"{}\" href=\"{}\">{}{}{}</a>", class, href, before, highlight.escape(s.label(j)), after)
 }
 
 /// A one-level table of contents; empty if there are fewer than `min` entries.
 flat_toc :: fn(headings: []const markdown.Heading, min: usize) -> string needs Alloc {
     if headings.len < min { return "" }
     out := list(u8)
-    out.extend("<nav class=\"toc\"><ul>\n")!
-    for h in headings { out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text))! }
-    out.extend("</ul></nav>\n")!
+    out.extend("<nav class=\"toc\"><ul>\n")
+    for h in headings { out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text)) }
+    out.extend("</ul></nav>\n")
     return out.items
 }
 
 /// A two-level table of contents: `##` sections with their `###` subsections nested.
 nested_toc :: fn(headings: []const markdown.Heading) -> string needs Alloc {
     out := list(u8)
-    out.extend("<nav class=\"toc\"><ul>\n")!
+    out.extend("<nav class=\"toc\"><ul>\n")
     open := false // a top-level <li> is open
     sub := false // its nested <ul> is open
     for h in headings {
         if h.level is 2 {
-            if sub { out.extend("</ul>")! }
-            if open { out.extend("</li>\n")! }
-            out.write("<li><a href=\"#{}\">{}</a>", h.id, highlight.escape(h.text))!
+            if sub { out.extend("</ul>") }
+            if open { out.extend("</li>\n") }
+            out.write("<li><a href=\"#{}\">{}</a>", h.id, highlight.escape(h.text))
             open = true
             sub = false
         } else if h.level is 3 and open {
             if not sub {
-                out.extend("\n<ul>\n")!
+                out.extend("\n<ul>\n")
                 sub = true
             }
-            out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text))!
+            out.write("<li><a href=\"#{}\">{}</a></li>\n", h.id, highlight.escape(h.text))
         }
     }
-    if sub { out.extend("</ul>")! }
-    if open { out.extend("</li>\n")! }
-    out.extend("</ul></nav>\n")!
+    if sub { out.extend("</ul>") }
+    if open { out.extend("</li>\n") }
+    out.extend("</ul></nav>\n")
     return out.items
 }
 

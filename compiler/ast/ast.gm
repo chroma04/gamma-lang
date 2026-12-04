@@ -52,7 +52,7 @@ pub Visibility :: union {
 }
 
 pub ItemKind :: union {
-    /// `name :: e`, `name: T : e`, and `#global name: T = e`.
+    /// `name :: e`, and `#global name: T = e`.
     Binding: Binding
     /// Top-level `when` (§3.6). Each branch holds items declared as if at top level.
     When: WhenItems
@@ -92,7 +92,7 @@ pub Attribute :: struct {
 // ---------------------------------------------------------------------------------
 
 pub BindingKind :: union {
-    /// `x :: e` or `x: T : e`: immutable.
+    /// `x :: e`: immutable.
     Const
     /// `x := e` or `x: T = e`: mutable.
     Var
@@ -138,8 +138,6 @@ pub StmtKind :: union {
     Defer: (is_err: bool, body: ^Stmt)
     When: ^WhenStmt
     While: WhileStmt
-    /// `cancel k` (§14.5).
-    Cancel: ^Expr
     /// `pattern := value else fallback` with a refutable pattern (§4.5).
     LetElse: (pat: Pattern, value: ^Expr, fallback: ^Expr)
     /// A nested block used as a statement.
@@ -224,10 +222,12 @@ pub ExprKind :: union {
     Else: ElseExpr
 
     // Postfix operators.
-    /// `e?` (§10.3).
-    OptUnwrap: ^Expr
+    /// The `e?` of `e?.name`, a link of the optional chain that encloses it (§10.3).
+    OptLink: ^Expr
+    /// An optional chain: a postfix expression with at least one `OptLink` (§10.3).
+    OptChain: ^Expr
     /// `e!` with nothing type-like after it (§10.3).
-    ResUnwrap: ^Expr
+    Unwrap: ^Expr
     /// `lhs!rhs` where `rhs` parsed as a type: the error-union type `E!T`, or an unwrap
     /// followed by postfix operators (§A.7 rule 3).
     Bang: (lhs: ^Expr, rhs: ^Expr)
@@ -285,7 +285,7 @@ pub ExprKind :: union {
     Return: ?^Expr
     Break: BreakExpr
     Continue: ?Ident
-    /// `resume k(v)` / `resume k()` (§14.3).
+    /// `resume k, v` / `resume k` (§14.3).
     Resume: ResumeExpr
 
     /// `@name` or `@name(args)` (§20.3).
@@ -487,6 +487,8 @@ pub Arm :: struct {
 pub WithExpr :: struct {
     pub label: ?Ident
     pub handlers: []Expr
+    /// Per handler, the effects written before it, `E1 + E2: h`, or `null` (§12.7).
+    pub installs: []?[]Expr
     /// `on stack` (§14.1).
     pub on: ?^Expr
     pub body: Block
@@ -748,7 +750,7 @@ pub PatArg :: struct {
 /// tracks scopes handles those itself.
 pub for_each_child :: fn(e: ^const Expr, f: fn(c: ^const Expr)) {
     match e.kind {
-        .Paren(x), .Elements(x), .OptUnwrap(x), .ResUnwrap(x), .Deref(x), .OptionalType(x), .ContType(x) => f(x)
+        .Paren(x), .Elements(x), .OptLink(x), .OptChain(x), .Unwrap(x), .Deref(x), .OptionalType(x), .ContType(x) => f(x)
         .PtrType(_, x), .SliceType(_, x), .ManyPtrType(_, x), .Attributed(_, x) => f(x)
         .Unary(_, x) => f(x)
         .Tuple(elems) => for i in 0..elems.len { f(&elems[i].value) }

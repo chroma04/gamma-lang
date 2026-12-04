@@ -15,7 +15,7 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
     if s := cx.using_slice(b1) { b1 = s } else { cx.note_embedded_read(b1, null) }
     b := cx.auto_deref_array(b1)
     if .Array(_, elem, kind) := tys.kind(cx.infer.resolve(cx.s, b.ty)) and .Enum(e) := kind { return cx.enum_array_index(b, e, elem, index_ast, span) }
-    i := cx.expr(index_ast, null)
+    i := cx.index_operand(index_ast)
     // `a[r]` with a range value `r` is the slice `a[r.lo..r.hi]` (§5.16).
     it := cx.infer.resolve(cx.s, i.ty)
     if r := cx.s.range_of(it) {
@@ -24,11 +24,11 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
         hi := tir.mk(r.elem, .Field(tir.mk(it, .Local(t), span), 1), span)
         s := cx.slice_of(b, span, lo, hi, r.inclusive, span)
         stmts := list(tir.Stmt)
-        stmts.push(.Let(t, i))!
+        stmts.push(.Let(t, i))
         return block_typed(s.ty, stmts.items, s, span)
     }
     if not cx.infer.require_unsigned(tys, i.ty, .Usize) and not tys.is_error(i.ty) {
-        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(it))!)
+        cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(it)))
     }
     bt := cx.infer.resolve(cx.s, b.ty)
     elem: Ty = bt
@@ -41,11 +41,31 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
         }
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("cannot index a value of type `{}`", cx.show(bt))!)
+            cx.error(span, str.format("cannot index a value of type `{}`", cx.show(bt)))
             return error_expr(cx.s, span)
         }
     }
     return tir.mk(elem, .Index(b, i, checked), span)
+}
+
+/// An index or slice bound. `usize(x)` of an `x` of an unsigned type is recorded for
+/// `gamma lint`: an index may have any unsigned type (§7.9).
+index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
+    v := cx.expr(e, null)
+    .Call(callee, args, _) := e.kind else return v
+    .Ident(id) := callee.kind else return v
+    if id.name is not "usize" or args.len is not 1 or args[0].kind is not .Positional(_) or cx.lookup_local(id.name) is not null { return v }
+    inner := match v.kind {
+        .Builtin(.Convert, xs) => &xs[0]
+        .Coerce(_, x) => x
+        _ => return v
+    }
+    t := cx.infer.resolve(cx.s, inner.ty)
+    if not (cx.s.tys.kind(t) is .Usize or (cx.s.tys.kind(t) is .Int(false, _))) { return v }
+    .Positional(a) := args[0].kind else return v
+    found := (e.span, a.span)
+    if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found) }
+    return v
 }
 
 /// Indexing and slicing see through one pointer to an array.
@@ -64,16 +84,16 @@ slice_expr :: fn(cx: ^FnCx, base: ^const ast.Expr, lo_ast: ?^ast.Expr, hi_ast: ?
     if cx.s.tys.kind(cx.infer.resolve(cx.s, b.ty)) in (.Array(_), .ParamArray(_)) and cx.place_mutability(b) is null and not cx.const_init {
         held_by := cx.hold_temp_array(b)
         lo: ?^Expr = null
-        if x := lo_ast { lo = cx.expr(x, null) }
+        if x := lo_ast { lo = cx.index_operand(x) }
         hi: ?^Expr = null
-        if x := hi_ast { hi = cx.expr(x, null) }
+        if x := hi_ast { hi = cx.index_operand(x) }
         return held(cx.s, held_by.hold, cx.slice_of(held_by.local, base.span, lo, hi, inclusive, base.span.to(span)))
     }
     if cx.const_init { b = cx.const_temp(b) }
     lo: ?^Expr = null
-    if x := lo_ast { lo = cx.expr(x, null) }
+    if x := lo_ast { lo = cx.index_operand(x) }
     hi: ?^Expr = null
-    if x := hi_ast { hi = cx.expr(x, null) }
+    if x := hi_ast { hi = cx.index_operand(x) }
     return cx.slice_of(b, base.span, lo, hi, inclusive, span)
 }
 
@@ -107,7 +127,7 @@ TEMP_ARRAY :: "<temporary array>"
 /// the assignment that fills it, where `v` was, and the local.
 hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) needs Alloc {
     t := cx.new_local(TEMP_ARRAY, v.ty, false, v.span)
-    cx.block_temps.push(t)!
+    cx.block_temps.push(t)
     local := tir.mk(v.ty, .Local(t), v.span)
     return (hold: .Assign(local, v), local: local)
 }
@@ -115,7 +135,7 @@ hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) nee
 /// `{ hold; s }`: the slice `s` of a hidden local, after the assignment that fills it.
 held :: fn(s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
     stmts := list(tir.Stmt)
-    stmts.push(hold)!
+    stmts.push(hold)
     return block_typed(sl.ty, stmts.items, sl, sl.span)
 }
 
@@ -139,7 +159,7 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
     if s := cx.using_slice(b) { b = s } else { cx.note_embedded_read(b, null) }
     bt := cx.infer.resolve(cx.s, b.ty)
     if .Array(_, _, kind) := tys.kind(bt) and kind is .Enum(_) and (lo is not null or hi is not null) {
-        cx.error(span, str.format("`{}` is indexed by its enum, so it is sliced only whole: `a[..]`", cx.show(bt))!)
+        cx.error(span, str.format("`{}` is indexed by its enum, so it is sliced only whole: `a[..]`", cx.show(bt)))
         return error_expr(cx.s, span)
     }
     elem: Ty = bt
@@ -164,14 +184,14 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
         }
         .Error => return error_expr(cx.s, span)
         _ => {
-            cx.error(span, str.format("cannot slice a value of type `{}`", cx.show(bt))!)
+            cx.error(span, str.format("cannot slice a value of type `{}`", cx.show(bt)))
             return error_expr(cx.s, span)
         }
     }
     for x in [2]?^Expr(lo, hi) {
         v := x else continue
         if not cx.infer.require_unsigned(tys, v.ty, .Usize) and not tys.is_error(v.ty) {
-            cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty)))!)
+            cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty))))
         }
     }
     return tir.mk(tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: b, lo: lo, hi: hi, inclusive: inclusive)), span)

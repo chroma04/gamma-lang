@@ -35,7 +35,7 @@ param_kind_of :: fn(s: ^Sema, module: usize, p: ^const ast.Param) -> ParamKind n
 
 pub(package) new_param :: fn(s: ^Sema, name: string, kind: ParamKind) -> u32 needs Alloc {
     id := s.tys.fresh_param(name)
-    s.params.push(ParamData(kind: kind, constraints: list(Constraint)))!
+    s.params.push(ParamData(kind: kind, constraints: list(Constraint)))
     return id
 }
 
@@ -62,7 +62,7 @@ pub declare_local_adt :: fn(s: ^Sema, module: usize, name: string, lit: ^const a
     }
     ty := s.declare_adt_in(module, null, name, lit, true)
     if .Adt(id, _) := s.tys.kind(ty) and s.adt_mentions_param(id) {
-        s.error(lit.span, str.format("`{}` is declared inside a function and cannot refer to a type or value parameter of that function; it would be a different type in every instance (§3.5)", name)!)
+        s.error(lit.span, str.format("`{}` is declared inside a function and cannot refer to a type or value parameter of that function; it would be a different type in every instance (§3.5)", name))
         s.empty_adt(id)
         return s.tys.error()
     }
@@ -71,7 +71,7 @@ pub declare_local_adt :: fn(s: ^Sema, module: usize, name: string, lit: ^const a
 
 /// Whether a field or payload type of `id` mentions a type or value parameter.
 adt_mentions_param :: fn(s: ^const Sema, id: u32) -> bool {
-    kind := s.adts[usize(id)].kind
+    kind := s.adts[id].kind
     for i in 0..member_count(kind) {
         t := member_ty(kind, i) else continue
         if s.tys.has_param(t) { return true }
@@ -101,7 +101,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
         inner = i
     }
     id := s.tys.fresh_adt(name)
-    s.adts.push(new_adt_info(name, module, empty_struct(), lit.span, decl))!
+    s.adts.push(new_adt_info(name, module, empty_struct(), lit.span, decl))
     ty := s.tys.adt(id, empty_slice(GenericArg))
     // A local type is usable by its own fields and by the rest of the block.
     if local { s.push_type_alias(name, ty) }
@@ -118,22 +118,22 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
         kind := s.param_kind_of(module, &p)
         for n in p.names {
             pid := s.new_param(n.name, kind)
-            generics.push(pid)!
-            defaults.push(p.default)!
+            generics.push(pid)
+            defaults.push(p.default)
             match kind {
-                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid))!
-                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid)))!
+                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid))
+                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid)))
             }
         }
     }
-    s.adts[usize(id)].params = generics.items
-    s.adts[usize(id)].param_defaults = defaults.items
+    s.adts[id].params = generics.items
+    s.adts[id].param_defaults = defaults.items
     // The type is usable (through pointers) by its own fields.
     if d := decl {
         v: DeclValue = if generics.len is 0 { .Type(ty) } else { .GenericType(id) }
         s.set_state(d, .Done(v))
     }
-    s.adts_in_progress.push(id)!
+    s.adts_in_progress.push(id)
     s.constraint_defer += 1
     kind: AdtKind = empty_struct()
     wheres := empty_slice(ast.Constraint)
@@ -143,7 +143,7 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
             wheres = st.where_
         }
         .Union(u) => {
-            if u.tag_type is not null { s.adts[usize(id)].explicit_tag = true }
+            if u.tag_type is not null { s.adts[id].explicit_tag = true }
             kind = s.union_kind(module, id, u, attrs)
             wheres = u.where_
         }
@@ -155,14 +155,14 @@ declare_adt_in :: fn(s: ^Sema, module: usize, decl: ?usize, name: string, lit: ^
         }
     }
     s.remove_in_progress(id)
-    s.adts[usize(id)].kind = kind
+    s.adts[id].kind = kind
     for c in wheres { s.declare_constraint(module, &c) }
     s.end_constraint_defer()
     s.restore_scope(mark)
     if generics.len > 0 { return ty }
     stack := list(u32)
     if s.is_infinitely_sized(ty, &stack) {
-        s.error(lit.span, str.format("`{}` contains itself by value and would be infinitely large; use a pointer", name)!)
+        s.error(lit.span, str.format("`{}` contains itself by value and would be infinitely large; use a pointer", name))
         s.empty_adt(id)
         return s.tys.error()
     }
@@ -180,10 +180,10 @@ remove_in_progress :: fn(s: ^Sema, id: u32) {
 /// Leaves a type that was reported as ill-formed without fields or variants, so that
 /// nothing walks it later.
 empty_adt :: fn(s: ^Sema, id: u32) {
-    s.adts[usize(id)].kind = empty_struct()
-    s.adts[usize(id)].has_using = false
-    s.adts[usize(id)].defaults = empty_slice(bool)
-    s.adts[usize(id)].default_exprs = empty_slice(?^ast.Expr)
+    s.adts[id].kind = empty_struct()
+    s.adts[id].has_using = false
+    s.adts[id].defaults = empty_slice(bool)
+    s.adts[id].default_exprs = empty_slice(?^ast.Expr)
 }
 
 struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, attrs: []const ast.Attribute) -> AdtKind needs Load {
@@ -202,7 +202,7 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
                     s.error(a.span, "`#bits` takes the underlying unsigned integer type: `#bits(u16)`")
                 }
             }
-            other => s.error(a.span, str.format("attribute `#{}` does not apply to a struct", other)!)
+            other => s.error(a.span, str.format("attribute `#{}` does not apply to a struct", other))
         }
     }
     fields := list(FieldDef)
@@ -220,14 +220,14 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
         for a in f.attrs {
             match a.name.name {
                 "align" => { field_align = s.attr_power_of_two(module, &a) }
-                other => s.error(a.span, str.format("attribute `#{}` does not apply to a field", other)!)
+                other => s.error(a.span, str.format("attribute `#{}` does not apply to a field", other))
             }
         }
         if f.is_using {
             if i is not 0 or f.names.len is not 1 {
                 s.error(f.span, "only the first field of a struct may be `using`, and it must be a single field")
             } else if s.tys.kind(ty) not in (.Adt(_), .Slice(_)) and not s.tys.is_error(ty) {
-                s.error(f.span, str.format("a `using` field must have a struct or slice type, not `{}`", s.show(ty))!)
+                s.error(f.span, str.format("a `using` field must have a struct or slice type, not `{}`", s.show(ty)))
             } else {
                 has_using = true
             }
@@ -239,25 +239,25 @@ struct_kind :: fn(s: ^Sema, module: usize, id: u32, st: ^const ast.StructLit, at
             if n.name is not "_" {
                 for x in fields {
                     if x.name is n.name {
-                        s.error(n.span, str.format("duplicate field `{}`", n.name)!)
+                        s.error(n.span, str.format("duplicate field `{}`", n.name))
                         break
                     }
                 }
             }
-            fields.push(FieldDef(name: n.name, ty: ty, vis: f.vis, align: field_align))!
-            defaults.push(f.default is not null)!
-            default_exprs.push(f.default)!
+            fields.push(FieldDef(name: n.name, ty: ty, vis: f.vis, align: field_align))
+            defaults.push(f.default is not null)
+            default_exprs.push(f.default)
         }
     }
     if b := bits { s.check_bits_struct(st.span, b, fields.items) }
-    s.adts[usize(id)].defaults = defaults.items
-    s.adts[usize(id)].default_exprs = default_exprs.items
-    s.adts[usize(id)].has_using = has_using
+    s.adts[id].defaults = defaults.items
+    s.adts[id].default_exprs = default_exprs.items
+    s.adts[id].has_using = has_using
     return .Struct(StructDef(fields: fields.items, packed: packed, align: align, bits: bits))
 }
 
 check_bits_struct :: fn(s: ^Sema, span: source.Span, underlying: Ty, fields: []const FieldDef) needs Alloc {
-    msg := str.format("`#bits` needs an unsigned integer type, not `{}`", s.show(underlying))!
+    msg := str.format("`#bits` needs an unsigned integer type, not `{}`", s.show(underlying))
     .Int(signed, width) := s.tys.kind(underlying) else {
         s.error(span, msg)
         return
@@ -268,11 +268,11 @@ check_bits_struct :: fn(s: ^Sema, span: source.Span, underlying: Ty, fields: []c
         if w := s.bit_width(f.ty) {
             total += w
         } else {
-            s.error(span, str.format("field `{}` of a `#bits` struct must be `bool`, an integer, an enum with an explicit tag type or another `#bits` struct", f.name)!)
+            s.error(span, str.format("field `{}` of a `#bits` struct must be `bool`, an integer, an enum with an explicit tag type or another `#bits` struct", f.name))
         }
     }
     if total is not u64(width) {
-        s.error(span, str.format("the fields of this `#bits` struct use {} bits, but `{}` has {}", total, s.show(underlying), width)!)
+        s.error(span, str.format("the fields of this `#bits` struct use {} bits, but `{}` has {}", total, s.show(underlying), width))
     }
 }
 
@@ -281,7 +281,7 @@ pub(package) bit_width :: fn(s: ^const Sema, t: Ty) -> ?u64 {
         .Bool => return 1
         .Int(_, bits) => return u64(bits)
         .Adt(id, _) => {
-            info := &s.adts[usize(id)]
+            info := &s.adts[id]
             match info.kind {
                 .Struct(def) => {
                     u := def.bits else return null
@@ -326,13 +326,13 @@ pub BitsLayout :: struct {
 /// The layout of `t` if it is a `#bits` struct.
 pub bits_layout :: fn(s: ^Sema, t: Ty) -> ?BitsLayout needs Alloc {
     .Adt(id, _) := s.tys.kind(t) else return null
-    .Struct(sd) := s.adts[usize(id)].kind else return null
+    .Struct(sd) := s.adts[id].kind else return null
     u := sd.bits else return null
     off: u32 = 0
     out := list(BitField)
     for fd in sd.fields {
         w := s.field_bits(fd.ty)
-        out.push(BitField(off: off, width: w, ty: fd.ty))!
+        out.push(BitField(off: off, width: w, ty: fd.ty))
         off += w
     }
     return BitsLayout(int_ty: u, fields: out.items)
@@ -343,14 +343,14 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
     for a in attrs {
         match a.name.name {
             "c_union" => { c_union = true }
-            other => s.error(a.span, str.format("attribute `#{}` does not apply to a union", other)!)
+            other => s.error(a.span, str.format("attribute `#{}` does not apply to a union", other))
         }
     }
     explicit_tag: ?Ty = null
     if t := u.tag_type {
         tag := s.resolve_type(module, t)
         if not s.tys.is_integer(tag) and not s.tys.is_error(tag) {
-            s.error(u.span, str.format("a union's tag type must be an integer type, not `{}`", s.show(tag))!)
+            s.error(u.span, str.format("a union's tag type must be an integer type, not `{}`", s.show(tag)))
         }
         // Without a usable tag type, the tag values are not checked against it.
         explicit_tag = if s.tys.is_integer(tag) { tag } else { s.tys.error() }
@@ -368,13 +368,13 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             if s.tys.is_error(e) { continue }
             uv := s.union_variants(e) else {
                 why := if .Adt(eid, _) := s.tys.kind(e) and eid in s.adts_in_progress { ": a union cannot include itself" } else { "" }
-                s.error(sp.span, str.format("`..` includes the variants of a union, and `{}` is not one{}", s.show(e), why)!)
+                s.error(sp.span, str.format("`..` includes the variants of a union, and `{}` is not one{}", s.show(e), why))
                 continue
             }
-            if e not in spreads { spreads.push(e)! }
+            if e not in spreads { spreads.push(e) }
             if .Adt(eid, _) := s.tys.kind(e) {
-                for t in s.adts[usize(eid)].spreads {
-                    if t not in spreads { spreads.push(t)! }
+                for t in s.adts[eid].spreads {
+                    if t not in spreads { spreads.push(t) }
                 }
             }
             dups := list(string)
@@ -384,22 +384,22 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
                     if y.name is x.name { dup = true }
                 }
                 if dup {
-                    dups.push(str.format("`{}`", x.name)!)!
+                    dups.push(str.format("`{}`", x.name))
                     continue
                 }
-                variants.push(VariantDef(name: x.name, payload: x.payload, tag: next))!
-                spans.push(sp.span)!
+                variants.push(VariantDef(name: x.name, payload: x.payload, tag: next))
+                spans.push(sp.span)
                 next = next.add(bigint.one())
             }
             if dups.len > 0 {
-                s.error(sp.span, str.format("duplicate variant {}: `{}` declares it too", str.join(dups.items, ", ")!, s.show(e))!)
+                s.error(sp.span, str.format("duplicate variant {}: `{}` declares it too", str.join(dups.items, ", "), s.show(e)))
             }
             continue
         }
         .Variant(v) := m else continue
         for x in variants {
             if x.name is v.name.name {
-                s.error(v.name.span, str.format("duplicate variant `{}`", v.name.name)!)
+                s.error(v.name.span, str.format("duplicate variant `{}`", v.name.name))
                 break
             }
         }
@@ -421,30 +421,30 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             }
         }
         next = tag.add(bigint.one())
-        variants.push(VariantDef(name: v.name.name, payload: payload, tag: tag))!
-        spans.push(v.span)!
+        variants.push(VariantDef(name: v.name.name, payload: payload, tag: tag))
+        spans.push(v.span)
     }
     if c_union {
         fields := list(FieldDef)
         for i, v in enumerate(variants.items) {
             if p := v.payload {
-                fields.push(FieldDef(name: v.name, ty: p, vis: .Public, align: null))!
+                fields.push(FieldDef(name: v.name, ty: p, vis: .Public, align: null))
             } else {
                 s.error(spans[i], "every field of a `#c_union` needs a type")
             }
         }
         return .CUnion(fields.items)
     }
-    s.adts[usize(id)].spreads = spreads.items
+    s.adts[id].spreads = spreads.items
     n := variants.len
     tag := explicit_tag else (if n <= 256 { s.tys.u8_ty() } else if n <= 65536 { s.tys.int(false, 16) } else { s.tys.int(false, 32) })
     for i, v in enumerate(variants.items) {
         if not s.tys.is_error(tag) and not s.int_fits(v.tag, tag) {
-            s.error(spans[i], str.format("tag value {} of `{}` does not fit the tag type `{}`", v.tag.to_decimal(), v.name, s.show(tag))!)
+            s.error(spans[i], str.format("tag value {} of `{}` does not fit the tag type `{}`", v.tag.to_decimal(), v.name, s.show(tag)))
         }
         for j, w in enumerate(variants[0..i]) {
             if w.tag.eq(v.tag) {
-                d := diag.error(spans[i], str.format("variants `{}` and `{}` have the same tag value {}", w.name, v.name, v.tag.to_decimal())!)
+                d := diag.error(spans[i], str.format("variants `{}` and `{}` have the same tag value {}", w.name, v.name, v.tag.to_decimal()))
                 d.add_label(spans[j], "first used here")
                 s.emit(d)
                 break
@@ -503,9 +503,9 @@ is_infinitely_sized :: fn(s: ^const Sema, ty: Ty, stack: ^List(u32)) -> bool nee
     match s.tys.kind(ty) {
         .Adt(id, _) => {
             if id in stack { return true }
-            stack.push(id)!
+            stack.push(id)
             r := false
-            kind := s.adts[usize(id)].kind
+            kind := s.adts[id].kind
             for i in 0..member_count(kind) {
                 t := member_ty(kind, i) else continue
                 if s.is_infinitely_sized(t, stack) {
@@ -531,28 +531,28 @@ is_infinitely_sized :: fn(s: ^const Sema, ty: Ty, stack: ^List(u32)) -> bool nee
 /// The fields of a struct type, if `ty` is one.
 pub struct_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
     .Adt(id, _) := s.tys.kind(ty) else return null
-    .Struct(def) := s.adts[usize(id)].kind else return null
+    .Struct(def) := s.adts[id].kind else return null
     return def.fields
 }
 
 /// The fields of a `#c_union` type, if `ty` is one.
 pub c_union_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
     .Adt(id, _) := s.tys.kind(ty) else return null
-    .CUnion(fields) := s.adts[usize(id)].kind else return null
+    .CUnion(fields) := s.adts[id].kind else return null
     return fields
 }
 
 /// The variants and tag type of a tagged union type, if `ty` is one.
 pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?(variants: []VariantDef, tag: Ty) {
     .Adt(id, _) := s.tys.kind(ty) else return null
-    .Union(tag, variants) := s.adts[usize(id)].kind else return null
+    .Union(tag, variants) := s.adts[id].kind else return null
     return (variants: variants, tag: tag)
 }
 
 /// Whether the union `f` includes the variants of the union `e` by spread (§5.11).
 pub spreads :: fn(s: ^const Sema, f: Ty, e: Ty) -> bool {
     .Adt(id, _) := s.tys.kind(f) else return false
-    return e in s.adts[usize(id)].spreads
+    return e in s.adts[id].spreads
 }
 
 /// The variant of the union `f` that variant `i` of the union `e`, which `f` includes by
@@ -570,7 +570,7 @@ pub spread_variant :: fn(s: ^const Sema, e: Ty, f: Ty, i: usize) -> u32 {
 taken_struct_members :: fn(s: ^Sema, module: usize, members: []const ast.StructMember, out: ^List(ast.FieldDecl)) needs Load {
     for m in members {
         match m {
-            .Field(f) => out.push(f)!
+            .Field(f) => out.push(f)
             .When(w) => match s.l.when_cond(module, w.cond) {
                 true => s.taken_struct_members(module, w.then, out)
                 false => s.taken_struct_members(module, w.else_ else empty_slice(ast.StructMember), out)
@@ -585,7 +585,7 @@ taken_struct_members :: fn(s: ^Sema, module: usize, members: []const ast.StructM
 taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMember, out: ^List(ast.UnionMember)) needs Load {
     for m in members {
         match m {
-            .Variant(_), .Spread(_) => out.push(m)!
+            .Variant(_), .Spread(_) => out.push(m)
             .When(w) => match s.l.when_cond(module, w.cond) {
                 true => s.taken_union_members(module, w.then, out)
                 false => s.taken_union_members(module, w.else_ else empty_slice(ast.UnionMember), out)
@@ -602,39 +602,39 @@ taken_union_members :: fn(s: ^Sema, module: usize, members: []const ast.UnionMem
 /// The instance of generic struct or union `template` for `args` (§16.4).
 pub instantiate_adt :: fn(s: ^Sema, template: u32, args: []const Ty) -> Ty needs Load {
     gargs := list(GenericArg)
-    for a in args { gargs.push(.Type(a))! }
+    for a in args { gargs.push(.Type(a)) }
     if inst := s.adt_instances.get((template, args)) { return s.tys.adt(inst, gargs.items) }
     // Instantiating a type's fields instantiates the types they mention, which must end:
     // `Bad :: struct(T: type) { next: ?^Bad(?T) }` would go on forever (§16.7).
     if s.adt_inst_depth >= MAX_ADT_INST_DEPTH {
         if not s.adt_inst_overflowed {
             s.adt_inst_overflowed = true
-            s.error(s.adts[usize(template)].span, str.format("`{}` instantiates itself with ever-larger type arguments (more than {} deep) (§16.7)", s.adts[usize(template)].name, MAX_ADT_INST_DEPTH)!)
+            s.error(s.adts[template].span, str.format("`{}` instantiates itself with ever-larger type arguments (more than {} deep) (§16.7)", s.adts[template].name, MAX_ADT_INST_DEPTH))
         }
         return s.tys.error()
     }
-    info := s.adts[usize(template)]
+    info := s.adts[template]
     inst := s.tys.fresh_adt(info.name)
     s.tys.set_template(inst, template)
     copy := list(Ty)
-    copy.extend(args)!
-    s.instances.push(Instance(template: template, args: copy.items, inst: inst))!
-    s.adt_instances.put((template, copy.items), inst)!
+    copy.extend(args)
+    s.instances.push(Instance(template: template, args: copy.items, inst: inst))
+    s.adt_instances.put((template, copy.items), inst)
     ty := s.tys.adt(inst, gargs.items)
     inst_info := new_adt_info(info.name, info.module, empty_struct(), info.span, null)
     inst_info.defaults = info.defaults
     inst_info.default_exprs = info.default_exprs
     inst_info.has_using = info.has_using
     inst_info.explicit_tag = info.explicit_tag
-    s.adts.push(inst_info)!
+    s.adts.push(inst_info)
     inst_spreads := list(Ty)
     map := list(Subst)
     for i, p in enumerate(info.params) {
-        if i < args.len { map.push(Subst(param: p, ty: args[i]))! }
+        if i < args.len { map.push(Subst(param: p, ty: args[i])) }
     }
     s.check_len_exprs(map.items, null)
-    for t in info.spreads { inst_spreads.push(s.subst(t, map.items))! }
-    s.adts[usize(inst)].spreads = inst_spreads.items
+    for t in info.spreads { inst_spreads.push(s.subst(t, map.items)) }
+    s.adts[inst].spreads = inst_spreads.items
     s.adt_inst_depth += 1
     kind: AdtKind = match info.kind {
         .Struct(def) => AdtKind.Struct(StructDef(fields: s.subst_fields(def.fields, map.items), packed: def.packed, align: def.align, bits: def.bits))
@@ -643,19 +643,19 @@ pub instantiate_adt :: fn(s: ^Sema, template: u32, args: []const Ty) -> Ty needs
             for v in variants {
                 payload: ?Ty = null
                 if p := v.payload { payload = s.subst(p, map.items) }
-                vs.push(VariantDef(name: v.name, payload: payload, tag: v.tag))!
+                vs.push(VariantDef(name: v.name, payload: payload, tag: v.tag))
             }
             AdtKind.Union(tag, vs.items)
         }
         .CUnion(fields) => AdtKind.CUnion(s.subst_fields(fields, map.items))
     }
-    s.adts[usize(inst)].kind = kind
+    s.adts[inst].kind = kind
     s.adt_inst_depth -= 1
     concrete := true
     for a in args {
         if s.tys.has_param(a) { concrete = false }
     }
-    if concrete { s.adt_new_instances.push(Instance(template: template, args: empty_slice(Ty), inst: inst))! }
+    if concrete { s.adt_new_instances.push(Instance(template: template, args: empty_slice(Ty), inst: inst)) }
     // Once the outermost instantiation is complete, no instance may contain itself by
     // value. Such an instance is left without fields, so that computing its layout ends.
     if s.adt_inst_depth is 0 {
@@ -665,18 +665,18 @@ pub instantiate_adt :: fn(s: ^Sema, template: u32, args: []const Ty) -> Ty needs
         for i in all {
             seen := list(u32)
             t := s.tys.adt(i.inst, s.instance_args(i.inst))
-            if s.contains_by_value(t, i.inst, &seen) { infinite.push(i.inst)! }
+            if s.contains_by_value(t, i.inst, &seen) { infinite.push(i.inst) }
         }
         for i in all {
             if i.inst not in infinite { continue }
             t := s.tys.adt(i.inst, s.instance_args(i.inst))
-            s.error(s.adts[usize(i.template)].span, str.format("`{}` contains itself by value and would be infinitely large; use a pointer", s.show(t))!)
+            s.error(s.adts[i.template].span, str.format("`{}` contains itself by value and would be infinitely large; use a pointer", s.show(t)))
             s.empty_adt(i.inst)
         }
         for i in all {
             if i.inst in infinite { continue }
             t := s.tys.adt(i.inst, s.instance_args(i.inst))
-            if not s.type_size_ok(t, s.adts[usize(i.template)].span) { s.empty_adt(i.inst) }
+            if not s.type_size_ok(t, s.adts[i.template].span) { s.empty_adt(i.inst) }
         }
     }
     return ty
@@ -687,7 +687,7 @@ instance_args :: fn(s: ^const Sema, inst: u32) -> []GenericArg needs Alloc {
     out := list(GenericArg)
     for i in s.instances {
         if i.inst is inst {
-            for a in i.args { out.push(.Type(a))! }
+            for a in i.args { out.push(.Type(a)) }
             break
         }
     }
@@ -696,7 +696,7 @@ instance_args :: fn(s: ^const Sema, inst: u32) -> []GenericArg needs Alloc {
 
 subst_fields :: fn(s: ^Sema, fields: []const FieldDef, map: []const Subst) -> []FieldDef needs Load {
     out := list(FieldDef)
-    for f in fields { out.push(FieldDef(name: f.name, ty: s.subst(f.ty, map), vis: f.vis, align: f.align))! }
+    for f in fields { out.push(FieldDef(name: f.name, ty: s.subst(f.ty, map), vis: f.vis, align: f.align)) }
     return out.items
 }
 
@@ -706,8 +706,8 @@ contains_by_value :: fn(s: ^const Sema, ty: Ty, target_: u32, seen: ^List(u32)) 
         .Adt(id, _) => {
             if id is target_ and seen.len > 0 { return true }
             if id in seen { return false }
-            seen.push(id)!
-            kind := s.adts[usize(id)].kind
+            seen.push(id)
+            kind := s.adts[id].kind
             for i in 0..member_count(kind) {
                 t := member_ty(kind, i) else continue
                 if s.contains_by_value(t, target_, seen) { return true }
@@ -757,7 +757,7 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
                 new_args.push(match a {
                     .Type(x) => s.subst(x, map)
                     .Value(_) => s.tys.error()
-                })!
+                })
             }
             return s.instantiate_adt(s.tys.template(id), new_args.items)
         }
@@ -797,7 +797,7 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
         }
         .Tuple(elems, names) => {
             out := list(Ty)
-            for e in elems { out.push(s.subst(e, map))! }
+            for e in elems { out.push(s.subst(e, map)) }
             return s.tys.intern(.Tuple(out.items, names))
         }
         .Effects(set) => return s.tys.intern(.Effects(s.subst_effects(&set, map)))
@@ -807,7 +807,7 @@ pub subst :: fn(s: ^Sema, t: Ty, map: []const Subst) -> Ty needs Load {
 
 subst_sig :: fn(s: ^Sema, sig: ^const types.FnTy, map: []const Subst) -> types.FnTy needs Load {
     params := list(Ty)
-    for p in sig.params { params.push(s.subst(p, map))! }
+    for p in sig.params { params.push(s.subst(p, map)) }
     ret := s.subst(sig.ret, map)
     effects := s.subst_effects(&sig.effects, map)
     return types.FnTy(params: params.items, ret: ret, effects: effects, win64: sig.win64)
@@ -823,9 +823,9 @@ pub(package) subst_effects :: fn(s: ^Sema, set: ^const EffectSet, map: []const S
             args.push(match a {
                 .Type(t) => GenericArg.Type(s.subst(t, map))
                 v => v
-            })!
+            })
         }
-        refs.push(EffectRef(eff: e.eff, args: args.items))!
+        refs.push(EffectRef(eff: e.eff, args: args.items))
     }
     return s.flatten(types.effect_set(refs.items))
 }
@@ -837,12 +837,12 @@ flatten :: fn(s: ^const Sema, set: EffectSet) -> EffectSet needs Alloc {
     for e in set.effects {
         if e.eff is types.SPLICE and e.args.len > 0 {
             if .Type(t) := e.args[0] and .Effects(inner) := s.tys.kind(t) {
-                out.extend(inner.effects)!
+                out.extend(inner.effects)
                 spliced = true
                 continue
             }
         }
-        out.push(e)!
+        out.push(e)
     }
     if not spliced { return set }
     return types.effect_set(out.items)
@@ -854,7 +854,7 @@ pub pending_layout :: fn(s: ^const Sema, ty: Ty) -> ?u32 {
     match s.tys.kind(ty) {
         .Adt(id, _) => {
             if s.adts_in_progress.items.index_of(id) is not null { return id }
-            kind := s.adts[usize(id)].kind
+            kind := s.adts[id].kind
             for i in 0..member_count(kind) {
                 t := member_ty(kind, i) else continue
                 if p := s.pending_layout(t) { return p }

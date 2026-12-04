@@ -15,7 +15,7 @@ deep :: fn(n: i32) -> i32 needs Gen {
 
 main :: fn() needs Out {
     stack: [20000]u8 = ---
-    with (handler Gen { emit(x, k) => resume k() }) on stack[..] {
+    with (handler Gen { emit(x, k) => resume k }) on stack[..] {
         print("{}\n", deep(100000))
     }
 }

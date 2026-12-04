@@ -14,7 +14,7 @@
 //!
 //!     png := list(u8)
 //!     defer png.deinit()
-//!     ok(img.write_png(&png))                     // bytes of a .png file
+//!     img.write_png(&png)                     // bytes of a .png file
 //!     back := ok(image.read(png.items))           // PNG or Netpbm, by its signature
 //!     defer back.deinit()
 //!     expect(back.pixels is img.pixels)
@@ -84,21 +84,20 @@ pub Error :: union {
     Compressed: compress.Error
     /// The image's size, `width * height` pixels, does not fit in memory.
     TooLarge
-    Alloc: AllocError
 }
 
 /// An image of `width` × `height` pixels of the color `fill`, using the current allocator.
 pub new :: fn(width, height: usize, fill: Color = TRANSPARENT) -> Error!Image needs Alloc {
     n := width *? height else return !.TooLarge
     if n > @max_value(usize) / @size_of(Color) { return !.TooLarge }
-    px := try make(Color, n)
+    px := make(Color, n)
     px.fill(fill)
     return Image(width: width, height: height, pixels: px, alloc: Alloc.current())
 }
 
 /// Releases the image's pixels.
 pub deinit :: fn(img: ^Image) {
-    with img.alloc { free(img.pixels) }
+    with trapping(img.alloc) { free(img.pixels) }
     img.pixels = empty_slice(Color)
     img.width = 0
     img.height = 0
@@ -341,7 +340,7 @@ pub format_of :: fn(path: string) -> ?Format {
 
 /// Appends the image as a file in format `f` to `out`, with the defaults of
 /// `write_png`, `write_ppm` and `write_pgm`.
-pub write :: fn(img: ^const Image, out: ^List(u8), f: Format) -> AllocError!() needs Alloc {
+pub write :: fn(img: ^const Image, out: ^List(u8), f: Format) needs Alloc {
     return match f {
         .Png => write_png(img, out)
         .Ppm => write_ppm(img, out)

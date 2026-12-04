@@ -60,26 +60,26 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     path := path_as_given
     when target.os is .Windows {
         name := list(u8)
-        for c in path_as_given { name.push(if c is '\\' { '/' } else { c })! }
+        for c in path_as_given { name.push(if c is '\\' { '/' } else { c }) }
         path = name.items
     }
     starts := list(u32)
     // Source lines are rarely shorter than 16 bytes on average.
-    starts.reserve(text.len / 16 + 1)!
-    starts.push(0)!
+    starts.reserve(text.len / 16 + 1)
+    starts.push(0)
     // The bytes or-ed together: the text is ASCII if the top bit stays clear.
     bits: u8 = 0
     for i, c in enumerate(text) {
         bits |= c
-        if c is '\n' { starts.push((i + 1).to(u32))! }
+        if c is '\n' { starts.push((i + 1).to(u32)) }
     }
     ascii := bits < 0x80
-    sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii))!
+    sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii))
     return (sm.files.len - 1).to(u32)
 }
 
 /// The file with id `id`.
-pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[usize(id)]
+pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[id]
 
 /// The line and column of byte `offset` (an offset past the end is the end).
 pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {

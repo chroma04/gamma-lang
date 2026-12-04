@@ -135,7 +135,7 @@ main :: fn() needs Alloc + Out {
     for level in [_]u8(0, 6) {
         png := list(u8)
         defer png.deinit()
-        img.write_png(&png, level)!
+        img.write_png(&png, level)
         back := image.read(png.items)!
         defer back.deinit()
         print("  PNG RGBA level {}: {} bytes, same {}\n", level, png.items.len, back.pixels is img.pixels)
@@ -145,20 +145,20 @@ main :: fn() needs Alloc + Out {
     opaque.line(0, 0, 4, 3, image.rgb(250, 200, 100))
     png := list(u8)
     defer png.deinit()
-    opaque.write_png(&png)!
+    opaque.write_png(&png)
     print("  PNG of an opaque image: color type {}\n", png.items[25])
     ppm := list(u8)
     defer ppm.deinit()
-    opaque.write_ppm(&ppm)!
+    opaque.write_ppm(&ppm)
     back := image.read(ppm.items)!
     defer back.deinit()
     print("  PPM: same {}\n", back.pixels is opaque.pixels)
     ppm.clear()
-    opaque.write_ppm(&ppm, plain: true)!
+    opaque.write_ppm(&ppm, plain: true)
     print("{}", string(ppm.items))
     pgm := list(u8)
     defer pgm.deinit()
-    opaque.write_pgm(&pgm, plain: true)!
+    opaque.write_pgm(&pgm, plain: true)
     print("{}", string(pgm.items))
 
     print("Netpbm files\n")
@@ -175,18 +175,18 @@ main :: fn() needs Alloc + Out {
     dump("huge size", "P5 100000000 100000000 255\n\x00")
     bad := list(u8)
     defer bad.deinit()
-    bad.extend(GRAY2[..])!
+    bad.extend(GRAY2[..])
     bad.items[30] ~= 1
     dump("bad CRC", bad.items)
     bad.clear()
-    bad.extend(GRAY2[0..33])!
+    bad.extend(GRAY2[0..33])
     dump("truncated", bad.items)
     bad.clear()
-    bad.extend(GRAY2[..])!
+    bad.extend(GRAY2[..])
     // An unknown critical chunk ("ABCD", with a valid CRC) before IEND.
     end := bad.items.len - 12
     bad.truncate(end)
-    bad.extend([_]u8(0, 0, 0, 0, 'A', 'B', 'C', 'D', 0xdb, 0x17, 0x20, 0xa5))!
-    bad.extend(GRAY2[end..])!
+    bad.extend([_]u8(0, 0, 0, 0, 'A', 'B', 'C', 'D', 0xdb, 0x17, 0x20, 0xa5))
+    bad.extend(GRAY2[end..])
     dump("unknown critical chunk", bad.items)
 }

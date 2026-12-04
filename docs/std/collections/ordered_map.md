@@ -10,12 +10,12 @@ om :: import "std/collections/ordered_map"
 test "an ordered map" {
     m := om.ordered_map(string, u32)              // keys ordered by `<`
     defer m.deinit()
-    ok(m.put("pear", 3))
-    ok(m.put("apple", 5))
-    ok(m.put("fig", 1))
+    m.put("pear", 3)
+    m.put("apple", 5)
+    m.put("fig", 1)
     keys := list(string)
     defer keys.deinit()
-    for e in m.entries() { keys.push(e.key)! }    // apple, fig, pear
+    for e in m.entries() { keys.push(e.key) }    // apple, fig, pear
     expect_eq(keys.items, [_]string("apple", "fig", "pear")[..])
     n: usize = 0
     for e in m.range("b", null) { n += 1 }        // keys from "b" on
@@ -28,8 +28,8 @@ The order of the keys comes from the key type's `<` (`ordered_map`), or from a c
 function (`ordered_map_by`, like `sort_by` and `heap_by`): `less(a, b)` says that `a`
 comes before `b`, and must be a strict weak ordering. Two keys are the same key when
 neither comes before the other. The function is stored in the map, so it is a plain
-function pointer. A map keeps the allocator it was created with, performs no `Alloc`
-afterwards, and reports a failed allocation as `AllocError`, leaving the map as it was.
+function pointer. A map keeps the allocator it was created with and grows from it;
+running out of memory performs `Alloc.exhausted`, leaving the map as it was.
 
 Lookups, insertions and removals take O(log n) comparisons. Iteration is in key order.
 A map must not change during an iteration. Pointers from `get_ptr` are valid until the
@@ -114,7 +114,7 @@ Whether `k` is present.
 ### `put`
 
 ```gamma
-put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) -> AllocError!()
+put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc
 ```
 
 Sets the value of `k`, adding it if absent. When `k` is already present its stored key

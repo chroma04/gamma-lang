@@ -69,7 +69,7 @@ pub parse_options :: fn(args: []const string) -> Cli needs Alloc {
             .Other => {}
         }
         i += 1
-        if a.starts_with("-") { return .Bad(str.format("unknown option `{}`", a)!) }
+        if a.starts_with("-") { return .Bad(str.format("unknown option `{}`", a)) }
         if o.preload is not null { return .Bad("more than one input file given") }
         o.preload = a
     }
@@ -139,7 +139,7 @@ reset :: fn(r: ^Repl) {
 /// the statements `replay`, and `tail`.
 compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []const string, tail: ?Tail, effects: string, sentinel: bool) -> Compiled needs Host {
     src := list(u8)
-    src.extend(HELPERS)!
+    src.extend(HELPERS)
     for c in r.chunks {
         skip := false
         for n in c.names {
@@ -148,34 +148,34 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
             }
         }
         if skip { continue }
-        src.extend(c.text)!
-        src.extend("\n\n")!
+        src.extend(c.text)
+        src.extend("\n\n")
     }
     lo: usize = 0
     input := ""
     if d := new_decls {
         lo = src.len
         input = d
-        src.extend(d)!
-        src.extend("\n\n")!
+        src.extend(d)
+        src.extend("\n\n")
     }
-    src.write("main :: fn() -> AllocError!() needs {} {{\n", effects)!
+    src.write("main :: fn() -> IoError!() needs {} {{\n", effects)
     for t in replay {
-        src.extend("    ")!
-        src.extend(t)!
-        src.push('\n')!
+        src.extend("    ")
+        src.extend(t)
+        src.push('\n')
     }
     if sentinel and replay.len > 0 {
-        src.write("    print(\"{}\")\n    eprint(\"{}\")\n", SENTINEL, SENTINEL)!
+        src.write("    print(\"{}\")\n    eprint(\"{}\")\n", SENTINEL, SENTINEL)
     }
     if t := tail {
-        src.extend(t.prefix)!
+        src.extend(t.prefix)
         lo = src.len
         input = t.input
-        src.extend(t.input)!
-        src.extend(t.suffix)!
+        src.extend(t.input)
+        src.extend(t.suffix)
     }
-    src.extend("}\n")!
+    src.extend("}\n")
     c := check_source(src.items, r.opts.mode, lo.to(u32), input)
     src.deinit()
     return c
@@ -186,7 +186,7 @@ replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc 
     out := list(string)
     for rec in r.recs {
         if pure_only and rec.impure { continue }
-        out.push(rec.text)!
+        out.push(rec.text)
     }
     return out
 }
@@ -195,7 +195,7 @@ replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc 
 renamed_vars :: fn(r: ^const Repl) -> List(Var) needs Alloc {
     out := list(Var)
     for v in r.vars {
-        if v.name is not v.internal { out.push(v)! }
+        if v.name is not v.internal { out.push(v) }
     }
     return out
 }
@@ -237,7 +237,7 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
     for i in items {
         for n in i.names {
             if n is "main" { return "error: `main` is reserved by the REPL\n" }
-            names.push(n)!
+            names.push(n)
         }
     }
     replay := r.replay_texts(false)
@@ -254,9 +254,9 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
                 if n is x { replaced = true }
             }
         }
-        if not replaced { kept.push(ch)! }
+        if not replaced { kept.push(ch) }
     }
-    for i in items { kept.push(Chunk(names: i.names, text: i.text))! }
+    for i in items { kept.push(Chunk(names: i.names, text: i.text)) }
     r.chunks = kept
     return null
 }
@@ -266,22 +266,22 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     // Variables defined again get fresh names; uses refer to the current ones.
     defs := list(Def)
     next_vars := list(Var)
-    next_vars.extend(r.vars.items)!
+    next_vars.extend(r.vars.items)
     for b in info.bindings {
         if b.name is "_" { continue }
         internal := b.name
         if lookup_var(r.vars.items, b.name) is not null {
             r.fresh += 1
-            internal = str.format("{}__{}", b.name, r.fresh)!
+            internal = str.format("{}__{}", b.name, r.fresh)
         }
-        defs.push(Def(lo: b.lo, hi: b.hi, name: internal))!
+        defs.push(Def(lo: b.lo, hi: b.hi, name: internal))
         set_var(&next_vars, b.name, internal)
     }
     uses := r.renamed_vars()
     body := text
     changed := uses.len > 0
     for d in defs {
-        if d.name is not text[usize(d.lo)..usize(d.hi)] { changed = true }
+        if d.name is not text[d.lo..d.hi] { changed = true }
     }
     if changed { body = rename(text, defs.items, uses.items) }
     replay := r.replay_texts(false)
@@ -323,7 +323,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     if not value {
         kept = body
     } else if may_mutate(body) {
-        kept = str.format("_ = {}", body)!
+        kept = str.format("_ = {}", body)
     }
     impure := false
     kept_text: ?string = null
@@ -341,11 +341,11 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     if k := kept_text {
         if impure {
             names := list(string)
-            for b in info.bindings { names.push(b.name)! }
-            joined := str.join(names.items, ", ")!
+            for b in info.bindings { names.push(b.name) }
+            joined := str.join(names.items, ", ")
             eprint("note: {} will be evaluated again before each later input, because its definition has effects\n", joined)
         }
-        r.recs.push(Rec(shown: dupe(text)!, text: k, impure: impure))!
+        r.recs.push(Rec(shown: dupe(text), text: k, impure: impure))
     }
     r.vars = next_vars
     return true
@@ -359,7 +359,7 @@ set_var :: fn(vars: ^List(Var), name, internal: string) needs Alloc {
             return
         }
     }
-    vars.push(Var(name: name, internal: internal))!
+    vars.push(Var(name: name, internal: internal))
 }
 
 /// `:type EXPR`.
@@ -388,8 +388,8 @@ type_of :: fn(r: ^Repl, source_text: string) needs Host {
 }
 
 /// Why a file could not be read, in the words of the operating system.
-read_error_text :: fn(e: fs.ReadError) -> string needs Alloc {
-    if .Io(.Other(code)) := e {
+read_error_text :: fn(e: IoError) -> string needs Alloc {
+    if .Other(code) := e {
         if code is 21 { return "Is a directory (os error 21)" }
     }
     return load.describe_read_error(e)
@@ -419,14 +419,14 @@ load_file :: fn(r: ^Repl, path_text: string) -> bool needs Host {
         for n in i.names {
             if n is "main" { is_main = true }
         }
-        if is_main { has_main = true } else { rest.push(i)! }
+        if is_main { has_main = true } else { rest.push(i) }
     }
     load_text := text
     if has_main {
         eprint("note: `main` in {} is not loaded\n", path)
         parts := list(string)
-        for i in rest { parts.push(i.text)! }
-        load_text = str.join(parts.items, "\n\n")!
+        for i in rest { parts.push(i.text) }
+        load_text = str.join(parts.items, "\n\n")
     }
     msg := r.try_decls(load_text, rest.items) else return true
     show(msg)
@@ -485,7 +485,7 @@ read_line :: fn() -> Next needs Alloc + In {
     while true {
         n := In.read(one[..]) else 0
         if n is 0 { break }
-        bytes.push(one[0])!
+        bytes.push(one[0])
         if one[0] is '\n' { break }
     }
     if bytes.len is 0 { return .End }
@@ -517,7 +517,7 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
         next := read_line()
         line_text := match next {
             .End => {
-                if pending.len > 0 { r.submit_text(dupe(pending.items)!) }
+                if pending.len > 0 { r.submit_text(dupe(pending.items)) }
                 break
             }
             .Invalid => {
@@ -537,12 +537,12 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
             pending.clear()
             continue
         }
-        if pending.len > 0 { pending.push('\n')! }
-        pending.extend(line)!
+        if pending.len > 0 { pending.push('\n') }
+        pending.extend(line)
         c := classify(pending.items)
         // A blank line ends an input that only lacks its end, so that its error shows.
         if c.incomplete and not (str.trim(line).len is 0 and not open_brackets(pending.items)) { continue }
-        text := dupe(pending.items)!
+        text := dupe(pending.items)
         pending.clear()
         r.submit(text, c)
     }

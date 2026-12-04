@@ -19,7 +19,6 @@ str :: import "std/str"
 
 Error :: union {
     Csv: csv.Error
-    Alloc: AllocError
     /// The header has no column of that name.
     NoColumn
     /// The field on this line is not a number.
@@ -35,11 +34,11 @@ column :: fn(text: string, name: string, values: ^List(f64)) -> Error!() needs A
     line: usize = 2
     while row := try r.next() {
         if col < row.len and row[col].len > 0 {
-            try values.push(str.parse_float(f64, row[col]) else return !.NotNumber(line))
+            values.push(str.parse_float(f64, row[col]) else return !.NotNumber(line))
         }
         line += 1
     }
-    return ()
+    return
 }
 
 report :: fn(values: []f64) needs Out {
@@ -47,13 +46,13 @@ report :: fn(values: []f64) needs Out {
     print("{:<8} {}\n", "count", s.count)
     if s.count is 0 { return }
     values.sort()
-    print("{:<8} {:.2}\n", "mean", s.mean()?)
+    print("{:<8} {:.2}\n", "mean", s.mean()!)
     if ci := s.confidence_interval() { print("{:<8} {:.2} to {:.2}\n", "95% CI", ci.lo, ci.hi) }
     if sd := s.stddev() { print("{:<8} {:.2}\n", "stddev", sd) }
     print("{:<8} {}\n", "min", s.min)
-    print("{:<8} {:.2}\n", "25%", stats.quantile(values, 0.25)?)
-    print("{:<8} {:.2}\n", "median", stats.median(values)?)
-    print("{:<8} {:.2}\n", "75%", stats.quantile(values, 0.75)?)
+    print("{:<8} {:.2}\n", "25%", stats.quantile(values, 0.25)!)
+    print("{:<8} {:.2}\n", "median", stats.median(values)!)
+    print("{:<8} {:.2}\n", "75%", stats.quantile(values, 0.75)!)
     print("{:<8} {}\n", "max", s.max)
 }
 
@@ -73,8 +72,7 @@ main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
         match e {
             .NoColumn => eprint("colstats: no column named {:q}\n", name)
             .NotNumber(line) => eprint("colstats: line {}: not a number\n", line)
-            .Csv(.Parse(p)) => eprint("colstats: malformed CSV: {}\n", p)
-            _ => eprint("colstats: out of memory\n")
+            .Csv(p) => eprint("colstats: malformed CSV: {}\n", p)
         }
         return 1
     }

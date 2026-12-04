@@ -245,7 +245,7 @@ execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say +
             try go(w, d)
         }
         "north", "n", "east", "e", "south", "s", "west", "w" => {
-            try go(w, direction(verb)?)
+            try go(w, direction(verb)!)
         }
         "take", "get" => {
             if noun.len is 0 { return !.Missing("take") }

@@ -15,8 +15,8 @@ main :: fn() needs Out {
     cur: Link = &first
     total := 0
     while cur is not null {
-        total += cur?.v
-        cur = cur?.next
+        total += cur!.v
+        cur = cur!.next
     }
     print("{}\n", total)
 }

@@ -13,7 +13,8 @@ Both wrap implicitly (a `T` can be used where a `?T` or `E!T` is expected), both
 | --- | --- | --- |
 | Absent / failed value | `null` | `!e` |
 | Present / success value | `x` (wraps implicitly) | `x` (wraps implicitly) |
-| Trust-me unwrap | `x?` | `x!` |
+| Trust-me unwrap | `x!` | `x!` |
+| Chain | `x?.f` | — |
 | Propagate | `try x` | `try x` |
 | Fallback | `x else d` | `x else d`, `x else e => d` |
 | Checked unwrap | `if v := x` | `if v := x { } else e => ...` |
@@ -67,7 +68,26 @@ first_or_report :: fn(xs: []const i32) -> i32 needs Out {
 
 (Inside an `if` or `while` condition, where `{` starts the body, put such a fallback in parentheses.)
 
-`x?` is a **checked operation**: if `x` is `null`, the program traps in Debug and Checked builds and produces an unspecified value in Fast builds. It says "this cannot fail here", so reserve it for places where that is actually true; to *handle* absence use `if`, `else` or `try`.
+`x!` is a **checked operation**: if `x` is `null`, the program traps in Debug and Checked builds and produces an unspecified value in Fast builds. It says "this cannot fail here", so reserve it for places where that is actually true; to *handle* absence use `if`, `else`, `try` or a chain. (`!` means the same on a result, below. A bare postfix `x?` is an error: it would read as Rust's propagation.)
+
+### Reaching into an optional with `?.`
+
+`x?.name` is `null` when `x` is, and otherwise goes on with the present value. The chain runs to the end of the postfix expression, so nothing after a `null` link is evaluated, and a chain through functions that return optionals stays one level deep:
+
+```gamma
+Server :: struct { port: ?u16 }
+
+port_of :: fn(servers: []const Server, i: usize) -> u16 {
+    return servers.get(i)?.port else 8080
+}
+
+main :: fn() needs Out {
+    servers := [2]Server(Server(port: 80), Server(port: null))
+    print("{} {} {}\n", port_of(servers[..], 0), port_of(servers[..], 1), port_of(servers[..], 5))
+}
+```
+
+`servers.get(i)` is a `?Server` and `.port` a `?u16`, so the chain is a `?u16`, not a `??u16`, and one `else` handles both kinds of absence. A chain whose last call gives `()` is a statement: `log?.flush()`.
 
 Absent values compare as you would hope: `x is null` and `x is not null` work, and two optionals are `is`-equal if both are `null` or both hold equal values. An optional also compares with a plain value, which an absent value simply does not equal, so a lookup needs no unwrapping to be tested: `if s.get(i) is 'x' { … }`, and `if s.get(i) in (' ', '\t') { … }` for one of several. The binding form loops as well: `while c := lx.peek() { … }`.
 
@@ -105,7 +125,7 @@ Wrapping is one level at a time. `??i32` has two distinct absent values: the out
 
 ## Results and errors
 
-A result type is written `E!T`: success holds a `T`, failure holds an `E`. The error type can be anything, but the convention is a union with one variant per kind of failure, so callers can `match` on it exhaustively:
+A result type is written `E!T`: success holds a `T`, failure holds an `E`. `!` binds looser than the prefix type operators, so `E!?T` is a result holding an optional; an optional *result* is written `?(E!T)`, and plain `?E!T` is an error that asks for the parentheses. The error type can be anything, but the convention is a union with one variant per kind of failure, so callers can `match` on it exhaustively:
 
 ```gamma
 ParseError :: union { Empty, BadDigit: usize, TooBig }
@@ -190,7 +210,7 @@ port_from :: fn(text: ?string) -> ConfigError!u16 {
 main :: fn() -> ConfigError!() needs Out {
     port := try port_from("8080")
     print("port {}\n", port)
-    return ()
+    return
 }
 ```
 
@@ -248,7 +268,7 @@ Some rules for `try`:
 
 ### Return, trap or report?
 
-Return a result when failure has a cause outside the program's control that a caller can act on. When failure is a bug, or nothing sensible can be done about it, unwrap with `x!` or `x?` and let it trap with the error in the message. A compiler, for instance, treats running out of memory as fatal and writes `l.push(x)!` rather than threading `AllocError` through every function. Decide this once per program and say so in its documentation; a library should usually return the error and let its user decide.
+Return a result when failure has a cause outside the program's control that a caller can act on. When failure is a bug, or nothing sensible can be done about it, unwrap with `x!` and let it trap with the error in the message. Decide this once per program and say so in its documentation; a library should usually return the error and let its user decide. Running out of memory is already decided that way: it is not an error value but an effect operation, `Alloc.exhausted`, which the `Alloc` handler decides about once for everything under it ([chapter 9](09-memory.md#running-out-of-memory)).
 
 A problem in a tool's *input*, such as a syntax error or a bad option, is usually neither: report it to a collection of diagnostics and carry on, so the user sees every problem in one run.
 
@@ -319,7 +339,7 @@ Gamma has algebraic effects, so you might expect failure to be one. It is not, a
 
 ## Summary
 
-- `?T` for absence, `E!T` for failure. Both wrap implicitly; both unwrap via `if`/`while` binding, `else`, `try`, `match`, or the trapping `x?` / `x!`.
+- `?T` for absence, `E!T` for failure. Both wrap implicitly; both unwrap via `if`/`while` binding, `else`, `try`, `match`, or the trapping `x!`; `x?.f` reaches into an optional.
 - `try` propagates and runs cleanup; error types lift into unions with one matching variant, or that include them with `..E`.
 - Overflow, conversions and lookups come in forms that return optionals, so "can fail" is part of the type.
 - Ignoring a result takes an explicit `_ =`.

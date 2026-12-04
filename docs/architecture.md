@@ -322,7 +322,7 @@ stable text form, which tests of the compiler use.
 | `in` and `for` over ranges, arrays and slices; indexing and slicing; array construction | `check/seq.gm`, `check/index.gm`, `check/array_ctor.gm` |
 | literal inference | `check/infer.gm`, `check/finalize.gm` |
 | function literals, captures and second-class rules | `check/fnlit.gm` |
-| `with`, handler literals and declarations, `resume`, `cancel`; effect operations | `check/handlers.gm`, `check/handler_decls.gm`, `check/perform.gm` |
+| `with`, handler literals and declarations, `resume`, `k.cancel()`; effect operations | `check/handlers.gm`, `check/handler_decls.gm`, `check/perform.gm` |
 | iterators (a `for` over the core `enumerate` becomes the index loop over the slice, without a handler) | `check/iterators.gm` |
 | generic function calls and instances; instances that share one body whatever their `@write` templates | `check/generic.gm`, `check/share.gm` |
 | compile-time evaluation requests (`@static_assert`, constants, array lengths) | `check/consts.gm`, `check/eval_prepare.gm` |
@@ -375,7 +375,7 @@ use `is` and `@hash` on unconstrained type parameters: the map's public construc
 compilation, so mistakes in it surface immediately.
 
 The program's entry is a synthesized function that calls `main` inside the prelude's default
-handlers for the ambient effects it performs: `with heap_allocator(), system_io() { main() }`
+handlers for the ambient effects it performs: `with trapping(heap_allocator()), SystemIo: system_io() { main() }`
 (only the providers for the effects `main` performs), where `system_io()` handles `In`,
 `Clock`, `Rand`, `Fs`, `Net` and `Proc` through the intrinsics above. The ambient effects with
 host-provided handlers (`Out`, `Err`, `Env`) are installed by the runtime itself. Tests run
@@ -444,7 +444,7 @@ call whose large result is returned or stored in a local writes it there. `defer
 loops of a function with nested functions use the same ladder as the TIR path: a block with a
 `defer` is a block scope whose deferred bodies are LIR lists, and a branch out of it to a
 block's end is an exit to a rung for that block. A `with` installs its handler nodes and has
-a `with` scope, and exits between frames, `resume` and `cancel` go through the ladder. The
+a `with` scope, and exits between frames, `resume` and `k.cancel()` go through the ladder. The
 body of a `with … on` is a C function of its own that reaches the frame through a pointer;
 a branch out of it is an exit to a rung of the block it leaves. A large argument read from a
 place is passed in place, and one built from literals comes from static storage
@@ -481,7 +481,7 @@ example lowers to well-formed LIR with nothing left to TIR.
   (each after the computation of its value) and its body, which runs on a fiber when the
   `with` has `on`; leaving it uninstalls them. A `break`, `continue` or `return` to
   another frame (out of a function literal or a clause, `try` in one) is an `Exit`, and
-  `resume` and `cancel` are instructions of their own.
+  `resume` and `k.cancel()` are instructions of their own.
 - **Escapes.** A construct lowering does not handle is kept as a `Tir` instruction holding
   the TIR expression (`Func.escapes` counts them). Only what generic checking leaves in
   generic bodies is one, and those are lowered only in their instances, so the bodies of
@@ -678,7 +678,7 @@ operating system, the architecture, whether it is a Fil-C target and whether `f1
 | `arith.gm`, `builtins.gm` | checked scalar operators; the builtins, system operations, atomics and conversions |
 | `vector.gm` | vector operations as GCC/Clang vector extensions, lane loops where a check applies (§5.6.2) |
 | `helpers.gm` | per-type equality, ordering and hashing |
-| `fiber.gm` | `with … on`, `ctl` performs, `resume`, `cancel`, `@fiber` |
+| `fiber.gm` | `with … on`, `ctl` performs, `resume`, `k.cancel()`, `@fiber` |
 | `borrow.gm`, `constarg.gm` | parameters read in place; static storage for constant arguments |
 | `units.gm`, `names.gm` | splitting a Debug build, or a very large optimized one, into translation units by source file; stable C names, so that an edit changes only the units it concerns |
 | `freestanding.gm`, `wasi.gm` | freestanding targets; WebAssembly for WASI |
@@ -1116,7 +1116,7 @@ moved into a C function of its own, which reaches the enclosing function's frame
 through a pointer, and runs on a fiber whose stack is the given memory. The
 `with` itself becomes the driver loop. A `ctl` perform stores its arguments in a
 request on the fiber's stack and switches to the driver, which calls the clause
-through a small per-site thunk. `resume` and the cancellation by `cancel` are
+through a small per-site thunk. `resume` and the cancellation by `k.cancel()` are
 two more kinds of non-local exit: `resume` ends the clause and tells the driver
 which fiber to switch to; a cancelled fiber unwinds to its base and switches
 back. Fiber records come from a pool and are never freed, and each suspension
@@ -1495,7 +1495,7 @@ released afterwards, and run in the interpreter:
   function. `x := e` parses as an item but is not a declaration, so it is read as a
   statement. Items that are plain `name :: value` bindings are tried as constants first and as
   local variables if that fails. An unfinished input asks for more lines.
-- `main` returns `AllocError!()` so `try` works on allocation.
+- `main` returns `IoError!()` so `try` works on the standard library's I/O.
 - An expression statement is tried as written (it must have type `()`), then as
   `__repl_v := e` followed by `print("{}\n", __repl_v)`.
 - Variables are replayed before the new input, with the output of `Out` and `Err` hidden until

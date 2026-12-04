@@ -65,7 +65,7 @@ eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const 
         }
         .Binary(op, lhs, rhs) => {
             a := l.eval(module, lhs, depth) else return null
-            if op in (ast.BinOp.And, ast.BinOp.Or) {
+            if op in (.And, .Or) {
                 // Both operands are evaluated, as the checker checks both.
                 .Bool(x) := a else return null
                 .Bool(y) := l.eval(module, rhs, depth) else return null

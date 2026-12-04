@@ -45,7 +45,7 @@ pub page_for :: fn(rel: string) -> ?Target needs Alloc {
     } else {
         return null
     }
-    return Target(out: str.format("{}.html", out)!, section: section)
+    return Target(out: str.format("{}.html", out), section: section)
 }
 
 /// Joins `link` onto the directory of `from` (both `/`-separated, repo-relative) and
@@ -54,7 +54,7 @@ resolve :: fn(from, link: string) -> ?string needs Alloc {
     parts := list(string)
     defer parts.deinit()
     if not link.starts_with("/") {
-        for seg in str.split(from, "/") { parts.push(seg)! }
+        for seg in str.split(from, "/") { parts.push(seg) }
         _ = parts.pop()
     }
     for seg in str.split(link, "/") {
@@ -62,17 +62,17 @@ resolve :: fn(from, link: string) -> ?string needs Alloc {
         if seg is ".." {
             _ = parts.pop() else return null
         } else {
-            parts.push(seg)!
+            parts.push(seg)
         }
     }
-    return str.join(parts.items, "/")!
+    return str.join(parts.items, "/")
 }
 
 /// The prefix that leads from a page at `out` back to the site root: `""`, `"../"`, ...
 pub root_prefix :: fn(out: string) -> string needs Alloc {
     buf := list(u8)
     for c in out {
-        if c is '/' { buf.extend("../")! }
+        if c is '/' { buf.extend("../") }
     }
     return buf.items
 }
@@ -81,19 +81,19 @@ pub root_prefix :: fn(out: string) -> string needs Alloc {
 pub relative :: fn(from, to: string) -> string needs Alloc {
     from_parts := list(string)
     defer from_parts.deinit()
-    for seg in str.split(from, "/") { from_parts.push(seg)! }
+    for seg in str.split(from, "/") { from_parts.push(seg) }
     from_dirs := from_parts.items[0..from_parts.items.len - 1]
     to_parts := list(string)
     defer to_parts.deinit()
-    for seg in str.split(to, "/") { to_parts.push(seg)! }
+    for seg in str.split(to, "/") { to_parts.push(seg) }
     common: usize = 0
     while common < from_dirs.len and common + 1 < to_parts.items.len and from_dirs[common] is to_parts.items[common] {
         common += 1
     }
     buf := list(u8)
-    for _ in 0..from_dirs.len - common { buf.extend("../")! }
-    rest := str.join(to_parts.items[common..], "/")!
-    buf.extend(rest)!
+    for _ in 0..from_dirs.len - common { buf.extend("../") }
+    rest := str.join(to_parts.items[common..], "/")
+    buf.extend(rest)
     return buf.items
 }
 
@@ -127,19 +127,19 @@ pub rewrite_link :: fn(dest, src, cur_out, root: string) -> Rewritten needs Allo
     }
     resolved := resolve(src, path) else return Rewritten(dest: dest, target: null)
     if resolved is "README.md" {
-        return Rewritten(dest: str.format("{}index.html{}", root_prefix(cur_out), frag)!, target: resolved)
+        return Rewritten(dest: str.format("{}index.html{}", root_prefix(cur_out), frag), target: resolved)
     }
     if t := page_for(resolved) {
-        return Rewritten(dest: str.format("{}{}", relative(cur_out, t.out), frag)!, target: resolved)
+        return Rewritten(dest: str.format("{}{}", relative(cur_out, t.out), frag), target: resolved)
     }
     kind := if path.ends_with("/") or resolved.len is 0 or is_dir(root, resolved) { "tree" } else { "blob" }
-    url := if resolved.len is 0 { GITHUB } else { str.format("{}/{}/{}", GITHUB, kind, resolved)! }
-    return Rewritten(dest: str.format("{}{}", url, frag)!, target: resolved)
+    url := if resolved.len is 0 { GITHUB } else { str.format("{}/{}/{}", GITHUB, kind, resolved) }
+    return Rewritten(dest: str.format("{}{}", url, frag), target: resolved)
 }
 
 /// Whether `rel`, a path relative to `root`, names a directory.
 is_dir :: fn(root, rel: string) -> bool needs Alloc + Fs {
-    path := if root.len is 0 { rel } else { str.format("{}/{}", root, rel)! }
+    path := if root.len is 0 { rel } else { str.format("{}/{}", root, rel) }
     info := Fs.stat(path) else return false
     return info.kind is .Dir
 }
@@ -152,13 +152,13 @@ with_arena :: fn(body: fn() needs Alloc + Fs) needs Alloc + Fs {
 
 test "mapping" {
     with_arena(fn() {
-        expect_eq(page_for("gamma-spec.md")?.out, "spec.html")
-        expect_eq(page_for("docs/guide/README.md")?.out, "guide/README.html")
-        expect_eq(page_for("docs/std/index.md")?.section, "std")
-        expect_eq(page_for("docs/std/hash/sha256.md")?.out, "std/hash/sha256.html")
-        expect_eq(page_for("docs/std.md")?.out, "docs/std.html")
-        expect_eq(page_for("docs/lint.md")?.out, "docs/lint.html")
-        expect_eq(page_for("CHANGELOG.md")?.out, "changelog.html")
+        expect_eq(page_for("gamma-spec.md")!.out, "spec.html")
+        expect_eq(page_for("docs/guide/README.md")!.out, "guide/README.html")
+        expect_eq(page_for("docs/std/index.md")!.section, "std")
+        expect_eq(page_for("docs/std/hash/sha256.md")!.out, "std/hash/sha256.html")
+        expect_eq(page_for("docs/std.md")!.out, "docs/std.html")
+        expect_eq(page_for("docs/lint.md")!.out, "docs/lint.html")
+        expect_eq(page_for("CHANGELOG.md")!.out, "changelog.html")
         expect(page_for("README.md") is null)
         expect(page_for("lib/x.md") is null)
     })
@@ -186,10 +186,10 @@ test "rewriting" {
         )
         expect_eq(rewrite_link("03-b.md", "docs/guide/02-basics.md", "guide/02-basics.html", "").dest, "03-b.html")
         expect_eq(rewrite_link("../README.md", "docs/lint.md", "docs/lint.html", "").dest, "../index.html")
-        expect_eq(rewrite_link("../lib", "docs/lint.md", "docs/lint.html", "").dest, str.format("{}/tree/lib", g)!)
+        expect_eq(rewrite_link("../lib", "docs/lint.md", "docs/lint.html", "").dest, str.format("{}/tree/lib", g))
         expect_eq(
             rewrite_link("../compiler/main.gm", "docs/lint.md", "docs/lint.html", "").dest,
-            str.format("{}/blob/compiler/main.gm", g)!,
+            str.format("{}/blob/compiler/main.gm", g),
         )
         expect_eq(rewrite_link("https://x.org/a", "docs/lint.md", "docs/lint.html", "").dest, "https://x.org/a")
         expect_eq(rewrite_link("#top", "docs/lint.md", "docs/lint.html", "").dest, "#top")

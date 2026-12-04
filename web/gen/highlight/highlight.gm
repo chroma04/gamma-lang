@@ -28,11 +28,11 @@ pub push_escaped :: fn(out: ^List(u8), s: string) needs Alloc {
             '"' => "&quot;"
             _ => continue
         }
-        out.extend(s[start..i])!
-        out.extend(entity)!
+        out.extend(s[start..i])
+        out.extend(entity)
         start = i + 1
     }
-    out.extend(s[start..])!
+    out.extend(s[start..])
 }
 
 /// Reverses `escape`.
@@ -43,27 +43,27 @@ pub unescape :: fn(s: string) -> string needs Alloc {
         if s[i] is '&' {
             rest := s[i..]
             if rest.starts_with("&lt;") {
-                out.push('<')!
+                out.push('<')
                 i += 4
                 continue
             }
             if rest.starts_with("&gt;") {
-                out.push('>')!
+                out.push('>')
                 i += 4
                 continue
             }
             if rest.starts_with("&quot;") {
-                out.push('"')!
+                out.push('"')
                 i += 6
                 continue
             }
             if rest.starts_with("&amp;") {
-                out.push('&')!
+                out.push('&')
                 i += 5
                 continue
             }
         }
-        out.push(s[i])!
+        out.push(s[i])
         i += 1
     }
     return out.items
@@ -100,11 +100,11 @@ pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
         gap(out, src[pos..lo])
         text := src[lo..hi]
         if c := class(src, tokens, i) {
-            out.extend("<span class=\"")!
-            out.extend(c)!
-            out.extend("\">")!
+            out.extend("<span class=\"")
+            out.extend(c)
+            out.extend("\">")
             push_escaped(out, text)
-            out.extend("</span>")!
+            out.extend("</span>")
         } else {
             push_escaped(out, text)
         }
@@ -128,7 +128,7 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
             null
         }
         .Str(_) => "s"
-        .Int(_) => if src[usize(tok.span.lo)..].starts_with("'") { "s" } else { "n" }
+        .Int(_) => if src[tok.span.lo..].starts_with("'") { "s" } else { "n" }
         .Float(_) => "n"
         .Intrinsic(_), .Attribute(_) => "a"
         _ => null
@@ -166,9 +166,9 @@ gap :: fn(out: ^List(u8), text: string) needs Alloc {
         line := str.find(rest, "//")
         block := str.find(rest, "/*")
         start := if line is not null and block is not null {
-            if line? < block? { line? } else { block? }
+            if line! < block! { line! } else { block! }
         } else if line is not null {
-            line?
+            line!
         } else {
             block else {
                 push_escaped(out, rest)
@@ -182,9 +182,9 @@ gap :: fn(out: ^List(u8), text: string) needs Alloc {
         } else {
             block_len(comment)
         }
-        out.extend("<span class=\"c\">")!
+        out.extend("<span class=\"c\">")
         push_escaped(out, comment[..len])
-        out.extend("</span>")!
+        out.extend("</span>")
         rest = comment[len..]
     }
 }
@@ -225,7 +225,7 @@ plain :: fn(html: string) -> string needs Alloc {
         } else if c is '>' and in_tag {
             in_tag = false
         } else if not in_tag {
-            out.push(c)!
+            out.push(c)
         }
     }
     return unescape(out.items)

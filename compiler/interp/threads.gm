@@ -13,7 +13,7 @@ process :: import "std/process"
 thread :: import "std/thread"
 
 /// How many calls or loop iterations a thread runs before letting another one in.
-SLICE: u32 : 2000
+SLICE :: u32(2000)
 
 ThreadState :: union {
     Ready
@@ -52,16 +52,16 @@ pub Threads :: struct {
 
 threads :: fn() -> Threads needs Alloc {
     l := list(ThreadRec)
-    l.push(ThreadRec(coro: 0, state: .Ready, joined: false))!
+    l.push(ThreadRec(coro: 0, state: .Ready, joined: false))
     return Threads(list: l, cur: 0, since_yield: 0, futex_seq: 0, fatal: null, exit: null)
 }
 
 /// Called at each call and loop iteration: now and then, lets another thread run.
 tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
     th := &m.threads
-    if th.list.len is 1 { return () }
+    if th.list.len is 1 { return }
     th.since_yield += 1
-    if th.since_yield < SLICE { return () }
+    if th.since_yield < SLICE { return }
     th.since_yield = 0
     try m.switch_thread(span)
 }
@@ -69,7 +69,7 @@ tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
 /// Whether thread `t` can run now.
 runnable :: fn(m: ^Machine, t: ^const ThreadRec, now: ?u64) -> bool => match t.state {
     .Ready => true
-    .Join(h) => m.threads.list[usize(h)].state is .Done
+    .Join(h) => m.threads.list[h].state is .Done
     .Sleep(deadline) => now is not null and (now else 0) >= deadline
     .Host(done) => @atomic_load(done, .Acquire) is not 0
     .Futex(seen, ?deadline) => seen is not m.threads.futex_seq or (deadline is not null and now is not null and (now else 0) >= (deadline else 0))
@@ -81,7 +81,7 @@ runnable :: fn(m: ^Machine, t: ^const ThreadRec, now: ?u64) -> bool => match t.s
 switch_thread :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
     th := &m.threads
     me := th.cur
-    th.list[usize(me)].coro = m.fib.cur
+    th.list[me].coro = m.fib.cur
     n := th.list.len
     while true {
         now: ?u64 = null
@@ -99,11 +99,11 @@ switch_thread :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Run {
             th.cur = i.to(u32)
             _ = m.handoff(t.coro, .None)
             m.threads.cur = me
-            if m.threads.list[usize(me)].state is .Ready { return m.check_fatal() }
+            if m.threads.list[me].state is .Ready { return m.check_fatal() }
             // Woken to find this thread still blocked: look again.
             break
         }
-        if m.runnable(&th.list[usize(me)], now) { continue }
+        if m.runnable(&th.list[me], now) { continue }
         // Nobody can run: sleep until the earliest deadline, if there is one.
         earliest: ?u64 = null
         for t in th.list {
@@ -147,25 +147,25 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
     match op {
         .ThreadSpawn => {
             addr := m.ptr_of(vals[0])
-            f := m.fn_from_addr(addr) else return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr)!)
-            arg := make(u8, vals[1].len.max(1))!
+            f := m.fn_from_addr(addr) else return !m.trap(span, str.format("a thread started from an invalid function pointer {:#x}", addr))
+            arg := make(u8, vals[1].len.max(1))
             arg[0..vals[1].len].copy_from(vals[1])
             id := m.threads.list.len.to(u32)
             c := m.new_coro(.Thread(f, arg[0..vals[1].len], span), id)
-            m.threads.list.push(ThreadRec(coro: c, state: .Ready, joined: false))!
+            m.threads.list.push(ThreadRec(coro: c, state: .Ready, joined: false))
             m.put_uint(res, u128(id))
         }
         .ThreadJoin => {
             h := m.get_int(m.s.tys.int(true, 64), vals[0]).bits(i128)
             // An unknown thread is `IoError.Other(ESRCH)`.
-            if h <= 0 or h >= i128(m.threads.list.len) or m.threads.list[usize(h.to(u32))].joined {
+            if h <= 0 or h >= i128(m.threads.list.len) or m.threads.list[h.to(u32)].joined {
                 m.put_uint(res, 0 -% u128(1003))
-                return ()
+                return
             }
             t := h.to(u32)
-            m.threads.list[usize(t)].joined = true
-            if m.threads.list[usize(t)].state is not .Done {
-                m.threads.list[usize(m.threads.cur)].state = .Join(t)
+            m.threads.list[t].joined = true
+            if m.threads.list[t].state is not .Done {
+                m.threads.list[m.threads.cur].state = .Join(t)
                 try m.switch_thread(span)
             }
             try m.check_fatal()
@@ -173,11 +173,11 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
         }
         .ThreadDetach => {
             h := m.get_int(m.s.tys.int(true, 64), vals[0]).bits(i128)
-            if h <= 0 or h >= i128(m.threads.list.len) or m.threads.list[usize(h.to(u32))].joined {
+            if h <= 0 or h >= i128(m.threads.list.len) or m.threads.list[h.to(u32)].joined {
                 m.put_uint(res, 0 -% u128(1003))
-                return ()
+                return
             }
-            m.threads.list[usize(h.to(u32))].joined = true
+            m.threads.list[h.to(u32)].joined = true
             m.put_uint(res, 0)
         }
         .ThreadYield => try m.switch_thread(span)
@@ -191,7 +191,7 @@ thread_op :: fn(m: ^Machine, span: source.Span, op: tir.SysOp, vals: [][]u8, res
                 timeout := m.get_int(m.s.tys.int(true, 64), vals[2]).bits(i128)
                 deadline: ?u64 = null
                 if timeout >= 0 { deadline = Clock.now().ns +| timeout.wrap(u64) }
-                m.threads.list[usize(m.threads.cur)].state = .Futex(m.threads.futex_seq, deadline)
+                m.threads.list[m.threads.cur].state = .Futex(m.threads.futex_seq, deadline)
                 try m.switch_thread(span)
             }
             m.put_uint(res, 0)
@@ -214,7 +214,7 @@ thread_main :: fn(m: ^Machine, f: u32, arg: []u8, span: source.Span) needs Run {
         if .Exit(c) := fl {
             if m.threads.exit is null { m.threads.exit = c }
         } else if m.threads.fatal is null {
-            t: ^Trap = if .Trap(x) := fl { x } else { new(Trap(message: "internal error: control flow left a thread", span: span, trace: list(TraceCall)))! }
+            t: ^Trap = if .Trap(x) := fl { x } else { new(Trap(message: "internal error: control flow left a thread", span: span, trace: list(TraceCall))) }
             m.threads.fatal = t
         }
     }
@@ -225,9 +225,9 @@ thread_main :: fn(m: ^Machine, f: u32, arg: []u8, span: source.Span) needs Run {
 sleep :: fn(m: ^Machine, span: source.Span, ns: u64) -> Flow!() needs Run {
     if m.threads.list.len is 1 {
         Clock.sleep(Duration(ns: ns))
-        return ()
+        return
     }
-    m.threads.list[usize(m.threads.cur)].state = .Sleep(Clock.now().ns +| ns)
+    m.threads.list[m.threads.cur].state = .Sleep(Clock.now().ns +| ns)
     try m.switch_thread(span)
 }
 
@@ -286,12 +286,12 @@ connected :: fn(r: IoError!net.Socket) -> HostResult {
 /// Makes the call `op`, which may block (reading a pipe, waiting for a connection), on a
 /// host thread while the other threads go on.
 on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!HostResult needs Run {
-    j := new(HostCall(op: op, result: HostResult(count: 0), done: 0))!
+    j := new(HostCall(op: op, result: HostResult(count: 0), done: 0))
     t := thread.spawn(host_main, j) else e => {
         destroy(j)
         return HostResult(count: !e)
     }
-    m.threads.list[usize(m.threads.cur)].state = .Host(&j.done)
+    m.threads.list[m.threads.cur].state = .Host(&j.done)
     r := m.switch_thread(span)
     thread.join(t)
     result := j.result

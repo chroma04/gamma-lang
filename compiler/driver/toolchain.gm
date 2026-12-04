@@ -59,15 +59,15 @@ host_from_env :: fn(optimized: bool) -> string!Toolchain needs Alloc + Env + Fs 
 from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
     t := Toolchain(cc: words_of(DEFAULT_CC, null), cflags: empty_slice(string), ldflags: empty_slice(string))
     if c := cc {
-        words := pkg.split_words(c) else e => { return !str.format("cannot read CC: {}", e)! }
+        words := pkg.split_words(c) else e => { return !str.format("cannot read CC: {}", e) }
         if words.len > 0 { t.cc = words.items }
     }
     if f := cflags {
-        words := pkg.split_words(f) else e => { return !str.format("cannot read CFLAGS: {}", e)! }
+        words := pkg.split_words(f) else e => { return !str.format("cannot read CFLAGS: {}", e) }
         t.cflags = words.items
     }
     if f := ldflags {
-        words := pkg.split_words(f) else e => { return !str.format("cannot read LDFLAGS: {}", e)! }
+        words := pkg.split_words(f) else e => { return !str.format("cannot read LDFLAGS: {}", e) }
         t.ldflags = words.items
     }
     return t
@@ -84,10 +84,10 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
             end := sdk.len
             while end > 0 and (sdk[end - 1] is '/' or sdk[end - 1] is '\\') { end -= 1 }
             root := sdk[0..end]
-            cc = str.format("{} {}", pkg.quote_word(str.format("{}/bin/clang", root)!), pkg.quote_word(str.format("--sysroot={}/share/wasi-sysroot", root)!))!
+            cc = str.format("{} {}", pkg.quote_word(str.format("{}/bin/clang", root)), pkg.quote_word(str.format("--sysroot={}/share/wasi-sysroot", root)))
         }
     }
-    return for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)!), load.program_on_path("clang"))
+    return for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)), load.program_on_path("clang"))
 }
 
 /// The toolchain for `triple` given the values of `CC`, `CFLAGS` and `LDFLAGS` and whether
@@ -103,7 +103,7 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
 /// `target_for`.
 for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_clang: bool) -> string!Toolchain needs Alloc {
     if triple.len is 0 or has_white_space(triple) {
-        return !str.format("`{}` is not a target triple (such as `aarch64-linux-gnu`)", triple)!
+        return !str.format("`{}` is not a target triple (such as `aarch64-linux-gnu`)", triple)
     }
     if c := cc {
         t := try from_vars(c, cflags, ldflags)
@@ -114,25 +114,25 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
         }
         if not names_target {
             words := list(string)
-            words.extend(t.cc)!
+            words.extend(t.cc)
             if str.contains(prog, "clang") {
-                words.push(str.format("--target={}", triple)!)!
+                words.push(str.format("--target={}", triple))
             } else if prog is "zig" and t.cc.len > 1 and (t.cc[1] is "cc" or t.cc[1] is "c++") {
-                words.push("-target")!
-                words.push(triple)!
+                words.push("-target")
+                words.push(triple)
             }
             t.cc = words.items
         }
         return t
     }
     t := try from_vars(null, cflags, ldflags)
-    gcc := str.format("{}-gcc", triple)!
+    gcc := str.format("{}-gcc", triple)
     if have_gcc {
         t.cc = words_of(gcc, null)
     } else if have_clang {
-        t.cc = words_of("clang", str.format("--target={}", triple)!)
+        t.cc = words_of("clang", str.format("--target={}", triple))
     } else {
-        return !str.format("no C compiler for the target `{}`: `{}-gcc` and `clang` are not on PATH; install a cross compiler or set CC", triple, triple)!
+        return !str.format("no C compiler for the target `{}`: `{}-gcc` and `clang` are not on PATH; install a cross compiler or set CC", triple, triple)
     }
     return t
 }
@@ -140,8 +140,8 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
 /// One or two words as a list.
 words_of :: fn(a: string, b: ?string) -> []const string needs Alloc {
     l := list(string)
-    l.push(a)!
-    if w := b { l.push(w)! }
+    l.push(a)
+    if w := b { l.push(w) }
     return l.items
 }
 
@@ -181,14 +181,14 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
     r := t
     if cflags.len > 0 {
         words := list(string)
-        words.extend(cflags)!
-        words.extend(t.cflags)!
+        words.extend(cflags)
+        words.extend(t.cflags)
         r.cflags = words.items
     }
     if ldflags.len > 0 {
         words := list(string)
-        words.extend(ldflags)!
-        words.extend(t.ldflags)!
+        words.extend(ldflags)
+        words.extend(t.ldflags)
         r.ldflags = words.items
     }
     return r
@@ -199,15 +199,15 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
 pub target :: fn(t: ^const Toolchain) -> string!load.Target needs Alloc + Proc {
     if is_default(t) { return load.host_target() }
     m := try macros(t)
-    return target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e)! }
+    return target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
 }
 
 /// As `target`, and checks that the compiler produces code for the target triple `triple`
 /// (its architecture, operating system and byte order).
 target_for :: fn(t: ^const Toolchain, triple: string) -> string!load.Target needs Alloc + Proc {
     m := try macros(t)
-    tg := target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e)! }
-    check_triple(triple, m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e)! }
+    tg := target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
+    check_triple(triple, m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
     return tg
 }
 
@@ -216,27 +216,24 @@ macros :: fn(t: ^const Toolchain) -> string!string needs Alloc + Proc {
     tail := [5]string("-dM", "-E", "-x", "c", "-")
     argv := pkg.command(t, empty_slice(string), tail[..])
     out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) else e => {
-        return !str.format("cannot run the C compiler `{}`: {}", pkg.display(t), run_error(e))!
+        return !str.format("cannot run the C compiler `{}`: {}", pkg.display(t), run_error(e))
     }
     if not process.success(out.status) {
-        return !str.format("cannot ask the C compiler `{}` for its target:\n{}", pkg.display(t), string(out.err.items))!
+        return !str.format("cannot ask the C compiler `{}` for its target:\n{}", pkg.display(t), string(out.err.items))
     }
     return string(out.out.items)
 }
 
 /// An error of starting a program as the operating system words it.
 #allow("needless-pub")
-pub run_error :: fn(e: process.RunError) -> string needs Alloc => match e {
-    .Io(io) => pkg.io_message(io)
-    .Alloc(_) => "out of memory"
-}
+pub run_error :: fn(e: IoError) -> string needs Alloc => pkg.io_message(e)
 
 /// The command prefix from `GAMMA_RUNNER` that runs executables built for another machine
 /// (`qemu-s390x -L /usr/s390x-linux-gnu`), empty when it is unset.
 #allow("needless-pub")
 pub runner_from_env :: fn() -> string!List(string) needs Alloc + Env {
     v := Env.var("GAMMA_RUNNER") else return list(string)
-    return pkg.split_words(v) else e => { return !str.format("cannot read GAMMA_RUNNER: {}", e)! }
+    return pkg.split_words(v) else e => { return !str.format("cannot read GAMMA_RUNNER: {}", e) }
 }
 
 /// The command prefix that runs the executable `exe`: `GAMMA_RUNNER` if it is set;
@@ -246,7 +243,7 @@ pub runner_for :: fn(exe: string) -> string!List(string) needs Alloc + Env {
     runner := try runner_from_env()
     if runner.len is 0 and exe.ends_with(".wasm") {
         words := list(string)
-        words.extend(WASI_RUNNER[..])!
+        words.extend(WASI_RUNNER[..])
         return words
     }
     return runner
@@ -272,7 +269,7 @@ pub strip_wasm_trap_report :: fn(stderr: string) -> string {
 /// target triple `triple`. The error completes the sentence "the C compiler … ".
 check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
     parts := list(string)
-    for p in str.split(triple, "-") { parts.push(p)! }
+    for p in str.split(triple, "-") { parts.push(p) }
     arch := parts[0]
     rest := parts[1..]
     // The architecture's own macros, and whether it is big-endian.
@@ -315,14 +312,14 @@ check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
         }
         "wasm32" => { m1 = "__wasm32__" }
         "loongarch64" => { m1 = "__loongarch64" }
-        _ => return !str.format("cannot be checked against `{}`: unknown architecture `{}`", triple, arch)!
+        _ => return !str.format("cannot be checked against `{}`: unknown architecture `{}`", triple, arch)
     }
     if not defined(macros, m1) and (m2.len is 0 or not defined(macros, m2)) {
-        return !str.format("does not target the architecture of `{}` (it does not define {})", triple, m1)!
+        return !str.format("does not target the architecture of `{}` (it does not define {})", triple, m1)
     }
     tg := try target_from_macros(macros)
     if big is tg.little_endian {
-        return !str.format("targets a {}-endian machine, but `{}` is {}-endian", if tg.little_endian { "little" } else { "big" }, triple, if big { "big" } else { "little" })!
+        return !str.format("targets a {}-endian machine, but `{}` is {}-endian", if tg.little_endian { "little" } else { "big" }, triple, if big { "big" } else { "little" })
     }
     os_name: string = ""
     os_macro: string = ""
@@ -338,9 +335,9 @@ check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
         os_name, os_macro = "WASI", "__wasi__"
     }
     if os_macro.len > 0 and not defined(macros, os_macro) {
-        return !str.format("does not target {}, which `{}` names", os_name, triple)!
+        return !str.format("does not target {}, which `{}` names", os_name, triple)
     }
-    return ()
+    return
 }
 
 any_starts :: fn(words: []const string, prefix: string) -> bool {
@@ -380,7 +377,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
             name = kv.before
             value = str.trim(kv.after)
         }
-        if name.len > 0 { defs.put(name, value)! }
+        if name.len > 0 { defs.put(name, value) }
     }
     num :: fn(m: string) -> ?u64 {
         v := defs.get(m) else return null
@@ -389,7 +386,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
     }
     ptr_bytes := num("__SIZEOF_POINTER__") else return !"does not define __SIZEOF_POINTER__"
     if ptr_bytes is not 4 and ptr_bytes is not 8 {
-        return !str.format("targets {}-byte pointers; only 4 and 8 are supported", ptr_bytes)!
+        return !str.format("targets {}-byte pointers; only 4 and 8 are supported", ptr_bytes)
     }
     if defs.get("__SIZEOF_INT128__") is null {
         return !"targets a machine without `__int128`, which the C back end needs (a 64-bit target)"

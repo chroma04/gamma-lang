@@ -11,7 +11,7 @@ first_negative :: fn(xs: []const i32) -> ?usize {
 
 squares :: fn(n: u32) -> List(u32) needs Alloc {
     l := list(u32)
-    for k in 0..n { l.push(k * k)! }
+    for k in 0..n { l.push(k * k) }
     return l
 }
 

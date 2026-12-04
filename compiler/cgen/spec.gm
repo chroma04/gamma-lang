@@ -22,7 +22,7 @@ pub SpecKey :: struct {
 
 /// The deepest nesting of specializations: a recursive iterator would otherwise nest
 /// without end.
-MAX_SPEC_DEPTH: u32 : 3
+MAX_SPEC_DEPTH :: u32(3)
 
 /// In a specialized clone, a perform of the effect it is specialized for, outside any
 /// `with` of the clone, calls the clause of the handler literal directly: the handler's
@@ -35,20 +35,20 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
     if key.eff is not id or fg.cx is not "cx" or fg.outlined or fg.g.prog.is_ctl(effect_.eff, op) { return null }
     clauses := fg.g.prog.handler_lit(key.hid).clauses
     if usize(op) >= clauses.len { return null }
-    clause := clauses[usize(op)]
+    clause := clauses[op]
     def := fg.g.prog.func(clause)
     if def.params.len is not tys.len or not (def.ret is ret) { return null }
     for i, p in enumerate(def.params) {
-        if not (def.locals[usize(p)].ty is tys[i]) { return null }
+        if not (def.locals[p].ty is tys[i]) { return null }
     }
     outer := key.outer
     name := fg.g.clause_name(clause, outer)
     args := fg.gamma_args(vals, tys)
     r := ""
     if fg.g.ty.by_ref(ret) {
-        r = fg.out_call(ret, name, str.format(", cx->env, cx->hctx, cx{}", args)!)
+        r = fg.out_call(ret, name, str.format(", cx->env, cx->hctx, cx{}", args))
     } else {
-        call := str.format("{}(cx->env, cx->hctx, cx{})", name, args)!
+        call := str.format("{}(cx->env, cx->hctx, cx{})", name, args)
         r = fg.call_result(ret, call)
     }
     // A clause that cannot exit needs no test after it: the common loop body.

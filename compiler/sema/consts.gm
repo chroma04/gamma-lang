@@ -18,7 +18,7 @@ const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> 
     // Any other initializer of a declared type is checked as an expression, with the
     // function bodies.
     if t := expected {
-        s.pending_consts.push(PendingConst(module: module, init: e, ty: t))!
+        s.pending_consts.push(PendingConst(module: module, init: e, ty: t))
         return t
     }
     s.unsupported(e.span, "this constant expression")
@@ -34,7 +34,7 @@ check_default :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) needs L
         _ = hook(s, module, d, ty, "<default>", d.span)
         return
     }
-    s.pending_consts.push(PendingConst(module: module, init: d, ty: ty))!
+    s.pending_consts.push(PendingConst(module: module, init: d, ty: ty))
 }
 
 /// The type of `e` if gamma can tell that it is a valid constant expression (of type
@@ -185,11 +185,11 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
     if s.l.diags.list.len is not errors or s.tys.is_error(t) { return null }
     .Adt(id, gargs) := s.tys.kind(t) else return null
     if gargs.len > 0 { return null }
-    .Struct(def) := s.adts[usize(id)].kind else return null
-    if s.adts[usize(id)].has_using { return null }
+    .Struct(def) := s.adts[id].kind else return null
+    if s.adts[id].has_using { return null }
     // Every field by name, once; the others have defaults.
     given := list(bool)
-    for _ in def.fields { given.push(false)! }
+    for _ in def.fields { given.push(false) }
     for arg in args {
         .Named(n, x) := arg.kind else return null
         found: ?usize = null
@@ -204,7 +204,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
         given[i] = true
         if s.const_check(module, &x, def.fields[i].ty) is null { return null }
     }
-    defaults := s.adts[usize(id)].defaults
+    defaults := s.adts[id].defaults
     for i, g in enumerate(given.items) {
         if not g and not (i < defaults.len and defaults[i]) { return null }
     }
@@ -212,7 +212,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
 }
 
 /// Whether field `f` of struct `id` may be named in `module` (§3.3).
-field_visible :: fn(s: ^const Sema, module: usize, id: u32, f: ^const FieldDef) -> bool => s.visible(f.vis, s.adts[usize(id)].module, module)
+field_visible :: fn(s: ^const Sema, module: usize, id: u32, f: ^const FieldDef) -> bool => s.visible(f.vis, s.adts[id].module, module)
 
 /// Whether `e` is an untyped constant expression whose value is a valid value of type
 /// `t` (or of the type an optional `t` holds).

@@ -19,10 +19,9 @@ pub(package) parse_toml :: fn(text: string) -> TomlError![]toml.Entry needs Allo
         return !match e {
             .Invalid(x) => toml_error(text, x.at, x.what)
             .TooDeep(at) => toml_error(text, at, "nested too deeply")
-            .Alloc(_) => TomlError(line: 1, message: "out of memory")
         }
     }
-    return toml.as_table(doc.root)?
+    return toml.as_table(doc.root)!
 }
 
 toml_error :: fn(text: string, at: usize, message: string) -> TomlError {
@@ -57,9 +56,9 @@ json = { path = "../json" }
 name = 'a'
 ``
         doc := ok(parse_toml(text))
-        pkg := toml.as_table(find(doc, "package")?.value)?
-        expect_eq(toml.as_string(find(pkg, "name")?.value), "app")
-        deps := toml.as_table(find(doc, "dependencies")?.value)?
+        pkg := toml.as_table(find(doc, "package")!.value)!
+        expect_eq(toml.as_string(find(pkg, "name")!.value), "app")
+        deps := toml.as_table(find(doc, "dependencies")!.value)!
         expect_eq(deps.len, 2)
         expect_eq(deps[1].key, "util")
         expect_eq(line_of(text, deps[1]), 7)

@@ -19,37 +19,37 @@
 //! The module also has integer functions, generic over every integer type: `gcd`,
 //! `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor`.
 
-SIGN_MASK: u64 : 0x8000_0000_0000_0000
-ABS_MASK: u64 : 0x7fff_ffff_ffff_ffff
-FRAC_MASK: u64 : 0x000f_ffff_ffff_ffff
-HIDDEN_BIT: u64 : 0x0010_0000_0000_0000
+SIGN_MASK :: u64(0x8000_0000_0000_0000)
+ABS_MASK :: u64(0x7fff_ffff_ffff_ffff)
+FRAC_MASK :: u64(0x000f_ffff_ffff_ffff)
+HIDDEN_BIT :: u64(0x0010_0000_0000_0000)
 
 // ---------------------------------------------------------------------------
 // Constants
 
 /// Positive infinity.
-pub inf: f64 : (0x7ff0_0000_0000_0000u64).bits(f64)
+pub inf :: (0x7ff0_0000_0000_0000u64).bits(f64)
 
 /// A quiet NaN.
-pub nan: f64 : (0x7ff8_0000_0000_0000u64).bits(f64)
+pub nan :: (0x7ff8_0000_0000_0000u64).bits(f64)
 
 /// The ratio of a circle's circumference to its diameter.
-pub pi: f64 : 3.14159265358979323846264338327950288
+pub pi :: f64(3.14159265358979323846264338327950288)
 
 /// Twice `pi`, the number of radians in a full turn.
-pub tau: f64 : 6.28318530717958647692528676655900577
+pub tau :: f64(6.28318530717958647692528676655900577)
 
 /// Euler's number, the base of the natural logarithm.
-pub e: f64 : 2.71828182845904523536028747135266250
+pub e :: f64(2.71828182845904523536028747135266250)
 
 /// The natural logarithm of 2.
-pub ln2: f64 : 0.693147180559945309417232121458176568
+pub ln2 :: f64(0.693147180559945309417232121458176568)
 
 /// The natural logarithm of 10.
-pub ln10: f64 : 2.30258509299404568401799145468436421
+pub ln10 :: f64(2.30258509299404568401799145468436421)
 
 /// The square root of 2.
-pub sqrt2: f64 : 1.41421356237309504880168872420969808
+pub sqrt2 :: f64(1.41421356237309504880168872420969808)
 
 // ---------------------------------------------------------------------------
 // Sign, rounding and remainder

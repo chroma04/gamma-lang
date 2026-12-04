@@ -45,10 +45,6 @@ binop_of :: fn(t: Token) -> ?BinOp => match t {
 
 peek :: fn(p: ^Parser) -> ?Spanned => p.toks.get(p.i)
 
-node :: fn(e: Expr, pos: usize) -> CalcError!^Expr needs Alloc {
-    return new(e) else err => !CalcError(kind: .Memory(err), pos: pos)
-}
-
 /// Parses a whole line: `expr` or `name = expr`. Anything left over is an error.
 parse :: fn(toks: []const Spanned, end_pos: usize) -> CalcError!Stmt needs Alloc {
     p := Parser(toks: toks, end_pos: end_pos)
@@ -80,7 +76,7 @@ parse_binary :: fn(p: ^Parser, min_prec: u32) -> CalcError!^Expr needs Alloc {
         p.i += 1
         // Left-associative operators demand a strictly tighter right side.
         rhs := try p.parse_binary(if op is .Pow { q } else { q + 1 })
-        lhs = try node(Expr.Bin(op: op, lhs: lhs, rhs: rhs, pos: t.pos), t.pos)
+        lhs = new(Expr.Bin(op: op, lhs: lhs, rhs: rhs, pos: t.pos))
     }
     return lhs
 }
@@ -90,10 +86,10 @@ parse_prefix :: fn(p: ^Parser) -> CalcError!^Expr needs Alloc {
     t := p.peek() else return !CalcError(kind: .UnexpectedEnd, pos: p.end_pos)
     p.i += 1
     return match t.tok {
-        .Num(v) => try node(Expr.Num(v), t.pos)
+        .Num(v) => new(Expr.Num(v))
         .Minus => {
             operand := try p.parse_binary(prec(.Pow))
-            try node(Expr.Neg(operand: operand, pos: t.pos), t.pos)
+            new(Expr.Neg(operand: operand, pos: t.pos))
         }
         .LParen => {
             inner := try p.parse_binary(1)
@@ -114,10 +110,10 @@ parse_prefix :: fn(p: ^Parser) -> CalcError!^Expr needs Alloc {
                         return !CalcError(kind: .UnexpectedToken, pos: close.pos)
                     }
                     p.i += 1
-                    return try node(Expr.Call(name: name, arg: arg, pos: t.pos), t.pos)
+                    return new(Expr.Call(name: name, arg: arg, pos: t.pos))
                 }
             }
-            try node(Expr.Var(name: name, pos: t.pos), t.pos)
+            new(Expr.Var(name: name, pos: t.pos))
         }
         _ => return !CalcError(kind: .UnexpectedToken, pos: t.pos)
     }

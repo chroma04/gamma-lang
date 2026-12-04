@@ -6,16 +6,16 @@
 //! test "a deque" {
 //!     d := dq.deque(u32)                   // captures the current allocator
 //!     defer d.deinit()
-//!     ok(d.push_back(2))
-//!     ok(d.push_front(1))
-//!     got := ok(collect(d.items()))
+//!     d.push_back(2)
+//!     d.push_front(1)
+//!     got := collect(d.items())
 //!     defer got.deinit()
 //!     expect_eq(got.items, [_]u32(1, 2)[..])
 //! }
 //! ```
 //!
-//! Like `List`, a deque keeps the allocator it was created with, performs no `Alloc`
-//! afterwards, and reports a failed growth as `AllocError`. Operations at either end
+//! Like `List`, a deque keeps the allocator it was created with and grows from it;
+//! running out of memory performs `Alloc.exhausted`. Operations at either end
 //! take constant time (amortized when they grow the buffer). The ring is stored in
 //! one block of `cap` elements; the element at logical index `i` lives in slot
 //! `(head + i) mod cap`.
@@ -27,6 +27,10 @@ pub Deque :: struct(T: type) {
     count: usize
     alloc: Allocator
 }
+
+/// The allocator the deque grows from. Installed with `with d.allocator() { … }`, it lets
+/// code without `Alloc` grow the deque, trapping if memory runs out.
+pub allocator :: fn(T: type, d: ^const Deque(T)) -> Allocator => d.alloc
 
 /// An empty deque using the current allocator. It allocates on the first push.
 pub deque :: fn(T: type) -> Deque(T) needs Alloc {
@@ -50,16 +54,16 @@ pub is_empty :: fn(T: type, d: ^const Deque(T)) -> bool => d.count is 0
 pub capacity :: fn(T: type, d: ^const Deque(T)) -> usize => d.buf.len
 
 /// Makes room for at least `extra` more elements without further allocation.
-pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) -> AllocError!() {
+pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc {
     n := d.count
     cap := d.buf.len
-    if cap - n >= extra { return () }
-    if extra > @max_value(usize) - n { return !.OutOfMemory }
+    if cap - n >= extra { return }
+    if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), @align_of(T)) }
     new_cap := n + extra
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
     if cap is 0 and new_cap < 4 { new_cap = 4 }
-    if @size_of(T) > 0 and new_cap > @max_value(usize) / @size_of(T) { return !.OutOfMemory }
-    raw := d.alloc.vt.alloc(d.alloc.data, @size_of(T) * new_cap, @align_of(T)) else return !.OutOfMemory
+    if @size_of(T) > 0 and new_cap > @max_value(usize) / @size_of(T) { Alloc.exhausted(@max_value(usize), @align_of(T)) }
+    raw := d.alloc.vt.alloc(d.alloc.data, @size_of(T) * new_cap, @align_of(T)) else Alloc.exhausted(@size_of(T) * new_cap, @align_of(T))
     p := raw.cast([^]T)
     // Unroll the ring: the new block starts with the front element.
     for i in 0..n { p[i] = d.buf[slot(d, i)] }
@@ -68,24 +72,24 @@ pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) -> AllocError!() {
     }
     d.buf = p[0..new_cap]
     d.head = 0
-    return ()
+    return
 }
 
 /// Appends `x` at the back.
-pub push_back :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!() {
-    try reserve(d, 1)
+pub push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
+    reserve(d, 1)
     d.buf[slot(d, d.count)] = x
     d.count += 1
-    return ()
+    return
 }
 
 /// Prepends `x` at the front.
-pub push_front :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!() {
-    try reserve(d, 1)
+pub push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
+    reserve(d, 1)
     d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 }
     d.buf[d.head] = x
     d.count += 1
-    return ()
+    return
 }
 
 /// Removes and returns the last element.

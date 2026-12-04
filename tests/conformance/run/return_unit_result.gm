@@ -1,0 +1,21 @@
+// `return` alone is `return ()`, which a function returning `E!()` takes as a success, and
+// one returning `?()` as present (§8.7).
+Fail :: union { Odd }
+
+check :: fn(n: u32) -> Fail!() needs Out {
+    if n % 2 is 1 { return !.Odd }
+    if n is 0 { return }
+    print("even {}\n", n)
+}
+
+seen :: fn(n: u32) -> ?() {
+    if n > 0 { return }
+    return null
+}
+
+main :: fn() needs Out {
+    for n in [3]u32(0, 1, 4) {
+        if check(n) is !.Odd { print("odd {}\n", n) } else { print("ok {}\n", n) }
+    }
+    print("{} {}\n", seen(1) is not null, seen(0) is null)
+}

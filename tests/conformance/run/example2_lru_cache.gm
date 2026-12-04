@@ -48,19 +48,19 @@ get :: fn(K, V: type, c: ^Lru(K, V), key: K) -> ?V {
 }
 
 // Returns the evicted key, if any.
-put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> AllocError!?K needs Alloc {
+put :: fn(K, V: type, c: ^Lru(K, V), key: K, val: V) -> ?K needs Alloc {
     if n := c.index.get(key) {
         n.val = val
         unlink(c, n)
         push_front(c, n)
         return null
     }
-    n := try new(T: Node(K, V), Node(K, V)(key: key, val: val))
+    n := new(T: Node(K, V), Node(K, V)(key: key, val: val))
     errdefer destroy(n)
-    try c.index.put(key, n)
+    c.index.put(key, n)
     push_front(c, n)
     if c.index.len() > c.cap {
-        victim := c.tail?
+        victim := c.tail!
         unlink(c, victim)
         evicted := victim.key
         _ = c.index.remove(evicted)
@@ -104,20 +104,20 @@ show :: fn(c: ^const Lru(u32, string)) needs Out {
     print("\n")
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     c := lru(u32, string, 3)
     defer free_all(&c)
     names := [_]string("zero", "one", "two", "three", "four", "five")
     for i in 0..4 {
-        ev := try put(&c, i, names[i])
+        ev := put(&c, i, names[i])
         if k := ev { print("put {} evicted {}\n", i, k) }
     }
     show(&c)
     print("get 2 -> {}\n", get(&c, 2))
     print("get 0 -> {}\n", get(&c, 0))
     show(&c)
-    _ = try put(&c, 4, "four")
-    _ = try put(&c, 2, "TWO")
+    _ = put(&c, 4, "four")
+    _ = put(&c, 2, "TWO")
     show(&c)
     for k in oldest_first(&c) { print("old {}\n", k) }
 

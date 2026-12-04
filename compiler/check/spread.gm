@@ -29,31 +29,31 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         match a.kind {
             .Named(n, _) => {
                 if n.name is params[ri].name {
-                    return .Error(span: a.span, message: str.format("the rest parameter `{}` takes the remaining positional arguments; it cannot be named", n.name)!)
+                    return .Error(span: a.span, message: str.format("the rest parameter `{}` takes the remaining positional arguments; it cannot be named", n.name))
                 }
-                out.push(a)!
+                out.push(a)
             }
             .Positional(_) => if seen < before {
                 seen += 1
-                out.push(a)!
+                out.push(a)
             } else {
-                rest.push(k)!
+                rest.push(k)
             }
             .Spread(_) => {
                 if seen < before { return .Error(span: a.span, message: "a function with a rest parameter takes a spread only as its whole rest arguments") }
-                rest.push(k)!
+                rest.push(k)
             }
         }
     }
     packed := ast.Arg(kind: .Positional(synthetic(.Underscore, span)), span: span)
     if rest.len is 1 and .Spread(e) := args[rest[0]].kind {
-        inner := new(e)!
+        inner := new(e)
         packed = ast.Arg(kind: .Positional(synthetic(.Elements(inner), e.span)), span: args[rest[0]].span)
     } else {
         elems := list(ast.TupleElem)
         for k in rest {
             match args[k].kind {
-                .Positional(e) => elems.push(ast.TupleElem(name: null, value: e))!
+                .Positional(e) => elems.push(ast.TupleElem(name: null, value: e))
                 _ => return .Error(span: args[k].span, message: "a spread passes the rest arguments only on its own: `f(a, ..t)`")
             }
         }
@@ -79,7 +79,7 @@ pack_rest_args :: fn(params: []const sema.ParamInfo, slot: []const bool, args: [
         }
         pos = n
     }
-    out.insert(pos.min(out.len), packed)!
+    out.insert(pos.min(out.len), packed)
     return .Args(out.items)
 }
 
@@ -111,7 +111,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
             a := cx.spread_array(vt, e.span) else return null
             base := cx.bind_temp(v, stmts)
             parts := list(SpreadPart)
-            for i in 0..a.len { parts.push(SpreadPart(name: null, value: array_element(cx.s, base, a.elem, i, e.span)))! }
+            for i in 0..a.len { parts.push(SpreadPart(name: null, value: array_element(cx.s, base, a.elem, i, e.span))) }
             return parts.items
         }
         _ => {
@@ -120,13 +120,13 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
                 ts := list(Ty)
                 ns := list(string)
                 for x in f {
-                    ts.push(x.ty)!
-                    ns.push(x.name)!
+                    ts.push(x.ty)
+                    ns.push(x.name)
                 }
                 elems = ts.items
                 names = ns.items
             } else {
-                cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt))!)
+                cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt)))
                 return null
             }
         }
@@ -136,7 +136,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
     for k, t in enumerate(elems) {
         proj := tir.mk(t, .Field(base, k.to(u32)), e.span)
         name: ?string = if names.len > 0 { names[k] } else { null }
-        parts.push(SpreadPart(name: name, value: proj))!
+        parts.push(SpreadPart(name: name, value: proj))
     }
     return parts.items
 }
@@ -147,12 +147,12 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
 spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?(len: u64, elem: Ty) needs Alloc {
     match cx.s.tys.kind(vt) {
         .Array(_, _, .Enum(_)) => {
-            cx.error(span, str.format("`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)", cx.show(vt))!)
+            cx.error(span, str.format("`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)", cx.show(vt)))
             return null
         }
         .Array(len, elem, _) => return (len: len, elem: elem)
         _ => {
-            cx.error(span, str.format("`{}` cannot be spread: its length depends on a compile-time parameter (§11.4)", cx.show(vt))!)
+            cx.error(span, str.format("`{}` cannot be spread: its length depends on a compile-time parameter (§11.4)", cx.show(vt)))
             return null
         }
     }
@@ -179,8 +179,8 @@ elements_tuple :: fn(cx: ^FnCx, v: ^Expr, span: source.Span) -> ?^Expr needs Loa
             elems := list(Expr)
             ts := list(Ty)
             for i in 0..a.len {
-                elems.push(array_element(cx.s, base, a.elem, i, span)^)!
-                ts.push(a.elem)!
+                elems.push(array_element(cx.s, base, a.elem, i, span)^)
+                ts.push(a.elem)
             }
             ty := tys.intern(.Tuple(ts.items, empty_slice(string)))
             agg := tir.mk(ty, .Aggregate(elems.items), span)
@@ -215,14 +215,14 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             .Spread(_) => {}
             .Positional(_) => {
                 if k >= last_spread {
-                    written.push(a)!
+                    written.push(a)
                     continue
                 }
                 named = (name: null)
             }
             .Named(n, _) => {
                 if k >= last_spread {
-                    written.push(a)!
+                    written.push(a)
                     continue
                 }
                 named = (name: n)
@@ -230,44 +230,44 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         }
         // A literal or a name has no effects, so it can stay where it is.
         if named is not null and e.kind in (.Ident(_), .Int(_), .Str(_)) {
-            written.push(a)!
+            written.push(a)
             continue
         }
         v := cx.expr(&e, null)
         vt := cx.infer.resolve(cx.s, v.ty)
-        name := str.format("<arg{}>", cx.locals.len)!
+        name := str.format("<arg{}>", cx.locals.len)
         local := cx.new_local(name, vt, false, e.span)
-        stmts.push(.Let(local, v))!
+        stmts.push(.Let(local, v))
         cx.declare(name, .Var(local), e.span)
         base := synthetic(.Ident(ast.Ident(name: name, span: e.span)), e.span)
         if nm := named {
             if n := nm.name {
-                written.push(ast.Arg(kind: .Named(n, base), span: a.span))!
+                written.push(ast.Arg(kind: .Named(n, base), span: a.span))
             } else {
-                written.push(ast.Arg(kind: .Positional(base), span: a.span))!
+                written.push(ast.Arg(kind: .Positional(base), span: a.span))
             }
             continue
         }
         parts := list(?string)
         match tys.kind(vt) {
-            .Tuple(es, ns) => for i in 0..es.len { parts.push(if ns.len > 0 { ns[i] } else { null })! }
+            .Tuple(es, ns) => for i in 0..es.len { parts.push(if ns.len > 0 { ns[i] } else { null }) }
             .Error => return null
             .Array(_), .ParamArray(_) => {
                 arr := cx.spread_array(vt, e.span) else return null
                 for i in 0..arr.len {
                     lit := syntax.IntLit(value: bigint.from_u64(i), suffix: null, is_char: false)
-                    index := new(synthetic(.Int(new(lit)!), e.span))!
-                    elem := synthetic(.Index(new(base)!, index), e.span)
-                    written.push(ast.Arg(kind: .Positional(elem), span: e.span))!
+                    index := new(synthetic(.Int(new(lit)), e.span))
+                    elem := synthetic(.Index(new(base), index), e.span)
+                    written.push(ast.Arg(kind: .Positional(elem), span: e.span))
                 }
                 continue
             }
             _ => {
                 fs := cx.s.struct_fields(vt)
                 if f := fs and cx.hidden_field(vt) is null {
-                    for x in f { parts.push(x.name)! }
+                    for x in f { parts.push(x.name) }
                 } else {
-                    cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt))!)
+                    cx.error(e.span, str.format("a spread needs a tuple, an array or a struct with visible fields, not `{}`", cx.show(vt)))
                     return null
                 }
             }
@@ -275,9 +275,9 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
         for i, p in enumerate(parts.items) {
             if n := p {
                 id := ast.Ident(name: n, span: e.span)
-                written.push(ast.Arg(kind: .Named(id, synthetic(.Field(new(base)!, id), e.span)), span: e.span))!
+                written.push(ast.Arg(kind: .Named(id, synthetic(.Field(new(base), id), e.span)), span: e.span))
             } else {
-                written.push(ast.Arg(kind: .Positional(synthetic(.TupleField(new(base)!, i.to(u32), e.span), e.span)), span: e.span))!
+                written.push(ast.Arg(kind: .Positional(synthetic(.TupleField(new(base), i.to(u32), e.span), e.span)), span: e.span))
             }
         }
     }

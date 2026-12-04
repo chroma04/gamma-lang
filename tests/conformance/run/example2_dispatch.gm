@@ -67,12 +67,12 @@ largest_by :: fn(T: type, xs: []const T, better: fn(a, b: T) -> bool) -> ?T {
     return best
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     table := hm.hash_map_with(K: string, Cmd, fold_hash, fold_eq)
     defer table.deinit()
-    try table.put("ADD", Cmd(name: "add", arity: 1, run: cmd_add))
-    try table.put("reset", Cmd(name: "reset", arity: 0, run: cmd_reset))
-    try table.put("Echo", Cmd(name: "echo", arity: 0, run: cmd_echo))
+    table.put("ADD", Cmd(name: "add", arity: 1, run: cmd_add))
+    table.put("reset", Cmd(name: "reset", arity: 0, run: cmd_reset))
+    table.put("Echo", Cmd(name: "echo", arity: 0, run: cmd_echo))
     ctx := Ctx(log: list(string))
     defer ctx.log.deinit()
     l1 := [_]string("ADD", "1", "2", "3")

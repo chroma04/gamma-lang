@@ -20,7 +20,7 @@ show_decode :: fn(label: string, src: string) needs Out {
     }
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     print("-- RFC 4648 section 10\n")
     buf: [64]u8 = ---
     inputs := [_]string("", "f", "fo", "foo", "foob", "fooba", "foobar")
@@ -54,11 +54,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("-- append\n")
     out := list(u8)
     defer out.deinit()
-    try hex.encode_append(&out, "H\xab\xcd", false)
-    try out.push(' ')
-    try hex.encode_append(&out, "H\xab\xcd", true)
-    try out.push(' ')
-    try hex.encode_append(&out, "", true)
+    hex.encode_append(&out, "H\xab\xcd", false)
+    out.push(' ')
+    hex.encode_append(&out, "H\xab\xcd", true)
+    out.push(' ')
+    hex.encode_append(&out, "", true)
     print("[{}]\n", out.items)
     out.clear()
     hex.decode_append(&out, "48692a") else e => print("unexpected {}\n", e)
@@ -67,13 +67,11 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     if !e := hex.decode_append(&out, "48x") {
         match e {
             .Decode(d) => print("decode error {}\n", d)
-            .Alloc(_) => print("alloc error\n")
         }
     }
     if !e := hex.decode_append(&out, "484") {
         match e {
             .Decode(d) => print("decode error {}\n", d)
-            .Alloc(_) => print("alloc error\n")
         }
     }
     print("unchanged [{}]\n", out.items)
@@ -100,7 +98,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
 
     // Through the list as well.
     out.clear()
-    try hex.encode_append(&out, all[..], false)
+    hex.encode_append(&out, all[..], false)
     big := out.items.len
     all2 := list(u8)
     defer all2.deinit()

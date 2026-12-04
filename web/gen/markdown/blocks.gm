@@ -135,12 +135,12 @@ add_line :: fn(p: ^Parser) needs Alloc {
     tip := p.tip
     if p.partially_consumed_tab {
         p.offset += 1
-        for _ in 0..4 - (p.column % 4) { p.t.nodes.items[tip].content.push(' ')! }
+        for _ in 0..4 - (p.column % 4) { p.t.nodes.items[tip].content.push(' ') }
     }
     if p.offset <= p.line.len {
-        p.t.nodes.items[tip].content.extend(p.line[p.offset..])!
+        p.t.nodes.items[tip].content.extend(p.line[p.offset..])
     }
-    p.t.nodes.items[tip].content.push('\n')!
+    p.t.nodes.items[tip].content.push('\n')
 }
 
 /// Adds a new block as a child of the innermost block that can contain it.
@@ -165,7 +165,7 @@ accepts_lines :: fn(k: Kind) -> bool => k in (.Paragraph, .CodeBlock, .HtmlBlock
 close_unmatched_blocks :: fn(p: ^Parser) needs Alloc {
     if not p.all_closed {
         while p.oldtip is not p.last_matched {
-            parent := p.t.nodes.items[p.oldtip].parent?
+            parent := p.t.nodes.items[p.oldtip].parent!
             p.finalize(p.oldtip)
             p.oldtip = parent
         }
@@ -273,7 +273,7 @@ finalize_paragraph :: fn(p: ^Parser, id: usize) needs Alloc {
     if defs {
         rest := content[start..]
         p.t.nodes.items[id].content = list(u8)
-        p.t.nodes.items[id].content.extend(rest)!
+        p.t.nodes.items[id].content.extend(rest)
         if str.trim(rest).len is 0 { p.t.unlink(id) }
     }
 }
@@ -292,21 +292,21 @@ split_row :: fn(line: string) -> List(string) needs Alloc {
     while i < s.len {
         c := s[i]
         if c is '\\' and i + 1 < s.len and s[i + 1] is '|' {
-            cur.push('|')!
+            cur.push('|')
             i += 2
             last_was_pipe = false
         } else if c is '|' {
-            cells.push(str.trim(cur.items))!
+            cells.push(str.trim(cur.items))
             cur = list(u8)
             i += 1
             last_was_pipe = true
         } else {
-            cur.push(c)!
+            cur.push(c)
             i += 1
             last_was_pipe = false
         }
     }
-    if not last_was_pipe or cur.items.len > 0 { cells.push(str.trim(cur.items))! }
+    if not last_was_pipe or cur.items.len > 0 { cells.push(str.trim(cur.items)) }
     return cells
 }
 
@@ -323,7 +323,7 @@ delimiter_row :: fn(line: string) -> ?List(Align) needs Alloc {
         if right { c = c[0..c.len - 1] }
         if c.len is 0 { return null }
         for b in c { if b is not '-' { return null } }
-        aligns.push(if left and right { Align.Center } else if left { Align.Left } else if right { Align.Right } else { Align.None })!
+        aligns.push(if left and right { Align.Center } else if left { Align.Left } else if right { Align.Right } else { Align.None })
     }
     if aligns.items.len is 0 { return null }
     return aligns
@@ -344,7 +344,7 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     if not str.contains(header, "|") { return null }
     cells := split_row(header)
     if cells.items.len is not aligns.items.len { return null }
-    parent := p.t.nodes.items[para].parent?
+    parent := p.t.nodes.items[para].parent!
     table := p.t.new_node(.Table)
     p.t.nodes.items[table].start_line = p.t.nodes.items[para].start_line
     p.t.nodes.items[table].aligns = aligns
@@ -354,12 +354,12 @@ start_table :: fn(p: ^Parser, para: usize, aligns: List(Align)) -> ?usize needs 
     for cell in cells.items {
         c := p.t.new_node(.TableCell)
         p.t.nodes.items[c].open = false
-        p.t.nodes.items[c].content.extend(cell)!
+        p.t.nodes.items[c].content.extend(cell)
         p.t.append_child(head, c)
     }
     if before.len > 0 {
         p.t.nodes.items[para].content = list(u8)
-        p.t.nodes.items[para].content.extend(before)!
+        p.t.nodes.items[para].content.extend(before)
         p.finalize(para)
         p.t.append_child(parent, table)
     } else {
@@ -381,7 +381,7 @@ finalize_table :: fn(p: ^Parser, id: usize) needs Alloc {
         for i in 0..columns {
             c := p.t.new_node(.TableCell)
             p.t.nodes.items[c].open = false
-            if i < cells.items.len { p.t.nodes.items[c].content.extend(cells.items[i])! }
+            if i < cells.items.len { p.t.nodes.items[c].content.extend(cells.items[i]) }
             p.t.append_child(row, c)
         }
     }
@@ -578,7 +578,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             p.t.nodes.items[h].level = n.to(u8)
             text := p.line[p.offset..]
             // A closing sequence of `#`s, with the spaces around it, is not part of the text.
-            p.t.nodes.items[h].content.extend(strip_closing_hashes(text))!
+            p.t.nodes.items[h].content.extend(strip_closing_hashes(text))
             p.advance_offset(p.line.len - p.offset, false)
             return 2
         }
@@ -640,7 +640,7 @@ try_block_starts :: fn(p: ^Parser, container: usize) -> u8 needs Alloc {
             h := p.t.new_node(.Heading)
             p.t.nodes.items[h].start_line = p.t.nodes.items[container].start_line
             p.t.nodes.items[h].level = if rest[0] is '=' { 1 } else { 2 }
-            p.t.nodes.items[h].content.extend(content[start..])!
+            p.t.nodes.items[h].content.extend(content[start..])
             p.t.insert_after(container, h)
             p.t.unlink(container)
             p.tip = h
@@ -736,7 +736,7 @@ incorporate_line :: fn(p: ^Parser, ln: string) needs Alloc {
             _ => return
         }
         if not all_matched {
-            container = p.t.nodes.items[container].parent?
+            container = p.t.nodes.items[container].parent!
             break
         }
     }

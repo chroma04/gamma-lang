@@ -25,7 +25,7 @@ definition_in_the_core_library_points_into_the_source_tree :: fn(t: ^kit.T) -> k
     try t.expect_contains("the hover", value, "list :: fn(T: type) -> List(T)")
     try t.expect_contains("the hover", value, "An empty list")
     try l.shutdown()
-    return ()
+    return
 }
 
 definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -38,9 +38,9 @@ definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn
     _ = try put(t, std, "placeholder.txt", "")
     cache := kit.join(dir, "cache")
     env := [_]string(
-        str.format("GAMMA_STD={}", std)!,
-        str.format("GAMMA_CORE={}", t.repo("lib/core"))!,
-        str.format("GAMMA_CACHE_DIR={}", cache)!,
+        str.format("GAMMA_STD={}", std),
+        str.format("GAMMA_CORE={}", t.repo("lib/core")),
+        str.format("GAMMA_CACHE_DIR={}", cache),
     )
     l := try start_with(t, env)
     defer l.stop()
@@ -58,14 +58,14 @@ definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn
     again := try l.result("textDocument/definition", at(main, 1, 11))
     try t.check(same(again, d), "the second answer differs: {}", show(again))
     try l.shutdown()
-    return ()
+    return
 }
 
 /// Fails the test unless the file `p` has no write permission bit set (on Windows, there is
 /// nothing to check).
 expect_read_only :: fn(t: ^kit.T, p: string) -> kit.Fail!() needs kit.Run {
     when target.os is .Windows {
-        return ()
+        return
     } else {
         c := kit.command("find")
         c.args([_]string(p, "(", "-perm", "-200", "-o", "-perm", "-020", "-o", "-perm", "-002", ")"))

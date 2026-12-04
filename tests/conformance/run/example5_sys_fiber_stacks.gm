@@ -81,7 +81,7 @@ main :: fn() needs Out {
             g := f
             g.flags += 1
             g.regs[11] = 100
-            resume k(g)
+            resume k, g
         }
     }) on stack[..] {
         fiber_main(4)
@@ -91,7 +91,7 @@ main :: fn() needs Out {
     arena: [STACK * 2]u8 = ---
     for round in 0..2 {
         t := with (handler Gen {
-            emit(f, k) => resume k(f)
+            emit(f, k) => resume k, f
         }) on arena[STACK * round..STACK * (round + 1)] {
             fiber_main(3)
         }

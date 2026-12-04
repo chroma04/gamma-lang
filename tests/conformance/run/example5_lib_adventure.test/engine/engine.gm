@@ -135,18 +135,18 @@ has_item :: fn(items: []const u16, id: u16) -> bool {
 }
 
 /// The shortest unlocked path from the player's room to room `to`, if any.
-pub route :: fn(g: ^w.World, to: u16) -> AllocError!?List(w.Dir) needs Alloc {
+pub route :: fn(g: ^w.World, to: u16) -> ?List(w.Dir) needs Alloc {
     n := g.rooms.len()
-    seen := try bs.bitset(n)
+    seen := bs.bitset(n)
     defer seen.deinit()
-    from_room := try make_fill(T: u16, n, 0)
+    from_room := make_fill(T: u16, n, 0)
     defer free(from_room)
-    from_dir := try make_fill(T: u8, n, 0)
+    from_dir := make_fill(T: u8, n, 0)
     defer free(from_dir)
     queue := dq.deque(u16)
     defer queue.deinit()
     seen.insert(usize(g.here))
-    try queue.push_back(g.here)
+    queue.push_back(g.here)
     while cur := queue.pop_front() {
         if cur is to {
             path := list(w.Dir)
@@ -154,28 +154,28 @@ pub route :: fn(g: ^w.World, to: u16) -> AllocError!?List(w.Dir) needs Alloc {
             at := to
             while at is not g.here {
                 d := w.Dir.from_tag(from_dir[at]) else trap("corrupt route")
-                try path.push(d)
+                path.push(d)
                 at = from_room[at]
             }
             m := path.items.len
             for i in 0..m / 2 { path.items.swap(i, m - 1 - i) }
             return path
         }
-        room := g.rooms.view(cur)?
+        room := g.rooms.view(cur)!
         for d in w.ALL_DIRS {
             next := room.exits[w.slot(d)] else continue
             if room.locked[w.slot(d)] or seen.contains(usize(next)) { continue }
             seen.insert(usize(next))
             from_room[next] = cur
             from_dir[next] = u8(d)
-            try queue.push_back(next)
+            queue.push_back(next)
         }
     }
     return null
 }
 
 /// Carries out one command.
-pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + Halt + Alloc {
+pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
     match c {
         .Look => describe(g)
         .Inventory => {
@@ -219,7 +219,7 @@ pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + 
                 sayf("The {} is too heavy to add to your load.", name)
                 return ()
             }
-            try w.pick_up(g, id)
+            w.pick_up(g, id)
             if name is "gold" { g.score += 50 } else { g.score += 5 }
             sayf("Taken: {}.", name)
         }
@@ -232,7 +232,7 @@ pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + 
                 sayf("You don't have the {}.", name)
                 return ()
             }
-            try w.drop(g, id)
+            w.drop(g, id)
             sayf("Dropped: {}.", name)
         }
         .Examine(name) => {
@@ -255,7 +255,7 @@ pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + 
                 sayf("You are not carrying the {}.", u.item)
                 return ()
             }
-            if u.item is "key" and u.target is "door" and g.here is g.rooms.find("Hall")? {
+            if u.item is "key" and u.target is "door" and g.here is g.rooms.find("Hall")! {
                 g.current().locked[w.slot(.E)] = false
                 g.score += 10
                 Narrate.say("The lock clicks open.")
@@ -268,7 +268,7 @@ pub step :: fn(g: ^w.World, c: Command) -> AllocError!() needs Narrate + Dice + 
                 sayf("Where is {}?", name)
                 return ()
             }
-            found := try route(g, target)
+            found := route(g, target)
             path := found else {
                 sayf("There is no open route to {}.", name)
                 return ()

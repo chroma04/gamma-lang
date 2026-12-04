@@ -54,7 +54,7 @@ enqueue :: fn(rt: ^Runtime, k: cont(())) {
 }
 
 dequeue :: fn(rt: ^Runtime) -> cont(()) {
-    k := rt.ready[rt.head]?
+    k := rt.ready[rt.head]!
     rt.ready[rt.head] = null
     rt.head = (rt.head + 1) % 8
     rt.count -= 1
@@ -66,26 +66,26 @@ handler Sched for ^Runtime {
     yield_now(self, k) => {
         enqueue(self, k)
         r := dequeue(self)
-        resume r()
+        resume r
     }
     spawn(self, entry, slot, k) => {
         mem := self.stacks[self.spawned][..]
         self.spawned += 1
         self.live += 1
         enqueue(self, @fiber(entry, slot, mem))
-        resume k()
+        resume k
     }
     exit(self, k) => {
-        cancel k
+        k.cancel()
         self.live -= 1
         if self.live is 0 { break }
         r := dequeue(self)
-        resume r()
+        resume r
     }
     swap(self, r, k) => {
         old := self.mailbox
         self.mailbox = r
-        resume k(old)
+        resume k, old
     }
 }
 

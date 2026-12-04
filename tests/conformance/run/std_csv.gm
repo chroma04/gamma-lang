@@ -7,11 +7,10 @@ show :: fn(text: string, opts: csv.Options = csv.Options()) needs Alloc + Out {
     defer r.deinit()
     while true {
         match r.next() {
-            !.Parse(e) => {
+            !e => {
                 print("  error {}\n", e)
                 return
             }
-            !.Alloc(_) => trap("out of memory")
             row => {
                 f := row else break
                 print("  {} {}\n", f.len, f)
@@ -25,7 +24,7 @@ roundtrip :: fn(fields: []const string) needs Alloc + Out {
     out := list(u8)
     defer out.deinit()
     w := csv.writer(&out, csv.Options(crlf: false))
-    w.record(fields)!
+    w.record(fields)
     r := csv.reader(out.items)
     defer r.deinit()
     back := r.next()!
@@ -67,11 +66,11 @@ main :: fn() needs Alloc + Out {
     out := list(u8)
     defer out.deinit()
     w := csv.writer(&out, csv.Options(delimiter: ';'))
-    w.formatted("{}", 42)!
-    w.formatted("{:.2}", 3.14159)!
-    w.formatted("{};{}", 1, "\"")!
-    w.field("a;b")!
-    w.end_record()!
-    w.end_record()!
+    w.formatted("{}", 42)
+    w.formatted("{:.2}", 3.14159)
+    w.formatted("{};{}", 1, "\"")
+    w.field("a;b")
+    w.end_record()
+    w.end_record()
     print("{:q}\n", out.items)
 }

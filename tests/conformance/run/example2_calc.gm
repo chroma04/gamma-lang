@@ -173,7 +173,7 @@ handler Vars for ^Store needs Alloc {
     lookup(self, name) => self.vars.get(name)
     define(self, name, value) => {
         self.defs += 1
-        self.vars.put(name, value) else { self.defs -= 1 }
+        self.vars.put(name, value)
     }
 }
 

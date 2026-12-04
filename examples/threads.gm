@@ -94,12 +94,11 @@ report_worker :: fn(j: ^Job) needs Sys {
 
 Failure :: union {
     Io: IoError
-    Mem: AllocError
 }
 
 /// Counts the primes in each of `WORKERS` ranges and returns the counts in range order.
 via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {
-    shared := Shared(results: try thread.channel(Part, WORKERS))
+    shared := Shared(results: thread.channel(Part, WORKERS))
     defer shared.results.deinit()
     jobs := [WORKERS]Job(fill: Job(shared: &shared, index: 0, lo: 0, hi: 0))
     threads: [WORKERS]thread.Thread = ---
@@ -111,7 +110,7 @@ via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {
     }
     counts: [WORKERS]u32 = ---
     for _ in 0..WORKERS {
-        part := shared.results.recv()?
+        part := shared.results.recv()!
         counts[part.index] = part.count
     }
     for i in 0..WORKERS { threads[i].join() }

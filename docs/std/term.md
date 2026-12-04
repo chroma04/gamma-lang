@@ -159,7 +159,7 @@ hold `SGR_MAX` bytes; a trap otherwise); the empty string for plain text.
 ### `write_sgr`
 
 ```gamma
-write_sgr :: fn(out: ^List(u8), style: Style) -> AllocError!()
+write_sgr :: fn(out: ^List(u8), style: Style) needs Alloc
 ```
 
 Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
@@ -212,7 +212,7 @@ As `print`, to standard error.
 ### `write`
 
 ```gamma
-write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) -> AllocError!()
+write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) needs Alloc
 ```
 
 Appends formatted text in `style` to `out`.

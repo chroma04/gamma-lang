@@ -3,17 +3,17 @@
 
 str :: import "std/str"
 
-ARITH: [3]string : [_]string("+", "-", "*")
-DIVS: [2]string : [_]string("/", "%")
-BITS: [3]string : [_]string("&", "|", "~")
-COMPARE: [6]string : [_]string("is", "is not", "<", "<=", ">", ">=")
-ORDER: [4]string : [_]string("<", "<=", ">", ">=")
-OPT_OPS: [3]string : [_]string("+?", "-?", "*?")
-ROUNDS: [3]string : [_]string("floor", "ceil", "round")
-ARR_GETS: [4]string : [_]string("first", "last", "min", "max")
-SHIFT_BITS: [2]u32 : [_]u32(32, 64)
-TUP_OPS: [6]string : [_]string("==", "!=", "<", "<=", ">", ">=")
-FLT_OPS: [4]string : [_]string("+", "-", "*", "/")
+ARITH :: [3]string("+", "-", "*")
+DIVS :: [2]string("/", "%")
+BITS :: [3]string("&", "|", "~")
+COMPARE :: [6]string("is", "is not", "<", "<=", ">", ">=")
+ORDER :: [4]string("<", "<=", ">", ">=")
+OPT_OPS :: [3]string("+?", "-?", "*?")
+ROUNDS :: [3]string("floor", "ceil", "round")
+ARR_GETS :: [4]string("first", "last", "min", "max")
+SHIFT_BITS :: [2]u32(32, 64)
+TUP_OPS :: [6]string("==", "!=", "<", "<=", ">", ">=")
+FLT_OPS :: [4]string("+", "-", "*", "/")
 
 /// Absence of a name: a candidate leaf, with the integer type it must be converted from.
 Cand :: struct {
@@ -62,7 +62,7 @@ rand_ty :: fn(g: ^Gen) -> Ty needs Alloc {
 
 fresh :: fn(g: ^Gen, prefix: string) -> string needs Alloc {
     g.counter += 1
-    return format("{}{}", prefix, g.counter)!
+    return format("{}{}", prefix, g.counter)
 }
 
 /// An integer literal of type `t`, from a sign and a magnitude, since a 128-bit value does
@@ -107,10 +107,10 @@ lit :: fn(g: ^Gen, t: It) -> string needs Alloc {
         neg = t.signed and g.rng.chance(50)
     }
     tn := t.it_name()
-    if neg and mag is max + 1 { return format("@min_value({})", tn)! }
-    if not neg and mag is max and g.rng.chance(60) { return format("@max_value({})", tn)! }
-    if neg and mag > 0 { return format("(-{}{})", mag, tn)! }
-    return format("({}{})", mag, tn)!
+    if neg and mag is max + 1 { return format("@min_value({})", tn) }
+    if not neg and mag is max and g.rng.chance(60) { return format("@max_value({})", tn) }
+    if neg and mag > 0 { return format("(-{}{})", mag, tn) }
+    return format("({}{})", mag, tn)
 }
 
 /// Whether `e` mentions a variable in scope (so that it is not a compile-time constant).
@@ -140,7 +140,7 @@ mentions_var :: fn(g: ^const Gen, e: string) -> bool {
 vars_of :: fn(g: ^const Gen, ty: Ty) -> List(usize) needs Alloc {
     out := list(usize)
     for i in 0..g.vars.len {
-        if g.vars[i].ty is ty { out.push(i)! }
+        if g.vars[i].ty is ty { out.push(i) }
     }
     return out
 }
@@ -148,7 +148,7 @@ vars_of :: fn(g: ^const Gen, ty: Ty) -> List(usize) needs Alloc {
 assignable_vars :: fn(g: ^const Gen) -> List(usize) needs Alloc {
     out := list(usize)
     for i in 0..g.vars.len {
-        if g.vars[i].assignable { out.push(i)! }
+        if g.vars[i].assignable { out.push(i) }
     }
     return out
 }
@@ -158,7 +158,7 @@ arr_vars :: fn(g: ^const Gen, t: It) -> List(usize) needs Alloc {
     out := list(usize)
     for i in 0..g.vars.len {
         if .Arr(et, _) := g.vars[i].ty {
-            if et is t { out.push(i)! }
+            if et is t { out.push(i) }
         }
     }
     return out
@@ -168,7 +168,7 @@ funcs_returning :: fn(g: ^const Gen, ty: Ty) -> List(usize) needs Alloc {
     out := list(usize)
     for i in 0..g.callable {
         f := g.funcs[i]
-        if f.ret is ty and (not f.ev or g.ev) and (not f.co or g.co) { out.push(i)! }
+        if f.ret is ty and (not f.ev or g.ev) and (not f.co or g.co) { out.push(i) }
     }
     return out
 }
@@ -179,14 +179,14 @@ pick_name :: fn(g: ^Gen, vars: List(usize)) -> string => g.vars[g.rng.pick(vars.
 /// An expression of integer type `src` converted to `to`.
 conv :: fn(g: ^Gen, src: It, to: It, e: string) -> string needs Alloc {
     if src is to { return e }
-    if to.widens_from(src) { return format("{}({})", to.it_name(), e)! }
+    if to.widens_from(src) { return format("{}({})", to.it_name(), e) }
     return match g.rng.below(3) {
-        0 if g.rng.chance(g.trap_bias) => format("{}.to({})", e, to.it_name())!
-        0 => format("{}.wrap({})", e, to.it_name())!
-        1 => format("{}.sat({})", e, to.it_name())!
+        0 if g.rng.chance(g.trap_bias) => format("{}.to({})", e, to.it_name())
+        0 => format("{}.wrap({})", e, to.it_name())
+        1 => format("{}.sat({})", e, to.it_name())
         _ => {
             fb := g.lit(to)
-            format("({}.checked({}) else {})", e, to.it_name(), fb)!
+            format("({}.checked({}) else {})", e, to.it_name(), fb)
         }
     }
 }
@@ -204,12 +204,12 @@ call :: fn(g: ^Gen, ty: Ty, d: u32) -> ?string needs Alloc {
     for k in 0..f.params.len {
         if f.recursive and k is 0 {
             n := g.rng.below(5)
-            args.push(format("({}u32)", n)!)!
+            args.push(format("({}u32)", n))
         } else {
-            args.push(g.expr(f.params[k], d - 1))!
+            args.push(g.expr(f.params[k], d - 1))
         }
     }
-    return format("{}({})", f.name, join(args.items, ", "))!
+    return format("{}({})", f.name, join(args.items, ", "))
 }
 
 expr :: fn(g: ^Gen, ty: Ty, d: u32) -> string needs Alloc => match ty {
@@ -238,22 +238,22 @@ int_leaf :: fn(g: ^Gen, t: It) -> string needs Alloc {
             match v.ty {
                 .Pt => {
                     for f in 0..3 {
-                        if g.p_fields[f] is t { c.push(Cand(src: null, text: format("{}.{}", v.name, FIELDS[f])!))! }
+                        if g.p_fields[f] is t { c.push(Cand(src: null, text: format("{}.{}", v.name, FIELDS[f]))) }
                     }
                 }
                 .Arr(et, n) if et is t => {
                     idx := g.rng.below(n)
-                    c.push(Cand(src: null, text: format("{}[{}]", v.name, idx)!))!
+                    c.push(Cand(src: null, text: format("{}[{}]", v.name, idx)))
                 }
                 .Gp(et) if et is t => {
-                    c.push(Cand(src: null, text: format("{}.a", v.name)!))!
-                    c.push(Cand(src: null, text: format("{}.b", v.name)!))!
+                    c.push(Cand(src: null, text: format("{}.a", v.name)))
+                    c.push(Cand(src: null, text: format("{}.b", v.name)))
                 }
                 .Tup(a, b) => {
-                    if a is t { c.push(Cand(src: null, text: format("{}.0", v.name)!))! }
-                    if b is t { c.push(Cand(src: null, text: format("{}.1", v.name)!))! }
+                    if a is t { c.push(Cand(src: null, text: format("{}.0", v.name))) }
+                    if b is t { c.push(Cand(src: null, text: format("{}.1", v.name))) }
                 }
-                .Int(s) if s is not t => c.push(Cand(src: s, text: v.name))!
+                .Int(s) if s is not t => c.push(Cand(src: s, text: v.name))
                 _ => {}
             }
         }
@@ -278,14 +278,14 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             b := g.int_expr(t, d1)
             op := g.rng.pick(ARITH)
             if g.rng.chance(g.trap_bias) {
-                format("({} {} {})", a, op, b)!
+                format("({} {} {})", a, op, b)
             } else {
                 match g.rng.below(3) {
-                    0 => format("({} {}% {})", a, op, b)!
-                    1 => format("({} {}| {})", a, op, b)!
+                    0 => format("({} {}% {})", a, op, b)
+                    1 => format("({} {}| {})", a, op, b)
                     _ => {
                         fb := g.int_expr(t, 0)
-                        format("({} {}? {} else {})", a, op, b, fb)!
+                        format("({} {}? {} else {})", a, op, b, fb)
                     }
                 }
             }
@@ -295,58 +295,58 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             b := g.int_expr(t, d1)
             op := g.rng.pick(DIVS)
             if g.rng.chance(g.trap_bias) {
-                format("({} {} {})", a, op, b)!
+                format("({} {} {})", a, op, b)
             } else {
-                format("({} {} ({} | 1))", a, op, b)!
+                format("({} {} ({} | 1))", a, op, b)
             }
         }
         38..=47 => {
             a := g.int_expr(t, d1)
             b := g.int_expr(t, d1)
             op := g.rng.pick(BITS)
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
         48..=57 => {
             a := g.int_expr(t, d1)
             amount := g.int_expr(U8, d1)
-            masked := if g.rng.chance(g.trap_bias.min(10)) { amount } else { format("({} % {}u8)", amount, t.bits)! }
+            masked := if g.rng.chance(g.trap_bias.min(10)) { amount } else { format("({} % {}u8)", amount, t.bits) }
             match g.rng.below(5) {
-                0 => format("({} >> {})", a, masked)!
-                1 if g.rng.chance(g.trap_bias) => format("({} << {})", a, masked)!
-                1 => format("({} <<% {})", a, masked)!
-                2 => format("({} <<% {})", a, masked)!
-                3 => format("({} <<| {})", a, masked)!
+                0 => format("({} >> {})", a, masked)
+                1 if g.rng.chance(g.trap_bias) => format("({} << {})", a, masked)
+                1 => format("({} <<% {})", a, masked)
+                2 => format("({} <<% {})", a, masked)
+                3 => format("({} <<| {})", a, masked)
                 _ => {
                     fb := g.int_expr(t, 0)
-                    format("({} <<? {} else {})", a, masked, fb)!
+                    format("({} <<? {} else {})", a, masked, fb)
                 }
             }
         }
         58..=62 => {
             a := g.int_expr(t, d1)
             if t.signed and g.rng.chance(g.trap_bias) {
-                format("(-{})", a)!
+                format("(-{})", a)
             } else if g.rng.chance(50) {
-                format("(~{})", a)!
+                format("(~{})", a)
             } else {
                 l := g.lit(t)
-                format("({} -% {})", l, a)!
+                format("({} -% {})", l, a)
             }
         }
         63..=75 if g.rng.chance(25) => {
             bits := g.rng.pick(SHIFT_BITS)
             f := g.flt_expr(bits, d1)
             match g.rng.below(5) {
-                0 if g.rng.chance(g.trap_bias) => format("{}.trunc({})", f, tn)!
-                0, 1 => format("{}.sat({})", f, tn)!
+                0 if g.rng.chance(g.trap_bias) => format("{}.trunc({})", f, tn)
+                0, 1 => format("{}.sat({})", f, tn)
                 2 if g.rng.chance(g.trap_bias) => {
                     r := g.rng.pick(ROUNDS)
-                    format("{}.{}({})", f, r, tn)!
+                    format("{}.{}({})", f, r, tn)
                 }
-                2 => format("{}.sat({})", f, tn)!
+                2 => format("{}.sat({})", f, tn)
                 _ => {
                     fb := g.int_expr(t, 0)
-                    format("({}.checked({}) else {})", f, tn, fb)!
+                    format("({}.checked({}) else {})", f, tn, fb)
                 }
             }
         }
@@ -359,7 +359,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             c := g.bool_expr(d1)
             a := g.int_expr(t, d1)
             b := g.int_expr(t, d1)
-            format("(if {} {{ {} }} else {{ {} }})", c, a, b)!
+            format("(if {} {{ {} }} else {{ {} }})", c, a, b)
         }
         81..=84 => {
             if c := g.call(.Int(t), d1) { c } else { g.int_leaf(t) }
@@ -371,28 +371,28 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             n: usize = 0
             if .Arr(_, len) := v.ty { n = len }
             match g.rng.below(3) {
-                0 => format("{}.min()?", v.name)!
-                1 => format("{}.max()?", v.name)!
+                0 => format("{}.min()!", v.name)
+                1 => format("{}.max()!", v.name)
                 _ => {
                     lo := g.rng.below(n)
                     hi := lo + g.rng.below(n - lo + 1)
-                    format("sum_{}({}[{}..{}])", tn, v.name, lo, hi)!
+                    format("sum_{}({}[{}..{}])", tn, v.name, lo, hi)
                 }
             }
         }
         87..=90 => {
             o := g.opt_expr(t, d1)
             if g.rng.chance(g.trap_bias.min(10)) {
-                format("({})?", o)!
+                format("({})!", o)
             } else {
                 fb := g.int_expr(t, d1)
-                format("({} else {})", o, fb)!
+                format("({} else {})", o, fb)
             }
         }
         91..=93 => {
             r := g.res_expr(t, d1)
             fb := g.int_expr(t, d1)
-            format("({} else {})", r, fb)!
+            format("({} else {})", r, fb)
         }
         94..=96 => {
             s := g.sh_expr(d1)
@@ -403,7 +403,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             b := g.conv(g.sh_rect[0], t, w)
             b2 := g.conv(g.sh_rect[1], t, h)
             e := g.int_expr(t, d1)
-            format("(match {} {{ .Circle({}) => {}; .Rect({}, {}) => ({} +% {}); .Empty => {} }})", s, c, a, w, h, b, b2, e)!
+            format("(match {} {{ .Circle({}) => {}; .Rect({}, {}) => ({} +% {}); .Empty => {} }})", s, c, a, w, h, b, b2, e)
         }
         _ => {
             r := g.res_expr(t, d1)
@@ -411,7 +411,7 @@ int_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             bad := g.fresh("m")
             a := g.conv(g.er_bad, t, bad)
             w := g.int_expr(t, d1)
-            format("(match {} {{ !.Bad({}) => {}; !.Worse => {}; {} => {} }})", r, bad, a, w, v, v)!
+            format("(match {} {{ !.Bad({}) => {}; !.Worse => {}; {} => {} }})", r, bad, a, w, v, v)
         }
     }
 }
@@ -430,60 +430,60 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
             a := g.int_expr(t, d1)
             b := g.int_expr(t, d1)
             op := g.rng.pick(COMPARE)
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
         45..=52 => {
             a := g.bool_expr(d1)
-            format("(not {})", a)!
+            format("(not {})", a)
         }
         53..=64 => {
             a := g.bool_expr(d1)
             b := g.bool_expr(d1)
             op := if g.rng.chance(50) { "and" } else { "or" }
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
         65..=70 => {
             t := g.any_int()
             a := g.int_expr(t, d1)
             lo := g.int_expr(t, 0)
             hi := g.int_expr(t, 0)
-            format("({} in {}..={})", a, lo, hi)!
+            format("({} in {}..={})", a, lo, hi)
         }
         71..=76 => {
             t := g.any_int()
             o := g.opt_expr(t, d1)
             op := if g.rng.chance(50) { "is" } else { "is not" }
-            format("({} {} null)", o, op)!
+            format("({} {} null)", o, op)
         }
         77..=81 => {
             t := g.any_int()
             r := g.res_expr(t, d1)
             op := if g.rng.chance(50) { "is" } else { "is not" }
-            format("({} {} !_)", r, op)!
+            format("({} {} !_)", r, op)
         }
         82..=86 => {
             a := g.pt_expr(d1)
             b := g.pt_expr(d1)
             op := if g.rng.chance(50) { "is" } else { "is not" }
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
         87..=90 => {
             t := g.any_int()
             n := 1 + g.rng.below(4)
             a := g.arr_expr(t, n, d1)
             b := g.arr_expr(t, n, d1)
-            format("({} is {})", a, b)!
+            format("({} is {})", a, b)
         }
         91..=92 if g.rng.chance(50) => {
             bits := g.rng.pick(SHIFT_BITS)
             a := g.flt_expr(bits, d1)
             b := g.flt_expr(bits, d1)
             op := g.rng.pick(ORDER)
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
         91..=92 => {
             s := g.sh_expr(d1)
-            format("({} is .Empty)", s)!
+            format("({} is .Empty)", s)
         }
         93 => {
             x := g.any_int()
@@ -493,11 +493,11 @@ bool_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
             // The right side of `is` would be read as a pattern.
             op := g.rng.pick(TUP_OPS)
             if op is "==" {
-                format("(({} <= {}) and ({} >= {}))", a, b, a, b)!
+                format("(({} <= {}) and ({} >= {}))", a, b, a, b)
             } else if op is "!=" {
-                format("(({} < {}) or ({} > {}))", a, b, a, b)!
+                format("(({} < {}) or ({} > {}))", a, b, a, b)
             } else {
-                format("({} {} {})", a, op, b)!
+                format("({} {} {})", a, op, b)
             }
         }
         _ => {
@@ -518,12 +518,12 @@ pt_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         v := g.pick_name(vars)
         k := g.rng.below(3)
         e := g.int_expr(g.p_fields[k], d1)
-        return format("P(..{}, {}: {})", v, FIELDS[k], e)!
+        return format("P(..{}, {}: {})", v, FIELDS[k], e)
     }
     f0 := g.int_expr(g.p_fields[0], d1)
     f1 := g.int_expr(g.p_fields[1], d1)
     f2 := g.int_expr(g.p_fields[2], d1)
-    return format("P(a: {}, b: {}, c: {})", f0, f1, f2)!
+    return format("P(a: {}, b: {}, c: {})", f0, f1, f2)
 }
 
 arr_expr :: fn(g: ^Gen, t: It, n: usize, d: u32) -> string needs Alloc {
@@ -536,11 +536,11 @@ arr_expr :: fn(g: ^Gen, t: It, n: usize, d: u32) -> string needs Alloc {
         if c := g.call(ty, d1) { return c }
     } else if r is 6 {
         e := g.int_expr(t, d1)
-        return format("[{}]{}(fill: {})", n, t.it_name(), e)!
+        return format("[{}]{}(fill: {})", n, t.it_name(), e)
     }
     items := list(string)
-    for _ in 0..n { items.push(g.int_expr(t, d1))! }
-    return format("[{}]{}({})", n, t.it_name(), join(items.items, ", "))!
+    for _ in 0..n { items.push(g.int_expr(t, d1)) }
+    return format("[{}]{}({})", n, t.it_name(), join(items.items, ", "))
 }
 
 opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
@@ -555,12 +555,12 @@ opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
         a := g.int_expr(t, d1)
         b := g.int_expr(t, d1)
         op := g.rng.pick(OPT_OPS)
-        return format("({} {} {})", a, op, b)!
+        return format("({} {} {})", a, op, b)
     } else if r is 5 {
         s := g.any_int()
         if s is not t {
             e := g.int_expr(s, d1)
-            return format("{}.checked({})", e, t.it_name())!
+            return format("{}.checked({})", e, t.it_name())
         }
     } else if r is 6 {
         arrs := g.arr_vars(t)
@@ -568,13 +568,13 @@ opt_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             a := g.pick_name(arrs)
             i := g.int_expr(U8, d1)
             m := g.rng.pick(ARR_GETS)
-            return if g.rng.chance(50) { format("{}.get({})", a, i)! } else { format("{}.{}()", a, m)! }
+            return if g.rng.chance(50) { format("{}.get({})", a, i) } else { format("{}.{}()", a, m) }
         }
     } else if r is 7 {
-        return format("?{}(null)", t.it_name())!
+        return format("?{}(null)", t.it_name())
     }
     e := g.int_expr(t, d1)
-    return format("?{}({})", t.it_name(), e)!
+    return format("?{}({})", t.it_name(), e)
 }
 
 res_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
@@ -587,11 +587,11 @@ res_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     // No function returns it: build one with the helper of that type.
     e := g.int_expr(t, d1)
     k := g.int_expr(U8, d1)
-    return format("mk_{}({}, {})", t.it_name(), k, e)!
+    return format("mk_{}({}, {})", t.it_name(), k, e)
 }
 
 flt_lit :: fn(g: ^Gen, bits: u32) -> string needs Alloc {
-    fname := format("f{}", bits)!
+    fname := format("f{}", bits)
     v := match g.rng.below(14) {
         0 => "0.0"
         1 => "1.0"
@@ -607,18 +607,18 @@ flt_lit :: fn(g: ^Gen, bits: u32) -> string needs Alloc {
         11 => {
             a := g.rng.below(1000)
             b := g.rng.below(1000)
-            format("{}.{}", a, b)!
+            format("{}.{}", a, b)
         }
         12 => {
             a := g.rng.below(10)
             b := g.rng.below(100)
             c := g.rng.below(30)
-            format("-{}.{}e{}", a, b, c)!
+            format("-{}.{}e{}", a, b, c)
         }
-        _ => format("{}.5", g.rng.below(70000))!
+        _ => format("{}.5", g.rng.below(70000))
     }
-    if v.len > 0 and v[0] is '-' { return format("(-{}{})", v[1..], fname)! }
-    return format("({}{})", v, fname)!
+    if v.len > 0 and v[0] is '-' { return format("(-{}{})", v[1..], fname) }
+    return format("({}{})", v, fname)
 }
 
 flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
@@ -629,31 +629,31 @@ flt_expr :: fn(g: ^Gen, bits: u32, d: u32) -> string needs Alloc {
         return g.flt_lit(bits)
     }
     d1 := d - 1
-    fname := format("f{}", bits)!
+    fname := format("f{}", bits)
     return match g.rng.below(100) {
         0..=44 => {
             a := g.flt_expr(bits, d1)
             b := g.flt_expr(bits, d1)
             op := g.rng.pick(FLT_OPS)
-            format("({} {} {})", a, op, b)!
+            format("({} {} {})", a, op, b)
         }
-        45..=52 => format("(-{})", g.flt_expr(bits, d1))!
+        45..=52 => format("(-{})", g.flt_expr(bits, d1))
         53..=70 => {
             t := g.any_int()
             e := g.int_expr(t, d1)
             exact := t.bits <= if bits is 32 { u32(16) } else { u32(32) }
-            if exact and g.rng.chance(60) { format("{}({})", fname, e)! } else { format("{}.to({})", e, fname)! }
+            if exact and g.rng.chance(60) { format("{}({})", fname, e) } else { format("{}.to({})", e, fname) }
         }
         71..=78 => {
             other: u32 = if bits is 32 { 64 } else { 32 }
             e := g.flt_expr(other, d1)
-            if bits is 64 { format("f64({})", e)! } else { format("{}.to(f32)", e)! }
+            if bits is 64 { format("f64({})", e) } else { format("{}.to(f32)", e) }
         }
         79..=86 => {
             c := g.bool_expr(d1)
             a := g.flt_expr(bits, d1)
             b := g.flt_expr(bits, d1)
-            format("(if {} {{ {} }} else {{ {} }})", c, a, b)!
+            format("(if {} {{ {} }} else {{ {} }})", c, a, b)
         }
         87..=92 => {
             if c := g.call(ty, d1) { c } else { g.flt_lit(bits) }
@@ -673,7 +673,7 @@ tup_expr :: fn(g: ^Gen, a: It, b: It, d: u32) -> string needs Alloc {
     }
     x := g.int_expr(a, d1)
     y := g.int_expr(b, d1)
-    return format("({}, {})", x, y)!
+    return format("({}, {})", x, y)
 }
 
 sh_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
@@ -685,11 +685,11 @@ sh_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
         if c := g.call(.Sh, d1) { return c }
     }
     return match g.rng.below(3) {
-        0 => format("Sh.Circle({})", g.int_expr(g.sh_circle, d1))!
+        0 => format("Sh.Circle({})", g.int_expr(g.sh_circle, d1))
         1 => {
             w := g.int_expr(g.sh_rect[0], d1)
             h := g.int_expr(g.sh_rect[1], d1)
-            format("Sh.Rect(w: {}, h: {})", w, h)!
+            format("Sh.Rect(w: {}, h: {})", w, h)
         }
         _ => "Sh.Empty"
     }

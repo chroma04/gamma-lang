@@ -42,7 +42,7 @@ MAX_GROWTH_DEPTH :: 4
 /// it calls.
 growth_summaries :: fn(s: ^sema.Sema) -> List(List(Growth)) needs Alloc + Fs {
     sums := list(List(Growth))
-    for _ in 0..s.fns.len { sums.push(list(Growth))! }
+    for _ in 0..s.fns.len { sums.push(list(Growth)) }
     id := s.prelude_template("List") else return sums
     edges := list(CallEdge)
     for i in 0..s.defs.len {
@@ -53,20 +53,20 @@ growth_summaries :: fn(s: ^sema.Sema) -> List(List(Growth)) needs Alloc + Fs {
     // A growth of a function reaches its callers through the edges into it; each growth
     // is carried over once, when it is found.
     incoming := list(List(u32))
-    for _ in 0..s.fns.len { incoming.push(list(u32))! }
-    for i, e in enumerate(edges.items) { incoming[e.callee].push(i.to(u32))! }
+    for _ in 0..s.fns.len { incoming.push(list(u32)) }
+    for i, e in enumerate(edges.items) { incoming[e.callee].push(i.to(u32)) }
     work := list((f: usize, k: usize))
     for f in 0..sums.len {
-        for k in 0..sums[f].len { work.push((f: f, k: k))! }
+        for k in 0..sums[f].len { work.push((f: f, k: k)) }
     }
     while w := work.pop() {
         x := sums[w.f][w.k]
         for ei in incoming[w.f] {
-            e := edges[usize(ei)]
+            e := edges[ei]
             if e.arg is not x.param { continue }
             p := join_paths(e.path, x.path) else continue
             if add_growth(&sums[e.caller], e.param, p) {
-                work.push((f: e.caller, k: sums[e.caller].len - 1))!
+                work.push((f: e.caller, k: sums[e.caller].len - 1))
             }
         }
     }
@@ -78,7 +78,7 @@ join_paths :: fn(a, b: string) -> ?string needs Alloc {
     if str.count(a, ".") + str.count(b, ".") > MAX_GROWTH_DEPTH { return null }
     if b.len is 0 { return a }
     if a.len is 0 { return b }
-    return str.format("{}{}", a, b)!
+    return str.format("{}{}", a, b)
 }
 
 /// Adds the growth of the list at `path` in parameter `param` to `sum`, unless it is there
@@ -88,7 +88,7 @@ add_growth :: fn(sum: ^List(Growth), param: usize, path: string) -> bool needs A
     for x in sum {
         if x.param is param and x.path is path { return false }
     }
-    sum.push(Growth(param: param, path: path))!
+    sum.push(Growth(param: param, path: path))
     return true
 }
 
@@ -100,7 +100,7 @@ collect_calls :: fn(s: ^sema.Sema, list_adt: u32, f: usize, e: ^Expr, sums: ^Lis
     tir.for_each_child(e, fn(c: ^Expr) { collect_calls(s, list_adt, f, c, sums, edges) })
     .Call(callee, args) := e.kind else return
     .Fn(g) := callee else return
-    sig := &s.fns[usize(g)]
+    sig := &s.fns[g]
     core := s.l.modules[sig.module].is_prelude
     target := usize(sema.generic_of(s, g))
     for i in 0..args.len {
@@ -110,7 +110,7 @@ collect_calls :: fn(s: ^sema.Sema, list_adt: u32, f: usize, e: ^Expr, sums: ^Lis
         k := arg_key(&args[i]) else continue
         (param, path) := param_path(s, f, k) else continue
         if grows_directly(s, list_adt, sig, core, i, pointee) { _ = add_growth(&sums[f], param, path) }
-        if not core { edges.push(CallEdge(caller: f, param: param, path: path, callee: target, arg: i))! }
+        if not core { edges.push(CallEdge(caller: f, param: param, path: path, callee: target, arg: i)) }
     }
 }
 
@@ -138,7 +138,7 @@ param_path :: fn(s: ^sema.Sema, f: usize, k: string) -> ?(usize, string) needs A
         if j >= sig.params.len { break }
         .Ptr(is_const, _) := s.tys.kind(sig.params[j].ty) else continue
         if is_const { continue }
-        root := str.format("{}", l)!
+        root := str.format("{}", l)
         if k is root { return (j, "") }
         if k.starts_with(root) and k[root.len..].starts_with(".") { return (j, k[root.len..]) }
     }
@@ -180,7 +180,7 @@ stale_element_pointers :: fn(s: ^sema.Sema, f: usize, growth: []const List(Growt
 
 clone_live :: fn(a: List(Live)) -> List(Live) needs Alloc {
     r := list(Live)
-    for x in a { r.push(x)! }
+    for x in a { r.push(x) }
     return r
 }
 
@@ -195,7 +195,7 @@ union_live :: fn(a: List(Live), b: List(Live)) -> List(Live) needs Alloc {
                 if r[i].grown is null { r[i].grown = x.grown }
             }
         }
-        if not found { r.push(x)! }
+        if not found { r.push(x) }
     }
     return r
 }
@@ -211,12 +211,12 @@ strip_coerce :: fn(e: ^Expr) -> ^Expr {
 place_key :: fn(e: ^Expr) -> ?string needs Alloc {
     x := strip_coerce(e)
     match x.kind {
-        .Local(l) => return str.format("{}", l)!
-        .Global(name, _) => return str.format("global {}", name)!
+        .Local(l) => return str.format("{}", l)
+        .Global(name, _) => return str.format("global {}", name)
         .Deref(inner) => return place_key(inner)
         .Field(base, i) => {
             k := place_key(base) else return null
-            return str.format("{}.{}", k, i)!
+            return str.format("{}.{}", k, i)
         }
         _ => return null
     }
@@ -273,13 +273,13 @@ bind :: fn(sc: ^StaleScan, l: u32, init: ^Expr) needs Alloc {
     place := source_of(sc, init) else return
     k := place_key(place) else return
     if place.span is source.DUMMY { return }
-    sc.live.push(Live(local: l, key: k, place: place.span, grown: null))!
+    sc.live.push(Live(local: l, key: k, place: place.span, grown: null))
 }
 
 forget :: fn(sc: ^StaleScan, l: u32) needs Alloc {
     kept := list(Live)
     for x in sc.live {
-        if x.local is not l { kept.push(x)! }
+        if x.local is not l { kept.push(x) }
     }
     sc.live = kept
 }
@@ -295,8 +295,8 @@ touch :: fn(sc: ^StaleScan, l: u32, at: source.Span) needs Alloc {
                 if r is at { seen = true }
             }
             if not seen {
-                sc.reported.push(at)!
-                sc.out.push(Finding.StaleElementPointer(at, sc.def.locals[usize(l)].name, x.place, g))!
+                sc.reported.push(at)
+                sc.out.push(Finding.StaleElementPointer(at, sc.def.locals[l].name, x.place, g))
             }
             sc.forget(l)
             return
@@ -308,7 +308,7 @@ touch :: fn(sc: ^StaleScan, l: u32, at: source.Span) needs Alloc {
 grow_by_call :: fn(sc: ^StaleScan, g: u32, args: []Expr, at: source.Span) needs Alloc {
     // Nothing points into a list: no call can make it stale.
     if sc.live.len is 0 { return }
-    sig := &sc.s.fns[usize(g)]
+    sig := &sc.s.fns[g]
     core := sc.s.l.modules[sig.module].is_prelude
     target := usize(sema.generic_of(sc.s, g))
     for i in 0..args.len {
@@ -319,7 +319,7 @@ grow_by_call :: fn(sc: ^StaleScan, g: u32, args: []Expr, at: source.Span) needs 
         if grows_directly(sc.s, sc.list_adt, sig, core, i, pointee) { sc.mark_grown(k, at) }
         if core or target >= sc.growth.len { continue }
         for x in sc.growth[target] {
-            if x.param is i { sc.mark_grown(str.format("{}{}", k, x.path)!, at) }
+            if x.param is i { sc.mark_grown(str.format("{}{}", k, x.path), at) }
         }
     }
 }

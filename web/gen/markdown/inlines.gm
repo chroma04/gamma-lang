@@ -149,7 +149,7 @@ parse_backticks :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if p.pos - run_start is ticks.len {
             raw := p.subject[after_open..run_start]
             contents := list(u8)
-            for b in raw { contents.push(if b is '\n' { ' ' } else { b })! }
+            for b in raw { contents.push(if b is '\n' { ' ' } else { b }) }
             lit: string = contents.items
             if lit.len > 0 and lit[0] is ' ' and lit[lit.len - 1] is ' ' {
                 all_space := true
@@ -215,7 +215,7 @@ handle_delim :: fn(p: ^Inliner, cc: u8, block: usize) -> bool needs Alloc {
             next: null,
             can_open: scan.can_open,
             can_close: scan.can_close,
-        ))!
+        ))
         id := p.delims.items.len - 1
         if prev := p.delimiters { p.delims.items[prev].next = id }
         p.delimiters = id
@@ -349,7 +349,7 @@ add_bracket :: fn(p: ^Inliner, node: usize, index: usize, image: bool) needs All
         image: image,
         active: true,
         bracket_after: false,
-    ))!
+    ))
     p.bracket_top = p.brackets.items.len - 1
 }
 
@@ -491,9 +491,9 @@ normalize_label :: fn(label: string) -> string needs Alloc {
         if is_ws(c) {
             in_space = true
         } else {
-            if in_space and out.items.len > 0 { out.push(' ')! }
+            if in_space and out.items.len > 0 { out.push(' ') }
             in_space = false
-            out.push(if c in 'a'..='z' { c - 32 } else { c })!
+            out.push(if c in 'a'..='z' { c - 32 } else { c })
         }
     }
     return out.items
@@ -623,7 +623,7 @@ parse_autolink :: fn(p: ^Inliner, block: usize) -> bool needs Alloc {
         if k > at + 1 and s.get(k) is '>' and is_ascii_alnum(s[at + 1]) and is_ascii_alnum(s[k - 1]) {
             text := s[i..k]
             p.add_autolink(block, text, text)
-            p.t.nodes.items[p.t.nodes.items[block].last?].email = true
+            p.t.nodes.items[p.t.nodes.items[block].last!].email = true
             p.pos = k + 1
             return true
         }
@@ -687,7 +687,7 @@ parse_reference :: fn(s: string, refs: ^List(RefDef)) -> usize needs Alloc {
     key := normalize_label(raw_label[1..raw_label.len - 1])
     if key.len is 0 { return 0 }
     for r in refs.items { if r.label is key { return p.pos } }
-    refs.push(RefDef(label: key, dest: dest, title: title else ""))!
+    refs.push(RefDef(label: key, dest: dest, title: title else ""))
     return p.pos
 }
 

@@ -25,15 +25,15 @@ COUNTING :: AllocVtable(alloc: count_alloc, resize: count_resize, free: count_fr
 main :: fn() needs Out + Alloc {
     c := Counter(live: 0, allocs: 0, inner: Alloc.current())
     with Allocator(data: &c, vt: &COUNTING) {
-        p := new(T: u64, 1) else return
-        s := make(i32, 3) else return
+        p := new(T: u64, 1)
+        s := make(i32, 3)
         print("live {} after {} allocations\n", c.live, c.allocs)
         free(s)
         destroy(p)
     }
     print("live {} after {} allocations\n", c.live, c.allocs)
     l := with Allocator(data: &c, vt: &COUNTING) { list(u8) }
-    for b in bytes("hello") { l.push(b) else return }
+    for b in bytes("hello") { l.push(b) }
     print("live {} after {} allocations\n", c.live, c.allocs)
     l.deinit()
     print("live {}\n", c.live)

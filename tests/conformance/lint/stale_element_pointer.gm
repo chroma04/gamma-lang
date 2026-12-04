@@ -13,35 +13,35 @@ Graph :: struct {
 
 fresh :: fn() -> Node => Node(count: 0, next: 0)
 
-grow :: fn(l: ^List(Node)) needs Alloc { l.push(fresh())! }
+grow :: fn(l: ^List(Node)) needs Alloc { l.push(fresh()) }
 
 after_push :: fn(l: ^List(Node)) needs Alloc {
     e := &l[0]
-    l.push(fresh())!
+    l.push(fresh())
     e.count = 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`, which may have moved
 }
 
 last_element :: fn(g: ^Graph) -> u32 needs Alloc {
     e := &g.nodes[g.nodes.len - 1]
-    g.nodes.push(fresh())!
+    g.nodes.push(fresh())
     return e.count //~ WARNING [stale-element-pointer] `e` points into the items of `g.nodes`
 }
 
 field_of_element :: fn(l: ^List(Node)) needs Alloc {
     c := &l[1].count
-    l.insert(0, fresh())!
+    l.insert(0, fresh())
     c^ += 1 //~ WARNING [stale-element-pointer] `c` points into the items of `l`
 }
 
 slice_kept :: fn(l: ^List(u32), more: []const u32) -> u32 needs Alloc {
     s := l[1..3]
-    l.extend(more)!
+    l.extend(more)
     return s[0] //~ WARNING [stale-element-pointer] `s` points into the items of `l`
 }
 
 whole_items :: fn(l: ^List(u32)) -> usize needs Alloc {
     s := l.items
-    l.reserve(100)!
+    l.reserve(100)
     return s.len //~ WARNING [stale-element-pointer] `s` points into the items of `l`
 }
 
@@ -53,7 +53,7 @@ through_helper :: fn(l: ^List(Node)) needs Alloc {
 
 local_list :: fn() -> u32 needs Alloc {
     l := list(Node)
-    l.push(fresh())!
+    l.push(fresh())
     e := &l[0]
     grow(&l)
     n := e.count //~ WARNING [stale-element-pointer] `e` points into the items of `l`
@@ -64,7 +64,7 @@ local_list :: fn() -> u32 needs Alloc {
 nested_block :: fn(l: ^List(Node), again: bool) needs Alloc {
     e := &l[0]
     if again {
-        l.push(fresh())!
+        l.push(fresh())
     }
     e.count = 3 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
 }
@@ -73,7 +73,7 @@ next_iteration :: fn(l: ^List(Node)) needs Alloc {
     e := &l[0]
     for _ in 0..3 {
         e.count += 1 //~ WARNING [stale-element-pointer] `e` points into the items of `l`
-        l.push(fresh())!
+        l.push(fresh())
     }
 }
 
@@ -86,7 +86,7 @@ Parser :: struct {
 }
 
 new_node :: fn(p: ^Parser) -> u32 needs Alloc {
-    p.graph.nodes.push(fresh())!
+    p.graph.nodes.push(fresh())
     return p.graph.nodes.len.to(u32) - 1
 }
 
@@ -98,7 +98,7 @@ new_nested :: fn(p: ^Parser) -> u32 needs Alloc {
     return p.new_node()
 }
 
-touch_other :: fn(p: ^Parser) needs Alloc { p.other.push(fresh())! }
+touch_other :: fn(p: ^Parser) needs Alloc { p.other.push(fresh()) }
 
 peek :: fn(p: ^Parser) -> u32 => p.depth
 
@@ -135,17 +135,17 @@ method_fine :: fn(p: ^Parser) -> u32 needs Alloc {
 fine :: fn(l: ^List(Node), other: ^List(Node)) -> u32 needs Alloc {
     e := &l[0]
     e.count = 1
-    l.push(fresh())!
+    l.push(fresh())
     e = &l[0]
     e.count += 1
 
     f := &l[1]
-    other.push(fresh())!
+    other.push(fresh())
     f.count = 2
 
     g := &l[0]
     g.count = 5
-    l.push(fresh())!
+    l.push(fresh())
 
     h := &l[0]
     _ = l.pop()
@@ -154,7 +154,7 @@ fine :: fn(l: ^List(Node), other: ^List(Node)) -> u32 needs Alloc {
     h.count = 6
 
     k := &l[0]
-    l.push(fresh())!
+    l.push(fresh())
     k = &other[0]
     return k.count
 }
@@ -163,7 +163,7 @@ fine :: fn(l: ^List(Node), other: ^List(Node)) -> u32 needs Alloc {
 early :: fn(l: ^List(Node), stop: bool) -> u32 needs Alloc {
     e := &l[0]
     if stop {
-        l.push(fresh())!
+        l.push(fresh())
         return 0
     }
     return e.count
@@ -172,20 +172,20 @@ early :: fn(l: ^List(Node), stop: bool) -> u32 needs Alloc {
 main :: fn() needs Alloc {
     l := list(Node)
     o := list(Node)
-    l.push(fresh())!
-    l.push(fresh())!
-    l.push(fresh())!
-    o.push(fresh())!
+    l.push(fresh())
+    l.push(fresh())
+    l.push(fresh())
+    o.push(fresh())
     after_push(&l)
     _ = fine(&l, &o)
     _ = early(&l, false)
     g := Graph(nodes: list(Node))
-    g.nodes.push(fresh())!
+    g.nodes.push(fresh())
     _ = last_element(&g)
     u := list(u32)
-    u.push(1)!
-    u.push(2)!
-    u.push(3)!
+    u.push(1)
+    u.push(2)
+    u.push(3)
     field_of_element(&l)
     _ = slice_kept(&u, [_]u32(1))
     _ = whole_items(&u)
@@ -194,7 +194,7 @@ main :: fn() needs Alloc {
     nested_block(&l, true)
     next_iteration(&l)
     p := Parser(graph: Graph(nodes: list(Node)), other: list(Node), depth: 1)
-    p.graph.nodes.push(fresh())!
+    p.graph.nodes.push(fresh())
     through_method(&p)
     through_calls(&p)
     through_field(&g, &p)

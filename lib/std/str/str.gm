@@ -264,23 +264,23 @@ pub to_upper :: fn(s: string, buf: []u8) -> string {
 
 /// Appends `s` to `out` with every non-overlapping occurrence of `from` (found from the
 /// left) replaced by `to`. Traps if `from` is empty.
-pub replace :: fn(out: ^List(u8), s, from, to: string) -> AllocError!() {
+pub replace :: fn(out: ^List(u8), s, from, to: string) needs Alloc {
     if from.len is 0 { trap("str: replace of an empty string") }
     rest := s
     while true {
         i := find(rest, from) else break
-        try out.extend(rest[0..i])
-        try out.extend(to)
+        out.extend(rest[0..i])
+        out.extend(to)
         rest = rest[i + from.len..rest.len]
     }
-    try out.extend(rest)
+    out.extend(rest)
 }
 
 /// `s` with every non-overlapping occurrence of `from` replaced by `to`, in memory from
 /// the current allocator (release it with `free`). Traps if `from` is empty.
-pub replace_alloc :: fn(s, from, to: string) -> AllocError![]u8 needs Alloc {
+pub replace_alloc :: fn(s, from, to: string) -> []u8 needs Alloc {
     n := count(s, from)
-    out := try make(u8, s.len - n * from.len + n * to.len)
+    out := make(u8, s.len - n * from.len + n * to.len)
     at: usize = 0
     rest := s
     while true {
@@ -296,9 +296,9 @@ pub replace_alloc :: fn(s, from, to: string) -> AllocError![]u8 needs Alloc {
 }
 
 /// Appends `n` copies of `s` to `out`.
-pub repeat :: fn(out: ^List(u8), s: string, n: usize) -> AllocError!() {
-    try out.reserve(s.len * n)
-    for _ in 0..n { try out.extend(s) }
+pub repeat :: fn(out: ^List(u8), s: string, n: usize) needs Alloc {
+    out.reserve(s.len * n)
+    for _ in 0..n { out.extend(s) }
 }
 
 // ---------------------------------------------------------------------------------
@@ -787,38 +787,27 @@ pub write :: fn(A: type, b: ^Builder, template :: string, args: ..A) {
 /// Formatted text (§21.6.1) in memory from the current allocator (release it with
 /// `free`): `str.format("{}-{:03}", name, n)`. To append to a list instead, use
 /// `List(u8).write`.
-pub format :: fn(A: type, template :: string, args: ..A) -> AllocError![]u8 needs Alloc {
+pub format :: fn(A: type, template :: string, args: ..A) -> []u8 needs Alloc {
     // As `List(u8).write`, written out: one function instead of two keeps programs
     // smaller. Calls with the same value types share this body whatever their templates.
     l := list(u8)
     // Room for the template's text and a guess at the arguments' (their size as values:
     // 16 bytes for a string), so that most results are allocated once.
-    l.reserve(template.len + @size_of(A)) else return !.OutOfMemory
-    failed := false
-    @write(fn(bytes) {
-        if not failed {
-            l.extend(bytes) else {
-                failed = true
-            }
-        }
-    }, template, ..args)
-    if failed {
-        l.deinit()
-        return !.OutOfMemory
-    }
+    l.reserve(template.len + @size_of(A))
+    @write(fn(bytes) => l.extend(bytes), template, ..args)
     return l.into_slice()
 }
 
 /// The `parts` with `sep` between them, in memory from the current allocator. The result
 /// is a `[]u8` (it converts to a `string` where one is wanted) so that it can be given
 /// back with `free`.
-pub join :: fn(parts: []const string, sep: string) -> AllocError![]u8 needs Alloc {
+pub join :: fn(parts: []const string, sep: string) -> []u8 needs Alloc {
     n: usize = 0
     for i in 0..parts.len {
         if i > 0 { n += sep.len }
         n += parts[i].len
     }
-    out := try make(u8, n)
+    out := make(u8, n)
     at: usize = 0
     for i in 0..parts.len {
         if i > 0 {

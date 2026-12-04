@@ -9,9 +9,9 @@ show :: fn(label: string, it: fn() needs Yield(usize) + Out) needs Out {
     print("\n")
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     // Capacity zero.
-    z := try bs.bitset(0)
+    z := bs.bitset(0)
     defer z.deinit()
     print("zero: capacity {} count {} is_empty {} contains(0) {} next {}\n",
           z.capacity(), z.count(), z.is_empty(), z.contains(0), z.next_member(0))
@@ -20,7 +20,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     show("zero items", fn() needs Yield(usize) { z.items() })
 
     // Members around the word boundary.
-    s := try bs.bitset(130)
+    s := bs.bitset(130)
     defer s.deinit()
     print("new: capacity {} count {} is_empty {}\n", s.capacity(), s.count(), s.is_empty())
     for i in [_]usize(0, 1, 62, 63, 64, 65, 127, 128, 129) { s.insert(i) }
@@ -64,7 +64,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     // Capacities around a word: the last bit works (the next one traps, see
     // std_collections_bitset_bounds).
     for n in [_]usize(1, 63, 64, 65) {
-        t := try bs.bitset(n)
+        t := bs.bitset(n)
         defer t.deinit()
         t.insert(n - 1)
         t.insert(0)
@@ -72,18 +72,18 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     }
 
     // Union and intersection.
-    a := try bs.bitset(130)
+    a := bs.bitset(130)
     defer a.deinit()
-    b := try bs.bitset(130)
+    b := bs.bitset(130)
     defer b.deinit()
     for i in [_]usize(1, 5, 63, 64, 100) { a.insert(i) }
     for i in [_]usize(5, 6, 64, 65, 129) { b.insert(i) }
-    u := try bs.bitset(130)
+    u := bs.bitset(130)
     defer u.deinit()
     u.union_with(&a)
     u.union_with(&b)
     show("a | b", fn() needs Yield(usize) { u.items() })
-    i := try bs.bitset(130)
+    i := bs.bitset(130)
     defer i.deinit()
     i.union_with(&a)
     i.intersect_with(&b)
@@ -94,29 +94,29 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("a with itself: count {}\n", a.count())
 
     // Sets of different capacities.
-    small := try bs.bitset(70)
+    small := bs.bitset(70)
     defer small.deinit()
     for k in [_]usize(3, 64, 69) { small.insert(k) }
-    big := try bs.bitset(200)
+    big := bs.bitset(200)
     defer big.deinit()
     for k in [_]usize(3, 64, 150, 199) { big.insert(k) }
     big.union_with(&small)
     show("big | small", fn() needs Yield(usize) { big.items() })
     big.intersect_with(&small)
     show("big & small", fn() needs Yield(usize) { big.items() })
-    wide := try bs.bitset(200)
+    wide := bs.bitset(200)
     defer wide.deinit()
     wide.insert(7)
     wide.insert(8)
     small.intersect_with(&wide)
     show("small & wide", fn() needs Yield(usize) { small.items() })
-    narrow := try bs.bitset(10)
+    narrow := bs.bitset(10)
     defer narrow.deinit()
     narrow.union_with(&wide)
     show("narrow | wide", fn() needs Yield(usize) { narrow.items() })
 
     // A full word.
-    f := try bs.bitset(128)
+    f := bs.bitset(128)
     defer f.deinit()
     for k in 0..128 { f.insert(k) }
     print("full: count {}\n", f.count())

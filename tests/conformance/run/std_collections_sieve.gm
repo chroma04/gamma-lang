@@ -1,9 +1,9 @@
 // A sieve of Eratosthenes on a bit set, and set algebra on its results.
 bs :: import "std/collections/bitset"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     limit: usize = 10_000
-    composite := try bs.bitset(limit)
+    composite := bs.bitset(limit)
     defer composite.deinit()
     p: usize = 2
     while p * p < limit {
@@ -17,7 +17,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
         p += 1
     }
 
-    primes := try bs.bitset(limit)
+    primes := bs.bitset(limit)
     defer primes.deinit()
     for n in 2..limit {
         if not composite.contains(n) { primes.insert(n) }
@@ -38,7 +38,7 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("last: {}\n", last)
 
     // Twin primes: p such that p + 2 is prime too.
-    twins := try bs.bitset(limit)
+    twins := bs.bitset(limit)
     defer twins.deinit()
     for q in primes.items() {
         if primes.contains(q + 2) { twins.insert(q) }
@@ -46,16 +46,16 @@ main :: fn() -> AllocError!() needs Out + Alloc {
     print("twin prime pairs: {}\n", twins.count())
 
     // Primes that are 1 mod 4 and primes that are 3 mod 4 partition the odd primes.
-    one := try bs.bitset(limit)
+    one := bs.bitset(limit)
     defer one.deinit()
-    three := try bs.bitset(limit)
+    three := bs.bitset(limit)
     defer three.deinit()
     for q in primes.items() {
         if q % 4 is 1 { one.insert(q) }
         if q % 4 is 3 { three.insert(q) }
     }
     print("1 mod 4: {}, 3 mod 4: {}\n", one.count(), three.count())
-    both := try bs.bitset(limit)
+    both := bs.bitset(limit)
     defer both.deinit()
     both.union_with(&one)
     both.intersect_with(&three)

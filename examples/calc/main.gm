@@ -4,10 +4,7 @@
 io :: import "std/io"
 
 main :: fn() -> u8 needs Out + In + Alloc {
-    vars := new_vars() else {
-        print("out of memory\n")
-        return 2
-    }
+    vars := new_vars()
     defer free_vars(&vars)
     reader := io.reader()
     failures: u8 = 0
@@ -47,6 +44,5 @@ report :: fn(e: CalcError) needs Out {
         .UnknownVariable(name) => print("unknown variable '{}'\n", name)
         .UnknownFunction(name) => print("unknown function '{}'\n", name)
         .NotAssignable => print("can only assign to a variable name\n")
-        .Memory(_) => print("out of memory\n")
     }
 }

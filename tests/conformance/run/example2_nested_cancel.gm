@@ -19,7 +19,7 @@ mid :: fn() needs Outer + Out {
         inner(n, k) => {
             seen += n
             print("  inner clause {}\n", n)
-            resume k()
+            resume k
         }
     }) on stack[..] {
         leaf()
@@ -34,8 +34,8 @@ main :: fn() needs Out {
         outer(n, k) => {
             print("outer clause {}\n", n)
             total += n
-            if n >= 20 { cancel k; break }
-            resume k(n + 1)
+            if n >= 20 { k.cancel(); break }
+            resume k, n + 1
         }
     }) on stack[..] {
         mid()

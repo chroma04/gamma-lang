@@ -27,9 +27,9 @@ test "applies the only fix of each diagnostic" {
         d3.add_fix("first", sp(0, 1), "p")
         d3.add_fix("second", sp(0, 1), "q")
         todo := list(^const diag.Diagnostic)
-        todo.push(&d1)!
-        todo.push(&d2)!
-        todo.push(&d3)!
+        todo.push(&d1)
+        todo.push(&d2)
+        todo.push(&d3)
         p := plan(todo.items, all_files)
         assert(p.count is 2)
         assert(apply(src, p.files[0].edits.items) is "x := a and b\ny := 0x1F\n")
@@ -43,10 +43,10 @@ test "skips overlapping and repeated fixes" {
         ds := list(diag.Diagnostic)
         // Overlaps the first.
         for x in ((1, 3, "BC"), (2, 4, "CD"), (1, 3, "BC"), (1, 1, "!"), (4, 4, "_")) {
-            ds.push(fixing(x.0, x.1, x.2))!
+            ds.push(fixing(x.0, x.1, x.2))
         }
         todo := list(^const diag.Diagnostic)
-        for i in 0..ds.len { todo.push(&ds[i])! }
+        for i in 0..ds.len { todo.push(&ds[i]) }
         p := plan(todo.items, all_files)
         assert(p.count is 2)
         assert(apply("abcdef", p.files[0].edits.items) is "aBCd_ef")
@@ -63,9 +63,9 @@ test "skips a fix in a file that may not be changed or without a location" {
         other := diag.error(source.Span(file: 1, lo: 0, hi: 1), "e")
         other.add_fix("f", source.Span(file: 1, lo: 0, hi: 1), "X")
         todo := list(^const diag.Diagnostic)
-        todo.push(&far)!
-        todo.push(&other)!
-        todo.push(&near)!
+        todo.push(&far)
+        todo.push(&other)
+        todo.push(&near)
         p := plan(todo.items, fn(f: source.FileId) -> bool => f is 0)
         assert(p.count is 1)
         assert(p.files.len is 1)
@@ -80,8 +80,8 @@ test "adjacent edits both apply" {
         d1 := fixing(0, 2, "AB")
         d2 := fixing(3, 5, "DE")
         todo := list(^const diag.Diagnostic)
-        todo.push(&d1)!
-        todo.push(&d2)!
+        todo.push(&d1)
+        todo.push(&d2)
         p := plan(todo.items, all_files)
         assert(p.count is 2)
         assert(apply("abcdef", p.files[0].edits.items) is "ABcDEf")

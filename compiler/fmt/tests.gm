@@ -5,7 +5,7 @@ str :: import "std/str"
 
 /// Formats `input` and returns the result, or the error message.
 formatted :: fn(input: string) -> string needs Alloc {
-    return format_source(input) else e => str.format("error: {}", e.message)!
+    return format_source(input) else e => str.format("error: {}", e.message)
 }
 
 /// Checks that `input` is formatted as `expected` and that the result is a fixed point.
@@ -46,7 +46,7 @@ test "unary and postfix operators are tight" {
     check("v = x ? + 1\nw = y ! + 1\n", "v = x? + 1\nw = y! + 1\n")
     check("return - 1\n", "return -1\n")
     check("f(-1, - x, ! e)\n", "f(-1, -x, !e)\n")
-    check("return ! . OutOfMemory\n", "return !.OutOfMemory\n")
+    check("return ! . NotFound\n", "return !.NotFound\n")
 }
 
 test "ranges and dots are tight" {
@@ -62,8 +62,8 @@ test "commas semicolons and colons" {
     check("a ; b\n", "a; b\n")
     check("x : i32 = 1\n", "x: i32 = 1\n")
     check("struct { a : i32 ; b :u8 }\n", "struct { a: i32; b: u8 }\n")
-    check("MASK: u32 : 0xFF\n", "MASK: u32 : 0xFF\n")
-    check("MASK : u32 :0xFF\n", "MASK: u32 : 0xFF\n")
+    check("MASK :: u32(0xFF)\n", "MASK :: u32(0xFF)\n")
+    check("MASK::u32( 0xFF )\n", "MASK :: u32(0xFF)\n")
 }
 
 test "brackets" {
@@ -90,7 +90,7 @@ test "types" {
     check("p : [ ^ ] u8\nq : [] const u8\nr : ^ const T\n", "p: [^]u8\nq: []const u8\nr: ^const T\n")
     check("p : ? [ ^ ] u8\nq : [] ? u8\n", "p: ?[^]u8\nq: []?u8\n")
     check("r : IoError ! usize\ns : E ! ? ^ T\n", "r: IoError!usize\ns: E!?^T\n")
-    check("f :: fn ( ) -> AllocError ! ( ) { }\n", "f :: fn() -> AllocError!() {}\n")
+    check("f :: fn ( ) -> IoError ! ( ) { }\n", "f :: fn() -> IoError!() {}\n")
     check("g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n")
     check("h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n")
     check("x = f ( ) !\ny = z ^ . w\n", "x = f()!\ny = z^.w\n")

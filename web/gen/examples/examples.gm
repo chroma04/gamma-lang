@@ -28,7 +28,7 @@ parse_list :: fn(text: string) -> List(Entry) needs Alloc {
         rest := first.after
         title := rest
         if more := str.split_once(rest, "|") { title = more.before }
-        entries.push(Entry(path: str.trim(first.before), title: str.trim(title)))!
+        entries.push(Entry(path: str.trim(first.before), title: str.trim(title)))
     }
     return entries
 }
@@ -36,52 +36,52 @@ parse_list :: fn(text: string) -> List(Entry) needs Alloc {
 /// Appends `s` as a JSON string, with `</` written as `<\/` so the text is safe in a script.
 write_json_string :: fn(out: ^List(u8), s: string) needs Alloc {
     hex :: "0123456789abcdef"
-    out.push('"')!
+    out.push('"')
     for i, c in enumerate(s) {
         match c {
-            '"' => out.extend("\\\"")!
-            '\\' => out.extend("\\\\")!
-            '\n' => out.extend("\\n")!
-            '\r' => out.extend("\\r")!
-            '\t' => out.extend("\\t")!
-            0x08 => out.extend("\\b")!
-            0x0C => out.extend("\\f")!
+            '"' => out.extend("\\\"")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            '\r' => out.extend("\\r")
+            '\t' => out.extend("\\t")
+            0x08 => out.extend("\\b")
+            0x0C => out.extend("\\f")
             '/' => {
                 if i > 0 and s[i - 1] is '<' {
-                    out.extend("\\/")!
+                    out.extend("\\/")
                 } else {
-                    out.push('/')!
+                    out.push('/')
                 }
             }
             _ => {
                 if c < 0x20 {
-                    out.extend("\\u00")!
-                    out.push(hex[usize(c >> 4)])!
-                    out.push(hex[usize(c & 15)])!
+                    out.extend("\\u00")
+                    out.push(hex[c >> 4])
+                    out.push(hex[c & 15])
                 } else {
-                    out.push(c)!
+                    out.push(c)
                 }
             }
         }
     }
-    out.push('"')!
+    out.push('"')
 }
 
 /// Renders the JavaScript file that defines `window.GAMMA_EXAMPLES`.
 to_js :: fn(examples: []const Example) -> string needs Alloc {
     out := list(u8)
-    out.extend("window.GAMMA_EXAMPLES = [\n")!
+    out.extend("window.GAMMA_EXAMPLES = [\n")
     for i, e in enumerate(examples) {
-        if i > 0 { out.extend(",\n")! }
-        out.extend("{\"file\":")!
+        if i > 0 { out.extend(",\n") }
+        out.extend("{\"file\":")
         write_json_string(&out, e.file)
-        out.extend(",\"source\":")!
+        out.extend(",\"source\":")
         write_json_string(&out, e.source)
-        out.extend(",\"title\":")!
+        out.extend(",\"title\":")
         write_json_string(&out, e.title)
-        out.push('}')!
+        out.push('}')
     }
-    out.extend("\n];\n")!
+    out.extend("\n];\n")
     return out.items
 }
 
@@ -99,7 +99,7 @@ pub build :: fn(root: string) -> BuildError!string needs Alloc + Fs {
         source := fs.read_all(join(root, entry.path)) else return !.Missing(entry.path)
         file := entry.path
         if slash := str.rfind(file, "/") { file = file[slash + 1..] }
-        examples.push(Example(title: entry.title, file: file, source: source))!
+        examples.push(Example(title: entry.title, file: file, source: source))
     }
     return to_js(examples.items)
 }
@@ -112,8 +112,8 @@ read_or_empty :: fn(path: string) -> string needs Alloc + Fs {
 
 join :: fn(dir, name: string) -> string needs Alloc {
     if dir.len is 0 { return name }
-    if dir.ends_with("/") { return str.format("{}{}", dir, name)! }
-    return str.format("{}/{}", dir, name)!
+    if dir.ends_with("/") { return str.format("{}{}", dir, name) }
+    return str.format("{}/{}", dir, name)
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {

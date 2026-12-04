@@ -34,7 +34,7 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
     if is_cmp(op) {
         v := try m.cmp_op(span, op, lt, x, y)
         dst[0] = if v { 1 } else { 0 }
-        return ()
+        return
     }
     match m.kind(lt) {
         .Int(_, _), .Usize, .Isize => return m.int_binop(span, op, lt, rt, res_ty, x, y, dst)
@@ -46,7 +46,7 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
                 .Sub(_) => p - q
                 .Mul(_) => p * q
                 .Div => p / q
-                _ => return !m.trap(span, str.format("operator `{}` is not defined on floats", op_sym(op))!)
+                _ => return !m.trap(span, str.format("operator `{}` is not defined on floats", op_sym(op)))
             }
             m.put_float(lt, r, dst)
         }
@@ -73,10 +73,10 @@ binop :: fn(m: ^Machine, span: source.Span, op: tir.BinOp, lt, rt, res_ty: Ty, x
             }
         }
         .Adt(_, _) => {
-            u := m.bits_struct_ty(lt) else return !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt))!)
+            u := m.bits_struct_ty(lt) else return !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt)))
             return m.int_binop(span, op, u, u, u, x, y, dst)
         }
-        _ => return !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt))!)
+        _ => return !m.trap(span, str.format("operator `{}` is not defined on {}", op_sym(op), m.s.show(lt)))
     }
 }
 
@@ -87,21 +87,21 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
         .Neg => {
             if .Float(_) := m.kind(t) {
                 m.put_float(t, -m.get_float(t, b), dst)
-                return ()
+                return
             }
             if .Array(n, elem, _) := m.kind(t) {
                 esz := us(m.size(elem))
                 for i in 0..us(n) { try m.unop(span, op, elem, b[i * esz..(i + 1) * esz], dst[i * esz..(i + 1) * esz]) }
-                return ()
+                return
             }
-            info := m.int_info(t) else return !m.trap(span, str.format("cannot negate {}", m.s.show(t))!)
+            info := m.int_info(t) else return !m.trap(span, str.format("cannot negate {}", m.s.show(t)))
             v := m.get_int(t, b)
             if info.signed {
                 x := v.bits(i128)
                 if x is int_lo(info.bits) {
                     try m.checked_overflow(span, "-")
                     m.put_uint(dst, v)
-                    return ()
+                    return
                 }
                 m.put_uint(dst, (-x).bits(u128))
             } else if v is 0 {
@@ -124,10 +124,10 @@ unop :: fn(m: ^Machine, span: source.Span, op: tir.UnOp, t: Ty, b: []const u8, d
                         try m.unop(span, op, elem, lane, ds)
                     }
                 }
-                return ()
+                return
             }
             u := m.bits_struct_ty(t) else t
-            info := m.int_info(u) else return !m.trap(span, str.format("cannot complement {}", m.s.show(u))!)
+            info := m.int_info(u) else return !m.trap(span, str.format("cannot complement {}", m.s.show(u)))
             m.put_uint(dst, num_ext(info.signed, info.bits, ~m.get_int(u, b)))
         }
     }
@@ -193,7 +193,7 @@ seq_of :: fn(m: ^Machine, span: source.Span, t: Ty, b: []u8) -> Flow!Seq needs A
             data := m.mem.read(sp.ptr, total, 1) else e => return !m.mem_trap(span, e)
             return Seq(elem: elem, esz: us(esz), n: sp.len, data: data)
         }
-        _ => return !m.trap(span, str.format("{} is not an array or slice", m.s.show(t))!)
+        _ => return !m.trap(span, str.format("{} is not an array or slice", m.s.show(t)))
     }
 }
 
@@ -237,9 +237,9 @@ less :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool needs
                 return if info.signed { a.bits(i128) < c.bits(i128) } else { a < c }
             }
             if u := m.bits_struct_ty(t) { return m.less(span, u, x, y) }
-            return !m.trap(span, str.format("{} cannot be ordered", m.s.show(t))!)
+            return !m.trap(span, str.format("{} cannot be ordered", m.s.show(t)))
         }
-        _ => return !m.trap(span, str.format("{} cannot be ordered", m.s.show(t))!)
+        _ => return !m.trap(span, str.format("{} cannot be ordered", m.s.show(t)))
     }
 }
 
@@ -311,8 +311,8 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
                 n := us(m.size(pt))
                 return m.equal(span, pt, x[off..off + n], y[off..off + n])
             }
-            a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t))!)
-            .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t))!)
+            a := m.adt_of(t) else return !m.trap(span, str.format("unknown type {}", m.s.show(t)))
+            .Struct(def) := a.kind else return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)))
             for i in 0..def.fields.len {
                 fl := m.field_layout(t, i.to(u32))
                 off := us(fl.off)
@@ -321,7 +321,7 @@ equal :: fn(m: ^Machine, span: source.Span, t: Ty, x, y: []u8) -> Flow!bool need
             }
             return true
         }
-        _ => return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t))!)
+        _ => return !m.trap(span, str.format("{} cannot be compared with `is`", m.s.show(t)))
     }
 }
 
@@ -336,8 +336,8 @@ invalid_tag :: fn(m: ^Machine, span: source.Span, t: Ty, b: []const u8) -> Flow 
 invalid_tag_text :: fn(m: ^Machine, t: Ty, tag: Ty, b: []const u8) -> string needs Alloc {
     raw := m.get_int(tag, b[0..us(m.size(tag))])
     info := m.int_info(tag) else (signed: false, bits: 8)
-    text := if info.signed { str.format("{}", raw.bits(i128))! } else { str.format("{}", raw)! }
-    return str.format("invalid tag value S({}) for union {}", text, m.s.show(t))!
+    text := if info.signed { str.format("{}", raw.bits(i128)) } else { str.format("{}", raw) }
+    return str.format("invalid tag value S({}) for union {}", text, m.s.show(t))
 }
 
 /// Whether the byte strings are equal.
@@ -376,7 +376,7 @@ contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c
             incl := match a.name {
                 "Range" => false
                 "RangeIncl" => true
-                other => return !m.trap(span, str.format("`in` is not defined for {}", other)!)
+                other => return !m.trap(span, str.format("`in` is not defined for {}", other))
             }
             lf := m.field_layout(cty, 0)
             hf := m.field_layout(cty, 1)
@@ -386,6 +386,6 @@ contains :: fn(m: ^Machine, span: source.Span, _elem_ty: Ty, x: []u8, cty: Ty, c
             below := if incl { not try m.less(span, lf.ty, hi, x) } else { try m.less(span, lf.ty, x, hi) }
             return ge_lo and below
         }
-        _ => return !m.trap(span, str.format("`in` is not defined for {}", m.s.show(cty))!)
+        _ => return !m.trap(span, str.format("`in` is not defined for {}", m.s.show(cty)))
     }
 }

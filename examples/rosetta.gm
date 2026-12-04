@@ -29,11 +29,11 @@ fizzbuzz :: fn(n: u32) needs Out {
 primes_up_to :: fn(n: usize) -> List(usize) needs Alloc {
     composite := list(bool)
     defer composite.deinit()
-    for _ in 0..=n { composite.push(false)! }
+    for _ in 0..=n { composite.push(false) }
     out := list(usize)
     for i in 2..=n {
         if composite[i] { continue }
-        out.push(i)!
+        out.push(i)
         j := i * i
         while j <= n {
             composite[j] = true
@@ -79,7 +79,7 @@ hanoi :: fn(n: u32, from, to, via: string, move: fn(from, to: string)) {
 levenshtein :: fn(a, b: string) -> usize needs Alloc {
     row := list(usize)
     defer row.deinit()
-    for j in 0..=b.len { row.push(j)! }
+    for j in 0..=b.len { row.push(j) }
     for i in 1..=a.len {
         diag := row[0]
         row[0] = i
@@ -102,7 +102,7 @@ roman :: fn(n: u32) -> string needs Alloc {
     rest := n
     for i, v in enumerate(VALUES) {
         while rest >= v {
-            out.extend(DIGITS[i])!
+            out.extend(DIGITS[i])
             rest -= v
         }
     }
@@ -144,9 +144,9 @@ caesar :: fn(text: string, k: u8) -> string needs Alloc {
     for c in bytes(text) {
         base: ?u8 = if c in 'a'..='z' { 'a' } else if c in 'A'..='Z' { 'A' } else { null }
         if b := base {
-            out.push(b + (c - b + k % 26) % 26)!
+            out.push(b + (c - b + k % 26) % 26)
         } else {
-            out.push(c)!
+            out.push(c)
         }
     }
     return string(out.items)

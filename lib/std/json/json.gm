@@ -6,7 +6,7 @@
 //! test "parse and write JSON" {
 //!     doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"))
 //!     defer doc.deinit()
-//!     expect_eq(doc.root.get("name")?, json.Value.String("gamma"))
+//!     expect_eq(doc.root.get("name")!, json.Value.String("gamma"))
 //!     out := list(u8)
 //!     defer out.deinit()
 //!     ok(json.write(&out, doc.root))                  // the tree again; 2 would indent it
@@ -98,8 +98,6 @@ pub ParseError :: union {
     TrailingData: usize
     /// Arrays and objects nested deeper than the limit.
     TooDeep: usize
-    /// The memory could not be obtained.
-    Memory: AllocError
 }
 
 /// A line and a column, counting from 1; the column counts bytes.
@@ -372,7 +370,7 @@ literal :: fn(p: ^Parser, word: string) -> ParseError!() {
         if p.text[p.pos + i] is not word[i] { return !.UnexpectedByte(p.pos + i) }
     }
     p.pos += word.len
-    return ()
+    return
 }
 
 parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
@@ -403,7 +401,7 @@ parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
         while i < t.len and is_digit(t[i]) { i += 1 }
     }
     p.pos = i
-    return Number(text: try dupe(t[start..i]))
+    return Number(text: dupe(t[start..i]))
 }
 
 // The value of the hexadecimal digit `c`, or 255.
@@ -547,7 +545,7 @@ parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
         p.pos = r.end + 1
         return ""
     }
-    buf := try make(u8, r.len)
+    buf := make(u8, r.len)
     _ = try read_string(p, buf)
     p.pos = r.end + 1
     return buf
@@ -565,7 +563,7 @@ parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
     while true {
         skip_ws(p)
         v := try parse_value(p, depth + 1)
-        try items.push(v)
+        items.push(v)
         skip_ws(p)
         if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
         c := p.text[p.pos]
@@ -578,7 +576,7 @@ parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Array(try items.into_slice())
+    return Value.Array(items.into_slice())
 }
 
 parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
@@ -601,7 +599,7 @@ parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
         p.pos += 1
         skip_ws(p)
         v := try parse_value(p, depth + 1)
-        try members.push(Member(key: k, value: v))
+        members.push(Member(key: k, value: v))
         skip_ws(p)
         if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
         c := p.text[p.pos]
@@ -614,7 +612,7 @@ parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Object(try members.into_slice())
+    return Value.Object(members.into_slice())
 }
 
 // ---------------------------------------------------------------------------------
@@ -623,8 +621,6 @@ parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
 
 /// Why writing failed.
 pub WriteError :: union {
-    /// The output list could not grow.
-    Memory: AllocError
     /// A float that is NaN or infinite, which JSON cannot represent.
     NonFinite
     /// A string that is not valid UTF-8.
@@ -660,164 +656,164 @@ pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer {
 }
 
 // A line break and the indentation for `depth` levels.
-newline :: fn(w: ^Writer, depth: usize) -> WriteError!() {
-    if w.indent is 0 { return () }
-    try w.out.push('\n')
-    for _ in 0..depth * w.indent { try w.out.push(' ') }
-    return ()
+newline :: fn(w: ^Writer, depth: usize) -> WriteError!() needs Alloc {
+    if w.indent is 0 { return }
+    w.out.push('\n')
+    for _ in 0..depth * w.indent { w.out.push(' ') }
+    return
 }
 
 // What comes before a value or a key: a comma and a line break between elements.
-separate :: fn(w: ^Writer) -> WriteError!() {
-    if w.depth is 0 { return () }
+separate :: fn(w: ^Writer) -> WriteError!() needs Alloc {
+    if w.depth is 0 { return }
     d := w.depth - 1
-    if w.has_items[d] { try w.out.push(',') }
+    if w.has_items[d] { w.out.push(',') }
     w.has_items[d] = true
     try newline(w, w.depth)
-    return ()
+    return
 }
 
 // Called before every value.
-before_value :: fn(w: ^Writer) -> WriteError!() {
+before_value :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     if w.depth > 0 and w.in_object[w.depth - 1] {
         assert(w.after_key, "json.Writer: a value in an object needs a key first")
         w.after_key = false
-        return ()
+        return
     }
     try separate(w)
-    return ()
+    return
 }
 
 /// Starts an object.
-pub begin_object :: fn(w: ^Writer) -> WriteError!() {
+pub begin_object :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     try before_value(w)
     assert(w.depth < MAX_WRITE_DEPTH, "json.Writer: nesting too deep")
-    try w.out.push('{')
+    w.out.push('{')
     w.in_object[w.depth] = true
     w.has_items[w.depth] = false
     w.depth += 1
-    return ()
+    return
 }
 
 /// Starts an array.
-pub begin_array :: fn(w: ^Writer) -> WriteError!() {
+pub begin_array :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     try before_value(w)
     assert(w.depth < MAX_WRITE_DEPTH, "json.Writer: nesting too deep")
-    try w.out.push('[')
+    w.out.push('[')
     w.in_object[w.depth] = false
     w.has_items[w.depth] = false
     w.depth += 1
-    return ()
+    return
 }
 
 // Closes the innermost container with `close`.
-end :: fn(w: ^Writer, want_object: bool, close: u8) -> WriteError!() {
+end :: fn(w: ^Writer, want_object: bool, close: u8) -> WriteError!() needs Alloc {
     assert(w.depth > 0 and w.in_object[w.depth - 1] is want_object and not w.after_key, "json.Writer: unbalanced end")
     w.depth -= 1
     if w.has_items[w.depth] { try newline(w, w.depth) }
-    try w.out.push(close)
-    return ()
+    w.out.push(close)
+    return
 }
 
 /// Ends the innermost object, which must be open and have no key waiting for its value.
-pub end_object :: fn(w: ^Writer) -> WriteError!() => end(w, true, '}')
+pub end_object :: fn(w: ^Writer) -> WriteError!() needs Alloc => end(w, true, '}')
 
 /// Ends the innermost array, which must be open.
-pub end_array :: fn(w: ^Writer) -> WriteError!() => end(w, false, ']')
+pub end_array :: fn(w: ^Writer) -> WriteError!() needs Alloc => end(w, false, ']')
 
 /// Writes an object member's name; its value follows.
-pub key :: fn(w: ^Writer, name: string) -> WriteError!() {
+pub key :: fn(w: ^Writer, name: string) -> WriteError!() needs Alloc {
     assert(w.depth > 0 and w.in_object[w.depth - 1] and not w.after_key, "json.Writer: a key belongs in an object, before its value")
     if not name.utf8_valid() { return !.InvalidUtf8 }
     try separate(w)
     try write_quoted(w, name)
-    try w.out.push(':')
-    if w.indent > 0 { try w.out.push(' ') }
+    w.out.push(':')
+    if w.indent > 0 { w.out.push(' ') }
     w.after_key = true
-    return ()
+    return
 }
 
 // A string literal with the escapes JSON needs.
-write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() {
+write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     if not s.utf8_valid() { return !.InvalidUtf8 }
     out := w.out
-    try out.push('"')
+    out.push('"')
     start: usize = 0
     for i in 0..s.len {
         c := s[i]
         if c >= 0x20 and c is not '"' and c is not '\\' { continue }
-        try out.extend(s[start..i])
+        out.extend(s[start..i])
         start = i + 1
         match c {
-            '"' => try out.extend("\\\"")
-            '\\' => try out.extend("\\\\")
-            '\n' => try out.extend("\\n")
-            '\r' => try out.extend("\\r")
-            '\t' => try out.extend("\\t")
-            8 => try out.extend("\\b")
-            12 => try out.extend("\\f")
+            '"' => out.extend("\\\"")
+            '\\' => out.extend("\\\\")
+            '\n' => out.extend("\\n")
+            '\r' => out.extend("\\r")
+            '\t' => out.extend("\\t")
+            8 => out.extend("\\b")
+            12 => out.extend("\\f")
             _ => {
                 digits := "0123456789abcdef"
-                try out.extend("\\u00")
-                try out.push(digits[(c >> 4).wrap(usize)])
-                try out.push(digits[(c & 15).wrap(usize)])
+                out.extend("\\u00")
+                out.push(digits[(c >> 4).wrap(usize)])
+                out.push(digits[(c & 15).wrap(usize)])
             }
         }
     }
-    try out.extend(s[start..])
-    try out.push('"')
-    return ()
+    out.extend(s[start..])
+    out.push('"')
+    return
 }
 
 /// Writes `null`.
-pub write_null :: fn(w: ^Writer) -> WriteError!() {
+pub write_null :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     try before_value(w)
-    try w.out.extend("null")
-    return ()
+    w.out.extend("null")
+    return
 }
 
 /// Writes `true` or `false`.
-pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() {
+pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() needs Alloc {
     try before_value(w)
-    try w.out.extend(if b { "true" } else { "false" })
-    return ()
+    w.out.extend(if b { "true" } else { "false" })
+    return
 }
 
 /// Writes a string, escaping `"`, `\` and the control characters. Everything else,
 /// non-ASCII text included, is written as it is. The string must be valid UTF-8.
-pub write_string :: fn(w: ^Writer, s: string) -> WriteError!() {
+pub write_string :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     if not s.utf8_valid() { return !.InvalidUtf8 }
     try before_value(w)
     try write_quoted(w, s)
-    return ()
+    return
 }
 
 /// Writes an integer of any size.
-pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Int(T) {
+pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Int(T) {
     try before_value(w)
-    try w.out.write("{}", x)
-    return ()
+    w.out.write("{}", x)
+    return
 }
 
 /// Writes a float in the shortest form that reads back as the same value (the form
 /// `print` uses), so `2.0` is `2` and `1e21` is `1e21`. NaN and infinities are an error.
-pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() where Float(T) {
+pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Float(T) {
     if x.is_nan() or x.is_inf() { return !.NonFinite }
     try before_value(w)
-    try w.out.write("{}", x)
-    return ()
+    w.out.write("{}", x)
+    return
 }
 
 /// Writes a number literal as it is. The text must be a valid JSON number, such as the
 /// `text` of a parsed `Number` (anything else makes the output invalid JSON).
-pub write_number :: fn(w: ^Writer, n: Number) -> WriteError!() {
+pub write_number :: fn(w: ^Writer, n: Number) -> WriteError!() needs Alloc {
     try before_value(w)
-    try w.out.extend(n.text)
-    return ()
+    w.out.extend(n.text)
+    return
 }
 
 /// Writes a whole value tree.
-pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() {
+pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() needs Alloc {
     match v {
         .Null => try write_null(w)
         .Bool(b) => try write_bool(w, b)
@@ -837,13 +833,13 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() {
             try end_object(w)
         }
     }
-    return ()
+    return
 }
 
 /// Appends the JSON text of `v` to `out`: compact when `indent` is 0, otherwise indented
 /// as for `writer`.
-pub write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() {
+pub write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() needs Alloc {
     w := writer(out, indent)
     try write_value(&w, v)
-    return ()
+    return
 }

@@ -21,28 +21,19 @@ pub DirEntry :: core.DirEntry
 /// Where `Fs.seek` counts from.
 pub SeekFrom :: core.SeekFrom
 
-/// Why reading a whole file failed (`io.ReadError` is the same type).
-pub ReadError :: union {
-    Io: IoError
-    Alloc: AllocError
-}
-
 /// The contents of the file at `path`, in memory from the current allocator; release it
 /// with `free(data)`.
-pub read_all :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc {
+pub read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     f := try Fs.open(path, OpenOptions())
     defer Fs.close(f)
     size := (try Fs.stat(path)).size.to(usize)
     // One byte more than the reported size, so reaching the end needs no second buffer.
     cap := size + 1
-    data := try make(u8, cap)
+    data := make(u8, cap)
     len: usize = 0
     while true {
         if len is cap {
-            bigger := make(u8, cap * 2) else e => {
-                free(data)
-                return !.Alloc(e)
-            }
+            bigger := make(u8, cap * 2)
             bigger[0..len].copy_from(data)
             free(data)
             data = bigger
@@ -50,17 +41,14 @@ pub read_all :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc {
         }
         n := f.read(data[len..cap]) else e => {
             free(data)
-            return !.Io(e)
+            return !e
         }
         if n is 0 { break }
         len += n
     }
     if len is cap { return data }
     // Return exactly `len` bytes: copy into storage of the right size.
-    exact := make(u8, len) else e => {
-        free(data)
-        return !.Alloc(e)
-    }
+    exact := make(u8, len)
     exact.copy_from(data[0..len])
     free(data)
     return exact
@@ -69,10 +57,10 @@ pub read_all :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc {
 /// The absolute path of `path` with symbolic links, `.` and `..` resolved, in memory from the
 /// current allocator; release it with `free(path)`. `Fs.canonical` is the form that writes into
 /// a buffer you supply. The path must exist.
-pub canonical_alloc :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc {
+pub canonical_alloc :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     cap: usize = 256
     while true {
-        buf := try make(u8, cap)
+        buf := make(u8, cap)
         n := Fs.canonical(path, buf) else e => {
             free(buf)
             // `InvalidInput` also says that the buffer is too small: retry with a larger one.
@@ -80,13 +68,10 @@ pub canonical_alloc :: fn(path: string) -> ReadError![]u8 needs Fs + Alloc {
                 cap *= 4
                 continue
             }
-            return !.Io(e)
+            return !e
         }
         if n is cap { return buf }
-        exact := make(u8, n) else e => {
-            free(buf)
-            return !.Alloc(e)
-        }
+        exact := make(u8, n)
         exact.copy_from(buf[0..n])
         free(buf)
         return exact
@@ -102,7 +87,7 @@ pub write_all_to :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {
         if n is 0 { return !.Other(0) }
         done += n
     }
-    return ()
+    return
 }
 
 /// Replaces the contents of the file at `path` with `bytes`, creating it if needed.
@@ -143,7 +128,7 @@ pub copy :: fn(from, to: string) -> IoError!() needs Fs {
         total += u64(n)
     }
     try Fs.truncate(dst, total)
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -245,19 +230,12 @@ pub walk :: fn(root: string) needs Yield(IoError!WalkEntry) + Fs + Alloc {
     defer path.deinit()
     frames := list(Frame)
     defer close_frames(&frames)
-    path.extend(root) else {
-        yield(!.NoSpace)
-        return
-    }
+    path.extend(root)
     first := Fs.open_dir(path.items) else e => {
         yield(!e)
         return
     }
-    frames.push(Frame(dir: first, path_len: root.len)) else {
-        Fs.close_dir(first)
-        yield(!.NoSpace)
-        return
-    }
+    frames.push(Frame(dir: first, path_len: root.len))
     buf: [256]u8 = ---
     while frames.len > 0 {
         top := frames[frames.len - 1]
@@ -272,26 +250,16 @@ pub walk :: fn(root: string) needs Yield(IoError!WalkEntry) + Fs + Alloc {
         }
         path.truncate(top.path_len)
         if path.len > 0 and path[path.len - 1] is not '/' {
-            path.push('/') else {
-                yield(!.NoSpace)
-                return
-            }
+            path.push('/')
         }
-        path.extend(buf[0..ent.len]) else {
-            yield(!.NoSpace)
-            return
-        }
+        path.extend(buf[0..ent.len])
         yield(WalkEntry(path: path.items, kind: ent.kind, depth: (frames.len - 1).to(u32)))
         if ent.kind is .Dir {
             sub := Fs.open_dir(path.items) else e => {
                 yield(!e)
                 continue
             }
-            frames.push(Frame(dir: sub, path_len: path.len)) else {
-                Fs.close_dir(sub)
-                yield(!.NoSpace)
-                return
-            }
+            frames.push(Frame(dir: sub, path_len: path.len))
         }
     }
 }
@@ -317,7 +285,7 @@ pub make_dir_all :: fn(path: string) -> IoError!() needs Fs {
             if info.kind is not .Dir { return !e }
         }
     }
-    return ()
+    return
 }
 
 /// Whether `c` separates the names of a path: `/`, and on Windows also `\`.
@@ -346,12 +314,9 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
     defer cur.deinit()
     frames := list(Frame)
     defer close_frames(&frames)
-    cur.extend(path) else return !.NoSpace
+    cur.extend(path)
     first := try Fs.open_dir(path)
-    frames.push(Frame(dir: first, path_len: path.len)) else {
-        Fs.close_dir(first)
-        return !.NoSpace
-    }
+    frames.push(Frame(dir: first, path_len: path.len))
     buf: [256]u8 = ---
     while frames.len > 0 {
         top := frames[frames.len - 1]
@@ -368,26 +333,23 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
         }
         cur.truncate(top.path_len)
         if cur.len > 0 and cur[cur.len - 1] is not '/' {
-            cur.push('/') else return !.NoSpace
+            cur.push('/')
         }
-        cur.extend(buf[0..ent.len]) else return !.NoSpace
+        cur.extend(buf[0..ent.len])
         if ent.kind is .Dir {
             sub := Fs.open_dir(cur.items) else e => {
                 // Gone already: nothing to empty.
                 if e is .NotFound { continue }
                 return !e
             }
-            frames.push(Frame(dir: sub, path_len: cur.len)) else {
-                Fs.close_dir(sub)
-                return !.NoSpace
-            }
+            frames.push(Frame(dir: sub, path_len: cur.len))
         } else {
             Fs.remove(cur.items) else e => {
                 if e is not .NotFound { return !e }
             }
         }
     }
-    return ()
+    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -543,7 +505,7 @@ pub write_atomic :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs +
         _ = Fs.remove(tmp)
         return !e
     }
-    return ()
+    return
 }
 
 fill_temp :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {

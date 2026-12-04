@@ -663,3 +663,38 @@ c :: @write(sink, "{}", x)
         (string_literal
           (string_content))
         (identifier)))))
+
+================================================================================
+With naming the effects it installs
+================================================================================
+
+f :: fn() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: &lo { run() }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (with_expression
+          (call_expression
+            (identifier)
+            (arguments))
+          (installed_effects
+            (identifier))
+          (call_expression
+            (identifier)
+            (arguments))
+          (installed_effects
+            (identifier)
+            (identifier))
+          (unary_expression
+            (identifier))
+          (block
+            (call_expression
+              (identifier)
+              (arguments))))))))

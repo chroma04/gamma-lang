@@ -31,7 +31,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
             if not cx.is_plain_data(t) { cx.error(b.init.span, uninit_message(cx.s, t)) }
             tir.mk(t, .Uninit, b.init.span)
         } else {
-            cx.error(b.init.span, "`---` needs a type annotation")
+            if mutable { cx.error(b.init.span, "`---` needs a type annotation") }
             error_expr(cx.s, b.init.span)
         }
     } else if lit := handler_lit(b.init) and b.kind is .Const and annot is null and not cx.in_defer {
@@ -44,7 +44,7 @@ binding :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     // compile time when that succeeds within the step budget (§17.2).
     if b.kind is .Const and errors_before is cx.s.l.diags.list.len and b.init.kind is not .Uninit and closed_const(cx.s, init) and not cx.unsettled(init) {
         if id := local_const(cx.s, cx.module, b.init, annot, name.name, name.span) {
-            cx.declare(name.name, .Const(ty: cx.s.consts[usize(id)].ty, name: name.name, span: name.span), name.span)
+            cx.declare(name.name, .Const(ty: cx.s.consts[id].ty, name: name.name, span: name.span), name.span)
             return .Expr(unit(cx.s, b.span))
         }
     }
@@ -71,7 +71,7 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
         if b.kind is not .Var { cx.error(b.init.span, "an immutable binding cannot be `---`: it could never be given a value (§4.4)") }
         if t := annot and cx.is_plain_data(t) {
             init = tir.mk(t, .Uninit, b.init.span)
-        } else {
+        } else if b.kind is .Var {
             cx.error(b.init.span, "`---` needs a plain-data tuple type annotation")
         }
     } else {
@@ -83,25 +83,25 @@ destructure :: fn(cx: ^FnCx, b: ^const ast.Binding) -> tir.Stmt needs Load {
     n := b.names.len
     match tys.kind(t) {
         .Tuple(es, _) => if es.len is n {
-            elems.extend(es)!
+            elems.extend(es)
         } else {
-            cx.error(b.span, str.format("{} names cannot destructure a tuple of {} elements", n, es.len)!)
+            cx.error(b.span, str.format("{} names cannot destructure a tuple of {} elements", n, es.len))
         }
         .Error => {}
-        _ => cx.error(b.init.span, str.format("destructuring needs a tuple, but this is `{}` (§4.5)", cx.show(t))!)
+        _ => cx.error(b.init.span, str.format("destructuring needs a tuple, but this is `{}` (§4.5)", cx.show(t)))
     }
-    while elems.len < n { elems.push(tys.error())! }
+    while elems.len < n { elems.push(tys.error()) }
     mutable := b.kind is .Var
     locals := list(?u32)
     declared := list(Declared)
     for i, name in enumerate(b.names) {
         if name.name is "_" {
-            locals.push(null)!
+            locals.push(null)
             continue
         }
         id := cx.new_local(name.name, elems[i], mutable, name.span)
-        locals.push(id)!
-        declared.push(Declared(name: name.name, id: id, span: name.span))!
+        locals.push(id)
+        declared.push(Declared(name: name.name, id: id, span: name.span))
     }
     // The names are in scope only after the initializer (§4.6).
     for d in declared { cx.declare(d.name, .Var(d.id), d.span) }
@@ -129,15 +129,15 @@ nominal_lit :: fn(e: ^const ast.Expr) -> bool {
 local_adt_binding :: fn(cx: ^FnCx, name: ast.Ident, b: ^const ast.Binding) -> tir.Stmt needs Load {
     n := name.name
     if cx.lookup_local(n) is not null {
-        cx.error(name.span, str.format("`{}` is already declared in this function; locals may not be shadowed", n)!)
+        cx.error(name.span, str.format("`{}` is already declared in this function; locals may not be shadowed", n))
     } else if cx.s.names_type(cx.module, n) {
-        cx.error(name.span, str.format("`{}` names a type; a local type may not have the name of a type (§4.6)", n)!)
+        cx.error(name.span, str.format("`{}` names a type; a local type may not have the name of a type (§4.6)", n))
     } else if load.is_reserved_type_name(n) {
-        cx.error(name.span, str.format("`{}` is a reserved type name and cannot be redeclared", n)!)
+        cx.error(name.span, str.format("`{}` is a reserved type name and cannot be redeclared", n))
     }
     // The type itself puts its name in scope, for its own fields.
     t := cx.s.declare_local_adt(cx.module, n, b.init)
-    cx.scopes[cx.scopes.len - 1].push(Binding(name: n, value: .Type(t)))!
+    cx.scopes[cx.scopes.len - 1].push(Binding(name: n, value: .Type(t)))
     return .Expr(unit(cx.s, b.span))
 }
 
@@ -231,7 +231,7 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
             _ => {}
         }
         if g := f {
-            sig := &cx.s.fns[usize(g)]
+            sig := &cx.s.fns[g]
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
     })
@@ -253,7 +253,7 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
         if not is_held_temp(x) { return }
         .Block(b) := x.kind else return
         .Assign(lhs, _) := b.stmts[0] else return
-        if .Local(id) := lhs.kind { held.push(id)! }
+        if .Local(id) := lhs.kind { held.push(id) }
     })
     ok := true
     visit(e, fn(x: ^Expr) {

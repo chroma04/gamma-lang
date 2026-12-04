@@ -80,7 +80,7 @@ render :: fn(v: View) -> image.Error!image.Image needs Alloc {
 }
 
 /// Appends the image's file to `out`, in format `f`, or as plain PPM text if `f` is null.
-encode :: fn(img: ^const image.Image, f: ?image.Format, out: ^List(u8)) -> AllocError!() needs Alloc {
+encode :: fn(img: ^const image.Image, f: ?image.Format, out: ^List(u8)) needs Alloc {
     format := f else return img.write_ppm(out, plain: true)
     return img.write(out, format)
 }
@@ -152,10 +152,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     defer img.deinit()
     file := list(u8)
     defer file.deinit()
-    encode(&img, format, &file) else {
-        eprint("fractal: out of memory\n")
-        return 1
-    }
+    encode(&img, format, &file)
     if format is null {
         Out.write(file.items)
         return 0
@@ -171,8 +168,8 @@ test "points in and out of the set" {
     expect(escape(0.0, 0.0, 100) is null)                   // the origin is inside
     expect(escape(-1.0, 0.0, 100) is null)                  // a period-2 point
     expect(escape(1.0, 1.0, 100) is not null)               // escapes at once
-    slow := escape(-0.75, 0.1, 1000)?
-    fast := escape(0.5, 0.5, 1000)?
+    slow := escape(-0.75, 0.1, 1000)!
+    fast := escape(0.5, 0.5, 1000)!
     expect(slow > fast)                                     // near the edge takes longer
 }
 
@@ -183,7 +180,7 @@ test "render" {
     expect(img.get(0, 0) is not image.BLACK)                // a corner is not
     png := list(u8)
     defer png.deinit()
-    ok(encode(&img, .Png, &png))
+    encode(&img, .Png, &png)
     back := ok(image.read(png.items))
     defer back.deinit()
     expect(back.pixels is img.pixels)

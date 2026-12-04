@@ -8,7 +8,7 @@
 //! test "a list stored by columns" {
 //!     ps := sl.soa_list(Particle)          // captures the current allocator
 //!     defer ps.deinit()
-//!     ok(ps.push(Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true)))
+//!     ps.push(Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true))
 //!     for i in 0..ps.len() { ps.items[i].pos += ps.items[i].vel }
 //!     xs: [] #vec [2]f32 = ps.items.pos     // a whole column, contiguous
 //!     expect_eq(xs[0][0], 1)
@@ -17,8 +17,8 @@
 //!
 //! `items` is a `#soa []S` slice of the elements (§5.6.4): `items[i]` is element `i`,
 //! `items[i].f` its field `f` in place, and `items.f` the column of `f`. The list grows
-//! like `List`: it keeps the allocator it was created with, performs no `Alloc`
-//! afterwards, reports a failed growth as `AllocError`, and at least doubles its
+//! like `List`: it keeps the allocator it was created with and grows from it, running out
+//! of memory performs `Alloc.exhausted`, and it at least doubles its
 //! capacity when it grows, so that pushing takes amortized constant time; moving
 //! elements (growing, `insert`, `remove`) copies whole columns. All the
 //! columns live in one block of `capacity()` elements, which growing replaces, so a
@@ -38,7 +38,7 @@ pub SoaList :: struct(S: type) {
 pub soa_list :: fn(S: type) -> SoaList(S) needs Alloc {
     Cols :: #soa []S
     // No elements allocate nothing, so this cannot fail.
-    none := Cols.make(0) else @unreachable()
+    none := Cols.make(0)
     return SoaList(S)(items: none, block: none, alloc: Alloc.current())
 }
 
@@ -52,41 +52,41 @@ pub is_empty :: fn(S: type, l: ^const SoaList(S)) -> bool => l.items.len is 0
 pub capacity :: fn(S: type, l: ^const SoaList(S)) -> usize => l.block.len
 
 /// Makes room for at least `extra` more elements without further allocation.
-pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) -> AllocError!() {
-    if l.block.len - l.items.len >= extra { return () }
+pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc {
+    if l.block.len - l.items.len >= extra { return }
     return regrow(l, extra, l.items[0..0])
 }
 
 // Moves the list into a larger block with room for `extra` more elements and appends `tail`
 // (which may be part of the old block) after the existing ones.
-regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) -> AllocError!() {
+regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) needs Alloc {
     Cols :: #soa []S
     n := l.items.len
-    if extra > @max_value(usize) - n { return !.OutOfMemory }
+    if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), 1) }
     cap := l.block.len
     new_cap := n + extra
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
     if cap is 0 and new_cap < 4 { new_cap = 4 }
-    fresh := try with l.alloc { Cols.make(new_cap) }
+    fresh := with l.alloc { Cols.make(new_cap) }
     fresh[0..n].copy_from(l.items)
     fresh[n..n + tail.len].copy_from(tail)
     with l.alloc { l.block.free() }
     l.block = fresh
     l.items = fresh[0..n + tail.len]
-    return ()
+    return
 }
 
 /// Appends `x`.
-pub push :: fn(S: type, l: ^SoaList(S), x: S) -> AllocError!() {
-    try reserve(l, 1)
+pub push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc {
+    reserve(l, 1)
     n := l.items.len
     l.items = l.block[0..n + 1]
     l.items[n] = x
-    return ()
+    return
 }
 
 /// Appends the elements of `xs`, which may be part of the list itself.
-pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) -> AllocError!() {
+pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
     n := l.items.len
     if l.block.len - n < xs.len {
         // `xs` may be part of the list's own block: it is copied before that is released.
@@ -94,19 +94,19 @@ pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) -> AllocError!() {
     }
     l.items = l.block[0..n + xs.len]
     l.items[n..].copy_from(xs)
-    return ()
+    return
 }
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
 /// length (`i` equal to the length appends).
-pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) -> AllocError!() {
+pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc {
     n := l.items.len
     if i > n { trap("soa_list.insert: index out of bounds") }
-    try reserve(l, 1)
+    reserve(l, 1)
     l.items = l.block[0..n + 1]
     l.items[i + 1..].copy_from(l.items[i..n])
     l.items[i] = x
-    return ()
+    return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
@@ -150,7 +150,7 @@ pub clear :: fn(S: type, l: ^SoaList(S)) {
 
 /// Frees the list's storage through its own allocator and leaves it empty.
 pub deinit :: fn(S: type, l: ^SoaList(S)) {
-    with l.alloc { l.block.free() }
+    with trapping(l.alloc) { l.block.free() }
     l.items = l.block[0..0]
     l.block = l.items
 }

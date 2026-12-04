@@ -21,7 +21,20 @@ parse_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     lhs := try p.parse_prefix_type()
     if not p.eat(.Bang) { return lhs }
     ok := try p.parse_type()
+    p.check_optional_error(&lhs, &ok)
     return p.mk_expr(.ErrorUnionType(err: box(lhs), ok: box(ok)), lhs.span.to(ok.span))
+}
+
+/// `?E!T` could mean an optional result or a result with an optional error, so the error
+/// side of `!` is not an unparenthesized optional (§5.8).
+check_optional_error :: fn(p: ^Parser, err: ^const ast.Expr, ok: ^const ast.Expr) needs Alloc {
+    if err.kind is not .OptionalType(_) { return }
+    d := diag.error(err.span.to(ok.span), "an optional error type needs parentheses: `?(E!T)` is an optional result, `(?E)!T` a result whose error is optional")
+    edits := list(diag.Edit)
+    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.lo, hi: err.span.lo), text: "("))
+    edits.push(diag.Edit(span: source.Span(file: err.span.file, lo: err.span.hi, hi: err.span.hi), text: ")"))
+    d.add_fix_edits("write `(?E)!T`, its meaning before parentheses were required", edits.items)
+    p.report_diag(d)
 }
 
 /// A.2 `prefix_type`.
@@ -149,7 +162,7 @@ parse_attrs :: fn(p: ^Parser) -> Abort![]ast.Attribute needs Alloc {
         t := p.bump()
         args: ?[]ast.Expr = null
         if p.at(.LParen) { args = try p.parse_attr_args() }
-        attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))!
+        attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))
         p.skip_newlines()
     }
     return attrs.items
@@ -161,7 +174,7 @@ parse_attr_args :: fn(p: ^Parser) -> Abort![]ast.Expr needs Alloc {
     defer p.restr = old
     args := list(ast.Expr)
     while not p.at(.RParen) {
-        args.push(try p.parse_expr())!
+        args.push(try p.parse_expr())
         if not p.eat(.Comma) { break }
     }
     _ = try p.expect(.RParen, "to close the attribute arguments")
@@ -195,7 +208,7 @@ parse_fn_type_sig :: fn(p: ^Parser, is_foreign: bool) -> Abort!ast.FnSig needs A
 parse_fn_type_only :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo()
     sig := try p.parse_fn_type_sig(false)
-    return p.mk_expr(.FnType(new(sig)!), p.span_from(start))
+    return p.mk_expr(.FnType(new(sig)), p.span_from(start))
 }
 
 /// A function type or literal in an expression position (A.7 rule 5).
@@ -207,7 +220,7 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     if not is_lit {
         if where_.len > 0 { return !p.expected("a function body after the `where` clause") }
         p.fn_sig_to_type(&sig)
-        return p.mk_expr(.FnType(new(sig)!), p.span_from(start))
+        return p.mk_expr(.FnType(new(sig)), p.span_from(start))
     }
     for param in sig.params {
         if param.names.len is 0 { p.report(param.span, "function literal parameters must be named") }
@@ -218,7 +231,7 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     body := p.parse_fn_body()
     p.labels = saved
     whole := p.span_from(start)
-    return p.mk_expr(.Fn(new(ast.FnLit(sig: sig, where_: where_, body: try body, span: whole))!), whole)
+    return p.mk_expr(.Fn(new(ast.FnLit(sig: sig, where_: where_, body: try body, span: whole))), whole)
 }
 
 parse_fn_body :: fn(p: ^Parser) -> Abort!ast.FnBody needs Alloc {
@@ -244,10 +257,10 @@ fn_sig_to_type :: fn(p: ^Parser, sig: ^ast.FnSig) needs Alloc {
                     ty: box(p.mk_expr(.Ident(n), n.span)),
                     default: null,
                     span: n.span,
-                ))!
+                ))
             }
         } else {
-            params.push(param)!
+            params.push(param)
         }
     }
     sig.params = params.items
@@ -271,7 +284,7 @@ parse_params :: fn(p: ^Parser) -> Abort!Params needs Alloc {
             _ = p.eat(.Comma)
             break
         }
-        params.push(try p.parse_param_group())!
+        params.push(try p.parse_param_group())
         if not p.eat(.Comma) { break }
     }
     _ = try p.expect(.RParen, "to close the parameter list")
@@ -298,7 +311,7 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     names := list(ast.Ident)
     for i in 0..names_found {
         if i > 0 { _ = p.bump() }
-        names.push(try p.parse_name("a parameter name"))!
+        names.push(try p.parse_name("a parameter name"))
     }
     comptime := false
     rest := false
@@ -333,7 +346,7 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
     }
     effects := list(ast.Expr)
     while true {
-        effects.push(try p.parse_type_in(Restr(no_brace: true)))!
+        effects.push(try p.parse_type_in(Restr(no_brace: true)))
         if not p.eat(.Plus) { break }
         p.skip_newlines()
     }
@@ -351,7 +364,7 @@ parse_where_opt :: fn(p: ^Parser) -> Abort![]ast.Constraint needs Alloc {
         _ = try p.expect(.LParen, "after the constraint name")
         t := box(try p.parse_type_in(Restr()))
         _ = try p.expect(.RParen, "to close the constraint")
-        out.push(ast.Constraint(name: name, ty: t, span: p.span_from(start)))!
+        out.push(ast.Constraint(name: name, ty: t, span: p.span_from(start)))
         if not (p.eat(.Comma) and p.kind() is .Ident(_) and p.nth_is(1, .LParen)) { break }
     }
     return out.items

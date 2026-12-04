@@ -21,7 +21,7 @@ worker :: fn(c: ^Counter) needs fiber.Sched {
 STACK :: 64 * 1024
 
 test "two tasks take turns" {
-    stacks := ok(make(u8, 3 * STACK))
+    stacks := make(u8, 3 * STACK)
     defer free(stacks)
     a := Counter(ticks: 0)
     b := Counter(ticks: 0)
@@ -48,7 +48,8 @@ a task is a `fn(arg: ^T) needs Sched(Out + Clock) + Out + Clock` (or uses fewer 
 the `with &s` needs `Out` and `Clock` itself.
 
 `Scheduler` keeps the allocator it was created with for its queue of ready tasks and its
-heap of sleeping tasks, and performs no `Alloc` afterwards.
+heap of sleeping tasks, and performs no `Alloc` afterwards: if one of them cannot grow,
+the program traps.
 
 A task can wait for another without polling: `Sched.park(&w)` suspends it in a `Waiters`
 queue, and it does not run again until a task calls `wake(&w)`, which makes it ready.
@@ -72,8 +73,8 @@ napper :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock {
 
 STACK :: 64 * 1024
 
-main :: fn() -> AllocError!() needs Alloc + Clock + Out {
-    stacks := try make(u8, 2 * STACK)
+main :: fn() needs Alloc + Clock + Out {
+    stacks := make(u8, 2 * STACK)
     defer free(stacks)
     job := Job(done: false)
     s := fiber.scheduler(Clock)         // tasks that sleep need `Clock` in `E`

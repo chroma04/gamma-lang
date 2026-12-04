@@ -43,9 +43,9 @@ pub parse_arg :: fn(o: ^Options, arg: string) -> Parsed needs Alloc {
             for name in str.split(list_text, ",") {
                 if name.len is 0 { continue }
                 if name is not "all" and rule(name) is null {
-                    return .Bad(str.format("unknown lint rule `{}` (`gamma lint --rules` lists them)", name)!)
+                    return .Bad(str.format("unknown lint rule `{}` (`gamma lint --rules` lists them)", name))
                 }
-                o.levels.push(Setting(name: name, level: level))!
+                o.levels.push(Setting(name: name, level: level))
             }
         }
     }

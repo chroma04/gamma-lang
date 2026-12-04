@@ -48,9 +48,9 @@ pub deinit :: fn(s: ^Spec) {
     s.pos.deinit()
 }
 
-pub add :: fn(s: ^Spec, o: Opt) -> AllocError!() => s.opts.push(o)
+pub add :: fn(s: ^Spec, o: Opt) needs Alloc => s.opts.push(o)
 
-pub add_positional :: fn(s: ^Spec, p: Positional) -> AllocError!() => s.pos.push(p)
+pub add_positional :: fn(s: ^Spec, p: Positional) needs Alloc => s.pos.push(p)
 
 pub options :: fn(s: ^const Spec) -> []const Opt => s.opts.items
 

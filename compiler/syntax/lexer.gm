@@ -72,7 +72,7 @@ closer_slot :: fn(p: Punct) -> usize => match p {
 
 /// `p` if the token is a closing bracket.
 closing :: fn(k: TokenKind) -> ?Punct => match k {
-    .Punct(p) if p in (Punct.RParen, Punct.RBracket, Punct.RBrace) => p
+    .Punct(p) if p in (.RParen, .RBracket, .RBrace) => p
     _ => null
 }
 
@@ -125,7 +125,7 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     if lx.src.starts_with("\u{feff}") { lx.pos = 3 }
     // Gamma source has about one token per four bytes: room for them up front saves
     // regrowing (and copying) the list a dozen times.
-    lx.tokens.reserve(lx.src.len / 4 + 16)!
+    lx.tokens.reserve(lx.src.len / 4 + 16)
     while true {
         lx.skip_trivia()
         b := lx.peek() else break
@@ -134,9 +134,9 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     end := lx.src.len
     lx.flush_newline(.Eof, end)
     for b in lx.brackets {
-        lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind)))!)
+        lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind))))
     }
-    lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))!
+    lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))
     return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines)
 }
 
@@ -224,7 +224,7 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
             next += 1
             while lx.byte(next) in (' ', '\t') { next += 1 }
         }
-        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.to(u32)))!
+        lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.to(u32)))
     }
     lx.pos = i
 }
@@ -337,8 +337,8 @@ c_equality :: fn(lx: ^Lexer, b: u8) needs Alloc {
     if c := lx.peek() {
         if not is_ascii_space(c) { after = " " }
     }
-    d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op)!)
-    d.add_fix(str.format("write `{}`", op)!, lx.span(lo, lx.pos), str.format("{}{}{}", before, op, after)!)
+    d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op))
+    d.add_fix(str.format("write `{}`", op), lx.span(lo, lx.pos), str.format("{}{}{}", before, op, after))
     lx.diags.push(d)
     lx.emit(kind, lo, lx.pos)
 }
@@ -403,17 +403,17 @@ unexpected_char :: fn(lx: ^Lexer) needs Alloc {
     lx.pos += c.len
     message: string = ""
     if c.value >= 0x80 and is_unicode_space(c.value) {
-        message = str.format("unexpected whitespace character U+{:04X}; only space and tab are whitespace", c.value)!
+        message = str.format("unexpected whitespace character U+{:04X}; only space and tab are whitespace", c.value)
     } else if c.value >= 0x80 {
         message = str.format(
             "unexpected character `{}` (U+{:04X}); non-ASCII characters are only allowed in comments, strings and character literals",
             lx.src[lo..lx.pos],
             c.value,
-        )!
+        )
     } else if c.value in 0x21..=0x7E {
-        message = str.format("unexpected character `{}`", lx.src[lo..lx.pos])!
+        message = str.format("unexpected character `{}`", lx.src[lo..lx.pos])
     } else {
-        message = str.format("unexpected character U+{:04X}", c.value)!
+        message = str.format("unexpected character U+{:04X}", c.value)
     }
     lx.error(lo, lx.pos, message)
 }
@@ -561,7 +561,7 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
     here := lx.span(lo, hi)
     if c := closing(kind) {
         if lx.open_counts[closer_slot(c)] is 0 {
-            lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c))!)
+            lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c)))
             return
         }
     }
@@ -579,11 +579,11 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
             if is_match_body { _ = lx.pending_matches.pop() }
             lx.open_bracket(if is_match_body { .MatchBrace } else { .Brace }, here)
         }
-        .Punct(p) if p in (Punct.RParen, Punct.RBracket, Punct.RBrace) => lx.close_bracket(p, here)
-        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.len)!
+        .Punct(p) if p in (.RParen, .RBracket, .RBrace) => lx.close_bracket(p, here)
+        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.len)
         _ => {}
     }
-    lx.tokens.push(Token(kind: kind, span: here))!
+    lx.tokens.push(Token(kind: kind, span: here))
 }
 
 /// Whether the token of `kind` at `lo` begins a line in the first column and looks like
@@ -613,18 +613,18 @@ close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
     while b := lx.brackets.pop() {
         lx.open_counts[slot(b.kind)] -= 1
         open := punct_text(opener(b.kind))
-        d := diag.error(b.span, str.format("unclosed `{}`", open)!)
-        d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open)!)
+        d := diag.error(b.span, str.format("unclosed `{}`", open))
+        d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open))
         lx.diags.push(d)
-        lx.tokens.push(Token(kind: .Punct(closer(b.kind)), span: here))!
+        lx.tokens.push(Token(kind: .Punct(closer(b.kind)), span: here))
     }
     lx.pending_matches.clear()
     lx.push_newline(here)
 }
 
-open_bracket :: fn(lx: ^Lexer, kind: BracketKind, at: source.Span) {
+open_bracket :: fn(lx: ^Lexer, kind: BracketKind, at: source.Span) needs Alloc {
     lx.open_counts[slot(kind)] += 1
-    lx.brackets.push(Bracket(kind: kind, span: at))!
+    lx.brackets.push(Bracket(kind: kind, span: at))
 }
 
 /// Pops the bracket closed by `c`, which is known to be open. Brackets opened after it
@@ -637,8 +637,8 @@ close_bracket :: fn(lx: ^Lexer, c: Punct, at: source.Span) needs Alloc {
         skipped := items[k]
         lx.open_counts[slot(skipped.kind)] -= 1
         open := punct_text(opener(skipped.kind))
-        d := diag.error(skipped.span, str.format("unclosed `{}`", open)!)
-        d.add_label(at, str.format("this `{}` does not match the open `{}`", punct_text(c), open)!)
+        d := diag.error(skipped.span, str.format("unclosed `{}`", open))
+        d.add_label(at, str.format("this `{}` does not match the open `{}`", punct_text(c), open))
         lx.diags.push(d)
     }
     lx.open_counts[closer_slot(c)] -= 1
@@ -657,16 +657,16 @@ emit_semicolon :: fn(lx: ^Lexer, lo: usize) needs Alloc {
 }
 
 /// Appends a `Newline` unless it would be first or repeat the previous token.
-push_newline :: fn(lx: ^Lexer, at: source.Span) {
+push_newline :: fn(lx: ^Lexer, at: source.Span) needs Alloc {
     n := lx.tokens.len
     if n > 0 and lx.tokens[n - 1].kind is not .Newline {
-        lx.tokens.push(Token(kind: .Newline, span: at))!
+        lx.tokens.push(Token(kind: .Newline, span: at))
     }
 }
 
 /// Decides whether the pending line terminator (if any) is significant given the token
 /// about to be emitted, which ends at byte `next_hi` (§2.8).
-flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) {
+flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) needs Alloc {
     at := lx.pending_newline else return
     lx.pending_newline = null
     depth := lx.brackets.len
@@ -675,7 +675,7 @@ flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) {
     n := lx.tokens.len
     if n is 0 { return }
     if suppresses_newline_after(lx.tokens[n - 1].kind) {
-        lx.joined_lines.push(at.lo)!
+        lx.joined_lines.push(at.lo)
         return
     }
     if innermost is not .MatchBrace {
@@ -689,11 +689,11 @@ flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) {
 
 /// Rule 1 of §2.8: a newline after this token is not significant.
 suppresses_newline_after :: fn(kind: TokenKind) -> bool => match kind {
-    .Keyword(k) => k in (Keyword.Is, Keyword.In, Keyword.And, Keyword.Or, Keyword.Else)
+    .Keyword(k) => k in (.Is, .In, .And, .Or, .Else)
     // Every operator except the postfix and sigil ones, `...`, `---` and closing brackets.
     .Punct(p) => p not in (
-        Punct.Question, Punct.Bang, Punct.Caret, Punct.At, Punct.Hash, Punct.Ellipsis,
-        Punct.Uninit, Punct.RParen, Punct.RBracket, Punct.RBrace,
+        .Question, .Bang, .Caret, .At, .Hash, .Ellipsis,
+        .Uninit, .RParen, .RBracket, .RBrace,
     )
     _ => false
 }
@@ -701,7 +701,7 @@ suppresses_newline_after :: fn(kind: TokenKind) -> bool => match kind {
 /// Rule 2 of §2.8 (except for `.name`, which needs the following byte): a newline before
 /// this token is not significant.
 starts_continuation :: fn(kind: TokenKind) -> bool => match kind {
-    .Keyword(k) => k in (Keyword.Else, Keyword.And, Keyword.Or)
+    .Keyword(k) => k in (.Else, .And, .Or)
     _ => false
 }
 

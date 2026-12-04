@@ -48,9 +48,9 @@ int_or :: fn(v: ?ini.Value, fallback: i64) -> i64 {
     return fallback
 }
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     counts := Counts()
-    doc := with &counts { try ini.parse(CONFIG) }
+    doc := with &counts { ini.parse(CONFIG) }
     defer ini.free_doc(&doc)
     print("{} warnings, last on line {}\n", counts.warnings, counts.last_line)
     for s in doc.sections.items {
@@ -59,8 +59,8 @@ main :: fn() -> AllocError!() needs Out + Alloc {
             print("  {} = {} (line {})\n", e.key, e.value, ini.line_of(e))
         }
     }
-    root := ini.section(&doc, "")?
-    srv := ini.section(&doc, "server")?
+    root := ini.section(&doc, "")!
+    srv := ini.section(&doc, "server")!
     show("name", ini.lookup(root, "name"))
     show("verbose", ini.lookup(root, "verbose"))
     show("host", ini.lookup(srv, "host"))

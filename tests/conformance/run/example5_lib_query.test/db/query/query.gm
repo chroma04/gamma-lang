@@ -12,7 +12,7 @@ pub query :: fn(T: type) -> Query(T) needs Alloc {
 pub deinit :: fn(T: type, q: ^Query(T)) { q.filters.deinit() }
 
 /// Adds a predicate; a row must satisfy all of them.
-pub filter :: fn(T: type, q: ^Query(T), pred: ^fn(row: ^const T) -> bool) -> AllocError!() {
+pub filter :: fn(T: type, q: ^Query(T), pred: ^fn(row: ^const T) -> bool) needs Alloc {
     return q.filters.push(pred)
 }
 

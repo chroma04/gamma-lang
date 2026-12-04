@@ -24,10 +24,10 @@ Particle :: struct {
 
 lerp :: fn(a, b: F4, t: f32) -> F4 => a + (b - a) * F4(fill: t)
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     print("{} {} {}\n", ONES, SQUARES, SQUARES.reduce_sum())
     print("{} {} {} {}\n", @size_of(F4), @align_of(F4), @align_of(Big), @offset_of(Particle, pos))
-    p := try new(Particle(tag: 1, pos: F4(1, 2, 3, 4)))
+    p := new(Particle(tag: 1, pos: F4(1, 2, 3, 4)))
     defer destroy(p)
     print("{} {}\n", addr_mod16(&p.pos), lerp(p.pos, F4(fill: 0), 0.5))
     v := I4(10, 20, 30, 40)

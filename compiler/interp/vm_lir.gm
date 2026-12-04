@@ -116,7 +116,7 @@ LirAnalysis :: struct {
 lir_of :: fn(m: ^Machine, f: u32) -> lir.Func needs Alloc {
     n := m.s.defs.len
     if m.lir_cx is null or m.lir_defs is not n {
-        m.lir_cx = new(lir.context(m.s))!
+        m.lir_cx = new(lir.context(m.s))
         m.lir_defs = n
     }
     cx := m.lir_cx else @unreachable()
@@ -131,7 +131,7 @@ LirBody :: struct {
 
 /// The LIR of `f` and its analysis; `info` is extended with the locals LIR adds.
 lir_prepare :: fn(m: ^Machine, f: u32, info: ^FnInfo) -> LirBody needs Alloc {
-    func := new(m.lir_of(f))!
+    func := new(m.lir_of(f))
     an := m.lir_analyze(info, func)
     m.lir_extend(info, func)
     return LirBody(func: func, an: an)
@@ -146,24 +146,24 @@ lir_extend :: fn(m: ^Machine, info: ^FnInfo, func: ^const lir.Func) needs Alloc 
     for i in 0..n.min(func.locals.len) {
         if func.locals[i].addressed and not info.addressed[i] {
             marked := list(bool)
-            marked.extend(info.addressed)!
+            marked.extend(info.addressed)
             for j in 0..n.min(func.locals.len) { marked[j] = marked[j] or func.locals[j].addressed }
             info.addressed = marked.items
             for q in info.params {
-                if info.addressed[usize(q)] { info.addressed_params = true }
+                if info.addressed[q] { info.addressed_params = true }
             }
             break
         }
     }
-    if func.locals.len is n { return () }
+    if func.locals.len is n { return }
     offs := list(u64)
     sizes := list(u64)
     aligns := list(u64)
     addressed := list(bool)
-    offs.extend(info.offsets)!
-    sizes.extend(info.sizes)!
-    aligns.extend(info.aligns)!
-    addressed.extend(info.addressed)!
+    offs.extend(info.offsets)
+    sizes.extend(info.sizes)
+    aligns.extend(info.aligns)
+    addressed.extend(info.addressed)
     top := info.store_size
     for i in n..func.locals.len {
         l := &func.locals[i]
@@ -172,10 +172,10 @@ lir_extend :: fn(m: ^Machine, info: ^FnInfo, func: ^const lir.Func) needs Alloc 
         word := sz > 0 and sz <= 8 and not l.addressed
         if word { a = 8 }
         top = (top + a - 1) / a * a
-        offs.push(top)!
-        sizes.push(sz)!
-        aligns.push(m.align(l.ty).max(1))!
-        addressed.push(l.addressed)!
+        offs.push(top)
+        sizes.push(sz)
+        aligns.push(m.align(l.ty).max(1))
+        addressed.push(l.addressed)
         top += if word { 8 } else { sz }
     }
     info.offsets = offs.items
@@ -191,24 +191,24 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
     an := lb.an
     if info.cost > sema.MAX_FRAME {
         // Never run: a call is refused for its frame's size before it starts.
-        return new(Code(ins: m.lir_ret_only(), bc: empty_slice(Bc), frameless: false, locals_size: 0, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 8, loops: empty_slice(VmLoop), consts: empty_slice(u64)))!
+        return new(Code(ins: m.lir_ret_only(), bc: empty_slice(Bc), frameless: false, locals_size: 0, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 8, loops: empty_slice(VmLoop), consts: empty_slice(u64)))
     }
     sbase := (info.store_size + 7) / 8 * 8
     rbase := ((sbase + an.slots + 7) / 8).to(u32)
     const_at := hash_map.hash_map(u64, u32)
-    for i, v in enumerate(an.consts.items) { const_at.put(v, rbase + i.to(u32))! }
+    for i, v in enumerate(an.consts.items) { const_at.put(v, rbase + i.to(u32)) }
     first := rbase + an.consts.len.to(u32)
     c := Lc(m: m, info: info, f: func, ins: list(Ins), reg: list(u32), owned: list(bool), an: an, free_regs: list(u32), top: first, max: first, const_at: const_at, pending: list((ins: u32, label: u32)), pos: 0, joined: 0, sbase: sbase.to(u32), cur: 0, scratch_used: 0, open: list(LcScope), loops: list(VmLoop), subs: list(^Code))
     for _ in 0..func.temps.len {
-        c.reg.push(NO_REG)!
-        c.owned.push(false)!
+        c.reg.push(NO_REG)
+        c.owned.push(false)
     }
     c.lc_list(func.body)
-    c.ins.push(.Ret)!
+    c.ins.push(.Ret)
     regs_off := u64(rbase) * 8
     nregs := u64((c.max - rbase).max(1))
     size := regs_off + 8 * nregs
-    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: info.store_size, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: regs_off, size: size, loops: c.loops.items, consts: an.consts.items, subs: c.subs.items))!
+    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: info.store_size, hidden: empty_slice(u32), info: info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: regs_off, size: size, loops: c.loops.items, consts: an.consts.items, subs: c.subs.items))
     for s in c.subs {
         s.regs_off = regs_off
         s.size = size
@@ -221,7 +221,7 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
 /// The instructions of a body that only returns.
 lir_ret_only :: fn(m: ^Machine) -> []Ins needs Alloc {
     out := list(Ins)
-    out.push(.Ret)!
+    out.push(.Ret)
     return out.items
 }
 
@@ -243,23 +243,23 @@ lir_assemble_subs :: fn(m: ^Machine, info: ^FnInfo, code: ^Code) needs Alloc {
 /// Numbers the instructions of `func`, finds where each temporary lives (and gives the
 /// larger ones slots) and checks that every instruction is one this compiler covers.
 lir_analyze :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func) -> ^LirAnalysis needs Alloc {
-    an := new(LirAnalysis(def: list(u32), uses: list(u32), last: list(u32), release: list(u32), dying: list(List(u32)), stores: list(List(u32)), consts: list(u64), count: 0, slot: list(u32), need: list(u32), until: list(u32), scratch: list(u32), slots: 0, defers: false, withs: false))!
+    an := new(LirAnalysis(def: list(u32), uses: list(u32), last: list(u32), release: list(u32), dying: list(List(u32)), stores: list(List(u32)), consts: list(u64), count: 0, slot: list(u32), need: list(u32), until: list(u32), scratch: list(u32), slots: 0, defers: false, withs: false))
     for _ in func.temps {
-        an.def.push(0)!
-        an.uses.push(0)!
-        an.last.push(0)!
-        an.release.push(0)!
-        an.slot.push(NO_REG)!
+        an.def.push(0)
+        an.uses.push(0)
+        an.last.push(0)
+        an.release.push(0)
+        an.slot.push(NO_REG)
     }
-    for _ in func.locals { an.stores.push(list(u32))! }
+    for _ in func.locals { an.stores.push(list(u32)) }
     loops := list(LirLoop)
     withs := list(List(u32))
     lir_walk(m, info, func, an, &loops, &withs, func.body)
-    for _ in 0..an.count + 1 { an.dying.push(list(u32))! }
+    for _ in 0..an.count + 1 { an.dying.push(list(u32)) }
     for t in 0..func.temps.len {
         r := an.last[t]
         an.release[t] = r
-        an.dying[usize(r)].push(t.to(u32))!
+        an.dying[r].push(t.to(u32))
     }
     lir_slots(m, func, an)
     return an
@@ -279,16 +279,16 @@ lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^Lir
         inst := &insts[i]
         p := an.count
         an.count += 1
-        an.need.push(lir_scratch_need(m, func, &inst.op))!
-        an.until.push(p)!
+        an.need.push(lir_scratch_need(m, func, &inst.op))
+        an.until.push(p)
         lir_operands(&inst.op, fn(t: u32) {
             if usize(t) >= an.uses.len { return }
-            an.uses[usize(t)] += 1
-            an.last[usize(t)] = p
+            an.uses[t] += 1
+            an.last[t] = p
             // The outermost loop it is read in but was not written in keeps it alive.
             for k in 0..loops.len {
-                if loops[k].start > an.def[usize(t)] {
-                    loops[k].extend.push(t)!
+                if loops[k].start > an.def[t] {
+                    loops[k].extend.push(t)
                     break
                 }
             }
@@ -296,89 +296,89 @@ lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^Lir
         if inst.op is .Install(_) {
             if withs.len > 0 {
                 top := withs.len - 1
-                lir_operands(&inst.op, fn(t: u32) { withs[top].push(t)! })
+                lir_operands(&inst.op, fn(t: u32) { withs[top].push(t) })
                 // Its scratch (a value it keeps) lives as long as the `With` too.
-                withs[top].push(NO_REG - 1 - p)!
+                withs[top].push(NO_REG - 1 - p)
             }
         }
         lir.for_each_value(&inst.op, fn(v: lir.Value) {
             match v {
                 .Word(ty, bits) => {
                     k := m.word_bits(ty, bits)
-                    if k not in an.consts { an.consts.push(k)! }
+                    if k not in an.consts { an.consts.push(k) }
                 }
-                .Zero(_) => if 0 not in an.consts { an.consts.push(0)! }
+                .Zero(_) => if 0 not in an.consts { an.consts.push(0) }
                 .Uninit(t) => if m.size(t) <= 8 {
                     bits := m.uninit_word(t)
-                    if bits not in an.consts { an.consts.push(bits)! }
+                    if bits not in an.consts { an.consts.push(bits) }
                 }
                 _ => {}
             }
         })
         // The constants the instruction compares with.
         for k in lir_op_consts(m, func, &inst.op) {
-            if k not in an.consts { an.consts.push(k)! }
+            if k not in an.consts { an.consts.push(k) }
         }
         if d := lir.dst_of(&inst.op) {
             if usize(d) < an.def.len {
-                an.def[usize(d)] = p
-                an.last[usize(d)] = p
+                an.def[d] = p
+                an.last[d] = p
             }
         }
         match inst.op {
             .Store(pl, _) => if .Local(l) := pl.base {
-                if usize(l) < an.stores.len { an.stores[usize(l)].push(p)! }
+                if usize(l) < an.stores.len { an.stores[l].push(p) }
             }
             .Block(_, body) => {
                 lir_walk(m, info, func, an, loops, withs, body)
-                an.until.push(an.count)!
+                an.until.push(an.count)
                 an.count += 1
-                an.need.push(0)!
+                an.need.push(0)
             }
             .Loop(_, body) => {
-                loops.push(LirLoop(start: p, extend: list(u32)))!
+                loops.push(LirLoop(start: p, extend: list(u32)))
                 lir_walk(m, info, func, an, loops, withs, body)
                 end := an.count
-                an.until.push(an.count)!
+                an.until.push(an.count)
                 an.count += 1
-                an.need.push(0)!
+                an.need.push(0)
                 lp := loops.pop() else @unreachable()
                 for t in lp.extend {
-                    if an.last[usize(t)] < end { an.last[usize(t)] = end }
+                    if an.last[t] < end { an.last[t] = end }
                 }
             }
             .If(_, then, else_) => {
                 lir_walk(m, info, func, an, loops, withs, then)
                 lir_walk(m, info, func, an, loops, withs, else_)
-                an.until.push(an.count)!
+                an.until.push(an.count)
                 an.count += 1
-                an.need.push(0)!
+                an.need.push(0)
             }
             .Defer(_, body), .DebugOnly(body) => {
                 if inst.op is .Defer(_) { an.defers = true }
                 lir_walk(m, info, func, an, loops, withs, body)
-                an.until.push(an.count)!
+                an.until.push(an.count)
                 an.count += 1
-                an.need.push(0)!
+                an.need.push(0)
             }
             .With(_, _, install, ?on, body) => {
                 an.withs = true
-                withs.push(list(u32))!
+                withs.push(list(u32))
                 // The stack is read when the body starts, after the installs.
-                if .Temp(t) := on else .Zero(m.s.tys.unit()) { withs[withs.len - 1].push(t)! }
+                if .Temp(t) := on else .Zero(m.s.tys.unit()) { withs[withs.len - 1].push(t) }
                 lir_walk(m, info, func, an, loops, withs, install)
                 lir_walk(m, info, func, an, loops, withs, body)
                 end := an.count
-                an.until.push(an.count)!
+                an.until.push(an.count)
                 an.count += 1
-                an.need.push(0)!
+                an.need.push(0)
                 kept := withs.pop() else @unreachable()
                 for t in kept {
                     if t >= an.uses.len.to(u32) {
-                        an.until[usize(NO_REG - 1 - t)] = end
+                        an.until[NO_REG - 1 - t] = end
                         continue
                     }
-                    if an.last[usize(t)] < end { an.last[usize(t)] = end }
+                    if an.last[t] < end { an.last[t] = end }
                 }
             }
             _ => {}
@@ -391,9 +391,9 @@ lir_walk :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func, an: ^Lir
 /// back after the position where it is no longer needed.
 lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Alloc {
     born := list(List(u32))
-    for _ in 0..an.count + 1 { born.push(list(u32))! }
+    for _ in 0..an.count + 1 { born.push(list(u32)) }
     for t in 0..func.temps.len {
-        if m.size(func.temps[t]) > 8 { born[usize(an.def[t])].push(t.to(u32))! }
+        if m.size(func.temps[t]) > 8 { born[an.def[t]].push(t.to(u32)) }
     }
     free := list((at: u64, size: u64))
     top: u64 = 0
@@ -410,20 +410,20 @@ lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Allo
         top += n
         return at
     }
-    for _ in 0..an.count + 1 { an.scratch.push(NO_REG)! }
+    for _ in 0..an.count + 1 { an.scratch.push(NO_REG) }
     // The scratch slots freed after each position.
     later := list(List(u32))
-    for _ in 0..an.count + 1 { later.push(list(u32))! }
+    for _ in 0..an.count + 1 { later.push(list(u32)) }
     for p in 0..an.count {
-        for t in born[usize(p)] { an.slot[usize(t)] = take(m.size(func.temps[usize(t)])).to(u32) }
-        need := an.need[usize(p)]
-        if need > 0 { an.scratch[usize(p)] = take(u64(need)).to(u32) }
-        for t in an.dying[usize(p)] {
-            s := an.slot[usize(t)]
-            if s is not NO_REG { free.push((at: u64(s), size: (m.size(func.temps[usize(t)]) + 7) / 8 * 8))! }
+        for t in born[p] { an.slot[t] = take(m.size(func.temps[t])).to(u32) }
+        need := an.need[p]
+        if need > 0 { an.scratch[p] = take(u64(need)).to(u32) }
+        for t in an.dying[p] {
+            s := an.slot[t]
+            if s is not NO_REG { free.push((at: u64(s), size: (m.size(func.temps[t]) + 7) / 8 * 8)) }
         }
-        if need > 0 { later[usize(an.until[usize(p)])].push(p)! }
-        for q in later[usize(p)] { free.push((at: u64(an.scratch[usize(q)]), size: (u64(an.need[usize(q)]) + 7) / 8 * 8))! }
+        if need > 0 { later[an.until[p]].push(p) }
+        for q in later[p] { free.push((at: u64(an.scratch[q]), size: (u64(an.need[q]) + 7) / 8 * 8)) }
     }
     an.slots = top
 }
@@ -464,25 +464,25 @@ lir_scratch_need :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) ->
 lir_op_consts :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) -> []u64 needs Alloc {
     out := list(u64)
     match op^ {
-        .IsPresent(_, p, false) => out.push(0)!
+        .IsPresent(_, p, false) => out.push(0)
         .Wrap(d, _, _) => {
-            out.push(1)!
-            out.push(0)!
-            if k := lir_wrap_word_flag(m, func.temps[usize(d)]) { out.push(k)! }
+            out.push(1)
+            out.push(0)
+            if k := lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
         }
-        .Coerce(d, kind, _) => if kind in (tir.Coercion.WrapOptional, .WrapOk, .ArrayPtrToSlice) {
-            out.push(1)!
-            out.push(0)!
-            if k := lir_wrap_word_flag(m, func.temps[usize(d)]) { out.push(k)! }
-            if .Slice(_, _) := m.kind(func.temps[usize(d)]) {
+        .Coerce(d, kind, _) => if kind in (.WrapOptional, .WrapOk, .ArrayPtrToSlice) {
+            out.push(1)
+            out.push(0)
+            if k := lir_wrap_word_flag(m, func.temps[d]) { out.push(k) }
+            if .Slice(_, _) := m.kind(func.temps[d]) {
                 if .Ptr(_, pt) := m.kind(lir_coerce_src(func, op)) {
-                    if .Array(n, _, _) := m.kind(pt) { out.push(n)! }
+                    if .Array(n, _, _) := m.kind(pt) { out.push(n) }
                 }
             }
         }
         .TagIs(_, p, v) => if t := lir.place_type(m.s, func, &p) {
             if tg := lir_tag(m, t) {
-                if usize(v) < tg.values.len { out.push(tg.values[usize(v)])! }
+                if usize(v) < tg.values.len { out.push(tg.values[v]) }
             }
         }
         _ => {}
@@ -511,7 +511,7 @@ lir_tag :: fn(m: ^Machine, t: Ty) -> ?(size: u32, values: []u64) needs Alloc {
     ts := m.size(u.tag)
     if ts > 8 or ts is 0 { return null }
     vals := list(u64)
-    for v in u.variants { vals.push(bigint.bits128(v.tag).wrap(u64) & mask64((8 * ts).wrap(u32)))! }
+    for v in u.variants { vals.push(bigint.bits128(v.tag).wrap(u64) & mask64((8 * ts).wrap(u32))) }
     return (size: ts.wrap(u32), values: vals.items)
 }
 
@@ -559,7 +559,7 @@ LirBin :: union {
 }
 
 lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc {
-    if op in (tir.BinOp.Lt, .Le, .Gt, .Ge) {
+    if op in (.Lt, .Le, .Gt, .Ge) {
         how := word_cmp(m, t) else return null
         return .Cmp(how)
     }
@@ -570,7 +570,7 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
     }
     match m.kind(t) {
         .Float(width) => if is_float_op(op) and width in (32, 64) { return .Float(width is 64) }
-        .Bool => if op in (tir.BinOp.BitAnd, .BitOr, .BitXor) { return .Bit }
+        .Bool => if op in (.BitAnd, .BitOr, .BitXor) { return .Bit }
         _ => {}
     }
     return null
@@ -584,7 +584,7 @@ lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?(same: b
         b := int_w(m, to) else return null
         return (same: false, from: a, to: b)
     }
-    if kind in (tir.Coercion.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(to) and m.size(to) <= 8 {
+    if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(to) and m.size(to) <= 8 {
         w := IntW(signed: false, bits: 64)
         return (same: true, from: w, to: w)
     }
@@ -596,20 +596,20 @@ lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?(same: b
 // ---------------------------------------------------------------------------------
 
 lc_emit :: fn(c: ^Lc, i: Ins) needs Alloc {
-    c.ins.push(i)!
+    c.ins.push(i)
 }
 
 lc_here :: fn(c: ^const Lc) -> u32 => c.ins.len.to(u32)
 
 lc_jump :: fn(c: ^Lc, i: Ins) -> u32 needs Alloc {
-    c.ins.push(i)!
+    c.ins.push(i)
     return (c.ins.len - 1).to(u32)
 }
 
 /// Sets the target of the jump at `at` to `to` (as `vc_patch`).
 lc_patch :: fn(c: ^Lc, at: u32, to: u32) {
     if to > c.joined { c.joined = to }
-    i := &c.ins[usize(at)]
+    i := &c.ins[at]
     match i^ {
         .Jmp(_) => { i^ = .Jmp(to) }
         .Jz(r, _) => { i^ = .Jz(r, to) }
@@ -630,14 +630,14 @@ lc_alloc :: fn(c: ^Lc) -> u32 needs Alloc {
 }
 
 lc_give :: fn(c: ^Lc, r: u32) needs Alloc {
-    c.free_regs.push(r)!
+    c.free_regs.push(r)
 }
 
 /// The register of temporary `t`, written by the instruction being compiled: its own.
 lc_def :: fn(c: ^Lc, t: u32) -> u32 needs Alloc {
     r := c.lc_alloc()
-    c.reg[usize(t)] = r
-    c.owned[usize(t)] = true
+    c.reg[t] = r
+    c.owned[t] = true
     return r
 }
 
@@ -649,7 +649,7 @@ lc_word :: fn(c: ^const Lc, t: Ty) -> bool needs Alloc {
 
 /// Whether value `v` is a word in a register (a temporary's or a constant's).
 lc_in_reg :: fn(c: ^const Lc, v: lir.Value) -> bool needs Alloc => match v {
-    .Temp(t) => c.lc_word(c.f.temps[usize(t)])
+    .Temp(t) => c.lc_word(c.f.temps[t])
     .Word(_), .Zero(_) => true
     .Uninit(t) => c.m.size(t) <= 8
     .Big(_) => false
@@ -657,7 +657,7 @@ lc_in_reg :: fn(c: ^const Lc, v: lir.Value) -> bool needs Alloc => match v {
 
 /// The register holding operand `v`, a word (`lc_in_reg`).
 lc_val :: fn(c: ^Lc, v: lir.Value) -> u32 needs Alloc => match v {
-    .Temp(t) => c.reg[usize(t)]
+    .Temp(t) => c.reg[t]
     .Word(ty, bits) => c.const_at.get(c.m.word_bits(ty, bits)) else NO_REG
     .Zero(_) => c.const_at.get(0) else NO_REG
     .Uninit(t) => c.const_at.get(c.m.uninit_word(t)) else NO_REG
@@ -665,11 +665,11 @@ lc_val :: fn(c: ^Lc, v: lir.Value) -> u32 needs Alloc => match v {
 }
 
 /// The slot of temporary `t`, which is larger than a word.
-lc_slot :: fn(c: ^const Lc, t: u32) -> u32 => c.sbase + c.an.slot[usize(t)]
+lc_slot :: fn(c: ^const Lc, t: u32) -> u32 => c.sbase + c.an.slot[t]
 
 /// `size` bytes of the scratch slot of the instruction being compiled.
 lc_scratch :: fn(c: ^Lc, size: u64) -> u32 {
-    at := c.sbase + c.an.scratch[usize(c.cur)] + c.scratch_used
+    at := c.sbase + c.an.scratch[c.cur] + c.scratch_used
     c.scratch_used += ((size + 7) / 8 * 8).to(u32)
     return at
 }
@@ -680,9 +680,9 @@ lc_arg :: fn(c: ^Lc, v: lir.Value) -> Arg needs Alloc {
     m := c.m
     match v {
         .Temp(t) => {
-            n := m.size(c.f.temps[usize(t)])
+            n := m.size(c.f.temps[t])
             if n is 0 { return .Slot(0, 0) }
-            if n <= 8 { return c.lc_word_bytes(c.reg[usize(t)], n) }
+            if n <= 8 { return c.lc_word_bytes(c.reg[t], n) }
             return .Slot(c.lc_slot(t), n.to(u32))
         }
         .Word(ty, _) => return c.lc_word_bytes(c.lc_val(v), m.size(ty))
@@ -697,7 +697,7 @@ lc_arg :: fn(c: ^Lc, v: lir.Value) -> Arg needs Alloc {
         .Big(ty, bits) => {
             n := m.size(ty)
             at := c.lc_scratch(n)
-            b := make_fill(us(n), u8(0))!
+            b := make_fill(us(n), u8(0))
             m.put_uint(b, bits)
             c.lc_emit(.ConstSlot(at, b))
             return .Slot(at, n.to(u32))
@@ -722,14 +722,14 @@ lc_call_arg :: fn(c: ^Lc, v: lir.Value) -> Arg needs Alloc {
 
 lc_args :: fn(c: ^Lc, vs: []const lir.Value) -> []Arg needs Alloc {
     out := list(Arg)
-    for v in vs { out.push(c.lc_arg(v))! }
+    for v in vs { out.push(c.lc_arg(v)) }
     return out.items
 }
 
 /// `a` alone, as a list of arguments.
 lc_args_of :: fn(c: ^const Lc, a: Arg) -> []Arg needs Alloc {
     out := list(Arg)
-    out.push(a)!
+    out.push(a)
     return out.items
 }
 
@@ -741,7 +741,7 @@ arg_at :: fn(a: Arg) -> u32 => match a {
 
 /// Where the value written to temporary `d` goes (as `lc_target`, for a word).
 lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (dst: Dest, skip: bool) needs Alloc {
-    n := c.m.size(c.f.temps[usize(d)])
+    n := c.m.size(c.f.temps[d])
     if n is 0 { return (dst: .None, skip: false) }
     if n > 8 { return (dst: .Slot(c.lc_slot(d)), skip: false) }
     r := c.lc_target(d, next)
@@ -750,25 +750,25 @@ lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (dst: Dest, skip: bool)
 
 /// Gives back the registers of the temporaries that die after position `p`.
 lc_die :: fn(c: ^Lc, p: u32) needs Alloc {
-    for t in c.an.dying[usize(p)] {
-        if c.owned[usize(t)] {
-            c.owned[usize(t)] = false
-            c.lc_give(c.reg[usize(t)])
+    for t in c.an.dying[p] {
+        if c.owned[t] {
+            c.owned[t] = false
+            c.lc_give(c.reg[t])
         }
     }
 }
 
 /// A node for an instruction's traps and calls: its type, size and place in the source.
-lc_node :: fn(c: ^Lc, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: .Leftover, ty: t, size: c.m.size(t), span: span))!
+lc_node :: fn(c: ^Lc, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: .Leftover, ty: t, size: c.m.size(t), span: span))
 
 /// A node with operation `op`, for the instructions that read it (`Builtin`, `Perform`,
 /// `StrSlot`).
-lc_op_node :: fn(c: ^Lc, op: Op, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: op, ty: t, size: c.m.size(t), span: span))!
+lc_op_node :: fn(c: ^Lc, op: Op, t: Ty, span: source.Span) -> ^Node needs Alloc => new(Node(op: op, ty: t, size: c.m.size(t), span: span))
 
 /// Nodes standing for values of the types of `vs`.
 lc_type_nodes :: fn(c: ^Lc, vs: []const lir.Value, span: source.Span) -> []^Node needs Alloc {
     out := list(^Node)
-    for v in vs { out.push(c.lc_node(lir.value_type(c.f, v), span))! }
+    for v in vs { out.push(c.lc_node(lir.value_type(c.f, v), span)) }
     return out.items
 }
 
@@ -785,9 +785,9 @@ lc_local_reg :: fn(c: ^const Lc, l: u32) -> ?u32 {
 /// a multiple of 8 reached by constant projections in a local kept in the frame's storage.
 lc_frame_reg :: fn(c: ^Lc, l: u32, pl: ^const lir.Place) -> ?u32 needs Alloc {
     if pl.proj.len is 0 { return c.lc_local_reg(l) }
-    if not c.m.word_locals or c.info.addressed[usize(l)] { return null }
-    off := c.info.offsets[usize(l)]
-    ty: ?Ty = c.f.locals[usize(l)].ty
+    if not c.m.word_locals or c.info.addressed[l] { return null }
+    off := c.info.offsets[l]
+    ty: ?Ty = c.f.locals[l].ty
     for x in pl.proj {
         t := ty else return null
         match x {
@@ -815,7 +815,7 @@ lc_frame_reg :: fn(c: ^Lc, l: u32, pl: ^const lir.Place) -> ?u32 needs Alloc {
 
 /// Whether nothing stores to local `l` after position `from` up to `to`.
 lc_unstored :: fn(c: ^const Lc, l: u32, from: u32, to: u32) -> bool {
-    for p in c.an.stores[usize(l)] {
+    for p in c.an.stores[l] {
         if p > from and p <= to { return false }
     }
     return true
@@ -823,7 +823,7 @@ lc_unstored :: fn(c: ^const Lc, l: u32, from: u32, to: u32) -> bool {
 
 /// Emits a generic instruction (`vm_gen`), framed if it needs the frame.
 lc_gen :: fn(c: ^Lc, op: GenOp, args: []Arg, dst: Dest, t: Ty, span: source.Span, framed: bool) needs Alloc {
-    g := new(GenIns(op: op, args: args, dst: dst, ty: t, span: span))!
+    g := new(GenIns(op: op, args: args, dst: dst, ty: t, span: span))
     c.lc_emit(if framed { Ins.GenF(g) } else { .Gen(g) })
 }
 
@@ -845,12 +845,12 @@ lc_sub :: fn(c: ^Lc, body: []const lir.Inst) -> ^Code needs Alloc {
     c.pending = list((ins: u32, label: u32))
     c.loops = list(VmLoop)
     c.joined = 0
-    c.open.push(LcScope(label: NO_REG, sub: true))!
+    c.open.push(LcScope(label: NO_REG, sub: true))
     c.lc_list(body)
-    c.ins.push(.Ret)!
+    c.ins.push(.Ret)
     _ = c.open.pop()
-    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: c.info.store_size, hidden: empty_slice(u32), info: c.info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 0, loops: c.loops.items, consts: empty_slice(u64), sub: true))!
-    c.subs.push(code)!
+    code := new(Code(ins: c.ins.items, bc: empty_slice(Bc), frameless: false, locals_size: c.info.store_size, hidden: empty_slice(u32), info: c.info, env_reg: NO_REG, sites: empty_slice(CallSite), regs_off: 0, size: 0, loops: c.loops.items, consts: empty_slice(u64), sub: true))
+    c.subs.push(code)
     c.ins = saved_ins
     c.pending = saved_pending
     c.loops = saved_loops
@@ -883,29 +883,29 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
     taken: usize = 1
     match inst.op {
         .Move(d, v) => {
-            if c.lc_word(c.f.temps[usize(d)]) {
+            if c.lc_word(c.f.temps[d]) {
                 r := c.lc_target(d, next)
                 if r.skip { taken = 2 }
                 match v {
-                    .Temp(t) => if c.lc_val(v) is not r.reg { c.lc_emit(.Mov(r.reg, c.reg[usize(t)])) }
+                    .Temp(t) => if c.lc_val(v) is not r.reg { c.lc_emit(.Mov(r.reg, c.reg[t])) }
                     .Word(ty, bits) => c.lc_emit(.Const(r.reg, m.word_bits(ty, bits)))
                     .Uninit(t) => c.lc_emit(.Const(r.reg, m.uninit_word(t)))
                     _ => c.lc_emit(.Const(r.reg, 0))
                 }
-            } else if m.size(c.f.temps[usize(d)]) > 8 {
+            } else if m.size(c.f.temps[d]) > 8 {
                 a := c.lc_arg(v)
                 if .Slot(at, n) := a { c.lc_emit(.CopySlot(c.lc_slot(d), at, n)) }
             }
         }
         .Load(d, pl) => {
-            t := c.f.temps[usize(d)]
+            t := c.f.temps[d]
             if c.lc_word(t) {
                 // A local (or a word of one) in a register: shared when nothing stores to
                 // the local while it lives.
-                if .Local(l) := pl.base and not c.f.locals[usize(l)].captured {
+                if .Local(l) := pl.base and not c.f.locals[l].captured {
                     if lr := c.lc_frame_reg(l, &pl) {
-                        if c.lc_unstored(l, p, c.an.release[usize(d)]) {
-                            c.reg[usize(d)] = lr
+                        if c.lc_unstored(l, p, c.an.release[d]) {
+                            c.reg[d] = lr
                             c.lc_die(p)
                             return 1
                         }
@@ -924,9 +924,9 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             if n > 0 {
                 if c.lc_in_reg(v) {
                     c.lc_store(pl, v, span)
-                } else if .Uninit(_) := v and pl.proj.len is 0 and .Local(l) := pl.base and not c.info.addressed[usize(l)] {
+                } else if .Uninit(_) := v and pl.proj.len is 0 and .Local(l) := pl.base and not c.info.addressed[l] {
                     // `x: T = ---` written where it is, without a copy.
-                    c.lc_gen(.Bytes(if m.mode is .Debug { 0xAA } else { 0 }), empty_slice(Arg), .Slot(c.info.offsets[usize(l)].wrap(u32)), t, span, false)
+                    c.lc_gen(.Bytes(if m.mode is .Debug { 0xAA } else { 0 }), empty_slice(Arg), .Slot(c.info.offsets[l].wrap(u32)), t, span, false)
                 } else {
                     a := c.lc_arg(v)
                     c.lc_put(pl, arg_at(a), n, span)
@@ -940,7 +940,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .Bin(d, op, a, b) => {
             t := lir.value_type(c.f, a)
-            kind := m.lir_bin(t, c.f.temps[usize(d)], op) else {
+            kind := m.lir_bin(t, c.f.temps[d], op) else {
                 c.lc_generic(.Bin(op, t, lir.value_type(c.f, b)), insts, i, d, c.lc_args([2]lir.Value(a, b)[..]), span, &taken)
                 return c.lc_end(p, taken)
             }
@@ -962,7 +962,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             }
             r := c.lc_target(d, next)
             if r.skip { taken = 2 }
-            n := c.lc_node(c.f.temps[usize(d)], span)
+            n := c.lc_node(c.f.temps[d], span)
             match kind {
                 .Arith(k, wrap, w) => {
                     if w.bits is 64 {
@@ -978,7 +978,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                         .BitOr => c.lc_emit(.Bit(1, r.reg, ra, rb))
                         .BitXor => c.lc_emit(.Bit(2, r.reg, ra, rb))
                         .Shr => c.lc_emit(.Shr(w, sw, r.reg, ra, rb, n))
-                        .Shl(fl) => if fl in (ast.Flavor.Checked, .Wrap) {
+                        .Shl(fl) => if fl in (.Checked, .Wrap) {
                             c.lc_emit(.Shl(w, sw, fl is .Wrap, r.reg, ra, rb, n))
                         } else {
                             c.lc_emit(.IntOp(op, w, sw, r.reg, ra, rb, n))
@@ -1012,7 +1012,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 c.lc_emit(.Not(r.reg, ra))
             } else {
                 w := int_w(m, t) else @unreachable()
-                c.lc_emit(.IntUn(op, w, r.reg, ra, c.lc_node(c.f.temps[usize(d)], span)))
+                c.lc_emit(.IntUn(op, w, r.reg, ra, c.lc_node(c.f.temps[d], span)))
             }
         }
         .Eq(d, negated, a, b) => {
@@ -1040,7 +1040,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .Coerce(d, kind, v) => {
             from := lir.value_type(c.f, v)
-            k := m.lir_coerce(kind, from, c.f.temps[usize(d)]) else {
+            k := m.lir_coerce(kind, from, c.f.temps[d]) else {
                 wk: ?lir.Wrap = match kind {
                     .WrapOptional => .Some
                     .WrapOk => .Ok
@@ -1052,13 +1052,13 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                     }
                     return c.lc_end(p, taken)
                 }
-                if kind in (tir.Coercion.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(c.f.temps[usize(d)]) and m.size(from) > 8 {
+                if kind in (.PtrToPtr, .TupleRename, .FnPtrWiden) and m.size(from) is m.size(c.f.temps[d]) and m.size(from) > 8 {
                     // The same bytes.
                     a := c.lc_arg(v)
                     c.lc_emit(.CopySlot(c.lc_slot(d), arg_at(a), m.size(from).to(u32)))
                     return c.lc_end(p, taken)
                 }
-                if kind is .ArrayPtrToSlice and m.size(c.f.temps[usize(d)]) > 8 and c.lc_in_reg(v) {
+                if kind is .ArrayPtrToSlice and m.size(c.f.temps[d]) > 8 and c.lc_in_reg(v) {
                     if .Ptr(_, pt) := m.kind(from) and .Array(n, _, _) := m.kind(pt) {
                         at := c.lc_slot(d)
                         pb := m.ptr_bytes.to(u32)
@@ -1082,24 +1082,24 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .Builtin(?d, b, args) => c.lc_builtin(insts, i, d, b, args, span, &taken)
         .Call(?d, callee, args) => {
             t: Ty = m.s.tys.unit()
-            if x := d { t = c.f.temps[usize(x)] }
+            if x := d { t = c.f.temps[x] }
             match callee {
                 .Fn(f) => {
                     out := list(Arg)
-                    for v in args { out.push(c.lc_call_arg(v))! }
+                    for v in args { out.push(c.lc_call_arg(v)) }
                     dst := c.lc_call_dest(d, next, &taken)
                     c.lc_emit(.Call(f, out.items, dst, c.lc_node(t, span)))
                 }
                 .Value(fv) => {
                     at := arg_at(c.lc_arg(fv))
                     out := list(Arg)
-                    for v in args { out.push(c.lc_call_arg(v))! }
+                    for v in args { out.push(c.lc_call_arg(v)) }
                     dst := c.lc_call_dest(d, next, &taken)
                     c.lc_emit(.CallValue(at, c.lc_node(lir.value_type(c.f, fv), span), out.items, dst, c.lc_node(t, span)))
                 }
                 .Perform(eff, op) => {
                     out := list(Arg)
-                    for v in args { out.push(c.lc_call_arg(v))! }
+                    for v in args { out.push(c.lc_call_arg(v)) }
                     dst := c.lc_call_dest(d, next, &taken)
                     n := c.lc_op_node(.Perform(eff, op, c.lc_type_nodes(args, span)), t, span)
                     c.lc_emit(.Perform(out.items, dst, n))
@@ -1108,13 +1108,13 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .Aggregate(d, items) => c.lc_aggregate(insts, i, d, items, span, &taken)
         .Str(d, bytes, cstr) => {
-            t := c.f.temps[usize(d)]
+            t := c.f.temps[d]
             n := m.size(t)
             op: Op = if cstr { .CStr(bytes) } else { .Str(bytes) }
             // The literal's memory is made once, now: its address (and length) are constants.
             addr: ?u64 = m.string_literal(span, bytes, cstr) else null
             if a := addr and n > 8 and not cstr {
-                b := make_fill(us(n), u8(0))!
+                b := make_fill(us(n), u8(0))
                 m.put_slice(b, a, u64(bytes.len))
                 c.lc_emit(.ConstSlot(c.lc_slot(d), b))
             } else if a := addr and cstr and n <= 8 {
@@ -1132,14 +1132,14 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             }
         }
         .Fill(d, v) => {
-            t := c.f.temps[usize(d)]
+            t := c.f.temps[d]
             n: u64 = 0
             if .Array(k, _, _) := m.kind(t) { n = k }
             c.lc_generic(.Fill(n), insts, i, d, c.lc_args([1]lir.Value(v)[..]), span, &taken)
         }
         .MakeSlice(d, ptr, lo, hi, inclusive, esz) => {
-            if m.size(c.f.temps[usize(d)]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) {
-                c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), NO_REG, c.lc_val(lo), c.lc_val(hi), false, inclusive, esz, c.lc_node(c.f.temps[usize(d)], span)))
+            if m.size(c.f.temps[d]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) {
+                c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), NO_REG, c.lc_val(lo), c.lc_val(hi), false, inclusive, esz, c.lc_node(c.f.temps[d], span)))
             } else {
                 c.lc_generic(.MakeSlice(inclusive, esz), insts, i, d, c.lc_args([3]lir.Value(ptr, lo, hi)[..]), span, &taken)
             }
@@ -1151,13 +1151,13 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 .Perform(eff, op) => { gs = .Perform(eff, op) }
                 .Value(v) => {
                     gs = .Value(lir.value_type(c.f, v))
-                    all.push(v)!
+                    all.push(v)
                 }
             }
-            all.extend(args)!
-            if t := table { all.push(t)! }
+            all.extend(args)
+            if t := table { all.push(t) }
             tys := list(Ty)
-            for v in args { tys.push(lir.value_type(c.f, v))! }
+            for v in args { tys.push(lir.value_type(c.f, v)) }
             c.lc_gen(.Write(gs, pieces, specs, tys.items, table is not null), c.lc_args(all.items), .None, m.s.tys.unit(), span, false)
         }
         .Variant(d, variant, ?payload) => {
@@ -1165,7 +1165,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             c.lc_generic(.Variant(variant), insts, i, d, args, span, &taken)
         }
         .Wrap(d, kind, ?v) => {
-            t := c.f.temps[usize(d)]
+            t := c.f.temps[d]
             if kind is .None and c.lc_word(t) {
                 r := c.lc_target(d, next)
                 if r.skip { taken = 2 }
@@ -1190,10 +1190,10 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .HandlerRef(d, _) => {
             dst := c.lc_dest(d, next)
             if dst.skip { taken = 2 }
-            c.lc_gen(.HandlerRef, empty_slice(Arg), dst.dst, c.f.temps[usize(d)], span, true)
+            c.lc_gen(.HandlerRef, empty_slice(Arg), dst.dst, c.f.temps[d], span, true)
         }
         .Template(d, t) => {
-            m.templates.push(t)!
+            m.templates.push(t)
             r := c.lc_target(d, next)
             if r.skip { taken = 2 }
             c.lc_emit(.Const(r.reg, u64(m.templates.len)))
@@ -1232,7 +1232,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 if r.skip { taken = 2 }
                 w := c.lc_alloc()
                 c.lc_load_at(w, pl, 0, u64(tg.size), m.s.tys.usize_ty(), span)
-                c.lc_emit(.EqW(.Unsigned, false, r.reg, w, c.const_at.get(tg.values[usize(variant)]) else NO_REG))
+                c.lc_emit(.EqW(.Unsigned, false, r.reg, w, c.const_at.get(tg.values[variant]) else NO_REG))
                 c.lc_give(w)
             } else {
                 at := c.lc_scratch(m.size(t))
@@ -1261,11 +1261,11 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             .Range(lo, hi, ?len, inclusive) => {
                 // Checked by the slicing after it, when that reads the same bounds.
                 if nx := next and len is not null {
-                    if .MakeSlice(d, ptr, lo2, hi2, incl2, esz) := nx.op and lo2 is lo and hi2 is hi and incl2 is inclusive and m.size(c.f.temps[usize(d)]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) and c.lc_in_reg(len else lo) {
+                    if .MakeSlice(d, ptr, lo2, hi2, incl2, esz) := nx.op and lo2 is lo and hi2 is hi and incl2 is inclusive and m.size(c.f.temps[d]) > 8 and c.lc_in_reg(ptr) and c.lc_in_reg(lo) and c.lc_in_reg(hi) and c.lc_in_reg(len else lo) {
                         q := c.pos
                         c.pos += 1
                         c.cur = q
-                        c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), c.lc_val(len else lo), c.lc_val(lo), c.lc_val(hi), true, inclusive, esz, c.lc_node(c.f.temps[usize(d)], nx.span)))
+                        c.lc_emit(.SliceMake(c.lc_slot(d), c.lc_val(ptr), c.lc_val(len else lo), c.lc_val(lo), c.lc_val(hi), true, inclusive, esz, c.lc_node(c.f.temps[d], nx.span)))
                         c.lc_die(p)
                         c.lc_die(q)
                         return 2
@@ -1277,9 +1277,9 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                     return c.lc_end(p, taken)
                 }
                 vs := list(lir.Value)
-                vs.push(lo)!
-                vs.push(hi)!
-                if x := len { vs.push(x)! }
+                vs.push(lo)
+                vs.push(hi)
+                if x := len { vs.push(x) }
                 c.lc_gen(.Range(inclusive, len is not null), c.lc_args(vs.items), .None, m.s.tys.usize_ty(), span, false)
             }
             .Unwrap(present, pl, result) => if not m.fast() {
@@ -1304,7 +1304,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         }
         .Loop(l, body) => {
             c.lc_die(p)
-            c.open.push(LcScope(label: l))!
+            c.open.push(LcScope(label: l))
             start := c.lc_here()
             if start > c.joined { c.joined = start }
             c.lc_list(body)
@@ -1320,7 +1320,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             if else_.len is 0 and then.len is 1 {
                 if .Br(l) := then[0].op and not c.lc_br_needs(l) {
                     at := c.lc_jump(.Jnz(c.lc_val(cond), 0))
-                    c.pending.push((ins: at, label: l))!
+                    c.pending.push((ins: at, label: l))
                     c.lc_die(p)
                     c.pos += 2
                     c.lc_die(p + 1)
@@ -1345,7 +1345,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 c.lc_patch(skip, c.lc_here())
             } else {
                 at := if negated { c.lc_jump(.Jz(rc, 0)) } else { c.lc_jump(.Jnz(rc, 0)) }
-                c.pending.push((ins: at, label: l))!
+                c.pending.push((ins: at, label: l))
             }
         }
         .Return(?v) => {
@@ -1353,7 +1353,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
             if c.lc_in_sub() {
                 // A sub-code returns from the function as a flow.
                 val: ?Arg = if m.size(lir.value_type(c.f, x)) > 0 { c.lc_arg(x) } else { null }
-                c.lc_emit(.Exit(new(ExitIns(kind: .Return(0), v: val, ty: c.f.ret, span: span))!))
+                c.lc_emit(.Exit(new(ExitIns(kind: .Return(0), v: val, ty: c.f.ret, span: span))))
             } else if x is .Zero(_) or m.size(lir.value_type(c.f, x)) is 0 {
                 c.lc_emit(.Ret)
             } else if c.lc_in_reg(x) {
@@ -1426,7 +1426,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
                 t = lir.value_type(c.f, x)
                 if m.size(t) > 0 { val = c.lc_arg(x) }
             }
-            c.lc_emit(.Exit(new(ExitIns(kind: kind, v: val, ty: t, span: span))!))
+            c.lc_emit(.Exit(new(ExitIns(kind: kind, v: val, ty: t, span: span))))
         }
         .Resume(k, v) => c.lc_gen(.Resume, c.lc_args([2]lir.Value(k, v)[..]), .None, lir.value_type(c.f, k), span, true)
         .Cancel(k) => c.lc_gen(.Cancel, c.lc_args([1]lir.Value(k)[..]), .None, lir.value_type(c.f, k), span, true)
@@ -1453,7 +1453,7 @@ lc_end :: fn(c: ^Lc, p: u32, taken: usize) -> usize needs Alloc {
 /// nullable pointer's optional or an empty success.
 lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.Inst, taken: ^usize) -> bool needs Alloc {
     m := c.m
-    t := c.f.temps[usize(d)]
+    t := c.f.temps[d]
     vt := lir.value_type(c.f, v)
     vn := m.size(vt)
     if kind is .None { return false }
@@ -1526,7 +1526,7 @@ lc_generic :: fn(c: ^Lc, op: GenOp, insts: []const lir.Inst, i: usize, d: u32, a
     next: ?^const lir.Inst = if i + 1 < insts.len { &insts[i + 1] } else { null }
     dst := c.lc_dest(d, next)
     if dst.skip { taken^ = 2 }
-    c.lc_gen(op, args, dst.dst, c.f.temps[usize(d)], span, false)
+    c.lc_gen(op, args, dst.dst, c.f.temps[d], span, false)
 }
 
 /// Where a call's result goes: to temporary `d` if it has one.
@@ -1542,28 +1542,28 @@ lc_call_dest :: fn(c: ^Lc, d: ?u32, next: ?^const lir.Inst, taken: ^usize) -> De
 lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Builtin, args: []const lir.Value, span: source.Span, taken: ^usize) needs Alloc {
     m := c.m
     next: ?^const lir.Inst = if i + 1 < insts.len { &insts[i + 1] } else { null }
-    rt: Ty = if x := d { c.f.temps[usize(x)] } else { m.s.tys.unit() }
+    rt: Ty = if x := d { c.f.temps[x] } else { m.s.tys.unit() }
     match b {
-        .Cover(_), .StaticAssert(_) => return ()
+        .Cover(_), .StaticAssert(_) => return
         .Unreachable => {
             c.lc_gen(.Fail("reached `@unreachable()`"), empty_slice(Arg), .None, rt, span, false)
-            return ()
+            return
         }
         .Asm(_) => {
             c.lc_gen(.Unsupported("`@asm`"), empty_slice(Arg), .None, rt, span, false)
-            return ()
+            return
         }
         .Fiber => {
             dst := c.lc_call_dest(d, next, taken)
             c.lc_gen(.Fiber(lir.value_type(c.f, args[0])), c.lc_args(args), dst, rt, span, true)
-            return ()
+            return
         }
         _ => {}
     }
     if dt := d {
         // A pointer cast, an address, a pointer from an address: the same word (a cast
         // checks the alignment).
-        if b in (tir.Builtin.Cast, .Addr, .ToPtr, .BlackBox) and args.len is 1 and c.lc_in_reg(args[0]) and m.size(lir.value_type(c.f, args[0])) is m.size(rt) and c.lc_word(rt) {
+        if b in (.Cast, .Addr, .ToPtr, .BlackBox) and args.len is 1 and c.lc_in_reg(args[0]) and m.size(lir.value_type(c.f, args[0])) is m.size(rt) and c.lc_word(rt) {
             rv := c.lc_val(args[0])
             r := c.lc_target(dt, next)
             if r.skip { taken^ = 2 }
@@ -1573,7 +1573,7 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
                 al := m.ptr_align(rt)
                 if al > 1 and m.ptr_align(lir.value_type(c.f, args[0])) < al { c.lc_emit(.AlignCheck(r.reg, al, c.lc_node(rt, span))) }
             }
-            return ()
+            return
         }
         // The low bytes of a 128-bit integer.
         if b is .Trunc and args.len is 1 and int_w(m, rt) is not null and m.word_locals {
@@ -1582,21 +1582,21 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
                 r := c.lc_target(dt, next)
                 if r.skip { taken^ = 2 }
                 c.lc_emit(.SlotW(r.reg, arg_at(a), m.size(rt).to(u32)))
-                return ()
+                return
             }
         }
         t0: ?IntW = if args.len > 0 { int_w(m, lir.value_type(c.f, args[0])) } else { null }
         to := int_w(m, rt)
-        if b in (tir.Builtin.Convert, .Trunc, .Sat) and args.len is 1 {
+        if b in (.Convert, .Trunc, .Sat) and args.len is 1 {
             if from := t0 and tw := to {
                 rv := c.lc_val(args[0])
                 r := c.lc_target(dt, next)
                 if r.skip { taken^ = 2 }
                 c.lc_emit(.IntConv(b, from, tw, r.reg, rv))
-                return ()
+                return
             }
         }
-        rot := b in (tir.Builtin.Rotl, .Rotr) and args.len is 2 and t0 is not null
+        rot := b in (.Rotl, .Rotr) and args.len is 2 and t0 is not null
         hash := b is .Hash and args.len is 2 and t0 is not null and (if s := int_w(m, lir.value_type(c.f, args[1])) { not s.signed } else { false })
         if (rot or hash) and c.lc_in_reg(args[1]) {
             t := t0 else @unreachable()
@@ -1605,20 +1605,20 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
             r := c.lc_target(dt, next)
             if r.skip { taken^ = 2 }
             c.lc_emit(.IntBit(b, t, r.reg, ra, rb))
-            return ()
+            return
         }
-        if b in (tir.Builtin.Clz, .Ctz, .Popcount, .Bswap, .Bitreverse) and args.len is 1 {
+        if b in (.Clz, .Ctz, .Popcount, .Bswap, .Bitreverse) and args.len is 1 {
             if t := t0 {
                 ra := c.lc_val(args[0])
                 r := c.lc_target(dt, next)
                 if r.skip { taken^ = 2 }
                 c.lc_emit(.IntBit(b, t, r.reg, ra, ra))
-                return ()
+                return
             }
         }
     }
     out := list(Arg)
-    for v in args { out.push(c.lc_call_arg(v))! }
+    for v in args { out.push(c.lc_call_arg(v)) }
     dst := c.lc_call_dest(d, next, taken)
     n := c.lc_op_node(.Builtin(b, c.lc_type_nodes(args, span)), rt, span)
     c.lc_emit(.Builtin(out.items, dst, n))
@@ -1628,12 +1628,12 @@ lc_builtin :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: ?u32, b: tir.Buil
 /// together by a generic instruction (a word, a `#bits` struct).
 lc_aggregate :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, d: u32, items: []const lir.Value, span: source.Span, taken: ^usize) needs Alloc {
     m := c.m
-    t := c.f.temps[usize(d)]
-    if m.size(t) is 0 { return () }
+    t := c.f.temps[d]
+    if m.size(t) is 0 { return }
     offs := c.lc_agg_offsets(t, items.len)
     if m.size(t) <= 8 or m.bits_struct_ty(t) is not null {
         c.lc_generic(.Aggregate(offs), insts, i, d, c.lc_args(items), span, taken)
-        return ()
+        return
     }
     at := c.lc_slot(d)
     for k, v in enumerate(items) {
@@ -1656,17 +1656,17 @@ lc_agg_offsets :: fn(c: ^Lc, t: Ty, n: usize) -> []u64 needs Alloc {
     match m.kind(t) {
         .Array(_, elem, _) => {
             esz := m.size(elem)
-            for k in 0..n { out.push(u64(k) * esz)! }
+            for k in 0..n { out.push(u64(k) * esz) }
             return out.items
         }
         _ => {}
     }
     if m.s.c_union_fields(t) is not null {
-        for _ in 0..n { out.push(0)! }
+        for _ in 0..n { out.push(0) }
         return out.items
     }
     offs := m.offsets(t)
-    for k in 0..n { out.push(if k < offs.len { offs[k] } else { 0 })! }
+    for k in 0..n { out.push(if k < offs.len { offs[k] } else { 0 }) }
     return out.items
 }
 
@@ -1699,26 +1699,26 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
         x := VmLoop(label: lp.label, brk: 0, cont: 0, defers: NO_DEFERS, dblocks: 0, cx: NO_CX, withs: 0, is_with: false)
         if c.an.defers {
             h := c.lc_alloc()
-            held.push(h)!
+            held.push(h)
             c.lc_emit(.DeferHeight(h))
             x.defers = h
         }
         if c.an.withs {
             cx := c.lc_alloc()
-            held.push(cx)!
+            held.push(cx)
             c.lc_emit(.CxSave(cx))
             x.cx = cx
         }
         if r := lp.result { c.lc_result_dst(&x, r) }
         li = c.loops.len
-        c.loops.push(x)!
+        c.loops.push(x)
     }
     h: u32 = NO_REG
     if has_defers {
         h = c.lc_alloc()
         c.lc_emit(.DeferHeight(h))
     }
-    c.open.push(LcScope(label: l, defers: h))!
+    c.open.push(LcScope(label: l, defers: h))
     c.lc_list(body)
     _ = c.open.pop()
     here := c.lc_here()
@@ -1740,9 +1740,9 @@ lc_block :: fn(c: ^Lc, l: u32, body: []const lir.Inst) needs Alloc {
 /// Where a `break` with a value from another frame leaves it: the result local `r`, in the
 /// frame's storage (`label_dst`).
 lc_result_dst :: fn(c: ^Lc, x: ^VmLoop, r: u32) {
-    if usize(r) >= c.info.offsets.len or c.info.addressed[usize(r)] { return () }
-    x.at = c.info.offsets[usize(r)].to(u32)
-    x.size = c.info.sizes[usize(r)].to(u32)
+    if usize(r) >= c.info.offsets.len or c.info.addressed[r] { return }
+    x.at = c.info.offsets[r].to(u32)
+    x.size = c.info.sizes[r].to(u32)
 }
 
 /// Patches the jumps to the end of block `l` to go to `here`.
@@ -1782,12 +1782,12 @@ lc_with :: fn(c: ^Lc, l: u32, tl: u32, install: []const lir.Inst, stack: ?Arg, b
         }
     }
     li := c.loops.len
-    c.loops.push(x)!
-    c.open.push(LcScope(label: l, cx: cx, with_label: tl))!
+    c.loops.push(x)
+    c.open.push(LcScope(label: l, cx: cx, with_label: tl))
     c.lc_list(install)
     if st := stack {
         sub := c.lc_sub(body)
-        c.lc_emit(.WithOn(new(WithOnIns(stack: st, code: sub, label: tl, span: span))!))
+        c.lc_emit(.WithOn(new(WithOnIns(stack: st, code: sub, label: tl, span: span))))
     } else {
         c.lc_list(body)
     }
@@ -1830,8 +1830,8 @@ lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
             if defers is not NO_REG { c.lc_emit(.Unwind(defers)) }
             if cx is not NO_REG { c.lc_emit(.CxRestore(cx)) }
             at := c.lc_jump(.Jmp(0))
-            c.pending.push((ins: at, label: l))!
-            return ()
+            c.pending.push((ins: at, label: l))
+            return
         }
         if s.defers is not NO_REG { defers = s.defers }
         if s.cx is not NO_REG { cx = s.cx }
@@ -1839,8 +1839,8 @@ lc_br :: fn(c: ^Lc, l: u32, span: source.Span) needs Alloc {
     for x in c.f.loops {
         if x.brk is l or x.cont is l {
             kind: lir.Exit = if x.brk is l { .Break(.Label(0, x.label)) } else { .Continue(.Label(0, x.label)) }
-            c.lc_emit(.Exit(new(ExitIns(kind: kind, v: null, ty: c.m.s.tys.unit(), span: span))!))
-            return ()
+            c.lc_emit(.Exit(new(ExitIns(kind: kind, v: null, ty: c.m.s.tys.unit(), span: span))))
+            return
         }
     }
     c.lc_gen(.Fail("internal error: a jump out of deferred code"), empty_slice(Arg), .None, c.m.s.tys.unit(), span, false)
@@ -1882,7 +1882,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
     .Step(si, esz) := pl.proj[0] else return null
     if si is not idx { return null }
     m := c.m
-    elem := pointee_of(m, c.f.temps[usize(t)]) else return null
+    elem := pointee_of(m, c.f.temps[t]) else return null
     if is_packed(m, elem) { return null }
     size := m.size(elem)
     if size is 0 or size > 8 { return null }
@@ -1890,7 +1890,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
     align := m.align(elem).max(1).to(u32)
     // A trap is the check's.
     n := c.lc_node(elem, insts[i].span)
-    rp := c.reg[usize(t)]
+    rp := c.reg[t]
     ri := c.lc_val(idx)
     rl := c.lc_val(len)
     // The load's (or store's) own position.
@@ -1921,12 +1921,12 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
 /// the next instruction only stores it there (`skip`: that store is compiled), else a
 /// register of its own.
 lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (reg: u32, skip: bool) needs Alloc {
-    if c.an.uses[usize(d)] is 1 {
+    if c.an.uses[d] is 1 {
         if nx := next {
             if .Store(pl, .Temp(t)) := nx.op and t is d and pl.proj.len is 0 {
                 if .Local(l) := pl.base {
                     if lr := c.lc_local_reg(l) {
-                        c.reg[usize(d)] = lr
+                        c.reg[d] = lr
                         return (reg: lr, skip: true)
                     }
                 }
@@ -1939,7 +1939,7 @@ lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (reg: u32, skip: bool
 /// Whether temporary `d` is read only by the next instruction, a branch on it (one that
 /// only jumps).
 lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
-    if c.an.uses[usize(d)] is not 1 { return false }
+    if c.an.uses[d] is not 1 { return false }
     nx := next else return false
     match nx.op {
         .BrIf(.Temp(t), _, l) => return t is d and not c.lc_br_needs(l)
@@ -1951,7 +1951,7 @@ lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
 /// The negation of comparison `op` on words compared as `how`, if it is one (not for
 /// floats, where neither may hold).
 negate_cmp :: fn(op: tir.BinOp, how: WordCmp) -> ?tir.BinOp {
-    if how in (WordCmp.F32, .F64) { return null }
+    if how in (.F32, .F64) { return null }
     return match op {
         .Lt => .Ge
         .Le => .Gt
@@ -1967,13 +1967,13 @@ lc_branch_cmp :: fn(c: ^Lc, nx: ^const lir.Inst, op: tir.BinOp, how: WordCmp, a,
     match nx.op {
         .BrIf(_, negated, l) => {
             if negated {
-                c.pending.push((ins: c.lc_jump(.JCmp(op, how, a, b, 0)), label: l))!
+                c.pending.push((ins: c.lc_jump(.JCmp(op, how, a, b, 0)), label: l))
             } else if inv := negate_cmp(op, how) {
-                c.pending.push((ins: c.lc_jump(.JCmp(inv, how, a, b, 0)), label: l))!
+                c.pending.push((ins: c.lc_jump(.JCmp(inv, how, a, b, 0)), label: l))
             } else {
                 r := c.lc_alloc()
                 c.lc_emit(.Cmp(op, how, r, a, b))
-                c.pending.push((ins: c.lc_jump(.Jnz(r, 0)), label: l))!
+                c.pending.push((ins: c.lc_jump(.Jnz(r, 0)), label: l))
                 c.lc_give(r)
             }
         }
@@ -1989,7 +1989,7 @@ lc_branch_eq :: fn(c: ^Lc, nx: ^const lir.Inst, how: WordCmp, negated: bool, a, 
         .BrIf(_, bneg, l) => {
             // Leave when the value is false (`bneg`): when equal is `negated`.
             jneg := if bneg { negated } else { not negated }
-            c.pending.push((ins: c.lc_jump(.JEq(how, jneg, a, b, 0)), label: l))!
+            c.pending.push((ins: c.lc_jump(.JEq(how, jneg, a, b, 0)), label: l))
         }
         .If(_, then, else_) => c.lc_if_body(c.lc_jump(.JEq(how, negated, a, b, 0)), then, else_)
         _ => {}
@@ -2029,37 +2029,37 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
     where: LcPlace = .At(0)
     match pl.base {
         .Local(l) => {
-            ty = c.f.locals[usize(l)].ty
+            ty = c.f.locals[l].ty
             if pl.proj.len is 0 and regs {
                 if r := c.lc_local_reg(l) { return (where: .Reg(r), align: 8) }
             }
-            if c.info.addressed[usize(l)] {
+            if c.info.addressed[l] {
                 // A local with memory of its own: reached through its address.
                 where = .Mem(c.lc_base(.Local(l, 0), span, scratch), 0)
             } else {
-                where = .At(c.info.offsets[usize(l)].to(u32))
+                where = .At(c.info.offsets[l].to(u32))
             }
         }
         .Upvar(levels, l) => {
             where = .Upvar(levels, l, 0)
             if outer := lir_ancestor(m, c.f.fn_id, levels) {
-                locals := m.s.defs[usize(outer)].locals
-                if usize(l) < locals.len { ty = locals[usize(l)].ty }
+                locals := m.s.defs[outer].locals
+                if usize(l) < locals.len { ty = locals[l].ty }
                 // A local with memory of its own in its frame: reached through its address.
                 if us(outer) < m.infos.len {
                     if oi := m.infos[us(outer)] {
-                        if usize(l) < oi.addressed.len and oi.addressed[usize(l)] { where = .Mem(c.lc_base(where, span, scratch), 0) }
+                        if usize(l) < oi.addressed.len and oi.addressed[l] { where = .Mem(c.lc_base(where, span, scratch), 0) }
                     }
                 }
             }
         }
         .Deref(t) => {
-            where = .Mem(c.reg[usize(t)], 0)
-            ty = pointee_of(m, c.f.temps[usize(t)])
+            where = .Mem(c.reg[t], 0)
+            ty = pointee_of(m, c.f.temps[t])
         }
         .Global(decl) => {
             b := c.lc_alloc()
-            scratch.push(b)!
+            scratch.push(b)
             c.lc_emit(.GlobalAddr(b, decl, c.lc_node(m.s.tys.usize_ty(), span)))
             where = .Mem(b, 0)
             gp := lir.Place(base: pl.base)
@@ -2067,7 +2067,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
         }
         .Const(_, cspan, ct) => {
             b := c.lc_alloc()
-            scratch.push(b)!
+            scratch.push(b)
             c.lc_emit(.ConstAddr(b, cspan, c.lc_node(ct, span)))
             where = .Mem(b, 0)
             ty = ct
@@ -2099,7 +2099,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
                     match where {
                         .At(at) => {
                             d := c.lc_alloc()
-                            scratch.push(d)!
+                            scratch.push(d)
                             c.lc_emit(.Const(d, 0))
                             c.lc_emit(.PtrIdx(d, ri, size))
                             where = .AtD(at, d)
@@ -2108,7 +2108,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
                         .Upvar(levels, l, rel) => {
                             // A local of another frame kept in its storage has no address.
                             d := c.lc_alloc()
-                            scratch.push(d)!
+                            scratch.push(d)
                             c.lc_emit(.Const(d, 0))
                             c.lc_emit(.PtrIdx(d, ri, size))
                             where = .UpvarD(levels, l, rel, d)
@@ -2124,7 +2124,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
             .Deref => {
                 // The pointer held here.
                 b := c.lc_alloc()
-                scratch.push(b)!
+                scratch.push(b)
                 pb := m.ptr_bytes
                 c.lc_read(b, where, pb.to(u32), pb.to(u32), m.s.tys.usize_ty(), span)
                 where = .Mem(b, 0)
@@ -2154,7 +2154,7 @@ lc_index_reg :: fn(c: ^Lc, i: lir.Value, scratch: ^List(u32)) -> u32 needs Alloc
     if c.lc_in_reg(i) { return c.lc_val(i) }
     a := c.lc_arg(i)
     r := c.lc_alloc()
-    scratch.push(r)!
+    scratch.push(r)
     // The low 8 bytes: first in little-endian order.
     c.lc_emit(.SlotW(r, arg_at(a) + (if c.m.little { 0 } else { 8 }), 8))
     return r
@@ -2175,7 +2175,7 @@ add_off :: fn(w: LcPlace, off: u64) -> LcPlace => match w {
 /// memory (or a local given memory of its own, or a local of another frame).
 lc_base :: fn(c: ^Lc, w: LcPlace, span: source.Span, scratch: ^List(u32)) -> u32 needs Alloc {
     b := c.lc_alloc()
-    scratch.push(b)!
+    scratch.push(b)
     match w {
         .Mem(r, off) => {
             c.lc_emit(.Mov(b, r))
@@ -2219,7 +2219,7 @@ lc_read :: fn(c: ^Lc, r: u32, w: LcPlace, size: u32, align: u32, t: Ty, span: so
 lc_load :: fn(c: ^Lc, r: u32, pl: lir.Place, t: Ty, span: source.Span) needs Alloc {
     if s := c.lc_step(pl, t) {
         c.lc_emit(.StepLd(r, s.p, s.i, s.esz, s.size, s.align, c.lc_node(t, span)))
-        return ()
+        return
     }
     scratch := list(u32)
     w := c.lc_place(pl, span, &scratch, true)
@@ -2239,10 +2239,10 @@ lc_load_at :: fn(c: ^Lc, r: u32, pl: lir.Place, off: u64, size: u64, t: Ty, span
 lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs Alloc {
     t := lir.value_type(c.f, v)
     size := c.m.size(t).to(u32)
-    if size is 0 { return () }
+    if size is 0 { return }
     if s := c.lc_step(pl, t) {
         c.lc_emit(.StepSt(s.p, s.i, s.esz, s.size, s.align, c.lc_val(v), c.lc_node(t, span)))
-        return ()
+        return
     }
     scratch := list(u32)
     w := c.lc_place(pl, span, &scratch, true)
@@ -2274,12 +2274,12 @@ lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?(p: u32, i: u32, esz: u64, size:
     if is_packed(m, t) { return null }
     size := m.size(t)
     if size is 0 or size > 8 { return null }
-    return (p: c.reg[usize(pt)], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
+    return (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
 }
 
 /// Copies the `size` bytes at place `pl` to the slot at `at`.
 lc_get :: fn(c: ^Lc, at: u32, pl: lir.Place, size: u64, span: source.Span) needs Alloc {
-    if size is 0 { return () }
+    if size is 0 { return }
     n := size.to(u32)
     scratch := list(u32)
     w := c.lc_place(pl, span, &scratch, false)
@@ -2301,7 +2301,7 @@ lc_get :: fn(c: ^Lc, at: u32, pl: lir.Place, size: u64, span: source.Span) needs
 
 /// Copies the `size` bytes of the slot at `src` to place `pl`.
 lc_put :: fn(c: ^Lc, pl: lir.Place, src: u32, size: u64, span: source.Span) needs Alloc {
-    if size is 0 { return () }
+    if size is 0 { return }
     n := size.to(u32)
     scratch := list(u32)
     w := c.lc_place(pl, span, &scratch, false)
@@ -2355,19 +2355,19 @@ pointee_of :: fn(m: ^Machine, t: Ty) -> ?Ty => match m.kind(t) {
 
 lir_field_type :: fn(m: ^Machine, t: Ty, i: u32) -> ?Ty needs Alloc {
     match m.kind(t) {
-        .Tuple(elems, _) => return if usize(i) < elems.len { elems[usize(i)] } else { null }
+        .Tuple(elems, _) => return if usize(i) < elems.len { elems[i] } else { null }
         .Slice(is_const, elem) => return if i is 0 { m.s.tys.intern(.ManyPtr(is_const, elem)) } else { m.s.tys.usize_ty() }
         _ => {}
     }
     fields := m.s.struct_fields(t) else m.s.c_union_fields(t) else return null
-    return if usize(i) < fields.len { fields[usize(i)].ty } else { null }
+    return if usize(i) < fields.len { fields[i].ty } else { null }
 }
 
 lir_ancestor :: fn(m: ^const Machine, f: u32, levels: u32) -> ?u32 {
     at := f
     for _ in 0..levels {
         if usize(at) >= m.s.defs.len { return null }
-        at = m.s.defs[usize(at)].parent else return null
+        at = m.s.defs[at].parent else return null
     }
     return at
 }

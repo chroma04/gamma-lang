@@ -28,9 +28,9 @@ sample :: fn(n: usize, noisy: bool) -> List(u8) needs Alloc {
         x ~= x >> 17
         x ~= x <<% 5
         if noisy {
-            out.push(x.wrap(u8))!
+            out.push(x.wrap(u8))
         } else {
-            out.extend(words[usize(x % 6)])!
+            out.extend(words[usize(x % 6)])
         }
     }
     out.truncate(n)
@@ -42,13 +42,13 @@ roundtrip :: fn(name: string, data: []const u8) needs Alloc + Out {
     for level in [_]u8(0, 1, 4, 6, 9) {
         packed := list(u8)
         defer packed.deinit()
-        compress.deflate(data, &packed, level)!
+        compress.deflate(data, &packed, level)
         back := list(u8)
         defer back.deinit()
         used := compress.inflate(packed.items, &back)!
         z := list(u8)
         defer z.deinit()
-        compress.zlib_compress(data, &z, level)!
+        compress.zlib_compress(data, &z, level)
         zback := list(u8)
         defer zback.deinit()
         compress.zlib_decompress(z.items, &zback)!
@@ -74,8 +74,8 @@ main :: fn() needs Alloc + Out {
     out.clear()
     trailing := list(u8)
     defer trailing.deinit()
-    trailing.extend(RAW_ABC[..])!
-    trailing.extend("rest")!
+    trailing.extend(RAW_ABC[..])
+    trailing.extend("rest")
     print("raw: used {} of {}", compress.inflate(trailing.items, &out)!, trailing.items.len)
     print(" {:q}\n", out.items)
     out.clear()
@@ -100,9 +100,9 @@ main :: fn() needs Alloc + Out {
     // Two members, then zero padding.
     two := list(u8)
     defer two.deinit()
-    compress.gzip_compress("first ", &two)!
-    compress.gzip_compress(text.items[0..100], &two, 9)!
-    two.extend([_]u8(0, 0, 0))!
+    compress.gzip_compress("first ", &two)
+    compress.gzip_compress(text.items[0..100], &two, 9)
+    two.extend([_]u8(0, 0, 0))
     out.clear()
     compress.gzip_decompress(two.items, &out)!
     print("two members: {} {}\n", out.items.len, out.items[0..12])
@@ -110,14 +110,14 @@ main :: fn() needs Alloc + Out {
     print("errors\n")
     gz := list(u8)
     defer gz.deinit()
-    compress.gzip_compress(text.items[0..2000], &gz)!
+    compress.gzip_compress(text.items[0..2000], &gz)
     print("  empty {}\n", compress.gzip_decompress("", &out))
     print("  not gzip {}\n", compress.gzip_decompress("PK\x03\x04 not gzip", &out))
     print("  truncated {}\n", compress.gzip_decompress(gz.items[0..gz.items.len / 2], &out))
     print("  no trailer {}\n", compress.gzip_decompress(gz.items[0..gz.items.len - 3], &out))
     bad := list(u8)
     defer bad.deinit()
-    bad.extend(gz.items)!
+    bad.extend(gz.items)
     bad.items[bad.items.len - 6] ~= 1
     print("  crc {}\n", compress.gzip_decompress(bad.items, &out))
     bad.items[bad.items.len - 6] ~= 1
@@ -125,8 +125,8 @@ main :: fn() needs Alloc + Out {
     print("  size {}\n", compress.gzip_decompress(bad.items, &out))
     junk := list(u8)
     defer junk.deinit()
-    junk.extend(GZIP_NAMED[..])!
-    junk.extend("xyz")!
+    junk.extend(GZIP_NAMED[..])
+    junk.extend("xyz")
     print("  junk after a member {}\n", compress.gzip_decompress(junk.items, &out))
     print("  reserved flag {}\n", compress.gzip_decompress([_]u8(0x1f, 0x8b, 8, 0x20, 0, 0, 0, 0, 0, 3, 3, 0), &out))
     print("  too large {}\n", compress.gzip_decompress(gz.items, &out, 1999))
@@ -140,7 +140,7 @@ main :: fn() needs Alloc + Out {
     print("  zlib dictionary {}\n", compress.zlib_decompress([_]u8(0x78, 0xbb, 0, 0, 0, 1, 3, 0), &out))
     zbad := list(u8)
     defer zbad.deinit()
-    zbad.extend(ZLIB_HELLO[..])!
+    zbad.extend(ZLIB_HELLO[..])
     zbad.items[zbad.items.len - 1] ~= 0x10
     print("  adler {}\n", compress.zlib_decompress(zbad.items, &out))
 }

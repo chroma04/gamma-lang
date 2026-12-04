@@ -29,12 +29,12 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
         CoreModule(name: "slice", exports: empty_slice(string), bind: false),
     )
     for c in modules {
-        m := l.load_core_module(dir, c.name, str.format("core/{}", c.name)!) else return false
-        l.core_modules.push(m)!
+        m := l.load_core_module(dir, c.name, str.format("core/{}", c.name)) else return false
+        l.core_modules.push(m)
         if c.bind { l.bind_module(prelude, c.name, m) }
         for e in c.exports {
             d := l.lookup(m, e) else {
-                l.diags.report(source.DUMMY, str.format("core module `{}` does not declare `{}`", c.name, e)!)
+                l.diags.report(source.DUMMY, str.format("core module `{}` does not declare `{}`", c.name, e))
                 continue
             }
             l.add_named(prelude, e, d)
@@ -44,19 +44,19 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
 }
 
 load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
-    path := join(dir, str.format("{}.gm", file)!)
+    path := join(dir, str.format("{}.gm", file))
     text := fs.read_all(path) else e => {
-        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e))!)
+        l.diags.report(source.DUMMY, str.format("cannot read {}: {}", path, describe_read_error(e)))
         return null
     }
-    parsed := l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file)!, text)
+    parsed := l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
     m := l.add_core_module(name, parsed)
     return m
 }
 
 add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs Alloc {
     files := list(ast.File)
-    files.push(file)!
+    files.push(file)
     m := l.add_module(name, files.items)
     l.modules[m].is_prelude = true
     return m
@@ -72,15 +72,15 @@ load_target_module :: fn(l: ^Loader, prelude: usize, mode: string) needs Alloc {
         if l.target.little_endian { "Little" } else { "Big" },
         l.target.ptr_bits(),
         mode,
-    )!
+    )
     m := l.add_core_module("target", l.parse_text("<core>/target.gm", text))
-    l.core_modules.push(m)!
+    l.core_modules.push(m)
     l.bind_module(prelude, "target", m)
 }
 
 /// Declares `name` in the prelude's scope as a binding of module `m`.
 bind_module :: fn(l: ^Loader, prelude: usize, name: string, m: usize) needs Alloc {
-    underscore := new(ast.Expr(id: 0xFFFF_FFFF, kind: .Underscore, span: source.DUMMY))!
+    underscore := new(ast.Expr(id: 0xFFFF_FFFF, kind: .Underscore, span: source.DUMMY))
     item := ast.Item(
         id: 0xFFFF_FFFF,
         span: source.DUMMY,
@@ -90,6 +90,6 @@ bind_module :: fn(l: ^Loader, prelude: usize, name: string, m: usize) needs Allo
         kind: .Intrinsic(underscore),
     )
     ident := ast.Ident(name: name, span: source.DUMMY)
-    l.decls.push(Decl(name: ident, module: prelude, item: item, state: .Module(m)))!
+    l.decls.push(Decl(name: ident, module: prelude, item: item, state: .Module(m)))
     l.add_named(prelude, name, l.decls.len - 1)
 }

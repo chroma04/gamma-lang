@@ -55,7 +55,7 @@ loc_less :: fn(a, b: ^const Loc) -> bool {
 
 loc_equal :: fn(a, b: ^const Loc) -> bool => a.path is b.path and a.lo is b.lo and a.hi is b.hi
 
-loc_key :: fn(l: Loc) -> string needs Alloc => str.format("{}:{}:{}", l.path, l.lo, l.hi)!
+loc_key :: fn(l: Loc) -> string needs Alloc => str.format("{}:{}:{}", l.path, l.lo, l.hi)
 
 /// A local name and the offsets where it is visible.
 pub LocalName :: struct {
@@ -98,38 +98,38 @@ loc_of :: fn(a: ^Analysis, span: source.Span) -> ?Loc needs Alloc + Fs {
 
 /// What is kept of the analysis of module directory `dir`.
 facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
-    ar := new(arena.new())!
+    ar := new(arena.new())
     with ar.allocator() {
         facts := new(ModuleFacts(
             arena: ar,
-            dir: dupe(dir)!,
+            dir: dupe(dir),
             refs: list(RefPair),
             texts: list(TextEntry),
             locals: list(LocalName),
             siblings: hash_map.hash_map(string, []string),
             top_level: hash_map.hash_map(string, bool),
-        ))!
+        ))
         for kv in a.files.entries() {
             if dir_of(kv.key) is dir {
-                facts.texts.push(TextEntry(path: dupe(kv.key)!, text: dupe(a.source_text(kv.value))!))!
+                facts.texts.push(TextEntry(path: dupe(kv.key), text: dupe(a.source_text(kv.value))))
             }
         }
         for r in a.index.refs {
             from := loc_of(a, r.from) else continue
             to := loc_of(a, r.to) else continue
-            if dir_of(from.path) is dir { facts.refs.push(RefPair(from: from, to: to))! }
+            if dir_of(from.path) is dir { facts.refs.push(RefPair(from: from, to: to)) }
         }
         for s in a.index.scopes {
             def := loc_of(a, s.def) else continue
             if dir_of(def.path) is dir {
-                facts.locals.push(LocalName(label: dupe(s.item.label)!, def: def, from: s.from, to: s.to))!
+                facts.locals.push(LocalName(label: dupe(s.item.label), def: def, from: s.from, to: s.to))
             }
         }
         top := list(string)
         for o in a.index.outlines {
-            for i in 0..o.symbols.len { top.push(dupe(o.symbols[i].name)!)! }
+            for i in 0..o.symbols.len { top.push(dupe(o.symbols[i].name)) }
         }
-        for n in top { facts.top_level.put(n, true)! }
+        for n in top { facts.top_level.put(n, true) }
         for o in a.index.outlines {
             path := a.real_path(o.file) else continue
             facts.add_siblings(path, o.symbols, top.items)
@@ -142,9 +142,9 @@ add_siblings :: fn(f: ^ModuleFacts, path: string, syms: []const ide.DocSymbol, g
     for i in 0..syms.len {
         s := &syms[i]
         loc := Loc(path: path, lo: s.name_span.lo, hi: s.name_span.hi)
-        f.siblings.put(loc_key(loc), group)!
+        f.siblings.put(loc_key(loc), group)
         names := list(string)
-        for j in 0..s.children.len { names.push(dupe(s.children[j].name)!)! }
+        for j in 0..s.children.len { names.push(dupe(s.children[j].name)) }
         f.add_siblings(path, s.children, names.items)
     }
 }
@@ -223,12 +223,12 @@ find_module_dirs :: fn(root: string, out: ^List(string)) needs Alloc + Fs {
         is_directory := false
         if info := Fs.stat(p) { is_directory = info.kind is .Dir }
         if is_directory {
-            if not load.skipped_dir(e.name) { subdirs.push(p)! }
+            if not load.skipped_dir(e.name) { subdirs.push(p) }
         } else if e.name.len > 3 and e.name.ends_with(".gm") {
             has_gm = true
         }
     }
-    if has_gm { out.push(load.canonical_path(root))! }
+    if has_gm { out.push(load.canonical_path(root)) }
     subdirs.items.sort_by(fn(x, y: ^const string) -> bool => x^ < y^)
     for d in subdirs {
         if out.len >= MAX_DIRS { return }
@@ -248,7 +248,7 @@ path_dependencies :: fn(root: string, seen: ^List(string)) needs Alloc + Fs {
         if .Path(p) := dep.source {
             d := load.canonical_path(load.join(root, p))
             if d not in seen {
-                seen.push(d)!
+                seen.push(d)
                 path_dependencies(d, seen)
             }
         }
@@ -260,7 +260,7 @@ path_dependencies :: fn(root: string, seen: ^List(string)) needs Alloc + Fs {
 package_roots :: fn(dir: string) -> List(string) needs Alloc + Fs {
     root := load.canonical_path(package_root(dir))
     roots := list(string)
-    roots.push(root)!
+    roots.push(root)
     path_dependencies(root, &roots)
     return roots
 }
@@ -282,7 +282,7 @@ module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List
             if load.skipped_dir(name) { skip = true }
         }
         if skip or d in dirs { continue }
-        dirs.push(d)!
+        dirs.push(d)
     }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
     dirs.truncate(dirs.items.dedup())
@@ -329,16 +329,16 @@ store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Ov
     dirs := list(string)
     for kv in a.files.entries() {
         d := dir_of(kv.key)
-        if d not in dirs { dirs.push(dupe(d)!)! }
+        if d not in dirs { dirs.push(dupe(d)) }
     }
-    if dir not in dirs { dirs.push(dir)! }
+    if dir not in dirs { dirs.push(dir) }
     kept := list(string)
     for d in dirs {
-        if not load.starts_with(d, std) { kept.push(d)! }
+        if not load.starts_with(d, std) { kept.push(d) }
     }
     s := stamp(kept.items, overlays)
     if old := ws.cache.get(dir) { release_facts(old.facts) }
-    ws.cache.put(dupe(dir)!, Entry(facts: f, dirs: kept.items, stamp: s))!
+    ws.cache.put(dupe(dir), Entry(facts: f, dirs: kept.items, stamp: s))
     return f
 }
 

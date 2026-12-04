@@ -71,7 +71,7 @@ entry :: fn(n: i32) -> never needs Task {
 
 main :: fn() needs Out {
     stack: [@stack_size(work)]u8 = ---
-    with (handler Gen { emit(x, k) => { print("{}\n", x); resume k() } }) on stack[..] {
+    with (handler Gen { emit(x, k) => { print("{}\n", x); resume k } }) on stack[..] {
         work()
     }
 
@@ -82,18 +82,18 @@ main :: fn() needs Out {
     with (handler Task {
             report(x, k) => {
                 print("fiber {}\n", x)
-                resume k()
+                resume k
             }
             start(arg, k) => {
                 starter = k
                 f := @fiber(entry, arg, fiber_stack[..])
-                resume f()
+                resume f
             }
             stop(k) => {
-                cancel k
-                s := starter?
+                k.cancel()
+                s := starter!
                 starter = null
-                resume s()
+                resume s
             }
         }) on driver[..] {
         Task.start(2)

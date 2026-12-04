@@ -1,7 +1,7 @@
 //! exit: 134
 // Freeing a block twice traps in debug mode.
 main :: fn() needs Out + Alloc {
-    s := make(u8, 8) else return
+    s := make(u8, 8)
     free(s)
     print("freed once\n")
     free(s)

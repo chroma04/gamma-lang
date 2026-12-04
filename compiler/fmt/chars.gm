@@ -86,7 +86,7 @@ line_end :: fn(text: string, pos: usize) -> usize {
 
 /// Appends `n` spaces.
 push_spaces :: fn(out: ^List(u8), n: usize) needs Alloc {
-    for _ in 0..n { out.push(' ')! }
+    for _ in 0..n { out.push(' ') }
 }
 
 /// The number of characters after the last line break of `out`.

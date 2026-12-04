@@ -19,7 +19,7 @@ descend :: fn(r: Rec, depth: u32) -> u32 needs Gen {
 
 main :: fn() needs Out {
     stack: [40000]u8 = ---
-    with (handler Gen { emit(x, k) => resume k() }) on stack[..] {
+    with (handler Gen { emit(x, k) => resume k }) on stack[..] {
         r := Rec(words: [256]u64(fill: 5))
         print("shallow {}\n", descend(r, 1))
         print("deep {}\n", descend(r, 50))

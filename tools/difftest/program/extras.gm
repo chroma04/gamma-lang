@@ -18,7 +18,7 @@ features :: fn(r: ^rng.Rng) -> Features {
     return Features(generics: generics, strings: strings, effects: effects, fibers: fibers)
 }
 
-STRINGS: [16]string : [_]string(
+STRINGS :: [16]string(
     "",
     "a",
     "hello",
@@ -37,10 +37,10 @@ STRINGS: [16]string : [_]string(
     "日本",
 )
 
-NEEDLES: [10]string : [_]string("a", "e", "l", "o", "ab", "hello", "12", "-", "z", " ")
-CLOSURE_OPS: [4]string : [_]string("+%", "-%", "~", "*%")
-SPECS: [5]string : [_]string("{:>6}", "{:<5}", "{:^7}", "{:04}", "[{}]")
-SEPS: [5]string : [_]string("", "-", ",", " ", "/")
+NEEDLES :: [10]string("a", "e", "l", "o", "ab", "hello", "12", "-", "z", " ")
+CLOSURE_OPS :: [4]string("+%", "-%", "~", "*%")
+SPECS :: [5]string("{:>6}", "{:<5}", "{:^7}", "{:04}", "[{}]")
+SEPS :: [5]string("", "-", ",", " ", "/")
 
 /// The handlers installed around a block (see `open_with`).
 With :: struct {
@@ -52,8 +52,8 @@ With :: struct {
 /// `body` run under the handlers: a `with` expression.
 wrap :: fn(w: ^const With, body: string) -> string needs Alloc {
     inner := body
-    if h := w.co { inner = format("with {} on {}[..] {{ {} }}", h, w.co_stack, body)! }
-    if h := w.ev { return format("with {} {{ {} }}", h, inner)! }
+    if h := w.co { inner = format("with {} on {}[..] {{ {} }}", h, w.co_stack, body) }
+    if h := w.ev { return format("with {} {{ {} }}", h, inner) }
     return inner
 }
 
@@ -61,33 +61,33 @@ wrap :: fn(w: ^const With, body: string) -> string needs Alloc {
 /// program's own effects.
 effect_set :: fn(g: ^const Gen, ev: bool, co: bool) -> string needs Alloc {
     s := list(u8)
-    s.extend("Out")!
-    if g.feat.strings or g.feat.fibers { s.extend(" + Alloc")! }
-    if ev { s.extend(" + Ev")! }
-    if co { s.extend(" + Co")! }
+    s.extend("Out")
+    if g.feat.strings or g.feat.fibers { s.extend(" + Alloc") }
+    if ev { s.extend(" + Ev") }
+    if co { s.extend(" + Co") }
     return s.items
 }
 
 /// Imports, generic definitions and effect declarations.
 extra_decls :: fn(g: ^const Gen) -> string needs Alloc {
     s := list(u8)
-    if g.feat.strings { s.extend("str :: import \"std/str\"\n")! }
-    if g.feat.fibers { s.extend("fiber :: import \"std/fiber\"\nchan :: import \"std/fiber/channel\"\n")! }
+    if g.feat.strings { s.extend("str :: import \"std/str\"\n") }
+    if g.feat.fibers { s.extend("fiber :: import \"std/fiber\"\nchan :: import \"std/fiber/channel\"\n") }
     if g.feat.generics {
-        s.extend("Pair :: struct(T: type) { a: T, b: T }\n")!
-        s.extend("g_pick :: fn(T: type, a: T, b: T, c: bool) -> T {\n    if c { return a }\n    return b\n}\n")!
-        s.extend("g_max :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a > b { a } else { b }\n")!
-        s.extend("g_min :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a < b { a } else { b }\n")!
-        s.extend("g_mix :: fn(T: type, a: T, b: T) -> T where Int(T) => (a ~ b) +% (a & b)\n")!
-        s.extend("g_fold :: fn(T: type, xs: []const T) -> T where Int(T) {\n    total: T = 0\n    for x in xs { total +%= x }\n    return total\n}\n")!
-        s.extend("g_twice :: fn(T: type, x: T, f: fn(T) -> T) -> T { return f(f(x)) }\n")!
-        s.extend("pair_sum :: fn(T: type, p: ^const Pair(T)) -> T where Int(T) => p.a +% p.b\n")!
-        s.extend("pair_max :: fn(T: type, p: ^const Pair(T)) -> T where Ord(T) => if p.a > p.b { p.a } else { p.b }\n")!
-        s.extend("pair_swap :: fn(T: type, p: ^Pair(T)) {\n    t := p.a\n    p.a = p.b\n    p.b = t\n}\n")!
+        s.extend("Pair :: struct(T: type) { a: T, b: T }\n")
+        s.extend("g_pick :: fn(T: type, a: T, b: T, c: bool) -> T {\n    if c { return a }\n    return b\n}\n")
+        s.extend("g_max :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a > b { a } else { b }\n")
+        s.extend("g_min :: fn(T: type, a: T, b: T) -> T where Ord(T) => if a < b { a } else { b }\n")
+        s.extend("g_mix :: fn(T: type, a: T, b: T) -> T where Int(T) => (a ~ b) +% (a & b)\n")
+        s.extend("g_fold :: fn(T: type, xs: []const T) -> T where Int(T) {\n    total: T = 0\n    for x in xs { total +%= x }\n    return total\n}\n")
+        s.extend("g_twice :: fn(T: type, x: T, f: fn(T) -> T) -> T { return f(f(x)) }\n")
+        s.extend("pair_sum :: fn(T: type, p: ^const Pair(T)) -> T where Int(T) => p.a +% p.b\n")
+        s.extend("pair_max :: fn(T: type, p: ^const Pair(T)) -> T where Ord(T) => if p.a > p.b { p.a } else { p.b }\n")
+        s.extend("pair_swap :: fn(T: type, p: ^Pair(T)) {\n    t := p.a\n    p.a = p.b\n    p.b = t\n}\n")
     }
     if g.feat.effects {
-        s.write("Ev :: effect {{\n    ev_get: fn(x: {}) -> {}\n    ev_log: fn(x: {})\n    ev_fail: esc(x: {}) -> never\n}}\n", g.ev_t[0].it_name(), g.ev_t[1].it_name(), g.ev_t[0].it_name(), g.ev_t[2].it_name())!
-        s.write("Co :: effect {{\n    co_ask: ctl(q: {}) -> {}\n    co_tick: ctl()\n}}\n", g.co_t[0].it_name(), g.co_t[1].it_name())!
+        s.write("Ev :: effect {{\n    ev_get: fn(x: {}) -> {}\n    ev_log: fn(x: {})\n    ev_fail: esc(x: {}) -> never\n}}\n", g.ev_t[0].it_name(), g.ev_t[1].it_name(), g.ev_t[0].it_name(), g.ev_t[2].it_name())
+        s.write("Co :: effect {{\n    co_ask: ctl(q: {}) -> {}\n    co_tick: ctl()\n}}\n", g.co_t[0].it_name(), g.co_t[1].it_name())
     }
     return s.items
 }
@@ -98,9 +98,9 @@ extra_decls :: fn(g: ^const Gen) -> string needs Alloc {
 /// remaining depth for operands).
 extra_int :: fn(g: ^Gen, t: It, d: u32) -> ?string needs Alloc {
     cats := list(u8)
-    if g.feat.generics { cats.push(0)! }
-    if g.feat.strings { cats.push(1)! }
-    if g.feat.effects and (g.ev or g.co) { cats.push(2)! }
+    if g.feat.generics { cats.push(0) }
+    if g.feat.strings { cats.push(1) }
+    if g.feat.effects and (g.ev or g.co) { cats.push(2) }
     if cats.len is 0 { return null }
     return match g.rng.pick(cats.items) {
         0 => g.generic_int(t, d)
@@ -112,24 +112,24 @@ extra_int :: fn(g: ^Gen, t: It, d: u32) -> ?string needs Alloc {
 generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     n := t.it_name()
     // Sometimes the type argument is written out instead of inferred.
-    explicit := if g.rng.chance(25) { format("T: {}, ", n)! } else { "" }
+    explicit := if g.rng.chance(25) { format("T: {}, ", n) } else { "" }
     return match g.rng.below(7) {
         0 => {
             a := g.int_expr(t, d)
             b := g.int_expr(t, d)
             c := g.bool_expr(d)
-            format("g_pick({}{}, {}, {})", explicit, a, b, c)!
+            format("g_pick({}{}, {}, {})", explicit, a, b, c)
         }
         1 => {
             f := if g.rng.chance(50) { "g_max" } else { "g_min" }
             a := g.int_expr(t, d)
             b := g.int_expr(t, d)
-            format("{}({}{}, {})", f, explicit, a, b)!
+            format("{}({}{}, {})", f, explicit, a, b)
         }
         2 => {
             a := g.int_expr(t, d)
             b := g.int_expr(t, d)
-            format("g_mix({}{}, {})", explicit, a, b)!
+            format("g_mix({}{}, {})", explicit, a, b)
         }
         3 => {
             arrs := g.arr_vars(t)
@@ -139,7 +139,7 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             if .Arr(_, l) := v.ty { len = l }
             lo := g.rng.below(len)
             hi := lo + g.rng.below(len - lo + 1)
-            format("g_fold({}{}[{}..{}])", explicit, v.name, lo, hi)!
+            format("g_fold({}{}[{}..{}])", explicit, v.name, lo, hi)
         }
         4 => {
             // A closure that captures variables, called twice by the generic function.
@@ -147,54 +147,54 @@ generic_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
             e := g.int_expr(t, d.min(1))
             op := g.rng.pick(CLOSURE_OPS)
             v := g.fresh("cv")
-            format("g_twice({}{}, fn({}) => ({} {} {}))", explicit, x, v, v, op, e)!
+            format("g_twice({}{}, fn({}) => ({} {} {}))", explicit, x, v, v, op, e)
         }
         _ => {
             pairs := g.vars_of(.Gp(t))
             if pairs.len is 0 { return g.int_expr(t, 0) }
             v := g.pick_name(pairs)
             f := if g.rng.chance(50) { "pair_sum" } else { "pair_max" }
-            format("{}(&{})", f, v)!
+            format("{}(&{})", f, v)
         }
     }
 }
 
 /// A `usize` expression converted to `t`.
 usize_to :: fn(g: ^Gen, e: string, t: It) -> string needs Alloc {
-    if g.rng.chance(50) { return format("({}).wrap({})", e, t.it_name())! }
-    return format("({}).sat({})", e, t.it_name())!
+    if g.rng.chance(50) { return format("({}).wrap({})", e, t.it_name()) }
+    return format("({}).sat({})", e, t.it_name())
 }
 
 string_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     s := g.str_leaf()
     return match g.rng.below(7) {
-        0 => g.usize_to(format("{}.len", s)!, t)
+        0 => g.usize_to(format("{}.len", s), t)
         1 => {
             fb := g.lit(U8)
             m := if g.rng.chance(50) { "first" } else { "last" }
-            g.conv(U8, t, format("({}.{}() else {})", s, m, fb)!)
+            g.conv(U8, t, format("({}.{}() else {})", s, m, fb))
         }
         2 => {
             i := g.int_expr(U8, d.min(1))
             fb := g.lit(U8)
-            g.conv(U8, t, format("({}.get({}) else {})", s, i, fb)!)
+            g.conv(U8, t, format("({}.get({}) else {})", s, i, fb))
         }
         3 => {
             nd := g.needle()
             k := g.rng.below(5)
-            g.usize_to(format("(str.find({}, {}) else {}usize)", s, nd, k)!, t)
+            g.usize_to(format("(str.find({}, {}) else {}usize)", s, nd, k), t)
         }
         4 => {
             fb := g.int_expr(t, 0)
-            format("(str.parse_int({}, {}) else {})", t.it_name(), s, fb)!
+            format("(str.parse_int({}, {}) else {})", t.it_name(), s, fb)
         }
         5 => {
             nd := g.needle()
-            g.usize_to(format("str.count({}, {})", s, nd)!, t)
+            g.usize_to(format("str.count({}, {})", s, nd), t)
         }
         _ => {
             c := g.int_expr(U8, d.min(1))
-            g.usize_to(format("({}.index_of({}) else 0usize)", s, c)!, t)
+            g.usize_to(format("({}.index_of({}) else 0usize)", s, c), t)
         }
     }
 }
@@ -203,15 +203,15 @@ effect_int :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     use_co := g.co and (not g.ev or g.rng.chance(40))
     if use_co {
         a := g.int_expr(g.co_t[0], d.min(2))
-        return g.conv(g.co_t[1], t, format("Co.co_ask({})", a)!)
+        return g.conv(g.co_t[1], t, format("Co.co_ask({})", a))
     }
     x := g.int_expr(g.ev_t[0], d.min(2))
-    return g.conv(g.ev_t[1], t, format("Ev.ev_get({})", x)!)
+    return g.conv(g.ev_t[1], t, format("Ev.ev_get({})", x))
 }
 
-needle :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(NEEDLES))!
+needle :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(NEEDLES))
 
-str_lit :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(STRINGS))!
+str_lit :: fn(g: ^Gen) -> string needs Alloc => format("\"{}\"", g.rng.pick(STRINGS))
 
 /// A variable or a literal: cheap to evaluate twice.
 str_leaf :: fn(g: ^Gen) -> string needs Alloc {
@@ -229,25 +229,25 @@ str_expr :: fn(g: ^Gen, d: u32) -> string needs Alloc {
             v := g.str_leaf()
             k := g.rng.below(8)
             if g.rng.chance(50) {
-                format("({}[0..({}usize).min({}.len)])", v, k, v)!
+                format("({}[0..({}usize).min({}.len)])", v, k, v)
             } else {
-                format("({}[({}usize).min({}.len)..{}.len])", v, k, v, v)!
+                format("({}[({}usize).min({}.len)..{}.len])", v, k, v, v)
             }
         }
         2 => {
             c := g.bool_expr(d1)
             a := g.str_expr(d1)
             b := g.str_expr(d1)
-            format("(if {} {{ {} }} else {{ {} }})", c, a, b)!
+            format("(if {} {{ {} }} else {{ {} }})", c, a, b)
         }
         3 => {
             v := g.str_leaf()
             nd := g.needle()
-            format("(str.strip_prefix({}, {}) else {})", v, nd, v)!
+            format("(str.strip_prefix({}, {}) else {})", v, nd, v)
         }
         4 => {
             v := g.str_leaf()
-            format("str.trim({})", v)!
+            format("str.trim({})", v)
         }
         _ => g.str_leaf()
     }
@@ -257,14 +257,14 @@ str_bool :: fn(g: ^Gen, d: u32) -> string needs Alloc {
     a := g.str_expr(d)
     b := g.str_expr(d)
     return match g.rng.below(8) {
-        0 => format("({} is {})", a, b)!
-        1 => format("({} is not {})", a, b)!
-        2..=4 => format("({} {} {})", a, g.rng.pick(ORDER), b)!
-        5 => format("({}).starts_with({})", a, b)!
-        6 => format("({}).ends_with({})", a, b)!
+        0 => format("({} is {})", a, b)
+        1 => format("({} is not {})", a, b)
+        2..=4 => format("({} {} {})", a, g.rng.pick(ORDER), b)
+        5 => format("({}).starts_with({})", a, b)
+        6 => format("({}).ends_with({})", a, b)
         _ => {
             nd := g.needle()
-            format("str.contains({}, {})", a, nd)!
+            format("str.contains({}, {})", a, nd)
         }
     }
 }
@@ -280,7 +280,7 @@ gp_expr :: fn(g: ^Gen, t: It, d: u32) -> string needs Alloc {
     }
     a := g.int_expr(t, d1)
     b := g.int_expr(t, d1)
-    return format("Pair({})(a: {}, b: {})", t.it_name(), a, b)!
+    return format("Pair({})(a: {}, b: {})", t.it_name(), a, b)
 }
 
 // ----- statements -----------------------------------------------------------------
@@ -290,19 +290,19 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
     ind := indent(level)
     opts := list(u8)
     if g.feat.strings and nested_ok {
-        opts.push(0)!
-        opts.push(0)!
+        opts.push(0)
+        opts.push(0)
     }
     if g.feat.effects {
         if g.ev {
-            opts.push(1)!
-            opts.push(2)!
+            opts.push(1)
+            opts.push(2)
         }
-        if g.co { opts.push(3)! }
+        if g.co { opts.push(3) }
         if nested_ok {
-            opts.push(4)!
-            opts.push(4)!
-            opts.push(4)!
+            opts.push(4)
+            opts.push(4)
+            opts.push(4)
         }
     }
     if opts.len is 0 { return false }
@@ -310,14 +310,14 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
         0 => g.string_builder(out, level)
         1 => {
             e := g.int_expr(g.ev_t[0], 2)
-            out.write("{}Ev.ev_log({})\n", ind, e)!
+            out.write("{}Ev.ev_log({})\n", ind, e)
         }
         2 => {
             c := g.bool_expr(2)
             e := g.int_expr(g.ev_t[2], 2)
-            out.write("{}if {} {{ Ev.ev_fail({}) }}\n", ind, c, e)!
+            out.write("{}if {} {{ Ev.ev_fail({}) }}\n", ind, c, e)
         }
-        3 => out.write("{}Co.co_tick()\n", ind)!
+        3 => out.write("{}Co.co_tick()\n", ind)
         _ => g.with_stmt(out, level)
     }
     return true
@@ -327,7 +327,7 @@ extra_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize, nested_ok: bool) -> bool
 string_builder :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
     ind := indent(level)
     sb := g.fresh("sb")
-    out.write("{}{} := list(u8)\n{}defer {}.deinit()\n", ind, sb, ind, sb)!
+    out.write("{}{} := list(u8)\n{}defer {}.deinit()\n", ind, sb, ind, sb)
     rounds := 1 + g.rng.below(3)
     for _ in 0..rounds {
         looped := g.rng.chance(35)
@@ -337,7 +337,7 @@ string_builder :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
         if looped {
             k := 1 + g.rng.below(3)
             i := g.fresh("bi")
-            out.write("{}for {} in 0..{}u8 {{\n", ind, i, k)!
+            out.write("{}for {} in 0..{}u8 {{\n", ind, i, k)
             g.push_var(i, .Int(U8), false)
             g.mult = g.mult *| u64(k)
             ind2 = indent(level + 1)
@@ -354,19 +354,19 @@ string_builder :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             }
             // `{:04}` pads numbers only.
             if spec is "{:04}" and ty is not .Int(_) { spec = "{}" }
-            tmpl.extend(spec)!
-            tmpl.extend(g.rng.pick(SEPS))!
-            args.push(g.expr(ty, 2))!
+            tmpl.extend(spec)
+            tmpl.extend(g.rng.pick(SEPS))
+            args.push(g.expr(ty, 2))
         }
-        out.write("{}{}.write(\"{}\", {}) else e => {{}}\n", ind2, sb, tmpl.items, join(args.items, ", "))!
+        out.write("{}{}.write(\"{}\", {})\n", ind2, sb, tmpl.items, join(args.items, ", "))
         if looped {
-            out.write("{}}}\n", ind)!
+            out.write("{}}}\n", ind)
             g.mult = saved_mult
         }
         g.vars.truncate(mark)
     }
     v := g.fresh("v")
-    out.write("{}{}: string = {}.items\n", ind, v, sb)!
+    out.write("{}{}: string = {}.items\n", ind, v, sb)
     g.push_var(v, .Str, false)
 }
 
@@ -375,7 +375,7 @@ open_ev :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> string needs Al
     ind := indent(level)
     c := g.fresh("cn")
     h := g.fresh("hd")
-    out.write("{}{}: u32 = 0\n", ind, c)!
+    out.write("{}{}: u32 = 0\n", ind, c)
     g.push_var(c, .Int(U32), false)
     a := g.ev_t[0]
     b := g.ev_t[1]
@@ -383,16 +383,16 @@ open_ev :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> string needs Al
     x := g.fresh("q")
     y := g.fresh("q")
     z := g.fresh("q")
-    out.write("{}{} :: handler Ev {{\n", ind, h)!
+    out.write("{}{} :: handler Ev {{\n", ind, h)
     g.push_var(x, .Int(a), false)
     e := g.int_expr(b, 2)
     g.vars.truncate(g.vars.len - 1)
-    out.write("{}    ev_get({}) => {{\n{}        {} += 1\n{}        {}\n{}    }}\n", ind, x, ind, c, ind, e, ind)!
-    out.write("{}    ev_log({}) => {{ print(\"log {{}} {{}}\\n\", {}, {}) }}\n", ind, y, y, c)!
+    out.write("{}    ev_get({}) => {{\n{}        {} += 1\n{}        {}\n{}    }}\n", ind, x, ind, c, ind, e, ind)
+    out.write("{}    ev_log({}) => {{ print(\"log {{}} {{}}\\n\", {}, {}) }}\n", ind, y, y, c)
     g.push_var(z, .Int(f), false)
     r := g.expr(rty, 2)
     g.vars.truncate(g.vars.len - 1)
-    out.write("{}    ev_fail({}) => {{\n{}        print(\"fail {{}}\\n\", {})\n{}        break {}\n{}    }}\n{}}}\n", ind, z, ind, z, ind, r, ind, ind)!
+    out.write("{}    ev_fail({}) => {{\n{}        print(\"fail {{}}\\n\", {})\n{}        break {}\n{}    }}\n{}}}\n", ind, z, ind, z, ind, r, ind, ind)
     return h
 }
 
@@ -403,7 +403,7 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> (hd: string, st
     stk := g.fresh("stk")
     n := g.fresh("nn")
     h := g.fresh("hc")
-    out.write("{}{}: [131072]u8 = ---\n{}{}: u32 = 0\n", ind, stk, ind, n)!
+    out.write("{}{}: [131072]u8 = ---\n{}{}: u32 = 0\n", ind, stk, ind, n)
     g.push_var(n, .Int(U32), false)
     // The clauses run on the driver's stack and cannot suspend.
     saved_co := g.co
@@ -412,25 +412,25 @@ open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> (hd: string, st
     r := g.co_t[1]
     qv := g.fresh("q")
     limit := 1 + g.rng.below(4)
-    out.write("{}{} :: handler Co {{\n", ind, h)!
+    out.write("{}{} :: handler Co {{\n", ind, h)
     g.push_var(qv, .Int(q), false)
     res := g.int_expr(r, 2)
     g.vars.truncate(g.vars.len - 1)
-    out.write("{}    co_ask({}, k) => {{\n{}        {} += 1\n", ind, qv, ind, n)!
+    out.write("{}    co_ask({}, k) => {{\n{}        {} += 1\n", ind, qv, ind, n)
     if g.rng.chance(50) {
         brk := g.expr(rty, 2)
-        out.write("{}        if {} > {} {{\n{}            cancel k\n{}            break {}\n{}        }}\n", ind, n, limit, ind, ind, brk, ind)!
+        out.write("{}        if {} > {} {{\n{}            k.cancel()\n{}            break {}\n{}        }}\n", ind, n, limit, ind, ind, brk, ind)
     }
-    out.write("{}        resume k({})\n{}    }}\n", ind, res, ind)!
-    out.write("{}    co_tick(k) => {{\n{}        {} += 1\n", ind, ind, n)!
+    out.write("{}        resume k, {}\n{}    }}\n", ind, res, ind)
+    out.write("{}    co_tick(k) => {{\n{}        {} += 1\n", ind, ind, n)
     if g.rng.chance(40) {
-        out.write("{}        print(\"tick {{}}\\n\", {})\n", ind, n)!
+        out.write("{}        print(\"tick {{}}\\n\", {})\n", ind, n)
     }
     if g.rng.chance(25) {
         brk := g.expr(rty, 2)
-        out.write("{}        if {} > {} {{\n{}            cancel k\n{}            break {}\n{}        }}\n", ind, n, limit + 3, ind, ind, brk, ind)!
+        out.write("{}        if {} > {} {{\n{}            k.cancel()\n{}            break {}\n{}        }}\n", ind, n, limit + 3, ind, ind, brk, ind)
     }
-    out.write("{}        resume k()\n{}    }}\n{}}}\n", ind, ind, ind)!
+    out.write("{}        resume k\n{}    }}\n{}}}\n", ind, ind, ind)
     g.co = saved_co
     return (hd: h, stack: stk)
 }
@@ -470,7 +470,7 @@ with_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
     count := 1 + g.rng.below(3)
     for _ in 0..count { g.stmt(&body, level + 1) }
     e := g.expr(rty, 2)
-    body.write("{}{}\n", indent(level + 1), e)!
+    body.write("{}{}\n", indent(level + 1), e)
     g.block_depth -= 1
     g.vars.truncate(mark)
     g.ev = saved_ev
@@ -478,7 +478,7 @@ with_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
     g.ret = saved_ret
     g.loops = saved_loops
     name := g.fresh("r")
-    out.write("{}{}: {} = {}\n", ind, name, ty_name(rty), w.wrap(format("\n{}{}", body.items, ind)!))!
+    out.write("{}{}: {} = {}\n", ind, name, ty_name(rty), w.wrap(format("\n{}{}", body.items, ind)))
     g.push_var(name, rty, true)
 }
 
@@ -490,7 +490,7 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
     if not g.feat.fibers { return "" }
     it := g.fib_it
     text := list(u8)
-    text.write("Task :: fiber.Sched(Out + Alloc)\nFSTACK :: 65536\nChan :: chan.Channel({})\nJob :: struct {{\n    id: u8\n    ch: ?^Chan\n    acc: {} = 0\n}}\n", it.it_name(), it.it_name())!
+    text.write("Task :: fiber.Sched(Out + Alloc)\nFSTACK :: 65536\nChan :: chan.Channel({})\nJob :: struct {{\n    id: u8\n    ch: ?^Chan\n    acc: {} = 0\n}}\n", it.it_name(), it.it_name())
     for pass in 0..2 {
         producer := pass is 0
         n := g.funcs.len
@@ -499,27 +499,27 @@ fiber_decls :: fn(g: ^Gen) -> string needs Alloc {
         mult: u64 = 4
         if producer {
             k := 2 + g.rng.below(4)
-            text.write("producer :: fn(j: ^Job) needs Task + Out + Alloc {{\n    out := j.ch?\n    defer out.close()\n    for i in 0..{}u8 {{\n", k)!
+            text.write("producer :: fn(j: ^Job) needs Task + Out + Alloc {{\n    out := j.ch!\n    defer out.close()\n    for i in 0..{}u8 {{\n", k)
             mult = u64(k)
         } else {
-            text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch?\n    while x := inp.recv() {\n")!
+            text.extend("consumer :: fn(j: ^Job) needs Task + Out + Alloc {\n    inp := j.ch!\n    while x := inp.recv() {\n")
         }
         g.push_var(if producer { "i" } else { "x" }, .Int(if producer { U8 } else { it }), false)
         g.mult = mult
         g.loops = 1
         e := g.int_expr(it, 3)
-        text.write("        j.acc = {}\n", e)!
+        text.write("        j.acc = {}\n", e)
         if producer {
             v := g.fresh("fv")
             e2 := g.int_expr(it, 2)
-            text.write("        {}: {} = {}\n        print(\"p{{}} sends {{}}\\n\", j.id, {})\n        _ = out.send({})\n", v, it.it_name(), e2, v, v)!
+            text.write("        {}: {} = {}\n        print(\"p{{}} sends {{}}\\n\", j.id, {})\n        _ = out.send({})\n", v, it.it_name(), e2, v, v)
         } else {
-            text.extend("        print(\"c{} got {}\\n\", j.id, x)\n")!
+            text.extend("        print(\"c{} got {}\\n\", j.id, x)\n")
         }
-        if g.rng.chance(60) { text.extend("        fiber.Sched.yield_now()\n")! }
+        if g.rng.chance(60) { text.extend("        fiber.Sched.yield_now()\n") }
         extra := g.rng.below(3)
         for _ in 0..extra { g.stmt(&text, 2) }
-        text.extend("    }\n}\n")!
+        text.extend("    }\n}\n")
     }
     return text.items
 }
@@ -533,7 +533,7 @@ fiber_blocks :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
         pairs := 1 + g.rng.below(2)
         sc := g.fresh("sched")
         ms := g.fresh("ms")
-        out.write("    {}: [FSTACK]u8 = ---\n", ms)!
+        out.write("    {}: [FSTACK]u8 = ---\n", ms)
         spawns := list(string)
         report := list(string)
         for p in 0..pairs {
@@ -543,29 +543,29 @@ fiber_blocks :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
             s1 := g.fresh("st")
             s2 := g.fresh("st")
             cap := 1 + g.rng.below(3)
-            out.write("    {} := chan.channel({}, {}) else trap(\"alloc\")\n    defer {}.deinit()\n    {} := Job(id: {}, ch: &{})\n    {} := Job(id: {}, ch: &{})\n    {}: [FSTACK]u8 = ---\n    {}: [FSTACK]u8 = ---\n", c, it, cap, c, a, 2 * p + 1, c, b, 2 * p + 2, c, s1, s2)!
-            first := format("fiber.spawn(producer, &{}, {}[..])", a, s1)!
-            second := format("fiber.spawn(consumer, &{}, {}[..])", b, s2)!
+            out.write("    {} := chan.channel({}, {})\n    defer {}.deinit()\n    {} := Job(id: {}, ch: &{})\n    {} := Job(id: {}, ch: &{})\n    {}: [FSTACK]u8 = ---\n    {}: [FSTACK]u8 = ---\n", c, it, cap, c, a, 2 * p + 1, c, b, 2 * p + 2, c, s1, s2)
+            first := format("fiber.spawn(producer, &{}, {}[..])", a, s1)
+            second := format("fiber.spawn(consumer, &{}, {}[..])", b, s2)
             if g.rng.chance(50) {
-                spawns.push(first)!
-                spawns.push(second)!
+                spawns.push(first)
+                spawns.push(second)
             } else {
-                spawns.push(second)!
-                spawns.push(first)!
+                spawns.push(second)
+                spawns.push(first)
             }
-            report.push(format("{}.acc", a)!)!
-            report.push(format("{}.acc", b)!)!
+            report.push(format("{}.acc", a))
+            report.push(format("{}.acc", b))
         }
-        out.write("    {} := fiber.scheduler(Out + Alloc)\n    defer {}.deinit()\n", sc, sc)!
-        out.write("    with &{} on {}[..] {{\n", sc, ms)!
+        out.write("    {} := fiber.scheduler(Out + Alloc)\n    defer {}.deinit()\n", sc, sc)
+        out.write("    with &{} on {}[..] {{\n", sc, ms)
         for sp in spawns {
-            out.write("        {}\n", sp)!
-            if g.rng.chance(30) { out.extend("        fiber.Sched.yield_now()\n")! }
+            out.write("        {}\n", sp)
+            if g.rng.chance(30) { out.extend("        fiber.Sched.yield_now()\n") }
         }
         e := g.int_expr(g.fib_it, 2)
-        out.write("        print(\"main {{}}\\n\", {})\n        fiber.Sched.join()\n    }}\n", e)!
+        out.write("        print(\"main {{}}\\n\", {})\n        fiber.Sched.join()\n    }}\n", e)
         fmts := list(string)
-        for _ in 0..report.len { fmts.push("{}")! }
-        out.write("    print(\"fibers {}\\n\", {})\n", join(fmts.items, " "), join(report.items, ", "))!
+        for _ in 0..report.len { fmts.push("{}") }
+        out.write("    print(\"fibers {}\\n\", {})\n", join(fmts.items, " "), join(report.items, ", "))
     }
 }

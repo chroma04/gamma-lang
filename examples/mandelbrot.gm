@@ -47,10 +47,7 @@ shade :: fn(n: u32) -> u8 {
 /// Draws the region [-2.2, 0.8] x [-1.2, 1.2]. Terminal cells are about twice as tall as
 /// wide, which the default 72 x 28 size compensates for.
 render :: fn(width, height: u32) needs Out + Alloc {
-    row := make_fill(T: u8, usize(width), ' ') else {
-        print("out of memory\n")
-        return
-    }
+    row := make_fill(T: u8, usize(width), ' ')
     defer free(row)
     for py in 0..height {
         ci := 1.2 - 2.4 * (f64(py) + 0.5) / f64(height)

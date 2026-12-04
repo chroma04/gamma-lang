@@ -107,7 +107,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
                 false
             }
             "suffix" => if s := suffix and v.as_string() is not null {
-                s^ = v.as_string()?
+                s^ = v.as_string()!
                 true
             } else if suffix is null {
                 return !Problem(at: e.at, message: "`suffix` belongs in an `[[override]]` section")
@@ -124,7 +124,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
 
 /// The configuration that the document `root` describes.
 read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
-    table := root.as_table()?
+    table := root.as_table()!
     c := Config(base: try read_rules(table, Rules(), null), overrides: list(Override))
     if e := root.entry("override") {
         sections := e.value.as_array() else return !Problem(at: e.at, message: "`override` must be an array of tables (`[[override]]`)")
@@ -133,7 +133,7 @@ read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
             suffix := ""
             rules := try read_rules(fields, c.base, &suffix)
             if suffix.len is 0 { return !Problem(at: e.at, message: "an `[[override]]` needs a `suffix`") }
-            c.overrides.push(Override(suffix: suffix, rules: rules))!
+            c.overrides.push(Override(suffix: suffix, rules: rules))
         }
     }
     return c
@@ -153,21 +153,21 @@ show_config :: fn(c: ^const Config, out: ^List(u8)) needs Alloc {
     }
     for o in c.overrides {
         fields := list(toml.Entry)
-        fields.push(toml.Entry(key: "suffix", value: .String(o.suffix)))!
+        fields.push(toml.Entry(key: "suffix", value: .String(o.suffix)))
         rule_entries(o.rules, &fields)
-        lists.push(fields)!
+        lists.push(fields)
     }
-    for l in lists { tables.push(.Table(l.items))! }
-    if tables.len > 0 { entries.push(toml.Entry(key: "override", value: .Array(tables.items)))! }
-    toml.write(out, entries.items)!
+    for l in lists { tables.push(.Table(l.items)) }
+    if tables.len > 0 { entries.push(toml.Entry(key: "override", value: .Array(tables.items))) }
+    toml.write(out, entries.items)
 }
 
-rule_entries :: fn(r: Rules, out: ^List(toml.Entry)) {
-    out.push(toml.Entry(key: "max_line", value: .Integer(r.max_line)))!
-    out.push(toml.Entry(key: "tab_width", value: .Integer(r.tab_width)))!
-    out.push(toml.Entry(key: "trailing_space", value: .Bool(r.trailing_space)))!
-    out.push(toml.Entry(key: "tabs", value: .Bool(r.tabs)))!
-    out.push(toml.Entry(key: "final_newline", value: .Bool(r.final_newline)))!
+rule_entries :: fn(r: Rules, out: ^List(toml.Entry)) needs Alloc {
+    out.push(toml.Entry(key: "max_line", value: .Integer(r.max_line)))
+    out.push(toml.Entry(key: "tab_width", value: .Integer(r.tab_width)))
+    out.push(toml.Entry(key: "trailing_space", value: .Bool(r.trailing_space)))
+    out.push(toml.Entry(key: "tabs", value: .Bool(r.tabs)))
+    out.push(toml.Entry(key: "final_newline", value: .Bool(r.final_newline)))
 }
 
 /// The width of `line` in columns, with tabs to the next multiple of `tab`.
@@ -231,7 +231,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(o) => if o.index is 0 { config_name = o.value } else { show = true }
-            .Pos(p) => files.push(p)!
+            .Pos(p) => files.push(p)
             _ => {
                 usage()
                 return 2
@@ -245,7 +245,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     name := config_name else "tidy.toml"
     text := fs.read_all(name) else e => {
         // Without `--config`, a missing tidy.toml means the defaults.
-        if config_name is not null or not (e is .Io(.NotFound)) {
+        if config_name is not null or e is not .NotFound {
             eprint("tidy: {}: cannot read the configuration\n", name)
             return 2
         }
@@ -259,7 +259,6 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
                 eprint("tidy: {}:{}:{}: {}\n", name, pos.line, pos.column, what)
             }
             .TooDeep(_) => eprint("tidy: {}: nested too deeply\n", name)
-            .Alloc(_) => eprint("tidy: out of memory\n")
         }
         return 2
     }
@@ -279,10 +278,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     found: usize = 0
     for f in files {
         content := fs.read_all(f) else e => {
-            match e {
-                .Io(err) => eprint("tidy: {}: {}\n", f, io.describe(err))
-                .Alloc(_) => eprint("tidy: {}: out of memory\n", f)
-            }
+            eprint("tidy: {}: {}\n", f, io.describe(e))
             return 2
         }
         defer free(content)
@@ -297,7 +293,7 @@ problem :: fn(text: string, out: ^List(u8)) needs Alloc {
     defer doc.deinit()
     c := read_config(doc.root) else p => {
         pos := toml.position(text, p.at)
-        out.write("{}:{}: {}", pos.line, pos.column, p.message)!
+        out.write("{}:{}: {}", pos.line, pos.column, p.message)
         return
     }
     c.overrides.deinit()

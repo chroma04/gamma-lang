@@ -14,7 +14,7 @@ main :: fn() needs Out + Alloc {
     print("{} {} {} {}\n", show(x), y.x, h.a.x, h.b.x)
     l := list(s.A(i32))
     defer l.deinit()
-    l.push(x) else return
+    l.push(x)
     print("{} {}\n", l.items.len, @size_of(s.P(u16)))
     aliases()
     nested()

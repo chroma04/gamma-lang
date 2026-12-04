@@ -10,14 +10,14 @@
 //!     defer r.deinit()
 //!     header := ok(r.header())                    // valid until deinit
 //!     expect_eq(header, [_]string("name", "qty")[..])
-//!     row := ok(r.next())?
+//!     row := ok(r.next())!
 //!     expect_eq(row[0], "Smith, J")
 //!     expect(ok(r.next()) is null)
 //!
 //!     out := list(u8)
 //!     defer out.deinit()
 //!     w := csv.writer(&out, csv.Options(crlf: false))
-//!     ok(w.record([_]string("a b", "say \"hi\"", "x,y")))
+//!     w.record([_]string("a b", "say \"hi\"", "x,y"))
 //!     expect_eq(out.items, "a b,\"say \"\"hi\"\"\",\"x,y\"\n")
 //! }
 //! ```
@@ -51,7 +51,7 @@ pub Position :: struct {
 }
 
 /// Why reading failed.
-pub ParseError :: union {
+pub Error :: union {
     /// A quote in a field that did not start with one, such as `ab"c`.
     QuoteInField: Position
     /// Something other than a delimiter or a line break after a closing quote, such as
@@ -59,12 +59,6 @@ pub ParseError :: union {
     AfterQuote: Position
     /// A quoted field still open at the end of the text; the position is its opening quote.
     UnterminatedQuote: Position
-}
-
-/// The error of `Reader.next`: the text was malformed, or the record did not fit in memory.
-pub Error :: union {
-    Parse: ParseError
-    Alloc: AllocError
 }
 
 /// Reads the records of a text one at a time. It holds the current record's fields, so it
@@ -121,23 +115,23 @@ line_break :: fn(r: ^Reader) -> bool {
 }
 
 // Reads a quoted field starting at the opening quote, appending its bytes to `r.buf`.
-quoted :: fn(r: ^Reader) -> Error!() {
+quoted :: fn(r: ^Reader) -> Error!() needs Alloc {
     t := r.text
     open := position(r, r.at)
     r.at += 1
     loop: while true {
-        if r.at >= t.len { return !.Parse(.UnterminatedQuote(open)) }
+        if r.at >= t.len { return !.UnterminatedQuote(open) }
         c := t[r.at]
         if c is '"' {
             if r.at + 1 < t.len and t[r.at + 1] is '"' {
-                try r.buf.push('"')
+                r.buf.push('"')
                 r.at += 2
                 continue
             }
             r.at += 1
             break loop
         }
-        try r.buf.push(c)
+        r.buf.push(c)
         r.at += 1
         if c is '\n' {
             r.line += 1
@@ -145,31 +139,31 @@ quoted :: fn(r: ^Reader) -> Error!() {
         }
     }
     if r.at < t.len and t[r.at] is not r.opts.delimiter and t[r.at] is not '\n' and t[r.at] is not '\r' {
-        return !.Parse(.AfterQuote(position(r, r.at)))
+        return !.AfterQuote(position(r, r.at))
     }
     if r.at < t.len and t[r.at] is '\r' and not (r.at + 1 < t.len and t[r.at + 1] is '\n') {
-        return !.Parse(.AfterQuote(position(r, r.at)))
+        return !.AfterQuote(position(r, r.at))
     }
-    return ()
+    return
 }
 
 // Reads an unquoted field, appending its bytes to `r.buf`. A lone CR is part of it.
-unquoted :: fn(r: ^Reader) -> Error!() {
+unquoted :: fn(r: ^Reader) -> Error!() needs Alloc {
     t := r.text
     while r.at < t.len {
         c := t[r.at]
         if c is r.opts.delimiter or c is '\n' { break }
         if c is '\r' and r.at + 1 < t.len and t[r.at + 1] is '\n' { break }
-        if c is '"' { return !.Parse(.QuoteInField(position(r, r.at))) }
-        try r.buf.push(c)
+        if c is '"' { return !.QuoteInField(position(r, r.at)) }
+        r.buf.push(c)
         r.at += 1
     }
-    return ()
+    return
 }
 
 /// The next record, or `null` at the end of the text. The fields stay valid until the next
 /// call of `next` or `deinit`; copy those you keep (`dupe`).
-pub next :: fn(r: ^Reader) -> Error!?[]const string {
+pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
     while line_break(r) {}                      // empty lines
     if r.at >= r.text.len { return null }
     r.buf.clear()
@@ -180,11 +174,11 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string {
         } else {
             try unquoted(r)
         }
-        try r.ends.push(r.buf.len)
+        r.ends.push(r.buf.len)
         if r.at < r.text.len and r.text[r.at] is r.opts.delimiter {
             r.at += 1
             if r.at < r.text.len { continue }
-            try r.ends.push(r.buf.len)    // a delimiter at the very end: one more empty field
+            r.ends.push(r.buf.len)    // a delimiter at the very end: one more empty field
         }
         _ = line_break(r)
         break
@@ -192,7 +186,7 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string {
     r.fields.clear()
     start: usize = 0
     for end in r.ends {
-        try r.fields.push(r.buf[start..end])
+        r.fields.push(r.buf[start..end])
         start = end
     }
     return r.fields.items
@@ -201,14 +195,14 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string {
 /// Reads the next record, as `next` does, as the header: its fields stay valid until
 /// `deinit` rather than until the next call. Call it first for a file whose first record
 /// names the columns; it returns the empty list at the end of the text.
-pub header :: fn(r: ^Reader) -> Error![]const string {
+pub header :: fn(r: ^Reader) -> Error![]const string needs Alloc {
     if (try next(r)) is null { return empty_slice(string) }
     r.head_buf.clear()
     r.head.clear()
-    try r.head_buf.extend(r.buf.items)
+    r.head_buf.extend(r.buf.items)
     start: usize = 0
     for end in r.ends {
-        try r.head.push(r.head_buf[start..end])
+        r.head.push(r.head_buf[start..end])
         start = end
     }
     return r.head.items
@@ -238,39 +232,39 @@ needs_quotes :: fn(s: []const u8, delimiter: u8) -> bool {
 }
 
 // What goes before a field: the delimiter after the first one.
-separate :: fn(w: ^Writer) -> AllocError!() {
+separate :: fn(w: ^Writer) needs Alloc {
     if w.fields > 0 {
-        try w.out.push(w.opts.delimiter)
+        w.out.push(w.opts.delimiter)
     } else {
         w.start = w.out.len
     }
     w.fields += 1
-    return ()
+    return
 }
 
 /// Writes one field of the current record, in quotes if it needs them.
-pub field :: fn(w: ^Writer, s: string) -> AllocError!() {
-    try separate(w)
+pub field :: fn(w: ^Writer, s: string) needs Alloc {
+    separate(w)
     if not needs_quotes(s, w.opts.delimiter) {
-        try w.out.extend(s)
-        return ()
+        w.out.extend(s)
+        return
     }
-    try w.out.push('"')
+    w.out.push('"')
     for c in s {
-        if c is '"' { try w.out.push('"') }
-        try w.out.push(c)
+        if c is '"' { w.out.push('"') }
+        w.out.push(c)
     }
-    try w.out.push('"')
-    return ()
+    w.out.push('"')
+    return
 }
 
 /// Writes one field formatted like `print` (a number, say: `w.formatted("{:.2}", x)`), in
 /// quotes if the result needs them.
-pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> AllocError!() {
-    try separate(w)
+pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) needs Alloc {
+    separate(w)
     start := w.out.len
-    try w.out.write(template, ..args)
-    if not needs_quotes(w.out[start..], w.opts.delimiter) { return () }
+    w.out.write(template, ..args)
+    if not needs_quotes(w.out[start..], w.opts.delimiter) { return }
     // Make room for the quotes and the doubled quotes, then move the text right, from the
     // end, doubling quotes on the way.
     extra: usize = 2
@@ -278,7 +272,7 @@ pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> Alloc
         if c is '"' { extra += 1 }
     }
     old_end := w.out.len
-    for _ in 0..extra { try w.out.push('"') }
+    for _ in 0..extra { w.out.push('"') }
     items := w.out.items
     to := items.len - 1                         // the closing quote stays at the end
     i := old_end
@@ -292,22 +286,22 @@ pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) -> Alloc
         }
     }
     items[start] = '"'
-    return ()
+    return
 }
 
 /// Ends the current record with a line break. A record that would be an empty line (no
 /// fields, or one empty field) is written as one empty quoted field (`""`), since readers
 /// skip empty lines.
-pub end_record :: fn(w: ^Writer) -> AllocError!() {
-    if w.fields is 0 or (w.fields is 1 and w.out.len is w.start) { try w.out.extend("\"\"") }
-    try w.out.extend(if w.opts.crlf { "\r\n" } else { "\n" })
+pub end_record :: fn(w: ^Writer) needs Alloc {
+    if w.fields is 0 or (w.fields is 1 and w.out.len is w.start) { w.out.extend("\"\"") }
+    w.out.extend(if w.opts.crlf { "\r\n" } else { "\n" })
     w.fields = 0
-    return ()
+    return
 }
 
 /// Writes a whole record: each of `fields`, then the line break.
-pub record :: fn(w: ^Writer, fields: []const string) -> AllocError!() {
-    for f in fields { try field(w, f) }
-    try end_record(w)
-    return ()
+pub record :: fn(w: ^Writer, fields: []const string) needs Alloc {
+    for f in fields { field(w, f) }
+    end_record(w)
+    return
 }

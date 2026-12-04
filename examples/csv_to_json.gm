@@ -23,13 +23,12 @@ str :: import "std/str"
 Error :: union {
     Csv: csv.Error
     Json: json.WriteError
-    Alloc: AllocError
     /// A record whose number of fields differs from the header's, on this line.
     Ragged: usize
 }
 
 // Writes one field as the JSON value it looks like.
-write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() {
+write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() needs Alloc {
     if field.len is 0 { return w.write_null() }
     if n := str.parse_int(i64, field) { return w.write_int(n) }
     if x := str.parse_float(f64, field) {
@@ -57,8 +56,8 @@ convert :: fn(text: string, out: ^List(u8), indent: usize) -> Error!() needs All
         line += 1
     }
     try w.end_array()
-    try out.push('\n')
-    return ()
+    out.push('\n')
+    return
 }
 
 main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
@@ -81,7 +80,7 @@ main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
     out := list(u8)
     defer out.deinit()
     match convert(text, &out, if pretty { 2 } else { 0 }) {
-        !.Csv(.Parse(e)) => {
+        !.Csv(e) => {
             eprint("csv_to_json: malformed CSV: {}\n", e)
             return 1
         }
@@ -106,5 +105,5 @@ test "convert" {
     expect_eq(string(out.items), "[{\"name\":\"a, b\",\"n\":1,\"x\":null},{\"name\":\"q\\\"\",\"n\":2.5,\"x\":\"yes\"}]\n")
     out.clear()
     expect(convert("a,b\n1\n", &out, 0) is !.Ragged(2))
-    expect(convert("a\n\"open\n", &out, 0) is !.Csv(.Parse(_)))
+    expect(convert("a\n\"open\n", &out, 0) is !.Csv(_))
 }

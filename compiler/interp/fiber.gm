@@ -29,12 +29,12 @@ Sched :: struct {
 handler Coro for ^Sched needs Host {
     transfer(self, to, k) => {
         f := &self.m.fib
-        cur := &f.coros[usize(f.cur)]
+        cur := &f.coros[f.cur]
         // A finished coroutine is never resumed: its continuation ends here, and its stack
         // is free again.
         if cur.finished {
-            cancel k
-            f.free_stacks.push(cur.host_stack)!
+            k.cancel()
+            f.free_stacks.push(cur.host_stack)
             cur.host_stack = empty_slice(u8)
         } else {
             cur.k = k
@@ -46,27 +46,27 @@ handler Coro for ^Sched needs Host {
             for i in 1..f.coros.len {
                 if x := f.coros[i].k {
                     f.coros[i].k = null
-                    cancel x
+                    x.cancel()
                 }
             }
             f.cur = 0
             r := f.coros[0].k else @unreachable()
             f.coros[0].k = null
-            resume r()
+            resume r
         }
-        target := &f.coros[usize(to)]
+        target := &f.coros[to]
         if not target.started {
             target.started = true
-            resume @fiber(coro_entry, target.arg, target.host_stack)()
+            resume @fiber(coro_entry, target.arg, target.host_stack)
         }
         r := target.k else @unreachable()
         target.k = null
-        resume r()
+        resume r
     }
 }
 
 /// `Coro.transfer`'s target that ends every coroutine but the root.
-EXIT_ALL: u32 : 0xFFFF_FFFF
+EXIT_ALL :: u32(0xFFFF_FFFF)
 
 /// The size of the host stack of the root coroutine, which runs the program's own thread:
 /// room for `MAX_DEPTH` calls, each of which takes 10 to 15 KB of host stack (more in
@@ -77,13 +77,13 @@ EXIT_ALL: u32 : 0xFFFF_FFFF
 /// would), and the C library clears every byte that `calloc` hands out, on each run, as
 /// it has no zero pages to map: so the stack there is small.
 when target.arch is .Wasm32 {
-    ROOT_STACK: u64 : 8 << 20
-    MIN_ROOT_STACK: u64 : 8 << 20
+    ROOT_STACK :: u64(8 << 20)
+    MIN_ROOT_STACK :: u64(8 << 20)
 } else {
-    ROOT_STACK: u64 : 4 << 30
+    ROOT_STACK :: u64(4 << 30)
     /// The smallest root stack tried when the host refuses a larger one (and the size on
     /// 32-bit hosts, whose address space has no room for more).
-    MIN_ROOT_STACK: u64 : 1 << 30
+    MIN_ROOT_STACK :: u64(1 << 30)
 }
 
 /// The root coroutine's host stack: `ROOT_STACK` bytes, or as many as the host gives.
@@ -111,7 +111,7 @@ host_stack :: fn(n: usize) -> ?[]u8 {
 }
 
 /// How much of a host stack the evaluation may use: the rest is kept for the host.
-STACK_MARGIN: usize : 1 << 20
+STACK_MARGIN :: usize(1 << 20)
 
 /// A message between coroutines.
 Msg :: union {
@@ -221,25 +221,25 @@ end_thread :: fn(m: ^Machine, id: u32) needs Run {
     for c in m.scratch.chunks { free(c) }
     m.scratch.chunks.deinit()
     m.argv.deinit()
-    rec := &m.fib.coros[usize(id)]
+    rec := &m.fib.coros[id]
     rec.finished = true
     t := rec.thread
-    m.threads.list[usize(t)].state = .Done
+    m.threads.list[t].state = .Done
     // A trap in a thread stops the program: the main thread reports it.
     if m.threads.fatal is not null or m.threads.exit is not null { m.threads.list[0].state = .Ready }
     m.switch_thread(source.DUMMY) else {}
 }
 
 /// The size of a fiber's stack that `@min_stack` gives (§14.1).
-MIN_STACK: u64 : 16384
+MIN_STACK :: u64(16384)
 /// The part of a fiber stack kept for reporting its overflow.
-STACK_RESERVE: u64 : 8192
+STACK_RESERVE :: u64(8192)
 
 /// Runs `body` as the root coroutine, under the scheduler; returns what it returns.
 run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome needs Host {
-    m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0))!
+    m.fib.coros.push(CoroRec(k: null, started: true, finished: false, arg: m.cast(rawptr), host_stack: empty_slice(u8), saved: null, owner: WithKey(frame: 0, label: 0), epoch: 0, state: .Running, start: null, stack: 0, thread: 0))
     sched := Sched(m: m)
-    stack := root_host_stack()?
+    stack := root_host_stack()!
     defer libc.free(stack.ptr)
     return with &sched on stack {
         // The body's own locals are the enclosing function's: the stack is measured in a
@@ -271,7 +271,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     rec := &m.fib.coros[us(id)]
     m.set_stack_floor(rec.host_stack.len)
     m.scratch = Scratch(chunks: list([]u8), cur: 0, top: 0)
-    m.scratch.chunks.push(make_fill(FIBER_CHUNK, u8(0))!)!
+    m.scratch.chunks.push(make_fill(FIBER_CHUNK, u8(0)))
     m.argv = list([]u8)
     m.depth = 0
     m.fiber_stack = rec.stack
@@ -282,7 +282,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     match first {
         .Resume(v) => {
             if v.len > 0 { free(v) }
-            start := rec.start else return ()
+            start := rec.start else return
             rec.start = null
             r := match start {
                 .Code(fr, cx, code) => m.vm_sub(Act(fr: fr, cx: cx), code)
@@ -293,7 +293,7 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
                 .Thread(x) => {
                     m.thread_main(x.f, x.arg, x.span)
                     m.end_thread(id)
-                    return ()
+                    return
                 }
             }
             r else f => { flow = f }
@@ -306,23 +306,23 @@ coro_main :: fn(m: ^Machine, id: u32) needs Run {
     m.argv.deinit()
     rec = &m.fib.coros[us(id)]
     rec.finished = true
-    driver := m.with_rec(rec.owner) else return ()
+    driver := m.with_rec(rec.owner) else return
     m.fib.mail = .Done(id, flow)
     Coro.transfer(driver.driver)
 }
 
-FIBER_CHUNK: usize : 64 << 10
+FIBER_CHUNK :: usize(64 << 10)
 
-aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: fiber aborted", span: source.DUMMY, trace: list(TraceCall)))!)
+aborted :: fn() -> Flow needs Alloc => .Trap(new(Trap(message: "internal error: fiber aborted", span: source.DUMMY, trace: list(TraceCall))))
 
 /// Passes control to coroutine `to` with `msg` and waits until a message comes back.
 handoff :: fn(m: ^Machine, to: u32, msg: Msg) -> Msg needs Run {
     me := m.fib.cur
-    m.fib.coros[usize(me)].saved = Saved(scratch: m.scratch, argv: m.argv, depth: m.depth, fiber_stack: m.fiber_stack, stack_floor: m.stack_floor)
+    m.fib.coros[me].saved = Saved(scratch: m.scratch, argv: m.argv, depth: m.depth, fiber_stack: m.fiber_stack, stack_floor: m.stack_floor)
     m.fib.mail = msg
     Coro.transfer(to)
-    s := m.fib.coros[usize(me)].saved else return .None
-    m.fib.coros[usize(me)].saved = null
+    s := m.fib.coros[me].saved else return .None
+    m.fib.coros[me].saved = null
     m.scratch = s.scratch
     m.argv = s.argv
     m.depth = s.depth
@@ -356,11 +356,11 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     // The host stack of a fiber: room for the interpreter's own frames, which are larger
     // than the program's.
     id := m.add_coro(start, (us(size.min(8 << 20)) * 32).max(4 << 20), m.threads.cur)
-    rec := &m.fib.coros[usize(id)]
+    rec := &m.fib.coros[id]
     rec.owner = owner
     rec.state = state
     rec.stack = budget
-    if w := m.with_rec(owner) { w.owned.push(id)! }
+    if w := m.with_rec(owner) { w.owned.push(id) }
     return id
 }
 
@@ -376,16 +376,16 @@ add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs
             break
         }
     }
-    if host.len is 0 { host = host_stack(want)? }
+    if host.len is 0 { host = host_stack(want)! }
     id := m.fib.coros.len.to(u32)
-    arg := new(CoroArg(m: m, id: id))!
-    m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))!
+    arg := new(CoroArg(m: m, id: id))
+    m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))
     return id
 }
 
 check_stack :: fn(m: ^Machine, span: source.Span, stack: []const u8) -> Flow!() needs Alloc {
     len := m.slice_parts(stack).len
-    if not m.fast() and len < MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", MIN_STACK, len)!) }
+    if not m.fast() and len < MIN_STACK { return !m.trap(span, str.format("a fiber stack needs at least {} bytes (`@min_stack`), but this one has {}", MIN_STACK, len)) }
 }
 
 /// The driver loop of a `with … on` whose body runs on fiber `first`.
@@ -394,13 +394,13 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
     while true {
         match msg {
             .Perform(x) => {
-                epoch := m.fib.coros[usize(x.fiber)].epoch
+                epoch := m.fib.coros[x.fiber].epoch
                 mk := m.mark()
                 k := m.tmp(2 * m.ptr_bytes)
                 m.put_cont(k, x.fiber, epoch)
                 args := list([]u8)
-                args.extend(x.args)!
-                args.push(k)!
+                args.extend(x.args)
+                args.push(k)
                 r := m.call_clause(span, x.node, x.op, args.items, empty_slice(u8))
                 args.deinit()
                 m.release(mk)
@@ -417,7 +417,7 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
                 return m.complete(span, key, m.trap(x.span, "internal error: a `ctl` clause finished normally"), false)
             }
             .Done(x) => {
-                m.fib.coros[usize(x.fiber)].state = .Done
+                m.fib.coros[x.fiber].state = .Done
                 if f := x.flow { return m.complete(span, key, f, true) }
                 if x.fiber is not first { return m.complete(span, key, m.trap(span, "a fiber's function returned"), true) }
                 return m.complete_ok(span, key)
@@ -429,11 +429,11 @@ drive :: fn(m: ^Machine, span: source.Span, key: WithKey, first: u32) -> Flow!()
 
 /// Finishes a `with … on` whose body completed (§14.4).
 complete_ok :: fn(m: ^Machine, span: source.Span, key: WithKey) -> Flow!() needs Run {
-    n := (m.with_rec(key) else return ()).suspended.len
+    n := (m.with_rec(key) else return).suspended.len
     if n > 0 {
         m.abort_all(span, key)
         s := if n is 1 { "" } else { "s" }
-        return !m.trap(span, str.format("with completed while {} fiber{} {} suspended", n, s, if n is 1 { "is" } else { "are" })!)
+        return !m.trap(span, str.format("with completed while {} fiber{} {} suspended", n, s, if n is 1 { "is" } else { "are" }))
     }
 }
 
@@ -463,17 +463,17 @@ complete :: fn(m: ^Machine, span: source.Span, key: WithKey, f: Flow, crossing: 
 /// Stops every fiber of `key` that is suspended, without running their defers.
 abort_all :: fn(m: ^Machine, span: source.Span, key: WithKey) needs Run {
     while true {
-        w := m.with_rec(key) else return ()
+        w := m.with_rec(key) else return
         id := w.suspended.pop() else break
         _ = m.switch_to(span, key, id, .Abort)
     }
     // A fiber off the list (its continuation was consumed, or it was running when the
     // driver failed) may still be waiting for a message.
-    w := m.with_rec(key) else return ()
+    w := m.with_rec(key) else return
     rest := list(u32)
     for id in w.owned {
         r := &m.fib.coros[us(id)]
-        if r.started and not r.finished { rest.push(id)! }
+        if r.started and not r.finished { rest.push(id) }
     }
     for id in rest { _ = m.switch_to(span, key, id, .Abort) }
     rest.deinit()
@@ -485,9 +485,9 @@ cancel_fiber :: fn(m: ^Machine, span: source.Span, key: WithKey, id: u32) -> Flo
     match try m.switch_to(span, key, id, .Cancel) {
         .None => {}
         .Done(x) => {
-            m.fib.coros[usize(x.fiber)].state = .Done
+            m.fib.coros[x.fiber].state = .Done
             f := x.flow else return !m.trap(span, "internal error: a discarded fiber finished normally")
-            if f is .Cancel { return () }
+            if f is .Cancel { return }
             return !f
         }
         .Perform(x) => return !m.trap(x.span, "a `ctl` operation was performed while a fiber was being discarded")
@@ -499,7 +499,7 @@ cancel_fiber :: fn(m: ^Machine, span: source.Span, key: WithKey, id: u32) -> Flo
 /// driver. Returns `.None` if the fiber had not started and is not resumed.
 switch_to :: fn(m: ^Machine, span: source.Span, key: WithKey, fiber: u32, msg: Msg) -> Flow!Msg needs Run {
     if m.with_rec(key) is null { return !m.trap(span, "internal error: no driver for this fiber") }
-    rec := &m.fib.coros[usize(fiber)]
+    rec := &m.fib.coros[fiber]
     resuming := msg is .Resume(_)
     rec.state = if resuming { .Running } else { .Done }
     if not rec.started and not resuming {
@@ -513,7 +513,7 @@ switch_to :: fn(m: ^Machine, span: source.Span, key: WithKey, fiber: u32, msg: M
 /// Performs `ctl` operation `op` of the handler at context `n` from the running fiber:
 /// suspends it until it is resumed.
 ctl_perform :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    node := m.ctxs[usize(n)]
+    node := m.ctxs[n]
     key := WithKey(frame: node.with_frame, label: node.with_label)
     w := m.with_rec(key) else return !m.trap(span, "internal error: a `ctl` operation of a `with` without `on`")
     id := m.fib.cur
@@ -521,7 +521,7 @@ ctl_perform :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
     rec := &m.fib.coros[us(id)]
     rec.epoch += 1
     rec.state = .Suspended(key)
-    w.suspended.push(id)!
+    w.suspended.push(id)
     match m.handoff(w.driver, .Perform(id, n, op, args, span)) {
         .Resume(v) => {
             dst.copy_from(v[0..dst.len])

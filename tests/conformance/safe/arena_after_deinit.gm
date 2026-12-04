@@ -4,13 +4,13 @@
 // arena that was released traps when used (§18.7).
 arena :: import "std/arena"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     ar := arena.new()
     p: ?^u64 = null
     with ar.allocator() {
-        p = try new(T: u64, 42)
+        p = new(T: u64, 42)
     }
-    print("alive {}\n", p?^)
+    print("alive {}\n", p!^)
     ar.deinit()
-    print("released {}\n", p?^)
+    print("released {}\n", p!^)
 }

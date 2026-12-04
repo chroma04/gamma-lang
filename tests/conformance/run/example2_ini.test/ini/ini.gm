@@ -35,10 +35,10 @@ classify :: fn(raw: string) -> Value {
 }
 
 /// Parses `text`. Problems that do not stop parsing are reported with `warn`.
-pub parse :: fn(text: string) -> AllocError!Doc needs Alloc + Warn {
+pub parse :: fn(text: string) -> Doc needs Alloc + Warn {
     doc := Doc(sections: list(Section))
     errdefer free_doc(&doc)
-    try doc.sections.push(Section(name: "", entries: list(Entry)))
+    doc.sections.push(Section(name: "", entries: list(Entry)))
     line_no: usize = 0
     for raw in str.lines(text) {
         line_no += 1
@@ -49,7 +49,7 @@ pub parse :: fn(text: string) -> AllocError!Doc needs Alloc + Warn {
                 Warn.warn(line_no, "unterminated section header")
                 continue
             }
-            try doc.sections.push(Section(name: str.trim(line[1..line.len - 1]), entries: list(Entry)))
+            doc.sections.push(Section(name: str.trim(line[1..line.len - 1]), entries: list(Entry)))
             continue
         }
         kv := str.split_once(line, "=") else {
@@ -62,7 +62,7 @@ pub parse :: fn(text: string) -> AllocError!Doc needs Alloc + Warn {
             continue
         }
         cur := &doc.sections.items[doc.sections.items.len - 1]
-        try cur.entries.push(Entry(key: key, value: classify(str.trim(kv.after)), line: line_no))
+        cur.entries.push(Entry(key: key, value: classify(str.trim(kv.after)), line: line_no))
     }
     return doc
 }

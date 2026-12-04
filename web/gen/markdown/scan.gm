@@ -133,7 +133,7 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
         if count is 0 or (hex and count > 6) or (not hex and count > 7) or s.get(j) is not ';' { return null }
         cp := if value is 0 or value > 0x10FFFF or value in 0xD800..=0xDFFF { 0xFFFD } else { value }
         buf := list(u8)
-        text.append_rune(&buf, cp)!
+        text.append_rune(&buf, cp)
         return Entity(text: buf.items, len: j + 1 - i)
     }
     name_start := j
@@ -147,7 +147,7 @@ match_entity :: fn(s: string, i: usize) -> ?Entity needs Alloc {
     for k, latin1 in enumerate(LATIN1_NAMES) {
         if latin1 is name {
             buf := list(u8)
-            text.append_rune(&buf, 0xA0 + k.wrap(u32))!
+            text.append_rune(&buf, 0xA0 + k.wrap(u32))
             return Entity(text: buf.items, len: j + 1 - i)
         }
     }
@@ -167,18 +167,18 @@ unescape_string :: fn(s: string) -> string needs Alloc {
     while i < s.len {
         c := s[i]
         if c is '\\' and i + 1 < s.len and is_escapable(s[i + 1]) {
-            out.push(s[i + 1])!
+            out.push(s[i + 1])
             i += 2
         } else if c is '&' {
             if e := match_entity(s, i) {
-                out.extend(e.text)!
+                out.extend(e.text)
                 i += e.len
             } else {
-                out.push(c)!
+                out.push(c)
                 i += 1
             }
         } else {
-            out.push(c)!
+            out.push(c)
             i += 1
         }
     }

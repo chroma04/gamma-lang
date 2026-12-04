@@ -6,12 +6,12 @@
 //! test "an ordered map" {
 //!     m := om.ordered_map(string, u32)              // keys ordered by `<`
 //!     defer m.deinit()
-//!     ok(m.put("pear", 3))
-//!     ok(m.put("apple", 5))
-//!     ok(m.put("fig", 1))
+//!     m.put("pear", 3)
+//!     m.put("apple", 5)
+//!     m.put("fig", 1)
 //!     keys := list(string)
 //!     defer keys.deinit()
-//!     for e in m.entries() { keys.push(e.key)! }    // apple, fig, pear
+//!     for e in m.entries() { keys.push(e.key) }    // apple, fig, pear
 //!     expect_eq(keys.items, [_]string("apple", "fig", "pear")[..])
 //!     n: usize = 0
 //!     for e in m.range("b", null) { n += 1 }        // keys from "b" on
@@ -24,8 +24,8 @@
 //! function (`ordered_map_by`, like `sort_by` and `heap_by`): `less(a, b)` says that `a`
 //! comes before `b`, and must be a strict weak ordering. Two keys are the same key when
 //! neither comes before the other. The function is stored in the map, so it is a plain
-//! function pointer. A map keeps the allocator it was created with, performs no `Alloc`
-//! afterwards, and reports a failed allocation as `AllocError`, leaving the map as it was.
+//! function pointer. A map keeps the allocator it was created with and grows from it;
+//! running out of memory performs `Alloc.exhausted`, leaving the map as it was.
 //!
 //! Lookups, insertions and removals take O(log n) comparisons. Iteration is in key order.
 //! A map must not change during an iteration. Pointers from `get_ptr` are valid until the
@@ -84,8 +84,8 @@ matches :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K, V
     return i < x.count and not less(k, &x.keys[i])
 }
 
-new_node :: fn(K, V: type, alloc: Allocator, leaf: bool) -> AllocError!^Node(K, V) {
-    raw := alloc.vt.alloc(alloc.data, @size_of(Node(K, V)), @align_of(Node(K, V))) else return !.OutOfMemory
+new_node :: fn(K, V: type, alloc: Allocator, leaf: bool) -> ^Node(K, V) needs Alloc {
+    raw := alloc.vt.alloc(alloc.data, @size_of(Node(K, V)), @align_of(Node(K, V))) else Alloc.exhausted(@size_of(Node(K, V)), @align_of(Node(K, V)))
     x := raw.cast(^Node(K, V))
     x.count = 0
     x.leaf = leaf
@@ -143,9 +143,9 @@ pub contains :: fn(K, V: type, m: ^const OrderedMap(K, V), k: K) -> bool {
 
 // Splits the full child `i` of `x` (which is not full) into two nodes, moving the median
 // key up into `x`.
-split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) -> AllocError!() {
+split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) needs Alloc {
     y := x.kids[i] else trap("unreachable: a missing child")
-    z := try new_node(K, V, alloc, y.leaf)
+    z := new_node(K, V, alloc, y.leaf)
     mid := MIN_KEYS
     z.count = MIN_KEYS
     for j in 0..MIN_KEYS {
@@ -170,26 +170,23 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) -> All
     x.vals[i] = median_val
     x.kids[i + 1] = z
     x.count += 1
-    return ()
+    return
 }
 
 /// Sets the value of `k`, adding it if absent. When `k` is already present its stored key
 /// is kept (the new one is equal under the ordering).
-pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) -> AllocError!() {
+pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc {
     if r := locate(m, &k) {
         r.node.vals[r.at] = v
-        return ()
+        return
     }
-    if m.root is null { m.root = try new_node(K, V, m.alloc, true) }
+    if m.root is null { m.root = new_node(K, V, m.alloc, true) }
     root := m.root else trap("unreachable: no root")
     if root.count is MAX_KEYS {
-        s := try new_node(K, V, m.alloc, false)
+        s := new_node(K, V, m.alloc, false)
         s.kids[0] = root
         // If the split fails, `s` is not part of the tree yet.
-        split_child(m.alloc, s, 0) else e => {
-            free_node(m.alloc, s)
-            return !e
-        }
+        split_child(m.alloc, s, 0)
         m.root = s
     }
     x := m.root else trap("unreachable: no root")
@@ -209,14 +206,14 @@ pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) -> AllocError!() {
         }
         c := x.kids[i] else trap("unreachable: a missing child")
         if c.count is MAX_KEYS {
-            try split_child(m.alloc, x, i)
+            split_child(m.alloc, x, i)
             if m.less(&x.keys[i], &k) { i += 1 }
             c = x.kids[i] else trap("unreachable: a missing child")
         }
         x = c
     }
     m.count += 1
-    return ()
+    return
 }
 
 // The rightmost entry below `x`.

@@ -21,7 +21,7 @@ cmp :: fn(a, b: rawptr) -> c.c_int {
 #export("dog_greet")
 greet :: fn(n: c.c_int) -> c.c_int needs Sys {
     out := system_output()
-    with out {
+    with Out + Err: out {
         print("greet {}\n", n)
     }
     return n * 2

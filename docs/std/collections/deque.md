@@ -10,16 +10,16 @@ dq :: import "std/collections/deque"
 test "a deque" {
     d := dq.deque(u32)                   // captures the current allocator
     defer d.deinit()
-    ok(d.push_back(2))
-    ok(d.push_front(1))
-    got := ok(collect(d.items()))
+    d.push_back(2)
+    d.push_front(1)
+    got := collect(d.items())
     defer got.deinit()
     expect_eq(got.items, [_]u32(1, 2)[..])
 }
 ```
 
-Like `List`, a deque keeps the allocator it was created with, performs no `Alloc`
-afterwards, and reports a failed growth as `AllocError`. Operations at either end
+Like `List`, a deque keeps the allocator it was created with and grows from it;
+running out of memory performs `Alloc.exhausted`. Operations at either end
 take constant time (amortized when they grow the buffer). The ring is stored in
 one block of `cap` elements; the element at logical index `i` lives in slot
 `(head + i) mod cap`.
@@ -48,6 +48,15 @@ A position in a deque, for advancing through several sequences in lockstep (§13
 The deque must not change while the cursor is in use.
 
 ## Functions
+
+### `allocator`
+
+```gamma
+allocator :: fn(T: type, d: ^const Deque(T)) -> Allocator
+```
+
+The allocator the deque grows from. Installed with `with d.allocator() { … }`, it lets
+code without `Alloc` grow the deque, trapping if memory runs out.
 
 ### `deque`
 
@@ -84,7 +93,7 @@ The number of elements the deque can hold before it must grow.
 ### `reserve`
 
 ```gamma
-reserve :: fn(T: type, d: ^Deque(T), extra: usize) -> AllocError!()
+reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc
 ```
 
 Makes room for at least `extra` more elements without further allocation.
@@ -92,7 +101,7 @@ Makes room for at least `extra` more elements without further allocation.
 ### `push_back`
 
 ```gamma
-push_back :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!()
+push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc
 ```
 
 Appends `x` at the back.
@@ -100,7 +109,7 @@ Appends `x` at the back.
 ### `push_front`
 
 ```gamma
-push_front :: fn(T: type, d: ^Deque(T), x: T) -> AllocError!()
+push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc
 ```
 
 Prepends `x` at the front.

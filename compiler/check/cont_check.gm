@@ -19,7 +19,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
     for i, def in enumerate(s.defs.items) {
         body := def.body else continue
         k := def.params.last() else continue
-        if s.tys.kind(def.locals[usize(k)].ty) is not .Cont(_) { continue }
+        if s.tys.kind(def.locals[k].ty) is not .Cont(_) { continue }
         // A nested function that captures `k` may consume it at any time.
         captured := false
         for f in s.defs {
@@ -29,7 +29,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
         cx := ContCheck(tys: &s.tys, k: k, loops: list(LoopState), errors: list(ContError))
         // A clause that finishes normally is reported elsewhere (§14.3).
         _ = cx.k_expr(body, OPEN)
-        errors.extend(cx.errors.items)!
+        errors.extend(cx.errors.items)
     }
     seen := list(ContError)
     for e in errors {
@@ -38,7 +38,7 @@ check_continuations :: fn(s: ^Sema) needs Alloc {
             if x.span is e.span and x.message is e.message { dup = true }
         }
         if dup { continue }
-        seen.push(e)!
+        seen.push(e)
         s.error(e.span, e.message)
     }
 }
@@ -97,11 +97,11 @@ is_k :: fn(e: ^Expr, k: u32) -> bool {
 
 /// Leaving the clause with state `st`.
 k_exit :: fn(cx: ^ContCheck, st: u8, span: source.Span) needs Alloc {
-    if st & OPEN is not 0 { cx.errors.push(ContError(span: span, message: "the continuation may be left unconsumed on this path (§14.2)"))! }
+    if st & OPEN is not 0 { cx.errors.push(ContError(span: span, message: "the continuation may be left unconsumed on this path (§14.2)")) }
 }
 
 k_consume :: fn(cx: ^ContCheck, st: u8, span: source.Span) needs Alloc {
-    if st & DONE is not 0 { cx.errors.push(ContError(span: span, message: "the continuation may already have been consumed here (§14.2)"))! }
+    if st & DONE is not 0 { cx.errors.push(ContError(span: span, message: "the continuation may already have been consumed here (§14.2)")) }
 }
 
 /// The state after `e` completes normally, given state `st` before it; 0 if it never
@@ -183,7 +183,7 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
                 sw = cx.k_expr(x, sw)
             }
             if o := w.on { sw = cx.k_expr(o, sw) }
-            cx.loops.push(LoopState(label: w.label, cont: 0, brk: 0))!
+            cx.loops.push(LoopState(label: w.label, cont: 0, brk: 0))
             b := cx.k_expr(w.body, sw)
             top := cx.loops.pop() else return 0
             out = b | top.brk
@@ -249,7 +249,7 @@ k_loop :: fn(cx: ^ContCheck, label: u32, cond: []tir.CondPart, body: ^tir.Block,
     while true {
         saved := cx.errors.len
         r := cx.k_cond(cond, entry)
-        cx.loops.push(LoopState(label: label, cont: 0, brk: 0))!
+        cx.loops.push(LoopState(label: label, cont: 0, brk: 0))
         b := cx.k_block(body, r.pass)
         top := cx.loops.pop() else return 0
         back := b | top.cont

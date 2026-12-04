@@ -27,7 +27,7 @@ dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
 STACK :: 64 * 1024
 
 test "two generators in lockstep" {
-    stacks := ok(make(u8, 3 * STACK))
+    stacks := make(u8, 3 * STACK)
     defer free(stacks)
     n := u32(5)
     m := u32(7)
@@ -100,12 +100,12 @@ first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 nee
 
 STACK :: 64 * 1024
 
-main :: fn() -> AllocError!() needs Alloc + Out {
-    stacks := try make(u8, 2 * STACK)
+main :: fn() needs Alloc + Out {
+    stacks := make(u8, 2 * STACK)
     defer free(stacks)
     n := u32(10)
     g := gen.generator(count_to, &n, stacks[STACK..])
-    print("{}\n", first_over(&g, 3, stacks[0..STACK])?)
+    print("{}\n", first_over(&g, 3, stacks[0..STACK])!)
 }
 ```
 

@@ -42,12 +42,12 @@ pub quote_word :: fn(w: string) -> string needs Alloc {
 /// `w` in double quotes, with `\` and `"` escaped.
 quote_posix :: fn(w: string) -> string needs Alloc {
     out := list(u8)
-    out.push('"')!
+    out.push('"')
     for c in w {
-        if c is '\\' or c is '"' { out.push('\\')! }
-        out.push(c)!
+        if c is '\\' or c is '"' { out.push('\\') }
+        out.push(c)
     }
-    out.push('"')!
+    out.push('"')
     return string(out.items)
 }
 
@@ -55,23 +55,23 @@ quote_posix :: fn(w: string) -> string needs Alloc {
 /// closing one).
 quote_windows :: fn(w: string) -> string needs Alloc {
     out := list(u8)
-    out.push('"')!
+    out.push('"')
     slashes: usize = 0
     for c in w {
         if c is '\\' {
             slashes += 1
         } else if c is '"' {
-            for _ in 0..slashes * 2 + 1 { out.push('\\')! }
-            out.push('"')!
+            for _ in 0..slashes * 2 + 1 { out.push('\\') }
+            out.push('"')
             slashes = 0
         } else {
-            for _ in 0..slashes { out.push('\\')! }
-            out.push(c)!
+            for _ in 0..slashes { out.push('\\') }
+            out.push(c)
             slashes = 0
         }
     }
-    for _ in 0..slashes * 2 { out.push('\\')! }
-    out.push('"')!
+    for _ in 0..slashes * 2 { out.push('\\') }
+    out.push('"')
     return string(out.items)
 }
 
@@ -87,7 +87,7 @@ split_windows :: fn(s: string) -> string!List(string) needs Alloc {
         i += 1
         if c in (' ', '\t', '\n', '\r', 0x0b, 0x0c) and not in_quote {
             if in_word {
-                words.push(word.items)!
+                words.push(word.items)
                 word = list(u8)
                 in_word = false
             }
@@ -101,13 +101,13 @@ split_windows :: fn(s: string) -> string!List(string) needs Alloc {
             if i < s.len and s[i] is '"' {
                 // Pairs of backslashes before a quote are one backslash; an odd one out
                 // makes the quote literal.
-                for _ in 0..n / 2 { word.push('\\')! }
+                for _ in 0..n / 2 { word.push('\\') }
                 if n % 2 is 1 {
-                    word.push('"')!
+                    word.push('"')
                     i += 1
                 }
             } else {
-                for _ in 0..n { word.push('\\')! }
+                for _ in 0..n { word.push('\\') }
             }
         } else if c is '"' {
             in_word = true
@@ -117,17 +117,17 @@ split_windows :: fn(s: string) -> string!List(string) needs Alloc {
             while true {
                 x := s.get(i) else return !"unterminated ' quote"
                 if x is '\'' { break }
-                word.push(x)!
+                word.push(x)
                 i += 1
             }
             i += 1
         } else {
             in_word = true
-            word.push(c)!
+            word.push(c)
         }
     }
     if in_quote { return !"unterminated \" quote" }
-    if in_word { words.push(word.items)! }
+    if in_word { words.push(word.items) }
     return words
 }
 
@@ -141,7 +141,7 @@ split_posix :: fn(s: string) -> string!List(string) needs Alloc {
         i += 1
         if c in (' ', '\t', '\n', '\r', 0x0b, 0x0c) {
             if in_word {
-                words.push(word.items)!
+                words.push(word.items)
                 word = list(u8)
                 in_word = false
             }
@@ -149,41 +149,41 @@ split_posix :: fn(s: string) -> string!List(string) needs Alloc {
             in_word = true
             quote_text := s[i - 1..i]
             while true {
-                x := s.get(i) else return !str.format("unterminated {} quote", quote_text)!
+                x := s.get(i) else return !str.format("unterminated {} quote", quote_text)
                 i += 1
                 if x is c { break }
                 if x is '\\' and c is '"' {
                     e := s.get(i) else return !"`\\` at the end"
                     i += 1
-                    word.push(e)!
+                    word.push(e)
                 } else {
-                    word.push(x)!
+                    word.push(x)
                 }
             }
         } else if c is '\\' {
             in_word = true
             e := s.get(i) else return !"`\\` at the end"
             i += 1
-            word.push(e)!
+            word.push(e)
         } else {
             in_word = true
-            word.push(c)!
+            word.push(c)
         }
     }
-    if in_word { words.push(word.items)! }
+    if in_word { words.push(word.items) }
     return words
 }
 
 /// The compiler as the user wrote it, for messages.
-pub display :: fn(tc: ^const Toolchain) -> string needs Alloc => str.join(tc.cc, " ")!
+pub display :: fn(tc: ^const Toolchain) -> string needs Alloc => str.join(tc.cc, " ")
 
 /// The command that runs the compiler with `flags`, then `CFLAGS`, then `tail`.
 pub command :: fn(tc: ^const Toolchain, flags: []const string, tail: []const string) -> List(string) needs Alloc {
     argv := list(string)
-    argv.extend(tc.cc)!
-    argv.extend(flags)!
-    argv.extend(tc.cflags)!
-    argv.extend(tail)!
+    argv.extend(tc.cc)
+    argv.extend(flags)
+    argv.extend(tc.cflags)
+    argv.extend(tail)
     return argv
 }
 
@@ -207,28 +207,28 @@ pub remove_objects :: fn(link: ^const Link) needs Alloc + Fs {
 /// `debug_info`.
 pub object_flags :: fn(debug, debug_info: bool, src: ^const CSource) -> List(string) needs Alloc {
     flags := list(string)
-    flags.push(if debug and debug_info { "-O0" } else if debug { "-Og" } else { "-O2" })!
-    flags.push("-fPIC")!
-    flags.push("-pthread")!
-    if debug_info { flags.push("-g")! }
-    for d in src.include_dirs { flags.push(str.format("-I{}", d)!)! }
+    flags.push(if debug and debug_info { "-O0" } else if debug { "-Og" } else { "-O2" })
+    flags.push("-fPIC")
+    flags.push("-pthread")
+    if debug_info { flags.push("-g") }
+    for d in src.include_dirs { flags.push(str.format("-I{}", d)) }
     return flags
 }
 
 /// The object of the `i`th C source of a build of `exe`, when it is made for the build alone.
-pub temporary_object :: fn(exe: string, i: usize) -> string needs Alloc => str.format("{}.p{}.o", exe, i)!
+pub temporary_object :: fn(exe: string, i: usize) -> string needs Alloc => str.format("{}.p{}.o", exe, i)
 
 /// Compiles the package C file `src` with `flags` to `obj`; the message if that fails.
 pub compile_source :: fn(tc: ^const Toolchain, src: ^const CSource, obj: string, flags: []const string) -> string!() needs Alloc + Proc {
     tail := [3]string("-c", "-o", obj)
     argv := command(tc, flags, tail[..])
-    argv.push(src.path)!
+    argv.push(src.path)
     r := run(argv.items)
     if r.code is 127 and r.out.len is 0 and not str.contains(r.err, "error") and r.err.len > 0 {
-        return !str.format("cannot run the C compiler `{}`: {}", display(tc), r.err)!
+        return !str.format("cannot run the C compiler `{}`: {}", display(tc), r.err)
     }
-    if not r.ok { return !str.format("the C compiler failed on {}:\n{}", src.path, r.err)! }
-    return ()
+    if not r.ok { return !str.format("the C compiler failed on {}:\n{}", src.path, r.err) }
+    return
 }
 
 /// The linker arguments for the libraries: `-L` and run-time search directories, then
@@ -236,8 +236,8 @@ pub compile_source :: fn(tc: ^const Toolchain, src: ^const CSource, obj: string,
 pub library_args :: fn(link: ^const Link, more: []const string) -> List(string) needs Alloc {
     args := list(string)
     for d in link.lib_dirs {
-        args.push(str.format("-L{}", d)!)!
-        args.push(str.format("-Wl,-rpath,{}", d)!)!
+        args.push(str.format("-L{}", d))
+        args.push(str.format("-Wl,-rpath,{}", d))
     }
     seen := list(string)
     for group in (more, link.libs) {
@@ -247,8 +247,8 @@ pub library_args :: fn(link: ^const Link, more: []const string) -> List(string) 
                 if s is l { dup = true }
             }
             if dup { continue }
-            seen.push(l)!
-            args.push(str.format("-l{}", l)!)!
+            seen.push(l)
+            args.push(str.format("-l{}", l))
         }
     }
     return args
@@ -257,7 +257,7 @@ pub library_args :: fn(link: ^const Link, more: []const string) -> List(string) 
 /// The words `split_windows` makes of `s`, joined with `|`.
 windows_words :: fn(s: string) -> string needs Alloc {
     words := split_windows(s) else return "error"
-    return str.join(words.items, "|")!
+    return str.join(words.items, "|")
 }
 
 test "words are split by the rules of the Windows command line" {
@@ -280,7 +280,7 @@ test "a quoted Windows word is split back into itself" {
     defer ar.deinit()
     with ar.allocator() {
         for raw in ("C:\\wasi sdk\\bin\\clang", "C:\\dir\\", "a\\\"b\\\\\"c", "plain") {
-            words := split_windows(str.format("{} -v", quote_windows(raw))!)!
+            words := split_windows(str.format("{} -v", quote_windows(raw)))!
             expect_eq(words.len, 2)
             expect_eq(words[0], raw)
         }
@@ -292,7 +292,7 @@ test "a quoted POSIX word is split back into itself" {
     defer ar.deinit()
     with ar.allocator() {
         for raw in ("/opt/my tools/clang", "/opt/\"odd\"/clang", "a\\b", "plain") {
-            words := split_posix(str.format("{} -v", quote_posix(raw))!)!
+            words := split_posix(str.format("{} -v", quote_posix(raw)))!
             expect_eq(words.len, 2)
             expect_eq(words[0], raw)
         }

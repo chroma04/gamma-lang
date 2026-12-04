@@ -133,20 +133,20 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
         i += 1
         match arg {
             "-j", "--jobs" => {
-                n := args.get(i) else return !str.format("-j needs a number\n{}", USAGE)!
+                n := args.get(i) else return !str.format("-j needs a number\n{}", USAGE)
                 i += 1
-                jobs_n = str.parse_int(u32, n) else return !str.format("-j needs a number, not `{}`", n)!
+                jobs_n = str.parse_int(u32, n) else return !str.format("-j needs a number, not `{}`", n)
                 if jobs_n is 0 { jobs_n = 1 }
             }
             "-v", "--verbose" => { verbose = true }
             "--list" => { listing = true }
             "--slowest" => {
-                n := args.get(i) else return !str.format("--slowest needs a number\n{}", USAGE)!
+                n := args.get(i) else return !str.format("--slowest needs a number\n{}", USAGE)
                 i += 1
-                slowest = str.parse_int(usize, n) else return !str.format("--slowest needs a number, not `{}`", n)!
+                slowest = str.parse_int(usize, n) else return !str.format("--slowest needs a number, not `{}`", n)
             }
             "-f", "--filter" => {
-                filter = args.get(i) else return !str.format("--filter needs a text\n{}", USAGE)!
+                filter = args.get(i) else return !str.format("--filter needs a text\n{}", USAGE)
                 i += 1
             }
             "-h", "--help" => {
@@ -154,8 +154,8 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
                 return 0
             }
             _ => {
-                if arg.len > 0 and arg[0] is '-' { return !str.format("unknown option `{}`\n{}", arg, USAGE)! }
-                patterns.push(arg)!
+                if arg.len > 0 and arg[0] is '-' { return !str.format("unknown option `{}`\n{}", arg, USAGE) }
+                patterns.push(arg)
             }
         }
     }
@@ -166,9 +166,9 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
         tests := list(kit.Test)
         s.add(&cfg, &tests)
         for test in tests {
-            full := str.format("{}/{}", s.name, test.name)!
+            full := str.format("{}/{}", s.name, test.name)
             if not selected(full, patterns.items, filter) { continue }
-            all.push(Job(test: test, full: full))!
+            all.push(Job(test: test, full: full))
         }
     }
     if listing {
@@ -186,8 +186,8 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
     workers := list(thread.Thread)
     n := if usize(jobs_n) < all.len { usize(jobs_n) } else { all.len }
     for _ in 0..n {
-        w := thread.spawn(worker, &shared) else e => return !str.format("cannot start a thread: {}", e)!
-        workers.push(w)!
+        w := thread.spawn(worker, &shared) else e => return !str.format("cannot start a thread: {}", e)
+        workers.push(w)
     }
     for w in workers { thread.join(w) }
     took := Clock.now().since(start)
@@ -201,7 +201,7 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
         busy_ms += j.ms
         match j.outcome {
             .Pass => { passed += 1 }
-            .Fail => failed.push(j.full)!
+            .Fail => failed.push(j.full)
             .Skip => { skipped += 1 }
         }
     }
@@ -237,8 +237,8 @@ selected :: fn(name: string, prefixes: []const string, filter: ?string) -> bool 
 /// The configuration, from the environment.
 config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
     buf: [4096]u8 = ---
-    n := Fs.cwd(buf[..]) else e => return !str.format("cannot read the working directory: {}", e)!
-    root := dupe(buf[0..n])!
+    n := Fs.cwd(buf[..]) else e => return !str.format("cannot read the working directory: {}", e)
+    root := dupe(buf[0..n])
     if not fs.exists(kit.join(root, "gamma-spec.md")) {
         return !"run the harness from the repository's root"
     }
@@ -247,12 +247,12 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
         return !"GAMMA_TEST_COMPILER is not set: run the tests with tools/test.sh, which builds gamma from compiler/ and sets it, or set it to a gamma executable"
     }
     compiler := absolute(root, compiler_var)
-    if not fs.exists(compiler) { return !str.format("GAMMA_TEST_COMPILER names {}, which does not exist", compiler)! }
+    if not fs.exists(compiler) { return !str.format("GAMMA_TEST_COMPILER names {}, which does not exist", compiler) }
     tmp := absolute(root, Env.var("GAMMA_TEST_TMPDIR") else "target/test-tmp")
-    fs.make_dir_all(tmp) else e => return !str.format("cannot make {}: {}", tmp, e)!
+    fs.make_dir_all(tmp) else e => return !str.format("cannot make {}: {}", tmp, e)
     vars := list(kit.Var)
     for name in kit.VARS {
-        if v := Env.var(name) { vars.push(kit.Var(name: name, value: v))! }
+        if v := Env.var(name) { vars.push(kit.Var(name: name, value: v)) }
     }
     tg := target_of(driver.from_env())
     cfg := kit.Config(
@@ -260,7 +260,7 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
         target: tg, arch: arch_name(tg.arch), os_kind: os_kind(tg.os),
     )
     if t := Env.var("GAMMA_TEST_TIMEOUT") {
-        cfg.timeout_s = str.parse_int(u64, t) else return !str.format("GAMMA_TEST_TIMEOUT is not a number: `{}`", t)!
+        cfg.timeout_s = str.parse_int(u64, t) else return !str.format("GAMMA_TEST_TIMEOUT is not a number: `{}`", t)
     }
     cfg.bless = Env.var("BLESS") is "1"
     cfg.c = try c_backend_available()
@@ -298,7 +298,7 @@ safe_available :: fn(c: bool) -> string!bool needs Alloc + Env + Fs + Proc {
     setting := Env.var("GAMMA_TEST_SAFE") else ""
     if setting is "0" or not c { return false }
     why := filc_missing() else return true
-    if setting is "1" { return !str.format("GAMMA_TEST_SAFE=1, but no Fil-C compiler was found: {}", why)! }
+    if setting is "1" { return !str.format("GAMMA_TEST_SAFE=1, but no Fil-C compiler was found: {}", why) }
     return false
 }
 
@@ -324,8 +324,8 @@ c_backend_available :: fn() -> string!bool needs Alloc + Env + Fs + Proc {
     found := false
     if tc := driver.from_env() {
         argv := list(string)
-        argv.extend(tc.cc)!
-        argv.push("--version")!
+        argv.extend(tc.cc)
+        argv.push("--version")
         if out := process.output(argv.items, process.SpawnOptions(stdin: .Null)) {
             found = process.success(out.status)
         }
@@ -350,7 +350,7 @@ Shared :: struct {
 }
 
 worker :: fn(s: ^Shared) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
         while true {
             i := @atomic_add(&s.next, 1, .SeqCst)
             if i >= s.jobs.len { break }
@@ -372,11 +372,11 @@ run_job :: fn(s: ^Shared, j: ^Job) needs Alloc + Clock + Err + Fs + Out + Proc +
         text := list(u8)
         match j.outcome {
             .Fail => {
-                text.write("FAIL {} ({} ms)\n", j.full, j.ms)!
-                for line in str.lines(t.report.items) { text.write("    {}\n", line)! }
+                text.write("FAIL {} ({} ms)\n", j.full, j.ms)
+                for line in str.lines(t.report.items) { text.write("    {}\n", line) }
             }
-            .Skip => if s.verbose { text.write("skip {}: {}", j.full, t.report.items)! }
-            .Pass => if s.verbose { text.write("ok   {} ({} ms)\n", j.full, j.ms)! }
+            .Skip => if s.verbose { text.write("skip {}: {}", j.full, t.report.items) }
+            .Pass => if s.verbose { text.write("ok   {} ({} ms)\n", j.full, j.ms) }
         }
         if text.len > 0 {
             s.print.lock()
@@ -392,7 +392,7 @@ read_times :: fn(file: string, jobs: []Job) needs Alloc + Fs {
     known := list(kit.Var)
     for line in str.lines(text) {
         sp := str.split_once(line, " ") else continue
-        known.push(kit.Var(name: sp.after, value: sp.before))!
+        known.push(kit.Var(name: sp.after, value: sp.before))
     }
     for i in 0..jobs.len {
         for k in known {
@@ -407,7 +407,7 @@ read_times :: fn(file: string, jobs: []Job) needs Alloc + Fs {
 /// Writes the durations of this run, keeping those of tests that did not run.
 write_times :: fn(file: string, jobs: []const Job) needs Alloc + Fs + Rand {
     out := list(u8)
-    for j in jobs { out.write("{} {}\n", j.ms, j.full)! }
+    for j in jobs { out.write("{} {}\n", j.ms, j.full) }
     if old := fs.read_all(file) {
         for line in str.lines(old) {
             sp := str.split_once(line, " ") else continue
@@ -418,7 +418,7 @@ write_times :: fn(file: string, jobs: []const Job) needs Alloc + Fs + Rand {
                     break
                 }
             }
-            if not ran { out.write("{}\n", line)! }
+            if not ran { out.write("{}\n", line) }
         }
     }
     _ = fs.write_atomic(file, out.items)

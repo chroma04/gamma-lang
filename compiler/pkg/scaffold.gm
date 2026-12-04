@@ -11,32 +11,32 @@ sanitize_name :: fn(dir_name: string) -> string needs Alloc {
     for c in dir_name {
         // One `_` for each character: the continuation bytes of a UTF-8 sequence add none.
         if c >= 0x80 and c < 0xC0 { continue }
-        out.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' { c } else { '_' })!
+        out.push(if c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' { c } else { '_' })
     }
     all_underscores := true
     for c in out {
         if c is not '_' { all_underscores = false }
     }
     if out.len is 0 or all_underscores { return "app" }
-    if out[0] in '0'..='9' { out.insert(0, '_')! }
+    if out[0] in '0'..='9' { out.insert(0, '_') }
     return out.items
 }
 
 manifest_text :: fn(name: string) -> string needs Alloc {
-    return str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n\n[dependencies]\n", name)!
+    return str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n\n[dependencies]\n", name)
 }
 
 main_source :: fn(name: string) -> string needs Alloc {
     return str.format(
         "main :: fn() needs Out {{\n    print(\"hello from {}\\n\")\n}}\n\ndouble :: fn(n: i32) -> i32 => n * 2\n\ntest \"double\" {{\n    expect_eq(double(21), 42)\n}}\n",
         name,
-    )!
+    )
 }
 
 /// Ignores what `gamma build` writes: the executable is named after the directory given
 /// (`main` for `.`), with `.exe` on Windows.
 gitignore :: fn(name: string) -> string needs Alloc {
-    return str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)!
+    return str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)
 }
 
 /// Guidance for coding agents (the `AGENTS.md` convention): Gamma's rules differ from the
@@ -47,7 +47,7 @@ agents_text :: fn(name: string) -> string needs Alloc {
         "# Working on {}\n\n{} is a Gamma package (`gamma.toml`). Gamma's rules differ from other languages (effects after\n`needs`, `is` for equality, no shadowing, no implicit conversions), so read `gamma primer` before\nwriting code, and look up a rule a diagnostic cites (§N.M) with `gamma spec N.M`.\n\n- Check after every edit: `gamma check .`\n- Run the tests: `gamma test .`\n- Format: `gamma fmt .`\n- Run: `gamma run .`\n- The API of a library module: `gamma doc std/str` (or `std/fs`, `std/io`, ...)\n",
         name,
         name,
-    )!
+    )
 }
 
 /// What a scaffold did.
@@ -66,17 +66,17 @@ scaffold :: fn(dir, name: string, git: bool) -> string!ScaffoldReport needs Allo
         path := join(dir, names[i])
         f := Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, exclusive: true)) else e => {
             if e is .AlreadyExists {
-                report.skipped.push(names[i])!
+                report.skipped.push(names[i])
                 continue
             }
-            return !str.format("cannot write {}: {}", path, io_message(e))!
+            return !str.format("cannot write {}: {}", path, io_message(e))
         }
         fs.write_all_to(f, texts[i]) else e => {
             Fs.close(f)
-            return !str.format("cannot write {}: {}", path, io_message(e))!
+            return !str.format("cannot write {}: {}", path, io_message(e))
         }
         Fs.close(f)
-        report.created.push(names[i])!
+        report.created.push(names[i])
     }
     if git and git_available() and not inside_work_tree(dir) {
         args := [4]string("git", "init", "-q", dir)

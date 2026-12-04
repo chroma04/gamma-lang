@@ -46,8 +46,8 @@ present_only_bindings :: fn(def: ^const tir.FnDef, arms: []const tir.Arm, out: ^
                 if j is not i and arms[j].guard is null and not is_catch_all(arms[j].pat) and names_absent(arms[j].pat, b.path) { handled = true }
             }
             if not handled {
-                name := def.locals[usize(b.local)].name
-                out.push(Finding.PresentOnlyBinding(b.span, name, ca.pat.span, b.is_result))!
+                name := def.locals[b.local].name
+                out.push(Finding.PresentOnlyBinding(b.span, name, ca.pat.span, b.is_result))
             }
         }
     }
@@ -85,27 +85,27 @@ present_bindings :: fn(p: ^const tir.Pat, top: bool, path: ^List(Step), out: ^Li
         .Some(q), .Ok(q) => {
             if .Bind(l) := q.kind {
                 if not top {
-                    out.push(PresentBinding(path: dupe(path.items)!, span: q.span, local: l, is_result: p.kind is .Ok(_)))!
+                    out.push(PresentBinding(path: dupe(path.items), span: q.span, local: l, is_result: p.kind is .Ok(_)))
                     return
                 }
             }
-            path.push(.Present)!
+            path.push(.Present)
             present_bindings(q, top, path, out)
             _ = path.pop()
         }
         .Err(q) => {
-            path.push(.Error)!
+            path.push(.Error)
             present_bindings(q, top, path, out)
             _ = path.pop()
         }
         .Variant(variant, ?payload) => if q := payload {
-            path.push(.Variant(variant))!
+            path.push(.Variant(variant))
             present_bindings(q, false, path, out)
             _ = path.pop()
         }
         .Fields(fs) => {
             for f in fs {
-                path.push(.Field(f.index))!
+                path.push(.Field(f.index))
                 present_bindings(f.pat, false, path, out)
                 _ = path.pop()
             }

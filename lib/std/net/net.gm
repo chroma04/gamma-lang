@@ -51,7 +51,7 @@ pub send_all :: fn(s: Socket, bytes: []const u8) -> IoError!() needs Net {
         if n is 0 { return !.Other(0) }
         done += n
     }
-    return ()
+    return
 }
 
 /// Fills `buf` completely from `s`. `UnexpectedEof` if the peer closes the connection
@@ -63,5 +63,5 @@ pub recv_exact :: fn(s: Socket, buf: []u8) -> IoError!() needs Net {
         if n is 0 { return !.UnexpectedEof }
         done += n
     }
-    return ()
+    return
 }

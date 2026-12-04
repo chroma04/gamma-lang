@@ -57,11 +57,11 @@ Node :: struct {
 }
 
 // Builds 1..n as a linked list, freeing what it built if an allocation fails.
-build :: fn(n: i32) -> AllocError!?^Node needs Alloc {
+build :: fn(n: i32) -> ?^Node needs Alloc {
     head: ?^Node = null
     errdefer free_list(head)
     for i in 1..n + 1 {
-        node := try new(Node(value: i, next: head))
+        node := new(Node(value: i, next: head))
         head = node
     }
     return head
@@ -87,36 +87,25 @@ sum_list :: fn(h: ?^Node) -> i32 {
 
 Storage :: #align(16) struct { bytes: [128]u8 }
 
-failed :: fn(T: type, r: AllocError!T) -> bool {
-    if v := r { return false } else { return true }
-}
-
 main :: fn() needs Out + Alloc {
     mem: Storage = ---                     // 8 blocks of 16 bytes
     pool := pool_over(mem.bytes[..], 16)
     print("Node is {} bytes\n", @size_of(Node))
     with Allocator(data: &pool, vt: &POOL_VT) {
-        if list := build(5) {
-            print("sum {} live {}\n", sum_list(list), pool.live)
-            free_list(list)
-            print("after free live {} (fresh {})\n", pool.live, pool.next_fresh)
-        } else {
-            print("unexpected failure\n")
-        }
+        first := build(5)
+        print("sum {} live {}\n", sum_list(first), pool.live)
+        free_list(first)
+        print("after free live {} (fresh {})\n", pool.live, pool.next_fresh)
         // Blocks are recycled: building again does not touch fresh blocks.
-        if list := build(5) {
-            print("again sum {} fresh {}\n", sum_list(list), pool.next_fresh)
-            free_list(list)
-        }
+        again := build(5)
+        print("again sum {} fresh {}\n", sum_list(again), pool.next_fresh)
+        free_list(again)
         // Too many nodes for the pool: errdefer gives every node back.
-        if list := build(20) {
-            print("unexpected success {}\n", sum_list(list))
-        } else {
+        if out_of_memory(fn() { print("unexpected success {}\n", sum_list(build(20))) }) {
             print("build(20) failed, live {} failures {}\n", pool.live, pool.failures)
         }
-        big := make(u8, 64)
-        print("oversize request failed: {}\n", failed(big))
-        b := new(T: u8, 7) else return
+        print("oversize request failed: {}\n", out_of_memory(fn() { _ = make(u8, 64) }))
+        b := new(T: u8, 7)
         destroy(b)
     }
     print("final live {} failures {}\n", pool.live, pool.failures)
@@ -125,16 +114,14 @@ main :: fn() needs Out + Alloc {
     store: Storage = ---
     fb := fixed_buffer.over(store.bytes[0..64])
     with fb.allocator() {
-        a := make(u32, 8) else return
+        a := make(u32, 8)
         print("a {} used {}\n", a.len, fb.bytes_used())
-        b := make(u32, 8)
-        print("second 32-byte block fits: {}\n", not failed(b))
-        c := make(u8, 1)
-        print("third fails: {}\n", failed(c))
+        print("second 32-byte block fits: {}\n", not out_of_memory(fn() { _ = make(u32, 8) }))
+        print("third fails: {}\n", out_of_memory(fn() { _ = make(u8, 1) }))
     }
     fb.reset()
     with fb.allocator() {
-        d := make(u64, 8) else return
+        d := make(u64, 8)
         print("after reset {} used {}\n", d.len, fb.bytes_used())
     }
 }

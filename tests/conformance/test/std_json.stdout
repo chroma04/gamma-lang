@@ -11,6 +11,6 @@ test "writing a tree" ... ok
 test "the writer" ... ok
 test "writer errors" ... ok
 test "indented writer output" ... ok
-test "running out of memory is an error" ... ok
+test "running out of memory ends a parse cleanly" ... ok
 test "random documents survive writing and parsing" ... ok
 15 passed, 0 failed

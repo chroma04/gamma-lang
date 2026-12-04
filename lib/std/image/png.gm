@@ -5,25 +5,25 @@ crc32 :: import "std/hash/crc32"
 PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
 
 // The most bytes of compressed data written in one IDAT chunk.
-IDAT_SIZE: usize : 1 << 20
+IDAT_SIZE :: usize(1 << 20)
 
 be32 :: fn(b: []const u8, i: usize) -> u32 {
     return (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
 }
 
-put32 :: fn(out: ^List(u8), v: u32) -> AllocError!() {
-    for k in 0..4 { try out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return ()
+put32 :: fn(out: ^List(u8), v: u32) needs Alloc {
+    for k in 0..4 { out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
+    return
 }
 
 // Appends a chunk: its length, type, data and the CRC of type and data.
-chunk :: fn(out: ^List(u8), kind: string, data: []const u8) -> AllocError!() {
-    try put32(out, data.len.to(u32))
+chunk :: fn(out: ^List(u8), kind: string, data: []const u8) needs Alloc {
+    put32(out, data.len.to(u32))
     start := out.len
-    try out.extend(kind)
-    try out.extend(data)
-    try put32(out, crc32.checksum(out[start..]))
-    return ()
+    out.extend(kind)
+    out.extend(data)
+    put32(out, crc32.checksum(out[start..]))
+    return
 }
 
 // The Paeth predictor of PNG filter type 4.
@@ -41,7 +41,7 @@ paeth :: fn(a, b, c: u8) -> u8 {
 /// opaque and RGBA otherwise, not interlaced, compressed at `level` 0 to 9 (zlib's
 /// levels). Each row is filtered with the filter that minimizes the sum of its absolute
 /// differences, as libpng does by default.
-pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocError!() needs Alloc {
+pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) needs Alloc {
     opaque := true
     for p in img.pixels {
         if p.a is not 255 {
@@ -52,14 +52,14 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
     channels: usize = if opaque { 3 } else { 4 }
     stride := img.width * channels
     // The filtered rows: a filter byte, then the row.
-    raw := try make(u8, img.height * (stride + 1))
+    raw := make(u8, img.height * (stride + 1))
     defer free(raw)
-    prev := try make(u8, stride)
+    prev := make(u8, stride)
     defer free(prev)
     prev.fill(0)
-    cur := try make(u8, stride)
+    cur := make(u8, stride)
     defer free(cur)
-    trial := try make(u8, stride)
+    trial := make(u8, stride)
     defer free(trial)
     for y in 0..img.height {
         for x in 0..img.width {
@@ -100,9 +100,9 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
     }
     packed := list(u8)
     defer packed.deinit()
-    try compress.zlib_compress(raw, &packed, level)
+    compress.zlib_compress(raw, &packed, level)
 
-    try out.extend(PNG_SIGNATURE[..])
+    out.extend(PNG_SIGNATURE[..])
     ihdr: [13]u8 = [13]u8(fill: 0)
     for k in 0..4 {
         ihdr[k] = (img.width.wrap(u32) >> (24 - 8 * k.wrap(u32))).wrap(u8)
@@ -110,20 +110,20 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) -> AllocEr
     }
     ihdr[8] = 8
     ihdr[9] = if opaque { 2 } else { 6 }
-    try chunk(out, "IHDR", ihdr[..])
+    chunk(out, "IHDR", ihdr[..])
     i: usize = 0
     while true {
         n := (packed.len - i).min(IDAT_SIZE)
-        try chunk(out, "IDAT", packed[i..i + n])
+        chunk(out, "IDAT", packed[i..i + n])
         i += n
         if i is packed.len { break }
     }
-    try chunk(out, "IEND", "")
-    return ()
+    chunk(out, "IEND", "")
+    return
 }
 
 // The starting column and row and the steps of the seven passes of Adam7 interlacing.
-ADAM7: [7][4]usize : [_][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
+ADAM7 :: [7][4]usize([_]usize(0, 0, 8, 8), [_]usize(4, 0, 8, 8), [_]usize(0, 4, 4, 8), [_]usize(2, 0, 4, 4), [_]usize(0, 2, 2, 4), [_]usize(1, 0, 2, 2), [_]usize(0, 1, 1, 2))
 
 // What IHDR, PLTE and tRNS say about the pixels.
 PngInfo :: struct {
@@ -170,7 +170,7 @@ pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
             Color(r: g, g: g, b: g)
         }
         2 => Color(r: to8(s0, d), g: to8(sample(row, x * n + 1, d), d), b: to8(sample(row, x * n + 2, d), d))
-        3 => if usize(s0) < info.palette_len { info.palette[usize(s0)] } else { BLACK }
+        3 => if usize(s0) < info.palette_len { info.palette[s0] } else { BLACK }
         4 => {
             g := to8(s0, d)
             Color(r: g, g: g, b: g, a: to8(sample(row, x * n + 1, d), d))
@@ -278,7 +278,7 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
         } else if kind is "IDAT" {
             if idat_done { return !.Malformed(pos) }
             seen_idat = true
-            try idat.extend(body)
+            idat.extend(body)
         } else if kind is "IEND" {
             break
         } else if kind[0] & 0x20 is 0 {

@@ -8,6 +8,57 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **Running out of memory is `Alloc.exhausted`, not an error value.** `Alloc` gains the
+  operation `exhausted: esc(size, align: usize) -> never`, performed when an allocator
+  cannot provide a block. `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `collect`,
+  `#soa` `T.make(n)` and the growing functions of `List` and the standard containers
+  (`push`, `extend`, `put`, `reserve`, `write`, …) return plain values and perform `Alloc`;
+  `AllocError` is gone, and with it the `Memory`/`Alloc` variants of the standard error
+  unions (`fs.ReadError`, `io.ReadError` and `process.RunError` become `IoError`; the
+  single-variant wrapper `csv.Error` is now the former `csv.ParseError`). The `Alloc`
+  handler decides once: an `Allocator` in a `with` changes where memory comes from and
+  passes running out on to the handler outside; `trapping(a)` traps, and is the default of
+  `main` and what code with no `Alloc` outside installs (exported functions, threads, a
+  function with no effects that grows a structure it owns); a handler literal recovers with
+  `break`, unwinding through every `defer` and `errdefer`; `out_of_memory(f)` runs `f`
+  under such a handler and says whether it ran out. A deferred statement may allocate,
+  under a handler that traps. A test that runs out of memory fails. The checker offers
+  fixes for the now-redundant `try`, `!`, `else` and `ok(…)`, and says when a `with` of an
+  `Allocator` needs `Alloc` outside it. The repository is migrated (spec §8.8, §15.2,
+  §21.2, §21.5, §22.5).
+- **`with` names what a multi-effect value installs.** `with Out + Err: &lines { … }`
+  installs the handlers of exactly the listed effects from a value whose type has handler
+  declarations. The list is required when the type handles two or more effects, so a new
+  `handler E for T` can no longer change distant `with` sites unseen, and it may name fewer
+  to install only some of them (`with Out: &lines`). The error offers the list as a fix. The
+  prelude names `SystemIo :: In + Clock + Rand + Fs + Net + Proc`, the effects of
+  `system_io()`: `with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output()`.
+  The repository is migrated (spec §12.7, Appendix A).
+- **A constant is `x :: e`; `x: T : e` is gone.** A constant's type is its value's, so a
+  constant of another type converts its value: `MASK :: u32(0xFF)`, `TABLE ::
+  [4]i32(1, 2, 3, 4)`. The conversion accepts any expression that evaluates to an untyped
+  constant, so `LIMIT :: u64(1 << 40)` keeps exact arithmetic. The old form is a parse
+  error with a fix, and the repository is migrated (spec §4.1, §6.2, §6.3, Appendix A).
+  `gamma doc` shows a long table as `TABLE :: [25]u32(...)`.
+- **`resume k, v` and `k.cancel()`.** `resume k` resumes a continuation with `()` and
+  `resume k, v` with a value; `k` is any postfix expression, so `resume self.next()` resumes
+  the continuation a call returns, which `resume k(v)` could not express. Cancelling, which
+  returns to the clause, is the method `k.cancel()`, and `cancel` is no longer a keyword.
+  The repository is migrated (spec §14.3, §14.5, §2.4, Appendix A).
+- **`x!` unwraps optionals too, and `x?.f` chains.** `x!` gives the value of a `?T` or an
+  `E!T` and traps on `null` or an error. `x?.name`, `x?.0` and `x?.m(…)` are `null` when
+  `x` is, without evaluating the rest of the chain, and otherwise go on with the present
+  value; a chain through functions returning optionals stays one level deep, and one ending
+  in `()` is a statement. A bare postfix `x?`, which trapped, is now an error (it reads as
+  Rust's propagation, which is `try x`); `gamma fix` rewrites it to `x!`. The repository is
+  migrated (spec §10.3, §7.3, Appendix A, B.2).
+- A character literal beyond ASCII at `u8` or `i8` is a compile error even when its value
+  fits: `b is 'é'` compared a byte of UTF-8 text with U+00E9, which takes two bytes there,
+  so it was always false. Wider types are unchanged; the byte value is written `0xe9`
+  (spec §2.5.3).
+- `?E!T` is a compile error: write `?(E!T)` for an optional result or `(?E)!T` for a
+  result whose error is optional. It meant the latter, which is rarely what was meant;
+  `gamma fix` adds the parentheses that keep that meaning (spec §5.13).
 - **Types are namespaces for functions.** `T.f :: fn(…)` declares a function named `T.f` in
   the module that declares the struct or union `T`; it is called `T.f(…)` (or `m.T.f(…)`)
   and, if it takes a `T` first, it is a method of `T`. It does not take the module's name
@@ -153,6 +204,17 @@ Versions and what each kind of change means are described in
 
 ### Tooling
 
+- Assigning to a parameter or to a name bound by a pattern (`if x := o`, a `match` arm, a
+  `for` variable) explains that the name is an immutable copy and suggests `v := x`, instead
+  of suggesting `:=`, which the binding condition already used (spec §8.2, §9.2).
+- Two new lint rules with fixes: `needless-index-conversion` reports `a[usize(i)]` where `i`
+  has an unsigned type already, which an index may have (spec §7.9), and
+  `needless-unit-return` reports `return ()`, which `return` alone means. The compiler,
+  the standard library and the examples are migrated (about 1,100 conversions and 400
+  `return ()`).
+- New lint rule `needless-qualified-member`, with a fix: a variant written with its type
+  in an inline `in` tuple, `x in (T.A, T.B)`, where `x` has the type `T` already and
+  `x in (.A, .B)` means the same (spec §7.7). The compiler is migrated (222 members).
 - **`gamma spec`** prints the specification from the command line: `gamma spec` lists its
   chapters and sections, `gamma spec 12.3` (also `§12.3`, `C.5`, `A`) prints a section,
   `gamma spec --toc 12` lists the sections inside one, and `gamma spec --search TEXT`
@@ -186,6 +248,12 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- `return` without a value in a function returning `E!()` or `?()` returns a success, as
+  the specification says (§8.7); it was rejected with "`return` needs a value".
+- An unknown intrinsic is reported as one, and an intrinsic that only the core and standard
+  libraries may use says so, instead of "gamma cannot check intrinsic" (spec §20.1). The
+  specification no longer calls itself version 1.0: it defines the language of the release
+  it ships with.
 - Builds running at the same time that compiled the same cached C unit could fail on
   Windows with `Permission denied`: one replaced the unit's source in the cache while the
   other's C compiler was reading it. Each build now compiles a private copy and moves it
