@@ -451,7 +451,14 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
         .With(w) => {
             if l := w.label { v.push(node1("label", ident_sx(l)))! }
             hs := list(Sx)
-            for h in w.handlers { hs.push(dump_expr(&h))! }
+            for i, h in enumerate(w.handlers) {
+                if i < w.installs.len and set := w.installs[i] {
+                    es := list(Sx)
+                    for x in set { es.push(dump_expr(&x))! }
+                    hs.push(node("installs", es))!
+                }
+                hs.push(dump_expr(&h))!
+            }
             v.push(node("handlers", hs))!
             if x := w.on { v.push(node1("on", dump_expr(x)))! }
             v.push(dump_block(&w.body))!

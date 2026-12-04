@@ -211,7 +211,7 @@ STEPS :: [2]u64(100, 400)
 
 #export("fibers_sum")
 fibers_sum :: fn() -> u64 needs Sys {
-    return with heap_allocator(), system_output() { run() + STEPS[1] }
+    return with heap_allocator(), Out + Err: system_output() { run() + STEPS[1] }
 }
 `
 

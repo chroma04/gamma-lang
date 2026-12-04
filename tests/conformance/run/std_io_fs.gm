@@ -58,7 +58,7 @@ main :: fn() -> fs.ReadError!() needs Out + In + Fs + Rand + Alloc {
     // `print` into a file, then read it back as `In`.
     f := try Fs.open(path, fs.OpenOptions(read: false, write: true, create: true))
     out := io.file_out(f)
-    with &out {
+    with Out + Err: &out {
         for i in 1..4 { print("line {}\n", i) }
     }
     try out.flush()

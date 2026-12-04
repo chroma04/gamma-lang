@@ -213,7 +213,7 @@ Shared :: struct {
 }
 
 worker :: fn(s: ^Shared) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         while true {
             seed := @atomic_add(&s.next, 1, .SeqCst)
             if seed >= s.end or @atomic_load(&s.stop, .SeqCst) is 1 { break }

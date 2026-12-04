@@ -96,7 +96,7 @@ handler Trace for ^Recorder {
 execute :: fn(name: string, code: []const Op, budget: u32) needs Out {
     vm := Vm(stack: ---, regs: [4]i64(fill: 0))
     rec := Recorder(out: ---)
-    with &rec { run(&vm, code, budget) }
+    with Io + Trace: &rec { run(&vm, code, budget) }
     print("{}: steps {} trace {} depth {} out {}\n", name, vm.steps, rec.trace_len, rec.max_depth, rec.out[0..rec.n])
 }
 

@@ -223,7 +223,7 @@ pub to_ms :: fn(d: Duration) -> u64 => d.ns / 1_000_000
 
 // The default handlers of `In`, `Clock` and `Rand` (§12.9), installed around `main`.
 
-SystemIo :: struct {}
+SystemIoHandlers :: struct {}
 
 /// The result of a system read or write: a count, or an error code.
 io_result :: fn(n: i64) -> IoError!usize {
@@ -259,7 +259,7 @@ io_error :: fn(n: i64) -> IoError {
     return e
 }
 
-handler In for SystemIo {
+handler In for SystemIoHandlers {
     read(self, buf) => io_result(@sys_read(buf))
     terminal(self) => system_terminal(0)
 }
@@ -271,13 +271,13 @@ system_terminal :: fn(fd: i32) -> ?TermSize {
     return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
 }
 
-handler Clock for SystemIo {
+handler Clock for SystemIoHandlers {
     now(self) => Instant(ns: @clock_now())
     wall(self) => @clock_wall()
     sleep(self, d) => @clock_sleep(d.ns)
 }
 
-handler Rand for SystemIo {
+handler Rand for SystemIoHandlers {
     fill(self, buf) => @rand_fill(buf)
 }
 
@@ -303,7 +303,7 @@ timeout_ns :: fn(d: ?Duration) -> u64 {
     return 0
 }
 
-handler Fs for SystemIo {
+handler Fs for SystemIoHandlers {
     open(self, path, o) => {
         flags: u32 = 0
         if o.read { flags |= 1 }
@@ -358,7 +358,7 @@ handler Fs for SystemIo {
     set_modified(self, path, ns) => io_unit(@fs_set_modified(path, ns))
 }
 
-handler Net for SystemIo {
+handler Net for SystemIoHandlers {
     connect(self, host, port) => {
         h := try io_value(@net_connect(host, port))
         return Socket(handle: h)
@@ -395,7 +395,7 @@ stdio_flags :: fn(o: SpawnOptions) -> u32 {
     return flags
 }
 
-handler Proc for SystemIo {
+handler Proc for SystemIoHandlers {
     spawn(self, argv, o) => {
         if argv.len is 0 { return !.InvalidInput }
         dir := o.dir else ""
@@ -425,9 +425,13 @@ handler Proc for SystemIo {
     kill(self, c) => io_unit(@proc_kill(c.handle))
 }
 
+/// The effects whose default handlers `system_io()` gives: `with SystemIo: system_io()`.
+pub SystemIo :: In + Clock + Rand + Fs + Net + Proc
+
 /// The default handlers of `In`, `Clock`, `Rand`, `Fs`, `Net` and `Proc`, for code that starts
-/// without handlers: a new thread, or a function exported to C (§19.4, §19.6).
-pub system_io :: fn() -> SystemIo => SystemIo()
+/// without handlers: a new thread, or a function exported to C (§19.4, §19.6). Install them
+/// with `with SystemIo: system_io()`.
+pub system_io :: fn() -> SystemIoHandlers => SystemIoHandlers()
 
 SystemOutput :: struct {}
 
@@ -1714,7 +1718,7 @@ run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
             break true
         }
     }
-    failed := with Allocator(data: &t, vt: &TRACKING), &io, checks {
+    failed := with Allocator(data: &t, vt: &TRACKING), SystemIo + Env: &io, checks {
         body()
         false
     }

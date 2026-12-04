@@ -487,6 +487,8 @@ pub Arm :: struct {
 pub WithExpr :: struct {
     pub label: ?Ident
     pub handlers: []Expr
+    /// Per handler, the effects written before it, `E1 + E2: h`, or `null` (§12.7).
+    pub installs: []?[]Expr
     /// `on stack` (§14.1).
     pub on: ?^Expr
     pub body: Block

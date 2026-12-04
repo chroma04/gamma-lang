@@ -103,6 +103,8 @@ module.exports = grammar({
     [$.foreign_block, $.identifier],
     [$.handler_expression, $.identifier],
     [$.handler_declaration, $.identifier],
+    [$._installed_effect, $._primary_expression],
+    [$._installed_effect, $.label],
   ],
 
   rules: {
@@ -509,10 +511,14 @@ module.exports = grammar({
     with_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),
       'with',
-      commaSep1(field('handler', $._expression)),
+      commaSep1(seq(optional(seq(field('installs', $.installed_effects), ':')), field('handler', $._expression))),
       optional(seq('on', field('on', $._expression))),
       field('body', $.block),
     ),
+
+    // `Out + Err: h` in a `with` head: the effects a handler value installs.
+    installed_effects: $ => seq($._installed_effect, repeat(seq('+', $._installed_effect))),
+    _installed_effect: $ => seq($.identifier, repeat(seq('.', $.identifier)), optional($.arguments)),
 
     for_expression: $ => seq(
       optional(seq(field('label', $.label), ':')),

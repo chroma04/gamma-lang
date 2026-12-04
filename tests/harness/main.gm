@@ -350,7 +350,7 @@ Shared :: struct {
 }
 
 worker :: fn(s: ^Shared) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         while true {
             i := @atomic_add(&s.next, 1, .SeqCst)
             if i >= s.jobs.len { break }

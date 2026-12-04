@@ -122,6 +122,11 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
     `with &lo` (io.ListOut) takes Out and Err; `system_io()` six. Adding a `handler E for T`
     silently changes distant `with` sites (P5). Candidate: `with Out: &lo`, required only
     when the type has more than one declaration.
+    DONE s94: `with E1 + E2: h` (ast WithExpr.installs; parse/stmt.gm `parse_installs_opt`
+    scans names/./+/brackets up to a depth-0 `:`); check/handlers.gm `installed_decls`,
+    `report_unnamed_installs` (fix inserts the list); program.gm re-selects instantiated
+    decls by the chosen effect ids. Prelude `SystemIo` effect set; struct renamed
+    `SystemIoHandlers`. Measured first: 12 distinct sites + the prelude test runner.
 11. Small: `resume k, v` / `k.cancel()` instead of A.7 rule 10 (scheduler example binds
     `r := self.next()` first); drop `x: T : e` (`X :: usize(4096)` already types it; 130
     uses); patterns' `:=` binds immutable names while statement `:=` is mutable.

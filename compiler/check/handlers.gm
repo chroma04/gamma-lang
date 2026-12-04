@@ -85,10 +85,13 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
     literal_ids := list(u32)
     decl_ids := list(u32)
     bad := false
-    for h in w.handlers {
+    for hi, h in enumerate(w.handlers) {
         // `with a, b` is `with a { with b { … } }`: earlier handlers handle what later
         // ones' clauses perform (§12.7).
         earlier := handled.len
+        // `Out + Err: h` names the effects `h` installs.
+        installs: ?types.EffectSet = null
+        if hi < w.installs.len and list_ := w.installs[hi] { installs = cx.s.resolve_effect_list(cx.module, list_) }
         v := if lit := handler_lit(&h) { cx.handler_literal(lit, with_expect, h.span) } else { cx.expr(&h, null) }
         // The handler declaration is chosen by the value's type now, so an untyped
         // literal's type is settled here (`x := 0; with &x`).
@@ -97,6 +100,9 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
             .Handler(id) => {
                 if cx.pending_handlers.len > 0 { cx.check_pending_handler(id, with_expect) }
                 eref := cx.s.handlers[id].effect_
+                if set := installs and not (set.effects.len is 1 and types.cmp_ref(&set.effects[0], &eref) is 0) {
+                    cx.error(h.span, str.format("this handler literal handles `{}` and nothing else", cx.s.tys.effect_name(eref.eff))!)
+                }
                 cx.check_one_handler(handled.items, eref, h.span)
                 handled.push(eref)!
                 literal_ids.push(id)!
@@ -113,6 +119,11 @@ with_handlers :: fn(cx: ^FnCx, w: ^const ast.WithExpr, with_expect: ?Ty) -> With
                     }
                     cx.s.emit(d)
                     continue
+                }
+                if set := installs {
+                    decls = cx.installed_decls(decls, set, t, h.span)
+                } else if decls.len > 1 {
+                    cx.report_unnamed_installs(decls, t, h.span)
                 }
                 for id in decls {
                     info := cx.s.handler_decls[id]
@@ -144,6 +155,36 @@ check_one_handler :: fn(cx: ^FnCx, handled: []const EffectRef, eref: EffectRef, 
     for x in handled {
         if types.cmp_ref(&x, &eref) is 0 { cx.error(span, str.format("two handlers for `{}` in one `with`", cx.s.tys.effect_name(eref.eff))!) }
     }
+}
+
+/// The declarations among `decls` (those for `t`) of the effects in `set`, written
+/// `E1 + E2: h` (§12.7); an effect without one is reported.
+installed_decls :: fn(cx: ^FnCx, decls: []u32, set: types.EffectSet, t: Ty, span: source.Span) -> []u32 needs Load {
+    chosen := list(u32)
+    for e in set.effects {
+        found := false
+        for id in decls {
+            if types.cmp_ref(&cx.s.handler_decls[id].effect_, &e) is 0 {
+                chosen.push(id)!
+                found = true
+            }
+        }
+        if not found and e.eff is not types.SPLICE {
+            cx.error(span, str.format("no handler for `{}` is declared for `{}`", cx.s.tys.effect_name(e.eff), cx.show(t))!)
+        }
+    }
+    return chosen.items
+}
+
+/// A `with h` whose type has declarations for several effects must name them (§12.7), so
+/// that a new declaration cannot change what it installs unseen.
+report_unnamed_installs :: fn(cx: ^FnCx, decls: []const u32, t: Ty, span: source.Span) needs Alloc {
+    names := list(string)
+    for id in decls { names.push(cx.s.tys.effect_name(cx.s.handler_decls[id].effect_.eff))! }
+    set := str.join(names.items, " + ")!
+    d := diag.error(span, str.format("`{}` handles {}: name the effects this `with` installs, `{}: …` (§12.7)", cx.show(t), set, set)!)
+    d.add_fix(str.format("write `{}: …`", set)!, source.Span(file: span.file, lo: span.lo, hi: span.lo), str.format("{}: ", set)!)
+    cx.s.emit(d)
 }
 
 /// The stack of a `with` that handles `ctl` operations: `on` is required exactly then

@@ -195,7 +195,7 @@ parse_length :: fn(s: string) -> ?usize {
 /// The reader thread: reads messages from standard input into the inbox until the input
 /// ends.
 reader :: fn(b: ^Inbox) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         inp := new(Input(buf: ---, pos: 0, end: 0, eof: false))!
         while true {
             msg := read_message(inp) else e => {

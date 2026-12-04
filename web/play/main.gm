@@ -67,7 +67,7 @@ main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys
 /// standard output.
 #export("gamma_play_run")
 run_prepared :: fn() needs Sys {
-    status := with heap_allocator(), system_io(), system_output(), PlayEnv() {
+    status := with heap_allocator(), SystemIo: system_io(), Out + Err: system_output(), PlayEnv() {
         run_input(prepared else prepare())
     }
     libc.exit(i32(status))

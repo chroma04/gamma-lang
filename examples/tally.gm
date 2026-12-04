@@ -219,7 +219,7 @@ test "the log has the time, the elapsed time and the level" {
     lines := list(u8)
     defer lines.deinit()
     err := io.ListOut(list: &lines)
-    with &err, &logger {
+    with Out + Err: &err, &logger {
         Clock.sleep(time.ms(5))
         scan(&t, "logs")
     }

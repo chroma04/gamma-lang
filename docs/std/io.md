@@ -23,7 +23,7 @@ main :: fn() -> IoError!() needs Alloc + Out {
     text := list(u8)
     defer text.deinit()
     lo := io.ListOut(list: &text)          // `print` appends to a list
-    with &lo { report(n) }
+    with Out + Err: &lo { report(n) }
     print("{}", text.items)
 }
 ```
@@ -83,7 +83,7 @@ main :: fn() -> IoError!() needs Fs {
     f := try Fs.open("/dev/null", fs.OpenOptions(write: true))
     defer Fs.close(f)
     out := io.file_out(f)
-    with &out { report() }
+    with Out + Err: &out { report() }
     try out.flush()                     // before the file is closed
 }
 ```

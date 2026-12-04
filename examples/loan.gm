@@ -147,7 +147,7 @@ main :: fn() -> u8 needs In + Out + Err {
 transcript :: fn(input: string, out: ^List(u8)) -> bool needs Alloc + Test {
     src := io.StringIn(data: input)
     lo := io.ListOut(list: out)
-    return with &src, &lo { ok(interview()) }
+    return with &src, Out + Err: &lo { ok(interview()) }
 }
 
 test "answers are checked and asked again" {

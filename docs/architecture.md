@@ -375,7 +375,7 @@ use `is` and `@hash` on unconstrained type parameters: the map's public construc
 compilation, so mistakes in it surface immediately.
 
 The program's entry is a synthesized function that calls `main` inside the prelude's default
-handlers for the ambient effects it performs: `with heap_allocator(), system_io() { main() }`
+handlers for the ambient effects it performs: `with heap_allocator(), SystemIo: system_io() { main() }`
 (only the providers for the effects `main` performs), where `system_io()` handles `In`,
 `Clock`, `Rand`, `Fs`, `Net` and `Proc` through the intrinsics above. The ambient effects with
 host-provided handlers (`Out`, `Err`, `Env`) are installed by the runtime itself. Tests run

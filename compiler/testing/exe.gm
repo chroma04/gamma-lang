@@ -40,7 +40,7 @@ Watch :: struct {
 }
 
 watch :: fn(w: ^Watch) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         thread.lock(&w.lock)
         while not w.done {
             now := Clock.now().ns

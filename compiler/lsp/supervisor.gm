@@ -68,7 +68,7 @@ MAX_ERR_TAIL :: 16 * 1024
 /// The thread that reads one child's output: its messages go to the supervisor, its
 /// standard error to ours (and the last of it into the report of how it ended).
 read_worker :: fn(w: ^WorkerOut) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         pending := list(u8)
         tail := list(u8)
         buf: [65536]u8 = ---

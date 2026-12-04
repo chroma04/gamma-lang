@@ -339,7 +339,7 @@ run_all :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallbac
 
 /// A thread that takes tests in turn until none are left.
 worker :: fn(p: ^Pool) needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         while true {
             thread.lock(&p.lock)
             j := p.next

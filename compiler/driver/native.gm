@@ -573,7 +573,7 @@ Compiled :: union {
 
 /// A thread of `compile_objects`: runs compilations until none are left.
 compile_worker :: fn(p: ^CompilePool) needs Sys {
-    with heap_allocator(), system_io() {
+    with heap_allocator(), SystemIo: system_io() {
         while true {
             thread.lock(&p.lock)
             j := p.next

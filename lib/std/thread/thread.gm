@@ -81,7 +81,7 @@ pub defaults :: fn(body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs +
         var(name) => @env_var(name)
         exit(code) => break code
     }
-    exit_code: ?u8 = with heap_allocator(), system_io(), system_output(), environment {
+    exit_code: ?u8 = with heap_allocator(), SystemIo: system_io(), Out + Err: system_output(), environment {
         body()
         null
     }

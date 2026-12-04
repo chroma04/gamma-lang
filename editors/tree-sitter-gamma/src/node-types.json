@@ -1944,6 +1944,25 @@
     }
   },
   {
+    "type": "installed_effects",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "arguments",
+          "named": true
+        },
+        {
+          "type": "identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "intrinsic_expression",
     "named": true,
     "fields": {
@@ -3343,6 +3362,16 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          }
+        ]
+      },
+      "installs": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "installed_effects",
             "named": true
           }
         ]

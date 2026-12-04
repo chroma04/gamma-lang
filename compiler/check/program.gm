@@ -206,8 +206,16 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     // The handler declarations for a handler value are chosen again for its instantiated type.
     if .With(w) := e.kind {
         for i in 0..w.handlers.len {
-            if .Decl(_, value) := w.handlers[i] {
-                w.handlers[i] = .Decl(handlers_of_type(s, s.subst(value.ty, mc.map)), value)
+            if .Decl(old, value) := w.handlers[i] {
+                // Only the effects chosen at the `with` (all of them, or those it names).
+                all := handlers_of_type(s, s.subst(value.ty, mc.map))
+                kept := list(u32)
+                for d in all {
+                    for o in old {
+                        if s.handler_decls[o].effect_.eff is s.handler_decls[d].effect_.eff { kept.push(d)! }
+                    }
+                }
+                w.handlers[i] = .Decl(if old.len is 0 { all } else { kept.items }, value)
             }
         }
     }

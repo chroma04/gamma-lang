@@ -472,6 +472,11 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         .If(i) => w.if_expr(i)
         .Match(m) => w.match_expr(m)
         .With(x) => {
+            for set in x.installs {
+                if effects := set {
+                    for i in 0..effects.len { w.expr(&effects[i]) }
+                }
+            }
             for i in 0..x.handlers.len { w.expr(&x.handlers[i]) }
             if on := x.on { w.expr(on) }
             w.push_label(x.label)

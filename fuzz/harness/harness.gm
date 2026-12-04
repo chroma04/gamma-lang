@@ -83,7 +83,7 @@ pub exec :: fn(
     size: usize,
     body: fn(input: string) needs Alloc + Env + Out + Err + In + Clock + Rand + Fs + Proc,
 ) -> c.c_int needs Sys {
-    with heap_allocator(), system_io(), system_output(), FuzzEnv() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output(), FuzzEnv() {
         a := arena.new()
         defer a.deinit()
         with a.allocator() { body(data[0..size]) }
@@ -99,7 +99,7 @@ pub exec_compiler :: fn(
 ) -> c.c_int needs Sys {
     if compiler_stack is null { compiler_stack = libc.calloc(1, COMPILER_STACK) }
     p := compiler_stack else return exec(data, size, body)
-    with heap_allocator(), system_io(), system_output(), FuzzEnv() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output(), FuzzEnv() {
         a := arena.new()
         defer a.deinit()
         with a.allocator() {

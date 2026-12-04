@@ -8,6 +8,14 @@ Versions and what each kind of change means are described in
 
 ### Language
 
+- **`with` names what a multi-effect value installs.** `with Out + Err: &lines { … }`
+  installs the handlers of exactly the listed effects from a value whose type has handler
+  declarations. The list is required when the type handles two or more effects, so a new
+  `handler E for T` can no longer change distant `with` sites unseen, and it may name fewer
+  to install only some of them (`with Out: &lines`). The error offers the list as a fix. The
+  prelude names `SystemIo :: In + Clock + Rand + Fs + Net + Proc`, the effects of
+  `system_io()`: `with heap_allocator(), SystemIo: system_io(), Out + Err: system_output()`.
+  The repository is migrated (spec §12.7, Appendix A).
 - **A constant is `x :: e`; `x: T : e` is gone.** A constant's type is its value's, so a
   constant of another type converts its value: `MASK :: u32(0xFF)`, `TABLE ::
   [4]i32(1, 2, 3, 4)`. The conversion accepts any expression that evaluates to an untyped

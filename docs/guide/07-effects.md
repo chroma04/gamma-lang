@@ -261,6 +261,18 @@ collect_demo :: fn() needs Out {
 
 Declarations may not overlap. A type may match only one declaration of a given effect, so finding the handlers of a value is a lookup and never a choice between candidates. A specific `handler Yield(u8) for ^Collector(u8, 4)` next to the generic one above is therefore a compile error, and so are two generic declarations that could match the same type for some arguments.
 
+A type may have declarations for several effects. A `with` over such a value then names the effects it installs, written before the value and followed by a colon, so a reader sees what the block handles and a later declaration cannot change it unseen:
+
+```gamma
+buf := list(u8)
+lines := io.ListOut(list: &buf)
+with Out + Err: &lines { run() }                       // both of ListOut's handlers
+with Out: &lines { run() }                             // only Out; Err stays as it was
+with heap_allocator(), SystemIo: system_io() { serve() }   // SystemIo is In + Clock + Rand + Fs + Net + Proc
+```
+
+Leaving the list out is a compile error when the type handles more than one effect, and the error offers the list as a fix.
+
 ## Ambient effects
 
 Some effects are predeclared, and the runtime installs a default handler for each before calling `main`:

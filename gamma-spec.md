@@ -1897,12 +1897,17 @@ handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
 ### 12.7 `with`
 
 ```
-with_expr = [ label ':' ] 'with' expr { ',' expr } [ 'on' expr ] block
+with_expr = [ label ':' ] 'with' with_item { ',' with_item } [ 'on' expr ] block
+with_item = [ effect_set ':' ] expr
 ```
 
 `with h1, h2, … { B }` evaluates `h1`, `h2`, … left to right, then runs `B` with their handlers installed. `with a, b { B }` is equivalent to `with a { with b { B } }`: a later handler is inside the earlier ones, so effects required by `b`'s clauses (§12.6) may be handled by `a`, but not the reverse. List providers first: `with heap_allocator(), logger_that_allocates() { … }`. Two handlers for the same effect in one `with` is a compile error. `on s` is required if and only if some installed handler handles a `ctl` operation (§14.1).
 
 A handler literal written directly in the `with` head must be parenthesized, since `{` begins the body: `with (handler Log { … }) { … }`.
+
+**Naming what a value installs.** A value `h` whose type has handler declarations (§12.6) installs one handler per declared effect. Written `E1 + E2: h`, a `with` item installs the handlers of exactly the listed effects (an effect set, §12.3, so a named set such as `SystemIo` stands for its effects); each must have a declaration for `h`'s type. The list is **required** when the type has declarations for two or more effects: `with Out + Err: &lines { … }`, `with heap_allocator(), SystemIo: system_io() { … }`. It may also name fewer than all of them, to install some of a value's handlers and leave the rest to the handlers outside. For a handler literal or a type with one declaration it is optional, and must name that one effect.
+
+*Rationale:* a `with` that installs several effects at once should say so where it is written. Without the list, adding a `handler E for T` declaration would change, unseen, what every `with` over a `T` handles.
 
 The handler values are evaluated once and live until the `with` completes.
 
@@ -2714,7 +2719,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 { … }
 
 #export("gm_load")
 load :: fn(path: cstring) -> c.c_int needs Sys {
-    with heap_allocator(), system_io(), system_output() {
+    with heap_allocator(), SystemIo: system_io(), Out + Err: system_output() {
         cfg := load_config(path_from(path)) else e => { last_error = code(e); return -1 }
         …
     }
@@ -3489,7 +3494,8 @@ tuple_expr    = '(' ')' | '(' arg { ',' arg } [ ',' ] ')'          // not a lone
 if_expr       = 'if' cond block { 'else' 'if' cond block } [ 'else' ( block | IDENT '=>' ( block | expr ) ) ]
 match_expr    = 'match' expr '{' { NL } { arm NL { NL } } '}'
 arm           = pattern { ',' pattern } [ 'if' expr ] '=>' ( expr | block )
-with_expr     = [ label ] 'with' expr { ',' expr } [ 'on' expr ] block
+with_expr     = [ label ] 'with' with_item { ',' with_item } [ 'on' expr ] block
+with_item     = [ effect_set ':' ] expr
 intrinsic_call= INTRINSIC [ '(' [ arg % ',' ] ')' ]
 is_pattern    = pattern                                            // binding-free; §7.6
 ```
