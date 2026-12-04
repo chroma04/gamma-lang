@@ -1,11 +1,13 @@
 //! mode: safe
 //! exit: 134
-// Safe builds trap when memory is freed twice (§18.7).
+// Safe builds trap when memory is freed twice (§18.7). The frees are in another function,
+// which the compile-time rule does not follow (§15.6).
+release :: fn(xs: []u8) needs Alloc { free(xs) }
 
 main :: fn() needs Out + Alloc {
     xs := make(u8, 16)
-    free(xs)
+    release(xs)
     print("freed once\n")
-    free(xs)
+    release(xs)
     print("not reached\n")
 }

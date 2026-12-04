@@ -1,10 +1,12 @@
 //! mode: safe
 //! exit: 134
-// Safe builds trap on use after free (§18.7), which Checked builds leave undefined.
+// Safe builds trap on use after free (§18.7), which Checked builds leave undefined. The
+// free is in another function, which the compile-time rule does not follow (§15.6).
+release :: fn(p: ^u64) needs Alloc { destroy(p) }
 
 main :: fn() needs Out + Alloc {
     p := new(T: u64, 7)
     print("before {}\n", p^)
-    destroy(p)
+    release(p)
     print("after {}\n", p^)
 }

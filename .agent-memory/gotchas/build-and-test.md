@@ -26,6 +26,9 @@
 - `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container on `main`
   too (s96: the dots.tgz symlink archive is accepted; CI passes). Environmental: ignore it
   unless you touched compiler/pkg; confirm by building `main` in a worktree.
+- `tests/conformance/safe/` (`//! mode: safe`) is SKIPPED locally (no Fil-C); only CI's
+  Safe lane runs it. After a new compile-time rule, `gamma check` every file there (s98:
+  dead values broke safe/double_free + use_after_free; frees moved into helper fns).
 - A spurious failure that names a source file ("core module X does not declare Y"): check
   whether some test WRITES into the tree (`find lib tests -newermt …`, or
   `strace -f -e trace=openat harness SUITE | grep O_WRONLY`). Tests must never do that.

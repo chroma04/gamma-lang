@@ -19,8 +19,8 @@ changes OK. Full plan, literature, alternatives: docs/design/compile-time-memory
   p drops Local(x) (`dv_without_outlived`), since §15.1 already reports the store.
 - Exempt reads: `s.len` (SliceLen of bare local), `addr()` of a local or of its `.ptr`.
 - Corpus gate: self-build + full tools/test.sh produced zero hits on correct code (the one
-  hit, tests/conformance/run/double_free.gm, double-frees on purpose: frees moved into a
-  helper so the Debug trap is still tested).
+  hits: conformance run/double_free, safe/double_free, safe/use_after_free do it on
+  purpose; frees moved into helper fns so the run-time traps are still tested).
 - Speed (callgrind Ir, `gamma check compiler`, `gamma build compiler -o` both ways, call
   commented out in a scratch copy): without pass 2,053M. First version: >2 min (upvar
   scan was O(defs × program); now one pass, `dv_upvar_writes`) → 2,395M (+17%). Kept:
