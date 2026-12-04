@@ -50,6 +50,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- Parallel builds sharing the cache on Windows could fail to link with "Permission
+  denied": a build put its copy of a cached object over the one another build was
+  linking. A cached file named after its contents is now kept when it is there already.
 - The address of a local whose type comes from a literal (`a := 5`) now converts to an
   optional pointer or a result of one (`p: ?^i32 = &a`, `r = q` for a `?^u8` `r`), giving
   the literal the pointee's type, instead of failing to unify.

@@ -54,6 +54,11 @@
   `<cache>/unit-KEY.c` while another's cc1 read it → Windows "cc1.exe: fatal error: …
   unit-….c: Permission denied" (seen in examples/ on the Windows job). driver/rtcache.gm
   `unit_objects` now compiles the private `.tmp-` copy and renames it in afterwards.
+- Same race on the `.o` (s98, PR #158 Windows job): a build renamed its `unit-KEY.o` over
+  the one another process's ld was opening → "ld.exe: cannot find …unit-….o: Permission
+  denied". `keep_or_rename` (content-named files: unit/runtime `.c`/`.o`) now keeps an
+  existing file; `rename_or_remove` (replacing) stays for `obj-KEY.o` + `.deps`, whose
+  object changes with its C source (test build_profiles/c_objects_follow_changes).
 
 ## Seed refresh
 - `tools/refresh-seed.sh` needs compiler/lib/runtime committed. To check the result,
