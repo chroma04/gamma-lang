@@ -19,3 +19,16 @@ main :: fn() {
     }
     b: [L]u8 = --- //~ ERROR unknown name `L`
 }
+
+// A constant of a generic function that depends on its parameters is computed in each
+// instance, at run time.
+g :: fn(T: type) {
+    B :: @size_of(T)
+    e: [B]u8 = --- //~ ERROR the value of `B` is not known at compile time
+}
+
+// A template that is not a compile-time string is reported once, with the reason.
+h :: fn() needs Out {
+    t := "{}\n"
+    print(t, 1) //~ ERROR `t` is a variable, so its value is not known at compile time //~ NOTE declare it with `::`
+}

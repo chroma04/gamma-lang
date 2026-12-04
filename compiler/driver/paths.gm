@@ -2,17 +2,23 @@
 //!
 //! An installation is a prefix with `bin/gamma` and `lib/gamma/{std,core,runtime,doc}`; the
 //! repository has `lib/std`, `lib/core`, `runtime`, and the documents in its root and `docs/`
-//! (`manual.doc_path`). Both work without environment
-//! variables.
+//! (`manual.doc_path`), and a compiler built in it lives two levels down (`target/<dir>/`).
+//! Both work without environment variables.
 
 load :: import "../load"
 
 /// The directory of the standard library: `$GAMMA_STD`, or else `lib/gamma/std` next to
-/// the directory of the executable, as in an installed release.
+/// the directory of the executable, as in an installed release, or else, for a compiler
+/// built in a checkout (`target/bootstrap/gamma`), the checkout's `lib/std` two levels up.
 pub std_root :: fn() -> string needs Alloc + Env + Fs {
     if dir := Env.var("GAMMA_STD") { return dir }
-    bin := load.parent(load.executable()) else "."
-    return load.join(load.join(if bin.len is 0 { "." } else { bin }, ".."), "lib/gamma/std")
+    found := load.parent(load.executable()) else "."
+    bin := if found.len is 0 { "." } else { found }
+    installed := load.join(load.join(bin, ".."), "lib/gamma/std")
+    if load.is_dir(installed) { return installed }
+    checkout := load.join(load.join(load.join(bin, ".."), ".."), "lib/std")
+    if load.is_file(load.join(load.join(load.join(checkout, ".."), "core"), "prelude.gm")) { return checkout }
+    return installed
 }
 
 /// The directory of the core library: `$GAMMA_CORE`, or else `core` next to the standard

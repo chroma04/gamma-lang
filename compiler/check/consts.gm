@@ -296,7 +296,6 @@ check_declared_defaults :: fn(s: ^Sema) needs Load {
 /// local at run time. Running out of steps falls back to run time; any other failure is
 /// reported.
 local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, name: string, span: source.Span) -> ?u32 needs Load {
-    if s.in_generic_scope() { return null }
     m := s.l.diags.mark()
     checked := check_const_expr(s, module, init, annot)
     // Checked as a constant, the initializer may fail where it is fine at run time (it

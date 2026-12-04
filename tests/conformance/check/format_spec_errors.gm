@@ -4,6 +4,10 @@ log :: fn(A: type, template :: string, args: ..A) needs Out { print(template, ..
 
 hexes :: fn(T: type, x: T) needs Out { print("{:x}\n", x) }
 
+// A spec on an argument of a generic function whose type is not generic is checked once,
+// in the generic body, not again in each instance.
+mixed :: fn(T: type, x: T) needs Out { print("{:x} {}\n", 1.5, x) } //~ ERROR needs an integer, for a base, not `f64`
+
 main :: fn() needs Out {
     print("{:z}\n", 1)                //~ ERROR unknown format spec `{:z}`
     print("{:5x5}\n", 1)              //~ ERROR invalid format spec
@@ -21,5 +25,7 @@ main :: fn() needs Out {
     log("{:x}\n", 2.5)                //~ ERROR needs an integer, for a base, not `f64` (in an instantiation used here)
     hexes(1.5)                        //~ ERROR (in an instantiation used here)
     hexes(7)
+    mixed(1)
+    mixed("s")
     print("{:>8} {:.1}\n", "fine", 1)
 }

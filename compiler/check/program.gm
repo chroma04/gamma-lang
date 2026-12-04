@@ -235,6 +235,14 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
         .Write(w) => if .Perform(eref, op) := w.sink { w.sink = .Perform(subst_eref(s, &eref, mc.map), op) }
         _ => {}
     }
+    // The specs on arguments of a generic type, checked below for this instance: the
+    // others were checked in the generic body.
+    generic_specs := list(usize)
+    if .Write(w) := e.kind and mc.map.len > 0 {
+        for k in 0..w.specs.len.min(w.args.len) {
+            if s.tys.has_param(w.args[k].ty) { generic_specs.push(k) }
+        }
+    }
     tir.for_each_child(e, fn(x: ^Expr) { mono_expr(s, mc, x) })
     match e.kind {
         .Match(_, arms) => for a in arms { mono_pat(s, mc, a.pat) }
@@ -244,8 +252,8 @@ mono_expr :: fn(s: ^Sema, mc: ^MonoCx, e: ^Expr) needs Load {
     }
     // Format specs on generic arguments are checked in each instance; a template
     // parameter is split.
-    if .Write(w) := e.kind and mc.map.len > 0 {
-        for k in 0..w.specs.len.min(w.args.len) {
+    if .Write(w) := e.kind {
+        for k in generic_specs {
             if msg := check_spec(s, &w.specs[k], w.args[k].ty) {
                 s.error(span, str.format("{} (in an instantiation used here)", msg))
             }

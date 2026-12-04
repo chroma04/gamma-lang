@@ -6,9 +6,11 @@
   `match … { !.Bad(e122) => …}`, p1 = 0. A gcc 15 bug or latent UB (UBSan on gcc 14
   clean); reproduce with gcc 15 (not installable here).
 
-- `gamma run`/`gamma test` print one check error 3–4 times (`gamma check` once), e.g. a
-  `{:.2}` placeholder given `?f64`, or `try x else d` in std code (s90). Probably the
-  front end runs once per consumer (backend/units) and each reports.
+- Seen s90: one check error printed 3–4 times (a `{:.2}` placeholder given `?f64`, `try x
+  else d` in std code). s99 found and fixed one cause: errors in generic bodies re-reported
+  per instance (check/program.gm mono_expr re-checks; `(in an instantiation used here)`).
+  Not reproduced otherwise (s99: check/run/test each print once). If seen again, look for
+  another per-instance re-check in mono_expr first.
 
 ## Allowed behaviour differences (documented)
 - `print("{}", bytes)` of `[]u8` prints raw bytes (§21.6.1).

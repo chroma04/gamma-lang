@@ -17,7 +17,7 @@ current sources with it (see [The bootstrap seed](#the-bootstrap-seed)). After c
 `compiler/`, `lib/` or `runtime/`, rebuild with the compiler you have:
 
 ```sh
-GAMMA_STD=$PWD/lib/std GAMMA_RUNTIME=$PWD/runtime target/bootstrap/gamma build compiler -o <out>
+target/bootstrap/gamma build compiler -o <out>
 ```
 
 ## Checks
@@ -161,7 +161,8 @@ what it checks, what it needs and when it skips itself.
 | `CC`, `CFLAGS`, `LDFLAGS`, `GAMMA_RUNNER`, `WASI_SDK_PATH`, `WASM_OPT` | the C toolchain the suites use, and an emulator for executables built for another platform |
 
 `GAMMA_STD` points the compiler at another standard library directory; by default it uses
-the one next to the installed binary, else `lib/std` of the source tree.
+the one next to the installed binary, else, for a compiler built in the source tree
+(`target/<dir>/gamma`), the tree's `lib/std`.
 
 ### Writing a test
 

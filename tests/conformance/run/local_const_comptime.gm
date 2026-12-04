@@ -4,6 +4,16 @@ mk :: fn(N :: usize) -> [N]u8 { return [N]u8(fill: 7) }
 
 square :: fn(x: usize) -> usize => x * x
 
+// In a generic function too, where they do not depend on its parameters; one that
+// does (`B`) is computed for each instance.
+labelled :: fn(T: type, x: T) needs Out {
+    TEMPLATE :: "{} = {} ({} bytes)\n"
+    S :: square(2)
+    B :: @size_of(T)
+    names: [S]string = [_]string("w", "x", "y", "z")
+    print(TEMPLATE, names[B % S], x, B)
+}
+
 main :: fn() needs Out {
     K :: 4
     Z :: usize(3)
@@ -26,4 +36,6 @@ main :: fn() needs Out {
         print("{}\n", e.len)
     }
     print("{} {} {} {} {}\n", a.len, b.len, r.len, c.len, d.len)
+    labelled(u8(5))
+    labelled(i64(-6))
 }

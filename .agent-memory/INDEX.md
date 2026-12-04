@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-04, s98)
+## State (2026-12-04, s99)
 - `main` = PRs #1–#155 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -32,6 +32,7 @@
   regions, std annotated, seed refreshed (two-stage build, 084); phase 3: lint
   stale-element-pointer = engine in may-mode (check/dead_lint.gm), lint/stale.gm gone,
   new allow-by-default rules missing-invalidates/missing-tied (PR #158).
+  s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 

@@ -1,6 +1,8 @@
 // Tests of `gamma primer` and `gamma spec`, and of the section citations they serve.
 
+fs :: import "std/fs"
 kit :: import "../kit"
+path :: import "std/path"
 str :: import "std/str"
 
 add_manual_tests :: fn(out: ^List(kit.Test)) needs Alloc {
@@ -9,6 +11,7 @@ add_manual_tests :: fn(out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "spec_search_groups_lines_by_section", run: spec_search))
     out.push(kit.Test(name: "spec_usage_and_unknown_sections", run: spec_errors))
     out.push(kit.Test(name: "spec_reads_an_installed_copy", run: spec_installed))
+    out.push(kit.Test(name: "compiler_built_in_a_checkout_uses_its_library", run: checkout_layout))
     out.push(kit.Test(name: "section_citations_name_sections", run: section_citations_name_sections))
 }
 
@@ -102,6 +105,30 @@ spec_installed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p.set("GAMMA_STD", kit.join(dir, "lib/gamma/std"))
     primer := try t.run_ok(p)
     try t.expect_text("the primer", "the primer\n", primer.out)
+    return
+}
+
+/// A compiler built in a checkout (`target/<dir>/gamma`) uses the checkout's library and
+/// documents, two levels up, without environment variables.
+checkout_layout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    // Copying the compiler and making it executable takes `chmod`.
+    when target.os is not .Windows {
+        dir := try t.scratch("cli-checkout")
+        try t.write(kit.join(dir, "gamma-spec.md"), FAKE_SPEC)
+        try t.write(kit.join(dir, "lib/core/prelude.gm"), "")
+        try t.write(kit.join(dir, "lib/std/io.gm"), "")
+        exe := kit.join(dir, kit.join("target/b", path.base_name(t.cfg.compiler)))
+        try t.write(exe, "")
+        fs.copy(t.cfg.compiler, exe) else e => return !t.fail("cannot copy the compiler: {}", e)
+        chmod := kit.command("chmod")
+        chmod.args([_]string("+x", exe))
+        _ = try t.run_ok(chmod)
+        c := kit.command(exe)
+        c.arg("spec")
+        for name in ("GAMMA_STD", "GAMMA_CORE", "GAMMA_RUNTIME") { c.unset(name) }
+        toc := try t.run_ok(c)
+        try t.expect_contains("the contents", toc.out, "1  One\n  1.1  Inner\nA  Grammar\n")
+    }
     return
 }
 
