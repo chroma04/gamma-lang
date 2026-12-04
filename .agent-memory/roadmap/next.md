@@ -11,6 +11,12 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
 - New diagnostics follow spec ch. 23 (kinds, what is an error, limits in §23.5).
 - Regenerate `docs/std` after std changes: `gamma doc lib/std --all -o docs/std`.
 
+## 0. Awaiting the user
+- Compile-time memory safety (decisions/084, docs/design/compile-time-memory-safety.md):
+  plan proposed s98 with 4 questions (doc §9). On approval: phase 1 (dead values, built-in
+  kills, compiler/check/dead.gm), then phases 2–4 in order; each gated on zero new errors
+  over the repo's corpus.
+
 ## 1. Tooling gaps
 - Safe on Windows/macOS: Peregrine Fil-C evaluated s88 (decisions/078): blocked on its
   missing ucontext (fibers); re-test when a new Fil-C release lands, then the 078 gap list.

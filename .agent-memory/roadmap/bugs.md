@@ -10,6 +10,11 @@
   `{:.2}` placeholder given `?f64`, or `try x else d` in std code (s90). Probably the
   front end runs once per consumer (backend/units) and each reports.
 
+- Literal inference through `&` differs between declaration and assignment (s98):
+  `x := 5; q := &x; p = q` with `p: ?^i32` is "expected `?^i32`, found `^{integer}`",
+  while `r: ?^i32 = q` and `p: ?i32; p = x` check. Assignment into an optional should
+  infer like the declaration does.
+
 ## Allowed behaviour differences (documented)
 - `print("{}", bytes)` of `[]u8` prints raw bytes (§21.6.1).
 - Stack-overflow backtrace depth differs between back ends (frame sizes): no shared stderr

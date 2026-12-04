@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-04, s96)
+## State (2026-12-04, s98)
 - `main` = PRs #1–#155 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   No `## Unreleased` section yet. Release recipe: docs/versioning.md;
@@ -20,12 +20,8 @@
   benchmarks, editors.
 - Last sessions (details: history.md, decisions/): s77-s85 perf rounds and the lowered IR
   (072-077; cgen's whole-program analyses stay on TIR, 075); s84 roadmap sweep (076).
-  s86 bug sweep (history.md): six small fixes; how to sweep: gotchas/bug-sweeps.md.
-  s87 0.4.0 release prep + cleanup (`scripts/` folded into `tools/`).
-  s88 Peregrine Fil-C evaluated for Safe on Windows/macOS (078): wait for ucontext.
-  s89 agent-facing CLI (079): `gamma primer` (docs/primer.md, examples harness-checked),
-  `gamma spec` (compiler/manual), `gamma doc std/X`, AGENTS.md in `gamma new`; std doc-comment examples
-  checked by doc_examples. `## Unreleased` started in CHANGELOG.
+  s86 bug sweep (gotchas/bug-sweeps.md) · s87 0.4.0 · s88 Peregrine Fil-C (078: wait for
+  ucontext) · s89 agent-facing CLI: `gamma primer`, `gamma spec`, `gamma doc std/X` (079).
   s90 std admission by domains (080, user-requested): spec §22 = 9 closed domains with
   starter programs + ceilings; batch 1 std/csv, stats, url, http, term + 3 examples;
   progress table in examples/README.md "Starter programs". Then default op results +
@@ -39,10 +35,13 @@
   s96 dogfooding (083, user-requested): `#simd` in std/str `find` and std/json strings,
   `[E]T` in lexer/interp/doc; cgen vector fill + mask tests fixed for Debug builds.
   s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
+  s98 compile-time memory safety PLAN (084, docs/design/compile-time-memory-safety.md):
+  awaits the user's answers to the doc's §9; no compiler change yet.
 - Gotcha: `gamma build` and bootstrap default to Debug = gcc -Og; perf numbers in
   068/069/072 are of that build (Fast is ~15% fewer Ir).
 
 ## Next steps
+- If the user approved decisions/084: phase 1 of the memory-safety plan (roadmap/next.md §0).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
   (OOM-as-esc, small items 6-8/10/11, hygiene incl. lint needless-qualified-member).
   Not done by evidence: item 9 (`fn(sink)` format args; no hot-path `show`), spec split

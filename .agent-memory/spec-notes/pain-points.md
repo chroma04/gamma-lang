@@ -69,7 +69,7 @@ By design / not worth conceding:
 - Postfix `?` traps (that is its meaning; `try` propagates). `?string is string` (§7.6).
 - `[_]string("a")` (one construction
   syntax; note on `[...]`). `for` over a heterogeneous tuple; tuples are not sequences.
-- Arena lifetimes (no ownership system, C.8). `with … on` locals (implementation detail).
+- Arena lifetimes (no ownership system, C.8; decisions/084 proposes a partial static answer via lexical `with` regions). `with … on` locals (implementation detail).
 - `assert` messages are runtime strings (like `trap`); format with `eprint` first.
 - getpid (unique names come from `Rand`), env var set (unsafe with threads; child env via
   SpawnOptions), `Test.fail` loc (`expect(false, msg)`), `make_dir` mode (set_mode after).
