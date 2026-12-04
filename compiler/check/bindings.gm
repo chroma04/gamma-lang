@@ -244,9 +244,11 @@ visit :: fn(e: ^Expr, f: fn(x: ^Expr)) {
     tir.for_each_child(e, fn(c: ^Expr) { visit(c, f) })
 }
 
-/// True if `e` mentions no locals: a candidate for evaluation at compile time. The hidden
-/// local that holds a temporary array of `e` itself (`f([_]i32(1, 2))`) does not count.
+/// True if `e` mentions no locals and, in a generic body, depends on none of its
+/// parameters: a candidate for evaluation at compile time. The hidden local that holds a
+/// temporary array of `e` itself (`f([_]i32(1, 2))`) does not count.
 closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
+    generic := s.in_generic_scope()
     held := list(u32)
     defer held.deinit()
     visit(e, fn(x: ^Expr) {
@@ -259,6 +261,26 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
     visit(e, fn(x: ^Expr) {
         if .Local(id) := x.kind and id in held { return }
         if s.tys.has_param(x.ty) or x.kind in (.Local(_), .Upvar(_), .ValueParam(_), .SizeOf(_), .IntLimit(_), .TypeName(_), .TypeIs(_), .Closure(_), .HandlerRef(_)) { ok = false }
+        if not generic { return }
+        // A call in a generic body may depend on the parameters through the callee: an
+        // instance for them, a nested function copied for each instance, an operation of
+        // an effect parameter.
+        match x.kind {
+            .Call(.Fn(c), _), .FnRef(c) => if not closed_fn(s, c) { ok = false }
+            .Call(_, _), .SoaDeferred(_), .WriteDeferred(_) => { ok = false }
+            _ => {}
+        }
     })
     return ok
+}
+
+/// Whether the function `id` is the same in every instance of the generic body that
+/// names it: not nested in it, and not an instance for its parameters.
+closed_fn :: fn(s: ^Sema, id: u32) -> bool {
+    if s.defs[id].nested { return false }
+    inst := s.fns[id].instance else return true
+    for a in inst.args {
+        if s.tys.has_param(a) { return false }
+    }
+    return true
 }

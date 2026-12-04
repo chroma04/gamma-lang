@@ -287,6 +287,7 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
         if t.kind is .ValueParam(_) { return cx.write_deferred(sink, t, rest, span) }
     }
     bytes: []const u8 = empty_slice(u8)
+    m := cx.s.l.diags.mark()
     if .Str(lit) := template.kind {
         bytes = lit.bytes
     } else if b := cx.const_template(template, cx.module, 0) {
@@ -294,7 +295,10 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
     } else if b := const_string(cx.s, cx.module, template) {
         bytes = b
     } else {
-        cx.error(template.span, "the template must be a compile-time string: a literal, a constant, or a `string` compile-time parameter")
+        // Evaluating it may have said why it is not a compile-time string already.
+        if cx.s.l.diags.error_count() is m.raised {
+            cx.error(template.span, "the template must be a compile-time string: a literal, a constant, or a `string` compile-time parameter")
+        }
         return error_expr(cx.s, span)
     }
     ta := cx.template_args(bytes, template.span, rest, span) else return error_expr(cx.s, span)

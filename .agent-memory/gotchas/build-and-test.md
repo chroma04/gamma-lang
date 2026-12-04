@@ -83,8 +83,9 @@
   compiler -o X` and compile X.c by hand with BASE_CFLAGS (native.gm) + `-pthread -Og
   -finline-functions-called-once -ftree-bit-ccp -fif-conversion -fstack-usage -c`
   (one 50 MB unit: ~3 min at -Og, more at -O2). Sum: `awk '{s+=$(NF-1)} END{print s}' X.su`.
-- callgrind/the built compiler need ABSOLUTE `GAMMA_STD`/`GAMMA_RUNTIME` when run from
-  another directory (relative ones fail silently: 0.75M Ir runs).
+- A compiler at `target/<dir>/gamma` finds the checkout's lib/runtime by itself (s99);
+  one built elsewhere (scratchpad) does not: build into `target/scratch/` instead, or set
+  ABSOLUTE `GAMMA_STD`/`GAMMA_RUNTIME` (relative ones fail silently under callgrind).
 - `tools/test.sh` does NOT run the difftest generator: after removing or changing syntax or
   a std signature (`x: T : e`, fallible → infallible), rebuild it and run
   `GAMMA_STD=$PWD/lib/std GAMMA_RUNTIME=$PWD/runtime target/difftest --start 0 --count 300

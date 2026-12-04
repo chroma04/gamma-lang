@@ -108,7 +108,8 @@ usage :: fn() -> string needs Alloc {
 USAGE_ENVIRONMENT :: `
 
 environment:
-  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/)
+  GAMMA_STD      the standard library (default: lib/gamma/std next to bin/, or lib/std of the
+                 checkout a compiler built in target/<dir>/ is in)
   GAMMA_CORE     the core library (default: core next to the standard library)
   GAMMA_RUNTIME  the runtime's C sources (default: runtime two levels above the standard library)
   CC             the C compiler (default: cc; clang for checked and fast builds if found), with its arguments

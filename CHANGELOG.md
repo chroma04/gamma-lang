@@ -56,6 +56,15 @@ Versions and what each kind of change means are described in
 - The address of a local whose type comes from a literal (`a := 5`) now converts to an
   optional pointer or a result of one (`p: ?^i32 = &a`, `r = q` for a `?^u8` `r`), giving
   the literal the pointee's type, instead of failing to unify.
+- A local constant of a generic function (`T :: "{} = {}\n"`, `N :: square(4)`) is
+  evaluated at compile time, as in any other function, when it does not depend on the
+  function's parameters: it may be a `print` template or an array length there.
+- A format spec on an argument of a generic function whose type is not generic
+  (`print("{:x} {}", 1.5, x)`) was reported again for each instance of the function.
+- A `print` template that is not a compile-time string is reported once, with the reason
+  (`t` is a variable), not twice.
+- A compiler built in a checkout (`target/bootstrap/gamma`) finds the checkout's library,
+  runtime and documents without `GAMMA_STD` and `GAMMA_RUNTIME`.
 
 ## 0.5.0 - 2026-12-04
 

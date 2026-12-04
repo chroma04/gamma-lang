@@ -112,3 +112,10 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   path) anchors, `with` regions, 48 std + core annotations, check/contracts* tests.
   Phase 3: stale-element-pointer on the engine in may-mode (check/dead_lint.gm, inferred
   summaries), lint/stale.gm deleted, rules missing-invalidates/missing-tied. PR #158.
+- s99 bug round (user: "a round of bug-hunting/fixing"): checkout fallback in
+  driver/paths.gm std_root (target/<dir>/gamma finds ../../lib/std; `target/bootstrap/gamma
+  check compiler` failed without GAMMA_STD before); format specs on non-generic args of a
+  generic fn were re-reported per instance (check/program.gm mono_expr); local `::` in a
+  generic body was never compile-time (consts.gm guard → bindings.gm closed_const +
+  closed_fn); a non-constant template was reported twice (template.gm build_write).
+  Probed clean: dead values §15.6 (false/true positives), REPL, fmt comments, gamma test.

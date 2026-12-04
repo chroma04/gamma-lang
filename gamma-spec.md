@@ -2647,7 +2647,7 @@ CRC32 :: crc_table(0xEDB88320)        // crc_table :: fn(poly: u32) -> [256]u32
 
 **Required.** Compile-time evaluation is required — and failure to evaluate is a compile error — for: top-level `::` initializers; array lengths; `when` conditions; arguments for compile-time parameters (type parameters and compile-time value parameters of functions, all parameters of generic types); default values of parameters and fields (each evaluated once, where it is declared, except that a default of a parameter whose type mentions a type parameter is evaluated for each type it is used at, and `@caller_location()` is evaluated at each call); `@static_assert`; and `#global` initializers.
 
-**Opportunistic.** An immutable local `x :: e` whose initializer is a constant expression is evaluated at compile time if evaluation succeeds within the step budget; if it runs out of steps, it is evaluated at run time instead (no error). Any other failure (a failing check, UB, `trap`) is still a compile error, since the same call would fail at run time.
+**Opportunistic.** An immutable local `x :: e` whose initializer is a constant expression is evaluated at compile time if evaluation succeeds within the step budget; if it runs out of steps, it is evaluated at run time instead (no error). Any other failure (a failing check, UB, `trap`) is still a compile error, since the same call would fail at run time. In a generic function, so is a local whose initializer depends on the function's type or value parameters (`B :: @size_of(T)`), in each instance; one that does not (`F :: "{} = {}\n"`) is evaluated once, as in any other function.
 
 ### 17.3 Step budget
 

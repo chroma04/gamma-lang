@@ -91,7 +91,7 @@ local_demo :: fn() -> usize {
 }
 ```
 
-A local that is *not* a constant expression (for example `n := square(x)` of a run-time `x`) cannot be used this way, and the compiler reports the name as unknown in a compile-time position.
+A local that is *not* a constant expression (for example `n := square(x)` of a run-time `x`) cannot be used this way: in a compile-time position the compiler reports that its value is not known at compile time. The same goes, in a generic function, for a local constant computed from the function's parameters (`B :: @size_of(T)`), which each instance computes when it runs; a local constant that does not depend on them, such as a `print` template, works in a generic function as anywhere else.
 
 ### The step budget
 
