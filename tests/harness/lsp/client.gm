@@ -287,7 +287,7 @@ server_request :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
 /// The `file:` URI of `p`, an absolute path.
 uri :: fn(p: string) -> string needs Alloc {
     when target.os is .Windows {
-        return str.format("file:///{}", str.replace_alloc(p, "\\", "/")!)!
+        return str.format("file:///{}", str.replace_alloc(p, "\\", "/"))
     } else {
         return str.format("file://{}", p)
     }

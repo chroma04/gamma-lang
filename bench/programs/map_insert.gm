@@ -1,11 +1,11 @@
 // 20000 inserts into a HashMap, then lookups.
 hm :: import "std/collections/hash_map"
 
-main :: fn() -> AllocError!() needs Out + Alloc {
+main :: fn() needs Out + Alloc {
     m := hm.hash_map(u32, u32)
     defer m.deinit()
     for i in 0..20000 {
-        try m.put(i, i * 2)
+        m.put(i, i * 2)
     }
     total: u64 = 0
     for i in 0..20000 {

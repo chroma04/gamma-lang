@@ -78,3 +78,7 @@
   a std signature (`x: T : e`, fallible → infallible), rebuild it and run
   `GAMMA_STD=$PWD/lib/std GAMMA_RUNTIME=$PWD/runtime target/difftest --start 0 --count 300
   --cc gcc,clang`; CI fails on any "rejected by the compiler" (s95: PR #154 was red on it).
+- Code under `when` for other targets is not checked by a Linux build: after a repo-wide
+  migration also run `gamma check --target=x86_64-w64-mingw32 compiler` (and
+  tests/harness; aarch64-w64-mingw32, wasm32-wasi), and `gamma bench bench` (bench/ is in
+  no test suite). s95: PR #154 was red on Windows exe.gm/source.gm and bench/.
