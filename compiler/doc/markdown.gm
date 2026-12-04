@@ -11,12 +11,12 @@ markdown_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
         out.extend(demote_headings(m.doc, DEMOTE))
         out.extend("\n\n")
     }
-    for kind in KINDS {
+    for kind in @variants(Kind) {
         found := false
         for d in m.decls {
             if d.kind is not kind { continue }
             if not found {
-                out.write("## {}\n\n", section(kind))
+                out.write("## {}\n\n", NAMES[kind].section)
                 found = true
             }
             markdown_declaration(&out, &d)

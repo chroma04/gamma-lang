@@ -47,7 +47,7 @@ html_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
     ids := declaration_ids(m)
     if m.decls.len > 0 {
         body.extend("<h2 id=\"contents\">Contents</h2>\n<ul class=\"contents\">\n")
-        for kind in KINDS {
+        for kind in @variants(Kind) {
             for i, d in enumerate(m.decls) {
                 if d.kind is not kind { continue }
                 body.write("<li><a href=\"#{}\"><code>", ids[i])
@@ -57,12 +57,12 @@ html_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
         }
         body.extend("</ul>\n")
     }
-    for kind in KINDS {
+    for kind in @variants(Kind) {
         found := false
         for i, d in enumerate(m.decls) {
             if d.kind is not kind { continue }
             if not found {
-                body.write("<h2>{}</h2>\n", section(kind))
+                body.write("<h2>{}</h2>\n", NAMES[kind].section)
                 found = true
             }
             html_declaration(&body, &d, ids[i])

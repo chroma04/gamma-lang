@@ -475,6 +475,14 @@ encode_utf8 :: fn(cp: u32, buf: []u8, n: usize) -> usize {
     return len
 }
 
+// Sixteen bytes, compared at once. A string literal holds every byte verbatim but
+// control characters (below SPACE), QUOTE and BACKSLASH.
+B16 :: #simd [16]u8
+SPACE :: B16(fill: 0x20)
+QUOTE :: B16(fill: '"')
+BACKSLASH :: B16(fill: '\\')
+NON_ASCII :: B16(fill: 0x80)
+
 // Reads the string whose opening quote is at `p.pos`, checking it. Returns the offset of
 // the closing quote and the decoded length. When `buf` is not empty the decoded bytes are
 // stored in it (it holds at least that length: this is the second pass).
@@ -482,7 +490,21 @@ read_string :: fn(p: ^Parser, buf: []u8) -> ParseError!(end: usize, len: usize) 
     t := p.text
     i := p.pos + 1
     n: usize = 0
+    // Sixteen bytes that stand for themselves (verbatim ASCII: other bytes need a UTF-8
+    // check) are taken at once; past sixteen that do not, bytes are taken one by one up to
+    // `scalar_end`, so a string's end does not cost a vector test per byte.
+    scalar_end := i
     while true {
+        if i >= scalar_end {
+            while i + 16 <= t.len {
+                v := B16.load(t[i..])
+                if not (v.lanes_ge(SPACE) & v.lanes_lt(NON_ASCII) & v.lanes_ne(QUOTE) & v.lanes_ne(BACKSLASH)).all() { break }
+                if buf.len > 0 { v.store(buf[n..]) }
+                n += 16
+                i += 16
+            }
+            scalar_end = i + 16
+        }
         if i >= t.len { return !.UnexpectedEnd(t.len) }
         c := t[i]
         if c is '"' { return (end: i, len: n) }
@@ -739,11 +761,27 @@ write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     out := w.out
     out.push('"')
     start: usize = 0
-    for i in 0..s.len {
+    i: usize = 0
+    // As in `read_string`: sixteen verbatim bytes at a time, else sixteen one by one.
+    scalar_end: usize = 0
+    while i < s.len {
+        if i >= scalar_end {
+            while i + 16 <= s.len {
+                v := B16.load(s[i..])
+                if not (v.lanes_ge(SPACE) & v.lanes_ne(QUOTE) & v.lanes_ne(BACKSLASH)).all() { break }
+                i += 16
+            }
+            scalar_end = i + 16
+            if i is s.len { break }
+        }
         c := s[i]
-        if c >= 0x20 and c is not '"' and c is not '\\' { continue }
+        if c >= 0x20 and c is not '"' and c is not '\\' {
+            i += 1
+            continue
+        }
         out.extend(s[start..i])
-        start = i + 1
+        i += 1
+        start = i
         match c {
             '"' => out.extend("\\\"")
             '\\' => out.extend("\\\\")

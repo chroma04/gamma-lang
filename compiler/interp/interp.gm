@@ -261,24 +261,28 @@ pub Machine :: struct {
     filter: ?^Filter
 }
 
+/// The host's standard output or error, where an interpreted program's output goes.
+pub HostStream :: union { Out, Err }
+
 /// Hides what a program writes to its standard output and error up to the first
 /// occurrence of a marker in each (the REPL replays statements this way).
 pub Filter :: struct {
     marker: string
-    hiding: [2]bool
-    pending: [2]List(u8)
+    hiding: [HostStream]bool
+    pending: [HostStream]List(u8)
 }
 
 /// A filter hiding output up to `marker` on both streams if `hide`.
-pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc => Filter(marker: marker, hiding: [2]bool(hide, hide), pending: [2]List(u8)(list(u8), list(u8)))
+pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc {
+    return Filter(marker: marker, hiding: [HostStream]bool(fill: hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
+}
 
-/// Writes `data` to the host's standard output (`fd` 1) or error (2), through the filter.
-host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out {
+/// Writes `data` to the host's standard output or error, through the filter.
+host_write :: fn(m: ^Machine, to: HostStream, data: []const u8) needs Alloc + Err + Out {
     shown := data
     if f := m.filter {
-        i := if fd is 2 { 1 } else { 0 }
-        if f.hiding[i] {
-            p := &f.pending[i]
+        if f.hiding[to] {
+            p := &f.pending[to]
             p.extend(data)
             at := str.find(p.items, f.marker) else {
                 // Only the end can still be part of the marker.
@@ -290,12 +294,15 @@ host_write :: fn(m: ^Machine, fd: u32, data: []const u8) needs Alloc + Err + Out
                 }
                 return
             }
-            f.hiding[i] = false
+            f.hiding[to] = false
             shown = p[at + f.marker.len..p.len]
         }
     }
     if shown.len is 0 { return }
-    if fd is 2 { Err.write(shown) } else { Out.write(shown) }
+    match to {
+        .Out => Out.write(shown)
+        .Err => Err.write(shown)
+    }
 }
 
 /// The allocator of a live heap block in a Debug run, and the call site that allocated

@@ -236,6 +236,19 @@ Versions and what each kind of change means are described in
   table, which the old reader allowed. Syntax errors are worded as `std/toml` words them
   (`expected a value`, `the table is already defined`) and keep their line and column.
 
+### Speed
+
+- `str.find`, and with it `contains`, `count`, `split`, `replace` and the rest of
+  `std/str` that searches, tests sixteen starting positions at once with `#simd` vectors
+  (the first and last byte of the needle), comparing in full only where both match: about
+  3× faster in Fast builds and 7× in Debug builds on a long haystack. The `std/json`
+  parser and writer take sixteen bytes of a string at a time while none needs escaping or
+  a UTF-8 check: parsing about 2× faster in Fast builds.
+- Vectors in Debug builds: `V(fill: x)` is one broadcast rather than a store per lane, and
+  a mask's `all()`, `any()` and `count()` read the mask as whole words rather than lane by
+  lane. A per-lane store was a library call in Debug builds wherever the C library checks
+  object sizes (`_FORTIFY_SOURCE`).
+
 ### Documentation
 
 - Every example in the doc comments of the standard library is now a complete program or

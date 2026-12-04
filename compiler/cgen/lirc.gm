@@ -1324,8 +1324,12 @@ lc_op :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
         }
         .Fill(d, v) => {
             t := c.f.temps[d]
-            .Array(n, elem, _) := fg.g.ty.kind(t) else @unreachable()
+            .Array(n, elem, kind) := fg.g.ty.kind(t) else @unreachable()
             x := c.lc_val(v)
+            if kind is .Simd {
+                c.temps[d] = fg.vec_fill(t, x)
+                return
+            }
             b := fg.tmp_uninit(t)
             if n > 0 and fg.g.ty.size(elem) > 0 {
                 k := fg.fresh()

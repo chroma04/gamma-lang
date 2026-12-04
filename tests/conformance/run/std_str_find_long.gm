@@ -1,0 +1,36 @@
+// std/str: `find` on strings long enough for its sixteen-bytes-at-a-time search agrees
+// with a byte-by-byte search, for matches in every position relative to the chunks,
+// needles whose first or last byte occurs often, and needles that run off the end.
+str :: import "std/str"
+
+naive :: fn(s, needle: string) -> ?usize {
+    if needle.len > s.len { return null }
+    for i in 0..=s.len - needle.len {
+        if s[i..i + needle.len] is needle { return i }
+    }
+    return null
+}
+
+main :: fn() needs Out + Alloc {
+    text := list(u8)
+    for k in 0..90 { text.push(u8('a' + (k * 7 % 5).wrap(u8))) }
+    text.extend("xyzzy")
+    for k in 0..40 { text.push(u8('a' + (k % 3).wrap(u8))) }
+    s := string(text.items)
+    needles := [_]string("a", "x", "xyzzy", "yzzyab", "ab", "ca", "zz", "bcab", "abcabcabcabcabcabcabc", "q", "xyzzyabcabc", "aq")
+    checked: usize = 0
+    found: usize = 0
+    for n in needles {
+        for start in 0..40 {
+            for end in s.len - 40..=s.len {
+                hay := s[start..end]
+                got := str.find(hay, n)
+                if got is not naive(hay, n) { print("mismatch: {} in s[{}..{}]: {}\n", n, start, end, got) }
+                if got is not null { found += 1 }
+                checked += 1
+            }
+        }
+    }
+    print("{} searches, {} found\n", checked, found)
+    print("{} {} {}\n", str.find(s, "xyzzy"), str.find(s, "xyzzyabc"), str.find(s, "cba"))
+}

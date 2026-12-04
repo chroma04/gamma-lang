@@ -79,6 +79,14 @@ vec_store :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
     return res
 }
 
+/// The vector of type `t` whose lanes are all the scalar `x`: one broadcast, where a lane
+/// loop would cost a store per lane in a Debug build.
+vec_fill :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
+    p := vec_parts(fg, t)
+    vt := vec_ty(fg, p.n, p.lane, null)
+    return fg.vec_store(t, str.format("(({}){{0}} + ({})({}))", vt, fg.g.ty.cty(p.lane), x))
+}
+
 /// A value of type `res_t` (a vector or a scalar accumulator is built by the caller)
 /// whose lane `i` is `f(i)` for each of `n` lanes; `f` returns a C expression of the lane
 /// type of `res_t`, which may use the loop index.
@@ -294,15 +302,26 @@ vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: strin
     return acc
 }
 
+/// `all()`, `any()` or `count()` of a mask, a lane being a byte that is 0 or 1: the mask
+/// is read as whole words (at most eight bytes each, at most eight words), so that the
+/// test is a few word operations rather than a loop over the lanes.
 vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> string needs sema.Load {
     n := vec_parts(fg, xt).n
     p := fg.addr_of(xt, v)
-    count := fg.tmp(fg.g.ty.usize_ty(), "0")
-    fg.linef("for (size_t i = 0; i < {}; i++) {} += {}[i];", n, count, p)
+    w := if n < 8 { n } else { 8 }
+    wt := str.format("uint{}_t", w * 8)
+    ones: u64 = 0
+    for _ in 0..w { ones = ones << 8 | 1 }
+    words := list(string)
+    for k in 0..n / w { words.push(str.format("GM_LD({}, (uint8_t *){} + {})", wt, p, k * w)) }
     r: string = match op {
-        .MaskAll => str.format("(uint8_t)({} == {})", count, n)
-        .MaskAny => str.format("(uint8_t)({} != 0)", count)
-        _ => count
+        .MaskAll => str.format("(uint8_t)(({}) == ({}){}ULL)", str.join(words.items, " & "), wt, ones)
+        .MaskAny => str.format("(uint8_t)(({}) != 0)", str.join(words.items, " | "))
+        _ => {
+            counts := list(string)
+            for x in words { counts.push(str.format("(size_t)__builtin_popcountll({})", x)) }
+            str.join(counts.items, " + ")
+        }
     }
     return fg.tmp(t, r)
 }

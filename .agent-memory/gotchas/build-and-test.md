@@ -23,6 +23,9 @@
 - `gamma lint lib/std` fails ("no .gm files"): lint per module dir (`gamma lint lib/std/math`).
 
 ## Diagnosing failures
+- `pkg/archive_subdirectories_add_and_bad_archives` fails in the cloud container on `main`
+  too (s96: the dots.tgz symlink archive is accepted; CI passes). Environmental: ignore it
+  unless you touched compiler/pkg; confirm by building `main` in a worktree.
 - A spurious failure that names a source file ("core module X does not declare Y"): check
   whether some test WRITES into the tree (`find lib tests -newermt …`, or
   `strace -f -e trace=openat harness SUITE | grep O_WRONLY`). Tests must never do that.

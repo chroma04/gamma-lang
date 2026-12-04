@@ -153,8 +153,7 @@ User: "get started with the five big ones (1-5 below), and drop complex numbers"
   literal inference, operators on a core struct): 1 example (julia.gm) + std/complex; the
   checker's hottest entry (`check/expr.gm` `expr`) special-cases complex constants; and it
   is the core privilege C.8 refuses `in` ("a privilege no library type could have").
-- `[E]T` enum-indexed arrays: 0 uses outside tests/. `#simd`: 0 uses in lib/ or examples/
-  (keep: table stakes for a C replacement, but dogfood it in std/str, hash, compress).
+- `[E]T` enum-indexed arrays and `#simd`: NOT dropped; dogfooded s96 (decisions/083).
 - `?x` pattern + `present-only-binding` lint, if implicit unwrap is limited to the top of a
   binding condition (consider only).
 

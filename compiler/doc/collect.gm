@@ -9,39 +9,24 @@ source :: import "../source"
 str :: import "std/str"
 syntax :: import "../syntax"
 
-/// What a public declaration is. The order of `KINDS` is the order of the sections in
-/// the output.
+/// What a public declaration is. The order of the variants is the order of the sections
+/// in the output.
 Kind :: union { Struct, Union, TypeAlias, Effect, Handler, Const, Var, Function, Foreign, Import }
 
-KINDS :: [10]Kind(.Struct, .Union, .TypeAlias, .Effect, .Handler, .Const, .Var, .Function, .Foreign, .Import)
-
-/// The title of the section listing declarations of this kind.
-section :: fn(k: Kind) -> string => match k {
-    .Struct => "Structs"
-    .Union => "Unions"
-    .TypeAlias => "Type aliases"
-    .Effect => "Effects"
-    .Handler => "Handlers"
-    .Const => "Constants"
-    .Var => "Variables"
-    .Function => "Functions"
-    .Foreign => "Foreign functions"
-    .Import => "Imports"
-}
-
-/// What to call the declaration in a warning.
-noun :: fn(k: Kind) -> string => match k {
-    .Struct => "struct"
-    .Union => "union"
-    .TypeAlias => "type alias"
-    .Effect => "effect"
-    .Handler => "handler"
-    .Const => "constant"
-    .Var => "variable"
-    .Function => "function"
-    .Foreign => "foreign block"
-    .Import => "import"
-}
+/// For each kind, the title of the section listing its declarations and what to call one
+/// in a warning.
+NAMES :: [Kind](section: string, noun: string)(
+    Struct: (section: "Structs", noun: "struct"),
+    Union: (section: "Unions", noun: "union"),
+    TypeAlias: (section: "Type aliases", noun: "type alias"),
+    Effect: (section: "Effects", noun: "effect"),
+    Handler: (section: "Handlers", noun: "handler"),
+    Const: (section: "Constants", noun: "constant"),
+    Var: (section: "Variables", noun: "variable"),
+    Function: (section: "Functions", noun: "function"),
+    Foreign: (section: "Foreign functions", noun: "foreign block"),
+    Import: (section: "Imports", noun: "import"),
+)
 
 /// A documented field, variant or operation: its name(s) and its doc comment.
 Member :: struct {
@@ -91,7 +76,7 @@ missing :: fn(m: ^const Module) -> []string needs Alloc {
     }
     for d in m.decls {
         if d.doc is null and d.handler_target is null {
-            out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, noun(d.kind), d.name))
+            out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, NAMES[d.kind].noun, d.name))
         }
     }
     return out.items

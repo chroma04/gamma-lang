@@ -9,8 +9,9 @@ test "integer conversion" ... ok
 test "float conversion and exactness" ... ok
 test "writing a tree" ... ok
 test "the writer" ... ok
+test "long strings, with a special byte anywhere" ... ok
 test "writer errors" ... ok
 test "indented writer output" ... ok
 test "running out of memory ends a parse cleanly" ... ok
 test "random documents survive writing and parsing" ... ok
-15 passed, 0 failed
+16 passed, 0 failed
