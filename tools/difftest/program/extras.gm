@@ -358,7 +358,7 @@ string_builder :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             tmpl.extend(g.rng.pick(SEPS))
             args.push(g.expr(ty, 2))
         }
-        out.write("{}{}.write(\"{}\", {}) else e => {{}}\n", ind2, sb, tmpl.items, join(args.items, ", "))
+        out.write("{}{}.write(\"{}\", {})\n", ind2, sb, tmpl.items, join(args.items, ", "))
         if looped {
             out.write("{}}}\n", ind)
             g.mult = saved_mult
@@ -543,7 +543,7 @@ fiber_blocks :: fn(g: ^Gen, out: ^List(u8)) needs Alloc {
             s1 := g.fresh("st")
             s2 := g.fresh("st")
             cap := 1 + g.rng.below(3)
-            out.write("    {} := chan.channel({}, {}) else trap(\"alloc\")\n    defer {}.deinit()\n    {} := Job(id: {}, ch: &{})\n    {} := Job(id: {}, ch: &{})\n    {}: [FSTACK]u8 = ---\n    {}: [FSTACK]u8 = ---\n", c, it, cap, c, a, 2 * p + 1, c, b, 2 * p + 2, c, s1, s2)
+            out.write("    {} := chan.channel({}, {})\n    defer {}.deinit()\n    {} := Job(id: {}, ch: &{})\n    {} := Job(id: {}, ch: &{})\n    {}: [FSTACK]u8 = ---\n    {}: [FSTACK]u8 = ---\n", c, it, cap, c, a, 2 * p + 1, c, b, 2 * p + 2, c, s1, s2)
             first := format("fiber.spawn(producer, &{}, {}[..])", a, s1)
             second := format("fiber.spawn(consumer, &{}, {}[..])", b, s2)
             if g.rng.chance(50) {

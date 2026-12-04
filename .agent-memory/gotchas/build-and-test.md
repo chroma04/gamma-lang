@@ -74,3 +74,7 @@
   (one 50 MB unit: ~3 min at -Og, more at -O2). Sum: `awk '{s+=$(NF-1)} END{print s}' X.su`.
 - callgrind/the built compiler need ABSOLUTE `GAMMA_STD`/`GAMMA_RUNTIME` when run from
   another directory (relative ones fail silently: 0.75M Ir runs).
+- `tools/test.sh` does NOT run the difftest generator: after removing or changing syntax or
+  a std signature (`x: T : e`, fallible → infallible), rebuild it and run
+  `GAMMA_STD=$PWD/lib/std GAMMA_RUNTIME=$PWD/runtime target/difftest --start 0 --count 300
+  --cc gcc,clang`; CI fails on any "rejected by the compiler" (s95: PR #154 was red on it).

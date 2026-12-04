@@ -37,8 +37,12 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                 out.write("{}{}: {} = {}\n", ind, name, ty_name(ty), e)
                 // A string may point into a buffer that its scope frees, so it is never reassigned.
                 g.push_var(name, ty, ty is not .Str)
+            } else if ty in (.Int(_), .Flt(_)) {
+                // An immutable binding takes its type from its value: a conversion gives it one.
+                out.write("{}{} :: {}({})\n", ind, name, ty_name(ty), e)
+                g.push_var(name, ty, false)
             } else {
-                out.write("{}{}: {} : {}\n", ind, name, ty_name(ty), e)
+                out.write("{}{}: {} = {}\n", ind, name, ty_name(ty), e)
                 g.push_var(name, ty, false)
             }
         }
