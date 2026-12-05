@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-04, s100)
+## State (2026-12-05, s101)
 - `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -35,6 +35,7 @@
   s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
   s100 Safe C lessons (085): difftest dead-value oracle (tools/difftest/memory; found 2
   spec/checker issues, fixed), constant bounds §7.9, no std handle pool (guide idiom).
+  s101 agent CLI follow-ups (079): JSON diagnostics' `spec` field, `gamma doc --brief`.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
@@ -47,8 +48,8 @@
   `#simd` stay, dogfooded s96 (083).
 0. std domains are complete (s91). Optional follow-ups in roadmap/next.md §4 (big
    to_string speed, http keep-alive) only with evidence.
-1. roadmap/next.md, top down (agent-facing follow-ups: decisions/079 "Not done"): tooling gaps (`test --backend=interp`, package manager
-   gaps), testing, language. Performance §2 is empty (077).
+1. roadmap/next.md, top down: tooling gaps, testing (ASan lane, difftest coverage),
+   language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
 3. spec-notes/pain-points.md "Open": flag to the user before acting on the big one.
 

@@ -178,7 +178,7 @@ are lowercase and specific. The `--diag-format=short` flag prints one
 `path:line:col: severity: message` line per diagnostic, followed by a `note` line for each
 secondary location and each attached explanation; the conformance tests match against it.
 `--diag-format=json` prints one JSON object per diagnostic, with byte offsets, lines and
-columns, labels, notes and fixes.
+columns, labels, notes, fixes and the spec sections the text cites (`"spec":["7.6"]`).
 
 A diagnostic may carry *fixes*: source edits that resolve it, each a replacement of a span's
 text. Human-oriented output does not show them, since the message says what to write; the
@@ -1448,7 +1448,9 @@ not to type-check. `collect.gm` reads the `pub` declarations of a module (a dire
 file), copies each signature from the source text between the spans the parser recorded, and
 attaches its `///` comments and the `//!` comments at the top of the module's files.
 `markdown.gm` and `html.gm` render a module and the index of a set of modules, and
-`md_html.gm` is the small Markdown renderer for doc comments (everything is escaped). The
+`md_html.gm` is the small Markdown renderer for doc comments (everything is escaped);
+`brief.gm` renders `--brief`, the signatures alone, each after the first sentence of its doc
+comment, a listing that costs a reader (or an agent's context) about half the page. The
 output depends only on the sources, never on the machine or the time, so the standard library
 reference in `docs/std/` is checked in and a test of the harness fails when it is stale. A
 module with syntax errors is reported with the diagnostics of `gamma check`, and the command

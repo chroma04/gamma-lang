@@ -44,7 +44,7 @@ gitignore :: fn(name: string) -> string needs Alloc {
 /// code, and at the commands that check their work.
 agents_text :: fn(name: string) -> string needs Alloc {
     return str.format(
-        "# Working on {}\n\n{} is a Gamma package (`gamma.toml`). Gamma's rules differ from other languages (effects after\n`needs`, `is` for equality, no shadowing, no implicit conversions), so read `gamma primer` before\nwriting code, and look up a rule a diagnostic cites (§N.M) with `gamma spec N.M`.\n\n- Check after every edit: `gamma check .`\n- Run the tests: `gamma test .`\n- Format: `gamma fmt .`\n- Run: `gamma run .`\n- The API of a library module: `gamma doc std/str` (or `std/fs`, `std/io`, ...)\n",
+        "# Working on {}\n\n{} is a Gamma package (`gamma.toml`). Gamma's rules differ from other languages (effects after\n`needs`, `is` for equality, no shadowing, no implicit conversions), so read `gamma primer` before\nwriting code, and look up a rule a diagnostic cites (§N.M) with `gamma spec N.M`.\n\n- Check after every edit: `gamma check .`\n- Run the tests: `gamma test .`\n- Format: `gamma fmt .`\n- Run: `gamma run .`\n- The API of a library module: `gamma doc std/str` (or `std/fs`, `std/io`, ...); signatures only: `gamma doc --brief std/str`\n",
         name,
         name,
     )

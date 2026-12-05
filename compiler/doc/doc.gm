@@ -9,7 +9,7 @@
 //!
 //! * `load_module` reads one module (a directory of `.gm` files, or a single file);
 //! * `markdown_module`, `html_module` and the `*_index` functions render a `Module` and
-//!   the index of a set of modules;
+//!   the index of a set of modules; `brief_modules` renders the signatures alone;
 //! * `command` is the command-line driver.
 
 arena :: import "std/arena"
@@ -33,6 +33,9 @@ options:
                            index (index.md or index.html); a single module may also go
                            to a file. Without -o one module is printed to stdout
   --all                    document every module below the directory (needs -o)
+  --brief                  print only signatures, each after the first sentence of
+                           its doc comment, as a compact listing; with --all, of every
+                           module below the directory (no -o needed)
   --missing                warn about public declarations and modules without
                            documentation
 ```
@@ -62,6 +65,7 @@ Args :: struct {
     format: Format = .Markdown
     out: ?string = null
     all: bool = false
+    brief: bool = false
     missing: bool = false
 }
 
@@ -82,6 +86,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
         i += 1
         match a {
             "--all" => { opts.all = true }
+            "--brief" => { opts.brief = true }
             "--missing" => { opts.missing = true }
             "-o" => {
                 opts.out = args.get(i) else return !fail("`-o` needs a path")
@@ -105,6 +110,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
         }
     }
     opts.path = path else return !fail("no module given")
+    if opts.brief and opts.format is .Html { return !fail("`--brief` is plain text; it takes no `--format=html`") }
     return opts
 }
 
@@ -138,6 +144,15 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
             for w in missing(&m) { warnings.write("{}\n", w) }
         }
         Err.write(warnings.items)
+    }
+    if args.brief {
+        text := brief_modules(modules)
+        if out := args.out {
+            if load.is_dir(out) { return !fail(str.format("gamma: `--brief` writes one file, and {} is a directory", out)) }
+            return write_file(out, text)
+        }
+        Out.write(text)
+        return
     }
     ext := extension(args.format)
     if out := args.out {

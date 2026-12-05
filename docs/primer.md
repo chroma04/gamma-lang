@@ -8,7 +8,8 @@ everyday idioms, and the tool. It leaves out what is rare; look that up:
 - `gamma spec --search "minimum value"` finds a rule by its words. Results come best first:
   lines with every word (as a word start, or a common synonym), else the closest lines. A
   query with symbols (`"args:"`) is matched exactly.
-- `gamma doc std/fiber` prints a module's API and docs, whose examples are tested.
+- `gamma doc std/fiber` prints a module's API and docs, whose examples are tested;
+  `gamma doc --brief std/fiber` only its signatures, each with one line of doc.
 
 Gamma is a systems language meant to replace C: C layout, no GC, no hidden allocation.
 **Everything a function depends on is in its signature:** failure in `E!T`, absence in
@@ -31,7 +32,7 @@ gamma new DIR                    package: gamma.toml, main.gm
 ```
 
 `--diag-format=short` gives one line per diagnostic, `--diag-format=json` one JSON object
-per line. A program is a `.gm` file or a directory (a module); `main` is the entry point.
+per line (its `spec` field lists the cited sections). A program is a `.gm` file or a directory (a module); `main` is the entry point.
 
 ## Rules that differ (each is a compile error)
 

@@ -178,6 +178,16 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.check(string_is(edit, "text", "and"), "edit text:\n{}", out.err)
     try t.check(int_is(edit, "offset", 26), "edit offset:\n{}", out.err)
     try t.check(int_is(edit, "end_column", 14), "edit end_column:\n{}", out.err)
+    // The sections a message cites, for tools to look up with `gamma spec`.
+    try t.write(kit.join(d, "cites.gm"), "main :: fn() {\n    a := 1\n    _ = a == 2\n}\n")
+    cites := try run_in(t, d, [_]string("check", "--diag-format=json", "cites.gm"))
+    c := try first_json(t, cites.err)
+    spec := member(c, "spec") else return !t.fail("no spec:\n{}", cites.err)
+    first := json.at(spec, 0) else return !t.fail("no cited section:\n{}", cites.err)
+    cited := if .String(id) := first { id } else { "" }
+    try t.check(cited is "7.6", "cited section:\n{}", cites.err)
+    none := member(e, "spec") else return !t.fail("no spec:\n{}", out.err)
+    try t.check(json.at(none, 0) is null, "nothing cited expected:\n{}", out.err)
     return
 }
 

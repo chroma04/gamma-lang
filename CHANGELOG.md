@@ -48,6 +48,13 @@ Versions and what each kind of change means are described in
   has ended in every run (`--oracle-only`, `--print-oracle SEED`).
 - Lint rules `missing-invalidates` and `missing-tied` (allowed by default): a `pub`
   function whose body implies a contract it does not declare; `gamma lint --fix` adds it.
+- `gamma doc --brief` prints only the signatures of a module's public declarations, each
+  after the first sentence of its doc comment: about half the size of the full page, for
+  a quick look at an API (`gamma doc --brief std/str`). With `--all` it lists every
+  module below a directory.
+- `--diag-format=json` gives each diagnostic a `spec` field: the sections of the
+  specification its message, labels and notes cite (`"spec":["7.6"]`), so that a tool can
+  run `gamma spec 7.6` without parsing the message.
 
 ### Changed
 

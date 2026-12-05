@@ -31,9 +31,8 @@ Linguist/nvim-treesitter submissions. (Private vulnerability reporting: enabled.
   relies on %LOCALAPPDATA%'s ACL.) Windows-only code paths (spawn, install.ps1,
   gm_fs_open_dir) are exercised only by Windows CI.
 
-- Agent-facing CLI follow-ups (decisions/079 "Not done"): cited sections in JSON
-  diagnostics, `gamma doc --brief`. Re-run the cold-agent trial after big primer edits (trial 3
-  validated the compressed one).
+- Agent-facing CLI: follow-ups done s101 (decisions/079). Re-run the cold-agent trial
+  after big primer edits (trial 3 validated the compressed one).
 
 ## 2. Performance (measure first; callgrind recipe in docs/contributing.md)
 Empty: s85 (decisions/077) did or dropped every follow-up. Leftovers noted there (payload

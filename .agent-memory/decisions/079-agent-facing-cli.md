@@ -96,7 +96,17 @@ Checked queries: "minimum value" → §20.3 row; "interface" → §16.3/§16.9; 
 from expr.gm `field` for `U.V` on an integer type): error + fix `@max_value(T)` (source
 text of the type). Conformance check/integer_limits_are_intrinsics.gm; fix suite BROKEN.
 
-## Not done (candidates, in order of expected value)
-1. `--diag-format=json`: add the cited sections as a field (`"spec": ["7.6"]`) so tools
-   need not parse the message.
-2. `gamma doc --brief` (signatures only) for token economy; the page of std/str is ~10 KB.
+## Follow-ups done (s101)
+- JSON diagnostics carry `"spec":[...]`, the sections cited (`§N.M`) in message, labels and
+  notes, deduplicated in order of appearance; always present (empty array), last field
+  (keys stay sorted). Parser = diag.gm `citation`, the same rule as the harness's
+  section_citations test (appendix letters A–Z, trailing `.` dropped). LSP unchanged.
+- `gamma doc --brief` (doc/brief.gm): `//! name: summary`, then per declaration
+  `/// first sentence` + signature, in section order, no blank lines; member docs dropped;
+  `// when …` condition lines go before the doc line. `--all` works without `-o` (modules
+  separated by a blank line); `-o FILE` only (a directory is an error); `--format=html` is
+  an error. Sizes: std/str 5.0 KB vs 10.2 KB page; all of lib/std 111 KB vs 259 KB.
+  Golden: tests/doc/golden/shapes.brief. Primer, AGENTS.md scaffold, guide mention it.
+
+## Not done
+- Nothing queued. Re-run the cold-agent trial after big primer edits.

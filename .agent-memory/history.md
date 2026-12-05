@@ -123,3 +123,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   oracle (model of §15.6/§15.7 + run simulation); it found a false rejection (free of one
   arena block killed the others) and a spec/checker wording gap (forget on dead locals);
   constant bounds as compile errors (§7.9); generational pool kept out of std (guide idiom).
+- s101 (user: "pick some roadmap items"): decisions/079 follow-ups: `--diag-format=json`
+  `spec` field (diag.gm citations), `gamma doc --brief` (doc/brief.gm, `--all` to stdout).

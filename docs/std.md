@@ -131,4 +131,6 @@ gamma doc lib/std --all -o docs/std
 
 `tools/test.sh --test doc` fails while the checked-in files are out of date. The same
 command documents your own packages: `gamma doc <package root> -o <dir>`
-(`--format=html` for a browsable site).
+(`--format=html` for a browsable site). `gamma doc --brief std/str` prints only the
+signatures, each with the first sentence of its doc, and `gamma doc --brief --all lib/std`
+lists the whole library that way.

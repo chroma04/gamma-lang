@@ -1,0 +1,84 @@
+//! shapes: A second file of the module.
+/// Options in a table:
+Options :: struct {
+    pub a: bool = false
+    pub b: bool = false
+}
+/// A point in the plane.
+Point :: struct {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    // private fields omitted
+}
+/// A pair of values of one type.
+Pair :: struct(T: type) where Eq(T) {
+    pub first, second: T
+}
+/// Counts the shapes it hears about.
+Counter :: struct {
+    pub n: u32 = 0
+}
+/// Where a value is stored.
+#c_union
+Slot :: union {
+    Empty
+    Int: i64
+    Float: f64
+}
+/// A shape.
+Shape :: union(u8) {
+    Circle: f64
+    Square: f64
+}
+/// A pointer to a point.
+PointRef :: ^Point
+/// A function that measures a shape.
+Measure :: fn(s: ^const Shape) -> f64
+/// A list of points.
+Points :: List(Point)
+/// Reports what happens to shapes.
+Events :: effect {
+    created: fn(s: ^const Shape)
+    abort: esc(reason: string) -> never
+    name: ctl(s: ^const Shape) -> string
+}
+/// Counts creations.
+handler Events for ^Counter
+/// The number of sides of a triangle.
+SIDES :: u8(3)
+/// A rational approximation of pi.
+PI_APPROX :: 355.0 / 113.0
+NO_DOC :: i32(7)
+/// A long table is not shown, only its type.
+TABLE :: [25]u32(...)
+// when target.os is .Windows
+UNIT :: "inch"
+// otherwise
+/// Meters, except on Windows.
+UNIT :: "meter"
+/// The last shape made, for debugging.
+last := Shape.Circle(0.0)
+/// Whether to print every shape.
+verbose: bool = false
+/// The unit square.
+unit_square :: fn() -> Shape
+/// A circle of the given radius.
+circle :: fn(radius: f64) -> Shape
+/// The area of `s`, in square meters.
+area :: fn(s: ^const Shape) -> f64
+/// Copies `n` shapes with the allocator in effect.
+copy_all :: fn(
+    T: type,
+    from: []const T,
+    n :: usize = 1,
+    notify: ^fn(s: ^const T) needs Events,
+) -> AllocError![]T needs Alloc + Events where Plain(T)
+#inline
+twice :: fn(x: f64) -> f64
+undocumented :: fn()
+/// Foreign helpers.
+native :: foreign "m" {
+    sqrt :: fn(x: f64) -> f64 needs not
+}
+/// Another name for the allocator module.
+alloc_mod :: import "std/fixed_buffer"

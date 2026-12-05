@@ -312,6 +312,17 @@ test "Markdown output" {
     }
 }
 
+test "brief output" {
+    a := arena.new()
+    defer a.deinit()
+    with a.allocator() {
+        m := read_text("//! Text. More.\n\n/// Doubles. Long story.\npub twice :: fn(x: i32) -> i32 => x * 2\n\npub Raw :: struct {\n    pub x: i32\n}\n")
+        expect_eq(brief_module(&m), "//! m: Text.\nRaw :: struct {\n    pub x: i32\n}\n/// Doubles.\ntwice :: fn(x: i32) -> i32\n")
+        bare := read_text("pub f :: fn() {}\n")
+        expect_eq(brief_modules([_]Module(bare, bare)[..]), "//! m\nf :: fn()\n\n//! m\nf :: fn()\n")
+    }
+}
+
 test "HTML output is escaped and has unique anchors" {
     a := arena.new()
     defer a.deinit()
@@ -360,6 +371,9 @@ test "command line" {
     a := arena.new()
     defer a.deinit()
     with a.allocator() {
+        b := cli("--brief x")!
+        expect(b.brief and not b.all)
+        expect(cli("--brief --format=html x") is !_)
         o := cli("x --format=html --all --missing -o out")!
         expect_eq(o.path, "x")
         expect(o.format is .Html)
