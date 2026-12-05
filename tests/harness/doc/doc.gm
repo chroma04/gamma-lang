@@ -16,6 +16,7 @@ str :: import "std/str"
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "fixture_markdown", run: fixture_markdown))
     out.push(kit.Test(name: "fixture_html", run: fixture_html))
+    out.push(kit.Test(name: "fixture_brief", run: fixture_brief))
     out.push(kit.Test(name: "private_declarations_are_omitted", run: private_declarations_are_omitted))
     out.push(kit.Test(name: "html_is_escaped", run: html_is_escaped))
     out.push(kit.Test(name: "output_is_deterministic", run: output_is_deterministic))
@@ -68,6 +69,26 @@ fixture_markdown :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch(t.name)
     _ = try doc_ok(t, [_]string("--all", "-o", dir, FIXTURE))
     try check_golden(t, "index.md", try t.read(kit.join(dir, "index.md")))
+    return
+}
+
+/// `--brief` prints the signatures, to stdout or to the file of `-o`; with `--all`, of
+/// every module below the directory.
+fixture_brief :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    out := try doc_ok(t, [_]string("--brief", FIXTURE))
+    try check_golden(t, "shapes.brief", out.out)
+    dir := try t.scratch(t.name)
+    file := kit.join(dir, "api.txt")
+    _ = try doc_ok(t, [_]string("--brief", "-o", file, FIXTURE))
+    try t.expect_text("the -o file", out.out, try t.read(file))
+    all := try doc_ok(t, [_]string("--brief", "--all", "tests/doc/fixture"))
+    // Below the directory given, the module is named by its path from there.
+    try t.expect_text("--all of the fixture's parent", str.replace_alloc(out.out, "//! shapes:", "//! fixture/shapes:"), all.out)
+    std := try doc_ok(t, [_]string("--brief", "std/str"))
+    try t.expect_contains("gamma doc --brief std/str", std.out, "//! std/str: ")
+    try t.expect_contains("gamma doc --brief std/str", std.out, "\nsplit_once :: fn(s, sep: string)")
+    to_dir := try doc(t, [_]string("--brief", "-o", dir, FIXTURE))
+    try t.check(to_dir.code() is 1, "--brief -o <directory> ended with {}", to_dir.status)
     return
 }
 

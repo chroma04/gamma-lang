@@ -1,0 +1,44 @@
+// Brief output (`gamma doc --brief`): the signatures of a module's public declarations,
+// each after the first sentence of its doc comment, as a compact listing.
+
+str :: import "std/str"
+
+/// The brief listing of one module: a `//!` line with its name and summary, then each
+/// declaration as a `///` line with the first sentence of its doc comment (if it has one)
+/// followed by its signature, in the order of the sections of the full page.
+brief_module :: fn(m: ^const Module) -> string needs Alloc {
+    out := list(u8)
+    out.write("//! {}", m.name)
+    head := first_sentence(m.doc)
+    if head.len > 0 { out.write(": {}", head) }
+    out.push('\n')
+    for kind in @variants(Kind) {
+        for d in m.decls {
+            if d.kind is not kind { continue }
+            // A declaration under `when` starts with its condition as a comment line,
+            // which goes before the doc comment.
+            sig := d.sig
+            while sig.starts_with("// ") {
+                end := (str.find(sig, "\n") else sig.len - 1) + 1
+                out.extend(sig[0..end])
+                sig = sig[end..]
+            }
+            if doc := d.doc {
+                line := first_sentence(doc)
+                if line.len > 0 { out.write("/// {}\n", line) }
+            }
+            out.write("{}\n", sig)
+        }
+    }
+    return out.items
+}
+
+/// The brief listings of `modules`, separated by blank lines.
+brief_modules :: fn(modules: []const Module) -> string needs Alloc {
+    out := list(u8)
+    for i, m in enumerate(modules) {
+        if i > 0 { out.push('\n') }
+        out.extend(brief_module(&m))
+    }
+    return out.items
+}

@@ -69,9 +69,12 @@ markdown_index :: fn(title: string, modules: []const Module) -> string needs All
 }
 
 /// The first sentence of the module's documentation.
-summary :: fn(m: ^const Module) -> string needs Alloc {
-    para := m.doc
-    if i := str.find(m.doc, "\n\n") { para = m.doc[0..i] }
+summary :: fn(m: ^const Module) -> string needs Alloc => first_sentence(m.doc)
+
+/// The first sentence of the first paragraph of `doc`, on one line.
+first_sentence :: fn(doc: string) -> string needs Alloc {
+    para := doc
+    if i := str.find(doc, "\n\n") { para = doc[0..i] }
     line := squash(para)
     if i := str.find(line, ". ") { return line[0..i + 1] }
     return line

@@ -153,7 +153,7 @@ gamma remove json             # remove a dependency
 gamma cache clean --older-than=30  # drop unused fetched packages and native builds
 gamma fmt file.gm            # format source files in place (files or directories)
 gamma fmt --check dir        # list the files that are not formatted; exit 1 if any
-gamma doc dir                # API documentation of a module, as Markdown (--format=html, -o, --all)
+gamma doc dir                # API documentation of a module, as Markdown (--format=html, -o, --all, --brief)
 gamma repl                   # an interactive read-eval-print loop (see the getting-started chapter)
 gamma lsp                    # the language server, for editors
 gamma primer                 # a short briefing on the language and the tool, for people and coding agents
