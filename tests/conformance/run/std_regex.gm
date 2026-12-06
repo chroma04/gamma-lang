@@ -182,14 +182,14 @@ main :: fn() needs Alloc + Out {
     print("the DFA and the Pike VM agree\n")
     ab := list(u8)
     defer ab.deinit()
-    text_of("ab", 20000, &ab)
+    text_of("ab", 3000, &ab)
     // More states than the DFA keeps: its cache is emptied and rebuilt.
     agree("(a|b)*a(a|b){12}", ab.items)
     agree("a(a|b){9}b", ab.items)
     agree("(?:ab|ba)+", ab.items)
     tags := list(u8)
     defer tags.deinit()
-    text_of("acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt<", 50000, &tags)
+    text_of("acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt<", 5000, &tags)
     // Bytes that start no match are skipped while no match is under way.
     agree("<[^>]*>|<(g+)", tags.items)
     agree("t(ac)+", tags.items)

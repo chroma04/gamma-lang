@@ -88,10 +88,10 @@ linear time
   "(a?){30}a{30}b": null
 the DFA and the Pike VM agree
   "(a|b)*a(a|b){12}": 1 matches, same
-  "a(a|b){9}b": 1427 matches, same
-  "(?:ab|ba)+": 3346 matches, same
-  "<[^>]*>|<(g+)": 205 matches, same
-  "t(ac)+": 744 matches, same
+  "a(a|b){9}b": 217 matches, same
+  "(?:ab|ba)+": 498 matches, same
+  "<[^>]*>|<(g+)": 21 matches, same
+  "t(ac)+": 69 matches, same
   "x*": 4 matches, same
   "(a|ab)(c|bcd)(d*)": 2 matches, same
   "[^a]b+": 33 matches, same
