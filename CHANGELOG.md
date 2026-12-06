@@ -55,9 +55,26 @@ Versions and what each kind of change means are described in
 - `--diag-format=json` gives each diagnostic a `spec` field: the sections of the
   specification its message, labels and notes cite (`"spec":["7.6"]`), so that a tool can
   run `gamma spec 7.6` without parsing the message.
+- `bench/game/`: the ten problems of the Computer Language Benchmarks Game (n-body,
+  spectral-norm, mandelbrot, fannkuch-redux, fasta, reverse-complement, k-nucleotide,
+  binary-trees, pidigits, regex-redux), with how to build, check and time them against
+  the C programs in `bench/game/README.md`.
+- `Arena.reset` (`std/arena`) empties an arena for reuse, keeping its latest chunk, so a
+  loop that fills and empties an arena stops going back to the heap.
 
 ### Changed
 
+- **`std/regex` searches with a lazy DFA.** A search looks at each byte of the text once,
+  on a DFA built from the pattern as the text needs its states, kept in memory allocated
+  with the regex; the backtracking-free simulation (the Pike VM) now runs only where the
+  DFA cannot go: patterns with anchors or word boundaries, non-ASCII text that the
+  pattern could match as characters, and the groups of a match when they are asked for.
+  The regex-redux benchmark (50 MB of DNA) runs in 1.1 s instead of 12.6 s.
+- Scalar named constants (integers, floats, `bool`) are compiled to their values instead
+  of loads from static storage, so the C compiler folds them: a constant in a hot loop no
+  longer costs a memory access.
+- `HashMap.entry` inlines its lookup, `io.read_to_list` appends each read in one block,
+  and the inner loops of `std/big` keep their slices in locals.
 - **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
   after a call that may free or move the memory a pointer or slice points into on some
   path, for any container with contracts and for functions whose bodies grow a list,

@@ -61,3 +61,15 @@ deinit :: fn(a: ^Arena)
 ```
 
 Releases every chunk; the arena is empty again and can be reused.
+
+### `reset`
+
+```gamma
+#invalidates(a)
+reset :: fn(a: ^Arena)
+```
+
+Releases every allocation, like `deinit`, but keeps the most recent chunk (the
+largest) for the allocations that follow, so an arena that is filled and emptied over
+and over stops asking its parent for memory once its chunk is big enough. Blocks from
+before the reset are dead (§15.6). `deinit` still releases the kept chunk.

@@ -155,6 +155,35 @@ float_value :: fn(lw: ^Lw, e: ^Expr, x: f64) -> Value needs Alloc => match lw.s.
     _ => lw.escape(e)
 }
 
+/// The value of the constant declared at `span`, read as type `t`, if it is an integer,
+/// a float or a `bool` of at most 8 bytes whose value is known.
+const_word :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?Value needs Alloc {
+    id := lw.s.const_id(span, t) else return null
+    cell := lw.s.consts[id.wrap(usize)].cell else return null
+    return match cell.v {
+        .Int(x) => {
+            // As for a literal, a negative value is sign-extended to 64 bits.
+            signed := match lw.s.tys.kind(t) {
+                .Int(sg, _) => sg
+                .Isize => true
+                _ => false
+            }
+            w := (8 * lw.s.layout(t).size).to(u32)
+            if w > 64 { return null }
+            bits := x.wrap(u64)
+            if signed and w < 64 and (bits >> (w - 1)) & 1 is 1 { bits |= ~u64(0) <<% w }
+            lw.word(t, bits)
+        }
+        .Bool(b) => lw.word(t, if b { 1 } else { 0 })
+        .Float(x) => match lw.s.tys.kind(t) {
+            .Float(32) => .Word(t, u64(x.to(f32).bits(u32)))
+            .Float(64) => .Word(t, x.bits(u64))
+            _ => null
+        }
+        _ => null
+    }
+}
+
 /// The scalar constant of type `t` with these bits, if `t` is a scalar of at most 8 bytes.
 word :: fn(lw: ^Lw, t: Ty, bits: u64) -> ?Value needs Alloc {
     match lw.s.tys.kind(t) {
@@ -260,6 +289,9 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
             return .Temp(d)
         }
         .Local(_), .Upvar(_), .Global(_), .Const(_), .Deref(_), .Field(_), .Index(_) => {
+            // A scalar constant is its value, which the C compiler can fold, rather than
+            // a load from its storage.
+            if .Const(_, span) := e.kind and w := lw.const_word(span, e.ty) { return w }
             if .Field(base, index) := e.kind and lw.is_bits(base.ty) {
                 whole := lw.expr(base)
                 d := lw.temp(e.ty)
