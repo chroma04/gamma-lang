@@ -237,7 +237,7 @@ vec_blend :: fn(fg: ^FnGen, t: Ty, m: string, a: string, b: string) -> string ne
 /// Whether `op` is a vector builtin (`vector_builtin_values`).
 is_vector_builtin :: fn(op: tir.Builtin) -> bool => match op {
     .LaneEq, .LaneNe, .LaneLt, .LaneLe, .LaneGt, .LaneGe, .ReduceSum, .ReduceMin, .ReduceMax => true
-    .MaskAll, .MaskAny, .MaskCount, .Select, .LaneMin, .LaneMax, .LaneAbs, .LaneConvert, .LaneMap(_) => true
+    .MaskAll, .MaskAny, .MaskCount, .MaskFirst, .Select, .LaneMin, .LaneMax, .LaneAbs, .LaneConvert, .LaneMap(_) => true
     .Shuffle(_), .Swizzle, .VecLoad, .VecStore => true
     _ => false
 }
@@ -249,6 +249,7 @@ vector_builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builti
         .LaneEq, .LaneNe, .LaneLt, .LaneLe, .LaneGt, .LaneGe => return fg.vec_compare(op, tys[0], vals[0], vals[1])
         .ReduceSum, .ReduceMin, .ReduceMax => return try fg.vec_reduce(span, op, tys[0], vals[0])
         .MaskAll, .MaskAny, .MaskCount => return fg.vec_mask_test(t, op, tys[0], vals[0])
+        .MaskFirst => return fg.vec_mask_first(t, tys[0], vals[0])
         .Select => return fg.vec_select(t, tys[0], vals[0], vals[1], vals[2])
         .LaneMin, .LaneMax, .LaneAbs => return try fg.vec_minmax_abs(span, t, op, vals)
         .LaneConvert => return fg.vec_convert(t, tys[0], vals[0])
@@ -325,6 +326,31 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
         }
     }
     return fg.tmp(t, r)
+}
+
+/// `m.first()`: each word of the mask's lane bytes, the first nonzero one's lowest set
+/// lane found by counting zero bits from the lane-0 end.
+vec_mask_first :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.Load {
+    n := vec_parts(fg, xt).n
+    p := fg.addr_of(xt, v)
+    w := if n < 8 { n } else { 8 }
+    wt := str.format("uint{}_t", w * 8)
+    at := fg.tmp(fg.g.ty.usize_ty(), str.format("{}", n))
+    for k in 0..n / w {
+        x := fg.fresh_tmp()
+        fg.linef("{} {} = GM_LD({}, (uint8_t *){} + {});", wt, x, wt, p, k * w)
+        // Lane 0 is the lowest byte on a little-endian target, the highest otherwise.
+        fg.linef("if ({} == {} && {} != 0) {} = {} + (__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ ? (size_t)__builtin_ctzll({}) : (size_t)__builtin_clzll({}) - {}) / 8;", at, n, x, at, k * w, x, x, 64 - w * 8)
+    }
+    res := fg.tmp_uninit(t)
+    fg.linef("if ({} == {}) {{", at, n)
+    none := fg.make_none(t)
+    fg.linef("    {} = {};", res, none)
+    fg.line("} else {")
+    some := fg.make_some(t, at)
+    fg.linef("    {} = {};", res, some)
+    fg.line("}")
+    return res
 }
 
 vec_select :: fn(fg: ^FnGen, t: Ty, mt: Ty, m: string, a: string, b: string) -> string needs sema.Load {

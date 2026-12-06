@@ -89,6 +89,8 @@ HandlerBreak :: struct {
     handler_: u32
     ty: Ty
     span: source.Span
+    /// The value, which the `with` may wrap into its optional or result type.
+    value: ?^Expr = null
 }
 
 /// A nested function of the body, finished with it: it shares the body's literal
@@ -162,6 +164,7 @@ LabelBreak :: struct {
     label: u32
     ty: Ty
     span: source.Span
+    value: ?^Expr = null
 }
 
 /// Where a fix adds an effect to a function's signature.

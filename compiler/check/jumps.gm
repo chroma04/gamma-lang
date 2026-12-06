@@ -189,7 +189,7 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
                     // Checked against the `with`'s value once the `with` is finished (§12.7).
                     v = cx.break_value(value, expect)
                     ty := if x := v { if t := expect { t } else { x.ty } } else { cx.s.tys.unit() }
-                    cx.label_breaks.push(LabelBreak(depth: depth, label: info.id, ty: ty, span: span))
+                    cx.label_breaks.push(LabelBreak(depth: depth, label: info.id, ty: ty, span: span, value: v))
                 }
             }
             return tir.mk(nv, .Break(tir.BreakExpr(target: .Label(levels: levels, label: info.id), value: v)), span)
@@ -208,7 +208,7 @@ break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.S
             }
             v := cx.break_value(value, c.with_expect)
             ty := if x := v { if t := c.with_expect { t } else { x.ty } } else { cx.s.tys.unit() }
-            if h := c.handler_ { cx.handler_breaks.push(HandlerBreak(handler_: h, ty: ty, span: span)) }
+            if h := c.handler_ { cx.handler_breaks.push(HandlerBreak(handler_: h, ty: ty, span: span, value: v)) }
             if f := c.decl_clause { cx.s.decl_clause_breaks.push(sema.DeclBreak(fn_id: f, ty: cx.infer.resolve(cx.s, ty), span: span)) }
             return tir.mk(nv, .Break(tir.BreakExpr(target: .InstallingWith, value: v)), span)
         }

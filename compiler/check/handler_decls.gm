@@ -109,7 +109,7 @@ declare_handler :: fn(s: ^Sema, module: usize, h: ^const ast.HandlerDecl) needs 
         found := decl_clause(h, o.name)
         if ci := found and o.kind is not .Fn and clause_may_break(s, &h.clauses[ci]) { exits = true }
         if found is null and o.default is null {
-            s.error(h.span, str.format("this handler has no clause for the operation `{}`", o.name))
+            missing_decl_clause(s, h, &eref, &o, &effects)
             continue
         }
         // The first clause parameter is the handler value itself.
@@ -393,4 +393,29 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         out.push(id)
     }
     return out.items
+}
+
+/// Reports the clause for operation `o` that handler declaration `h` lacks. A handler that
+/// itself needs the effect it handles is offered a clause passing the operation on to the
+/// handler outside, which is what most such clauses do; the choice stays written, since
+/// a handler of `Alloc` decides what running out of memory means (§15.2).
+missing_decl_clause :: fn(s: ^Sema, h: ^const ast.HandlerDecl, eref: ^const types.EffectRef, o: ^const sema.OpInfo, effects: ^const types.EffectSet) needs Alloc {
+    d := diag.error(h.span, str.format("this handler has no clause for the operation `{}`", o.name))
+    needs_itself := false
+    for e in effects.effects {
+        if e.eff is eref.eff { needs_itself = true }
+    }
+    if needs_itself and o.kind is not .Ctl and h.span.hi > h.span.lo {
+        names := list(string)
+        for p in o.params { names.push(p.name) }
+        args := str.join(names.items, ", ")
+        params := if args.len > 0 { str.format("self, {}", args) } else { "self" }
+        eff := s.effects[eref.eff].name
+        clause := str.format("{}({}) => {}.{}({})", o.name, params, eff, o.name, args)
+        d.add_note("this handler needs the effect itself, so the clause can pass the operation on to the handler outside")
+        // Before the closing `}` of the declaration.
+        end := source.Span(file: h.span.file, lo: h.span.hi - 1, hi: h.span.hi - 1)
+        d.add_fix(str.format("pass it on: `{}`", clause), end, str.format("    {}\n", clause))
+    }
+    s.emit(d)
 }

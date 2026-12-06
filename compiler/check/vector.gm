@@ -179,6 +179,12 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
             }
             return builtin(op, mask_ty(tys, len), [2]^Expr(recv, y)[..], span)
         }
+        "first" => {
+            // The index of the first set lane (§5.6.2).
+            if not cx.arity(args, 0, n, span) { return error_expr(cx.s, span) }
+            if not tys.is_bool(lane) { return cx.lane_needs(n, vt, "a mask (`bool` lanes)", span) }
+            return builtin(.MaskFirst, tys.optional(tys.usize_ty()), one[..], span)
+        }
         "all", "any", "count" => {
             if not cx.arity(args, 0, n, span) { return error_expr(cx.s, span) }
             if not tys.is_bool(lane) { return cx.lane_needs(n, vt, "a mask (`bool` lanes)", span) }

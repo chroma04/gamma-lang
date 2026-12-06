@@ -42,6 +42,19 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
         bt := cx.infer.resolve(cx.s, b.ty)
         agrees := bt is ty
         if not agrees and (tys.has_infer(bt) or tys.has_infer(ty)) { agrees = cx.infer.unify(tys, bt, ty) is not !_ }
+        // A value of the type the `with`'s optional or result wraps is wrapped, as a
+        // `return` value is (§6.4, §12.7.1).
+        if not agrees and not tys.is_error(ty) and tys.kind(bt) is not .Never {
+            if v := b.value {
+                // A literal bound with `::` and installed again was wrapped already.
+                if cx.infer.resolve(cx.s, v.ty) is ty {
+                    agrees = true
+                } else if cx.wraps_into(bt, ty) {
+                    v^ = cx.coerce(tir.mk(v.ty, v.kind, v.span), ty)^
+                    agrees = true
+                }
+            }
+        }
         if tys.kind(bt) is not .Never and not tys.is_error(bt) and not tys.is_error(ty) and not agrees {
             cx.error(b.span, str.format("this `break` gives the `with` a `{}`, but its value is `{}`", cx.show(bt), cx.show(ty)))
         }
@@ -61,6 +74,21 @@ with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> 
     }
     if not value and tys.kind(body.ty) is .Never and breaks.len is 0 and not decl_exits { ty = tys.never_ty() }
     return tir.mk(ty, .With(tir.WithExpr(label: label, handlers: hs.values.items, on: on, body: body)), span)
+}
+
+/// Whether a value of type `src` converts to `target` by wrapping: `target` is `?T` or
+/// `E!T` and `src` is (or unifies with) `T`.
+wraps_into :: fn(cx: ^FnCx, src, target: Ty) -> bool needs Alloc {
+    tys := &cx.s.tys
+    inner := match tys.kind(target) {
+        .Optional(t) => t
+        .Result(_, ok) => ok
+        _ => return false
+    }
+    if tys.kind(src) in (.Optional(_), .Result(_)) { return false }
+    if src is inner { return true }
+    if tys.has_infer(src) or tys.has_infer(inner) { return cx.infer.unify(tys, src, inner) is not !_ }
+    return false
 }
 
 /// The handlers a `with` installs, as checked by `with_handlers`.
@@ -281,7 +309,7 @@ with_breaks :: fn(cx: ^FnCx, literal_ids: []const u32, label: u32) -> List(Handl
     while k < cx.label_breaks.len {
         b := cx.label_breaks[k]
         if b.label is label and b.depth is depth {
-            breaks.push(HandlerBreak(handler_: 0, ty: b.ty, span: b.span))
+            breaks.push(HandlerBreak(handler_: 0, ty: b.ty, span: b.span, value: b.value))
             _ = cx.label_breaks.remove(k)
         } else {
             k += 1

@@ -10,18 +10,9 @@ Before flagging, check "Settled" below: those are decided.
   error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
   removed from compiler/). Still only proposed: `b is 'é'` never
   matching bytes, `s.show(t)` strings only to format again (376).
-- Vector masks have no "index of the first set lane" (s96, std/str find, once): the
-  candidate loop tests all 16 lanes after `.any()`. Candidate: mask `first() -> ?usize`
-  (movemask+ctz); would also enable deflate's match-length compare (083). Add only if a
-  second use appears.
 - Small helper fns are costly in Debug builds (s96, std/json masks): frame + backtrace +
   0xDD poison per call; inlining the expression made Debug parse 1.8× faster. Not a
   language issue; consider cheaper frames for leaf fns without locals' addresses taken.
-- `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
-  `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
-  bare `null` fallback always discards the error (uniform whatever T is); conformance
-  run/else_null_on_optional_result.gm. Idiom: `got := x else break; v := got else break`.
-  If it recurs, consider a diagnostic note when `??S` meets an expected `S`.
 - Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
   `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
   options and positionals, so the program takes `args[0]` as the command itself).
@@ -50,6 +41,9 @@ Before flagging, check "Settled" below: those are decided.
   vtable costs binary-trees ~12% (devirtualization idea, 086).
 
 ## Settled — do not re-flag (reason)
+- s103 sweep (decisions/087): mask `first()` added; `break v` wraps into the `with`'s
+  `?T`/`E!T`; missing forwarding clause gets a fix-it (no default); `x else null` → `??S`
+  rejected (uniform per type, §16.1); `--cpu` rejected (cflags/CFLAGS, guide 04).
 - Borrowed results a reused buffer overwrites (s90 csv): field-path contracts
   `#tied(r.fields)`/`#invalidates(r.buf, …)` make the kept record a compile error (087 §2).
 - Compile-time value parameters: re-opened by the user s103, now `const N: usize`

@@ -36,3 +36,34 @@ unless new evidence (a count) appears.
   inline and overwritten, not freed or moved (contracts are about lifetime, §15.6).
 - The std rule stays: "valid until the next call" in the first sentence, plus a keeping
   form; now also the contract.
+
+## 3. `break v` from a clause not coerced to the `with`'s type (s95 editor): FIXED
+- A `break v` to a `with` (clause of a handler literal, or its label) now wraps into the
+  `with`'s `?T`/`E!T` as a `return` does (spec §12.7.1 "The `with`'s value").
+  check/handlers.gm `wraps_into` + rewriting the break's value node in place
+  (`HandlerBreak.value`, `LabelBreak.value`); a literal bound with `::` and installed
+  twice is not wrapped twice. Handler-declaration clauses still need the exact type (one
+  declaration serves many `with`s). Test run/with_break_wraps.gm.
+
+## 4. Forwarding `exhausted` in every custom `handler Alloc for T`: fix-it, no default
+- Rejected a forwarding default: the `Alloc` handler is where OOM policy is decided
+  (§15.2, 082 item 1); a silent default would decide it unseen. Instead any handler
+  declaration that `needs` the effect it handles gets, for a missing non-`ctl` clause, a
+  note + fix inserting `op(self, a…) => Eff.op(a…)` (check/handler_decls.gm
+  `missing_decl_clause`; harness fix `fix_forwarding_clause`).
+
+## 5. `x else null` on `E!?S` is `??S`: REJECTED (principled)
+- Flattening for a bare `null` would make `else null` mean different things per type,
+  and inside a generic body with `T = ?S` per instantiation, against "checked once"
+  (§16.1). The mismatch error already shows `?S` vs `S`. Idiom stays in the guide.
+
+## 6. `#simd` needs `-march`: no `--cpu`, documented instead
+- `cflags` in a `gamma.toml` profile and `CFLAGS` already carry it; a portable `cpu` key
+  would need a per-compiler/per-target mapping (x86 `-march`, aarch64 `-mcpu`, wasm
+  `-msimd128`) for one benchmark. Guide 04-types.md now says how (x86-64-v3, native).
+
+## 7. Mask `first()`: DONE (second use appeared: core `index_of`, fannkuch count)
+- `m.first() -> ?usize`: TIR `Builtin.MaskFirst`; cgen/vector.gm `vec_mask_first` (8-byte
+  words, ctz on little-endian, clz minus padding on big-endian, chosen by
+  `__BYTE_ORDER__`); interp/vector.gm loop. Test run/vector_mask_first.gm (2..64 lanes).
+  s390x path only exercised by the CI lane.

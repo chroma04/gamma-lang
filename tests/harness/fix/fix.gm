@@ -10,6 +10,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     out.push(kit.Test(name: "fix_changes_only_the_files_of_the_package", run: fix_changes_only_the_files_of_the_package))
     out.push(kit.Test(name: "json_diagnostics_have_locations_and_fixes", run: json_diagnostics_have_locations_and_fixes))
     out.push(kit.Test(name: "fix_stray_braces_chained_comparisons_and_assignment_in_conditions", run: fix_stray_braces_chained_comparisons))
+    out.push(kit.Test(name: "fix_passes_a_missing_clause_on_to_the_outer_handler", run: fix_forwarding_clause))
     out.push(kit.Test(name: "json_fixes_of_try_in_a_test_and_a_stray_brace", run: json_fixes_of_try_in_a_test_and_a_stray_brace))
     out.push(kit.Test(name: "fix_c_style_equality_operators", run: fix_c_style_equality_operators))
     out.push(kit.Test(name: "chained_comparisons_with_side_effects_or_under_not_are_left_alone", run: chained_comparisons_are_left_alone))
@@ -202,6 +203,18 @@ fixes_to :: fn(t: ^kit.T, name, broken, fixed: string) -> kit.Fail!() needs kit.
     try t.expect_text(name, fixed, try t.read(main_gm))
     checked := try run_in(t, d, [_]string("check", "main.gm"))
     try t.check(checked.success(), "{}: {}", name, checked.err)
+    return
+}
+
+// A handler that needs the effect it handles gets the missing clause as one passing the
+// operation on.
+fix_forwarding_clause :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    try fixes_to(
+        t,
+        "forward",
+        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n}\n\nmain :: fn() {}\n",
+        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n    exhausted(self, size, align) => Alloc.exhausted(size, align)\n}\n\nmain :: fn() {}\n",
+    )
     return
 }
 

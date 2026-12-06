@@ -134,7 +134,8 @@ Releases the reader's memory. Fields it returned are no longer valid.
 ### `next`
 
 ```gamma
-#tied(r)
+#tied(r.fields)
+#invalidates(r.buf, r.ends, r.fields)
 next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc
 ```
 
@@ -144,7 +145,8 @@ call of `next` or `deinit`; copy those you keep (`dupe`).
 ### `header`
 
 ```gamma
-#tied(r)
+#tied(r.head)
+#invalidates(r.buf, r.ends, r.fields, r.head_buf, r.head)
 header :: fn(r: ^Reader) -> Error![]const string needs Alloc
 ```
 
