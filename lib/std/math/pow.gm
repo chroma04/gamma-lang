@@ -214,5 +214,5 @@ pub pow :: fn(x: f64, y: f64) -> f64 {
     } else {
         zr = set_high(zr, jz)
     }
-    return s * zr
+    s * zr
 }

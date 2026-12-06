@@ -26,7 +26,7 @@ pub decl_dump :: fn(s: ^Sema) -> string needs Alloc {
             }
         }
     }
-    return out.items
+    out.items
 }
 
 dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc {
@@ -135,7 +135,7 @@ sig_text :: fn(s: ^Sema, params: []const ParamInfo, ret: Ty, effects: EffectSet)
     out.push(')')
     if not s.tys.is_unit(ret) { out.write(" -> {}", s.show(ret)) }
     if effects.effects.len > 0 { out.write(" needs {}", s.tys.show_effects(&effects)) }
-    return out.items
+    out.items
 }
 
 /// How the visibility of a field is written before its name.

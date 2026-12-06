@@ -33,7 +33,6 @@ manifest_errors_name_the_line :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.expect_contains(what, out.err, str.format("gamma.toml:{}: ", c.line))
         try t.expect_contains(what, out.err, c.msg)
     }
-    return
 }
 
 path_dependencies_work_as_before :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -47,7 +46,6 @@ path_dependencies_work_as_before :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try w.ok("app", [_]string("fetch"))
     try t.check(not w.has("app/gamma.lock"), "gamma.lock was written")
     _ = try w.ok("app", [_]string("run", "--offline", "--locked", "."))
-    return
 }
 
 /// Loading a package without the package manager (as tools other than the build commands
@@ -62,7 +60,6 @@ a_git_dependency_needs_the_package_manager_when_used_as_a_library :: fn(t: ^kit.
     out := try w.bad(".", [_]string("modules", w.at("app")))
     try t.expect_contains("stderr", out.err, "dependency `http` is a git dependency; run `gamma fetch`")
     try t.expect_contains("stderr", out.err, "gamma.toml:4:")
-    return
 }
 
 new_creates_a_working_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -108,14 +105,13 @@ new_creates_a_working_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.mkdir("empty")
     _ = try w.ok(".", [_]string("new", "empty"))
     try w.prints(".", [_]string("run", "empty"), "hello from empty\n")
-    return
 }
 
 has_line :: fn(text, line: string) -> bool {
     for l in str.lines(text) {
         if l is line { return true }
     }
-    return false
+    false
 }
 
 init_never_overwrites :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -142,7 +138,6 @@ init_never_overwrites :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try w.ok(".", [_]string("init", "fresh", "--name", "named"))
     try t.expect_contains("the manifest", w.get("fresh/gamma.toml"), "name = \"named\"")
     try w.fails_with(".", [_]string("init", "missing"), "not a directory")
-    return
 }
 
 init_does_not_claim_to_create_a_package_over_an_existing_manifest :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -154,7 +149,6 @@ init_does_not_claim_to_create_a_package_over_an_existing_manifest :: fn(t: ^kit.
     try t.check(not str.contains(out.out, "Created package"), "{}", out.out)
     try t.expect_contains("the output", out.out, "main.gm")
     try t.expect_text("the manifest", "[package\n", w.get("proj/gamma.toml"))
-    return
 }
 
 names_that_cannot_be_imported_are_rejected :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -178,7 +172,6 @@ names_that_cannot_be_imported_are_rejected :: fn(t: ^kit.T) -> kit.Fail!() needs
     try w.put("bad/gamma.toml", "[package]\nname = \"std\"\n")
     try w.put("bad/main.gm", "main :: fn() {}\n")
     try w.fails_with("bad", [_]string("check", "."), "invalid package name")
-    return
 }
 
 a_directory_name_that_is_changed_is_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -189,7 +182,6 @@ a_directory_name_that_is_changed_is_reported :: fn(t: ^kit.T) -> kit.Fail!() nee
     try t.expect_contains("the output", out.out, "is not a valid package name")
     out = try w.ok(".", [_]string("new", "--vcs=none", "plain"))
     try t.check(not str.contains(out.out, "Note"), "{}", out.out)
-    return
 }
 
 init_leaves_an_enclosing_repository_alone :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -201,7 +193,6 @@ init_leaves_an_enclosing_repository_alone :: fn(t: ^kit.T) -> kit.Fail!() needs 
     _ = try w.ok("outer/inner", [_]string("init"))
     try t.check(not w.has("outer/inner/.git"), "a repository was made inside the other")
     try t.check(w.has("outer/inner/gamma.toml"), "no manifest was made")
-    return
 }
 
 usage_of_the_package_commands :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -212,5 +203,4 @@ usage_of_the_package_commands :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try w.fails_with(".", [_]string("update", "--bogus"), "unknown option `--bogus`")
     try w.fails_with(".", [_]string("fetch", "--offline=true"), "`--offline` takes no value")
     try t.check(fs.exists(t.cfg.compiler), "the compiler {} does not exist", t.cfg.compiler)
-    return
 }

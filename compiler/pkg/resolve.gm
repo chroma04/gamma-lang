@@ -69,7 +69,7 @@ ArchiveInfo :: struct {
 /// The version a tag name stands for: `vX.Y.Z` or `X.Y.Z`.
 tag_version :: fn(tag: string) -> ?load.Version needs Alloc {
     name := str.strip_prefix(tag, "v") else tag
-    return load.parse_version(name) else null
+    load.parse_version(name) else null
 }
 
 is_default :: fn(s: load.GitSpec) -> bool => s is .Default
@@ -81,7 +81,7 @@ effective :: fn(reqs: []const Req) -> []const Req needs Alloc {
         if not is_default(r.spec) { others.push(r) }
     }
     if others.len is 0 { return reqs }
-    return others.items
+    others.items
 }
 
 /// The version a lock entry records for `reference`, given the requirements on it: the
@@ -101,12 +101,12 @@ recorded_version :: fn(all: []const Req, reference: string) -> ?string needs All
     if pinned or not versioned { return null }
     tag := str.strip_prefix(reference, "tag=") else return null
     v := tag_version(tag) else return null
-    return load.version_string(v)
+    load.version_string(v)
 }
 
 /// Whether a revision with `reference` and `rev` is what `spec` asks for.
 satisfies :: fn(reference, rev: string, spec: load.GitSpec) -> bool needs Alloc {
-    return match spec {
+    match spec {
         .Default => reference is "default"
         .Tag(t) => reference is str.format("tag={}", t)
         .Branch(b) => reference is str.format("branch={}", b)
@@ -128,7 +128,7 @@ describe :: fn(reqs: []const Req) -> string needs Alloc {
         if i > 0 and parts[i - 1] is p { continue }
         out.push(p)
     }
-    return str.join(out.items, ", ")
+    str.join(out.items, ", ")
 }
 
 /// The commit of `name` among `refs`.
@@ -136,7 +136,7 @@ find_ref :: fn(refs: []const RefName, name: string) -> ?string {
     for r in refs {
         if r.name is name { return r.rev }
     }
-    return null
+    null
 }
 
 /// Picks the revision for `reqs` among the references of a repository.
@@ -216,14 +216,14 @@ pick :: fn(url: string, all: []const Req, refs: ^const Refs, db_dir: string) -> 
     rev := refs.head else {
         return !str.format("{} has no default branch to use (required by `{}`)", url, reqs[0].requirer)
     }
-    return Choice(rev: rev, version: null, reference: "default")
+    Choice(rev: rev, version: null, reference: "default")
 }
 
 /// Reads and parses the manifest in `dir`, with errors that name the file and line.
 read_manifest :: fn(dir: string) -> string!load.Manifest needs Alloc + Fs {
     path := join(dir, "gamma.toml")
     text := try read_text(path)
-    return load.parse_manifest(text) else e => { return !str.format("{}:{}: {}", path, e.line, e.msg) }
+    load.parse_manifest(text) else e => { return !str.format("{}:{}: {}", path, e.line, e.msg) }
 }
 
 /// Values by package source, in the order their keys were first put (a resolution
@@ -239,7 +239,7 @@ get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
     for e in m.entries {
         if key_equal(e.key, key) { return e.value }
     }
-    return null
+    null
 }
 
 /// The place of the value for `key`, if there is one.
@@ -247,7 +247,7 @@ slot :: fn(V: type, m: ^KeyMap(V), key: Key) -> ?^V {
     for i in 0..m.entries.len {
         if key_equal(m.entries[i].key, key) { return &m.entries[i].value }
     }
-    return null
+    null
 }
 
 /// Sets the value for `key`, keeping its place if it had one.
@@ -315,7 +315,7 @@ pub Resolver :: struct {
 }
 
 resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Resolver needs Alloc + Env {
-    return Resolver(
+    Resolver(
         root: root,
         opts: opts,
         refresh: refresh,
@@ -341,7 +341,7 @@ resolver :: fn(root: string, opts: Options, refresh: Refresh, old: ?Lock) -> Res
 /// The locked entry for `key`, if there is a lock that has one.
 locked_entry :: fn(r: ^const Resolver, key: Key) -> ?LockedPackage {
     old := r.old else return null
-    return find_locked(&old, key.url, key.subdir)
+    find_locked(&old, key.url, key.subdir)
 }
 
 /// Resolves the graph of the root package. Returns the resolution and the lock it implies,
@@ -365,7 +365,7 @@ run_resolver :: fn(r: ^Resolver) -> string!?(res: load.Resolution, lock: Lock) n
     if r.chosen.entries.len is 0 and r.used_archives.len is 0 { return null }
     try r.check_refresh_names()
     lock := try r.build_lock()
-    return (res: r.res, lock: lock)
+    (res: r.res, lock: lock)
 }
 
 check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
@@ -388,7 +388,6 @@ check_refresh_names :: fn(r: ^Resolver) -> string!() needs Alloc {
         }
         if not known { return !str.format("`{}` is not a git dependency of this package", n) }
     }
-    return
 }
 
 entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
@@ -398,7 +397,7 @@ entry_name :: fn(r: ^const Resolver, key: Key) -> string needs Alloc {
         for q in reqs { deps.push(q.dep) }
     }
     deps.items.sort()
-    return deps.items.first() else "package"
+    deps.items.first() else "package"
 }
 
 add_req :: fn(r: ^Resolver, key: Key, req: Req) needs Alloc {
@@ -437,11 +436,10 @@ mirror :: fn(r: ^Resolver, key: Key) -> string!() needs Alloc + Err + Fs + Proc 
     refs := try list_refs(db_dir)
     r.fetched.push(key.url)
     r.refs.push(UrlRefs(url: key.url, refs: refs))
-    return
 }
 
 is_refreshed :: fn(r: ^const Resolver, key: Key) -> bool needs Alloc {
-    return match r.refresh {
+    match r.refresh {
         .None => false
         .All => true
         .Names(names) => {
@@ -465,7 +463,7 @@ refs_of :: fn(r: ^const Resolver, url: string) -> ?Refs {
     for it in r.refs {
         if it.url is url { return it.refs }
     }
-    return null
+    null
 }
 
 choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + Proc {
@@ -510,7 +508,7 @@ choose :: fn(r: ^Resolver, key: Key) -> string!Choice needs Alloc + Err + Fs + P
         choice = try pick(url, reqs, &refs, db(&r.store, key.url))
     }
     r.chosen.put(key, choice)
-    return choice
+    choice
 }
 
 short_rev :: fn(rev: string) -> string => rev[0..if rev.len < 12 { rev.len } else { 12 }]
@@ -581,11 +579,11 @@ ensure_checkout :: fn(r: ^Resolver, key: Key, choice: Choice) -> string!string n
     mark_used(dest)
     canon := canonicalize(dest) else return !str.format("cannot read {}: No such file or directory (os error 2)", dest)
     r.checkouts.put(key, canon)
-    return canon
+    canon
 }
 
 sha_mismatch :: fn(dep, url, found, expected, origin: string) -> string needs Alloc {
-    return str.format("the archive of dependency `{}` ({}) has the SHA-256 {}, but {} says {}", dep, url, found, origin, expected)
+    str.format("the archive of dependency `{}` ({}) has the SHA-256 {}, but {} says {}", dep, url, found, origin, expected)
 }
 
 /// Hashes an unpacked archive again: it must still be what the lock vouches for.
@@ -603,14 +601,14 @@ summarize_archive :: fn(dep, url, hash, dir: string, locked: ?string) -> string!
         }
     }
     canon := canonicalize(dir) else return !str.format("cannot read {}: No such file or directory (os error 2)", dir)
-    return ArchiveInfo(url: url, sha256: hash, dir: canon, checksum: checksum)
+    ArchiveInfo(url: url, sha256: hash, dir: canon, checksum: checksum)
 }
 
 archive_info :: fn(r: ^const Resolver, url: string) -> ?ArchiveInfo {
     for a in r.archives {
         if a.url is url { return a }
     }
-    return null
+    null
 }
 
 /// The unpacked archive of the dependency `dep` (downloaded if it is not in the store yet),
@@ -699,7 +697,7 @@ ensure_archive :: fn(r: ^Resolver, dep: string, u: load.UrlSource) -> string!Arc
     mark_used(dest)
     info := try summarize_archive(dep, u.url, dl.sha256, dest, locked_sum)
     r.archives.push(info)
-    return info
+    info
 }
 
 /// The directory `sub` inside the checkout `co` (canonical), if it exists and stays inside.
@@ -707,7 +705,7 @@ subdir_of :: fn(co: string, sub: ?string) -> ?string needs Alloc + Fs {
     s := sub else return co
     p := canonicalize(join(co, s)) else return null
     if not load.starts_with(p, co) { return null }
-    return p
+    p
 }
 
 record_dep :: fn(r: ^Resolver, owner: ?Owner, key: Key) needs Alloc {
@@ -806,7 +804,6 @@ walk :: fn(r: ^Resolver, dir: string, manifest: ^const load.Manifest, display: s
     }
     _ = r.stack.pop()
     r.res.packages.push(load.ResolvedPackage(dir: dir, deps: deps))
-    return
 }
 
 /// The names of the packages `key` depends on, sorted and without repeats.
@@ -821,13 +818,13 @@ dependency_names :: fn(r: ^const Resolver, key: Key) -> []const string needs All
         if i > 0 and names[i - 1] is n { continue }
         out.push(n)
     }
-    return out.items
+    out.items
 }
 
 /// Orders keys the way a map keyed by (URL, subdirectory) would.
 key_less :: fn(a, b: ^const Key) -> bool {
     if a.url is not b.url { return a.url < b.url }
-    return option_less(a.subdir, b.subdir)
+    option_less(a.subdir, b.subdir)
 }
 
 build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
@@ -875,20 +872,20 @@ build_lock :: fn(r: ^Resolver) -> string!Lock needs Alloc + Fs + Proc {
             dependencies: r.dependency_names(key),
         ))
     }
-    return Lock(packages: packages)
+    Lock(packages: packages)
 }
 
 req_of :: fn(who: string, spec: load.GitSpec) -> Req => Req(requirer: who, dep: "d", url: "u", spec: spec)
 
 vr :: fn(text: string) -> load.GitSpec needs Alloc {
     r := load.parse_version_req(text) else return load.GitSpec.Default
-    return load.GitSpec.Version(r)
+    load.GitSpec.Version(r)
 }
 
 rep :: fn(s: string, n: usize) -> string needs Alloc {
     out := list(u8)
     str.repeat(&out, s, n)
-    return out.items
+    out.items
 }
 
 test_refs :: fn() -> Refs needs Alloc {
@@ -899,17 +896,17 @@ test_refs :: fn() -> Refs needs Alloc {
     }
     refs.branches.push(RefName(name: "main", rev: rep("b", 40)))
     refs.head = rep("b", 40)
-    return refs
+    refs
 }
 
 picked :: fn(reqs: []const Req) -> string!Choice needs Alloc + Proc {
     refs := test_refs()
-    return pick("u", reqs, &refs, "/nonexistent")
+    pick("u", reqs, &refs, "/nonexistent")
 }
 
 version_of_pick :: fn(reqs: []const Req) -> string needs Alloc + Proc {
     c := picked(reqs) else e => { return e }
-    return c.version else "none"
+    c.version else "none"
 }
 
 test "tag names are versions" {

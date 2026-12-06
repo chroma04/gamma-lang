@@ -124,7 +124,7 @@ chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
             return c[start..a.size].ptr
         }
     }
-    return new_chunk_alloc(a, size, align)
+    new_chunk_alloc(a, size, align)
 }
 
 /// An allocation from a new chunk: twice the previous one, and big enough for this
@@ -146,7 +146,7 @@ new_chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
     start := align_up(base + header, align) - base
     a.last = start
     a.used = start + size
-    return c[start..n].ptr
+    c[start..n].ptr
 }
 
 /// A block of its own for an allocation (Safe builds).
@@ -158,7 +158,7 @@ block_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
     }
     r.cast(^Block)^ = Block(prev: a.chunk, data: p, size: size, align: align)
     a.chunk = r
-    return p
+    p
 }
 
 arena_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
@@ -179,7 +179,7 @@ chunk_resize :: fn(a: ^Arena, p: [^]u8, old, new: usize) -> bool {
     if start is not a.last or start + old is not a.used { return new <= old }
     if new > a.size - start { return false }
     a.used = start + new
-    return true
+    true
 }
 
 arena_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {

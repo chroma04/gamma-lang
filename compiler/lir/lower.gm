@@ -16,7 +16,7 @@ pub context :: fn(s: ^Sema) -> Ctx needs Alloc {
     for g in 0..s.defs.len {
         if p := s.defs[g].parent { cx.nested[p].push(g.to(u32)) }
     }
-    return cx
+    cx
 }
 
 /// The LIR of function `f`, whose body is checked and monomorphic (not the body of a
@@ -39,7 +39,7 @@ pub lower :: fn(cx: ^Ctx, f: u32) -> Func needs Alloc {
     }
     func := Func(fn_id: f, locals: lw.locals.items, temps: lw.temps.items, ret: ret, body: lw.cur.items, labels: lw.labels, loops: lw.loops.items, escapes: lw.escapes)
     if lw.bounds > 0 { _ = elide_checks(s, &func) }
-    return func
+    func
 }
 
 /// The state of lowering one function.
@@ -70,19 +70,19 @@ emit :: fn(lw: ^Lw, op: Op, span: source.Span) needs Alloc {
 
 temp :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lw.temps.push(t)
-    return (lw.temps.len - 1).to(u32)
+    (lw.temps.len - 1).to(u32)
 }
 
 label :: fn(lw: ^Lw) -> u32 {
     lw.labels += 1
-    return lw.labels - 1
+    lw.labels - 1
 }
 
 /// A local of type `t` that lowering adds.
 synthetic :: fn(lw: ^Lw, t: Ty) -> u32 needs Alloc {
     lay := lw.s.layout(t)
     lw.locals.push(Local(ty: t, size: lay.size, align: lay.align, synthetic: true))
-    return (lw.locals.len - 1).to(u32)
+    (lw.locals.len - 1).to(u32)
 }
 
 /// The instructions `body` emits, as a list of their own.
@@ -92,7 +92,7 @@ region :: fn(lw: ^Lw, body: fn()) -> []Inst needs Alloc {
     body()
     out := lw.cur.items
     lw.cur = saved
-    return out
+    out
 }
 
 local_place :: fn(l: u32) -> Place => Place(base: .Local(l))
@@ -102,7 +102,7 @@ project :: fn(p: Place, x: Proj) -> Place needs Alloc {
     proj := list(Proj)
     proj.extend(p.proj)
     proj.push(x)
-    return Place(base: p.base, proj: proj.items)
+    Place(base: p.base, proj: proj.items)
 }
 
 /// The value of `v` in a temporary.
@@ -110,7 +110,7 @@ in_temp :: fn(lw: ^Lw, v: Value, t: Ty, span: source.Span) -> u32 needs Alloc {
     if .Temp(x) := v { return x }
     d := lw.temp(t)
     lw.emit(.Move(d, v), span)
-    return d
+    d
 }
 
 load :: fn(lw: ^Lw, p: Place, t: Ty, span: source.Span) -> Value needs Alloc {
@@ -160,7 +160,7 @@ float_value :: fn(lw: ^Lw, e: ^Expr, x: f64) -> Value needs Alloc => match lw.s.
 const_word :: fn(lw: ^Lw, span: source.Span, t: Ty) -> ?Value needs Alloc {
     id := lw.s.const_id(span, t) else return null
     cell := lw.s.consts[id.wrap(usize)].cell else return null
-    return match cell.v {
+    match cell.v {
         .Int(x) => {
             // As for a literal, a negative value is sign-extended to 64 bits.
             signed := match lw.s.tys.kind(t) {
@@ -468,7 +468,7 @@ expr :: fn(lw: ^Lw, e: ^Expr) -> Value needs Alloc {
 exprs :: fn(lw: ^Lw, xs: []Expr) -> []Value needs Alloc {
     out := list(Value)
     for i in 0..xs.len { out.push(lw.expr(&xs[i])) }
-    return out.items
+    out.items
 }
 
 /// `@assert(cond)` or `@assert(cond, msg)`: in Debug builds, the message is computed and
@@ -553,7 +553,7 @@ get :: fn(lw: ^Lw, e: ^Expr, op: tir.Builtin, args: []Expr) -> Value needs Alloc
         lw.emit(.Store(local_place(res), .Temp(w)), e.span)
     })
     lw.emit(.If(.Temp(ok), found, missing), e.span)
-    return lw.load(local_place(res), e.ty, e.span)
+    lw.load(local_place(res), e.ty, e.span)
 }
 
 ptr_size :: fn(lw: ^Lw) -> u64 needs Alloc => lw.s.layout(lw.s.tys.usize_ty()).size
@@ -572,7 +572,7 @@ logic :: fn(lw: ^Lw, e: ^Expr, is_and: bool, l, r: ^Expr) -> Value needs Alloc {
     } else {
         lw.emit(.If(a, decided, rest), e.span)
     }
-    return lw.load(local_place(res), e.ty, e.span)
+    lw.load(local_place(res), e.ty, e.span)
 }
 
 // ---------------------------------------------------------------------------------
@@ -611,7 +611,7 @@ operand_place :: fn(lw: ^Lw, e: ^Expr) -> ?Place needs Alloc {
     v := lw.expr(e)
     l := lw.synthetic(e.ty)
     lw.emit(.Store(local_place(l), v), e.span)
-    return local_place(l)
+    local_place(l)
 }
 
 /// Whether `e` denotes a place (§7.2) rather than a value.
@@ -625,14 +625,14 @@ is_place_expr :: fn(s: ^Sema, e: ^const Expr) -> bool => match e.kind {
 /// Whether `e` is a field of a `#bits` struct (a place without a byte address).
 bits_field :: fn(lw: ^Lw, e: ^const Expr) -> bool {
     .Field(base, _) := e.kind else return false
-    return lw.is_bits(base.ty)
+    lw.is_bits(base.ty)
 }
 
 /// Whether `t` is a `#bits` struct, whose fields are not at byte offsets.
 is_bits :: fn(lw: ^Lw, t: Ty) -> bool {
     .Adt(id, _) := lw.s.tys.kind(t) else return false
     .Struct(def) := lw.s.adts[id].kind else return false
-    return def.bits is not null
+    def.bits is not null
 }
 
 /// The element `base[index]` of an array, slice, many-pointer or pointer to an array.
@@ -680,7 +680,7 @@ check_bounds :: fn(lw: ^Lw, index, len: Value, span: source.Span) needs Alloc {
 one :: fn(x: Proj) -> []Proj needs Alloc {
     l := list(Proj)
     l.push(x)
-    return l.items
+    l.items
 }
 
 /// Marks the local at the root of `p` as addressed, if `p` is in a local of this
@@ -749,7 +749,7 @@ block :: fn(lw: ^Lw, b: ^tir.Block, t: Ty) -> Value needs Alloc {
     })
     lw.emit(.Block(l, body), b.span)
     r := res else return zero(t)
-    return lw.load(local_place(r), t, b.span)
+    lw.load(local_place(r), t, b.span)
 }
 
 stmts :: fn(lw: ^Lw, b: ^tir.Block) needs Alloc {
@@ -891,7 +891,7 @@ escape_stmt :: fn(lw: ^Lw, st: ^tir.Stmt, span: source.Span) needs Alloc {
 /// none: unit, zero-size or `never`).
 result_local :: fn(lw: ^Lw, t: Ty) -> ?u32 needs Alloc {
     if lw.s.layout(t).size is 0 or lw.s.tys.kind(t) is .Never { return null }
-    return lw.synthetic(t)
+    lw.synthetic(t)
 }
 
 /// The local the branching expression `e` leaves its value in: the one a `let` stores
@@ -904,7 +904,7 @@ result_for :: fn(lw: ^Lw, e: ^Expr) -> ?u32 needs Alloc {
             return h.l
         }
     }
-    return lw.result_local(e.ty)
+    lw.result_local(e.ty)
 }
 
 /// Stores the value of `e` in the result local `res`, unless `e` does not complete.
@@ -917,7 +917,7 @@ store_result :: fn(lw: ^Lw, res: ?u32, e: ^Expr) needs Alloc {
 
 read_result :: fn(lw: ^Lw, res: ?u32, t: Ty, span: source.Span) -> Value needs Alloc {
     r := res else return zero(t)
-    return lw.load(local_place(r), t, span)
+    lw.load(local_place(r), t, span)
 }
 
 if_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.IfExpr) -> Value needs Alloc {
@@ -948,7 +948,7 @@ if_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.IfExpr) -> Value needs Alloc {
         if el := x.else_ { lw.store_result(res, el) }
     })
     lw.emit(.Block(end, outer), e.span)
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// The conditions of an `if` or loop, in order: each that fails leaves block `fail`.
@@ -976,7 +976,7 @@ conds :: fn(lw: ^Lw, cond: []tir.CondPart, fail: u32) needs Alloc {
 /// The labels of the loop or `with` that `t` targets, if it is one of this function.
 local_target :: fn(lw: ^Lw, t: tir.Target) -> ?LoopLabels {
     .Label(0, tl) := t else return null
-    return lw.loop_labels(tl)
+    lw.loop_labels(tl)
 }
 
 /// The labels of TIR's loop or `with` `tl`, if this lowering made them.
@@ -984,12 +984,12 @@ loop_labels :: fn(lw: ^Lw, tl: u32) -> ?LoopLabels {
     for x in lw.loops {
         if x.label is tl { return x }
     }
-    return null
+    null
 }
 
 result_of :: fn(lw: ^Lw, tl: u32) -> ?u32 {
     if usize(tl) >= lw.results.len { return null }
-    return lw.results[tl]
+    lw.results[tl]
 }
 
 /// A loop: `brk: { loop { conditions (failing: break); cont: { body }; step } }`.
@@ -1011,7 +1011,7 @@ loop_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.LoopExpr) -> Value needs Alloc {
         lw.emit(.Loop(top, looped), e.span)
     })
     lw.emit(.Block(brk, outer), e.span)
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 // ---------------------------------------------------------------------------------
@@ -1041,7 +1041,7 @@ match_expr :: fn(lw: ^Lw, e: ^Expr, scrutinee: ^Expr, arms: []tir.Arm) -> Value 
         lw.emit(.NoArm, e.span)
     })
     lw.emit(.Block(end, body), e.span)
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// Tests the value at `p` against `pat`, leaving block `fail` if it does not match, and
@@ -1149,7 +1149,7 @@ payload_off :: fn(lw: ^Lw, t: Ty) -> u64 needs Alloc {
     // An optional's value comes first, then its flag (none for a nullable pointer).
     if lw.s.tys.kind(t) is .Optional(_) { return 0 }
     offs := lw.s.layout(t).offsets
-    return if offs.len > 1 { offs[1] } else { 0 }
+    if offs.len > 1 { offs[1] } else { 0 }
 }
 
 /// The integer `i` as a constant of type `t`, if it is a word.
@@ -1157,7 +1157,7 @@ int_value :: fn(lw: ^Lw, t: Ty, i: bigint.Int) -> ?Value needs Alloc {
     if not lw.s.tys.is_integer(t) { return null }
     if lw.s.layout(t).size > 8 { return .Big(t, bigint.bits128(i)) }
     v := int_bits(i) else return null
-    return lw.word(t, v)
+    lw.word(t, v)
 }
 
 /// A pattern this lowering does not test itself: a `match` of the one arm, evaluated
@@ -1231,7 +1231,7 @@ else_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.ElseExpr) -> Value needs Alloc {
         lw.store_result(res, x.rhs)
     })
     lw.emit(.If(.Temp(present), then, otherwise), e.span)
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// `try x`: the value of `x` if present, else the function (or the one `levels` frames
@@ -1278,7 +1278,7 @@ try_expr :: fn(lw: ^Lw, e: ^Expr, x: tir.TryExpr) -> Value needs Alloc {
     })
     lw.emit(.If(.Temp(present), empty_slice(Inst), fail), e.span)
     if s.layout(e.ty).size is 0 { return zero(e.ty) }
-    return lw.load(project(p, .Payload(off, e.ty)), e.ty, e.span)
+    lw.load(project(p, .Payload(off, e.ty)), e.ty, e.span)
 }
 
 /// `[label:] with h1, h2, … [on stack] { body }`: the stack, then each handler's value and
@@ -1314,7 +1314,7 @@ with_expr :: fn(lw: ^Lw, e: ^Expr, w: tir.WithExpr) -> Value needs Alloc {
     })
     body := lw.region(fn() { lw.store_result(res, w.body) })
     lw.emit(.With(l, w.label, install, on, body), e.span)
-    return lw.read_result(res, e.ty, e.span)
+    lw.read_result(res, e.ty, e.span)
 }
 
 /// `base[lo..hi]` and its other forms: the bounds are checked, then the slice is made.

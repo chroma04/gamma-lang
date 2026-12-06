@@ -111,7 +111,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
     handlers.push(.Literal(tir.mk(tys.intern(.Handler(hid)), .HandlerRef(hid), span)))
     w := tir.mk(result_ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: call)), span)
     if pre.len is 0 { return w }
-    return block_typed(result_ty, pre.items, w, span)
+    block_typed(result_ty, pre.items, w, span)
 }
 
 /// `for p in enumerate(xs)` as the loop over the slice that the iterator runs, without a
@@ -140,7 +140,7 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
     stmts.push(.Let(s, &args[0]))
     stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))
     stmts.push(.Expr(lp))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// The source of a `for` that is a call of no function: iterated if it is an array or
@@ -148,7 +148,7 @@ enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir
 not_an_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr) -> ^Expr needs Load {
     if e := cx.for_each_value(f, call) { return e }
     if not cx.s.tys.is_error(call.ty) { cx.error(f.iter.span, "`for` iterates over a range, an array or slice, or a call to an iterator") }
-    return error_expr(cx.s, f.span)
+    error_expr(cx.s, f.span)
 }
 
 /// Moves the call's non-constant arguments into temporaries bound by statements added
@@ -208,7 +208,7 @@ iterator_call_as_value :: fn(cx: ^FnCx, e0: ^const ast.Expr, v: ^Expr, param: Ty
             i += 1
         }
     }
-    return true
+    true
 }
 
 /// For an argument written as a call where the parameter is an iterator parameter
@@ -231,7 +231,7 @@ iterator_arg :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?ast.Expr needs Loa
     fsig := ast.FnSig(params: empty_slice(ast.Param), variadic: false, ret: null, effects: null, span: e.span)
     lit := new(ast.FnLit(sig: fsig, where_: empty_slice(ast.Constraint), body: .Expr(new(call)), span: e.span))
     cx.iterator_args.push(e.span)
-    return ast.Expr(id: e.id, kind: .Fn(lit), span: e.span)
+    ast.Expr(id: e.id, kind: .Fn(lit), span: e.span)
 }
 
 /// After the argument for parameter `i` was checked: if it is an iterator whose call
@@ -270,7 +270,7 @@ hoist_iterator_call :: fn(cx: ^FnCx, call: ^const ast.Expr) -> ast.Expr needs Lo
         }
         out.push(ast.Arg(kind: kind, span: a.span))
     }
-    return ast.Expr(id: call.id, kind: .Call(callee: new(new_callee), args: out.items, trailing_comma: trailing_comma), span: call.span)
+    ast.Expr(id: call.id, kind: .Call(callee: new(new_callee), args: out.items, trailing_comma: trailing_comma), span: call.span)
 }
 
 /// Whether `e` is a constant expression or names a global: evaluating it again is
@@ -354,5 +354,5 @@ hoist_iter_value :: fn(cx: ^FnCx, e: ^const ast.Expr, receiver: bool) -> ast.Exp
     pre.push(.Let(local, v))
     cx.iter_pre = pre
     cx.declare(name, .Var(local), e.span)
-    return ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Ident(ast.Ident(name: name, span: e.span)), span: e.span)
+    ast.Expr(id: ast.NodeId(0xFFFF_FFFF), kind: .Ident(ast.Ident(name: name, span: e.span)), span: e.span)
 }

@@ -42,7 +42,7 @@ pub cbrt :: fn(x: f64) -> f64 {
     r = x / s
     w := t + t
     r = (r - t) / (w + r)
-    return t + t * r
+    t + t * r
 }
 
 /// The length of the hypotenuse, `sqrt(x*x + y*y)`, without undue overflow or
@@ -113,5 +113,5 @@ pub hypot :: fn(x: f64, y: f64) -> f64 {
         w = (t1 * y1 - (w * (-w) - (t1 * y2 + t2 * b))).sqrt()
     }
     if k is not 0 { return from_words((1023 + k) << 20, 0) * w }
-    return w
+    w
 }

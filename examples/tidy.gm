@@ -60,7 +60,7 @@ rules_for :: fn(c: ^const Config, name: string) -> Rules {
     for o in c.overrides {
         if name.ends_with(o.suffix) { r = o.rules }
     }
-    return r
+    r
 }
 
 /// A problem in the configuration file, at a byte offset.
@@ -119,7 +119,7 @@ read_rules :: fn(table: []toml.Entry, base: Rules, suffix: ?^string) -> Problem!
         }
         if not good { return !Problem(at: e.at, message: "this setting must be `true` or `false`") }
     }
-    return r
+    r
 }
 
 /// The configuration that the document `root` describes.
@@ -136,7 +136,7 @@ read_config :: fn(root: toml.Value) -> Problem!Config needs Alloc {
             c.overrides.push(Override(suffix: suffix, rules: rules))
         }
     }
-    return c
+    c
 }
 
 /// The configuration as a TOML document, defaults included.
@@ -180,7 +180,7 @@ width :: fn(line: string, tab: i64) -> i64 {
             w += 1
         }
     }
-    return w
+    w
 }
 
 /// Checks `text` by `r`, printing a line per problem; returns the number of problems.
@@ -214,7 +214,7 @@ check :: fn(name, text: string, r: Rules) -> usize needs Out {
         print("{}:{}: no line feed at the end\n", name, number)
         found += 1
     }
-    return found
+    found
 }
 
 usage :: fn() needs Err => eprint("usage: tidy [--config FILE] [--show-config] FILE...\n")
@@ -284,7 +284,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         defer free(content)
         found += check(f, content, rules_for(&config, f))
     }
-    return if found > 0 { 1 } else { 0 }
+    if found > 0 { 1 } else { 0 }
 }
 
 // Appends the problem in the configuration `text` to `out`, as `line:column: message`.

@@ -566,7 +566,7 @@ pub FmtKind :: union { Display, Hex, HexUpper, Oct, Bin, Exp, Quote }
 pub default_spec :: fn() -> FmtSpec => FmtSpec(fill: ' ', align: .Auto, plus: false, alt: false, zero: false, width: 0, precision: null, kind: .Display)
 
 pub is_default_spec :: fn(s: ^const FmtSpec) -> bool {
-    return s.fill is ' ' and s.align is .Auto and not s.plus and not s.alt and not s.zero and s.width is 0 and s.precision is null and s.kind is .Display
+    s.fill is ' ' and s.align is .Auto and not s.plus and not s.alt and not s.zero and s.width is 0 and s.precision is null and s.kind is .Display
 }
 
 /// A local variable or parameter of a function.
@@ -704,7 +704,7 @@ pub any_child :: fn(e: ^Expr, pred: fn(c: ^Expr) -> bool) -> bool {
     for_each_child(e, fn(c: ^Expr) {
         if not found { found = pred(c) }
     })
-    return found
+    found
 }
 
 block_children :: fn(b: ^Block, f: fn(c: ^Expr)) {

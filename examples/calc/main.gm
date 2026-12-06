@@ -23,7 +23,7 @@ main :: fn() -> u8 needs Out + In + Alloc {
             failures += 1
         }
     }
-    return if failures is 0 { 0 } else { 1 }
+    if failures is 0 { 0 } else { 1 }
 }
 
 /// Prints a caret under the column where the error was found, then the message.

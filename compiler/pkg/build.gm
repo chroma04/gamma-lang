@@ -40,7 +40,7 @@ pub root_settings :: fn(input: string, profile: ?string) -> string!?load.BuildSe
     manifest := try read_manifest(root)
     path := join(root, "gamma.toml")
     settings := load.build_settings(&manifest, profile) else e => { return !str.format("{}: {}", path, e) }
-    return settings
+    settings
 }
 
 /// A path from a manifest of a dependency, resolved against its package: relative, and
@@ -55,7 +55,7 @@ dep_path :: fn(dir, rel, key, pkg: string) -> string!string needs Alloc {
             rel,
         )
     }
-    return joined
+    joined
 }
 
 Collector :: struct {
@@ -125,7 +125,6 @@ visit :: fn(c: ^Collector, dir: string, manifest: ^const load.Manifest, name: st
         // A dependency contributes its `[build]` table, not its profiles.
         try visit(c, canon, &m, dep.name, m.build, false)
     }
-    return
 }
 
 same_strings :: fn(a, b: []const string) -> bool {
@@ -133,12 +132,12 @@ same_strings :: fn(a, b: []const string) -> bool {
     for i in 0..a.len {
         if a[i] is not b[i] { return false }
     }
-    return true
+    true
 }
 
 resolve_path :: fn(dir, rel, key, name: string, root: bool) -> string!string needs Alloc {
     if root { return load.normalize(join(dir, rel)) }
-    return dep_path(dir, rel, key, name)
+    dep_path(dir, rel, key, name)
 }
 
 /// The C sources and libraries that the package containing `input` and all its dependencies
@@ -152,5 +151,5 @@ collect :: fn(input: string, resolution: ?load.Resolution, profile: ?string) -> 
     c.seen.push(root)
     name := manifest.name else "the root package"
     try visit(&c, root, &manifest, name, settings, true)
-    return c.extras
+    c.extras
 }

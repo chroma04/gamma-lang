@@ -44,7 +44,7 @@ chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + F
     }
     t := with_manifest_flags(try host_from_env(opts.mode in (.Checked, .Fast)), opts.manifest_cflags, opts.manifest_ldflags)
     opts.target = try target(&t)
-    return t
+    t
 }
 
 /// Reports that `command` cannot run a program for a freestanding target (§3.7.1), which
@@ -53,7 +53,7 @@ chosen_toolchain :: fn(opts: ^Options) -> string!Toolchain needs Alloc + Env + F
 pub refuse_freestanding :: fn(opts: ^const Options, command: string) -> bool needs Alloc + Err {
     if opts.target.os is not "Freestanding" { return false }
     eprint("gamma: `gamma {}` cannot run a program for a freestanding target (the C compiler targets no operating system); build it with `gamma build`, which writes an object file to link into the firmware or kernel. Tests and benchmarks run on the host: leave out --target (and unset CC) for them\n", command)
-    return true
+    true
 }
 
 /// The file name of an executable called `stem`: it has the extension `.exe` when the
@@ -61,7 +61,7 @@ pub refuse_freestanding :: fn(opts: ^const Options, command: string) -> bool nee
 /// it builds a WebAssembly module for WASI (which says how to run it).
 pub native_exe_name :: fn(opts: ^const Options, stem: string) -> string needs Alloc {
     if opts.toolchain is null { return stem }
-    return match opts.target.os {
+    match opts.target.os {
         "Windows" => str.format("{}.exe", stem)
         "Wasi" => str.format("{}.wasm", stem)
         _ => stem

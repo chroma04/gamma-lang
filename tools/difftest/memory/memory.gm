@@ -124,7 +124,7 @@ Gen :: struct {
 new_stmt :: fn(g: ^Gen, kind: Kind) -> Stmt {
     id := g.ids
     g.ids += 1
-    return Stmt(kind: kind, id: id, a: 0, b: 0, k: 0, neg: false, decl: false, body: empty_slice(Stmt), els: empty_slice(Stmt))
+    Stmt(kind: kind, id: id, a: 0, b: 0, k: 0, neg: false, decl: false, body: empty_slice(Stmt), els: empty_slice(Stmt))
 }
 
 slice_local :: fn(g: ^Gen) -> usize => g.rng.below(NS)
@@ -133,7 +133,7 @@ elem_local :: fn(g: ^Gen) -> usize => NS + g.rng.below(NE)
 /// Another local of the same kind as `x`.
 other :: fn(g: ^Gen, x: usize) -> usize {
     if x < NS { return (x + 1 + g.rng.below(NS - 1)) % NS }
-    return NS + (x - NS + 1 + g.rng.below(NE - 1)) % NE
+    NS + (x - NS + 1 + g.rng.below(NE - 1)) % NE
 }
 
 LEAVES :: [_]Kind(.Make, .CopyS, .SliceS, .ElemS, .ElemL, .CopyE, .Free, .ReadS, .WriteS, .LenS, .ReadE, .WriteE, .Push, .Deinit, .Touch)
@@ -179,7 +179,7 @@ leaf :: fn(g: ^Gen, in_with: bool) -> Stmt {
         }
         _ => { s.a = g.slice_local() }
     }
-    return s
+    s
 }
 
 /// `count` statements at nesting `depth`; `defers` allows `defer` (not in the function's
@@ -214,7 +214,7 @@ block :: fn(g: ^Gen, depth: usize, count: usize, defers: bool) -> []Stmt needs A
             out.push(g.leaf(false))
         }
     }
-    return out.items
+    out.items
 }
 
 /// The function's statements: the declarations of the locals, then random code.
@@ -237,7 +237,7 @@ function :: fn(g: ^Gen) -> []Stmt needs Alloc {
     e1.decl = true
     out.push(e1)
     out.extend(g.block(0, 8 + g.rng.below(18), false))
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -250,7 +250,7 @@ indent :: fn(n: usize) -> string => SPACES[0..4 * n]
 
 local_name :: fn(x: usize) -> string needs Alloc {
     if x < NS { return str.format("s{}", x) }
-    return str.format("e{}", x - NS)
+    str.format("e{}", x - NS)
 }
 
 Printer :: struct {
@@ -269,7 +269,7 @@ here :: fn(p: ^Printer) -> u32 {
         if p.out[p.seen] is '\n' { p.line += 1 }
         p.seen += 1
     }
-    return p.line
+    p.line
 }
 
 print_block :: fn(p: ^Printer, body: []const Stmt, level: usize) needs Alloc {
@@ -329,7 +329,7 @@ print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []c
     p.out.extend("    a0 := arena.new()\n    defer a0.deinit()\n    l0 := list(i64)\n    defer l0.deinit()\n    l0.push(0)\n")
     p.print_block(body, 1)
     p.out.extend("}\n")
-    return (text: p.out.items, lines: p.lines)
+    (text: p.out.items, lines: p.lines)
 }
 
 // ---------------------------------------------------------------------------------
@@ -360,7 +360,7 @@ join :: fn(x: Abs, y: Abs) -> Abs {
         r.anchors[i] = x.anchors[i] & y.anchors[i]
         r.dead[i] = x.dead[i] and y.dead[i]
     }
-    return r
+    r
 }
 
 kill :: fn(st: ^Abs, mask: u128) {
@@ -400,7 +400,7 @@ model_block :: fn(m: ^Model, body: []const Stmt, entry: Abs, arena: bool) -> Abs
         m.use(&st, s.a, s.id)
         kill(&st, st.anchors[s.a] & ~OWN_ARENA)
     }
-    return st
+    st
 }
 
 model_stmt :: fn(m: ^Model, s: ^const Stmt, entry: Abs, arena: bool) -> Abs needs Alloc {
@@ -449,7 +449,7 @@ model_stmt :: fn(m: ^Model, s: ^const Stmt, entry: Abs, arena: bool) -> Abs need
         }
         .With => { st = m.model_block(s.body, st, true) }
     }
-    return st
+    st
 }
 
 // ---------------------------------------------------------------------------------
@@ -487,7 +487,7 @@ Sim :: struct {
 
 ended :: fn(s: ^const Sim, v: Val) -> bool {
     if v.in_list { return v.epoch is not s.pushes }
-    return not s.blocks[v.block].alive
+    not s.blocks[v.block].alive
 }
 
 /// Statement `id` runs and uses local `x`.
@@ -634,7 +634,7 @@ pub generate :: fn(seed: u64) -> Case needs Alloc {
     }
     run := print_function("", "mem_fn", body, keep, ids)
     call := str.format("mem_fn({}, {}, {})", g.rng.chance(50), g.rng.chance(50), g.rng.below(COUNTS))
-    return Case(
+    Case(
         oracle: oracle.text,
         lines: oracle.lines,
         expected: m.errors,
@@ -665,5 +665,5 @@ pub verdict :: fn(c: ^const Case, reported: []const u32) -> ?string needs Alloc 
         if exp and live > 0 and not rep { out.write("line {}: the rules of §15.6 reject it, but {} of its {} runs use live memory\n", line, live, c.runs[id]) }
     }
     if out.len is 0 { return null }
-    return string(out.items)
+    string(out.items)
 }

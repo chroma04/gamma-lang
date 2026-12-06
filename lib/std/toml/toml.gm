@@ -134,7 +134,7 @@ pub position :: fn(text: string, offset: usize) -> Position {
             start = i + 1
         }
     }
-    return Position(line: line, column: end - start + 1)
+    Position(line: line, column: end - start + 1)
 }
 
 // ---------------------------------------------------------------------------------
@@ -168,7 +168,7 @@ path_key :: fn(path: string, i: usize) -> (key: string, next: usize) {
         if path[j] is not '.' or j + 1 >= path.len { trap("std/toml: malformed key path") }
         j += 1
     }
-    return (key: key, next: j)
+    (key: key, next: j)
 }
 
 /// The entry that `path` names in table `v`, or `null` if there is none. The path is a
@@ -198,7 +198,7 @@ pub entry :: fn(v: Value, path: string) -> ?Entry {
 /// The value that `path` names in table `v` (as for `entry`), or `null`.
 pub get :: fn(v: Value, path: string) -> ?Value {
     e := entry(v, path) else return null
-    return e.value
+    e.value
 }
 
 /// The string at `path` in table `v`, or `null` if there is none or it is not a string.
@@ -285,7 +285,7 @@ pub utc :: fn(d: Datetime) -> ?time.DateTime {
     rest := secs - days * 86400
     shifted := time.add_days(date, days)
     if shifted.year < 0 or shifted.year > 9999 { return null }
-    return time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
+    time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
 }
 
 /// Releases the document's memory. The root and everything reached from it are invalid
@@ -356,18 +356,17 @@ fail :: fn(at: usize, what: string) -> Error => .Invalid(at: at, what: what)
 
 new_table :: fn(p: ^Parser, kind: Kind) -> Error!^Table needs Alloc {
     p.ids += 1
-    return new(Table(id: p.ids, kind: kind, entries: list(Slot)))
+    new(Table(id: p.ids, kind: kind, entries: list(Slot)))
 }
 
 find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
     i := p.index.get((t.id, key)) else return null
-    return &t.entries[i]
+    &t.entries[i]
 }
 
 add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() needs Alloc {
     p.index.put((t.id, key.name), t.entries.len.to(u32))
     t.entries.push(Slot(key: key.name, at: key.at, node: node))
-    return
 }
 
 // Marks `t` and every table inside it complete.
@@ -394,7 +393,7 @@ pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Al
         a.deinit()
         return !e
     }
-    return Document(root: root, arena: a)
+    Document(root: root, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
@@ -410,7 +409,7 @@ parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
         }
         try end_of_line(p)
     }
-    return try freeze(.Table(root))
+    try freeze(.Table(root))
 }
 
 // Turns the tree under construction into values.
@@ -457,7 +456,6 @@ skip_comment :: fn(p: ^Parser) -> Error!() {
         }
     }
     p.pos = i
-    return
 }
 
 // Consumes a line break: true if there was one.
@@ -471,7 +469,7 @@ newline :: fn(p: ^Parser) -> bool {
         p.pos += 2
         return true
     }
-    return false
+    false
 }
 
 // Skips blank lines, comments and the indentation before the next line's content.
@@ -481,7 +479,6 @@ skip_blank :: fn(p: ^Parser) -> Error!() {
         try skip_comment(p)
         if not newline(p) { break }
     }
-    return
 }
 
 // After a key/value pair or a header: blanks, a comment, then the end of the line.
@@ -489,7 +486,7 @@ end_of_line :: fn(p: ^Parser) -> Error!() {
     skip_space(p)
     try skip_comment(p)
     if p.pos >= p.text.len or newline(p) { return }
-    return !fail(p.pos, "expected the end of the line")
+    !fail(p.pos, "expected the end of the line")
 }
 
 is_bare :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_' or c is '-'
@@ -518,7 +515,7 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
         p.pos += 1
         skip_space(p)
     }
-    return parts
+    parts
 }
 
 // `key = value`, added to `t`.
@@ -549,7 +546,6 @@ key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
     last := keys[keys.len - 1]
     if find(p, target, last.name) is not null { return !fail(last.at, "duplicate key") }
     try add(p, target, last, node)
-    return
 }
 
 // `[a.b]` or `[[a.b]]`: the table that the following keys go into.
@@ -618,7 +614,7 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
     }
     sub := try new_table(p, .Header)
     try add(p, t, last, .Table(sub))
-    return sub
+    sub
 }
 
 value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
@@ -649,7 +645,7 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
     }
     if is_digit(c) or c is '+' or c is '-' or c is 'i' or c is 'n' { return .Leaf(try number(p)) }
     if p.pos >= t.len or c is '\n' or c is '\r' or c is '#' { return !fail(p.pos, "expected a value") }
-    return !fail(p.pos, "not a valid value")
+    !fail(p.pos, "not a valid value")
 }
 
 array :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
@@ -721,7 +717,7 @@ utf8_len :: fn(t: string, i: usize) -> usize {
     for k in 2..n {
         if t[i + k] < 0x80 or t[i + k] > 0xBF { return 0 }
     }
-    return n
+    n
 }
 
 // Appends the character at `p.pos` of a string to `out`, checking it.
@@ -738,7 +734,6 @@ string_char :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
     if n is 0 { return !fail(p.pos, "invalid UTF-8") }
     out.extend(t[p.pos..p.pos + n])
     p.pos += n
-    return
 }
 
 // The escape sequence at `p.pos` (a backslash), appended to `out`.
@@ -773,14 +768,13 @@ escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
     if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) { return !fail(at, "the escape is not a Unicode scalar value") }
     unicode.append_rune(out, cp)
     p.pos = at + 2 + n
-    return
 }
 
 hex_value :: fn(c: u8) -> u32 {
     if c >= '0' and c <= '9' { return u32(c - '0') }
     if c >= 'a' and c <= 'f' { return u32(c - 'a') + 10 }
     if c >= 'A' and c <= 'F' { return u32(c - 'A') + 10 }
-    return 255
+    255
 }
 
 basic_string :: fn(p: ^Parser) -> Error!string needs Alloc {
@@ -794,7 +788,7 @@ basic_string :: fn(p: ^Parser) -> Error!string needs Alloc {
         if c is '\\' { try escape(p, &out) } else { try string_char(p, &out) }
     }
     p.pos += 1
-    return out.items
+    out.items
 }
 
 literal_string :: fn(p: ^Parser) -> Error!string needs Alloc {
@@ -808,7 +802,7 @@ literal_string :: fn(p: ^Parser) -> Error!string needs Alloc {
         try string_char(p, &out)
     }
     p.pos += 1
-    return out.items
+    out.items
 }
 
 // The closing delimiter of a multi-line string, if `p.pos` is at one: three to five
@@ -819,7 +813,7 @@ closing :: fn(p: ^Parser, q: u8) -> Error!?usize {
     while p.pos + n < t.len and t[p.pos + n] is q { n += 1 }
     if n < 3 { return null }
     if n > 5 { return !fail(p.pos + 5, "too many quotes at the end of a multi-line string") }
-    return n - 3
+    n - 3
 }
 
 multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
@@ -860,7 +854,7 @@ multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
             try string_char(p, &out)
         }
     }
-    return out.items
+    out.items
 }
 
 multiline_literal :: fn(p: ^Parser) -> Error!string needs Alloc {
@@ -885,7 +879,7 @@ multiline_literal :: fn(p: ^Parser) -> Error!string needs Alloc {
             try string_char(p, &out)
         }
     }
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -903,7 +897,7 @@ digits :: fn(t: string, at: usize, n: usize) -> ?u32 {
         if not is_digit(c) { return null }
         v = v * 10 + u32(c - '0')
     }
-    return v
+    v
 }
 
 // Digits of base `base`, with single underscores between them, from `p.pos`. Returns
@@ -922,7 +916,7 @@ digit_run :: fn(p: ^Parser, base: u32) -> Error!usize {
         n += 1
         p.pos += 1
     }
-    return n
+    n
 }
 
 number :: fn(p: ^Parser) -> Error!Value {
@@ -1003,7 +997,7 @@ clock :: fn(p: ^Parser) -> Error!Time {
         if n is 0 { return !fail(p.pos, "expected a digit after the decimal point") }
         for _ in n.min(9)..9 { nanos *= 10 }
     }
-    return Time(hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos)
+    Time(hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos)
 }
 
 datetime :: fn(p: ^Parser) -> Error!Value {
@@ -1055,7 +1049,6 @@ Path :: struct {
 /// Appends `table` to `out` as a TOML document.
 pub write :: fn(out: ^List(u8), table: []Entry) needs Alloc {
     write_table(out, table, null)
-    return
 }
 
 // Whether `v` is written as a section of its own rather than after `key =`.
@@ -1069,7 +1062,7 @@ all_tables :: fn(items: []Value) -> bool {
     for x in items {
         if x.as_table() is null { return false }
     }
-    return true
+    true
 }
 
 write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Alloc {
@@ -1103,7 +1096,6 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Al
             _ => {}
         }
     }
-    return
 }
 
 write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
@@ -1112,7 +1104,6 @@ write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
         out.push('.')
     }
     write_key(out, path.key)
-    return
 }
 
 write_key :: fn(out: ^List(u8), key: string) needs Alloc {
@@ -1121,7 +1112,6 @@ write_key :: fn(out: ^List(u8), key: string) needs Alloc {
         if not is_bare(c) { bare = false }
     }
     if bare { out.extend(key) } else { write_string(out, key) }
-    return
 }
 
 write_string :: fn(out: ^List(u8), s: string) needs Alloc {
@@ -1151,7 +1141,6 @@ write_string :: fn(out: ^List(u8), s: string) needs Alloc {
         }
     }
     out.push('"')
-    return
 }
 
 write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
@@ -1198,7 +1187,6 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
             out.extend(" }")
         }
     }
-    return
 }
 
 write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
@@ -1232,5 +1220,4 @@ write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
             }
         }
     }
-    return
 }

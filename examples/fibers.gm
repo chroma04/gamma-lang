@@ -87,7 +87,7 @@ pipeline :: fn(count: u32) -> (total: u32, took: Duration) needs Out + Clock + A
         fiber.spawn(sum, &acc, s3[..])
         fiber.Sched.join()
     }
-    return (total: acc.total, took: Clock.now().since(start))
+    (total: acc.total, took: Clock.now().since(start))
 }
 
 main :: fn() needs Out + Clock + Alloc {

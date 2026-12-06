@@ -17,7 +17,7 @@ render_region :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics,
     a := arena.new()
     defer a.deinit()
     text := with a.allocator() { region_text(sm, diags, file, lo, input, format) }
-    return dupe(text)
+    dupe(text)
 }
 
 region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
@@ -61,7 +61,7 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
         )
         diag.render(&view, &nd, format, &out)
     }
-    return out.items
+    out.items
 }
 
 /// `s` as a span of the view source map (the input is file 0, the whole text file 1).
@@ -72,7 +72,7 @@ remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, 
         b := s.hi.min(hi + 1).max(a)
         return source.Span(file: 0, lo: a - lo, hi: (b - lo).min(input_len.to(u32)))
     }
-    return source.Span(file: 1, lo: s.lo, hi: s.hi)
+    source.Span(file: 1, lo: s.lo, hi: s.hi)
 }
 
 /// The report for a trap that happened at `t.span` while running the program of `c`.
@@ -90,5 +90,5 @@ trap_report :: fn(c: ^const Compiled, t: ^const interp.Trap) -> string needs All
     } else if span.file is not c.file {
         out.write("  at {}:{}:{}\n", f.path, at.line, at.col)
     }
-    return out.items
+    out.items
 }

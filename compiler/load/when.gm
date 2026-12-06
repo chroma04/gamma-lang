@@ -23,7 +23,7 @@ pub when_cond :: fn(l: ^Loader, module: usize, cond: ^const ast.Expr) -> ?bool n
         l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it is not a `bool`")
         return null
     }
-    return b
+    b
 }
 
 /// The value of `e`, or `null` if it is not a condition gamma can evaluate. `depth`
@@ -87,7 +87,7 @@ compare :: fn(op: ast.BinOp, a, b: Const) -> ?Const {
     }
     .Int(x) := a else return null
     .Int(y) := b else return null
-    return match op {
+    match op {
         .Lt => Const.Bool(x < y)
         .Le => Const.Bool(x <= y)
         .Gt => Const.Bool(x > y)
@@ -117,5 +117,5 @@ type_size :: fn(l: ^const Loader, name: string) -> ?i64 {
     // Integers are stored in 1, 2, 4, 8 or 16 bytes.
     size: i64 = 1
     while size * 8 < bits { size *= 2 }
-    return size
+    size
 }

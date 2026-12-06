@@ -27,7 +27,7 @@ is_sep :: fn(c: u8) -> bool => c is '/'
 trimmed_len :: fn(p: string) -> usize {
     n := p.len
     while n > 0 and is_sep(p[n - 1]) { n -= 1 }
-    return n
+    n
 }
 
 // ---------------------------------------------------------------------------------
@@ -47,7 +47,7 @@ pub base_name :: fn(p: string) -> string {
     if end is 0 { return p[0..1] }
     start := end
     while start > 0 and not is_sep(p[start - 1]) { start -= 1 }
-    return p[start..end]
+    p[start..end]
 }
 
 /// All but the last component of `p`, as POSIX `dirname` has it: `a/b` gives `a`, `a`
@@ -63,7 +63,7 @@ pub dir_name :: fn(p: string) -> string {
     if end is 0 { return "." }
     while end > 0 and is_sep(p[end - 1]) { end -= 1 }
     if end is 0 { return p[0..1] }
-    return p[0..end]
+    p[0..end]
 }
 
 // The index of the dot that starts the extension of the base name `b`, or `null`.
@@ -77,7 +77,7 @@ dot_index :: fn(b: string) -> ?usize {
             return i
         }
     }
-    return null
+    null
 }
 
 /// The extension of the base name of `p`, without the dot: `a.tar.gz` gives `gz`. It is
@@ -87,7 +87,7 @@ dot_index :: fn(b: string) -> ?usize {
 pub extension :: fn(p: string) -> string {
     b := base_name(p)
     i := dot_index(b) else return b[0..0]
-    return b[i + 1..b.len]
+    b[i + 1..b.len]
 }
 
 /// The base name of `p` without its extension and the dot before it: `a.tar.gz` gives
@@ -96,7 +96,7 @@ pub extension :: fn(p: string) -> string {
 pub stem :: fn(p: string) -> string {
     b := base_name(p)
     i := dot_index(b) else return b
-    return b[0..i]
+    b[0..i]
 }
 
 /// The non-empty components of `p`, in order. An absolute path yields `/` first. A `.`
@@ -181,7 +181,7 @@ pub clean :: fn(p: string, buf: []u8) -> string {
         buf[0] = '.'
         return buf[0..1]
     }
-    return buf[0..n]
+    buf[0..n]
 }
 
 // ---------------------------------------------------------------------------------
@@ -214,7 +214,6 @@ pub join :: fn(out: ^List(u8), parts: []const string) needs Alloc {
         if p.sep { out.push('/') }
         out.extend(p.text)
     }
-    return
 }
 
 /// `join` into new memory from the current allocator; release it with `free`.
@@ -234,7 +233,7 @@ pub join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
         buf[at..at + p.text.len].copy_from(p.text)
         at += p.text.len
     }
-    return buf
+    buf
 }
 
 /// `p` relative to `base`: what remains of `p` after the prefix `base` and a slash, when
@@ -257,5 +256,5 @@ pub relative_to :: fn(p, base: string) -> ?string {
     start := bn
     while start < p.len and is_sep(p[start]) { start += 1 }
     if start is p.len { return "." }
-    return p[start..p.len]
+    p[start..p.len]
 }

@@ -35,7 +35,7 @@ ParseError :: union {
 }
 
 amount_of :: fn(s: string) -> ParseError!i64 {
-    return str.parse_int(i64, s) else !.BadAmount(s)
+    str.parse_int(i64, s) else !.BadAmount(s)
 }
 
 // Splits a line into words with `str.fields`; no allocation is needed for at most four.
@@ -70,7 +70,6 @@ apply :: fn(l: ^ledger.Ledger, c: Command) -> ledger.LedgerError!() needs Alloc 
         .Withdraw(w) => try ledger.withdraw(l, w.account, w.amount)
         .Transfer(t) => try ledger.transfer(l, t.from, t.to, t.amount)
     }
-    return
 }
 
 describe :: fn(e: ledger.LedgerError) needs Out {
@@ -125,7 +124,6 @@ main :: fn() -> IoError!() needs In + Out + Alloc {
     print("\nbalances in cents ({} accounts):\n", ledger.count(&l))
     for a in all { print("  {:<8}{:>8}\n", a.name, a.balance) }
     print("{} transactions failed\n", failed)
-    return
 }
 
 test "parse recognises the three commands" {

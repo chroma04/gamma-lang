@@ -202,7 +202,7 @@ fail :: fn(at: usize, what: string) -> Error => .Syntax(at: at, what: what)
 
 add_node :: fn(p: ^Parser, n: Node) -> Error!u32 needs Alloc {
     p.nodes.push(n)
-    return (p.nodes.len - 1).to(u32)
+    (p.nodes.len - 1).to(u32)
 }
 
 // Consumes the next character.
@@ -213,7 +213,7 @@ next_rune :: fn(p: ^Parser) -> ?u32 {
         return d.rune
     }
     p.pos += 1
-    return 0xfffd
+    0xfffd
 }
 
 is_word :: fn(c: u32) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c is '_'
@@ -231,7 +231,7 @@ parse_alt :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc 
     if branches.len is 1 { return branches[0] }
     first := p.kids.len.to(u32)
     p.kids.extend(branches.items)
-    return add_node(p, .Alt(first: first, count: branches.len.to(u32)))
+    add_node(p, .Alt(first: first, count: branches.len.to(u32)))
 }
 
 // concat := repeat*, up to `|` or `)`.
@@ -254,14 +254,14 @@ parse_concat :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs All
     if items.len is 1 { return items[0] }
     first := p.kids.len.to(u32)
     p.kids.extend(items.items)
-    return add_node(p, .Concat(first: first, count: items.len.to(u32)))
+    add_node(p, .Concat(first: first, count: items.len.to(u32)))
 }
 
 // Whether the `(?` at `pos` is a bare flag setting `(?flags)`.
 is_flag_group :: fn(p: ^const Parser) -> bool {
     i := p.pos + 2
     while i < p.pat.len and p.pat[i] in [_]u8('i', 'm', 's', '-')[..] { i += 1 }
-    return i < p.pat.len and p.pat[i] is ')'
+    i < p.pat.len and p.pat[i] is ')'
 }
 
 // Reads flag letters after `(?` up to `)` or `:` (not consumed) into `flags`.
@@ -284,14 +284,13 @@ read_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
         }
         p.pos += 1
     }
-    return !fail(p.pos, "missing ')'")
+    !fail(p.pos, "missing ')'")
 }
 
 parse_flags :: fn(p: ^Parser, flags: ^Flags) -> Error!() {
     p.pos += 2
     try read_flags(p, flags)
     p.pos += 1
-    return
 }
 
 parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc {
@@ -354,7 +353,7 @@ parse_atom :: fn(p: ^Parser, flags: ^Flags, depth: u32) -> Error!u32 needs Alloc
         r := try escape_char(p, start)
         return char_node(p, r, flags)
     }
-    return char_node(p, c, flags)
+    char_node(p, c, flags)
 }
 
 // A literal character, as a class of both cases when folding.
@@ -366,7 +365,7 @@ char_node :: fn(p: ^Parser, c: u32, flags: ^const Flags) -> Error!u32 needs Allo
         p.ranges.push(Range(lo: lower, hi: lower))
         return add_node(p, .Class(first: first, count: 2))
     }
-    return add_node(p, .Char(c))
+    add_node(p, .Char(c))
 }
 
 // Whether `{` at `at` starts a repetition count (`{2}`, `{2,}`, `{2,5}`); otherwise it
@@ -383,7 +382,7 @@ repeat_ahead :: fn(p: ^const Parser, at: usize) -> bool {
         i += 1
         while i < p.pat.len and p.pat[i] in '0'..='9' { i += 1 }
     }
-    return i < p.pat.len and p.pat[i] is '}'
+    i < p.pat.len and p.pat[i] is '}'
 }
 
 read_count :: fn(p: ^Parser) -> Error!u32 {
@@ -394,7 +393,7 @@ read_count :: fn(p: ^Parser) -> Error!u32 {
         p.pos += 1
     }
     if n > MAX_REPEAT { return !fail(start, "repetition count too large") }
-    return n
+    n
 }
 
 parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
@@ -438,7 +437,7 @@ parse_repeat :: fn(p: ^Parser, atom: u32) -> Error!u32 needs Alloc {
         }
         node = try add_node(p, .Repeat(child: node, min: min, max: max, greedy: greedy))
     }
-    return node
+    node
 }
 
 // Appends the ranges of `\d \w \s \D \W \S` at `pos` (which holds the `\`) and returns
@@ -452,7 +451,7 @@ class_escape :: fn(p: ^Parser) -> Error!bool needs Alloc {
     from := p.ranges.len
     try add_named(p, if lower is 'd' { "digit" } else if lower is 'w' { "word" } else { "perl_space" })
     if e is not lower { try negate(p, from) }
-    return true
+    true
 }
 
 // Appends the ranges of a named ASCII class.
@@ -489,7 +488,6 @@ add_named :: fn(p: ^Parser, name: string) -> Error!() needs Alloc {
     } else {
         r.push(Range(lo: 0, hi: 0x7f))
     }
-    return
 }
 
 POSIX_NAMES :: [_]string("alnum", "alpha", "ascii", "blank", "cntrl", "digit", "graph", "lower", "print", "punct", "space", "upper", "word", "xdigit")
@@ -524,7 +522,6 @@ negate :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
     // Move the complement down over the original ranges.
     for i in 0..p.ranges.len - from - count { p.ranges[from + i] = p.ranges[from + count + i] }
     p.ranges.truncate(p.ranges.len - count)
-    return
 }
 
 // Adds the other case of the ASCII letters in the ranges from `from` on.
@@ -539,13 +536,12 @@ fold_ranges :: fn(p: ^Parser, from: usize) -> Error!() needs Alloc {
         hi2 := r.hi.min('Z')
         if lo2 <= hi2 { p.ranges.push(Range(lo: lo2 + 32, hi: hi2 + 32)) }
     }
-    return
 }
 
 finish_class :: fn(p: ^Parser, first: usize, negated: bool, flags: ^const Flags) -> Error!u32 needs Alloc {
     if flags.fold { try fold_ranges(p, first) }
     if negated { try negate(p, first) } else { normalize(p, first) }
-    return add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
+    add_node(p, .Class(first: first.to(u32), count: (p.ranges.len - first).to(u32)))
 }
 
 // An escape that stands for one character, at `p.pos` (the `\`).
@@ -577,14 +573,14 @@ escape_char :: fn(p: ^Parser, start: usize) -> Error!u32 {
         return v
     }
     if e < 0x80 and not is_word(e) { return e }
-    return !fail(start, "unknown escape")
+    !fail(start, "unknown escape")
 }
 
 hex_value :: fn(c: u8) -> ?u32 {
     if c in '0'..='9' { return u32(c - '0') }
     if c in 'a'..='f' { return u32(c - 'a') + 10 }
     if c in 'A'..='F' { return u32(c - 'A') + 10 }
-    return null
+    null
 }
 
 // `[...]` after its `[`.
@@ -623,7 +619,7 @@ parse_class :: fn(p: ^Parser, flags: ^const Flags, start: usize) -> Error!u32 ne
         }
         p.ranges.push(Range(lo: lo, hi: hi))
     }
-    return finish_class(p, first, negated, flags)
+    finish_class(p, first, negated, flags)
 }
 
 // --- Compiling -----------------------------------------------------------------------
@@ -639,7 +635,7 @@ Compiler :: struct {
 emit :: fn(c: ^Compiler, i: Inst) -> Error!u32 needs Alloc {
     if c.prog.len >= MAX_PROGRAM { return !.TooBig }
     c.prog.push(i)
-    return (c.prog.len - 1).to(u32)
+    (c.prog.len - 1).to(u32)
 }
 
 here :: fn(c: ^const Compiler) -> u32 => c.prog.len.to(u32)
@@ -707,7 +703,6 @@ gen :: fn(c: ^Compiler, n: u32) -> Error!() needs Alloc {
             }
         }
     }
-    return
 }
 
 new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
@@ -717,7 +712,7 @@ new_queue :: fn(n, ncap: usize) -> Queue needs Alloc {
     errdefer free(sparse)
     sparse.fill(0)
     caps := make(usize, n * ncap)
-    return Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
+    Queue(dense: dense, sparse: sparse, len: 0, caps: caps)
 }
 
 free_queue :: fn(q: ^Queue) needs Alloc {
@@ -767,7 +762,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
         // The reversed program is no larger than the program, so this cannot fail.
         if gen(&rc, root) is not !_ and emit(&rc, .Match) is not !_ { init_dfas(&re) }
     }
-    return re
+    re
 }
 
 /// Releases the regex's memory.
@@ -800,7 +795,7 @@ pub group_index :: fn(re: ^const Regex, name: string) -> ?usize {
     for k, span in enumerate(re.names.items) {
         if string(re.source[span.start..span.end]) is name and span.end > span.start { return k }
     }
-    return null
+    null
 }
 
 // --- Matching ------------------------------------------------------------------------
@@ -809,12 +804,12 @@ clear :: fn(q: ^Queue) { q.len = 0 }
 
 contains :: fn(q: ^const Queue, pc: u32) -> bool {
     i := usize(q.sparse[pc])
-    return i < q.len and q.dense[i] is pc
+    i < q.len and q.dense[i] is pc
 }
 
 // Whether assertion `a` holds at byte `at` of `s`.
 holds :: fn(a: Assertion, s: string, at: usize) -> bool {
-    return match a {
+    match a {
         .TextStart => at is 0
         .TextEnd => at is s.len
         .LineStart => at is 0 or s[at - 1] is '\n'
@@ -878,7 +873,7 @@ add_thread :: fn(re: ^Regex, q: ^Queue, pc0: u32, s: string, at: usize) {
 
 // Whether the instruction at `pc` consumes the character `r`.
 step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
-    return match i {
+    match i {
         .Char(c) => c is r
         .Any(dotall) => dotall or r is not '\n'
         .Class(first, count) => {
@@ -909,7 +904,7 @@ char_at :: fn(s: string, at: usize) -> (r: u32, len: usize) {
     c := s[at]
     if c < 0x80 { return (r: u32(c), len: 1) }
     if d := unicode.decode_rune(s[at..]) { return (r: d.rune, len: d.len) }
-    return (r: 0xfffd, len: 1)
+    (r: 0xfffd, len: 1)
 }
 
 // --- The lazy DFA --------------------------------------------------------------------
@@ -985,7 +980,7 @@ Dfa :: struct {
 }
 
 no_dfa :: fn() -> Dfa {
-    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(fill: 0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
+    Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(fill: 0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
 }
 
 new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
@@ -995,7 +990,7 @@ new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(fill: 0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0)
     d.sparse.fill(0)
     dfa_reset(&d, stride)
-    return d
+    d
 }
 
 free_dfa :: fn(d: ^Dfa) needs Alloc {
@@ -1014,12 +1009,12 @@ has_assertion :: fn(prog: []const Inst) -> bool {
     for i in prog {
         if i is .Assert(_) { return true }
     }
-    return false
+    false
 }
 
 // Whether the instruction consumes a character.
 consumes :: fn(i: Inst) -> bool {
-    return match i {
+    match i {
         .Char(_) => true
         .Class(_) => true
         .Any(_) => true
@@ -1127,7 +1122,7 @@ dfa_add :: fn(d: ^Dfa, prog: []const Inst, pc0: u32) -> bool {
             _ => {}
         }
     }
-    return false
+    false
 }
 
 // Reduces the set being built to its consuming instructions, and returns the state's flags:
@@ -1146,7 +1141,7 @@ dfa_compact :: fn(d: ^Dfa, prog: []const Inst, restarts: bool) -> u8 {
         }
     }
     d.len = k
-    return flags
+    flags
 }
 
 // The state with the threads of the compacted set and `flags`, created if it is new;
@@ -1177,7 +1172,7 @@ dfa_state :: fn(d: ^Dfa, stride: usize, flags: u8) -> u32 {
     d.trans[s * stride..(s + 1) * stride].fill(UNKNOWN)
     d.table[slot] = (s + 1).to(u32)
     d.nstates += 1
-    return (s * stride).to(u32) | tag
+    (s * stride).to(u32) | tag
 }
 
 // The state for the set being built and `restarts`, emptying the cache first if it is full.
@@ -1189,7 +1184,7 @@ dfa_intern :: fn(d: ^Dfa, prog: []const Inst, stride: usize, restarts: bool) -> 
         t = dfa_state(d, stride, flags)
     }
     d.len = 0
-    return t
+    t
 }
 
 // The start state, tagged.
@@ -1199,7 +1194,7 @@ dfa_start :: fn(d: ^Dfa, prog: []const Inst, stride: usize) -> u32 {
     cut := dfa_add(d, prog, 0)
     t := dfa_intern(d, prog, stride, d.cut and not cut)
     d.start = t
-    return t
+    t
 }
 
 // Computes and caches the transition from the state at offset `cur` on byte `b`.
@@ -1228,7 +1223,7 @@ dfa_next :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, cur: u32, b: u8) -
     t := dfa_intern(d, prog, stride, restarts)
     // After emptying the cache, `cur` is gone.
     if d.resets is resets { d.trans[usize(cur) + cls] = t }
-    return t
+    t
 }
 
 // Whether the search, `done` bytes in, has emptied the cache too often for the DFA to pay:
@@ -1238,7 +1233,7 @@ thrashing :: fn(d: ^Dfa, seen: ^usize, bad: ^usize, last: ^usize, done: usize) -
     seen^ = d.resets
     if done - last^ < 10 * d.flags.len { bad^ += 1 }
     last^ = done
-    return bad^ > 3
+    bad^ > 3
 }
 
 // Fills the skip table for the start state at offset `st` (untagged and not matching),
@@ -1256,7 +1251,7 @@ dfa_skip_table :: fn(re: ^const Regex, d: ^Dfa, prog: []const Inst, st: u32) -> 
     d.skip_pays = true
     d.exits = 0
     d.skipped = 0
-    return true
+    true
 }
 
 // Counts a run of `n` skipped bytes, and returns whether skipping still pays: judged
@@ -1268,7 +1263,7 @@ dfa_skipped :: fn(d: ^Dfa, n: usize) -> bool {
     d.skip_pays = d.skipped >= 16 * d.exits
     d.exits = 0
     d.skipped = 0
-    return d.skip_pays
+    d.skip_pays
 }
 
 // Where the leftmost match at or after byte `from` ends; NONE if there is none, or
@@ -1322,7 +1317,7 @@ dfa_end :: fn(re: ^Regex, s: string, from: usize) -> usize {
         if cur is DEAD { return end }
         end = at
     }
-    return end
+    end
 }
 
 // Where the match that ends at `end` starts, found by the reverse DFA going back no
@@ -1360,7 +1355,7 @@ dfa_begin :: fn(re: ^Regex, s: string, from, end: usize) -> usize {
         if cur is DEAD { return start }
         start = at
     }
-    return start
+    start
 }
 
 // Searches `s` from byte `from`, and returns true if there is a match, whose capture slots
@@ -1382,7 +1377,7 @@ run :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize, groups: bool)
             }
         }
     }
-    return pike(re, s, from, not_empty_at)
+    pike(re, s, from, not_empty_at)
 }
 
 // Runs the Pike VM on `s` from byte `from`, as `run` does, filling every capture slot.
@@ -1431,13 +1426,13 @@ pike :: fn(re: ^Regex, s: string, from: usize, not_empty_at: usize) -> bool {
         if at >= s.len { break }
         at += ch.len
     }
-    return matched
+    matched
 }
 
 /// The leftmost match in `haystack` at or after byte `from`, or null.
 pub find :: fn(re: ^Regex, haystack: string, from: usize = 0) -> ?Match {
     if not run(re, haystack, from, NONE, false) { return null }
-    return Match(start: re.slots[0], end: re.slots[1])
+    Match(start: re.slots[0], end: re.slots[1])
 }
 
 /// Whether `haystack` contains a match.
@@ -1450,13 +1445,13 @@ pub is_match :: fn(re: ^Regex, haystack: string) -> bool => find(re, haystack) i
 pub captures :: fn(re: ^Regex, haystack: string, groups: []?Match, from: usize = 0) -> bool {
     if not run(re, haystack, from, NONE, true) { return false }
     for k in 0..groups.len { groups[k] = group(re, k) }
-    return true
+    true
 }
 
 // Group `k` of the last match.
 group :: fn(re: ^const Regex, k: usize) -> ?Match {
     if k > re.ngroups or re.slots[2 * k] is NONE or re.slots[2 * k + 1] is NONE { return null }
-    return Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
+    Match(start: re.slots[2 * k], end: re.slots[2 * k + 1])
 }
 
 // The successive non-overlapping matches, each with its slots in `re.slots` while `each`
@@ -1509,7 +1504,7 @@ pub replace_all :: fn(re: ^Regex, haystack: string, template: string, out: ^List
         out.extend(haystack[last..m.start])
         expand(re, haystack, template, out)
         last = m.end
-        return true
+        true
     })
     out.extend(haystack[last..])
 }
@@ -1553,7 +1548,6 @@ expand :: fn(re: ^const Regex, haystack, template: string, out: ^List(u8)) needs
         k := parse_index(name) else group_index(re, name) else continue
         if m := group(re, k) { out.extend(haystack[m.start..m.end]) }
     }
-    return
 }
 
 parse_index :: fn(s: string) -> ?usize {
@@ -1563,5 +1557,5 @@ parse_index :: fn(s: string) -> ?usize {
         if c not in '0'..='9' { return null }
         n = n *? 10 +? usize(c - '0') else return null
     }
-    return n
+    n
 }

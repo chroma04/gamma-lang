@@ -25,7 +25,6 @@ definition_in_the_core_library_points_into_the_source_tree :: fn(t: ^kit.T) -> k
     try t.expect_contains("the hover", value, "list :: fn(T: type) -> List(T)")
     try t.expect_contains("the hover", value, "An empty list")
     try l.shutdown()
-    return
 }
 
 definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -58,7 +57,6 @@ definition_in_the_core_library_without_a_source_tree_uses_a_read_only_copy :: fn
     again := try l.result("textDocument/definition", at(main, 1, 11))
     try t.check(same(again, d), "the second answer differs: {}", show(again))
     try l.shutdown()
-    return
 }
 
 /// Fails the test unless the file `p` has no write permission bit set (on Windows, there is

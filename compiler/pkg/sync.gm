@@ -9,7 +9,7 @@ str :: import "std/str"
 /// or above it that holds a `gamma.toml`.
 pub find_root :: fn(start: string) -> ?string needs Alloc + Fs {
     if canonicalize(start) is null { return null }
-    return load.find_package_root(start)
+    load.find_package_root(start)
 }
 
 /// Brings the git and archive dependencies of the package at `root` up to date: resolves
@@ -43,14 +43,14 @@ sync :: fn(root: string, opts: Options, refresh: Refresh, explicit: bool) -> str
         report_changes(old, &answer.lock, refresh)
         try write_atomic(lock_path, text)
     }
-    return answer.res
+    answer.res
 }
 
 /// What the compiler does before analyzing the program at `input`: sync the git and archive
 /// dependencies of its package. `null` if it has no package or none.
 pub prepare :: fn(input: string, opts: Options) -> string!?load.Resolution needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     root := find_root(input) else return null
-    return sync(root, opts, Refresh.None, false)
+    sync(root, opts, Refresh.None, false)
 }
 
 report_changes :: fn(old: ?Lock, new: ^const Lock, refresh: Refresh) needs Alloc + Err {
@@ -58,7 +58,7 @@ report_changes :: fn(old: ?Lock, new: ^const Lock, refresh: Refresh) needs Alloc
     for p in new.packages { pkgs.push(p) }
     pkgs.items.sort_by(fn(a, b: ^const LockedPackage) -> bool {
         if a.name is not b.name { return a.name < b.name }
-        return a.url < b.url
+        a.url < b.url
     })
     for p in pkgs {
         prev: ?LockedPackage = null
@@ -114,7 +114,7 @@ pub dependency_dir :: fn(root_dir: string, res: ?load.Resolution, name: string) 
         if i > 0 { names.extend(", ") }
         names.write("`{}`", n)
     }
-    return !str.format("the package in {} has no dependency `{}`; its dependencies are {}", root, name, names.items)
+    !str.format("the package in {} has no dependency `{}`; its dependencies are {}", root, name, names.items)
 }
 
 /// The dependencies of the package in `dir`, by name: those of the resolution, or else the
@@ -137,7 +137,7 @@ direct_dependencies :: fn(dir: string, res: ?load.Resolution) -> string!List(loa
             out.push(load.Dep(name: dep.name, dir: canonicalize(full) else full))
         }
     }
-    return out
+    out
 }
 
 /// What preparing a build gives: where the packages' dependencies are, and what the
@@ -158,5 +158,5 @@ pub prepare_build :: fn(input: string, opts: Options, profile: ?string) -> ?Prep
         eprint("gamma: {}\n", e)
         return null
     }
-    return Prepared(resolution: res, extras: extras)
+    Prepared(resolution: res, extras: extras)
 }

@@ -30,7 +30,7 @@ cache_key :: fn(parts: []const string) -> string needs Alloc {
     buf := list(u8)
     defer buf.deinit()
     for p in parts { buf.write("{}:{}", p.len, p) }
-    return pkg.sha256_hex(buf.items)[0..16]
+    pkg.sha256_hex(buf.items)[0..16]
 }
 
 /// The first line of the output of `<compiler> --version` (all of its standard output), or
@@ -41,7 +41,7 @@ compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
     argv.push("--version")
     r := pkg.run(argv.items)
     if not r.ok { return null }
-    return r.out
+    r.out
 }
 
 /// The object of the C file `source` compiled with `tc` and `flags`, kept in the cache under
@@ -77,14 +77,14 @@ runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: st
         return null
     }
     keep_or_rename(tmp, obj) else return null
-    return obj
+    obj
 }
 
 /// A file name in `dir` no other process or thread uses.
 private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---
     Rand.fill(r[..])
-    return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
+    load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
 }
 
 /// Puts the private file `from` in the cache as `to`, a name that stands for its contents,
@@ -97,7 +97,7 @@ keep_or_rename :: fn(from, to: string) -> ?() needs Fs {
         _ = Fs.remove(from)
         return
     }
-    return rename_or_remove(from, to)
+    rename_or_remove(from, to)
 }
 
 /// Renames `from` to `to` (replacing it), removing `from` if that fails. When the rename
@@ -110,7 +110,6 @@ rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
         if load.is_file(to) { return }
         return null
     }
-    return
 }
 
 /// Puts the object that was compiled ahead from the C text `source` in the cache `dir` as
@@ -129,7 +128,7 @@ adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + R
         _ = Fs.remove(tmp)
         return false
     }
-    return keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
+    keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
@@ -292,7 +291,7 @@ units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Al
         if objs[i].modified >= recent { break }
         out.push(objs[i].path)
     }
-    return out.items
+    out.items
 }
 
 test "unit objects used in the last day are kept" {
@@ -344,13 +343,13 @@ test "a file named after its contents that is there already is kept" {
 /// not, though clang accepts most of gcc's options).
 is_gcc :: fn(version: ?string) -> bool {
     v := version else return false
-    return str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
+    str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
 }
 
 /// Whether the compiler whose `compiler_version` is `version` is Clang (Apple's included).
 is_clang :: fn(version: ?string) -> bool {
     v := version else return false
-    return str.contains(v, "clang version")
+    str.contains(v, "clang version")
 }
 
 test "gcc and Clang are told apart by their versions" {
@@ -389,7 +388,7 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
         link.objects.push(obj)
         link.temporary.push(obj)
     }
-    return link
+    link
 }
 
 /// The object of the package C file `src` compiled with `tc` and `flags`, from the cache
@@ -447,7 +446,7 @@ package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^cons
         return null
     }
     rename_or_remove(tmp_m, deps) else return null
-    return obj
+    obj
 }
 
 /// The listing of the files named by the make rule `rule` (a compiler's `-MD` output): a
@@ -459,7 +458,7 @@ deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
         text := fs.read_all(p) else return null
         out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)
     }
-    return out.items
+    out.items
 }
 
 /// Whether every file of the listing `path` still has the text it had.
@@ -471,7 +470,7 @@ deps_current :: fn(path: string) -> bool needs Alloc + Fs {
         text := fs.read_all(split.after) else return false
         if pkg.sha256_hex(text)[0..16] is not split.before { return false }
     }
-    return true
+    true
 }
 
 /// The prerequisites of the make rule `rule`, as `-MD` writes it: the words after the first
@@ -514,7 +513,7 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
         }
         word.push(c)
     }
-    return words
+    words
 }
 
 test "make prerequisites" {

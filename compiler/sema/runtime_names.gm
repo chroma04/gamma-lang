@@ -69,5 +69,5 @@ is_runtime_symbol :: fn(sym: string) -> bool {
     if not sym.starts_with("gm_") { return false }
     last := sym[sym.len - 1]
     if last >= '0' and last <= '9' { return true }
-    return sym in RUNTIME_NAMES[..]
+    sym in RUNTIME_NAMES[..]
 }

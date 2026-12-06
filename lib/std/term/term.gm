@@ -106,14 +106,13 @@ pub sgr :: fn(style: Style, buf: []u8) -> string {
     if bg := style.bg { color(&b, bg, 40) }
     if b.len() is 3 { return "" }
     b.push("m")
-    return b.str()
+    b.str()
 }
 
 /// Appends the SGR sequence of `style` (as `sgr` gives it) to `out`.
 pub write_sgr :: fn(out: ^List(u8), style: Style) needs Alloc {
     buf: [SGR_MAX]u8 = ---
     out.extend(sgr(style, buf[..]))
-    return
 }
 
 /// Whether to color output that goes to a terminal (`terminal`) or elsewhere, by the common
@@ -131,7 +130,7 @@ pub color_enabled :: fn(terminal: bool) -> bool needs Env {
     }
     if not terminal { return false }
     if t := Env.var("TERM") { return t is not "dumb" }
-    return true                                 // Windows consoles set no TERM
+    true                                 // Windows consoles set no TERM
 }
 
 /// Prints styled text, or plain text when disabled.

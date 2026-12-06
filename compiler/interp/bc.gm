@@ -310,14 +310,14 @@ stn :: fn(p: [^]u8, size: u8, v: u64) {
 #inline
 vm_view :: fn(m: ^const Machine, addr: u64, size: u64, align: u64, write: bool) -> ?[^]u8 {
     if addr & (align - 1) is not 0 { return null }
-    return m.mem.view(addr, size, write)
+    m.mem.view(addr, size, write)
 }
 
 /// The exponent of the power of two `v`.
 log2 :: fn(v: u32) -> u8 {
     k: u8 = 0
     while (u32(1) << u32(k)) < v { k += 1 }
-    return k
+    k
 }
 
 /// The operation of `+`, `-` or `*` (`op` 0, 1, 2) among `add`, `sub` and `mul`.
@@ -346,7 +346,7 @@ bc_cmp :: fn(op: tir.BinOp, lt: BcOp, le: BcOp, jump: bool, a: u32, b: u32, r: u
     x := if swap { b } else { a }
     y := if swap { a } else { b }
     if jump { return Bc(op: which, f: 0, w: w, a: x, b: y, c: r) }
-    return Bc(op: which, f: 0, w: w, a: r, b: x, c: y)
+    Bc(op: which, f: 0, w: w, a: r, b: x, c: y)
 }
 
 /// The `Bc` of instruction `i`; `words` tells whether frame and memory bytes may be read
@@ -525,7 +525,7 @@ reads_upvars :: fn(code: ^const Code) -> bool {
     for s in code.subs {
         if reads_upvars(s) { return true }
     }
-    return false
+    false
 }
 
 /// Whether instruction `i` reaches a local that has memory of its own.

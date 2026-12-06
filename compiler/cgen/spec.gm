@@ -53,7 +53,7 @@ direct_perform :: fn(fg: ^FnGen, id: u32, effect_: ^const EffectRef, op: u32, va
     }
     // A clause that cannot exit needs no test after it: the common loop body.
     if fg.g.clause_may_exit(clause, outer) { fg.check_unwind() }
-    return r
+    r
 }
 
 /// The specialization a direct call of `f` passes on: in a clone, a call made in the
@@ -67,7 +67,7 @@ passed_spec :: fn(fg: ^FnGen, f: u32) -> ?u32 needs sema.Load {
     hid := fg.g.spec_key(s).hid
     effect_ := fg.g.prog.handler_lit(hid).effect_
     if def.kind is .Named and def.body is not null and effect_ in def.effects.effects { return s }
-    return null
+    null
 }
 
 /// `nested_spec` for a `with` that installs only the handler literal `hid` (written in
@@ -86,7 +86,7 @@ nested_spec_of :: fn(fg: ^FnGen, hid: u32, on: bool) -> ?u32 needs sema.Load {
             if uses_effect(prog, b, &effect_) { return s }
         }
     }
-    return null
+    null
 }
 
 /// The clone of `f` that a call of it in the body of a `with` installing only the handler
@@ -96,5 +96,5 @@ specialization :: fn(fg: ^FnGen, hid: u32, f: u32, outer: ?u32) -> ?u32 needs se
     effect_ := fg.g.prog.handler_lit(hid).effect_
     if not (def.kind is .Named) or def.body is null or effect_ not in def.effects.effects { return null }
     id := fg.g.effect_id(&effect_)
-    return fg.g.spec(SpecKey(hid: hid, eff: id, outer: outer))
+    fg.g.spec(SpecKey(hid: hid, eff: id, outer: outer))
 }

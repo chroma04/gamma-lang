@@ -28,7 +28,7 @@ planet :: fn(r, mass, phase: f64) -> Body {
     speed := math.sqrt(G / r)
     c := math.cos(phase)
     s := math.sin(phase)
-    return Body(pos: Vec3(r * c, r * s, 0), vel: Vec3(-speed * s, speed * c, 0), mass: mass)
+    Body(pos: Vec3(r * c, r * s, 0), vel: Vec3(-speed * s, speed * c, 0), mass: mass)
 }
 
 /// The acceleration of body `i` from all the others.
@@ -40,7 +40,7 @@ accel :: fn(bodies: []const Body, i: usize) -> Vec3 {
         r := d.norm()
         a += d * (G * bodies[j].mass / (r * r * r))
     }
-    return a
+    a
 }
 
 /// One kick-drift-kick leapfrog step of length `dt`.
@@ -58,7 +58,7 @@ energy :: fn(bodies: []const Body) -> f64 {
             e -= G * bodies[i].mass * bodies[j].mass / (bodies[i].pos - bodies[j].pos).norm()
         }
     }
-    return e
+    e
 }
 
 main :: fn() -> u8 needs Out + Err + Env {
@@ -87,7 +87,7 @@ main :: fn() -> u8 needs Out + Err + Env {
     }
     p := bodies[1].pos
     print("planet 1 at ({:.3}, {:.3}, {:.3}), distance {:.3}\n", p[0], p[1], p[2], p.norm())
-    return 0
+    0
 }
 
 test "a circular orbit keeps its radius" {

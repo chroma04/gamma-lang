@@ -69,7 +69,7 @@ prepare :: fn(s: ^sema.Sema, m: usize, c: ^Compiled) -> ?^cgen.Prog needs Alloc 
     roots := [1]u32(entry)
     if not check.prepare_codegen(s, roots[..]) { return null }
     c.entry = entry
-    return new(cgen.prog(s))
+    new(cgen.prog(s))
 }
 
 /// The diagnostics of `c` as `render_region` shows them.

@@ -20,7 +20,7 @@ from_magnitude :: fn(T: type, m: u128, who: string) -> T where Int(T) {
         assert(false, who)
         return m.wrap(T)
     }
-    return r
+    r
 }
 
 // The gcd of two `u128` values (binary, Stein's algorithm).
@@ -39,7 +39,7 @@ gcd_wide :: fn(a, b: u128) -> u128 {
         }
         y -= x
     }
-    return x << shift
+    x << shift
 }
 
 /// The greatest common divisor of `a` and `b`, never negative; `gcd(0, 0)` is 0 and
@@ -57,7 +57,7 @@ pub lcm :: fn(T: type, a, b: T) -> T where Int(T) {
     x := magnitude(a)
     y := magnitude(b)
     q := from_magnitude(T: T, x / gcd_wide(x, y), "integer overflow in `lcm`")
-    return q * from_magnitude(T: T, y, "integer overflow in `lcm`")
+    q * from_magnitude(T: T, y, "integer overflow in `lcm`")
 }
 
 /// The integer square root of `n`: the largest `r` with `r * r <= n`, exact for every
@@ -75,14 +75,14 @@ pub isqrt :: fn(T: type, n: T) -> T where Int(T) {
         if y >= x { break }
         x = y
     }
-    return x.wrap(T)
+    x.wrap(T)
 }
 
 /// The floor of the base-2 logarithm of `n`, that is the index of its highest set bit.
 /// `n` must be greater than 0; otherwise it traps (Debug and Checked builds).
 pub ilog2 :: fn(T: type, n: T) -> u32 where Int(T) {
     assert(n > 0, "math.ilog2: n must be greater than 0")
-    return 127 - @clz(n.wrap(u128))
+    127 - @clz(n.wrap(u128))
 }
 
 /// The floor of the base-10 logarithm of `n`: the number of decimal digits of `n` minus
@@ -94,7 +94,7 @@ pub ilog10 :: fn(T: type, n: T) -> u32 where Int(T) {
     // 1233 / 4096 approximates log10(2) from below, so `t` is the answer or one less.
     t := (bits * 1233) >> 12
     if t < 38 and v >= (10).pow(t + 1) { return t + 1 }
-    return t
+    t
 }
 
 /// `a / b` rounded toward negative infinity. Division by zero traps like `/`, and so
@@ -105,7 +105,7 @@ pub div_floor :: fn(T: type, a, b: T) -> T where Int(T) {
         r := a % b
         if r is not 0 and ((r < 0) is not (b < 0)) { return q - 1 }
     }
-    return q
+    q
 }
 
 /// The modulus matching `div_floor`: `div_floor(a, b) * b + mod_floor(a, b) == a`, and
@@ -117,5 +117,5 @@ pub mod_floor :: fn(T: type, a, b: T) -> T where Int(T) {
     if is_signed(T: T) {
         if r is not 0 and ((r < 0) is not (b < 0)) { return r + b }
     }
-    return r
+    r
 }

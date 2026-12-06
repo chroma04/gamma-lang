@@ -8,7 +8,7 @@ str :: import "std/str"
 
 /// A package that depends on `http` at the tag v1.0.0.
 git_dep_app :: fn(w: ^const World) -> kit.Fail!() needs kit.Run {
-    return w.sum_app(str.format("http = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of("http")), [_]string("http"))
+    w.sum_app(str.format("http = {{ git = \"{}\", tag = \"v1.0.0\" }}\n", w.url_of("http")), [_]string("http"))
 }
 
 the_language_server_sees_fetched_git_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -29,7 +29,6 @@ the_language_server_sees_fetched_git_dependencies :: fn(t: ^kit.T) -> kit.Fail!(
     try l.shutdown()
     // The server leaves the lockfile alone.
     try t.expect_text("gamma.lock", lock, w.get("app/gamma.lock"))
-    return
 }
 
 checkouts_are_read_only_and_removable :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -75,7 +74,6 @@ checkouts_are_read_only_and_removable :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     // The lock still names the original revision, and the mirror has it.
     try w.prints("app", [_]string("run", "."), "7\n")
     try t.expect_text("gamma.lock", lock, w.get("app/gamma.lock"))
-    return
 }
 
 cache_dir_and_clean :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -137,7 +135,6 @@ cache_dir_and_clean :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the output", out.out, "Removed 1 package checkout")
     try t.check(w.has("cache/unrelated.txt"), "an unrelated file was removed")
     try t.check(not w.has("cache/native"), "native objects are still there")
-    return
 }
 
 symbolic_links_are_checksummed_and_must_stay_inside :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -177,5 +174,4 @@ symbolic_links_are_checksummed_and_must_stay_inside :: fn(t: ^kit.T) -> kit.Fail
         try t.expect_contains("stderr", out.err, "points outside the package")
         try t.check(w.checkouts().len is before, "a checkout was left behind")
     }
-    return
 }

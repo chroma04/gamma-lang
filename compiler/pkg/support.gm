@@ -26,13 +26,13 @@ pub hex :: fn(bytes: []const u8) -> string needs Alloc {
         out[2 * i] = digits[b >> 4]
         out[2 * i + 1] = digits[b & 15]
     }
-    return out
+    out
 }
 
 /// The SHA-256 of `data`, in hexadecimal.
 pub sha256_hex :: fn(data: []const u8) -> string needs Alloc {
     d := sha256.sum(data)
-    return hex(d[..])
+    hex(d[..])
 }
 
 /// The canonical form of `p` (absolute, without `.` and `..`), or `null` if it does not exist.
@@ -52,20 +52,19 @@ pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 /// The text of the file at `path`, or the message `cannot read PATH: REASON`.
 read_text :: fn(path: string) -> string!string needs Alloc + Fs {
     data := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_message(e)) }
-    return data
+    data
 }
 
 /// Writes `text` to `path` through a temporary file, so a reader never sees half a file.
 write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + Rand {
     fs.write_atomic(path, text) else e => { return !str.format("cannot write {}: {}", path, io_message(e)) }
-    return
 }
 
 /// A name no other process uses, for a temporary file or directory in `dir`.
 private_name :: fn(dir, what: string) -> string needs Alloc + Rand {
     r: [8]u8 = ---
     Rand.fill(r[..])
-    return join(dir, str.format(".tmp-{}-{}", what, hex(r[..])))
+    join(dir, str.format(".tmp-{}-{}", what, hex(r[..])))
 }
 
 /// What a finished program wrote and how it ended.
@@ -88,13 +87,12 @@ pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
         .Exited(c) => c
         .Signaled(_) => 255
     }
-    return Ran(ok: process.success(o.status), code: code, out: string(o.out.items), err: string(o.err.items))
+    Ran(ok: process.success(o.status), code: code, out: string(o.out.items), err: string(o.err.items))
 }
 
 /// Makes `dir` and its parents, or says why not.
 make_dirs :: fn(dir: string) -> string!() needs Alloc + Fs {
     fs.make_dir_all(dir) else e => { return !str.format("cannot create {}: {}", dir, io_message(e)) }
-    return
 }
 
 /// Creates `dir`, a directory in the cache (or the cache directory itself), with its
@@ -108,7 +106,7 @@ pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
             when target.os is not .Windows { _ = Fs.set_mode(root, 0o700) }
         }
     }
-    return make_dirs(dir)
+    make_dirs(dir)
 }
 
 /// The cache directory, or `null` if there is none: `$GAMMA_CACHE_DIR` if set (an empty

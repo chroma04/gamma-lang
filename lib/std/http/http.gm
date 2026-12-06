@@ -68,7 +68,7 @@ pub find :: fn(h: Headers, name: string) -> ?string {
     for f in h.items {
         if str.eq_ignore_case(f.name, name) { return f.value }
     }
-    return null
+    null
 }
 
 /// Why a request or a reply failed.
@@ -113,7 +113,7 @@ fill :: fn(c: ^Conn) -> Error!usize needs Net + Alloc {
     chunk: [4096]u8 = ---
     n := c.s.recv(chunk[..]) else e => return !.Io(e)
     c.buf.extend(chunk[0..n])
-    return n
+    n
 }
 
 // Waits until at least `n` unused bytes are buffered; false if the peer closed first.
@@ -121,7 +121,7 @@ want :: fn(c: ^Conn, n: usize) -> Error!bool needs Net + Alloc {
     while c.buf.len - c.pos < n {
         if try fill(c) is 0 { return false }
     }
-    return true
+    true
 }
 
 // The parsed start line and header fields, which point into `raw`.
@@ -193,7 +193,7 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
         while value.len > 0 and (value[value.len - 1] is ' ' or value[value.len - 1] is '\t') { value = value[0..value.len - 1] }
         h.fields.push(Header(name: name, value: value))
     }
-    return h
+    h
 }
 
 // How the body of a message is delimited.
@@ -223,7 +223,7 @@ framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
         if n > limit { return !.TooLarge }
         return .Length(n)
     }
-    return otherwise
+    otherwise
 }
 
 // Reads a line of a chunked body (without its line break).
@@ -272,7 +272,6 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
             while (try chunk_line(c)).len > 0 {}
         }
     }
-    return
 }
 
 // The body of the message whose head is `h`, read from `s`.
@@ -281,7 +280,6 @@ body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u
     defer c.buf.deinit()
     c.buf.extend(h.raw[h.leftover..])
     try read_body(&c, how, limit, body)
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -309,7 +307,7 @@ pub deinit :: fn(r: ^Reply) {
 
 /// Sends a `GET` request for the absolute `http` URL `target` and reads the reply.
 pub get :: fn(target: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
-    return request("GET", target, empty_slice(Header), empty_slice(u8), limits)
+    request("GET", target, empty_slice(Header), empty_slice(u8), limits)
 }
 
 /// Sends a request with the `method`, header fields and body given to the absolute `http`
@@ -325,7 +323,7 @@ pub request :: fn(method: string, target: string, headers: []const Header, body:
     s := Net.connect(host, port) else e => return !.Io(e)
     defer Net.close(s)
     try send_request(s, method, u, headers, body)
-    return read_reply(s, method, limits)
+    read_reply(s, method, limits)
 }
 
 /// Writes a request to an open connection: the first half of `request`, for connections
@@ -356,7 +354,6 @@ pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []con
     out.extend("\r\n")
     out.extend(body)
     net.send_all(s, out.items) else e => return !.Io(e)
-    return
 }
 
 /// Reads the reply to a request sent on `s` with `send_request`: the second half of
@@ -427,7 +424,7 @@ valid_field :: fn(h: Header) -> bool {
     for c in h.value {
         if c is '\r' or c is '\n' or c is 0 { return false }
     }
-    return true
+    true
 }
 
 /// Adds a header field to the response. The name must be a token and the value must not
@@ -441,7 +438,6 @@ pub add_header :: fn(r: ^Response, name, value: string) needs Alloc {
     }
     if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
     r.fields.write("{}: {}\r\n", name, value)
-    return
 }
 
 /// The reason phrase of a status code (`Not Found` for 404), or the empty string for one
@@ -495,7 +491,6 @@ send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() ne
     out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len)
     if not head_only { out.extend(r.body.items) }
     net.send_all(s, out.items) else e => return !.Io(e)
-    return
 }
 
 // Answers with a status and a short text body, for requests the server rejects itself.
@@ -506,7 +501,6 @@ send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net {
     r.status = status
     r.body.write("{} {}\n", status, reason(status))
     try send_response(s, &r, false)
-    return
 }
 
 /// The handler a server calls for each request: it fills in the response. Its allocations
@@ -578,7 +572,6 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
         return
     }
     try send_response(s, &res, req.method is "HEAD")
-    return
 }
 
 /// Serves requests on `l`, one connection at a time, with `handle`, until accepting a

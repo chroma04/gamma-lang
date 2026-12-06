@@ -123,7 +123,7 @@ gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 with_ext :: fn(p, ext: string) -> string needs Alloc {
     e := path.extension(p)
     stem := if e.len > 0 { p[0..p.len - e.len - 1] } else { p }
-    return str.format("{}.{}", stem, ext)
+    str.format("{}.{}", stem, ext)
 }
 
 pub Stage :: union { Lex, Parse, Check, Run, Test, Lint }
@@ -179,7 +179,7 @@ pub parse_expectations :: fn(t: ^kit.T, files: []const string) -> kit.Fail!Expec
         src := try t.read(f)
         try parse_file(t, f, src, &e)
     }
-    return e
+    e
 }
 
 parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
@@ -209,7 +209,6 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
             e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))
         }
     }
-    return
 }
 
 parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
@@ -273,7 +272,6 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
     } else {
         return !t.fail("{}:{}: unknown directive `{}`", file, line, d)
     }
-    return
 }
 
 /// A diagnostic in the compiler's `--diag-format=short` output.
@@ -328,7 +326,7 @@ parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) ne
             out.push(Reported(file: at.file, line: line_no, severity: sev, message: message))
         }
     }
-    return out
+    out
 }
 
 forward_slashes :: fn(s: string) -> string needs Alloc => str.replace_alloc(s, "\\", "/")
@@ -361,7 +359,7 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
         out.extend(forward_slashes(rest[0..end]))
         out.extend(rest[end..])
     }
-    return out.items
+    out.items
 }
 
 /// The lines of `s`, each with its line break.
@@ -379,7 +377,6 @@ lines_with_breaks :: fn(s: string) needs Yield(string) {
 /// Gives the command the file `input` as standard input, if it exists.
 set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs Alloc + Fs {
     if bytes := try t.read_if_exists(input) { c.stdin(bytes) }
-    return
 }
 
 /// A directory for the temporary files of WebAssembly modules, relative to the repository's
@@ -387,7 +384,7 @@ set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs 
 wasi_tmp_dir :: fn(t: ^const kit.T) -> string needs Alloc + Fs {
     dir := kit.join(t.cfg.tmp, "wasi-tmp")
     _ = fs.make_dir_all(dir)
-    return forward_slashes(path.relative_to(dir, t.cfg.root) else dir)
+    forward_slashes(path.relative_to(dir, t.cfg.root) else dir)
 }
 
 /// Runs a `run` or `test` test (`command`) through the C back end in build mode `mode`
@@ -414,7 +411,6 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
         if d := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
-    return
 }
 
 /// Runs the conformance test at `t.param` (a file, or a `.test` directory).
@@ -529,7 +525,6 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if compiled and not exp.safe_skip and (exp.mode is null or exp.mode is "checked") and cfg.safe_lane {
         try run_c(t, command, target, stdout_golden, &exp, "safe", null)
     }
-    return
 }
 
 /// Runs a `mode: safe` test, which only a Safe build through the C back end runs.
@@ -538,5 +533,5 @@ run_safe_only :: fn(t: ^kit.T, target: string, exp: ^const Expectations) -> kit.
         return !t.fail("{}: `mode: safe` applies only to `run` and `test` tests without diagnostics", t.param)
     }
     if not t.cfg.safe { return !t.skip("needs Safe builds") }
-    return run_c(t, stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
+    run_c(t, stage_command(exp.stage), target, with_ext(t.param, "stdout"), exp, "safe", null)
 }

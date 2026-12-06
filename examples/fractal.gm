@@ -45,7 +45,7 @@ shade :: fn(mu: f64) -> image.Color {
     t := pos - i.to(f64)
     a := PALETTE[i % PALETTE.len]
     b := PALETTE[(i + 1) % PALETTE.len]
-    return image.rgb(lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t))
+    image.rgb(lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t))
 }
 
 /// The smoothed escape count of the point c = (x, y), or null if it stays bounded.
@@ -62,7 +62,7 @@ escape :: fn(x, y: f64, limit: u32) -> ?f64 {
         zi = 2.0 * zr * zi + y
         zr = zr2 - zi2 + x
     }
-    return null
+    null
 }
 
 /// Renders the view into a new image.
@@ -76,13 +76,13 @@ render :: fn(v: View) -> image.Error!image.Image needs Alloc {
             if mu := escape(x, y, v.iterations) { img.set(px, py, shade(mu)) }
         }
     }
-    return img
+    img
 }
 
 /// Appends the image's file to `out`, in format `f`, or as plain PPM text if `f` is null.
 encode :: fn(img: ^const image.Image, f: ?image.Format, out: ^List(u8)) needs Alloc {
     format := f else return img.write_ppm(out, plain: true)
-    return img.write(out, format)
+    img.write(out, format)
 }
 
 // Applies the option `index` with value `value` to the view; false if the value is bad.
@@ -103,7 +103,7 @@ set_option :: fn(v: ^View, index: usize, value: string) -> bool {
         1 => { v.height = usize(n) }
         _ => { v.iterations = n }
     }
-    return n > 0
+    n > 0
 }
 
 usage :: fn() needs Err => eprint("usage: fractal [--width N] [--height N] [--iterations N] [--center X,Y] [--zoom Z] OUTPUT.png|.ppm|.pgm|-\n")
@@ -161,7 +161,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         eprint("fractal: {}: cannot write: {}\n", name, e)
         return 1
     }
-    return 0
+    0
 }
 
 test "points in and out of the set" {

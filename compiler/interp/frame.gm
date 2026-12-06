@@ -29,7 +29,7 @@ nested_head :: fn(m: ^Machine, f: u32) -> u32 needs Alloc {
             m.first_nested[us(p)] = i.to(u32) + 1
         }
     }
-    return m.first_nested[us(f)]
+    m.first_nested[us(f)]
 }
 
 /// Marks in `addressed` the locals of a function whose address the functions nested in
@@ -66,5 +66,5 @@ root_upvar :: fn(m: ^const Machine, e: ^Expr) -> ?(levels: u32, local: u32) {
         .Index(base, _, _) => if m.kind(base.ty) is .Array(_, _, _) { return root_upvar(m, base) }
         _ => {}
     }
-    return null
+    null
 }

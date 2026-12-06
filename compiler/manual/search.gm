@@ -59,7 +59,7 @@ is_word_query :: fn(query: string) -> bool {
     for c in query {
         if not (is_word_char(c) or c is ' ' or c is '-') { return false }
     }
-    return true
+    true
 }
 
 is_word_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
@@ -70,7 +70,7 @@ lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c - 'A' + 'a' } else { c }
 lowered :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     for c in s { out.push(lower(c)) }
-    return out.items
+    out.items
 }
 
 /// The terms of a word query: its words in lower case, without stopwords unless that would
@@ -104,7 +104,7 @@ terms :: fn(query: string) -> List(Term) needs Alloc {
         }
         out.push(Term(word: w, alternatives: alts))
     }
-    return out
+    out
 }
 
 /// Where in `line` a word starts with one of the term's alternatives (equals one, for an
@@ -131,7 +131,7 @@ term_at :: fn(line: string, t: ^const Term) -> ?(at: usize, own: bool) {
             if same { return (at: start, own: n is 0) }
         }
     }
-    return null
+    null
 }
 
 /// A line of the specification that matched some terms.
@@ -215,7 +215,7 @@ search :: fn(out: ^List(u8), text: string, secs: []const Section, query: string)
     if complete > shown.len {
         out.write("\n{} more lines contain all of: {}; add words to narrow the search.\n", complete - shown.len, str.join(words.items, ", "))
     }
-    return shown.len
+    shown.len
 }
 
 /// At most this many query words count.
@@ -228,7 +228,7 @@ closer :: fn(a, b: ^const Hit) -> bool {
     if a.count is not b.count { return a.count > b.count }
     if a.score is not b.score { return a.score > b.score }
     if a.line.len is not b.line.len { return a.line.len < b.line.len }
-    return a.pos < b.pos
+    a.pos < b.pos
 }
 
 count_lines :: fn(text: string) -> usize {
@@ -236,7 +236,7 @@ count_lines :: fn(text: string) -> usize {
     for c in text {
         if c is '\n' { n += 1 }
     }
-    return n
+    n
 }
 
 /// Writes `hits`, which are in the order of the text, each under the innermost section it
@@ -253,7 +253,7 @@ print_in_order :: fn(out: ^List(u8), secs: []const Section, hits: []const Hit) -
         }
         out.write("  {}\n", excerpt(h.line, h.at, 0))
     }
-    return hits.len
+    hits.len
 }
 
 /// The lines of `text` that contain `phrase` in any case, each under the innermost section
@@ -267,5 +267,5 @@ search_phrase :: fn(out: ^List(u8), text: string, secs: []const Section, phrase:
         if at := str.find_ignore_case(line, phrase) { hits.push(Hit(pos: pos, line: line, count: 1, score: 0, at: at)) }
         pos = eol + 1
     }
-    return print_in_order(out, secs, hits.items)
+    print_in_order(out, secs, hits.items)
 }

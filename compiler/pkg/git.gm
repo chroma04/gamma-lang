@@ -37,14 +37,14 @@ repo_dir_name :: fn(url: string) -> string needs Alloc {
     }
     start: usize = 0
     while start < clean.len and clean[start] is '.' { start += 1 }
-    return str.format("{}-{}", string(clean[start..]), sha256_hex(url)[0..16])
+    str.format("{}-{}", string(clean[start..]), sha256_hex(url)[0..16])
 }
 
 /// The store for the package at `root`: under the cache directory, or, when the cache is
 /// disabled, in `<root>/.gamma/deps`.
 store_for_package :: fn(root: string) -> Store needs Alloc + Env {
     if d := cache_dir() { return Store(base: join(d, "git")) }
-    return Store(base: join(join(root, ".gamma"), "deps"))
+    Store(base: join(join(root, ".gamma"), "deps"))
 }
 
 /// The bare mirror of the repository with the normalized URL `url`.
@@ -55,12 +55,12 @@ downloads :: fn(s: ^const Store) -> string needs Alloc => join(s.base, "url")
 
 /// Where the archive at `url` whose file has the SHA-256 `sha` (hexadecimal) is unpacked.
 archive_dir :: fn(s: ^const Store, url, sha: string) -> string needs Alloc {
-    return join(join(join(s.base, "url"), repo_dir_name(url)), sha[0..if sha.len < 16 { sha.len } else { 16 }])
+    join(join(join(s.base, "url"), repo_dir_name(url)), sha[0..if sha.len < 16 { sha.len } else { 16 }])
 }
 
 /// Where revision `rev` of the repository is checked out.
 checkout_dir :: fn(s: ^const Store, url, rev: string) -> string needs Alloc {
-    return join(join(join(s.base, "checkouts"), repo_dir_name(url)), rev[0..if rev.len < 12 { rev.len } else { 12 }])
+    join(join(join(s.base, "checkouts"), repo_dir_name(url)), rev[0..if rev.len < 12 { rev.len } else { 12 }])
 }
 
 /// Variables of the caller's environment that would point git at another repository,
@@ -102,7 +102,7 @@ git :: fn(git_dir: ?string, args: []const string, env: []const string) -> string
             break
         }
     }
-    return !str.format("`git {}` failed: {}", sub, str.trim(r.err))
+    !str.format("`git {}` failed: {}", sub, str.trim(r.err))
 }
 
 /// A name and the commit it names.
@@ -127,7 +127,6 @@ fetch_mirror :: fn(db: string, url: string) -> string!() needs Alloc + Fs + Proc
     }
     args := [9]string("fetch", "-q", "--force", "--prune", "--", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*", "+HEAD:refs/gamma/head")
     _ = git(db, args[..], [0]string()[..]) else e => { return !str.format("cannot fetch {}: {}", url, e) }
-    return
 }
 
 list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
@@ -150,7 +149,7 @@ list_refs :: fn(db: string) -> string!Refs needs Alloc + Proc {
             refs.head = target
         }
     }
-    return refs
+    refs
 }
 
 /// The full commit id for `rev` (an id prefix), if the mirror has exactly one.
@@ -160,7 +159,7 @@ rev_parse :: fn(db: string, rev: string) -> ?string needs Alloc + Proc {
     out := git(db, args[..], [0]string()[..]) else return null
     t := str.trim(out)
     if t.len is 40 or t.len is 64 { return t }
-    return null
+    null
 }
 
 /// The names of the tags of the repository at `url`, without cloning it.
@@ -175,7 +174,7 @@ remote_tags :: fn(url: string) -> string!List(string) needs Alloc + Proc {
             if t := str.strip_prefix(parts[1], "refs/tags/") { tags.push(t) }
         }
     }
-    return tags
+    tags
 }
 
 /// Checks out `rev` into `dest`, through a temporary directory so that a failure never
@@ -200,7 +199,6 @@ checkout :: fn(db: string, rev: string, dest: string) -> string!() needs Alloc +
         // Another process may have finished the same checkout first.
         if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e)) }
     }
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -221,7 +219,7 @@ link_target :: fn(path: string) -> string!string needs Alloc + Proc {
     if not r.ok { return !str.format("cannot read {}: {}", path, if r.err.len > 0 { str.trim(r.err) } else { "not a symbolic link" }) }
     out := r.out
     if out.ends_with("\n") { out = out[0..out.len - 1] }
-    return out
+    out
 }
 
 collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() needs Alloc + Fs + Proc {
@@ -247,7 +245,6 @@ collect_entries :: fn(root, rel: string, out: ^List(TreeEntry)) -> string!() nee
             .Other => {}
         }
     }
-    return
 }
 
 /// The names of a path, without empty ones and `.`.
@@ -256,7 +253,7 @@ path_names :: fn(p: string) -> List(string) needs Alloc {
     for c in str.split(p, "/") {
         if c.len > 0 and c is not "." { names.push(c) }
     }
-    return names
+    names
 }
 
 /// Checks that the symbolic link at `rel` (a path inside the tree) points to a relative
@@ -281,7 +278,6 @@ check_link :: fn(rel, target: string) -> string!() needs Alloc {
             depth += 1
         }
     }
-    return
 }
 
 /// Checks that every symbolic link stays inside the tree when it is resolved the way the
@@ -303,7 +299,6 @@ check_link_chains :: fn(entries: []const TreeEntry) -> string!() needs Alloc {
             )
         }
     }
-    return
 }
 
 /// The target of the link at the path `at`, if there is one.
@@ -312,7 +307,7 @@ link_at :: fn(entries: []const TreeEntry, at: []const string) -> ?string needs A
     for e in entries {
         if e.rel is joined { return e.link }
     }
-    return null
+    null
 }
 
 /// Resolves `target` relative to the directory `at` (path components inside the tree),
@@ -333,7 +328,7 @@ resolve_within :: fn(at: ^List(string), target: string, entries: []const TreeEnt
             }
         }
     }
-    return true
+    true
 }
 
 /// The content hash of the tree at `root`: SHA-256 over its entries in sorted path order
@@ -365,7 +360,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
         }
     }
     d := h.final()
-    return str.format("sha256:{}", hex(d[..]))
+    str.format("sha256:{}", hex(d[..]))
 }
 
 /// `n` as 8 little-endian bytes.
@@ -373,7 +368,7 @@ le_bytes :: fn(n: usize) -> [8]u8 {
     b: [8]u8 = ---
     v := u64(n)
     for i in 0..8 { b[i] = (v >> u64(8 * i)).wrap(u8) }
-    return b
+    b
 }
 
 // ---------------------------------------------------------------------------------
@@ -402,7 +397,7 @@ sanitize_modes :: fn(root: string) needs Alloc + Proc { chmod_tree("u+rwX,u-s,g-
 /// Deletes the tree at `path`, which may be read-only.
 remove_tree :: fn(path: string) -> IoError!() needs Alloc + Fs + Proc {
     make_writable(path)
-    return fs.remove_all(path)
+    fs.remove_all(path)
 }
 
 /// The file whose modification time is the last use of the checkout `dir`: next to it,
@@ -420,7 +415,7 @@ mark_used :: fn(dir: string) needs Alloc + Proc {
 last_used :: fn(dir: string) -> ?i64 needs Alloc + Fs {
     if info := Fs.stat(stamp_of(dir)) { return info.modified }
     if info := Fs.stat(dir) { return info.modified }
-    return null
+    null
 }
 
 fs :: import "std/fs"

@@ -31,7 +31,7 @@ new_site_const :: fn(g: ^Gen, t: Ty) -> SiteConst needs sema.Load {
     v := SiteConst(ty: t, bytes: list(u8), relocs: list(SiteReloc))
     v.bytes.reserve(size.to(usize))
     for _ in 0..size { v.bytes.push(0) }
-    return v
+    v
 }
 
 /// The static storage (`gm_kN`, a `uint8_t *` expression) of the constant argument `v`,
@@ -53,7 +53,7 @@ site_const_storage :: fn(g: ^Gen, sc: SiteConst) -> string needs sema.Load {
         v.name = g.names.keyed("gm_k", key.items)
         g.site_consts.push(v)
     }
-    return str.format("((uint8_t *){})", g.site_consts[i].name)
+    str.format("((uint8_t *){})", g.site_consts[i].name)
 }
 
 same_site_const :: fn(a, b: ^const SiteConst) -> bool {
@@ -63,7 +63,7 @@ same_site_const :: fn(a, b: ^const SiteConst) -> bool {
         y := b.relocs[i]
         if x.offset is not y.offset or x.data is not y.data { return false }
     }
-    return true
+    true
 }
 
 /// Writes the value `v` of the LIR body `f` at `off` in `sc`; false if `v` is not built
@@ -109,13 +109,13 @@ lir_const_into :: fn(g: ^Gen, f: ^const lir.Func, defs: []const ?^const lir.Inst
             parts.push(t)
         }
     }
-    return true
+    true
 }
 
 /// Whether `e` is built from literals only, so that a call passes it from static storage.
 is_const_arg :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
     v := new_site_const(g, e.ty)
-    return g.const_into(e, 0, &v)
+    g.const_into(e, 0, &v)
 }
 
 /// Writes the value of `e` at `off` in `v`; false if `e` is not built from literals.
@@ -153,5 +153,5 @@ const_into :: fn(g: ^Gen, e: ^Expr, off: u64, v: ^SiteConst) -> bool needs sema.
         }
         _ => return false
     }
-    return true
+    true
 }

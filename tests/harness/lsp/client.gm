@@ -36,7 +36,7 @@ pub start_with :: fn(t: ^kit.T, env: []const string) -> kit.Fail!Lsp needs kit.R
     opts := process.SpawnOptions(stdin: .Pipe, stdout: .Pipe, stderr: .Pipe, env: c.env.items, group: true)
     child := Proc.spawn(c.argv.items, opts) else e => return !t.fail("cannot run `{}`: {}", c.show(), e)
     w := try t.watchdog(child)
-    return Lsp(t: t, child: child, inbuf: list(u8), err: list(u8), queued: list(json.Value), watch: w)
+    Lsp(t: t, child: child, inbuf: list(u8), err: list(u8), queued: list(json.Value), watch: w)
 }
 
 /// Starts the server.
@@ -54,7 +54,7 @@ reap :: fn(l: ^Lsp) -> kit.Fail!process.ExitStatus needs Alloc + Proc + Sys {
     if fired {
         return !l.t.fail("the server did not finish within {} s (GAMMA_TEST_TIMEOUT)", l.t.cfg.timeout_s)
     }
-    return status
+    status
 }
 
 /// Reads the server's output to its end and waits for it to exit. Closing its input first
@@ -64,7 +64,7 @@ finish :: fn(l: ^Lsp) -> kit.Fail!process.ExitStatus needs kit.Run {
         more := try l.fill()
         if not more { break }
     }
-    return l.reap()
+    l.reap()
 }
 
 /// Ends the server if the test has not (kill, wait) and shows what it wrote to its standard
@@ -90,7 +90,6 @@ pub shutdown :: fn(l: ^Lsp) -> kit.Fail!() needs kit.Run {
     try l.notify("exit", "null")
     status := try l.finish()
     try l.t.check(status is .Exited(0), "the server ended with {}", status)
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -104,18 +103,17 @@ write_all :: fn(l: ^Lsp, bytes: []const u8) -> kit.Fail!() needs kit.Run {
         n := Proc.write(l.child, rest) else e => return !l.t.fail("cannot write to the server: {}", e)
         rest = rest[n..]
     }
-    return
 }
 
 /// Sends a message with the given body, framed.
 send_raw :: fn(l: ^Lsp, body: string) -> kit.Fail!() needs kit.Run {
     msg := str.format("Content-Length: {}\r\n\r\n{}", body.len, body)
-    return l.write_all(msg)
+    l.write_all(msg)
 }
 
 /// Sends a notification; `params` is JSON text.
 notify :: fn(l: ^Lsp, method, params: string) -> kit.Fail!() needs kit.Run {
-    return l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"method\":{},\"params\":{}}}", jq(method), params))
+    l.send_raw(str.format("{{\"jsonrpc\":\"2.0\",\"method\":{},\"params\":{}}}", jq(method), params))
 }
 
 /// Reads more output of the server into the buffers: false once all of it has ended.
@@ -129,7 +127,7 @@ fill :: fn(l: ^Lsp) -> kit.Fail!bool needs kit.Run {
     }
     dst := if got.from is .Stdout { &l.inbuf } else { &l.err }
     dst.extend(buf[0..got.len])
-    return true
+    true
 }
 
 /// The value of the `Content-Length` header in `header`.
@@ -139,7 +137,7 @@ content_length :: fn(l: ^Lsp, header: string) -> kit.Fail!usize needs kit.Run {
             return str.parse_int(usize, str.trim(v)) else return !l.t.fail("bad Content-Length: {}", kit.quote(header))
         }
     }
-    return !l.t.fail("no Content-Length header in {}", kit.quote(header))
+    !l.t.fail("no Content-Length header in {}", kit.quote(header))
 }
 
 /// The next message of the server, straight from its output, or null if the output has
@@ -165,7 +163,7 @@ read_message :: fn(l: ^Lsp) -> kit.Fail!?json.Value needs kit.Run {
 /// Like `read_message`, and fails the test if the server's output has ended.
 next_message :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
     m := try l.read_message()
-    return m else return !l.t.fail("the server's output ended while a message was expected")
+    m else return !l.t.fail("the server's output ended while a message was expected")
 }
 
 /// True if `m` is the response to the request `id`.
@@ -188,21 +186,21 @@ request :: fn(l: ^Lsp, method, params: string) -> kit.Fail!json.Value needs kit.
 result :: fn(l: ^Lsp, method, params: string) -> kit.Fail!json.Value needs kit.Run {
     r := try l.request(method, params)
     if field(r, "error") is not .Null { return !l.t.fail("{} failed: {}", method, show(r)) }
-    return field(r, "result")
+    field(r, "result")
 }
 
 /// Sends the `initialize` request and the `initialized` notification; returns the result.
 pub initialize :: fn(l: ^Lsp) -> kit.Fail!json.Value needs kit.Run {
     r := try l.result("initialize", "{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}")
     try l.notify("initialized", "{}")
-    return r
+    r
 }
 
 /// Like `initialize`, for a client that supports dynamic registration of file watchers.
 initialize_watching :: fn(l: ^Lsp) -> kit.Fail!() needs kit.Run {
     caps := "{\"workspace\":{\"didChangeWatchedFiles\":{\"dynamicRegistration\":true}}}"
     _ = try l.result("initialize", str.format("{{\"processId\":null,\"rootUri\":null,\"capabilities\":{}}}", caps))
-    return l.notify("initialized", "{}")
+    l.notify("initialized", "{}")
 }
 
 /// Opens the document `path` with `text` as its buffer.
@@ -212,13 +210,13 @@ pub open :: fn(l: ^Lsp, path, text: string) -> kit.Fail!() needs kit.Run {
         jq(uri(path)),
         jq(text),
     )
-    return l.notify("textDocument/didOpen", params)
+    l.notify("textDocument/didOpen", params)
 }
 
 /// Opens the document `path` with the contents of the file as its buffer.
 open_file :: fn(l: ^Lsp, path: string) -> kit.Fail!() needs kit.Run {
     text := try l.t.read(path)
-    return l.open(path, text)
+    l.open(path, text)
 }
 
 /// Replaces the buffer of `path` with `text`, as `version`.
@@ -229,17 +227,17 @@ change :: fn(l: ^Lsp, path: string, version: i64, text: string) -> kit.Fail!() n
         version,
         jq(text),
     )
-    return l.notify("textDocument/didChange", params)
+    l.notify("textDocument/didChange", params)
 }
 
 /// Closes the document `path`.
 close :: fn(l: ^Lsp, path: string) -> kit.Fail!() needs kit.Run {
-    return l.notify("textDocument/didClose", str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path))))
+    l.notify("textDocument/didClose", str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path))))
 }
 
 /// True if `m` publishes diagnostics for `path` at `version`.
 publishes :: fn(m: json.Value, path: string, version: i64) -> bool needs Alloc {
-    return text_is(field(m, "method"), "textDocument/publishDiagnostics") and
+    text_is(field(m, "method"), "textDocument/publishDiagnostics") and
         text_is(dig(m, "params.uri"), uri(path)) and
         num(dig(m, "params.version")) is version
 }
@@ -262,7 +260,7 @@ pub diagnostics :: fn(l: ^Lsp, path: string, version: i64) -> kit.Fail![]json.Va
 /// True if `m` publishes diagnostics for `path` without a version (those that clear a
 /// closed document's).
 publishes_unversioned :: fn(m: json.Value, path: string) -> bool needs Alloc {
-    return text_is(field(m, "method"), "textDocument/publishDiagnostics") and
+    text_is(field(m, "method"), "textDocument/publishDiagnostics") and
         text_is(dig(m, "params.uri"), uri(path)) and
         field(field(m, "params"), "version") is .Null
 }
@@ -311,7 +309,7 @@ at :: fn(path: string, line, character: u64) -> string needs Alloc => at_with(pa
 /// Like `at`, with `extra` (JSON members, such as `"newName":"x"`) added to the parameters.
 at_with :: fn(path: string, line, character: u64, extra: string) -> string needs Alloc {
     sep := if extra.len > 0 { "," } else { "" }
-    return str.format(
+    str.format(
         "{{\"textDocument\":{{\"uri\":{}}},\"position\":{{\"line\":{},\"character\":{}}}{}{}}}",
         jq(uri(path)),
         line,
@@ -323,7 +321,7 @@ at_with :: fn(path: string, line, character: u64, extra: string) -> string needs
 
 /// The parameters of a request about a whole document.
 of_document :: fn(path: string) -> string needs Alloc {
-    return str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path)))
+    str.format("{{\"textDocument\":{{\"uri\":{}}}}}", jq(uri(path)))
 }
 
 /// `s` as a JSON string.
@@ -350,48 +348,48 @@ dig :: fn(v: json.Value, path: string) -> json.Value {
             cur = field(cur, key)
         }
     }
-    return cur
+    cur
 }
 
 /// The integer `v` is, if it is one.
 num :: fn(v: json.Value) -> ?i64 {
     if .Number(n) := v { return json.to_i64(n) }
-    return null
+    null
 }
 
 /// True if `v` is the string `s`.
 text_is :: fn(v: json.Value, s: string) -> bool {
     if .String(x) := v { return x is s }
-    return false
+    false
 }
 
 /// The string `v` is, or "" if it is not one.
 string_of :: fn(v: json.Value) -> string {
     if .String(x) := v { return x }
-    return ""
+    ""
 }
 
 /// The elements of the array `v`, or none.
 elements :: fn(v: json.Value) -> []json.Value {
     if .Array(xs) := v { return xs }
-    return empty_slice(json.Value)
+    empty_slice(json.Value)
 }
 
 /// The elements of the array `v`; fails the test if it is not one.
 as_array :: fn(t: ^kit.T, v: json.Value) -> kit.Fail![]json.Value needs Alloc {
     if .Array(xs) := v { return xs }
-    return !t.fail("not an array: {}", show(v))
+    !t.fail("not an array: {}", show(v))
 }
 
 /// The string `v`; fails the test if it is not one.
 as_text :: fn(t: ^kit.T, v: json.Value) -> kit.Fail!string needs Alloc {
     if .String(x) := v { return x }
-    return !t.fail("not a string: {}", show(v))
+    !t.fail("not a string: {}", show(v))
 }
 
 /// The integer `v`; fails the test if it is not one.
 as_int :: fn(t: ^kit.T, v: json.Value) -> kit.Fail!i64 needs Alloc {
-    return num(v) else return !t.fail("not an integer: {}", show(v))
+    num(v) else return !t.fail("not an integer: {}", show(v))
 }
 
 /// The first element of the array `xs` whose member `key` is a string containing `needle`;
@@ -400,7 +398,7 @@ find_containing :: fn(t: ^kit.T, xs: []json.Value, key, needle, what: string) ->
     for x in xs {
         if str.contains(string_of(field(x, key)), needle) { return x }
     }
-    return !t.fail("expected {} (a `{}` containing {}) in {}", what, key, kit.quote(needle), show(json.Value.Array(xs)))
+    !t.fail("expected {} (a `{}` containing {}) in {}", what, key, kit.quote(needle), show(json.Value.Array(xs)))
 }
 
 /// True if some element of `xs` has a member `key` that is a string containing `needle`.
@@ -408,14 +406,14 @@ any_containing :: fn(xs: []json.Value, key, needle: string) -> bool {
     for x in xs {
         if str.contains(string_of(field(x, key)), needle) { return true }
     }
-    return false
+    false
 }
 
 /// The JSON text of `v`.
 show :: fn(v: json.Value) -> string needs Alloc {
     out := list(u8)
     json.write(&out, v) else return "<unwritable>"
-    return out.items
+    out.items
 }
 
 /// True if `a` and `b` are the same JSON value (the order of an object's members does not
@@ -465,43 +463,43 @@ same :: fn(a, b: json.Value) -> bool {
 expect_json :: fn(t: ^kit.T, what: string, actual: json.Value, expected: string) -> kit.Fail!() needs Alloc {
     doc := json.parse(expected) else e => return !t.fail("the expected JSON of {} is invalid ({}): {}", what, e, expected)
     if same(actual, doc.root) { return }
-    return !t.fail("{} is not as expected\nexpected: {}\nactual:   {}", what, expected, show(actual))
+    !t.fail("{} is not as expected\nexpected: {}\nactual:   {}", what, expected, show(actual))
 }
 
 /// Fails the test unless `actual` is null.
 expect_null :: fn(t: ^kit.T, what: string, actual: json.Value) -> kit.Fail!() needs Alloc {
-    return t.check(actual is .Null, "{} should be null, but is {}", what, show(actual))
+    t.check(actual is .Null, "{} should be null, but is {}", what, show(actual))
 }
 
 /// Fails the test unless `actual` is not null.
 expect_not_null :: fn(t: ^kit.T, what: string, actual: json.Value) -> kit.Fail!() needs Alloc {
-    return t.check(actual is not .Null, "{} should not be null", what)
+    t.check(actual is not .Null, "{} should not be null", what)
 }
 
 /// Fails the test unless `actual` is the string `expected`.
 expect_string :: fn(t: ^kit.T, what: string, actual: json.Value, expected: string) -> kit.Fail!() needs Alloc {
-    return t.check(text_is(actual, expected), "{} should be {}, but is {}", what, kit.quote(expected), show(actual))
+    t.check(text_is(actual, expected), "{} should be {}, but is {}", what, kit.quote(expected), show(actual))
 }
 
 /// Fails the test unless `actual` is the integer `expected`.
 expect_int :: fn(t: ^kit.T, what: string, actual: json.Value, expected: i64) -> kit.Fail!() needs Alloc {
-    return t.check(num(actual) is expected, "{} should be {}, but is {}", what, expected, show(actual))
+    t.check(num(actual) is expected, "{} should be {}, but is {}", what, expected, show(actual))
 }
 
 /// Fails the test unless `actual` is the boolean `expected`.
 expect_bool :: fn(t: ^kit.T, what: string, actual: json.Value, expected: bool) -> kit.Fail!() needs Alloc {
     ok := if .Bool(b) := actual { b is expected } else { false }
-    return t.check(ok, "{} should be {}, but is {}", what, expected, show(actual))
+    t.check(ok, "{} should be {}, but is {}", what, expected, show(actual))
 }
 
 /// Fails the test unless `actual` is the position `{line, character}`.
 expect_position :: fn(t: ^kit.T, what: string, actual: json.Value, line, character: i64) -> kit.Fail!() needs Alloc {
     ok := num(field(actual, "line")) is line and num(field(actual, "character")) is character
-    return t.check(ok, "{} should be line {}, character {}, but is {}", what, line, character, show(actual))
+    t.check(ok, "{} should be line {}, character {}, but is {}", what, line, character, show(actual))
 }
 
 /// Fails the test unless the array `xs` has `n` elements.
 expect_len :: fn(t: ^kit.T, what: string, xs: json.Value, n: usize) -> kit.Fail!() needs Alloc {
     items := try as_array(t, xs)
-    return t.check(items.len is n, "{} should have {} elements, but is {}", what, n, show(xs))
+    t.check(items.len is n, "{} should have {} elements, but is {}", what, n, show(xs))
 }

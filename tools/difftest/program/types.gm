@@ -37,7 +37,7 @@ it_name :: fn(t: It) -> string {
             _ => "i128"
         }
     }
-    return match t.bits {
+    match t.bits {
         8 => "u8"
         16 => "u16"
         32 => "u32"
@@ -50,7 +50,7 @@ it_name :: fn(t: It) -> string {
 max_mag :: fn(t: It) -> u128 {
     if t.signed { return (u128(1) << (t.bits - 1)) - 1 }
     if t.bits is 128 { return @max_value(u128) }
-    return (u128(1) << t.bits) - 1
+    (u128(1) << t.bits) - 1
 }
 
 /// Whether `T(x)` is a lossless conversion from `src`.

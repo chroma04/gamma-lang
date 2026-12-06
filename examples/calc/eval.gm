@@ -13,7 +13,7 @@ new_vars :: fn() -> Vars needs Alloc {
     vars := hm.hash_map(string, f64)
     errdefer free_vars(&vars)
     store(&vars, "pi", math.pi)
-    return vars
+    vars
 }
 
 /// Sets a variable. The first time a name is seen the map keeps its own copy of it,
@@ -22,7 +22,6 @@ store :: fn(vars: ^Vars, name: string, value: f64) needs Alloc {
     e := vars.entry(name, 0)
     if not e.found { e.key^ = dupe(name) }
     e.value^ = value
-    return
 }
 
 free_vars :: fn(vars: ^Vars) needs Alloc {
@@ -31,7 +30,7 @@ free_vars :: fn(vars: ^Vars) needs Alloc {
 }
 
 eval :: fn(e: ^const Expr, vars: ^const Vars) -> CalcError!f64 {
-    return match e^ {
+    match e^ {
         .Num(v) => v
         .Var(name, pos) => vars.get(name) else return !CalcError(kind: .UnknownVariable(name), pos: pos)
         .Neg(operand, _) => -(try eval(operand, vars))
@@ -72,7 +71,7 @@ evaluate :: fn(line: string, vars: ^const Vars) -> CalcError!Outcome needs Alloc
     toks := list(Spanned)
     try tokenize(line, &toks)
     stmt := try parse(toks.items, line.len)
-    return Outcome(target: stmt.target, value: try eval(stmt.value, vars))
+    Outcome(target: stmt.target, value: try eval(stmt.value, vars))
 }
 
 /// Lexes, parses and evaluates `line`, storing the value in the assignment target (if any)
@@ -85,14 +84,14 @@ run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
     if name := outcome.target {
         store(vars, name, outcome.value)
     }
-    return outcome.value
+    outcome.value
 }
 
 /// Runs one line in a fresh variable map and returns the value, for the tests.
 calc :: fn(line: string) -> CalcError!f64 needs Alloc {
     vars := new_vars()
     defer free_vars(&vars)
-    return run_line(line, &vars)
+    run_line(line, &vars)
 }
 
 test "arithmetic and precedence" {

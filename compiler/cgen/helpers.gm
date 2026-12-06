@@ -34,7 +34,7 @@ declare_helper :: fn(h: ^Helpers, ty: ^CTypes, memo: ^hash_map.HashMap(u32, stri
     name := h.helper_name(ty, kind, t)
     memo.put(t.id, name)
     h.protos.write("static {} {}({});\n", ret, name, params)
-    return name
+    name
 }
 
 /// Defines the helper `name` declared by `declare_helper`, with the statements `body`. It
@@ -138,7 +138,7 @@ eq_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
         }
     }
     h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items)
-    return name
+    name
 }
 
 /// Whether values of type `t` are `is`-equal exactly when their bytes are: integers whose
@@ -218,7 +218,7 @@ less_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
         }
     }
     h.define_helper(name, "bool", "const uint8_t *a, const uint8_t *b", b.items)
-    return name
+    name
 }
 
 /// The hash state after mixing in the scalar of type `t` at C address `at`, as a C
@@ -245,7 +245,7 @@ hash_scalar :: fn(ty: ^CTypes, t: Ty, at: string) -> ?string needs Alloc {
 /// The statement that mixes the value of type `t` at C address `at` into `h`.
 hash_step :: fn(h: ^Helpers, ty: ^CTypes, t: Ty, at: string) -> string needs Alloc {
     if e := hash_scalar(ty, t, at) { return str.format("h = {};", e) }
-    return str.format("h = {}({}, h);", h.hash_fn(ty, t), at)
+    str.format("h = {}({}, h);", h.hash_fn(ty, t), at)
 }
 
 /// The statements that mix the `count` (a C expression) elements of type `elem` at C
@@ -255,7 +255,7 @@ hash_elems :: fn(h: ^Helpers, ty: ^CTypes, elem: Ty, data: string, count: string
         return str.format("    h = gm_mix_bytes(h, {}, {});\n", data, count)
     }
     step := h.hash_step(ty, elem, str.format("{} + i * {}", data, ty.size(elem)))
-    return str.format("    for (uint64_t i = 0; i < {}; i++) {}\n", count, step)
+    str.format("    for (uint64_t i = 0; i < {}; i++) {}\n", count, step)
 }
 
 /// `uint64_t f(const uint8_t *v, uint64_t h)`: mixes the value into the hash state `h`.
@@ -323,7 +323,7 @@ hash_fn :: fn(h: ^Helpers, ty: ^CTypes, t: Ty) -> string needs Alloc {
     }
     b.extend("    return h;\n")
     h.define_helper(name, "uint64_t", "const uint8_t *v, uint64_t h", b.items)
-    return name
+    name
 }
 
 /// C support for the helpers and for bit builtins.

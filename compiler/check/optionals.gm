@@ -53,7 +53,7 @@ opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr ne
         absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) }
         value = tir.mk(ty, .If(tir.IfExpr(cond: cond.items, then: value, else_: absent)), span)
     }
-    return value
+    value
 }
 
 /// `x!`: the value of a present optional or a successful result.
@@ -152,7 +152,7 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
     } else {
         r = cx.coerce(r, present)
     }
-    return tir.mk(ty, .Else(tir.ElseExpr(lhs: l, capture: cap, rhs: r)), span)
+    tir.mk(ty, .Else(tir.ElseExpr(lhs: l, capture: cap, rhs: r)), span)
 }
 
 /// When the fallback's type `rt` does not coerce to the present type `present` of the
@@ -163,7 +163,7 @@ else_join :: fn(cx: ^FnCx, lt, present, rt: Ty) -> ?Ty needs Load {
     if tys.has_infer(rt) or tys.has_infer(present) or tys.is_error(rt) or cx.coercion_steps(rt, present) is not null { return null }
     if not adds_const(cx.s, present, rt) { return null }
     if .Result(e, _) := tys.kind(lt) { return tys.result(e, rt) }
-    return tys.optional(rt)
+    tys.optional(rt)
 }
 
 /// Checks the fallback of an `else` whose left side has an error: its own errors are
@@ -231,7 +231,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
     } else {
         cx.error(span, str.format("`try` needs the function to return an optional or a result, not `{}`", cx.show(ret)))
     }
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// How an error of type `e` lifts into the union `f` (§10.6): as the variant whose payload
@@ -285,5 +285,5 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
     hint := ""
     if expect is null or expect is tys.bool_ty() { hint = " (`!e` makes an error; logical negation is `not e`)" }
     cx.error(span, str.format("cannot infer the result type of `!e` here{}", hint))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

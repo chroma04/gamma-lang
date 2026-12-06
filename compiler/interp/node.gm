@@ -42,7 +42,7 @@ IntW :: struct {
 int_w :: fn(m: ^Machine, t: Ty) -> ?IntW needs Alloc {
     info := m.int_info(t) else return null
     if info.bits not in (8, 16, 32, 64) or u64(info.bits) is not 8 * m.size(t) { return null }
-    return IntW(signed: info.signed, bits: info.bits)
+    IntW(signed: info.signed, bits: info.bits)
 }
 
 /// How words of type `t` compare, if they do.
@@ -74,7 +74,7 @@ arith_kind :: fn(op: tir.BinOp) -> ?(op: u8, wrap: bool) => match op {
 /// The operator `Arith64` or `Arith32` stands for.
 arith_op :: fn(op: u8, wrap: bool) -> tir.BinOp {
     fl: ast.Flavor = if wrap { .Wrap } else { .Checked }
-    return match op {
+    match op {
         0 => .Add(fl)
         1 => .Sub(fl)
         _ => .Mul(fl)
@@ -115,5 +115,5 @@ read_string :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!string 
     data := m.mem.read(sp.ptr, sp.len, 1) else e => return !m.mem_trap(span, e)
     out := make(u8, data.len)
     out.copy_from(data)
-    return out
+    out
 }

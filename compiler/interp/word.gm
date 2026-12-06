@@ -84,7 +84,7 @@ float_op :: fn(op: tir.BinOp, wide: bool, p, q: u64) -> u64 {
         .Mul(_) => x * y
         _ => x / y
     }
-    return if wide { r.bits(u64) } else { u64(r.to(f32).bits(u32)) }
+    if wide { r.bits(u64) } else { u64(r.to(f32).bits(u32)) }
 }
 
 /// An integer word converted to another integer type.
@@ -94,7 +94,7 @@ int_conv :: fn(op: tir.Builtin, from: IntW, to: IntW, v: u64) -> u64 {
         return num_ext(to.signed, to.bits, num_bits(num_sat(num_val(from.signed, x), to.signed, to.bits))).wrap(u64) & mask64(to.bits)
     }
     x := if from.signed { sext(v, from.bits).bits(u64) } else { v }
-    return x & mask64(to.bits)
+    x & mask64(to.bits)
 }
 
 /// `@rotl` and `@rotr` of the word `v` by `k`, `@clz`, `@ctz`, `@popcount`, `@bswap`
@@ -138,7 +138,7 @@ int_un :: fn(m: ^Machine, op: tir.UnOp, t: IntW, v: u64, n: ^Node) -> Flow!u64 n
     }
     if v is 0 { return 0 }
     try m.checked_overflow(n.span, "-")
-    return (0 -% v) & mask
+    (0 -% v) & mask
 }
 
 /// A binary operator on the words `p` and `q` of integers of type `t` (`q` of type `shift`
@@ -225,7 +225,7 @@ int_word :: fn(m: ^Machine, op: tir.BinOp, t: IntW, shift: IntW, p, q: u64, n: ^
 int_done :: fn(m: ^Machine, n: ^Node, fl: ast.Flavor, t: IntW, low: u64, over: bool, below: bool, sym: string) -> Flow!u64 needs Alloc {
     mask := mask64(t.bits)
     if not over { return low & mask }
-    return (try m.overflow_result(n.span, fl, t.signed, t.bits, u128(low), below, sym)).wrap(u64) & mask
+    (try m.overflow_result(n.span, fl, t.signed, t.bits, u128(low), below, sym)).wrap(u64) & mask
 }
 
 /// The shift amount `q` (a word of type `rt`) for an integer of `bits` bits: it traps if it is
@@ -234,7 +234,7 @@ shift_word :: fn(m: ^Machine, n: ^Node, rw: IntW, q: u64, bits: u32) -> Flow!u32
     neg := rw.signed and sext(q, rw.bits) < 0
     if not neg and q < u64(bits) { return q.wrap(u32) }
     // The shifted operand has the result's type.
-    return m.shift_check(n.span, n.ty, neg, u128(if neg { (0 -% sext(q, rw.bits)).bits(u64) } else { q }), bits)
+    m.shift_check(n.span, n.ty, neg, u128(if neg { (0 -% sext(q, rw.bits)).bits(u64) } else { q }), bits)
 }
 
 test "word bounds agree with the general ones" {

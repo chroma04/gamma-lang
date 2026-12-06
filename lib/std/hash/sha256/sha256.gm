@@ -45,7 +45,7 @@ K :: [64]u32(
 
 /// A state for the empty input.
 pub init :: fn() -> Sha256 {
-    return Sha256(
+    Sha256(
         h: [_]u32(
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19),
         block: [64]u8(fill: 0), filled: 0, total: 0)
@@ -148,12 +148,12 @@ pub final :: fn(s: ^const Sha256) -> Digest {
         out[4 * i + 2] = (t.h[i] >> 8).wrap(u8)
         out[4 * i + 3] = t.h[i].wrap(u8)
     }
-    return out
+    out
 }
 
 /// The digest of `data`.
 pub sum :: fn(data: []const u8) -> Digest {
     s := init()
     s.update(data)
-    return s.final()
+    s.final()
 }

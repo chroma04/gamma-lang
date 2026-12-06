@@ -91,7 +91,7 @@ count_lines :: fn(text: []const u8) -> ?u64 {
         if b is '\n' { n += 1 }
     }
     if text.len > 0 and text[text.len - 1] is not '\n' { n += 1 }
-    return n
+    n
 }
 
 /// Adds the file at `p` to `t`.
@@ -184,7 +184,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Clock {
         log.info("done: {} files, {} lines, {} bytes", t.total.files, t.total.lines, t.total.bytes)
     }
     print_table(&t)
-    return if t.unreadable > 0 { 1 } else { 0 }
+    if t.unreadable > 0 { 1 } else { 0 }
 }
 
 test "counts by extension" {

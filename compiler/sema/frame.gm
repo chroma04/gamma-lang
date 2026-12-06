@@ -15,7 +15,7 @@ pub frame_cost :: fn(s: ^Sema, locals: []const tir.LocalDecl, body: ?^Expr) -> u
     c: u64 = 256
     for l in locals { c = c +| round8(s.layout(l.ty).size) }
     if b := body { frame_temps(s, b, false, &c) }
-    return c
+    c
 }
 
 round8 :: fn(n: u64) -> u64 => (n +| 7) & 0xFFFF_FFFF_FFFF_FFF8
@@ -86,5 +86,5 @@ pub root_local :: fn(s: ^const Sema, e: ^Expr) -> ?u32 {
         .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_, _, _) { return root_local(s, base) }
         _ => {}
     }
-    return null
+    null
 }

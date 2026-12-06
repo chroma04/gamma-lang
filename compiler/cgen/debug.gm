@@ -58,7 +58,7 @@ pub resolve_lines :: fn(code: string, c_file: string) -> string needs Alloc {
         out.write("{}\n", last)
         n += 1
     }
-    return out.items
+    out.items
 }
 
 /// A top-level `asm` statement that embeds the gdb pretty printers `script` in the
@@ -77,7 +77,7 @@ gdb_script_section :: fn(script: string) -> string needs Alloc {
         asm.extend("\\n\"\n")
     }
     asm.extend(".byte 0\n.popsection\n")
-    return str.format("__asm__({});\n", c_string(asm.items))
+    str.format("__asm__({});\n", c_string(asm.items))
 }
 
 /// `name` if it can be the name of a struct member in the generated C: an ASCII C
@@ -108,7 +108,7 @@ member_name :: fn(name: string) -> ?string needs Alloc {
     for k in KEYWORDS {
         if name is k { return null }
     }
-    return name
+    name
 }
 
 OWN :: [13]string("h", "ret", "b", "F", "B", "NULL", "offsetof", "bool", "true", "false", "uint8_t", "_Bool", "size_t")
@@ -150,7 +150,7 @@ unique_with :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool),
         taken.put(name, true)
         out.push(name)
     }
-    return out.items
+    out.items
 }
 
 /// `decls`, with every macro named in `names` (sorted) suspended around it. `defined` is
@@ -165,7 +165,7 @@ guard :: fn(names: []const string, decls: string) -> string needs Alloc {
     for n in names {
         if n is not "defined" { out.write("#pragma pop_macro(\"{}\")\n", n) }
     }
-    return out.items
+    out.items
 }
 
 /// `p` made absolute (relative to the working directory) and without `.` and `..` names,
@@ -173,13 +173,13 @@ guard :: fn(names: []const string, decls: string) -> string needs Alloc {
 pub absolute :: fn(p: string) -> string needs Alloc + Fs {
     buf: [4096]u8 = ---
     n := Fs.cwd(buf[..]) else return p
-    return loader.normalize(loader.join(buf[0..n], p))
+    loader.normalize(loader.join(buf[0..n], p))
 }
 
 /// The directory part of the executable `exe`, `.` if it has none.
 parent_dir :: fn(exe: string) -> string needs Alloc {
     p := loader.parent(exe) else return "."
-    return if p.len is 0 { "." } else { p }
+    if p.len is 0 { "." } else { p }
 }
 
 /// The text of the lldb data formatters is written to `gamma_lldb.py` in the directory of
@@ -191,7 +191,7 @@ pub write_lldb_formatters :: fn(exe: string, formatters: string) -> bool needs A
         eprint("cannot write {}\n", path)
         return false
     }
-    return true
+    true
 }
 
 test "member names" {

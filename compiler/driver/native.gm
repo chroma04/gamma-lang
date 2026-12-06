@@ -33,14 +33,14 @@ pub build :: fn(s: ^sema.Sema, root: usize, path: string, opts: Options) -> bool
         printers := runtime_text("lldb_formatters.py") else return false
         return cgen.write_lldb_formatters(exe, printers)
     }
-    return true
+    true
 }
 
 /// Whether the last name of the path `p` has an extension.
 has_extension :: fn(p: string) -> bool needs Alloc {
     name := load.file_name(p) else return false
     dot := str.rfind(name, ".") else return false
-    return dot > 0
+    dot > 0
 }
 
 /// `build` for a freestanding target (§3.7.1): the object file `<name>.o` (or `-o`) with
@@ -58,7 +58,7 @@ build_object :: fn(s: ^sema.Sema, path: string, opts: Options) -> bool needs All
     roots := list(u32)
     roots.extend(s.export_fns.items)
     b := generate_program(s, roots.items, empty_slice(u32), false, opts) else return false
-    return compile_object(&b, &tc, obj, opts)
+    compile_object(&b, &tc, obj, opts)
 }
 
 /// The name of the file or directory `path` names, without a final `.gm`; `main` for a
@@ -66,14 +66,14 @@ build_object :: fn(s: ^sema.Sema, path: string, opts: Options) -> bool needs All
 stem_of :: fn(path: string) -> string needs Alloc {
     name := default_exe(path)
     base := load.file_name(name) else return "main"
-    return if base.len is 0 { "main" } else { base }
+    if base.len is 0 { "main" } else { base }
 }
 
 /// The text of the file `name` of the runtime's sources, or `null` (reporting why) if it
 /// cannot be read.
 runtime_text :: fn(name: string) -> ?string needs Alloc + Env + Err + Fs {
     rt := runtime_dir(std_root())
-    return fs.read_all(load.join(rt, name)) else {
+    fs.read_all(load.join(rt, name)) else {
         eprint("gamma: cannot read the runtime in `{}`\n", rt)
         return null
     }
@@ -87,7 +87,7 @@ compile :: fn(s: ^sema.Sema, root: usize, exe: string, opts: Options) -> bool ne
     }
     .Fn(main) := s.resolve_decl(d) else return false
     entries := [1]u32(check.entry_point(s, main))
-    return compile_entries(s, entries[..], false, exe, opts)
+    compile_entries(s, entries[..], false, exe, opts)
 }
 
 /// Compiles the checked program to the executable `exe`. With `select`, `entries` are
@@ -95,7 +95,7 @@ compile :: fn(s: ^sema.Sema, root: usize, exe: string, opts: Options) -> bool ne
 /// otherwise it is the one function the executable runs.
 pub compile_entries :: fn(s: ^sema.Sema, entries: []const u32, select: bool, exe: string, opts: Options) -> bool needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
     b := generate_program(s, entries, entries, select, opts) else return false
-    return compile_built(&b, exe, opts)
+    compile_built(&b, exe, opts)
 }
 
 /// A program translated to C, with the runtime it is compiled with.
@@ -142,7 +142,7 @@ generate_program :: fn(s: ^sema.Sema, roots_in: []const u32, entries: []const u3
         report_unsupported(s, u)
         return null
     }
-    return Built(generated: generated, rt_h: rt_h, rt_c: rt_c)
+    Built(generated: generated, rt_h: rt_h, rt_c: rt_c)
 }
 
 /// Reports a construct the back end cannot translate.
@@ -171,7 +171,7 @@ GCC_DEBUG_PASSES :: [3]string("-finline-functions-called-once", "-ftree-bit-ccp"
 /// `compiler_version` is `version`.
 debug_flags :: fn(opts: ^const Options, version: ?string) -> []const string {
     if opts.mode is .Debug and not opts.debug_info and is_gcc(version) { return GCC_DEBUG_PASSES[..] }
-    return empty_slice(string)
+    empty_slice(string)
 }
 
 /// Compiles the translated program to the executable `exe`: the C is written next to it
@@ -200,7 +200,7 @@ compile_built :: fn(b: ^const Built, exe: string, opts: Options) -> bool needs A
         }
     }
     defer pkg.remove_objects(&link)
-    return compile_c(b, &tc, &link, exe, opts)
+    compile_c(b, &tc, &link, exe, opts)
 }
 
 /// The split `--emit-c` writes when `GAMMA_C_UNITS` asks for more than one unit (and
@@ -210,7 +210,7 @@ emitted_units :: fn(b: ^const Built, debug_info: bool) -> ?cgen.Split needs Allo
     v := Env.var("GAMMA_C_UNITS") else return null
     n := str.parse_int(usize, v) else return null
     if n < 2 { return null }
-    return cgen.split_by_file(&b.generated.parts)
+    cgen.split_by_file(&b.generated.parts)
 }
 
 /// Writes a split program as a split build compiles it: the runtime to `exe.rt.c` and
@@ -222,7 +222,7 @@ write_units :: fn(b: ^const Built, split: cgen.Split, exe: string) -> bool needs
     for i, u in enumerate(unit_sources(b, &split).items) {
         if not write_generated_c(unit_path(exe, i), u) { return false }
     }
-    return true
+    true
 }
 
 /// The translation unit of the separately compiled runtime.
@@ -234,7 +234,7 @@ unit_sources :: fn(b: ^const Built, split: ^const cgen.Split) -> List(string) ne
     sources := list(string)
     prelude := str.format("{}{}\n{}", PROGRAM_PRELUDE, b.rt_h, split.shared)
     for u in split.units { sources.push(str.format("{}{}", prelude, u)) }
-    return sources
+    sources
 }
 
 /// What precedes the runtime's header in the generated code of a program linked with the
@@ -259,7 +259,7 @@ pub base_cflags :: fn(target: load.Target) -> List(string) needs Alloc {
     flags := list(string)
     flags.extend(BASE_CFLAGS[..])
     if target.os is not "Windows" and target.os is not "Wasi" { flags.push("-pthread") }
-    return flags
+    flags
 }
 
 /// The option that has Fil-C convert between float and f16 with the F16C instructions, which
@@ -273,7 +273,7 @@ rt_flags :: fn(opts: ^const Options) -> List(string) needs Alloc {
     flags.push("-O2")
     if f := f16c_flag(opts.target) { flags.push(f) }
     if opts.debug_info { flags.push("-g") }
-    return flags
+    flags
 }
 
 /// The libraries (and linking mode) a program for Windows needs: Winsock, the
@@ -283,7 +283,7 @@ windows_libs :: fn(target: load.Target) -> []const string needs Alloc {
     if target.os is not "Windows" { return empty_slice(string) }
     libs := list(string)
     for l in ("-static", "-lws2_32", "-lsynchronization", "-lshell32", "-lbcrypt") { libs.push(l) }
-    return libs.items
+    libs.items
 }
 
 /// Compiles the translated program with `tc`.
@@ -422,7 +422,7 @@ compile_c :: fn(b: ^const Built, tc: ^const pkg.Toolchain, link: ^const pkg.Link
             return false
         }
     }
-    return true
+    true
 }
 
 /// The option that compiles a unit to bitcode for ThinLTO (`thin_lto`).
@@ -437,7 +437,7 @@ LTO_FLAG :: "-flto=thin"
 thin_lto :: fn(tc: ^const pkg.Toolchain, opts: ^const Options, version: ?string) -> bool needs Alloc + Env + Fs {
     if opts.target.filc or opts.target.os in ("Windows", "Wasi") or not is_default(tc) { return false }
     if not is_clang(version) or pkg.cache_dir() is null { return false }
-    return load.program_on_path("ld.lld")
+    load.program_on_path("ld.lld")
 }
 
 /// The options that link a ThinLTO build with lld, keeping its cache (at most 1 GiB, entries
@@ -450,7 +450,7 @@ lto_link_flags :: fn() -> List(string) needs Alloc + Env {
         flags.push(str.format("-Wl,--thinlto-cache-dir={}", load.join(dir, "thinlto")))
         flags.push("-Wl,--thinlto-cache-policy=cache_size_bytes=1g:prune_after=168h")
     }
-    return flags
+    flags
 }
 
 /// The C compiler's options of a build with `opts` (`version` is the compiler's): the base
@@ -461,7 +461,7 @@ build_flags :: fn(opts: ^const Options, version: ?string) -> List(string) needs 
     flags.extend(debug_flags(opts, version))
     if opts.debug_info { flags.push("-g") }
     if f := f16c_flag(opts.target) { flags.push(f) }
-    return flags
+    flags
 }
 
 /// Whether `target` is WASI, whose modules are linked and transformed differently.
@@ -471,7 +471,7 @@ wasi_target :: fn(target: load.Target) -> bool => target.os is "Wasi"
 pid_token :: fn() -> string needs Alloc + Rand {
     r: [4]u8 = ---
     Rand.fill(r[..])
-    return pkg.hex(r[..])
+    pkg.hex(r[..])
 }
 
 /// The C file of unit `i` of the executable `exe`.
@@ -499,7 +499,7 @@ compile_object :: fn(b: ^const Built, tc: ^const pkg.Toolchain, obj: string, opt
     if opts.debug_info { flags.push("-g") }
     tail := [4]string("-c", "-o", obj, c_file)
     argv := pkg.command(tc, flags.items, tail[..])
-    return run_compiler(tc, argv.items)
+    run_compiler(tc, argv.items)
 }
 
 /// Writes generated C to `path`, which is named after the output and next to it. A file
@@ -519,7 +519,7 @@ write_generated_c :: fn(path: string, code: string) -> bool needs Alloc + Err + 
         eprint("cannot write {}\n", path)
         return false
     }
-    return true
+    true
 }
 
 /// Compiles each of `c_files` to the object of the same position in `objects`, `jobs` at a
@@ -552,7 +552,7 @@ compile_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, c_files, 
             }
         }
     }
-    return true
+    true
 }
 
 /// The C compilations of `compile_objects`, which its threads take in turn.
@@ -609,7 +609,7 @@ run_compiler :: fn(tc: ^const pkg.Toolchain, argv: []const string) -> bool needs
         eprint("the C compiler failed:\n{}", string(result.err.items))
         return false
     }
-    return true
+    true
 }
 
 /// The executable `build` writes by default: the root's name without `.gm`.
@@ -618,7 +618,7 @@ default_exe :: fn(root: string) -> string {
     trimmed := if root.ends_with("/") { root[0..root.len - 1] } else { root }
     // The current directory has no name of its own: the program is `main`.
     if trimmed in (".", "..") or trimmed.ends_with("/.") or trimmed.ends_with("/..") { return "main" }
-    return trimmed
+    trimmed
 }
 
 /// `run`: compiles the checked program rooted at module `root` (from the file or directory
@@ -651,7 +651,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
             dir = ""
             return false
         }
-        return true
+        true
     }
     cached := false
     match cached_program(&b, opts) {
@@ -692,7 +692,7 @@ pub run :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 ne
         eprint("gamma: cannot run {}: {}\n", exe, pkg.io_message(e))
         return 1
     }
-    return exit_code(status)
+    exit_code(status)
 }
 
 /// The result of looking a program up in the cache of built programs.
@@ -766,7 +766,7 @@ library_stamps :: fn(libs: []const string, ldflags: []const string) -> string ne
             }
         }
     }
-    return str.join(stamps.items, "\0")
+    str.join(stamps.items, "\0")
 }
 
 /// A target as text, for cache keys.

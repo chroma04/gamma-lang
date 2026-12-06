@@ -38,14 +38,14 @@ fine :: fn(cx: ^Cx) -> usize needs Alloc {
     c := cx.t.names
     c.push("z")
     keep(c)
-    return n
+    n
 }
 
 take :: fn(cx: ^Cx) -> List(string) needs Alloc {
     names := cx.t.names
     cx.t.names = list(string)
     names.push("w")
-    return names
+    names
 }
 
 keep :: fn(_l: List(string)) {}

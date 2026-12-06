@@ -70,7 +70,7 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
         line += 1
     }
     if t.columns.len < 2 or t.columns[0].len < 2 { return !.TooLittle }
-    return t
+    t
 }
 
 /// An axis: its range and the step of its grid lines.
@@ -87,7 +87,7 @@ axis :: fn(lo, hi: f64) -> Axis {
     raw := span / 5.0
     p := math.pow(10.0, math.floor(math.log10(raw)))
     step := if raw / p < 1.5 { p } else if raw / p < 3.5 { 2.0 * p } else if raw / p < 7.5 { 5.0 * p } else { 10.0 * p }
-    return Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
+    Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
 }
 
 /// Draws the chart of the table into a new image.
@@ -121,7 +121,7 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
         for i in 1..ys.len { img.line(px(xs[i - 1]), py(ys[i - 1]), px(xs[i]), py(ys[i]), color) }
         for i in 0..ys.len { img.fill_circle(px(xs[i]), py(ys[i]), 2, color) }
     }
-    return img
+    img
 }
 
 /// The legend: each series' color, and the grid of each axis.
@@ -203,7 +203,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
             return 1
         }
     }
-    return 0
+    0
 }
 
 test "axes end on round values" {

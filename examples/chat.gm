@@ -55,7 +55,7 @@ find :: fn(room: ^Room, id: u32) -> ?^Member {
     for i in 0..room.members.len {
         if room.members[i].id is id { return &room.members[i] }
     }
-    return null
+    null
 }
 
 /// Sends `text` to everyone but `except`; the room must be locked. A failure means the
@@ -87,7 +87,7 @@ join :: fn(room: ^Room, socket: net.Socket) -> u32 needs Net + Alloc + Sys {
     text.clear()
     text.write("* {} joined\n", name_of(&m))
     tell_others(room, id, text.items)
-    return id
+    id
 }
 
 /// Removes member `id` and tells the others.
@@ -113,7 +113,7 @@ bad_name :: fn(name: string) -> ?string {
             return "a name has only letters, digits, _ and -"
         }
     }
-    return null
+    null
 }
 
 /// Acts on `line` from member `id`; false if the member wants to leave.
@@ -153,7 +153,7 @@ handle :: fn(room: ^Room, id: u32, line: string) -> bool needs Net + Alloc + Sys
         text.write("{}: {}\n", name_of(me), line)
         tell_others(room, id, text.items)
     }
-    return true
+    true
 }
 
 /// Reads lines from a socket.

@@ -60,5 +60,5 @@ pub digit_value :: fn(c: u8) -> ?u8 {
     if is_digit(c) { return c - '0' }
     if is_lower(c) { return c - 'a' + 10 }
     if is_upper(c) { return c - 'A' + 10 }
-    return null
+    null
 }

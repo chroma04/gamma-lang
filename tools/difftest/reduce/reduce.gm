@@ -15,7 +15,7 @@ program_text :: fn(lines: []const string) -> string needs Alloc {
         text.extend(l)
         text.push('\n')
     }
-    return text.items
+    text.items
 }
 
 /// Whether `lines` is still a program on which the same configurations disagree with the

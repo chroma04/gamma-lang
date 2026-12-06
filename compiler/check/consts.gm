@@ -19,7 +19,7 @@ pub install :: fn(s: ^Sema) {
 /// The type of `e` for `@type_of(e)`.
 type_of_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
     ex := check_const_expr(s, module, e, null) else return s.tys.error()
-    return ex.ty
+    ex.ty
 }
 
 /// The length of an array given by the typed constant expression `e` (§7.15): its value,
@@ -109,7 +109,7 @@ const_hook :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, nam
         }
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: e, expected: expected, fuel: s.fuel, init: ex, state: .Evaluating))
-    return if finish_const(s, id) { id } else { null }
+    if finish_const(s, id) { id } else { null }
 }
 
 /// Checks the constant expression `e` (against `expected`), as a function body without
@@ -128,7 +128,7 @@ check_const_expr :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?T
     // function without parameters, called where the value is needed.
     f := s.new_nested_fn(.Named, "<constant>", ex.span, module, empty_slice(sema.ParamInfo), ex.ty, types.empty_effects())
     s.defs[f] = tir.FnDef(kind: .Named, params: empty_slice(u32), locals: cx.locals.items, body: ex)
-    return tir.mk(ex.ty, .Call(.Fn(f), empty_slice(Expr)), ex.span)
+    tir.mk(ex.ty, .Call(.Fn(f), empty_slice(Expr)), ex.span)
 }
 
 /// Evaluates constant `id`, whose initializer is checked, and records its value; reports
@@ -143,7 +143,7 @@ finish_const :: fn(s: ^Sema, id: u32) -> bool needs Load {
         state = .Done
     }
     s.consts[id].state = state
-    return state is .Done
+    state is .Done
 }
 
 /// Whether `v` points into memory that exists only during its evaluation (§17.4).
@@ -179,7 +179,7 @@ evaluate :: fn(s: ^Sema, e: ^Expr, budget: u64) -> ?Value needs Load {
         .Unsupported(span, what) => s.unsupported(span, what)
         .Blocked => {}
     }
-    return null
+    null
 }
 
 /// Reports the failed evaluation of `e` with its call stack (§17.1).
@@ -213,7 +213,7 @@ backtrace_name :: fn(s: ^const Sema, f: u32) -> ?string needs Alloc {
     } else if clause {
         return str.format("`{}` clause", sig.name)
     }
-    return sig.name
+    sig.name
 }
 
 /// The cell of the constant declared at `span` with type `ty`, evaluated now if it was
@@ -250,7 +250,7 @@ default_const :: fn(s: ^Sema, module: usize, d: ^const ast.Expr, ty: Ty) -> bool
         }
         return c.state is .Done
     }
-    return const_hook(s, module, d, ty, "<default>", d.span) is not null
+    const_hook(s, module, d, ty, "<default>", d.span) is not null
 }
 
 /// Checks the initializers left to the body checker: the defaults of fields of generic
@@ -332,7 +332,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
     }
     id := s.add_const(tir.ConstDef(name: name, span: span, ty: ex.ty, module: module, ast: init, expected: annot, fuel: s.fuel, init: ex, state: .Done))
     s.consts[id].cell = new(Cell(v: v, is_static: true))
-    return id
+    id
 }
 
 // ---------------------------------------------------------------------------------
@@ -343,7 +343,7 @@ local_const :: fn(s: ^Sema, module: usize, init: ^const ast.Expr, annot: ?Ty, na
 /// compile-time argument), declared in `module`: its value, or `null` after reporting.
 eval_typed :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?Value needs Load {
     ex := check_const_expr(s, module, e, ty) else return null
-    return evaluate(s, ex, s.fuel)
+    evaluate(s, ex, s.fuel)
 }
 
 // ---------------------------------------------------------------------------------
@@ -368,7 +368,7 @@ static_assert :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
         return tir.mk(s.tys.unit(), .Builtin(.StaticAssert(id), one_expr(ex)), span)
     }
     check_static_assert(s, ex, msg, span, null)
-    return null
+    null
 }
 
 /// Reports a failed static assertion with condition `ex`; `instance` is the use that
@@ -392,7 +392,7 @@ body_when_cond :: fn(s: ^Sema, module: usize, cond: ^const ast.Expr) -> ?bool ne
         return null
     }
     .Bool(b) := evaluate(s, ex, s.fuel) else return null
-    return b
+    b
 }
 
 /// `@compile_error(msg)` (§20.3): reports `msg`.
@@ -410,7 +410,7 @@ compile_error :: fn(s: ^Sema, module: usize, args: []const ast.Arg, span: source
 const_string :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?[]u8 needs Load {
     ex := check_const_expr(s, module, e, s.tys.string_ty()) else return null
     v := evaluate(s, ex, s.fuel) else return null
-    return eval.string_bytes(s, v)
+    eval.string_bytes(s, v)
 }
 
 /// Whether `e` depends on the type or value parameters of the generic body it is in.
@@ -420,5 +420,5 @@ depends_on_params :: fn(s: ^Sema, e: ^Expr) -> bool {
         if s.tys.has_param(x.ty) or x.kind in (.ValueParam(_), .TypeName(_), .TypeIs(_), .IntLimit(_)) { found = true }
         if .SizeOf(of, _) := x.kind and s.tys.has_param(of) { found = true }
     })
-    return found
+    found
 }

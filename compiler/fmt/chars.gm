@@ -9,7 +9,7 @@ only_spaces :: fn(s: string) -> bool {
     for b in s {
         if b is not ' ' { return false }
     }
-    return true
+    true
 }
 
 /// Unicode's `White_Space` property.
@@ -26,7 +26,7 @@ all_white :: fn(s: string) -> bool {
         if not is_white(c.value) { return false }
         i += c.len
     }
-    return true
+    true
 }
 
 /// `s` without trailing white space.
@@ -38,13 +38,13 @@ trim_end :: fn(s: string) -> string {
         if not is_white(source.decode(s, start).value) { break }
         n = start
     }
-    return s[0..n]
+    s[0..n]
 }
 
 /// Whether `s` starts with a character that is not white space.
 starts_with_non_white :: fn(s: string) -> bool {
     if s.len is 0 { return false }
-    return not is_white(source.decode(s, 0).value)
+    not is_white(source.decode(s, 0).value)
 }
 
 /// The number of leading characters of `line` that are white space.
@@ -57,14 +57,14 @@ indent_of :: fn(line: string) -> usize {
         i += c.len
         n += 1
     }
-    return n
+    n
 }
 
 /// The text after the last line break in `s` (all of it if there is none).
 last_line :: fn(s: string) -> string {
     i := s.len
     while i > 0 and s[i - 1] is not '\n' { i -= 1 }
-    return s[i..s.len]
+    s[i..s.len]
 }
 
 /// The column of byte offset `pos` in `text`, counting characters from the line start.
@@ -74,14 +74,14 @@ column :: fn(text: string, pos: usize) -> usize => source.char_count(last_line(t
 line_start :: fn(text: string, pos: usize) -> usize {
     i := pos
     while i > 0 and text[i - 1] is not '\n' { i -= 1 }
-    return i
+    i
 }
 
 /// The byte offset of the line break at or after `pos`, or the length of `text`.
 line_end :: fn(text: string, pos: usize) -> usize {
     i := pos
     while i < text.len and text[i] is not '\n' { i += 1 }
-    return i
+    i
 }
 
 /// Appends `n` spaces.

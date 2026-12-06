@@ -86,7 +86,7 @@ search :: fn(re: ^regex.Regex, text: string, opts: Options, p: term.Painter) -> 
         }
         print("{}\n", found)
     }
-    return found
+    found
 }
 
 usage :: fn() needs Err => eprint("usage: search [-i] [-n] [-c] [-o] [--color=auto|always|never] PATTERN [FILE...]\n")
@@ -166,7 +166,7 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         found += search(&re, text, o, p)
     }
     if failed { return 2 }
-    return if found > 0 { 0 } else { 1 }
+    if found > 0 { 0 } else { 1 }
 }
 
 test "highlighting" {

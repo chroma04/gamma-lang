@@ -55,7 +55,6 @@ golden_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(out.success(), "gamma lir {} failed:\n{}", t.param, out.err)
     stem := t.param[0..t.param.len - 3]
     if d := try t.golden("the LIR", kit.join(dir, str.format("{}.lir", stem)), out.out) { return !t.fail("{}", d) }
-    return
 }
 
 lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -73,5 +72,4 @@ lowers_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if x.starts_with("tir ") or str.contains(x, "= tir ") { faults.push(str.format("not lowered: {}", x)) }
     }
     try t.check(faults.len is 0, "the verifier found:\n{}", str.join(faults.items, "\n"))
-    return
 }

@@ -3,7 +3,7 @@
 
 a :: fn(c: bool) -> bool {
     x := if c { true } else { false } //~ WARNING [needless-bool]
-    return x
+    x
 }
 
 b :: fn(c: bool) -> bool {
@@ -13,7 +13,7 @@ b :: fn(c: bool) -> bool {
 fine :: fn(c: bool, d: bool) -> bool {
     x := if c { d } else { false }
     y := if c { 1 } else { 2 }
-    return x and y > 1
+    x and y > 1
 }
 
 main :: fn() needs Out {

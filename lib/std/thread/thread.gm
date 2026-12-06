@@ -43,7 +43,7 @@ pub spawn :: fn(T: type, f: ^fn(arg: ^T) needs Sys, arg: ^T) -> IoError!Thread n
     h := @thread_spawn(f, arg.cast(rawptr))
     if h is -13 { return !.Unsupported }
     if h < 0 { return !.Other(0) }
-    return Thread(handle: h)
+    Thread(handle: h)
 }
 
 /// Waits for `t` to finish. A thread is joined or detached once, not both.
@@ -154,7 +154,7 @@ pub wait_timeout :: fn(c: ^Condvar, m: ^Mutex, d: Duration) -> bool needs Sys {
         _ = @futex_wait(&c.seq, seen, left.sat(i64))
     }
     lock(m)
-    return signaled
+    signaled
 }
 
 /// Wakes one thread waiting on `c`, if there is one.
@@ -223,7 +223,7 @@ pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
     assert(capacity >= 1, "a channel needs room for at least one value")
     a := Alloc.current()
     raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) else Alloc.exhausted(@size_of(T) * capacity, @align_of(T))
-    return Channel(T)(
+    Channel(T)(
         buf: raw.cast([^]T)[0..capacity], head: 0, count: 0, closed: false,
         m: mutex(), not_empty: condvar(), not_full: condvar(), alloc: a)
 }
@@ -244,7 +244,7 @@ pop :: fn(T: type, c: ^Channel(T)) -> T {
     if c.head is c.buf.len { c.head = 0 }
     c.count -= 1
     signal(&c.not_full)
-    return x
+    x
 }
 
 /// Sends `x`, waiting while the channel is full. Returns `false` if the channel is closed.
@@ -254,7 +254,7 @@ pub send :: fn(T: type, c: ^Channel(T), x: T) -> bool needs Sys {
     ok := not c.closed
     if ok { push(c, x) }
     unlock(&c.m)
-    return ok
+    ok
 }
 
 /// Receives the oldest value, waiting while the channel is empty. Returns `null` once the
@@ -265,7 +265,7 @@ pub recv :: fn(T: type, c: ^Channel(T)) -> ?T needs Sys {
     r: ?T = null
     if c.count > 0 { r = pop(c) }
     unlock(&c.m)
-    return r
+    r
 }
 
 /// Sends `x` if there is room right now; returns whether it did.
@@ -274,7 +274,7 @@ pub try_send :: fn(T: type, c: ^Channel(T), x: T) -> bool needs Sys {
     ok := not c.closed and c.count < c.buf.len
     if ok { push(c, x) }
     unlock(&c.m)
-    return ok
+    ok
 }
 
 /// Receives a value if one is waiting right now. `null` means the channel is empty, or
@@ -285,7 +285,7 @@ pub try_recv :: fn(T: type, c: ^Channel(T)) -> ?T needs Sys {
     r: ?T = null
     if c.count > 0 { r = pop(c) }
     unlock(&c.m)
-    return r
+    r
 }
 
 /// Whether the channel is closed and holds no values. Once true it stays true, since no
@@ -294,7 +294,7 @@ pub drained :: fn(T: type, c: ^Channel(T)) -> bool needs Sys {
     lock(&c.m)
     r := c.closed and c.count is 0
     unlock(&c.m)
-    return r
+    r
 }
 
 /// Closes the channel: later sends fail, and blocked senders and receivers wake up.

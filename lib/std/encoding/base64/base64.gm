@@ -64,7 +64,7 @@ table :: fn(a: Alphabet) -> string => if a is .Url { URL } else { STANDARD }
 pub encoded_len :: fn(n: usize, o: Options) -> usize {
     if o.pad { return (n + 2) / 3 * 4 }
     r := n % 3
-    return n / 3 * 4 + (if r is 0 { 0 } else { r + 1 })
+    n / 3 * 4 + (if r is 0 { 0 } else { r + 1 })
 }
 
 // Encodes the up to three bytes of `src` from index `i` into `out` (at least 4 bytes) and
@@ -90,7 +90,7 @@ encode_group :: fn(src: []const u8, i: usize, t: string, o: Options, out: []u8) 
         return 4
     }
     out[3] = t[(v & 63).wrap(usize)]
-    return 4
+    4
 }
 
 /// Encodes `src` into `dst`, which must hold `encoded_len(src.len, o)` bytes (a trap
@@ -105,7 +105,7 @@ pub encode :: fn(src: []const u8, dst: []u8, o: Options) -> string {
         at += encode_group(src, i, t, o, dst[at..dst.len])
         i += 3
     }
-    return dst[0..at]
+    dst[0..at]
 }
 
 /// Appends the encoding of `src` to `out`.
@@ -119,7 +119,6 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, o: Options) needs Alloc
         out.extend(group[0..n])
         i += 3
     }
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -141,7 +140,7 @@ value :: fn(c: u8, a: Alphabet) -> u8 {
         if c is '+' { return 62 }
         if c is '/' { return 63 }
     }
-    return 255
+    255
 }
 
 // Checks `src` and returns the number of data characters in it (those before the
@@ -164,7 +163,7 @@ check :: fn(src: string, o: Options) -> DecodeError!usize {
     if pads < needed and (o.pad or pads > 0) { return !.InvalidLength }
     if r is 2 and (value(src[data - 1], o.alphabet) & 15) is not 0 { return !.InvalidPadding(data - 1) }
     if r is 3 and (value(src[data - 1], o.alphabet) & 3) is not 0 { return !.InvalidPadding(data - 1) }
-    return data
+    data
 }
 
 // Decodes the characters of the checked data `src[0..data]` from index `i` (a multiple
@@ -182,7 +181,7 @@ decode_group :: fn(src: string, data: usize, i: usize, a: Alphabet, out: []u8) -
     out[1] = (v >> 8).wrap(u8)
     if left is 3 { return 2 }
     out[2] = v.wrap(u8)
-    return 3
+    3
 }
 
 /// Decodes `src` into `dst`, which must hold `decoded_len_max(src.len)` bytes (a trap
@@ -202,7 +201,7 @@ pub decode :: fn(src: string, dst: []u8, o: Options) -> DecodeError![]u8 {
         at += decode_group(src, data, i, o.alphabet, dst[at..dst.len])
         i += 4
     }
-    return dst[0..at]
+    dst[0..at]
 }
 
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
@@ -217,5 +216,4 @@ pub decode_append :: fn(out: ^List(u8), src: string, o: Options) -> AppendError!
         out.extend(group[0..n])
         i += 4
     }
-    return
 }

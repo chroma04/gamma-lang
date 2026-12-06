@@ -24,13 +24,13 @@ BUILTIN_FNS :: [5]string("assert", "eprint", "expect_eq", "print", "trap")
 /// The text of the source at `span`, or "" for no location.
 src :: fn(s: ^const sema.Sema, span: Span) -> string {
     if span is source.DUMMY or usize(span.file) >= s.l.sm.files.len { return "" }
-    return s.l.sm.file(span.file).text[span.lo..span.hi]
+    s.l.sm.file(span.file).text[span.lo..span.hi]
 }
 
 /// Whether `span` is in a file of the embedded core library.
 is_core_file :: fn(s: ^const sema.Sema, span: Span) -> bool {
     if span is source.DUMMY or usize(span.file) >= s.l.sm.files.len { return false }
-    return s.l.sm.file(span.file).path.starts_with("<")
+    s.l.sm.file(span.file).path.starts_with("<")
 }
 
 /// The lines of `text`, split at line feeds, dropping a carriage return before one.
@@ -46,13 +46,13 @@ lines_of :: fn(text: string) -> List(string) needs Alloc {
         }
     }
     if start < text.len { out.push(text[start..]) }
-    return out
+    out
 }
 
 /// The value of an already resolved declaration.
 decl_done :: fn(s: ^sema.Sema, d: usize) -> ?sema.DeclValue needs Alloc {
     if .Done(v) := s.state(d) { return v }
-    return null
+    null
 }
 
 /// `fn(a: i32, b: string) -> bool needs Out`: the signature of function `f`.
@@ -75,7 +75,7 @@ fn_signature :: fn(s: ^sema.Sema, f: u32, skip_receiver: bool) -> string needs A
     out.write("fn({})", str.join(params.items, ", "))
     if not s.tys.is_unit(sig.ret) { out.write(" -> {}", s.show(sig.ret)) }
     if sig.effects.effects.len > 0 { out.write(" needs {}", s.tys.show_effects(&sig.effects)) }
-    return out.items
+    out.items
 }
 
 /// The text of a declaration's source, cut to a reasonable length.
@@ -86,13 +86,13 @@ item_text :: fn(s: ^const sema.Sema, span: Span) -> string needs Alloc {
     out := list(u8)
     out.extend(str.join(lines[0..HOVER_LINES], "\n"))
     out.extend("\n    …\n}")
-    return out.items
+    out.items
 }
 
 /// The first line of a declaration's source.
 first_line :: fn(s: ^const sema.Sema, span: Span) -> string needs Alloc {
     lines := lines_of(src(s, span))
-    return str.trim_end(lines.items.first() else "")
+    str.trim_end(lines.items.first() else "")
 }
 
 /// The contract attributes of function `f` (§15.7), each on a line of its own, as its
@@ -106,7 +106,7 @@ fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
         for q in sig.inval_places { names.push(q.text) }
         out.write("#invalidates({})\n", str.join(names.items, ", "))
     }
-    return out.items
+    out.items
 }
 
 /// The operation `index` of the effect declared by declaration `ed`, as a declaration
@@ -136,7 +136,7 @@ op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover
             }
         }
     }
-    return (kind: Kind.Operation, hover: Hover(code: code, doc: doc))
+    (kind: Kind.Operation, hover: Hover(code: code, doc: doc))
 }
 
 /// The kind and hover text of declaration `d`.
@@ -200,7 +200,7 @@ decl_info :: fn(s: ^sema.Sema, d: usize) -> (kind: Kind, hover: Hover) needs All
             _ => first_line(s, item.span)
         }
     }
-    return (kind: kind, hover: Hover(code: code, doc: doc))
+    (kind: kind, hover: Hover(code: code, doc: doc))
 }
 
 /// A completion item for declaration `d`.
@@ -217,7 +217,7 @@ decl_item :: fn(s: ^sema.Sema, d: usize) -> Item needs Alloc {
     } else {
         detail = lines_of(info.hover.code).items.first() else ""
     }
-    return Item(label: decl.name.name, kind: info.kind, detail: detail, doc: info.hover.doc)
+    Item(label: decl.name.name, kind: info.kind, detail: detail, doc: info.hover.doc)
 }
 
 /// A completion item for the operation `index` of the effect declared by `ed`.
@@ -228,7 +228,7 @@ op_item :: fn(s: ^sema.Sema, ed: usize, index: u32) -> Item needs Alloc {
     if .Binding(b) := s.l.decls[ed].item.kind {
         if .Effect(lit) := b.init.kind { name = lit.ops[index].name.name }
     }
-    return Item(label: name, kind: info.kind, detail: detail, doc: info.hover.doc)
+    Item(label: name, kind: info.kind, detail: detail, doc: info.hover.doc)
 }
 
 /// The declarations of module `m` that module `from` can see, as the members of `m.`.
@@ -240,7 +240,7 @@ module_members :: fn(s: ^sema.Sema, m: usize, from: usize) -> List(Item) needs A
     ds.items.sort()
     items := list(Item)
     for d in ds { items.push(decl_item(s, d)) }
-    return items
+    items
 }
 
 /// The names of the universe scope: the prelude's public declarations and the builtins.
@@ -266,7 +266,7 @@ universe_items :: fn(s: ^sema.Sema) -> List(Item) needs Alloc {
     for n in TYPE_NAMES { items.push(Item(label: n, kind: .TypeAlias, detail: "builtin type", doc: null)) }
     for n in BUILTIN_FNS { items.push(Item(label: n, kind: .Function, detail: "builtin function", doc: null)) }
     for k in syntax.KEYWORD_TEXTS { items.push(Item(label: k, kind: .Keyword, detail: "", doc: null)) }
-    return items
+    items
 }
 
 /// The module-level names of module `m`: its own declarations.
@@ -276,7 +276,7 @@ module_scope_items :: fn(s: ^sema.Sema, m: usize) -> List(Item) needs Alloc {
     ds.items.sort()
     items := list(Item)
     for d in ds { items.push(decl_item(s, d)) }
-    return items
+    items
 }
 
 builtin_methods :: fn(names: []const string, out: ^List(Item)) needs Alloc {
@@ -321,7 +321,7 @@ value_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
         .Slice(_), .Array(_) => builtin_methods(SEQUENCE_METHODS[..], &items)
         _ => {}
     }
-    return items
+    items
 }
 
 /// Fields of the struct `ty`, including those it embeds with `using` (§5.10.3).
@@ -349,7 +349,7 @@ variant_members :: fn(s: ^sema.Sema, ty: Ty) -> List(Item) needs Alloc {
         detail := if p := v.payload { str.format(": {}", s.show(p)) } else { "" }
         items.push(Item(label: v.name, kind: .Variant, detail: detail, doc: null))
     }
-    return items
+    items
 }
 
 /// The operations of effect declaration `d`, as the members of the effect's name.
@@ -364,7 +364,7 @@ operation_members :: fn(s: ^sema.Sema, d: usize) -> List(Item) needs Alloc {
         ret := if s.tys.is_unit(op.ret) { "" } else { str.format(" -> {}", s.show(op.ret)) }
         items.push(Item(label: op.name, kind: .Operation, detail: str.format("({}){}", str.join(ps.items, ", "), ret), doc: null))
     }
-    return items
+    items
 }
 
 /// The declaration of the struct or union that type `ty` (or the type it points to)
@@ -373,7 +373,7 @@ adt_decl_of :: fn(s: ^const sema.Sema, ty_in: Ty) -> ?usize {
     ty := ty_in
     while .Ptr(_, pointee) := s.tys.kind(ty) { ty = pointee }
     .Adt(id, _) := s.tys.kind(ty) else return null
-    return s.adts[s.tys.template(id)].decl
+    s.adts[s.tys.template(id)].decl
 }
 
 str :: import "std/str"

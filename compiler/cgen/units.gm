@@ -71,7 +71,7 @@ OPTIMIZED_UNIT_BYTES :: 4 * 1024 * 1024
 /// `MAX_UNITS`.
 pub optimized_unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize) -> usize {
     if n := forced { return n.clamp(1, MAX_UNITS) }
-    return (parts.funcs.len / OPTIMIZED_UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
+    (parts.funcs.len / OPTIMIZED_UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
 }
 
 /// The number of units to compile `parts` as on `cpus` processors: `forced` (from
@@ -79,7 +79,7 @@ pub optimized_unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize)
 /// `UNIT_BYTES` of function text, at most one per processor and `MAX_UNITS`.
 pub unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize) -> usize {
     if n := forced { return n.clamp(1, MAX_UNITS) }
-    return (parts.funcs.len / UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
+    (parts.funcs.len / UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
 }
 
 /// The source of each unit of `parts` split `n` ways, or `null` if the code has a shape
@@ -88,7 +88,7 @@ pub split :: fn(parts: ^const Parts, n: usize) -> ?[]string needs Alloc {
     s := split_shared(parts, n) else return null
     out := list(string)
     for u in s.units { out.push(str.format("{}{}", s.shared, u)) }
-    return out.items
+    out.items
 }
 
 /// The units of a split: the text every unit starts with, and what each adds to it.
@@ -166,7 +166,7 @@ split_shared :: fn(parts: ^const Parts, n: usize) -> ?Split needs Alloc {
     units[0].extend(parts.tail)
     out := list(string)
     for u in units { out.push(u.items) }
-    return Split(shared: shared, units: out.items)
+    Split(shared: shared, units: out.items)
 }
 
 /// The name of the function a declaration or definition line declares: the first `gm_`
@@ -183,7 +183,7 @@ c_fn_name :: fn(line: string) -> ?string {
             i += 1
         }
     }
-    return null
+    null
 }
 
 /// Whether the first line of a function definition is of an `#inline` function.
@@ -207,7 +207,7 @@ code_bytes :: fn(item: string) -> usize {
     for line in str.lines(item) {
         if not line.starts_with("#") { n += line.len + 1 }
     }
-    return n
+    n
 }
 
 /// Function definition `item` as an inline definition (without `static`) and its name, if
@@ -225,7 +225,7 @@ inline_definition :: fn(item: string, small_bytes: usize) -> ?(def: string, name
         if small_bytes is 0 or not first.starts_with(SMALL_FN) or code_bytes(item) > small_bytes { return null }
     }
     name := c_fn_name(first) else return null
-    return (def: str.format("{}{}", item[0..start], text["static ".len..text.len]), name: name)
+    (def: str.format("{}{}", item[0..start], text["static ".len..text.len]), name: name)
 }
 
 /// `line` as an external declaration, if it is a `static` one. An `inline` or `#inline`
@@ -241,7 +241,7 @@ external :: fn(line: string) -> ?string needs Alloc {
         r := str.strip_prefix(line, "GM_NOINLINE static ") else return null
         rest = str.format("GM_NOINLINE {}", r)
     }
-    return str.replace_alloc(rest, "__attribute__((always_inline)) inline ", "")
+    str.replace_alloc(rest, "__attribute__((always_inline)) inline ", "")
 }
 
 /// The declaration and the external definition of function definition `item`.
@@ -288,7 +288,7 @@ function :: fn(item: string) -> ?(decl: string, def: string) needs Alloc {
     if first.starts_with(SMALL_FN) {
         def = str.format("{}inline {}", pre, def[pre.len..def.len])
     }
-    return (decl: str.format("{};", header), def: def)
+    (decl: str.format("{};", header), def: def)
 }
 
 /// Whether `text` holds the identifier `word` (not as part of a longer one).
@@ -301,7 +301,7 @@ has_word :: fn(text: string, word: string) -> bool {
         if (at is 0 or not source.is_ident_cont(text[at - 1])) and (end >= text.len or not source.is_ident_cont(text[end])) { return true }
         from = at + 1
     }
-    return false
+    false
 }
 
 /// The top-level items of C text that holds only function definitions, each with the
@@ -351,7 +351,7 @@ items_of :: fn(code: string) -> ?[]string needs Alloc {
     for l in str.lines(code[start..code.len]) {
         if str.trim(l).len > 0 and not l.starts_with("#") { return null }
     }
-    return items.items
+    items.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -403,7 +403,7 @@ decl_items :: fn(text: string) -> []string needs Alloc {
         i = end
     }
     if start < text.len and str.trim(text[start..text.len]).len > 0 { items.push(text[start..text.len]) }
-    return items.items
+    items.items
 }
 
 /// Opening minus closing braces of `line`, outside string and character literals.
@@ -419,7 +419,7 @@ brace_balance :: fn(line: string) -> i32 {
         if c is '{' { d += 1 } else if c is '}' { d -= 1 }
         i += 1
     }
-    return d
+    d
 }
 
 /// The index just after the string or character literal that starts at `i`.
@@ -429,7 +429,7 @@ skip_literal :: fn(text: string, i: usize) -> usize {
     while j < text.len and text[j] is not q {
         j += if text[j] is '\\' { 2 } else { 1 }
     }
-    return (j + 1).min(text.len)
+    (j + 1).min(text.len)
 }
 
 /// Whether `c` may continue a C identifier.
@@ -460,7 +460,7 @@ gm_names :: fn(text: string) -> []const string needs Alloc {
         }
         i += 1
     }
-    return out.items
+    out.items
 }
 
 /// The name declaration `item` declares: a macro's name, or the last `gm_` identifier
@@ -503,7 +503,7 @@ declared_name :: fn(item: string) -> string {
         }
         i += 1
     }
-    return name
+    name
 }
 
 /// How many units the data of a split by file is dealt into, by name.
@@ -621,7 +621,7 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
         for f in all { body.extend(f.def) }
         units.push(unit_text(decls.items, &by_name, nameless.items, body.items, parts.members))
     }
-    return Split(shared: parts.support, units: units.items)
+    Split(shared: parts.support, units: units.items)
 }
 
 /// Definition `def`, which may map its lines to the Gamma source (with `-g`), followed by
@@ -629,7 +629,7 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
 /// units, and a marker before one maps the end of the definition before it.
 line_reset :: fn(def: string) -> string needs Alloc {
     if not str.contains(def, "#line ") or def.ends_with(str.format("{}\n", LINE_RESET)) { return def }
-    return str.format("{}{}\n", def, LINE_RESET)
+    str.format("{}{}\n", def, LINE_RESET)
 }
 
 /// The depth of each type declaration: one more than the deepest type it refers to.
@@ -695,7 +695,7 @@ unit_text :: fn(decls: []const Decl, by_name: ^hash_map.HashMap(string, List(usi
         idents := ident_set(text.items)
         for m in members { if idents.get(m) is not null { used.push(m) } }
     }
-    return str.format("{}{}", guard(used.items, text.items), body)
+    str.format("{}{}", guard(used.items, text.items), body)
 }
 
 /// Whether declaration `a` goes before `b`.
@@ -707,14 +707,14 @@ decl_before :: fn(a, b: ^const Decl) -> bool {
     bn := sort_name(b)
     if an is not bn { return an < bn }
     if (a.name.len is 0) is not (b.name.len is 0) { return b.name.len is 0 }
-    return a.text < b.text
+    a.text < b.text
 }
 
 /// The name `d` sorts by: its own, or for an assertion that of what it checks.
 sort_name :: fn(d: ^const Decl) -> string {
     if d.name.len > 0 { return d.name }
     if d.refs.len > 0 { return d.refs[0] }
-    return ""
+    ""
 }
 
 /// The identifiers of `text`.
@@ -731,7 +731,7 @@ ident_set :: fn(text: string) -> hash_map.HashMap(string, ()) needs Alloc {
             i += 1
         }
     }
-    return set
+    set
 }
 
 test_parts :: fn() -> Parts => Parts(
@@ -896,7 +896,7 @@ file_parts :: fn(protos: string, data: string) -> Parts needs Alloc {
     owned := list(Owned)
     owned.push(Owned(owner: "a.gm", text: "static void gm_f_f_x(gm_ta a) {\n    struct gm_fr_f_x F;\n    (void)gm_sa;\n    gm_f_i_z(1);\n}\n"))
     owned.push(Owned(owner: "b.gm", text: "static int32_t gm_f_g_y(gm_tb b) {\n    return gm_format(&gm_tyb);\n}\n#line 1 \"b.gm\"\nstatic __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f_i_z(int a) {\n    return a;\n}\n"))
-    return Parts(
+    Parts(
         support: "#define GM_NOINLINE __attribute__((noinline))\n",
         types: "typedef struct { uint8_t b[8]; } gm_b8_8;\ntypedef struct { gm_b8_8 f0; } gm_ta;\n_Static_assert(sizeof(gm_ta) == 8, \"layout of `A`\");\ntypedef struct { int32_t f0; } gm_tb;\n",
         frames: "struct gm_fr_f_x {\n    gm_frame h;\n    gm_ta l0;\n};\n",

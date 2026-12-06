@@ -6,5 +6,5 @@ pub module_label :: fn(l: ^const Loader, module: usize) -> string needs Alloc + 
     m := &l.modules[module]
     dir := canonicalize(m.dir) else m.dir
     rest := strip_prefix(dir, l.packages[m.package].root) else return m.name
-    return if rest.len is 0 { "." } else { slashes(rest) }
+    if rest.len is 0 { "." } else { slashes(rest) }
 }

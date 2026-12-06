@@ -85,7 +85,6 @@ parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
         priority := str.parse_int(u32, fields[3]) else return !number
         out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))
     }
-    return
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
@@ -118,7 +117,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     if runs.len > 0 {
         print("average wait {:.2}\n", waited.to(f64) / runs.len.to(f64))
     }
-    return 0
+    0
 }
 
 test "the most urgent ready job runs first" {

@@ -73,7 +73,7 @@ pointer_words :: fn(lay: ^Layouts, t: Ty) -> ?[]bool needs Alloc {
     words := list(bool)
     for _ in 0..n { words.push(false) }
     if not lay.mark_pointer_words(t, 0, words.items) { return null }
-    return words.items
+    words.items
 }
 
 mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool needs Alloc {
@@ -119,5 +119,5 @@ mark_pointer_words :: fn(lay: ^Layouts, t: Ty, off: u64, words: []bool) -> bool 
 pointer_at :: fn(words: []bool, off: u64, p: u64) -> bool {
     if off % p is not 0 { return false }
     words[(off / p).to(usize)] = true
-    return true
+    true
 }

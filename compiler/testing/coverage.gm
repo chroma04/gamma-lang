@@ -24,13 +24,13 @@ scope :: fn(input: string) -> Scope needs Alloc + Env + Fs {
     dir := if pkg.is_dir(canon) { canon } else { load.parent(canon) else "" }
     root := pkg.find_root(dir) else dir
     std := driver.std_root()
-    return Scope(root: root, std: pkg.canonicalize(std) else std)
+    Scope(root: root, std: pkg.canonicalize(std) else std)
 }
 
 /// Whether the path `p` is `dir` or inside it, comparing whole names.
 under :: fn(p, dir: string) -> bool {
     if not p.starts_with(dir) { return false }
-    return p.len is dir.len or dir.ends_with("/") or p[dir.len] is '/'
+    p.len is dir.len or dir.ends_with("/") or p[dir.len] is '/'
 }
 
 /// The source lines that carry a counter: the line of counter `i` is `points[i]`.
@@ -71,7 +71,7 @@ instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + F
         cx.visit(body)
     }
     s.cover_counters = cx.map.points.len.to(u32)
-    return cx.map
+    cx.map
 }
 
 /// Which functions are part of the code under test: those with a body that are neither
@@ -97,7 +97,7 @@ counted_fns :: fn(s: ^sema.Sema) -> List(bool) needs Alloc {
         has_body := s.def_of(i.to(u32)).body is not null
         out.push(has_body and not generated and not is_test(name) and not in_test)
     }
-    return out
+    out
 }
 
 /// The counter for the line `span` starts on, if that line is in a file to be covered.
@@ -117,7 +117,7 @@ point :: fn(cx: ^Instrument, span: source.Span) -> ?u32 needs Alloc + Fs {
     id := cx.map.points.len.to(u32)
     cx.map.points.push((file: span.file, line: line))
     cx.ids.put(key, id)
-    return id
+    id
 }
 
 visit :: fn(cx: ^Instrument, e: ^tir.Expr) needs Alloc + Fs {
@@ -146,7 +146,7 @@ block :: fn(cx: ^Instrument, b: ^tir.Block) needs Alloc + Fs {
 
 /// Where a statement starts, if it has source text of its own.
 stmt_span :: fn(st: tir.Stmt) -> ?source.Span {
-    return match st {
+    match st {
         .Let(_, null) => null
         .Let(_, x) => x.span
         .LetTuple(_, init) => init.span
@@ -189,7 +189,7 @@ path_less :: fn(a, b: string) -> bool needs Alloc {
     for i in 0..n {
         if x[i] is not y[i] { return bytes_less(x[i], y[i]) }
     }
-    return x.len < y.len
+    x.len < y.len
 }
 
 /// Whether `a` sorts before `b`, byte by byte.
@@ -197,14 +197,14 @@ bytes_less :: fn(a, b: string) -> bool {
     for i in 0..a.len.min(b.len) {
         if a[i] is not b[i] { return a[i] < b[i] }
     }
-    return a.len < b.len
+    a.len < b.len
 }
 
 /// The number of characters of `s`, by which the report pads names.
 chars :: fn(s: string) -> usize {
     n: usize = 0
     for _ in runes(s) { n += 1 }
-    return n
+    n
 }
 
 /// `s` followed by spaces up to `width` characters.
@@ -212,7 +212,7 @@ pad :: fn(s: string, width: usize) -> string needs Alloc {
     out := list(u8)
     out.extend(s)
     for _ in chars(s)..width { out.push(' ') }
-    return out.items
+    out.items
 }
 
 percent :: fn(hit, all: usize) -> f64 => if all is 0 { 100.0 } else { hit.to(f64) * 100.0 / all.to(f64) }
@@ -233,7 +233,7 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
     }
     all.items.sort_by(fn(a, b: ^const Hit) -> bool {
         if a.path is not b.path { return path_less(a.path, b.path) }
-        return a.line < b.line
+        a.line < b.line
     })
     // One entry per line of a file, with the most any of its counters counted.
     lines := list(Hit)
@@ -296,7 +296,7 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         eprint("gamma: cannot write {}: {}\n", out, load.os_error_text(e))
         return false
     }
-    return true
+    true
 }
 
 test "paths sort name by name" {

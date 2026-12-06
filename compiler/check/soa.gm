@@ -12,7 +12,7 @@ soa_of :: fn(cx: ^FnCx, e: ^Expr) -> ?sema.SoaInfo needs Load {
     info := cx.s.soa_info(t) else return null
     // The builders look at the struct behind the type.
     e.ty = t
-    return info
+    info
 }
 
 /// `p^` if `b` is a pointer to a `#soa` array, else `b`.
@@ -21,14 +21,14 @@ soa_deref :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Load {
     if .Ptr(_, pointee) := cx.s.tys.kind(t) {
         if cx.s.soa_info(pointee) is not null { return tir.mk(pointee, .Deref(b), b.span) }
     }
-    return b
+    b
 }
 
 /// The operands as expressions, for an operation kept as `SoaDeferred`.
 soa_args :: fn(items: []const ^Expr) -> []Expr needs Alloc {
     out := list(Expr)
     for a in items { out.push(a^) }
-    return out.items
+    out.items
 }
 
 /// The `#soa` value `b` in a form that can be used several times, with the statements
@@ -46,13 +46,13 @@ soa_operand :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, stmts: ^List(tir.Stmt
             return tir.mk(t, .Deref(tir.mk(pty, .Local(p), span)), span)
         }
     }
-    return cx.bind_temp(b, stmts)
+    cx.bind_temp(b, stmts)
 }
 
 /// The error for an operation on a `#soa` of a type parameter that needs the fields.
 soa_needs_fields :: fn(cx: ^FnCx, info: sema.SoaInfo, what: string, span: source.Span) -> ^Expr needs Load {
     cx.error(span, str.format("{} needs the fields of `{}`, which a generic function does not know; a `#soa` of a type parameter has whole elements (`a[i]`), `len`, slicing, `copy_from`, `make` and `free` (§5.6.4)", what, cx.show(info.elem)))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// The position of the field `name` among `fields`.
@@ -60,7 +60,7 @@ soa_field_index :: fn(fields: []const sema.FieldDef, name: string) -> ?usize {
     for k, f in enumerate(fields) {
         if f.name is name { return k }
     }
-    return null
+    null
 }
 
 /// Column `k` of `b`, which is used once.
@@ -69,7 +69,7 @@ soa_column_once :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, k: usize, span: s
     stmts := list(tir.Stmt)
     v := cx.bind_temp(b, &stmts)
     col := cx.s.soa_column(v, info, k, span)
-    return sema.soa_block(stmts.items, col, span)
+    sema.soa_block(stmts.items, col, span)
 }
 
 /// The length of the repeatable `#soa` value `v`.
@@ -77,7 +77,7 @@ soa_len :: fn(cx: ^FnCx, v: ^Expr, info: sema.SoaInfo, span: source.Span) -> ^Ex
     if info.len is null and cx.s.soa_generic(info) {
         return tir.mk(cx.s.tys.usize_ty(), .SoaDeferred(op: .Len, args: soa_args([1]^Expr(v)[..])), span)
     }
-    return cx.s.soa_len_of(v, info, span)
+    cx.s.soa_len_of(v, info, span)
 }
 
 /// Element `i` of the repeatable `v`, gathered from the columns.
@@ -85,7 +85,7 @@ soa_gather :: fn(cx: ^FnCx, v: ^Expr, info: sema.SoaInfo, i: ^Expr, span: source
     if cx.s.soa_generic(info) {
         return tir.mk(info.elem, .SoaDeferred(op: .Get, args: soa_args([2]^Expr(v, i)[..])), span)
     }
-    return cx.s.soa_gather_of(v, info, i, span)
+    cx.s.soa_gather_of(v, info, i, span)
 }
 
 /// Checks an index of a `#soa` value: an unsigned integer.
@@ -95,7 +95,7 @@ soa_index_value :: fn(cx: ^FnCx, index_ast: ^const ast.Expr) -> ^Expr needs Load
     if not cx.infer.require_unsigned(tys, i.ty, .Usize) and not tys.is_error(i.ty) {
         cx.error(i.span, str.format("an index must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, i.ty))))
     }
-    return i
+    i
 }
 
 /// `a[i]` read: the element, gathered from the columns (§5.6.4).
@@ -106,7 +106,7 @@ soa_element :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^const ast
     i = cx.bind_temp(i, &stmts)
     g := cx.soa_gather(v, info, i, span)
     if not span in cx.s.soa_gathers { cx.s.soa_gathers.push(span) }
-    return sema.soa_block(stmts.items, g, span)
+    sema.soa_block(stmts.items, g, span)
 }
 
 /// `a[i].f`: element `i` of column `f`, a place (§5.6.4).
@@ -126,7 +126,7 @@ soa_element_field :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, index_ast: ^con
     }
     col := cx.soa_column_once(b, info, k, span)
     i := cx.soa_index_value(index_ast)
-    return tir.mk(fields[k].ty, .Index(col, i, true), span)
+    tir.mk(fields[k].ty, .Index(col, i, true), span)
 }
 
 /// `a.f` (the column of `f`) or `a.len` on a `#soa` value.
@@ -149,7 +149,7 @@ soa_member :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, name: ast.Ident, span:
     if not cx.field_visible_here(fields[k].vis, info.elem) {
         cx.error(span, hidden_field_message(cx, name.name, info.elem, fields[k].vis))
     }
-    return cx.soa_column_once(b, info, k, span)
+    cx.soa_column_once(b, info, k, span)
 }
 
 /// `a[i] = value`: stores each field of the value in its column (§5.6.4).
@@ -186,7 +186,7 @@ soa_bound :: fn(cx: ^FnCx, e: ?^Expr, stmts: ^List(tir.Stmt)) -> ?^Expr needs Lo
     if not cx.infer.require_unsigned(tys, v.ty, .Usize) and not tys.is_error(v.ty) {
         cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty))))
     }
-    return cx.bind_temp(v, stmts)
+    cx.bind_temp(v, stmts)
 }
 
 /// `a[lo..hi]` (or `a[..]`) on a `#soa` array place or slice: a `#soa` slice.
@@ -214,7 +214,7 @@ soa_slice :: fn(cx: ^FnCx, b: ^Expr, info: sema.SoaInfo, lo: ?^Expr, hi: ?^Expr,
         return sema.soa_block(stmts.items, tir.mk(t, .SoaDeferred(op: op, args: args.items), span), span)
     }
     s := cx.s.soa_slice_columns(v, info, is_const, lo2, hi2, inclusive, span)
-    return sema.soa_block(stmts.items, s, span)
+    sema.soa_block(stmts.items, s, span)
 }
 
 /// The coercions of §5.6.4: `^#soa [N]S` to `#soa []S` (or `[]const`), and `#soa []S` to
@@ -245,7 +245,7 @@ soa_coerce :: fn(cx: ^FnCx, e: ^Expr, src: Ty, target: Ty) -> ?^Expr needs Load 
     } else {
         cx.s.soa_to_const(v, src, target, span)
     }
-    return sema.soa_block(stmts.items, c, span)
+    sema.soa_block(stmts.items, c, span)
 }
 
 /// `#soa [N]S(e1, …, eN)` and `#soa [N]S(fill: s)` (§5.6.4).
@@ -297,7 +297,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
             columns.push(tir.mk(tys.array(n, f.ty), .Array(parts.items), span)^)
         }
     }
-    return sema.soa_block(stmts.items, tir.mk(t, .Aggregate(columns.items), span), span)
+    sema.soa_block(stmts.items, tir.mk(t, .Aggregate(columns.items), span), span)
 }
 
 /// `for s in a` over a `#soa` value: each element in order, gathered.
@@ -315,7 +315,7 @@ soa_for :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src: ^Expr, info: sema.SoaInfo) 
     item := cx.soa_gather(v, info, tir.mk(usize_, .Local(i), span), span)
     lp := cx.counting_loop(f, info.elem, i, usize_, tir.mk(usize_, .Local(n), span), item)
     stmts.push(.Expr(lp))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// `a is b` (or `is not`) on `#soa` slices: the columns compare by content (§5.6.4).
@@ -338,7 +338,7 @@ soa_eq :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, info: sema.SoaInfo, negated: bool, s
     }
     e := all else return error_expr(cx.s, span)
     if negated { e = tir.mk(tys.bool_ty(), .Unary(.Not, e), span) }
-    return sema.soa_block(stmts.items, e, span)
+    sema.soa_block(stmts.items, e, span)
 }
 
 /// The columns of a `#soa` slice as a tuple named by the fields, for formatting and
@@ -362,7 +362,7 @@ soa_columns_tuple :: fn(cx: ^FnCx, e: ^Expr, what: string) -> ^Expr needs Load {
         cols.push(c^)
     }
     ty := cx.s.tys.intern(.Tuple(elems.items, names.items))
-    return sema.soa_block(stmts.items, tir.mk(ty, .Aggregate(cols.items), span), span)
+    sema.soa_block(stmts.items, tir.mk(ty, .Aggregate(cols.items), span), span)
 }
 
 /// The effects of the core function `name` count as performed here; returns the source
@@ -374,7 +374,7 @@ soa_core_use :: fn(cx: ^FnCx, name: string, span: source.Span) -> ?^Expr needs L
     }
     effects := cx.s.fns[f].effects
     cx.record_effects(&effects, span)
-    return cx.source_location(span)
+    cx.source_location(span)
 }
 
 /// `T.make(n)` for a `#soa` slice type `T`: one block holding every column (§5.6.4).
@@ -395,7 +395,7 @@ soa_make :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span
     } else {
         m = cx.s.soa_make_columns(&cx.locals, t, info, n, site, span)
     }
-    return sema.soa_block(stmts.items, m, span)
+    sema.soa_block(stmts.items, m, span)
 }
 
 /// `s.free()` for a `#soa` slice from `make` (§5.6.4).
@@ -414,7 +414,7 @@ soa_free :: fn(cx: ^FnCx, recv: ^Expr, info: sema.SoaInfo, args: []const ast.Arg
     } else {
         cx.s.soa_free_columns(v, info, site, span)
     }
-    return sema.soa_block(stmts.items, call, span)
+    sema.soa_block(stmts.items, call, span)
 }
 
 /// `a.copy_from(src)` on a `#soa` array place or slice: `src` is coerced to a
@@ -447,5 +447,5 @@ soa_copy_from :: fn(cx: ^FnCx, recv: ^Expr, info: sema.SoaInfo, args: []const as
     } else {
         cx.s.soa_copy_columns(dst, info, src, span)
     }
-    return sema.soa_block(stmts.items, copy, span)
+    sema.soa_block(stmts.items, copy, span)
 }

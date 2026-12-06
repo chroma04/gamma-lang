@@ -58,7 +58,7 @@ pub diagnostics :: fn() -> Diagnostics needs Alloc => Diagnostics(list: list(Dia
 
 /// A new error at `span`.
 pub error :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
-    return Diagnostic(
+    Diagnostic(
         severity: .Error,
         message: message,
         span: span,
@@ -72,20 +72,20 @@ pub error :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
 pub warning :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
     d := error(span, message)
     d.severity = .Warning
-    return d
+    d
 }
 
 /// A new warning of lint rule `code` at `span`.
 pub lint :: fn(span: source.Span, code: string, message: string) -> Diagnostic needs Alloc {
     d := warning(span, message)
     d.code = code
-    return d
+    d
 }
 
 /// The severity as printed: `warning`, or `warning[code]` for a lint.
 heading :: fn(d: ^const Diagnostic) -> string needs Alloc {
     c := d.code else return severity_name(d.severity)
-    return str.format("{}[{}]", severity_name(d.severity), c)
+    str.format("{}[{}]", severity_name(d.severity), c)
 }
 
 pub add_label :: fn(d: ^Diagnostic, span: source.Span, message: string) needs Alloc {
@@ -148,7 +148,7 @@ pub any_since :: fn(ds: ^const Diagnostics, m: Mark, prefix: string) -> bool {
     for d in ds.list[m.len..] {
         if d.message.starts_with(prefix) { return true }
     }
-    return false
+    false
 }
 
 /// Drops the diagnostics reported until the matching `unsuppress`.
@@ -263,7 +263,7 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
 spaces :: fn(n: usize) -> string needs Alloc {
     s := list(u8)
     for _ in 0..n { s.push(' ') }
-    return s.items
+    s.items
 }
 
 /// Appends `text` with each tab replaced by a space.
@@ -362,7 +362,7 @@ citations :: fn(d: ^const Diagnostic) -> List(string) needs Alloc {
     add_citations(d.message, &ids)
     for l in d.labels { add_citations(l.message, &ids) }
     for n in d.notes { add_citations(n, &ids) }
-    return ids
+    ids
 }
 
 add_citations :: fn(text: string, ids: ^List(string)) needs Alloc {
@@ -391,7 +391,7 @@ citation :: fn(s: string) -> string {
         i += 1
         while i < s.len and s[i] in '0'..='9' { i += 1 }
     }
-    return s[0..i]
+    s[0..i]
 }
 
 // The location fields of `span`, `column` to `file` and then `line` and `offset`.

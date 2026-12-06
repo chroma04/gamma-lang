@@ -33,7 +33,7 @@ build_table :: fn() -> [256]u32 {
         }
         t[n] = c
     }
-    return t
+    t
 }
 
 /// A state for the empty input.
@@ -56,5 +56,5 @@ pub final :: fn(c: ^const Crc32) -> u32 => c.state ~ 0xFFFFFFFF
 pub checksum :: fn(data: []const u8) -> u32 {
     c := init()
     c.update(data)
-    return c.final()
+    c.final()
 }

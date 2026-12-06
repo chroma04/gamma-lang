@@ -287,7 +287,7 @@ fn_cx :: fn(s: ^Sema, module: usize, ret: Ty, declared: EffectSet) -> FnCx needs
     scopes.push(list(Binding))
     depths := list(u32)
     depths.push(0)
-    return FnCx(
+    FnCx(
         s: s,
         module: module,
         locals: list(tir.LocalDecl),
@@ -342,7 +342,7 @@ error :: fn(cx: ^FnCx, span: source.Span, msg: string) needs Alloc {
 /// Reports that gamma cannot check `what` yet, and returns an error expression.
 unsupported :: fn(cx: ^FnCx, span: source.Span, what: string) -> ^Expr needs Alloc {
     cx.s.unsupported(span, what)
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 show :: fn(cx: ^const FnCx, t: Ty) -> string needs Alloc => cx.s.show(t)
@@ -444,7 +444,7 @@ finish :: fn(cx: ^FnCx, body: ^Expr) needs Load {
 
 new_local :: fn(cx: ^FnCx, name: string, ty: Ty, mutable: bool, span: source.Span) -> u32 needs Alloc {
     cx.locals.push(tir.LocalDecl(name: name, ty: ty, mutable: mutable, span: span))
-    return (cx.locals.len - 1).to(u32)
+    (cx.locals.len - 1).to(u32)
 }
 
 /// A compiler-generated local that is never named by the program.
@@ -507,7 +507,7 @@ lookup_local :: fn(cx: ^const FnCx, name: string) -> ?LocalBinding {
             if scope[j].name is name { return scope[j].value }
         }
     }
-    return null
+    null
 }
 
 /// Declares a local name, enforcing the no-shadowing rule and the rule that a local may
@@ -556,7 +556,7 @@ lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?(binding: LocalBinding,
             if scope[j].name is name { return (binding: scope[j].value, depth: cx.scope_depths[i]) }
         }
     }
-    return null
+    null
 }
 
 // ---------------------------------------------------------------------------------
@@ -569,7 +569,7 @@ depth :: fn(cx: ^const FnCx) -> u32 => cx.outer.len.to(u32)
 /// The declaration of local `id` of the function at `depth`.
 local_at :: fn(cx: ^const FnCx, depth: u32, id: u32) -> tir.LocalDecl {
     if depth is cx.depth() { return cx.locals[id] }
-    return cx.outer[depth].locals[id]
+    cx.outer[depth].locals[id]
 }
 
 /// Marks the functions above `depth` as capturing: they use a local of that function.
@@ -608,12 +608,12 @@ exit_fn :: fn(cx: ^FnCx) -> (locals: []tir.LocalDecl, performed: []Performed, ca
     f := cx.outer.pop() else return (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures)
     out := (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures)
     cx.load_frame(f)
-    return out
+    out
 }
 
 /// The state of the function being checked, as a frame.
 save_frame :: fn(cx: ^const FnCx) -> Frame {
-    return Frame(
+    Frame(
         locals: cx.locals,
         ret: cx.ret,
         declared: cx.declared,
@@ -655,14 +655,14 @@ load_frame :: fn(cx: ^FnCx, f: Frame) {
 swap_frame :: fn(cx: ^FnCx, f: Frame) -> Frame {
     out := cx.save_frame()
     cx.load_frame(f)
-    return out
+    out
 }
 
 new_label :: fn(cx: ^FnCx, name: ?string, is_loop: bool, value: LabelValue) -> u32 needs Alloc {
     id := cx.next_label
     cx.next_label += 1
     cx.labels.push(LabelInfo(name: name, id: id, is_loop: is_loop, value: value))
-    return id
+    id
 }
 
 // ---------------------------------------------------------------------------------
@@ -675,7 +675,7 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
         .Expr(e) => cx.coerce(cx.expr(e, ret), ret)
         .Block(b) => cx.finish_block_body(cx.body_block(&b, ret), &b)
     }
-    return cx.declare_temps(0, checked)
+    cx.declare_temps(0, checked)
 }
 
 /// `e` preceded by the declarations of the hidden locals made since `mark`: those of the
@@ -684,7 +684,7 @@ declare_temps :: fn(cx: ^FnCx, mark: usize, e: ^Expr) -> ^Expr needs Alloc {
     if cx.block_temps.len <= mark { return e }
     stmts := list(tir.Stmt)
     cx.push_temps(mark, &stmts)
-    return block_typed(e.ty, stmts.items, e, e.span)
+    block_typed(e.ty, stmts.items, e, e.span)
 }
 
 /// Adds to `stmts` the declarations of the hidden locals made since `mark`.
@@ -699,7 +699,7 @@ push_temps :: fn(cx: ^FnCx, mark: usize, stmts: ^List(tir.Stmt)) needs Alloc {
 /// reported as one (§7.14).
 body_block :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) -> ^Expr needs Load {
     if cx.s.tys.is_unit(ret) { return cx.block(b, false) }
-    return cx.block_expected(b, true, ret)
+    cx.block_expected(b, true, ret)
 }
 
 /// A block body that has been checked: its value is converted to the return type. A
@@ -714,7 +714,7 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
         cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret)))
         return block
     }
-    return cx.coerce(block, ret)
+    cx.coerce(block, ret)
 }
 
 /// `block` converted to `ty` by converting its value, so that a mismatch is reported at
@@ -724,20 +724,39 @@ coerce_tail :: fn(cx: ^FnCx, block: ^Expr, ty: Ty) -> ^Expr needs Load {
     t := tb.tail else return cx.coerce(block, ty)
     tb.tail = cx.coerce_tail(t, ty)
     block.ty = ty
-    return block
+    block
 }
 
 /// `block` with its value returned by a `return`: a body's value leaves the function
 /// exactly as `return v` does (§11.1), so `errdefer` statements see an error (§8.8) and
 /// the back ends see one form.
-returning_tail :: fn(s: ^Sema, block: ^Expr) -> ^Expr needs Alloc {
-    .Block(tb) := block.kind else return block
-    t := tb.tail else return block
-    if s.tys.kind(t.ty) is .Never { return block }
-    stmts := list(tir.Stmt)
-    for st in tb.stmts { stmts.push(st) }
-    stmts.push(.Expr(tir.mk(s.tys.never_ty(), .Return(0, t), t.span)))
-    return block_typed(s.tys.never_ty(), stmts.items, null, block.span)
+returning_tail :: fn(s: ^Sema, block: ^Expr) -> ^Expr needs Alloc => sink_return(s, block)
+
+/// `e` ending in `return`s of its value: a value `if`, `match` or block returns from each
+/// branch, as the same body written with `return` in each branch does, so the back ends
+/// can build the result in place.
+sink_return :: fn(s: ^Sema, e: ^Expr) -> ^Expr needs Alloc {
+    nv := s.tys.never_ty()
+    if s.tys.kind(e.ty) is .Never { return e }
+    match e.kind {
+        .Block(tb) => {
+            t := tb.tail else return tir.mk(nv, .Return(0, e), e.span)
+            stmts := list(tir.Stmt)
+            for st in tb.stmts { stmts.push(st) }
+            stmts.push(.Expr(sink_return(s, t)))
+            return block_typed(nv, stmts.items, null, e.span)
+        }
+        .If(x) => {
+            el := x.else_ else return tir.mk(nv, .Return(0, e), e.span)
+            return tir.mk(nv, .If(tir.IfExpr(cond: x.cond, then: sink_return(s, x.then), else_: sink_return(s, el))), e.span)
+        }
+        .Match(scrutinee, arms) => {
+            sunk := list(tir.Arm)
+            for arm in arms { sunk.push(tir.Arm(pat: arm.pat, guard: arm.guard, body: sink_return(s, arm.body))) }
+            return tir.mk(nv, .Match(scrutinee, sunk.items), e.span)
+        }
+        _ => return tir.mk(nv, .Return(0, e), e.span)
+    }
 }
 
 /// Whether block `b` ends with an expression that is not control flow, so that a type
@@ -745,7 +764,7 @@ returning_tail :: fn(s: ^Sema, block: ^Expr) -> ^Expr needs Alloc {
 tail_is_value :: fn(b: ^const ast.Block) -> bool {
     last := b.stmts.last() else return false
     .Expr(e) := last.kind else return false
-    return e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_), .When(_))
+    e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_), .When(_))
 }
 
 /// Checks a block. If `value` is true, the block's value is used: its final statement,
@@ -829,7 +848,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
     if cx.pending_handlers.len > 0 { cx.check_pending_handlers_of_scope() }
     cx.pop_scope()
     ty := if t := tail { t.ty } else if diverges { cx.s.tys.never_ty() } else { cx.s.tys.unit() }
-    return block_typed(ty, stmts.items, tail, b.span)
+    block_typed(ty, stmts.items, tail, b.span)
 }
 
 stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
@@ -922,7 +941,7 @@ cleanup_alloc_with :: fn(cx: ^FnCx, x: ^Expr) -> ^Expr needs Load {
     handlers.push(.Decl(handlers_of_type(s, ty), value))
     label := cx.new_label(null, false, .With(null))
     _ = cx.labels.pop()
-    return tir.mk(x.ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: x)), x.span)
+    tir.mk(x.ty, .With(tir.WithExpr(label: label, handlers: handlers.items, on: null, body: x)), x.span)
 }
 
 /// An expression in statement position: its value must be `()` or `never` (§7.14).
@@ -944,7 +963,7 @@ stmt_expr :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
         }
     }
     cx.obligations.push(.UnitStatement(ex.ty, e.span))
-    return ex
+    ex
 }
 
 // ---------------------------------------------------------------------------------
@@ -973,7 +992,7 @@ while_loop :: fn(cx: ^FnCx, label: ?ast.Ident, cond: ^const ast.Cond, body: ^con
     breaks := cx.forget_label_breaks(id)
     ty := if infinite and not breaks { cx.s.tys.never_ty() } else { cx.s.tys.unit() }
     .Block(blk) := b.kind else return b
-    return tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
+    tir.mk(ty, .Loop(tir.LoopExpr(label: id, cond: c, body: blk, step: null)), span)
 }
 
 /// Checks an `if`/`while` condition (§8.2).
@@ -988,7 +1007,7 @@ cond :: fn(cx: ^FnCx, c: ^const ast.Cond) -> []tir.CondPart needs Load {
             .Bind(pat, value) => parts.push(cx.binding_cond(&pat, value))
         }
     }
-    return parts.items
+    parts.items
 }
 
 expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
@@ -1000,7 +1019,7 @@ expect_bool :: fn(cx: ^FnCx, e: ^Expr) -> ^Expr needs Load {
         hint := if mask { "; a mask is tested with `.all()` or `.any()`" } else { " (there are no truthy values)" }
         cx.error(e.span, str.format("expected `bool`, found `{}`{}", cx.show(t), hint))
     }
-    return e
+    e
 }
 
 // ---------------------------------------------------------------------------------
@@ -1014,7 +1033,7 @@ error_expr :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.t
 /// The error for `---` at a type that is not plain data (§4.4).
 uninit_message :: fn(s: ^Sema, ty: Ty) -> string needs Alloc {
     hint := if s.tys.kind(ty) is .Array(_) { "; an array can start filled: `[N]T(fill: v)`" } else { "" }
-    return str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
+    str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
 }
 
 /// Forgets the `break`s to the label `id` of the current function; returns whether
@@ -1031,17 +1050,17 @@ forget_label_breaks :: fn(cx: ^FnCx, id: u32) -> bool {
             i += 1
         }
     }
-    return found
+    found
 }
 
 /// A block of statements as a `()` expression.
 block_of :: fn(s: ^Sema, stmts: []tir.Stmt, span: source.Span) -> ^Expr needs Alloc {
-    return block_typed(s.tys.unit(), stmts, null, span)
+    block_typed(s.tys.unit(), stmts, null, span)
 }
 
 /// A block of type `ty` running `stmts`, then `tail` if there is one.
 block_typed :: fn(ty: Ty, stmts: []tir.Stmt, tail: ?^Expr, span: source.Span) -> ^Expr needs Alloc {
-    return tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
+    tir.mk(ty, .Block(new(tir.Block(stmts: stmts, tail: tail, span: span))), span)
 }
 
 /// The error for a literal whose type an earlier use already fixed (§6.1).
@@ -1049,7 +1068,7 @@ early_fallback_error :: fn(s: ^Sema, span: source.Span, ty: Ty, settled_at: sour
     t := s.show(ty)
     d := diag.error(span, str.format("the type of this value was already fixed as `{}` at an earlier use (§6.1); annotate it, e.g. `n: usize = 0`", t))
     d.add_label(settled_at, str.format("this use fixed the type as `{}`", t))
-    return d
+    d
 }
 
 stmt_diverges :: fn(s: ^Sema, st: tir.Stmt) -> bool => match st {
@@ -1092,7 +1111,7 @@ never_cause :: fn(s: ^Sema, e: ^Expr) -> ?(span: source.Span, why: string) {
         }
         _ => return null
     }
-    return (span: e.span, why: why)
+    (span: e.span, why: why)
 }
 
 /// Whether `set` contains the effect `e`.

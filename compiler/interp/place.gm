@@ -12,7 +12,7 @@ set_local :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32, data: []cons
 /// value of that loop or `with` (`VmLoop.at`), in the frame's storage.
 label_dst :: fn(fr: ^Frame, label: u32) -> ?[]u8 {
     code := fr.info.vm else return null
-    return label_dst_in(fr, code, label)
+    label_dst_in(fr, code, label)
 }
 
 label_dst_in :: fn(fr: ^Frame, code: ^const Code, label: u32) -> ?[]u8 {
@@ -25,7 +25,7 @@ label_dst_in :: fn(fr: ^Frame, code: ^const Code, label: u32) -> ?[]u8 {
     for s in code.subs {
         if d := label_dst_in(fr, s, label) { return d }
     }
-    return null
+    null
 }
 
 /// The frame and label a `break` or `continue` to `t` goes to.

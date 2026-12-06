@@ -37,7 +37,7 @@ is_sha256 :: fn(s: string) -> bool {
     for c in h {
         if not (c in '0'..='9' or c in 'a'..='f') { return false }
     }
-    return true
+    true
 }
 
 /// Checks the fields that name files in the package store or are passed to `git`: a damaged
@@ -67,7 +67,6 @@ check_package :: fn(p: ^const LockedPackage) -> string!() needs Alloc {
     if not is_sha256(p.checksum) {
         return !str.format("package `{}`: `checksum` must be `sha256:` and 64 hexadecimal digits", p.name)
     }
-    return
 }
 
 /// Whether this is an archive (`url = …`) rather than a git package.
@@ -80,7 +79,7 @@ display_version :: fn(p: ^const LockedPackage) -> string needs Alloc {
         return str.format("archive {}", hash[0..if hash.len < 12 { hash.len } else { 12 }])
     }
     if v := p.version { return str.format("v{}", v) }
-    return str.format("{} @ {}", p.reference, p.rev[0..if p.rev.len < 12 { p.rev.len } else { 12 }])
+    str.format("{} @ {}", p.reference, p.rev[0..if p.rev.len < 12 { p.rev.len } else { 12 }])
 }
 
 pub Lock :: struct {
@@ -92,7 +91,7 @@ find_locked :: fn(l: ^const Lock, url: string, subdir: ?string) -> ?LockedPackag
     for p in l.packages {
         if p.url is url and p.subdir is subdir { return p }
     }
-    return null
+    null
 }
 
 // ---------------------------------------------------------------------------------
@@ -132,7 +131,7 @@ string_metrics :: fn(s: string) -> StringMetrics {
             m.escape_codes = true
         }
     }
-    return m
+    m
 }
 
 /// `s` written as a TOML basic string (`"…"`, or `"""…"""` when `multiline`), with escapes.
@@ -163,7 +162,7 @@ basic_string :: fn(s: string, multiline: bool) -> string needs Alloc {
         }
     }
     out.extend(if multiline { "\"\"\"" } else { "\"" })
-    return out.items
+    out.items
 }
 
 /// `s` as `toml_edit` shows a string value: a plain `"…"` when that needs no escape, else
@@ -176,7 +175,7 @@ toml_string :: fn(s: string) -> string needs Alloc {
     if not (m.escape_codes or m.max_single > 2) {
         return str.format("'''{}{}'''", if m.newline { "\n" } else { "" }, s)
     }
-    return if m.newline { basic_string_ml(s) } else { basic_string(s, false) }
+    if m.newline { basic_string_ml(s) } else { basic_string(s, false) }
 }
 
 basic_string_ml :: fn(s: string) -> string needs Alloc {
@@ -185,7 +184,7 @@ basic_string_ml :: fn(s: string) -> string needs Alloc {
         // A multi-line string starts with a line break that is not part of its value.
         return str.format("\"\"\"\n{}", body[3..])
     }
-    return body
+    body
 }
 
 // ---------------------------------------------------------------------------------
@@ -195,14 +194,14 @@ basic_string_ml :: fn(s: string) -> string needs Alloc {
 package_less :: fn(a, b: ^const LockedPackage) -> bool {
     if a.name is not b.name { return a.name < b.name }
     if a.url is not b.url { return a.url < b.url }
-    return option_less(a.subdir, b.subdir)
+    option_less(a.subdir, b.subdir)
 }
 
 /// Orders optional strings with an absent one (`null`) before every present one.
 option_less :: fn(a, b: ?string) -> bool {
     x := a else return b is not null
     y := b else return false
-    return x < y
+    x < y
 }
 
 /// The text of the file: entries sorted by name, then source, deterministic.
@@ -236,12 +235,12 @@ pub render_lock :: fn(l: ^const Lock) -> string needs Alloc {
         }
         out.write("dependencies = [{}]\n", str.join(quoted.items, ", "))
     }
-    return out.items
+    out.items
 }
 
 package_string :: fn(t: []const toml.Entry, key: string) -> string!string needs Alloc {
     e := load.find(t, key) else return !str.format("a package entry needs a string `{}`", key)
-    return toml.as_string(e.value) else !str.format("a package entry needs a string `{}`", key)
+    toml.as_string(e.value) else !str.format("a package entry needs a string `{}`", key)
 }
 
 /// A syntax error as the TOML library shows it: the position, the line and a caret.
@@ -266,7 +265,7 @@ parse_error :: fn(text: string, e: load.TomlError) -> string needs Alloc {
     out.extend(" | ")
     for _ in 1..e.col { out.push(' ') }
     out.write("^\n{}", e.message)
-    return out.items
+    out.items
 }
 
 /// Parses the text of a lockfile.
@@ -329,7 +328,7 @@ pub parse_lock :: fn(text: string) -> string!Lock needs Alloc {
         try check_package(&package)
         lock.packages.push(package)
     }
-    return lock
+    lock
 }
 
 /// Reads `path`; a missing or empty file is `null`.
@@ -341,14 +340,14 @@ read_lock :: fn(path: string) -> string!?Lock needs Alloc + Fs {
     // An empty file is no lock: it is made again.
     if str.trim(data).len is 0 { return null }
     lock := parse_lock(data) else e => { return !str.format("{}: {}", path, e) }
-    return lock
+    lock
 }
 
 sample :: fn(name, url: string) -> LockedPackage needs Alloc {
     deps := list(string)
     deps.push("util")
     deps.push("app")
-    return LockedPackage(
+    LockedPackage(
         name: name,
         url: url,
         version: "1.2.3",
@@ -364,7 +363,7 @@ lock_of :: fn(a, b, c: LockedPackage) -> Lock needs Alloc {
     l.packages.push(a)
     l.packages.push(b)
     l.packages.push(c)
-    return l
+    l
 }
 
 test "a lock round trips and is ordered" {
@@ -443,7 +442,7 @@ lock_error :: fn(text: string) -> string needs Alloc {
 damaged :: fn(p: LockedPackage) -> string needs Alloc {
     l := Lock(packages: list(LockedPackage))
     l.packages.push(p)
-    return lock_error(render_lock(&l))
+    lock_error(render_lock(&l))
 }
 
 test "damaged entries are rejected" {

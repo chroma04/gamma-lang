@@ -50,7 +50,7 @@ usage_error :: fn(message: string) -> never needs Env + Err {
 
 /// The number in `s`, which an option named `what` was given.
 number :: fn(s: string) -> u64 needs Env + Err {
-    return str.parse_int(u64, s) else {
+    str.parse_int(u64, s) else {
         eprint("difftest: not a number: {}\n", s)
         Env.exit(2)
     }
@@ -59,7 +59,7 @@ number :: fn(s: string) -> u64 needs Env + Err {
 /// Whether the C compiler `cc` runs.
 installed :: fn(cc: string) -> bool needs Alloc + Proc {
     s := process.status([_]string(cc, "--version"), process.SpawnOptions(stdin: .Null, stdout: .Null, stderr: .Null)) else return false
-    return process.success(s)
+    process.success(s)
 }
 
 /// The gamma executable when `--gamma` is not given.
@@ -69,7 +69,7 @@ default_gamma :: fn(args: []const string) -> string needs Alloc + Env + Fs {
         beside := path.join_alloc([_]string(path.dir_name(args[0]), "bootstrap", "gamma"))
         if fs.exists(beside) { return beside }
     }
-    return "target/bootstrap/gamma"
+    "target/bootstrap/gamma"
 }
 
 /// The program of `seed`, in memory of the current allocator.
@@ -191,7 +191,7 @@ run :: fn() -> u8 needs Effects {
     configs := list(u8)
     for cc in ccs { configs.write(", {}", cc) }
     print("difftest: {} programs ({} trapped, {} rejected by the compiler), {} disagreements, {} dead-value oracle failures; configurations: interp{}\n", shared.done, shared.trapped, shared.invalid, shared.mismatches, shared.oracle_failures, string(configs.items))
-    return if shared.mismatches > 0 or shared.invalid > 0 or shared.oracle_failures > 0 { 1 } else { 0 }
+    if shared.mismatches > 0 or shared.invalid > 0 or shared.oracle_failures > 0 { 1 } else { 0 }
 }
 
 /// The compilers of `ccs` that run; a missing one is reported if `say` is set.
@@ -204,7 +204,7 @@ installed_only :: fn(ccs: List(string), say: bool) -> List(string) needs Alloc +
             eprint("difftest: C compiler `{}` is not installed, skipping it\n", cc)
         }
     }
-    return out
+    out
 }
 
 /// What the threads share: the seeds still to run, how the runs went and the lock on the
@@ -296,7 +296,7 @@ check_oracle :: fn(s: ^Shared, seed: u64, dir: string) -> bool needs Alloc + Clo
     _ = @atomic_add(&s.oracle_failures, 1, .SeqCst)
     report(s, str.format("seed {}: dead-value oracle ({})\n{}{}{}\n", seed, file, problem, o.stdout, o.stderr))
     if not s.keep_going { @atomic_store(&s.stop, 1, .SeqCst) }
-    return false
+    false
 }
 
 /// Prints `text` without mixing it with another thread's.

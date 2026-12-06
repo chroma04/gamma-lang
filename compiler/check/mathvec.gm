@@ -8,13 +8,13 @@
 /// True if `t` is a math vector.
 is_compound_number :: fn(cx: ^FnCx, t0: Ty) -> bool needs Load {
     t := cx.infer.resolve(cx.s, t0)
-    return cx.s.tys.is_math_vector(t)
+    cx.s.tys.is_math_vector(t)
 }
 
 /// The element type of `t` if it is a math vector.
 compound_number_elem :: fn(cx: ^FnCx, t: Ty) -> ?Ty needs Load {
     if p := cx.s.tys.math_vector_parts(t) { return p.elem }
-    return null
+    null
 }
 
 /// An operand's type for a diagnostic: `T`, or what kind of untyped number it is.
@@ -24,7 +24,7 @@ describe_operand :: fn(cx: ^FnCx, t: Ty) -> string needs Load {
         .Float => return "an untyped float"
         null => {}
     }
-    return str.format("`{}`", cx.show(cx.infer.resolve(cx.s, t)))
+    str.format("`{}`", cx.show(cx.infer.resolve(cx.s, t)))
 }
 
 /// `lhs op rhs` where an operand is a math vector (§7.4.7). Both
@@ -107,7 +107,7 @@ compound_number_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs0: ^Expr, r0: ^Expr, s
         elems.push(e^)
     }
     arr := tir.mk(agg, .Array(elems.items), span)
-    return block_typed(agg, stmts.items, arr, span)
+    block_typed(agg, stmts.items, arr, span)
 }
 
 /// A unary operator on a math vector `v` (§7.4.7).
@@ -140,13 +140,13 @@ compound_number_unary :: fn(cx: ^FnCx, op: ast.UnOp, v: ^Expr, span: source.Span
         elems.push(tir.mk(p.elem, .Unary(top, cx.math_elem(x, p.elem, i)), span)^)
     }
     arr := tir.mk(vt, .Array(elems.items), span)
-    return block_typed(vt, stmts.items, arr, span)
+    block_typed(vt, stmts.items, arr, span)
 }
 
 /// Element `i` of the math vector `v` (a local or a constant).
 math_elem :: fn(cx: ^FnCx, v: ^Expr, elem: Ty, i: u64) -> ^Expr needs Alloc {
     index := tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(i)), v.span)
-    return tir.mk(elem, .Index(v, index, false), v.span)
+    tir.mk(elem, .Index(v, index, false), v.span)
 }
 
 /// A builtin method of the math vector `recv` (§21.3).
@@ -230,7 +230,7 @@ math_vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []cons
         ""
     }
     cx.error(span, str.format("math vectors have no method `.{}`; they have `dot`, `cross`, `norm`, `min`, `max` and `abs` (§21.3){}", n, hint))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `T(x)` where `T` or `x`'s type is a math vector (§5.6.3), or `null` if neither is: to
@@ -261,5 +261,5 @@ math_vector_conversion :: fn(cx: ^FnCx, target: Ty, x: ^Expr, span: source.Span)
     }
     why: string = if both and n is m { str.format("; `{}` does not convert to `{}` losslessly", cx.show(a), cx.show(b)) } else { "" }
     cx.error(span, str.format("cannot convert `{}` to `{}`{}", cx.show(st), cx.show(target), why))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

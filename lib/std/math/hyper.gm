@@ -20,7 +20,7 @@ pub sinh :: fn(x: f64) -> f64 {
     }
     // |x| in [22, overflow threshold]: sinh = sign(x) * 0.5 * exp(|x|)
     if ix <= 0x408633CE { return copysign(half_exp_dd(abs(x)), x) }
-    return copysign(inf, x)
+    copysign(inf, x)
 }
 
 /// The hyperbolic cosine of `x`. It overflows to +inf for `|x|` above about
@@ -36,7 +36,7 @@ pub cosh :: fn(x: f64) -> f64 {
     }
     // |x| in [22, overflow threshold]: cosh = 0.5 * exp(|x|)
     if ix <= 0x408633CE { return half_exp_dd(abs(x)) }
-    return inf
+    inf
 }
 
 /// The hyperbolic tangent of `x`; `tanh(+-inf)` is +-1 and the sign of zero
@@ -55,5 +55,5 @@ pub tanh :: fn(x: f64) -> f64 {
         e := expm1_dd(2.0 * abs(x))
         z = dd_div(e, dd_add(e, (2.0, 0.0))).0
     }
-    return if jx >= 0 { z } else { -z }
+    if jx >= 0 { z } else { -z }
 }

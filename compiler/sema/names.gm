@@ -33,7 +33,7 @@ pub lookup_module_name :: fn(s: ^Sema, module: usize, name: string) -> ?usize ne
     if s.l.decls[d].item.vis is not .Public { return null }
     // The name `core` for the core library itself is the standard library's (§22).
     if name is "core" { return if m.is_std { d } else { null } }
-    return if s.universe_hidden(d) { null } else { d }
+    if s.universe_hidden(d) { null } else { d }
 }
 
 /// Records that a name was resolved to declaration `d` (for `gamma lint`).
@@ -79,7 +79,7 @@ universe_hint :: fn(s: ^Sema, name: string) -> ?string needs Alloc {
     if m := std_home(name) {
         return str.format("`{}` is declared by `{}`: import it and write `{}.{}`", name, m, module_alias(m), name)
     }
-    return str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)
+    str.format("`{}` is a method of `Instant` or `Duration`: write `x.{}(…)`", name, name)
 }
 
 /// The names of the hash map, which the universe scope held until 0.3.0.
@@ -88,7 +88,7 @@ MOVED_TO_HASH_MAP :: [3]string("HashMap", "hash_map", "hash_map_with")
 /// The name a program usually binds the standard module `path` to: its last part.
 module_alias :: fn(path: string) -> string {
     i := str.rfind(path, "/") else return path
-    return path[i + 1..]
+    path[i + 1..]
 }
 
 std_home :: fn(name: string) -> ?string {
@@ -97,13 +97,13 @@ std_home :: fn(name: string) -> ?string {
     if name in ("File", "Dir", "OpenOptions", "FileKind", "FileInfo", "DirEntry", "SeekFrom") { return "std/fs" }
     if name in ("Child", "Stdio", "Stream", "SpawnOptions", "Chunk", "ExitStatus") { return "std/process" }
     if name in ("ns", "us", "ms", "secs") { return "std/time" }
-    return null
+    null
 }
 
 /// The hint for a bare or module-qualified use of the operation `name` of `effect_`.
 op_hint :: fn(effect_: string, name: string, qualifier: ?string) -> string needs Alloc {
     q: string = if m := qualifier { str.format("{}.", m) } else { "" }
-    return str.format("`{}` is an operation of `{}`; call it as `{}{}.{}(…)` (§12.1)", name, effect_, q, effect_, name)
+    str.format("`{}` is an operation of `{}`; call it as `{}{}.{}(…)` (§12.1)", name, effect_, q, effect_, name)
 }
 
 /// A fix for an unknown name that `universe_hint` attributes to a standard module: write
@@ -154,7 +154,7 @@ import_fix :: fn(s: ^Sema, module: usize, name: string, span: source.Span) -> ?L
         name_text = alias
     }
     edits.push(diag.Edit(span: span, text: str.format("{}.{}", name_text, name)))
-    return edits
+    edits
 }
 
 /// The module that `e` names (`m` or `m.sub`) in `module`.
@@ -166,7 +166,7 @@ pub module_named :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?usize ne
     .Ident(id) := e.kind else return null
     d := s.lookup_module_name(module, id.name) else return null
     .Module(m) := s.resolve_decl(d) else return null
-    return m
+    m
 }
 
 /// Whether modules `a` and `b` belong to the same package (§3.1).
@@ -174,7 +174,7 @@ same_package :: fn(s: ^const Sema, a: usize, b: usize) -> bool {
     if a is b { return true }
     ma := &s.l.modules[a]
     mb := &s.l.modules[b]
-    return not ma.is_prelude and not mb.is_prelude and ma.package is mb.package
+    not ma.is_prelude and not mb.is_prelude and ma.package is mb.package
 }
 
 /// Whether a name of visibility `vis` declared in module `owner` can be named from module
@@ -188,7 +188,7 @@ pub(package) visible :: fn(s: ^const Sema, vis: ast.Visibility, owner: usize, fr
 /// Whether declaration `d` can be named from module `from` (§3.3).
 pub(package) decl_visible :: fn(s: ^const Sema, d: usize, from: usize) -> bool {
     decl := &s.l.decls[d]
-    return s.visible(decl.item.vis, decl.module, from)
+    s.visible(decl.item.vis, decl.module, from)
 }
 
 /// The module that the declaration `name` of module `m` binds, if it is a module binding
@@ -198,7 +198,7 @@ pub(package) public_module_member :: fn(s: ^Sema, m: usize, name: string, from: 
     if not s.decl_visible(d, from) { return null }
     s.note_use_from(d, from)
     .Module(r) := s.resolve_decl(d) else return null
-    return r
+    r
 }
 
 /// The declaration `name` of module `m`, as named from module `from`; reports a missing
@@ -229,7 +229,7 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
         d.add_note(str.format("`{}` is a built-in method of slices and strings: write `s.{}(…)`", name.name, name.name))
     }
     s.emit(d)
-    return null
+    null
 }
 
 /// For an unknown name that is an operation of an effect declared in `module` or in the
@@ -237,7 +237,7 @@ pub module_member :: fn(s: ^Sema, m: usize, name: ast.Ident, from: usize) -> ?us
 op_effect :: fn(s: ^const Sema, module: usize, name: string) -> ?string {
     if e := s.effect_with_op(module, name, false) { return e }
     prelude := s.l.prelude else return null
-    return s.effect_with_op(prelude, name, true)
+    s.effect_with_op(prelude, name, true)
 }
 
 /// The first effect of module `m` that has an operation `name`.
@@ -251,7 +251,7 @@ effect_with_op :: fn(s: ^const Sema, m: usize, name: string, public_only: bool) 
             if op.name.name is name { return d.name.name }
         }
     }
-    return null
+    null
 }
 
 /// Reports a name used as a value that nothing declares.
@@ -283,7 +283,7 @@ public_op_effect :: fn(s: ^const Sema, m: usize, name: string) -> ?string {
             if op.name.name is name { return d.name.name }
         }
     }
-    return null
+    null
 }
 
 /// Warns about a use at `span` of declaration `d` if it is `#deprecated("msg")` (§20.2).

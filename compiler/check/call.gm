@@ -121,7 +121,7 @@ call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) 
     call := tir.mk(sig.ret, .Call(.Indirect(callee), bound.args), span)
     if bound.pre.len is 0 { return call }
     for st in bound.pre { stmts.push(st) }
-    return block_typed(call.ty, stmts.items, call, span)
+    block_typed(call.ty, stmts.items, call, span)
 }
 
 /// A call of the declaration `d`, written as `callee`.
@@ -157,7 +157,7 @@ call_fn :: fn(cx: ^FnCx, f: u32, args: []const ast.Arg, span: source.Span) -> ^E
     cx.record_effects(&sig.effects, span)
     call := tir.mk(sig.ret, .Call(.Fn(f), all), span)
     if bound.pre.len is 0 { return call }
-    return block_typed(call.ty, bound.pre, call, span)
+    block_typed(call.ty, bound.pre, call, span)
 }
 
 /// Bound arguments in parameter order, and the statements that evaluate them first.
@@ -171,7 +171,7 @@ param_index :: fn(params: []const sema.ParamInfo, name: string) -> ?usize {
     for i, p in enumerate(params) {
         if p.name is name { return i }
     }
-    return null
+    null
 }
 
 /// What `bind_args` has bound so far.
@@ -195,7 +195,7 @@ ArgBinder :: struct {
 next_positional :: fn(b: ^ArgBinder) -> ?usize {
     while b.next < b.params.len and not b.positional[b.next] { b.next += 1 }
     if b.next >= b.params.len { return null }
-    return b.next
+    b.next
 }
 
 /// Binds call arguments to parameters (§11.3) and coerces each to its type. With spread
@@ -275,7 +275,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
             }
         }
     }
-    return cx.fill_defaults(&b, callee_module, stmts.items, span)
+    cx.fill_defaults(&b, callee_module, stmts.items, span)
 }
 
 /// Whether some of the arguments `args` is a spread, and whether they are to be evaluated
@@ -297,7 +297,7 @@ argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (
     for k in 1..order.len.max(1) {
         if order[k - 1] > order[k] { spreading = true }
     }
-    return (has_spread: has_spread, spreading: spreading)
+    (has_spread: has_spread, spreading: spreading)
 }
 
 /// Binds the parts a spread argument supplies (§11.4): the first part that fits no
@@ -361,7 +361,7 @@ fill_defaults :: fn(cx: ^FnCx, b: ^ArgBinder, callee_module: usize, pre: []tir.S
         }
         out.push(error_expr(cx.s, span)^)
     }
-    return Bound(args: out.items, pre: pre)
+    Bound(args: out.items, pre: pre)
 }
 
 /// An argument for a parameter of type `ty`.
@@ -383,7 +383,7 @@ arg_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
     cx.temp_ref_arg = false
     if cx.iterator_call_as_value(e, v, ty) { return error_expr(cx.s, e.span) }
     v = cx.array_as_slice(v, ty)
-    return cx.coerce(v, ty)
+    cx.coerce(v, ty)
 }
 
 /// True if argument `e` is `&x` for a parameter of type `^const T`: `x` may be a
@@ -396,7 +396,7 @@ is_const_ref_arg :: fn(s: ^Sema, e: ^const ast.Expr, ty: Ty) -> bool needs Alloc
     if .Unary(.AddrOf, _) := x.kind {
         if .Ptr(c, _) := s.tys.kind(ty) { return c }
     }
-    return false
+    false
 }
 
 /// `T(x)`: a lossless conversion (§6.5), or the construction of a struct.
@@ -484,7 +484,7 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
     cx.obligations.push(.Conversion(v.ty, t, span))
-    return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
+    tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
 }
 
 /// `?T(x)` holds `x`; `?T(null)` is the absent value (§7.11).
@@ -496,7 +496,7 @@ construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, spa
     .Positional(x) := args[0].kind else return error_expr(cx.s, span)
     if x.kind is .Null { return tir.mk(t, .Null, span) }
     v := cx.coerce(cx.expr(&x, inner), inner)
-    return tir.mk(t, .Coerce(.WrapOptional, v), span)
+    tir.mk(t, .Coerce(.WrapOptional, v), span)
 }
 
 /// True if the syntax tree `e` is built from literals, parentheses and operators only.
@@ -527,7 +527,7 @@ trap :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs L
         cx.error(span, "`trap` takes one optional message argument")
         return error_expr(cx.s, span)
     }
-    return tir.mk(cx.s.tys.never_ty(), .Trap(msg), span)
+    tir.mk(cx.s.tys.never_ty(), .Trap(msg), span)
 }
 
 /// `assert(cond, msg)`.
@@ -554,7 +554,7 @@ assert_ :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr need
     both := list(Expr)
     both.push(cond^)
     both.push(m^)
-    return tir.mk(cx.s.tys.unit(), .Builtin(.Assert, both.items), span)
+    tir.mk(cx.s.tys.unit(), .Builtin(.Assert, both.items), span)
 }
 
 /// `expect_eq(actual, expected)` (§21.6): unless the two are equal by `is`, writes both
@@ -608,7 +608,7 @@ expect_eq :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr ne
     stmts.push(.Let(x, eq.l))
     stmts.push(.Let(y, eq.r))
     stmts.push(.Expr(check))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// `print(template, args…)` (§21.6, §21.6.1).
@@ -630,7 +630,7 @@ print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -
     one.push(eref)
     set := types.effect_set(one.items)
     cx.record_effects(&set, span)
-    return cx.build_write(.Perform(eref, 0), &template, args[1..], span)
+    cx.build_write(.Perform(eref, 0), &template, args[1..], span)
 }
 
 /// An argument in the variadic position of a foreign call (§19.2): a C-compatible scalar
@@ -650,5 +650,5 @@ variadic_arg :: fn(cx: ^FnCx, a: ^const ast.Arg) -> ^Expr needs Load {
         _ => false
     }
     if not ok { cx.error(e.span, str.format("`{}` cannot be passed to a variadic parameter: use a C-compatible scalar of at least C `int` width or `f64`, converting explicitly (§19.2)", cx.show(t))) }
-    return v
+    v
 }

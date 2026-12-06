@@ -61,7 +61,7 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
     for c in s.consts {
         if init := c.init { visit_fact(s, sema.NO_FN, init, &facts) }
     }
-    return facts
+    facts
 }
 
 visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs Alloc {

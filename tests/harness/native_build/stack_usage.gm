@@ -47,7 +47,7 @@ CallGraph :: struct {
 /// The function name in a GCC call graph title (`file.c:name`).
 graph_name :: fn(title: string) -> string {
     i := str.rfind(title, ":") else return title
-    return title[i + 1..]
+    title[i + 1..]
 }
 
 /// The text between `key: "` and the next quote on `line`, or null.
@@ -55,7 +55,7 @@ quoted_after :: fn(line, key: string) -> ?string {
     at := str.find(line, key) else return null
     rest := line[at + key.len..]
     end := str.find(rest, "\"") else return null
-    return rest[0..end]
+    rest[0..end]
 }
 
 /// Reads a `.ci` file of `-fcallgraph-info=su`.
@@ -78,7 +78,7 @@ read_call_graph :: fn(text: string) -> CallGraph needs Alloc {
         bytes := str.parse_int(u64, label[start..end]) else continue
         g.frames.put(graph_name(title), bytes)
     }
-    return g
+    g
 }
 
 /// The bytes of the deepest chain of frames from `f`; calls to functions not in the graph
@@ -94,7 +94,7 @@ deepest :: fn(g: ^CallGraph, f: string, path: ^List(string), memo: ^hash_map.Has
     _ = path.pop()
     total := (g.frames.get(f) else 0) + below
     memo.put(f, total)
-    return total
+    total
 }
 
 // The bound covers the frames GCC actually lays out, in each build mode.
@@ -139,5 +139,4 @@ stack_size_covers_the_frames_gcc_reports :: fn(t: ^kit.T) -> kit.Fail!() needs k
         try t.check(real > 8192, "the chain from `top` is only {} bytes ({} mode): the program no longer exercises the bound", real, mode)
         try t.check(real + RESERVED <= bound, "{} mode: the frames from `top` take {} bytes, but @stack_size(top) = {} leaves {} for them", mode, real, bound, bound - RESERVED)
     }
-    return
 }

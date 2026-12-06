@@ -52,7 +52,7 @@ place :: fn(m: ^Map, name: string) -> u32 needs Alloc {
     m.names.push(name)
     m.index.put(name, i)
     m.roads.push(list(Road))
-    return i
+    i
 }
 
 /// Reads the map in `text`, or gives the number of a line it cannot read.
@@ -83,7 +83,7 @@ parse_map :: fn(text: string) -> usize!Map needs Alloc {
         m.roads[a].push(Road(to: b, length: length))
         m.roads[b].push(Road(to: a, length: length))
     }
-    return m
+    m
 }
 
 /// The result of a search: the distance to each place (`null` if unreachable) and the
@@ -114,7 +114,7 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
             }
         }
     }
-    return p
+    p
 }
 
 /// The places of the shortest route from the search's start to `to`, in order.
@@ -183,7 +183,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         print("{}", m.names[i])
     }
     print("\n{} km\n", length)
-    return 0
+    0
 }
 
 test "shortest routes" {

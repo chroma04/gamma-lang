@@ -121,7 +121,7 @@ set_aside_scopes :: fn(fg: ^FnGen) -> ScopeState needs Alloc {
     saved := ScopeState(scopes: fg.scopes, runs: fg.runs)
     fg.scopes = list(Scope)
     fg.runs = list(Run)
-    return saved
+    saved
 }
 
 /// Brings back the scopes and helpers `set_aside_scopes` set aside.
@@ -139,7 +139,7 @@ save :: fn(fg: ^FnGen, cx: string) -> Saved needs Alloc {
     fg.indent = 1
     fg.no_check = false
     fg.lad_used = false
-    return saved
+    saved
 }
 
 /// Brings back the state `save` set aside.

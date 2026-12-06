@@ -59,7 +59,7 @@ HELP_ONLY :: [_]cli.Opt(HELP)
 
 /// The options of each command, in the order of `COMMANDS`.
 options :: fn(command: usize) -> []const cli.Opt {
-    return match command {
+    match command {
         1 => HEAD_OPTIONS[..]
         2 => SELECT_OPTIONS[..]
         3 => SORT_OPTIONS[..]
@@ -92,7 +92,7 @@ Table :: struct {
 copy_fields :: fn(fields: []const string) -> csv.Error![]const string needs Alloc {
     copy := make_fill(fields.len, "")
     for i, f in enumerate(fields) { copy[i] = string(dupe(f)) }
-    return copy
+    copy
 }
 
 /// Reads the CSV `text`. Everything it allocates comes from `Alloc`: run it in an arena.
@@ -106,7 +106,7 @@ load :: fn(text: string) -> csv.Error!Table needs Alloc {
     }
     // The header's fields last only until `r.deinit()`.
     t.header = try copy_fields(header)
-    return t
+    t
 }
 
 /// The index of the column `name`: a header, or a number from 1.
@@ -116,7 +116,7 @@ column :: fn(t: ^const Table, name: string) -> ?usize {
     }
     n := str.parse_int(usize, name) else return null
     if n >= 1 and n <= t.header.len { return n - 1 }
-    return null
+    null
 }
 
 /// Writes `fields` as one CSV record to standard output.
@@ -143,7 +143,7 @@ sort_rows :: fn(rows: []([]const string), col: usize, numeric, reverse: bool) {
                 return if reverse { nx! > ny! } else { nx! < ny! }
             }
         }
-        return if reverse { x > y } else { x < y }
+        if reverse { x > y } else { x < y }
     }
     rows.stable_sort_by(less)
 }
@@ -206,7 +206,7 @@ parse_args :: fn(args: []const string) -> ?Request needs Err {
             }
         }
     }
-    return req
+    req
 }
 
 /// Runs the command of `req` on the table `t`; false (with a message) if a column is wrong.
@@ -247,7 +247,7 @@ run :: fn(req: Request, t: ^Table) -> bool needs Out + Err + Alloc {
             for row in t.rows { emit(row) }
         }
     }
-    return true
+    true
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
@@ -288,7 +288,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         eprint("csvtool: {}: malformed CSV: {}\n", path, e)
         return 1
     }
-    return if run(req, &t) { 0 } else { 1 }
+    if run(req, &t) { 0 } else { 1 }
 }
 
 test "columns by name or number" {

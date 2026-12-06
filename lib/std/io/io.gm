@@ -42,7 +42,7 @@ pub Reader :: struct {
 
 /// A reader with an empty 4096-byte buffer of its own.
 pub reader :: fn() -> Reader {
-    return Reader(store: [4096]u8(fill: 0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
+    Reader(store: [4096]u8(fill: 0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
 }
 
 /// A reader that reads through `buf`, which sets the longest line it can return (see
@@ -52,7 +52,7 @@ pub reader_with :: fn(buf: []u8) -> Reader {
     assert(buf.len > 0, "io.reader_with: empty buffer")
     r := reader()
     r.buf = buf
-    return r
+    r
 }
 
 /// The next line, without its `\n` (or `\r\n`), or `null` at the end of the input. The
@@ -113,7 +113,7 @@ pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
 
 trim_cr :: fn(line: []u8) -> string {
     if line.len > 0 and line[line.len - 1] is '\r' { return line[0..line.len - 1] }
-    return line
+    line
 }
 
 /// Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace`.
@@ -155,7 +155,7 @@ pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
     exact := make(u8, len)
     exact.copy_from(data[0..len])
     free(data)
-    return exact
+    exact
 }
 
 /// A handler for `In` that reads the file `f`.
@@ -224,7 +224,6 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
     flush_buffer(o)
     if e := o.err { return !e }
-    return
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
@@ -300,7 +299,7 @@ handler Err for ^ListOut needs Alloc {
 
 /// A short, lower-case description of `e`, for messages such as `error: {}`.
 pub describe :: fn(e: IoError) -> string {
-    return match e {
+    match e {
         .NotFound => "file or directory not found"
         .PermissionDenied => "permission denied"
         .AlreadyExists => "already exists"

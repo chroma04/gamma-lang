@@ -91,5 +91,5 @@ pub build :: fn(s: ^sema.Sema, root: string, root_mod: ?usize) -> IdeIndex needs
         }
     }
     ix.finish()
-    return ix
+    ix
 }

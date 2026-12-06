@@ -98,7 +98,6 @@ reports_each_rule_by_name :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(str.contains(out.err, str.format("warning[{}]", rule)), "no {} in:\n{}", rule, out.err)
     }
     try t.expect_contains("the summary", out.err, "gamma lint: 6 warnings")
-    return
 }
 
 fix_applies_every_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -116,7 +115,6 @@ fix_applies_every_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A second run has nothing left to do.
     again := try run_in(t, d, [_]string("lint", "--fix", "main.gm"))
     try t.check(again.success() and again.err.len is 0, "{}", again.err)
-    return
 }
 
 /// `missing-invalidates` and `missing-tied` are off by default; asked for, their fixes
@@ -134,18 +132,16 @@ fix_declares_contracts :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the fixed program", want, try t.read(main_gm))
     checked := try run_in(t, d, [_]string("check", "main.gm"))
     try t.check(checked.success(), "{}", checked.err)
-    return
 }
 
 collapsible_else_if_fix_keeps_raw_strings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name)
     main_gm := kit.join(d, "main.gm")
-    src := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else {\n        if c {\n            return `line1\n            line2`\n        }\n    }\n    return \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n"
+    src := "f :: fn(a: bool, c: bool) -> string {\n    if a {\n        return \"a\"\n    } else {\n        if c {\n            return `line1\n            line2`\n        }\n    }\n    \"z\"\n}\n\nmain :: fn() needs Out {\n    print(\"{}\\n\", f(false, true))\n}\n"
     try t.write(main_gm, src)
     out := try run_in(t, d, [_]string("lint", "--fix", "main.gm"))
     try t.expect_contains("stderr", out.err, "collapsible-else-if")
     try t.expect_text("the program", src, try t.read(main_gm))
-    return
 }
 
 /// `::` evaluates a call of a pure function with constant arguments at compile
@@ -171,7 +167,6 @@ main :: fn() needs Out {
     try t.expect_contains("stderr", out.err, "1 lint fix left the program failing to compile, so it was not applied")
     try t.expect_contains("stderr", out.err, "applied 1 fix in 1 file")
     try t.expect_contains("stderr", out.err, "warning[prefer-immutable]")
-    return
 }
 
 deny_fails_the_command :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -190,7 +185,6 @@ deny_fails_the_command :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     unknown := try run_in(t, d, [_]string("lint", "--allow=no-such-rule", "main.gm"))
     try t.check(not unknown.success(), "an unknown rule was accepted")
     try t.expect_contains("stderr", unknown.err, "unknown lint rule `no-such-rule`")
-    return
 }
 
 a_program_that_does_not_compile_gets_its_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -199,7 +193,6 @@ a_program_that_does_not_compile_gets_its_errors :: fn(t: ^kit.T) -> kit.Fail!() 
     out := try run_in(t, d, [_]string("lint", "main.gm"))
     try t.check(not out.success(), "a program that does not compile passed")
     try t.check(str.contains(out.err, "error") and not str.contains(out.err, "warning["), "{}", out.err)
-    return
 }
 
 manifest_lint_table_sets_levels :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -219,7 +212,6 @@ manifest_lint_table_sets_levels :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(manifest, "[package]\nname = \"tidy\"\nversion = \"0.1.0\"\n\n[lint]\nunused-thing = \"allow\"\n")
     bad := try run_in(t, d, [_]string("lint", "."))
     try t.check(not bad.success() and str.contains(bad.err, "unused-thing"), "{}", bad.err)
-    return
 }
 
 allow_attribute_silences_a_declaration :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -246,14 +238,13 @@ main :: fn() needs Out {
     unknown := try run_in(t, d, [_]string("lint", "main.gm"))
     try t.check(not unknown.success(), "an unknown rule in an attribute was accepted")
     try t.expect_contains("stderr", unknown.err, "unknown lint rule `unused-decl`")
-    return
 }
 
 /// Whether the member `key` of the object `v` is the string `want`.
 member_is :: fn(v: json.Value, key, want: string) -> bool {
     m := json.get(v, key) else return false
     if .String(s) := m { return s is want }
-    return false
+    false
 }
 
 json_output_names_the_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -281,7 +272,6 @@ json_output_names_the_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         break
     }
     try t.check(found, "no unused-variable in:\n{}", out.err)
-    return
 }
 
 rules_lists_every_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -298,12 +288,10 @@ rules_lists_every_rule :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(count is rules.RULES.len, "{} rules listed, {} exist", count, rules.RULES.len)
     try t.check(prefer_immutable_allowed, "prefer-immutable is not listed as allowed:\n{}", out.out)
     try t.check(unused_variable_warns, "unused-variable is not listed as a warning:\n{}", out.out)
-    return
 }
 
 /// The module or program `t.param` (a path below the repository's root) has no findings.
 library_and_examples_lint_clean :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try run_in(t, t.cfg.root, [_]string("lint", "--diag-format=short", t.param))
     try t.check(out.success() and out.err.len is 0, "`gamma lint {}`:\n{}", t.param, out.err)
-    return
 }

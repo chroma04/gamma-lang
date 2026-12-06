@@ -5,7 +5,7 @@
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
     def := m.func(f)
     if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)) }
-    return !m.trap(span, str.format("internal error: `{}` has no body", def.name))
+    !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
 
 /// Calls the function value `cv` of type `cty` (a second-class function or a function
@@ -30,7 +30,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
     addr := m.ptr_of(cv)
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
     f := m.fn_from_addr(addr) else return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr))
-    return m.call_function(span, f, args, null, cx, null, false, dst)
+    m.call_function(span, f, args, null, cx, null, false, dst)
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
@@ -50,7 +50,7 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
     }
     r := m.enter(span, f, info, store, env, cx, installing, is_clause_lit, dst)
     m.release(mk)
-    return r
+    r
 }
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
@@ -101,7 +101,7 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
     n := m.find_ctx(cx, effect_)
     if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
     if m.p.is_ctl(effect_.eff, op) { return m.ctl_perform(span, n, op, args, dst) }
-    return m.call_clause(span, n, op, args, dst)
+    m.call_clause(span, n, op, args, dst)
 }
 
 /// Calls the clause for operation `op` of the handler installed at context `n`.

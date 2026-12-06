@@ -11,7 +11,7 @@ Fail :: union { Bad, Worse }
 
 risky :: fn(n: u32) -> Fail!u32 {
     if n is 0 { return !.Bad }
-    return n
+    n
 }
 
 main :: fn() needs Out {

@@ -413,7 +413,7 @@ pub has_spread :: fn(elems: []const TupleElem) -> bool {
     for el in elems {
         if el.spread { return true }
     }
-    return false
+    false
 }
 
 /// The operator as written.

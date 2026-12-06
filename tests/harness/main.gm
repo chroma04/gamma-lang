@@ -218,7 +218,7 @@ run :: fn() -> string!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ran
         "\n{} passed, {} failed, {} skipped in {}.{} s ({}.{} s of test time on {} threads)\n", passed, failed.len, skipped,
         took.to_ms() / 1000, took.to_ms() % 1000 / 100, busy_ms / 1000, busy_ms % 1000 / 100, n,
     )
-    return if failed.len > 0 { 1 } else { 0 }
+    if failed.len > 0 { 1 } else { 0 }
 }
 
 /// True if `name` starts with one of the prefixes, or there are none, and contains the
@@ -231,7 +231,7 @@ selected :: fn(name: string, prefixes: []const string, filter: ?string) -> bool 
     for p in prefixes {
         if str.strip_prefix(name, p) is not null { return true }
     }
-    return false
+    false
 }
 
 /// The configuration, from the environment.
@@ -266,13 +266,13 @@ config :: fn() -> string!kit.Config needs Alloc + Env + Err + Fs + Proc {
     cfg.c = try c_backend_available()
     cfg.safe = try safe_available(cfg.c)
     cfg.safe_lane = cfg.safe and Env.var("GAMMA_TEST_SAFE") is "1"
-    return cfg
+    cfg
 }
 
 /// The target of the toolchain, or the host if it cannot tell.
 target_of :: fn(tc: string!driver.Toolchain) -> load.Target needs Alloc + Proc {
     t := tc else return load.host_target()
-    return driver.target(&t) else load.host_target()
+    driver.target(&t) else load.host_target()
 }
 
 /// The name of an architecture of `load.Target` in `//! arch:` directives.
@@ -299,20 +299,20 @@ safe_available :: fn(c: bool) -> string!bool needs Alloc + Env + Fs + Proc {
     if setting is "0" or not c { return false }
     why := filc_missing() else return true
     if setting is "1" { return !str.format("GAMMA_TEST_SAFE=1, but no Fil-C compiler was found: {}", why) }
-    return false
+    false
 }
 
 /// Why Safe builds cannot be made, or null if they can.
 filc_missing :: fn() -> ?string needs Alloc + Env + Fs + Proc {
     tc := driver.for_safe_build() else e => return e
     tg := driver.target(&tc) else e => return e
-    return if tg.filc { null } else { "the C compiler is not Fil-C" }
+    if tg.filc { null } else { "the C compiler is not Fil-C" }
 }
 
 /// `p`, made absolute against `root` if it is relative.
 absolute :: fn(root, p: string) -> string needs Alloc {
     if path.is_absolute(p) or (p.len > 2 and p[1] is ':') { return p }
-    return kit.join(root, p)
+    kit.join(root, p)
 }
 
 /// Whether the C back end can be tested: a C compiler runs and `GAMMA_TEST_C` is not 0.
@@ -331,7 +331,7 @@ c_backend_available :: fn() -> string!bool needs Alloc + Env + Fs + Proc {
         }
     }
     if not found and setting is "1" { return !"GAMMA_TEST_C=1, but no C compiler runs (set CC?)" }
-    return found
+    found
 }
 
 process :: import "std/process"

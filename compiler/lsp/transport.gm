@@ -55,7 +55,7 @@ pop_front :: fn(b: ^Inbox) -> Incoming {
         b.items.clear()
         b.head = 0
     }
-    return x
+    x
 }
 
 /// The next message, waiting for one; `null` once the input has ended and all messages
@@ -66,7 +66,7 @@ take :: fn(b: ^Inbox) -> ?Incoming needs Sys {
     r: ?Incoming = null
     if b.head < b.items.len { r = pop_front(b) }
     thread.unlock(&b.lock)
-    return r
+    r
 }
 
 /// The next message if one is waiting.
@@ -79,7 +79,7 @@ try_take :: fn(b: ^Inbox) -> Taken needs Sys {
         r = .Closed
     }
     thread.unlock(&b.lock)
-    return r
+    r
 }
 
 /// Standard input with a buffer.
@@ -103,7 +103,7 @@ fill :: fn(inp: ^Input) -> bool needs In {
     }
     inp.pos = 0
     inp.end = n
-    return true
+    true
 }
 
 /// Why a message could not be read.
@@ -176,20 +176,20 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
         body.extend(inp.buf[inp.pos..inp.pos + take])
         inp.pos += take
     }
-    return body.items
+    body.items
 }
 
 trim_end_newlines :: fn(s: string) -> string {
     end := s.len
     while end > 0 and s[end - 1] in ('\r', '\n') { end -= 1 }
-    return s[0..end]
+    s[0..end]
 }
 
 /// A length: digits, with an optional leading `+`.
 parse_length :: fn(s: string) -> ?usize {
     t := if s.starts_with("+") { s[1..] } else { s }
     if t.len is 0 { return null }
-    return str.parse_int(usize, t) else null
+    str.parse_int(usize, t) else null
 }
 
 /// The reader thread: reads messages from standard input into the inbox until the input

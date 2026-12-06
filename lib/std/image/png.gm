@@ -8,12 +8,11 @@ PNG_SIGNATURE :: [_]u8(137, 'P', 'N', 'G', '\r', '\n', 26, '\n')
 IDAT_SIZE :: usize(1 << 20)
 
 be32 :: fn(b: []const u8, i: usize) -> u32 {
-    return (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
+    (u32(b[i]) << 24) | (u32(b[i + 1]) << 16) | (u32(b[i + 2]) << 8) | u32(b[i + 3])
 }
 
 put32 :: fn(out: ^List(u8), v: u32) needs Alloc {
     for k in 0..4 { out.push((v >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return
 }
 
 // Appends a chunk: its length, type, data and the CRC of type and data.
@@ -23,7 +22,6 @@ chunk :: fn(out: ^List(u8), kind: string, data: []const u8) needs Alloc {
     out.extend(kind)
     out.extend(data)
     put32(out, crc32.checksum(out[start..]))
-    return
 }
 
 // The Paeth predictor of PNG filter type 4.
@@ -34,7 +32,7 @@ paeth :: fn(a, b, c: u8) -> u8 {
     pc := (p - i32(c)).abs()
     if pa <= pb and pa <= pc { return a }
     if pb <= pc { return b }
-    return c
+    c
 }
 
 /// Appends the image as a PNG file to `out`: 8 bits per sample, RGB if every pixel is
@@ -119,7 +117,6 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) needs Allo
         if i is packed.len { break }
     }
     chunk(out, "IEND", "")
-    return
 }
 
 // The starting column and row and the steps of the seven passes of Adam7 interlacing.
@@ -148,7 +145,7 @@ sample :: fn(row: []const u8, i: usize, depth: u32) -> u16 {
     if depth is 16 { return (u16(row[2 * i]) << 8) | u16(row[2 * i + 1]) }
     bit := i * usize(depth)
     shift := (8 - usize(depth) - bit % 8).to(u32)
-    return u16((row[bit / 8] >> shift) & ((u8(1) << depth) - 1))
+    u16((row[bit / 8] >> shift) & ((u8(1) << depth) - 1))
 }
 
 // A sample scaled to 8 bits.
@@ -156,7 +153,7 @@ to8 :: fn(v: u16, depth: u32) -> u8 {
     if depth is 16 { return (v >> 8).wrap(u8) }
     if depth is 8 { return v.wrap(u8) }
     top := (u32(1) << depth) - 1
-    return (u32(v) * 255 / top).to(u8)
+    (u32(v) * 255 / top).to(u8)
 }
 
 // The color of pixel `x` of a defiltered row.
@@ -181,7 +178,7 @@ pixel :: fn(info: ^const PngInfo, row: []const u8, x: usize) -> Color {
         if info.color is 0 and s0 is k[0] { c.a = 0 }
         if info.color is 2 and s0 is k[0] and sample(row, x * n + 1, d) is k[1] and sample(row, x * n + 2, d) is k[2] { c.a = 0 }
     }
-    return c
+    c
 }
 
 // Undoes the filters of the `h` rows of `stride` bytes in `data` (each after its filter
@@ -213,7 +210,7 @@ unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, im
             img.pixels[py * img.width + pass[0] + x * pass[2]] = pixel(info, row, x)
         }
     }
-    return h * (stride + 1)
+    h * (stride + 1)
 }
 
 /// Decodes a PNG file.
@@ -324,5 +321,5 @@ pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
     } else {
         _ = try unfilter(&info, raw.items, info.width, info.height, [_]usize(0, 0, 1, 1), &img, pos)
     }
-    return img
+    img
 }

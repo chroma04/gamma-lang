@@ -31,7 +31,7 @@ trim :: fn(l: ^List(u32)) {
 make :: fn(negative: bool, m: List(u32)) -> Int {
     l := m
     trim(&l)
-    return Int(negative: negative and l.len > 0, mag: l)
+    Int(negative: negative and l.len > 0, mag: l)
 }
 
 /// A list of `n` zero limbs.
@@ -39,7 +39,7 @@ zeros :: fn(n: usize) -> List(u32) needs Alloc {
     l := list(u32)
     l.reserve(n)
     for _ in 0..n { l.push(0) }
-    return l
+    l
 }
 
 /// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
@@ -52,7 +52,7 @@ mag_cmp :: fn(a, b: []const u32) -> i32 {
         if a[i] < b[i] { return -1 }
         if a[i] > b[i] { return 1 }
     }
-    return 0
+    0
 }
 
 mag_add :: fn(a, b: []const u32) -> List(u32) needs Alloc {
@@ -69,7 +69,7 @@ mag_add :: fn(a, b: []const u32) -> List(u32) needs Alloc {
         carry = s >> 32
     }
     if carry > 0 { r.push(carry.wrap(u32)) }
-    return r
+    r
 }
 
 /// `a - b`, where `a` is at least `b`.
@@ -85,7 +85,7 @@ mag_sub :: fn(a, b: []const u32) -> List(u32) needs Alloc {
         borrow = 1 - (t >> 32)
     }
     trim(&r)
-    return r
+    r
 }
 
 mag_mul :: fn(a, b: []const u32) -> List(u32) needs Alloc {
@@ -103,7 +103,7 @@ mag_mul :: fn(a, b: []const u32) -> List(u32) needs Alloc {
         r[i + b.len] = carry.wrap(u32)
     }
     trim(&r)
-    return r
+    r
 }
 
 /// The quotient of `a` and the single limb `d`, and the remainder.
@@ -118,7 +118,7 @@ mag_divrem_small :: fn(a: []const u32, d: u32) -> (q: List(u32), r: u32) needs A
         rem = cur % u64(d)
     }
     trim(&q)
-    return (q, rem.wrap(u32))
+    (q, rem.wrap(u32))
 }
 
 /// The limbs of `a <<% s` for `s` below 32, with one limb more than `a` when `extra`.
@@ -136,7 +136,7 @@ shl_small :: fn(a: []const u32, s: u32, extra: bool) -> List(u32) needs Alloc {
         carry = x >> (32 - s)
     }
     if extra { r.push(carry) } else if carry > 0 { r.push(carry) }
-    return r
+    r
 }
 
 /// The quotient and remainder of `a` by `b` (Knuth, algorithm D). `b` must not be empty.
@@ -212,7 +212,7 @@ mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc 
         r.push(x)
     }
     trim(&r)
-    return (q, r)
+    (q, r)
 }
 
 /// `a <<% n`.
@@ -232,7 +232,7 @@ mag_shl :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
         carry = x >> (32 - bits)
     }
     if carry > 0 { r.push(carry) }
-    return r
+    r
 }
 
 /// `a >> n`, rounding down.
@@ -253,7 +253,7 @@ mag_shr :: fn(a: []const u32, n: u64) -> List(u32) needs Alloc {
         r.push(x)
     }
     trim(&r)
-    return r
+    r
 }
 
 /// Whether any of the low `n` bits of `a` is set.
@@ -268,13 +268,13 @@ mag_low_bits_set :: fn(a: []const u32, n: u64) -> bool {
         mask := (u32(1) <<% bits) - 1
         if (a[whole.wrap(usize)] & mask) is not 0 { return true }
     }
-    return false
+    false
 }
 
 /// `a + 1`.
 mag_inc :: fn(a: []const u32) -> List(u32) needs Alloc {
     one: [1]u32 = [_]u32(1)
-    return mag_add(a, one[..])
+    mag_add(a, one[..])
 }
 
 // ---------------------------------------------------------------------------
@@ -295,14 +295,14 @@ pub from_u64 :: fn(v: u64) -> Int needs Alloc {
         l.push(m.wrap(u32))
         m >>= 32
     }
-    return Int(negative: false, mag: l)
+    Int(negative: false, mag: l)
 }
 
 /// `v`.
 pub from_i64 :: fn(v: i64) -> Int needs Alloc {
     r := from_u64(v.unsigned_abs())
     r.negative = v < 0
-    return r
+    r
 }
 
 /// `v`.
@@ -313,14 +313,14 @@ pub from_u128 :: fn(v: u128) -> Int needs Alloc {
         l.push(m.wrap(u32))
         m >>= 32
     }
-    return Int(negative: false, mag: l)
+    Int(negative: false, mag: l)
 }
 
 /// `v`.
 pub from_i128 :: fn(v: i128) -> Int needs Alloc {
     r := from_u128(v.unsigned_abs())
     r.negative = v < 0
-    return r
+    r
 }
 
 /// The natural number `n`.
@@ -328,7 +328,7 @@ pub from_i128 :: fn(v: i128) -> Int needs Alloc {
 copy :: fn(a: Int) -> Int needs Alloc {
     l := list(u32)
     l.extend(a.mag.items)
-    return Int(negative: a.negative, mag: l)
+    Int(negative: a.negative, mag: l)
 }
 
 // ---------------------------------------------------------------------------
@@ -347,7 +347,7 @@ pub is_even :: fn(a: Int) -> bool => a.mag.len is 0 or (a.mag[0] & 1) is 0
 signum :: fn(a: Int) -> i32 {
     if a.mag.len is 0 { return 0 }
     if a.negative { return -1 }
-    return 1
+    1
 }
 
 /// `-1`, `0` or `1` as `a` is less than, equal to or greater than `b`.
@@ -358,7 +358,7 @@ pub cmp :: fn(a, b: Int) -> i32 {
     }
     c := mag_cmp(a.mag.items, b.mag.items)
     if a.negative { return -c }
-    return c
+    c
 }
 
 pub eq :: fn(a, b: Int) -> bool => a.negative is b.negative and mag_cmp(a.mag.items, b.mag.items) is 0
@@ -367,7 +367,7 @@ pub eq :: fn(a, b: Int) -> bool => a.negative is b.negative and mag_cmp(a.mag.it
 pub bits :: fn(a: Int) -> u64 {
     k := a.mag.len
     if k is 0 { return 0 }
-    return u64(k - 1) * 32 + u64(32 - @clz(a.mag[k - 1]))
+    u64(k - 1) * 32 + u64(32 - @clz(a.mag[k - 1]))
 }
 
 /// The magnitude as a `u128`, if it fits.
@@ -379,17 +379,17 @@ mag_to_u128 :: fn(a: Int) -> ?u128 {
         i -= 1
         r = (r <<% 32) | u128(a.mag[i])
     }
-    return r
+    r
 }
 
 to_u128 :: fn(a: Int) -> ?u128 {
     if a.negative { return null }
-    return mag_to_u128(a)
+    mag_to_u128(a)
 }
 
 pub to_u64 :: fn(a: Int) -> ?u64 {
     v := to_u128(a) else return null
-    return v.checked(u64)
+    v.checked(u64)
 }
 
 /// The two's-complement bits of `a`, modulo 2^128.
@@ -401,7 +401,7 @@ pub bits128 :: fn(a: Int) -> u128 {
         k -= 1
         v = (v <<% 32) | u128(l[k])
     }
-    return if a.negative { 0 -% v } else { v }
+    if a.negative { 0 -% v } else { v }
 }
 
 pub to_i128 :: fn(a: Int) -> ?i128 {
@@ -410,12 +410,12 @@ pub to_i128 :: fn(a: Int) -> ?i128 {
         if m > 0x8000_0000_0000_0000_0000_0000_0000_0000 { return null }
         return (0 -% m).bits(i128)
     }
-    return m.checked(i128)
+    m.checked(i128)
 }
 
 pub to_i64 :: fn(a: Int) -> ?i64 {
     v := to_i128(a) else return null
-    return v.checked(i64)
+    v.checked(i64)
 }
 
 // ---------------------------------------------------------------------------
@@ -426,14 +426,14 @@ pub to_i64 :: fn(a: Int) -> ?i64 {
 pub neg :: fn(a: Int) -> Int needs Alloc {
     r := copy(a)
     r.negative = not a.negative and a.mag.len > 0
-    return r
+    r
 }
 
 /// `|a|`.
 pub abs :: fn(a: Int) -> Int needs Alloc {
     r := copy(a)
     r.negative = false
-    return r
+    r
 }
 
 /// The sum of the signed magnitudes `(an, a)` and `(bn, b)`.
@@ -442,7 +442,7 @@ signed_add :: fn(an: bool, a: []const u32, bn: bool, b: []const u32) -> Int need
     c := mag_cmp(a, b)
     if c is 0 { return zero() }
     if c > 0 { return make(an, mag_sub(a, b)) }
-    return make(bn, mag_sub(b, a))
+    make(bn, mag_sub(b, a))
 }
 
 pub add :: fn(a, b: Int) -> Int needs Alloc => signed_add(a.negative, a.mag.items, b.negative, b.mag.items)
@@ -456,19 +456,19 @@ pub mul :: fn(a, b: Int) -> Int needs Alloc => make(a.negative is not b.negative
 pub div_rem :: fn(a, b: Int) -> (q: Int, r: Int) needs Alloc {
     if b.is_zero() { trap("bigint: division by zero") }
     q, r := mag_divrem(a.mag.items, b.mag.items)
-    return (make(a.negative is not b.negative, q), make(a.negative, r))
+    (make(a.negative is not b.negative, q), make(a.negative, r))
 }
 
 /// `a / b`, rounded toward zero.
 pub div :: fn(a, b: Int) -> Int needs Alloc {
     q, _ := div_rem(a, b)
-    return q
+    q
 }
 
 /// `a % b`, with the sign of `a`.
 pub rem :: fn(a, b: Int) -> Int needs Alloc {
     _, r := div_rem(a, b)
-    return r
+    r
 }
 
 /// The quotient of `a` and `b` rounded toward negative infinity, and the remainder, which
@@ -478,19 +478,19 @@ div_mod_floor :: fn(a, b: Int) -> (q: Int, r: Int) needs Alloc {
     if not r.is_zero() and r.negative is not b.negative {
         return (q.sub(one()), r.add(b))
     }
-    return (q, r)
+    (q, r)
 }
 
 /// `a / b`, rounded toward negative infinity.
 pub div_floor :: fn(a, b: Int) -> Int needs Alloc {
     q, _ := div_mod_floor(a, b)
-    return q
+    q
 }
 
 /// `a` modulo `b`, with the sign of `b`.
 mod_floor :: fn(a, b: Int) -> Int needs Alloc {
     _, r := div_mod_floor(a, b)
-    return r
+    r
 }
 
 /// `base` to the power `exp`.
@@ -503,7 +503,7 @@ pub pow :: fn(base: Int, exp: u32) -> Int needs Alloc {
         e >>= 1
         if e > 0 { sq = sq.mul(sq) }
     }
-    return result
+    result
 }
 
 /// The greatest common divisor of `a` and `b`, never negative; `gcd(0, 0)` is 0.
@@ -515,7 +515,7 @@ pub gcd :: fn(a, b: Int) -> Int needs Alloc {
         x = y
         y = r
     }
-    return make(false, x)
+    make(false, x)
 }
 
 /// `a <<% n`.
@@ -525,7 +525,7 @@ pub shl :: fn(a: Int, n: u64) -> Int needs Alloc => make(a.negative, mag_shl(a.m
 pub shr :: fn(a: Int, n: u64) -> Int needs Alloc {
     m := mag_shr(a.mag.items, n)
     if a.negative and mag_low_bits_set(a.mag.items, n) { m = mag_inc(m.items) }
-    return make(a.negative, m)
+    make(a.negative, m)
 }
 
 // ---------------------------------------------------------------------------
@@ -544,7 +544,7 @@ to_twos :: fn(a: Int, len: usize) -> List(u32) needs Alloc {
             carry = t >> 32
         }
     }
-    return r
+    r
 }
 
 /// The integer whose two's complement form is `t` (its top bit is the sign).
@@ -560,7 +560,7 @@ from_twos :: fn(t: List(u32)) -> Int needs Alloc {
             carry = x >> 32
         }
     }
-    return make(negative, l)
+    make(negative, l)
 }
 
 Op :: union { And, Or, Xor }
@@ -578,7 +578,7 @@ bitwise :: fn(op: Op, a, b: Int) -> Int needs Alloc {
             .Xor => x[i] ~ y[i]
         }
     }
-    return from_twos(x)
+    from_twos(x)
 }
 
 pub bit_and :: fn(a, b: Int) -> Int needs Alloc => bitwise(.And, a, b)
@@ -621,7 +621,7 @@ pub write_decimal :: fn(a: Int, out: ^List(u8)) needs Alloc {
 pub to_decimal :: fn(a: Int) -> []u8 needs Alloc {
     out := list(u8)
     write_decimal(a, &out)
-    return out.into_slice()
+    out.into_slice()
 }
 
 /// The value of a hexadecimal digit (either case); 0 for other bytes.
@@ -671,7 +671,7 @@ pub parse :: fn(text: string, radix: u32) -> Int needs Alloc {
         if carry > 0 { l.push(carry.wrap(u32)) }
         start = end
     }
-    return make(false, l)
+    make(false, l)
 }
 
 // ---------------------------------------------------------------------------
@@ -690,7 +690,7 @@ with_arena :: fn(body: fn() needs Alloc) needs Alloc {
 // The integer written in decimal, with an optional leading `-`.
 dec :: fn(s: string) -> Int needs Alloc {
     if s.len > 0 and s[0] is '-' { return parse(s[1..], 10).neg() }
-    return parse(s, 10)
+    parse(s, 10)
 }
 
 // `a` in decimal, as a string.

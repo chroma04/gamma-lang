@@ -66,7 +66,7 @@ pub deinit :: fn(o: ^Output) {
 
 /// True if the program ended with exit code 0.
 pub success :: fn(s: ExitStatus) -> bool {
-    return match s {
+    match s {
         .Exited(code) => code is 0
         .Signaled(_) => false
     }
@@ -83,7 +83,6 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> IoError!() needs Proc + Alloc {
         }
         dst.extend(buf[0..chunk.len])
     }
-    return
 }
 
 /// Runs the program to completion and collects what it writes to its standard output and
@@ -109,13 +108,13 @@ pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
         err.deinit()
         return !e
     }
-    return Output(status: status, out: out, err: err)
+    Output(status: status, out: out, err: err)
 }
 
 /// Runs the program to completion, with `opts` as given, and returns how it ended.
 pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!ExitStatus needs Proc {
     c := try Proc.spawn(argv, opts)
-    return c.wait()
+    c.wait()
 }
 
 /// Runs the program like `output`, but kills it once it has run for `limit` (with its whole
@@ -160,7 +159,7 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
         err.deinit()
         return !e
     }
-    return Output(status: s, out: out, err: err, timed_out: fired)
+    Output(status: s, out: out, err: err, timed_out: fired)
 }
 
 /// The time limit on a running child: a thread that kills the child (with everything in its
@@ -183,7 +182,7 @@ pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc +
         a.vt.free(a.data, state.cast([^]u8), @size_of(Watch), @align_of(Watch))
         return !e
     }
-    return Watchdog(state: state, thread: th, alloc: a)
+    Watchdog(state: state, thread: th, alloc: a)
 }
 
 /// Stops the watchdog, once, and returns whether it killed the child. Call it before the
@@ -198,7 +197,7 @@ pub disarm :: fn(w: ^Watchdog) -> bool needs Sys {
     thread.join(w.thread)
     fired := s.fired
     w.alloc.vt.free(w.alloc.data, s.cast([^]u8), @size_of(Watch), @align_of(Watch))
-    return fired
+    fired
 }
 
 Watch :: struct {

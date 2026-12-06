@@ -10,7 +10,7 @@ sp :: fn(lo, hi: u32) -> source.Span => source.Span(file: 0, lo: lo, hi: hi)
 fixing :: fn(lo, hi: u32, text: string) -> diag.Diagnostic needs Alloc {
     d := diag.error(sp(lo, hi), "e")
     d.add_fix("f", sp(lo, hi), text)
-    return d
+    d
 }
 
 all_files :: fn(f: source.FileId) -> bool => true

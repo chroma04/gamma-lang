@@ -21,19 +21,19 @@ file :: fn(e: ^const Edited, t: ^kit.T, rel: string) -> kit.Fail!string needs Al
     for f in e.files {
         if f.path is rel { return f.text }
     }
-    return !t.fail("the edit does not change {}; it changes {}", rel, e.names())
+    !t.fail("the edit does not change {}; it changes {}", rel, e.names())
 }
 
 /// The paths of the changed files, in order, separated by commas.
 names :: fn(e: ^const Edited) -> string needs Alloc {
     paths := list(string)
     for f in e.files { paths.push(f.path) }
-    return str.join(paths.items, ",")
+    str.join(paths.items, ",")
 }
 
 /// Fails the test unless the new text of `rel` contains `needle`.
 expect_in :: fn(e: ^const Edited, t: ^kit.T, rel, needle: string) -> kit.Fail!() needs Alloc {
-    return t.expect_contains(rel, try e.file(t, rel), needle)
+    t.expect_contains(rel, try e.file(t, rel), needle)
 }
 
 /// Fails the test if the new text of any changed file contains `needle`.
@@ -41,7 +41,6 @@ expect_nowhere :: fn(e: ^const Edited, t: ^kit.T, needle: string) -> kit.Fail!()
     for f in e.files {
         try t.check(not str.contains(f.text, needle), "{} still contains {}:\n{}", f.path, kit.quote(needle), f.text)
     }
-    return
 }
 
 /// A change to a file: bytes `lo` to `hi` become `text`.
@@ -88,7 +87,7 @@ apply_edit :: fn(t: ^kit.T, edit: json.Value, root: string) -> kit.Fail!Edited n
         out.files.push(Renamed(path: rel, text: new.items))
     }
     out.files.items.sort_by(fn(a, b: ^const Renamed) -> bool => a.path < b.path)
-    return out
+    out
 }
 
 /// The byte offset of the position `pos` in a text whose lines start at `starts`.
@@ -96,18 +95,18 @@ offset :: fn(t: ^kit.T, starts: []const usize, pos: json.Value) -> kit.Fail!usiz
     line := (try as_int(t, field(pos, "line"))).to(usize)
     character := (try as_int(t, field(pos, "character"))).to(usize)
     start := starts.get(line) else return !t.fail("no line {}", line)
-    return start + character
+    start + character
 }
 
 /// The parameters of a rename request.
 rename_params :: fn(path: string, line, character: u64, new: string) -> string needs Alloc {
-    return at_with(path, line, character, str.format("\"newName\":{}", jq(new)))
+    at_with(path, line, character, str.format("\"newName\":{}", jq(new)))
 }
 
 /// Renames and returns the edited files.
 renamed :: fn(l: ^Lsp, dir, path: string, line, character: u64, new: string) -> kit.Fail!Edited needs kit.Run {
     edit := try l.result("textDocument/rename", rename_params(path, line, character, new))
-    return apply_edit(l.t, edit, dir)
+    apply_edit(l.t, edit, dir)
 }
 
 /// The message of the error that a request fails with.
@@ -115,18 +114,18 @@ error_message :: fn(l: ^Lsp, method, params: string) -> kit.Fail!string needs ki
     r := try l.request(method, params)
     msg := dig(r, "error.message")
     if .String(s) := msg { return s }
-    return !l.t.fail("{} did not fail: {}", method, show(r))
+    !l.t.fail("{} did not fail: {}", method, show(r))
 }
 
 /// The message of the error that a rename fails with.
 rename_error :: fn(l: ^Lsp, path: string, line, character: u64, new: string) -> kit.Fail!string needs kit.Run {
-    return error_message(l, "textDocument/rename", rename_params(path, line, character, new))
+    error_message(l, "textDocument/rename", rename_params(path, line, character, new))
 }
 
 /// Fails the test unless renaming at the place to `new` fails with a message containing `needle`.
 expect_rename_error :: fn(l: ^Lsp, path: string, line, character: u64, new, needle: string) -> kit.Fail!() needs kit.Run {
     msg := try rename_error(l, path, line, character, new)
-    return l.t.expect_contains(str.format("the error of renaming to {}", kit.quote(new)), msg, needle)
+    l.t.expect_contains(str.format("the error of renaming to {}", kit.quote(new)), msg, needle)
 }
 
 rename_is_advertised :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -135,7 +134,6 @@ rename_is_advertised :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     caps := try l.initialize()
     try expect_bool(t, "prepareProvider", dig(caps, "capabilities.renameProvider.prepareProvider"), true)
     try l.shutdown()
-    return
 }
 
 rename_a_function_in_every_module_that_uses_it :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -155,7 +153,6 @@ rename_a_function_in_every_module_that_uses_it :: fn(t: ^kit.T) -> kit.Fail!() n
     try files.expect_in(t, "util/util.gm", "pub twice :: fn(n: i32)")
     try files.expect_nowhere(t, "double")
     try l.shutdown()
-    return
 }
 
 rename_types_fields_variants_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -188,7 +185,6 @@ rename_types_fields_variants_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs
     try files.expect_in(t, "util/util.gm", "pub MAX :: 10")
     try files.expect_in(t, "util/util.gm", "big := MAX * scale")
     try l.shutdown()
-    return
 }
 
 rename_locals_and_parameters :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -216,7 +212,6 @@ rename_locals_and_parameters :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     files = try renamed(&l, dir, p.util, 17, 17, "radius")
     try files.expect_in(t, "util/util.gm", ".Circle(radius) => radius * big")
     try l.shutdown()
-    return
 }
 
 rename_rejects_bad_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -237,7 +232,6 @@ rename_rejects_bad_names :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     r := try l.request("textDocument/rename", rename_params(p.main, 1, 0, "x"))
     try expect_not_null(t, "the error", field(r, "error"))
     try l.shutdown()
-    return
 }
 
 rename_rejects_clashes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -266,7 +260,6 @@ rename_rejects_clashes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     files := try renamed(&l, dir, p.util, 12, 5, "twice")
     try t.check(files.files.len is 3, "the rename changed {}", files.names())
     try l.shutdown()
-    return
 }
 
 rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -295,5 +288,4 @@ rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs k
     msg = try error_message(&l, "textDocument/prepareRename", at(main, 3, 14))
     try t.expect_contains("the error of prepareRename", msg, "dependency")
     try l.shutdown()
-    return
 }

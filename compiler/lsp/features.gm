@@ -9,7 +9,7 @@ pub Ctx :: struct {
 
 offset_at :: fn(cx: ^const Ctx, file: source.FileId, line, character: u32) -> u32 needs Alloc {
     ix := cx.a.lines(file)
-    return offset(&ix, line, character, cx.enc).wrap(u32)
+    offset(&ix, line, character, cx.enc).wrap(u32)
 }
 
 location :: fn(cx: ^const Ctx, span: source.Span) -> ?Value needs Alloc + Env + Fs + Proc + Rand {
@@ -17,7 +17,7 @@ location :: fn(cx: ^const Ctx, span: source.Span) -> ?Value needs Alloc + Env + 
     o := obj()
     o.put("uri", text(uri_of(cx.uris, path)))
     o.put("range", cx.a.range(span, cx.enc))
-    return o.value()
+    o.value()
 }
 
 markdown :: fn(code: string, doc_text: ?string) -> string needs Alloc {
@@ -28,7 +28,7 @@ markdown :: fn(code: string, doc_text: ?string) -> string needs Alloc {
         out.extend("\n\n")
         out.extend(d)
     }
-    return out.items
+    out.items
 }
 
 hover :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value needs Alloc {
@@ -39,12 +39,12 @@ hover :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value needs Alloc 
     o := obj()
     o.put("contents", contents.value())
     o.put("range", cx.a.range(h.range, cx.enc))
-    return o.value()
+    o.value()
 }
 
 definition :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value needs Alloc + Env + Fs + Proc + Rand {
     s := cx.a.index.definition_at(file, off) else return NULL
-    return location(cx, s) else NULL
+    location(cx, s) else NULL
 }
 
 references :: fn(cx: ^const Ctx, file: source.FileId, off: u32, include_declaration: bool) -> Value needs Alloc + Env + Fs + Proc + Rand {
@@ -57,7 +57,7 @@ references :: fn(cx: ^const Ctx, file: source.FileId, off: u32, include_declarat
     for s in spans {
         if l := location(cx, s) { out.push(l) }
     }
-    return array(out.items)
+    array(out.items)
 }
 
 symbol_kind :: fn(k: ide.Kind) -> i64 => match k {
@@ -104,14 +104,14 @@ symbol_json :: fn(cx: ^const Ctx, s: ^const ide.DocSymbol) -> Value needs Alloc 
     o.put("range", cx.a.range(s.range, cx.enc))
     o.put("selectionRange", cx.a.range(s.name_span, cx.enc))
     o.put("children", array(children.items))
-    return o.value()
+    o.value()
 }
 
 document_symbols :: fn(cx: ^const Ctx, file: source.FileId) -> Value needs Alloc {
     syms := ide.outline_of(&cx.a.index, file)
     out := list(Value)
     for i in 0..syms.len { out.push(symbol_json(cx, &syms[i])) }
-    return array(out.items)
+    array(out.items)
 }
 
 item_json :: fn(i: ^const ide.Item, sort: ?string) -> Value needs Alloc {
@@ -126,7 +126,7 @@ item_json :: fn(i: ^const ide.Item, sort: ?string) -> Value needs Alloc {
         o.put("documentation", m.value())
     }
     if s := sort { o.put("sortText", text(str.format("{}{}", s, i.label))) }
-    return o.value()
+    o.value()
 }
 
 /// Completions for a name written at `off`: the locals in scope, the module's
@@ -159,7 +159,7 @@ names :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> List(Value) needs 
             out.push(item_json(it, "2"))
         }
     }
-    return out
+    out
 }
 
 /// Completions for the members of the expression written at `lo..hi`.
@@ -177,7 +177,7 @@ members :: fn(cx: ^const Ctx, file: source.FileId, lo, hi: u32) -> ?List(Value) 
     items := found else return null
     out := list(Value)
     for i in 0..items.len { out.push(item_json(&items[i], null)) }
-    return out
+    out
 }
 
 /// For a completion request after `receiver.prefix`, the offsets where the receiver
@@ -216,7 +216,7 @@ member_context :: fn(t: string, off: usize) -> ?(start: usize, dot: usize) {
     // A leading `.` belongs to something else (`..`, `.Variant`).
     while i < dot and b[i] is '.' { i += 1 }
     if i < dot { return (start: i, dot: dot) }
-    return null
+    null
 }
 
 /// Where the cursor is in a call.
@@ -282,7 +282,7 @@ call_context :: fn(t: string, off_in: usize) -> ?CallContext needs Alloc {
         }
         if ok { named = n }
     }
-    return CallContext(end: end, active: commas, named: named)
+    CallContext(end: end, active: commas, named: named)
 }
 
 SplitSignature :: struct {
@@ -314,7 +314,7 @@ split_signature :: fn(sig: string) -> ?SplitSignature needs Alloc {
             cur_start = i + 1
         }
     }
-    return null
+    null
 }
 
 /// Help with the arguments of the call around `off`: the signature of the function called,
@@ -377,7 +377,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     o.put("signatures", array([1]Value(sig.value())[..]))
     o.put("activeSignature", int(0))
     o.put("activeParameter", int(active.to(i64)))
-    return o.value()
+    o.value()
 }
 
 /// The edit that replaces the whole of `old` by `new`.
@@ -386,7 +386,7 @@ full_edit :: fn(old, new: string, enc: Encoding) -> Value needs Alloc {
     e := obj()
     e.put("range", range_json(&ix, 0, old.len, enc))
     e.put("newText", text(new))
-    return array([1]Value(e.value())[..])
+    array([1]Value(e.value())[..])
 }
 
 test "member completion finds the receiver" {

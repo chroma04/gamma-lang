@@ -43,7 +43,7 @@ duration_ms :: fn(line: string) -> ?u64 {
             if n := str.parse_int(u64, f[0..f.len - 2]) { found = n }
         }
     }
-    return found
+    found
 }
 
 /// Counts the levels of the lines of `text`, printing those of level `show`.
@@ -64,14 +64,14 @@ summarize :: fn(text: string, show: string) -> Summary needs Out {
             }
         }
     }
-    return s
+    s
 }
 
 /// The text of a log file's contents: `data` itself, or its decompression into `out`.
 text_of :: fn(data: []const u8, out: ^List(u8)) -> compress.Error!string needs Alloc {
     if not data.starts_with([_]u8(0x1f, 0x8b)) { return string(data) }
     try compress.gzip_decompress(data, out)
-    return string(out.items)
+    string(out.items)
 }
 
 scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
@@ -98,7 +98,7 @@ scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
     if s.other > 0 { print(", {} other", s.other) }
     print("\n")
     if s.slowest_ms > 0 { print("  slowest: {}\n", s.slowest) }
-    return true
+    true
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
@@ -124,7 +124,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     for name in files {
         if not scan(name, show) { status = 1 }
     }
-    return status
+    status
 }
 
 LOG :: "t1 INFO  GET / 200 3ms\nt2 ERROR GET /x 500 950ms boom\nt3 WARN  slow disk\nnot a log line\n"

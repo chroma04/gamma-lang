@@ -20,7 +20,7 @@ pub command :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Ra
         return 1
     }
     srv := server()
-    return srv.run(box)
+    srv.run(box)
 }
 
 thread :: import "std/thread"

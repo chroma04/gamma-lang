@@ -31,7 +31,7 @@ pub asinh :: fn(x: f64) -> f64 {
     t := two_prod(ax, ax)
     s := dd_sqrt(dd_add(t, (1.0, 0.0)))
     q := dd_div(t, dd_add((1.0, 0.0), s))
-    return copysign(log1p_dd(dd_add((ax, 0.0), q)).0, x)
+    copysign(log1p_dd(dd_add((ax, 0.0), q)).0, x)
 }
 
 /// The inverse hyperbolic cosine of `x`. It is NaN for `x` below 1 (including
@@ -48,7 +48,7 @@ pub acosh :: fn(x: f64) -> f64 {
     // t = x - 1 is exact.
     t := x - 1.0
     p := dd_mul_d(two_sum(t, 2.0), t)
-    return log1p_dd(dd_add((t, 0.0), dd_sqrt(p))).0
+    log1p_dd(dd_add((t, 0.0), dd_sqrt(p))).0
 }
 
 /// The inverse hyperbolic tangent of `x`, an odd function. It is NaN for
@@ -68,5 +68,5 @@ pub atanh :: fn(x: f64) -> f64 {
     if ix < 0x3e300000 { return x }
     ax := abs(x)
     w := dd_div((2.0 * ax, 0.0), two_sum(1.0, -ax))
-    return copysign(0.5 * log1p_dd(w).0, x)
+    copysign(0.5 * log1p_dd(w).0, x)
 }

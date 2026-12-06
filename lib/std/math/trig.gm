@@ -55,7 +55,7 @@ k_sin :: fn(x: f64, y: f64, iy: i32) -> f64 {
     r := SIN_S2 + z * (SIN_S3 + z * SIN_S4) + z * w * (SIN_S5 + z * SIN_S6)
     v := z * x
     if iy is 0 { return x + v * (SIN_S1 + z * r) }
-    return x - ((z * (0.5 * y - v * r) - y) - v * SIN_S1)
+    x - ((z * (0.5 * y - v * r) - y) - v * SIN_S1)
 }
 
 // cos(x + y) for |x| <= pi/4.
@@ -65,7 +65,7 @@ k_cos :: fn(x: f64, y: f64) -> f64 {
     r := z * (COS_C1 + z * (COS_C2 + z * COS_C3)) + w * w * (COS_C4 + z * (COS_C5 + z * COS_C6))
     hz := 0.5 * z
     v := 1.0 - hz
-    return v + (((1.0 - v) - hz) + (z * r - x * y))
+    v + (((1.0 - v) - hz) + (z * r - x * y))
 }
 
 // tan(x + y) for |x| <= pi/4 when iy is 1, and -1/tan(x + y) when iy is -1.
@@ -103,7 +103,7 @@ k_tan :: fn(x0: f64, y0: f64, iy: i32) -> f64 {
     a := -1.0 / w
     t := clear_low(a)
     ss := 1.0 + t * zz
-    return t + a * (ss + t * vv)
+    t + a * (ss + t * vv)
 }
 
 PIO2_TABLE :: [8]f64(
@@ -313,7 +313,7 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
         i += 1
     }
     y1 := if ih is 0 { tail } else { -tail }
-    return (n & 7, y0, y1)
+    (n & 7, y0, y1)
 }
 
 // Reduction for |x| between pi/4 and 2**20 * pi/2 (and near multiples of pi/2,
@@ -344,7 +344,7 @@ rem_pio2_medium :: fn(x: f64, ix: i32) -> (i32, f64, f64) {
         }
     }
     y1 := (r - y0) - w
-    return (n, y0, y1)
+    (n, y0, y1)
 }
 
 // x - m*pi/2 for m = 1..4, to about 85 bits.
@@ -359,7 +359,7 @@ rem_pio2_small :: fn(x: f64, hx: i32, m: i32) -> (i32, f64, f64) {
     }
     z := x + c1
     y0 := z + c2
-    return (-m, y0, (z - y0) + c2)
+    (-m, y0, (z - y0) + c2)
 }
 
 // Writes x = n*pi/2 + (y0 + y1) with |y0 + y1| <= pi/4 (roughly), returning
@@ -398,7 +398,7 @@ rem_pio2 :: fn(x: f64) -> (i32, f64, f64) {
     while tx[usz(nx - 1)] is 0.0 { nx -= 1 }
     r := kernel_rem_pio2(tx, e0, nx)
     if hx < 0 { return (-r.0, -r.1, -r.2) }
-    return r
+    r
 }
 
 /// The sine of `x` (in radians). It is NaN for infinite `x`; the sign of zero
@@ -411,7 +411,7 @@ pub sin :: fn(x: f64) -> f64 {
     }
     if ix >= 0x7ff00000 { return x - x }
     r := rem_pio2(x)
-    return match r.0 & 3 {
+    match r.0 & 3 {
         0 => k_sin(r.1, r.2, 1)
         1 => k_cos(r.1, r.2)
         2 => -k_sin(r.1, r.2, 1)
@@ -429,7 +429,7 @@ pub cos :: fn(x: f64) -> f64 {
     }
     if ix >= 0x7ff00000 { return x - x }
     r := rem_pio2(x)
-    return match r.0 & 3 {
+    match r.0 & 3 {
         0 => k_cos(r.1, r.2)
         1 => -k_sin(r.1, r.2, 1)
         2 => -k_cos(r.1, r.2)
@@ -447,5 +447,5 @@ pub tan :: fn(x: f64) -> f64 {
     }
     if ix >= 0x7ff00000 { return x - x }
     r := rem_pio2(x)
-    return k_tan(r.1, r.2, 1 - ((r.0 & 1) << 1))
+    k_tan(r.1, r.2, 1 - ((r.0 & 1) << 1))
 }

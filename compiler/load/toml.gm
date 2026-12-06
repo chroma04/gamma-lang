@@ -21,12 +21,12 @@ pub(package) parse_toml :: fn(text: string) -> TomlError![]toml.Entry needs Allo
             .TooDeep(at) => toml_error(text, at, "nested too deeply")
         }
     }
-    return toml.as_table(doc.root)!
+    toml.as_table(doc.root)!
 }
 
 toml_error :: fn(text: string, at: usize, message: string) -> TomlError {
     p := toml.position(text, at)
-    return TomlError(line: p.line, col: p.column, message: message)
+    TomlError(line: p.line, col: p.column, message: message)
 }
 
 /// The line of the key of `e` in `text`, the document it was parsed from.
@@ -37,7 +37,7 @@ pub(package) find :: fn(t: []const toml.Entry, key: string) -> ?toml.Entry {
     for e in t {
         if e.key is key { return e }
     }
-    return null
+    null
 }
 
 test "toml documents" {

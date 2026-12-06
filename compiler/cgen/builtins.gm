@@ -152,7 +152,7 @@ sys_values :: fn(fg: ^FnGen, t: Ty, sop: tir.SysOp, tys: []const Ty, vals: []con
         fg.linef("{};", call)
         return fg.unit()
     }
-    return fg.tmp(t, call)
+    fg.tmp(t, call)
 }
 
 /// `@alloc_tag` or `@alloc_check` (Debug builds) on the values `vals` of types `tys`.
@@ -171,7 +171,7 @@ alloc_tag_values :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, tys: []co
         // The check traps at its own location, like the interpreter.
         fg.linef("gm_alloc_check({}, {}, {}, {}, {}, {}, {}, {});", v[0], v[1], v[2], fp, fl, line, col, loc)
     }
-    return fg.unit()
+    fg.unit()
 }
 
 /// The unit variant of a union with tag `v0`, or null.
@@ -190,7 +190,7 @@ from_tag :: fn(fg: ^FnGen, span: source.Span, t: Ty, at: Ty, v0: string) -> Unsu
         fg.linef("    {} = {};", res, s)
         fg.line("}")
     }
-    return res
+    res
 }
 
 /// A bit rotation.
@@ -204,7 +204,7 @@ rotate :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, at: Ty, vals: []const string) -
     c := fg.g.ty.cty(t)
     r := fg.tmp(t, str.format("({})gm_rotl({}, {}, {})", c, x, k, ii.bits))
     n := normalize(ii, r)
-    return fg.tmp(t, n)
+    fg.tmp(t, n)
 }
 
 /// A count, reversal or swap of the bits of an integer.
@@ -231,7 +231,7 @@ bit_count :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, at: Ty, v
             return fg.tmp(t, n)
         }
     }
-    return r
+    r
 }
 
 /// An integer power.
@@ -255,7 +255,7 @@ pow :: fn(fg: ^FnGen, span: source.Span, t: Ty, fl: ast.Flavor, at: Ty, vals: []
         fg.linef("if ({}) gm_trap_pow((const uint8_t *)&{}, {}, {}, (uint32_t){}, {});", o, b, ii.bits, ii.signed, vals[1], loc)
     }
     sat := str.format("({} > 0 || ({} & 1) == 0)", v0, vals[1])
-    return try fg.finish_int(fl, ii, at, t, r, o, sat, loc, "pow")
+    try fg.finish_int(fl, ii, at, t, r, o, sat, loc, "pow")
 }
 
 /// An atomic or volatile access.
@@ -335,7 +335,7 @@ black_box :: fn(fg: ^FnGen, t: Ty, v0: string) -> Unsup!string needs sema.Load {
     slot := fg.tmp(t, v0)
     p := fg.fresh_tmp()
     fg.linef("{} *volatile {} = &{};", c, p, slot)
-    return fg.tmp(t, str.format("*{}", p))
+    fg.tmp(t, str.format("*{}", p))
 }
 
 /// The numeric conversions `T(x)`, `.trunc`, `.round`, `.floor`, `.ceil`, `.checked`, `.sat`.
@@ -345,7 +345,7 @@ int_range_within :: fn(src: ?IntInfo, si: bool, dst: IntInfo) -> bool {
     s := src else return false
     if si and not dst.signed { return false }
     if si is dst.signed { return s.bits <= dst.bits }
-    return s.bits < dst.bits
+    s.bits < dst.bits
 }
 
 /// The C condition that `v`, an integer of `sbits` bits (signed `si`), is a value of the
@@ -359,7 +359,7 @@ narrow_fits :: fn(sbits: u32, si: bool, d: IntInfo, v: string) -> string needs A
     hi: string = if dmax >= u64(1) << 63 or (d.signed and d.bits >= sbits) { "" } else { str.format("(int64_t)({}) <= {}LL", v, dmax) }
     if lo.len is 0 { return str.format("({})", hi) }
     if hi.len is 0 { return str.format("({})", lo) }
-    return str.format("({} && {})", lo, hi)
+    str.format("({} && {})", lo, hi)
 }
 
 convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v: string) -> Unsup!string needs sema.Load {
@@ -490,5 +490,5 @@ convert :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, src: Ty, v:
             return b
         }
     }
-    return !unsupported(span, str.format("converting to `{}`", fg.g.ty.show(target)))
+    !unsupported(span, str.format("converting to `{}`", fg.g.ty.show(target)))
 }

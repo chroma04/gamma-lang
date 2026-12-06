@@ -54,7 +54,7 @@ ambient_effects :: fn(s: ^Sema, test: bool) -> EffectSet needs Load {
         eref := s.prelude_effect(name) else continue
         out.push(eref)
     }
-    return types.effect_set(out.items)
+    types.effect_set(out.items)
 }
 
 /// Checks the body of a test or benchmark and returns the function that runs it: for a
@@ -73,7 +73,7 @@ check_test :: fn(s: ^Sema, module: usize, name: string, span: source.Span, body:
     def := &s.defs[f]
     def.locals = cx.locals.items
     def.body = b
-    return if bench { bench_entry(s, f, span) } else { test_entry(s, f, span) }
+    if bench { bench_entry(s, f, span) } else { test_entry(s, f, span) }
 }
 
 /// `run_test(&test)` from the core prelude: installs the test handlers and reports a
@@ -88,7 +88,7 @@ test_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     module := s.fns[f].module
     entry := s.new_nested_fn(.Named, "<entry>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), types.effect_set(effects.items))
     s.defs[entry].body = call
-    return entry
+    entry
 }
 
 /// The function that runs benchmark `f` with `run_bench`. Unlike a test, a benchmark runs
@@ -98,7 +98,7 @@ bench_entry :: fn(s: ^Sema, f: u32, span: source.Span) -> ?u32 needs Load {
     module := s.fns[f].module
     inner := s.new_nested_fn(.Named, "<bench>", span, module, empty_slice(sema.ParamInfo), s.tys.u8_ty(), ambient_effects(s, false))
     s.defs[inner].body = call
-    return inner
+    inner
 }
 
 /// The call of the core prelude function `runner` on the test or benchmark body `f`.
@@ -109,5 +109,5 @@ runner_call :: fn(s: ^Sema, f: u32, span: source.Span, runner: string) -> ?^Expr
     fn_ty := s.tys.intern(.FnPtr(types.FnTy(params: empty_slice(Ty), ret: s.tys.unit(), effects: ambient_effects(s, true), win64: false)))
     args := list(Expr)
     args.push(tir.mk(fn_ty, .FnRef(f), span)^)
-    return tir.mk(s.tys.u8_ty(), .Call(.Fn(g), args.items), span)
+    tir.mk(s.tys.u8_ty(), .Call(.Fn(g), args.items), span)
 }

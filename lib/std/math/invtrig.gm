@@ -22,7 +22,7 @@ ASIN_QS4 :: 7.70381505559019352791e-02
 asin_ratio :: fn(z: f64) -> f64 {
     p := z * (ASIN_PS0 + z * (ASIN_PS1 + z * (ASIN_PS2 + z * (ASIN_PS3 + z * (ASIN_PS4 + z * ASIN_PS5)))))
     q := 1.0 + z * (ASIN_QS1 + z * (ASIN_QS2 + z * (ASIN_QS3 + z * ASIN_QS4)))
-    return p / q
+    p / q
 }
 
 /// The arc sine of `x`, in radians within [-pi/2, pi/2]. It is NaN for `|x| > 1`.
@@ -59,7 +59,7 @@ pub asin :: fn(x: f64) -> f64 {
         q := PIO4_HI - 2.0 * sw
         res = PIO4_HI - (p - q)
     }
-    return if hx > 0 { res } else { -res }
+    if hx > 0 { res } else { -res }
 }
 
 /// The arc cosine of `x`, in radians within [0, pi]. It is NaN for `|x| > 1`.
@@ -95,7 +95,7 @@ pub acos :: fn(x: f64) -> f64 {
     c := (z - df * df) / (s + df)
     r := asin_ratio(z)
     w := r * s + c
-    return 2.0 * (df + w)
+    2.0 * (df + w)
 }
 
 ATAN_HI :: [4]f64(
@@ -168,7 +168,7 @@ atan_hl :: fn(ax: f64, tail: f64) -> (f64, f64) {
     if id < 0 { return fast_two_sum(x, corr - x * (s1 + s2)) }
     iu := id.wrap(usize)
     inner := (x * (s1 + s2) - ATAN_LO[iu]) - x
-    return fast_two_sum(ATAN_HI[iu], corr - inner)
+    fast_two_sum(ATAN_HI[iu], corr - inner)
 }
 
 /// The arc tangent of `x`, in radians within [-pi/2, pi/2]. `atan(+-inf)` is
@@ -176,7 +176,7 @@ atan_hl :: fn(ax: f64, tail: f64) -> (f64, f64) {
 pub atan :: fn(x: f64) -> f64 {
     if x.is_nan() { return x + x }
     r := atan_hl(abs(x), 0.0)
-    return copysign(r.0, x)
+    copysign(r.0, x)
 }
 
 /// The angle of the point (`x`, `y`) from the positive x axis, in radians
@@ -268,7 +268,7 @@ pub atan2 :: fn(y: f64, x: f64) -> f64 {
             z = atan_hl(q, delta)
         }
     }
-    return match mm {
+    match mm {
         0 => z.0
         1 => -z.0
         _ => {

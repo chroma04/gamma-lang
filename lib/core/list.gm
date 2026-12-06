@@ -74,7 +74,6 @@ regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, 
     if l.cap > 0 { l.alloc.vt.free(l.alloc.data, l.items.ptr, size * l.cap, align) }
     l.items = p[0..n]
     l.cap = new_cap
-    return
 }
 
 /// Appends `x`.
@@ -87,7 +86,6 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
     // inlined wherever it is called, so it is kept free of checks that cannot fail.
     l.items.ptr[n] = x
     l.items = l.items.ptr[0..n +% 1]
-    return
 }
 
 /// Appends the elements of `xs`.
@@ -102,7 +100,6 @@ pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
         @copy_elems(l.items.ptr[n..n + xs.len], xs)
     }
     l.items = l.items.ptr[0..n + xs.len]
-    return
 }
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
@@ -116,7 +113,6 @@ pub insert :: fn(T: type, l: ^List(T), i: usize, x: T) needs Alloc {
     @copy_elems(grown[i + 1..n + 1], grown[i..n])
     grown[i] = x
     l.items = grown
-    return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
@@ -126,7 +122,7 @@ pub remove :: fn(T: type, l: ^List(T), i: usize) -> T {
     x := l.items[i]
     @copy_elems(l.items[i..n - 1], l.items[i + 1..n])
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Removes and returns the element at index `i`, moving the last element into its place
@@ -136,7 +132,7 @@ pub swap_remove :: fn(T: type, l: ^List(T), i: usize) -> T {
     x := l.items[i]
     l.items[i] = l.items[n - 1]
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Keeps the first `n` elements (all of them if there are fewer).
@@ -151,7 +147,7 @@ pub pop :: fn(T: type, l: ^List(T)) -> ?T {
     if n is 0 { return null }
     x := l.items[n - 1]
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Removes every element, keeping the storage.
@@ -193,14 +189,13 @@ pub into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc {
     s := l.items.ptr[0..n]
     l.items = empty_slice(T)
     l.cap = 0
-    return s
+    s
 }
 
 /// Appends every value the iterator `it` yields (`l.collect(fn() => m.keys())`).
 #invalidates(l)
 pub collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc {
     for x in it() { l.push(x) }
-    return
 }
 
 /// Appends formatted text (§21.6.1): `out.write("{}: {}\n", name, n)`.

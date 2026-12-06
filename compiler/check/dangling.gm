@@ -42,7 +42,7 @@ pub possible_dangling_addresses :: fn(s: ^Sema, f: usize) -> List(Dangling) need
     for p in def.params { depth[p] = 0 }
     w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
     w.d_expr(body, true)
-    return found
+    found
 }
 
 /// The label and note of a dangling address of `name`, declared at `local`.
@@ -64,7 +64,7 @@ pub dangling_message :: fn(name: string, why: string) -> string needs Alloc {
             _ => "this slice of a temporary array is passed to a call that may keep it after the array ends"
         }
     }
-    return match why {
+    match why {
         "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name)
         "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name)
         _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name)
@@ -122,7 +122,7 @@ d_root :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
         .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) { return d_root(s, sl.base) }
         _ => {}
     }
-    return null
+    null
 }
 
 /// How long the storage of place `p` lives, or `null` for a place not judged (a
@@ -321,7 +321,7 @@ assigned_later :: fn(p: ^Expr, stmts: []tir.Stmt) -> bool {
     for st in stmts {
         if .Assign(place, _) := st and same_place(p, place) { return true }
     }
-    return false
+    false
 }
 
 /// Whether `a` and `b` name the same place by the same path of locals, fields and
@@ -335,7 +335,7 @@ same_place :: fn(a, b: ^Expr) -> bool {
         .Field(x, i) => if .Field(y, j) := b.kind { return i is j and same_place(x, y) }
         _ => {}
     }
-    return false
+    false
 }
 
 d_stmt :: fn(w: ^DWalk, st: tir.Stmt) needs Alloc {

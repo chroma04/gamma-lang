@@ -89,7 +89,6 @@ fix_applies_every_single_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Nothing is left to do.
     again := try run_in(t, d, [_]string("fix", "main.gm"))
     try t.check(again.success() and again.err.len is 0, "{}", again.err)
-    return
 }
 
 fix_leaves_ambiguous_diagnostics :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -102,7 +101,6 @@ fix_leaves_ambiguous_diagnostics :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("stderr", out.err, "`try x else d` is ambiguous")
     try t.check(not str.contains(out.err, "applied"), "{}", out.err)
     try t.expect_text("the program", text, try t.read(main_gm))
-    return
 }
 
 fix_changes_only_the_files_of_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -121,7 +119,6 @@ fix_changes_only_the_files_of_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.expect_contains("stderr", out.err, "applied 1 fix in 1 file")
     try t.expect_contains("the fixed file", try t.read(kit.join(pkg, "main.gm")), "+ 0b1")
     try t.expect_text("the module outside the package", lib, try t.read(kit.join(outside, "lib.gm")))
-    return
 }
 
 /// The member `key` of the object `v`.
@@ -131,7 +128,7 @@ member :: fn(v: json.Value, key: string) -> ?json.Value => json.get(v, key)
 string_is :: fn(v: json.Value, key, want: string) -> bool {
     m := json.get(v, key) else return false
     if .String(s) := m { return s is want }
-    return false
+    false
 }
 
 /// Whether the member `key` of `v` is the integer `want`.
@@ -141,14 +138,14 @@ int_is :: fn(v: json.Value, key: string, want: usize) -> bool {
         got := json.to_i64(n) else return false
         return got is want.to(i64)
     }
-    return false
+    false
 }
 
 /// The first line of `text`, parsed as JSON.
 first_json :: fn(t: ^kit.T, text: string) -> kit.Fail!json.Value needs Alloc {
     values := try t.json_lines(text)
     if values.len is 0 { return !t.fail("no JSON in: {}", text) }
-    return values[0]
+    values[0]
 }
 
 json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -189,7 +186,6 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.check(cited is "7.6", "cited section:\n{}", cites.err)
     none := member(e, "spec") else return !t.fail("no spec:\n{}", out.err)
     try t.check(json.at(none, 0) is null, "nothing cited expected:\n{}", out.err)
-    return
 }
 
 /// Runs `gamma fix main.gm` on `broken` in a directory of its own, expecting `fixed`
@@ -203,7 +199,6 @@ fixes_to :: fn(t: ^kit.T, name, broken, fixed: string) -> kit.Fail!() needs kit.
     try t.expect_text(name, fixed, try t.read(main_gm))
     checked := try run_in(t, d, [_]string("check", "main.gm"))
     try t.check(checked.success(), "{}: {}", name, checked.err)
-    return
 }
 
 // A handler that needs the effect it handles gets the missing clause as one passing the
@@ -215,7 +210,6 @@ fix_forwarding_clause :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n}\n\nmain :: fn() {}\n",
         "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n    exhausted(self, size, align) => Alloc.exhausted(size, align)\n}\n\nmain :: fn() {}\n",
     )
-    return
 }
 
 fix_stray_braces_chained_comparisons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -225,7 +219,6 @@ fix_stray_braces_chained_comparisons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
         "main :: fn() needs Out {\n    a := 1\n    b := 2\n    c := 3\n    if a < b <= c {\n        print(\"100}\\n\")\n    }\n    if a = 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
         "main :: fn() needs Out {\n    a := 1\n    b := 2\n    c := 3\n    if a < b and b <= c {\n        print(\"100}}\\n\")\n    }\n    if a is 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
     )
-    return
 }
 
 json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -258,7 +251,6 @@ json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() ne
     brace := str.find(src2, "}") else return !t.fail("no brace in the source")
     try t.check(int_is(edit, "offset", brace) and int_is(edit, "end_offset", brace + 1), "edit offsets:\n{}", out2.err)
     try t.check(string_is(edit, "text", "}}"), "edit text:\n{}", out2.err)
-    return
 }
 
 fix_c_style_equality_operators :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -268,7 +260,6 @@ fix_c_style_equality_operators :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "main :: fn() {\n    a := 1\n    if a==1 or a != 2 {\n    }\n}\n",
         "main :: fn() {\n    a := 1\n    if a is 1 or a is not 2 {\n    }\n}\n",
     )
-    return
 }
 
 chained_comparisons_are_left_alone :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -282,7 +273,6 @@ chained_comparisons_are_left_alone :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
         try t.check(not out.success(), "{}: the program was fixed:\n{}", cond, out.err)
         try t.expect_text(cond, text, try t.read(main_gm))
     }
-    return
 }
 
 fix_adds_the_import_and_the_module_prefix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -314,7 +304,6 @@ fix_adds_the_import_and_the_module_prefix :: fn(t: ^kit.T) -> kit.Fail!() needs 
         "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?File = null\n    _ = f\n}\n",
         "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?files.File = null\n    _ = f\n}\n",
     )
-    return
 }
 
 fix_qualifies_effect_operations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -324,7 +313,6 @@ fix_qualifies_effect_operations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         "main :: fn() needs Fs {\n    make_dir(\"target/gamma-fix-ops\") else ()\n}\n",
         "main :: fn() needs Fs {\n    Fs.make_dir(\"target/gamma-fix-ops\") else ()\n}\n",
     )
-    return
 }
 
 /// Each round adds what the functions perform; the callers get theirs in the next.
@@ -340,7 +328,6 @@ fix_adds_undeclared_effects :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the fixed program", fixed, try t.read(main_gm))
     try t.expect_contains("stderr", out.err, "performs the effect `Log`, which the function does not declare")
     try t.check(str.count(out.err, "error:") is 1, "{}", out.err)
-    return
 }
 
 /// An effect of another module is written with its module's name, which the fix does
@@ -353,5 +340,4 @@ effects_not_named_as_written :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not out.success(), "the program was accepted")
     try t.expect_contains("diagnostics", out.err, "does not declare")
     try t.expect_contains("diagnostics", out.err, "\"fixes\":[]")
-    return
 }

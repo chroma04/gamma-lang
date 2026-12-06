@@ -55,7 +55,7 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
         cx.error(span, str.format("variant `{}` has no payload", name.name))
         return error_expr(cx.s, span)
     }
-    return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
+    tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
 }
 
 /// The named fields a spread of a value of type `vt` supplies to a construction.
@@ -70,7 +70,7 @@ spread_source_fields :: fn(cx: ^FnCx, vt: Ty, e: ^const ast.Expr) -> ?[]SourceFi
         return null
     }
     for f in fs { out.push(SourceField(name: f.name, ty: f.ty)) }
-    return out.items
+    out.items
 }
 
 SourceField :: struct {
@@ -166,7 +166,7 @@ construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const strin
     }
     agg := tir.mk(ty, .Aggregate(values.items), span)
     if stmts.len is 0 { return agg }
-    return block_typed(ty, stmts.items, agg, span)
+    block_typed(ty, stmts.items, agg, span)
 }
 
 /// A value for a tuple element, with its name if it is given by name, and where.
@@ -183,7 +183,7 @@ field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
         return tir.mk(ty, .Uninit, e.span)
     }
     v := cx.expr(e, ty)
-    return cx.coerce(v, ty)
+    cx.coerce(v, ty)
 }
 
 /// `S(field: value, …)`.
@@ -305,7 +305,7 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
     }
     agg := tir.mk(ty, .Aggregate(values.items), span)
     if stmts.len is 0 { return agg }
-    return block_typed(ty, stmts.items, agg, span)
+    block_typed(ty, stmts.items, agg, span)
 }
 
 /// The default of field `i` of struct `id` of type `ty`, as it is
@@ -326,7 +326,7 @@ field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
             }
         }
     }
-    return cx.default_value(cx.s.adts[id].module, d, ty)
+    cx.default_value(cx.s.adts[id].module, d, ty)
 }
 
 /// The value of the default `d` (written in `module`) of type `ty`.
@@ -363,14 +363,14 @@ default_value :: fn(cx: ^FnCx, module: usize, d: ^const ast.Expr, ty: Ty) -> ^Ex
         _ => {}
     }
     if not default_const(cx.s, module, d, ty) { return error_expr(cx.s, d.span) }
-    return tir.mk(ty, .Const("<default>", d.span), d.span)
+    tir.mk(ty, .Const("<default>", d.span), d.span)
 }
 
 /// The float `r` rounded to float type `ty`.
 float_value :: fn(cx: ^FnCx, r: ratio.Rat, ty: Ty, span: source.Span) -> ^Expr needs Alloc {
     .Float(bits) := cx.s.tys.kind(ty) else return error_expr(cx.s, span)
     x := r.to_float(bits)
-    return tir.mk(ty, .Float(x), span)
+    tir.mk(ty, .Float(x), span)
 }
 
 /// Binds `v` to a temporary (appending the `let` to `stmts`) unless it is a constant, and
@@ -382,7 +382,7 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     cx.lift_temps(v, stmts)
     t := cx.temp(v.ty, v.span)
     stmts.push(.Let(t, v))
-    return tir.mk(v.ty, .Local(t), v.span)
+    tir.mk(v.ty, .Local(t), v.span)
 }
 
 /// `T.MAX`, `T.min` and the like for an integer type `T`: integer types have no members,
@@ -396,5 +396,5 @@ integer_limit :: fn(cx: ^FnCx, t: Ty, base: ^const ast.Expr, name: ast.Ident, sp
     d := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `@{}_value({})` (§5.2)", name.name, word, text, lower, text))
     d.add_fix(str.format("write `@{}_value({})`", lower, text), span, str.format("@{}_value({})", lower, text))
     cx.s.emit(d)
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

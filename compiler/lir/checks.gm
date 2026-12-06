@@ -25,7 +25,7 @@ pub elide_checks :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
     e.cmps.deinit()
     e.facts.deinit()
     e.log.deinit()
-    return e.removed
+    e.removed
 }
 
 /// What the analysis knows a value to be.
@@ -84,7 +84,7 @@ same :: fn(a, b: Sym) -> bool => match a {
 followed :: fn(e: ^Elider, l: u32) -> bool {
     if usize(l) >= e.f.locals.len { return false }
     x := &e.f.locals[l]
-    return not x.addressed and not x.captured
+    not x.addressed and not x.captured
 }
 
 /// Starts a new generation of local `l`, holding something not known.
@@ -139,7 +139,7 @@ cmp_of :: fn(e: ^Elider, t: u32) -> ?Cmp {
         i -= 1
         if e.cmps[i].temp is t { return e.cmps[i].cmp }
     }
-    return null
+    null
 }
 
 /// Learns that the comparison in temporary `cond` is `truth`.
@@ -156,7 +156,7 @@ learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
 plain :: fn(a, b: Sym, strict: bool) -> bool {
     if .Const(x) := a and .Const(y) := b { return if strict { x < y } else { x <= y } }
     if not strict and a is .Const(0) and b is not .None { return true }
-    return not strict and same(a, b)
+    not strict and same(a, b)
 }
 
 /// Whether `a <= b` (`a < b` if `strict`) holds here: plainly, or by one or two facts
@@ -171,7 +171,7 @@ holds :: fn(e: ^Elider, a, b: Sym, strict: bool) -> bool {
             if same(g.a, f.b) and plain(g.b, b, rest and not g.strict) { return true }
         }
     }
-    return false
+    false
 }
 
 /// Whether the bounds check of `index` against `len` always passes here.
@@ -180,7 +180,7 @@ proven :: fn(e: ^Elider, index, len: Value) -> bool {
     i := e.sym_of(index)
     n := e.sym_of(len)
     if i is .None or n is .None { return false }
-    return e.holds(i, n, true)
+    e.holds(i, n, true)
 }
 
 /// Whether the check of the slicing bounds `lo` and `hi` (and `len`, if known) always
@@ -192,7 +192,7 @@ range_proven :: fn(e: ^Elider, lo, hi: Value, len: ?Value, inclusive: bool) -> b
     b := e.sym_of(hi)
     if a is .None or b is .None or not e.holds(a, b, false) { return false }
     n := len else return true
-    return e.holds(b, e.sym_of(n), inclusive)
+    e.holds(b, e.sym_of(n), inclusive)
 }
 
 /// Walks the list `insts`, removing the checks it proves; returns what is left of it.
@@ -208,7 +208,7 @@ walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
         }
     }
     e.facts.truncate(mark)
-    return insts[0..n]
+    insts[0..n]
 }
 
 /// Walks a list nested in an instruction, with the fact `cond` (if any) learnt first;
@@ -220,7 +220,7 @@ nested :: fn(e: ^Elider, insts: []Inst, cond: ?Value, truth: bool) -> []Inst nee
     out := e.walk(insts)
     e.facts.truncate(mark)
     e.forget_since(log)
-    return out
+    out
 }
 
 /// Starts new generations of the locals stored since the log was `log` long.
@@ -256,13 +256,13 @@ note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
             _ => {}
         }
     }
-    return any
+    any
 }
 
 /// Whether control never reaches the end of `insts`: its last instruction leaves.
 leaves :: fn(insts: []const Inst) -> bool {
     if insts.len is 0 { return false }
-    return match insts[insts.len - 1].op {
+    match insts[insts.len - 1].op {
         .Return(_), .Br(_), .Exit(_), .Trap(_), .Assert(_), .NoArm, .Unreachable => true
         _ => false
     }
@@ -315,5 +315,5 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
         .Tir(_) => e.havoc_all()
         _ => {}
     }
-    return true
+    true
 }

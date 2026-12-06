@@ -58,14 +58,14 @@ pub OrderedMap :: struct(K, V: type) {
 
 /// An empty map ordered by `<`, using the current allocator.
 pub ordered_map :: fn(K, V: type) -> OrderedMap(K, V) needs Alloc where Ord(K) {
-    return ordered_map_by(K: K, V, fn(a, b: ^const K) -> bool => a^ < b^)
+    ordered_map_by(K: K, V, fn(a, b: ^const K) -> bool => a^ < b^)
 }
 
 /// An empty map ordered by `less`, using the current allocator. `less(a, b)` says that
 /// `a` comes before `b`; it should be a strict weak ordering. It is stored in the map, so it
 /// is a plain function pointer: it cannot capture variables.
 pub ordered_map_by :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool) -> OrderedMap(K, V) needs Alloc {
-    return OrderedMap(K, V)(root: null, count: 0, less: less, alloc: Alloc.current())
+    OrderedMap(K, V)(root: null, count: 0, less: less, alloc: Alloc.current())
 }
 
 // The index of the first key of `x` that does not come before `k`.
@@ -76,12 +76,12 @@ lower_bound :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(
         mid := lo + (hi - lo) / 2
         if less(&x.keys[mid], k) { lo = mid + 1 } else { hi = mid }
     }
-    return lo
+    lo
 }
 
 // Whether key `i` of `x` is the key `k`, given that it is the lower bound of `k`.
 matches :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K, V), i: usize, k: ^const K) -> bool {
-    return i < x.count and not less(k, &x.keys[i])
+    i < x.count and not less(k, &x.keys[i])
 }
 
 new_node :: fn(K, V: type, alloc: Allocator, leaf: bool) -> ^Node(K, V) needs Alloc {
@@ -89,7 +89,7 @@ new_node :: fn(K, V: type, alloc: Allocator, leaf: bool) -> ^Node(K, V) needs Al
     x := raw.cast(^Node(K, V))
     x.count = 0
     x.leaf = leaf
-    return x
+    x
 }
 
 free_node :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V)) {
@@ -120,13 +120,13 @@ locate :: fn(K, V: type, m: ^const OrderedMap(K, V), k: ^const K) -> ?(node: ^No
         if x.leaf { return null }
         cur = x.kids[i]
     }
-    return null
+    null
 }
 
 /// The value of `k`, if present.
 pub get :: fn(K, V: type, m: ^const OrderedMap(K, V), k: K) -> ?V {
     r := locate(m, &k) else return null
-    return r.node.vals[r.at]
+    r.node.vals[r.at]
 }
 
 /// A pointer to the value stored for `k`, if present, so it can be read or updated in place.
@@ -134,12 +134,12 @@ pub get :: fn(K, V: type, m: ^const OrderedMap(K, V), k: K) -> ?V {
 #tied(m)
 pub get_ptr :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?^V {
     r := locate(m, &k) else return null
-    return &r.node.vals[r.at]
+    &r.node.vals[r.at]
 }
 
 /// Whether `k` is present.
 pub contains :: fn(K, V: type, m: ^const OrderedMap(K, V), k: K) -> bool {
-    return locate(m, &k) is not null
+    locate(m, &k) is not null
 }
 
 // Splits the full child `i` of `x` (which is not full) into two nodes, moving the median
@@ -171,7 +171,6 @@ split_child :: fn(K, V: type, alloc: Allocator, x: ^Node(K, V), i: usize) needs 
     x.vals[i] = median_val
     x.kids[i + 1] = z
     x.count += 1
-    return
 }
 
 /// Sets the value of `k`, adding it if absent. When `k` is already present its stored key
@@ -215,20 +214,19 @@ pub put :: fn(K, V: type, m: ^OrderedMap(K, V), k: K, v: V) needs Alloc {
         x = c
     }
     m.count += 1
-    return
 }
 
 // The rightmost entry below `x`.
 rightmost :: fn(K, V: type, x: ^Node(K, V)) -> ^Node(K, V) {
     cur := x
     while not cur.leaf { cur = cur.kids[cur.count] else trap("unreachable: a missing child") }
-    return cur
+    cur
 }
 
 leftmost :: fn(K, V: type, x: ^Node(K, V)) -> ^Node(K, V) {
     cur := x
     while not cur.leaf { cur = cur.kids[0] else trap("unreachable: a missing child") }
-    return cur
+    cur
 }
 
 // Removes key `i` of the leaf `x`.
@@ -373,7 +371,7 @@ remove_from :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, alloc: Allocato
         }
         c = x.kids[child] else trap("unreachable: a missing child")
     }
-    return remove_from(less, alloc, c, k)
+    remove_from(less, alloc, c, k)
 }
 
 // Removes `k` and returns the stored key and value.
@@ -387,34 +385,34 @@ take :: fn(K, V: type, m: ^OrderedMap(K, V), k: ^const K) -> ?(key: K, value: V)
         free_node(m.alloc, root)
     }
     if r is not null { m.count -= 1 }
-    return r
+    r
 }
 
 /// Removes `k`, returning its value if it was present.
 #invalidates(m)
 pub remove :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?V {
     r := take(m, &k) else return null
-    return r.value
+    r.value
 }
 
 /// Removes `k`, returning the stored key and its value if it was present.
 #invalidates(m)
 pub remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?(key: K, value: V) {
-    return take(m, &k)
+    take(m, &k)
 }
 
 /// The entry with the smallest key.
 pub first :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V) {
     root := m.root else return null
     x := leftmost(root)
-    return (key: x.keys[0], value: x.vals[0])
+    (key: x.keys[0], value: x.vals[0])
 }
 
 /// The entry with the largest key.
 pub last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V) {
     root := m.root else return null
     x := rightmost(root)
-    return (key: x.keys[x.count - 1], value: x.vals[x.count - 1])
+    (key: x.keys[x.count - 1], value: x.vals[x.count - 1])
 }
 
 // Yields the entries of the subtree at `x` in key order.
@@ -464,7 +462,7 @@ walk_range :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K
     if not x.leaf {
         if c := x.kids[x.count] { return walk_range(less, c, lo, hi) }
     }
-    return true
+    true
 }
 
 /// The entries with `lo <= key < hi`, in key order. A bound that is `null` is left open:

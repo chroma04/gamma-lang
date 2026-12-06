@@ -29,7 +29,7 @@ is_prime :: fn(n: u32) -> bool {
         if n % d is 0 { return false }
         d += 1
     }
-    return true
+    true
 }
 
 /// A thread entry point: a plain function of one pointer, `needs Sys` like all thread code.
@@ -62,7 +62,7 @@ parallel_count :: fn(limit: u32) -> IoError!u32 needs Sys {
     for i in 0..WORKERS { total += slices[i].count }
     // Every number was handed to exactly one worker.
     if @atomic_load(&tested, .SeqCst) is not u64(limit) { trap("lost work") }
-    return total
+    total
 }
 
 /// The same count, with the workers reporting over a bounded channel. Messages arrive in
@@ -114,7 +114,7 @@ via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {
         counts[part.index] = part.count
     }
     for i in 0..WORKERS { threads[i].join() }
-    return counts
+    counts
 }
 
 main :: fn() -> Failure!() needs Out + Sys + Alloc {

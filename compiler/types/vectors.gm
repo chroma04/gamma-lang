@@ -13,13 +13,13 @@ pub is_bool :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Bool
 /// The lane count and lane type of a vector type.
 pub vector_parts :: fn(t: ^const Types, ty: Ty) -> ?(len: u64, elem: Ty) {
     .Array(len, elem, .Simd) := t.kind(ty) else return null
-    return (len: len, elem: elem)
+    (len: len, elem: elem)
 }
 
 /// The length and element type of a math vector type.
 pub math_vector_parts :: fn(t: ^const Types, ty: Ty) -> ?(len: u64, elem: Ty) {
     .Array(len, elem, .Math) := t.kind(ty) else return null
-    return (len: len, elem: elem)
+    (len: len, elem: elem)
 }
 
 pub is_vector :: fn(t: ^const Types, ty: Ty) -> bool => t.vector_parts(ty) is not null

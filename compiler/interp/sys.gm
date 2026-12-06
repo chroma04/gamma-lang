@@ -34,7 +34,7 @@ SysState :: struct {
 }
 
 sys_state :: fn() -> SysState needs Alloc {
-    return SysState(
+    SysState(
         files: hash_map.hash_map(i64, fs.File),
         dirs: hash_map.hash_map(i64, fs.Dir),
         streams: hash_map.hash_map(i64, net.Socket),
@@ -48,7 +48,7 @@ sys_state :: fn() -> SysState needs Alloc {
 /// The next handle; handles count up from 3.
 sys_next_handle :: fn(s: ^SysState) -> i64 {
     s.last += 1
-    return s.last + 2
+    s.last + 2
 }
 
 /// The code of the error `e`: `-1 - i` for the `i`th variant of `IoError` other than
@@ -113,7 +113,7 @@ sys_stdio :: fn(bits: u32) -> process.Stdio => match bits {
 sys_int :: fn(m: ^const Machine, ty: Ty, b: []const u8) -> i64 {
     v := m.get_int(ty, b).bits(i128)
     if v < -9223372036854775808 or v > 9223372036854775807 { return -1 }
-    return v.to(i64)
+    v.to(i64)
 }
 
 /// Stores the integer result `n` in `dst`, whatever its width.
@@ -126,14 +126,14 @@ sys_ret :: fn(m: ^const Machine, dst: []u8, n: i64) {
 sys_src :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!string needs Alloc {
     sp := m.slice_parts(b)
     v := m.mem.read(sp.ptr, sp.len, 1) else e => return !m.mem_trap(span, e)
-    return v
+    v
 }
 
 /// The writable bytes of the slice `b`, as a view of the interpreter's memory.
 sys_dest :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow![]u8 needs Alloc {
     sp := m.slice_parts(b)
     v := m.mem.write_view(sp.ptr, sp.len, 1) else e => return !m.mem_trap(span, e)
-    return v
+    v
 }
 
 /// The strings of a `[]const string` value, as views of the interpreter's memory.
@@ -146,7 +146,7 @@ sys_strings :: fn(m: ^Machine, span: source.Span, b: []const u8) -> Flow!List(st
         s := try m.sys_src(span, items[i * 2 * ps..(i + 1) * 2 * ps])
         out.push(s)
     }
-    return out
+    out
 }
 
 /// Performs `op` on the evaluated arguments `vals`.
@@ -204,7 +204,7 @@ sys_read :: fn(m: ^Machine, span: source.Span, vals: []const []u8) -> Flow!i64 n
     if m.threads.list.len > 1 { return sys_count((try m.on_host_thread(span, .Stdin(buf))).count) }
     r: IoError!usize = !.Unsupported
     thread.defaults(fn() needs In { r = In.read(buf) })
-    return sys_count(r)
+    sys_count(r)
 }
 
 /// The file-system services.
@@ -460,7 +460,7 @@ socket_on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!
         result = !e
         return result
     }
-    return result
+    result
 }
 
 /// `ProcReadOut` on the child `c`: as the system service gives it, the length of the chunk
@@ -468,13 +468,13 @@ socket_on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!
 proc_read :: fn(c: process.Child, buf: []u8) -> i64 needs Proc {
     got := Proc.read(c, buf) else err => return sys_code(err)
     chunk := got else return 0
-    return chunk.len.wrap(i64) + (if chunk.from is .Stderr { i64(1) << 32 } else { 0 })
+    chunk.len.wrap(i64) + (if chunk.from is .Stderr { i64(1) << 32 } else { 0 })
 }
 
 /// `ProcWait`'s result: the exit code, the signal plus 2^32, or an error code.
 proc_status :: fn(r: IoError!process.ExitStatus) -> i64 {
     status := r else err => return sys_code(err)
-    return match status {
+    match status {
         .Exited(code) => i64(code)
         .Signaled(sig) => i64(sig) + (i64(1) << 32)
     }

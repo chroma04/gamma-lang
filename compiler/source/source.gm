@@ -21,7 +21,7 @@ pub span :: fn(file: FileId, lo, hi: usize) -> Span => Span(file: file, lo: lo.t
 pub to :: fn(a: Span, b: Span) -> Span {
     if a is DUMMY { return b }
     if b is DUMMY { return a }
-    return Span(file: a.file, lo: a.lo.min(b.lo), hi: a.hi.max(b.hi))
+    Span(file: a.file, lo: a.lo.min(b.lo), hi: a.hi.max(b.hi))
 }
 
 /// The empty span at the start of `a`.
@@ -75,7 +75,7 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
     }
     ascii := bits < 0x80
     sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii))
-    return (sm.files.len - 1).to(u32)
+    (sm.files.len - 1).to(u32)
 }
 
 /// The file with id `id`.
@@ -99,7 +99,7 @@ pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {
     end := usize(offset).min(f.text.len)
     col := end - start
     if not f.ascii { col = char_count(f.text[start..end]) }
-    return LineCol(line: (lo + 1).to(u32), col: (col + 1).to(u32))
+    LineCol(line: (lo + 1).to(u32), col: (col + 1).to(u32))
 }
 
 /// The text of the 1-based line `line`, without its terminator.
@@ -109,7 +109,7 @@ pub line_text :: fn(f: ^const SourceFile, line: u32) -> string {
     start := usize(starts[i])
     end := if i + 1 < starts.len { usize(starts[i + 1]) } else { f.text.len }
     while end > start and f.text[end - 1] in ('\n', '\r') { end -= 1 }
-    return f.text[start..end]
+    f.text[start..end]
 }
 
 /// Whether every byte of the file is ASCII.
@@ -130,7 +130,7 @@ pub char_count :: fn(s: string) -> usize {
     for c in s {
         if is_char_start(c) { n += 1 }
     }
-    return n
+    n
 }
 
 /// The byte offset of the `n`-th character of UTF-8 `s` (its length if it has fewer).
@@ -141,7 +141,7 @@ pub char_offset :: fn(s: string, n: usize) -> usize {
         i += decode(s, i).len
         k += 1
     }
-    return i
+    i
 }
 
 /// A character decoded from UTF-8: its code point and its length in bytes.
@@ -171,7 +171,7 @@ pub decode :: fn(s: string, i: usize) -> Char {
     }
     if i + len > s.len { return Char(value: u32(b), len: 1) }
     for k in 1..len { value = (value << 6) | u32(s[i + k] & 0x3F) }
-    return Char(value: value, len: len)
+    Char(value: value, len: len)
 }
 
 test "lines and columns" {

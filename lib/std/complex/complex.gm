@@ -67,7 +67,7 @@ pub div :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T) {
     }
     t := b.re / b.im
     d := b.re * t + b.im
-    return Complex(T)(re: (a.re * t + a.im) / d, im: (a.im * t - a.re) / d)
+    Complex(T)(re: (a.re * t + a.im) / d, im: (a.im * t - a.re) / d)
 }
 
 /// The complex conjugate `re - im·i`.
@@ -85,7 +85,7 @@ pub abs :: fn(T: type, z: Complex(T)) -> T where Float(T) {
     small := a.min(b)
     if big is 0 { return big }
     r := small / big
-    return big * (1 + r * r).sqrt()
+    big * (1 + r * r).sqrt()
 }
 
 mk :: fn(re, im: f64) -> Complex(f64) => Complex(f64)(re: re, im: im)
@@ -125,7 +125,7 @@ pub exp :: fn(z: Complex(f64)) -> Complex(f64) {
         return mk((t * c) * t, (t * s) * t)
     }
     e := math.exp(x)
-    return mk(e * c, e * s)
+    mk(e * c, e * s)
 }
 
 /// The natural logarithm: `log|z| + arg(z)*i`. The logarithm of zero has the
@@ -138,7 +138,7 @@ pub log :: fn(z: Complex(f64)) -> Complex(f64) {
     if m > 0.5 and m < 2.0 {
         return mk(0.5 * math.log1p((x - 1.0) * (x + 1.0) + y * y), arg(z))
     }
-    return mk(math.log(m), arg(z))
+    mk(math.log(m), arg(z))
 }
 
 /// The principal square root, with `re >= 0`. It uses the stable formulas that
@@ -171,7 +171,7 @@ pub sqrt :: fn(z: Complex(f64)) -> Complex(f64) {
         im = math.copysign(t, b)
     }
     if scaled { return mk(re * 2.0, im * 2.0) }
-    return mk(re, im)
+    mk(re, im)
 }
 
 /// `z` raised to the power `w`, as `exp(w * log(z))`. `pow(z, 0)` is 1 for
@@ -185,7 +185,7 @@ pub pow :: fn(z, w: Complex(f64)) -> Complex(f64) {
         if w.re < 0.0 and w.im is 0.0 { return mk(math.inf, 0.0) }
         return mk(math.nan, math.nan)
     }
-    return exp(w.mul(log(z)))
+    exp(w.mul(log(z)))
 }
 
 /// The sine, `-i*sinh(i*z)`: `sin(x)cosh(y) + cos(x)sinh(y)*i` for `z = x + yi`. It
@@ -196,7 +196,7 @@ pub pow :: fn(z, w: Complex(f64)) -> Complex(f64) {
 /// non-zero `x` and `NaN + y*i` for an infinite or NaN `x`.
 pub sin :: fn(z: Complex(f64)) -> Complex(f64) {
     w := sinh(mk(-z.im, z.re))
-    return mk(w.im, -w.re)
+    mk(w.im, -w.re)
 }
 
 /// The cosine, `cosh(i*z)`: `cos(x)cosh(y) - sin(x)sinh(y)*i` for `z = x + yi`. It is
@@ -238,7 +238,7 @@ scale_up :: fn(v: f64, n: u64) -> f64 {
         r = r * 0x1p1000
         k = k - 1000
     }
-    return r * pow2(k)
+    r * pow2(k)
 }
 
 // `exp(x)/2 * (c + s*i)` for `x >= 22` and finite `c` and `s`, computed so that
@@ -257,13 +257,13 @@ half_exp_scaled :: fn(x, c, s: f64) -> Complex(f64) {
     n := k.trunc(u64) - 1
     a := if n > 1000 { 1000 } else { n }
     big := m * pow2(a)
-    return mk(scale_up(c * big, n - a), scale_up(s * big, n - a))
+    mk(scale_up(c * big, n - a), scale_up(s * big, n - a))
 }
 
 // `x*x + y*y` for a non-negative `y`, not underflowing for a tiny `y`.
 sum_squares :: fn(x, y: f64) -> f64 {
     if y < SQRT_MIN { return x * x }
-    return x * x + y * y
+    x * x + y * y
 }
 
 // The real part of `1/(x + y*i)`, `x/(x*x + y*y)`, without overflow or
@@ -278,7 +278,7 @@ real_part_reciprocal :: fn(x, y: f64) -> f64 {
     scale := 0x1p-600
     xs := x * scale
     ys := y * scale
-    return xs / (xs * xs + ys * ys) * scale
+    xs / (xs * xs + ys * ys) * scale
 }
 
 // `log(z)` for a `z` with a part above `2**52`, avoiding overflow in the
@@ -296,7 +296,7 @@ log_large :: fn(x, y: f64) -> Complex(f64) {
     if ax > HALF_MAX { return mk(math.log(math.hypot(x / math.e, y / math.e)) + 1.0, theta) }
     if ax > QUARTER_SQRT_MAX or ay < SQRT_MIN { return mk(math.log(math.hypot(x, y)), theta) }
     t := ay / ax
-    return mk(math.log(ax) + math.log1p(t * t) / 2.0, theta)
+    mk(math.log(ax) + math.log1p(t * t) / 2.0, theta)
 }
 
 // The terms of A - 1 and A - y of Hull et al.: with the distances `h` of the
@@ -305,7 +305,7 @@ log_large :: fn(x, y: f64) -> Complex(f64) {
 f_term :: fn(a, b, h: f64) -> f64 {
     if b < 0.0 { return (h - b) / 2.0 }
     if b is 0.0 { return a / 2.0 }
-    return a * a / (h + b) / 2.0
+    a * a / (h + b) / 2.0
 }
 
 // The common core of `asinh` and `acos` for `x, y >= 0` below `2**52`. With
@@ -362,7 +362,7 @@ hard_work :: fn(x, y: f64) -> Hard {
     } else {
         sq = math.sqrt((1.0 - y) * (1.0 + y))
     }
-    return Hard(rx: rx, usable: false, b: b, sq: sq, ny: ny)
+    Hard(rx: rx, usable: false, b: b, sq: sq, ny: ny)
 }
 
 // ---------------------------------------------------------------------------
@@ -390,7 +390,7 @@ pub sinh :: fn(z: Complex(f64)) -> Complex(f64) {
         if y.is_inf() or y.is_nan() { return mk(x, math.nan) }
         return mk(x * math.cos(y), math.inf * math.sin(y))
     }
-    return mk(math.nan, math.nan)
+    mk(math.nan, math.nan)
 }
 
 /// The hyperbolic cosine: `cosh(x)cos(y) + sinh(x)sin(y)*i` for `z = x + yi`.
@@ -418,7 +418,7 @@ pub cosh :: fn(z: Complex(f64)) -> Complex(f64) {
         if y.is_inf() or y.is_nan() { return mk(math.inf, math.nan) }
         return mk(math.inf * math.cos(y), x * math.sin(y))
     }
-    return mk(math.nan, math.nan)
+    mk(math.nan, math.nan)
 }
 
 /// The hyperbolic tangent, by Kahan's formula, which stays accurate when
@@ -452,7 +452,7 @@ pub tanh :: fn(z: Complex(f64)) -> Complex(f64) {
     s := math.sinh(x)
     rho := math.sqrt(1.0 + s * s)
     denom := 1.0 + beta * s * s
-    return mk((beta * rho * s) / denom, t / denom)
+    mk((beta * rho * s) / denom, t / denom)
 }
 
 /// The tangent, `-i*tanh(i*z)`. It is entire except for poles at
@@ -464,7 +464,7 @@ pub tanh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `NaN + 0i`.
 pub tan :: fn(z: Complex(f64)) -> Complex(f64) {
     w := tanh(mk(-z.im, z.re))
-    return mk(w.im, -w.re)
+    mk(w.im, -w.re)
 }
 
 // ---------------------------------------------------------------------------
@@ -500,7 +500,7 @@ pub asinh :: fn(z: Complex(f64)) -> Complex(f64) {
     if ax < SQRT_6_EPS_4 and ay < SQRT_6_EPS_4 { return z }
     h := hard_work(ax, ay)
     ry := if h.usable { math.asin(h.b) } else { math.atan2(h.ny, h.sq) }
-    return mk(math.copysign(h.rx, x), math.copysign(ry, y))
+    mk(math.copysign(h.rx, x), math.copysign(ry, y))
 }
 
 /// The inverse sine, `-i*asinh(i*z)`, with real part in `[-pi/2, pi/2]`. The
@@ -511,7 +511,7 @@ pub asinh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// It is accurate close to the cuts, and huge arguments do not overflow.
 pub asin :: fn(z: Complex(f64)) -> Complex(f64) {
     w := asinh(mk(-z.im, z.re))
-    return mk(w.im, -w.re)
+    mk(w.im, -w.re)
 }
 
 /// The inverse cosine, with real part in `[0, pi]`. The branch cuts are the
@@ -549,7 +549,7 @@ pub acos :: fn(z: Complex(f64)) -> Complex(f64) {
     } else {
         rx = if sx { math.atan2(h.sq, -h.ny) } else { math.atan2(h.sq, h.ny) }
     }
-    return mk(rx, if sy { h.rx } else { -h.rx })
+    mk(rx, if sy { h.rx } else { -h.rx })
 }
 
 /// The inverse hyperbolic cosine, with real part in `[0, inf)` and imaginary
@@ -567,7 +567,7 @@ pub acosh :: fn(z: Complex(f64)) -> Complex(f64) {
     if rx.is_nan() and ry.is_nan() { return mk(math.nan, math.nan) }
     if rx.is_nan() { return mk(math.abs(ry), math.nan) }
     if ry.is_nan() { return mk(math.nan, math.nan) }
-    return mk(math.abs(ry), math.copysign(rx, z.im))
+    mk(math.abs(ry), math.copysign(rx, z.im))
 }
 
 /// The inverse hyperbolic tangent, with imaginary part in `[-pi/2, pi/2]`. The
@@ -608,7 +608,7 @@ pub atanh :: fn(z: Complex(f64)) -> Complex(f64) {
     } else {
         ry = math.atan2(2.0 * ay, (1.0 - ax) * (1.0 + ax) - ay * ay) / 2.0
     }
-    return mk(math.copysign(rx, x), math.copysign(ry, y))
+    mk(math.copysign(rx, x), math.copysign(ry, y))
 }
 
 /// The inverse tangent, `-i*atanh(i*z)`, with real part in `[-pi/2, pi/2]`.
@@ -619,5 +619,5 @@ pub atanh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// arguments.
 pub atan :: fn(z: Complex(f64)) -> Complex(f64) {
     w := atanh(mk(-z.im, z.re))
-    return mk(w.im, -w.re)
+    mk(w.im, -w.re)
 }

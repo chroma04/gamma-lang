@@ -38,7 +38,7 @@ Place :: struct {
 
 /// The string member `key` of `v`, or "".
 text :: fn(v: json.Value, key: string) -> string {
-    return match v.get(key) else .Null {
+    match v.get(key) else .Null {
         .String(s) => s
         _ => ""
     }
@@ -46,7 +46,7 @@ text :: fn(v: json.Value, key: string) -> string {
 
 /// The number member `key` of `v`.
 number :: fn(v: json.Value, key: string) -> ?f64 {
-    return match v.get(key) else .Null {
+    match v.get(key) else .Null {
         .Number(n) => n.to_f64().value
         _ => null
     }
@@ -61,7 +61,7 @@ decode :: fn(v: json.Value) -> string!Place {
     }
     lat := number(v, "lat") else return !"the answer has no latitude"
     lon := number(v, "lon") else return !"the answer has no longitude"
-    return Place(
+    Place(
         address: text(v, "query"),
         city: text(v, "city"),
         region: text(v, "regionName"),
@@ -110,7 +110,7 @@ report :: fn(reply: ^const http.Reply, address: string) -> bool needs Out + Err 
         return false
     }
     show(p)
-    return true
+    true
 }
 
 /// The URL that asks the service at `api` about `address`.
@@ -151,7 +151,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
         return 1
     }
     defer reply.deinit()
-    return if report(&reply, asked) { 0 } else { 1 }
+    if report(&reply, asked) { 0 } else { 1 }
 }
 
 // The service of the tests: answers every request with `status` and `body`, and keeps
@@ -180,10 +180,9 @@ ask_canned :: fn(c: ^Canned, address: string) -> http.Reply needs Alloc + Net {
         res.status = c.status
         res.add_header("Content-Type", "application/json; charset=utf-8")
         res.body.extend(c.body)
-        return
     }
     _ = http.handle_connection(l.accept()!, answer)
-    return http.read_reply(s, "GET")!
+    http.read_reply(s, "GET")!
 }
 
 test "a place" {

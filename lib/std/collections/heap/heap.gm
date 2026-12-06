@@ -31,28 +31,28 @@ pub allocator :: fn(T: type, h: ^const Heap(T)) -> Allocator => h.data.allocator
 
 /// An empty heap that yields the smallest element first (by `<`), using the current allocator.
 pub heap :: fn(T: type) -> Heap(T) needs Alloc where Ord(T) {
-    return Heap(T)(data: list(T), less: fn(a, b: ^const T) -> bool => a^ < b^)
+    Heap(T)(data: list(T), less: fn(a, b: ^const T) -> bool => a^ < b^)
 }
 
 /// An empty heap that yields first the element that `less` puts before all others, using
 /// the current allocator. `less(a, b)` says that `a` must come out before `b`; it should
 /// be a strict weak ordering (`fn(a, b) => a^ > b^` makes a max-heap).
 pub heap_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool) -> Heap(T) needs Alloc {
-    return Heap(T)(data: list(T), less: less)
+    Heap(T)(data: list(T), less: less)
 }
 
 /// A heap holding a copy of `xs`, built in O(n) time, that yields the smallest element first.
 pub heap_from :: fn(T: type, xs: []const T) -> Heap(T) needs Alloc where Ord(T) {
     h := heap(T)
     fill(&h, xs)
-    return h
+    h
 }
 
 /// Like `heap_from`, ordered by `less` as for `heap_by`.
 pub heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> Heap(T) needs Alloc {
     h := heap_by(less)
     fill(&h, xs)
-    return h
+    h
 }
 
 // Copies `xs` into the empty heap `h` and restores the heap order (Floyd's method).
@@ -63,7 +63,6 @@ fill :: fn(T: type, h: ^Heap(T), xs: []const T) needs Alloc {
         i -= 1
         sift_down(h, i)
     }
-    return
 }
 
 // Moves the element at `i` up until its parent comes out no later than it.
@@ -102,7 +101,6 @@ sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
 pub push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc {
     h.data.push(x)
     sift_up(h, h.data.len - 1)
-    return
 }
 
 /// Removes and returns the element that comes first, or `null` if the heap is empty.
@@ -112,13 +110,13 @@ pub pop :: fn(T: type, h: ^Heap(T)) -> ?T {
     top := h.data[0]
     h.data[0] = last
     sift_down(h, 0)
-    return top
+    top
 }
 
 /// The element that comes first, without removing it.
 pub peek :: fn(T: type, h: ^const Heap(T)) -> ?T {
     if h.data.len is 0 { return null }
-    return h.data[0]
+    h.data[0]
 }
 
 /// The number of elements.

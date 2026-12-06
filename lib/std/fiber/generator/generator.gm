@@ -157,7 +157,7 @@ pub Pull :: effect(T: type, E: effects) {
 /// A generator that runs `f(arg)` as its producer on `stack`. Nothing starts until the first
 /// `next`. `T` and `E` come from the effects of `f`.
 pub generator :: fn(T: type, A: type, E: effects, f: ^fn(arg: ^A) needs Yield(T) + E, arg: ^A, stack: []u8) -> Generator(T, E) {
-    return Generator(T, E)(
+    Generator(T, E)(
         f: f.cast(^fn(arg: rawptr) needs Yield(T) + E),
         arg: arg.cast(rawptr),
         stack: stack,
@@ -171,13 +171,13 @@ pub generator :: fn(T: type, A: type, E: effects, f: ^fn(arg: ^A) needs Yield(T)
 /// returned (and on every call after that). Traps if `g` belongs to another scope (see the
 /// module header).
 pub next :: fn(T: type, E: effects, g: ^Generator(T, E)) -> ?T needs Pull(T, E) {
-    return Pull(T, E).next_raw(g)
+    Pull(T, E).next_raw(g)
 }
 
 /// A scope with no generators yet, for use as `with &d on stack { … }` (see the module
 /// header). Call `d.close()` after the `with`, and `Pull.finish()` at the end of its body.
 pub driver :: fn(T: type, E: effects) -> Driver(T, E) {
-    return Driver(T, E)(consumer: null, head: null)
+    Driver(T, E)(consumer: null, head: null)
 }
 
 /// Marks the generators of the scope whose producers have not returned as closed: using one
@@ -196,7 +196,7 @@ pub close :: fn(T: type, E: effects, d: ^Driver(T, E)) {
 pub pull :: fn(T: type, E: effects, R: type, stack: []u8, body: fn() -> R needs Pull(T, E)) -> R needs E {
     d := driver(T, E)
     defer d.close()
-    return with &d on stack {
+    with &d on stack {
         r := body()
         Pull.finish()
         r

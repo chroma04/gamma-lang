@@ -23,7 +23,7 @@ pub Allow :: struct {
 }
 
 file_facts :: fn() -> FileFacts needs Alloc {
-    return FileFacts(
+    FileFacts(
         diags: list(diag.Diagnostic),
         sites: hash_map.hash_map(source.Span, Site),
         whens: list(source.Span),
@@ -250,7 +250,7 @@ binding_op :: fn(w: ^const Walk, between: source.Span) -> ?source.Span {
     if off >= t.len { return null }
     len: u32 = if t[off..].starts_with(":=") or t[off..].starts_with("::") { 2 } else { 1 }
     lo := between.lo + off.to(u32)
-    return source.Span(file: between.file, lo: lo, hi: lo + len)
+    source.Span(file: between.file, lo: lo, hi: lo + len)
 }
 
 pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
@@ -352,7 +352,7 @@ unused_local_decl :: fn(w: ^Walk, s: ^const ast.Stmt, end: u32) needs Alloc {
 declared_kind :: fn(e: ^const ast.Expr) -> ?string {
     inner := e
     if .Attributed(_, i) := inner.kind { inner = i }
-    return match inner.kind {
+    match inner.kind {
         .Struct(_), .Union(_) => "type"
         .Fn(_) => if e.kind is .Fn(_) { "function" } else { null }
         .PtrType(_, _), .SliceType(_, _), .ManyPtrType(_, _), .ErrorUnionType(_, _), .FnType(_), .ContType(_) => "type alias"
@@ -374,7 +374,7 @@ mentions :: fn(w: ^const Walk, name: string, lo, hi: u32) -> bool {
         if t.span.lo >= hi { break }
         if .Ident(s) := t.kind and s is name { return true }
     }
-    return false
+    false
 }
 
 stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
@@ -581,10 +581,35 @@ fn_lit :: fn(w: ^Walk, f: ^const ast.FnLit) needs Alloc {
     labels := w.labels
     w.labels = list(LabelUse)
     match f.body {
-        .Block(b) => w.block(&b)
+        .Block(b) => {
+            w.block(&b)
+            w.trailing_return(&b)
+        }
         .Expr(e) => w.expr(e)
     }
     w.labels = labels
+}
+
+/// Reports a `return` that ends a function's block body, whose value is returned
+/// without it (§11.1). A value that begins with `.name` keeps its `return`: on a line of
+/// its own it would continue the line before (§2.8 rule 2).
+trailing_return :: fn(w: ^Walk, b: ^const ast.Block) needs Alloc {
+    last := b.stmts.last() else return
+    .Expr(e) := last.kind else return
+    .Return(?v) := e.kind else return
+    src := w.sm.file(e.span.file).text
+    if x := v {
+        if src[x.span.lo..].starts_with(".") { return }
+        d := lint_diag(e.span, "needless-return", "a block body's value is its last expression, so this `return` is not needed (§11.1)")
+        d.add_fix("remove `return`", source.span(e.span.file, usize(e.span.lo), usize(x.span.lo)), "")
+        w.push(d)
+        return
+    }
+    d := lint_diag(e.span, "needless-return", "a `return` at the end of a body is not needed (§11.1)")
+    span := whole_lines(w.sm, e.span) else e.span
+    rest := src[e.span.hi..span.hi]
+    if str.trim(rest).len is 0 { d.add_fix("remove `return`", span, "") }
+    w.push(d)
 }
 
 if_expr :: fn(w: ^Walk, e: ^const ast.Expr, i: ^const ast.IfExpr) needs Alloc {
@@ -683,7 +708,7 @@ negation :: fn(w: ^const Walk, c: ^const ast.Expr) -> string needs Alloc {
         }
         if f := flipped { return str.format("{} {} {}", w.text(lhs.span), ast.binop_text(f), w.text(rhs.span)) }
     }
-    return str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
+    str.format("not {}", paren_unless_simple(c, w.text(c.span), true))
 }
 
 empty_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
@@ -730,7 +755,7 @@ blank :: fn(t: string) -> bool {
     for c in t {
         if not ascii.is_space(c) and c is not '{' and c is not '}' { return false }
     }
-    return true
+    true
 }
 
 identical_branches :: fn(w: ^Walk, i: ^const ast.IfExpr) needs Alloc {
@@ -754,7 +779,7 @@ normalize_space :: fn(s: string) -> string needs Alloc {
         if out.len > 0 { out.push(' ') }
         out.extend(word)
     }
-    return out.items
+    out.items
 }
 
 /// Reports parentheses around the whole of `e` where none are needed. `head`: `e`
@@ -785,7 +810,7 @@ indent_of :: fn(w: ^const Walk, span: source.Span) -> usize {
     while start > 0 and src[start - 1] is not '\n' { start -= 1 }
     n: usize = 0
     while start + n < src.len and src[start + n] in (' ', '\t') { n += 1 }
-    return n
+    n
 }
 
 // --- cases ---
@@ -801,7 +826,7 @@ accepts :: fn(case: Case, s: string) -> bool {
         if is_upper(c) { snake = false }
         if is_lower(c) { has_lower = true }
     }
-    return match case {
+    match case {
         .Upper => upper_camel(s)
         .Snake => snake
         .Any => snake or not has_lower or upper_camel(s)
@@ -835,7 +860,7 @@ convert :: fn(case: Case, s: string) -> string needs Alloc {
             }
         }
     }
-    return out.items
+    out.items
 }
 
 /// Whether `e` is a literal (or a negated one), whose binding `x :: 1` would be an untyped
@@ -890,7 +915,7 @@ paren_unless_simple :: fn(e: ^const ast.Expr, t: string, comparisons: bool) -> s
         .Else(_) => { wrap = true }
         _ => {}
     }
-    return if wrap { str.format("({})", t) } else { t }
+    if wrap { str.format("({})", t) } else { t }
 }
 
 /// `t` with its lines after the first moved left from indentation `from` to `to`.
@@ -909,7 +934,7 @@ dedent :: fn(t: string, from: usize, to: usize) -> string needs Alloc {
         while blanks < line.len and line[blanks] in (' ', '\t') { blanks += 1 }
         out.extend(line[blanks.min(shift)..])
     }
-    return out.items
+    out.items
 }
 
 /// The names written as identifiers in `spans` of the token list `tokens`.

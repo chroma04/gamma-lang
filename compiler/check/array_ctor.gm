@@ -22,13 +22,13 @@ array_type_construction :: fn(cx: ^FnCx, e: ^const ast.Expr, len_ast: ?^ast.Expr
             .Failed => return error_expr(cx.s, span)
         }
     }
-    return cx.construct_array(null, len, elem_ty, args, span)
+    cx.construct_array(null, len, elem_ty, args, span)
 }
 
 /// The type that a construction (with its prefixes) spells, without the call.
 construction_elem_type :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
     t := cx.resolve_ty(without_call(e))
-    return if cx.s.tys.is_error(t) { null } else { t }
+    if cx.s.tys.is_error(t) { null } else { t }
 }
 
 /// The type a construction `e` builds: `e` with its final call replaced by the callee.
@@ -42,7 +42,7 @@ without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
         .ManyPtrType(c, inner) => .ManyPtrType(c, box_mut(without_call(inner)))
         _ => return e
     }
-    return new(ast.Expr(id: e.id, kind: kind, span: e.span))
+    new(ast.Expr(id: e.id, kind: kind, span: e.span))
 }
 
 /// A copy of `e` that the syntax tree may own.
@@ -56,7 +56,7 @@ construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, s
         return tir.mk(t, .ArrayFill(v), span)
     }
     cx.error(span, str.format("`{}` has a length that is a compile-time parameter; construct it with `fill:`", cx.show(t)))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `[E]T(fill: x)` and `[E]T(A: a, B: b, …)`, naming every variant of the enum `E` once
@@ -122,7 +122,7 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
     for s in slots { values.push((s else error_expr(cx.s, span))^) }
     arr := tir.mk(ty, .Array(values.items), span)
     if stmts.len is 0 { return arr }
-    return block_typed(ty, stmts.items, arr, span)
+    block_typed(ty, stmts.items, arr, span)
 }
 
 /// `a[e]` on an enum-indexed array `[E]T`: `e` is an `E`, and the element is the one at
@@ -138,7 +138,7 @@ enum_array_index :: fn(cx: ^FnCx, b: ^Expr, e: Ty, elem: Ty, index_ast: ^const a
         return error_expr(cx.s, span)
     }
     pos := cx.variant_position(i, e, span)
-    return tir.mk(elem, .Index(b, pos, false), span)
+    tir.mk(elem, .Index(b, pos, false), span)
 }
 
 /// The position (`usize`) of the variant of the enum value `v` among `@variants(e)`: its
@@ -158,7 +158,7 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
     for i in 0..uv.variants.len {
         arms.push(tir.Arm(pat: tir.mk_pat(e, .Variant(i.to(u32), null), span), guard: null, body: tir.mk(tys.usize_ty(), .Int(bigint.from_u64(u64(i))), span)))
     }
-    return tir.mk(tys.usize_ty(), .Match(v, arms.items), span)
+    tir.mk(tys.usize_ty(), .Match(v, arms.items), span)
 }
 
 /// The elements of an array of `len` elements (or as many as given) of type `elem`.
@@ -237,7 +237,7 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
     t := ty else tys.array(u64(values.len), elem)
     arr := tir.mk(t, .Array(values.items), span)
     if stmts.len is 0 { return arr }
-    return block_typed(t, stmts.items, arr, span)
+    block_typed(t, stmts.items, arr, span)
 }
 
 /// "1 is" or "3 are", for a count of given values.

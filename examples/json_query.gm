@@ -59,7 +59,6 @@ parse_path :: fn(query: string, out: ^List(Step)) -> PathError!() needs Alloc {
             return !.ExpectedStep(i)
         }
     }
-    return
 }
 
 str_to_index :: fn(digits: string) -> ?usize {
@@ -69,7 +68,7 @@ str_to_index :: fn(digits: string) -> ?usize {
         if c not in '0'..='9' { return null }
         n = n *? 10 +? usize(c - '0') else return null
     }
-    return n
+    n
 }
 
 /// Follows `steps` from `root`. On failure returns the index of the step that did not match.
@@ -81,7 +80,7 @@ select :: fn(root: json.Value, steps: []const Step) -> usize!json.Value {
             .Index(n) => json.at(v, n) else return !i
         }
     }
-    return v
+    v
 }
 
 /// Prints the value: strings raw, anything else as JSON text.
@@ -95,7 +94,6 @@ show :: fn(v: json.Value, indent: usize) -> json.WriteError!() needs Out + Alloc
     try json.write(&buf, v, indent)
     text: string = buf.items
     print("{}\n", text)
-    return
 }
 
 /// A short name and the byte offset of a JSON syntax error.
@@ -183,7 +181,7 @@ main :: fn() -> u8 needs Out + Err + In + Fs + Alloc + Env {
         eprint("error: cannot print the value\n")
         return 1
     }
-    return 0
+    0
 }
 
 usage :: fn() needs Out + Alloc {
@@ -202,7 +200,7 @@ read_input :: fn(file: ?string) -> ?[]u8 needs In + Fs + Alloc + Err {
             return null
         }
     }
-    return io.read_all() else e => {
+    io.read_all() else e => {
         eprint("error: cannot read input: {}\n", io.describe(e))
         return null
     }

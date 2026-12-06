@@ -48,5 +48,5 @@ in_values :: fn(fg: ^FnGen, span: source.Span, et: Ty, ct: Ty, x: string, c: str
         }
         _ => return !unsupported(span, "`in` on this type")
     }
-    return fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated { "!" } else { "" }, r))
+    fg.tmp(fg.g.ty.bool_ty(), str.format("(uint8_t)({}{})", if negated { "!" } else { "" }, r))
 }

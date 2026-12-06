@@ -55,7 +55,7 @@ pub error :: fn(A: type, const template: string, args: ..A) needs Log => log(.Er
 
 // The upper-case name of a level, as written in a line.
 name :: fn(level: Level) -> string {
-    return match level {
+    match level {
         .Debug => "DEBUG"
         .Info => "INFO"
         .Warn => "WARN"

@@ -18,7 +18,7 @@ pub frexp :: fn(x: f64) -> (frac: f64, exp: i32) {
         adjust = -64
     }
     frac := ((bits & 0x800f_ffff_ffff_ffff) | 0x3fe0_0000_0000_0000).bits(f64)
-    return (frac, e - 1022 + adjust)
+    (frac, e - 1022 + adjust)
 }
 
 /// `x * 2**n`, correctly rounded, also when the result is subnormal (the
@@ -39,5 +39,5 @@ pub nextafter :: fn(x: f64, y: f64) -> f64 {
     bits := x.bits(u64)
     // The magnitude grows when moving away from zero.
     if (y > x) is (x > 0.0) { return (bits + 1).bits(f64) }
-    return (bits - 1).bits(f64)
+    (bits - 1).bits(f64)
 }

@@ -82,7 +82,7 @@ check_match :: fn(s: ^Sema, ty: Ty, pats: []const ^Pat, guarded: []const bool) -
             }
         }
     }
-    return MatchReport(missing: missing, unreachable: unreachable.items, present_only: present_only)
+    MatchReport(missing: missing, unreachable: unreachable.items, present_only: present_only)
 }
 
 /// Whether `word` occurs in `text` delimited by characters that cannot be part of a name.
@@ -93,7 +93,7 @@ has_word :: fn(text: string, word: string) -> bool {
         if text[start..i] is word { return true }
         start = i + 1
     }
-    return false
+    false
 }
 
 is_name_char :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c is '_' or c >= 0x80
@@ -121,7 +121,7 @@ nested_present_binding :: fn(p: ^const Pat, top: bool) -> ?source.Span {
         }
         _ => {}
     }
-    return null
+    null
 }
 
 /// Whether the pattern matches every value of its type (§9.4).
@@ -134,7 +134,7 @@ irrefutable :: fn(s: ^Sema, p: ^const Pat) -> bool needs Alloc {
     }
     q := list(DPat)
     q.push(.Wild(p.ty))
-    return useful(s, rows.items, q.items) is null
+    useful(s, rows.items, q.items) is null
 }
 
 alternatives :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
@@ -143,7 +143,7 @@ alternatives :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
         for q in ps { out.extend(alternatives(s, q)) }
         return out.items
     }
-    return lower_product(s, p)
+    lower_product(s, p)
 }
 
 /// Lowers a pattern; nested or-patterns expand into several patterns.
@@ -197,7 +197,7 @@ lower_product :: fn(s: ^Sema, p: ^const Pat) -> []DPat needs Alloc {
             for subs in combos { out.push(.Ctor(ty, .Single, subs)) }
         }
     }
-    return out.items
+    out.items
 }
 
 wrap_each :: fn(ty: Ty, c: Ctor, ds: []DPat, out: ^List(DPat)) needs Alloc {
@@ -231,7 +231,7 @@ sub_types :: fn(s: ^Sema, ty: Ty, c: ^const Ctor) -> []Ty needs Alloc {
         }
         _ => {}
     }
-    return out.items
+    out.items
 }
 
 /// Every constructor of `ty`, split to agree with the ranges in `column`; `null` if the
@@ -288,7 +288,7 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
             }
         }
     }
-    return out.items
+    out.items
 }
 
 /// The least and greatest values of an integer type, on the target.
@@ -311,12 +311,12 @@ int_bounds :: fn(tys: ^types.Types, ty: Ty, ptr_bits: u32) -> ?(min: Int, max: I
         half := bigint.one().shl(bits - 1)
         return (min: half.neg(), max: half.sub(bigint.one()))
     }
-    return (min: bigint.zero(), max: bigint.one().shl(bits).sub(bigint.one()))
+    (min: bigint.zero(), max: bigint.one().shl(bits).sub(bigint.one()))
 }
 
 covers :: fn(head: ^const Ctor, c: ^const Ctor) -> bool {
     if .Range(a, b) := head^ and .Range(x, y) := c^ { return a.cmp(x) <= 0 and y.cmp(b) <= 0 }
-    return ctor_eq(head, c)
+    ctor_eq(head, c)
 }
 
 ctor_eq :: fn(a: ^const Ctor, b: ^const Ctor) -> bool => match a^ {
@@ -344,7 +344,7 @@ specialize :: fn(row: []const DPat, c: ^const Ctor, arity_tys: []const Ty) -> ?R
         }
     }
     out.extend(row[1..])
-    return out.items
+    out.items
 }
 
 /// If `q` matches some value no row matches, returns such a value (one pattern per
@@ -442,14 +442,14 @@ first_uncovered :: fn(column: []const DPat, cs: []const Ctor) -> ?usize needs Al
         covered := if .Variant(v) := c { seen[v] } else { column_covers(column, &c) }
         if not covered { return i }
     }
-    return null
+    null
 }
 
 column_covers :: fn(column: []const DPat, c: ^const Ctor) -> bool {
     for d in column {
         if .Ctor(_, hc, _) := d and covers(&hc, c) { return true }
     }
-    return false
+    false
 }
 
 /// Puts the first `arity` patterns of a witness back under constructor `c`.
@@ -458,7 +458,7 @@ rebuild :: fn(ty: Ty, c: Ctor, arity: usize, w: []DPat) -> []DPat needs Alloc {
     out := list(DPat)
     out.push(.Ctor(ty, c, w[..n]))
     out.extend(w[n..])
-    return out.items
+    out.items
 }
 
 /// A witness as Gamma pattern syntax.

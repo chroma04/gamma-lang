@@ -12,7 +12,7 @@ g :: fn(n: u32) -> u32!u32 needs Out {
     if n is 0 {
         errdefer print("failed\n") //~ WARNING [useless-defer]
     }
-    return n
+    n
 }
 
 h :: fn() needs Out {

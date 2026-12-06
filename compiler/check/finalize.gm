@@ -45,7 +45,7 @@ settle :: fn(cx: ^FnCx, ty: Ty, at: source.Span) -> Ty needs Load {
             if cx.infer.unify(&cx.s.tys, src, core) is !_ { _ = cx.infer.unify(&cx.s.tys, src, p.target) }
         }
     }
-    return cx.infer.settle_vars(cx.s, ty, at)
+    cx.infer.settle_vars(cx.s, ty, at)
 }
 
 check_obligation :: fn(cx: ^FnCx, o: Obligation) needs Load {
@@ -236,7 +236,7 @@ fin_float :: fn(cx: ^FnCx, e: ^Expr, r: ratio.Rat, from_int: bool) needs Alloc {
 show_rat :: fn(r: ratio.Rat) -> string needs Alloc {
     out := list(u8)
     r.write(&out)
-    return out.items
+    out.items
 }
 
 /// The type a literal coerced to `target` takes: `T` for `?T` and `E!T` (§6.1).
@@ -270,7 +270,7 @@ lossless :: fn(s: ^Sema, from, to: Ty) -> bool {
         if not f.signed and t.signed { return t.min > f.max }
         return false
     }
-    return false
+    false
 }
 
 /// The signedness and the least and greatest width of an integer type over all targets.
@@ -295,5 +295,5 @@ conversion_ok :: fn(s: ^Sema, from, to: Ty) -> bool {
         }
         return lossless(s, u.tag, to)
     }
-    return false
+    false
 }

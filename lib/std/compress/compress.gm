@@ -120,7 +120,7 @@ build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
         code <<= 1
     }
     if left > 0 { return .Incomplete }
-    return null
+    null
 }
 
 // The low `n` bits of `code` in reverse order: Huffman codes are packed starting from
@@ -132,7 +132,7 @@ reverse_bits :: fn(code: u32, n: u32) -> u32 {
         r = (r << 1) | (c & 1)
         c >>= 1
     }
-    return r
+    r
 }
 
 // The bit reader and the output of one DEFLATE stream.
@@ -166,7 +166,7 @@ take_bits :: fn(z: ^Inflater, n: u32) -> Error!u32 {
     v := (z.bits & ((u64(1) << n) - 1)).wrap(u32)
     z.bits >>= n
     z.nbits -= n
-    return v
+    v
 }
 
 // Gives back the whole bytes still in the bit buffer and drops the bits of a partial one,
@@ -207,7 +207,7 @@ decode :: fn(z: ^Inflater, h: ^const Huffman) -> Error!u16 {
         first <<= 1
         code <<= 1
     }
-    return !.Malformed(offset(z))
+    !.Malformed(offset(z))
 }
 
 // Base lengths and extra bits of the length symbols 257..285, and the same for the
@@ -303,7 +303,6 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     if p := build(dist, lengths[nlen..nlen + ndist]) {
         if p is .Oversubscribed or ndist is not usize(dist.count[0] + dist.count[1]) { return !.Malformed(at) }
     }
-    return
 }
 
 // Decompresses one DEFLATE stream starting at `data[pos]`; returns where it ended.
@@ -338,14 +337,14 @@ inflate_at :: fn(data: []const u8, pos: usize, out: ^List(u8), limit: usize) -> 
         }
     }
     align(&z)
-    return z.pos
+    z.pos
 }
 
 /// Decompresses the raw DEFLATE stream at the start of `data`, appending the output to
 /// `out`. Returns the number of bytes of `data` the stream took: anything after it is not
 /// read.
 pub inflate :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LIMIT) -> Error!usize needs Alloc {
-    return inflate_at(data, 0, out, limit)
+    inflate_at(data, 0, out, limit)
 }
 
 /// Decompresses the zlib stream `data`, appending the output to `out`. Bytes after the
@@ -363,12 +362,11 @@ pub zlib_decompress :: fn(data: []const u8, out: ^List(u8), limit: usize = NO_LI
     want := (u32(data[end]) << 24) | (u32(data[end + 1]) << 16) | (u32(data[end + 2]) << 8) | u32(data[end + 3])
     if adler32.checksum(out[start..]) is not want { return !.Checksum }
     if end + 4 is not data.len { return !.Malformed(end + 4) }
-    return
 }
 
 // A little-endian u32 at `data[i]`.
 le32 :: fn(data: []const u8, i: usize) -> u32 {
-    return u32(data[i]) | (u32(data[i + 1]) << 8) | (u32(data[i + 2]) << 16) | (u32(data[i + 3]) << 24)
+    u32(data[i]) | (u32(data[i + 1]) << 8) | (u32(data[i + 2]) << 16) | (u32(data[i + 3]) << 24)
 }
 
 // Skips a zero-terminated field of a gzip header; the offset after it.
@@ -378,7 +376,7 @@ skip_string :: fn(data: []const u8, pos: usize) -> Error!usize {
         if data[i] is 0 { return i + 1 }
         i += 1
     }
-    return !.Truncated
+    !.Truncated
 }
 
 /// Decompresses the gzip data `data`, which may hold several members one after another,
@@ -471,7 +469,7 @@ len_sym_table :: fn() -> [259]u8 {
             if s < 28 or l is 258 { t[l] = s.wrap(u8) }
         }
     }
-    return t
+    t
 }
 
 // The distance symbol of distances 1..256 (index d - 1), and of longer ones (index
@@ -487,12 +485,12 @@ dist_sym_table :: fn(shift: u32) -> [256]u8 {
         while s + 1 < 30 and usize(DIST_BASE[s + 1]) <= d { s += 1 }
         t[i] = s.wrap(u8)
     }
-    return t
+    t
 }
 
 dist_sym :: fn(d: usize) -> usize {
     if d <= 256 { return usize(DIST_SYM_LO[d - 1]) }
-    return usize(DIST_SYM_HI[(d - 1) >> 7])
+    usize(DIST_SYM_HI[(d - 1) >> 7])
 }
 
 // The bit writer and the matcher's state.
@@ -519,18 +517,16 @@ put :: fn(d: ^Deflater, value: u32, n: u32) needs Alloc {
         d.bits >>= 8
         d.nbits -= 8
     }
-    return
 }
 
 // Pads to a byte boundary with zero bits.
 flush_bits :: fn(d: ^Deflater) needs Alloc {
     if d.nbits > 0 { put(d, 0, 8 - d.nbits) }
-    return
 }
 
 hash3 :: fn(b: []const u8, i: usize) -> usize {
     v := (u32(b[i]) << 16) | (u32(b[i + 1]) << 8) | u32(b[i + 2])
-    return usize((v *% 2654435761) >> (32 - HASH_BITS))
+    usize((v *% 2654435761) >> (32 - HASH_BITS))
 }
 
 // Records position `i` in the hash chains.
@@ -572,19 +568,17 @@ longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> (len: usize, dist
     }
     // A short match far back costs more than its literals.
     if best_dist is 0 or (best is 3 and best_dist > 4096) { return (len: 0, dist: 0) }
-    return (len: best, dist: best_dist)
+    (len: best, dist: best_dist)
 }
 
 literal :: fn(d: ^Deflater, i: usize) needs Alloc {
     d.syms.push(Sym(len: 0, val: u16(d.data[i])))
     if d.syms.len >= BLOCK_SYMBOLS { end_block(d, i + 1, false) }
-    return
 }
 
 match_at :: fn(d: ^Deflater, end: usize, len, dist: usize) needs Alloc {
     d.syms.push(Sym(len: len.wrap(u16), val: dist.wrap(u16)))
     if d.syms.len >= BLOCK_SYMBOLS { end_block(d, end, false) }
-    return
 }
 
 // Finds the matches of the whole input, lazily (a match is taken only if the next
@@ -630,7 +624,6 @@ lz77 :: fn(d: ^Deflater, level: u8) needs Alloc {
         }
     }
     if pending { literal(d, n - 1) }
-    return
 }
 
 // Code lengths for symbols with the frequencies `freq`, at most `max` bits long: a
@@ -783,7 +776,7 @@ rle :: fn(lengths: []const u8, syms: []u16) -> usize {
             n += 1
         }
     }
-    return n
+    n
 }
 
 CLEN_EXTRA :: [19]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
@@ -874,7 +867,6 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
     }
     d.syms.clear()
     d.block_start = end
-    return
 }
 
 // Writes the pending symbols and the end of the block with the codes of these lengths.
@@ -899,7 +891,6 @@ write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) needs Allo
         if DIST_EXTRA[ds] > 0 { put(d, (dist - usize(DIST_BASE[ds])).wrap(u32), u32(DIST_EXTRA[ds])) }
     }
     put(d, u32(lcode[256]), u32(llen[256]))
-    return
 }
 
 // Writes `bytes` as stored blocks of at most 65535 bytes each.
@@ -918,7 +909,6 @@ stored :: fn(d: ^Deflater, bytes: []const u8, last: bool) needs Alloc {
         i += n
         if i is bytes.len { break }
     }
-    return
 }
 
 /// Compresses `data` into a raw DEFLATE stream appended to `out`, at `level` 0 to 9
@@ -940,7 +930,6 @@ pub deflate :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs Alloc {
     lz77(&d, level)
     end_block(&d, data.len, true)
     flush_bits(&d)
-    return
 }
 
 /// Compresses `data` into a zlib stream appended to `out`, at `level` 0 to 9.
@@ -955,7 +944,6 @@ pub zlib_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs A
     deflate(data, out, level)
     sum := adler32.checksum(data)
     for k in 0..4 { out.push((sum >> (24 - 8 * k.wrap(u32))).wrap(u8)) }
-    return
 }
 
 /// Compresses `data` into a gzip member appended to `out`, at `level` 0 to 9. The header
@@ -969,5 +957,4 @@ pub gzip_compress :: fn(data: []const u8, out: ^List(u8), level: u8 = 6) needs A
     size := data.len.wrap(u32)
     for k in 0..4 { out.push((crc >> (8 * k.wrap(u32))).wrap(u8)) }
     for k in 0..4 { out.push((size >> (8 * k.wrap(u32))).wrap(u8)) }
-    return
 }

@@ -72,7 +72,7 @@ sin_pi :: fn(x0: f64) -> f64 {
     n = (n + 1) >> 1
     x -= f64(n) * 0.5
     x *= pi
-    return match n {
+    match n {
         1 => k_cos(x, 0.0)
         2 => k_sin(-x, 0.0, 0)
         3 => -k_cos(x, 0.0)
@@ -84,7 +84,7 @@ sin_pi :: fn(x0: f64) -> f64 {
 // the double-double gamma(x).
 lgamma_mid :: fn(x: f64) -> f64 {
     g := gamma_dd(x)
-    return dd_add(log_dd(g.0), ln2_mul(f64(g.1))).0
+    dd_add(log_dd(g.0), ln2_mul(f64(g.1))).0
 }
 
 // lgamma(x) for x >= 8 as a double-double. Stirling:
@@ -100,7 +100,7 @@ lgamma_big :: fn(x: f64) -> (f64, f64) {
     y := z * z
     w := LGM_W0 + z * (LGM_W1 + y * (LGM_W2 + y * (LGM_W3 + y * (LGM_W4 + y * (LGM_W5 + y * LGM_W6)))))
     r := dd_sub(dd_mul_d(l1, x), dd_mul_d(l1, 0.5))
-    return dd_add(r, (w, 0.0))
+    dd_add(r, (w, 0.0))
 }
 
 // lgamma(x) for x >= 2**-60.
@@ -130,7 +130,7 @@ lgamma_pos :: fn(x: f64) -> f64 {
         }
         return lgamma_mid(x)
     }
-    return lgamma_big(x).0
+    lgamma_big(x).0
 }
 
 // lgamma(x) and the sign of gamma(x).
@@ -168,7 +168,7 @@ lgamma_r :: fn(x: f64) -> (f64, i8) {
     } else {
         t = -t
     }
-    return (dd_sub((log(pi / (t * ax)), 0.0), lgamma_big(ax)).0, sg)
+    (dd_sub((log(pi / (t * ax)), 0.0), lgamma_big(ax)).0, sg)
 }
 
 /// The natural logarithm of the absolute value of the gamma function at `x`.
@@ -186,5 +186,5 @@ pub lgamma :: fn(x: f64) -> f64 => lgamma_r(x).0
 /// so on. The sign at the pole `-0` is -1, that at `+0` is 1.
 pub lgamma_sign :: fn(x: f64) -> (value: f64, sign: i8) {
     r := lgamma_r(x)
-    return (value: r.0, sign: r.1)
+    (value: r.0, sign: r.1)
 }

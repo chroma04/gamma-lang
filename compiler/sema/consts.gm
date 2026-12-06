@@ -22,7 +22,7 @@ const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> 
         return t
     }
     s.unsupported(e.span, "this constant expression")
-    return null
+    null
 }
 
 /// Checks the default value `d` of a field of type `ty`.
@@ -102,7 +102,7 @@ const_check :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
     }
     t := expected else return null
     if e.kind in (.Ident(_), .Field(_)) and s.fn_ref(module, e, t) is not null { return t }
-    return if s.untyped_fits(module, e, t) { t } else { null }
+    if s.untyped_fits(module, e, t) { t } else { null }
 }
 
 /// `bool`, or an optional `bool` if that is expected.
@@ -110,13 +110,13 @@ expect_bool :: fn(s: ^Sema, expected: ?Ty) -> ?Ty needs Alloc {
     b := s.tys.bool_ty()
     x := expected else return b
     if x is b or s.tys.kind(x) is .Optional(b) { return x }
-    return null
+    null
 }
 
 /// `t` if it is the expected type (or nothing is expected), else `null`.
 expect_type :: fn(s: ^const Sema, t: Ty, expected: ?Ty) -> ?Ty {
     x := expected else return t
-    return if x is t { t } else { null }
+    if x is t { t } else { null }
 }
 
 pub(package) suffix_type :: fn(s: ^Sema, suffix: syntax.IntSuffix) -> Ty needs Alloc => match suffix {
@@ -145,7 +145,7 @@ const_array :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) ->
         .Positional(x) := arg.kind else return null
         if s.const_check(module, &x, elem) is null { return null }
     }
-    return s.expect_type(t, expected)
+    s.expect_type(t, expected)
 }
 
 /// The type a construction's prefixes and callee spell, with `[_]` standing for `n`
@@ -208,7 +208,7 @@ const_construction :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, args:
     for i, g in enumerate(given.items) {
         if not g and not (i < defaults.len and defaults[i]) { return null }
     }
-    return s.expect_type(t, expected)
+    s.expect_type(t, expected)
 }
 
 /// Whether field `f` of struct `id` may be named in `module` (§3.3).
@@ -244,7 +244,7 @@ untyped_if_plain :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?UntypedR
     r := s.try_untyped(module, e)
     s.quiet_untyped = was
     if s.l.diags.list.len is not errors or r is .Failed { return null }
-    return r
+    r
 }
 
 /// Whether the exact value `q` converts to a finite value of float type `t`.
@@ -258,7 +258,7 @@ float_finite :: fn(s: ^const Sema, q: Rat, t: Ty) -> bool needs Alloc {
         x := q.to_f32()
         return x - x is 0.0
     }
-    return false
+    false
 }
 
 syntax :: import "../syntax"

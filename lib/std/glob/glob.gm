@@ -66,7 +66,7 @@ pub Entry :: struct {
 char_at :: fn(s: string, i: usize) -> (rune: u32, len: usize) {
     if s[i] < 0x80 { return (rune: u32(s[i]), len: 1) }
     if d := unicode.decode_rune(s[i..]) { return (rune: d.rune, len: d.len) }
-    return (rune: 0xFFFD, len: 1)
+    (rune: 0xFFFD, len: 1)
 }
 
 // The index after the `]` that closes the set opening at `p[i]` (a `[`), or null if
@@ -83,7 +83,7 @@ set_end :: fn(p: string, i: usize) -> ?usize {
         if p[j] is ']' { return j + 1 }
         j += 1
     }
-    return null
+    null
 }
 
 // Whether the set `p[i..end]` (from its `[` to after its `]`) contains `c`.
@@ -109,7 +109,7 @@ in_set :: fn(p: string, i: usize, end: usize, c: u32) -> bool {
         }
         if c >= lo.rune and c <= hi { found = true }
     }
-    return found is not negated
+    found is not negated
 }
 
 // The index of the first `{` of `p` that has a closing `}`, its alternatives' bounds
@@ -133,7 +133,7 @@ first_brace :: fn(p: string) -> ?(open: usize, close: usize) {
         }
         i += 1
     }
-    return null
+    null
 }
 
 // The index of the `}` closing the `{` at `p[i]`, or null.
@@ -159,7 +159,7 @@ brace_end :: fn(p: string, i: usize) -> ?usize {
         }
         j += 1
     }
-    return null
+    null
 }
 
 // Whether the component pattern `p`, which has no braces, matches all of `s`. The usual
@@ -214,7 +214,7 @@ match_simple :: fn(p: string, s: string) -> bool {
         pi = sp
     }
     while pi < p.len and p[pi] is '*' { pi += 1 }
-    return pi is p.len
+    pi is p.len
 }
 
 // Whether the component pattern `p` matches all of `s`.
@@ -255,7 +255,7 @@ match_part :: fn(p: string, s: string) -> bool {
         }
         i += 1
     }
-    return false
+    false
 }
 
 // Whether a component pattern may match a hidden name: it starts with a literal `.`.
@@ -264,7 +264,7 @@ dot_ok :: fn(p: string) -> bool => p.starts_with(".") or p.starts_with("\\.")
 // Whether component pattern `p` matches the name `s`, with the rule for hidden names.
 match_name :: fn(p: string, s: string, hidden: bool) -> bool {
     if not hidden and s.len > 0 and s[0] is '.' and not dot_ok(p) { return false }
-    return match_part(p, s)
+    match_part(p, s)
 }
 
 // Whether `p` holds a wildcard (and so is not a literal name).
@@ -281,7 +281,7 @@ has_wildcard :: fn(p: string) -> bool {
         if c is '{' and brace_end(p, i) is not null { return true }
         i += 1
     }
-    return false
+    false
 }
 
 // ---------------------------------------------------------------------------------
@@ -295,7 +295,7 @@ next_part :: fn(t: string, i: usize) -> ?(part: string, next: usize) {
     if j >= t.len { return null }
     k := j
     while k < t.len and t[k] is not '/' { k += 1 }
-    return (part: t[j..k], next: k)
+    (part: t[j..k], next: k)
 }
 
 /// Whether the path `path` matches `pattern` as a whole. The two are compared component
@@ -303,7 +303,7 @@ next_part :: fn(t: string, i: usize) -> ?(part: string, next: usize) {
 /// absolute path and a relative one only a relative path.
 pub matches :: fn(pattern: string, path: string, hidden: bool = false) -> bool {
     if pattern.starts_with("/") is not path.starts_with("/") { return false }
-    return match_from(pattern, 0, path, 0, hidden)
+    match_from(pattern, 0, path, 0, hidden)
 }
 
 match_from :: fn(pattern: string, pi: usize, path: string, si: usize, hidden: bool) -> bool {
@@ -331,7 +331,7 @@ match_from :: fn(pattern: string, pi: usize, path: string, si: usize, hidden: bo
     }
     sp := next_part(path, si) else return false
     if not match_name(pp.part, sp.part, hidden) { return false }
-    return match_from(pattern, pp.next, path, sp.next, hidden)
+    match_from(pattern, pp.next, path, sp.next, hidden)
 }
 
 // ---------------------------------------------------------------------------------
@@ -375,7 +375,7 @@ push_name :: fn(w: ^Walker, name: string) -> bool needs Alloc {
         w.path.push('/')
     }
     w.path.extend(name)
-    return true
+    true
 }
 
 // Appends the literal component `p` without its escapes.
@@ -387,7 +387,7 @@ push_literal :: fn(w: ^Walker, p: string) -> bool needs Alloc {
         w.path.push(p[i])
         i += 1
     }
-    return true
+    true
 }
 
 // Whether the path names a directory, following symbolic links.
@@ -395,7 +395,7 @@ is_dir :: fn(w: ^Walker, kind: fs.FileKind) -> bool needs Fs {
     if kind is .Dir { return true }
     if kind is not .Symlink { return false }
     info := Fs.stat(w.path.items) else return false
-    return info.kind is .Dir
+    info.kind is .Dir
 }
 
 // Matches the pattern from byte `pi` against the directory in the path.

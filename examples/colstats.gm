@@ -38,7 +38,6 @@ column :: fn(text: string, name: string, values: ^List(f64)) -> Error!() needs A
         }
         line += 1
     }
-    return
 }
 
 report :: fn(values: []f64) needs Out {
@@ -77,7 +76,7 @@ main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
         return 1
     }
     report(values.items)
-    return 0
+    0
 }
 
 test "a column's values" {

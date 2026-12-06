@@ -41,7 +41,7 @@ rule_table :: fn(rule: string) -> [2][9]bool {
             trap("bad rule string")
         }
     }
-    return table
+    table
 }
 
 RULE :: rule_table("B3/S23")
@@ -64,7 +64,7 @@ neighbors :: fn(g: ^const Grid, x, y: usize) -> usize {
             if g.cells[(y + dy) % H][(x + dx) % W] { n += 1 }
         }
     }
-    return n
+    n
 }
 
 /// The next generation; `g` is not modified.
@@ -76,7 +76,7 @@ step :: fn(g: ^const Grid) -> Grid {
             next.cells[y][x] = RULE[alive][neighbors(g, x, y)]
         }
     }
-    return next
+    next
 }
 
 population :: fn(g: ^const Grid) -> usize {
@@ -86,7 +86,7 @@ population :: fn(g: ^const Grid) -> usize {
             if cell { n += 1 }
         }
     }
-    return n
+    n
 }
 
 /// Draws the pattern text into the grid with its top-left corner at (ox, oy).
@@ -140,7 +140,7 @@ main :: fn() -> u8 needs Out + Err + Fs + Alloc + Env {
         gen += 1
         print("\n")
     }
-    return 0
+    0
 }
 
 test "rule table is Conway's" {

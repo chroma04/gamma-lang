@@ -335,5 +335,5 @@ first_file_of :: fn(w: ^Walker, m: usize) -> ?source.FileId needs Alloc {
     for i in 0..sm.files.len {
         if load.parent(sm.files[i].path) is dir { return i.to(u32) }
     }
-    return null
+    null
 }

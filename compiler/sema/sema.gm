@@ -625,7 +625,7 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         nested_owner: hash_map.hash_map(u32, u32),
     )
     s.effects.push(EffectInfo(name: "..", module: 0, params: empty_slice(u32), ops: empty_slice(OpInfo)))
-    return s
+    s
 }
 
 /// The default number of steps of one compile-time evaluation (§17.3).
@@ -635,7 +635,7 @@ STEP_BUDGET :: u64(50_000_000)
 /// produced for its arguments, once it is.
 pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
     if d := s.inst_defs.get(f) { return d }
-    return s.defs[f]
+    s.defs[f]
 }
 
 /// The function id that stands for "no function" where code outside any function (a
@@ -645,7 +645,7 @@ pub NO_FN :: u32(0xFFFF_FFFF)
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
     if inst := s.fns[f].instance { return inst.template }
-    return f
+    f
 }
 
 /// The function whose frame holds the local that an upvar `levels` frames up from `f`
@@ -656,7 +656,7 @@ pub frame_up :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
         if usize(cur) >= s.defs.len { return null }
         cur = s.defs[cur].parent else return null
     }
-    return cur
+    cur
 }
 
 /// Records the body produced for instance `f`.
@@ -672,7 +672,7 @@ pub add_const :: fn(s: ^Sema, c: tir.ConstDef) -> u32 needs Alloc {
     id := s.consts.len.to(u32)
     s.consts.push(c)
     s.const_ids.put((c.span, c.ty), id)
-    return id
+    id
 }
 
 /// The prefix of the message of every construct gamma cannot check yet.
@@ -684,7 +684,7 @@ pub in_generic_scope :: fn(s: ^const Sema) -> bool {
     for p in s.type_params {
         if s.tys.has_param(p.ty) { return true }
     }
-    return false
+    false
 }
 
 /// Reports that gamma cannot check `what` yet.
@@ -727,7 +727,7 @@ prelude_template :: fn(s: ^Sema, name: string) -> ?u32 needs Load {
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, name) else return null
     .GenericType(template) := s.resolve_decl(d) else return null
-    return template
+    template
 }
 
 /// The effect `name` of the core prelude (`Out`, `Test`, ...), if it declares one.
@@ -735,7 +735,7 @@ pub prelude_effect :: fn(s: ^Sema, name: string) -> ?types.EffectRef needs Load 
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, name) else return null
     .Effect(eff) := s.resolve_decl(d) else return null
-    return types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
+    types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
 }
 
 /// The core library's `Range` or `RangeIncl`.
@@ -747,21 +747,21 @@ prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
     template := s.prelude_template(name) else return null
     if s.tys.template(id) is not template or args.len is 0 { return null }
     .Type(e) := args[0] else return null
-    return e
+    e
 }
 
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
 pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
     if e := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
     if e := s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
-    return null
+    null
 }
 
 /// The default value of field `i` of struct `id`, if it has one.
 pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
     exprs := s.adts[id].default_exprs
     if i >= exprs.len { return null }
-    return exprs[i]
+    exprs[i]
 }
 
 /// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
@@ -769,7 +769,7 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
     info := &s.effects[eff]
     if not s.l.modules[info.module].is_prelude { return false }
-    return info.name is not "Test" and info.name in CORE_EFFECTS
+    info.name is not "Test" and info.name in CORE_EFFECTS
 }
 
 /// Resolves the declarations of every loaded module, as checking does before it checks
@@ -798,7 +798,7 @@ pub state :: fn(s: ^Sema, id: usize) -> DeclState needs Alloc {
     if s.states[id] is .Unresolved and s.l.decls[id].item.kind is .Intrinsic(_) {
         if .Module(m) := s.l.decls[id].state { s.states[id] = .Done(.Module(m)) }
     }
-    return s.states[id]
+    s.states[id]
 }
 
 set_state :: fn(s: ^Sema, id: usize, v: DeclState) needs Alloc {
@@ -861,7 +861,7 @@ is_structural_alias :: fn(s: ^const Sema, id: usize) -> bool {
     if d.item.attrs.len > 0 { return false }
     .Binding(b) := d.item.kind else return false
     if b.ty is not null { return false }
-    return match b.init.kind {
+    match b.init.kind {
         .OptionalType(_), .PtrType(_), .SliceType(_), .ManyPtrType(_), .ArrayType(_), .ErrorUnionType(_), .FnType(_) => true
         _ => false
     }
@@ -1027,7 +1027,7 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name))
         }
     }
-    return v
+    v
 }
 
 /// Records `#tied(p)` or `#invalidates(p, …)` on function `f` (§15.7). Each argument names a
@@ -1189,7 +1189,7 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
             }
         }
     }
-    return s.declare_const_or_type(module, name, b.ty, init)
+    s.declare_const_or_type(module, name, b.ty, init)
 }
 
 /// A binding whose initializer is a type expression (an alias) or a typed constant.
@@ -1276,7 +1276,7 @@ pub non_constant_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
         }
         if is_bad and bad is null { bad = x }
     })
-    return bad
+    bad
 }
 
 /// Calls `f` on `t` and every type it is built from (not through definitions).
@@ -1435,5 +1435,5 @@ hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?(ty: Ty, vis:
             }
         }
     })
-    return found
+    found
 }

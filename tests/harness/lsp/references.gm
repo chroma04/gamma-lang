@@ -60,7 +60,7 @@ Package :: struct {
 /// Writes the files of the package in the directory `dir`.
 package :: fn(t: ^kit.T, dir: string) -> kit.Fail!Package needs kit.Run {
     _ = try put(t, dir, "gamma.toml", "name = \"pkg\"\nversion = \"0.1.0\"\n")
-    return Package(
+    Package(
         dir: dir,
         util: try put(t, dir, "util/util.gm", UTIL),
         main: try put(t, dir, "main.gm", MAIN),
@@ -92,16 +92,16 @@ expect_locations :: fn(t: ^kit.T, what: string, locs: json.Value, root: string, 
     found.items.sort_by(fn(a, b: ^const Loc) -> bool {
         if a.file is not b.file { return a.file < b.file }
         if a.line is not b.line { return a.line < b.line }
-        return a.character < b.character
+        a.character < b.character
     })
     got := list(string)
     for loc in found { got.push(str.format("{}:{}:{}", loc.file, loc.line, loc.character)) }
-    return t.expect_text(what, str.join(expected, "\n"), str.join(got.items, "\n"))
+    t.expect_text(what, str.join(expected, "\n"), str.join(got.items, "\n"))
 }
 
 /// The parameters of a references request.
 refs_params :: fn(path: string, line, character: u64, declaration: bool) -> string needs Alloc {
-    return at_with(path, line, character, str.format("\"context\":{{\"includeDeclaration\":{}}}", declaration))
+    at_with(path, line, character, str.format("\"context\":{{\"includeDeclaration\":{}}}", declaration))
 }
 
 references_cross_module_boundaries :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -141,7 +141,6 @@ references_cross_module_boundaries :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     refs = try l.result("textDocument/references", refs_params(p.lone, 2, 24, true))
     try expect_locations(t, "references in lone", refs, dir, [_]string("lone/lone.gm:0:0", "lone/lone.gm:2:23"))
     try l.shutdown()
-    return
 }
 
 references_include_path_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -162,5 +161,4 @@ references_include_path_dependencies :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
     refs = try l.result("textDocument/references", refs_params(dep, 0, 5, false))
     try expect_locations(t, "references from the dependency", refs, dir, empty_slice(string))
     try l.shutdown()
-    return
 }

@@ -8,7 +8,7 @@ fn_from_addr :: fn(m: ^const Machine, addr: u64) -> ?u32 {
     if addr < CODE_BASE or (addr - CODE_BASE) % 16 is not 0 { return null }
     id := (addr - CODE_BASE) / 16
     if id >= u64(m.s.fns.len) { return null }
-    return id.to(u32)
+    id.to(u32)
 }
 
 /// What the interpreter needs to know about function `f`.
@@ -18,7 +18,7 @@ fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
     if i < m.infos.len {
         if x := m.infos[i] { return x }
     }
-    return m.make_fn_info(f)
+    m.make_fn_info(f)
 }
 
 /// The `FnInfo` of `f`, made on its first call: its body is lowered and compiled then.
@@ -47,7 +47,7 @@ make_fn_info :: fn(m: ^Machine, f: u32) -> ^FnInfo needs Alloc {
         made.vm = c
         made.frame_size = c.size
     }
-    return made
+    made
 }
 
 /// The layout of a frame with `locals`: each at an offset aligned for it, except that a
@@ -73,13 +73,13 @@ make_info :: fn(m: ^Machine, f: u32, locals: []const tir.LocalDecl, body: ?^Expr
         aligns.push(m.align(l.ty).max(1))
         top += if word { 8 } else { n }
     }
-    return new(FnInfo(offsets: offs.items, sizes: sizes.items, aligns: aligns.items, addressed: addressed.items, store_size: top, cost: 0))
+    new(FnInfo(offsets: offs.items, sizes: sizes.items, aligns: aligns.items, addressed: addressed.items, store_size: top, cost: 0))
 }
 
 /// The frame with handle `h`.
 frame_of :: fn(m: ^const Machine, h: u64) -> ?^Frame {
     if h is 0 or h > u64(m.frames.len) { return null }
-    return m.frames[us(h - 1)]
+    m.frames[us(h - 1)]
 }
 
 /// A new frame for a call of `fn_id` (with `info`) whose result goes to `ret`, with its
@@ -105,7 +105,7 @@ new_frame :: fn(m: ^Machine, fn_id: u32, info: ^FnInfo, ret: []u8, env: ?^Frame,
     m.next_frame += 1
     // A handle is given when a function value or handler value first captures the frame.
     fr.handle = 0
-    return fr
+    fr
 }
 
 /// A frame for `new_frame` when none is kept for reuse: it goes to the pool, which
@@ -116,7 +116,7 @@ alloc_frame :: fn(m: ^Machine, info: ^FnInfo, ret: []u8) -> ^Frame needs Alloc {
     fr.next_free = m.frame_pool
     m.frame_pool = fr
     m.pooled += 1
-    return fr
+    fr
 }
 
 /// Gives `fr` room for the addresses of `n` locals.
@@ -137,7 +137,7 @@ frame_handle :: fn(m: ^Machine, fr: ^Frame) -> u32 needs Alloc {
         m.frames.push(fr)
         fr.handle = m.frames.len.to(u32)
     }
-    return fr.handle
+    fr.handle
 }
 
 /// Ends frame `fr`: its allocations die and its handle is free again.
@@ -181,7 +181,7 @@ end_frame_slow :: fn(m: ^Machine, fr: ^Frame) needs Alloc {
 frame_up :: fn(fr: ^Frame, levels: u32) -> ?^Frame {
     cur := fr
     for _ in 0..levels { cur = cur.env else return null }
-    return cur
+    cur
 }
 
 /// The address of local `l` of frame `fr`, which needs one: made on first use.
@@ -189,7 +189,7 @@ frame_up :: fn(fr: ^Frame, levels: u32) -> ?^Frame {
 local_addr :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32) -> Flow!u64 needs Alloc {
     i := us(l)
     if fr.mem[i] is not 0 { return fr.mem[i] }
-    return m.local_alloc(span, fr, l)
+    m.local_alloc(span, fr, l)
 }
 
 /// Gives local `l` of frame `fr` memory of its own; returns its address.
@@ -202,5 +202,5 @@ local_alloc :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32) -> Flow!u6
     _ = m.mem.init(addr, fr.store[off..off + us(fr.info.sizes[i])])
     fr.mem[i] = addr
     fr.allocs.push(addr)
-    return addr
+    addr
 }

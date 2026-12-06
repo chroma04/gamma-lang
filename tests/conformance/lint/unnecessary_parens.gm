@@ -14,7 +14,7 @@ f :: fn(n: u32) -> u32 {
         z
     )
     if (P(x: n)).x > 2 { return 1 }
-    return y + z + w
+    y + z + w
 }
 
 main :: fn() needs Out {

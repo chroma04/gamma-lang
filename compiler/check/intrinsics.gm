@@ -83,7 +83,7 @@ intrinsic_type_arg :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, i: usiz
         return if cx.s.tys.is_error(t) { null } else { t }
     }
     cx.error(span, str.format("`@{}` needs a type argument", name))
-    return null
+    null
 }
 
 /// `@size_of(T)` and `@align_of(T)`.
@@ -97,7 +97,7 @@ layout_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
     if cx.layout_pending(name, t, span) { return error_expr(cx.s, span) }
     l := cx.s.layout(t)
     v := if name is "size_of" { l.size } else { l.align }
-    return tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(v)), span)
+    tir.mk(cx.s.tys.usize_ty(), .Int(bigint.from_u64(v)), span)
 }
 
 /// Whether the layout of `t` is still being resolved (and so not known); reports the
@@ -105,7 +105,7 @@ layout_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
 layout_pending :: fn(cx: ^FnCx, name: string, t: Ty, span: source.Span) -> bool needs Alloc {
     id := cx.s.pending_layout(t) else return false
     cx.error(span, str.format("`@{}` needs the layout of `{}`, which depends on this value: the declarations form a cycle (§3.4)", name, cx.s.tys.adt_name(id)))
-    return true
+    true
 }
 
 /// `@min_value(T)` and `@max_value(T)`.
@@ -123,7 +123,7 @@ limit_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sour
         cx.error(span, str.format("`@{}` takes an integer type, not `{}`", name, cx.show(t)))
         return error_expr(cx.s, span)
     }
-    return tir.mk(t, .Int(v), span)
+    tir.mk(t, .Int(v), span)
 }
 
 /// `@sqrt(x)`, `@fma(a, b, c)` on floats and the bit operations on integers.
@@ -196,7 +196,7 @@ numeric_intrinsic :: fn(cx: ^FnCx, n: string, args: []const ast.Arg, span: sourc
         "rotr" => { op = .Rotr }
         _ => {}
     }
-    return tir.mk(ty, .Builtin(op, vals.items), span)
+    tir.mk(ty, .Builtin(op, vals.items), span)
 }
 
 /// The core library's `MemoryOrder` type.
@@ -206,7 +206,7 @@ memory_order_ty :: fn(cx: ^FnCx) -> Ty needs Load {
             if .Type(t) := cx.s.resolve_decl(d) { return t }
         }
     }
-    return cx.s.tys.intern(.Error)
+    cx.s.tys.intern(.Error)
 }
 
 /// The atomic (§19.6) and volatile (§19.5) intrinsics.
@@ -359,7 +359,7 @@ atomic_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sou
         .AtomicCas => tys.optional(elem)
         _ => tys.unit()
     }
-    return tir.mk(ty, .Builtin(op, vals.items), span)
+    tir.mk(ty, .Builtin(op, vals.items), span)
 }
 
 /// `@hash(x, seed)`.
@@ -383,7 +383,7 @@ hash_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
         return tir.mk(u64_ty, .Builtin(.Hash, vals.items), span)
     }
     cx.error(span, "`@hash(x, seed)` takes a value and a `u64` seed")
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `@prefetch(p)`: a hint that `p` will be read soon; it has no effect on the program.
@@ -399,7 +399,7 @@ prefetch_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) ->
         return block_of(cx.s, stmts.items, span)
     }
     cx.error(span, "`@prefetch` takes one pointer: `@prefetch(p)`")
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `@variants(U)`: every variant of a union without payloads, as an array.
@@ -425,7 +425,7 @@ variants_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: s
     for i in 0..uv.variants.len {
         elems.push(tir.mk(t, .Variant(tir.VariantExpr(variant: i.to(u32), payload: null)), span)^)
     }
-    return tir.mk(tys.array(u64(elems.len), t), .Array(elems.items), span)
+    tir.mk(tys.array(u64(elems.len), t), .Array(elems.items), span)
 }
 
 /// `@variant_name(x)`: the name of the variant `x` holds.
@@ -450,7 +450,7 @@ variant_name_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span
         body := tir.mk(tys.string_ty(), .Str(uv.variants[i].name), span)
         arms.push(tir.Arm(pat: pat, guard: null, body: body))
     }
-    return tir.mk(tys.string_ty(), .Match(x, arms.items), span)
+    tir.mk(tys.string_ty(), .Match(x, arms.items), span)
 }
 
 /// A system operation: its parameter types and its result type.
@@ -463,14 +463,14 @@ SysSig :: struct {
 tys1 :: fn(a: Ty) -> []Ty needs Alloc {
     l := list(Ty)
     l.push(a)
-    return l.items
+    l.items
 }
 
 tys2 :: fn(a, b: Ty) -> []Ty needs Alloc {
     l := list(Ty)
     l.push(a)
     l.push(b)
-    return l.items
+    l.items
 }
 
 tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
@@ -478,7 +478,7 @@ tys3 :: fn(a, b, c: Ty) -> []Ty needs Alloc {
     l.push(a)
     l.push(b)
     l.push(c)
-    return l.items
+    l.items
 }
 
 tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
@@ -488,7 +488,7 @@ tys5 :: fn(a, b, c, d, e: Ty) -> []Ty needs Alloc {
     l.push(c)
     l.push(d)
     l.push(e)
-    return l.items
+    l.items
 }
 
 /// The system operation `@name(..)` of the core library, if there is one.
@@ -509,7 +509,7 @@ sys_sig :: fn(tys: ^types.Types, name: string) -> ?SysSig needs Alloc {
         if tir.sys_name(op) is name { found = op }
     }
     op := found else return null
-    return match op {
+    match op {
         .Read => SysSig(op: .Read, params: tys1(buf), ret: i64_ty)
         .ClockNow => SysSig(op: .ClockNow, params: none, ret: u64_ty)
         .ClockWall => SysSig(op: .ClockWall, params: none, ret: i64_ty)
@@ -589,7 +589,7 @@ sys_intrinsic :: fn(cx: ^FnCx, name: string, sig: SysSig, args: []const ast.Arg,
         v := cx.expr(&e, t)
         vals.push(cx.coerce(v, t)^)
     }
-    return tir.mk(sig.ret, .Builtin(.Sys(sig.op), vals.items), span)
+    tir.mk(sig.ret, .Builtin(.Sys(sig.op), vals.items), span)
 }
 
 /// The entry function of a spawned thread: a plain function `^fn(arg: rawptr) needs Sys`
@@ -613,7 +613,7 @@ thread_entry_arg :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     if not ok and not tys.is_error(vt) {
         cx.error(e.span, str.format("a thread runs a `^fn(arg: rawptr) needs Sys` with the C calling convention, not `{}`", cx.show(vt)))
     }
-    return v
+    v
 }
 
 /// The positional arguments, each checked against and coerced to the matching type of `tys`;
@@ -626,7 +626,7 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
         v := cx.expr(&e, tys[i])
         vals.push(cx.coerce(v, tys[i])^)
     }
-    return vals.items
+    vals.items
 }
 
 /// The heap primitives behind the core library's allocator (`@alloc_tag`, `@alloc_check`,
@@ -662,7 +662,7 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
         _ => { params = tys3(bytes, usize_ty, usize_ty) }
     }
     vals := cx.coerced_args(params, args) else return error_expr(cx.s, span)
-    return tir.mk(ty, .Builtin(op, vals), span)
+    tir.mk(ty, .Builtin(op, vals), span)
 }
 
 /// `@copy_elems(dst, src)`: the element copy behind the core library's lists and
@@ -682,7 +682,7 @@ copy_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Ex
         }
     }
     cx.error(span, "`@copy_elems` takes a slice and a slice of the same element type: `@copy_elems(dst, src)`")
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `@offset_of(S, field)`.
@@ -713,7 +713,7 @@ offset_of_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: 
         }
     }
     cx.error(span, str.format("`{}` has no field `{}`", cx.show(t), field))
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }
 
 /// `@write(sink, template, args…)` (§21.6.1): formatting into a second-class function.
@@ -747,7 +747,7 @@ write_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^E
     }
     // The sink's effects are the effects of the `@write`.
     cx.record_effects(&sig.effects, span)
-    return cx.build_write(.Fn(sink), &template, args[2..], span)
+    cx.build_write(.Fn(sink), &template, args[2..], span)
 }
 
 /// The entries of an `@asm` operand or clobber list: `()`, one entry, or a tuple of
@@ -766,7 +766,7 @@ asm_entries :: fn(list_e: ^const ast.Expr, pairs: bool) -> []ast.Expr needs Allo
     } else {
         out.push(l^)
     }
-    return out.items
+    out.items
 }
 
 /// The value of `e` if it is a compile-time string, checked in the current scope: a
@@ -854,7 +854,7 @@ asm_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Exp
         }
     }
     if not ok { return error_expr(cx.s, span) }
-    return tir.mk(tys.unit(), .Builtin(.Asm(outputs, inputs), vals.items), span)
+    tir.mk(tys.unit(), .Builtin(.Asm(outputs, inputs), vals.items), span)
 }
 
 /// Whether `t` can be an operand of `@asm`.
@@ -865,7 +865,7 @@ asm_scalar :: fn(cx: ^FnCx, t: Ty) -> bool {
     if .Float(bits) := k { return bits is not 16 }
     if k in (.Usize, .Isize, .Bool, .Rawptr, .Ptr(_), .ManyPtr(_), .FnPtr(_)) { return true }
     if .Optional(p) := k { return cx.s.is_nullable_pointer(p) }
-    return false
+    false
 }
 
 /// The result of asking for a compile-time string.
@@ -894,7 +894,7 @@ int_limit :: fn(s: ^Sema, t: Ty, max: bool) -> ?bigint.Int needs Alloc {
     magnitude := bits - u64(signed)
     if max { return bigint.sub(bigint.shl(bigint.one(), magnitude), bigint.one()) }
     if signed { return bigint.neg(bigint.shl(bigint.one(), magnitude)) }
-    return bigint.zero()
+    bigint.zero()
 }
 
 /// `@stack_size(f)`.
@@ -909,5 +909,5 @@ stack_size_intrinsic :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) 
         return error_expr(cx.s, span)
     }
     cx.error(span, "`@stack_size` takes one function: `@stack_size(f)`")
-    return error_expr(cx.s, span)
+    error_expr(cx.s, span)
 }

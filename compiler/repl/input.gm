@@ -64,7 +64,7 @@ scan :: fn(text: string) -> Scan needs Alloc {
         if str.contains(d.message, "unterminated block comment") { s.unfinished = true }
         if str.contains(d.message, "unmatched closing") { s.stray = true }
     }
-    return s
+    s
 }
 
 /// How deeply the brackets of the tokens are nested at their end.
@@ -79,14 +79,14 @@ depth :: fn(tokens: []const syntax.Token) -> i64 {
             }
         }
     }
-    return d
+    d
 }
 
 /// Whether brackets are still open at the end of `text`.
 open_brackets :: fn(text: string) -> bool needs Alloc {
     a := arena.new()
     defer a.deinit()
-    return with a.allocator() {
+    with a.allocator() {
         s := scan(text)
         s.unfinished or depth(s.tokens) > 0
     }
@@ -98,7 +98,7 @@ open_brackets :: fn(text: string) -> bool needs Alloc {
 is_blank :: fn(text: string) -> bool needs Alloc {
     a := arena.new()
     defer a.deinit()
-    return with a.allocator() {
+    with a.allocator() {
         s := scan(text)
         blank := not s.errors
         for t in s.tokens {
@@ -126,13 +126,13 @@ parse_source :: fn(src: string, sm: ^source.SourceMap, diags: ^diag.Diagnostics)
         if first is null or d.span.lo < (first else 0) { first = d.span.lo }
     }
     if diags.has_errors() { return Parsed(file: null, first_err: first) }
-    return Parsed(file: tree, first_err: null)
+    Parsed(file: tree, first_err: null)
 }
 
 parse_items :: fn(text: string) -> Parsed needs Alloc {
     sm := source.source_map()
     diags := diag.diagnostics()
-    return parse_source(text, &sm, &diags)
+    parse_source(text, &sm, &diags)
 }
 
 parse_stmts :: fn(text: string) -> Parsed needs Alloc {
@@ -140,7 +140,7 @@ parse_stmts :: fn(text: string) -> Parsed needs Alloc {
     diags := diag.diagnostics()
     src := list(u8)
     src.write("{}{}{}", STMT_PREFIX, text, STMT_SUFFIX)
-    return parse_source(src.items, &sm, &diags)
+    parse_source(src.items, &sm, &diags)
 }
 
 is_definition :: fn(kind: ast.ExprKind) -> bool => match kind {
@@ -152,7 +152,7 @@ has_attr :: fn(attrs: []const ast.Attribute, name: string) -> bool {
     for a in attrs {
         if a.name.name is name { return true }
     }
-    return false
+    false
 }
 
 /// Reads `text` as declarations, as statements, or finds it unfinished.
@@ -160,7 +160,7 @@ classify :: fn(text: string) -> Classified needs Alloc {
     a := arena.new()
     defer a.deinit()
     c := with a.allocator() { classify_in(text) }
-    return own(c)
+    own(c)
 }
 
 classify_in :: fn(text: string) -> Classified needs Alloc {
@@ -218,7 +218,7 @@ classify_in :: fn(text: string) -> Classified needs Alloc {
         items_at_end := (items_parse.first_err else 0) >= end and items_parse.first_err is not null
         c.incomplete = stmts_at_end or items_at_end
     }
-    return c
+    c
 }
 
 /// A copy of `c` in the current allocator.
@@ -238,7 +238,7 @@ own :: fn(c: Classified) -> Classified needs Alloc {
         for b in s.bindings { copy.push(Bound(name: dupe(b.name), lo: b.lo, hi: b.hi)) }
         out.stmts = StmtInfo(bindings: copy.items, single_expr: s.single_expr)
     }
-    return out
+    out
 }
 
 /// Whether the expression `text` may change variables: it takes an address (`&x`) or
@@ -246,7 +246,7 @@ own :: fn(c: Classified) -> Classified needs Alloc {
 may_mutate :: fn(text: string) -> bool needs Alloc {
     a := arena.new()
     defer a.deinit()
-    return with a.allocator() {
+    with a.allocator() {
         tokens := scan(text).tokens
         found := false
         for i, t in enumerate(tokens) {
@@ -277,7 +277,7 @@ lookup_var :: fn(vars: []const Var, name: string) -> ?string {
     for v in vars {
         if v.name is name { return v.internal }
     }
-    return null
+    null
 }
 
 /// A name binding to rewrite: the byte range of the binding name and its new name.
@@ -300,7 +300,7 @@ rename :: fn(text: string, defs: []const Def, uses: []const Var) -> string needs
     a := arena.new()
     defer a.deinit()
     result := with a.allocator() { rename_in(text, defs, uses) }
-    return dupe(result)
+    dupe(result)
 }
 
 rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string needs Alloc {
@@ -331,7 +331,7 @@ rename_in :: fn(text: string, defs: []const Def, uses: []const Var) -> string ne
         out.extend(e.text)
         out.extend(tail)
     }
-    return out.items
+    out.items
 }
 
 /// The text to show for syntax errors in `text`: the diagnostics of whichever reading got
@@ -340,7 +340,7 @@ syntax_errors :: fn(text: string, format: diag.Format) -> string needs Alloc {
     a := arena.new()
     defer a.deinit()
     result := with a.allocator() { syntax_errors_in(text, format) }
-    return dupe(result)
+    dupe(result)
 }
 
 syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc {
@@ -368,5 +368,5 @@ syntax_errors_in :: fn(text: string, format: diag.Format) -> string needs Alloc 
         return render_region(&sm, &diags, 0, pre, text, format)
     }
     _ = parse_source(text, &sm, &diags)
-    return render_region(&sm, &diags, 0, 0, text, format)
+    render_region(&sm, &diags, 0, 0, text, format)
 }

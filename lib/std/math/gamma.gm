@@ -68,7 +68,7 @@ gamma_poly :: fn(t: (f64, f64)) -> (f64, f64) {
         n -= 1
         acc = dd_add(dd_mul(acc, t), (GAMMA_HI[n], GAMMA_LO[n]))
     }
-    return acc
+    acc
 }
 
 // Multiplies the double-double `p` by `f`, keeping |p| below 2**200 by
@@ -76,7 +76,7 @@ gamma_poly :: fn(t: (f64, f64)) -> (f64, f64) {
 gamma_step :: fn(p: (f64, f64), f: (f64, f64), sc: i32) -> ((f64, f64), i32) {
     q := dd_mul(p, f)
     if abs(q.0) > 0x1.0p200 { return ((q.0 * 0x1.0p-200, q.1 * 0x1.0p-200), sc + 200) }
-    return (q, sc)
+    (q, sc)
 }
 
 // gamma(x) as `(g, e)`: the double-double g times 2**e. It needs x finite, not
@@ -112,7 +112,7 @@ gamma_dd :: fn(x: f64) -> ((f64, f64), i32) {
         g = gamma_poly(fast_two_sum(u.0 - 1.5, u.1))
     }
     if m > 0 { return (dd_div(g, p), -sc) }
-    return (dd_mul(g, p), sc)
+    (dd_mul(g, p), sc)
 }
 
 /// The gamma function of `x`. It is `+-inf` for `+-0` (with the sign of the
@@ -138,5 +138,5 @@ pub tgamma :: fn(x: f64) -> f64 {
         return NEG_ZERO
     }
     r := gamma_dd(x)
-    return scalbn(r.0.0, r.1)
+    scalbn(r.0.0, r.1)
 }

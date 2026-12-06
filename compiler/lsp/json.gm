@@ -40,7 +40,7 @@ NULL :: Value.Null
 array :: fn(items: []const Value) -> Value needs Alloc {
     l := list(Value)
     l.extend(items)
-    return Value.Array(l.items)
+    Value.Array(l.items)
 }
 
 /// Member `key` of an object, or null if `v` is not an object or has no such member.
@@ -68,7 +68,7 @@ as_bool :: fn(v: Value) -> ?bool => match v {
 as_i64 :: fn(v: Value) -> ?i64 {
     .Number(n) := v else return null
     if n.text.index_of('.') is not null or n.text.index_of('e') is not null or n.text.index_of('E') is not null { return null }
-    return json.to_i64(n)
+    json.to_i64(n)
 }
 
 /// A non-negative integer value that fits a `u64`.
@@ -82,7 +82,7 @@ as_u64 :: fn(v: Value) -> ?u64 {
         if x > (@max_value(u64) - d) / 10 { return null }
         x = x * 10 + d
     }
-    return x
+    x
 }
 
 /// Whether `v` is the boolean `true`.
@@ -135,7 +135,7 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
 to_text :: fn(v: Value) -> string needs Alloc {
     out := list(u8)
     write_value(&out, v)
-    return out.items
+    out.items
 }
 
 str :: import "std/str"

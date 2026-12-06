@@ -32,7 +32,7 @@ const_storage :: fn(g: ^Gen, span: source.Span, t: Ty, at: source.Span) -> Unsup
     id := s.const_id(span, t) else return !unsupported(at, "a constant that was not evaluated")
     def := &s.consts[(id).wrap(usize)]
     cell := def.cell else return !unsupported(at, "a constant without a compile-time value")
-    return g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t)))
+    g.cell_storage(cell, t, str.format("{}.{}: {}", g.module_key(def.module), def.name, g.ty.show(t)))
 }
 
 /// The storage of `cell`, holding a value of type `t`; `key` names it if it has none yet.
@@ -43,7 +43,7 @@ cell_storage :: fn(g: ^Gen, cell: ^tir.Cell, t: Ty, key: string) -> string needs
     name := g.names.keyed("gm_c", key)
     g.statics_cells.push(StaticCell(cell: cell, ty: t, name: name))
     g.cell_ids.put(addr, i)
-    return name
+    name
 }
 
 /// Static storage for every cell used so far, filled by `gm_init_consts`.
@@ -155,7 +155,7 @@ gen_consts :: fn(g: ^Gen) -> Unsup!ConstsText needs sema.Load {
         }
     }
     init.extend("}\n")
-    return ConstsText(decls: decls.items, init: init.items)
+    ConstsText(decls: decls.items, init: init.items)
 }
 
 /// Writes the bytes of `v`, of type `t`, at `off` in `out`, and records its pointers.
@@ -302,13 +302,13 @@ place_reloc :: fn(g: ^Gen, pl: tir.Place, pointee: Ty, off: u64) -> Unsup!Reloc 
             _ => return !unsupported(source.DUMMY, "a compile-time pointer into this value")
         }
     }
-    return Reloc(offset: off, target: g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off)), addend: addend)
+    Reloc(offset: off, target: g.cell_storage(pl.cell, root, str.format("{}+{}", g.cell_referrer, off)), addend: addend)
 }
 
 /// The type of the value in `cell` if it already has storage.
 cell_type :: fn(g: ^Gen, cell: ^tir.Cell) -> ?Ty {
     i := g.cell_ids.get(usize(cell.addr())) else return null
-    return g.statics_cells[(i).to(usize)].ty
+    g.statics_cells[(i).to(usize)].ty
 }
 
 /// Stores the `n` low bytes of `v` at `off`, in the target's byte order.

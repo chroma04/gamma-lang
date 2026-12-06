@@ -43,7 +43,7 @@ borrowed_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     for i, p in enumerate(def.params) {
         if out[i] and p in touched { out[i] = false }
     }
-    return out.items
+    out.items
 }
 
 /// For each parameter of `f`: whether it is passed by address, `f` never writes it, takes
@@ -58,7 +58,7 @@ steady_params :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
     // A copy: callers adjust it.
     copy := list(bool)
     for x in all[f] { copy.push(x) }
-    return copy.items
+    copy.items
 }
 
 compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
@@ -118,7 +118,7 @@ compute_steady :: fn(g: ^Gen) -> List([]bool) needs sema.Load {
             }
         }
     }
-    return steady
+    steady
 }
 
 /// Whether argument `a` of a call in `caller` is a value that nothing can write while the
@@ -133,7 +133,7 @@ steady_arg :: fn(g: ^Gen, caller: u32, a: ^Expr, written: []const u32, captured:
     // a value that is steady itself (or the caller is pure, and so is the callee, which
     // then reads it in place regardless).
     if l := g.prog.s.root_local(a) { return l not in written and captured.get((caller, l)) is null }
-    return g.is_const_arg(a)
+    g.is_const_arg(a)
 }
 
 /// Whether `f` is pure in the sense of the file's comment: a named function or a literal
@@ -150,7 +150,7 @@ is_pure :: fn(g: ^Gen, f: u32) -> bool needs sema.Load {
         if b := def.body { r = g.pure_expr(b) }
     }
     g.pure_memo.put(f, if r { 3 } else { 2 })
-    return r
+    r
 }
 
 pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
@@ -178,7 +178,7 @@ pure_expr :: fn(g: ^Gen, e: ^Expr) -> bool needs sema.Load {
     }
     if not ok { return false }
     tir.for_each_child(e, fn(x: ^Expr) { ok = ok and g.pure_expr(x) })
-    return ok
+    ok
 }
 
 pure_block :: fn(g: ^Gen, b: ^tir.Block) -> bool needs sema.Load {
@@ -201,7 +201,7 @@ pure_block :: fn(g: ^Gen, b: ^tir.Block) -> bool needs sema.Load {
         if not ok { return false }
     }
     if t := b.tail { return g.pure_expr(t) }
-    return true
+    true
 }
 
 /// True if `place` is (part of) a local of the function itself, not reached through a

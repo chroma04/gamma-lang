@@ -6,12 +6,12 @@ Fail :: union { Bad }
 check :: fn(n: u32) -> Fail!() {
     if n > 9 { return !.Bad }
     if n is 0 { return () }             //~ WARNING [needless-unit-return]
-    return ()                           //~ WARNING [needless-unit-return]
+    return ()                           //~ WARNING [needless-unit-return] //~ WARNING [needless-return]
 }
 
 stop :: fn(n: u32) {
     if n is 0 { return }
-    f := fn() { return () }             //~ WARNING [needless-unit-return]
+    f := fn() { return () }             //~ WARNING [needless-unit-return] //~ WARNING [needless-return]
     f()
 }
 

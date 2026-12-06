@@ -54,7 +54,7 @@ all_documents :: fn(root: string) -> []string needs Alloc + Fs {
     out := list(string)
     out.extend(CHECKED_DOCS)
     library_files(root, "lib", &out)
-    return out.items
+    out.items
 }
 
 library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
@@ -74,7 +74,7 @@ library_files :: fn(root, rel: string, out: ^List(string)) needs Alloc + Fs {
 document_text :: fn(root, doc: string) -> ?string needs Alloc + Fs {
     text := fs.read_all(kit.join(root, doc)) else return null
     if not doc.ends_with(".gm") { return text }
-    return doc_comments(text) else null
+    doc_comments(text) else null
 }
 
 /// The doc comments of a source file as a Markdown document with the file's line numbers:
@@ -108,7 +108,7 @@ doc_comments :: fn(source: string) -> string!string needs Alloc {
         }
         out.push('\n')
     }
-    return out.items
+    out.items
 }
 
 doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -122,7 +122,6 @@ doc_comment_documents :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     // Indented continuation lines of a list item are not code.
     _ = doc_comments("//! - item\n//!   more\n") else e => return !t.fail("{}", e)
-    return
 }
 
 Kind :: union { Run, Test, Error }
@@ -171,7 +170,7 @@ fences :: fn(text: string) -> string!List(Fence) needs Alloc {
         }
     }
     if is_open { return !str.format("line {}: unclosed code block", start) }
-    return out
+    out
 }
 
 /// The blocks of the document `doc` with text `text` that are checked.
@@ -211,7 +210,7 @@ blocks :: fn(doc, text: string) -> string!List(Block) needs Alloc {
         }
         out.push(Block(name: name, kind: kind, code: f.body, expected: null))
     }
-    return out
+    out
 }
 
 fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -226,7 +225,6 @@ fence_parsing :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         !_ => {}
         _ => return !t.fail("an unclosed block was accepted")
     }
-    return
 }
 
 /// Every checked document has well-formed fences, block kinds and output blocks.
@@ -241,7 +239,6 @@ documents_are_well_formed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return
 }
 
 /// The block `name` (`<document>:<line>`).
@@ -253,7 +250,7 @@ find_block :: fn(t: ^kit.T, name: string) -> kit.Fail!Block needs Alloc + Fs {
     for b in bs {
         if b.name is name { return b }
     }
-    return !t.fail("{} has no block {}", doc, name)
+    !t.fail("{} has no block {}", doc, name)
 }
 
 /// Checks one block, as its kind says.
@@ -276,7 +273,6 @@ doc_example :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if t.cfg.c { try check_lane(t, dir, &block, "[C back end]", [_]string("run", "--backend=c"), &problems) }
     }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return
 }
 
 check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args: []const string, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
@@ -290,7 +286,6 @@ check_lane :: fn(t: ^kit.T, dir: string, block: ^const Block, lane: string, args
             problems.write("{} output differs.\nexpected:\n{}actual:\n{}\n", lane, expected, out.out)
         }
     }
-    return
 }
 
 /// `gamma args… example.gm`, run in `dir`.
@@ -298,7 +293,7 @@ gamma_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Command need
     c := t.gamma(args)
     c.arg("example.gm")
     c.dir = dir
-    return c
+    c
 }
 
 /// `name` with everything but ASCII letters and digits replaced by `_`.
@@ -311,7 +306,7 @@ sanitize :: fn(name: string) -> string needs Alloc {
         }
         out.push(if keep { c } else { '_' })
     }
-    return out.items
+    out.items
 }
 
 /// Checks that the errors `gamma check` reports are exactly on the `// error:` lines.
@@ -350,5 +345,4 @@ check_error :: fn(t: ^kit.T, block: ^const Block, dir: string) -> kit.Fail!() ne
         if not found { problems.write("line {} is marked `// error:` but gets no error\n", m) }
     }
     if problems.len > 0 { return !t.fail("{}\ndiagnostics:\n{}", string(problems.items), out.err) }
-    return
 }

@@ -21,7 +21,7 @@ k_log1p :: fn(f: f64) -> f64 {
     t2 := z * (LG1 + w * (LG3 + w * (LG5 + w * LG7)))
     r := t2 + t1
     hfsq := 0.5 * f * f
-    return s * (hfsq + r)
+    s * (hfsq + r)
 }
 
 /// The natural logarithm of `x`. It is -inf for zero, NaN for negative `x`
@@ -72,7 +72,7 @@ pub log :: fn(x0: f64) -> f64 {
         return dk * LN2_HI - ((hfsq - (s * (hfsq + r) + dk * LN2_LO)) - f)
     }
     if k is 0 { return f - s * (f - r) }
-    return dk * LN2_HI - ((s * (f - r) - dk * LN2_LO) - f)
+    dk * LN2_HI - ((s * (f - r) - dk * LN2_LO) - f)
 }
 
 IVLN2_HI :: 1.44269504072144627571e+00
@@ -111,7 +111,7 @@ pub log2 :: fn(x0: f64) -> f64 {
     w := y + val_hi
     val_lo += (y - w) + val_hi
     val_hi = w
-    return val_lo + val_hi
+    val_lo + val_hi
 }
 
 IVLN10_HI :: 4.34294481878168880939e-01
@@ -151,7 +151,7 @@ pub log10 :: fn(x0: f64) -> f64 {
     w := y2 + val_hi
     val_lo += (y2 - w) + val_hi
     val_hi = w
-    return val_lo + val_hi
+    val_lo + val_hi
 }
 
 /// `log(1 + x)`, accurate also when `x` is close to zero. It is -inf for
@@ -221,5 +221,5 @@ pub log1p :: fn(x: f64) -> f64 {
     r := z * (LG1 + z * (LG2 + z * (LG3 + z * (LG4 + z * (LG5 + z * (LG6 + z * LG7))))))
     if k is 0 { return f - (hfsq - s * (hfsq + r)) }
     dk := f64(k)
-    return dk * LN2_HI - ((hfsq - (s * (hfsq + r) + (dk * LN2_LO + c))) - f)
+    dk * LN2_HI - ((hfsq - (s * (hfsq + r) + (dk * LN2_LO + c))) - f)
 }

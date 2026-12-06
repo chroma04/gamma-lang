@@ -61,7 +61,7 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
         policy: string = if name is "Alloc" { "; to trap when memory runs out instead, install `trapping(…)` (§15.2)" } else { "" }
         return (msg: str.format("this handler passes `{}` on to the handler outside its `with`, which the function does not declare (add `needs {}`){}", name, name, policy), plain: true)
     }
-    return (msg: str.format("this performs the effect `{}`, which the function does not declare (add `needs {}`)", name, name), plain: true)
+    (msg: str.format("this performs the effect `{}`, which the function does not declare (add `needs {}`)", name, name), plain: true)
 }
 
 /// The edit that adds effect `e` to the signature of the function being checked, if it
@@ -78,7 +78,7 @@ needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?(span: source.Span, text: st
         if cx.s.fns[f].name is "main" and not cx.s.is_ambient(e.eff) { return null }
     }
     text := if at.has_needs { str.format(" + {}", name) } else { str.format(" needs {}", name) }
-    return (span: at.span, text: text)
+    (span: at.span, text: text)
 }
 
 record_effects :: fn(cx: ^FnCx, set: ^const EffectSet, span: source.Span) needs Alloc {
@@ -92,5 +92,5 @@ set_contains :: fn(set: ^const EffectSet, e: ^const EffectRef) -> bool {
     for x in set.effects {
         if types.cmp_ref(&x, e) is 0 { return true }
     }
-    return false
+    false
 }

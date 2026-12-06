@@ -76,7 +76,6 @@ insert :: fn(root: ^?^Node, key: i32) needs Alloc {
         link = if key < n.key { &n.left } else { &n.right }
     }
     link^ = new(Node(key: key))
-    return
 }
 
 // Recursion works: every level performs `yield` for the same handler.
@@ -188,7 +187,7 @@ consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
         }
     }
     with sink on stack[..] { producer() }
-    return got
+    got
 }
 
 main :: fn() needs Out + Alloc {
@@ -230,7 +229,6 @@ main :: fn() needs Out + Alloc {
 
     print("consumer took {}\n", consume(2, true))
     print("consumer took {}\n", consume(3, false))
-    return
 }
 
 test "fib starts 0 1 1 2 3 5" {

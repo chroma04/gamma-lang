@@ -42,7 +42,7 @@ bound :: fn(binds: ^const List(PatBind), name: string) -> bool {
     for b in binds {
         if b.name is name { return true }
     }
-    return false
+    false
 }
 
 /// Checks `p` against a scrutinee of type `ty`. The names it binds are collected into
@@ -77,7 +77,7 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
             _ => {}
         }
     }
-    return cx.pattern_here(p, ty, ctx, binds)
+    cx.pattern_here(p, ty, ctx, binds)
 }
 
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
@@ -97,7 +97,7 @@ bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List
     } else {
         binds.push(PatBind(name: name.name, local: id, span: name.span))
     }
-    return tir.mk_pat(ty, .Bind(id), span)
+    tir.mk_pat(ty, .Bind(id), span)
 }
 
 /// Pattern `p` against a value of type `ty`, without unwrapping `ty`.
@@ -203,7 +203,7 @@ literal_pattern :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty, span: source.Span) 
         return tir.mk_pat(ty, .Wild, span)
     }
     v := cx.pattern_int(e, ty) else return tir.mk_pat(ty, .Wild, span)
-    return tir.mk_pat(ty, .Const(tir.mk(ty, .Int(v), span)), span)
+    tir.mk_pat(ty, .Const(tir.mk(ty, .Int(v), span)), span)
 }
 
 /// The value of an integer pattern bound: a literal, a negated literal or a constant; it
@@ -242,14 +242,14 @@ pattern_int :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ?bigint.Int needs Lo
         cx.error(e.span, str.format("{} does not fit in `{}`", sema.show_int(v), cx.show(ty)))
         return null
     }
-    return v
+    v
 }
 
 /// Whether integer patterns can match values of type `ty`: an integer type, or the type
 /// of an integer literal not known yet, which is then restricted to integers.
 integer_pattern_ty :: fn(cx: ^FnCx, ty: Ty) -> bool needs Alloc {
     if cx.s.tys.is_integer(ty) { return true }
-    return cx.infer.var_kind(&cx.s.tys, ty) is .Int and cx.infer.require_integer(&cx.s.tys, ty)
+    cx.infer.var_kind(&cx.s.tys, ty) is .Int and cx.infer.require_integer(&cx.s.tys, ty)
 }
 
 /// The value of the constant `e` (such as `m.MAX`) as a literal of type `ty`, for a
@@ -316,7 +316,7 @@ sub_patterns :: fn(cx: ^FnCx, args: []const ast.PatArg, elems: []const Ty, names
     if not partial and out.len < elems.len and all_positional {
         cx.error(span, str.format("this pattern has {} elements, but the value has {}", out.len, elems.len))
     }
-    return out.items
+    out.items
 }
 
 /// `S(f: p, …)` against a value of type `ty`, where `t` is the struct type named by
@@ -361,7 +361,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
         }
     }
     fs := cx.sub_patterns(args.items, ftys.items, names.items, ctx, binds, span, true)
-    return tir.mk_pat(ty, .Fields(fs), span)
+    tir.mk_pat(ty, .Fields(fs), span)
 }
 
 path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
@@ -434,7 +434,7 @@ variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, t
         return wild
     }
     payload := cx.payload_pattern(uv.variants[i].payload, vname, args, ctx, binds, span)
-    return tir.mk_pat(ty, .Variant(i.to(u32), payload), span)
+    tir.mk_pat(ty, .Variant(i.to(u32), payload), span)
 }
 
 /// The sub-pattern for the payload (of type `payload_ty`, if the variant has one) of
@@ -465,7 +465,7 @@ payload_pattern :: fn(cx: ^FnCx, payload_ty: ?Ty, vname: ast.Ident, args0: ?[]as
     }
     if not one { cx.error(span, str.format("variant `{}` has a single payload; use one sub-pattern", vname.name)) }
     if args.len is 0 { return tir.mk_pat(pt, .Wild, span) }
-    return cx.pattern(&args[0].pat, pt, ctx, binds)
+    cx.pattern(&args[0].pat, pt, ctx, binds)
 }
 
 /// Declares the names bound by a pattern in the current scope.
@@ -476,7 +476,7 @@ declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
 /// Whether `t` is a `#c_union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
     .Adt(id, _) := cx.s.tys.kind(t) else return false
-    return cx.s.adts[id].kind is .CUnion(_)
+    cx.s.adts[id].kind is .CUnion(_)
 }
 
 /// The error for matching a value of `#c_union` type `t` (§5.11.1).

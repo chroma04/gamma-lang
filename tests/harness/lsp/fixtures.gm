@@ -29,29 +29,29 @@ CORE_PROGRAM :: "main :: fn() needs Alloc {\n    xs := list(i32)\n    _ = xs\n}\
 put :: fn(t: ^kit.T, dir, name, text: string) -> kit.Fail!string needs kit.Run {
     p := kit.join(dir, name)
     try t.write(p, text)
-    return p
+    p
 }
 
 /// Fails the test unless the diagnostics `d` are empty.
 expect_clean :: fn(t: ^kit.T, d: []json.Value) -> kit.Fail!() needs Alloc {
-    return t.check(d.len is 0, "expected no diagnostics, got {}", show(json.Value.Array(d)))
+    t.check(d.len is 0, "expected no diagnostics, got {}", show(json.Value.Array(d)))
 }
 
 /// Fails the test if the diagnostics `d` are empty.
 expect_some :: fn(t: ^kit.T, d: []json.Value) -> kit.Fail!() needs Alloc {
-    return t.check(d.len > 0, "expected diagnostics, got none")
+    t.check(d.len > 0, "expected diagnostics, got none")
 }
 
 /// Fails the test unless a diagnostic in `d` has a message containing `needle`.
 expect_message :: fn(t: ^kit.T, d: []json.Value, needle: string) -> kit.Fail!() needs Alloc {
-    return t.check(any_containing(d, "message", needle), "no diagnostic mentions {}: {}", kit.quote(needle), show(json.Value.Array(d)))
+    t.check(any_containing(d, "message", needle), "no diagnostic mentions {}: {}", kit.quote(needle), show(json.Value.Array(d)))
 }
 
 /// The values of the member `key` of the elements of `xs`, as the strings joined by commas.
 names_of :: fn(xs: []json.Value, key: string) -> string needs Alloc {
     names := list(string)
     for x in xs { names.push(string_of(field(x, key))) }
-    return str.join(names.items, ",")
+    str.join(names.items, ",")
 }
 
 /// The line `n` of `text` (counting from 0), or "".
@@ -61,5 +61,5 @@ nth_line :: fn(text: string, n: usize) -> string {
         if i is n { return line }
         i += 1
     }
-    return ""
+    ""
 }

@@ -68,7 +68,7 @@ pub exp :: fn(x: f64) -> f64 {
         if k is 1024 { return y * 2.0 * 0x1.0p1023 }
         return y * from_words((0x3ff + k) << 20, 0)
     }
-    return y * from_words((0x3ff + (k + 1000)) << 20, 0) * 0x1.0p-1000
+    y * from_words((0x3ff + (k + 1000)) << 20, 0) * 0x1.0p-1000
 }
 
 /// Two raised to the power `x`. It is +inf for `x >= 1024` and 0 for
@@ -101,7 +101,7 @@ pub exp2 :: fn(x: f64) -> f64 {
         if k is 1024 << 20 { return r * 2.0 * 0x1.0p1023 }
         return r * from_words(0x3ff00000 + k, 0)
     }
-    return r * from_words(0x3ff00000 + k + (1000 << 20), 0) * 0x1.0p-1000
+    r * from_words(0x3ff00000 + k + (1000 << 20), 0) * 0x1.0p-1000
 }
 
 EXP2_P1 :: 0x1.62e42fefa39efp-1
@@ -188,7 +188,7 @@ pub expm1 :: fn(x: f64) -> f64 {
         y += 1.0
         y = y * twopk
     }
-    return y
+    y
 }
 
 EXP2_TABLE :: [512]f64(

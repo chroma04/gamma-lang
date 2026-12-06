@@ -622,7 +622,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // The body returns, its result in `ret` (a sub-code just ends).
     if body.sub { return }
     if a.fr.defers.len is 0 and base.cx is a.cx { return }
-    return m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
+    m.vm_return(Act(fr: a.fr, cx: base.cx), a.cx, ret)
 }
 
 /// Returns from the call of `r`, made in the loop, to its caller: the result is the word
@@ -655,7 +655,7 @@ vm_ret :: fn(m: ^Machine, r: ^CallRec, word: bool, v: u64) -> Flow!^CallRec need
     }
     m.vm_pop(r)
     p.pc += 1
-    return p
+    p
 }
 
 /// Where the flow `flow`, raised in the body of `start`, continues: at a loop of that
@@ -752,7 +752,7 @@ vm_push :: fn(m: ^Machine, cur: ^CallRec, pc: usize, site: u32) -> ?^CallRec nee
             }
         }
     }
-    return m.vm_push_rec(cur, pc)
+    m.vm_push_rec(cur, pc)
 }
 
 /// Works out the site `s` of the direct call or perform at `pc` of `code`.
@@ -876,7 +876,7 @@ vm_value_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^CallSite) -> bool
     s.callee = null
     s.f = f
     s.gen = 1
-    return false
+    false
 }
 
 /// Fills in the site `s` for a call of `f` (`info`, compiled to `callee`) with arguments
@@ -927,7 +927,7 @@ site_fill :: fn(m: ^Machine, s: ^CallSite, f: u32, info: ^FnInfo, callee: ^Code,
     s.out_size = n.size.to(u32)
     s.callee = callee
     s.frame_size = us(info.frame_size)
-    return true
+    true
 }
 
 /// `vm_push` for the common call that `s` describes, its body running in context `cx`:
@@ -978,7 +978,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     if e := s.env and callee.env_reg is not NO_REG { frame[callee.env_reg] = u64(e.addr()) }
     m.depth +%= 1
     cur.pc = pc
-    return n
+    n
 }
 
 /// `vm_push` for the call at `pc` of the body of `cur`, whatever it calls (`null` if it
@@ -1088,7 +1088,7 @@ vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, ca
     vm_consts(callee, r.regs)
     m.depth += 1
     cur.pc = pc
-    return r
+    r
 }
 
 /// Ends the memory of the locals of a body without a frame (`Code.hidden`), whose
@@ -1113,7 +1113,7 @@ vm_hidden_addr :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, l: u32, span:
     addr := try m.alloc_mem(span, info.sizes[i], info.aligns[i], .Stack, true)
     _ = m.mem.init(addr, fat(regs, us(info.offsets[i]))[0..us(info.sizes[i])])
     regs[h] = addr
-    return addr
+    addr
 }
 
 /// Ends the call of `r`: releases its record and storage.
@@ -1233,7 +1233,7 @@ vm_free :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, dst: [
         .ConstSlot(at, b) => fat(regs, usize(at))[0..b.len].copy_from(b)
         _ => return m.vm_free_other(cx, code, regs, pc, dst)
     }
-    return pc + 1
+    pc + 1
 }
 
 /// `vm_free` for the calls and the instructions on slots.
@@ -1326,7 +1326,7 @@ vm_free_other :: fn(m: ^Machine, cx: u32, code: ^Code, regs: [^]u64, pc: usize, 
         .ConstAddr(r, span, n) => { regs[r] = try m.const_addr(span, n.ty, n.span) }
         _ => {}
     }
-    return pc + 1
+    pc + 1
 }
 
 /// Runs the instruction at `pc` of `code` from its `Ins`, for one that needs the frame of
@@ -1384,7 +1384,7 @@ vm_framed :: fn(m: ^Machine, act: ^Act, code: ^Code, regs: [^]u64, pc: usize) ->
         }
         _ => {}
     }
-    return pc + 1
+    pc + 1
 }
 
 /// The word of `size` bytes at offset `o` of the storage whose registers are `regs`.
@@ -1411,7 +1411,7 @@ arith64 :: fn(op: u8, signed: bool, wrap: bool, p, q: u64) -> ?u64 {
         w := v else return null
         return w.bits(u64)
     }
-    return if op is 0 { p +? q } else if op is 1 { p -? q } else { p *? q }
+    if op is 0 { p +? q } else if op is 1 { p -? q } else { p *? q }
 }
 
 /// The same for integers of `bits` (at most 32) bits, whose sum or product fits in 64.
@@ -1428,14 +1428,14 @@ arith32 :: fn(op: u8, signed: bool, wrap: bool, bits: u32, p, q: u64) -> ?u64 {
     }
     v := if op is 0 { p +% q } else if op is 1 { p -% q } else { p *% q }
     if not wrap and (if op is 1 { p < q } else { v > mask }) { return null }
-    return v & mask
+    v & mask
 }
 
 /// `>>` of integer words whose shift amount is in range (`null` if not).
 #inline
 shr_fast :: fn(t: IntW, shift: IntW, p, q: u64) -> ?u64 {
     if q >= u64(t.bits) or (shift.signed and sext(q, shift.bits) < 0) { return null }
-    return if t.signed { (sext(p, t.bits) >> q.wrap(u32)).bits(u64) & mask64(t.bits) } else { p >> q.wrap(u32) }
+    if t.signed { (sext(p, t.bits) >> q.wrap(u32)).bits(u64) & mask64(t.bits) } else { p >> q.wrap(u32) }
 }
 
 /// `<<` of integer words, checked (`null` if it overflows) or wrapping; `null` if the shift
@@ -1451,7 +1451,7 @@ shl_fast :: fn(t: IntW, shift: IntW, wrap: bool, p, q: u64) -> ?u64 {
     }
     w := sext(low, t.bits)
     if not wrap and (w >> q.wrap(u32)) is not sext(p, t.bits) { return null }
-    return low
+    low
 }
 
 /// An integer word converted to another integer type (`int_conv`), its common cases inline.
@@ -1459,14 +1459,14 @@ shl_fast :: fn(t: IntW, shift: IntW, wrap: bool, p, q: u64) -> ?u64 {
 conv_word :: fn(op: tir.Builtin, from: IntW, to: IntW, v: u64) -> u64 {
     if op is .Sat { return int_conv(op, from, to, v) }
     x := if from.signed { sext(v, from.bits).bits(u64) } else { v }
-    return x & mask64(to.bits)
+    x & mask64(to.bits)
 }
 
 /// The trap of a slice from `lo` to `hi` of something of length `len`, out of bounds.
 #noinline
 slice_trap :: fn(m: ^Machine, n: ^Node, lo: u64, hi: u64, len: ?u64) -> Flow needs Alloc {
     text := if l := len { str.format("{}", l) } else { "?" }
-    return m.trap(n.span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
+    m.trap(n.span, str.format("slice bounds {}..{} invalid for length {}", lo, hi, text))
 }
 
 /// The trap of an index `i` out of bounds for `len`.
@@ -1498,7 +1498,7 @@ vm_flow :: fn(m: ^Machine, act: ^Act, base: u32, dbase: usize, code: ^Code, regs
     }
     if fr.defers.len > dbase { try m.vm_unwind(act^, dbase, errdefers_run(fr, f)) }
     m.vm_cx_leave(act, base)
-    return !f
+    !f
 }
 
 /// Installs the handler declarations `decls` in context `cx` for the value of `size` bytes
@@ -1508,7 +1508,7 @@ vm_with_decl :: fn(m: ^Machine, fr: ^Frame, cx: u32, decls: []const u32, at: u32
     value := fr.store[o..o + usize(size)]
     c := cx
     for d in decls { c = m.push_ctx(c, m.p.handler_decl(d).effect_, .Decl(decls, value, cx), fr.id, label, fr) }
-    return c
+    c
 }
 
 /// Goes back to the handler context in register `r` (`CxSave`), uninstalling the handlers
@@ -1625,7 +1625,7 @@ vm_direct :: fn(m: ^const Machine, caller: ^const Code, dst: Dest, regs: [^]u64)
         regs[r] = 0
         return true
     }
-    return false
+    false
 }
 
 /// Where the callee of a call (of node `n`) writes a result going to `dst`: its register
@@ -1661,7 +1661,7 @@ vm_call_value :: fn(m: ^Machine, cx: u32, caller: ^const Code, at: u32, callee: 
     addr := m.ptr_of(cv)
     if addr is 0 { return !m.trap(n.span, "call through a null function pointer") }
     f := m.fn_from_addr(addr) else return !m.trap(n.span, str.format("call through an invalid function pointer {:#x}", addr))
-    return m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
+    m.vm_invoke(caller, f, null, cx, null, false, null, args, dst, n, regs, ret)
 }
 
 /// Performs the operation of `n` (a `Perform`) with the arguments `args`, as `perform`
@@ -1804,7 +1804,7 @@ vm_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, size
         o := us(up.info.offsets[i]) + usize(rel)
         return m.rd_word(up.store[o..o + usize(size)])
     }
-    return m.vm_local_at(up, l, u64(rel), size, align, n)
+    m.vm_local_at(up, l, u64(rel), size, align, n)
 }
 
 vm_set_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, size: u32, align: u32, v: u64, n: ^Node) -> Flow!() needs Alloc {
@@ -1816,13 +1816,13 @@ vm_set_upvar_at :: fn(m: ^Machine, env: ?^Frame, levels: u32, l: u32, rel: u32, 
         m.wr_word(up.store[o..o + usize(size)], v)
         return
     }
-    return m.vm_set_local_at(up, l, u64(rel), size, align, v, n)
+    m.vm_set_local_at(up, l, u64(rel), size, align, v, n)
 }
 
 /// The word at offset `rel` of local `l` of `fr`, which is or must be in memory.
 vm_local_at :: fn(m: ^Machine, fr: ^Frame, l: u32, rel: u64, size: u32, align: u32, n: ^Node) -> Flow!u64 needs Alloc {
     addr := try m.local_addr(n.span, fr, l)
-    return m.load_word(n.span, addr + rel, u64(align), u64(size))
+    m.load_word(n.span, addr + rel, u64(align), u64(size))
 }
 
 vm_set_local_at :: fn(m: ^Machine, fr: ^Frame, l: u32, rel: u64, size: u32, align: u32, v: u64, n: ^Node) -> Flow!() needs Alloc {

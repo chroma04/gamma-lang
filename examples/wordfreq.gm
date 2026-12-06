@@ -45,7 +45,7 @@ words :: fn(text: string) needs Yield(string) {
 lowered :: fn(w: string) -> string needs Alloc {
     buf := make(u8, w.len)
     for i in 0..w.len { buf[i] = if is_upper(w[i]) { w[i] + 32 } else { w[i] } }
-    return buf
+    buf
 }
 
 is_upper :: fn(c: u8) -> bool => c in 'A'..='Z'
@@ -62,7 +62,7 @@ count_words :: fn(counts: ^hm.HashMap(string, u32), keys: ^arena.Arena, text: st
 
 more_frequent :: fn(a, b: ^const Count) -> bool {
     if a.n is not b.n { return a.n > b.n }
-    return a.word < b.word
+    a.word < b.word
 }
 
 // The `top` most frequent words, most frequent first.
@@ -72,7 +72,7 @@ ranking :: fn(counts: ^hm.HashMap(string, u32), top: usize) -> List(Count) needs
     for e in counts.entries() { all.push(Count(word: e.key, n: e.value)) }
     all.items.sort_by(more_frequent)
     if all.len > top { all.truncate(top) }
-    return all
+    all
 }
 
 run :: fn(top: usize) -> IoError!() needs In + Alloc + Out {
@@ -116,7 +116,7 @@ parse_args :: fn() -> ?usize needs Env + Err {
             .UnexpectedValue(_) => return null
         }
     }
-    return top
+    top
 }
 
 main :: fn() needs In + Alloc + Out + Err + Env {

@@ -80,7 +80,7 @@ gzip_stored :: fn(data: []const u8) -> []u8 needs Alloc {
     }
     push_le(&out, crc32.checksum(data), 4)
     push_le(&out, data.len.wrap(u32), 4)
-    return out.items
+    out.items
 }
 
 /// Writes the gzip-compressed tar file `rel` of the world with `files` and symbolic `links`
@@ -92,7 +92,6 @@ make_tgz :: fn(w: ^const World, rel: string, files, links: []const Item) -> kit.
     for _ in 0..1024 { tar.push(0) }
     p := w.at(rel)
     try w.t.write(p, string(gzip_stored(tar.items)))
-    return
 }
 
 /// The SHA-256 of the file `rel` of the world, in lower-case hexadecimal.
@@ -101,12 +100,12 @@ sha256_of :: fn(w: ^const World, rel: string) -> kit.Fail!string needs Alloc + F
     bytes := fs.read_all(p) else e => return !w.t.fail("cannot read {}: {}", p, e)
     digest := sha256.sum(bytes)
     buf := make(u8, 64)
-    return hex.encode(digest[..], buf, false)
+    hex.encode(digest[..], buf, false)
 }
 
 /// The archive `file` with a package `util` whose library returns `n`.
 util_archive :: fn(w: ^const World, file: string, n: i32) -> kit.Fail!() needs kit.Run {
-    return make_tgz(
+    make_tgz(
         w,
         file,
         [_]Item(
@@ -205,7 +204,6 @@ archive_dependencies_are_downloaded_locked_and_verified :: fn(t: ^kit.T) -> kit.
     try force_remove(t, w.cache_dir())
     try w.sum_app(str.format("util = {{ url = \"{}\", sha256 = \"{}\" }}\n", url, hash2), [_]string("util"))
     try w.fails_with("app", [_]string("run", "."), "gamma.toml says")
-    return
 }
 
 Bad :: struct {
@@ -287,5 +285,4 @@ archive_subdirectories_add_and_bad_archives :: fn(t: ^kit.T) -> kit.Fail!() need
         try t.expect_contains(what, out.err, "gamma.toml:4: ")
         try t.expect_contains(what, out.err, c.msg)
     }
-    return
 }

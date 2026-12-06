@@ -199,7 +199,7 @@ is_construction :: fn(e: ^const ast.Expr) -> bool needs Alloc {
         .OptionalType(x) => x
         _ => return false
     }
-    return sema.construction_call(inner) is not null or sema.hoist_prefix(e) is not null
+    sema.construction_call(inner) is not null or sema.hoist_prefix(e) is not null
 }
 
 /// Whether `e` denotes a type, given the local aliases in scope (the local counterpart of
@@ -235,7 +235,7 @@ unsettled :: fn(cx: ^FnCx, e: ^Expr) -> bool needs Load {
             if cx.s.tys.has_infer(sig.ret) { found = true }
         }
     })
-    return found
+    found
 }
 
 /// Calls `f` on every expression in `e` (pre-order).
@@ -271,7 +271,7 @@ closed_const :: fn(s: ^Sema, e: ^Expr) -> bool needs Alloc {
             _ => {}
         }
     })
-    return ok
+    ok
 }
 
 /// Whether the function `id` is the same in every instance of the generic body that
@@ -282,5 +282,5 @@ closed_fn :: fn(s: ^Sema, id: u32) -> bool {
     for a in inst.args {
         if s.tys.has_param(a) { return false }
     }
-    return true
+    true
 }

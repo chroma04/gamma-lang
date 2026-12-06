@@ -21,7 +21,7 @@ available :: fn(cx: ^const FnCx, eff: u32) -> []EffectRef needs Alloc {
         add(f.declared.effects)
         add(f.handled.items)
     }
-    return out.items
+    out.items
 }
 
 /// A call of operation `op` of effect `eff`, written through the effect or bare (§12.1).
@@ -95,7 +95,7 @@ perform_op :: fn(cx: ^FnCx, eff: u32, op: u32, args: []const ast.Arg, span: sour
     }
     cx.performed.push(Performed(effect_: eref, span: span))
     if o.kind is .Fn { cx.fn_performs.push(span) }
-    return tir.mk(cx.s.subst(o.ret, m), .Call(.Perform(eref, op), vals.items), span)
+    tir.mk(cx.s.subst(o.ret, m), .Call(.Perform(eref, op), vals.items), span)
 }
 
 /// Performs operation `op` of the given instantiation of its effect (`Yield(u8).yield(x)`).
@@ -114,7 +114,7 @@ perform_op_as :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, args: []const ast
         ps.push(q)
     }
     bound := cx.bind_args(ps.items, info.module, args, span, "operation") else return error_expr(cx.s, span)
-    return cx.perform_bound(eref, op, cx.s.subst(o.ret, m), bound, span)
+    cx.perform_bound(eref, op, cx.s.subst(o.ret, m), bound, span)
 }
 
 /// The perform of operation `op` of `eref` with its bound arguments.
@@ -122,7 +122,7 @@ perform_bound :: fn(cx: ^FnCx, eref: types.EffectRef, op: u32, ret: Ty, bound: B
     cx.performed.push(Performed(effect_: eref, span: span))
     if cx.s.effects[eref.eff].ops[op].kind is .Fn { cx.fn_performs.push(span) }
     call := tir.mk(ret, .Call(.Perform(eref, op), bound.args), span)
-    return cx.finish_call(bound.pre, call, false)
+    cx.finish_call(bound.pre, call, false)
 }
 
 /// The substitution of a generic effect's parameters by an instantiation's arguments.
@@ -131,5 +131,5 @@ effect_map :: fn(params: []const u32, args: []const types.GenericArg) -> []sema.
     for i, p in enumerate(params) {
         if i < args.len and .Type(t) := args[i] { out.push(sema.Subst(param: p, ty: t)) }
     }
-    return out.items
+    out.items
 }

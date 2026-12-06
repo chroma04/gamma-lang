@@ -39,7 +39,7 @@ pub soa_list :: fn(S: type) -> SoaList(S) needs Alloc {
     Cols :: #soa []S
     // No elements allocate nothing, so this cannot fail.
     none := Cols.make(0)
-    return SoaList(S)(items: none, block: none, alloc: Alloc.current())
+    SoaList(S)(items: none, block: none, alloc: Alloc.current())
 }
 
 /// The number of elements.
@@ -55,7 +55,7 @@ pub capacity :: fn(S: type, l: ^const SoaList(S)) -> usize => l.block.len
 #invalidates(l)
 pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc {
     if l.block.len - l.items.len >= extra { return }
-    return regrow(l, extra, l.items[0..0])
+    regrow(l, extra, l.items[0..0])
 }
 
 // Moves the list into a larger block with room for `extra` more elements and appends `tail`
@@ -74,7 +74,6 @@ regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) needs 
     with l.alloc { l.block.free() }
     l.block = fresh
     l.items = fresh[0..n + tail.len]
-    return
 }
 
 /// Appends `x`.
@@ -84,7 +83,6 @@ pub push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc {
     n := l.items.len
     l.items = l.block[0..n + 1]
     l.items[n] = x
-    return
 }
 
 /// Appends the elements of `xs`, which may be part of the list itself.
@@ -97,7 +95,6 @@ pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
     }
     l.items = l.block[0..n + xs.len]
     l.items[n..].copy_from(xs)
-    return
 }
 
 /// Inserts `x` at index `i`, moving the later elements up; traps if `i` is more than the
@@ -110,7 +107,6 @@ pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc {
     l.items = l.block[0..n + 1]
     l.items[i + 1..].copy_from(l.items[i..n])
     l.items[i] = x
-    return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
@@ -120,7 +116,7 @@ pub remove :: fn(S: type, l: ^SoaList(S), i: usize) -> S {
     n := l.items.len
     l.items[i..n - 1].copy_from(l.items[i + 1..])
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Removes and returns the element at index `i`, moving the last element into its place
@@ -130,7 +126,7 @@ pub swap_remove :: fn(S: type, l: ^SoaList(S), i: usize) -> S {
     n := l.items.len
     l.items[i] = l.items[n - 1]
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Keeps the first `n` elements (all of them if there are fewer).
@@ -144,7 +140,7 @@ pub pop :: fn(S: type, l: ^SoaList(S)) -> ?S {
     if n is 0 { return null }
     x := l.items[n - 1]
     l.items = l.items[0..n - 1]
-    return x
+    x
 }
 
 /// Removes every element, keeping the storage.

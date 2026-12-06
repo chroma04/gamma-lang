@@ -199,7 +199,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
 
 /// The type of a `for` counter.
 pick_loop_int :: fn(g: ^Gen) -> It {
-    return match g.rng.below(4) {
+    match g.rng.below(4) {
         0 => U8
         1 => U32
         2 => INTS[2]
@@ -401,14 +401,14 @@ function :: fn(g: ^Gen, index: usize) -> string needs Alloc {
     }
     e := g.expr(ret, 4)
     text.write("    return {}\n", e)
-    return finish_function(g, &text, name, params, ret, recursive, ev, co)
+    finish_function(g, &text, name, params, ret, recursive, ev, co)
 }
 
 finish_function :: fn(g: ^Gen, text: ^List(u8), name: string, params: List(Ty), ret: Ty, recursive: bool, ev: bool, co: bool) -> string needs Alloc {
     text.extend("}\n")
     cost := if recursive { g.cost *| 32 } else { g.cost }
     g.funcs.push(Func(name: name, params: params.items, ret: ret, cost: cost, recursive: recursive, ev: ev, co: co))
-    return text.items
+    text.items
 }
 
 main_fn :: fn(g: ^Gen) -> string needs Alloc {
@@ -445,5 +445,5 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
         text.write("    print(\"{}: {{}}\\n\", {})\n", f.name, call_text)
     }
     text.extend("}\n")
-    return text.items
+    text.items
 }

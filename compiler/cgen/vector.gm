@@ -27,7 +27,7 @@ vec_lane_bytes :: fn(fg: ^FnGen, lane: Ty) -> u64 => match fg.g.ty.kind(lane) {
 
 vec_parts :: fn(fg: ^FnGen, t: Ty) -> VecParts {
     p := fg.g.ty.s.tys.vector_parts(t)!
-    return VecParts(n: p.len, lane: p.elem, bytes: vec_lane_bytes(fg, p.elem))
+    VecParts(n: p.len, lane: p.elem, bytes: vec_lane_bytes(fg, p.elem))
 }
 
 /// The C vector type of `n` lanes of `lane` (`bool` lanes are bytes). With `twin`, the
@@ -58,7 +58,7 @@ vec_ty :: fn(fg: ^FnGen, n: u64, lane: Ty, twin: ?bool) -> string needs Alloc {
             _ => {}
         }
     }
-    return fg.g.ty.vector_typedef(c, tag, n, bytes)
+    fg.g.ty.vector_typedef(c, tag, n, bytes)
 }
 
 /// Loads the vector value `v` of type `t` into a C vector variable; returns its name.
@@ -68,7 +68,7 @@ vec_load :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     pa := fg.addr_of(t, v)
     name := str.format("v{}", fg.fresh())
     fg.linef("{} {}; memcpy(&{}, {}, sizeof {});", vt, name, name, pa, name)
-    return name
+    name
 }
 
 /// Stores the C vector expression `x` (of the size of `t`) as a value of type `t`.
@@ -76,7 +76,7 @@ vec_store :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
     res := fg.tmp_uninit(t)
     n := str.format("v{}", fg.fresh())
     fg.linef("__typeof__({}) {} = {}; memcpy(&{}, &{}, sizeof {});", x, n, x, res, n, res)
-    return res
+    res
 }
 
 /// The vector of type `t` whose lanes are all the scalar `x`: one broadcast, where a lane
@@ -84,7 +84,7 @@ vec_store :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
 vec_fill :: fn(fg: ^FnGen, t: Ty, x: string) -> string needs sema.Load {
     p := vec_parts(fg, t)
     vt := vec_ty(fg, p.n, p.lane, null)
-    return fg.vec_store(t, str.format("(({}){{0}} + ({})({}))", vt, fg.g.ty.cty(p.lane), x))
+    fg.vec_store(t, str.format("(({}){{0}} + ({})({}))", vt, fg.g.ty.cty(p.lane), x))
 }
 
 /// A value of type `res_t` (a vector or a scalar accumulator is built by the caller)
@@ -101,13 +101,13 @@ vec_lane_loop :: fn(fg: ^FnGen, res_t: Ty, n: u64, f: fn(i: string) -> Unsup!str
     fg.linef("GM_ST({}, (uint8_t *)&{} + {} * {}, {});", ce, res, i, p.bytes, v)
     fg.indent -= 1
     fg.line("}")
-    return res
+    res
 }
 
 /// Lane `i` of the vector whose address is `p`, as a temporary of the lane type.
 vec_lane_at :: fn(fg: ^FnGen, lane: Ty, bytes: u64, p: string, i: string) -> string needs sema.Load {
     ce := fg.g.ty.cty(lane)
-    return fg.tmp(lane, str.format("GM_LD({}, {} + {} * {})", ce, p, i, bytes))
+    fg.tmp(lane, str.format("GM_LD({}, {} + {} * {})", ce, p, i, bytes))
 }
 
 /// The unary operator `op` on the vector `v` of type `t`; traps report `span`.
@@ -121,7 +121,7 @@ vector_unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, v: 
         pv := fg.addr_of(t, v)
         return try fg.vec_lane_loop(t, n, fn(i: string) -> Unsup!string {
             y := fg.vec_lane_at(lane, bytes, pv, i)
-            return try fg.int_binary(span, lane, .Sub(.Checked), lane, "0", y)
+            try fg.int_binary(span, lane, .Sub(.Checked), lane, "0", y)
         })
     }
     a := fg.vec_load(t, v)
@@ -139,7 +139,7 @@ vector_unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, v: 
     } else {
         r = str.format("~{}", a)
     }
-    return fg.vec_store(t, r)
+    fg.vec_store(t, r)
 }
 
 /// The binary operator `op` on the vector `a` (of type `t`) and `b` (a vector of type `t`,
@@ -161,7 +161,7 @@ vector_binary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, a
             pa := fg.addr_of(t, a)
             return try fg.vec_lane_loop(t, n, fn(i: string) -> Unsup!string {
                 x := fg.vec_lane_at(lane, bytes, pa, i)
-                return try fg.int_binary(span, lane, op, lane, x, b)
+                try fg.int_binary(span, lane, op, lane, x, b)
             })
         }
         pa := fg.addr_of(t, a)
@@ -169,7 +169,7 @@ vector_binary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, a
         return try fg.vec_lane_loop(t, n, fn(i: string) -> Unsup!string {
             x := fg.vec_lane_at(lane, bytes, pa, i)
             y := fg.vec_lane_at(lane, bytes, pb, i)
-            return try fg.int_binary(span, lane, op, lane, x, y)
+            try fg.int_binary(span, lane, op, lane, x, y)
         })
     }
     va := fg.vec_load(t, a)
@@ -207,7 +207,7 @@ vector_binary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, a
     } else {
         x = str.format("({} {} {})", va, sym, vb)
     }
-    return fg.vec_store(t, x)
+    fg.vec_store(t, x)
 }
 
 /// A lane-wise comparison of `a` and `b` (C vectors of type `t`) as a mask value.
@@ -219,7 +219,7 @@ vec_compare_mask :: fn(fg: ^FnGen, t: Ty, sym: string, a: string, b: string) -> 
     m8 := vec_ty(fg, vp.n, bool_ty, null)
     c := str.format("c{}", fg.fresh())
     fg.linef("{} {} = ({})({} {} {});", wide, c, wide, a, sym, b)
-    return fg.vec_store(tys.simd(vp.n, bool_ty), str.format("(__builtin_convertvector({}, {}) & 1)", c, m8))
+    fg.vec_store(tys.simd(vp.n, bool_ty), str.format("(__builtin_convertvector({}, {}) & 1)", c, m8))
 }
 
 /// The lanes of `a` where the mask `m` (a C vector of bytes) is set, else of `b` (C
@@ -231,7 +231,7 @@ vec_blend :: fn(fg: ^FnGen, t: Ty, m: string, a: string, b: string) -> string ne
     s := vec_ty(fg, vp.n, vp.lane, null)
     mm := str.format("m{}", fg.fresh())
     fg.linef("{} {} = ({})-__builtin_convertvector({}, {});", u, mm, u, m, w)
-    return str.format("({})((({}){} & {}) | (({}){} & ~{}))", s, u, a, mm, u, b, mm)
+    str.format("({})((({}){} & {}) | (({}){} & ~{}))", s, u, a, mm, u, b, mm)
 }
 
 /// Whether `op` is a vector builtin (`vector_builtin_values`).
@@ -271,7 +271,7 @@ vec_compare :: fn(fg: ^FnGen, op: tir.Builtin, t: Ty, a: string, b: string) -> s
         .LaneGt => ">"
         _ => ">="
     }
-    return fg.vec_compare_mask(t, sym, va, vb)
+    fg.vec_compare_mask(t, sym, va, vb)
 }
 
 vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: string) -> Unsup!string needs sema.Load {
@@ -301,7 +301,7 @@ vec_reduce :: fn(fg: ^FnGen, span: source.Span, op: tir.Builtin, t: Ty, v: strin
     fg.linef("{} = {};", acc, r)
     fg.indent -= 1
     fg.line("}")
-    return acc
+    acc
 }
 
 /// `all()`, `any()` or `count()` of a mask, a lane being a byte that is 0 or 1: the mask
@@ -325,7 +325,7 @@ vec_mask_test :: fn(fg: ^FnGen, t: Ty, op: tir.Builtin, xt: Ty, v: string) -> st
             str.join(counts.items, " + ")
         }
     }
-    return fg.tmp(t, r)
+    fg.tmp(t, r)
 }
 
 /// `m.first()`: each word of the mask's lane bytes, the first nonzero one's lowest set
@@ -350,7 +350,7 @@ vec_mask_first :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.
     some := fg.make_some(t, at)
     fg.linef("    {} = {};", res, some)
     fg.line("}")
-    return res
+    res
 }
 
 vec_select :: fn(fg: ^FnGen, t: Ty, mt: Ty, m: string, a: string, b: string) -> string needs sema.Load {
@@ -358,7 +358,7 @@ vec_select :: fn(fg: ^FnGen, t: Ty, mt: Ty, m: string, a: string, b: string) -> 
     va := fg.vec_load(t, a)
     vb := fg.vec_load(t, b)
     r := fg.vec_blend(t, vm, va, vb)
-    return fg.vec_store(t, r)
+    fg.vec_store(t, r)
 }
 
 vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals: []const string) -> Unsup!string needs sema.Load {
@@ -387,7 +387,7 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
             ii := fg.int_info(lane)!
             min := fg.int_lit(lane, ii_min(ii))
             fg.linef("if ({} == {}) gm_trap(\"integer overflow in `abs`\", {});", x, min, loc)
-            return str.format("({} < 0 ? -{} : {})", x, x, x)
+            str.format("({} < 0 ? -{} : {})", x, x, x)
         })
     }
     va := fg.vec_load(t, a)
@@ -409,14 +409,14 @@ vec_minmax_abs :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, vals
         fg.linef("{} {} = ({})({})({} {} {});", u, c, u, w, va, sym, vb)
         r = str.format("({})((({}){} & {}) | (({}){} & ~{}))", s, u, va, c, u, vb, c)
     }
-    return fg.vec_store(t, r)
+    fg.vec_store(t, r)
 }
 
 vec_convert :: fn(fg: ^FnGen, t: Ty, xt: Ty, v: string) -> string needs sema.Load {
     vp := vec_parts(fg, t)
     va := fg.vec_load(xt, v)
     tv := vec_ty(fg, vp.n, vp.lane, null)
-    return fg.vec_store(t, str.format("__builtin_convertvector({}, {})", va, tv))
+    fg.vec_store(t, str.format("__builtin_convertvector({}, {})", va, tv))
 }
 
 /// The scalar builtin of `lop` on each lane of `v` (of type `xt`), giving the vector type
@@ -426,9 +426,9 @@ vec_lane_map :: fn(fg: ^FnGen, span: source.Span, t: Ty, lop: tir.LaneOp, xt: Ty
     to := vec_parts(fg, t).lane
     px := fg.addr_of(xt, v)
     scalar := tir.lane_scalar(lop)
-    return try fg.vec_lane_loop(t, from.n, fn(i: string) -> Unsup!string {
+    try fg.vec_lane_loop(t, from.n, fn(i: string) -> Unsup!string {
         x := fg.vec_lane_at(from.lane, from.bytes, px, i)
-        return try fg.builtin_values(span, to, scalar, [1]Ty(from.lane)[..], [1]string(x)[..])
+        try fg.builtin_values(span, to, scalar, [1]Ty(from.lane)[..], [1]string(x)[..])
     })
 }
 
@@ -453,7 +453,7 @@ vec_shuffle :: fn(fg: ^FnGen, t: Ty, xt: Ty, vals: []const string, lanes: []cons
         fg.linef("memcpy((uint8_t *)&{} + {}, (uint8_t *)&{} + {} * {}, {});", res, u64(j) * bytes, src, k % vp.n, bytes, bytes)
     }
     fg.line("#endif")
-    return res
+    res
 }
 
 /// `v.swizzle(idx)` on byte lanes: one byte shuffle (`pshufb`) for 16 lanes on x86 with
@@ -475,7 +475,7 @@ vec_swizzle :: fn(fg: ^FnGen, t: Ty, it: Ty, v: string, idx: string) -> string n
     fg.linef("for (size_t {} = 0; {} < {}; {}++) r[{}] = x[{}] < {} ? a[x[{}] & {}] : 0;", i, i, n, i, i, i, n, i, n - 1)
     fg.linef("memcpy(&{}, r, {}); }}", res, n)
     if n is 16 { fg.line("#endif") }
-    return res
+    res
 }
 
 vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> string needs sema.Load {
@@ -500,5 +500,5 @@ vec_load_store :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys:
     }
     res := fg.tmp_uninit(vt)
     fg.linef("memcpy(&{}, {}, {});", res, p, size)
-    return res
+    res
 }

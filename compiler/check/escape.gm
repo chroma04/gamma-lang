@@ -89,7 +89,7 @@ root_local :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
         .Index(base, _, _) => if s.tys.kind(base.ty) is .Array(_) { return root_local(s, base) }
         _ => {}
     }
-    return null
+    null
 }
 
 /// Calls `f` with each expression in `e` that takes an address inside a field of a

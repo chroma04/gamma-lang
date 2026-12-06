@@ -72,7 +72,7 @@ match_expr :: fn(cx: ^FnCx, m: ^const ast.MatchExpr, value: bool, expect: ?Ty) -
             if tys.kind(b.ty) is not .Never { arms[i].body = cx.coerce(b, ty) }
         }
     }
-    return tir.mk(ty, .Match(scrutinee, arms.items), m.span)
+    tir.mk(ty, .Match(scrutinee, arms.items), m.span)
 }
 
 check_arms :: fn(cx: ^FnCx, ty: Ty, arms: []const tir.Arm) -> MatchReport needs Alloc {
@@ -82,7 +82,7 @@ check_arms :: fn(cx: ^FnCx, ty: Ty, arms: []const tir.Arm) -> MatchReport needs 
         pats.push(a.pat)
         guarded.push(a.guard is not null)
     }
-    return check_match(cx.s, ty, pats.items, guarded.items)
+    check_match(cx.s, ty, pats.items, guarded.items)
 }
 
 report_match :: fn(cx: ^FnCx, report: MatchReport, span: source.Span, arms: []const source.Span) needs Alloc {
@@ -154,7 +154,7 @@ arm_pattern :: fn(cx: ^FnCx, pats: []const ast.Pattern, ty: Ty) -> ^Pat needs Lo
     cx.declare_binds(&first_binds)
     if alts.len is 1 { return alts[0] }
     span := source.to(alts[0].span, alts[alts.len - 1].span)
-    return tir.mk_pat(ty, .Or(alts.items), span)
+    tir.mk_pat(ty, .Or(alts.items), span)
 }
 
 LocalMap :: struct {
@@ -202,7 +202,7 @@ is_pattern_operand :: fn(cx: ^FnCx, rhs: ^const ast.Expr, lhs_ty: Ty) -> ?ast.Pa
     // `x is null` tests for absence, which needs no equality on the payload (§7.6).
     if cx.s.tys.kind(cx.infer.resolve(cx.s, lhs_ty)) is .Optional(_) and pat.kind is .Null { return pat }
     if contains_wildcard(&pat) or cx.omits_payload(&pat, lhs_ty) or cx.binds_unknown_name(&pat) { return pat }
-    return null
+    null
 }
 
 /// Whether a nested name in `p` is not a known value: an attempt to bind, which `is` does
@@ -250,7 +250,7 @@ omits_payload :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty) -> bool needs Loa
     for v in uv.variants {
         if v.name is name and v.payload is not null { return true }
     }
-    return false
+    false
 }
 
 /// Checks `lhs in (p1, p2, …)` where a member is a pattern form (§7.7): `lhs` matches one
@@ -276,7 +276,7 @@ in_patterns :: fn(cx: ^FnCx, lhs: ^Expr, members: []const ast.TupleElem, negated
     }
     otherwise := tir.mk(tys.bool_ty(), .Bool(negated), span)
     arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))
-    return tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
+    tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
 }
 
 /// Checks `lhs is <pattern>`.
@@ -294,7 +294,7 @@ is_pattern_test :: fn(cx: ^FnCx, lhs: ^Expr, p: ^const ast.Pattern, negated: boo
     arms := list(tir.Arm)
     arms.push(tir.Arm(pat: pat, guard: null, body: then))
     arms.push(tir.Arm(pat: tir.mk_pat(ty, .Wild, span), guard: null, body: otherwise))
-    return tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
+    tir.mk(tys.bool_ty(), .Match(lhs, arms.items), span)
 }
 
 /// Converts an expression written on the right of `is` into a pattern, if it has the
@@ -348,13 +348,13 @@ expr_to_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
         .Paren(inner) => return expr_to_pattern(inner)
         _ => return null
     }
-    return ast.Pattern(id: e.id, kind: kind, span: e.span)
+    ast.Pattern(id: e.id, kind: kind, span: e.span)
 }
 
 /// Like `expr_to_pattern`, but a bare name inside a pattern is a binding.
 nested_pattern :: fn(e: ^const ast.Expr) -> ?ast.Pattern needs Alloc {
     if .Ident(n) := e.kind { return ast.Pattern(id: e.id, kind: .Bind(n), span: e.span) }
-    return expr_to_pattern(e)
+    expr_to_pattern(e)
 }
 
 contains_wildcard :: fn(p: ^const ast.Pattern) -> bool {

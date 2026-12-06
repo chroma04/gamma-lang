@@ -42,7 +42,7 @@ selected :: fn(t: sema.TestCase, filter: ?string) -> bool {
     f := filter else return true
     if str.contains(t.name, f) { return true }
     m := t.module else return false
-    return str.contains(m, f)
+    str.contains(m, f)
 }
 
 /// `gamma test` and `gamma bench`: runs each test (or benchmark) of the checked program
@@ -88,7 +88,7 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
     status: u8 = 1
     if run_native(s, opts, cases, chosen.items, bench, &report, &cover) is not null { status = finish(&report) }
     if not coverage_report(s, &cover.scope, &cover.map, cover.counts.items, opts.coverage_file) { return 1 }
-    return status
+    status
 }
 
 /// What coverage needs from running the tests: what it counts, the lines that carry a
@@ -132,7 +132,6 @@ run_native :: fn(s: ^sema.Sema, opts: driver.Options, cases: []const sema.TestCa
             add_counts(&c.counts, string(text))
         }
     }
-    return
 }
 
 /// Compiles the tests and benchmarks `entries` into one executable in `dir`, which runs the
@@ -149,13 +148,13 @@ build_tests :: fn(s: ^sema.Sema, opts: driver.Options, entries: []const u32, dir
     cmd := list(string)
     cmd.extend(runner.items)
     cmd.push(exe)
-    return cmd.items
+    cmd.items
 }
 
 /// The function that runs test (or benchmark) `c`. A benchmark runs under the system's
 /// handlers, as `main` does.
 entry_of :: fn(s: ^sema.Sema, c: sema.TestCase, bench: bool) -> u32 needs sema.Load {
-    return if bench { check.entry_point(s, c.entry) } else { c.entry }
+    if bench { check.entry_point(s, c.entry) } else { c.entry }
 }
 
 /// Runs each of the tests `chosen` of `cases` in the interpreter, in a process of its own,
@@ -206,7 +205,6 @@ run_interp_tests :: fn(s: ^sema.Sema, input: string, opts: driver.Options, cases
     native_cmd := build_tests(s, opts, native.items, dir) else return null
     fallback := Fallback(cmd: native_cmd, at: at.items)
     run_all(cmd.items, .Interp, &fallback, &ip, cases, chosen, jobs, opts.timeout, null, report)
-    return
 }
 
 /// The tests that run natively among tests that are otherwise interpreted: the command
@@ -227,13 +225,13 @@ launch :: fn(cmd: []const string, selector: Selector, fallback: ?^const Fallback
     if f := forked {
         if f.handle > 0 { return collect(process.Child(handle: f.handle), "a copy of gamma", f.started, timeout) }
     }
-    return run_exe(cmd, selector, j, timeout, cover_dir)
+    run_exe(cmd, selector, j, timeout, cover_dir)
 }
 
 /// Whether the `j`th test runs natively (`Fallback`).
 natively :: fn(fallback: ?^const Fallback, j: usize) -> bool {
     fb := fallback else return false
-    return fb.at[j] is not null
+    fb.at[j] is not null
 }
 
 /// A copy of this process started to run a test (`fork_test`): its handle, or a negative
@@ -370,7 +368,7 @@ ask_fork :: fn(p: ^Pool, j: usize) -> Forked needs Sys {
     p.fork_busy = false
     thread.broadcast(&p.ready)
     thread.unlock(&p.lock)
-    return f
+    f
 }
 
 test "selection by filter" {

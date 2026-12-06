@@ -32,12 +32,12 @@ pub max_int_len :: fn(T: type) -> usize => @size_of(T) * 8 + 3
 /// The size of a buffer that always holds `grouped` output for an integer of type `T`.
 pub max_grouped_len :: fn(T: type) -> usize {
     digits := @size_of(T) * 8 * 302 / 1000 + 1      // decimal digits of the largest magnitude
-    return 1 + digits + (digits - 1) / 3
+    1 + digits + (digits - 1) / 3
 }
 
 digit_char :: fn(d: u8, upper: bool) -> u8 {
     if d < 10 { return '0' + d }
-    return (if upper { 'A' } else { 'a' }) + (d - 10)
+    (if upper { 'A' } else { 'a' }) + (d - 10)
 }
 
 // The value of `r`, which is between 0 and 35, as a `u8`. (Constrained generic integers
@@ -51,7 +51,7 @@ small :: fn(T: type, r: T) -> u8 where Int(T) {
     if v >= 4 { v -= 4; d += 4 }
     if v >= 2 { v -= 2; d += 2 }
     if v >= 1 { d += 1 }
-    return d
+    d
 }
 
 // Writes the digits of |x| in `base` at the end of `out`, most significant first, with
@@ -79,7 +79,7 @@ digits_at_end :: fn(T: type, x: T, base: u32, upper: bool, group: bool, sep: u8,
         v = v / b
         if v is 0 { break }
     }
-    return n
+    n
 }
 
 // Moves the `n` bytes at the end of `buf` to just after its first `at` bytes, which
@@ -87,7 +87,7 @@ digits_at_end :: fn(T: type, x: T, base: u32, upper: bool, group: bool, sep: u8,
 to_front :: fn(buf: []u8, at, n: usize) -> string {
     if at + n > buf.len { trap("fmt: buffer too small for the formatted integer") }
     buf[at..at + n].copy_from(buf[buf.len - n..buf.len])
-    return buf[0..at + n]
+    buf[0..at + n]
 }
 
 check_base :: fn(base: u32) {
@@ -119,7 +119,7 @@ pub radix_with :: fn(T: type, x: T, base: u32, upper: bool, prefix: bool, buf: [
         buf[out] = '0'
         buf[out + 1] = if base is 16 { 'x' } else if base is 8 { 'o' } else { 'b' }
     }
-    return s
+    s
 }
 
 /// Formats `x` in decimal (`-42`).
@@ -159,7 +159,7 @@ pub grouped :: fn(T: type, x: T, sep: u8, buf: []u8) -> string where Int(T) {
         buf[0] = '-'
         return s
     }
-    return to_front(buf, 0, n)
+    to_front(buf, 0, n)
 }
 
 // ---------------------------------------------------------------------------------
@@ -177,7 +177,7 @@ pub pad_left :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     pad := width - s.len
     buf[pad..width].copy_from(s)
     buf[0..pad].fill(fill)
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Left-aligns `s` in a field of `width` bytes, filling on the right with `fill`. See
@@ -187,7 +187,7 @@ pub pad_right :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     if width > buf.len { trap("fmt: buffer too small for the padded string") }
     buf[0..s.len].copy_from(s)
     buf[s.len..width].fill(fill)
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Centers `s` in a field of `width` bytes. When the padding is odd the extra byte goes
@@ -200,7 +200,7 @@ pub center :: fn(s: string, width: usize, fill: u8, buf: []u8) -> string {
     buf[left..left + s.len].copy_from(s)
     buf[0..left].fill(fill)
     buf[left + s.len..width].fill(fill)
-    return buf[0..width]
+    buf[0..width]
 }
 
 /// Zero-pads a formatted number to `width` bytes, keeping the sign and any `0x`, `0o` or
@@ -231,7 +231,7 @@ pub zero_pad :: fn(s: string, width: usize, buf: []u8) -> string {
     buf[head + pad..width].copy_from(s[head..])
     buf[head..head + pad].fill('0')
     if head > 0 { buf[0..head].copy_from(lead[0..head]) }
-    return buf[0..width]
+    buf[0..width]
 }
 
 // ---------------------------------------------------------------------------------
@@ -277,7 +277,7 @@ put_u64 :: fn(v: u64, d: []u8, at: usize) -> usize {
         d[at + j] = c
         i += 1
     }
-    return n
+    n
 }
 
 // Expands the binary value m * 2^e (m of 53 bits at most, e between -1074 and 971) into
@@ -376,7 +376,7 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
         // The lowest set bit of the fraction moves up one place per digit.
         lowest = (n - point) / 32
     }
-    return Expansion(n: n, point: point)
+    Expansion(n: n, point: point)
 }
 
 // The integer fields of the f64 `x`: mantissa, binary exponent (of its lowest bit).
@@ -385,7 +385,7 @@ decompose :: fn(x: f64) -> Parts {
     be := (bits >> 52) & 0x7ff
     frac := bits & 0xf_ffff_ffff_ffff
     if be is 0 { return Parts(m: frac, e: -1074) }
-    return Parts(m: frac | (1 << 52), e: be.wrap(i32) - 1075)
+    Parts(m: frac | (1 << 52), e: be.wrap(i32) - 1075)
 }
 
 // Rounds the `n` digits in `d` to their first `keep` digits, half to even, exactly as the
@@ -424,13 +424,13 @@ round_digits :: fn(d: []u8, n: usize, keep: usize) -> bool {
             return false
         }
     }
-    return true
+    true
 }
 
 // Digit `i` of the rounded expansion, or zero past its end.
 digit_at :: fn(d: []const u8, n: usize, i: usize) -> u8 {
     if i < n { return d[i] }
-    return 0
+    0
 }
 
 // "nan", "inf" or "-inf" for a non-finite x, else null.
@@ -439,7 +439,7 @@ special :: fn(x: f64, buf: []u8) -> ?string {
     if text.len is 0 { return null }
     if text.len > buf.len { trap("fmt: buffer too small for the formatted float") }
     buf[0..text.len].copy_from(text)
-    return buf[0..text.len]
+    buf[0..text.len]
 }
 
 /// The size of a buffer that always holds `fixed(x, decimals, ...)` for any finite or
@@ -502,7 +502,7 @@ pub fixed :: fn(x: f64, decimals: u32, buf: []u8) -> string {
             out += 1
         }
     }
-    return buf[0..out]
+    buf[0..out]
 }
 
 // The significant digits of |x| rounded to `sig` of them, as found in `d[first..]`
@@ -526,13 +526,13 @@ sci_digits :: fn(x: f64, sig: usize, d: []u8) -> SciDigits {
     r.exp = ex.point.to(i32) - 1 - r.first.to(i32)
     r.carry = round_digits(d[r.first..ex.n], r.avail, sig)
     if r.carry { r.exp += 1 }
-    return r
+    r
 }
 
 // Significant digit `i` (0 is the leading one) of a rounded `SciDigits`.
 sci_digit :: fn(sd: SciDigits, d: []const u8, i: usize) -> u8 {
     if sd.carry { return if i is 0 { 1 } else { 0 } }
-    return digit_at(d[sd.first..], sd.avail, i)
+    digit_at(d[sd.first..], sd.avail, i)
 }
 
 /// Formats `x` in scientific notation with `digits` digits after the point, like C's
@@ -578,7 +578,7 @@ pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
         v /= 10
     }
     out += exp_digits
-    return buf[0..out]
+    buf[0..out]
 }
 
 // Removes trailing zeros (and then a trailing point) from the fractional part of the
@@ -592,7 +592,7 @@ trim_fraction :: fn(s: []const u8, end: usize) -> usize {
     e := end
     while s[e - 1] is '0' { e -= 1 }
     if s[e - 1] is '.' { e -= 1 }
-    return e
+    e
 }
 
 /// Formats `x` with `precision` significant digits, like C's `printf("%.*g")`: it uses
@@ -617,5 +617,5 @@ pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     }
     me := trim_fraction(r, pe)
     buf[me..me + r.len - pe].copy_from(r[pe..])
-    return buf[0..me + r.len - pe]
+    buf[0..me + r.len - pe]
 }

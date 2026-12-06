@@ -26,7 +26,7 @@ factorial :: fn(n: u32) -> big.Int needs Alloc {
     for i in 2..=n {
         f.mul_i64(i64(i))
     }
-    return f
+    f
 }
 
 /// The number of trailing zeros of N!, from Legendre's formula: the number of factors 5
@@ -38,7 +38,7 @@ legendre_zeros :: fn(n: u32) -> u64 {
         count += u64(n) / p
         p *= 5
     }
-    return count
+    count
 }
 
 Description :: struct {
@@ -55,7 +55,7 @@ describe :: fn(decimal: string) -> Description {
         d.zeros += 1
         i -= 1
     }
-    return d
+    d
 }
 
 usage :: fn() needs Err => eprint("usage: factorial [--summary] N   (N from 0 to 100000)\n")
@@ -104,7 +104,7 @@ main :: fn() -> u8 needs Alloc + Out + Err + Env {
         eprint("factorial: the trailing zeros disagree with Legendre's formula\n")
         return 1
     }
-    return 0
+    0
 }
 
 test "small factorials agree with u128 arithmetic" {

@@ -44,7 +44,7 @@ pub param_has :: fn(s: ^const Sema, p: u32, c: Constraint) -> bool {
     for k in s.params[p].constraints {
         if implies(k, c) { return true }
     }
-    return false
+    false
 }
 
 /// Ends a signature or generic type declaration: once the outermost one has declared its
@@ -60,14 +60,14 @@ end_constraint_defer :: fn(s: ^Sema) needs Alloc {
 }
 
 unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -> string needs Alloc {
-    return str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)
+    str.format("`{}` does not satisfy `{}({})` required by `{}`", s.show(t), constraint_name(c), s.tys.param_name(p), s.adts[template].name)
 }
 
 /// True if the (concrete or parameter) type `t` satisfies `c` (§16.3).
 pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint) -> bool needs Alloc {
     if .Param(p) := s.tys.kind(t) { return s.param_has(p, c) }
     is_float := s.tys.kind(t) is .Float(_)
-    return match c {
+    match c {
         .Eq => s.has_eq(t)
         .Ord => s.has_ord(t)
         .Num => s.tys.is_integer(t) or is_float
@@ -99,13 +99,13 @@ all_ord :: fn(s: ^const Sema, elems: []const Ty) -> bool {
     for e in elems {
         if not s.has_ord(e) { return false }
     }
-    return true
+    true
 }
 
 /// The types `is` is defined for (§7.6).
 pub has_eq :: fn(s: ^const Sema, t: Ty) -> bool needs Alloc {
     seen := list(Ty)
-    return s.has_eq_in(t, &seen)
+    s.has_eq_in(t, &seen)
 }
 
 /// `has_eq` with the types being examined: a type that reaches itself again is assumed to
@@ -167,7 +167,7 @@ all_plain :: fn(s: ^const Sema, elems: []const Ty) -> bool {
         if elems[..i].index_of(e) is not null { continue }
         if not s.is_plain(e) { return false }
     }
-    return true
+    true
 }
 
 plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
@@ -180,26 +180,26 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
             if not ok { return false }
         }
     }
-    return true
+    true
 }
 
 /// The underlying integer type of a `#bits` struct, if `ty` is one.
 pub(package) bits_struct_ty :: fn(s: ^const Sema, ty: Ty) -> ?Ty {
     .Adt(id, _) := s.tys.kind(ty) else return null
     .Struct(def) := s.adts[id].kind else return null
-    return def.bits
+    def.bits
 }
 
 pub not_first_class :: fn(s: ^const Sema, t: Ty, part: Ty) -> string needs Alloc {
     if t is part { return str.format("`{}` is not a first-class type, so it cannot be a type argument (§16.1)", s.show(t)) }
-    return str.format("`{}` contains the second-class type `{}`, so it cannot be a type argument (§16.1)", s.show(t), s.show(part))
+    str.format("`{}` contains the second-class type `{}`, so it cannot be a type argument (§16.1)", s.show(t), s.show(part))
 }
 
 /// The second-class part of `t` (a `fn(…)` type, a handler, `type`), if it has one: such
 /// a type is not a valid type argument (§16.1).
 pub second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
     if s.tys.kind(t) is .Fn(_) { return t }
-    return s.inner_second_class_part(t)
+    s.inner_second_class_part(t)
 }
 
 inner_second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
@@ -238,7 +238,7 @@ pub scope_type_params :: fn(s: ^Sema, params: []const ParamInfo) -> ScopeMark ne
             s.type_params.push(Scoped(name: p.name, ty: s.tys.param(pid)))
         }
     }
-    return before
+    before
 }
 
 pub unscope_type_params :: fn(s: ^Sema, before: ScopeMark) {
@@ -328,7 +328,7 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         return id
     }
     s.mono_queue.push(MonoRequest(generic: f, instance: id, args: kept.items, span: span, depth: depth))
-    return id
+    id
 }
 
 /// The type bound to parameter `p` in `binds`, if any.
@@ -336,7 +336,7 @@ pub bound_to :: fn(binds: []const Subst, p: u32) -> ?Ty {
     for b in binds {
         if b.param is p { return b.ty }
     }
-    return null
+    null
 }
 
 /// Binds type parameters by matching a parameter type `pat` against an argument type
@@ -403,7 +403,7 @@ match_fn_params :: fn(s: ^Sema, f: ^const types.FnTy, g: ^const types.FnTy, bind
 
 /// A `#soa []const T` view matches a `#soa []T` argument.
 soa_const_view :: fn(tys: ^const types.Types, pat: u32, actual: u32) -> bool {
-    return tys.adt_name(tys.template(pat)) is "#soa []const " and tys.adt_name(tys.template(actual)) is "#soa []"
+    tys.adt_name(tys.template(pat)) is "#soa []const " and tys.adt_name(tys.template(actual)) is "#soa []"
 }
 
 /// Binds the parameters of effect set `pat` from `actual` (§16.6): the arguments of an
@@ -462,7 +462,7 @@ pub key_int :: fn(s: ^const Sema, k: types.ConstKey) -> ?bigint.Int needs Alloc 
         v = v.shl(8).add(bigint.from_u64(u64(b[i])))
     }
     if s.tys.is_signed_integer(t) and b.len > 0 and b[b.len - 1] >= 128 { v = v.sub(bigint.one().shl(u64(b.len * 8))) }
-    return v
+    v
 }
 
 /// The key of integer `i` of integer type `ty`: its bytes, little-endian two's
@@ -520,7 +520,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
         _ => {}
     }
     s.unsupported(span, "compile-time arguments of this type")
-    return null
+    null
 }
 
 /// Writes plain value `v` of type `ty` to `out` (its size) in the target's layout, but
@@ -591,7 +591,7 @@ canonical_field :: fn(s: ^Sema, v: tir.Value, ty: Ty, offset: u64, out: []u8) ->
     start := offset.to(usize)
     end := start + s.layout(ty).size.to(usize)
     if end > out.len { return false }
-    return s.canonical_bytes(v, ty, out[start..end])
+    s.canonical_bytes(v, ty, out[start..end])
 }
 
 /// The value `k` elements after place `p`.
@@ -605,7 +605,7 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
         if j >= u64(a.elems.len) { return null }
         v = a.elems[j.to(usize)]
     }
-    return v
+    v
 }
 
 /// Whether a value of type `t` can hold a pointer, a many-pointer, a slice or a `rawptr`,

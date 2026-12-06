@@ -14,14 +14,14 @@ path_to_uri :: fn(path: string) -> string needs Alloc {
             _ => out.write("%{:02X}", b)
         }
     }
-    return out.items
+    out.items
 }
 
 hex_value :: fn(c: u8) -> ?u8 {
     if c >= '0' and c <= '9' { return c - '0' }
     if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
     if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return null
+    null
 }
 
 /// The path of a `file://` URI.
@@ -47,7 +47,7 @@ uri_to_path :: fn(uri: string) -> ?string needs Alloc {
         i += 1
     }
     if not out.items.utf8_valid() { return null }
-    return out.items
+    out.items
 }
 
 /// The result of checking one module directory.
@@ -96,7 +96,7 @@ check_module :: fn(dir: string, overlays: []const load.Overlay, primary: string)
             a.files.put(load.canonical_path(p), i.to(u32))
         }
     }
-    return a
+    a
 }
 
 /// Releases an analysis.
@@ -163,7 +163,7 @@ real_path :: fn(a: ^const Analysis, file: source.FileId) -> ?string needs Alloc 
     if usize(file) >= a.sm.files.len { return null }
     p := a.sm.file(file).path
     if p.starts_with("<") { return null }
-    return load.canonical_path(p)
+    load.canonical_path(p)
 }
 
 /// Where an editor can open the file: its path, or for the embedded core library a file
@@ -176,7 +176,7 @@ open_path :: fn(a: ^Analysis, file: source.FileId) -> ?string needs Alloc + Env 
     if known := a.core_files.get(file) { return known }
     found := core_path_for(f.path, f.text)
     a.core_files.put(file, found)
-    return found
+    found
 }
 
 scan_lines :: fn(a: ^Analysis, t: string) -> LineStarts needs Alloc {
@@ -189,7 +189,7 @@ lines :: fn(a: ^Analysis, file: source.FileId) -> LineIndex needs Alloc {
     if known := a.line_cache.get(file) { return line_index_from(t, known) }
     starts := scan_lines(a, t)
     a.line_cache.put(file, starts)
-    return line_index_from(t, starts)
+    line_index_from(t, starts)
 }
 
 /// The LSP range of `span`; an empty span is widened to one character so that editors
@@ -208,7 +208,7 @@ range :: fn(a: ^Analysis, span: source.Span, enc: Encoding) -> Value needs Alloc
             if t[start] is not '\n' { lo = start }
         }
     }
-    return range_json(&ix, lo, hi, enc)
+    range_json(&ix, lo, hi, enc)
 }
 
 range_json :: fn(ix: ^const LineIndex, lo, hi: usize, enc: Encoding) -> Value needs Alloc {
@@ -217,14 +217,14 @@ range_json :: fn(ix: ^const LineIndex, lo, hi: usize, enc: Encoding) -> Value ne
     o := obj()
     o.put("start", pos_json(s.line, s.character))
     o.put("end", pos_json(e.line, e.character))
-    return o.value()
+    o.value()
 }
 
 pos_json :: fn(line, character: u32) -> Value needs Alloc {
     o := obj()
     o.put("line", int(i64(line)))
     o.put("character", int(i64(character)))
-    return o.value()
+    o.value()
 }
 
 /// The URIs the client uses for the open documents, by canonical path.
@@ -235,7 +235,7 @@ pub UriMap :: struct {
 /// The URI to use for the file at `path`.
 uri_of :: fn(m: ^const UriMap, path: string) -> string needs Alloc {
     if u := m.uris.get(path) { return u }
-    return path_to_uri(path)
+    path_to_uri(path)
 }
 
 /// The diagnostics of one file.
@@ -270,14 +270,14 @@ diagnostics :: fn(a: ^Analysis, enc: Encoding, uris: ^const UriMap) -> List(Path
             out.push(PathDiags(path: path, items: items))
         }
     }
-    return out
+    out
 }
 
 range_json_zero :: fn() -> Value needs Alloc {
     o := obj()
     o.put("start", pos_json(0, 0))
     o.put("end", pos_json(0, 0))
-    return o.value()
+    o.value()
 }
 
 diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, enc: Encoding, uris: ^const UriMap) -> Value needs Alloc + Env + Fs {
@@ -321,7 +321,7 @@ diagnostic :: fn(a: ^Analysis, d: ^const diag.Diagnostic, range_value: Value, en
         data.put("fixes", array(fixes.items))
         v.put("data", data.value())
     }
-    return v.value()
+    v.value()
 }
 
 ChangeSet :: struct {
@@ -360,7 +360,7 @@ fix_json :: fn(a: ^Analysis, fx: ^const diag.Fix, enc: Encoding, uris: ^const Ur
     v := obj()
     v.put("title", text(fx.message))
     v.put("changes", cs.value())
-    return v.value()
+    v.value()
 }
 
 // --- the embedded core library ---
@@ -393,7 +393,7 @@ core_path_for :: fn(name, body: string) -> ?string needs Alloc + Env + Fs + Proc
     fs.make_dir_all(dir) else return null
     fs.write_atomic(path, body) else return null
     pkg.make_read_only(path)
-    return path
+    path
 }
 
 test "uris and paths convert" {

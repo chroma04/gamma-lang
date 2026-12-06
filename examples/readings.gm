@@ -34,7 +34,7 @@ Index :: om.OrderedMap(i64, f64)
 moment :: fn(s: string) -> ?i64 {
     if t := time.parse_rfc3339(s) { return time.to_unix(t) }
     d := time.parse_date(s) else return null
-    return time.to_unix(time.DateTime(date: d, hour: 0, minute: 0, second: 0, nanosecond: 0))
+    time.to_unix(time.DateTime(date: d, hour: 0, minute: 0, second: 0, nanosecond: 0))
 }
 
 /// Adds the readings of the CSV `text` to `index`, or gives the number of a row it
@@ -51,7 +51,6 @@ load :: fn(text: string, index: ^Index) -> usize!() needs Alloc {
         value := str.parse_float(f64, fields[1]) else return !row
         index.put(at, value)
     }
-    return
 }
 
 /// `ns` as an RFC 3339 time.
@@ -71,7 +70,7 @@ report :: fn(index: ^const Index, lo, hi: ?i64) -> usize needs Out {
     } else {
         print("no readings\n")
     }
-    return s.count.to(usize)
+    s.count.to(usize)
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
@@ -102,7 +101,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     if first := index.first() { print("first reading {}\n", show_time(first.key, buf[..])) }
     if last := index.last() { print("last reading  {}\n", show_time(last.key, buf[..])) }
     _ = report(&index, bounds[0], bounds[1])
-    return 0
+    0
 }
 
 test "a range comes out in order" {

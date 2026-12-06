@@ -49,7 +49,7 @@ run_with_timeout :: fn(argv: []const string, env: []const string, timeout_s: u64
         .Signaled(sig) => 128 + sig
     }
     if o.timed_out { code = -1 }
-    return Outcome(stdout: string(o.out.items), stderr: string(o.err.items), code: code)
+    Outcome(stdout: string(o.out.items), stderr: string(o.err.items), code: code)
 }
 
 /// Runs `file` with the interpreter (`cc` is null) or the C back end compiled by `cc`.
@@ -67,14 +67,14 @@ run_one :: fn(cfg: ^const Config, file: string, cc: ?string) -> Outcome needs Al
     env.push(str.format("GAMMA_CACHE_DIR={}", cache))
     o := run_with_timeout(argv.items, env.items, cfg.timeout_s)
     // Diagnostics and trap reports name the file; the directory differs per seed.
-    return Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE"), code: o.code)
+    Outcome(stdout: o.stdout, stderr: str.replace_alloc(o.stderr, file, "FILE"), code: o.code)
 }
 
 /// `gamma check` of `file`.
 pub check :: fn(cfg: ^const Config, file: string) -> Outcome needs Alloc + Clock + Proc + Sys {
     argv := [_]string(cfg.gamma, "check", "--diag-format=short", file)
     env := [_]string(str.format("GAMMA_CACHE_DIR={}", path.join_alloc([_]string(cfg.work, "cache"))))
-    return run_with_timeout(argv[..], env[..], cfg.timeout_s)
+    run_with_timeout(argv[..], env[..], cfg.timeout_s)
 }
 
 /// The lines of `file` at which the short diagnostics of `o` report an error.
@@ -90,7 +90,7 @@ pub error_lines :: fn(o: ^const Outcome, file: string) -> List(u32) needs Alloc 
             if n not in lines { lines.push(n) }
         }
     }
-    return lines
+    lines
 }
 
 /// The outcomes of every configuration: the interpreter first, then each C compiler.
@@ -98,7 +98,7 @@ pub run_all :: fn(cfg: ^const Config, file: string) -> List(Result) needs Alloc 
     v := list(Result)
     v.push(Result(name: "interp", outcome: run_one(cfg, file, null)))
     for cc in cfg.ccs { v.push(Result(name: cc, outcome: run_one(cfg, file, cc))) }
-    return v
+    v
 }
 
 /// Which configurations disagree with the interpreter, as a signature (`gcc+clang`), or
@@ -109,7 +109,7 @@ pub disagreement :: fn(results: []const Result) -> ?string needs Alloc {
         if not same(&results[i].outcome, &results[0].outcome) { names.push(results[i].name) }
     }
     if names.len is 0 { return null }
-    return str.join(names.items, "+")
+    str.join(names.items, "+")
 }
 
 /// Whether the compiler rejected the program, which is a bug of the generator (or of the
@@ -126,5 +126,5 @@ pub describe :: fn(results: []const Result) -> string needs Alloc {
         s.extend("stderr:\n")
         s.extend(r.outcome.stderr)
     }
-    return s.items
+    s.items
 }

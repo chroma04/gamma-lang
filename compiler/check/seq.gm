@@ -125,7 +125,7 @@ in_expr :: fn(cx: ^FnCx, checked: ^Expr, container: ^const ast.Expr, negated: bo
     if not tys.has_infer(et) and not tys.is_error(et) and not cx.eq_allowed(et) {
         cx.error(span, str.format("`in` compares with `is`, which is not defined for `{}` (§7.6)", cx.show(et)))
     }
-    return tir.mk(tys.bool_ty(), .In(elem, c, negated), span)
+    tir.mk(tys.bool_ty(), .In(elem, c, negated), span)
 }
 
 /// The type that the element of `in` and the members of an inline tuple are compared at:
@@ -149,7 +149,7 @@ join_members :: fn(cx: ^FnCx, elem: ^Expr, members: []const ^Expr) -> Ty needs L
         r := cx.infer.resolve(cx.s, t)
         if r is not jr and cx.coercion_steps(r, jr) is null { return elem.ty }
     }
-    return joined
+    joined
 }
 
 /// The type at which a tuple whose elements have different types is iterated: their
@@ -170,7 +170,7 @@ tuple_elem_join :: fn(cx: ^FnCx, elems: []const Ty) -> ?Ty needs Load {
         r := cx.infer.resolve(cx.s, e)
         if r is not joined and cx.coercion_steps(r, joined) is null and not (tys.is_positional_array(r) and tys.kind(joined) is .Slice(_)) { return null }
     }
-    return joined
+    joined
 }
 
 /// `{ x := elem; lets…; lo <= x and x <(=) hi }`, negated if `negated`.
@@ -184,7 +184,7 @@ range_test :: fn(cx: ^FnCx, elem: ^Expr, lets: []const tir.Stmt, lo, hi: ^Expr, 
     stmts := list(tir.Stmt)
     stmts.push(.Let(tmp, elem))
     stmts.extend(lets)
-    return block_typed(b, stmts.items, test, span)
+    block_typed(b, stmts.items, test, span)
 }
 
 /// A `for` loop (§13.2).
@@ -210,7 +210,7 @@ for_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
         }
     }
     cx.obligations.push(.Numeric(NumericObligation(ty: elem, span: f.iter.span, op: "range", int_only: true, signed_only: false)))
-    return cx.range_loop(f, lo, hi, elem, op is .RangeIncl)
+    cx.range_loop(f, lo, hi, elem, op is .RangeIncl)
 }
 
 /// A `for` loop over the integers from `lo` to `hi` (of type `elem`), excluding `hi`
@@ -249,7 +249,7 @@ range_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, lo, hi: ^Expr, elem: Ty, incl
     cond.push(.Bool(local(going, b)))
     lp := cx.loop_with_pattern(f, elem, local(i, elem), cond.items, step)
     stmts.push(.Expr(lp))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// The statement `i += 1` (wrapping) on local `i` of integer type `ty`.
@@ -268,7 +268,7 @@ counting_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, i: u32, ity: Ty,
     cond.push(.Bool(lt))
     more := list(tir.Stmt)
     more.push(increment(i, ity, span))
-    return cx.loop_with_pattern(f, elem, item, cond.items, block_of(cx.s, more.items, span))
+    cx.loop_with_pattern(f, elem, item, cond.items, block_of(cx.s, more.items, span))
 }
 
 /// The loop of a lowered `for`: binds the head patterns to `item` for each iteration.
@@ -303,7 +303,7 @@ loop_with_pattern :: fn(cx: ^FnCx, f: ^const ast.ForExpr, elem: Ty, item: ^Expr,
     stmts := list(tir.Stmt)
     stmts.push(.Expr(m))
     lb := new(tir.Block(stmts: stmts.items, tail: null, span: span))
-    return tir.mk(cx.s.tys.unit(), .Loop(tir.LoopExpr(label: id, cond: cond, body: lb, step: step)), span)
+    tir.mk(cx.s.tys.unit(), .Loop(tir.LoopExpr(label: id, cond: cond, body: lb, step: step)), span)
 }
 
 // ---------------------------------------------------------------------------------
@@ -413,7 +413,7 @@ for_each_value :: fn(cx: ^FnCx, f: ^const ast.ForExpr, src0: ^Expr) -> ?^Expr ne
     stmts.push(.Let(s, slice))
     stmts.push(.Let(i, tir.mk(usize_t, .Int(bigint.zero()), span)))
     stmts.push(.Expr(lp))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// Records `T.V` as an inline `in` member whose element `et` is of the union `T` already,

@@ -31,7 +31,7 @@ available :: fn(t: ^kit.T) -> kit.Fail!bool needs kit.Run {
     cc := kit.command("clang")
     cc.args([_]string("--target=wasm32-wasi", "-o", kit.join(dir, "probe.wasm"), c))
     out := try t.run(cc)
-    return out.success()
+    out.success()
 }
 
 /// A command running `gamma` in `dir` with `args`, without the toolchain variables of the
@@ -40,7 +40,7 @@ gamma :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Command needs A
     c := t.gamma(args)
     c.dir = dir
     for v in ("CC", "CFLAGS", "LDFLAGS", "GAMMA_RUNNER", "WASI_SDK_PATH") { c.unset(v) }
-    return c
+    c
 }
 
 /// Writes `src` as `main.gm` in a fresh directory and builds it for WASI with the extra
@@ -55,13 +55,13 @@ build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail!(dir
     try t.check(out.success(), "build failed:\n{}", out.err)
     module := kit.join(dir, "main.wasm")
     try t.check(fs.exists(module), "no main.wasm")
-    return (dir: dir, module: module)
+    (dir: dir, module: module)
 }
 
 /// Whether the module was transformed by Asyncify (which exports its functions).
 asyncified :: fn(t: ^kit.T, module: string) -> kit.Fail!bool needs Alloc + Fs {
     bytes := try t.read(module)
-    return str.contains(bytes, "asyncify_start_unwind")
+    str.contains(bytes, "asyncify_start_unwind")
 }
 
 /// A command running `wasmtime` in `dir`.
@@ -69,7 +69,7 @@ wasmtime :: fn(dir: string, args: []const string) -> kit.Command needs Alloc {
     c := kit.command("wasmtime")
     c.args(args)
     c.dir = dir
-    return c
+    c
 }
 
 SERVICES :: `fs :: import "std/fs"
@@ -134,7 +134,6 @@ services :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     )
     try t.expect_text("stderr", "to standard error\n", out.err)
     try t.expect_text("output.txt", "written by wasm\n", try t.read(kit.join(b.dir, "output.txt")))
-    return
 }
 
 FIBERS :: `fiber :: import "std/fiber"
@@ -201,7 +200,6 @@ fibers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(out.success(), "{}: {}", mode, out.err)
         try t.expect_text(mode, "400 steps, sum 27800\n29800\n", out.out)
     }
-    return
 }
 
 /// Added to `FIBERS`: an export that runs it, which the host calls without running
@@ -221,7 +219,6 @@ exports_without_main :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(wasmtime(b.dir, [_]string("run", "--invoke", "fibers_sum", b.module)))
     try t.check(out.success(), "{}", out.err)
     try t.expect_text("the output", "400 steps, sum 27800\n28200\n", out.out)
-    return
 }
 
 run_and_test_use_wasmtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -234,7 +231,6 @@ run_and_test_use_wasmtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out = try t.run(gamma(t, dir, [_]string("test", "--backend=c", "--target=wasm32-wasi", "main.gm")))
     try t.check(out.success(), "{}{}", out.out, out.err)
     try t.expect_contains("the output", out.out, "arithmetic")
-    return
 }
 
 TRAPS :: "down :: fn(n: u64) -> u64 {\n    big: [256]u8 = ---\n    big[n % 256] = 1\n    return down(n + 1) + u64(big[3])\n}\n\nmain :: fn() needs Out + Env {\n    if Env.args().len > 1 { print(\"{}\\n\", down(0)) }\n    x: [3]u8 = ---\n    i := Env.args().len + 5\n    x[i] = 1\n}\n"
@@ -249,7 +245,6 @@ traps_and_stack_overflow :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out = try t.run(wasmtime(b.dir, [_]string("run", "-W", "max-wasm-stack=268435456", b.module, "deep")))
     try t.check(out.code() is 134, "exit status {}: {}", out.status, out.err)
     try t.check(str.strip_prefix(out.err, "trap: stack overflow") is not null, "{}", out.err)
-    return
 }
 
 /// A WebAssembly compiler without WASI targets no operating system.
@@ -260,5 +255,4 @@ freestanding_wasm :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(gamma(t, dir, [_]string("build", "--target=wasm32-unknown-unknown", "lib.gm")))
     try t.check(out.success(), "{}", out.err)
     try t.check(fs.exists(kit.join(dir, "lib.o")), "no lib.o")
-    return
 }

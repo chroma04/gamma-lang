@@ -23,7 +23,7 @@ check :: fn(l: ^List(u32), w: Wrapper, c: Counted) -> usize needs Out {
     _ = first(l.items)
     print("{} {}\n", c.items.len, c.len)
     print("{} {}\n", xs.len, l.len)
-    return n
+    n
 }
 
 main :: fn() needs Out + Alloc {

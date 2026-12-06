@@ -44,13 +44,13 @@ next_name :: fn(p: string, at: ^usize) -> ?string {
         name := p[start..end]
         if name.len > 0 and name is not "." { return name }
     }
-    return null
+    null
 }
 
 loc_less :: fn(a, b: ^const Loc) -> bool {
     if a.path is not b.path { return path_less(a.path, b.path) }
     if a.lo is not b.lo { return a.lo < b.lo }
-    return a.hi < b.hi
+    a.hi < b.hi
 }
 
 loc_equal :: fn(a, b: ^const Loc) -> bool => a.path is b.path and a.lo is b.lo and a.hi is b.hi
@@ -93,7 +93,7 @@ pub ModuleFacts :: struct {
 
 loc_of :: fn(a: ^Analysis, span: source.Span) -> ?Loc needs Alloc + Fs {
     p := a.real_path(span.file) else return null
-    return Loc(path: p, lo: span.lo, hi: span.hi)
+    Loc(path: p, lo: span.lo, hi: span.hi)
 }
 
 /// What is kept of the analysis of module directory `dir`.
@@ -154,7 +154,7 @@ text_in :: fn(f: ^const ModuleFacts, path: string) -> ?string {
     for t in f.texts {
         if t.path is path { return t.text }
     }
-    return null
+    null
 }
 
 /// Releases the memory of the facts.
@@ -169,7 +169,7 @@ release_facts :: fn(f: ^ModuleFacts) needs Alloc {
 fnv :: fn(h_in: u64, bytes: []const u8) -> u64 {
     h := h_in
     for b in bytes { h = (h ~ u64(b)) *% 0x100000001b3 }
-    return h
+    h
 }
 
 /// A hash of the files of the module directories `dirs` (their lists of files and
@@ -189,7 +189,7 @@ stamp :: fn(dirs: []const string, overlays: []const load.Overlay) -> u64 needs A
             }
         }
     }
-    return h
+    h
 }
 
 Entry :: struct {
@@ -208,7 +208,7 @@ workspace :: fn() -> Workspace needs Alloc => Workspace(cache: hash_map.hash_map
 /// The `.gm` files of module directory `dir`, counting the open buffers (`overlays`) that
 /// stand in a file of that directory.
 module_files_in :: fn(dir: string, overlays: []const load.Overlay) -> List(string) needs Alloc + Fs {
-    return load.module_files_with(dir, overlays) else list(string)
+    load.module_files_with(dir, overlays) else list(string)
 }
 
 /// The most module directories looked at; larger trees are not searched further.
@@ -262,7 +262,7 @@ package_roots :: fn(dir: string) -> List(string) needs Alloc + Fs {
     roots := list(string)
     roots.push(root)
     path_dependencies(root, &roots)
-    return roots
+    roots
 }
 
 /// The module directories of the packages rooted at `roots`, including directories that
@@ -286,7 +286,7 @@ module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List
     }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
     dirs.truncate(dirs.items.dedup())
-    return dirs
+    dirs
 }
 
 /// Whether some file of module directory `dir` mentions `name`.
@@ -298,7 +298,7 @@ mentions :: fn(dir: string, name: string, overlays: []const load.Overlay) -> boo
             if str.contains(bytes, name) { return true }
         }
     }
-    return false
+    false
 }
 
 /// The facts of the module in `dir`, analyzed now unless the cached ones are still valid.
@@ -318,7 +318,7 @@ facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^Mod
     a := check_module(dir, overlays, load.canonical_path(primary else main))
     result := ws.store(dir, a, overlays)
     release(a)
-    return result
+    result
 }
 
 /// Keeps the facts of an analysis of the module in `dir` that is current.
@@ -339,7 +339,7 @@ store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Ov
     s := stamp(kept.items, overlays)
     if old := ws.cache.get(dir) { release_facts(old.facts) }
     ws.cache.put(dupe(dir), Entry(facts: f, dirs: kept.items, stamp: s))
-    return f
+    f
 }
 
 /// The uses of a declaration, and the modules they were found in.
@@ -353,7 +353,7 @@ found_text :: fn(f: ^const Found, path: string) -> ?string {
     for m in f.modules {
         if t := text_in(m, path) { return t }
     }
-    return null
+    null
 }
 
 test "paths order by component" {

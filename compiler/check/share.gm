@@ -27,7 +27,7 @@ template_params :: fn(s: ^Sema, f: u32) -> []const u32 needs Load {
         }
     }
     s.template_params.put(f, out.items)
-    return out.items
+    out.items
 }
 
 /// Whether value parameter `g` of `f`, whose body is `body`, is written as a template at
@@ -37,13 +37,13 @@ only_templates :: fn(s: ^Sema, f: u32, body: ^Expr, g: u32) -> bool needs Load {
     u := TemplateUses(s: s, f: f, g: g, sub: sub[..], writes: 0, other: false, seen: list(u32))
     defer u.seen.deinit()
     scan_uses(&u, body, true)
-    return u.writes > 0 and not u.other
+    u.writes > 0 and not u.other
 }
 
 /// Whether `e` uses value parameter `g`.
 mentions_value :: fn(e: ^Expr, g: u32) -> bool {
     if .ValueParam(p) := e.kind and p is g { return true }
-    return tir.any_child(e, fn(c: ^Expr) => mentions_value(c, g))
+    tir.any_child(e, fn(c: ^Expr) => mentions_value(c, g))
 }
 
 /// How `only_templates` finds the uses of `g` in `f`: `sub` replaces it.
@@ -120,7 +120,7 @@ forwards :: fn(s: ^Sema, f: u32, inst: sema.FnInstance, sub: []const sema.Subst)
             return false
         }
     }
-    return true
+    true
 }
 
 /// In a shared body, the call of instance `c` (with arguments `args`) that passes the
@@ -232,7 +232,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     args.extend(tables.items)
     body := tir.mk(sig.ret, .Call(.Fn(shared.id), args.items), span)
     s.set_inst_def(req.instance, tir.FnDef(kind: def.kind, params: def.params, locals: locals.items, body: body, parent: def.parent, nested: def.nested))
-    return true
+    true
 }
 
 /// The body shared by the instances of `req.generic` for the arguments `erased`: the
@@ -305,5 +305,5 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     }
     shared := sema.SharedWrite(id: id, sites: sites.items)
     s.shared_writes.put((f, erased), shared)
-    return shared
+    shared
 }

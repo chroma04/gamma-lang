@@ -48,7 +48,6 @@ collect :: fn(patterns: []const string, hidden: bool, out: ^List(Found)) -> IoEr
             out.push(Found(path: path, size: info.size))
         }
     }
-    return
 }
 
 release :: fn(files: ^List(Found)) needs Alloc {
@@ -77,7 +76,7 @@ human :: fn(n: u64, buf: []u8) -> string {
     }
     tenths := (scaled * 10 + 512) / 1024
     @write(sink, "{}.{} {}", tenths / 10, tenths % 10, units[unit + 1])
-    return buf[0..len]
+    buf[0..len]
 }
 
 usage :: fn() needs Err => eprint("usage: sizes [--human] [--sort] [--hidden] PATTERN...\n")
@@ -134,7 +133,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
     }
     text := if readable { human(total, buf[..]) } else { fmt.grouped(total, ',', buf[..]) }
     print("{}  total in {} {}\n", text, files.len, if files.len is 1 { "file" } else { "files" })
-    return 0
+    0
 }
 
 test "each file once, directories left out" {

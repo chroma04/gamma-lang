@@ -127,7 +127,7 @@ usize_ty :: fn(ty: ^CTypes) -> Ty needs Alloc => ty.s.tys.usize_ty()
 /// The definition of the struct or union `t`.
 adt_of :: fn(ty: ^const CTypes, t: Ty) -> ^const sema.AdtInfo {
     .Adt(id, _) := ty.s.tys.kind(t) else @unreachable()
-    return &ty.s.adts[id]
+    &ty.s.adts[id]
 }
 
 // ---------------------------------------------------------------------------------
@@ -162,7 +162,7 @@ cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     c := ty.make_cty(t)
     while ty.cty_cache.len <= i { ty.cty_cache.push(null) }
     ty.cty_cache[i] = c
-    return c
+    c
 }
 
 make_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
@@ -198,7 +198,7 @@ typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     if m := ty.typed_cache.get(t.id) { return m }
     m := ty.make_typed(t)
     ty.typed_cache.put(t.id, m)
-    return m
+    m
 }
 
 /// A member of a typed struct: C type, size, alignment, explicit alignment and offset.
@@ -279,7 +279,7 @@ make_typed :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
         cursor = m.off + (m.size + a - 1) / a * a
     }
     if ty.size(t) > cursor { members.push(str.format("uint8_t pe[{}];", ty.size(t) - cursor)) }
-    return ty.define_typed(t, str.join(members.items, " "), named.items, natural)
+    ty.define_typed(t, str.join(members.items, " "), named.items, natural)
 }
 
 PayloadUnion :: struct {
@@ -302,7 +302,7 @@ payload_union :: fn(ty: ^CTypes, tys: []const Ty) -> ?PayloadUnion needs Alloc {
         }
     }
     if members.len is 0 { return null }
-    return PayloadUnion(cty: str.format("union {{ {} }}", str.join(members.items, " ")), size: size, align: align)
+    PayloadUnion(cty: str.format("union {{ {} }}", str.join(members.items, " ")), size: size, align: align)
 }
 
 /// Defines (or finds) the struct with `members` for `t`, whose named members sit at the
@@ -319,7 +319,7 @@ define_typed :: fn(ty: ^CTypes, t: Ty, members: string, named: []const NamedOffs
     for m in named { ty.typed_defs.write(" && offsetof({}, {}) == {}", name, m.name, m.off) }
     ty.typed_defs.write(", {});\n", assert_message(str.format("layout of `{}`", ty.show(t))))
     ty.typed_by_shape.put(shape, name)
-    return name
+    name
 }
 
 /// The name of a GCC/Clang vector type of `n` lanes of the C type `lane` (`tag` names it,
@@ -330,7 +330,7 @@ vector_typedef :: fn(ty: ^CTypes, lane: string, tag: string, n: u64, bytes: u64)
         ty.vector_names.put(name, true)
         ty.typed_defs.write("typedef {} {} __attribute__((vector_size({})));\n", lane, name, n * bytes)
     }
-    return name
+    name
 }
 
 /// The mirror of `t`: a C type with its fields, for a C-compatible struct, `#c_union` or
@@ -339,7 +339,7 @@ mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
     if m := ty.mirrors.get(t.id) { return m }
     m := ty.make_mirror(t)
     ty.mirrors.put(t.id, m)
-    return m
+    m
 }
 
 make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
@@ -400,7 +400,7 @@ make_mirror :: fn(ty: ^CTypes, t: Ty) -> ?string needs Alloc {
         if i < offs.len { ty.mirror_defs.write(" && offsetof({}, {}) == {}", name, names[i], offs[i]) }
     }
     ty.mirror_defs.write(", {});\n", assert_message(str.format("layout of `{}`", ty.show(t))))
-    return name
+    name
 }
 
 FieldCty :: struct {
@@ -442,7 +442,7 @@ param_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc => if ty.by_ref(t) { "
 /// The C type of `t` in the plain C calling convention: its mirror if it has one.
 plain_cty :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     if m := ty.mirror(t) { return m }
-    return ty.cty(t)
+    ty.cty(t)
 }
 
 /// Records `name` as a Gamma name given to a member (see `guard`).
@@ -455,7 +455,7 @@ member_names :: fn(ty: ^const CTypes) -> []string needs Alloc {
     out := list(string)
     for k in ty.member_set.keys() { out.push(k) }
     out.items.sort()
-    return out.items
+    out.items
 }
 
 /// The definitions of the mirrors used.
@@ -470,7 +470,7 @@ blob_typedefs :: fn(ty: ^const CTypes) -> string needs Alloc {
     sorted.items.sort_by(blob_before)
     for b in sorted { out.extend(b.text) }
     out.extend(ty.typed_defs.items)
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -604,7 +604,7 @@ desc :: fn(ty: ^CTypes, t: Ty) -> string needs Alloc {
     fields := list(string)
     for x in f { fields.push(if x.starts_with(".") { x } else { str.format(".{}", x) }) }
     ty.desc_defs.write("static const gm_type {} = {{{}}};\n", i, str.join(fields.items, ", "))
-    return str.format("&{}", i)
+    str.format("&{}", i)
 }
 
 fields_array :: fn(ty: ^CTypes, i: string, parts: []const string, f: ^List(string)) needs Alloc {
@@ -685,7 +685,7 @@ blob_before :: fn(x, y: ^const BlobDef) -> bool {
         }
         return a.len < b.len
     }
-    return false
+    false
 }
 
 kind_rank :: fn(k: BlobKind) -> u8 => match k {
@@ -743,7 +743,7 @@ assert_message :: fn(text: string) -> string needs Alloc {
         }
     }
     out.push('"')
-    return out.items
+    out.items
 }
 
 /// A C string literal holding `bytes` (escaped so any byte is safe).
@@ -760,5 +760,5 @@ pub c_string :: fn(bytes: []const u8) -> string needs Alloc {
         }
     }
     out.push('"')
-    return out.items
+    out.items
 }

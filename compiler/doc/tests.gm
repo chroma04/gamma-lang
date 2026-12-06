@@ -12,14 +12,14 @@ str :: import "std/str"
 escape :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     escape_into(s, &out)
-    return out.items
+    out.items
 }
 
 /// Inline Markdown: code spans, strong, emphasis and links.
 inline :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     inline_into(s, &out)
-    return out.items
+    out.items
 }
 
 test "escape" {
@@ -132,14 +132,14 @@ test "raw HTML in doc comments is shown as text" {
 read_text :: fn(src: string) -> Module needs Alloc {
     r := reader()
     r.read_file("m.gm", src)!
-    return r.module_of("m", "m")
+    r.module_of("m", "m")
 }
 
 find_decl :: fn(m: ^const Module, name: string) -> ?Decl {
     for d in m.decls {
         if d.name is name { return d }
     }
-    return null
+    null
 }
 
 SHAPES :: `//! Shapes. Second sentence.
@@ -408,5 +408,5 @@ cli :: fn(line: string) -> Failure!Args needs Alloc {
     for w in str.split(line, " ") {
         if w.len > 0 { words.push(w) }
     }
-    return parse_args(words.items)
+    parse_args(words.items)
 }

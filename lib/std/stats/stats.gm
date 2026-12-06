@@ -77,13 +77,13 @@ pub merge :: fn(s: ^Summary, other: Summary) {
 pub summarize :: fn(xs: []const f64) -> Summary {
     s := summary()
     for x in xs { s.add(x) }
-    return s
+    s
 }
 
 /// The arithmetic mean, or `null` if no value was added.
 pub mean :: fn(s: Summary) -> ?f64 {
     if s.count is 0 { return null }
-    return s.avg
+    s.avg
 }
 
 /// The sample variance (with Bessel's correction: the sum of squared deviations over
@@ -91,26 +91,26 @@ pub mean :: fn(s: Summary) -> ?f64 {
 /// population the values were drawn from.
 pub variance :: fn(s: Summary) -> ?f64 {
     if s.count < 2 { return null }
-    return s.m2 / (s.count - 1).to(f64)
+    s.m2 / (s.count - 1).to(f64)
 }
 
 /// The variance of the values themselves (over `count`), or `null` if there are none.
 pub population_variance :: fn(s: Summary) -> ?f64 {
     if s.count is 0 { return null }
-    return s.m2 / s.count.to(f64)
+    s.m2 / s.count.to(f64)
 }
 
 /// The sample standard deviation, the square root of `variance`.
 pub stddev :: fn(s: Summary) -> ?f64 {
     v := variance(s) else return null
-    return v.sqrt()
+    v.sqrt()
 }
 
 /// The standard error of the mean, `stddev / sqrt(count)`: how far the mean is likely to be
 /// from the population's.
 pub std_error :: fn(s: Summary) -> ?f64 {
     sd := stddev(s) else return null
-    return sd / s.count.to(f64).sqrt()
+    sd / s.count.to(f64).sqrt()
 }
 
 /// The interval that holds the population mean with probability `level` (0.95 by default),
@@ -122,7 +122,7 @@ pub confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?(lo: f64, hi: f
     assert(level > 0 and level < 1, "stats.confidence_interval: level must be in (0, 1)")
     se := std_error(s) else return null
     z := normal_quantile((1 + level) / 2)
-    return (lo: s.avg - z * se, hi: s.avg + z * se)
+    (lo: s.avg - z * se, hi: s.avg + z * se)
 }
 
 /// The sum of `xs`, compensated (Neumaier) so that the result is as if computed with
@@ -139,7 +139,7 @@ pub sum :: fn(xs: []const f64) -> f64 {
         }
         total = t
     }
-    return total + c
+    total + c
 }
 
 /// The `p`-quantile of `sorted`, which must be in ascending order (as `sorted.sort()`
@@ -154,7 +154,7 @@ pub quantile :: fn(sorted: []const f64, p: f64) -> ?f64 {
     i := math.floor(pos).trunc(usize)
     if i + 1 >= sorted.len { return sorted[sorted.len - 1] }
     frac := pos - i.to(f64)
-    return sorted[i] + frac * (sorted[i + 1] - sorted[i])
+    sorted[i] + frac * (sorted[i + 1] - sorted[i])
 }
 
 /// The median of `sorted` (ascending, as for `quantile`): the middle value, or the mean of
@@ -181,7 +181,7 @@ pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> (below: u64,
             counts[if b < counts.len { b } else { counts.len - 1 }] += 1
         }
     }
-    return (below: below, above: above)
+    (below: below, above: above)
 }
 
 // Means and sums of products of deviations of two samples, by Welford's method.
@@ -204,7 +204,7 @@ moments :: fn(xs, ys: []const f64) -> Moments {
         m.syy += dy * (ys[i] - m.my)
         m.sxy += dx * (ys[i] - m.my)
     }
-    return m
+    m
 }
 
 /// Pearson's correlation coefficient of the pairs `(xs[i], ys[i])`, from -1 to 1; `null`
@@ -213,7 +213,7 @@ moments :: fn(xs, ys: []const f64) -> Moments {
 pub correlation :: fn(xs, ys: []const f64) -> ?f64 {
     m := moments(xs, ys)
     if m.n < 2 or m.sxx is 0 or m.syy is 0 { return null }
-    return m.sxy / (m.sxx * m.syy).sqrt()
+    m.sxy / (m.sxx * m.syy).sqrt()
 }
 
 /// A straight line `y = slope · x + intercept`.
@@ -232,7 +232,7 @@ pub fit_line :: fn(xs, ys: []const f64) -> ?Line {
     m := moments(xs, ys)
     if m.n < 2 or m.sxx is 0 { return null }
     slope := m.sxy / m.sxx
-    return Line(slope: slope, intercept: m.my - slope * m.mx)
+    Line(slope: slope, intercept: m.my - slope * m.mx)
 }
 
 /// The probability that a standard normal variable is at most `x`.
@@ -267,5 +267,5 @@ pub normal_quantile :: fn(p: f64) -> f64 {
     // normal_cdf(x) - p; in the upper tail from the complements, which keep their digits.
     e := if p > 0.5 { (1 - p) - 0.5 * math.erfc(x / math.sqrt2) } else { normal_cdf(x) - p }
     u := e * (2 * math.pi).sqrt() * math.exp(x * x / 2)
-    return x - u / (1 + x * u / 2)
+    x - u / (1 + x * u / 2)
 }

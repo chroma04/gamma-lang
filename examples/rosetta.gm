@@ -40,7 +40,7 @@ primes_up_to :: fn(n: usize) -> List(usize) needs Alloc {
             j += i
         }
     }
-    return out
+    out
 }
 
 /// Greatest common divisor (Euclid) and least common multiple, for any unsigned type.
@@ -52,7 +52,7 @@ gcd :: fn(T: type, a, b: T) -> T where Int(T) {
         x = y
         y = r
     }
-    return x
+    x
 }
 
 lcm :: fn(T: type, a, b: T) -> T where Int(T) => if a is 0 or b is 0 { 0 } else { a / gcd(a, b) * b }
@@ -62,7 +62,7 @@ lcm :: fn(T: type, a, b: T) -> T where Int(T) => if a is 0 or b is 0 { 0 } else 
 ackermann :: fn(m, n: u64) -> u64 {
     if m is 0 { return n + 1 }
     if n is 0 { return ackermann(m - 1, 1) }
-    return ackermann(m - 1, ackermann(m, n - 1))
+    ackermann(m - 1, ackermann(m, n - 1))
 }
 
 /// Towers of Hanoi: the moves that take `n` discs from peg `from` to peg `to`, handed to
@@ -90,7 +90,7 @@ levenshtein :: fn(a, b: string) -> usize needs Alloc {
             diag = up
         }
     }
-    return row[b.len]
+    row[b.len]
 }
 
 /// Roman numerals: `n` (1 to 3999) written with the subtractive forms (`IV`, `XC`, …).
@@ -106,7 +106,7 @@ roman :: fn(n: u32) -> string needs Alloc {
             rest -= v
         }
     }
-    return string(out.items)
+    string(out.items)
 }
 
 /// N-queens: the number of ways to place `n` queens on an n×n board so that none attacks
@@ -124,7 +124,7 @@ place_queens :: fn(all, cols, left, right: u64) -> u64 {
         free = free ~ bit
         count += place_queens(all, cols | bit, ((left | bit) << 1) & all, (right | bit) >> 1)
     }
-    return count
+    count
 }
 
 /// The Collatz (hailstone) sequence: how many steps it takes `n` to reach 1.
@@ -135,7 +135,7 @@ collatz_steps :: fn(n: u64) -> u32 {
         x = if x % 2 is 0 { x / 2 } else { 3 * x + 1 }
         steps += 1
     }
-    return steps
+    steps
 }
 
 /// Caesar cipher: each ASCII letter shifted `k` places along the alphabet, keeping its case.
@@ -149,7 +149,7 @@ caesar :: fn(text: string, k: u8) -> string needs Alloc {
             out.push(c)
         }
     }
-    return string(out.items)
+    string(out.items)
 }
 
 /// Binary search: the position of `x` in the sorted slice `xs`, or `null`.
@@ -166,7 +166,7 @@ binary_search :: fn(T: type, xs: []const T, x: T) -> ?usize where Ord(T) {
             return mid
         }
     }
-    return null
+    null
 }
 
 main :: fn() needs Out + Alloc {

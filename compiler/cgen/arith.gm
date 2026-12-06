@@ -29,12 +29,12 @@ ii_ucty :: fn(ii: IntInfo) -> string => int_cty(false, ii.storage)
 
 ii_min :: fn(ii: IntInfo) -> bigint.Int needs Alloc {
     if ii.signed { return bigint.neg(bigint.shl(bigint.one(), u64(ii.bits) - 1)) }
-    return bigint.zero()
+    bigint.zero()
 }
 
 ii_max :: fn(ii: IntInfo) -> bigint.Int needs Alloc {
     if ii.signed { return bigint.sub(bigint.shl(bigint.one(), u64(ii.bits) - 1), bigint.one()) }
-    return bigint.sub(bigint.shl(bigint.one(), u64(ii.bits)), bigint.one())
+    bigint.sub(bigint.shl(bigint.one(), u64(ii.bits)), bigint.one())
 }
 
 /// The flavor of an operator that has one.
@@ -48,7 +48,7 @@ arith_flavor :: fn(op: tir.BinOp) -> ?ast.Flavor => match op {
 
 int_info :: fn(fg: ^FnGen, t: Ty) -> ?IntInfo needs Alloc {
     .Int(signed, bits, storage) := fg.g.ty.repr(t) else return null
-    return IntInfo(signed: signed, bits: bits, storage: storage)
+    IntInfo(signed: signed, bits: bits, storage: storage)
 }
 
 /// `v` reduced to `bits` bits (two's complement wrap), as a C expression.
@@ -58,7 +58,7 @@ pub normalize :: fn(ii: IntInfo, v: string) -> string needs Alloc {
     if ii.signed {
         return str.format("(({})((({}){}) << {}) >> {})", ii_cty(ii), ii_ucty(ii), v, shift, shift)
     }
-    return str.format("(({})(({}) & ((({})1 << {}) - 1)))", ii_cty(ii), v, ii_cty(ii), ii.bits)
+    str.format("(({})(({}) & ((({})1 << {}) - 1)))", ii_cty(ii), v, ii_cty(ii), ii.bits)
 }
 
 /// The unary operator `op` on `v` of type `xt`, a value of type `t`; traps report `span`.
@@ -92,7 +92,7 @@ unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, xt: Ty, v:
 /// type `t`. An `f16` result goes through `GM_F16`.
 float_from :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs Alloc {
     if fg.g.ty.kind(t) is .Float(16) { return str.format("GM_F16({})", v) }
-    return str.format("({})({})", fg.g.ty.cty(t), v)
+    str.format("({})({})", fg.g.ty.cty(t), v)
 }
 
 /// The integer operator `op` on `a` and `b` of type `lt`, a value of type `t`; traps report
@@ -216,7 +216,7 @@ arith_fits :: fn(ii: IntInfo, v: string, signed: bool) -> string needs Alloc {
         min_lit := str.format("((__int128)(((unsigned __int128){}ULL << 64) | {}ULL))", min.1.wrap(u64), min.0.wrap(u64))
         return str.format("((__int128)({}) >= {} && ((__int128)({}) < 0 || (unsigned __int128)({}) <= {}))", v, min_lit, v, v, max_lit)
     }
-    return str.format("((unsigned __int128)({}) <= {})", v, max_lit)
+    str.format("((unsigned __int128)({}) <= {})", v, max_lit)
 }
 
 arith_pointee_align :: fn(fg: ^FnGen, t: Ty) -> u64 needs Alloc {
@@ -238,5 +238,5 @@ arith_int_to_f64 :: fn(v: bigint.Int) -> f64 {
         i -= 1
         acc = acc * 4294967296.0 + f64(v.mag[i])
     }
-    return if v.negative { -acc } else { acc }
+    if v.negative { -acc } else { acc }
 }

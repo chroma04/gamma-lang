@@ -6,7 +6,7 @@
 /// `main` to prepare its constants and the build mode before the first call. A WASI module
 /// with exports has one as well, which its `main` calls too.
 gen_start :: fn(g: ^const Gen) -> string needs Alloc {
-    return str.format("static void gm_start(void) {{\n    static int started;\n    if (started) return;\n    started = 1;\n    gm_debug = {};\n    gm_init_consts();\n}}\n", if g.opts.debug { 1 } else { 0 })
+    str.format("static void gm_start(void) {{\n    static int started;\n    if (started) return;\n    started = 1;\n    gm_debug = {};\n    gm_init_consts();\n}}\n", if g.opts.debug { 1 } else { 0 })
 }
 
 /// `gm_trap_hook_call`, which the runtime calls on a trap in a freestanding program with a
@@ -31,7 +31,7 @@ gen_trap_hook :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
     s.write("    if (file != NULL) {{ const void *fp = file; uintptr_t fl = strlen(file); memcpy(loc + {}, &fp, sizeof fp); memcpy(loc + {} + {}, &fl, sizeof fl); }}\n", offs[0], offs[0], p)
     s.write("    GM_ST(uint32_t, loc + {}, line);\n    GM_ST(uint32_t, loc + {}, col);\n", offs[1], offs[2])
     s.write("    {}(m, {});\n    __builtin_trap();\n}}\n", name, loc_arg)
-    return s.items
+    s.items
 }
 
 /// An exported symbol must not be a name the generated program uses itself: `rt` is the
@@ -47,7 +47,6 @@ pub check_export_names :: fn(p: ^Prog, rt: string, code: string) -> Unsup!() nee
             )
         }
     }
-    return
 }
 
 /// The identifiers of C source `code`, outside comments and string and character literals.
@@ -76,7 +75,7 @@ c_identifiers :: fn(code: string) -> hash_map.HashMap(string, bool) needs Alloc 
             i += 1
         }
     }
-    return out
+    out
 }
 
 source :: import "../source"

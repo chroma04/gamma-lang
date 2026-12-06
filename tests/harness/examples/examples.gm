@@ -102,7 +102,7 @@ parse_case :: fn(t: ^kit.T, name: string) -> kit.Fail!Case needs Alloc + Fs {
     if not fs.exists(kit.join(examples_dir(t), case.example)) {
         return !t.fail("{}: example {} does not exist", file, case.example)
     }
-    return case
+    case
 }
 
 /// Runs `case` on the interpreter, and through the C back end where it is available and
@@ -115,7 +115,6 @@ examples_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try run_lane(t, &case, false, &problems)
     if t.cfg.c and case.c_backend { try run_lane(t, &case, true, &problems) }
     if problems.len > 0 { return !t.fail("{}", string(problems.items)) }
-    return
 }
 
 run_lane :: fn(t: ^kit.T, case: ^const Case, c_lane: bool, problems: ^List(u8)) -> kit.Fail!() needs kit.Run {
@@ -140,7 +139,6 @@ run_lane :: fn(t: ^kit.T, case: ^const Case, c_lane: bool, problems: ^List(u8)) 
         problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, case.exit, out.err)
     }
     if d := try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}\n", d) }
-    return
 }
 
 /// Every `.gm` file and module directory directly in `examples/` has a case.
@@ -180,7 +178,6 @@ every_example_has_a_case :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     missing.items.sort()
     try t.check(missing.len is 0, "examples without a case in tests/examples/: {}", str.join(missing.items, ", "))
-    return
 }
 
 /// The examples are formatted as `gamma fmt` formats them.
@@ -189,5 +186,4 @@ examples_are_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c.dir = t.cfg.root
     out := try t.run(c)
     try t.check(out.success(), "run `gamma fmt examples`; not formatted:\n{}{}", out.out, out.err)
-    return
 }

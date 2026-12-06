@@ -115,7 +115,7 @@ pub run :: fn(s: ^Sema, e: ^Expr, budget: u64) -> EvalResult needs Load {
         s.eval_stack_floor = if here > EVAL_STACK { here - EVAL_STACK } else { 1 }
     }
     defer if outermost { s.eval_stack_floor = 0 }
-    return match m.eval(e) {
+    match m.eval(e) {
         !.Trap(t) => .Trap(t)
         !.Unsupported(u) => .Unsupported(u.span, u.what)
         !.Blocked => .Blocked
@@ -129,13 +129,13 @@ machine :: fn(s: ^Sema, budget: u64) -> Machine needs Alloc => Machine(s: s, fra
 /// The bytes of `v` if it is a `string`.
 pub string_bytes :: fn(s: ^Sema, v: Value) -> ?[]u8 needs Alloc {
     m := machine(s, 0)
-    return m.string_of(v)
+    m.string_of(v)
 }
 
 new_frame :: fn(fn_id: u32, locals: []const tir.LocalDecl, parent: ?^EvalFrame) -> ^EvalFrame needs Alloc {
     cells := list(^Cell)
     for _ in locals { cells.push(new(Cell(v: .Null, is_static: false))) }
-    return new(EvalFrame(fn_id: fn_id, cells: cells.items, parent: parent))
+    new(EvalFrame(fn_id: fn_id, cells: cells.items, parent: parent))
 }
 
 unsupported :: fn(m: ^const Machine, span: source.Span, what: string) -> Flow => .Unsupported(span, what)
@@ -154,7 +154,7 @@ tick :: fn(m: ^Machine, span: source.Span) -> Flow!() needs Alloc {
 frame_up :: fn(m: ^Machine, levels: u32) -> ^EvalFrame {
     f := m.frame
     for _ in 0..levels { f = f.parent else return f }
-    return f
+    f
 }
 
 // ---------------------------------------------------------------------------------
@@ -408,7 +408,7 @@ wrap_as :: fn(tys: ^types.Types, t: Ty, present: Ty, x: Value) -> Value needs Al
         .Result(_) => if tys.kind(present) is not .Result(_) { return .Ok(new(x)) }
         _ => {}
     }
-    return x
+    x
 }
 
 /// A string literal: a slice of static bytes.
@@ -422,7 +422,7 @@ string_value :: fn(bytes: []const u8) -> Value needs Alloc {
 one_index :: fn(i: u64) -> []const u64 needs Alloc {
     out := list(u64)
     out.push(i)
-    return out.items
+    out.items
 }
 
 /// The bytes of a `string` value, if it is one.
@@ -433,7 +433,7 @@ string_of :: fn(m: ^Machine, v: Value) -> ?[]u8 needs Alloc {
         .Int(b) := m.load(offset(sl.start, i)) else return null
         out.push(b.wrap(u8))
     }
-    return out.items
+    out.items
 }
 
 /// A deep copy of `v`, which shares no aggregate with it (pointers still point to the
@@ -551,14 +551,14 @@ index_value :: fn(m: ^Machine, index: ^Expr, len: u64, span: source.Span) -> Flo
     .Int(bits) := v else return !m.unsupported(span, "this index")
     i := m.int_value(bits, index.ty)
     if i < 0 or i >= i128(len) { return !m.trap(span, str.format("index {} out of bounds for length {}", i, len)) }
-    return u64(i.wrap(u64))
+    u64(i.wrap(u64))
 }
 
 append :: fn(path: []const u64, i: u64) -> []const u64 needs Alloc {
     out := list(u64)
     out.extend(path)
     out.push(i)
-    return out.items
+    out.items
 }
 
 /// The place `k` elements after `pl`, which is an element of an array.
@@ -567,7 +567,7 @@ offset :: fn(pl: Place, k: u64) -> Place needs Alloc {
     out := list(u64)
     out.extend(pl.path)
     if out.len is 0 { out.push(k) } else { out[out.len - 1] +%= k }
-    return Place(cell: pl.cell, path: out.items)
+    Place(cell: pl.cell, path: out.items)
 }
 
 /// The value at `pl`, shared with the place (copy it before keeping it in another).
@@ -578,7 +578,7 @@ load :: fn(m: ^Machine, pl: Place) -> Value {
         if i >= u64(a.elems.len) { return .Null }
         v = a.elems[i.wrap(usize)]
     }
-    return v
+    v
 }
 
 /// Stores `v`, which nothing else shares, at `pl`.
@@ -672,7 +672,7 @@ block :: fn(m: ^Machine, b: ^tir.Block) -> Flow!Value needs Load {
         }
     }
     try m.run_defers(&defers)
-    return v
+    v
 }
 
 run_defers :: fn(m: ^Machine, defers: ^List(^Expr)) -> Flow!() needs Load {
@@ -725,7 +725,7 @@ stmt :: fn(m: ^Machine, st: tir.Stmt, defers: ^List(^Expr)) -> Flow!() needs Loa
 local_ty :: fn(m: ^Machine, l: u32) -> Ty needs Alloc {
     f := m.frame.fn_id
     if f is NO_FN { return m.s.tys.error() }
-    return m.s.def_of(f).locals[l].ty
+    m.s.def_of(f).locals[l].ty
 }
 
 /// Whether every part of a condition holds; a pattern binds its names.
@@ -739,7 +739,7 @@ conds :: fn(m: ^Machine, parts: []tir.CondPart) -> Flow!bool needs Load {
             .Match(pat, x) => if not try m.matches(pat, try m.eval(x)) { return false }
         }
     }
-    return true
+    true
 }
 
 loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
@@ -757,7 +757,7 @@ loop_ :: fn(m: ^Machine, x: tir.LoopExpr, e: ^Expr) -> Flow!Value needs Load {
         }
         if st := x.step { _ = try m.eval(st) }
     }
-    return unit_value()
+    unit_value()
 }
 
 // ---------------------------------------------------------------------------------
@@ -848,7 +848,7 @@ call_expr :: fn(m: ^Machine, callee: tir.Callee, args: []Expr, e: ^Expr) -> Flow
 args :: fn(m: ^Machine, args: []Expr) -> Flow![]Value needs Load {
     vals := list(Value)
     for i in 0..args.len { vals.push(try m.eval(&args[i])) }
-    return vals.items
+    vals.items
 }
 
 /// Calls function `f` with `args`. A function literal runs in the frame it was made in
@@ -924,7 +924,7 @@ perform :: fn(m: ^Machine, eref: types.EffectRef, op: u32, args: []Value, span: 
         m.top = saved
         return r
     }
-    return !m.unsupported(span, "effects without a handler at compile time")
+    !m.unsupported(span, "effects without a handler at compile time")
 }
 
 same_effect :: fn(a, b: ^const types.EffectRef) -> bool => types.cmp_ref(a, b) is 0

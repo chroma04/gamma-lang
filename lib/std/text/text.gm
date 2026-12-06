@@ -54,7 +54,7 @@ class_of :: fn(r: rune) -> u8 {
     c := CLASS_RUNS[lo].wrap(u8)
     // The table gives every Hangul syllable as LVT; one in 28 is LV.
     if c is CLASS_LVT and (r - 0xac00) % 28 is 0 { return CLASS_LV }
-    return c
+    c
 }
 
 // The code point at byte `i` of `s` (with `i < s.len`) and the number of bytes it
@@ -94,7 +94,7 @@ decode :: fn(s: string, i: usize) -> (r: rune, len: usize) {
         k += 1
     }
     if k > n { return (r: c, len: k) }
-    return (r: 0xfffd, len: k)
+    (r: 0xfffd, len: k)
 }
 
 is_control :: fn(c: u8) -> bool => c is CLASS_CR or c is CLASS_LF or c is CLASS_CONTROL
@@ -170,7 +170,7 @@ pub grapheme_len :: fn(s: string) -> usize {
         prev = next
         i += d.len
     }
-    return i
+    i
 }
 
 /// The grapheme clusters of `s`, in order: what a reader sees as one character, such
@@ -194,7 +194,7 @@ pub graphemes :: fn(s: string) needs Yield(string) {
 /// superset of `ascii.is_space`; U+200B (zero width space) is not whitespace.
 pub is_space :: fn(r: rune) -> bool {
     if r < 0x100 { return r is 0x20 or (r >= 0x09 and r <= 0x0d) or r is 0x85 or r is 0xa0 }
-    return r is 0x1680 or (r >= 0x2000 and r <= 0x200a) or r is 0x2028 or r is 0x2029
+    r is 0x1680 or (r >= 0x2000 and r <= 0x200a) or r is 0x2028 or r is 0x2029
         or r is 0x202f or r is 0x205f or r is 0x3000
 }
 
@@ -208,7 +208,7 @@ pub trim_start :: fn(s: string) -> string {
         if not is_space(d.r) { break }
         i += d.len
     }
-    return s[i..s.len]
+    s[i..s.len]
 }
 
 /// `s` without trailing Unicode whitespace; see `trim_start`.
@@ -220,7 +220,7 @@ pub trim_end :: fn(s: string) -> string {
         i += d.len
         if not is_space(d.r) { end = i }
     }
-    return s[0..end]
+    s[0..end]
 }
 
 /// `s` without leading and trailing Unicode whitespace; see `trim_start`.
@@ -265,7 +265,7 @@ pub decode_rune :: fn(s: string) -> ?(rune: u32, len: usize) {
     // `decode` gives U+FFFD for ill-formed input, always with fewer than 3 bytes unless
     // the sequence is a genuine U+FFFD (EF BF BD).
     if d.r is 0xfffd and not (d.len is 3 and s[0] is 0xef) { return null }
-    return (rune: d.r, len: d.len)
+    (rune: d.r, len: d.len)
 }
 
 /// Writes the UTF-8 encoding of `cp` at the start of `buf` and returns the bytes written,
@@ -294,7 +294,7 @@ pub encode_rune :: fn(cp: u32, buf: []u8) -> ?string {
     buf[1] = (0x80 | ((cp >> 12) & 0x3f)).wrap(u8)
     buf[2] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8)
     buf[3] = (0x80 | (cp & 0x3f)).wrap(u8)
-    return buf[0..4]
+    buf[0..4]
 }
 
 /// Appends the UTF-8 encoding of `cp` to `out`. Traps if `cp` is a surrogate or above
@@ -321,7 +321,7 @@ pub utf16_len :: fn(s: string) -> usize {
     for r in runes(s) {
         n += if r >= 0x10000 { 2 } else { 1 }
     }
-    return n
+    n
 }
 
 /// Writes the UTF-16 encoding of `s` (read like `runes` reads it, so ill-formed bytes
@@ -341,7 +341,7 @@ pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
             n += 1
         }
     }
-    return buf[0..n]
+    buf[0..n]
 }
 
 /// Appends the UTF-16 encoding of `s` (read like `runes` reads it) to `out`.

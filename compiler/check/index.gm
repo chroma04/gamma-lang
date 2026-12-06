@@ -3,7 +3,7 @@
 /// `base[index]`.
 index :: fn(cx: ^FnCx, base: ^const ast.Expr, i: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     b := cx.expr(base, null)
-    return cx.index_value(b, i, span)
+    cx.index_value(b, i, span)
 }
 
 /// `b[index]` with the base already checked.
@@ -45,7 +45,7 @@ index_value :: fn(cx: ^FnCx, b0: ^Expr, index_ast: ^const ast.Expr, span: source
             return error_expr(cx.s, span)
         }
     }
-    return tir.mk(elem, .Index(b, i, checked), span)
+    tir.mk(elem, .Index(b, i, checked), span)
 }
 
 /// An index or slice bound. `usize(x)` of an `x` of an unsigned type is recorded for
@@ -65,7 +65,7 @@ index_operand :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
     .Positional(a) := args[0].kind else return v
     found := (e.span, a.span)
     if found not in cx.s.needless_conversions { cx.s.needless_conversions.push(found) }
-    return v
+    v
 }
 
 /// Indexing and slicing see through one pointer to an array.
@@ -73,7 +73,7 @@ auto_deref_array :: fn(cx: ^FnCx, b: ^Expr) -> ^Expr needs Alloc {
     if .Ptr(_, pointee) := cx.s.tys.kind(cx.infer.shallow(&cx.s.tys, b.ty)) and cx.s.tys.kind(pointee) in (.Array(_), .ParamArray(_)) {
         return tir.mk(pointee, .Deref(b), b.span)
     }
-    return b
+    b
 }
 
 /// `a[lo..hi]` and its open-ended forms.
@@ -94,7 +94,7 @@ slice_expr :: fn(cx: ^FnCx, base: ^const ast.Expr, lo_ast: ?^ast.Expr, hi_ast: ?
     if x := lo_ast { lo = cx.index_operand(x) }
     hi: ?^Expr = null
     if x := hi_ast { hi = cx.index_operand(x) }
-    return cx.slice_of(b, base.span, lo, hi, inclusive, span)
+    cx.slice_of(b, base.span, lo, hi, inclusive, span)
 }
 
 /// `v` as a `[]const T` where one is expected: an array is passed as a slice of the whole
@@ -109,7 +109,7 @@ array_as_slice :: fn(cx: ^FnCx, v: ^Expr, target0: Ty) -> ^Expr needs Load {
     if cx.place_mutability(v) is not null { return cx.slice_of(v, span, null, null, false, span) }
     if cx.const_init { return cx.slice_of(cx.const_temp(v), span, null, null, false, span) }
     held_by := cx.hold_temp_array(v)
-    return held(cx.s, held_by.hold, cx.slice_of(held_by.local, span, null, null, false, span))
+    held(cx.s, held_by.hold, cx.slice_of(held_by.local, span, null, null, false, span))
 }
 
 /// A temporary array `v` in a constant's initializer, which lives as long as the
@@ -117,7 +117,7 @@ array_as_slice :: fn(cx: ^FnCx, v: ^Expr, target0: Ty) -> ^Expr needs Load {
 const_temp :: fn(cx: ^FnCx, v: ^Expr) -> ^Expr needs Load {
     if cx.place_mutability(v) is not null or cx.s.tys.kind(cx.infer.resolve(cx.s, v.ty)) not in (.Array(_), .ParamArray(_)) { return v }
     p := tir.mk(cx.s.tys.ptr(true, v.ty), .AddrOfTemp(v), v.span)
-    return tir.mk(v.ty, .Deref(p), v.span)
+    tir.mk(v.ty, .Deref(p), v.span)
 }
 
 /// The name of the hidden local that holds a temporary array used as a slice.
@@ -129,14 +129,14 @@ hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) nee
     t := cx.new_local(TEMP_ARRAY, v.ty, false, v.span)
     cx.block_temps.push(t)
     local := tir.mk(v.ty, .Local(t), v.span)
-    return (hold: .Assign(local, v), local: local)
+    (hold: .Assign(local, v), local: local)
 }
 
 /// `{ hold; s }`: the slice `s` of a hidden local, after the assignment that fills it.
 held :: fn(s: ^Sema, hold: tir.Stmt, sl: ^Expr) -> ^Expr needs Alloc {
     stmts := list(tir.Stmt)
     stmts.push(hold)
-    return block_typed(sl.ty, stmts.items, sl, sl.span)
+    block_typed(sl.ty, stmts.items, sl, sl.span)
 }
 
 /// Whether `e` is a slice of a temporary array held by `held`.
@@ -144,7 +144,7 @@ is_held_temp :: fn(e: ^const Expr) -> bool {
     .Block(b) := e.kind else return false
     if b.stmts.len is not 1 or b.stmts[0] is not .Assign(_) { return false }
     t := b.tail else return false
-    return t.kind is .Slice(_)
+    t.kind is .Slice(_)
 }
 
 /// Slices the checked `b` (written at `base_span`) with the checked bounds.
@@ -194,7 +194,7 @@ slice_of :: fn(cx: ^FnCx, b0: ^Expr, base_span: source.Span, lo: ?^Expr, hi: ?^E
             cx.error(v.span, str.format("a slice bound must have an unsigned integer type, not `{}`", cx.show(cx.infer.resolve(cx.s, v.ty))))
         }
     }
-    return tir.mk(tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: b, lo: lo, hi: hi, inclusive: inclusive)), span)
+    tir.mk(tys.slice(is_const, elem), .Slice(tir.SliceExpr(base: b, lo: lo, hi: hi, inclusive: inclusive)), span)
 }
 
 // ---------------------------------------------------------------------------------

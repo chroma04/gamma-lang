@@ -40,7 +40,7 @@ download :: fn(url: string, dir: string) -> string!Download needs Alloc + Fs + P
         _ = fs.remove_all(path)
         return !e
     }
-    return Download(path: path, sha256: sum)
+    Download(path: path, sha256: sum)
 }
 
 /// Removes the temporary file of a download.
@@ -61,7 +61,7 @@ file_sha256 :: fn(path: string) -> string!string needs Alloc + Fs {
         h.update(buf[0..n])
     }
     d := h.final()
-    return hex(d[..])
+    hex(d[..])
 }
 
 /// Unpacks the gzip-compressed tar file `archive` into the new directory `dest`.
@@ -80,7 +80,7 @@ pub unpack :: fn(archive: string, dest: string) -> string!() needs Alloc + Fs + 
     result := unpack_into(archive, tmp)
     if result is not !_ { result = place(tmp, dest) }
     _ = fs.remove_all(tmp)
-    return result
+    result
 }
 
 unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
@@ -122,7 +122,6 @@ unpack_into :: fn(archive, dir: string) -> string!() needs Alloc + Fs + Proc {
     r := run(args[..])
     if not r.ok { return !str.format("cannot unpack the archive: {}", str.trim(r.err)) }
     sanitize_modes(dir)
-    return
 }
 
 /// Whether the archive path `name` is absolute or climbs out of the directory with `..`.
@@ -131,7 +130,7 @@ leaves_directory :: fn(name: string) -> bool needs Alloc {
     for c in str.split(name, "/") {
         if c is ".." { return true }
     }
-    return false
+    false
 }
 
 /// Moves the contents of `tmp` (or its only directory) to `dest`.
@@ -152,7 +151,6 @@ place :: fn(tmp, dest: string) -> string!() needs Alloc + Fs {
         // Another process may have finished the same job first.
         if not is_dir(dest) { return !str.format("cannot create {}: {}", dest, io_message(e)) }
     }
-    return
 }
 
 fs :: import "std/fs"

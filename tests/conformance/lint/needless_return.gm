@@ -1,0 +1,32 @@
+// A block body's value is its last expression (§11.1): a `return` that ends one is not
+// needed.
+//! stage: lint
+
+Fail :: union { Bad }
+Shape :: union { Dot, Line: u32 }
+
+square :: fn(x: u32) -> u32 {
+    y := x * x
+    return y                            //~ WARNING [needless-return]
+}
+
+check :: fn(n: u32) -> Fail!() {
+    if n > 9 { return !.Bad }           // an early exit
+    return                              //~ WARNING [needless-return]
+}
+
+// A value that begins with `.name` keeps its `return`: alone on its line it would
+// continue the line before (§2.8).
+shape :: fn(n: u32) -> Shape {
+    if n is 0 { return .Dot }
+    return .Line(n)
+}
+
+main :: fn() {
+    _ = check(square(3))
+    _ = shape(1)
+    f := fn(a: u32) -> u32 {
+        return a + 1                    //~ WARNING [needless-return]
+    }
+    _ = f(1)
+}

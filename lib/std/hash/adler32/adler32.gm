@@ -58,5 +58,5 @@ pub final :: fn(s: ^const Adler32) -> u32 => (s.b << 16) | s.a
 pub checksum :: fn(data: []const u8) -> u32 {
     s := init()
     s.update(data)
-    return s.final()
+    s.final()
 }

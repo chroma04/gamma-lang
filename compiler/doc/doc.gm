@@ -111,7 +111,7 @@ parse_args :: fn(args: []const string) -> Failure!Args needs Alloc {
     }
     opts.path = path else return !fail("no module given")
     if opts.brief and opts.format is .Html { return !fail("`--brief` is plain text; it takes no `--format=html`") }
-    return opts
+    opts
 }
 
 /// Runs `gamma doc` with the arguments after the command name; returns the exit status.
@@ -167,7 +167,6 @@ run_with :: fn(args: ^const Args) -> Failure!() needs Alloc + Err + Fs + Out {
     }
     if args.all { return !fail("gamma: `--all` needs `-o <directory>`") }
     Out.write(render_module(&modules[0], args.format, null))
-    return
 }
 
 /// A file of a documentation tree: its path below the tree's directory and its contents.
@@ -189,7 +188,7 @@ output_files :: fn(title: string, modules: []const Module, format: Format) -> []
         files.push(OutFile(path: str.format("{}.{}", m.path, ext), text: render_module(&m, format, index.items)))
     }
     files.push(OutFile(path: str.format("index.{}", ext), text: render_index(title, modules, format)))
-    return files.items
+    files.items
 }
 
 write_file :: fn(path, text: string) -> Failure!() needs Alloc + Fs {
@@ -202,7 +201,6 @@ write_file :: fn(path, text: string) -> Failure!() needs Alloc + Fs {
     fs.write_all(path, text) else e => {
         return !fail(str.format("gamma: {}: {}", path, load.os_error_text(e)))
     }
-    return
 }
 
 /// The extension of the last name of `path`, if it has one.
@@ -214,7 +212,7 @@ has_extension :: fn(path, ext: string) -> bool needs Alloc {
         i -= 1
         if name[i] is '.' { return name[i + 1..] is ext }
     }
-    return false
+    false
 }
 
 /// The name of the module that `path` (a file or directory) denotes: its import path
@@ -228,7 +226,7 @@ library_path :: fn(path: string) -> string needs Alloc + Env + Fs {
     if path is "std" { return std }
     if rest := str.strip_prefix(path, "std/") { return load.join(std, rest) }
     if path is "core" { return driver.core_root(std) }
-    return path
+    path
 }
 
 root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
@@ -253,7 +251,7 @@ root_name :: fn(path: string) -> Failure!string needs Alloc + Fs {
         }
     }
     name := if load.is_dir(canon) { load.file_name(canon) } else { load.file_stem(canon) }
-    return name else "module"
+    name else "module"
 }
 
 /// A directory of `.gm` files, and its path below the directory given on the command line.
@@ -295,14 +293,14 @@ load_modules :: fn(path: string, all: bool) -> Failure![]Module needs Alloc + Fs
         modules.push(try load_module(try gm_files(d.dir), name, out_path))
     }
     modules.items.stable_sort_by(fn(a, b) => a.name < b.name)
-    return modules.items
+    modules.items
 }
 
 /// The `.gm` files directly in `dir`, in name order.
 gm_files :: fn(dir: string) -> Failure![]string needs Alloc + Fs {
     files := load.dir_gm_files(dir) else err => return !fail(str.format("gamma: {}: {}", dir, load.os_error_text(err)))
     files.items.sort()
-    return files.items
+    files.items
 }
 
 /// `dir` and the directories below it that hold `.gm` files, in name order. `rel` is the
@@ -320,5 +318,4 @@ module_dirs :: fn(dir, rel: string, out: ^List(ModuleDir)) -> Failure!() needs A
         sub_rel := if rel.len is 0 { s } else { str.format("{}/{}", rel, s) }
         try module_dirs(load.join(dir, s), sub_rel, out)
     }
-    return
 }

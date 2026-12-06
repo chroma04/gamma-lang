@@ -52,7 +52,6 @@ hover_definition_references_and_symbols :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     try expect_int(t, "the kind of the member", dig(syms, "0.children.0.kind"), 8)
     try expect_json(t, "the selection range", dig(syms, "1.selectionRange.start"), "{\"line\": 6, \"character\": 0}")
     try l.shutdown()
-    return
 }
 
 definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -73,7 +72,6 @@ definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the hover", value, "double :: fn(n: i32) -> i32")
     try t.expect_contains("the hover", value, "Twice.")
     try l.shutdown()
-    return
 }
 
 definition_in_the_standard_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -96,7 +94,6 @@ definition_in_the_standard_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     d = try l.result("textDocument/definition", at(main, 0, 14))
     try t.check(str.contains(string_of(field(d, "uri")), "/lib/std/str/"), "{}", show(d))
     try l.shutdown()
-    return
 }
 
 /// The first completion item in `items` with the label `label`, or null.
@@ -104,7 +101,7 @@ find_label :: fn(items: []json.Value, label: string) -> json.Value {
     for i in items {
         if text_is(field(i, "label"), label) { return i }
     }
-    return json.Value.Null
+    json.Value.Null
 }
 
 completion_of_names_and_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -152,7 +149,6 @@ main :: fn() {
     try expect_string(t, "the detail of x", dig(r, "items.0.detail"), "i32")
     try expect_int(t, "the kind of shift", dig(r, "items.2.kind"), 2)
     try l.shutdown()
-    return
 }
 
 completion_of_module_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -167,7 +163,6 @@ completion_of_module_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     r := try l.result("textDocument/completion", at(main, 3, 9))
     try t.expect_text("the labels", "double,LIMIT", names_of(elements(field(r, "items")), "label"))
     try l.shutdown()
-    return
 }
 
 signature_help_marks_the_argument :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -209,7 +204,6 @@ main :: fn() {
     r = try l.result("textDocument/signatureHelp", at(path, 13, 5))
     try expect_null(t, "the signature help", r)
     try l.shutdown()
-    return
 }
 
 formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -248,7 +242,6 @@ formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs k
     edits = try l.result("textDocument/formatting", plain)
     try expect_null(t, "the edits of text with a parse error", edits)
     try l.shutdown()
-    return
 }
 
 out_of_range_positions_clamp_instead_of_wrapping :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -263,5 +256,4 @@ out_of_range_positions_clamp_instead_of_wrapping :: fn(t: ^kit.T) -> kit.Fail!()
     h := try l.result("textDocument/hover", at(path, 4294967296 + 13, 20))
     try expect_null(t, "the hover far past the end", h)
     try l.shutdown()
-    return
 }

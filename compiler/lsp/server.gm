@@ -37,7 +37,7 @@ pub Server :: struct {
 }
 
 server :: fn() -> Server needs Alloc + Fs {
-    return Server(
+    Server(
         enc: .Utf16,
         docs: hash_map.hash_map(string, Doc),
         analyses: hash_map.hash_map(string, ^Analysis),
@@ -94,7 +94,7 @@ code_actions :: fn(params: Value) -> Value needs Alloc {
             actions.push(o.value())
         }
     }
-    return array(actions.items)
+    array(actions.items)
 }
 
 // --- the loop ---
@@ -122,7 +122,7 @@ run :: fn(srv: ^Server, inbox: ^Inbox) -> u8 needs Fx + Sys {
             .Continue => {}
         }
     }
-    return if srv.shutdown { 0 } else { 1 }
+    if srv.shutdown { 0 } else { 1 }
 }
 
 /// Handles one message; returns the exit code if it was `exit`.
@@ -225,7 +225,7 @@ syntax_error :: fn(bytes: []const u8, offset: usize, at_end: bool) -> string nee
         }
     }
     if offset < bytes.len and ((st is 'a' and bytes[offset] is ']') or (st is 'k' and bytes[offset] is '}')) { return "trailing comma" }
-    return match st {
+    match st {
         '{', 'k' => "key must be a string"
         ':' => "expected `:`"
         ',' => "expected `,` or `}`"
@@ -287,7 +287,7 @@ parse_error_text :: fn(bytes: []const u8, e: json.ParseError) -> string needs Al
     }
     p := json.position(bytes, offset)
     column := if at_eof and p.column > 0 { p.column - 1 } else { p.column }
-    return str.format("{} at line {} column {}", what, p.line, column)
+    str.format("{} at line {} column {}", what, p.line, column)
 }
 
 handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
@@ -308,7 +308,7 @@ handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
         srv.request(i, method, params)
         return .Continue
     }
-    return srv.notification(method, params)
+    srv.notification(method, params)
 }
 
 // --- sending ---
@@ -321,7 +321,7 @@ send :: fn(msg: Value) needs Alloc + Fs + Out {
 envelope :: fn() -> Obj needs Alloc {
     o := obj()
     o.put("jsonrpc", text("2.0"))
-    return o
+    o
 }
 
 respond :: fn(id: Value, result: Value) needs Alloc + Fs + Out {
@@ -476,7 +476,7 @@ test "syntax errors are worded like those of the compiler" {
 
 is_gm_file :: fn(p: string) -> bool needs Alloc {
     name := load.file_name(p) else return false
-    return name.len > 3 and name.ends_with(".gm")
+    name.len > 3 and name.ends_with(".gm")
 }
 
 /// Marks the analyses that read the file at `path` as out of date.
@@ -528,14 +528,14 @@ open_dirs :: fn(srv: ^const Server) -> List(string) needs Alloc {
     for kv in srv.docs.entries() { dirs.push(dir_of(kv.key)) }
     dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
     dirs.truncate(dirs.items.dedup())
-    return dirs
+    dirs
 }
 
 needs_analysis :: fn(srv: ^const Server) -> bool needs Alloc {
     for d in srv.open_dirs() {
         if not srv.analyses.contains(d) or srv.stale.contains(d) { return true }
     }
-    return false
+    false
 }
 
 /// Re-analyzes the directories that need it and publishes their diagnostics.
@@ -546,13 +546,13 @@ refresh :: fn(srv: ^Server) needs Fx {
 overlays :: fn(srv: ^const Server) -> List(load.Overlay) needs Alloc {
     out := list(load.Overlay)
     for kv in srv.docs.entries() { out.push(load.Overlay(path: kv.key, text: kv.value.text)) }
-    return out
+    out
 }
 
 uri_map :: fn(srv: ^const Server) -> UriMap needs Alloc {
     m := UriMap(uris: hash_map.hash_map(string, string))
     for kv in srv.docs.entries() { m.uris.put(kv.key, kv.value.uri) }
-    return m
+    m
 }
 
 /// Makes the analysis of `dir` current.
@@ -685,20 +685,20 @@ initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
     result := obj()
     result.put("capabilities", caps.value())
     result.put("serverInfo", info.value())
-    return result.value()
+    result.value()
 }
 
 /// The document a request is about.
 target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
     uri := as_str(path2(params, "textDocument", "uri")) else return !fail(INVALID_PARAMS, "missing textDocument.uri")
     raw := uri_to_path(uri) else return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri))
-    return load.canonical_path(raw)
+    load.canonical_path(raw)
 }
 
 component :: fn(v: Value) -> u32 {
     n := as_u64(v) else return 0
     if n > 0xFFFF_FFFF { return 0xFFFF_FFFF }
-    return n.to(u32)
+    n.to(u32)
 }
 
 language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!Value needs Fx {
@@ -755,7 +755,7 @@ formatting :: fn(srv: ^Server, path: string) -> ReqError!Value needs Alloc {
     // Text that does not parse cannot be formatted: no edits.
     new := fmt.format_source(d.text) else return NULL
     if new is d.text { return array(empty_slice(Value)) }
-    return full_edit(d.text, new, srv.enc)
+    full_edit(d.text, new, srv.enc)
 }
 
 completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
@@ -797,7 +797,7 @@ completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
     o := obj()
     o.put("isIncomplete", bool_value(false))
     o.put("items", array(items.items))
-    return o.value()
+    o.value()
 }
 
 ast :: import "../ast"

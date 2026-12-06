@@ -44,7 +44,7 @@ setup :: fn(t: ^kit.T, name: string) -> kit.Fail!(dir: string, src: string) need
     dir := try t.scratch(str.format("native_build-{}", name))
     src := kit.join(dir, "sum.gm")
     try t.write(src, PROGRAM)
-    return (dir: dir, src: src)
+    (dir: dir, src: src)
 }
 
 /// The generated C next to the executable `exe`.
@@ -60,7 +60,7 @@ build_and_run :: fn(t: ^kit.T, src, exe, cache: string, args: []const string) ->
     _ = try t.run_ok(c)
     run := try t.run(kit.command(exe))
     try t.expect_text("the output of the program", "45\n", run.out)
-    return t.read(c_of(exe))
+    t.read(c_of(exe))
 }
 
 /// The names in the directory `dir` (sorted), or none if there is no such directory.
@@ -72,7 +72,7 @@ names_in :: fn(t: ^kit.T, dir: string) -> kit.Fail![]string needs kit.Run {
         l.push(dupe(e.name))
     }
     l.items.sort()
-    return l.items
+    l.items
 }
 
 /// The runtime objects in `cache`.
@@ -82,7 +82,7 @@ objects :: fn(t: ^kit.T, cache: string) -> kit.Fail![]string needs kit.Run {
     for n in all {
         if str.strip_suffix(n, ".o") is not null { l.push(n) }
     }
-    return l.items
+    l.items
 }
 
 // The cache holds objects and executables that builds use, so a cache directory that a build
@@ -100,7 +100,6 @@ a_new_cache_directory_is_private :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try build_and_run(t, s.src, kit.join(s.dir, "b"), shared, empty_slice(string))
     kept := Fs.stat(shared) else e => return !t.fail("cannot stat {}: {}", shared, e)
     try t.check(kept.mode & 0o777 is 0o755, "an existing cache directory's mode changed to {:o}", kept.mode & 0o777)
-    return
 }
 
 same_names :: fn(a, b: []const string) -> bool {
@@ -108,7 +107,7 @@ same_names :: fn(a, b: []const string) -> bool {
     for i in 0..a.len {
         if a[i] is not b[i] { return false }
     }
-    return true
+    true
 }
 
 debug_builds_reuse_a_cached_runtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -130,7 +129,6 @@ debug_builds_reuse_a_cached_runtime :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
     try t.check(str.strip_prefix(c, "#define GM_RT_SEPARATE") is not null, "a Debug build with -g compiled the runtime with the program")
     n := (try objects(t, cache)).len
     try t.check(n is 2, "expected two runtime objects, found {}", n)
-    return
 }
 
 optimized_builds_are_one_unit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -146,7 +144,6 @@ optimized_builds_are_one_unit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check((try objects(t, cache)).len is 0, "optimized builds left runtime objects in the cache")
     c := try build_and_run(t, s.src, kit.join(s.dir, "nocache"), "", empty_slice(string))
     try t.check(not str.contains(c, "GM_RT_SEPARATE 1"), "a build without a cache linked a separate runtime")
-    return
 }
 
 safe_builds_need_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -161,7 +158,6 @@ safe_builds_need_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(c)
     try t.check(not out.success(), "a Safe build with a compiler that is not Fil-C succeeded")
     try t.expect_contains("the error", out.err, "is not Fil-C")
-    return
 }
 
 safe_builds_with_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -177,7 +173,6 @@ safe_builds_with_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try t.run_ok(c)
     run := try t.run(kit.command(exe))
     try t.expect_text("the output of the program", "safe\n", run.out)
-    return
 }
 
 /// `gamma run --backend=c` keeps the executable in the cache directory and reuses it while
@@ -201,7 +196,6 @@ run_reuses_cached_executables :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("the output", "55\n", try run_cached(t, s.src, cache, empty_slice(string)))
     n = (try names_in(t, programs)).len
     try t.check(n is 3, "expected three cached executables, found {}", n)
-    return
 }
 
 /// Runs `src` with the C back end and `args`; returns its output.
@@ -211,7 +205,7 @@ run_cached :: fn(t: ^kit.T, src, cache: string, args: []const string) -> kit.Fai
     c.args(args)
     c.arg(src)
     out := try t.run_ok(c)
-    return out.out
+    out.out
 }
 
 /// A function with thousands of prints and `@black_box`es must not make the C compiler
@@ -238,7 +232,6 @@ constant_arguments_are_static :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if str.contains(line, "gm_f_f_") and str.contains(line, "(uint8_t *)gm_k") { n += 1 }
     }
     try t.check(n > 0, "the call does not pass its constant arguments from static storage")
-    return
 }
 
 /// Builds the program `text` as one C file in a scratch directory named after `name`,
@@ -254,7 +247,7 @@ build_one_unit :: fn(t: ^kit.T, name, text, want: string) -> kit.Fail!string nee
     _ = try t.run_ok(c)
     run := try t.run(kit.command(exe))
     try t.expect_text("the output", want, run.out)
-    return t.read(c_of(exe))
+    t.read(c_of(exe))
 }
 
 /// The C definition of the function whose name starts with `gm_f_<name>_` in `gen`.
@@ -267,7 +260,7 @@ c_function :: fn(gen: string, name: string) -> ?string needs Alloc {
         if s := start and line is "}" { return gen[s..at + line.len] }
         at += line.len + 1
     }
-    return null
+    null
 }
 
 PLACE_PROGRAM :: "Big :: struct { a: i64, b: i64, c: i64, d: i64, e: i64 }\nmk_big :: fn(n: i64) -> ?Big {\n    if n < 0 { return null }\n    return Big(a: n, b: n + 1, c: n + 2, d: n + 3, e: n + 4)\n}\npass_big :: fn(n: i64) -> ?Big needs Out {\n    defer print(\"pass\\n\")\n    return mk_big(n)\n}\nmain :: fn() needs Out {\n    b := pass_big(3) else return\n    x := if b.a > 1 { mk_big(b.e) } else { mk_big(0) }\n    print(\"{} {}\\n\", b.e, x?.a)\n}\n"
@@ -281,7 +274,6 @@ results_built_in_place :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         body := c_function(gen, name) else return !t.fail("no C function for `{}`", name)
         try t.check(not str.contains(body, "memmove(gm_out") and not str.contains(body, "memmove(&F.ret"), "`{}` copies its result:\n{}", name, body)
     }
-    return
 }
 
 FORWARD_PROGRAM :: "say :: fn(A: type, const template: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, const template: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1)\n    shout(\"b {}\\n\", 2)\n    shout(\"c {}!\\n\", 3)\n}\n"
@@ -296,7 +288,6 @@ forwarded_templates_share :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if not line.starts_with(" ") and str.contains(line, "gm_f_say_") and line.ends_with(") {") { n += 1 }
     }
     try t.check(n is 1, "`say` has {} C functions, not 1", n)
-    return
 }
 
 prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -331,7 +322,6 @@ prints_do_not_grow_the_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     lines: usize = 0
     for _ in str.lines(gen[start..start + end]) { lines += 1 }
     try t.check(lines > N * 10 and lines < N * 45, "main takes {} lines of C for {} statements", lines, N)
-    return
 }
 
 /// The unit objects of split builds in `cache`.
@@ -340,7 +330,7 @@ unit_objects :: fn(t: ^kit.T, cache: string) -> kit.Fail![]string needs kit.Run 
     for n in try objects(t, cache) {
         if n.starts_with("unit-") { l.push(n) }
     }
-    return l.items
+    l.items
 }
 
 /// Builds the program in `dir` split into units, with the cache `cache`, runs it and checks
@@ -351,7 +341,7 @@ build_split :: fn(t: ^kit.T, dir, exe, cache, expected: string) -> kit.Fail!() n
     c.set("GAMMA_C_UNITS", "2")
     _ = try t.run_ok(c)
     run := try t.run(kit.command(exe))
-    return t.expect_text("the output of the program", expected, run.out)
+    t.expect_text("the output of the program", expected, run.out)
 }
 
 split_builds_reuse_units :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -375,7 +365,6 @@ split_builds_reuse_units :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try build_split(t, dir, kit.join(s.dir, "c"), cache, "43\n")
     n := (try unit_objects(t, cache)).len
     try t.check(n is first.len + 1, "an edit of one function compiled {} units", n - first.len)
-    return
 }
 
 never_overwrite_own_files :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -401,7 +390,6 @@ never_overwrite_own_files :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(obj, "mine")
     _ = try build_and_run(t, s.src, exe, cache, empty_slice(string))
     try t.expect_text("the user's object file", "mine", try t.read(obj))
-    return
 }
 
 /// The cached executable of `gamma run --backend=c` is rebuilt when a library that a
@@ -420,12 +408,10 @@ relinks_foreign_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A different size, so the stamp changes whatever the file system's time resolution.
     try make_lib(t, &tc, dir, libs, 7)
     try t.expect_text("the output", "7\n", try run_foreign(t, src, dir, libs))
-    return
 }
 
 make_dir :: fn(t: ^kit.T, dir: string) -> kit.Fail!() needs kit.Run {
     fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
-    return
 }
 
 /// Builds `libs/libgmfoo.a`, whose function returns `value`.
@@ -444,7 +430,6 @@ make_lib :: fn(t: ^kit.T, tc: ^const pkg.Toolchain, dir, libs: string, value: i3
     ar := kit.command("ar")
     ar.args([_]string("rcs", lib, obj))
     _ = try t.run_ok(ar)
-    return
 }
 
 run_foreign :: fn(t: ^kit.T, src, dir, libs: string) -> kit.Fail!string needs kit.Run {
@@ -452,7 +437,7 @@ run_foreign :: fn(t: ^kit.T, src, dir, libs: string) -> kit.Fail!string needs ki
     c.set("GAMMA_CACHE_DIR", kit.join(dir, "cache"))
     c.set("LDFLAGS", str.format("-L{}", libs))
     out := try t.run_ok(c)
-    return out.out
+    out.out
 }
 
 // ---------------------------------------------------------------------------------
@@ -493,7 +478,6 @@ closed_pipe :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(shell_status is 141, "{}: the program ended with status {} ({})", backend, shell_status, err)
         try t.check(not str.contains(err, "trap"), "{}: {}", backend, err)
     }
-    return
 }
 
 /// What a program prints reaches its reader before the program waits on the outside, here
@@ -532,7 +516,6 @@ output_is_flushed_before_waiting :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(not g.late, "{}: the output came only after the input", backend)
         try t.expect_text(backend, "ping\ngot 65\n", out.items)
     }
-    return
 }
 
 /// Starts the command `c` (wrapped in a shell that sends its standard error to the file
@@ -542,7 +525,7 @@ spawn_logged :: fn(t: ^kit.T, c: kit.Command, errfile: string, input: process.St
     argv.extend([_]string("sh", "-c", "err=$1; shift; exec \"$@\" 2>\"$err\"", "sh", errfile))
     argv.extend(c.argv.items)
     opts := process.SpawnOptions(stdin: input, stdout: .Pipe, stderr: .Null, dir: c.dir, env: c.env.items, group: true)
-    return Proc.spawn(argv.items, opts) else e => return !t.fail("{}: cannot run `{}`: {}", what, c.show(), e)
+    Proc.spawn(argv.items, opts) else e => return !t.fail("{}: cannot run `{}`: {}", what, c.show(), e)
 }
 
 /// Watches a running program: feeds it the input `A` once its first line has been seen
@@ -561,7 +544,7 @@ Guard :: struct {
 }
 
 start_guard :: fn(t: ^kit.T, g: ^Guard) -> kit.Fail!thread.Thread needs kit.Run {
-    return thread.spawn(guard_main, g) else e => {
+    thread.spawn(guard_main, g) else e => {
         _ = Proc.kill(g.child)
         _ = Proc.wait(g.child)
         return !t.fail("cannot start a thread: {}", e)
@@ -572,7 +555,7 @@ start_guard :: fn(t: ^kit.T, g: ^Guard) -> kit.Fail!thread.Thread needs kit.Run 
 end_child :: fn(g: ^Guard, guard: thread.Thread) -> IoError!process.ExitStatus needs Sys + Proc {
     @atomic_store(&g.done, 1, .Release)
     thread.join(guard)
-    return Proc.wait(g.child)
+    Proc.wait(g.child)
 }
 
 guard_main :: fn(g: ^Guard) needs Sys {
@@ -597,7 +580,7 @@ wait_for :: fn(flag: ^u32, seconds: u64) -> bool needs Clock {
         if Clock.now().since(start).ns >= seconds * 1_000_000_000 { return false }
         Clock.sleep(Duration(ns: 5_000_000))
     }
-    return true
+    true
 }
 
 PING :: `

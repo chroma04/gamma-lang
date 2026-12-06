@@ -131,7 +131,7 @@ pub Waiters :: struct {
 
 /// An empty queue of waiting tasks, using the current allocator.
 pub waiters :: fn() -> Waiters needs Alloc {
-    return Waiters(tasks: queue.deque(cont(())), ready: null)
+    Waiters(tasks: queue.deque(cont(())), ready: null)
 }
 
 /// Frees the queue. No task may be waiting in it.
@@ -150,7 +150,7 @@ pub Waiters.wake :: fn(w: ^Waiters) -> bool {
     ready := w.ready else trap("a waiting task without a scheduler")
     // The queue grows from its own allocator, which traps if memory runs out.
     with trapping(ready.allocator()) { ready.push_back(k) }
-    return true
+    true
 }
 
 // Adds suspended task `k` at the back; `ready` is its scheduler's queue of ready tasks.
@@ -169,7 +169,7 @@ Sleeper :: struct {
 
 sleeper_before :: fn(a, b: ^const Sleeper) -> bool {
     if a.deadline.ns is b.deadline.ns { return a.seq < b.seq }
-    return a.deadline.ns < b.deadline.ns
+    a.deadline.ns < b.deadline.ns
 }
 
 // A sleeper that is woken, and what it is told.
@@ -203,7 +203,7 @@ pub Scheduler :: struct(E: effects) {
 /// A scheduler with no tasks, using the current allocator for its queues. Its tasks may
 /// perform the effects `E` (none if left out).
 pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc {
-    return Scheduler(E)(
+    Scheduler(E)(
         ready: queue.deque(cont(())),
         sleepers: hp.heap_by(sleeper_before),
         credit: 0,

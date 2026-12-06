@@ -39,7 +39,6 @@ write_todo :: fn(w: ^json.Writer, n: Todo) -> json.WriteError!() needs Alloc {
     try w.key("text")
     try w.write_string(n.text)
     try w.end_object()
-    return
 }
 
 // Answers with `status` and a JSON body `{"error": message}`.
@@ -47,7 +46,6 @@ fail :: fn(res: ^http.Response, status: u16, message: string) needs Alloc {
     res.status = status
     res.add_header("Content-Type", "application/json")
     res.body.write("{{\"error\": \"{}\"}}\n", message)
-    return
 }
 
 // Adds the todo in the JSON `body` to the store.
@@ -61,7 +59,7 @@ add :: fn(store: ^Store, body: []const u8, res: ^http.Response) needs Alloc {
     n := Todo(id: store.todos.len.to(u32) + 1, text: dupe(text))
     store.todos.push(n)
     res.status = 201
-    return write_json(res, n)
+    write_json(res, n)
 }
 
 write_json :: fn(res: ^http.Response, n: Todo) needs Alloc {
@@ -69,7 +67,6 @@ write_json :: fn(res: ^http.Response, n: Todo) needs Alloc {
     w := json.writer(&res.body)
     write_todo(&w, n)! // parsed text is valid UTF-8, so writing it cannot fail
     res.body.push('\n')
-    return
 }
 
 /// Answers one request.
@@ -89,7 +86,7 @@ handle :: fn(store: ^Store, req: http.Request, res: ^http.Response) needs Alloc 
     id := str.parse_int(u32, id_text) else return fail(res, 404, "not found")
     if req.method is not "GET" { return fail(res, 405, "method not allowed") }
     if id is 0 or usize(id) > store.todos.len { return fail(res, 404, "no such todo") }
-    return write_json(res, store.todos[id - 1])
+    write_json(res, store.todos[id - 1])
 }
 
 deinit :: fn(store: ^Store) needs Alloc {
@@ -110,7 +107,7 @@ main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
     }
     print("serving on http://127.0.0.1:{}/todos\n", port)
     _ = http.serve(l, fn(req, res) => handle(&store, req, res))
-    return 1
+    1
 }
 
 // Sends one request to the handler over the in-memory network and returns the reply.
@@ -124,7 +121,7 @@ call :: fn(store: ^Store, method, path, body: string) -> http.Reply needs Alloc 
     defer free(target)
     http.send_request(c, method, url.parse(target)!, empty_slice(http.Header), body)!
     _ = http.handle_connection(l.accept()!, fn(req, res) => handle(store, req, res))
-    return http.read_reply(c, method)!
+    http.read_reply(c, method)!
 }
 
 test "add and list todos" {

@@ -43,7 +43,7 @@ pub Mismatch :: struct {}
 new_var :: fn(t: ^InferTable, tys: ^types.Types, kind: VarKind) -> Ty needs Alloc {
     v := t.vars.len.to(u32)
     t.vars.push(Var(parent: v, kind: kind, unsigned: false, integer: false, fallback: .I32, resolved: null, settled_at: null))
-    return tys.intern(.Infer(v))
+    tys.intern(.Infer(v))
 }
 
 root :: fn(t: ^InferTable, v: u32) -> u32 {
@@ -51,7 +51,7 @@ root :: fn(t: ^InferTable, v: u32) -> u32 {
     if p is v { return v }
     r := t.root(p)
     t.vars[v].parent = r
-    return r
+    r
 }
 
 /// Records that the conversion at `span` gave `ty`, a variable, its type.
@@ -64,14 +64,14 @@ note_fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty, span: sourc
 /// The conversion that gave `ty`, a variable, its type (see `note_fixed_by`).
 fixed_by :: fn(t: ^InferTable, tys: ^const types.Types, ty: Ty) -> ?source.Span {
     .Infer(v) := tys.kind(ty) else return null
-    return t.vars[t.root(v)].fixed_by
+    t.vars[t.root(v)].fixed_by
 }
 
 /// Replaces resolved variables at the top level of `ty` (not inside it).
 shallow :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> Ty needs Alloc {
     .Infer(v) := tys.kind(ty) else return ty
     r := t.root(v)
-    return t.vars[r].resolved else tys.intern(.Infer(r))
+    t.vars[r].resolved else tys.intern(.Infer(r))
 }
 
 /// Replaces every resolved variable in `ty`.
@@ -116,25 +116,25 @@ resolve_args :: fn(t: ^InferTable, s: ^Sema, args: []const types.GenericArg) -> 
     for a in args {
         if .Type(x) := a { out.push(.Type(t.resolve(s, x))) } else { out.push(a) }
     }
-    return out.items
+    out.items
 }
 
 resolve_effects :: fn(t: ^InferTable, s: ^Sema, set: types.EffectSet) -> types.EffectSet needs Load {
     out := list(types.EffectRef)
     for e in set.effects { out.push(types.EffectRef(eff: e.eff, args: t.resolve_args(s, e.args))) }
-    return types.effect_set(out.items)
+    types.effect_set(out.items)
 }
 
 resolve_sig :: fn(t: ^InferTable, s: ^Sema, sig: types.FnTy) -> types.FnTy needs Load {
     params := list(Ty)
     for p in sig.params { params.push(t.resolve(s, p)) }
-    return types.FnTy(params: params.items, ret: t.resolve(s, sig.ret), effects: t.resolve_effects(s, sig.effects), win64: sig.win64)
+    types.FnTy(params: params.items, ret: t.resolve(s, sig.ret), effects: t.resolve_effects(s, sig.effects), win64: sig.win64)
 }
 
 /// The kind of an unresolved variable type, if `ty` is one.
 var_kind :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> ?VarKind needs Alloc {
     .Infer(v) := tys.kind(t.shallow(tys, ty)) else return null
-    return t.vars[t.root(v)].kind
+    t.vars[t.root(v)].kind
 }
 
 /// Restricts the variable `ty` (if unresolved, from an integer literal) to integer
@@ -147,7 +147,7 @@ require_integer :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty) -> bool needs A
         t.vars[r].integer = true
         return true
     }
-    return tys.is_integer(st)
+    tys.is_integer(st)
 }
 
 /// Restricts the variable `ty` (if unresolved) to unsigned types and raises its fallback.
@@ -161,7 +161,7 @@ require_unsigned :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fall
         t.vars[r].fallback = fallback_max(t.vars[r].fallback, fallback)
         return true
     }
-    return tys.is_integer(st) and not tys.is_signed_integer(st)
+    tys.is_integer(st) and not tys.is_signed_integer(st)
 }
 
 /// Raises the fallback of an unresolved variable. If the variable was already given a
@@ -182,7 +182,7 @@ set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback
     if t.vars[r].resolved is null {
         t.vars[r].fallback = fallback_max(t.vars[r].fallback, fallback)
     }
-    return null
+    null
 }
 
 compatible :: fn(t: ^const InferTable, tys: ^types.Types, v: ^const Var, ty: Ty) -> bool {
@@ -191,7 +191,7 @@ compatible :: fn(t: ^const InferTable, tys: ^types.Types, v: ^const Var, ty: Ty)
     if v.kind is .Float { return is_float }
     if v.unsigned { return tys.is_integer(ty) and not tys.is_signed_integer(ty) }
     if v.integer { return tys.is_integer(ty) }
-    return tys.is_integer(ty) or is_float
+    tys.is_integer(ty) or is_float
 }
 
 /// Makes `a` and `b` the same type.
@@ -227,14 +227,13 @@ unify :: fn(t: ^InferTable, tys: ^types.Types, a0, b0: Ty) -> Mismatch!() needs 
     }
     if .Infer(y) := kb { return t.bind(tys, y, a) }
     if tys.has_infer(a) or tys.has_infer(b) { return t.unify_structural(tys, a, b) }
-    return !Mismatch()
+    !Mismatch()
 }
 
 bind :: fn(t: ^InferTable, tys: ^types.Types, v: u32, ty: Ty) -> Mismatch!() needs Alloc {
     r := usize(t.root(v))
     if not t.compatible(tys, &t.vars[r], ty) { return !Mismatch() }
     t.vars[r].resolved = ty
-    return
 }
 
 unify_structural :: fn(t: ^InferTable, tys: ^types.Types, a, b: Ty) -> Mismatch!() needs Alloc {
@@ -256,7 +255,7 @@ unify_structural :: fn(t: ^InferTable, tys: ^types.Types, a, b: Ty) -> Mismatch!
         }
         _ => {}
     }
-    return !Mismatch()
+    !Mismatch()
 }
 
 /// The type a variable without a resolution takes.
@@ -284,7 +283,7 @@ settle_vars :: fn(t: ^InferTable, s: ^Sema, ty: Ty, at: source.Span) -> Ty needs
             t.vars[root_].settled_at = at
         }
     }
-    return t.resolve(s, ty)
+    t.resolve(s, ty)
 }
 
 /// Gives every unresolved variable its fallback type (§6.1).

@@ -145,7 +145,7 @@ pub types :: fn() -> Types needs Alloc {
         param_names: list(string),
     )
     _ = t.fresh_effect("..")
-    return t
+    t
 }
 
 pub kind :: fn(t: ^const Types, ty: Ty) -> TyKind => t.kinds[ty.id]
@@ -165,7 +165,7 @@ pub intern :: fn(t: ^Types, k: TyKind) -> Ty needs Alloc {
     t.kinds.push(owned)
     t.flags.push(flags)
     t.by_kind.put(owned, id)
-    return Ty(id: id)
+    Ty(id: id)
 }
 
 /// `k` with copies of the slices it holds.
@@ -184,7 +184,7 @@ owned_fn :: fn(f: FnTy) -> FnTy needs Alloc => FnTy(params: copied(f.params), re
 owned_effects :: fn(e: EffectSet) -> EffectSet needs Alloc {
     refs := list(EffectRef)
     for r in e.effects { refs.push(EffectRef(eff: r.eff, args: owned_args(r.args))) }
-    return EffectSet(effects: refs.items)
+    EffectSet(effects: refs.items)
 }
 
 owned_args :: fn(args: []const GenericArg) -> []const GenericArg needs Alloc {
@@ -195,7 +195,7 @@ owned_args :: fn(args: []const GenericArg) -> []const GenericArg needs Alloc {
             .Value(v) => GenericArg.Value(owned_key(v))
         })
     }
-    return out.items
+    out.items
 }
 
 owned_key :: fn(v: ConstKey) -> ConstKey needs Alloc => match v {
@@ -207,7 +207,7 @@ owned_key :: fn(v: ConstKey) -> ConstKey needs Alloc => match v {
 copied :: fn(T: type, xs: []const T) -> []const T needs Alloc {
     out := list(T)
     out.extend(xs)
-    return out.items
+    out.items
 }
 
 /// Calls `f` on each type `k` is directly built from (not through definitions).
@@ -262,7 +262,7 @@ pub fresh_adt :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     id := t.adt_names.len.to(u32)
     t.adt_names.push(name)
     t.adt_templates.push(id)
-    return id
+    id
 }
 
 pub adt_name :: fn(t: ^const Types, id: u32) -> string => t.adt_names[id]
@@ -277,14 +277,14 @@ pub template :: fn(t: ^const Types, id: u32) -> u32 => t.adt_templates[id]
 
 pub fresh_effect :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.effect_names.push(name)
-    return (t.effect_names.len - 1).to(u32)
+    (t.effect_names.len - 1).to(u32)
 }
 
 pub effect_name :: fn(t: ^const Types, id: u32) -> string => t.effect_names[id]
 
 pub fresh_param :: fn(t: ^Types, name: string) -> u32 needs Alloc {
     t.param_names.push(name)
-    return (t.param_names.len - 1).to(u32)
+    (t.param_names.len - 1).to(u32)
 }
 
 pub param_name :: fn(t: ^const Types, id: u32) -> string => t.param_names[id]
@@ -323,7 +323,7 @@ pub len_expr :: fn(t: ^Types, op: LenOp, lhs, rhs: Ty) -> Ty needs Alloc {
         n := apply(op, x, y) else return t.error()
         return t.intern(.Value(t.usize_key(n)))
     }
-    return t.intern(.LenExpr(op, lhs, rhs))
+    t.intern(.LenExpr(op, lhs, rhs))
 }
 
 /// The key of the `usize` value `n`.
@@ -369,7 +369,7 @@ len_op_symbol :: fn(op: LenOp) -> string => match op {
 pub is_error :: fn(t: ^const Types, ty: Ty) -> bool => t.kind(ty) is .Error
 pub is_unit :: fn(t: ^const Types, ty: Ty) -> bool {
     .Tuple(elems, _) := t.kind(ty) else return false
-    return elems.len is 0
+    elems.len is 0
 }
 pub is_integer :: fn(t: ^const Types, ty: Ty) -> bool => match t.kind(ty) {
     .Int(_), .Usize, .Isize => true
@@ -395,7 +395,7 @@ pub effect_set :: fn(effects: []const EffectRef) -> EffectSet needs Alloc {
         if i > 0 and cmp_ref(&out[i - 1], &e) is 0 { continue }
         out.insert(i, e)
     }
-    return EffectSet(effects: out.items)
+    EffectSet(effects: out.items)
 }
 
 pub empty_effects :: fn() -> EffectSet => EffectSet(effects: empty_slice(EffectRef))
@@ -408,7 +408,7 @@ pub cmp_ref :: fn(a, b: ^const EffectRef) -> i32 {
         c := cmp_arg(&a.args[i], &b.args[i])
         if c is not 0 { return c }
     }
-    return cmp_usize(a.args.len, b.args.len)
+    cmp_usize(a.args.len, b.args.len)
 }
 
 cmp_arg :: fn(a, b: ^const GenericArg) -> i32 {
@@ -457,7 +457,7 @@ cmp_bytes :: fn(x, y: []const u8) -> i32 {
     for i in 0..x.len.min(y.len) {
         if x[i] is not y[i] { return if x[i] < y[i] { -1 } else { 1 } }
     }
-    return cmp_usize(x.len, y.len)
+    cmp_usize(x.len, y.len)
 }
 
 cmp_u32 :: fn(a, b: u32) -> i32 => if a < b { -1 } else if a > b { 1 } else { 0 }
@@ -467,7 +467,7 @@ cmp_usize :: fn(a, b: usize) -> i32 => if a < b { -1 } else if a > b { 1 } else 
 pub splice :: fn(p: Ty) -> EffectRef needs Alloc {
     args := list(GenericArg)
     args.push(.Type(p))
-    return EffectRef(eff: SPLICE, args: args.items)
+    EffectRef(eff: SPLICE, args: args.items)
 }
 
 // ---------------------------------------------------------------------------------
@@ -486,7 +486,7 @@ pub key_u64 :: fn(k: ConstKey) -> ?u64 {
             v |= u64(c) << u64(i * 8)
         }
     }
-    return v
+    v
 }
 
 test "hash-consing" {

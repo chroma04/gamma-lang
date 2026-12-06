@@ -59,7 +59,7 @@ dv_arg_of :: fn(w: ^DvWalk, p: u32) -> ?usize {
         if x.name is name { return arg }
         arg += 1
     }
-    return null
+    null
 }
 
 /// Records, in the summary being built, the kills of memory owned below the function's
@@ -117,7 +117,7 @@ dv_same_summary :: fn(a, b: ^const DvSummary) -> bool {
         }
         if not found { return false }
     }
-    return true
+    true
 }
 
 /// The functions each function calls directly (templates for instances), and whether it
@@ -139,7 +139,7 @@ dv_may_tie :: fn(s: ^Sema, i: usize) -> bool {
     for p in sig.params {
         if p.generic is null and s.holds_pointer(p.ty) { return true }
     }
-    return false
+    false
 }
 
 /// Follows every body in may-mode until the summaries settle, and gives the findings of
@@ -171,7 +171,7 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
             if s.fns[c].invalidates is not 0 { return true }
             if usize(c) < n and sums[c].inval.len > 0 { return true }
         }
-        return false
+        false
     }
     // Callees first: the bodies in post-order of the call graph, so that outside cycles
     // each is followed after the functions it calls have settled.
@@ -234,5 +234,5 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
             if not dup { out.push(x) }
         }
     }
-    return DvLintResult(findings: out.items, sums: sums)
+    DvLintResult(findings: out.items, sums: sums)
 }

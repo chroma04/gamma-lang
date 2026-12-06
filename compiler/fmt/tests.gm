@@ -5,7 +5,7 @@ str :: import "std/str"
 
 /// Formats `input` and returns the result, or the error message.
 formatted :: fn(input: string) -> string needs Alloc {
-    return format_source(input) else e => str.format("error: {}", e.message)
+    format_source(input) else e => str.format("error: {}", e.message)
 }
 
 /// Checks that `input` is formatted as `expected` and that the result is a fixed point.

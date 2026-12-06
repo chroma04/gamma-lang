@@ -108,7 +108,7 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
     for _ in 0..s.l.decls.len { c.fn_uses.push(false) }
     for _ in 0..s.fns.len { c.as_value.push(false) }
     c.run_checks(scoped)
-    return c.out
+    c.out
 }
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
@@ -291,7 +291,7 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
         if v is .Fn(_) { return "function" }
     }
     if v is .Const(_) or v is .Untyped(_) { return "constant" }
-    return null
+    null
 }
 
 /// The local a place expression in function `f` is rooted at, through fields and array
@@ -308,7 +308,7 @@ root :: fn(c: ^const Checked, f: u32, e: ^const Expr) -> ?LocalKey {
         .Slice(sl) => if is_array(c.s, sl.base.ty) { return c.root(f, sl.base) }
         _ => {}
     }
-    return null
+    null
 }
 
 is_array :: fn(s: ^const sema.Sema, t: types.Ty) -> bool => match s.tys.kind(t) {
@@ -323,7 +323,7 @@ mutate :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
 /// The record of how local `k` is changed.
 use_of :: fn(c: ^Checked, k: LocalKey) -> ^Use needs Alloc {
     if c.uses.get_ptr(k) is null { c.uses.put(k, Use(writes: list(source.Span), mutated: false)) }
-    return c.uses.get_ptr(k)!
+    c.uses.get_ptr(k)!
 }
 
 /// Records the uses of locals in `e` (an expression of function `f`), and the functions it
@@ -385,7 +385,7 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
 
 bool_lit :: fn(x: ^const Expr) -> ?bool {
     if .Bool(b) := x.kind { return b }
-    return null
+    null
 }
 
 /// Records the locals that pattern `p` binds.
@@ -446,7 +446,7 @@ same_value :: fn(c: ^const Checked, a: ^const Expr, b: ^const Expr) -> bool {
         .Bool, .Ptr(_, _), .ManyPtr(_, _) => { plain = true }
         _ => {}
     }
-    return plain and a.span is not b.span and path_eq(a, b)
+    plain and a.span is not b.span and path_eq(a, b)
 }
 
 path_eq :: fn(a: ^const Expr, b: ^const Expr) -> bool {

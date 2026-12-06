@@ -34,7 +34,7 @@ write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() needs Al
     if x := str.parse_float(f64, field) {
         if not x.is_nan() and not x.is_inf() { return w.write_float(x) }
     }
-    return w.write_string(field)
+    w.write_string(field)
 }
 
 /// Appends the JSON form of the CSV `text` to `out`.
@@ -57,7 +57,6 @@ convert :: fn(text: string, out: ^List(u8), indent: usize) -> Error!() needs All
     }
     try w.end_array()
     out.push('\n')
-    return
 }
 
 main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
@@ -95,7 +94,7 @@ main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
         _ => {}
     }
     Out.write(out.items)
-    return 0
+    0
 }
 
 test "convert" {

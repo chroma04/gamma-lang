@@ -13,7 +13,7 @@ parse_decl_params :: fn(p: ^Parser) -> Abort![]ast.Param needs Alloc {
             p.report(param.span, "type parameters must be named and typed, like `T: type`")
         }
     }
-    return params
+    params
 }
 
 /// Runs `body` until the `}` that closes a braced list of members, recovering from
@@ -46,7 +46,7 @@ parse_struct_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = try p.expect(.LBrace, "to begin the struct body")
     ms := p.parse_struct_members()
     whole := p.span_from(start)
-    return p.mk_expr(.Struct(new(ast.StructLit(params: params, where_: where_, members: ms, span: whole))), whole)
+    p.mk_expr(.Struct(new(ast.StructLit(params: params, where_: where_, members: ms, span: whole))), whole)
 }
 
 /// The fields after `{`, through the closing `}`. Fields are separated by newlines or
@@ -56,9 +56,8 @@ parse_struct_members :: fn(p: ^Parser) -> []ast.StructMember needs Alloc {
     p.members("struct body", fn() -> Abort!() needs Alloc {
         out.push(try p.parse_struct_member())
         if not p.eat(.Comma) { p.expect_terminator("the field") }
-        return
     })
-    return out.items
+    out.items
 }
 
 parse_struct_member :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
@@ -77,7 +76,7 @@ parse_struct_member :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
     ty := box(try p.parse_type())
     default: ?^ast.Expr = null
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
-    return ast.StructMember.Field(ast.FieldDecl(
+    ast.StructMember.Field(ast.FieldDecl(
         attrs: attrs,
         vis: vis,
         is_using: is_using,
@@ -99,7 +98,7 @@ parse_struct_when :: fn(p: ^Parser) -> Abort!ast.StructMember needs Alloc {
         _ = try p.expect(.LBrace, "after `else`")
         else_ = p.parse_struct_members()
     }
-    return ast.StructMember.When(ast.MemberWhen(ast.StructMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
+    ast.StructMember.When(ast.MemberWhen(ast.StructMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
 }
 
 // ----- union -----
@@ -114,7 +113,7 @@ paren_is_param_list :: fn(p: ^const Parser) -> bool {
         if not (p.nth_is(k, .Comma) and p.nth_is_name(k + 1)) { break }
         k += 1
     }
-    return k > 1 and p.nth(k) in (.Punct(.Colon), .Punct(.ColonColon))
+    k > 1 and p.nth(k) in (.Punct(.Colon), .Punct(.ColonColon))
 }
 
 parse_union_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
@@ -136,7 +135,7 @@ parse_union_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = try p.expect(.LBrace, "to begin the union body")
     ms := p.parse_union_members()
     whole := p.span_from(start)
-    return p.mk_expr(.Union(new(ast.UnionLit(tag_type: tag_type, params: params, where_: where_, members: ms, span: whole))), whole)
+    p.mk_expr(.Union(new(ast.UnionLit(tag_type: tag_type, params: params, where_: where_, members: ms, span: whole))), whole)
 }
 
 /// The variants after `{`, through the closing `}`, separated by commas or newlines.
@@ -153,9 +152,8 @@ parse_union_members :: fn(p: ^Parser) -> []ast.UnionMember needs Alloc {
             _ = p.expected("`,` or a newline after the variant")
             p.recover_to_stmt_end()
         }
-        return
     })
-    return out.items
+    out.items
 }
 
 parse_union_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
@@ -180,7 +178,7 @@ parse_union_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
     if p.eat(.Colon) { payload = box(try p.parse_type()) }
     value: ?^ast.Expr = null
     if p.eat(.Assign) { value = box(try p.parse_expr()) }
-    return ast.UnionMember.Variant(ast.Variant(name: name, payload: payload, value: value, span: p.span_from(start)))
+    ast.UnionMember.Variant(ast.Variant(name: name, payload: payload, value: value, span: p.span_from(start)))
 }
 
 // ----- effect -----
@@ -196,10 +194,9 @@ parse_effect_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     p.members("effect body", fn() -> Abort!() needs Alloc {
         ops.push(try p.parse_op_decl())
         p.expect_terminator("the operation")
-        return
     })
     whole := p.span_from(start)
-    return p.mk_expr(.Effect(new(ast.EffectLit(params: params, ops: ops.items, span: whole))), whole)
+    p.mk_expr(.Effect(new(ast.EffectLit(params: params, ops: ops.items, span: whole))), whole)
 }
 
 /// `name: fn(params) -> T`, with `esc` or `ctl` in place of `fn`, and `= value` after a
@@ -221,7 +218,7 @@ parse_op_decl :: fn(p: ^Parser) -> Abort!ast.OpDecl needs Alloc {
     if p.eat(.Arrow) { ret = box(try p.parse_type()) }
     default: ?^ast.Expr = null
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
-    return ast.OpDecl(name: name, kind: k, params: params, ret: ret, default: default, span: p.span_from(start))
+    ast.OpDecl(name: name, kind: k, params: params, ret: ret, default: default, span: p.span_from(start))
 }
 
 // ----- handler -----
@@ -235,7 +232,7 @@ parse_handler_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = try p.expect(.LBrace, "to begin the handler body")
     clauses := p.parse_clauses()
     whole := p.span_from(start)
-    return p.mk_expr(.Handler(new(ast.HandlerLit(effect_: effect_, clauses: clauses, span: whole))), whole)
+    p.mk_expr(.Handler(new(ast.HandlerLit(effect_: effect_, clauses: clauses, span: whole))), whole)
 }
 
 /// The effect named by a handler: a postfix expression such as `Log`, `Yield(T)` or
@@ -243,7 +240,7 @@ parse_handler_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_effect_ref :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     old := p.set_restr(Restr(no_brace: true))
     defer p.restr = old
-    return p.parse_postfix(false)
+    p.parse_postfix(false)
 }
 
 /// Handler clauses after `{`, through the closing `}`.
@@ -252,9 +249,8 @@ parse_clauses :: fn(p: ^Parser) -> []ast.Clause needs Alloc {
     p.members("handler body", fn() -> Abort!() needs Alloc {
         out.push(try p.parse_clause())
         p.expect_terminator("the clause")
-        return
     })
-    return out.items
+    out.items
 }
 
 /// `name(a, b, k) => expr | block`.
@@ -270,7 +266,7 @@ parse_clause :: fn(p: ^Parser) -> Abort!ast.Clause needs Alloc {
     _ = try p.expect(.RParen, "to close the clause parameters")
     _ = try p.expect(.FatArrow, "after the clause parameters")
     body := try (if p.at(.LBrace) { p.parse_block_expr() } else { p.parse_expr() })
-    return ast.Clause(name: name, params: params.items, body: box(body), span: p.span_from(start))
+    ast.Clause(name: name, params: params.items, body: box(body), span: p.span_from(start))
 }
 
 // ----- foreign -----
@@ -287,10 +283,9 @@ parse_foreign :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     p.members("foreign block", fn() -> Abort!() needs Alloc {
         ms.push(try p.parse_foreign_member())
         p.expect_terminator("the foreign declaration")
-        return
     })
     whole := p.span_from(start)
-    return p.mk_expr(.Foreign(new(ast.ForeignBlock(lib: lib, members: ms.items, span: whole))), whole)
+    p.mk_expr(.Foreign(new(ast.ForeignBlock(lib: lib, members: ms.items, span: whole))), whole)
 }
 
 parse_foreign_member :: fn(p: ^Parser) -> Abort!ast.ForeignMember needs Alloc {
@@ -316,5 +311,5 @@ parse_foreign_member :: fn(p: ^Parser) -> Abort!ast.ForeignMember needs Alloc {
     _ = try p.expect(.ColonColon, "and a function type after the name")
     if not p.at_kw(.Fn) { return !p.expected("a function type like `fn(args) -> T`") }
     sig := try p.parse_fn_type_sig(true)
-    return ast.ForeignMember(attrs: all, kind: .Fn(name: name, sig: sig), span: p.span_from(start))
+    ast.ForeignMember(attrs: all, kind: .Fn(name: name, sig: sig), span: p.span_from(start))
 }

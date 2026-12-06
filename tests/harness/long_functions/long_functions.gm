@@ -174,7 +174,7 @@ program :: fn(n: usize) -> string needs Alloc {
     rep(&p, "s = s + twice(s, fn(v) => v + n) % 7", n, 1)
     p.extend("    return s\n}\n")
     p.extend(MAIN)
-    return p.items
+    p.items
 }
 
 /// What `gamma` ended with on the program: its exit code and standard output.
@@ -193,13 +193,13 @@ gamma :: fn(t: ^kit.T, args: []const string, env: []const string, path: string) 
     }
     out := try t.run(c)
     try t.check(not str.contains(out.err, "C compiler"), "the C compiler failed:\n{}", out.err[0..out.err.len.min(800)])
-    return Result(code: out.code(), out: out.out)
+    Result(code: out.code(), out: out.out)
 }
 
 /// Fails the test unless `a` and `b` are the same result.
 expect_same :: fn(t: ^kit.T, what: string, a, b: Result) -> kit.Fail!() needs Alloc {
     try t.check(a.code is b.code, "{}: exit status {} instead of {}", what, a.code, b.code)
-    return t.expect_text(what, b.out, a.out)
+    t.expect_text(what, b.out, a.out)
 }
 
 run_as_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -220,7 +220,6 @@ run_as_in_the_interpreter :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Split into several C files, the helpers must go with the functions that call them.
     native := try gamma(t, [_]string("run", "--backend=c"), [_]string("GAMMA_C_UNITS=3"), path)
     try expect_same(t, "the program split into units differs from the interpreter", native, interp)
-    return
 }
 
 split_into_helpers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -240,5 +239,4 @@ split_into_helpers :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
             return !t.fail("a function is still marked GM_LONG_FN: {}", kit.quote(line))
         }
     }
-    return
 }

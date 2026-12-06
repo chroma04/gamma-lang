@@ -55,7 +55,7 @@ pub UntypedOr :: union {
 /// An integer for a diagnostic: in full unless it is very large, then only its size.
 pub show_int :: fn(v: Int) -> string needs Alloc {
     if v.bits() <= 512 { return v.to_decimal() }
-    return str.format("<{}-bit integer>", v.bits())
+    str.format("<{}-bit integer>", v.bits())
 }
 
 /// Applies a binary operator to two untyped constants.
@@ -70,7 +70,7 @@ pub binary :: fn(op: ast.BinOp, a, b: ^const Untyped) -> UntypedOr needs Alloc {
     if bits > MAX_CONST_BITS {
         return .Err(str.format("the result of this constant expression is too large (more than {} bits)", MAX_CONST_BITS))
     }
-    return r
+    r
 }
 
 rational_bits :: fn(q: Rat) -> u64 => q.num.bits().max(q.den.bits())
@@ -156,7 +156,7 @@ float_result :: fn(op: ast.BinOp, a, b: ^const Untyped, r: Rat) -> Untyped needs
         .Sub(_) => a^ is .NegZero and b^ is not .NegZero and is_zero(b)
         _ => is_neg(a) is not is_neg(b)
     }
-    return if negative { Untyped.NegZero } else { Untyped.Float(r) }
+    if negative { Untyped.NegZero } else { Untyped.Float(r) }
 }
 
 is_neg :: fn(v: ^const Untyped) -> bool => match v^ {
@@ -168,7 +168,7 @@ is_neg :: fn(v: ^const Untyped) -> bool => match v^ {
 
 is_zero :: fn(v: ^const Untyped) -> bool needs Alloc {
     r := as_rational(v) else return false
-    return r.is_zero()
+    r.is_zero()
 }
 
 /// An untyped constant as `gamma decls` shows it: `int 5`, `float 1/3`, `float -0`,
@@ -182,7 +182,7 @@ dump_untyped :: fn(v: ^const Untyped) -> string needs Alloc => match v^ {
 
 show_rational :: fn(q: Rat) -> string needs Alloc {
     if q.is_integer() { return show_int(q.num) }
-    return str.format("{}/{}", show_int(q.num), show_int(q.den))
+    str.format("{}/{}", show_int(q.num), show_int(q.den))
 }
 
 /// The exact value of a literal's natural number.

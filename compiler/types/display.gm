@@ -19,7 +19,7 @@ pub show :: fn(t: ^const Types, ty: Ty) -> string needs Alloc {
     out := list(u8)
     p := printer(t, &out)
     p.ty(ty)
-    return out.items
+    out.items
 }
 
 /// The text of the effect set `set`, as after `needs`: `A + B`, or `()` if it is empty.
@@ -27,7 +27,7 @@ pub show_effects :: fn(t: ^const Types, set: ^const EffectSet) -> string needs A
     out := list(u8)
     p := printer(t, &out)
     p.effects(set)
-    return out.items
+    out.items
 }
 
 /// The text of one effect: `Yield(i32)`.
@@ -35,7 +35,7 @@ pub show_ref :: fn(t: ^const Types, e: ^const EffectRef) -> string needs Alloc {
     out := list(u8)
     p := printer(t, &out)
     p.effect_ref(e)
-    return out.items
+    out.items
 }
 
 ty :: fn(p: ^Printer, ty: Ty) needs Alloc {
@@ -216,7 +216,7 @@ args :: fn(p: ^Printer, args: []const GenericArg) needs Alloc {
 is_empty_set :: fn(p: ^const Printer, a: GenericArg) -> bool {
     .Type(t) := a else return false
     .Effects(set) := p.t.kind(t) else return false
-    return set.effects.len is 0
+    set.effects.len is 0
 }
 
 key :: fn(p: ^Printer, k: ^const ConstKey) needs Alloc {
@@ -305,7 +305,7 @@ parse_exponent :: fn(t: []const u8) -> i64 {
     for c in t {
         if c >= '0' and c <= '9' { v = v * 10 + i64(c - '0') }
     }
-    return if negative { -v } else { v }
+    if negative { -v } else { v }
 }
 
 /// The little-endian integer `b` (at most 16 bytes) in decimal.

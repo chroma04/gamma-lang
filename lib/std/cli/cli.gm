@@ -78,21 +78,21 @@ short_forms :: fn() -> [512]u8 {
         t[i * 2] = '-'
         t[i * 2 + 1] = i.to(u8)
     }
-    return t
+    t
 }
 
 find_short :: fn(opts: []const Opt, c: u8) -> ?usize {
     for i in 0..opts.len {
         if opts[i].short is c and c is not 0 { return i }
     }
-    return null
+    null
 }
 
 find_long :: fn(opts: []const Opt, name: string) -> ?usize {
     for i in 0..opts.len {
         if opts[i].long.len > 0 and opts[i].long is name { return i }
     }
-    return null
+    null
 }
 
 /// Parses `args`, which must not include the program name (pass `args()[1..]`), and
@@ -189,7 +189,7 @@ left_len :: fn(o: Opt) -> usize {
         n = 4 + 2 + o.long.len
     }
     if o.value.len > 0 { n += 3 + o.value.len }
-    return n
+    n
 }
 
 spaces :: fn(out: ^List(u8), n: usize) needs Alloc {
@@ -263,7 +263,7 @@ pub find_command :: fn(commands: []const Command, name: string) -> ?usize {
     for i, c in enumerate(commands) {
         if c.name is name { return i }
     }
-    return null
+    null
 }
 
 /// Appends a list of `commands` to `out`, to follow the text of `help`: a blank line,

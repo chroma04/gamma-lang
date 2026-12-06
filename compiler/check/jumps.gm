@@ -15,7 +15,7 @@ return_expr :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
     } else {
         cx.bare_return_value(ret, span)
     }
-    return tir.mk(cx.s.tys.never_ty(), .Return(levels, value), span)
+    tir.mk(cx.s.tys.never_ty(), .Return(levels, value), span)
 }
 
 /// The value of a `return` without one: `()`, converted to a return type it coerces to,
@@ -26,7 +26,7 @@ bare_return_value :: fn(cx: ^FnCx, ret: Ty, span: source.Span) -> ^Expr needs Lo
     if tys.is_unit(ret) or tys.is_error(ret) { return v }
     if cx.coercion_steps(v.ty, ret) is not null { return cx.coerce(v, ret) }
     cx.error(span, str.format("`return` needs a value of type `{}`", cx.show(ret)))
-    return v
+    v
 }
 
 /// The function a `return` leaves, `levels` frames up, and its return type: a `return`
@@ -41,7 +41,7 @@ return_target :: fn(cx: ^const FnCx) -> (levels: u32, ret: Ty) {
         f := &cx.outer[k]
         if f.clause is null { return (levels: levels, ret: f.ret) }
     }
-    return (levels: 0, ret: cx.ret)
+    (levels: 0, ret: cx.ret)
 }
 
 /// An exit `levels` frames out may not leave a clause of a `fn` operation, which can
@@ -75,7 +75,7 @@ open_return :: fn(cx: ^FnCx, v: ?^ast.Expr, span: source.Span) -> ^Expr needs Lo
     } else {
         cx.open_ty = tys.unit()
     }
-    return tir.mk(tys.never_ty(), .Return(0, value), span)
+    tir.mk(tys.never_ty(), .Return(0, value), span)
 }
 
 /// Where a `break` or `continue` goes.
@@ -97,7 +97,7 @@ find_label :: fn(labels: []const LabelInfo, label: ?ast.Ident) -> ?usize {
         found := if l := label { x.name is l.name } else { x.is_loop }
         if found { return i }
     }
-    return null
+    null
 }
 
 /// Resolves the target of `break` or `continue` (§8.5, §12.7.1).
@@ -160,7 +160,7 @@ find_jump :: fn(cx: ^FnCx, label: ?ast.Ident, span: source.Span, is_continue: bo
         levels += 1
     }
     cx.error(l.span, str.format("no enclosing loop or `with` is labeled `{}`", l.name))
-    return null
+    null
 }
 
 break_expr :: fn(cx: ^FnCx, label: ?ast.Ident, value: ?^ast.Expr, span: source.Span) -> ^Expr needs Load {
@@ -221,7 +221,7 @@ break_value :: fn(cx: ^FnCx, value: ?^ast.Expr, expect: ?Ty) -> ?^Expr needs Loa
     x := value else return null
     ex := cx.expr(x, expect)
     if t := expect { return cx.coerce(ex, t) }
-    return ex
+    ex
 }
 
 continue_expr :: fn(cx: ^FnCx, label: ?ast.Ident, span: source.Span) -> ^Expr needs Load {

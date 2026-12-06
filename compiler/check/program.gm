@@ -120,7 +120,7 @@ find_pair :: fn(l: ^const List(FnPair), from: u32) -> ?u32 {
     for p in l {
         if p.from is from { return p.to }
     }
-    return null
+    null
 }
 
 /// Rewrites `e`, a copy of an expression of a generic body, for the instance with type
@@ -302,7 +302,7 @@ mono_pat :: fn(s: ^Sema, mc: ^MonoCx, p: ^tir.Pat) needs Load {
 /// becomes that of its copy.
 mono_ty :: fn(s: ^Sema, mc: ^MonoCx, t: Ty) -> Ty needs Load {
     if .Handler(h) := s.tys.kind(t) { return s.tys.intern(.Handler(mono_handler(s, mc, h))) }
-    return s.subst(t, mc.map)
+    s.subst(t, mc.map)
 }
 
 subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> EffectRef needs Load {
@@ -313,7 +313,7 @@ subst_eref :: fn(s: ^Sema, e: ^const EffectRef, map: []const sema.Subst) -> Effe
             v => v
         })
     }
-    return EffectRef(eff: e.eff, args: args.items)
+    EffectRef(eff: e.eff, args: args.items)
 }
 
 /// The function that a reference from the generic body to `id` means in this instance:
@@ -370,7 +370,7 @@ mono_fn :: fn(s: ^Sema, mc: ^MonoCx, id: u32) -> u32 needs Load {
     nd.body = body
     nd.parent = parent
     nd.nested = true
-    return new_id
+    new_id
 }
 
 /// The copy for this instance of handler literal `h` of the generic body.
@@ -383,7 +383,7 @@ mono_handler :: fn(s: ^Sema, mc: ^MonoCx, h: u32) -> u32 needs Load {
     clauses := list(u32)
     for c in lit.clauses { clauses.push(mono_fn(s, mc, c)) }
     s.handlers[new_h].clauses = clauses.items
-    return new_h
+    new_h
 }
 
 /// Reports the `#inline` functions that can call themselves (§11.10).

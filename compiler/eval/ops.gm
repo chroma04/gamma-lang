@@ -21,13 +21,13 @@ wrap :: fn(m: ^const Machine, bits: u128, t: Ty) -> u128 => bits & mask(m.int_in
 int_value :: fn(m: ^const Machine, bits: u128, t: Ty) -> i128 {
     info := m.int_info(t)
     if info.signed and info.bits < 128 and (bits >> u128(info.bits - 1)) & 1 is 1 { return (bits | ~mask(info.bits)).bits(i128) }
-    return bits.bits(i128)
+    bits.bits(i128)
 }
 
 /// The value of the integer `bits` of type `t`, exactly.
 big_of :: fn(m: ^const Machine, bits: u128, t: Ty) -> bigint.Int needs Alloc {
     if m.int_info(t).signed { return bigint.from_i128(m.int_value(bits, t)) }
-    return bigint.from_u128(bits)
+    bigint.from_u128(bits)
 }
 
 bigint_i128 :: fn(i: bigint.Int) -> ?i128 => i.to_i128()
@@ -39,7 +39,7 @@ int_range :: fn(m: ^const Machine, t: Ty) -> (lo: bigint.Int, hi: bigint.Int) ne
         half := bigint.one().shl(u64(info.bits - 1))
         return (lo: half.neg(), hi: half.sub(bigint.one()))
     }
-    return (lo: bigint.zero(), hi: bigint.one().shl(u64(info.bits)).sub(bigint.one()))
+    (lo: bigint.zero(), hi: bigint.one().shl(u64(info.bits)).sub(bigint.one()))
 }
 
 /// The exact result `exact` of an operation `sym` on integers of type `t`, as a value of
@@ -76,7 +76,7 @@ unary :: fn(m: ^Machine, op: tir.UnOp, x: ^Expr, e: ^Expr) -> Flow!Value needs L
         for el in a.elems { out.push(try m.unary_value(op, el, lane, x.span, e.span)) }
         return .Agg(new(tir.Agg(elems: out.items)))
     }
-    return m.unary_value(op, v, x.ty, x.span, e.span)
+    m.unary_value(op, v, x.ty, x.span, e.span)
 }
 
 /// The unary operator `op` on the scalar `v` of type `xt`.
@@ -116,7 +116,7 @@ binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.S
         }
         return .Agg(new(tir.Agg(elems: out.items)))
     }
-    return m.scalar_binary(op, a, b, lt, rt, span)
+    m.scalar_binary(op, a, b, lt, rt, span)
 }
 
 scalar_binary :: fn(m: ^Machine, op: tir.BinOp, a, b: Value, lt, rt: Ty, span: source.Span) -> Flow!Value needs Load {
@@ -188,7 +188,7 @@ float_rem :: fn(x, y: f64) -> f64 needs Alloc {
     t := q.num.div(q.den)
     r := a.sub(b.mul(ratio.from_int(t)))
     if r.is_zero() { return if x < 0.0 { -0.0 } else { 0.0 } }
-    return r.to_f64()
+    r.to_f64()
 }
 
 /// `x`, computed in `f64`, rounded to float type `t`.
@@ -200,7 +200,7 @@ round_float :: fn(m: ^Machine, x: f64, t: Ty) -> Flow!f64 needs Alloc {
         r := float_exact(x) else return x
         return r.to_f16()
     }
-    return x
+    x
 }
 
 /// An arithmetic or shift operator on integers.
@@ -336,7 +336,7 @@ float_exact :: fn(x: f64) -> ?ratio.Rat needs Alloc {
     num := bigint.from_u64(mant)
     if negative { num = num.neg() }
     if e >= 0 { return ratio.from_int(num.shl(e.bits(u64))) }
-    return ratio.new(num, bigint.one().shl((-e).bits(u64)))
+    ratio.new(num, bigint.one().shl((-e).bits(u64)))
 }
 
 /// The float `x` converted to an integer of type `t` with `mode` (`Trunc`, `Round`,
@@ -362,7 +362,7 @@ float_to_int :: fn(m: ^Machine, x: f64, t: Ty, mode: tir.Builtin) -> ?bigint.Int
     }
     r := m.int_range(t)
     if i.cmp(r.lo) < 0 or i.cmp(r.hi) > 0 { return null }
-    return i
+    i
 }
 
 // ---------------------------------------------------------------------------------
@@ -706,7 +706,7 @@ u8_elems :: fn(m: ^Machine, et: Ty, n: u64, elem: fn(k: u64) -> Value) -> ?[]u8 
         .Int(b) := elem(k) else return null
         out.push(b.wrap(u8))
     }
-    return out.items
+    out.items
 }
 
 /// The bits of `v`, a value of `t` that is a `#bits` struct or the type of one of its
@@ -852,7 +852,7 @@ variant_tag :: fn(m: ^const Machine, t: Ty, i: u32) -> ?bigint.Int {
     .Adt(id, _) := m.s.tys.kind(t) else return null
     .Union(_, variants) := m.s.adts[id].kind else return null
     if usize(i) >= variants.len { return null }
-    return variants[i].tag
+    variants[i].tag
 }
 
 // ---------------------------------------------------------------------------------
@@ -975,7 +975,7 @@ same_place :: fn(a, b: Place) -> bool {
     for i, x in enumerate(a.path) {
         if x is not b.path[i] { return false }
     }
-    return true
+    true
 }
 
 /// The types of the fields or elements of the aggregate type `t` with `n` of them.
@@ -1003,7 +1003,7 @@ payload_ty :: fn(m: ^const Machine, t: Ty, i: u32) -> ?Ty {
     .Adt(id, _) := m.s.tys.kind(t) else return null
     .Union(_, variants) := m.s.adts[id].kind else return null
     if usize(i) >= variants.len { return null }
-    return variants[i].payload
+    variants[i].payload
 }
 
 /// How `print` shows `v` of type `t`, for the simple values whose text gamma knows.
@@ -1018,7 +1018,7 @@ display :: fn(m: ^Machine, v: Value, t: Ty) -> ?[]u8 needs Alloc {
         }
         _ => {}
     }
-    return null
+    null
 }
 
 // ---------------------------------------------------------------------------------
@@ -1050,7 +1050,7 @@ reinterpret :: fn(m: ^Machine, v: Value, from: Ty, to: Ty, span: source.Span) ->
     for _ in 0..size { bytes.push(0) }
     if not m.put_bytes(v, from, bytes.items, 0) { return !m.unsupported(span, "`bits` of this type at compile time") }
     r := m.get_bytes(to, bytes.items, 0) else return !m.unsupported(span, "`bits` to this type at compile time")
-    return r
+    r
 }
 
 /// The byte offsets of the fields or elements of aggregate type `t`.

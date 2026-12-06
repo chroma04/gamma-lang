@@ -36,7 +36,7 @@ pub format_source :: fn(src: string) -> FormatError!string needs Alloc {
         )
         return !FormatError(message: shown)
     }
-    return out.items
+    out.items
 }
 
 /// The tokens of `src`, or the first lexical error.
@@ -57,7 +57,7 @@ lex_checked :: fn(src: string) -> FormatError![]const Token needs Alloc {
             return !FormatError(message: str.format("{}:{}: {}", line, col, d.message))
         }
     }
-    return lexed.tokens.items
+    lexed.tokens.items
 }
 
 /// The text of a token.
@@ -104,14 +104,14 @@ first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []cons
         if x.kind in (.Newline, .Eof) { continue }
         if token_text(a_src, x) is not token_text(b_src, y) { return i }
     }
-    return null
+    null
 }
 
 trimmed_len :: fn(t: []const Token) -> usize {
     n := t.len
     if n > 0 and t[n - 1].kind is .Eof { n -= 1 }
     if n > 0 and t[n - 1].kind is .Newline { n -= 1 }
-    return n
+    n
 }
 
 /// The text of token `i` as `{:?}` shows a string, or `<end>`.
@@ -131,5 +131,5 @@ show_token :: fn(src: string, toks: []const Token, i: usize) -> []u8 needs Alloc
         }
     }
     out.push('"')
-    return out.items
+    out.items
 }

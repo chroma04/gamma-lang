@@ -274,7 +274,7 @@ pub Filter :: struct {
 
 /// A filter hiding output up to `marker` on both streams if `hide`.
 pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc {
-    return Filter(marker: marker, hiding: [HostStream]bool(fill: hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
+    Filter(marker: marker, hiding: [HostStream]bool(fill: hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
 }
 
 /// Writes `data` to the host's standard output or error, through the filter.
@@ -362,7 +362,7 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
     // Handle 0 is the empty context.
     m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null))
     for _ in s.globals { m.globals.push(0) }
-    return m
+    m
 }
 
 fast :: fn(m: ^const Machine) -> bool => m.mode is .Fast
@@ -370,7 +370,7 @@ fast :: fn(m: ^const Machine) -> bool => m.mode is .Fast
 /// Whether the host stores the low byte of a word first.
 host_little :: fn() -> bool {
     x: u64 = 1
-    return (&x).cast([^]u8)[0] is 1
+    (&x).cast([^]u8)[0] is 1
 }
 
 // ---------------------------------------------------------------------------------
@@ -401,7 +401,7 @@ tmp :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
     b := chunk[top..top + size]
     sc.top = top + size
     b.fill(0)
-    return b
+    b
 }
 
 /// `tmp` for an empty buffer, or one that does not fit in the current chunk.
@@ -462,7 +462,7 @@ pub Outcome :: union {
 /// error, `Env` with `args`) and returns the exit status (0, `main`'s `u8` result, or 1
 /// if it returns an error, which is first written to standard error as `error: …`).
 pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter) -> Outcome needs Host {
-    return with heap_allocator() {
+    with heap_allocator() {
         m := machine(p, mode, args)
         m.filter = filter
         mp := &m
@@ -474,7 +474,7 @@ pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filt
             if e := a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
             ret_ty := mp.func(entry).ret
             ret := mp.tmp(mp.size(ret_ty))
-            return match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
+            match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
                 !.Exit(code) => .Exit(code)
                 !.Trap(t) => .Trap(t)
                 !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall))))
@@ -524,7 +524,7 @@ deinit :: fn(m: ^Machine) needs Alloc {
 exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     int_status :: fn(ty: Ty, v: []const u8) -> u8 {
         if m.int_info(ty) is null { return 0 }
-        return m.get_uint(v).to(u8)
+        m.get_uint(v).to(u8)
     }
     .Result(err, ok) := m.kind(t) else return int_status(t, b)
     payload := m.res_payload(t, b)
@@ -536,7 +536,7 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     m.format_value(&out, err, payload, true) else { out.extend("<unprintable error>") }
     out.push('\n')
     Err.write(out.items)
-    return 1
+    1
 }
 
 /// A trap's message and where it happened: its location and, in Debug builds, the
@@ -546,7 +546,7 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
     out.write("{}\n", t.message)
     name :: fn(i: usize) -> ?string {
         c := t.trace.items.get(i) else return null
-        return p.backtrace_name(c.fn_id)
+        p.backtrace_name(c.fn_id)
     }
     if at := location(p, t.span) {
         out.write("  at {}", at)
@@ -571,7 +571,7 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
             out.extend("  ... more calls\n")
         }
     }
-    return out.items
+    out.items
 }
 
 /// `file:line:col` of `span`, if it has a location.
@@ -579,7 +579,7 @@ location :: fn(p: ^Prog, span: source.Span) -> ?string needs Alloc {
     if span is source.DUMMY { return null }
     f := p.s.l.sm.file(span.file)
     lc := f.line_col(span.lo)
-    return str.format("{}:{}:{}", f.path, lc.line, lc.col)
+    str.format("{}:{}:{}", f.path, lc.line, lc.col)
 }
 
 /// `x` as a `usize` (sizes and offsets of the interpreter's own buffers fit).

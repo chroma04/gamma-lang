@@ -74,28 +74,28 @@ pub trunc :: fn(x: f64) -> f64 {
     if e >= 52 { return x }
     if e < 0 { return (b & SIGN_MASK).bits(f64) }
     mask: u64 = FRAC_MASK >> e.wrap(u32)
-    return (b & ~mask).bits(f64)
+    (b & ~mask).bits(f64)
 }
 
 /// The largest integral value not greater than `x`.
 pub floor :: fn(x: f64) -> f64 {
     t := trunc(x)
     if x < 0.0 and t is not x { return t - 1.0 }
-    return t
+    t
 }
 
 /// The smallest integral value not less than `x`.
 pub ceil :: fn(x: f64) -> f64 {
     t := trunc(x)
     if x > 0.0 and t is not x { return t + 1.0 }
-    return t
+    t
 }
 
 /// `x` rounded to the nearest integral value, halfway cases away from zero.
 pub round :: fn(x: f64) -> f64 {
     t := trunc(x)
     if abs(x - t) >= 0.5 { return t + copysign(1.0, x) }
-    return t
+    t
 }
 
 /// The remainder of `x / y` with the sign of `x` and the magnitude below that
@@ -157,7 +157,7 @@ pub fmod :: fn(x: f64, y: f64) -> f64 {
     } else {
         r = mx >> (1 - ex).wrap(u32)
     }
-    return (r | sx).bits(f64)
+    (r | sx).bits(f64)
 }
 
 /// The remainder of `x / y` with the sign of `x`; the same as `fmod`, and the

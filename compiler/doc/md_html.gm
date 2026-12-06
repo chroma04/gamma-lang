@@ -35,7 +35,7 @@ lines_of :: fn(text: string) -> []string needs Alloc {
         out.push(text[start..line_end])
         start = end + 1
     }
-    return out.items
+    out.items
 }
 
 /// The length in bytes of the white space character (in the Unicode sense) that starts at
@@ -52,7 +52,7 @@ ws_at :: fn(s: string, i: usize) -> usize {
         if b1 is 0x80 and (b2 in 0x80..=0x8A or b2 in (0xA8, 0xA9, 0xAF)) { return 3 }
         return if b1 is 0x81 and b2 is 0x9F { 3 } else { 0 }
     }
-    return if c is 0xE3 and b1 is 0x80 and b2 is 0x80 { 3 } else { 0 }
+    if c is 0xE3 and b1 is 0x80 and b2 is 0x80 { 3 } else { 0 }
 }
 
 /// The length in bytes of the white space character that ends just before byte `end` of
@@ -61,7 +61,7 @@ ws_before :: fn(s: string, end: usize) -> usize {
     for n in 1..=3 {
         if end >= n and ws_at(s, end - n) is n { return n }
     }
-    return 0
+    0
 }
 
 /// `s` without leading white space.
@@ -72,7 +72,7 @@ trim_start :: fn(s: string) -> string {
         if n is 0 { break }
         i += n
     }
-    return s[i..]
+    s[i..]
 }
 
 /// `s` without trailing white space.
@@ -83,7 +83,7 @@ trim_end :: fn(s: string) -> string {
         if n is 0 { break }
         end -= n
     }
-    return s[0..end]
+    s[0..end]
 }
 
 /// `s` without leading and trailing white space.
@@ -107,14 +107,14 @@ squash :: fn(s: string) -> string needs Alloc {
             i += 1
         }
     }
-    return out.items
+    out.items
 }
 
 /// `s` with each line feed replaced by a space.
 unwrap_lines :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     for c in s { out.push(if c is '\n' { ' ' } else { c }) }
-    return out.items
+    out.items
 }
 
 /// The lines of `parts` joined by `sep`.
@@ -131,7 +131,7 @@ pub fence :: fn(content: string) -> string needs Alloc {
     }
     out := list(u8)
     for _ in 0..(longest + 1).max(3) { out.push('`') }
-    return out.items
+    out.items
 }
 
 /// `path` for use in a link: each segment percent-encoded, the `/` between them kept.
@@ -143,7 +143,7 @@ url_path :: fn(path: string) -> string needs Alloc {
             _ => out.write("%{:02X}", b)
         }
     }
-    return out.items
+    out.items
 }
 
 /// Moves the headings of Markdown `text` down by `by` levels (to at most 6), so that
@@ -164,14 +164,14 @@ demote_headings :: fn(text: string, by: usize) -> string needs Alloc {
         }
         out.extend(line)
     }
-    return out.items
+    out.items
 }
 
 /// Renders Markdown `text` to HTML.
 render :: fn(text: string) -> string needs Alloc {
     out := list(u8)
     render_into(text, &out)
-    return out.items
+    out.items
 }
 
 render_into :: fn(text: string, out: ^List(u8)) needs Alloc {
@@ -251,7 +251,7 @@ heading :: fn(t: string) -> ?(level: usize, title: string) {
     while n < t.len and t[n] is '#' { n += 1 }
     if n < 1 or n > 6 { return null }
     rest := str.strip_prefix(t[n..], " ") else return null
-    return (level: n, title: trim(rest))
+    (level: n, title: trim(rest))
 }
 
 /// The marker length of a list item line, and whether it is numbered.
@@ -260,7 +260,7 @@ item_marker :: fn(t: string) -> ?(len: usize, numbered: bool) {
     digits: usize = 0
     while digits < t.len and t[digits] in '0'..='9' { digits += 1 }
     if digits > 0 and t[digits..].starts_with(". ") { return (len: digits + 2, numbered: true) }
-    return null
+    null
 }
 
 is_table_rule :: fn(l: string) -> bool {
@@ -269,12 +269,12 @@ is_table_rule :: fn(l: string) -> bool {
     for c in t {
         if c not in ('|', '-', ':', ' ') { return false }
     }
-    return true
+    true
 }
 
 starts_block :: fn(line: string) -> bool {
     t := trim_start(line)
-    return trim(line).len is 0 or t.starts_with("```") or t.starts_with(">") or t.starts_with("|") or heading(t) is not null or item_marker(t) is not null
+    trim(line).len is 0 or t.starts_with("```") or t.starts_with(">") or t.starts_with("|") or heading(t) is not null or item_marker(t) is not null
 }
 
 render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize needs Alloc {
@@ -324,7 +324,7 @@ render_list :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize 
         }
     }
     out.write("</{}>\n", tag)
-    return i
+    i
 }
 
 /// The cells of a table row.
@@ -353,7 +353,7 @@ cells :: fn(line: string) -> []string needs Alloc {
         }
     }
     out.push(trim(cur.items))
-    return out.items
+    out.items
 }
 
 render_table :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize needs Alloc {
@@ -377,7 +377,7 @@ render_table :: fn(lines: []const string, start: usize, out: ^List(u8)) -> usize
         i += 1
     }
     out.extend("</tbody>\n</table>\n")
-    return i
+    i
 }
 
 inline_into :: fn(s: string, out: ^List(u8)) needs Alloc {
@@ -407,7 +407,7 @@ inline_into :: fn(s: string, out: ^List(u8)) needs Alloc {
 backtick_run :: fn(s: string) -> usize {
     n: usize = 0
     while n < s.len and s[n] is '`' { n += 1 }
-    return n
+    n
 }
 
 /// The offset of the next run of exactly `n` backticks in `s`.
@@ -420,7 +420,7 @@ closing_run :: fn(s: string, n: usize) -> ?usize {
         if len is n { return start }
         i = start + len
     }
-    return null
+    null
 }
 
 /// The text of a code span: one space is removed from each end if both have one and
@@ -431,7 +431,7 @@ code_span :: fn(s: string) -> string {
             if c is not ' ' { return s[1..s.len - 1] }
         }
     }
-    return s
+    s
 }
 
 /// Strong, emphasis and links in text without code spans.
@@ -496,7 +496,7 @@ find_close :: fn(s: string, from, n: usize) -> ?usize {
         if stars and ws_before(s, j) is 0 and s.get(j + n) is not '*' { return j }
         j += 1
     }
-    return null
+    null
 }
 
 /// `[label](url)` at `i`: the label, the url and the index after it.
@@ -508,7 +508,7 @@ link :: fn(s: string, i: usize) -> ?(label: string, url: string, next: usize) {
     for k in 0..url.len {
         if ws_at(url, k) > 0 { return null }
     }
-    return (label: s[i + 1..close], url: url, next: end + 1)
+    (label: s[i + 1..close], url: url, next: end + 1)
 }
 
 safe_url :: fn(url: string) -> bool {
@@ -517,5 +517,5 @@ safe_url :: fn(url: string) -> bool {
     for c in scheme {
         if c in ('/', '#', '?') { return true }
     }
-    return str.eq_ignore_case(scheme, "http") or str.eq_ignore_case(scheme, "https") or str.eq_ignore_case(scheme, "mailto")
+    str.eq_ignore_case(scheme, "http") or str.eq_ignore_case(scheme, "https") or str.eq_ignore_case(scheme, "mailto")
 }

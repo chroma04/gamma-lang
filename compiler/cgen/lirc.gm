@@ -14,7 +14,7 @@ lir_of :: fn(g: ^Gen, f: u32) -> lir.Func needs sema.Load {
     cx := g.lir_cx else @unreachable()
     func := cx.lower(f)
     g.lir_last = (f: f, func: func)
-    return func
+    func
 }
 
 /// Whether function `f` is the parent of a nested function: its loops and `with`s may be
@@ -26,21 +26,21 @@ has_nested :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
             if p := d.parent and usize(p) < g.lir_parents.len { g.lir_parents[p] = true }
         }
     }
-    return usize(f) < g.lir_parents.len and g.lir_parents[f]
+    usize(f) < g.lir_parents.len and g.lir_parents[f]
 }
 
 /// Checks that the body `func` of `def` has only what this file translates: lowering leaves
 /// an expression it cannot lower (`Tir`) only in code that generic checking left behind.
 lir_check :: fn(g: ^Gen, def: ^const Func, func: ^const lir.Func) -> Unsup!() needs sema.Load {
     why := lir_list_unsupported(g, func, func.body) else return
-    return !unsupported(def.span, str.format("the C back end cannot translate {} in `{}`", why, def.name))
+    !unsupported(def.span, str.format("the C back end cannot translate {} in `{}`", why, def.name))
 }
 
 lir_list_unsupported :: fn(g: ^Gen, func: ^const lir.Func, insts: []const lir.Inst) -> ?string needs sema.Load {
     for i in insts {
         if why := lir_inst_unsupported(g, func, &i) { return why }
     }
-    return null
+    null
 }
 
 lir_inst_unsupported :: fn(g: ^Gen, func: ^const lir.Func, i: ^const lir.Inst) -> ?string needs sema.Load {
@@ -115,7 +115,7 @@ fold_const_args :: fn(fg: ^FnGen, func: ^const lir.Func) -> []?string needs sema
             out[t] = str.format("(*({} *){})", g.ty.cty(ty), g.site_const_storage(sc))
         }
     }
-    return out
+    out
 }
 
 /// How many times each temporary of `func` is read.
@@ -129,7 +129,7 @@ temp_uses :: fn(func: ^const lir.Func) -> []u32 needs Alloc {
             if .Deref(t) := p.base { uses[t] += 1 }
         })
     })
-    return uses
+    uses
 }
 
 /// Whether `body` reads a temporary that it does not write.
@@ -145,7 +145,7 @@ reads_outer_temp :: fn(body: []const lir.Inst) -> bool needs Alloc {
             if .Deref(t) := p.base and written.get(t) is null { outer = true }
         })
     })
-    return outer
+    outer
 }
 
 collect_dsts :: fn(body: []const lir.Inst, out: ^hash_map.HashMap(u32, bool)) needs Alloc {
@@ -176,7 +176,7 @@ visit_insts :: fn(insts: []const lir.Inst, f: fn(i: ^const lir.Inst) needs Alloc
 
 lir_value_unsupported :: fn(g: ^Gen, v: lir.Value) -> ?string needs sema.Load {
     .Word(t, bits) := v else return null
-    return match g.ty.repr(t) {
+    match g.ty.repr(t) {
         .Int(_, _, _) => null
         .Float(_) => null
         .Bool, .Ptr => null
@@ -306,7 +306,7 @@ exit_label :: fn(l: u32) -> u32 => 0x4000_0000 + l
 crosses_defer :: fn(insts: []const lir.Inst, l: u32) -> bool {
     found := (defer_: false, br: false, out: false)
     scan_defer_br(insts, l, false, &found)
-    return (found.defer_ and found.br) or found.out
+    (found.defer_ and found.br) or found.out
 }
 
 scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^(defer_: bool, br: bool, out: bool)) {
@@ -415,7 +415,7 @@ has_defer :: fn(insts: []const lir.Inst) -> bool {
     for x in insts {
         if x.op is .Defer(_) { return true }
     }
-    return false
+    false
 }
 
 /// A jump to the end of LIR block `l`: through the ladder if it crosses deferred statements.
@@ -526,7 +526,7 @@ list_weight :: fn(insts: []const lir.Inst, cap: u32) -> u32 {
         if n >= cap { return cap }
         n += inst_weight(&insts[k], cap - n)
     }
-    return n.min(cap)
+    n.min(cap)
 }
 
 /// The number of instructions in `i`, nested ones included, counting up to `cap`.
@@ -540,7 +540,7 @@ inst_weight :: fn(i: ^const lir.Inst, cap: u32) -> u32 {
         }
         _ => {}
     }
-    return n.min(cap)
+    n.min(cap)
 }
 
 /// A list longer than this, in instructions (`list_weight`), is emitted in segments.
@@ -617,7 +617,7 @@ list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)
         if u + 1 <= n { live[u + 1] -= 1 }
     }
     for k in 1..n + 1 { live[k] += live[k - 1] }
-    return live
+    live
 }
 
 /// A short list, with each run of instructions that holds large temporaries and shares
@@ -699,7 +699,7 @@ is_blob :: fn(c: ^LirC, t: u32) -> bool needs Alloc {
         k = if c.fg.g.ty.by_ref(c.f.temps[t]) { 2 } else { 1 }
         c.blob[t] = k
     }
-    return k is 2
+    k is 2
 }
 
 /// Whether the top level of `insts` writes a temporary that is a blob in C.
@@ -707,7 +707,7 @@ holds_blobs :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
     for x in insts {
         if d := lir.dst_of(&x.op) and c.is_blob(d) { return true }
     }
-    return false
+    false
 }
 
 /// Segment `a..b` of a long list (`lc_segments`) of weight `w`: a helper if `split` allows
@@ -753,7 +753,7 @@ has_rung_target :: fn(c: ^LirC, insts: []const lir.Inst) -> bool needs Alloc {
             }
         }
     })
-    return found
+    found
 }
 
 /// Moves instructions `a..b` of `insts`, which read no temporary from outside them and
@@ -827,7 +827,7 @@ lc_build :: fn(c: ^LirC, make: fn() -> string needs sema.Load) -> string needs s
     r := make()
     c.dest_taken = c.build_dest is not null and fg.blob_dest is null
     fg.blob_dest = null
-    return r
+    r
 }
 
 /// A nested list, as a C block.
@@ -897,7 +897,7 @@ lc_arg :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
             if .Load(a, ty) := x { return str.format("(*({} *){})", c.fg.g.ty.cty(ty), a) }
         }
     }
-    return c.lc_val(v)
+    c.lc_val(v)
 }
 
 /// Whether instruction `op` leaves memory as it is, so the loads not computed yet may
@@ -916,7 +916,7 @@ lc_addr_of :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
             if .Load(a, _) := x { return a }
         }
     }
-    return c.fg.addr_of(lir.value_type(c.f, v), c.lc_val(v))
+    c.fg.addr_of(lir.value_type(c.f, v), c.lc_val(v))
 }
 
 /// The variant a value is known to be and its payload, if it is a variant not built yet.
@@ -924,7 +924,7 @@ lc_lazy_variant :: fn(c: ^LirC, v: lir.Value) -> ?(variant: u32, payload: ?strin
     .Temp(t) := v else return null
     x := c.lazy[t] else return null
     .Variant(variant, ?payload, _) := x else return null
-    return (variant: variant, payload: payload)
+    (variant: variant, payload: payload)
 }
 
 /// The C literal of type `t` with the bits `bits` (`lir.Value.Word`).
@@ -966,12 +966,12 @@ lc_local_ty :: fn(c: ^LirC, l: u32) -> Ty => c.f.locals[l].ty
 lc_whole_local :: fn(c: ^LirC, p: ^const lir.Place) -> ?string needs Alloc {
     .Local(l) := p.base else return null
     if p.proj.len is not 0 or c.fg.is_borrowed(l) { return null }
-    return c.fg.local_lv(l)
+    c.fg.local_lv(l)
 }
 
 /// The type of the value at place `p`.
 lc_place_type :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!Ty needs sema.Load {
-    return lir.place_type(c.fg.g.prog.s, c.f, p) else !unsupported(span, "a place of unknown type")
+    lir.place_type(c.fg.g.prog.s, c.f, p) else !unsupported(span, "a place of unknown type")
 }
 
 /// The result type of a function value of type `t`.
@@ -1032,7 +1032,7 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
             // As `arith_asm`: the template, constraints and clobbers are string literals.
             text :: fn(k: usize) -> string {
                 .Temp(x) := args[k] else return "\"\""
-                return c_string(c.str_bytes[x] else "")
+                c_string(c.str_bytes[x] else "")
             }
             no := usize(counts.outputs)
             ni := usize(counts.inputs)
@@ -1077,7 +1077,7 @@ lc_addr :: fn(c: ^LirC, p: ^const lir.Place, span: source.Span) -> Unsup!string 
             .Deref => { a = str.format("((uint8_t *)GM_LD(void *, {}))", a) }
         }
     }
-    return a
+    a
 }
 
 lc_inst :: fn(c: ^LirC, i: ^const lir.Inst) -> Unsup!() needs sema.Load {
@@ -1811,7 +1811,7 @@ lc_outline_body :: fn(c: ^LirC, l: u32, tl: u32, body: []const lir.Inst) -> Unsu
     t := try text
     fg.g.protos.write("static void {}(gm_fiber *fb);\n", name)
     fg.g.bodies.extend(t)
-    return name
+    name
 }
 
 /// The handler literal that the `install` list of a `with` installs, if it installs only
@@ -1828,7 +1828,7 @@ single_handler :: fn(install: []const lir.Inst) -> ?u32 {
             }
         }
     }
-    return if n is 1 { found } else { null }
+    if n is 1 { found } else { null }
 }
 
 /// Whether the one handler of `install` is a literal written in the `with` (not a value).
@@ -1836,7 +1836,7 @@ lit_install :: fn(install: []const lir.Inst) -> bool {
     for x in install {
         if .Install(.Lit(_)) := x.op { return true }
     }
-    return false
+    false
 }
 
 /// The call of a named function that the body of a `with` ends with, if it does: only the
@@ -1852,5 +1852,5 @@ spec_candidate :: fn(body: []const lir.Inst) -> ?^const lir.Inst {
             _ => return null
         }
     }
-    return null
+    null
 }

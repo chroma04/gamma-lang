@@ -120,7 +120,7 @@ lir_of :: fn(m: ^Machine, f: u32) -> lir.Func needs Alloc {
         m.lir_defs = n
     }
     cx := m.lir_cx else @unreachable()
-    return cx.lower(f)
+    cx.lower(f)
 }
 
 /// The LIR of a function and its analysis, ready to compile.
@@ -134,7 +134,7 @@ lir_prepare :: fn(m: ^Machine, f: u32, info: ^FnInfo) -> LirBody needs Alloc {
     func := new(m.lir_of(f))
     an := m.lir_analyze(info, func)
     m.lir_extend(info, func)
-    return LirBody(func: func, an: an)
+    LirBody(func: func, an: an)
 }
 
 /// Gives the locals LIR adds (after the function's own) their place in the frame, as
@@ -215,14 +215,14 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
         s.consts = an.consts.items
         s.locals_size = info.store_size
     }
-    return code
+    code
 }
 
 /// The instructions of a body that only returns.
 lir_ret_only :: fn(m: ^Machine) -> []Ins needs Alloc {
     out := list(Ins)
     out.push(.Ret)
-    return out.items
+    out.items
 }
 
 /// After `vm_assemble` assembled `code`: assembles its sub-codes, which run in its frame
@@ -262,7 +262,7 @@ lir_analyze :: fn(m: ^Machine, info: ^const FnInfo, func: ^const lir.Func) -> ^L
         an.dying[r].push(t.to(u32))
     }
     lir_slots(m, func, an)
-    return an
+    an
 }
 
 /// A loop open around the instruction being numbered: where it starts, and the
@@ -408,7 +408,7 @@ lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Allo
         }
         at := top
         top += n
-        return at
+        at
     }
     for _ in 0..an.count + 1 { an.scratch.push(NO_REG) }
     // The scratch slots freed after each position.
@@ -456,7 +456,7 @@ lir_scratch_need :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) ->
         _ => {}
     }
     // A frame too large for any stack is reported by the frame check, not here.
-    return n.sat(u32)
+    n.sat(u32)
 }
 
 /// The constants instruction `op` compares with, besides its operands: 0 for the test of
@@ -487,7 +487,7 @@ lir_op_consts :: fn(m: ^Machine, func: ^const lir.Func, op: ^const lir.Op) -> []
         }
         _ => {}
     }
-    return out.items
+    out.items
 }
 
 /// The type of the value coerced by `op` (a `Coerce`).
@@ -501,7 +501,7 @@ lir_coerce_src :: fn(func: ^const lir.Func, op: ^const lir.Op) -> Ty => match op
 lir_wrap_word_flag :: fn(m: ^Machine, t: Ty) -> ?u64 needs Alloc {
     .Optional(inner) := m.kind(t) else return null
     if cgen.nullable_pointer(m.s, inner) or m.size(t) > 8 or not m.little { return null }
-    return u64(1) << (8 * m.offsets(t)[1])
+    u64(1) << (8 * m.offsets(t)[1])
 }
 
 /// The size of the tag of union type `t` and the tag of each variant as a word, if the tag
@@ -512,7 +512,7 @@ lir_tag :: fn(m: ^Machine, t: Ty) -> ?(size: u32, values: []u64) needs Alloc {
     if ts > 8 or ts is 0 { return null }
     vals := list(u64)
     for v in u.variants { vals.push(bigint.bits128(v.tag).wrap(u64) & mask64((8 * ts).wrap(u32))) }
-    return (size: ts.wrap(u32), values: vals.items)
+    (size: ts.wrap(u32), values: vals.items)
 }
 
 /// How many positions instruction `i` takes: one, and for an instruction with lists those
@@ -529,7 +529,7 @@ lir_positions :: fn(i: ^const lir.Inst) -> u32 {
 lir_list_positions :: fn(insts: []const lir.Inst) -> u32 {
     n: u32 = 0
     for k in 0..insts.len { n += lir_positions(&insts[k]) }
-    return n
+    n
 }
 
 /// Calls `f` on each temporary instruction `op` reads (not in its nested lists).
@@ -573,7 +573,7 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
         .Bool => if op in (.BitAnd, .BitOr, .BitXor) { return .Bit }
         _ => {}
     }
-    return null
+    null
 }
 
 /// How an implicit coercion of a word of type `from` to `to` compiles: `true` for the same
@@ -588,7 +588,7 @@ lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?(same: b
         w := IntW(signed: false, bits: 64)
         return (same: true, from: w, to: w)
     }
-    return null
+    null
 }
 
 // ---------------------------------------------------------------------------------
@@ -603,7 +603,7 @@ lc_here :: fn(c: ^const Lc) -> u32 => c.ins.len.to(u32)
 
 lc_jump :: fn(c: ^Lc, i: Ins) -> u32 needs Alloc {
     c.ins.push(i)
-    return (c.ins.len - 1).to(u32)
+    (c.ins.len - 1).to(u32)
 }
 
 /// Sets the target of the jump at `at` to `to` (as `vc_patch`).
@@ -626,7 +626,7 @@ lc_alloc :: fn(c: ^Lc) -> u32 needs Alloc {
     r := c.top
     c.top += 1
     if c.top > c.max { c.max = c.top }
-    return r
+    r
 }
 
 lc_give :: fn(c: ^Lc, r: u32) needs Alloc {
@@ -638,13 +638,13 @@ lc_def :: fn(c: ^Lc, t: u32) -> u32 needs Alloc {
     r := c.lc_alloc()
     c.reg[t] = r
     c.owned[t] = true
-    return r
+    r
 }
 
 /// Whether values of type `t` are words, which live in registers.
 lc_word :: fn(c: ^const Lc, t: Ty) -> bool needs Alloc {
     n := c.m.size(t)
-    return n > 0 and n <= 8
+    n > 0 and n <= 8
 }
 
 /// Whether value `v` is a word in a register (a temporary's or a constant's).
@@ -671,7 +671,7 @@ lc_slot :: fn(c: ^const Lc, t: u32) -> u32 => c.sbase + c.an.slot[t]
 lc_scratch :: fn(c: ^Lc, size: u64) -> u32 {
     at := c.sbase + c.an.scratch[c.cur] + c.scratch_used
     c.scratch_used += ((size + 7) / 8 * 8).to(u32)
-    return at
+    at
 }
 
 /// Operand `v` as bytes of the frame's storage: a word's register, or a slot (constants
@@ -717,20 +717,20 @@ lc_word_bytes :: fn(c: ^Lc, r: u32, n: u64) -> Arg needs Alloc {
 /// Operand `v` of a call: a word in its register, else its bytes (`lc_arg`).
 lc_call_arg :: fn(c: ^Lc, v: lir.Value) -> Arg needs Alloc {
     if c.lc_in_reg(v) and not (v is .Zero(_)) { return .Reg(c.lc_val(v)) }
-    return c.lc_arg(v)
+    c.lc_arg(v)
 }
 
 lc_args :: fn(c: ^Lc, vs: []const lir.Value) -> []Arg needs Alloc {
     out := list(Arg)
     for v in vs { out.push(c.lc_arg(v)) }
-    return out.items
+    out.items
 }
 
 /// `a` alone, as a list of arguments.
 lc_args_of :: fn(c: ^const Lc, a: Arg) -> []Arg needs Alloc {
     out := list(Arg)
     out.push(a)
-    return out.items
+    out.items
 }
 
 /// The slot at which `a` (from `lc_arg`) is.
@@ -745,7 +745,7 @@ lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (dst: Dest, skip: bool)
     if n is 0 { return (dst: .None, skip: false) }
     if n > 8 { return (dst: .Slot(c.lc_slot(d)), skip: false) }
     r := c.lc_target(d, next)
-    return (dst: .Reg(r.reg), skip: r.skip)
+    (dst: .Reg(r.reg), skip: r.skip)
 }
 
 /// Gives back the registers of the temporaries that die after position `p`.
@@ -769,7 +769,7 @@ lc_op_node :: fn(c: ^Lc, op: Op, t: Ty, span: source.Span) -> ^Node needs Alloc 
 lc_type_nodes :: fn(c: ^Lc, vs: []const lir.Value, span: source.Span) -> []^Node needs Alloc {
     out := list(^Node)
     for v in vs { out.push(c.lc_node(lir.value_type(c.f, v), span)) }
-    return out.items
+    out.items
 }
 
 /// The register local `l` is kept in, if it is one (`vc_local_reg`).
@@ -778,7 +778,7 @@ lc_local_reg :: fn(c: ^const Lc, l: u32) -> ?u32 {
     if not c.m.word_locals or c.info.addressed[i] { return null }
     n := c.info.sizes[i]
     if n is 0 or n > 8 { return null }
-    return (c.info.offsets[i] / 8).to(u32)
+    (c.info.offsets[i] / 8).to(u32)
 }
 
 /// The register place `pl`, in local `l`, is: the local's own (`lc_local_reg`), or a word at
@@ -810,7 +810,7 @@ lc_frame_reg :: fn(c: ^Lc, l: u32, pl: ^const lir.Place) -> ?u32 needs Alloc {
     }
     t := ty else return null
     if off % 8 is not 0 or c.m.size(t) is not 8 { return null }
-    return (off / 8).to(u32)
+    (off / 8).to(u32)
 }
 
 /// Whether nothing stores to local `l` after position `from` up to `to`.
@@ -818,7 +818,7 @@ lc_unstored :: fn(c: ^const Lc, l: u32, from: u32, to: u32) -> bool {
     for p in c.an.stores[l] {
         if p > from and p <= to { return false }
     }
-    return true
+    true
 }
 
 /// Emits a generic instruction (`vm_gen`), framed if it needs the frame.
@@ -832,7 +832,7 @@ lc_in_sub :: fn(c: ^const Lc) -> bool {
     for s in c.open {
         if s.sub { return true }
     }
-    return false
+    false
 }
 
 /// Compiles `body` into a sub-code of its own (`Code.sub`).
@@ -855,7 +855,7 @@ lc_sub :: fn(c: ^Lc, body: []const lir.Inst) -> ^Code needs Alloc {
     c.pending = saved_pending
     c.loops = saved_loops
     c.joined = saved_joined
-    return code
+    code
 }
 
 // ---------------------------------------------------------------------------------
@@ -1434,7 +1434,7 @@ lc_inst :: fn(c: ^Lc, insts: []const lir.Inst, i: usize) -> usize needs Alloc {
         .Unreachable => {}
         .Tir(_) => c.lc_gen(.Fail("internal error: an expression left over from generic checking"), empty_slice(Arg), .None, m.s.tys.unit(), span, false)
     }
-    return c.lc_end(p, taken)
+    c.lc_end(p, taken)
 }
 
 /// Gives back what dies at the position of the instruction compiled (at `p`), and at the
@@ -1445,7 +1445,7 @@ lc_end :: fn(c: ^Lc, p: u32, taken: usize) -> usize needs Alloc {
         c.pos += 1
         c.lc_die(p + 1)
     }
-    return taken
+    taken
 }
 
 /// An optional or result around `v` (`kind` is not `None`) into temporary `d`, with
@@ -1511,14 +1511,14 @@ lc_wrap :: fn(c: ^Lc, d: u32, kind: lir.Wrap, v: lir.Value, next: ?^const lir.In
         if x := a { c.lc_emit(.CopySlot(o, arg_at(x), vn.to(u32))) } else { c.lc_emit(.WSlot(o, vn.to(u32), rv)) }
     }
     if set { c.lc_emit(.WSlot(at + flag.to(u32), 1, c.const_at.get(1) else NO_REG)) }
-    return true
+    true
 }
 
 /// Whether the bytes of argument `a` overlap the `size` bytes at `at`.
 let_overlap :: fn(a: ?Arg, at: u32, size: u32) -> bool {
     x := a else return false
     .Slot(o, n) := x else return false
-    return o < at + size and at < o + n
+    o < at + size and at < o + n
 }
 
 /// A generic instruction writing temporary `d` (of `insts[i]`) from `args`.
@@ -1534,7 +1534,7 @@ lc_call_dest :: fn(c: ^Lc, d: ?u32, next: ?^const lir.Inst, taken: ^usize) -> De
     x := d else return .None
     dst := c.lc_dest(x, next)
     if dst.skip { taken^ = 2 }
-    return dst.dst
+    dst.dst
 }
 
 /// A builtin of the values `args`: the word conversions and bit operations as
@@ -1667,7 +1667,7 @@ lc_agg_offsets :: fn(c: ^Lc, t: Ty, n: usize) -> []u64 needs Alloc {
     }
     offs := m.offsets(t)
     for k in 0..n { out.push(if k < offs.len { offs[k] } else { 0 }) }
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -1680,7 +1680,7 @@ lc_tir_loop :: fn(c: ^const Lc, l: u32, at_cont: bool) -> ?lir.LoopLabels {
         if x.brk is x.cont { continue }
         if (if at_cont { x.cont } else { x.brk }) is l { return x }
     }
-    return null
+    null
 }
 
 /// Block `l`: its `defer`s run when it is left. The block a TIR loop's `break` leaves is
@@ -1812,7 +1812,7 @@ lc_br_needs :: fn(c: ^const Lc, l: u32) -> bool {
         if s.label is l { return false }
         if s.defers is not NO_REG or s.cx is not NO_REG { return true }
     }
-    return true
+    true
 }
 
 /// `Br(l)`: runs the `defer`s of the blocks it leaves and uninstalls the handlers of the
@@ -1914,7 +1914,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
         }
         _ => {}
     }
-    return 2
+    2
 }
 
 /// Where the value written to temporary `d` goes: straight into a local's register when
@@ -1933,7 +1933,7 @@ lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (reg: u32, skip: bool
             }
         }
     }
-    return (reg: c.lc_def(d), skip: false)
+    (reg: c.lc_def(d), skip: false)
 }
 
 /// Whether temporary `d` is read only by the next instruction, a branch on it (one that
@@ -1952,7 +1952,7 @@ lc_fuses :: fn(c: ^const Lc, d: u32, next: ?^const lir.Inst) -> bool {
 /// floats, where neither may hold).
 negate_cmp :: fn(op: tir.BinOp, how: WordCmp) -> ?tir.BinOp {
     if how in (.F32, .F64) { return null }
-    return match op {
+    match op {
         .Lt => .Ge
         .Le => .Gt
         .Gt => .Le
@@ -2145,7 +2145,7 @@ lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), re
             }
         }
     }
-    return (where: where, align: align)
+    (where: where, align: align)
 }
 
 /// The register holding index `i` as a word: a 128-bit index (in bounds, or wrapping
@@ -2157,7 +2157,7 @@ lc_index_reg :: fn(c: ^Lc, i: lir.Value, scratch: ^List(u32)) -> u32 needs Alloc
     scratch.push(r)
     // The low 8 bytes: first in little-endian order.
     c.lc_emit(.SlotW(r, arg_at(a) + (if c.m.little { 0 } else { 8 }), 8))
-    return r
+    r
 }
 
 /// `w` moved on by `off` bytes.
@@ -2191,7 +2191,7 @@ lc_base :: fn(c: ^Lc, w: LcPlace, span: source.Span, scratch: ^List(u32)) -> u32
         }
         _ => {}
     }
-    return b
+    b
 }
 
 /// Reads the word of `size` bytes aligned to `align` at place `w` into register `r`.
@@ -2274,7 +2274,7 @@ lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?(p: u32, i: u32, esz: u64, size:
     if is_packed(m, t) { return null }
     size := m.size(t)
     if size is 0 or size > 8 { return null }
-    return (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
+    (p: c.reg[pt], i: c.lc_val(si), esz: esz, size: size.to(u32), align: m.align(t).max(1).to(u32))
 }
 
 /// Copies the `size` bytes at place `pl` to the slot at `at`.
@@ -2360,7 +2360,7 @@ lir_field_type :: fn(m: ^Machine, t: Ty, i: u32) -> ?Ty needs Alloc {
         _ => {}
     }
     fields := m.s.struct_fields(t) else m.s.c_union_fields(t) else return null
-    return if usize(i) < fields.len { fields[i].ty } else { null }
+    if usize(i) < fields.len { fields[i].ty } else { null }
 }
 
 lir_ancestor :: fn(m: ^const Machine, f: u32, levels: u32) -> ?u32 {
@@ -2369,7 +2369,7 @@ lir_ancestor :: fn(m: ^const Machine, f: u32, levels: u32) -> ?u32 {
         if usize(at) >= m.s.defs.len { return null }
         at = m.s.defs[at].parent else return null
     }
-    return at
+    at
 }
 
 /// The bits of LIR's constant word `bits` of type `t` as a register holds them: its bytes as
@@ -2380,5 +2380,5 @@ word_bits :: fn(m: ^Machine, t: Ty, bits: u64) -> u64 needs Alloc => bits & mask
 /// zero.
 uninit_word :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
     if m.mode is not .Debug { return 0 }
-    return 0xAAAA_AAAA_AAAA_AAAA & mask64((8 * m.size(t)).min(64).wrap(u32))
+    0xAAAA_AAAA_AAAA_AAAA & mask64((8 * m.size(t)).min(64).wrap(u32))
 }

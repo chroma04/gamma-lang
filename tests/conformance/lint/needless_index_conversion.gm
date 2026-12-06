@@ -8,7 +8,7 @@ pick :: fn(xs: []const u8, i: u32, j: u16, k: usize, s: i32) -> u8 {
     // Not reported: a checked conversion of a signed index, and a literal.
     d := xs[s.to(usize)]
     e := xs[usize(2)]
-    return a + b[0] + c + d + e
+    a + b[0] + c + d + e
 }
 
 main :: fn() { _ = pick("abcdef", 1, 0, 2, 3) }

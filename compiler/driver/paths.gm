@@ -18,14 +18,14 @@ pub std_root :: fn() -> string needs Alloc + Env + Fs {
     if load.is_dir(installed) { return installed }
     checkout := load.join(load.join(load.join(bin, ".."), ".."), "lib/std")
     if load.is_file(load.join(load.join(load.join(checkout, ".."), "core"), "prelude.gm")) { return checkout }
-    return installed
+    installed
 }
 
 /// The directory of the core library: `$GAMMA_CORE`, or else `core` next to the standard
 /// library's directory.
 pub core_root :: fn(std: string) -> string needs Alloc + Env {
     if dir := Env.var("GAMMA_CORE") { return dir }
-    return load.join(load.join(std, ".."), "core")
+    load.join(load.join(std, ".."), "core")
 }
 
 /// The directory of the runtime's C sources: `$GAMMA_RUNTIME`, or else `runtime` next to
@@ -35,5 +35,5 @@ runtime_dir :: fn(std: string) -> string needs Alloc + Env + Fs {
     if dir := Env.var("GAMMA_RUNTIME") { return dir }
     installed := load.join(load.join(std, ".."), "runtime")
     if load.is_file(load.join(installed, "gm_rt.c")) { return installed }
-    return load.join(load.join(load.join(std, ".."), ".."), "runtime")
+    load.join(load.join(load.join(std, ".."), ".."), "runtime")
 }

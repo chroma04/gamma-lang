@@ -23,26 +23,26 @@ fn_ptr_type :: fn(fg: ^FnGen, ret: Ty, params: []const Ty) -> string needs sema.
     }
     ps.extend([3]string("void *", "gm_node *", "gm_node *")[..])
     for p in params { ps.push(fg.g.ty.param_cty(p)) }
-    return str.format("{} (*)({})", r, str.join(ps.items, ", "))
+    str.format("{} (*)({})", r, str.join(ps.items, ", "))
 }
 
 /// The value `v` of type `t` as the plain C convention passes it (its mirror).
 plain_value :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     if m := fg.g.ty.mirror(t) { return str.format("GM_CONV({}, {})", m, v) }
-    return v
+    v
 }
 
 /// A value of type `t` received in the plain C convention, as a Gamma value.
 gamma_value :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     if fg.g.ty.mirror(t) is not null { return str.format("GM_CONV({}, {})", fg.g.ty.cty(t), v) }
-    return v
+    v
 }
 
 /// The arguments `vals` of types `tys` in the plain C convention.
 plain_args :: fn(fg: ^FnGen, vals: []const string, tys: []const Ty) -> List(string) needs sema.Load {
     out := list(string)
     for i in 0..vals.len.min(tys.len) { out.push(fg.plain_value(tys[i], vals[i])) }
-    return out
+    out
 }
 
 /// Argument `v` of type `t` as Gamma functions take it: the address of a temporary
@@ -51,7 +51,7 @@ gamma_arg :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
     if not fg.g.ty.by_ref(t) { return v }
     // Temporaries and the places `call` passes are lvalues already.
     n := if is_temp(v) or v.starts_with("(*(") { v } else { fg.tmp(t, v) }
-    return str.format("&{}", n)
+    str.format("&{}", n)
 }
 
 /// The arguments `vals` of types `tys` of a call of a Gamma function, each preceded
@@ -59,7 +59,7 @@ gamma_arg :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs sema.Load {
 gamma_args :: fn(fg: ^FnGen, vals: []const string, tys: []const Ty) -> string needs sema.Load {
     out := list(u8)
     for i in 0..vals.len.min(tys.len) { out.write(", {}", fg.gamma_arg(tys[i], vals[i])) }
-    return out.items
+    out.items
 }
 
 /// Emits a call whose value has type `ret`.
@@ -68,7 +68,7 @@ call_result :: fn(fg: ^FnGen, ret: Ty, call: string) -> string needs sema.Load {
         fg.linef("{};", call)
         return fg.zero(ret)
     }
-    return fg.tmp(ret, call)
+    fg.tmp(ret, call)
 }
 
 /// The variable a call writes its large result to (`CTypes.by_ref`): the call's
@@ -78,7 +78,7 @@ result_var :: fn(fg: ^FnGen, ret: Ty) -> string needs sema.Load {
         fg.call_dest = null
         return d
     }
-    return fg.tmp_uninit(ret)
+    fg.tmp_uninit(ret)
 }
 
 /// Emits a call of function `callee` with arguments `args` (each preceded by a
@@ -86,7 +86,7 @@ result_var :: fn(fg: ^FnGen, ret: Ty) -> string needs sema.Load {
 out_call :: fn(fg: ^FnGen, ret: Ty, callee: string, args: string) -> string needs sema.Load {
     r := fg.result_var(ret)
     fg.linef("{}((void *)&{}{});", callee, r, args)
-    return r
+    r
 }
 
 /// A call of function `f` with the arguments `vals`, of type `rt` (the clone `spec_next`
@@ -154,7 +154,7 @@ call_fn :: fn(fg: ^FnGen, rt: Ty, f: u32, vals: []const string) -> Unsup!string 
         }
     }
     if fg.g.may_unwind(f) { fg.check_unwind() }
-    return r
+    r
 }
 
 /// Calls a second-class function value: its context plus the caller's handlers for
@@ -172,7 +172,7 @@ call_closure :: fn(fg: ^FnGen, cv: string, cty: Ty, vals: []const string, tys: [
     }
     r := fg.call_indirect(str.format("{}.code", c), str.format("{}.env", c), ccx, vals, tys, ret, true, false)
     fg.check_unwind()
-    return r
+    r
 }
 
 /// True if values of function pointer type `t` use the plain C convention: their
@@ -241,7 +241,7 @@ call_indirect :: fn(fg: ^FnGen, code: string, env: string, cx: string, vals: []c
     if r := res {
         if not fg.g.ty.is_unit(ret) { return r }
     }
-    return fg.zero(ret)
+    fg.zero(ret)
 }
 
 // ---------------------------------------------------------------------------------
@@ -291,7 +291,7 @@ perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, op: u32,
     }
     fg.check_unwind()
     if r := res { return r }
-    return fg.zero(ret)
+    fg.zero(ret)
 }
 
 /// The function that performs operation `op` of the ambient output or error effect
@@ -323,7 +323,7 @@ out_stub :: fn(fg: ^FnGen, effect_: ^const EffectRef, id: u32, op: u32, tys: []c
     sig := str.format("static void {}(gm_node *cx, {} a, const char *file, uint32_t line, uint32_t col)", f, pt)
     fg.g.helpers.protos.write("GM_NOINLINE {};\n", sig)
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_node *pn = gm_find(cx, {});\n    if (!pn) gm_trap(\"no handler installed for effect `{}`\", file, line, col);\n    if (pn->kind == GM_NATIVE) {{\n        {}(GM_LD(void *, &a), GM_LD(uintptr_t, (uint8_t *)&a + {}));\n    }} else {{\n        ((({})pn->clauses[{}]))(pn->env, pn->hctx, pn, a);\n    }}\n}}\n", sig, id, name, writer, p, fp, op)
-    return f
+    f
 }
 
 /// The helper that calls a function value of type `fn(string)` (an `@write` sink) with the
@@ -342,7 +342,7 @@ fn_sink_stub :: fn(fg: ^FnGen, str_ty: Ty) -> string needs sema.Load {
     plain := str.format("((void (*)({}))GM_PTR_UNTAG(code))({})", fg.g.ty.plain_cty(str_ty), fg.plain_value(str_ty, "a"))
     hidden := str.format("(({})code)(env, cx, NULL, a)", fg.fn_ptr_type(unit_ty, tys[..]))
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)(d));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)(n));\n    if (GM_PTR_TAGGED(code)) {}; else {};\n    return gm_unw.kind != 0;\n}}\n", head, pt, fg.ptr_bytes(), plain, hidden)
-    return f
+    f
 }
 
 /// The helper around `fn_sink_stub` `sink` that formats the value at `v`, of the type that
@@ -357,7 +357,7 @@ fn_format_stub :: fn(fg: ^FnGen, sink: string) -> string needs sema.Load {
     head := str.format("static bool {}(void *code, void *env, gm_node *cx, const gm_type *t, const void *v, const gm_spec *s)", f)
     fg.g.helpers.protos.write("GM_NOINLINE {};\n", head)
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n    gm_buf b = {{0}};\n    uint8_t sb[GM_VIEW_SCRATCH];\n    const void *d;\n    size_t n;\n    if (s) {{ gm_format_spec(&b, t, v, s); d = b.data; n = b.len; }} else n = gm_format_view(&b, sb, t, v, &d);\n    bool u = n != 0 && {}(code, env, cx, d, n);\n    if (b.data) gm_buf_free(&b);\n    return u;\n}}\n", head, sink)
-    return f
+    f
 }
 
 /// A function around the stub `core` that builds the string it writes: `kind` 's'
@@ -393,7 +393,7 @@ piece_stub :: fn(fg: ^FnGen, core: string, kind: u8, str_ty: Ty) -> string needs
         post = "    if (b.data) gm_buf_free(&b);\n"
     }
     fg.g.helpers.bodies.write("GM_NOINLINE {} {{\n{}    {} a;\n    GM_ST(void *, (uint8_t *)&a, (void *)({}));\n    GM_ST(uintptr_t, (uint8_t *)&a + {}, (uintptr_t)({}));\n    {}{}(cx, a, file, line, col);\n{}    return gm_unw.kind != 0;\n}}\n", head, pre, pt, data, p, len, call, core, post)
-    return f
+    f
 }
 
 /// A write to the ambient output or error through `out_stub`.
@@ -403,7 +403,7 @@ stub_perform :: fn(fg: ^FnGen, span: source.Span, effect_: ^const EffectRef, id:
     loc := fg.g.src_loc(span)
     fg.linef("{}({}, {}, {});", f, cx, vals[0], loc)
     fg.check_unwind()
-    return fg.zero(ret)
+    fg.zero(ret)
 }
 
 calls_native_set :: fn(fg: ^FnGen, res: ?string, v: string) needs sema.Load {
@@ -424,7 +424,7 @@ native_terminal :: fn(fg: ^FnGen, fd: u32, ret: Ty) -> string needs sema.Load {
     fg.linef("    GM_ST(uint32_t, (uint8_t *)&{} + {}, (uint32_t)ts{});", b, offs[1], k)
     fg.linef("    ((uint8_t *)&{})[{}] = 1;", b, tag)
     fg.line("}")
-    return b
+    b
 }
 
 /// The runtime's handlers for the ambient `Out`, `Err` and `Env` (§12.9).
@@ -477,5 +477,5 @@ equal :: fn(fg: ^FnGen, t: Ty, a: string, b: string) -> string needs sema.Load {
         pb := fg.addr_of(t, b)
         return str.format("{}({}, {})", f, pa, pb)
     }
-    return str.format("({} == {})", a, b)
+    str.format("({} == {})", a, b)
 }

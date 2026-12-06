@@ -175,7 +175,7 @@ convert :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, src_ty, dst_ty: T
             return
         }
     }
-    return !m.trap(span, str.format("unsupported conversion to {}", m.s.show(target)))
+    !m.trap(span, str.format("unsupported conversion to {}", m.s.show(target)))
 }
 
 // ---------------------------------------------------------------------------------
@@ -195,7 +195,7 @@ ptr_align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc {
 int_text :: fn(m: ^Machine, t: Ty, b: []const u8) -> string needs Alloc {
     v := m.get_int(t, b)
     info := m.int_info(t) else return ""
-    return if info.signed { str.format("{}", v.bits(i128)) } else { str.format("{}", v) }
+    if info.signed { str.format("{}", v.bits(i128)) } else { str.format("{}", v) }
 }
 
 /// Applies the builtin `op` to the argument values `v`, the types of the first two being

@@ -19,15 +19,15 @@ sanitize_name :: fn(dir_name: string) -> string needs Alloc {
     }
     if out.len is 0 or all_underscores { return "app" }
     if out[0] in '0'..='9' { out.insert(0, '_') }
-    return out.items
+    out.items
 }
 
 manifest_text :: fn(name: string) -> string needs Alloc {
-    return str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n\n[dependencies]\n", name)
+    str.format("[package]\nname = \"{}\"\nversion = \"0.1.0\"\n\n[dependencies]\n", name)
 }
 
 main_source :: fn(name: string) -> string needs Alloc {
-    return str.format(
+    str.format(
         "main :: fn() needs Out {{\n    print(\"hello from {}\\n\")\n}}\n\ndouble :: fn(n: i32) -> i32 => n * 2\n\ntest \"double\" {{\n    expect_eq(double(21), 42)\n}}\n",
         name,
     )
@@ -36,14 +36,14 @@ main_source :: fn(name: string) -> string needs Alloc {
 /// Ignores what `gamma build` writes: the executable is named after the directory given
 /// (`main` for `.`), with `.exe` on Windows.
 gitignore :: fn(name: string) -> string needs Alloc {
-    return str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)
+    str.format("/main\n/main.exe\n/{}\n/{}.exe\n/.gamma/\n", name, name)
 }
 
 /// Guidance for coding agents (the `AGENTS.md` convention): Gamma's rules differ from the
 /// languages such agents know best, so it points them at `gamma primer` before they write
 /// code, and at the commands that check their work.
 agents_text :: fn(name: string) -> string needs Alloc {
-    return str.format(
+    str.format(
         "# Working on {}\n\n{} is a Gamma package (`gamma.toml`). Gamma's rules differ from other languages (effects after\n`needs`, `is` for equality, no shadowing, no implicit conversions), so read `gamma primer` before\nwriting code, and look up a rule a diagnostic cites (§N.M) with `gamma spec N.M`.\n\n- Check after every edit: `gamma check .`\n- Run the tests: `gamma test .`\n- Format: `gamma fmt .`\n- Run: `gamma run .`\n- The API of a library module: `gamma doc std/str` (or `std/fs`, `std/io`, ...); signatures only: `gamma doc --brief std/str`\n",
         name,
         name,
@@ -83,17 +83,17 @@ scaffold :: fn(dir, name: string, git: bool) -> string!ScaffoldReport needs Allo
         r := run(args[..])
         report.git_initialized = r.ok
     }
-    return report
+    report
 }
 
 git_available :: fn() -> bool needs Alloc + Proc {
     args := [2]string("git", "--version")
-    return run(args[..]).ok
+    run(args[..]).ok
 }
 
 inside_work_tree :: fn(dir: string) -> bool needs Alloc + Proc {
     args := [5]string("git", "-C", dir, "rev-parse", "--is-inside-work-tree")
-    return run(args[..]).ok
+    run(args[..]).ok
 }
 
 test "names become identifiers" {

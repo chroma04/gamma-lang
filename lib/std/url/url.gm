@@ -78,7 +78,7 @@ is_digit :: ascii.is_digit
 
 hex_value :: fn(c: u8) -> ?u8 {
     d := ascii.digit_value(c) else return null
-    return if d < 16 { d } else { null }
+    if d < 16 { d } else { null }
 }
 
 // The bytes RFC 3986 never allows unencoded.
@@ -99,7 +99,6 @@ check :: fn(text: string, from, to: usize, also: string) -> ParseError!() {
         }
         i += 1
     }
-    return
 }
 
 // The offset of the first byte of `text[from..]` that is in `stops`, or `text.len`.
@@ -107,7 +106,7 @@ find_any :: fn(text: string, from: usize, stops: string) -> usize {
     for i in from..text.len {
         if text[i] in stops { return i }
     }
-    return text.len
+    text.len
 }
 
 // Parses the authority `text[from..to]` into `u`.
@@ -151,7 +150,6 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
         }
         u.port = port.to(u16)
     }
-    return
 }
 
 /// Parses a URL or a relative reference.
@@ -188,7 +186,7 @@ pub parse :: fn(text: string) -> ParseError!Url {
         try check(text, pos + 1, text.len, "#")
         u.fragment = text[pos + 1..]
     }
-    return u
+    u
 }
 
 /// Decodes the percent-encoding of `s` into `buf`, which must hold `s.len` bytes (a trap
@@ -213,7 +211,7 @@ pub decode :: fn(s: string, buf: []u8, form: bool = false) -> DecodeError![]u8 {
         }
         n += 1
     }
-    return buf[0..n]
+    buf[0..n]
 }
 
 /// Which bytes `encode` leaves as they are.
@@ -243,7 +241,6 @@ pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Al
             out.push(digits[c & 15])
         }
     }
-    return
 }
 
 /// The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with
@@ -289,7 +286,6 @@ pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
         out.push('#')
         out.extend(f)
     }
-    return
 }
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
@@ -329,7 +325,6 @@ remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
             i = end
         }
     }
-    return
 }
 
 /// Appends to `out` the URL that the reference `ref` denotes relative to `base` (RFC 3986
@@ -386,5 +381,4 @@ pub resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc {
     t.fragment = ref.fragment
     t.path = merged.items
     write(out, t)
-    return
 }

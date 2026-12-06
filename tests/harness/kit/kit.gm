@@ -126,25 +126,24 @@ pub fail :: fn(A: type, t: ^T, const template: string, args: ..A) -> Fail needs 
     if t.report.len > 0 and t.report.items.last() is not '\n' { t.report.push('\n') }
     t.report.write(template, ..args)
     if t.report.items.last() is not '\n' { t.report.push('\n') }
-    return Fail()
+    Fail()
 }
 
 /// Fails the test, with the message, unless `cond` holds.
 pub check :: fn(A: type, t: ^T, cond: bool, const template: string, args: ..A) -> Fail!() needs Alloc {
     if not cond { return !t.fail(template, ..args) }
-    return
 }
 
 /// Fails the test unless the text `actual` is `expected`, showing where they differ.
 pub expect_text :: fn(t: ^T, what: string, expected, actual: string) -> Fail!() needs Alloc {
     if expected is actual { return }
-    return !t.fail("{} differs:\n{}", what, diff(expected, actual))
+    !t.fail("{} differs:\n{}", what, diff(expected, actual))
 }
 
 /// Fails the test unless `text` contains `needle`.
 pub expect_contains :: fn(t: ^T, what: string, text, needle: string) -> Fail!() needs Alloc {
     if str.contains(text, needle) { return }
-    return !t.fail("{} does not contain {}:\n{}", what, quote(needle), text)
+    !t.fail("{} does not contain {}:\n{}", what, quote(needle), text)
 }
 
 /// Ends the test without failing it, saying why it did not run: `return !t.skip("…")`.
@@ -152,7 +151,7 @@ pub skip :: fn(A: type, t: ^T, const template: string, args: ..A) -> Fail needs 
     t.skipped = true
     t.report.write(template, ..args)
     t.report.push('\n')
-    return Fail()
+    Fail()
 }
 
 /// Adds a line to the test's report, which is shown if the test fails.
@@ -190,14 +189,14 @@ pub diff :: fn(expected, actual: string) -> string needs Alloc {
     if expected.len > 0 and actual.len > 0 and expected.last() is not actual.last() {
         out.write("  (one ends with a newline, the other does not)\n")
     }
-    return out.items
+    out.items
 }
 
 /// The lines of `s`, without their line breaks.
 pub split_lines :: fn(s: string) -> []string needs Alloc {
     l := list(string)
     for line in str.lines(s) { l.push(line) }
-    return l.items
+    l.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -217,7 +216,7 @@ pub scratch :: fn(t: ^T, name: string) -> Fail!string needs Alloc + Fs {
         if e is not .NotFound { return !t.fail("cannot remove {}: {}", dir, e) }
     }
     fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
-    return dir
+    dir
 }
 
 /// Writes `text` to the file `p`, making its directory first.
@@ -227,12 +226,11 @@ pub write :: fn(t: ^T, p: string, text: string) -> Fail!() needs Alloc + Fs {
         fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
     }
     fs.write_all(p, text) else e => return !t.fail("cannot write {}: {}", p, e)
-    return
 }
 
 /// The contents of the file `p`.
 pub read :: fn(t: ^T, p: string) -> Fail!string needs Alloc + Fs {
-    return fs.read_all(p) else e => return !t.fail("cannot read {}: {}", p, e)
+    fs.read_all(p) else e => return !t.fail("cannot read {}: {}", p, e)
 }
 
 /// The contents of the file `p`, or null if it does not exist.
@@ -241,7 +239,7 @@ pub read_if_exists :: fn(t: ^T, p: string) -> Fail!?string needs Alloc + Fs {
         if e is .NotFound { return null }
         return !t.fail("cannot read {}: {}", p, e)
     }
-    return r
+    r
 }
 
 /// Compares `actual` with the golden file `golden`, a missing file counting as empty. Returns
@@ -253,27 +251,26 @@ pub golden :: fn(t: ^T, what, golden, actual: string) -> Fail!?string needs Allo
         try t.bless(golden, actual)
         return null
     }
-    return try t.golden_diff(what, golden, actual)
+    try t.golden_diff(what, golden, actual)
 }
 
 /// Like `golden`, but never rewrites the file.
 pub golden_diff :: fn(t: ^T, what, golden, actual: string) -> Fail!?string needs Alloc + Fs {
     expected := (try t.read_if_exists(golden)) else ""
     if expected is actual { return null }
-    return str.format("{} differs from {} (`BLESS=1` rewrites golden files):\n{}", what, golden, diff(expected, actual))
+    str.format("{} differs from {} (`BLESS=1` rewrites golden files):\n{}", what, golden, diff(expected, actual))
 }
 
 /// Rewrites the golden file `golden` from `actual`; an empty `actual` does not create it.
 pub bless :: fn(t: ^T, golden, actual: string) -> Fail!() needs Alloc + Fs {
     if actual.len > 0 or fs.exists(golden) { try t.write(golden, actual) }
-    return
 }
 
 /// `s` as a JSON string, in its quotes.
 pub json_string :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     diag.json_string(s, &out)
-    return out.items
+    out.items
 }
 
 /// `s` in double quotes, with line breaks, quotes, backslashes and other control bytes and
@@ -293,7 +290,7 @@ pub quote :: fn(s: string) -> string needs Alloc {
         }
     }
     out.push('"')
-    return out.items
+    out.items
 }
 
 /// An entry of a directory that `list_dir` lists; its name is a copy.
@@ -312,7 +309,7 @@ pub list_dir :: fn(dir: string) -> IoError![]Listed needs Alloc + Fs {
         out.push(Listed(name: dupe(e.name), kind: e.kind))
     }
     out.items.sort_by(fn(a, b: ^const Listed) -> bool => a.name < b.name)
-    return out.items
+    out.items
 }
 
 /// The lines of `text` (JSON Lines, such as `--diag-format=json` output), each parsed as
@@ -324,5 +321,5 @@ pub json_lines :: fn(t: ^T, text: string) -> Fail![]json.Value needs Alloc {
         doc := json.parse(line) else e => return !t.fail("not JSON ({}): {}", e, line)
         out.push(doc.root)
     }
-    return out.items
+    out.items
 }

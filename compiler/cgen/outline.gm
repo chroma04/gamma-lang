@@ -46,7 +46,7 @@ long_body :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     long := false
     if b := g.prog.func(f).body { long = weight(b, LONG_BODY + 1) > LONG_BODY }
     g.long_memo[i] = long
-    return long
+    long
 }
 
 /// The number of expression nodes in `e`, counting up to `cap` at most.
@@ -55,7 +55,7 @@ weight :: fn(e: ^Expr, cap: u32) -> u32 {
     tir.for_each_child(e, fn(c: ^Expr) {
         if n < cap { n += weight(c, cap - n) }
     })
-    return n.min(cap)
+    n.min(cap)
 }
 
 /// Jumps to C label `label`, whose scope has index `scope` in the scope stack (`null` for a
@@ -86,7 +86,7 @@ jump :: fn(fg: ^FnGen, label: string, scope: ?usize) needs Alloc {
 outlines :: fn(g: ^Gen, f: u32) -> bool needs sema.Load {
     if not long_body(g, f) { return false }
     func := g.lir_of(f)
-    return has_long_list(func.body)
+    has_long_list(func.body)
 }
 
 /// Whether `insts`, or a list nested in them, is long enough to be split (`LONG_LIST`).
@@ -99,7 +99,7 @@ has_long_list :: fn(insts: []const lir.Inst) -> bool {
             _ => {}
         }
     }
-    return false
+    false
 }
 
 /// Moves the code `emit` generates into a helper and calls it (see the file's comment).

@@ -87,5 +87,5 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     }
     out.extend(g.fiber_decls())
     out.extend(g.main_fn())
-    return out.items
+    out.items
 }

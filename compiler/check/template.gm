@@ -135,7 +135,7 @@ number_at :: fn(s: []const u8, start: usize) -> Number {
     }
     if i is start { return Number(value: null, end: start, bad: false) }
     if n > 65536 { return Number(value: null, end: i, bad: true) }
-    return Number(value: n.to(u32), end: i, bad: false)
+    Number(value: n.to(u32), end: i, bad: false)
 }
 
 /// Parses a format spec, the text between `{:` and `}`:
@@ -231,7 +231,7 @@ check_spec :: fn(s: ^Sema, spec: ^const tir.FmtSpec, t: Ty) -> ?string needs All
     }
     w := want else return null
     if tys.is_error(t) { return null }
-    return str.format("this placeholder needs {}, not `{}`", w, s.show(t))
+    str.format("this placeholder needs {}, not `{}`", w, s.show(t))
 }
 
 /// The offset in the source text `lit` of a `"…"` string literal of the byte `at` of its
@@ -253,7 +253,7 @@ source_offset_of :: fn(lit: []const u8, at: usize) -> ?usize {
         }
         n += 1
     }
-    return null
+    null
 }
 
 /// The value of the constant string `e` of `module`, without evaluating anything: a
@@ -315,7 +315,7 @@ build_write :: fn(cx: ^FnCx, sink: tir.WriteSink, template: ^const ast.Expr, res
     stmts := list(tir.Stmt)
     for st in ta.stmts { stmts.push(st) }
     stmts.push(.Expr(write))
-    return block_of(cx.s, stmts.items, span)
+    block_of(cx.s, stmts.items, span)
 }
 
 /// The pieces of a template, the values for its placeholders, and statements that must
@@ -347,7 +347,7 @@ numbered_error :: fn(t: Template, m: usize) -> ?string needs Alloc {
         }
         if not used { return str.format("value {} is not written by any placeholder of the template", k) }
     }
-    return null
+    null
 }
 
 placeholders_text :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 placeholder" } else { str.format("{} placeholders", n) }
@@ -448,7 +448,7 @@ template_args :: fn(cx: ^FnCx, bytes: []const u8, template_span: source.Span, re
         if tys.has_param(t) { continue }
         if msg := check_spec(cx.s, spec, t) { cx.error(v.span, msg) }
     }
-    return TemplateArgs(pieces: parsed.pieces, specs: parsed.specs, values: values.items, stmts: stmts.items)
+    TemplateArgs(pieces: parsed.pieces, specs: parsed.specs, values: values.items, stmts: stmts.items)
 }
 
 /// A write whose template `t` is a compile-time `string` parameter: split in each
@@ -477,7 +477,7 @@ write_deferred :: fn(cx: ^FnCx, sink: tir.WriteSink, t: ^Expr, rest: []const ast
     }
     ty := if a := args { cx.infer.resolve(cx.s, a.ty) } else { tys.unit() }
     tmp := cx.temp(ty, span)
-    return tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
+    tir.mk(tys.unit(), .WriteDeferred(new(tir.WriteDeferredExpr(sink: sink, template: t, args: args, tmp: tmp))), span)
 }
 
 /// Reports a named function written as a template's value: it has no value to write but its
@@ -503,7 +503,7 @@ fn_name_at :: fn(cx: ^FnCx, span: source.Span) -> ?string needs Load {
     for c in text {
         if not (c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='9' or c in ('_', '.')) { return null }
     }
-    return text
+    text
 }
 
 /// Splits the template of the `WriteDeferred` `e`, now a string, and its arguments
@@ -588,7 +588,7 @@ check_template :: fn(s: ^Sema, span: source.Span, parsed: Template, args: ?Ty) -
             ok = false
         }
     }
-    return if ok { es } else { null }
+    if ok { es } else { null }
 }
 
 /// The write `e` of `w`, whose template is the run-time table `w.template`: its values

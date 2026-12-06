@@ -25,7 +25,7 @@ run_verifier :: fn(s: ?^Sema, f: ^const Func) -> []string needs Alloc {
     }
     for _ in 0..f.labels { v.labels.push(false) }
     v.check_list(f.body, true)
-    return v.errors.items
+    v.errors.items
 }
 
 Verifier :: struct {
@@ -247,7 +247,7 @@ check_place :: fn(v: ^Verifier, p: Place) needs Alloc {
 /// Whether the type of `x` can be read: it is not a temporary that does not exist.
 typed :: fn(v: ^Verifier, x: Value) -> bool {
     .Temp(t) := x else return true
-    return usize(t) < v.f.temps.len
+    usize(t) < v.f.temps.len
 }
 
 /// The type of temporary `t`, if it exists.
@@ -269,7 +269,7 @@ test_fn :: fn(temps: usize, labels: u32, body: []Inst) -> Func needs Alloc {
     for _ in 0..temps { ts.push(Ty(id: 0)) }
     ls := list(Local)
     ls.push(Local(ty: Ty(id: 0), size: 8, align: 8))
-    return Func(fn_id: 0, locals: ls.items, temps: ts.items, ret: Ty(id: 0), body: body, labels: labels, loops: empty_slice(LoopLabels), escapes: 0)
+    Func(fn_id: 0, locals: ls.items, temps: ts.items, ret: Ty(id: 0), body: body, labels: labels, loops: empty_slice(LoopLabels), escapes: 0)
 }
 
 at :: fn(op: Op) -> Inst => Inst(op: op, span: source.DUMMY)
@@ -278,7 +278,7 @@ at :: fn(op: Op) -> Inst => Inst(op: op, span: source.DUMMY)
 insts_of :: fn(xs: []const Inst) -> []Inst needs Alloc {
     l := list(Inst)
     l.extend(xs)
-    return l.items
+    l.items
 }
 
 test "a well-formed function has no faults" {

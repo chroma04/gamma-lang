@@ -46,7 +46,7 @@ pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.Fil
         }
         p.count += 1
     }
-    return p
+    p
 }
 
 /// The edits of `file`, added to the plan if it has none yet.
@@ -55,7 +55,7 @@ edits_of :: fn(p: ^Plan, file: source.FileId) -> ^List(diag.Edit) needs Alloc {
     while mut_at < p.files.len and p.files[mut_at].file < file { mut_at += 1 }
     if mut_at < p.files.len and p.files[mut_at].file is file { return &p.files[mut_at].edits }
     p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)))
-    return &p.files[mut_at].edits
+    &p.files[mut_at].edits
 }
 
 same_edit :: fn(a, b: diag.Edit) -> bool => a.span.file is b.span.file and a.span.lo is b.span.lo and a.span.hi is b.span.hi and a.text is b.text
@@ -69,7 +69,7 @@ planned :: fn(p: ^const Plan, e: diag.Edit) -> bool {
             }
         }
     }
-    return false
+    false
 }
 
 /// Whether no edit of `fix` overlaps another of its edits or one in the plan. Two
@@ -87,7 +87,7 @@ fits :: fn(p: ^const Plan, fix: ^const diag.Fix) -> bool {
             }
         }
     }
-    return true
+    true
 }
 
 overlap :: fn(a, b: diag.Edit) -> bool =>
@@ -103,7 +103,7 @@ pub apply :: fn(text: string, edits: []const diag.Edit) -> string needs Alloc {
         at = usize(e.span.hi)
     }
     out.extend(text[at..])
-    return out.items
+    out.items
 }
 
 /// Where the libraries are and how a program is loaded.
@@ -128,7 +128,7 @@ pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
     abs := lint.canonical(path)
     if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
     if load.is_dir(abs) { return abs }
-    return load.parent(abs) else abs
+    load.parent(abs) else abs
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
@@ -211,14 +211,14 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
 /// standard library.
 editable :: fn(sc: ^lint.Scope, path: string) -> bool needs Alloc + Fs {
     p := lint.canonical(path)
-    return load.starts_with(p, sc.dir) and not load.starts_with(p, sc.std_root)
+    load.starts_with(p, sc.dir) and not load.starts_with(p, sc.std_root)
 }
 
 contains_path :: fn(paths: []const string, p: string) -> bool {
     for x in paths {
         if x is p { return true }
     }
-    return false
+    false
 }
 
 pub plural_s :: fn(n: usize) -> string => if n is 1 { "" } else { "s" }
@@ -227,7 +227,7 @@ pub plural_es :: fn(n: usize) -> string => if n is 1 { "" } else { "es" }
 
 /// Writes `text` to the file at `path`; false if it cannot be written.
 pub write_file :: fn(path, text: string) -> bool needs Fs {
-    return match fs.write_all(path, text) {
+    match fs.write_all(path, text) {
         !_ => false
         _ => true
     }

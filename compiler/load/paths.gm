@@ -39,7 +39,7 @@ pub(package) split :: fn(p: string) -> Parts needs Alloc {
             start = i + 1
         }
     }
-    return Parts(root: p[0..root_len], names: names)
+    Parts(root: p[0..root_len], names: names)
 }
 
 /// The path of `parts`, with the platform's separator.
@@ -50,7 +50,7 @@ build :: fn(root: string, names: []const string) -> string needs Alloc {
         if i > 0 { out.push(SEP) }
         out.extend(n)
     }
-    return out.items
+    out.items
 }
 
 pub is_absolute :: fn(p: string) -> bool => split_root_len(p) > 0
@@ -70,7 +70,7 @@ pub join :: fn(a, b: string) -> string needs Alloc {
     out.extend(a)
     if not is_sep(a[a.len - 1]) { out.push(SEP) }
     out.extend(b)
-    return out.items
+    out.items
 }
 
 /// `p` without `.` and `..` names, without looking at the file system. A `..` at the start
@@ -90,7 +90,7 @@ pub(package) normalize :: fn(p: string) -> string needs Alloc {
             out.push(n)
         }
     }
-    return build(parts.root, out.items)
+    build(parts.root, out.items)
 }
 
 /// The directory of `p`: `p` without its last name, or `null` if `p` has no names.
@@ -98,7 +98,7 @@ pub parent :: fn(p: string) -> ?string needs Alloc {
     parts := split(p)
     n := parts.names.len
     if n is 0 { return null }
-    return build(parts.root, parts.names[0..n - 1])
+    build(parts.root, parts.names[0..n - 1])
 }
 
 /// The last name of `p`, if it has one.
@@ -112,7 +112,7 @@ pub(package) file_stem :: fn(p: string) -> ?string needs Alloc {
         i -= 1
         if name[i] is '.' { return name[0..i] }
     }
-    return name
+    name
 }
 
 /// Whether `p` begins with the names of `base` (comparing whole names, so `/a/bc` does not
@@ -128,14 +128,14 @@ strip_prefix :: fn(p, base: string) -> ?string needs Alloc {
     for i, n in enumerate(b.names.items) {
         if a.names[i] is not n { return null }
     }
-    return build("", a.names[b.names.len..])
+    build("", a.names[b.names.len..])
 }
 
 /// `p` with `/` for every separator, for output that is the same on every platform.
 slashes :: fn(p: string) -> string needs Alloc {
     out := list(u8)
     for c in p { out.push(if is_sep(c) { '/' } else { c }) }
-    return out.items
+    out.items
 }
 
 // The tests write paths with `/`, and compare with `/` on every platform.

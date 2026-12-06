@@ -51,7 +51,7 @@ setup :: fn(t: ^kit.T, test: string) -> kit.Fail!Setup needs kit.Run {
         return !t.skip("needs clang, nm and cc")
     }
     dir := try t.scratch(str.format("freestanding-{}", test))
-    return Setup(triple: tr, dir: dir)
+    Setup(triple: tr, dir: dir)
 }
 
 /// A command running `gamma` with `args`, from the root of the repository, with the C toolchain
@@ -62,7 +62,7 @@ gamma :: fn(t: ^kit.T, args: []const string) -> kit.Command needs Alloc {
     c.unset("CC")
     c.unset("CFLAGS")
     c.unset("LDFLAGS")
-    return c
+    c
 }
 
 /// The last white-space separated word of each line of `text`.
@@ -73,7 +73,7 @@ last_words :: fn(text: string) -> []string needs Alloc {
         for w in str.fields(line) { last = w }
         if w := last { l.push(w) }
     }
-    return l.items
+    l.items
 }
 
 /// The undefined symbols of the object file `obj`.
@@ -81,7 +81,7 @@ undefined_symbols :: fn(t: ^kit.T, obj: string) -> kit.Fail![]string needs kit.R
     c := kit.command("nm")
     c.args([_]string("-u", obj))
     out := try t.run_ok(c)
-    return last_words(out.out)
+    last_words(out.out)
 }
 
 /// Fails the test unless `obj` is undefined only in the memory functions and the symbols
@@ -91,7 +91,6 @@ assert_needs_only :: fn(t: ^kit.T, obj: string, declared: []const string) -> kit
         ok := sym in ("memcpy", "memmove", "memset", "memcmp") or sym in declared
         try t.check(ok, "the object needs `{}`, which a freestanding program may not", sym)
     }
-    return
 }
 
 /// The defined global symbols of the object file `obj`, in order.
@@ -101,7 +100,7 @@ global_symbols :: fn(t: ^kit.T, obj: string) -> kit.Fail![]string needs kit.Run 
     out := try t.run_ok(c)
     names := last_words(out.out)
     names.sort()
-    return names
+    names
 }
 
 /// Links `obj` with the C file `harness` (the object is not position independent, as for
@@ -110,7 +109,6 @@ link :: fn(t: ^kit.T, exe, harness, obj: string) -> kit.Fail!() needs kit.Run {
     c := kit.command("cc")
     c.args([_]string("-no-pie", "-o", exe, harness, obj))
     _ = try t.run_ok(c)
-    return
 }
 
 /// Builds the firmware in build mode `mode` and checks that the object needs nothing from a C
@@ -126,7 +124,7 @@ build_firmware :: fn(t: ^kit.T, s: Setup, mode: string) -> kit.Fail!string needs
     try assert_needs_only(t, obj, [_]string("uart_putc", "harness_trap"))
     exe := kit.join(s.dir, str.format("firmware-{}", mode))
     try link(t, exe, t.repo(HARNESS), obj)
-    return exe
+    exe
 }
 
 firmware_runs_against_a_harness :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -138,7 +136,6 @@ firmware_runs_against_a_harness :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         expected :: "hello from firmware with 3.14 and ff\nlist: [0, 3, 6, 9, 12]\nsquares sum: 30\nused: true\n"
         try t.expect_text(mode, expected, out.out)
     }
-    return
 }
 
 trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -156,7 +153,6 @@ trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         )
         try t.expect_text(mode, expected, out.out)
     }
-    return
 }
 
 trap_without_a_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -173,7 +169,6 @@ trap_without_a_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     run := try t.run(kit.command(exe))
     // `ud2` or `brk`: the process is killed by SIGILL or SIGTRAP.
     try t.check(run.code() is null, "the program returned {}", run.status)
-    return
 }
 
 /// The result of checking a program: whether it passed, and the diagnostics.
@@ -187,7 +182,7 @@ check_freestanding :: fn(t: ^kit.T, s: Setup, name, source: string) -> kit.Fail!
     src := kit.join(s.dir, name)
     try t.write(src, source)
     out := try t.run(gamma(t, [_]string("check", str.format("--target={}", s.triple), src)))
-    return Checked(ok: out.success(), err: out.err)
+    Checked(ok: out.success(), err: out.err)
 }
 
 freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -248,7 +243,6 @@ freestanding_rules_are_checked :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(gamma(t, [_]string("check", src)))
     try t.check(not out.success(), "a hosted program with a hook passed")
     try t.expect_contains("the error", out.err, "`#trap_hook` applies only on a freestanding target")
-    return
 }
 
 freestanding_programs_are_built_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -265,7 +259,6 @@ freestanding_programs_are_built_not_run :: fn(t: ^kit.T) -> kit.Fail!() needs ki
     out := try t.run(gamma(t, [_]string("build", target_flag, src, "-o", kit.join(s.dir, "empty.o"))))
     try t.check(not out.success(), "a build with nothing exported succeeded")
     try t.expect_contains("the error", out.err, "exports no function")
-    return
 }
 
 fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -290,5 +283,4 @@ fibers_work_on_freestanding_targets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Ru
         try t.check(not out.success(), "fibers built for riscv64")
         try t.expect_contains("the error", out.err, "fibers (`with … on`) need a context switch")
     }
-    return
 }

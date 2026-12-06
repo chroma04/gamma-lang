@@ -118,7 +118,7 @@ pub position :: fn(text: string, offset: usize) -> Position {
             start = i + 1
         }
     }
-    return Position(line: line, column: end - start + 1)
+    Position(line: line, column: end - start + 1)
 }
 
 // ---------------------------------------------------------------------------------
@@ -208,7 +208,7 @@ split :: fn(s: string) -> Parts {
         }
         if eneg { exp = -exp }
     }
-    return Parts(
+    Parts(
         neg: neg, int_start: int_start, int_end: int_end,
         frac_start: frac_start, frac_end: frac_end, exp: exp)
 }
@@ -226,7 +226,7 @@ Normal :: struct {
 digit_at :: fn(s: string, p: Parts, i: usize) -> u8 {
     n := p.int_end - p.int_start
     if i < n { return s[p.int_start + i] }
-    return s[p.frac_start + (i - n)]
+    s[p.frac_start + (i - n)]
 }
 
 normalize :: fn(s: string, p: Parts) -> Normal {
@@ -237,7 +237,7 @@ normalize :: fn(s: string, p: Parts) -> Normal {
     hi := total
     while digit_at(s, p, hi - 1) is '0' { hi -= 1 }
     int_len := (p.int_end - p.int_start).to(i64)
-    return Normal(first: lo, count: hi - lo, exp: int_len - 1 - lo.to(i64) + p.exp)
+    Normal(first: lo, count: hi - lo, exp: int_len - 1 - lo.to(i64) + p.exp)
 }
 
 /// The number as an `i64`, if it denotes an integer in range: `12`, `-0`, `1e3` and
@@ -264,7 +264,7 @@ pub to_i64 :: fn(n: Number) -> ?i64 {
         return -(v.to(i64))
     }
     if v > 9223372036854775807 { return null }
-    return v.to(i64)
+    v.to(i64)
 }
 
 /// The number as an `f64`, correctly rounded, and whether nothing was lost: `exact` is
@@ -298,7 +298,7 @@ pub to_f64 :: fn(n: Number) -> (value: f64, exact: bool) {
         j += 1
     }
     ex := str.parse_int(i64, s[k + 1..]) else return (value: x, exact: false)
-    return (value: x, exact: ex is nm.exp)
+    (value: x, exact: ex is nm.exp)
 }
 
 // ---------------------------------------------------------------------------------
@@ -330,7 +330,7 @@ pub parse :: fn(text: string, max_depth: usize = 512) -> ParseError!Document nee
         a.deinit()
         return !e
     }
-    return Document(root: root, arena: a)
+    Document(root: root, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {
@@ -338,13 +338,13 @@ parse_document :: fn(p: ^Parser) -> ParseError!Value needs Alloc {
     v := try parse_value(p, 0)
     skip_ws(p)
     if p.pos < p.text.len { return !.TrailingData(p.pos) }
-    return v
+    v
 }
 
 parse_value :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
     if p.pos >= p.text.len { return !.UnexpectedEnd(p.text.len) }
     c := p.text[p.pos]
-    return match c {
+    match c {
         'n' => {
             try literal(p, "null")
             Value.Null
@@ -371,7 +371,6 @@ literal :: fn(p: ^Parser, word: string) -> ParseError!() {
         if p.text[p.pos + i] is not word[i] { return !.UnexpectedByte(p.pos + i) }
     }
     p.pos += word.len
-    return
 }
 
 parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
@@ -402,7 +401,7 @@ parse_number :: fn(p: ^Parser) -> ParseError!Number needs Alloc {
         while i < t.len and is_digit(t[i]) { i += 1 }
     }
     p.pos = i
-    return Number(text: dupe(t[start..i]))
+    Number(text: dupe(t[start..i]))
 }
 
 // The value of the hexadecimal digit `c`, or 255.
@@ -410,7 +409,7 @@ hex_value :: fn(c: u8) -> u8 {
     if c >= '0' and c <= '9' { return c - '0' }
     if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
     if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return 255
+    255
 }
 
 // The four hexadecimal digits at `at`, as a number.
@@ -422,7 +421,7 @@ hex4 :: fn(p: ^Parser, at: usize) -> ParseError!u32 {
         if d is 255 { return !.InvalidEscape(at + k) }
         v = v * 16 + d.to(u32)
     }
-    return v
+    v
 }
 
 // The length of the well-formed UTF-8 sequence at `i` (Unicode Table 3-7), or 0.
@@ -450,7 +449,7 @@ utf8_len :: fn(t: string, i: usize) -> usize {
     for k in 2..n {
         if t[i + k] < 0x80 or t[i + k] > 0xBF { return 0 }
     }
-    return n
+    n
 }
 
 // Appends the UTF-8 encoding of scalar value `cp` at `buf[n..]` (when `buf` is not empty)
@@ -473,7 +472,7 @@ encode_utf8 :: fn(cp: u32, buf: []u8, n: usize) -> usize {
         buf[n + 2] = (0x80 | ((cp >> 6) & 0x3F)).wrap(u8)
         buf[n + 3] = (0x80 | (cp & 0x3F)).wrap(u8)
     }
-    return len
+    len
 }
 
 // Sixteen bytes, compared at once. A string literal holds every byte verbatim but
@@ -571,7 +570,7 @@ parse_string :: fn(p: ^Parser) -> ParseError!string needs Alloc {
     buf := make(u8, r.len)
     _ = try read_string(p, buf)
     p.pos = r.end + 1
-    return buf
+    buf
 }
 
 parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
@@ -599,7 +598,7 @@ parse_array :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Array(items.into_slice())
+    Value.Array(items.into_slice())
 }
 
 parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
@@ -635,7 +634,7 @@ parse_object :: fn(p: ^Parser, depth: usize) -> ParseError!Value needs Alloc {
             return !.UnexpectedByte(p.pos)
         }
     }
-    return Value.Object(members.into_slice())
+    Value.Object(members.into_slice())
 }
 
 // ---------------------------------------------------------------------------------
@@ -673,7 +672,7 @@ pub Writer :: struct {
 /// element goes on its own line, indented by `indent` spaces per level, and a space follows
 /// each colon.
 pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer {
-    return Writer(
+    Writer(
         out: out, indent: indent, depth: 0,
         in_object: [MAX_WRITE_DEPTH]bool(fill: false), has_items: [MAX_WRITE_DEPTH]bool(fill: false), after_key: false)
 }
@@ -683,7 +682,6 @@ newline :: fn(w: ^Writer, depth: usize) -> WriteError!() needs Alloc {
     if w.indent is 0 { return }
     w.out.push('\n')
     for _ in 0..depth * w.indent { w.out.push(' ') }
-    return
 }
 
 // What comes before a value or a key: a comma and a line break between elements.
@@ -693,7 +691,6 @@ separate :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     if w.has_items[d] { w.out.push(',') }
     w.has_items[d] = true
     try newline(w, w.depth)
-    return
 }
 
 // Called before every value.
@@ -704,7 +701,6 @@ before_value :: fn(w: ^Writer) -> WriteError!() needs Alloc {
         return
     }
     try separate(w)
-    return
 }
 
 /// Starts an object.
@@ -715,7 +711,6 @@ pub begin_object :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     w.in_object[w.depth] = true
     w.has_items[w.depth] = false
     w.depth += 1
-    return
 }
 
 /// Starts an array.
@@ -726,7 +721,6 @@ pub begin_array :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     w.in_object[w.depth] = false
     w.has_items[w.depth] = false
     w.depth += 1
-    return
 }
 
 // Closes the innermost container with `close`.
@@ -735,7 +729,6 @@ end :: fn(w: ^Writer, want_object: bool, close: u8) -> WriteError!() needs Alloc
     w.depth -= 1
     if w.has_items[w.depth] { try newline(w, w.depth) }
     w.out.push(close)
-    return
 }
 
 /// Ends the innermost object, which must be open and have no key waiting for its value.
@@ -753,7 +746,6 @@ pub key :: fn(w: ^Writer, name: string) -> WriteError!() needs Alloc {
     w.out.push(':')
     if w.indent > 0 { w.out.push(' ') }
     w.after_key = true
-    return
 }
 
 // A string literal with the escapes JSON needs.
@@ -801,21 +793,18 @@ write_quoted :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     }
     out.extend(s[start..])
     out.push('"')
-    return
 }
 
 /// Writes `null`.
 pub write_null :: fn(w: ^Writer) -> WriteError!() needs Alloc {
     try before_value(w)
     w.out.extend("null")
-    return
 }
 
 /// Writes `true` or `false`.
 pub write_bool :: fn(w: ^Writer, b: bool) -> WriteError!() needs Alloc {
     try before_value(w)
     w.out.extend(if b { "true" } else { "false" })
-    return
 }
 
 /// Writes a string, escaping `"`, `\` and the control characters. Everything else,
@@ -824,14 +813,12 @@ pub write_string :: fn(w: ^Writer, s: string) -> WriteError!() needs Alloc {
     if not s.utf8_valid() { return !.InvalidUtf8 }
     try before_value(w)
     try write_quoted(w, s)
-    return
 }
 
 /// Writes an integer of any size.
 pub write_int :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc where Int(T) {
     try before_value(w)
     w.out.write("{}", x)
-    return
 }
 
 /// Writes a float in the shortest form that reads back as the same value (the form
@@ -840,7 +827,6 @@ pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc wh
     if x.is_nan() or x.is_inf() { return !.NonFinite }
     try before_value(w)
     w.out.write("{}", x)
-    return
 }
 
 /// Writes a number literal as it is. The text must be a valid JSON number, such as the
@@ -848,7 +834,6 @@ pub write_float :: fn(T: type, w: ^Writer, x: T) -> WriteError!() needs Alloc wh
 pub write_number :: fn(w: ^Writer, n: Number) -> WriteError!() needs Alloc {
     try before_value(w)
     w.out.extend(n.text)
-    return
 }
 
 /// Writes a whole value tree.
@@ -872,7 +857,6 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() needs Alloc {
             try end_object(w)
         }
     }
-    return
 }
 
 /// Appends the JSON text of `v` to `out`: compact when `indent` is 0, otherwise indented
@@ -880,5 +864,4 @@ pub write_value :: fn(w: ^Writer, v: Value) -> WriteError!() needs Alloc {
 pub write :: fn(out: ^List(u8), v: Value, indent: usize = 0) -> WriteError!() needs Alloc {
     w := writer(out, indent)
     try write_value(&w, v)
-    return
 }

@@ -60,7 +60,7 @@ allocator_ty :: fn(s: ^sema.Sema) -> ?types.Ty needs Alloc {
     if .Done(v) := s.state(d) {
         if .Type(t) := v { return t }
     }
-    return null
+    null
 }
 
 copy_block :: fn(sc: ^CopyScan, b: ^const tir.Block) needs Alloc {

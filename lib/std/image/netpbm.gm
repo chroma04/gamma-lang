@@ -29,7 +29,7 @@ number :: fn(p: ^Pnm) -> Error!usize {
         p.pos += 1
     }
     if p.pos is start { return !.Malformed(start) }
-    return n
+    n
 }
 
 /// Decodes a Netpbm file: PBM (`P1`, `P4`), PGM (`P2`, `P5`) or PPM (`P3`, `P6`), with any
@@ -102,7 +102,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
         }
         img.pixels[i] = if channels is 3 { rgb(s[0], s[1], s[2]) } else { rgb(s[0], s[0], s[0]) }
     }
-    return img
+    img
 }
 
 /// Appends the image as a PPM file (color, 8 bits per sample) to `out`: raw (`P6`), or
@@ -120,7 +120,6 @@ pub write_ppm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) need
         }
         if plain { out.push('\n') }
     }
-    return
 }
 
 /// Appends the image as a PGM file (gray, 8 bits per sample: each pixel's `luma`) to
@@ -138,5 +137,4 @@ pub write_pgm :: fn(img: ^const Image, out: ^List(u8), plain: bool = false) need
         }
         if plain { out.push('\n') }
     }
-    return
 }

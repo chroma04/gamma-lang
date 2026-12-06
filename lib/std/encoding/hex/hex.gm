@@ -31,7 +31,7 @@ pub AppendError :: union {
 // The digit for the value `d` (0 to 15).
 digit :: fn(d: u8, upper: bool) -> u8 {
     if d < 10 { return '0' + d }
-    return (if upper { 'A' } else { 'a' }) + (d - 10)
+    (if upper { 'A' } else { 'a' }) + (d - 10)
 }
 
 // The value of the digit `c` (either case), or 255.
@@ -39,7 +39,7 @@ value :: fn(c: u8) -> u8 {
     if c >= '0' and c <= '9' { return c - '0' }
     if c >= 'a' and c <= 'f' { return c - 'a' + 10 }
     if c >= 'A' and c <= 'F' { return c - 'A' + 10 }
-    return 255
+    255
 }
 
 /// Encodes `src` into `dst`, which must hold `2 * src.len` bytes (a trap otherwise), with
@@ -50,7 +50,7 @@ pub encode :: fn(src: []const u8, dst: []u8, upper: bool) -> string {
         dst[2 * i] = digit(src[i] >> 4, upper)
         dst[2 * i + 1] = digit(src[i] & 15, upper)
     }
-    return dst[0..2 * src.len]
+    dst[0..2 * src.len]
 }
 
 /// Appends the encoding of `src` to `out`.
@@ -60,7 +60,6 @@ pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Allo
         out.push(digit(b >> 4, upper))
         out.push(digit(b & 15, upper))
     }
-    return
 }
 
 // Checks that `src` is made of digit pairs.
@@ -69,7 +68,6 @@ check :: fn(src: string) -> DecodeError!() {
         if value(src[i]) is 255 { return !.InvalidByte(i) }
     }
     if src.len % 2 is not 0 { return !.OddLength }
-    return
 }
 
 /// Decodes `src`, digits of either case, into `dst`, which must hold `src.len / 2` bytes
@@ -82,7 +80,7 @@ pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
     for i in 0..n {
         dst[i] = (value(src[2 * i]) << 4) | value(src[2 * i + 1])
     }
-    return dst[0..n]
+    dst[0..n]
 }
 
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
@@ -93,5 +91,4 @@ pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs All
     for i in 0..src.len / 2 {
         out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
     }
-    return
 }

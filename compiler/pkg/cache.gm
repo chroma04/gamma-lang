@@ -37,7 +37,7 @@ plural :: fn(n: usize, one, many: string) -> string needs Alloc => str.format("{
 /// One line for the user.
 summary :: fn(r: ^const CleanReport, dry_run: bool) -> string needs Alloc {
     if report_is_empty(r) { return "Nothing to remove" }
-    return str.format(
+    str.format(
         "{} {}, {}, {} ({} {})",
         if dry_run { "Would remove" } else { "Removed" },
         plural(r.checkouts, "package checkout", "package checkouts"),
@@ -58,7 +58,7 @@ human_size :: fn(n: u64) -> string needs Alloc {
         u += 1
     }
     if u is 0 { return str.format("{} B", n) }
-    return str.format("{:.1} {}", v, units[u])
+    str.format("{:.1} {}", v, units[u])
 }
 
 /// How a clean selects what to remove.
@@ -85,12 +85,12 @@ size_of_tree :: fn(path: string) -> u64 needs Alloc + Fs {
     if info.kind is not .Dir { return info.size }
     total: u64 = 0
     for p in subdirs(path) { total += size_of_tree(p) }
-    return total
+    total
 }
 
 modified :: fn(p: string) -> ?i64 needs Fs {
     info := Fs.lstat(p) else return null
-    return info.modified
+    info.modified
 }
 
 /// The paths of the entries of `p`, sorted.
@@ -101,14 +101,14 @@ subdirs :: fn(p: string) -> List(string) needs Alloc + Fs {
         out.push(join(p, e.name))
     }
     out.items.sort()
-    return out
+    out
 }
 
 /// How long ago `t` was, in nanoseconds (0 if unknown or in the future).
 age :: fn(c: ^const Cleaner, t: ?i64) -> u64 {
     v := t else return 0
     if c.now <= v { return 0 }
-    return (c.now - v).to(u64)
+    (c.now - v).to(u64)
 }
 
 stale :: fn(c: ^const Cleaner, t: ?i64) -> bool => c.policy.all or age(c, t) >= c.policy.older_than
@@ -131,14 +131,14 @@ delete :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
         }
     }
     c.report.bytes += size
-    return true
+    true
 }
 
 /// Removes a half-written temporary entry if it is old enough; true if it was one.
 tmp :: fn(c: ^Cleaner, path: string) -> bool needs Alloc + Fs + Proc {
     if not base_name(path).starts_with(".tmp-") { return false }
     if c.policy.all or age(c, modified(path)) >= TMP_MAX_AGE { _ = delete(c, path) }
-    return true
+    true
 }
 
 /// Cleans a directory of `<repo>/<tree>` package trees; returns the repositories that keep
@@ -173,7 +173,7 @@ trees :: fn(c: ^Cleaner, root: string) -> List(string) needs Alloc + Fs + Proc {
         if left is 0 and not c.policy.dry_run { _ = Fs.remove_dir(repo) }
         if left > 0 { kept.push(base_name(repo)) }
     }
-    return kept
+    kept
 }
 
 mirrors :: fn(c: ^Cleaner, db_root: string, kept: []const string) needs Alloc + Fs + Proc {
@@ -217,7 +217,7 @@ with_extension :: fn(p: string, ext: string) -> string needs Alloc {
     if d := dot {
         if slash is null or d > slash! { return str.format("{}.{}", p[0..d], ext) }
     }
-    return str.format("{}.{}", p, ext)
+    str.format("{}.{}", p, ext)
 }
 
 /// Cleans the cache directory `dir` as `policy` says.
@@ -240,7 +240,7 @@ clean :: fn(dir: string, policy: Policy) -> CleanReport needs Alloc + Clock + Fs
             }
         }
     }
-    return c.report
+    c.report
 }
 
 test "sizes read as people write them" {

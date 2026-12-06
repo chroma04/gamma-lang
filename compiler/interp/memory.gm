@@ -110,14 +110,14 @@ pub Memory :: struct {
 memory :: fn(data_base: u64, ptr_bytes: u64) -> Memory needs Alloc {
     limit := if ptr_bytes >= 8 { ~u64(0) } else { u64(1) << (ptr_bytes * 8) }
     base := (data_base + PAGE - 1) / PAGE * PAGE
-    return Memory(pages: list(Page), base: base, limit: limit, open: [CLASSES]usize(fill: 0), retired: list(usize), retired_head: 0, tombstones: 0)
+    Memory(pages: list(Page), base: base, limit: limit, open: [CLASSES]usize(fill: 0), retired: list(usize), retired_head: 0, tombstones: 0)
 }
 
 /// The address of the next new page, if the space has `n` more.
 next_pages :: fn(m: ^const Memory, n: u64) -> ?u64 {
     addr := m.base + u64(m.pages.len) * PAGE
     if n > (m.limit - addr) / PAGE { return null }
-    return addr
+    addr
 }
 
 /// A new zero-filled allocation of `size` bytes aligned to `align`: its base address.
@@ -172,7 +172,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
     }
     one := new(slot)
     for _ in 0..us(n) { m.pages.push(Page(slots: (one).cast([^]Slot), base: addr, shift: LARGE, count: 1, dead: 0)) }
-    return addr
+    addr
 }
 
 /// The page of `addr`, if it is one with slots.
@@ -180,7 +180,7 @@ alloc :: fn(m: ^Memory, size: u64, align: u64, kind: AllocKind, mutable: bool) -
 page_of :: fn(m: ^const Memory, addr: u64) -> ?^Page {
     p := (addr -% m.base) >> PAGE_BITS
     if p >= u64(m.pages.len) { return null }
-    return &m.pages.ptr[us(p)]
+    &m.pages.ptr[us(p)]
 }
 
 /// The slot of the allocation containing `addr` (or ending at it) and its base address.
@@ -191,14 +191,14 @@ locate :: fn(m: ^const Memory, addr: u64) -> ?(slot: ^Slot, base: u64) {
     s := &ss[us(i)]
     base := pg.base + (i << pg.shift)
     if not s.used or addr - base > s.size { return null }
-    return (slot: s, base: base)
+    (slot: s, base: base)
 }
 
 #inline
 aligned :: fn(addr: u64, align: u64) -> bool {
     if align <= 1 { return true }
     if align & (align - 1) is 0 { return addr & (align - 1) is 0 }
-    return addr % align is 0
+    addr % align is 0
 }
 
 /// The host memory of the `len` bytes at `addr`, if they are inside a live allocation
@@ -215,7 +215,7 @@ view :: fn(m: ^const Memory, addr: u64, len: u64, write: bool) -> ?[^]u8 {
     s := &ss[us(i)]
     off := rel - (i << pg.shift)
     if not s.live or len > s.size or off > s.size - len or (write and not s.mutable) { return null }
-    return (&s.data[us(off)]).cast([^]u8)
+    (&s.data[us(off)]).cast([^]u8)
 }
 
 /// Why the access of `len` bytes at `addr` aligned to `align` fails.
@@ -237,7 +237,7 @@ read :: fn(m: ^const Memory, addr: u64, len: u64, align: u64) -> MemError![]u8 {
     if aligned(addr, align) {
         if p := m.view(addr, len, false) { return p[0..us(len)] }
     }
-    return !m.fault(addr, len, align, false)
+    !m.fault(addr, len, align, false)
 }
 
 /// The `len` bytes at `addr` for writing (the allocation must be mutable).
@@ -247,7 +247,7 @@ write_view :: fn(m: ^const Memory, addr: u64, len: u64, align: u64) -> MemError!
     if aligned(addr, align) {
         if p := m.view(addr, len, true) { return p[0..us(len)] }
     }
-    return !m.fault(addr, len, align, true)
+    !m.fault(addr, len, align, true)
 }
 
 /// Copies `data` to `addr`.
@@ -282,7 +282,7 @@ kill :: fn(m: ^Memory, base: u64) -> bool needs Alloc {
         m.tombstones += usize(full)
         while m.tombstones > TOMBSTONES { m.drop_oldest() }
     }
-    return true
+    true
 }
 
 /// Drops the tombstones of the page retired first.
@@ -322,7 +322,7 @@ release_page :: fn(m: ^Memory, pi: usize) -> usize needs Alloc {
     }
     free(ss[0..per])
     pg.slots = null
-    return per
+    per
 }
 
 /// Releases everything the address space holds.
@@ -336,5 +336,5 @@ mem_deinit :: fn(m: ^Memory) needs Alloc {
 /// it ends): its base, size, kind and whether it is live.
 describe :: fn(m: ^const Memory, addr: u64) -> ?(base: u64, size: u64, kind: AllocKind, live: bool) {
     at := m.locate(addr) else return null
-    return (base: at.base, size: at.slot.size, kind: at.slot.kind, live: at.slot.live)
+    (base: at.base, size: at.slot.size, kind: at.slot.kind, live: at.slot.live)
 }

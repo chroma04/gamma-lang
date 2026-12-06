@@ -60,7 +60,7 @@ split_words :: fn(line: string, out: []string) -> ?usize {
         if n < out.len { out[n] = line[start..end] }
         n += 1
     }
-    return n
+    n
 }
 
 /// The most words a command may have.
@@ -88,7 +88,6 @@ parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> 
         checks.push(Check(name: name, argv: empty_slice(string)))
     }
     for i, s in enumerate(spans.items) { checks[i].argv = words[s.start..s.start + s.len] }
-    return
 }
 
 /// How many lines of output to show for a failed check.
@@ -126,7 +125,7 @@ report :: fn(name: string, out: process.Output, limit: Duration, verbose: bool) 
         }
     }
     show(if out.err.len > 0 { out.err.items } else { out.out.items }, SHOWN_LINES)
-    return false
+    false
 }
 
 usage :: fn() needs Err => eprint("usage: checks [--timeout DURATION] [--verbose] FILE\n")
@@ -193,7 +192,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
         if report(c.name, out, limit, verbose) { passed += 1 }
     }
     print("{} of {} checks passed\n", passed, checks.len)
-    return if passed is checks.len { 0 } else { 1 }
+    if passed is checks.len { 0 } else { 1 }
 }
 
 test "words, with quotes" {

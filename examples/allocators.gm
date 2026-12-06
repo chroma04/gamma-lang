@@ -31,7 +31,7 @@ track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     t.live += size
     t.peak = t.peak.max(t.live)
     t.allocs += 1
-    return p
+    p
 }
 
 // Refusing to resize in place makes containers allocate, copy and free instead.
@@ -70,7 +70,7 @@ checksum :: fn(n: usize) -> u32 needs Alloc {
     total: u32 = 0
     for b in bytes { total += u32(b) }
     for w in words { total += w }
-    return total
+    total
 }
 
 // ---- the four demonstrations -----------------------------------------------------------
@@ -130,7 +130,6 @@ main :: fn() needs Out + Alloc {
         }
     }
     print("heap allocations during that: {}\n", t4.allocs)
-    return
 }
 
 // ---- tests ---------------------------------------------------------------------------------

@@ -28,7 +28,7 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
         .Ident(_) if p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member())
         _ => return !p.expected("a declaration")
     }
-    return ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
+    ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
 }
 
 /// `T.f :: fn(…)`, a function in the namespace of type `T` (§7.10). Its name is `T.f`, a
@@ -44,7 +44,7 @@ parse_type_member :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
     if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)) }
     names := list(ast.Ident)
     names.push(name)
-    return ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
+    ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
 }
 
 /// `pub`, `pub(package)` or nothing (§3.3).
@@ -72,7 +72,7 @@ parse_test :: fn(p: ^Parser, bench: bool) -> Abort!ast.ItemKind needs Alloc {
     p.labels = list(string)
     body := p.parse_block()
     p.labels = saved
-    return ast.ItemKind.Test(ast.TestDecl(name: name, name_span: name_span, body: try body, bench: bench))
+    ast.ItemKind.Test(ast.TestDecl(name: name, name_span: name_span, body: try body, bench: bench))
 }
 
 /// `handler E for T [needs effects] { clauses }`.
@@ -90,7 +90,7 @@ parse_handler_decl :: fn(p: ^Parser) -> Abort!ast.HandlerDecl needs Alloc {
     p.labels = list(string)
     clauses := p.parse_clauses()
     p.labels = saved
-    return ast.HandlerDecl(
+    ast.HandlerDecl(
         params: params,
         effect_: effect_,
         for_ty: for_type,
@@ -125,7 +125,7 @@ parse_when_items :: fn(p: ^Parser) -> Abort!ast.WhenItems needs Alloc {
             else_ = try p.parse_top_block()
         }
     }
-    return ast.WhenItems(cond: cond, then: then, else_: else_, span: p.span_from(start))
+    ast.WhenItems(cond: cond, then: then, else_: else_, span: p.span_from(start))
 }
 
 /// `{ items }` of a top-level `when`. Errors are recovered item by item.
@@ -137,9 +137,8 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
     p.members("block", fn() -> Abort!() needs Alloc {
         items.push(try p.parse_item())
         p.expect_terminator("the declaration")
-        return
     })
-    return items.items
+    items.items
 }
 
 // ----- doc comments -----
@@ -168,7 +167,7 @@ doc_before :: fn(p: ^const Parser, item_lo: u32) -> ?string needs Alloc {
         if i > first { out.push('\n') }
         out.extend(p.docs[i].text)
     }
-    return out.items
+    out.items
 }
 
 /// True if no code precedes the comment on its line.
@@ -185,5 +184,5 @@ starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
         }
     }
     if lo is 0 { return true }
-    return p.toks[lo - 1].kind in (.Newline, .Punct(.LBrace))
+    p.toks[lo - 1].kind in (.Newline, .Punct(.LBrace))
 }

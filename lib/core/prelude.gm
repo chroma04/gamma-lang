@@ -228,14 +228,14 @@ SystemIoHandlers :: struct {}
 /// The result of a system read or write: a count, or an error code.
 io_result :: fn(n: i64) -> IoError!usize {
     if n >= 0 { return n.to(usize) }
-    return !io_error(n)
+    !io_error(n)
 }
 
 /// The result of a system call as it is: a handle or a value that uses all 63 bits (a file
 /// offset, or fields packed above the low 32 bits), never narrowed to `usize`; or an error.
 io_value :: fn(n: i64) -> IoError!i64 {
     if n >= 0 { return n }
-    return !io_error(n)
+    !io_error(n)
 }
 
 /// The error of the negative result `n` of a system call.
@@ -256,7 +256,7 @@ io_error :: fn(n: i64) -> IoError {
         11 => .TimedOut
         _ => .Unsupported
     }
-    return e
+    e
 }
 
 handler In for SystemIoHandlers {
@@ -268,7 +268,7 @@ handler In for SystemIoHandlers {
 system_terminal :: fn(fd: i32) -> ?TermSize {
     n := @term_size(fd)
     if n < 0 { return null }
-    return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
+    TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
 }
 
 handler Clock for SystemIoHandlers {
@@ -284,7 +284,6 @@ handler Rand for SystemIoHandlers {
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
     _ = try io_value(n)
-    return
 }
 
 /// The kind a system call reports (0 file, 1 directory, 2 symbolic link).
@@ -300,7 +299,7 @@ kind_from :: fn(code: i64) -> FileKind {
 /// A timeout as the system calls take it: nanoseconds, 0 for none.
 timeout_ns :: fn(d: ?Duration) -> u64 {
     if t := d { return t.ns.max(1) }
-    return 0
+    0
 }
 
 handler Fs for SystemIoHandlers {
@@ -392,7 +391,7 @@ stdio_flags :: fn(o: SpawnOptions) -> u32 {
     if o.clear_env { flags |= 64 }
     if o.group { flags |= 128 }
     if o.program is not null { flags |= 256 }
-    return flags
+    flags
 }
 
 handler Proc for SystemIoHandlers {
@@ -516,14 +515,14 @@ pub zip :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B)) {
 pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
     l := list(T)
     for x in it() { l.push(x) }
-    return l
+    l
 }
 
 /// The number of values the iterator `it` yields.
 pub count :: fn(T: type, it: fn() needs Yield(T)) -> usize {
     n: usize = 0
     for _ in it() { n += 1 }
-    return n
+    n
 }
 
 /// The value the iterator `it` yields at index `n` (counting from 0), or `null` if it
@@ -534,7 +533,7 @@ pub nth :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T {
         if i is n { return x }
         i += 1
     }
-    return null
+    null
 }
 
 /// The bytes of a string.
@@ -695,7 +694,7 @@ pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
 /// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
 pub empty_slice :: fn(T: type) -> []T {
     p := @align_of(T).to_ptr([^]T)!
-    return p[0..0]
+    p[0..0]
 }
 
 // Debug builds record which allocator made each block from `new` and `make`, and where,
@@ -716,7 +715,7 @@ pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T
     tag(raw, a, site)
     p := raw.cast(^T)
     p^ = init
-    return p
+    p
 }
 
 /// `n` objects of plain data, uninitialized.
@@ -726,7 +725,7 @@ pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> 
     a := Alloc.current()
     raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else Alloc.exhausted(@size_of(T) * n, @align_of(T))
     tag(raw, a, site)
-    return raw.cast([^]T)[0..n]
+    raw.cast([^]T)[0..n]
 }
 
 /// `n` objects of plain data, uninitialized, at an address that is a multiple of
@@ -737,7 +736,7 @@ pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @
     a := Alloc.current()
     raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) else Alloc.exhausted(@size_of(T) * n, align.max(@align_of(T)))
     tag(raw, a, site)
-    return raw.cast([^]T)[0..n]
+    raw.cast([^]T)[0..n]
 }
 
 /// `n` copies of `x`.
@@ -749,7 +748,7 @@ pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_loca
     tag(raw, a, site)
     s := raw.cast([^]T)[0..n]
     for i in 0..n { s[i] = x }
-    return s
+    s
 }
 
 /// A copy of `s` in memory from the current allocator, released with `free`.
@@ -761,7 +760,7 @@ pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location())
     tag(raw, a, site)
     d := raw.cast([^]T)[0..s.len]
     @copy_elems(d, s)
-    return d
+    d
 }
 
 /// Releases a slice obtained from `make`, `make_fill` or `dupe` under the current allocator.
@@ -804,13 +803,13 @@ pub RangeIncl :: struct(T: type) {
 // the type's positive half.
 range_len :: fn(T: type, r: Range(T)) -> usize where Int(T) {
     if r.hi <= r.lo { return 0 }
-    return (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize)
+    (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize)
 }
 
 // `r.len()` of an inclusive range: the number of values in `lo..=hi`, 0 when `hi < lo`.
 range_incl_len :: fn(T: type, r: RangeIncl(T)) -> usize where Int(T) {
     if r.hi < r.lo { return 0 }
-    return (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize) + 1
+    (r.hi.wrap(u128) -% r.lo.wrap(u128)).wrap(usize) + 1
 }
 
 /// Where a piece of source code is (§21.7): the result of `@location()`.
@@ -866,7 +865,7 @@ TestTracker :: struct {
 
 test_tracker :: fn() -> TestTracker {
     heap := heap_allocator()
-    return TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
+    TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
 }
 
 track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
@@ -874,7 +873,7 @@ track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     p := t.inner.vt.alloc(t.inner.data, size, align) else return null
     t.live += size
     with trapping(t.inner) { t.blocks.put(p.addr(), LiveBlock(size: size)) }
-    return p
+    p
 }
 
 track_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
@@ -914,7 +913,7 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
         }
         shown += 1
     }
-    return 1
+    1
 }
 
 // The test handlers of `In`, `Clock` and `Rand` (§12.9): empty input, a fake clock that
@@ -1026,7 +1025,7 @@ mem_fs :: fn() -> MemFs {
         MemFs(alloc: a, nodes: list(MemNode), files: list(MemOpen), dirs: list(MemDir))
     }
     _ = new_node(&m, true, 0, "", 0)
-    return m
+    m
 }
 
 /// Frees everything.
@@ -1066,7 +1065,7 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
     }) {
         m.nodes.push(node)
     }
-    return i
+    i
 }
 
 /// Copies `name` into the empty list `l`; on failure frees `l` and returns false.
@@ -1082,7 +1081,7 @@ fill_name :: fn(l: ^List(u8), name: string) -> bool {
             l.push(b)
         }
     }
-    return true
+    true
 }
 
 /// Frees a node's storage and its slot.
@@ -1106,7 +1105,7 @@ same_bytes :: fn(a, b: []const u8) -> bool {
     for i in 0..a.len {
         if a[i] is not b[i] { return false }
     }
-    return true
+    true
 }
 
 /// The linked child of directory `dir` called `name`.
@@ -1115,7 +1114,7 @@ find_child :: fn(m: ^MemFs, dir: usize, name: string) -> ?usize {
         n := &m.nodes.items[i]
         if n.used and n.linked and n.parent is dir and same_bytes(n.name.items, name) { return i }
     }
-    return null
+    null
 }
 
 has_children :: fn(m: ^MemFs, dir: usize) -> bool {
@@ -1123,7 +1122,7 @@ has_children :: fn(m: ^MemFs, dir: usize) -> bool {
         n := &m.nodes.items[i]
         if n.used and n.linked and n.parent is dir { return true }
     }
-    return false
+    false
 }
 
 /// The next component of `path` at or after `pos`, skipping empty ones and `.`.
@@ -1139,7 +1138,7 @@ next_component :: fn(path: string, pos: ^usize) -> ?string {
         return c
     }
     pos^ = i
-    return null
+    null
 }
 
 is_dot_dot :: fn(c: string) -> bool => c.len is 2 and c[0] is '.' and c[1] is '.'
@@ -1154,7 +1153,7 @@ resolve :: fn(m: ^MemFs, path: string) -> IoError!usize {
         if not m.nodes.items[cur].is_dir { return !.Other(20) }
         cur = find_child(m, cur, c) else return !.NotFound
     }
-    return cur
+    cur
 }
 
 /// Where a path would be: the directory that holds it and its name there. The root has
@@ -1180,7 +1179,7 @@ resolve_parent :: fn(m: ^MemFs, path: string) -> IoError!MemPath {
     }
     name := pending else return MemPath(parent: 0, name: "", root: true)
     if not m.nodes.items[cur].is_dir { return !.Other(20) }
-    return MemPath(parent: cur, name: name, root: false)
+    MemPath(parent: cur, name: name, root: false)
 }
 
 touch :: fn(m: ^MemFs, id: usize, now: i64) {
@@ -1219,7 +1218,7 @@ mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!Fil
         m.files.push(h)
     }
     node.opens += 1
-    return File(handle: m.files.items.len.to(i64))
+    File(handle: m.files.items.len.to(i64))
 }
 
 mem_close :: fn(m: ^MemFs, f: File) {
@@ -1234,7 +1233,7 @@ get_open :: fn(m: ^MemFs, f: File) -> IoError!^MemOpen {
     if f.handle < 1 or f.handle > m.files.items.len.to(i64) { return !.Other(9) }
     p := &m.files.items[(f.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
-    return p
+    p
 }
 
 mem_read :: fn(m: ^MemFs, f: File, buf: []u8) -> IoError!usize {
@@ -1248,7 +1247,7 @@ mem_read :: fn(m: ^MemFs, f: File, buf: []u8) -> IoError!usize {
     count := buf.len.min(size - start)
     buf[0..count].copy_from(n.data.items[start..start + count])
     p.pos += count.to(u64)
-    return count
+    count
 }
 
 mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usize {
@@ -1286,7 +1285,7 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
     if written is 0 { return !.NoSpace }
     p.pos += written.to(u64)
     n.modified = now
-    return written
+    written
 }
 
 mem_seek :: fn(m: ^MemFs, f: File, offset: i64, from: SeekFrom) -> IoError!u64 {
@@ -1299,13 +1298,13 @@ mem_seek :: fn(m: ^MemFs, f: File, offset: i64, from: SeekFrom) -> IoError!u64 {
     target := base +? offset else return !.InvalidInput
     if target < 0 { return !.InvalidInput }
     p.pos = target.to(u64)
-    return p.pos
+    p.pos
 }
 
 mem_stat :: fn(m: ^MemFs, path: string) -> IoError!FileInfo {
     n := &m.nodes.items[try resolve(m, path)]
     kind: FileKind = if n.is_dir { .Dir } else { .File }
-    return FileInfo(size: n.data.items.len.to(u64), kind: kind, modified: n.modified, mode: n.mode)
+    FileInfo(size: n.data.items.len.to(u64), kind: kind, modified: n.modified, mode: n.mode)
 }
 
 /// `canonical`: the absolute path of the node, from the root `/`. There are no links to
@@ -1334,19 +1333,17 @@ mem_canonical :: fn(m: ^MemFs, path: string, buf: []u8) -> IoError!usize {
         buf[end] = '/'
         a = m.nodes.items[a].parent
     }
-    return len
+    len
 }
 
 mem_set_mode :: fn(m: ^MemFs, path: string, mode: u32) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].mode = mode & 0o7777
-    return
 }
 
 mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
     id := try resolve(m, path)
     m.nodes.items[id].modified = ns
-    return
 }
 
 mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
@@ -1365,19 +1362,17 @@ mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
         }
     }
     n.modified = now
-    return
 }
 
 mem_sync :: fn(m: ^MemFs, f: File) -> IoError!() {
     _ = try get_open(m, f)
-    return
 }
 
 /// The working directory of the in-memory file system is its root, `/`.
 mem_cwd :: fn(buf: []u8) -> IoError!usize {
     if buf.len is 0 { return !.InvalidInput }
     buf[0] = '/'
-    return 1
+    1
 }
 
 mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1385,7 +1380,6 @@ mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if m.nodes.items[id].is_dir { return !.Other(21) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return
 }
 
 mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1394,7 +1388,6 @@ mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if find_child(m, p.parent, p.name) is not null { return !.AlreadyExists }
     _ = try new_node(m, true, p.parent, p.name, now)
     touch(m, p.parent, now)
-    return
 }
 
 mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
@@ -1404,7 +1397,6 @@ mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
     if has_children(m, id) { return !.Other(39) }
     touch(m, m.nodes.items[id].parent, now)
     unlink(m, id)
-    return
 }
 
 mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
@@ -1442,7 +1434,6 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
     touch(m, n.parent, now)
     touch(m, dest.parent, now)
     n.parent = dest.parent
-    return
 }
 
 mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
@@ -1455,14 +1446,14 @@ mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
         m.dirs.push(MemDir(open: true, node: id, next: 1))
     }
     m.nodes.items[id].opens += 1
-    return Dir(handle: m.dirs.items.len.to(i64))
+    Dir(handle: m.dirs.items.len.to(i64))
 }
 
 get_dir :: fn(m: ^MemFs, d: Dir) -> IoError!^MemDir {
     if d.handle < 1 or d.handle > m.dirs.items.len.to(i64) { return !.Other(9) }
     p := &m.dirs.items[(d.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
-    return p
+    p
 }
 
 /// The next entry, in the order of the node table. A name longer than `buf` is
@@ -1481,7 +1472,7 @@ mem_next_entry :: fn(m: ^MemFs, d: Dir, buf: []u8) -> IoError!?DirEntry {
         }
         p.next += 1
     }
-    return null
+    null
 }
 
 mem_close_dir :: fn(m: ^MemFs, d: Dir) {
@@ -1587,7 +1578,7 @@ find_listener :: fn(n: ^MemNet, port: u16) -> ?usize {
         l := &n.listeners.items[i]
         if l.open and l.port is port { return i }
     }
-    return null
+    null
 }
 
 /// The first unused port at or after `next_port`, wrapping from 65535 to 49152.
@@ -1599,21 +1590,21 @@ free_port :: fn(n: ^MemNet) -> IoError!u16 {
         if find_listener(n, p) is null { return p }
         tries += 1
     }
-    return !.Other(98)
+    !.Other(98)
 }
 
 get_sock :: fn(n: ^MemNet, s: Socket) -> IoError!^MemSock {
     if s.handle < 1 or s.handle > n.socks.items.len.to(i64) { return !.Other(9) }
     p := &n.socks.items[(s.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
-    return p
+    p
 }
 
 get_listener :: fn(n: ^MemNet, l: Listener) -> IoError!^MemListener {
     if l.handle < 1 or l.handle > n.listeners.items.len.to(i64) { return !.Other(9) }
     p := &n.listeners.items[(l.handle - 1).wrap(usize)]
     if not p.open { return !.Other(9) }
-    return p
+    p
 }
 
 mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
@@ -1634,12 +1625,12 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
     }) {
         n.listeners.push(l)
     }
-    return Listener(handle: n.listeners.items.len.to(i64))
+    Listener(handle: n.listeners.items.len.to(i64))
 }
 
 mem_local_port :: fn(n: ^MemNet, l: Listener) -> IoError!u16 {
     p := try get_listener(n, l)
-    return p.port
+    p.port
 }
 
 mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
@@ -1669,7 +1660,7 @@ mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
         pushed += 1
         n.listeners.items[li].backlog.push(client + 1)
     }
-    return Socket(handle: (client + 1).to(i64))
+    Socket(handle: (client + 1).to(i64))
 }
 
 mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
@@ -1681,7 +1672,7 @@ mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
         p.backlog.clear()
         p.head = 0
     }
-    return Socket(handle: (i + 1).to(i64))
+    Socket(handle: (i + 1).to(i64))
 }
 
 mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
@@ -1699,7 +1690,7 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
         sent += 1
     }
     if sent is 0 and bytes.len > 0 { return !.NoSpace }
-    return sent
+    sent
 }
 
 mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
@@ -1718,7 +1709,7 @@ mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
         p.inbox.clear()
         p.head = 0
     }
-    return count
+    count
 }
 
 /// Closes one end of a connection and drops what was waiting to be read there.
@@ -1743,12 +1734,10 @@ mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
             p.write_shut = true
         }
     }
-    return
 }
 
 mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
     _ = try get_sock(n, s)
-    return
 }
 
 mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
@@ -1766,7 +1755,7 @@ mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
     if prefix.len + count > buf.len { return !.InvalidInput }
     buf[0..prefix.len].copy_from(prefix)
     for i in 0..count { buf[prefix.len + i] = digits[count - 1 - i] }
-    return prefix.len + count
+    prefix.len + count
 }
 
 mem_close_listener :: fn(n: ^MemNet, l: Listener) {
@@ -1833,7 +1822,7 @@ run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
         t.blocks.deinit()
         return 1
     }
-    return leaked(&t)
+    leaked(&t)
 }
 
 // Running benchmarks (§3.9): `gamma bench` calls `run_bench` for each
@@ -1852,7 +1841,7 @@ bench_next_iters :: fn(iters: u64, elapsed: u64) -> u64 {
     if elapsed is 0 { return iters * 100 }
     next := iters * (BENCH_SAMPLE_NS + BENCH_SAMPLE_NS / 5) / elapsed + 1
     if next <= iters { return iters + 1 }
-    return next
+    next
 }
 
 /// Runs a benchmark: 0 if it completed, 1 if it failed.

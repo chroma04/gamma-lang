@@ -43,7 +43,7 @@ doc :: fn(t: ^kit.T, args: []const string) -> kit.Fail!kit.Output needs kit.Run 
     c := t.gamma([_]string("doc"))
     c.args(args)
     c.dir = t.cfg.root
-    return try t.run(c)
+    try t.run(c)
 }
 
 /// Like `doc`, and fails the test unless the command succeeds.
@@ -52,7 +52,7 @@ doc_ok :: fn(t: ^kit.T, args: []const string) -> kit.Fail!kit.Output needs kit.R
     if not out.success() {
         return !t.fail("`gamma doc {}` ended with {}:\n{}", str.join(args, " "), out.status, out.err)
     }
-    return out
+    out
 }
 
 /// Fails the test unless `actual` is the golden file `name`; with `BLESS=1` it
@@ -60,7 +60,6 @@ doc_ok :: fn(t: ^kit.T, args: []const string) -> kit.Fail!kit.Output needs kit.R
 check_golden :: fn(t: ^kit.T, name, actual: string) -> kit.Fail!() needs kit.Run {
     path := t.repo(str.format("tests/doc/golden/{}", name))
     if d := try t.golden("the generated output", path, actual) { return !t.fail("{}", d) }
-    return
 }
 
 fixture_markdown :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -69,7 +68,6 @@ fixture_markdown :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch(t.name)
     _ = try doc_ok(t, [_]string("--all", "-o", dir, FIXTURE))
     try check_golden(t, "index.md", try t.read(kit.join(dir, "index.md")))
-    return
 }
 
 /// `--brief` prints the signatures, to stdout or to the file of `-o`; with `--all`, of
@@ -89,7 +87,6 @@ fixture_brief :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("gamma doc --brief std/str", std.out, "\nsplit_once :: fn(s, sep: string)")
     to_dir := try doc(t, [_]string("--brief", "-o", dir, FIXTURE))
     try t.check(to_dir.code() is 1, "--brief -o <directory> ended with {}", to_dir.status)
-    return
 }
 
 fixture_html :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -97,7 +94,6 @@ fixture_html :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     _ = try doc_ok(t, [_]string("--all", "--format=html", "-o", dir, FIXTURE))
     try check_golden(t, "shapes.html", try t.read(kit.join(dir, "shapes.html")))
     try check_golden(t, "index.html", try t.read(kit.join(dir, "index.html")))
-    return
 }
 
 /// Whether `text` has a line that is exactly `line`.
@@ -105,7 +101,7 @@ has_line :: fn(text, line: string) -> bool {
     for l in str.lines(text) {
         if l is line { return true }
     }
-    return false
+    false
 }
 
 private_declarations_are_omitted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -115,7 +111,6 @@ private_declarations_are_omitted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(not has_line(out.out, heading), "{} should not be documented", hidden)
     }
     try t.check(has_line(out.out, "### `handler Events for ^Counter`"), "the handler of a public type is not documented")
-    return
 }
 
 html_is_escaped :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -123,7 +118,6 @@ html_is_escaped :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the page", out.out, "a &lt; b &amp;&amp; c &gt; d")
     try t.check(not str.contains(out.out, "a < b"), "an unescaped `<` in the page")
     try t.check(not str.contains(out.out, "<script"), "a script in the page")
-    return
 }
 
 output_is_deterministic :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -132,7 +126,6 @@ output_is_deterministic :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         b := try doc_ok(t, [_]string(format, FIXTURE))
         try t.check(a.out is b.out, "two runs with {} differ", format)
     }
-    return
 }
 
 missing_lists_undocumented_items :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -142,7 +135,6 @@ missing_lists_undocumented_items :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     try t.check(not str.contains(out.err, "`area`"), "{}", out.err)
     try t.check(not str.contains(out.err, "module"), "the fixture has module documentation: {}", out.err)
-    return
 }
 
 inline_markdown_and_headings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -161,7 +153,6 @@ inline_markdown_and_headings :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(str.contains(md, "#### Overview") and str.contains(md, "#### Details"), "headings:\n{}", md)
     try t.check(not has_line(md, "# Overview") and not has_line(md, "# Details"), "top-level headings:\n{}", md)
     try t.expect_contains("the page", md, "    # not a heading")
-    return
 }
 
 signature_with_backticks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -169,7 +160,6 @@ signature_with_backticks :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(kit.join(dir, "m.gm"), "/// After the fence.\npub X :: \"```\"\n")
     md := (try doc_ok(t, [_]string(dir))).out
     try t.expect_contains("the page", md, "````gamma\nX :: \"```\"\n````\n")
-    return
 }
 
 index_links_are_percent_encoded :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -181,7 +171,6 @@ index_links_are_percent_encoded :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     html_out := kit.join(dir, "html")
     _ = try doc_ok(t, [_]string("--all", "--format=html", "-o", html_out, kit.join(dir, "src")))
     try t.expect_contains("the HTML index", try t.read(kit.join(html_out, "index.html")), "href=\"my%20dir/a%23b%29.html\"")
-    return
 }
 
 /// The values of the `href` and `src` attributes in `html`.
@@ -223,13 +212,13 @@ HOSTILE :: [_]string(
 comment_lines :: fn(prefix, text: string) -> string needs Alloc {
     out := list(u8)
     for line in str.lines(text) { out.write("{}{}\n", prefix, line) }
-    return string(out.items)
+    string(out.items)
 }
 
 /// The lowercase form of `s` (ASCII only).
 lower :: fn(s: string) -> string needs Alloc {
     buf := make(u8, s.len)
-    return str.to_lower(s, buf)
+    str.to_lower(s, buf)
 }
 
 /// Checks one generated page: no tags that run code, no event handlers in tags, and only
@@ -269,7 +258,6 @@ check_page :: fn(t: ^kit.T, n: usize, html: string) -> kit.Fail!() needs kit.Run
         }
         try t.check(ok, "case {}: unsafe URL {} in {}", n, kit.quote(url), html)
     }
-    return
 }
 
 html_output_never_contains_active_content :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -294,13 +282,11 @@ html_output_never_contains_active_content :: fn(t: ^kit.T) -> kit.Fail!() needs 
         }
         n += 1
     }
-    return
 }
 
 cli_prints_one_module_to_stdout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try doc_ok(t, [_]string(FIXTURE))
     try t.expect_text("the page", try t.read(t.repo("tests/doc/golden/shapes.md")), out.out)
-    return
 }
 
 /// `std/MODULE` and `core` name library modules, unless a file or directory has the name.
@@ -321,7 +307,6 @@ cli_names_library_modules :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not str.contains(local.out, "split_once"), "the library's std/str won over a local directory")
     missing := try doc(t, [_]string("std/no_such_module"))
     try t.check(missing.code() is 1, "a missing module ended with {}", missing.status)
-    return
 }
 
 cli_writes_a_tree_with_an_index :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -335,7 +320,6 @@ cli_writes_a_tree_with_an_index :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         found += 1
     }
     try t.check(found >= 2, "{} files written", found)
-    return
 }
 
 cli_writes_a_single_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -343,13 +327,11 @@ cli_writes_a_single_file :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     file := kit.join(dir, "shapes.md")
     _ = try doc_ok(t, [_]string(FIXTURE, "-o", file))
     try t.check(str.strip_prefix(try t.read(file), "# Module `shapes`") is not null, "the file does not start with the module's heading")
-    return
 }
 
 cli_missing_warns_on_stderr :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try doc_ok(t, [_]string(FIXTURE, "--missing"))
     try t.expect_contains("stderr", out.err, "warning: public function `undocumented` has no doc comment")
-    return
 }
 
 cli_rejects_a_module_that_does_not_parse :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -358,7 +340,6 @@ cli_rejects_a_module_that_does_not_parse :: fn(t: ^kit.T) -> kit.Fail!() needs k
     out := try doc(t, [_]string(dir))
     try t.check(not out.success(), "a module that does not parse was documented")
     try t.expect_contains("stderr", out.err, "broken.gm")
-    return
 }
 
 cli_usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -369,7 +350,6 @@ cli_usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.check(not no_output.success(), "--all without -o was accepted")
     missing := try doc(t, [_]string("no/such/dir"))
     try t.check(not missing.success(), "a directory that does not exist was documented")
-    return
 }
 
 /// The regular files below `dir`, as paths relative to it.
@@ -382,7 +362,6 @@ files_below :: fn(t: ^kit.T, dir: string, out: ^List(string)) -> kit.Fail!() nee
         out.push(dupe(rel))
     }
     out.items.sort()
-    return
 }
 
 std_reference_is_current :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -412,5 +391,4 @@ std_reference_is_current :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         if not found { stale.write("obsolete: docs/std/{}\n", p) }
     }
     try t.check(stale.len is 0, "{}\n\n{}", how, string(stale.items))
-    return
 }

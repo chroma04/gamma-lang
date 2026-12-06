@@ -30,7 +30,7 @@ Options :: struct {
 
 matches :: fn(line, pattern: string, ignore_case: bool) -> bool {
     if ignore_case { return str.find_ignore_case(line, pattern) is not null }
-    return str.contains(line, pattern)
+    str.contains(line, pattern)
 }
 
 // Searches one file and prints what the options ask for. Returns the number of
@@ -54,7 +54,7 @@ search :: fn(file, pattern: string, opts: Options) -> IoError!u32 needs Fs + All
         if opts.prefix_names { print("{}:", file) }
         print("{}\n", found)
     }
-    return found
+    found
 }
 
 usage :: fn() needs Err {
@@ -127,7 +127,7 @@ run :: fn(buf: []u8, file, pattern: string, opts: Options) -> string needs Fs + 
     with &cap {
         _ = ok(search(file, pattern, opts))
     }
-    return io.text(&cap)
+    io.text(&cap)
 }
 
 test "prints matching lines with numbers" {

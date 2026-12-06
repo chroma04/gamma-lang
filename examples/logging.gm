@@ -49,7 +49,7 @@ process :: fn(orders: []const Order) -> u64 needs Log + Abort {
         total += u64(o.qty) * u64(o.cents)
         Log.log(.Info, o.id, "priced")
     }
-    return total
+    total
 }
 
 // Counts records per level and passes each one on to the handler outside the `with`.
@@ -72,7 +72,7 @@ run_batch :: fn(orders: []const Order) -> ?u64 needs Log {
             break null
         }
     }
-    return with stop { process(orders) }
+    with stop { process(orders) }
 }
 
 report :: fn(label: string, stats: ^const Stats) needs Out {

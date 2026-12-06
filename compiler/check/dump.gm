@@ -31,11 +31,11 @@ pub tir_dump :: fn(s: ^Sema) -> string needs Alloc {
         if x.file is not y.file { return x.file < y.file }
         if x.lo is not y.lo { return x.lo < y.lo }
         if x.hi is not y.hi { return x.hi < y.hi }
-        return a^ < b^
+        a^ < b^
     })
     d := Dump(s: s, out: list(u8), fn_id: 0)
     for f in order { d.write_fn(f) }
-    return d.out.items
+    d.out.items
 }
 
 /// How the dump names function `f`: `name@path:line:col`, and an instance of a generic
@@ -48,14 +48,14 @@ fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
         return str.format("{}[{}]", fn_label(s, inst.template), str.join(args.items, ", "))
     }
     if sig.span is source.DUMMY { return sig.name }
-    return str.format("{}@{}", sig.name, place(s, sig.span))
+    str.format("{}@{}", sig.name, place(s, sig.span))
 }
 
 /// `path:line:col` of the start of `span`.
 place :: fn(s: ^Sema, span: source.Span) -> string needs Alloc {
     file := s.l.sm.file(span.file)
     lc := file.line_col(span.lo)
-    return str.format("{}:{}:{}", file.path, lc.line, lc.col)
+    str.format("{}:{}:{}", file.path, lc.line, lc.col)
 }
 
 Dump :: struct {
@@ -105,7 +105,7 @@ write_fn :: fn(d: ^Dump, f: u32) needs Alloc {
 local_text :: fn(d: ^Dump, l: u32) -> string needs Alloc {
     locals := d.s.defs[d.fn_id].locals
     if usize(l) < locals.len { return str.format("{} {}", l, locals[l].name) }
-    return str.format("{} ?", l)
+    str.format("{} ?", l)
 }
 
 target_text :: fn(t: tir.Target) -> string needs Alloc => match t {
@@ -419,14 +419,14 @@ write_text :: fn(d: ^Dump, w: tir.WriteExpr) -> string needs Alloc {
             spec_text(spec, &h)
         }
     }
-    return h.items
+    h.items
 }
 
 escaped :: fn(prefix: string, bytes: []const u8) -> string needs Alloc {
     out := list(u8)
     out.extend(prefix)
     syntax.escape_bytes(bytes, &out)
-    return out.items
+    out.items
 }
 
 binop_text :: fn(op: tir.BinOp) -> string needs Alloc => match op {

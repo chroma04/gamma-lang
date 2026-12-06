@@ -22,7 +22,7 @@ echo_once :: fn(conn: net.Socket) -> IoError!usize needs Net {
     n := try conn.recv(buf[..])
     for i in 0..n { buf[i] = ascii.to_upper(buf[i]) }
     try net.send_all(conn, buf[0..n])
-    return n
+    n
 }
 
 /// Accepts one client and echoes until it is done. Returns the total number of bytes.
@@ -35,7 +35,7 @@ serve :: fn(listener: net.Listener) -> IoError!usize needs Net {
         if n is 0 { break }
         total += n
     }
-    return total
+    total
 }
 
 /// The server thread's argument and result. The thread writes `echoed` or `failed`
@@ -61,7 +61,7 @@ ask :: fn(sock: net.Socket, line: string, reply: []u8) -> IoError!string needs N
     try net.send_all(sock, line)
     got := reply[0..line.len]
     try net.recv_exact(sock, got)
-    return got
+    got
 }
 
 main :: fn() -> IoError!() needs Out + Net + Sys {

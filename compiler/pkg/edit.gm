@@ -15,7 +15,7 @@ pub NewDep :: union {
 /// `text` with each line end as a single `\n` (the edited manifest is written that way).
 normalize_newlines :: fn(text: string) -> string needs Alloc {
     if str.find(text, "\r\n") is null { return text }
-    return str.replace_alloc(text, "\r\n", "\n")
+    str.replace_alloc(text, "\r\n", "\n")
 }
 
 /// The lines of `text`, each with its line end.
@@ -29,7 +29,7 @@ split_lines :: fn(text: string) -> List(string) needs Alloc {
         }
     }
     if start < text.len { lines.push(text[start..]) }
-    return lines
+    lines
 }
 
 /// What the header line `line` names (`dependencies` for `[dependencies]`), if it is a
@@ -42,18 +42,18 @@ header_of :: fn(line: string) -> ?string needs Alloc {
     if inner.len >= 2 and (inner[0] is '"' or inner[0] is '\'') and inner[inner.len - 1] is inner[0] {
         return inner[1..inner.len - 1]
     }
-    return inner
+    inner
 }
 
 is_header :: fn(line: string) -> bool needs Alloc {
     t := load.trim_ascii(line)
-    return t.starts_with("[")
+    t.starts_with("[")
 }
 
 /// Whether `line` holds no entry: blank, or only a comment.
 is_blank_or_comment :: fn(line: string) -> bool {
     t := load.trim_ascii(line)
-    return t.len is 0 or t.starts_with("#")
+    t.len is 0 or t.starts_with("#")
 }
 
 /// The key a line starts, if it is `key = …`.
@@ -66,7 +66,7 @@ key_of :: fn(line: string) -> ?string needs Alloc {
     if k.len > 0 and k[0] is not '"' and k[0] is not '\'' {
         if dot := str.find(k, ".") { return load.trim_ascii(k[0..dot]) }
     }
-    return k
+    k
 }
 
 /// How many lines, from `at`, the entry that starts there takes: a value may span lines
@@ -95,7 +95,7 @@ entry_lines :: fn(lines: []const string, at: usize) -> usize {
         i += 1
         if depth <= 0 { break }
     }
-    return n
+    n
 }
 
 /// The range of lines `[header + 1, end)` of the table `[name]`, with the index of its
@@ -110,7 +110,7 @@ table_range :: fn(lines: []const string, name: string) -> ?(header: usize, end: 
             }
         }
     }
-    return null
+    null
 }
 
 inline_value :: fn(dep: NewDep) -> string needs Alloc {
@@ -130,7 +130,7 @@ inline_value :: fn(dep: NewDep) -> string needs Alloc {
         }
     }
     out.extend(" }")
-    return out.items
+    out.items
 }
 
 /// `text` with the dependency `name` added to `[dependencies]`, which is created if missing.
@@ -174,7 +174,7 @@ add_dependency :: fn(original: string, name: string, dep: NewDep) -> string!stri
     }
     out.extend("[dependencies]\n")
     out.extend(entry)
-    return out.items
+    out.items
 }
 
 /// `text` without the dependency `name`.
@@ -214,14 +214,14 @@ remove_dependency :: fn(original: string, name: string) -> string!string needs A
         while first > 0 and is_blank_or_comment(lines[first - 1]) { first -= 1 }
         return join_without(lines.items, first, r.end)
     }
-    return !missing
+    !missing
 }
 
 join_without :: fn(lines: []const string, from, to: usize) -> string needs Alloc {
     out := list(u8)
     for l in lines[0..from] { out.extend(l) }
     for l in lines[to..] { out.extend(l) }
-    return out.items
+    out.items
 }
 
 test "an added dependency keeps the comments" {

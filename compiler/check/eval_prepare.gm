@@ -56,7 +56,7 @@ prepare :: fn(s: ^Sema, e: ^Expr) -> bool needs Load {
             }
         }
     }
-    return true
+    true
 }
 
 /// Checks `f`'s body now if it is still pending. Returns `false` if it cannot have one
@@ -91,5 +91,5 @@ ensure_body :: fn(s: ^Sema, f: u32, span: source.Span) -> bool needs Load {
     // A nested function or literal of the function being checked gets its body when that
     // function is finished.
     s.error(span, str.format("this compile-time evaluation calls `{}`, which is nested in the function being checked; it cannot run before that function is complete", sig.name))
-    return false
+    false
 }

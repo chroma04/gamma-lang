@@ -138,7 +138,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
         name: ?string = if names.len > 0 { names[k] } else { null }
         parts.push(SpreadPart(name: name, value: proj))
     }
-    return parts.items
+    parts.items
 }
 
 /// The length and element type of an array that a spread may expand (§11.4): `[N]T` or
@@ -161,7 +161,7 @@ spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?(len: u64, elem: Ty
 /// Element `i` of the array `base` (a constant index, so never checked).
 array_element :: fn(s: ^Sema, base: ^Expr, elem: Ty, i: u64, span: source.Span) -> ^Expr needs Alloc {
     index := tir.mk(s.tys.usize_ty(), .Int(bigint.from_u64(i)), span)
-    return tir.mk(elem, .Index(base, index, false), span)
+    tir.mk(elem, .Index(base, index, false), span)
 }
 
 /// For a spread that passes a tuple whole (as rest arguments or a template's values): an
@@ -281,5 +281,5 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             }
         }
     }
-    return written.items
+    written.items
 }

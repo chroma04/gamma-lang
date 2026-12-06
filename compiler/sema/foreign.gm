@@ -9,7 +9,7 @@ pub sys_set :: fn(s: ^Sema) -> EffectSet needs Load {
     sys := s.sys_effect() else return types.empty_effects()
     one := list(EffectRef)
     one.push(EffectRef(eff: sys, args: empty_slice(types.GenericArg)))
-    return types.effect_set(one.items)
+    types.effect_set(one.items)
 }
 
 /// The core library's `Sys` effect.
@@ -17,7 +17,7 @@ pub sys_effect :: fn(s: ^Sema) -> ?u32 needs Load {
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, "Sys") else return null
     .Effect(e) := s.resolve_decl(d) else return null
-    return e
+    e
 }
 
 /// True if every effect in `set` is `Sys`.
@@ -26,7 +26,7 @@ pub within_sys :: fn(s: ^Sema, set: ^const EffectSet) -> bool needs Load {
     for e in set.effects {
         if sys is not e.eff { return false }
     }
-    return true
+    true
 }
 
 /// `#global name: T = e` (§19.3).
@@ -170,7 +170,7 @@ escape_debug :: fn(name: string) -> string needs Alloc {
         }
         rest = rest[r.len..]
     }
-    return out.items
+    out.items
 }
 
 /// The library and symbol of foreign function `f`.
@@ -178,7 +178,7 @@ pub foreign_info :: fn(s: ^const Sema, f: u32) -> ForeignFn {
     for x in s.foreign_fns {
         if x.fn_id is f { return x }
     }
-    return ForeignFn(fn_id: f, lib: "c", link_name: s.fns[f].name)
+    ForeignFn(fn_id: f, lib: "c", link_name: s.fns[f].name)
 }
 
 /// Reports that gamma cannot check `what` yet; the declaration has no value.
@@ -214,7 +214,7 @@ declare_foreign_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, sig: ^const a
         tir.FnDef(kind: .Foreign, params: params.items, locals: locals.items, body: null),
     )
     if sig.variadic { s.variadic_fns.push(f) }
-    return f
+    f
 }
 
 /// The convention named by `#callconv(.X)` (§19.2), as whether it is `.Win64`; `.SysV` is
@@ -281,7 +281,7 @@ callconv_fn_ptr :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         s.error(span, "a function pointer type with a calling convention other than C must have effects at most `{Sys}` (§19.2)")
         return s.tys.error()
     }
-    return s.tys.intern(.FnPtr(types.FnTy(params: sig.params, ret: sig.ret, effects: sig.effects, win64: true)))
+    s.tys.intern(.FnPtr(types.FnTy(params: sig.params, ret: sig.ret, effects: sig.effects, win64: true)))
 }
 
 /// `#export("sym")` on the function `f` (§19.4): its signature must be C-compatible and its
@@ -359,7 +359,7 @@ pub source_location_ty :: fn(s: ^Sema) -> ?Ty needs Load {
     prelude := s.l.prelude else return null
     d := s.l.lookup(prelude, "SourceLocation") else return null
     .Type(t) := s.resolve_decl(d) else return null
-    return t
+    t
 }
 
 /// Whether `t` is C-compatible (§19.1). `in_struct` allows arrays (as struct fields).

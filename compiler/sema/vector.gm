@@ -32,7 +32,7 @@ pub vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Load
     if bytes > MAX_VECTOR_BYTES {
         return str.format("a vector holds at most {} bytes; {} lanes of `{}` are {}", MAX_VECTOR_BYTES, len, s.show(elem), bytes)
     }
-    return null
+    null
 }
 
 /// Why `len` elements of `elem` do not make a math vector, if they do not.
@@ -41,7 +41,7 @@ math_vector_shape_error :: fn(s: ^Sema, len: u64, elem: Ty) -> ?string needs Loa
         return str.format("a math vector's elements are integers or floats, not `{}`", s.show(elem))
     }
     if len < 2 or len > 4 { return str.format("a math vector has 2, 3 or 4 elements, not {}", len) }
-    return null
+    null
 }
 
 /// `#simd [N]T` or `#vec [N]T`: `attrs` are the attributes before the array type `inner`.
@@ -96,5 +96,5 @@ pub vector_type :: fn(s: ^Sema, module: usize, attrs: []const ast.Attribute, inn
         s.error(span, msg)
         return tys.error()
     }
-    return tys.simd(n, elem)
+    tys.simd(n, elem)
 }

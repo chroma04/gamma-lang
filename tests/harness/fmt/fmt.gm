@@ -54,21 +54,21 @@ format :: fn(t: ^kit.T, src: string) -> kit.Fail!Formatted needs kit.Run {
     c := t.gamma([_]string("fmt", "-"))
     c.stdin(src)
     out := try t.run(c)
-    return Formatted(ok: out.success(), text: out.out, err: out.err)
+    Formatted(ok: out.success(), text: out.out, err: out.err)
 }
 
 /// `src` formatted; the test fails if the formatter refuses it.
 format_ok :: fn(t: ^kit.T, src: string) -> kit.Fail!string needs kit.Run {
     f := try format(t, src)
     if not f.ok { return !t.fail("cannot format {}: {}", kit.quote(src), f.err) }
-    return f.text
+    f.text
 }
 
 /// The tokens of `src`, as `gamma lex` prints them without positions: one per line.
 /// `src` is written to `file`, a file of the test's own.
 tokens :: fn(t: ^kit.T, file: string, src: string) -> kit.Fail!string needs kit.Run {
     try t.write(file, src)
-    return tokens_of_file(t, file)
+    tokens_of_file(t, file)
 }
 
 /// The tokens of the text in `file`, which is only read: the files of the corpus are in
@@ -81,7 +81,7 @@ tokens_of_file :: fn(t: ^kit.T, file: string) -> kit.Fail!string needs kit.Run {
         text.extend(sp.after)
         text.push('\n')
     }
-    return string(text.items)
+    string(text.items)
 }
 
 /// The file `name` in the directory of the running test.
@@ -97,7 +97,6 @@ expect_format :: fn(t: ^kit.T, input, expected: string) -> kit.Fail!() needs kit
     before := try tokens(t, work_file(t, "before.gm"), input)
     after := try tokens(t, work_file(t, "after.gm"), out)
     try t.expect_text(str.format("the tokens of {}", kit.quote(input)), before, after)
-    return
 }
 
 /// The `.gm` files below `dir`, in name order.
@@ -107,7 +106,6 @@ gm_files :: fn(t: ^kit.T, dir: string, out: ^List(string)) -> kit.Fail!() needs 
         if e.kind is .File and str.strip_suffix(e.path, ".gm") is not null { out.push(dupe(e.path)) }
     }
     out.items.sort()
-    return
 }
 
 corpus_keeps_tokens_and_is_idempotent :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -132,7 +130,6 @@ corpus_keeps_tokens_and_is_idempotent :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
         try t.expect_text(str.format("{}: a second pass", path), f.text, again)
     }
     try t.check(formatted > 250, "only {} files were formatted", formatted)
-    return
 }
 
 /// The library is kept in the formatter's style: run `gamma fmt lib` after editing it.
@@ -141,13 +138,11 @@ library_is_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     c.dir = t.cfg.root
     out := try t.run(c)
     try t.check(out.success(), "not formatted (run `gamma fmt lib`):\n{}{}", out.out, out.err)
-    return
 }
 
 crlf_input_gives_lf_output_inside_block_comments_too :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try format_ok(t, "x := 1 /* a\r\n b */\r\ny := 2\r\n")
     try t.expect_text("the output", "x := 1 /* a\n b */\ny := 2\n", out)
-    return
 }
 
 /// `..` next to `..` would join into `...` and `.`.
@@ -159,14 +154,12 @@ tokens_that_lex_differently_when_joined_stay_apart :: fn(t: ^kit.T) -> kit.Fail!
         after := try tokens(t, work_file(t, "after.gm"), f.text)
         try t.expect_text("the tokens", before, after)
     }
-    return
 }
 
 else_chains_after_blocks_align_with_their_statement :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     src := "f :: fn() {\n    when A { g() }\n        else when B { h() }\n        else { k() }\n    if c {\n        g()\n    }\n    else { h() }\n    x := if c { 1 }\n        else { 2 }\n}\n"
     want := "f :: fn() {\n    when A { g() }\n    else when B { h() }\n    else { k() }\n    if c {\n        g()\n    }\n    else { h() }\n    x := if c { 1 }\n        else { 2 }\n}\n"
     try expect_format(t, src, want)
-    return
 }
 
 lexical_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -175,14 +168,12 @@ lexical_errors_are_reported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the message", f.err, "unterminated")
     g := try format(t, "a == b\n")
     try t.check(not g.ok, "`==` was formatted")
-    return
 }
 
 missing_final_newline_is_added :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("a declaration", "a :: 1\n", try format_ok(t, "a :: 1"))
     try t.expect_text("a function", "f :: fn() {\n    g()\n}\n", try format_ok(t, "f :: fn() {\n    g()\n}"))
     try t.expect_text("a comment", "a :: 1 // done\n", try format_ok(t, "a :: 1 // done"))
-    return
 }
 
 /// The lines are aligned at the same source column but indented differently, so the
@@ -197,7 +188,6 @@ aligned_padding_is_decided_the_same_after_reindenting :: fn(t: ^kit.T) -> kit.Fa
         again := try format_ok(t, once)
         try t.expect_text(str.format("a second pass over {}", kit.quote(src)), once, again)
     }
-    return
 }
 
 directory_walk_skips_hidden_directories_and_package_target :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -216,14 +206,12 @@ directory_walk_skips_hidden_directories_and_package_target :: fn(t: ^kit.T) -> k
     // A file named explicitly is always formatted.
     _ = try t.run_ok(t.gamma([_]string("fmt", kit.join(root, "target/a.gm"))))
     try t.check((try t.read(kit.join(root, "target/a.gm"))) is not ugly, "a file named explicitly was not formatted")
-    return
 }
 
 dot_after_a_space_at_line_start_stays_apart :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // `. p` is not a continuation line; gluing it to `p` would turn it into one (§2.8) and
     // change the indentation the second time around.
     try expect_format(t, "f :: fn() {\n    if b {\n.        p.q = 1\n    }\n}\n", "f :: fn() {\n    if b {\n        . p.q = 1\n    }\n}\n")
-    return
 }
 
 binary_operators_get_spaces :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -233,7 +221,6 @@ binary_operators_get_spaces :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f :: fn(a:i32)->i32=>a\n", "f :: fn(a: i32) -> i32 => a\n")
     try expect_format(t, "c = a and b or not d\n", "c = a and b or not d\n")
     try expect_format(t, "c = a   is   not b\nd = x not   in y\n", "c = a is not b\nd = x not in y\n")
-    return
 }
 
 unary_and_postfix_operators_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -246,7 +233,6 @@ unary_and_postfix_operators_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.
     try expect_format(t, "return - 1\n", "return -1\n")
     try expect_format(t, "f(-1, - x, ! e)\n", "f(-1, -x, !e)\n")
     try expect_format(t, "return ! . NotFound\n", "return !.NotFound\n")
-    return
 }
 
 ranges_and_dots_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -255,7 +241,6 @@ ranges_and_dots_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x = a . b . c ( )\n", "x = a.b.c()\n")
     try expect_format(t, "f(a, .. rest)\n", "f(a, ..rest)\n")
     try expect_format(t, "c = .Red\nd = f( .Red )\n", "c = .Red\nd = f(.Red)\n")
-    return
 }
 
 commas_semicolons_and_colons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -264,7 +249,6 @@ commas_semicolons_and_colons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x : i32 = 1\n", "x: i32 = 1\n")
     try expect_format(t, "struct { a : i32 ; b :u8 }\n", "struct { a: i32; b: u8 }\n")
     try expect_format(t, "MASK :: u32(0xFF)\n", "MASK :: u32(0xFF)\n")
-    return
 }
 
 brackets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -275,7 +259,6 @@ brackets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x = @size_of ( T )\n", "x = @size_of(T)\n")
     try expect_format(t, "#align ( 8 )\nS :: struct { }\n", "#align(8)\nS :: struct {}\n")
     try expect_format(t, "x = f ( ) ( 1 )\n", "x = f()(1)\n")
-    return
 }
 
 braces :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -284,7 +267,6 @@ braces :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "S :: struct { }\n", "S :: struct {}\n")
     try expect_format(t, "f :: fn ( ) {\n}\n", "f :: fn() {\n}\n")
     try expect_format(t, "x = f({ a })\n", "x = f({ a })\n")
-    return
 }
 
 types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -297,13 +279,11 @@ types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n")
     try expect_format(t, "h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n")
     try expect_format(t, "x = f ( ) !\ny = z ^ . w\n", "x = f()!\ny = z^.w\n")
-    return
 }
 
 effect_sets_are_tight :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f :: fn() needs Out + Err { }\n", "f :: fn() needs Out + Err {}\n")
     try expect_format(t, "f :: fn() needs not  { }\n", "f :: fn() needs not {}\n")
-    return
 }
 
 indentation_follows_brackets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -312,20 +292,17 @@ indentation_follows_brackets :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := [\n1,\n2,\n]\n", "x := [\n    1,\n    2,\n]\n")
     try expect_format(t, "if a {\n  x\n} else {\n  y\n}\n", "if a {\n    x\n} else {\n    y\n}\n")
     try expect_format(t, "f(g(\na\n))\n", "f(g(\n    a\n))\n")
-    return
 }
 
 continuation_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := a +\nb\n", "x := a +\n    b\n")
     try expect_format(t, "x := obj\n.a()\n.b()\n", "x := obj\n    .a()\n    .b()\n")
     try expect_format(t, "if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n")
-    return
 }
 
 aligned_parameters_stay_aligned :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f :: fn(a: i32,\n        b: i32) {\n  x\n}\n", "f :: fn(a: i32,\n        b: i32) {\n    x\n}\n")
     try expect_format(t, "    f :: fn(a: i32,\n            b: i32) {\n  x\n}\n", "f :: fn(a: i32,\n        b: i32) {\n    x\n}\n")
-    return
 }
 
 blank_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -336,7 +313,6 @@ blank_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "a   \nb\t\n", "a\nb\n")
     try expect_format(t, "", "")
     try expect_format(t, "\n\n", "")
-    return
 }
 
 comments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -350,35 +326,29 @@ comments :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := /* c */ 1\n", "x := /* c */ 1\n")
     try expect_format(t, "  /* a\n   b */\nx\n", "/* a\n   b */\nx\n")
     try expect_format(t, "f {\n  x\n  // end\n}\n", "f {\n    x\n    // end\n}\n")
-    return
 }
 
 aligned_columns_are_kept :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "a    :: 1\nbcde :: 2\n", "a    :: 1\nbcde :: 2\n")
     try expect_format(t, "match x {\n.A     => 1\n.Bcdef => 2\n}\n", "match x {\n    .A     => 1\n    .Bcdef => 2\n}\n")
-    return
 }
 
 literals_are_verbatim :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x = \"a  +  b\"\ny = `raw\n   text`\n", "x = \"a  +  b\"\ny = `raw\n   text`\n")
     try expect_format(t, "x = 0x1_F + 1.5e3f32 + 'a'\n", "x = 0x1_F + 1.5e3f32 + 'a'\n")
     try expect_format(t, "x = c\"hi\"\n", "x = c\"hi\"\n")
-    return
 }
 
 padding_is_kept_only_when_it_aligns :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f   :: fn() {}\n", "f :: fn() {}\n")
     try expect_format(t, "a    :: 1\nbcd  :: 2\n", "a    :: 1\nbcd  :: 2\n")
     try expect_format(t, "P :: struct {\n    x:    i32,\n    yy:   i32,\n}\n", "P :: struct {\n    x:    i32,\n    yy:   i32,\n}\n")
-    return
 }
 
 pattern_bindings_starting_with_a_dot_are_statements :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n")
-    return
 }
 
 a_variant_starting_a_block_is_not_a_continuation :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    }\n    return k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    }\n    return k\n}\n")
-    return
 }

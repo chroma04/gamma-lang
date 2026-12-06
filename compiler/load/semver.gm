@@ -51,7 +51,7 @@ SemStep :: struct {
 /// A character in single quotes, with `\0`, `\'`, `\\`, `\n`, `\t` and `\r` escaped.
 quoted_char :: fn(text: string) -> string needs Alloc {
     c := first_char(text)
-    return match c {
+    match c {
         0 => "'\\0'"
         '\'' => "'\\''"
         '\\' => "'\\\\'"
@@ -70,7 +70,7 @@ char_len :: fn(s: string) -> usize {
     if s.len is 0 { return 0 }
     b := s[0]
     n: usize = if b < 0x80 { 1 } else if b >= 0xF0 { 4 } else if b >= 0xE0 { 3 } else { 2 }
-    return if n > s.len { s.len } else { n }
+    if n > s.len { s.len } else { n }
 }
 
 sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
@@ -84,20 +84,20 @@ sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
     }
     if len > 0 { return SemStep(value: value, rest: input[len..]) }
     if input.len > 0 { return !str.format("unexpected character {} while parsing {}", quoted_char(input), sem_pos_name(pos)) }
-    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
+    !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
 /// The text after a wildcard `*`, `x` or `X` at the start of `input`.
 sem_wildcard :: fn(input: string) -> ?(ch: u8, rest: string) {
     c := input.get(0) else return null
     if c in ('*', 'x', 'X') { return (ch: c, rest: input[1..]) }
-    return null
+    null
 }
 
 sem_dot :: fn(input: string, pos: SemPos) -> string!string needs Alloc {
     if input.starts_with(".") { return input[1..] }
     if input.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(input), sem_pos_name(pos)) }
-    return !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
+    !str.format("unexpected end of input while parsing {}", sem_pos_name(pos))
 }
 
 /// A pre-release or build identifier: dot-separated segments of `[0-9A-Za-z-]`. Returns
@@ -163,7 +163,7 @@ pub parse_version :: fn(text: string) -> string!Version needs Alloc {
         rest = id.rest
     }
     if rest.len > 0 { return !str.format("unexpected character {} after {}", quoted_char(rest), sem_pos_name(pos)) }
-    return v
+    v
 }
 
 /// A comparator and the position it ended at, and the rest of the text.
@@ -176,7 +176,7 @@ SemComparator :: struct {
 trim_spaces :: fn(s: string) -> string {
     i: usize = 0
     while s.get(i) is ' ' { i += 1 }
-    return s[i..]
+    s[i..]
 }
 
 sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
@@ -253,7 +253,7 @@ sem_comparator :: fn(input: string) -> string!SemComparator needs Alloc {
         text = id.rest
     }
     text = trim_spaces(text)
-    return SemComparator(cmp: Comparator(op: op, major: major.value, minor: minor, patch: patch, pre: pre), pos: pos, rest: text)
+    SemComparator(cmp: Comparator(op: op, major: major.value, minor: minor, patch: patch, pre: pre), pos: pos, rest: text)
 }
 
 /// Parses a version requirement (`VersionReq::parse`).
@@ -288,7 +288,7 @@ pub parse_version_req :: fn(input: string) -> string!VersionReq needs Alloc {
         if depth + 1 is 31 { return !"excessive number of version comparators" }
         depth += 1
     }
-    return req
+    req
 }
 
 // ---------------------------------------------------------------------------------
@@ -301,7 +301,7 @@ pub version_string :: fn(v: Version) -> string needs Alloc {
     out.write("{}.{}.{}", v.major, v.minor, v.patch)
     if v.pre.len > 0 { out.write("-{}", v.pre) }
     if v.build.len > 0 { out.write("+{}", v.build) }
-    return out.items
+    out.items
 }
 
 /// `req` as Cargo prints it: `^1.2, <3` (`*` if empty).
@@ -333,7 +333,7 @@ req_string :: fn(req: ^const VersionReq) -> string needs Alloc {
             out.extend(".*")
         }
     }
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -344,7 +344,7 @@ all_digits :: fn(s: string) -> bool {
     for c in s {
         if c not in '0'..='9' { return false }
     }
-    return true
+    true
 }
 
 /// -1, 0 or 1: `a` against `b` as byte strings.
@@ -356,7 +356,7 @@ cmp_text :: fn(a, b: string) -> i32 {
     }
     if a.len < b.len { return -1 }
     if a.len > b.len { return 1 }
-    return 0
+    0
 }
 
 /// Compares two pre-release identifiers: a release (empty) is greater than any pre-release.
@@ -365,7 +365,7 @@ cmp_pre :: fn(a, b: string) -> i32 {
         return if b.len is 0 { 0 } else { 1 }
     }
     if b.len is 0 { return -1 }
-    return cmp_identifiers(a, b)
+    cmp_identifiers(a, b)
 }
 
 /// Compares two dot-separated lists of identifiers by the semver rules: numeric ones by
@@ -407,7 +407,7 @@ cmp_identifiers :: fn(a, b: string) -> i32 {
 trim_zeros :: fn(s: string) -> string {
     i: usize = 0
     while s.get(i) is '0' { i += 1 }
-    return s[i..]
+    s[i..]
 }
 
 cmp_u64 :: fn(a, b: u64) -> i32 => if a < b { -1 } else if a > b { 1 } else { 0 }
@@ -425,12 +425,12 @@ pub cmp_version :: fn(a, b: Version) -> i32 {
     // An empty build string sorts before any other: it has no parts.
     if a.build.len is 0 { return if b.build.len is 0 { 0 } else { -1 } }
     if b.build.len is 0 { return 1 }
-    return cmp_identifiers(a.build, b.build)
+    cmp_identifiers(a.build, b.build)
 }
 
 /// Whether `c` accepts `v` apart from the pre-release rule.
 cmp_matches :: fn(c: ^const Comparator, v: Version) -> bool {
-    return match c.op {
+    match c.op {
         .Exact, .Wildcard => cmp_exact(c, v)
         .Greater => cmp_greater(c, v)
         .GreaterEq => cmp_exact(c, v) or cmp_greater(c, v)
@@ -449,7 +449,7 @@ cmp_exact :: fn(c: ^const Comparator, v: Version) -> bool {
     if p := c.patch {
         if v.patch is not p { return false }
     }
-    return v.pre is c.pre
+    v.pre is c.pre
 }
 
 cmp_greater :: fn(c: ^const Comparator, v: Version) -> bool {
@@ -458,7 +458,7 @@ cmp_greater :: fn(c: ^const Comparator, v: Version) -> bool {
     if v.minor is not m { return v.minor > m }
     p := c.patch else return false
     if v.patch is not p { return v.patch > p }
-    return cmp_pre(v.pre, c.pre) > 0
+    cmp_pre(v.pre, c.pre) > 0
 }
 
 cmp_less :: fn(c: ^const Comparator, v: Version) -> bool {
@@ -467,7 +467,7 @@ cmp_less :: fn(c: ^const Comparator, v: Version) -> bool {
     if v.minor is not m { return v.minor < m }
     p := c.patch else return false
     if v.patch is not p { return v.patch < p }
-    return cmp_pre(v.pre, c.pre) < 0
+    cmp_pre(v.pre, c.pre) < 0
 }
 
 cmp_tilde :: fn(c: ^const Comparator, v: Version) -> bool {
@@ -478,7 +478,7 @@ cmp_tilde :: fn(c: ^const Comparator, v: Version) -> bool {
     if p := c.patch {
         if v.patch is not p { return v.patch > p }
     }
-    return cmp_pre(v.pre, c.pre) >= 0
+    cmp_pre(v.pre, c.pre) >= 0
 }
 
 cmp_caret :: fn(c: ^const Comparator, v: Version) -> bool {
@@ -497,7 +497,7 @@ cmp_caret :: fn(c: ^const Comparator, v: Version) -> bool {
     } else if v.minor is not minor or v.patch is not patch {
         return false
     }
-    return cmp_pre(v.pre, c.pre) >= 0
+    cmp_pre(v.pre, c.pre) >= 0
 }
 
 /// Whether `v` satisfies every comparator of `req`; a pre-release version only does if
@@ -510,7 +510,7 @@ pub req_matches :: fn(req: ^const VersionReq, v: Version) -> bool {
     for c in req.comparators {
         if c.major is v.major and c.minor is v.minor and c.patch is v.patch and c.pre.len > 0 { return true }
     }
-    return false
+    false
 }
 
 /// Whether two requirements are written alike.
@@ -520,7 +520,7 @@ req_equal :: fn(a, b: ^const VersionReq) -> bool {
         y := b.comparators[i]
         if not (x.op is y.op and x.major is y.major and x.minor is y.minor and x.patch is y.patch and x.pre is y.pre) { return false }
     }
-    return true
+    true
 }
 
 version_error :: fn(text: string) -> string needs Alloc {
@@ -538,12 +538,12 @@ req_error :: fn(text: string) -> string needs Alloc {
 }
 
 version_of :: fn(text: string) -> Version needs Alloc {
-    return parse_version(text) else Version(major: 0, minor: 0, patch: 0)
+    parse_version(text) else Version(major: 0, minor: 0, patch: 0)
 }
 
 matches :: fn(req: string, version: string) -> bool needs Alloc {
     r := parse_version_req(req) else return false
-    return req_matches(&r, version_of(version))
+    req_matches(&r, version_of(version))
 }
 
 test "versions order as semantic versioning says" {

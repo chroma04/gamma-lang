@@ -29,7 +29,7 @@ str :: import "std/str"
 sample :: fn() -> f64 needs Rand {
     x := random.float()
     y := random.float()
-    return if x * x + y * y < 1.0 { 4.0 } else { 0.0 }
+    if x * x + y * y < 1.0 { 4.0 } else { 0.0 }
 }
 
 /// Adds `n` samples to `s`.
@@ -105,7 +105,7 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
     } else {
         run(points, level)
     }
-    return 0
+    0
 }
 
 test "a seeded run repeats itself" {

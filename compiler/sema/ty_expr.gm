@@ -9,7 +9,7 @@ int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
         bits = bits * 10 + u32(c - '0')
     }
     if bits not in 1..=128 { return null }
-    return (signed: name[0] is 'i', bits: bits.to(u16))
+    (signed: name[0] is 'i', bits: bits.to(u16))
 }
 
 /// Whether `name` looks like an integer type but is wider than 128 bits (`u256`).
@@ -21,14 +21,14 @@ is_oversized_int_name :: fn(name: string) -> bool {
     if name.len > 4 { return true }
     bits: u32 = 0
     for c in name[1..] { bits = bits * 10 + u32(c - '0') }
-    return bits > 128
+    bits > 128
 }
 
 /// A predeclared type name: the reserved names and the aliases `string`, `cstring` and
 /// `rune`.
 pub(package) builtin_type :: fn(s: ^Sema, name: string) -> ?Ty needs Alloc {
     if i := int_type_name(name) { return s.tys.int(i.signed, i.bits) }
-    return match name {
+    match name {
         "usize" => s.tys.usize_ty()
         "isize" => s.tys.intern(.Isize)
         "f16" => s.tys.intern(.Float(16))
@@ -46,7 +46,7 @@ pub(package) builtin_type :: fn(s: ^Sema, name: string) -> ?Ty needs Alloc {
 }
 
 pub is_builtin_type_name :: fn(name: string) -> bool {
-    return int_type_name(name) is not null or name in ("usize", "isize", "f16", "f32", "f64", "bool", "never", "type", "rawptr", "string", "cstring", "rune")
+    int_type_name(name) is not null or name in ("usize", "isize", "f16", "f32", "f64", "bool", "never", "type", "rawptr", "string", "cstring", "rune")
 }
 
 pub type_param :: fn(s: ^const Sema, name: string) -> ?Ty {
@@ -55,7 +55,7 @@ pub type_param :: fn(s: ^const Sema, name: string) -> ?Ty {
         i -= 1
         if s.type_params[i].name is name { return s.type_params[i].ty }
     }
-    return null
+    null
 }
 
 /// Brings the local alias `name` of `ty` into scope for type expressions.
@@ -94,7 +94,7 @@ pub enter_module_scope :: fn(s: ^Sema) -> BodyLocals needs Alloc {
     saved := BodyLocals(consts: s.local_consts, fns: s.local_fns)
     s.local_consts = list(LocalConst)
     s.local_fns = list(LocalFn)
-    return saved
+    saved
 }
 
 pub leave_module_scope :: fn(s: ^Sema, saved: BodyLocals) {
@@ -109,7 +109,7 @@ pub local_const :: fn(s: ^const Sema, name: string) -> ?LocalConst {
         i -= 1
         if s.local_consts[i].name is name { return s.local_consts[i] }
     }
-    return null
+    null
 }
 
 /// The innermost nested function of the body being checked named `name`.
@@ -119,7 +119,7 @@ pub local_fn :: fn(s: ^const Sema, name: string) -> ?u32 {
         i -= 1
         if s.local_fns[i].name is name { return s.local_fns[i].fn_id }
     }
-    return null
+    null
 }
 
 pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
@@ -128,7 +128,7 @@ pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
         i -= 1
         if s.value_scope[i].name is name { return s.value_scope[i].param }
     }
-    return null
+    null
 }
 
 /// True if `name` denotes a type in `module`: a predeclared type, a type parameter in
@@ -137,7 +137,7 @@ pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
 pub(package) names_type :: fn(s: ^Sema, module: usize, name: string) -> bool needs Load {
     if s.type_param(name) is not null { return true }
     if d := s.lookup_module_name(module, name) { return s.decl_is_type(d, 0) }
-    return is_builtin_type_name(name)
+    is_builtin_type_name(name)
 }
 
 decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
@@ -146,7 +146,7 @@ decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
     decl := &s.l.decls[d]
     .Binding(b) := decl.item.kind else return false
     if b.ty is not null or b.names.len is not 1 { return false }
-    return s.syntax_is_type(decl.module, b.init, depth)
+    s.syntax_is_type(decl.module, b.init, depth)
 }
 
 syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> bool needs Load {
@@ -288,7 +288,7 @@ hoists :: fn(e: ^const ast.Expr) -> bool {
         _ => return false
     }
     if construction_call(inner) is not null { return false }
-    return pushes_down(prefix_operand(e))
+    pushes_down(prefix_operand(e))
 }
 
 /// The operand of the innermost prefix: `[2]?u8(1, null)[0]` stacks two of them.
@@ -309,7 +309,7 @@ pushes_down :: fn(e: ^const ast.Expr) -> bool {
         _ => return false
     }
     if .Call(callee, _, _) := next.kind and not calls_on_value(callee) { return true }
-    return pushes_down(next)
+    pushes_down(next)
 }
 
 /// Resolves a type expression, reporting an error (and returning the error type) if it
@@ -324,7 +324,7 @@ pub resolve_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs 
     if sized and s.adts_in_progress.len is 0 and s.adt_inst_depth is 0 and not s.type_size_ok(ty, e.span) {
         return s.tys.error()
     }
-    return ty
+    ty
 }
 
 resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
@@ -521,14 +521,14 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
         _ => {}
     }
     s.error(e.span, "expected a type")
-    return tys.error()
+    tys.error()
 }
 
 /// The function type of a signature.
 pub fn_ty :: fn(s: ^const Sema, f: ^const FnSig) -> types.FnTy needs Alloc {
     params := list(Ty)
     for p in f.params { params.push(p.ty) }
-    return types.FnTy(params: params.items, ret: f.ret, effects: f.effects, win64: f.win64)
+    types.FnTy(params: params.items, ret: f.ret, effects: f.effects, win64: f.win64)
 }
 
 /// Resolves a type that is part of a larger type (an element, a pointee, a payload): a
@@ -539,7 +539,7 @@ component_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Lo
         text := s.show(t)
         s.error(e.span, str.format("the second-class type `{}` cannot be part of another type; use a function pointer `^{}` (§11.6)", text, text))
     }
-    return t
+    t
 }
 
 /// A declaration and the span of the name that names it.
@@ -575,7 +575,7 @@ generic_decl :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, report: boo
 names_error :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load {
     .Ident(id) := e.kind else return false
     d := s.lookup_module_name(module, id.name) else return false
-    return s.resolve_decl(d) is .Error
+    s.resolve_decl(d) is .Error
 }
 
 /// True if the length of an array type `[len]T` names a type, making it an enum-indexed
@@ -606,7 +606,7 @@ enum_array_type :: fn(s: ^Sema, index, elem: Ty, span: source.Span) -> Ty needs 
             return tys.error()
         }
     }
-    return tys.intern(.Array(u.variants.len.to(u64), elem, .Enum(index)))
+    tys.intern(.Array(u.variants.len.to(u64), elem, .Enum(index)))
 }
 
 /// The length of an array type.
@@ -781,7 +781,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
         if s.tys.is_error(t) { return null }
         out.push(t)
     }
-    return out.items
+    out.items
 }
 
 /// Evaluates the argument of a compile-time value parameter of type `ty` (§16.5) to a
@@ -805,7 +805,7 @@ pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) ->
         return s.tys.intern(.Value(key))
     }
     s.unsupported(e.span, "this compile-time argument")
-    return null
+    null
 }
 
 /// The key of the constant expression `e` of type `ty`, if gamma can tell it without
@@ -869,7 +869,7 @@ fn_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?u32 needs 
     if info.generics.len > 0 { return null }
     have := s.fn_ty(info)
     if s.tys.intern(.FnPtr(have)) is not s.tys.intern(.FnPtr(sig)) { return null }
-    return f
+    f
 }
 
 /// A type prefix whose operand is a postfix chain on a construction, such as
@@ -877,7 +877,7 @@ fn_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?u32 needs 
 /// rest of the chain to the value it constructs: `(([2]P)(a, b))[1].y` (§A.7 rule 12).
 pub hoist_prefix :: fn(e: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
     if not hoists(e) { return null }
-    return push_down(e, prefix_operand(e))
+    push_down(e, prefix_operand(e))
 }
 
 /// The postfix chain `inner` with the prefix `prefix` moved onto the construction at
@@ -909,7 +909,7 @@ push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.
         .Call(_, args, trailing) => .Call(next, args, trailing)
         _ => return null
     }
-    return new(ast.Expr(id: inner.id, kind: kind, span: inner.span))
+    new(ast.Expr(id: inner.id, kind: kind, span: inner.span))
 }
 
 /// The prefix chain `prefix` with its innermost operand replaced by `operand`.
@@ -922,7 +922,7 @@ with_operand :: fn(prefix: ^const ast.Expr, operand: ^const ast.Expr) -> ^ast.Ex
         .ManyPtrType(c, inner) => .ManyPtrType(c, with_operand(inner, operand))
         _ => return new(operand^)
     }
-    return new(ast.Expr(id: prefix.id, kind: kind, span: prefix.span))
+    new(ast.Expr(id: prefix.id, kind: kind, span: prefix.span))
 }
 
 /// Reports the type name `name` at `span`, which nothing declares, with a hint where a

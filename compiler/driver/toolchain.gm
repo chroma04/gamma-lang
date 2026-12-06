@@ -35,13 +35,13 @@ OPTIMIZING_CC :: "clang"
 /// space.
 env_var :: fn(name: string) -> ?string needs Alloc + Env {
     v := Env.var(name) else return null
-    return if str.trim(v).len is 0 { null } else { v }
+    if str.trim(v).len is 0 { null } else { v }
 }
 
 /// The toolchain `CC`, `CFLAGS` and `LDFLAGS` describe.
 #allow("needless-pub")
 pub from_env :: fn() -> string!Toolchain needs Alloc + Env + Fs {
-    return from_vars(env_var("CC") else load.default_cc(), env_var("CFLAGS"), env_var("LDFLAGS"))
+    from_vars(env_var("CC") else load.default_cc(), env_var("CFLAGS"), env_var("LDFLAGS"))
 }
 
 /// The toolchain of a build for the host, from the environment: as `from_env`, except that
@@ -52,7 +52,7 @@ host_from_env :: fn(optimized: bool) -> string!Toolchain needs Alloc + Env + Fs 
     cc := load.optimizing_cc(OPTIMIZING_CC) else return from_env()
     t := try from_vars(cc, env_var("CFLAGS"), env_var("LDFLAGS"))
     t.host = true
-    return t
+    t
 }
 
 /// The toolchain given the values of `CC`, `CFLAGS` and `LDFLAGS` (`null` when unset).
@@ -70,7 +70,7 @@ from_vars :: fn(cc, cflags, ldflags: ?string) -> string!Toolchain needs Alloc {
         words := pkg.split_words(f) else e => { return !str.format("cannot read LDFLAGS: {}", e) }
         t.ldflags = words.items
     }
-    return t
+    t
 }
 
 /// The toolchain for building for the target triple `triple` (`--target=s390x-linux-gnu`),
@@ -87,7 +87,7 @@ for_target :: fn(triple: string) -> string!Toolchain needs Alloc + Env + Fs {
             cc = str.format("{} {}", pkg.quote_word(str.format("{}/bin/clang", root)), pkg.quote_word(str.format("--sysroot={}/share/wasi-sysroot", root)))
         }
     }
-    return for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)), load.program_on_path("clang"))
+    for_triple(triple, cc, env_var("CFLAGS"), env_var("LDFLAGS"), load.program_on_path(str.format("{}-gcc", triple)), load.program_on_path("clang"))
 }
 
 /// The toolchain for `triple` given the values of `CC`, `CFLAGS` and `LDFLAGS` and whether
@@ -134,7 +134,7 @@ for_triple :: fn(triple: string, cc, cflags, ldflags: ?string, have_gcc, have_cl
     } else {
         return !str.format("no C compiler for the target `{}`: `{}-gcc` and `clang` are not on PATH; install a cross compiler or set CC", triple, triple)
     }
-    return t
+    t
 }
 
 /// One or two words as a list.
@@ -142,14 +142,14 @@ words_of :: fn(a: string, b: ?string) -> []const string needs Alloc {
     l := list(string)
     l.push(a)
     if w := b { l.push(w) }
-    return l.items
+    l.items
 }
 
 has_white_space :: fn(s: string) -> bool {
     for c in s {
         if c in (' ', '\t', '\n', '\r', 0x0b, 0x0c) { return true }
     }
-    return false
+    false
 }
 
 /// The toolchain of a Safe build (§18.7), which compiles with Fil-C: as `from_env`, except
@@ -169,7 +169,7 @@ pub for_safe_build :: fn() -> string!Toolchain needs Alloc + Env + Fs {
     if found is null and load.is_file("/opt/fil/bin/filcc") { found = "/opt/fil/bin/filcc" }
     filcc := found else return !"Safe builds compile with the Fil-C compiler (https://fil-c.org), but `filcc` is neither on PATH nor in /opt/fil/bin; install it or set CC"
     t.cc = words_of(filcc, null)
-    return t
+    t
 }
 
 /// Whether this is the plain system compiler (`cc` with no extra options), or a compiler
@@ -191,7 +191,7 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
         words.extend(t.ldflags)
         r.ldflags = words.items
     }
-    return r
+    r
 }
 
 /// The target the compiler produces code for. The host when this is the default toolchain;
@@ -199,7 +199,7 @@ with_manifest_flags :: fn(t: Toolchain, cflags, ldflags: []const string) -> Tool
 pub target :: fn(t: ^const Toolchain) -> string!load.Target needs Alloc + Proc {
     if is_default(t) { return load.host_target() }
     m := try macros(t)
-    return target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
+    target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
 }
 
 /// As `target`, and checks that the compiler produces code for the target triple `triple`
@@ -208,7 +208,7 @@ target_for :: fn(t: ^const Toolchain, triple: string) -> string!load.Target need
     m := try macros(t)
     tg := target_from_macros(m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
     check_triple(triple, m) else e => { return !str.format("the C compiler `{}` {}", pkg.display(t), e) }
-    return tg
+    tg
 }
 
 /// The compiler's predefined macros (`cc -dM -E`).
@@ -221,7 +221,7 @@ macros :: fn(t: ^const Toolchain) -> string!string needs Alloc + Proc {
     if not process.success(out.status) {
         return !str.format("cannot ask the C compiler `{}` for its target:\n{}", pkg.display(t), string(out.err.items))
     }
-    return string(out.out.items)
+    string(out.out.items)
 }
 
 /// An error of starting a program as the operating system words it.
@@ -233,7 +233,7 @@ pub run_error :: fn(e: IoError) -> string needs Alloc => pkg.io_message(e)
 #allow("needless-pub")
 pub runner_from_env :: fn() -> string!List(string) needs Alloc + Env {
     v := Env.var("GAMMA_RUNNER") else return list(string)
-    return pkg.split_words(v) else e => { return !str.format("cannot read GAMMA_RUNNER: {}", e) }
+    pkg.split_words(v) else e => { return !str.format("cannot read GAMMA_RUNNER: {}", e) }
 }
 
 /// The command prefix that runs the executable `exe`: `GAMMA_RUNNER` if it is set;
@@ -246,7 +246,7 @@ pub runner_for :: fn(exe: string) -> string!List(string) needs Alloc + Env {
         words.extend(WASI_RUNNER[..])
         return words
     }
-    return runner
+    runner
 }
 
 /// How a WASI module is run when `GAMMA_RUNNER` does not say: by Wasmtime, which gives it the
@@ -262,7 +262,7 @@ pub strip_wasm_trap_report :: fn(stderr: string) -> string {
     START :: "Error: failed to run main module"
     i := str.find(stderr, START) else return stderr
     if i is 0 or stderr[i - 1] is '\n' { return stderr[0..i] }
-    return stderr
+    stderr
 }
 
 /// Checks that the compiler whose predefined macros are `macros` produces code for the
@@ -337,21 +337,20 @@ check_triple :: fn(triple: string, macros: string) -> string!() needs Alloc {
     if os_macro.len > 0 and not defined(macros, os_macro) {
         return !str.format("does not target {}, which `{}` names", os_name, triple)
     }
-    return
 }
 
 any_starts :: fn(words: []const string, prefix: string) -> bool {
     for w in words {
         if w.starts_with(prefix) { return true }
     }
-    return false
+    false
 }
 
 any_is :: fn(words: []const string, word: string) -> bool {
     for w in words {
         if w is word { return true }
     }
-    return false
+    false
 }
 
 /// Whether the macro `name` is defined in `macros`.
@@ -362,7 +361,7 @@ defined :: fn(macros: string, name: string) -> bool {
         word := if f := first { f.before } else { rest }
         if word is name { return true }
     }
-    return false
+    false
 }
 
 /// The target described by a C compiler's predefined macros (the output of `cc -dM -E`).
@@ -382,7 +381,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
     num :: fn(m: string) -> ?u64 {
         v := defs.get(m) else return null
         if str.contains(v, "_") { return null }
-        return str.parse_int(u64, v) else null
+        str.parse_int(u64, v) else null
     }
     ptr_bytes := num("__SIZEOF_POINTER__") else return !"does not define __SIZEOF_POINTER__"
     if ptr_bytes is not 4 and ptr_bytes is not 8 {
@@ -394,7 +393,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
     // `__BYTE_ORDER__` is defined as one of the `__ORDER_…__` macros or as its value.
     value :: fn(m: string) -> ?string {
         v := defs.get(m) else return null
-        return defs.get(v) else v
+        defs.get(v) else v
     }
     little_endian := true
     if order := value("__BYTE_ORDER__") {
@@ -425,7 +424,7 @@ target_from_macros :: fn(macros: string) -> string!load.Target needs Alloc {
     } else if has("__wasi__") {
         os_name = "Wasi"
     }
-    return load.Target(
+    load.Target(
         ptr_bytes: ptr_bytes,
         little_endian: little_endian,
         // `__int128` is 16-byte aligned everywhere it exists except on s390x.
@@ -442,7 +441,7 @@ toolchain_error :: fn(r: string!Toolchain) -> string {
     _ = r else e => {
         return e
     }
-    return ""
+    ""
 }
 
 /// The error of a triple check, or "" when it succeeded.
@@ -450,7 +449,7 @@ triple_error :: fn(r: string!()) -> string {
     r else e => {
         return e
     }
-    return ""
+    ""
 }
 
 test "a compiler chosen for the host is not asked for its target" {

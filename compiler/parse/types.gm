@@ -22,7 +22,7 @@ parse_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     if not p.eat(.Bang) { return lhs }
     ok := try p.parse_type()
     p.check_optional_error(&lhs, &ok)
-    return p.mk_expr(.ErrorUnionType(err: box(lhs), ok: box(ok)), lhs.span.to(ok.span))
+    p.mk_expr(.ErrorUnionType(err: box(lhs), ok: box(ok)), lhs.span.to(ok.span))
 }
 
 /// `?E!T` could mean an optional result or a result with an optional error, so the error
@@ -73,14 +73,14 @@ parse_type_name :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             break
         }
     }
-    return e
+    e
 }
 
 /// Consumes the contextual keyword `const` after `^`, `[]` or `[^]`.
 eat_const :: fn(p: ^Parser) -> bool {
     if not p.at_word("const") { return false }
     _ = p.bump()
-    return true
+    true
 }
 
 /// The operand of a type prefix operator.
@@ -88,7 +88,7 @@ parse_type_operand :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
     try p.enter()
     defer p.leave()
     if mode is .Type { return p.parse_prefix_type() }
-    return p.parse_postfix(false)
+    p.parse_postfix(false)
 }
 
 /// `?T`, `^T`, `^const T`, `[]T`, `[^]T`, `[N]T`, `[_]T`.
@@ -131,7 +131,7 @@ parse_type_prefix :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
     }
     _ = try p.expect(.RBracket, "to close the array length")
     elem := try p.parse_type_operand(mode)
-    return p.mk_expr(.ArrayType(ast.ArrayTypeExpr(len: length, elem: box(elem))), p.span_from(start))
+    p.mk_expr(.ArrayType(ast.ArrayTypeExpr(len: length, elem: box(elem))), p.span_from(start))
 }
 
 /// `cont(T)`.
@@ -141,7 +141,7 @@ parse_cont_type :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     _ = p.bump()
     t := try p.parse_type_in(Restr())
     _ = try p.expect(.RParen, "to close `cont(`")
-    return p.mk_expr(.ContType(box(t)), p.span_from(start))
+    p.mk_expr(.ContType(box(t)), p.span_from(start))
 }
 
 /// Attributes followed by a type or a literal.
@@ -149,7 +149,7 @@ parse_attributed :: fn(p: ^Parser, mode: Mode) -> Abort!ast.Expr needs Alloc {
     start := p.lo()
     attrs := try p.parse_attrs()
     inner := try p.parse_type_operand(mode)
-    return p.mk_expr(.Attributed(attrs: attrs, inner: box(inner)), p.span_from(start))
+    p.mk_expr(.Attributed(attrs: attrs, inner: box(inner)), p.span_from(start))
 }
 
 // ----- attributes -----
@@ -165,7 +165,7 @@ parse_attrs :: fn(p: ^Parser) -> Abort![]ast.Attribute needs Alloc {
         attrs.push(ast.Attribute(name: ast.Ident(name: sym, span: t.span), args: args, span: p.span_from(t.span.lo)))
         p.skip_newlines()
     }
-    return attrs.items
+    attrs.items
 }
 
 parse_attr_args :: fn(p: ^Parser) -> Abort![]ast.Expr needs Alloc {
@@ -178,7 +178,7 @@ parse_attr_args :: fn(p: ^Parser) -> Abort![]ast.Expr needs Alloc {
         if not p.eat(.Comma) { break }
     }
     _ = try p.expect(.RParen, "to close the attribute arguments")
-    return args.items
+    args.items
 }
 
 // ----- functions -----
@@ -193,7 +193,7 @@ parse_fn_sig :: fn(p: ^Parser, is_foreign: bool) -> Abort!ast.FnSig needs Alloc 
     ret: ?^ast.Expr = null
     if p.eat(.Arrow) { ret = box(try p.parse_type()) }
     effects := try p.parse_needs_opt(is_foreign)
-    return ast.FnSig(params: params.params, variadic: params.variadic, ret: ret, effects: effects, span: p.span_from(start))
+    ast.FnSig(params: params.params, variadic: params.variadic, ret: ret, effects: effects, span: p.span_from(start))
 }
 
 /// A function signature that is a type: `fn(A, B) -> R needs E`. That of a foreign
@@ -201,14 +201,14 @@ parse_fn_sig :: fn(p: ^Parser, is_foreign: bool) -> Abort!ast.FnSig needs Alloc 
 parse_fn_type_sig :: fn(p: ^Parser, is_foreign: bool) -> Abort!ast.FnSig needs Alloc {
     sig := try p.parse_fn_sig(is_foreign)
     p.fn_sig_to_type(&sig)
-    return sig
+    sig
 }
 
 /// A function type in a type position (never a literal).
 parse_fn_type_only :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     start := p.lo()
     sig := try p.parse_fn_type_sig(false)
-    return p.mk_expr(.FnType(new(sig)), p.span_from(start))
+    p.mk_expr(.FnType(new(sig)), p.span_from(start))
 }
 
 /// A function type or literal in an expression position (A.7 rule 5).
@@ -231,7 +231,7 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     body := p.parse_fn_body()
     p.labels = saved
     whole := p.span_from(start)
-    return p.mk_expr(.Fn(new(ast.FnLit(sig: sig, where_: where_, body: try body, span: whole))), whole)
+    p.mk_expr(.Fn(new(ast.FnLit(sig: sig, where_: where_, body: try body, span: whole))), whole)
 }
 
 parse_fn_body :: fn(p: ^Parser) -> Abort!ast.FnBody needs Alloc {
@@ -240,7 +240,7 @@ parse_fn_body :: fn(p: ^Parser) -> Abort!ast.FnBody needs Alloc {
         p.report(p.span(), "`=>` takes an expression; a block body is written without it: `fn(…) -> R { … }`")
         return ast.FnBody.Block(try p.parse_block())
     }
-    return ast.FnBody.Expr(box(try p.parse_expr()))
+    ast.FnBody.Expr(box(try p.parse_expr()))
 }
 
 /// In a function type, a parameter group that is only names (`fn(i32, u8)`) is a list
@@ -288,7 +288,7 @@ parse_params :: fn(p: ^Parser) -> Abort!Params needs Alloc {
         if not p.eat(.Comma) { break }
     }
     _ = try p.expect(.RParen, "to close the parameter list")
-    return Params(params: params.items, variadic: variadic)
+    Params(params: params.items, variadic: variadic)
 }
 
 /// `a, b: T = d`, `const N: usize`, a bare `x`, or (in function types) a bare type.
@@ -338,7 +338,7 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     }
     default: ?^ast.Expr = null
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
-    return ast.Param(names: names.items, comptime: comptime, rest: rest, ty: ty, default: default, span: p.span_from(start))
+    ast.Param(names: names.items, comptime: comptime, rest: rest, ty: ty, default: default, span: p.span_from(start))
 }
 
 /// `N :: usize` in a parameter list: a compile-time value parameter is `const N: usize`
@@ -374,7 +374,7 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
         if not p.eat(.Plus) { break }
         p.skip_newlines()
     }
-    return effects.items
+    effects.items
 }
 
 /// An optional `where Ord(T), Eq(K)` clause.
@@ -391,5 +391,5 @@ parse_where_opt :: fn(p: ^Parser) -> Abort![]ast.Constraint needs Alloc {
         out.push(ast.Constraint(name: name, ty: t, span: p.span_from(start)))
         if not (p.eat(.Comma) and p.kind() is .Ident(_) and p.nth_is(1, .LParen)) { break }
     }
-    return out.items
+    out.items
 }

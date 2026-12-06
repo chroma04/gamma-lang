@@ -163,7 +163,7 @@ names_absent :: fn(p: ^const tir.Pat, path: []const Step) -> bool {
 /// `names_absent` below the top of a pattern, where a binding or `_` takes any value.
 names_absent_below :: fn(p: ^const tir.Pat, path: []const Step) -> bool {
     if p.kind is .Wild or p.kind is .Bind(_) { return true }
-    return names_absent(p, path)
+    names_absent(p, path)
 }
 
 source :: import "../source"

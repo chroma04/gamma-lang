@@ -35,7 +35,7 @@ digest_of :: fn(source: fn(buf: []u8) -> IoError!usize) -> IoError!sha256.Digest
         if n is 0 { break }
         state.update(buf[..n])
     }
-    return state.final()
+    state.final()
 }
 
 digest_stdin :: fn() -> IoError!sha256.Digest needs In => digest_of(fn(b) => In.read(b))
@@ -43,12 +43,12 @@ digest_stdin :: fn() -> IoError!sha256.Digest needs In => digest_of(fn(b) => In.
 digest_file :: fn(name: string) -> IoError!sha256.Digest needs Fs {
     f := try Fs.open(name, fs.OpenOptions())
     defer f.close()
-    return digest_of(fn(b) => f.read(b))
+    digest_of(fn(b) => f.read(b))
 }
 
 digest_named :: fn(name: string) -> IoError!sha256.Digest needs Fs + In {
     if name is "-" { return digest_stdin() }
-    return digest_file(name)
+    digest_file(name)
 }
 
 to_hex :: fn(d: ^const sha256.Digest, buf: []u8) -> string => hex.encode(d^[..], buf, false)
@@ -65,7 +65,7 @@ sum_files :: fn(names: []const string) -> bool needs Fs + In + Out + Err {
         }
         print("{}  {}\n", to_hex(&d, hbuf[..]), name)
     }
-    return ok
+    ok
 }
 
 // `sha256sum --check LIST`: returns true if every listed file matches.
@@ -97,7 +97,7 @@ check_list :: fn(list_name: string) -> bool needs Fs + Alloc + Out + Err {
             ok = false
         }
     }
-    return ok
+    ok
 }
 
 main :: fn() needs Alloc + Env + Err + Fs + In + Out {

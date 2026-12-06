@@ -34,7 +34,6 @@ every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     out := try t.run(t.gamma([_]string("add", "--help")))
     try t.expect_contains("the help of add", out.out, "gamma add")
-    return
 }
 
 /// `gamma version` names the version of `compiler/gamma.toml`, which a release tag must match.
@@ -44,7 +43,6 @@ version_is_the_package_version :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     manifest := try t.read(t.repo("compiler/gamma.toml"))
     line := str.format("\nversion = \"{}\"\n", version)
     try t.check(str.contains(manifest, line), "`gamma version` says {}, compiler/gamma.toml does not", version)
-    return
 }
 
 ARGS_PROGRAM :: "main :: fn() needs Out + Env {\n    for a in Env.args() { print(\"{}\\n\", a) }\n}\n"
@@ -56,14 +54,12 @@ help_after_the_program :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run_ok(t.gamma([_]string("run", file, "--help")))
     try t.check(str.strip_suffix(out.out, "--help\n") is not null, "{}", kit.quote(out.out))
     try t.check(not str.contains(out.out, "usage: gamma"), "{}", kit.quote(out.out))
-    return
 }
 
 arguments_not_utf8 :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(t.gamma([_]string("check", "\xff.gm")))
     try t.check(out.code() is 2, "exit status {}", out.status)
     try t.expect_contains("stderr", out.err, "not valid UTF-8")
-    return
 }
 
 /// What the program prints for its arguments: each on a line, as raw bytes, after its name.
@@ -84,5 +80,4 @@ arguments_as_bytes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     out := try t.run(t.gamma([_]string("run", "--mode=\xff", file)))
     try t.check(out.code() is 2, "exit status {}", out.status)
     try t.expect_contains("stderr", out.err, "not valid UTF-8")
-    return
 }

@@ -115,7 +115,7 @@ stack_call :: fn(a: ^StackAnalysis, g: u32, args: []const Expr, env: []const Sta
     a.env = saved
     c := (try r) +| stack_frame(a, g)
     if memoizable { a.memo.push(StackCost(fn_id: g, cost: c)) }
-    return c
+    c
 }
 
 /// Analyzes `body` of `g` as the innermost activation; the activation stays on the chain
@@ -124,7 +124,7 @@ stack_push_expr :: fn(a: ^StackAnalysis, g: u32, bound: List(BoundFn), body: ^Ex
     a.path.push(StackFrame(f: g, bound: bound))
     r := stack_expr(a, body)
     if r is not !_ { _ = a.path.pop() }
-    return r
+    r
 }
 
 /// The frame cost of `g`.
@@ -135,7 +135,7 @@ stack_frame :: fn(a: ^StackAnalysis, g: u32) -> u64 needs Alloc {
     def := a.s.def_of(g)
     c := a.s.frame_cost(def.locals, def.body)
     a.costs.push(StackCost(fn_id: g, cost: c))
-    return c
+    c
 }
 
 /// The function `e` is known to evaluate to, if any.
@@ -168,7 +168,7 @@ bound_of :: fn(bound: ^const List(BoundFn), local: u32) -> ?u32 {
     for b in bound {
         if b.local is local { return b.fn_id }
     }
-    return null
+    null
 }
 
 /// The stack used below the current frame while evaluating `e`.
@@ -264,7 +264,7 @@ stack_expr :: fn(a: ^StackAnalysis, e: ^Expr) -> StackFail!u64 needs Load {
             for c in stack_children(e) { m = m.max(try stack_expr(a, c)) }
         }
     }
-    return m
+    m
 }
 
 bind_fn :: fn(bound: ^List(BoundFn), local: u32, f: u32) needs Alloc {
@@ -281,7 +281,7 @@ bind_fn :: fn(bound: ^List(BoundFn), local: u32, f: u32) needs Alloc {
 stack_children :: fn(e: ^Expr) -> []^Expr needs Alloc {
     kids := list(^Expr)
     tir.for_each_child(e, fn(c: ^Expr) { kids.push(c) })
-    return kids.items
+    kids.items
 }
 
 /// The stack used by performing operation `op` of `eref`.
@@ -298,5 +298,5 @@ stack_perform :: fn(a: ^StackAnalysis, eref: ^const EffectRef, op: u32, args: []
         if usize(op) >= h.clauses.len { return !StackFail.At(span, unknown) }
         return stack_call(a, h.clauses[op], args, a.env[..k], span)
     }
-    return !StackFail.At(span, unknown)
+    !StackFail.At(span, unknown)
 }

@@ -41,7 +41,7 @@ next_event :: fn(q: ^Events) -> Event needs Sys {
         q.head = 0
     }
     thread.unlock(&q.lock)
-    return e
+    e
 }
 
 /// The thread that hands the client's messages, which `reader` reads, to the supervisor.
@@ -118,7 +118,7 @@ take_frame :: fn(pending: ^List(u8)) -> ?[]u8 needs Alloc {
     rest.extend(pending[start + length..])
     pending.deinit()
     pending^ = rest
-    return body
+    body
 }
 
 /// A client message the supervisor keeps, to give a new child the state of the session.
@@ -216,7 +216,7 @@ pub supervise :: fn() -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + 
 exit_code :: fn(status: ?process.ExitStatus) -> u8 {
     st := status else return 1
     .Exited(c) := st else return 1
-    return c.to(u8)
+    c.to(u8)
 }
 
 /// Starts a child; false if it cannot be started.
@@ -234,7 +234,7 @@ start :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
         sup.alive = false
         return false
     }
-    return true
+    true
 }
 
 /// Starts a new child and gives it the kept state; false if it cannot be started.
@@ -245,7 +245,7 @@ restart :: fn(sup: ^Supervisor) -> bool needs Alloc + Proc + Sys {
         if is_initialize(k.body) { sup.drop_initialize = true }
         sup.to_worker(k.body)
     }
-    return true
+    true
 }
 
 /// Writes a message to the child.
@@ -295,7 +295,7 @@ seen :: fn(body: []const u8) -> Seen needs Alloc {
             if json.get(c, "range") is not null { r.whole_change = false }
         }
     }
-    return r
+    r
 }
 
 is_initialize :: fn(body: []const u8) -> bool needs Alloc => method_is(body, "initialize")
@@ -307,7 +307,7 @@ method_is :: fn(body: []const u8, method: string) -> bool needs Alloc {
     s := seen(body)
     defer s.deinit()
     if id := s.id { free(id) }
-    return if m := s.method { m is method } else { false }
+    if m := s.method { m is method } else { false }
 }
 
 /// A message from the client: kept if it carries state, passed to the child (started first
@@ -430,7 +430,7 @@ last_report :: fn(err: string) -> string {
     i := str.rfind(err, "trap: ") else return ""
     rest := err[i + "trap: ".len..]
     end := rest.index_of('\n') else rest.len
-    return rest[0..end]
+    rest[0..end]
 }
 
 /// The params of `window/showMessage` and `window/logMessage`.
@@ -438,7 +438,7 @@ message :: fn(kind: i64, text_: string) -> Value needs Alloc {
     o := obj()
     o.put("type", int(kind))
     o.put("message", text(text_))
-    return o.value()
+    o.value()
 }
 
 /// An `InternalError` response to the request whose id is the JSON text `id`.

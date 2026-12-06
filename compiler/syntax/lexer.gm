@@ -14,7 +14,7 @@ str :: import "std/str"
 /// Converts source text into tokens, applying the newline rules of §2.8.
 pub lex :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> LexOutput needs Alloc {
     lx := new_lexer(file, src, diags)
-    return lx.run()
+    lx.run()
 }
 
 /// `lex` for tools that keep going after errors. If the text has errors, it is lexed
@@ -32,7 +32,7 @@ pub lex_recovering :: fn(file: source.FileId, src: string, diags: ^diag.Diagnost
     }
     again := new_lexer(file, src, diags)
     again.recover = true
-    return again.run()
+    again.run()
 }
 
 /// The kind of an open bracket on the lexer's bracket stack.
@@ -103,7 +103,7 @@ Lexer :: struct {
 }
 
 new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> Lexer needs Alloc {
-    return Lexer(
+    Lexer(
         file: file,
         src: src,
         pos: 0,
@@ -135,7 +135,7 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
         lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind))))
     }
     lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))
-    return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines)
+    LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines)
 }
 
 // ----- helpers -----
@@ -280,7 +280,7 @@ second_word_end :: fn(lx: ^const Lexer, from: usize, word: string) -> ?usize {
     if c := lx.byte(end) {
         if source.is_ident_cont(c) { return null }
     }
-    return end
+    end
 }
 
 // ----- tokens -----
@@ -352,7 +352,7 @@ scan_ident :: fn(lx: ^Lexer) -> string {
         if not source.is_ident_cont(c) { break }
         lx.pos += 1
     }
-    return lx.src[start..lx.pos]
+    lx.src[start..lx.pos]
 }
 
 /// Lexes an identifier, keyword, `_`, or the start of a C string.
@@ -418,7 +418,7 @@ unexpected_char :: fn(lx: ^Lexer) needs Alloc {
 
 /// The non-ASCII characters with the Unicode property White_Space.
 is_unicode_space :: fn(c: u32) -> bool {
-    return c in (0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000) or c in 0x2000..=0x200A
+    c in (0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000) or c in 0x2000..=0x200A
 }
 
 /// Scans an operator or punctuation token by maximal munch (§2.6) and advances past it.
@@ -526,7 +526,7 @@ scan_punct :: fn(lx: ^Lexer) -> ?Punct {
         _ => return null
     }
     lx.pos += len
-    return p
+    p
 }
 
 /// `long` (two bytes) if `two`, else `short` (one byte).
@@ -593,7 +593,7 @@ declaration_starts_at :: fn(lx: ^const Lexer, lo: usize, kind: TokenKind) -> boo
     word := lx.src[lo..i]
     while i < lx.src.len and lx.src[i] in (' ', '\t') { i += 1 }
     after := lx.src[i..]
-    return match kind {
+    match kind {
         .Attribute(_) => true
         .Keyword(k) => k is Keyword.Pub
         .Ident(_) => {
@@ -723,14 +723,14 @@ inline_comment_end :: fn(s: string, lo: usize) -> ?usize {
             i += 1
         }
     }
-    return i
+    i
 }
 
 /// The number of backticks at `i` in `s`.
 backtick_run :: fn(s: string, i: usize) -> usize {
     j := i
     while j < s.len and s[j] is '`' { j += 1 }
-    return j - i
+    j - i
 }
 
 /// The end of the raw string starting at `lo` in `s`, or `null` if it does not end on
@@ -787,5 +787,5 @@ pub line_binds :: fn(rest: string) -> bool {
         }
         i += 1
     }
-    return false
+    false
 }

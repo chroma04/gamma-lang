@@ -22,7 +22,7 @@ escape_time :: fn(z0, c: C64) -> u32 {
         if z.abs() > 2 { return n }
         z = z.mul(z).add(c)
     }
-    return MAX_ITER
+    MAX_ITER
 }
 
 main :: fn() needs Out + Alloc {

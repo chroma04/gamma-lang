@@ -7,7 +7,7 @@ dd_sqrt :: fn(a: (f64, f64)) -> (f64, f64) {
     q := sqrt(a.0)
     p := two_prod(q, q)
     r := dd_sub(a, p)
-    return fast_two_sum(q, r.0 / (2.0 * q))
+    fast_two_sum(q, r.0 / (2.0 * q))
 }
 
 // log(1 + w) for a double-double w > -1 with log(1 + w) below 46 in magnitude.
@@ -18,7 +18,7 @@ log1p_dd :: fn(w: (f64, f64)) -> (f64, f64) {
     y0 := log1p(w.0)
     e := expm1_dd(y0)
     d := dd_div(dd_sub(w, e), dd_add((1.0, 0.0), e))
-    return dd_add((y0, 0.0), dd_add(d, (-0.5 * d.0 * d.0, 0.0)))
+    dd_add((y0, 0.0), dd_add(d, (-0.5 * d.0 * d.0, 0.0)))
 }
 
 // k * log(2) for an integer-valued double k of moderate size.
@@ -45,5 +45,5 @@ log_dd :: fn(v0: (f64, f64)) -> (f64, f64) {
     }
     k := e + shift
     l := log1p_dd(dd_sub((mh, ml), (1.0, 0.0)))
-    return dd_add(l, ln2_mul(f64(k)))
+    dd_add(l, ln2_mul(f64(k)))
 }

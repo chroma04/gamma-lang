@@ -87,7 +87,7 @@ would_merge :: fn(a, b: string, cache: ^MergeCache) -> bool needs Alloc {
     if known := cache.get((a, b)) { return known }
     merges := lexes_apart(a, b)
     cache.put((a, b), merges)
-    return merges
+    merges
 }
 
 /// True unless `a` and `b`, written next to each other, lex as exactly these two tokens.
@@ -146,7 +146,7 @@ is_punct_char :: fn(c: u8) -> bool => c in ('-', '+', '*', '/', '%', '<', '>', '
 continues_with_name :: fn(src: string, info: Info) -> bool {
     if info.text is not "." { return false }
     c := src.get(info.hi) else return false
-    return (c in 'a'..='z' or c in 'A'..='Z' or c is '_') and not syntax.line_binds(src[info.hi..])
+    (c in 'a'..='z' or c in 'A'..='Z' or c is '_') and not syntax.line_binds(src[info.hi..])
 }
 
 /// True if the lexer joins the next line to a line ending in this token (§2.8).
@@ -158,7 +158,7 @@ continues_line :: fn(info: Info) -> bool {
         ",", ";", "?", "!", "^", "@", "#", "...", "---" => return false
         _ => {}
     }
-    return "+-*/%<>&|~=:.\\".index_of(t[0]) is not null or t is "is not" or t is "not in"
+    "+-*/%<>&|~=:.\\".index_of(t[0]) is not null or t is "is not" or t is "not in"
 }
 
 /// Whether a run of spaces between `prev` and `cur` is kept: it aligns the
@@ -189,7 +189,7 @@ keeps_padding :: fn(src: string, prev: Info, cur: Info) -> bool {
     if line := below {
         if aligned_with(line, col, op, cur.text) { return true }
     }
-    return false
+    false
 }
 
 /// Whether `line` has the operator `text` (if `op`, else some token) in the column `col`,
@@ -200,7 +200,7 @@ aligned_with :: fn(line: string, col: usize, op: bool, text: string) -> bool {
     before := line[0..cut]
     spaced := before.ends_with(" ") and not all_white(before)
     if op { return spaced and rest.starts_with(text) }
-    return spaced and starts_with_non_white(rest)
+    spaced and starts_with_non_white(rest)
 }
 
 /// An open bracket during layout.
@@ -230,7 +230,7 @@ next_tok :: fn(items: []const Item, from: usize) -> ?usize {
     for k in from..items.len {
         if .Tok(j) := items[k] { return j }
     }
-    return null
+    null
 }
 
 /// Writes `src` out again with the layout rules; `toks` are its tokens.
@@ -436,7 +436,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
         after_lbrace = lbrace or (trailing and after_lbrace)
     }
     if line_open { out.push('\n') }
-    return out
+    out
 }
 
 /// Whether a character can be part of a word for the purpose of keeping touching words
@@ -447,5 +447,5 @@ is_word :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='
 relative_column :: fn(line: string) -> usize {
     n := source.char_count(line)
     i := indent_of(line)
-    return if n > i { n - i } else { 0 }
+    if n > i { n - i } else { 0 }
 }

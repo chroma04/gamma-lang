@@ -69,14 +69,14 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
         s.error(name.span, str.format("`{}.{}` is reserved for the builtin of that name (§7.10)", owner, member))
         return null
     }
-    return id
+    id
 }
 
 /// Whether a parameter defaults to `@caller_location()`: it is bound only by name (§11.3).
 pub is_site :: fn(p: ^const ParamInfo) -> bool {
     d := p.default else return false
     .Intrinsic(i) := d.kind else return false
-    return i.name.name is "caller_location"
+    i.name.name is "caller_location"
 }
 
 /// Resolves parameter types, return type and effect set. `literal` is true for function
@@ -207,7 +207,7 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     if generics.len > 0 { s.check_distinct(sig.span, effects.effects) }
     s.restore_scope(mark)
     if not ok { return null }
-    return FnSig(name: "", span: sig.span, module: module, params: params.items, ret: ret, effects: effects, generics: generics.items)
+    FnSig(name: "", span: sig.span, module: module, params: params.items, ret: ret, effects: effects, generics: generics.items)
 }
 
 /// Reports two instantiations of the same generic effect in `refs` that are neither
@@ -229,7 +229,7 @@ pub may_coincide :: fn(s: ^const Sema, a, b: ^const EffectRef) -> bool {
             if s.provably_distinct(x, y) { return false }
         }
     }
-    return true
+    true
 }
 
 provably_distinct :: fn(s: ^const Sema, a, b: Ty) -> bool {
@@ -260,20 +260,20 @@ provably_distinct :: fn(s: ^const Sema, a, b: Ty) -> bool {
         }
         _ => {}
     }
-    return ka.tag() is not kb.tag()
+    ka.tag() is not kb.tag()
 }
 
 /// Whether a parameter's annotation is `effects`: an effect-set parameter (§16.6).
 pub(package) is_effects_kind :: fn(t: ^const ast.Expr) -> bool {
     .Ident(i) := t.kind else return false
-    return i.name is "effects"
+    i.name is "effects"
 }
 
 /// The terms of a sum `A + B + …`, left to right; `[e]` if `e` is not a sum.
 effect_terms :: fn(e: ^const ast.Expr) -> []^const ast.Expr needs Alloc {
     out := list(^const ast.Expr)
     collect_terms(e, &out)
-    return out.items
+    out.items
 }
 
 collect_terms :: fn(e: ^const ast.Expr, out: ^List(^const ast.Expr)) needs Alloc {
@@ -290,7 +290,7 @@ has_splice :: fn(set: EffectSet) -> bool {
     for e in set.effects {
         if e.eff is types.SPLICE { return true }
     }
-    return false
+    false
 }
 
 /// The effects of the terms of `needs A + B` or of a set expression `A + B`: each an
@@ -308,14 +308,14 @@ resolve_effect_set :: fn(s: ^Sema, module: usize, terms: []const ^const ast.Expr
         }
         if r := s.resolve_effect_ref(module, e) { v.push(r) }
     }
-    return types.effect_set(v.items)
+    types.effect_set(v.items)
 }
 
 /// `needs` lists hold expressions, not pointers to them.
 pub(package) resolve_effect_list :: fn(s: ^Sema, module: usize, list_: []const ast.Expr) -> EffectSet needs Load {
     terms := list(^const ast.Expr)
     for i in 0..list_.len { terms.push(&list_[i]) }
-    return s.resolve_effect_set(module, terms.items)
+    s.resolve_effect_set(module, terms.items)
 }
 
 /// True if `e`, a sum `A + B + …`, adds effects rather than numbers: its first term names
@@ -333,7 +333,7 @@ is_effect_sum :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs L
         _ => {}
     }
     decl := d else return false
-    return s.resolve_decl(decl) in (.Effect(_), .EffectInst(_), .EffectSet(_))
+    s.resolve_decl(decl) in (.Effect(_), .EffectInst(_), .EffectSet(_))
 }
 
 /// The effects of the named effect set that `e` names (`Io`, `m.Io`), if it names one.
@@ -348,7 +348,7 @@ named_effect_set :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?EffectSe
         _ => return null
     }
     .EffectSet(set) := s.resolve_decl(d) else return null
-    return set
+    set
 }
 
 pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?EffectRef needs Load {
@@ -424,7 +424,7 @@ pub(package) resolve_effect_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
         if s.names_error(module, base) { return null }
     }
     s.error(e.span, "expected an effect name")
-    return null
+    null
 }
 
 /// An effect named without arguments. An effect whose parameters are all effect sets
@@ -438,7 +438,7 @@ pub(package) bare_effect_ref :: fn(s: ^Sema, eff: u32) -> EffectRef needs Alloc 
     if not all_sets { return EffectRef(eff: eff, args: empty_slice(GenericArg)) }
     args := list(GenericArg)
     for _ in params { args.push(.Type(s.tys.intern(.Effects(types.empty_effects())))) }
-    return EffectRef(eff: eff, args: args.items)
+    EffectRef(eff: eff, args: args.items)
 }
 
 /// The effect-set parameter that `e` names, as a `Param` type.
@@ -447,7 +447,7 @@ effect_param_named :: fn(s: ^const Sema, e: ^const ast.Expr) -> ?Ty {
     t := s.type_param(id.name) else return null
     .Param(p) := s.tys.kind(t) else return null
     if s.params[p].kind is not .Effects { return null }
-    return t
+    t
 }
 
 /// The argument of an effect-set parameter (§16.6): a set expression `E1 + E2`, a single
@@ -460,7 +460,7 @@ pub(package) resolve_effect_arg :: fn(s: ^Sema, module: usize, e: ^const ast.Exp
         return s.tys.intern(.Effects(set))
     }
     r := s.resolve_effect_ref(module, e) else return s.tys.error()
-    return s.tys.intern(.Effects(types.effect_set([1]EffectRef(r)[..])))
+    s.tys.intern(.Effects(types.effect_set([1]EffectRef(r)[..])))
 }
 
 declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit: ^const ast.EffectLit) -> DeclValue needs Load {
@@ -516,12 +516,12 @@ declare_effect :: fn(s: ^Sema, module: usize, decl: usize, name: ast.Ident, lit:
 /// Declares a function literal or nested function of a body, whose body the body
 /// checker stores.
 pub new_literal_fn :: fn(s: ^Sema, name: string, span: source.Span, module: usize, params: []ParamInfo, ret: Ty, effects: EffectSet) -> u32 needs Alloc {
-    return s.new_nested_fn(.Literal, name, span, module, params, ret, effects)
+    s.new_nested_fn(.Literal, name, span, module, params, ret, effects)
 }
 
 /// A function checked with the body that contains it: a literal or a handler clause.
 pub new_nested_fn :: fn(s: ^Sema, kind: tir.FnKind, name: string, span: source.Span, module: usize, params: []ParamInfo, ret: Ty, effects: EffectSet) -> u32 needs Alloc {
-    return s.add_fn(FnSig(name: name, span: span, module: module, params: params, ret: ret, effects: effects, generics: empty_slice(u32)), bodiless_def(kind))
+    s.add_fn(FnSig(name: name, span: span, module: module, params: params, ret: ret, effects: effects, generics: empty_slice(u32)), bodiless_def(kind))
 }
 
 /// A function definition of `kind` that has no parameters, locals or body yet.
@@ -531,5 +531,5 @@ bodiless_def :: fn(kind: tir.FnKind) -> tir.FnDef => tir.FnDef(kind: kind, param
 add_fn :: fn(s: ^Sema, sig: FnSig, def: tir.FnDef) -> u32 needs Alloc {
     s.fns.push(sig)
     s.defs.push(def)
-    return (s.fns.len - 1).to(u32)
+    (s.fns.len - 1).to(u32)
 }

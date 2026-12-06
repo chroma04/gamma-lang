@@ -79,7 +79,6 @@ tokenize :: fn(line: string, out: ^List(Spanned)) -> CalcError!() needs Alloc {
         }
         out.push(Spanned(tok: tok, pos: start))
     }
-    return
 }
 
 test "tokenize an expression" {

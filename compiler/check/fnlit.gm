@@ -141,7 +141,7 @@ fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident
     // A literal that performs effects outside its type carries the handlers where it is
     // written, so it is second-class like one that captures (§11.6).
     ty := if carries_context or expects_fn { tys.intern(.Fn(fty)) } else { tys.intern(.FnPtr(fty)) }
-    return tir.mk(ty, .FnRef(fn_id), span)
+    tir.mk(ty, .FnRef(fn_id), span)
 }
 
 /// Whether a function literal has compile-time parameters or constraints (§16.1).
@@ -151,7 +151,7 @@ is_generic :: fn(lit: ^const ast.FnLit) -> bool {
         if p.comptime { return true }
         if t := p.ty and .Ident(i) := t.kind and i.name is "type" { return true }
     }
-    return false
+    false
 }
 
 /// The parameters of a literal: their types come from annotations, or from the expected
@@ -180,7 +180,7 @@ literal_params :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expected: ?types.FnTy) ->
     if f := expected and f.params.len is not params.len {
         cx.error(lit.sig.span, str.format("expected a function with {} parameters, but this one has {}", f.params.len, params.len))
     }
-    return params.items
+    params.items
 }
 
 /// Checks the body of a literal whose function has been entered.
@@ -243,7 +243,7 @@ route_performed :: fn(cx: ^FnCx, performed: []const Performed, effects: ^const E
             cx.performed.push(p)
         }
     }
-    return own.items
+    own.items
 }
 
 /// Whether an effect's arguments mention a type parameter.
@@ -253,7 +253,7 @@ effect_has_param_args :: fn(tys: ^const types.Types, e: ^const EffectRef) -> boo
             if tys.has_param(t) { return true }
         }
     }
-    return false
+    false
 }
 
 /// Adds to `effects` (and the function's signature) the instance of the open effect `id`
@@ -281,7 +281,7 @@ infer_open_effect :: fn(cx: ^FnCx, id: u32, performed: []const Performed, effect
         effects^ = types.effect_set(all.items)
         cx.s.fns[fn_id].effects = effects^
     }
-    return true
+    true
 }
 
 recursive_without_ret :: fn(cx: ^FnCx, name: string, span: source.Span) needs Alloc {

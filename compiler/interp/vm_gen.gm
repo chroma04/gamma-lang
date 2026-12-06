@@ -94,7 +94,7 @@ gen_bytes :: fn(regs: [^]u64, a: Arg) -> []u8 => match a {
 gen_index :: fn(m: ^Machine, b: []const u8) -> u64 {
     if b.len <= 8 { return m.rd_word(b) }
     v := m.get_uint(b)
-    return if v > u128(~u64(0)) { ~u64(0) } else { v.wrap(u64) }
+    if v > u128(~u64(0)) { ~u64(0) } else { v.wrap(u64) }
 }
 
 /// Runs the generic instruction `g`, in handler context `cx` and (for `GenF`) frame `fr`.
@@ -315,7 +315,7 @@ gen_emit :: fn(m: ^Machine, cx: u32, span: source.Span, sink: GenSink, sv: []con
     }
     m.release(mk)
     _ = m.mem.kill(addr)
-    return r
+    r
 }
 
 /// `@fiber(f, arg, stack)` (§14.6) in a clause running in `fr` (`fiber_builtin`).
@@ -408,7 +408,7 @@ slot_d :: fn(regs: [^]u64, at: u32, d: u32, size: u32) -> []u8 => fat(regs, usiz
 /// The frame `levels` out of the one the code captures (`code.env_reg`).
 gen_up :: fn(m: ^Machine, code: ^const Code, regs: [^]u64, levels: u32, n: ^Node) -> Flow!^Frame needs Alloc {
     e := us(regs[code.env_reg]).to_ptr(^Frame) else return !m.trap(n.span, "internal error: upvar without an enclosing frame")
-    return frame_up(e, levels - 1) else !m.trap(n.span, "internal error: upvar without an enclosing frame")
+    frame_up(e, levels - 1) else !m.trap(n.span, "internal error: upvar without an enclosing frame")
 }
 
 /// Copies the `size` bytes at offset `rel` of local `l` of frame `up` to `dst`.

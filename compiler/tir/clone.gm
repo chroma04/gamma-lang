@@ -69,18 +69,18 @@ pub clone_expr :: fn(e: ^const Expr) -> ^Expr needs Alloc {
         }
         _ => e.kind
     }
-    return mk(e.ty, k, e.span)
+    mk(e.ty, k, e.span)
 }
 
 clone_opt :: fn(e: ?^Expr) -> ?^Expr needs Alloc {
     x := e else return null
-    return clone_expr(x)
+    clone_expr(x)
 }
 
 clone_exprs :: fn(xs: []const Expr) -> []Expr needs Alloc {
     out := list(Expr)
     for i in 0..xs.len { out.push(clone_expr(&xs[i])^) }
-    return out.items
+    out.items
 }
 
 clone_block :: fn(b: ^const Block) -> ^Block needs Alloc {
@@ -100,7 +100,7 @@ clone_block :: fn(b: ^const Block) -> ^Block needs Alloc {
             .Defer(is_err, x) => stmts.push(.Defer(is_err, clone_expr(x)))
         }
     }
-    return new(Block(stmts: stmts.items, tail: clone_opt(b.tail), span: b.span))
+    new(Block(stmts: stmts.items, tail: clone_opt(b.tail), span: b.span))
 }
 
 clone_conds :: fn(cond: []const CondPart) -> []CondPart needs Alloc {
@@ -111,7 +111,7 @@ clone_conds :: fn(cond: []const CondPart) -> []CondPart needs Alloc {
             .Match(p, v) => out.push(.Match(clone_pat(p), clone_expr(v)))
         }
     }
-    return out.items
+    out.items
 }
 
 clone_pat :: fn(p: ^const Pat) -> ^Pat needs Alloc {
@@ -134,5 +134,5 @@ clone_pat :: fn(p: ^const Pat) -> ^Pat needs Alloc {
         }
         _ => p.kind
     }
-    return mk_pat(p.ty, k, p.span)
+    mk_pat(p.ty, k, p.span)
 }

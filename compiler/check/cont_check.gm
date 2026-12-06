@@ -77,22 +77,22 @@ only_consumed :: fn(e: ^Expr, k: u32) -> bool {
     }
     ok := true
     tir.for_each_child(e, fn(c: ^Expr) { ok = ok and only_consumed(c, k) })
-    return ok
+    ok
 }
 
 mentions_local :: fn(e: ^Expr, k: u32) -> bool {
     if is_k(e, k) { return true }
-    return tir.any_child(e, fn(c: ^Expr) -> bool => mentions_local(c, k))
+    tir.any_child(e, fn(c: ^Expr) -> bool => mentions_local(c, k))
 }
 
 mentions_upvar :: fn(e: ^Expr, k: u32) -> bool {
     if .Upvar(_, l) := e.kind and l is k { return true }
-    return tir.any_child(e, fn(c: ^Expr) -> bool => mentions_upvar(c, k))
+    tir.any_child(e, fn(c: ^Expr) -> bool => mentions_upvar(c, k))
 }
 
 is_k :: fn(e: ^Expr, k: u32) -> bool {
     .Local(l) := e.kind else return false
-    return l is k
+    l is k
 }
 
 /// Leaving the clause with state `st`.
@@ -195,14 +195,14 @@ k_expr :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
         _ => { out = cx.k_children(e, st) }
     }
     if cx.tys.kind(e.ty) is .Never { return 0 }
-    return out
+    out
 }
 
 /// The state after the children of `e`, evaluated in order.
 k_children :: fn(cx: ^ContCheck, e: ^Expr, st: u8) -> u8 needs Alloc {
     sc := st
     tir.for_each_child(e, fn(c: ^Expr) { sc = cx.k_expr(c, sc) })
-    return sc
+    sc
 }
 
 k_jump :: fn(cx: ^ContCheck, target: tir.Target, st: u8, is_break: bool, span: source.Span) needs Alloc {
@@ -241,7 +241,7 @@ k_cond :: fn(cx: ^ContCheck, cond: []tir.CondPart, st: u8) -> (pass: u8, fail: u
             }
         }
     }
-    return (pass: pass, fail: fail)
+    (pass: pass, fail: fail)
 }
 
 k_loop :: fn(cx: ^ContCheck, label: u32, cond: []tir.CondPart, body: ^tir.Block, step: ?^Expr, st: u8) -> u8 needs Alloc {
@@ -285,5 +285,5 @@ k_block :: fn(cx: ^ContCheck, b: ^tir.Block, st: u8) -> u8 needs Alloc {
         }
     }
     if t := b.tail { sb = cx.k_expr(t, sb) }
-    return sb
+    sb
 }

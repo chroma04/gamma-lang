@@ -44,7 +44,7 @@ WithSlot :: struct {
 /// `text` with the first occurrence of `from` replaced by `to`.
 replacen1 :: fn(text: string, from: string, to: string) -> string needs Alloc {
     i := str.find(text, from) else return text
-    return str.format("{}{}{}", text[0..i], to, text[i + from.len..])
+    str.format("{}{}{}", text[0..i], to, text[i + from.len..])
 }
 
 /// Generates function `f` into `g`, or its clone specialized by `spec`.
@@ -96,7 +96,7 @@ gen_fn :: fn(g: ^Gen, f: u32, spec: ?u32) -> Unsup!() needs sema.Load {
     }
     frame.extend("};\n")
     g.frames.extend(frame.items)
-    return gen_body(g, f, def, body, spec)
+    gen_body(g, f, def, body, spec)
 }
 
 gen_body :: fn(g: ^Gen, f: u32, def: ^const Func, body: ^Expr, spec: ?u32) -> Unsup!() needs sema.Load {
@@ -282,7 +282,7 @@ probe_free :: fn(g: ^Gen, def: ^const Func) -> bool needs Alloc {
         b := def.body else return false
         return calls_probe(g, b)
     }
-    return false
+    false
 }
 
 /// The deepest nesting of calls (`call_depth`) of a function that needs no stack probe if
@@ -313,7 +313,7 @@ call_depth :: fn(g: ^Gen, f: u32) -> u32 needs Alloc {
     def := g.prog.func(f)
     if b := def.body and def.kind is not .Foreign(_) { depth = expr_call_depth(g, b) }
     g.depth_memo[i] = if depth > SHALLOW_DEPTH { DEPTH_UNKNOWN } else { depth.to(u8) + 2 }
-    return depth
+    depth
 }
 
 /// The depth of the calls in `e` (see `call_depth`).
@@ -331,7 +331,7 @@ expr_call_depth :: fn(g: ^Gen, e: ^Expr) -> u32 needs Alloc {
     tir.for_each_child(e, fn(x: ^Expr) {
         if depth <= SHALLOW_DEPTH { depth = depth.max(expr_call_depth(g, x)) }
     })
-    return depth
+    depth
 }
 
 /// Whether every call in `e` is a direct call of a function that is not `#inline`.
@@ -350,7 +350,7 @@ calls_probe :: fn(g: ^Gen, e: ^Expr) -> bool needs Alloc {
     tir.for_each_child(e, fn(x: ^Expr) {
         if not calls_probe(g, x) { ok = false }
     })
-    return ok
+    ok
 }
 
 /// The attributes (each with a trailing space) for a C function with `names` temporaries
@@ -358,7 +358,7 @@ calls_probe :: fn(g: ^Gen, e: ^Expr) -> bool needs Alloc {
 size_attrs :: fn(names: u32) -> string {
     if names > HUGE_FN_NAMES { return "GM_HUGE_FN GM_LONG_FN " }
     if names > LONG_FN_NAMES { return "GM_LONG_FN " }
-    return ""
+    ""
 }
 
 /// Emits `gm_fN_c`, the C-ABI entry point of plain function `f` (see `needs_wrapper`): it
@@ -409,7 +409,7 @@ hint_attrs :: fn(h: Hints) -> string needs Alloc {
     }
     if h.cold { s.extend("__attribute__((cold)) ") }
     if h.fast_math { s.extend("GM_FAST_MATH_ATTR ") }
-    return s.items
+    s.items
 }
 
 /// The labels and types of the `with`s in `e` (excluding nested functions).
@@ -464,7 +464,7 @@ linef :: fn(A: type, fg: ^FnGen, const template: string, args: ..A) needs Alloc 
 fresh :: fn(fg: ^FnGen) -> u32 {
     fg.counter += 1
     fg.names += 1
-    return fg.counter
+    fg.counter
 }
 
 /// A fresh name for a temporary: `t` and the next number.
@@ -472,7 +472,7 @@ fresh_tmp :: fn(fg: ^FnGen) -> string needs Alloc {
     n := usize(fg.fresh())
     names := &fg.g.tmp_names
     while names.len < n { names.push(str.format("t{}", names.len + 1)) }
-    return names[n - 1]
+    names[n - 1]
 }
 
 /// Declares a temporary of type `t` initialized to `init`; returns its name.
@@ -481,7 +481,7 @@ tmp :: fn(fg: ^FnGen, t: Ty, init: string) -> string needs Alloc {
     c := fg.g.ty.cty(t)
     n := fg.fresh_tmp()
     fg.linef("{} {} = {};", c, n, init)
-    return n
+    n
 }
 
 /// Declares an uninitialized temporary of type `t`.
@@ -490,7 +490,7 @@ tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
     c := fg.g.ty.cty(t)
     n := fg.fresh_tmp()
     fg.linef("{} {};", c, n)
-    return n
+    n
 }
 
 /// A zero value of `t`. Scalars are a cast `0`: an empty initializer of a scalar
@@ -498,7 +498,7 @@ tmp_uninit :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
 zero :: fn(fg: ^FnGen, t: Ty) -> string needs Alloc {
     cty := fg.g.ty.cty(t)
     if fg.g.ty.repr(t) in (.Int(_, _, _), .Float(_), .Bool, .Ptr) { return str.format("(({})0)", cty) }
-    return str.format("GM_ZERO({})", cty)
+    str.format("GM_ZERO({})", cty)
 }
 
 unit :: fn(fg: ^FnGen) -> string needs Alloc => fg.zero(fg.g.ty.unit_ty())
@@ -514,7 +514,7 @@ param_index :: fn(fg: ^const FnGen, l: u32) -> ?usize {
     for i, p in enumerate(fg.def.params) {
         if p is l { return i }
     }
-    return null
+    null
 }
 
 /// The address (`uint8_t *`) of local `l`: in the frame, or the caller's value for a
@@ -523,13 +523,13 @@ local_addr :: fn(fg: ^const FnGen, l: u32) -> string needs Alloc {
     if i := fg.param_index(l) {
         if fg.borrowed[i] { return str.format("((uint8_t *)a{})", i) }
     }
-    return str.format("((uint8_t *)&{})", fg.local_lv(l))
+    str.format("((uint8_t *)&{})", fg.local_lv(l))
 }
 
 /// Whether `l` is a parameter read in place from the caller's value (`local_addr`).
 is_borrowed :: fn(fg: ^const FnGen, l: u32) -> bool {
     if i := fg.param_index(l) { return fg.borrowed[i] }
-    return false
+    false
 }
 
 /// The C lvalue of local `l`: a frame field, or a C local of its own.
@@ -541,7 +541,7 @@ local_lv :: fn(fg: ^const FnGen, l: u32) -> string needs Alloc {
         return g.frame_names[i]
     }
     while g.local_names.len <= i { g.local_names.push(str.format("gm_l{}", g.local_names.len)) }
-    return g.local_names[i]
+    g.local_names[i]
 }
 
 /// The frame `levels` up the capture chain: a `gm_frame *` expression and its function.
@@ -552,14 +552,14 @@ frame_up :: fn(fg: ^FnGen, levels: u32) -> (string, u32) needs Alloc {
         expr = str.format("({}->up)", expr)
         if p := fg.g.prog.func(f).parent { f = p }
     }
-    return (expr, f)
+    (expr, f)
 }
 
 /// The C lvalue of field `field` of the frame `levels` up.
 frame_field :: fn(fg: ^FnGen, levels: u32, field: string) -> string needs Alloc {
     if levels is 0 { return str.format("F.{}", field) }
     p, f := fg.frame_up(levels)
-    return str.format("((struct {} *){})->{}", fg.g.frame_name(f), p, field)
+    str.format("((struct {} *){})->{}", fg.g.frame_name(f), p, field)
 }
 
 // --- non-local exits ---------------------------------------------------------------------
@@ -621,7 +621,7 @@ ladder_target :: fn(fg: ^FnGen) -> (string, ?usize) needs Alloc {
     none: ?usize = null
     if fg.outlined { return ("gm_fprop", none) }
     fg.lad_used = true
-    return ("gm_lad", none)
+    ("gm_lad", none)
 }
 
 /// A new block scope.
@@ -777,7 +777,7 @@ local_exit :: fn(fg: ^FnGen, kind: ExitKind, label: string, is_err: string) -> b
         }
     }
     fg.jump(dest, target)
-    return true
+    true
 }
 
 // --- blocks and statements ------------------------------------------------------------------
@@ -787,7 +787,7 @@ no_defers :: fn(fg: ^const FnGen) -> bool {
     for s in fg.scopes {
         if s.kind is .Block and s.defers.len > 0 { return false }
     }
-    return true
+    true
 }
 
 // --- frame layout --------------------------------------------------------------------------
@@ -822,7 +822,7 @@ frame_locals :: fn(g: ^Gen, f: u32) -> []bool needs sema.Load {
         }
     }
     g.frame_memo[at] = out.items
-    return out.items
+    out.items
 }
 
 /// The locals that function literals or handler clauses capture, by owner.
@@ -835,7 +835,7 @@ captured_locals :: fn(g: ^Gen) -> hash_map.HashMap((u32, u32), bool) needs Alloc
         if b := d.body { collect_upvars(g.prog, i.wrap(u32), b, &set) }
     }
     g.captured = set
-    return set
+    set
 }
 
 /// Whether the locals that LIR adds to function `f` (of body `body`) live in the frame:
@@ -848,7 +848,7 @@ has_fiber_with :: fn(e: ^Expr) -> bool {
     if .With(w) := e.kind {
         if w.on is not null { return true }
     }
-    return tir.any_child(e, fn(c: ^Expr) -> bool => has_fiber_with(c))
+    tir.any_child(e, fn(c: ^Expr) -> bool => has_fiber_with(c))
 }
 
 /// Adds the locals of enclosing functions that `e`, in the body of `f`, refers to.

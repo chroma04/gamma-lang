@@ -102,14 +102,14 @@ poly_dd :: fn(c: []const f64, x: (f64, f64)) -> (f64, f64) {
         i -= 1
         acc = dd_add(dd_mul(acc, x), (c[i], 0.0))
     }
-    return acc
+    acc
 }
 
 // erf(x) for |x| < 0.84375: x + x*P(z)/Q(z) with z = x*x.
 erf_small :: fn(x: f64) -> (f64, f64) {
     z := two_prod(x, x)
     y := dd_div(poly_dd(ERF_PP[..], z), poly_dd(ERF_QQ[..], z))
-    return dd_add((x, 0.0), dd_mul_d(y, x))
+    dd_add((x, 0.0), dd_mul_d(y, x))
 }
 
 // erfc(|x|) for 0.84375 <= |x| < 28 as a double-double, given the high word
@@ -137,7 +137,7 @@ erfc_tail :: fn(ix: i32, x0: f64) -> (f64, f64) {
     parts := exp_parts_dd(arg.0)
     f := dd_mul(dd_add((1.0, 0.0), parts.0), dd_add((1.0, 0.0), (arg.1 + 0.5 * arg.1 * arg.1, 0.0)))
     r := dd_div(f, (ax, 0.0))
-    return (scalbn(r.0, parts.1), scalbn(r.1, parts.1))
+    (scalbn(r.0, parts.1), scalbn(r.1, parts.1))
 }
 
 /// The error function of `x`, an odd function: `erf(+-inf)` is +-1 and the
@@ -167,7 +167,7 @@ pub erf :: fn(x: f64) -> f64 {
         tiny := 0x1.0p-1022
         y = 1.0 - tiny
     }
-    return if sign is 0 { y } else { -y }
+    if sign is 0 { y } else { -y }
 }
 
 /// The complementary error function `1 - erf(x)`, computed without the
@@ -198,5 +198,5 @@ pub erfc :: fn(x: f64) -> f64 {
     }
     tiny := 0x1.0p-1022
     if sign is not 0 { return 2.0 - tiny }
-    return tiny * tiny
+    tiny * tiny
 }

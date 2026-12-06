@@ -172,7 +172,7 @@ fmt_valid_utf8 :: fn(s: []const u8) -> bool {
         if c is 0xf0 { return s[1] >= 0x90 }
         if c is 0xf4 { return s[1] < 0x90 }
     }
-    return true
+    true
 }
 
 /// Appends the decimal form of the integer `b` of type `t`.
@@ -207,7 +207,7 @@ fmt_float_bits :: fn(m: ^const Machine, bits: u16, b: []const u8) -> f64 {
         return (((u64(h) & 0x8000) << 48) | 0x7ff0_0000_0000_0000 | (if man is 0 { u64(0) } else { 0x0008_0000_0000_0000 | (u64(man) << 42) })).bits(f64)
     }
     mag: f64 = if e is 0 { f64(man) * fmt_pow2(-24) } else { f64(1024 + man) * fmt_pow2(e - 25) }
-    return if neg { (mag.bits(u64) | 0x8000_0000_0000_0000).bits(f64) } else { mag }
+    if neg { (mag.bits(u64) | 0x8000_0000_0000_0000).bits(f64) } else { mag }
 }
 
 /// Splits the text of a float in scientific form (`d`, `d.ddd`, then `e` and an optionally
@@ -231,7 +231,7 @@ fmt_split_exp :: fn(text: string, dig: []u8) -> (n: usize, exp: i32) {
         e = e * 10 + i32(text[i] - '0')
         i += 1
     }
-    return (n: n, exp: if neg { 0 - e } else { e })
+    (n: n, exp: if neg { 0 - e } else { e })
 }
 
 /// The shortest decimal digits that read back as `x` (finite, positive) in a float of
@@ -242,7 +242,7 @@ fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> (n: usize, exp: i32) needs A
     text := if bits is 32 { str.format("{:e}", x.to(f32)) } else { str.format("{:e}", x) }
     r := fmt_split_exp(text, dig)
     free(text)
-    return r
+    r
 }
 
 /// `fmt_shortest` for binary16: the fewest digits whose correctly rounded decimal lies in
@@ -282,7 +282,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
             }
         }
     }
-    return (n: 0, exp: 0)
+    (n: 0, exp: 0)
 }
 
 /// Appends the float `x` of `bits` width as `@write` shows it (§21.6.1): the shortest

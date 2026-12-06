@@ -53,7 +53,7 @@ pub Threads :: struct {
 threads :: fn() -> Threads needs Alloc {
     l := list(ThreadRec)
     l.push(ThreadRec(coro: 0, state: .Ready, joined: false))
-    return Threads(list: l, cur: 0, since_yield: 0, futex_seq: 0, fatal: null, exit: null)
+    Threads(list: l, cur: 0, since_yield: 0, futex_seq: 0, fatal: null, exit: null)
 }
 
 /// Called at each call and loop iteration: now and then, lets another thread run.
@@ -139,7 +139,7 @@ check_fatal :: fn(m: ^const Machine) -> Flow!() {
 /// next runs, and unwinds its own frames.
 env_exit :: fn(m: ^Machine, code: u8) -> Flow!() {
     if m.threads.cur is not 0 and m.threads.exit is null { m.threads.exit = code }
-    return !.Exit(code)
+    !.Exit(code)
 }
 
 /// The system services of threads and futexes; `vals` are the evaluated arguments.
@@ -280,7 +280,7 @@ host_main :: fn(j: ^HostCall) needs Sys {
 
 connected :: fn(r: IoError!net.Socket) -> HostResult {
     s := r else e => return HostResult(count: !e)
-    return HostResult(count: 0, socket: s)
+    HostResult(count: 0, socket: s)
 }
 
 /// Makes the call `op`, which may block (reading a pipe, waiting for a connection), on a
@@ -297,5 +297,5 @@ on_host_thread :: fn(m: ^Machine, span: source.Span, op: HostOp) -> Flow!HostRes
     result := j.result
     destroy(j)
     try r
-    return result
+    result
 }

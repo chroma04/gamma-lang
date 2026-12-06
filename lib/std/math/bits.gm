@@ -47,5 +47,5 @@ scalbn :: fn(x: f64, n0: i32) -> f64 {
             if n < -1022 { n = -1022 }
         }
     }
-    return y * from_words((0x3ff + n) << 20, 0)
+    y * from_words((0x3ff + n) << 20, 0)
 }

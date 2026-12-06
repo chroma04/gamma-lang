@@ -79,7 +79,7 @@ missing :: fn(m: ^const Module) -> []string needs Alloc {
             out.push(str.format("{}: warning: public {} `{}` has no doc comment", d.location, NAMES[d.kind].noun, d.name))
         }
     }
-    return out.items
+    out.items
 }
 
 /// Why a module could not be read: the text to print.
@@ -113,7 +113,7 @@ load_module :: fn(files: []const string, name, path: string) -> Failure!Module n
         }
         try r.read_file(f, src)
     }
-    return r.module_of(name, path)
+    r.module_of(name, path)
 }
 
 /// Reads the file `path`, whose text is `src`, as the next file of the module.
@@ -132,7 +132,6 @@ read_file :: fn(r: ^Reader, path, src: string) -> Failure!() needs Alloc {
     if doc.len > 0 { r.docs.push(doc) }
     cx := Cx(src: src, path: path, sm: &r.sm, file: id)
     cx.collect_items(tree.items, null, &r.decls)
-    return
 }
 
 /// The module of the files read.
@@ -149,7 +148,7 @@ module_of :: fn(r: ^Reader, name, path: string) -> Module needs Alloc {
         }
         kept.push(d)
     }
-    return Module(name: name, path: path, doc: join(r.docs.items, "\n\n"), decls: kept.items, location: r.location)
+    Module(name: name, path: path, doc: join(r.docs.items, "\n\n"), decls: kept.items, location: r.location)
 }
 
 /// All diagnostics, sorted by position, in the human-oriented format.
@@ -157,7 +156,7 @@ render_diagnostics :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics) 
     diags.sort()
     out := list(u8)
     for d in diags.list { diag.render(sm, &d, .Human, &out) }
-    return out.items
+    out.items
 }
 
 /// The length of the longest prefix of `text` that is valid UTF-8.
@@ -175,7 +174,7 @@ valid_up_to :: fn(text: string) -> usize {
         if n is 0 or i + n > text.len or not text[i..i + n].utf8_valid() { return i }
         i += n
     }
-    return i
+    i
 }
 
 /// The `//!` lines of `head` (the text before the first item), as Markdown.
@@ -190,7 +189,7 @@ module_doc :: fn(head: string) -> string needs Alloc {
     end := all.len
     while start < end and all[start] is '\n' { start += 1 }
     while end > start and all[end - 1] is '\n' { end -= 1 }
-    return all[start..end]
+    all[start..end]
 }
 
 /// Names of the builtin types, for telling `c_int :: i32` (a type alias) from a constant.
@@ -211,7 +210,7 @@ text :: fn(cx: ^const Cx, s: source.Span) -> string => cx.src[s.lo..s.hi]
 
 location :: fn(cx: ^const Cx, lo: u32) -> string needs Alloc {
     lc := cx.sm.file(cx.file).line_col(lo)
-    return str.format("{}:{}", cx.path, lc.line)
+    str.format("{}:{}", cx.path, lc.line)
 }
 
 collect_items :: fn(cx: ^const Cx, items: []const ast.Item, cond: ?string, out: ^List(Decl)) needs Alloc {
@@ -382,7 +381,7 @@ constructed_type :: fn(cx: ^const Cx, init: ^const ast.Expr) -> ?string {
     if .Call(c) := e.kind {
         if e is not init or init_text_is_primitive(cx, c.callee) { return cx.src[init.span.lo..c.callee.span.hi] }
     }
-    return null
+    null
 }
 
 init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx.text(init.span) in PRIMITIVES
@@ -392,7 +391,7 @@ init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx
 braced :: fn(cx: ^const Cx, name_lo: usize, lit_lo: u32, body: []const string, hidden: bool) -> string needs Alloc {
     open := find_open_brace(cx.src, usize(lit_lo))
     head := trim_end(cx.src[name_lo..open])
-    return join_braced(head, body, hidden)
+    join_braced(head, body, hidden)
 }
 
 fields :: fn(cx: ^const Cx, ms: []const ast.StructMember, body: ^List(string), docs: ^List(Member), hidden: ^bool) needs Alloc {
@@ -464,7 +463,7 @@ with_attrs :: fn(cx: ^const Cx, item: ^const ast.Item, cond: ?string, sig: strin
     if c := cond { out.write("// {}\n", c) }
     for a in item.attrs { out.write("{}\n", cx.text(a.span)) }
     out.extend(sig)
-    return out.items
+    out.items
 }
 
 /// `head {`, the lines of `body` indented, and `}`. `hidden` adds a line saying that
@@ -489,7 +488,7 @@ join_braced :: fn(head: string, body: []const string, hidden: bool) -> string ne
     }
     if hidden { out.extend("    // private fields omitted\n") }
     out.push('}')
-    return out.items
+    out.items
 }
 
 strip_attrs :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
@@ -521,5 +520,5 @@ find_open_brace :: fn(src: string, from: usize) -> usize {
         }
         i += 1
     }
-    return from
+    from
 }

@@ -34,14 +34,14 @@ pub allocator :: fn(T: type, d: ^const Deque(T)) -> Allocator => d.alloc
 
 /// An empty deque using the current allocator. It allocates on the first push.
 pub deque :: fn(T: type) -> Deque(T) needs Alloc {
-    return Deque(T)(buf: empty_slice(T), head: 0, count: 0, alloc: Alloc.current())
+    Deque(T)(buf: empty_slice(T), head: 0, count: 0, alloc: Alloc.current())
 }
 
 // The storage slot of logical index `i` (at most the length).
 slot :: fn(T: type, d: ^const Deque(T), i: usize) -> usize {
     j := d.head + i
     if j >= d.buf.len { j -= d.buf.len }
-    return j
+    j
 }
 
 /// The number of elements.
@@ -73,7 +73,6 @@ pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc {
     }
     d.buf = p[0..new_cap]
     d.head = 0
-    return
 }
 
 /// Appends `x` at the back.
@@ -82,7 +81,6 @@ pub push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
     reserve(d, 1)
     d.buf[slot(d, d.count)] = x
     d.count += 1
-    return
 }
 
 /// Prepends `x` at the front.
@@ -92,14 +90,13 @@ pub push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
     d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 }
     d.buf[d.head] = x
     d.count += 1
-    return
 }
 
 /// Removes and returns the last element.
 pub pop_back :: fn(T: type, d: ^Deque(T)) -> ?T {
     if d.count is 0 { return null }
     d.count -= 1
-    return d.buf[slot(d, d.count)]
+    d.buf[slot(d, d.count)]
 }
 
 /// Removes and returns the first element.
@@ -109,25 +106,25 @@ pub pop_front :: fn(T: type, d: ^Deque(T)) -> ?T {
     d.head += 1
     if d.head is d.buf.len { d.head = 0 }
     d.count -= 1
-    return x
+    x
 }
 
 /// The first element, if there is one.
 pub front :: fn(T: type, d: ^const Deque(T)) -> ?T {
     if d.count is 0 { return null }
-    return d.buf[d.head]
+    d.buf[d.head]
 }
 
 /// The last element, if there is one.
 pub back :: fn(T: type, d: ^const Deque(T)) -> ?T {
     if d.count is 0 { return null }
-    return d.buf[slot(d, d.count - 1)]
+    d.buf[slot(d, d.count - 1)]
 }
 
 /// The element at index `i`, counting from the front, if there is one.
 pub get :: fn(T: type, d: ^const Deque(T), i: usize) -> ?T {
     if i >= d.count { return null }
-    return d.buf[slot(d, i)]
+    d.buf[slot(d, i)]
 }
 
 /// A pointer to the element at index `i`, so it can be read or updated in place. It is
@@ -135,7 +132,7 @@ pub get :: fn(T: type, d: ^const Deque(T), i: usize) -> ?T {
 #tied(d)
 pub get_ptr :: fn(T: type, d: ^Deque(T), i: usize) -> ?^T {
     if i >= d.count { return null }
-    return &d.buf[slot(d, i)]
+    &d.buf[slot(d, i)]
 }
 
 /// Removes every element, keeping the storage.
@@ -174,5 +171,5 @@ pub cursor :: fn(T: type, d: ^const Deque(T)) -> Cursor(T) => Cursor(T)(d: d, po
 pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
     x := get(c.d, c.pos) else return null
     c.pos += 1
-    return x
+    x
 }

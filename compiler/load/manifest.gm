@@ -40,7 +40,7 @@ pub spec_text :: fn(s: GitSpec) -> string needs Alloc => match s {
 
 /// Whether two specs ask for the same thing.
 pub spec_equal :: fn(a, b: GitSpec) -> bool {
-    return match a {
+    match a {
         .Default => b is .Default
         .Version(x) => match b {
             .Version(y) => req_equal(&x, &y)
@@ -104,7 +104,7 @@ pub BuildSettings :: struct {
 
 /// These settings with every key `over` writes replaced by its value.
 overlay :: fn(base: BuildSettings, over: BuildSettings) -> BuildSettings {
-    return BuildSettings(
+    BuildSettings(
         mode: over.mode else base.mode,
         debug_info: over.debug_info else base.debug_info,
         cflags: over.cflags else base.cflags,
@@ -155,7 +155,7 @@ pub is_identifier :: fn(s: string) -> bool {
     for d in s {
         if not source.is_ident_cont(d) { return false }
     }
-    return true
+    true
 }
 
 /// The contextual keywords of §2.4, which no package may be named either.
@@ -181,7 +181,7 @@ pub name_problem :: fn(s: string, what: string) -> ?string needs Alloc {
     if s in ("std", "core") {
         return str.format("invalid {} name `{}`: it is the name of the standard library", what, s)
     }
-    return null
+    null
 }
 
 /// `c` in single quotes, with `\n`, `\t`, `\r`, `\'` and `\\` escaped and other control
@@ -199,7 +199,7 @@ debug_char :: fn(c: u8) -> string needs Alloc => match c {
 byte_text :: fn(c: u8) -> string needs Alloc {
     b := make(u8, 1)
     b[0] = c
-    return b
+    b
 }
 
 /// `s` as `str::escape_debug` writes it.
@@ -216,7 +216,7 @@ debug_escape :: fn(s: string) -> string needs Alloc {
             _ => if c < 0x20 or c is 0x7f { out.write("\\u{{{:x}}}", c) } else { out.push(c) }
         }
     }
-    return out.items
+    out.items
 }
 
 /// Whether `c` is white space or a control character (ASCII).
@@ -231,7 +231,7 @@ pub url_problem :: fn(url: string) -> ?string needs Alloc {
             return str.format("the URL `{}` contains the character {}", debug_escape(url), debug_char(c))
         }
     }
-    return null
+    null
 }
 
 /// The identity of a git repository: its URL without a trailing `/` or `.git`.
@@ -242,7 +242,7 @@ pub normalize_url :: fn(url: string) -> string {
         u = u[0..u.len - 4]
         while u.ends_with("/") { u = u[0..u.len - 1] }
     }
-    return u
+    u
 }
 
 /// `s` without leading and trailing white space (ASCII).
@@ -251,14 +251,14 @@ pub trim_ascii :: fn(s: string) -> string {
     hi := s.len
     while lo < hi and ascii.is_space(s[lo]) { lo += 1 }
     while hi > lo and ascii.is_space(s[hi - 1]) { hi -= 1 }
-    return s[lo..hi]
+    s[lo..hi]
 }
 
 /// `s` with ASCII capitals made small.
 lower_ascii :: fn(s: string) -> string needs Alloc {
     out := make(u8, s.len)
     for i, c in enumerate(s) { out[i] = ascii.to_lower(c) }
-    return out
+    out
 }
 
 is_hex_digit :: fn(c: u8) -> bool => c in '0'..='9' or c in 'a'..='f' or c in 'A'..='F'
@@ -271,7 +271,7 @@ pub is_subdir :: fn(s: string) -> bool needs Alloc {
     for c in str.split(s, "/") {
         if c.len is 0 or c in ("..", ".", ".git") { return false }
     }
-    return true
+    true
 }
 
 /// Parses the text of a manifest.
@@ -334,7 +334,7 @@ pub parse_manifest :: fn(text: string) -> ManifestError!Manifest needs Alloc {
             m.profiles.push(Profile(name: e.key, line: line_of(text, e), settings: settings))
         }
     }
-    return m
+    m
 }
 
 /// A rule of `gamma lint`.
@@ -349,7 +349,7 @@ pub LintRule :: struct {
 rule_def :: fn(name, summary: string) -> LintRule => LintRule(name: name, summary: summary)
 
 /// Every rule, grouped by kind.
-pub LINT_RULES :: [29]LintRule(
+pub LINT_RULES :: [30]LintRule(
     rule_def("unused-variable", "a local variable or pattern binding whose value is never read"),
     rule_def("unused-parameter", "a parameter of a function that its body never uses"),
     rule_def("unused-import", "an import that nothing in its module refers to"),
@@ -377,6 +377,7 @@ pub LINT_RULES :: [29]LintRule(
     rule_def("needless-qualified-member", "`x in (T.A, T.B)` where `x` has the type `T`, so `x in (.A, .B)` means the same"),
     rule_def("needless-embedded-field", "`l.items[i]`, `l.items.len` and the like, where the struct embeds the slice and `l[i]` means the same"),
     rule_def("needless-unit-return", "`return ()`, which `return` alone means"),
+    rule_def("needless-return", "a `return` that ends a function's block body, whose value is returned without it"),
     rule_def("unnecessary-parens", "parentheses around a whole condition, initializer, assigned or returned value"),
     rule_def("naming", "names not written in the usual case: types and variants in UpperCamelCase, the rest in snake_case"),
 )
@@ -386,7 +387,7 @@ pub lint_rule :: fn(name: string) -> ?usize {
     for i, r in enumerate(LINT_RULES[..]) {
         if r.name is name { return i }
     }
-    return null
+    null
 }
 
 /// The build settings for the profile `profile` (`null`: the `[build]` table alone).
@@ -401,7 +402,7 @@ pub build_settings :: fn(m: ^const Manifest, profile: ?string) -> string!BuildSe
     }
     known := list(string)
     for p in m.profiles { known.push(p.name) }
-    return !str.format("unknown profile `{}` (known profiles: {})", name, str.join(known.items, ", "))
+    !str.format("unknown profile `{}` (known profiles: {})", name, str.join(known.items, ", "))
 }
 
 BUILD_KEYS :: [8]string("mode", "debug-info", "cflags", "ldflags", "c-sources", "include-dirs", "libs", "lib-dirs")
@@ -414,7 +415,7 @@ string_array :: fn(v: toml.Value) -> ?[]const string needs Alloc {
         s := toml.as_string(it) else return null
         out.push(s)
     }
-    return out.items
+    out.items
 }
 
 parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> ManifestError!BuildSettings needs Alloc {
@@ -472,11 +473,11 @@ parse_build :: fn(text: string, t: []const toml.Entry, what: string) -> Manifest
             }
         }
     }
-    return b
+    b
 }
 
 build_list :: fn(text: string, e: toml.Entry, what: string) -> ManifestError![]const string needs Alloc {
-    return string_array(e.value) else !mfail(line_of(text, e), str.format("`{}` in {} must be an array of strings", e.key, what))
+    string_array(e.value) else !mfail(line_of(text, e), str.format("`{}` in {} must be an array of strings", e.key, what))
 }
 
 DEP_KEYS :: [9]string("path", "git", "url", "sha256", "version", "tag", "branch", "rev", "subdir")
@@ -485,7 +486,7 @@ DEP_KEYS :: [9]string("path", "git", "url", "sha256", "version", "tag", "branch"
 dep_string :: fn(text: string, t: []const toml.Entry, key, name: string) -> ManifestError!?string needs Alloc {
     e := find(t, key) else return null
     s := toml.as_string(e.value) else return !mfail(line_of(text, e), str.format("`{}` of dependency `{}` must be a string", key, name))
-    return s
+    s
 }
 
 parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize) -> ManifestError!Source needs Alloc {
@@ -585,7 +586,7 @@ parse_dependency :: fn(text: string, name: string, item: toml.Value, line: usize
     }
     subdir := try dep_string(text, t, "subdir", name)
     try check_subdir(name, subdir, line)
-    return Source.Git(GitSource(url: url, spec: spec, subdir: subdir))
+    Source.Git(GitSource(url: url, spec: spec, subdir: subdir))
 }
 
 check_subdir :: fn(name: string, subdir: ?string, line: usize) -> ManifestError!() needs Alloc {
@@ -594,7 +595,6 @@ check_subdir :: fn(name: string, subdir: ?string, line: usize) -> ManifestError!
             return !mfail(line, str.format("`subdir` of dependency `{}` must be a relative path inside the repository", name))
         }
     }
-    return
 }
 
 fails :: fn(text: string) -> ManifestError needs Alloc {
@@ -613,7 +613,7 @@ settings_error :: fn(m: ^const Manifest, profile: string) -> string needs Alloc 
 
 dep_source :: fn(text: string) -> Source needs Alloc {
     m := parse_manifest(str.format("[dependencies]\n{}\n", text)) else e => { return Source.Path(e.msg) }
-    return m.deps[0].source
+    m.deps[0].source
 }
 
 dep_spec :: fn(text: string) -> GitSpec needs Alloc {

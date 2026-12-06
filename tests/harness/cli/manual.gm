@@ -20,7 +20,6 @@ primer_prints_the_primer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_text("gamma primer", try t.read(t.repo("docs/primer.md")), out.out)
     bad := try t.run(t.gamma([_]string("primer", "extra")))
     try t.check(bad.code() is 2, "`gamma primer extra` ended with {}", bad.status)
-    return
 }
 
 spec_lists_and_prints_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -49,7 +48,6 @@ spec_lists_and_prints_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     two := try t.run_ok(t.gamma([_]string("spec", "10.1", "10.2")))
     try t.check(two.out.starts_with("### 10.1") and str.contains(two.out, "\n\n\n### 10.2"), "{}", kit.quote(two.out))
-    return
 }
 
 spec_search :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -70,7 +68,6 @@ spec_search :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.expect_contains("the search", traits.out, "### 16.9 No user-defined traits")
     none := try t.run(t.gamma([_]string("spec", "--search", "zqxjvw")))
     try t.check(none.code() is 1, "a search without matches ended with {}", none.status)
-    return
 }
 
 spec_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
@@ -82,7 +79,6 @@ spec_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         try t.check(out.code() is 2, "`gamma {}` ended with {}", str.join(args[..], " "), out.status)
         try t.expect_contains("stderr", out.err, "usage: gamma spec")
     }
-    return
 }
 
 FAKE_SPEC :: "# Title\n\n## 1. One\n\nfirst\n\n### 1.1 Inner\n\n```\n## 9. not a heading\n```\n\n---\n\n## Appendix A. Grammar\n\nrules\n"
@@ -105,7 +101,6 @@ spec_installed :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     p.set("GAMMA_STD", kit.join(dir, "lib/gamma/std"))
     primer := try t.run_ok(p)
     try t.expect_text("the primer", "the primer\n", primer.out)
-    return
 }
 
 /// A compiler built in a checkout (`target/<dir>/gamma`) uses the checkout's library and
@@ -129,7 +124,6 @@ checkout_layout :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         toc := try t.run_ok(c)
         try t.expect_contains("the contents", toc.out, "1  One\n  1.1  Inner\nA  Grammar\n")
     }
-    return
 }
 
 /// Diagnostics, documentation and comments cite rules as `§N.M`; each citation must name
@@ -150,7 +144,6 @@ section_citations_name_sections :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     }
     try t.check(checked > 1000, "only {} citations found", checked)
     try t.check(bad.len is 0, "citations of sections the specification does not have:\n{}", bad.items)
-    return
 }
 
 /// Checks the citations in the file `p`, or in the `.gm` and `.md` files under the directory `p`.
@@ -179,7 +172,6 @@ check_citations :: fn(t: ^kit.T, p: string, ids: []const string, bad: ^List(u8),
             rest = after
         }
     }
-    return
 }
 
 /// The section number at the start of `s`: a chapter number or appendix letter, then
@@ -199,5 +191,5 @@ citation :: fn(s: string) -> string {
         i += 1
         while i < s.len and s[i] in '0'..='9' { i += 1 }
     }
-    return s[0..i]
+    s[0..i]
 }

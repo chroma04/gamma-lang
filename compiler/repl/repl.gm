@@ -178,7 +178,7 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
     src.extend("}\n")
     c := check_source(src.items, r.opts.mode, lo.to(u32), input)
     src.deinit()
-    return c
+    c
 }
 
 /// The text of the statements kept for replay; only the pure ones if `pure_only`.
@@ -188,7 +188,7 @@ replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc 
         if pure_only and rec.impure { continue }
         out.push(rec.text)
     }
-    return out
+    out
 }
 
 /// The variables that are called something else in the synthesized `main`.
@@ -197,7 +197,7 @@ renamed_vars :: fn(r: ^const Repl) -> List(Var) needs Alloc {
     for v in r.vars {
         if v.name is not v.internal { out.push(v) }
     }
-    return out
+    out
 }
 
 /// Prints diagnostics (nothing if the text is empty).
@@ -258,7 +258,7 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
     }
     for i in items { kept.push(Chunk(names: i.names, text: i.text)) }
     r.chunks = kept
-    return null
+    null
 }
 
 /// Runs statements. Returns whether the input was accepted.
@@ -348,7 +348,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
         r.recs.push(Rec(shown: dupe(text), text: k, impure: impure))
     }
     r.vars = next_vars
-    return true
+    true
 }
 
 /// Sets the internal name of variable `name` in `vars`.
@@ -392,7 +392,7 @@ read_error_text :: fn(e: IoError) -> string needs Alloc {
     if .Other(code) := e {
         if code is 21 { return "Is a directory (os error 21)" }
     }
-    return load.describe_read_error(e)
+    load.describe_read_error(e)
 }
 
 /// Adds the declarations of a file; false if that failed.
@@ -430,7 +430,7 @@ load_file :: fn(r: ^Repl, path_text: string) -> bool needs Host {
     }
     msg := r.try_decls(load_text, rest.items) else return true
     show(msg)
-    return false
+    false
 }
 
 /// `:list`: the definitions and variables of the session.
@@ -466,7 +466,7 @@ command :: fn(r: ^Repl, line: string) -> bool needs Host {
         ":cancel" => {}
         _ => eprint("error: unknown command `{}` (`:help` lists the commands)\n", cmd)
     }
-    return true
+    true
 }
 
 /// What reading a line of input found.
@@ -497,7 +497,7 @@ read_line :: fn() -> Next needs Alloc + In {
 trim_newlines :: fn(s: string) -> string {
     n := s.len
     while n > 0 and s[n - 1] in ('\n', '\r') { n -= 1 }
-    return s[0..n]
+    s[0..n]
 }
 
 /// Runs the REPL on standard input until it ends or `:quit`. Returns the exit status.
@@ -546,7 +546,7 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
         pending.clear()
         r.submit(text, c)
     }
-    return 0
+    0
 }
 
 /// Classifies and submits a complete input.

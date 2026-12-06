@@ -131,7 +131,7 @@ pivot_partition :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) -> usiz
         j -= 1
     }
     s.swap(0, i - 1)
-    return i - 1
+    i - 1
 }
 
 // Quicksort that falls back to heapsort when a range has been partitioned too often.
@@ -367,7 +367,7 @@ pub dedup :: fn(T: type, s: []T) -> usize where Eq(T) {
             n += 1
         }
     }
-    return n
+    n
 }
 
 /// Moves the elements for which `pred` holds before the others and returns how many
@@ -383,7 +383,7 @@ pub partition :: fn(T: type, s: []T, pred: fn(x: ^const T) -> bool) -> usize {
         i += 1
         j -= 1
     }
-    return i
+    i
 }
 
 /// Whether no element is less than the one before it.
@@ -391,7 +391,7 @@ pub is_sorted :: fn(T: type, s: []const T) -> bool where Ord(T) {
     for i in 1..s.len {
         if s[i] < s[i - 1] { return false }
     }
-    return true
+    true
 }
 
 /// Whether `less` holds between no element and the one before it.
@@ -399,7 +399,7 @@ pub is_sorted_by :: fn(T: type, s: []const T, less: fn(a, b: ^const T) -> bool) 
     for i in 1..s.len {
         if less(&s[i], &s[i - 1]) { return false }
     }
-    return true
+    true
 }
 
 /// The index of the first element equal to `x`.
@@ -410,7 +410,7 @@ pub index_of :: fn(T: type, s: []const T, x: T) -> ?usize where Eq(T) {
     for i in 0..s.len {
         if s[i] is x { return i }
     }
-    return null
+    null
 }
 
 Bytes32 :: #simd [32]u8
@@ -426,19 +426,19 @@ index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
     for j in i..s.len {
         if s[j] is c { return j }
     }
-    return null
+    null
 }
 
 /// Whether `s` begins with the elements of `p`.
 pub starts_with :: fn(T: type, s: []const T, p: []const T) -> bool where Eq(T) {
     if p.len > s.len { return false }
-    return s[0..p.len] is p
+    s[0..p.len] is p
 }
 
 /// Whether `s` ends with the elements of `p`.
 pub ends_with :: fn(T: type, s: []const T, p: []const T) -> bool where Eq(T) {
     if p.len > s.len { return false }
-    return s[s.len - p.len..s.len] is p
+    s[s.len - p.len..s.len] is p
 }
 
 /// The smallest element, or `null` if `s` is empty.
@@ -448,7 +448,7 @@ pub min :: fn(T: type, s: []const T) -> ?T where Ord(T) {
     for x in s {
         if x < m { m = x }
     }
-    return m
+    m
 }
 
 /// The largest element, or `null` if `s` is empty.
@@ -458,7 +458,7 @@ pub max :: fn(T: type, s: []const T) -> ?T where Ord(T) {
     for x in s {
         if x > m { m = x }
     }
-    return m
+    m
 }
 
 /// Searches the sorted `s` for `x`: whether it was found, and the index of the first
@@ -470,7 +470,7 @@ pub binary_search :: fn(T: type, s: []const T, x: T) -> (found: bool, at: usize)
         mid := lo + (hi - lo) / 2
         if s[mid] < x { lo = mid + 1 } else { hi = mid }
     }
-    return (found: lo < s.len and s[lo] is x, at: lo)
+    (found: lo < s.len and s[lo] is x, at: lo)
 }
 
 /// The index of the first element of the sorted `s` that is greater than `x` (`s.len` if
@@ -483,7 +483,7 @@ pub upper_bound :: fn(T: type, s: []const T, x: T) -> usize where Ord(T) {
         mid := lo + (hi - lo) / 2
         if x < s[mid] { hi = mid } else { lo = mid + 1 }
     }
-    return lo
+    lo
 }
 
 /// Whether `s` is well-formed UTF-8.
@@ -525,7 +525,7 @@ pub utf8_valid :: fn(s: []const u8) -> bool {
         }
         i += n + 1
     }
-    return true
+    true
 }
 
 /// A position in a slice, for advancing through several sequences in lockstep (§13.4).
@@ -542,7 +542,7 @@ pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
     if c.pos >= c.items.len { return null }
     x := c.items[c.pos]
     c.pos += 1
-    return x
+    x
 }
 
 // Structure-of-arrays storage (§5.6.4): the columns of `n` elements whose fields have
@@ -562,7 +562,7 @@ soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K
         bytes := sizes[k] *? n else return null
         off = off +? bytes else return null
     }
-    return (size: off, align: align)
+    (size: off, align: align)
 }
 
 /// The column pointers of `n` new elements (`T.make(n)` of a `#soa []S`).
@@ -578,7 +578,7 @@ pub soa_alloc :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, site: Sou
     raw := a.vt.alloc(a.data, ext.size, ext.align) else Alloc.exhausted(ext.size, ext.align)
     tag(raw, a, site)
     for k in 0..K { ptrs[k] = raw + offsets[k] }
-    return ptrs
+    ptrs
 }
 
 /// Releases the block of a `#soa` slice of `n` elements whose first column is at `base`

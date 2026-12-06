@@ -233,7 +233,7 @@ classify :: fn(src: string, toks: []const Token) -> List(Info) needs Alloc {
         infos.push(Info(lo: lo, hi: hi, text: txt, tb: tb, ta: ta, open: open, close: close, match_body: match_body))
         prev = i
     }
-    return infos
+    infos
 }
 
 /// True if the token after the `{` at `toks[i]` is `}` with only whitespace between.
@@ -241,5 +241,5 @@ adjacent_close :: fn(src: string, toks: []const Token, i: usize) -> bool {
     if i + 1 >= toks.len { return false }
     a := toks[i]
     b := toks[i + 1]
-    return is_punct(b.kind, .RBrace) and all_white(src[a.span.hi..b.span.lo])
+    is_punct(b.kind, .RBrace) and all_white(src[a.span.hi..b.span.lo])
 }

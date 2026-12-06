@@ -13,7 +13,7 @@ store_at :: fn(m: ^Machine, span: source.Span, addr: u64, align: u64, data: []co
 }
 
 alloc_mem :: fn(m: ^Machine, span: source.Span, size: u64, align: u64, kind: AllocKind, mutable: bool) -> Flow!u64 needs Alloc {
-    return m.mem.alloc(size, align, kind, mutable) else e => return !m.mem_trap(span, e)
+    m.mem.alloc(size, align, kind, mutable) else e => return !m.mem_trap(span, e)
 }
 
 /// The address of static (read-only) bytes, made once per `bytes` (a string literal),
@@ -26,5 +26,5 @@ string_literal :: fn(m: ^Machine, span: source.Span, bytes: []const u8, nul: boo
     addr := try m.alloc_mem(span, n, 1, .Static, false)
     _ = m.mem.init(addr, bytes)
     cache.put(key, addr)
-    return addr
+    addr
 }

@@ -35,7 +35,7 @@ pub Unsup :: struct {
 /// The error for a construct the C back end cannot translate yet. Call sites write
 /// `return !unsupported(span, "...")`.
 unsupported :: fn(span: source.Span, what: string) -> Unsup needs Alloc {
-    return Unsup(message: str.format("not supported by the C back end yet: {}", what), span: span)
+    Unsup(message: str.format("not supported by the C back end yet: {}", what), span: span)
 }
 
 /// Options of a C build.
@@ -165,20 +165,20 @@ pub Generated :: struct {
 /// Translates the program to C source whose `main` runs `entry`.
 pub generate :: fn(p: ^Prog, entry: u32, opts: Options) -> Unsup!Generated needs sema.Load {
     entries := [1]u32(entry)
-    return generate_entries(p, entries[..], false, opts)
+    generate_entries(p, entries[..], false, opts)
 }
 
 /// Translates a program for a freestanding target to C source: no `main`, and the program's
 /// exported functions as its entry points (§3.7.1).
 pub generate_object :: fn(p: ^Prog, opts: Options) -> Unsup!Generated needs sema.Load {
-    return generate_entries(p, empty_slice(u32), false, opts)
+    generate_entries(p, empty_slice(u32), false, opts)
 }
 
 /// Translates the program to C source whose `main` runs one of `entries`, chosen by the
 /// decimal index in its first command-line argument (`gamma test`). Each entry runs
 /// exactly as the entry of `generate` does.
 pub generate_tests :: fn(p: ^Prog, entries: []const u32, opts: Options) -> Unsup!Generated needs sema.Load {
-    return generate_entries(p, entries, true, opts)
+    generate_entries(p, entries, true, opts)
 }
 
 generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Options) -> Unsup!Generated needs sema.Load {
@@ -319,7 +319,7 @@ generate_entries :: fn(p: ^Prog, entries: []const u32, select: bool, opts: Optio
         // function (see `split`), so the tail starts with one of its own.
         tail: str.format("{}{}{}{}", reset, consts.init, exports, main_text),
     )
-    return Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null)
+    Generated(code: out.items, parts: parts, libs: g.libs.items, freestanding: freestanding, trap_hook: freestanding and p.s.trap_hook is not null)
 }
 
 // ---------------------------------------------------------------------------------
@@ -342,7 +342,7 @@ queue_spec :: fn(g: ^Gen, f: u32, s: u32) -> string needs Alloc {
         g.clones.put((f, s), true)
         g.spec_queue.push((f, s))
     }
-    return g.spec_name(f, s)
+    g.spec_name(f, s)
 }
 
 /// The number of specialization `key`.
@@ -352,7 +352,7 @@ spec :: fn(g: ^Gen, key: SpecKey) -> u32 needs Alloc {
     s := g.spec_keys.len.to(u32)
     g.spec_keys.push(key)
     g.spec_ids.put(k, s)
-    return s
+    s
 }
 
 spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[s]
@@ -361,13 +361,13 @@ spec_key :: fn(g: ^const Gen, s: u32) -> SpecKey => g.spec_keys[s]
 spec_depth :: fn(g: ^const Gen, s: u32) -> u32 {
     key := g.spec_key(s)
     if o := key.outer { return 1 + g.spec_depth(o) }
-    return 1
+    1
 }
 
 /// `outer` as part of a hash key: `0` for none, else the specialization's number plus one.
 spec_slot :: fn(outer: ?u32) -> u32 {
     if o := outer { return o + 1 }
-    return 0
+    0
 }
 
 /// The C name of clause `c` of a handler whose node is the context `outer` is specialized
@@ -375,7 +375,7 @@ spec_slot :: fn(outer: ?u32) -> u32 {
 clause_name :: fn(g: ^Gen, c: u32, outer: ?u32) -> string needs Alloc {
     if o := outer { return g.queue_spec(c, o) }
     g.queue(c)
-    return g.fn_name(c)
+    g.fn_name(c)
 }
 
 /// Generates every function and clone queued so far, and those they reach.
@@ -425,7 +425,7 @@ owner_of :: fn(g: ^Gen, f: u32) -> Owner needs Alloc {
     if span is source.DUMMY { return NO_OWNER }
     group: u32 = 0
     if g.prog.s.fns[root].instance is not null { group = 1 + (hash64(g.fn_key(root)) % INSTANCE_GROUPS).wrap(u32) }
-    return Owner(file: span.file, group: group)
+    Owner(file: span.file, group: group)
 }
 
 /// Records that the text added to `bodies` from now on belongs to `owner`.
@@ -462,7 +462,7 @@ owned :: fn(g: ^Gen) -> []Owned needs Alloc {
     }
     out := list(Owned)
     for i, p in enumerate(paths.items) { out.push(Owned(owner: p, text: texts[i].items)) }
-    return out.items
+    out.items
 }
 
 /// `owned` with the helpers added to the code of no file.
@@ -476,7 +476,7 @@ with_helpers :: fn(owned: []Owned, helpers: string) -> []const Owned needs Alloc
     out := list(Owned)
     out.push(Owned(owner: "", text: helpers))
     out.extend(owned)
-    return out.items
+    out.items
 }
 
 /// True if the frame struct of `f` has been emitted; marks it as emitted.
@@ -485,7 +485,7 @@ frame_done :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     while g.frames_done.len <= i { g.frames_done.push(false) }
     done := g.frames_done[i]
     g.frames_done[i] = true
-    return done
+    done
 }
 
 /// The number identifying an effect instance in handler contexts: a hash of its text, so
@@ -497,7 +497,7 @@ effect_id :: fn(g: ^Gen, e: ^const EffectRef) -> u32 needs Alloc {
     while g.effect_texts.get(n) is not null { n = (n + 1) & 0x7fff_ffff }
     g.effect_ids.put(key, n)
     g.effect_texts.put(n, key)
-    return n
+    n
 }
 
 /// The name of a static array holding `bytes` followed by a NUL byte.
@@ -506,7 +506,7 @@ static_bytes :: fn(g: ^Gen, bytes: []const u8) -> string needs Alloc {
     n := content_name("gm_s", bytes)
     g.statics.put(bytes, n)
     g.static_defs.write("static const uint8_t {}[{}] = {};\n", n, bytes.len + 1, c_string(bytes))
-    return n
+    n
 }
 
 /// The name of a static `gm_tmpl` holding the template `t` (`tir.Template`): its pieces,
@@ -533,7 +533,7 @@ template_table :: fn(g: ^Gen, t: ^const tir.TemplateTable) -> string needs Alloc
     } else {
         g.static_defs.write("static const gm_tmpl {} = {{0u, {}_p, NULL, NULL}};\n", name, name)
     }
-    return name
+    name
 }
 
 /// `"file", line, col` for a trap at `span` (NULL location for none).
@@ -542,7 +542,7 @@ src_loc :: fn(g: ^Gen, span: source.Span) -> string needs Alloc {
     f := g.prog.s.l.sm.file(span.file)
     lc := f.line_col(span.lo)
     if span.file not in g.loc_files { g.loc_files.push(span.file) }
-    return str.format("{}, {}, {}", g.src_name(span.file), lc.line, lc.col)
+    str.format("{}, {}, {}", g.src_name(span.file), lc.line, lc.col)
 }
 
 /// The name of the static string holding the path of source file `file`.
@@ -565,7 +565,7 @@ line_directive :: fn(g: ^Gen, span: source.Span) -> ?string needs Alloc + Fs {
     }
     p := path else return null
     lc := f.line_col(span.lo)
-    return str.format("#line {} {}", lc.line, p)
+    str.format("#line {} {}", lc.line, p)
 }
 
 /// The table of the clauses of handler literal `h` as clones specialized for `s`: the
@@ -581,7 +581,7 @@ spec_handler_table :: fn(g: ^Gen, h: u32, s: u32) -> string needs Alloc {
         }
         g.handler_tables.write("static void *const {}[] = {{{}}};\n", name, str.join(names.items, ", "))
     }
-    return name
+    name
 }
 
 /// The table of clause functions of handler literal `h`, generating it on first use.
@@ -595,7 +595,7 @@ handler_table :: fn(g: ^Gen, h: u32) -> string needs Alloc {
         }
         g.handler_tables.write("static void *const {}[] = {{{}}};\n", g.handler_name(h), str.join(names.items, ", "))
     }
-    return g.handler_name(h)
+    g.handler_name(h)
 }
 
 /// The table of clause thunks of handler declaration `d`. A thunk has the uniform clause
@@ -636,7 +636,7 @@ decl_table :: fn(g: ^Gen, d: u32) -> Unsup!string needs Alloc {
         }
         g.handler_tables.write("static void *const {}[] = {{{}}};\n", g.decl_name(d), str.join(names.items, ", "))
     }
-    return g.decl_name(d)
+    g.decl_name(d)
 }
 
 /// Exported functions (§19.4): external C-ABI wrappers under their symbols.
@@ -696,7 +696,7 @@ gen_exports :: fn(g: ^Gen) -> Unsup!string needs sema.Load {
         out.write("{}{} {}({}) __asm__(GM_SYM(\"{}\"));\n", cc, ret, cname, param_text, sym)
         out.write("{}{} {}({}) {{ {} }}\n", cc, ret, cname, param_text, body)
     }
-    return out.items
+    out.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -746,7 +746,7 @@ gen_main :: fn(g: ^Gen, entries: []const u32, select: bool) -> Unsup!string need
         s.extend("    return GM_RUN_MAIN(gm_entry0, cx);\n")
     }
     s.extend("}\n")
-    return s.items
+    s.items
 }
 
 /// `static int gm_entry<n>(gm_node *cx)`: runs `entry` under the ambient handlers `cx`
@@ -799,7 +799,7 @@ gen_entry :: fn(g: ^Gen, entry: u32, n: usize) -> Unsup!string needs sema.Load {
         }
     }
     s.extend("}\n")
-    return s.items
+    s.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -820,7 +820,7 @@ clause_may_exit :: fn(g: ^Gen, c: u32, outer: ?u32) -> bool needs Alloc {
     r := true
     if b := g.prog.func(c).body { r = g.expr_may_exit(b, outer) }
     g.exits.put(key, if r { 3 } else { 2 })
-    return r
+    r
 }
 
 /// Whether evaluating `e` in a function whose context is the node of `spec` may leave it
@@ -863,7 +863,7 @@ expr_may_exit :: fn(g: ^Gen, e: ^Expr, spec_: ?u32) -> bool needs Alloc {
         }
         _ => {}
     }
-    return tir.any_child(e, fn(c: ^Expr) -> bool => g.expr_may_exit(c, spec_))
+    tir.any_child(e, fn(c: ^Expr) -> bool => g.expr_may_exit(c, spec_))
 }
 
 /// True if calls to `f` can leave by a non-local exit (Appendix D.2). A function that
@@ -889,14 +889,14 @@ within_sys :: fn(g: ^const Gen, set: ^const EffectSet) -> bool {
     for e in set.effects {
         if g.prog.ambient.sys is not e.eff { return false }
     }
-    return true
+    true
 }
 
 /// Whether `f` has the plain C calling convention: a function (or non-capturing literal)
 /// whose effects are at most `{Sys}`, so it can be a C callback (§19.1).
 is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     def := g.prog.func(f)
-    return match def.kind {
+    match def.kind {
         .Foreign(_) => true
         .Named, .Literal => def.parent is null and g.within_sys(&def.effects)
         .Clause => false
@@ -905,7 +905,7 @@ is_plain :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
 
 /// The C name used to call `f`: foreign functions have a private alias.
 callee_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
-    return g.fn_name(f)
+    g.fn_name(f)
 }
 
 /// Whether plain function `f` needs a separate C-ABI entry point: its own signature
@@ -917,14 +917,14 @@ needs_wrapper :: fn(g: ^Gen, f: u32) -> bool needs Alloc {
     for p in def.params {
         if g.ty.by_ref(def.locals[p].ty) { return true }
     }
-    return g.ty.by_ref(def.ret)
+    g.ty.by_ref(def.ret)
 }
 
 /// The C name of `f` where its address is taken: the C-ABI entry point of a plain
 /// function (see `needs_wrapper`), else the name it is called by.
 addr_name :: fn(g: ^Gen, f: u32) -> string needs Alloc {
     if g.needs_wrapper(f) { return str.format("{}_c", g.fn_name(f)) }
-    return g.callee_name(f)
+    g.callee_name(f)
 }
 
 /// Declares foreign function `f` under a private name bound to its symbol, so it cannot
@@ -965,7 +965,7 @@ takes_fn :: fn(g: ^const Gen, params: []const Ty) -> bool {
     for t in params {
         if g.ty.kind(t) is .Fn(_) { return true }
     }
-    return false
+    false
 }
 
 /// The C attribute (with a trailing space) selecting the calling convention; the

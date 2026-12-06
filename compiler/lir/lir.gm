@@ -425,7 +425,7 @@ pub place_type :: fn(s: ^Sema, f: ^const Func, p: ^const Place) -> ?Ty needs All
             .Payload(_, pt) => pt
         }
     }
-    return t
+    t
 }
 
 /// The type of value `v` of `f`.
@@ -442,7 +442,7 @@ ancestor :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
         if usize(at) >= s.defs.len { return null }
         at = s.defs[at].parent else return null
     }
-    return at
+    at
 }
 
 /// What a pointer of type `t` points to: the pointee of `^T`, the element of `[^]T`.
@@ -460,5 +460,5 @@ field_type :: fn(s: ^Sema, t: Ty, i: u32) -> ?Ty needs Alloc {
         _ => {}
     }
     fields := s.struct_fields(t) else s.c_union_fields(t) else return null
-    return if usize(i) < fields.len { fields[i].ty } else { null }
+    if usize(i) < fields.len { fields[i].ty } else { null }
 }

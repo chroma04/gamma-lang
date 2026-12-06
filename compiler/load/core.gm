@@ -40,7 +40,7 @@ pub load_core :: fn(l: ^Loader, dir: string, mode: string) -> bool needs Alloc +
             l.add_named(prelude, e, d)
         }
     }
-    return true
+    true
 }
 
 load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?usize needs Alloc + Fs {
@@ -51,7 +51,7 @@ load_core_module :: fn(l: ^Loader, dir: string, file: string, name: string) -> ?
     }
     parsed := l.parse_text(str.format("{}{}.gm", CORE_PREFIX, file), text)
     m := l.add_core_module(name, parsed)
-    return m
+    m
 }
 
 add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs Alloc {
@@ -59,7 +59,7 @@ add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs A
     files.push(file)
     m := l.add_module(name, files.items)
     l.modules[m].is_prelude = true
-    return m
+    m
 }
 
 /// The predeclared module `target` (§3.7): the target's operating system, architecture,

@@ -53,7 +53,7 @@ pub read_int :: fn(T: type, b: []const u8, e: Endian) -> T where Int(T) {
         sh: u32 = (8 * k).to(u32)
         x |= b[i].wrap(u128) << sh
     }
-    return x.wrap(T)
+    x.wrap(T)
 }
 
 /// Stores `x` in the first `@size_of(T)` bytes of `b`. Traps if `b` is shorter.
@@ -74,7 +74,6 @@ pub append_int :: fn(T: type, out: ^List(u8), x: T, e: Endian) needs Alloc where
     n := @size_of(T)
     write_int(tmp[0..n], x, e)
     out.extend(tmp[0..n])
-    return
 }
 
 /// The `f32` stored in the first 4 bytes of `b` (IEEE 754 binary32). Traps if `b` is
@@ -111,13 +110,13 @@ pub take :: fn(r: ^Reader, n: usize) -> ?[]const u8 {
     if n > r.data.len - r.pos { return null }
     s := r.data[r.pos..r.pos + n]
     r.pos += n
-    return s
+    s
 }
 
 /// The next `@size_of(T)` bytes as a `T`.
 pub int :: fn(T: type, r: ^Reader, e: Endian) -> ?T where Int(T) {
     s := take(r, @size_of(T)) else return null
-    return read_int(T, s, e)
+    read_int(T, s, e)
 }
 
 /// The next byte.
@@ -125,7 +124,7 @@ pub byte :: fn(r: ^Reader) -> ?u8 {
     if r.pos >= r.data.len { return null }
     b := r.data[r.pos]
     r.pos += 1
-    return b
+    b
 }
 
 /// The bytes not yet taken (a slice of `data`).
@@ -135,5 +134,5 @@ pub rest :: fn(r: ^const Reader) -> []const u8 => r.data[r.pos..r.data.len]
 pub skip :: fn(r: ^Reader, n: usize) -> bool {
     if n > r.data.len - r.pos { return false }
     r.pos += n
-    return true
+    true
 }

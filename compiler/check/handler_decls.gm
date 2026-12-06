@@ -150,14 +150,14 @@ clause_may_break :: fn(s: ^const Sema, c: ^const ast.Clause) -> bool {
         }
         i += 1
     }
-    return false
+    false
 }
 
 is_word_byte :: fn(b: u8) -> bool => b is '_' or b in 'a'..='z' or b in 'A'..='Z' or b in '0'..='9'
 
 ident_is :: fn(e: ^const ast.Expr, name: string) -> bool {
     .Ident(i) := e.kind else return false
-    return i.name is name
+    i.name is name
 }
 
 /// Binds the parameters of `tpl` by matching its type against `t`; `null` unless every
@@ -167,19 +167,19 @@ handler_template_args :: fn(s: ^Sema, tpl: ^const sema.HandlerTemplate, t: Ty) -
     s.match_params(tpl.for_ty, t, &binds)
     args := list(Ty)
     for p in tpl.generics { args.push(sema.bound_to(binds.items, p) else return null) }
-    return args.items
+    args.items
 }
 
 template_map :: fn(tpl: ^const sema.HandlerTemplate, args: []const Ty) -> []sema.Subst needs Alloc {
     map := list(sema.Subst)
     for i, p in enumerate(tpl.generics) { map.push(sema.Subst(param: p, ty: args[i])) }
-    return map.items
+    map.items
 }
 
 /// Whether instantiating template `k` for the type `t` gives a handler of `eref`.
 template_instance_is :: fn(s: ^Sema, k: usize, eref: ^const EffectRef, t: Ty) -> bool needs Load {
     tpl := s.handler_templates[k]
-    return template_probe_is(s, &tpl, eref, t)
+    template_probe_is(s, &tpl, eref, t)
 }
 
 template_probe_is :: fn(s: ^Sema, tpl: ^const sema.HandlerTemplate, eref: ^const EffectRef, t: Ty) -> bool needs Load {
@@ -188,7 +188,7 @@ template_probe_is :: fn(s: ^Sema, tpl: ^const sema.HandlerTemplate, eref: ^const
     map := template_map(tpl, args)
     if s.subst(tpl.for_ty, map) is not t { return false }
     inst := subst_eref(s, &tpl.effect_, map)
-    return types.cmp_ref(&inst, eref) is 0
+    types.cmp_ref(&inst, eref) is 0
 }
 
 /// Whether two types of generic handler declarations could be the same type for some
@@ -237,7 +237,7 @@ may_unify :: fn(s: ^Sema, a, b: Ty) -> bool {
         .FnPtr(_) => return kb is .FnPtr(_)
         _ => {}
     }
-    return false
+    false
 }
 
 array_kind_same :: fn(a, b: types.ArrayKind) -> bool => match a {
@@ -264,7 +264,7 @@ decl_clause :: fn(h: ^const ast.HandlerDecl, name: string) -> ?usize {
     for i in 0..h.clauses.len {
         if h.clauses[i].name.name is name { return i }
     }
-    return null
+    null
 }
 
 /// Checks the bodies of the clauses of handler declarations.
@@ -290,7 +290,7 @@ check_pending_clause :: fn(s: ^Sema, f: u32) -> bool needs Load {
         check_clause(s, s.pending_clauses.remove(i))
         return true
     }
-    return false
+    false
 }
 
 /// Checks one clause of a handler declaration and stores its body.
@@ -392,7 +392,7 @@ handlers_of_type :: fn(s: ^Sema, t: Ty) -> []u32 needs Load {
         s.handler_instances.push(sema.TemplateInstance(template: k, args: args, decl: id))
         out.push(id)
     }
-    return out.items
+    out.items
 }
 
 /// Reports the clause for operation `o` that handler declaration `h` lacks. A handler that

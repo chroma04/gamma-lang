@@ -46,7 +46,7 @@ config :: fn(o: ^const lint.Options, path: string) -> string!lint.Config needs A
         if message := lint.set(&c, st.name, st.level) { return !message }
     }
     if o.deny_warnings { lint.deny_warnings(&c) }
-    return c
+    c
 }
 
 /// What the loop does after a round.
@@ -225,14 +225,14 @@ lint_round :: fn(path: string, o: ^const lint.Options, setup: fix.Setup, base: ^
 
 /// The identity of a warning across rounds: its file, position and rule.
 key_of :: fn(sm: ^const source.SourceMap, d: ^const diag.Diagnostic, code: string) -> string needs Alloc {
-    return str.format("{}\0{}\0{}", sm.file(d.span.file).path, d.span.lo, code)
+    str.format("{}\0{}\0{}", sm.file(d.span.file).path, d.span.lo, code)
 }
 
 contains :: fn(paths: []const string, p: string) -> bool {
     for x in paths {
         if x is p { return true }
     }
-    return false
+    false
 }
 
 arena :: import "std/arena"

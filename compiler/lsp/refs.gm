@@ -25,7 +25,7 @@ is_local :: fn(rq: ^const Request, def: source.Span) -> bool {
     for s in rq.a.index.scopes {
         if s.def is def { return true }
     }
-    return false
+    false
 }
 
 /// The declaration that the name at `off` refers to, if it is in a file that can be edited.
@@ -37,7 +37,7 @@ declaration_at :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Targ
     if usize(span.hi) <= t.len and is_char_boundary(t, usize(span.lo)) and is_char_boundary(t, usize(span.hi)) { name = t[span.lo..span.hi] }
     path := rq.a.real_path(span.file) else return !str.format("cannot rename `{}`: it is part of the core library", name)
     loc := Loc(path: path, lo: span.lo, hi: span.hi)
-    return Target(span: span, loc: loc, name: name, local: is_local(rq, span))
+    Target(span: span, loc: loc, name: name, local: is_local(rq, span))
 }
 
 /// Refuses declarations outside the package being edited.
@@ -49,7 +49,7 @@ check_editable :: fn(rq: ^const Request, t: ^const Target) -> ?string needs Allo
     if not load.starts_with(t.loc.path, roots[0]) {
         return str.format("cannot rename `{}`: it is declared in a dependency, outside this package", t.name)
     }
-    return null
+    null
 }
 
 /// The uses of the declaration in this module and, unless it is a local, in the other
@@ -79,7 +79,7 @@ find :: fn(rq: ^Request, t: ^const Target) -> Found needs Alloc + Clock + Env + 
     }
     uses.items.sort_by(loc_less)
     uses.truncate(uses.items.dedup())
-    return Found(uses: uses, modules: modules)
+    Found(uses: uses, modules: modules)
 }
 
 /// The text of a file: from the open documents, an analysis, or the disk.
@@ -89,7 +89,7 @@ text_of :: fn(rq: ^const Request, found: ^const Found, path: string) -> ?string 
         if o.path is path { return o.text }
     }
     bytes := fs.read_all(path) else return null
-    return bytes
+    bytes
 }
 
 location_in :: fn(rq: ^const Request, found: ^const Found, loc: ^const Loc) -> ?Value needs Alloc + Fs {
@@ -98,7 +98,7 @@ location_in :: fn(rq: ^const Request, found: ^const Found, loc: ^const Loc) -> ?
     o := obj()
     o.put("uri", text(uri_of(rq.uris, loc.path)))
     o.put("range", range_json(&ix, usize(loc.lo), usize(loc.hi), rq.enc))
-    return o.value()
+    o.value()
 }
 
 /// All references to the declaration of the name at `off`, in every module of the package
@@ -117,7 +117,7 @@ references_all :: fn(rq: ^Request, file: source.FileId, off: u32, include_declar
     for i in 0..locs.len {
         if l := location_in(rq, &found, &locs[i]) { out.push(l) }
     }
-    return array(out.items)
+    array(out.items)
 }
 
 is_word_byte :: fn(c: u8) -> bool => c >= 0x80 or source.is_ident_cont(c)
@@ -140,7 +140,7 @@ narrow :: fn(t: string, lo, hi: u32, name: string) -> ?(lo: u32, hi: u32) {
         from = at + 1
     }
     at := best else return null
-    return (lo: lo + at.to(u32), hi: lo + (at + name.len).to(u32))
+    (lo: lo + at.to(u32), hi: lo + (at + name.len).to(u32))
 }
 
 /// The identifier at `off` that a rename would start from: the use or declaration of the
@@ -171,7 +171,7 @@ prepare_rename :: fn(rq: ^Request, file: source.FileId, off: u32) -> string!Valu
     o := obj()
     o.put("range", range_json(&ix, usize(r.lo), usize(r.hi), rq.enc))
     o.put("placeholder", text(t.name))
-    return o.value()
+    o.value()
 }
 
 /// Why `name` cannot be the name of a declaration, if it cannot.
@@ -180,7 +180,7 @@ check_new_name :: fn(name: string) -> ?string needs Alloc {
     if name is "_" { return "`_` cannot be the name of a declaration" }
     if name in syntax.KEYWORD_TEXTS[..] { return str.format("`{}` is a keyword", name) }
     if load.is_reserved_type_name(name) { return str.format("`{}` is the name of a builtin type", name) }
-    return null
+    null
 }
 
 line_of :: fn(t: string, off: u32) -> usize {
@@ -189,7 +189,7 @@ line_of :: fn(t: string, off: u32) -> usize {
     for c in t[0..off] {
         if c is '\n' { n += 1 }
     }
-    return n + 1
+    n + 1
 }
 
 Span2 :: struct {
@@ -264,7 +264,7 @@ rename :: fn(rq: ^Request, file: source.FileId, off: u32, new_name: string) -> s
     }
     o := obj()
     o.put("changes", changes.value())
-    return o.value()
+    o.value()
 }
 
 /// Refuses a new name that is already taken where the declaration or one of its uses is.
@@ -304,7 +304,7 @@ check_clashes :: fn(rq: ^Request, t: ^const Target, found: ^const Found, new_nam
             }
         }
     }
-    return null
+    null
 }
 
 driver :: import "../driver"

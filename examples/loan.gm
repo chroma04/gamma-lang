@@ -68,7 +68,7 @@ parse_amount :: fn(s: string) -> string!f64 {
     }
     v := str.parse_float(f64, string(digits[0..n])) else return !"Write the amount as a number, like 250000 or 250,000."
     if not (v > 0.0 and v < 1e12) { return !"The amount must be more than 0 and less than a trillion." }
-    return v
+    v
 }
 
 /// A yearly interest rate in percent, a trailing `%` allowed.
@@ -76,14 +76,14 @@ parse_rate :: fn(s: string) -> string!f64 {
     text := str.strip_suffix(s, "%") else s
     v := str.parse_float(f64, str.trim(text)) else return !"Write the rate as a number of percent, like 4.5."
     if not (v >= 0.0 and v <= 50.0) { return !"The rate must be between 0 and 50 percent." }
-    return v
+    v
 }
 
 /// A term in whole years.
 parse_years :: fn(s: string) -> string!u32 {
     v := str.parse_int(u32, s) else return !"Write the term as a whole number of years."
     if v < 1 or v > 50 { return !"The term must be from 1 to 50 years." }
-    return v
+    v
 }
 
 /// How many payments are made a year: a choice from the menu, by number or by name.
@@ -91,20 +91,20 @@ parse_frequency :: fn(s: string) -> string!u32 {
     if s is "1" or str.eq_ignore_case(s, "monthly") { return 12 }
     if s is "2" or str.eq_ignore_case(s, "biweekly") { return 26 }
     if s is "3" or str.eq_ignore_case(s, "weekly") { return 52 }
-    return !"Choose 1, 2 or 3."
+    !"Choose 1, 2 or 3."
 }
 
 /// A yes or a no.
 parse_yes_no :: fn(s: string) -> string!bool {
     if str.eq_ignore_case(s, "y") or str.eq_ignore_case(s, "yes") { return true }
     if str.eq_ignore_case(s, "n") or str.eq_ignore_case(s, "no") { return false }
-    return !"Answer y or n."
+    !"Answer y or n."
 }
 
 /// The payment that repays `amount` in `count` payments at the rate `rate` per payment.
 payment :: fn(amount, rate: f64, count: u32) -> f64 {
     if rate is 0.0 { return amount / count.to(f64) }
-    return amount * rate / (1.0 - math.pow(1.0 + rate, -count.to(f64)))
+    amount * rate / (1.0 - math.pow(1.0 + rate, -count.to(f64)))
 }
 
 /// Asks the questions and prints the results; false if the input ended first.
@@ -132,7 +132,7 @@ interview :: fn() -> IoError!bool needs In + Out {
             print("{:>5}  {:>10.2}\n", year, balance.max(0.0))
         }
     }
-    return true
+    true
 }
 
 main :: fn() -> u8 needs In + Out + Err {
@@ -140,14 +140,14 @@ main :: fn() -> u8 needs In + Out + Err {
         eprint("loan: cannot read the answers: {}\n", io.describe(e))
         return 1
     }
-    return if done { 0 } else { 1 }
+    if done { 0 } else { 1 }
 }
 
 /// What `interview` prints given the answers `input`.
 transcript :: fn(input: string, out: ^List(u8)) -> bool needs Alloc + Test {
     src := io.StringIn(data: input)
     lo := io.ListOut(list: out)
-    return with &src, Out + Err: &lo { ok(interview()) }
+    with &src, Out + Err: &lo { ok(interview()) }
 }
 
 test "answers are checked and asked again" {

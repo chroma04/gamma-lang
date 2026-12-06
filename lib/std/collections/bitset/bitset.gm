@@ -38,7 +38,7 @@ pub bitset :: fn(n: usize) -> BitSet needs Alloc {
     raw := a.vt.alloc(a.data, 8 * count, 8) else Alloc.exhausted(8 * count, 8)
     words := raw.cast([^]u64)[0..count]
     for i in 0..count { words[i] = 0 }
-    return BitSet(words: words, cap: n, alloc: a)
+    BitSet(words: words, cap: n, alloc: a)
 }
 
 /// The number of integers the set can hold: its members are below this.
@@ -59,14 +59,14 @@ pub remove :: fn(b: ^BitSet, i: usize) {
 /// Whether `i` is a member. Integers at or above the capacity are not.
 pub contains :: fn(b: ^const BitSet, i: usize) -> bool {
     if i >= b.cap { return false }
-    return b.words[i / 64] & (u64(1) << (i % 64).wrap(u32)) is not 0
+    b.words[i / 64] & (u64(1) << (i % 64).wrap(u32)) is not 0
 }
 
 /// The number of members.
 pub count :: fn(b: ^const BitSet) -> usize {
     n: usize = 0
     for w in b.words { n += usize(@popcount(w)) }
-    return n
+    n
 }
 
 /// Whether the set has no members.
@@ -74,7 +74,7 @@ pub is_empty :: fn(b: ^const BitSet) -> bool {
     for w in b.words {
         if w is not 0 { return false }
     }
-    return true
+    true
 }
 
 /// Removes every member.

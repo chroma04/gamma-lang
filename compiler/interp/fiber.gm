@@ -93,7 +93,7 @@ root_host_stack :: fn() -> ?[]u8 {
         if s := host_stack(n) { return s }
         n /= 2
     }
-    return null
+    null
 }
 
 /// Host stacks come from `calloc`, whose large blocks the C library maps from fresh zero
@@ -107,7 +107,7 @@ libc :: foreign "c" {
 /// A new host stack of `n` bytes, if the host has the memory.
 host_stack :: fn(n: usize) -> ?[]u8 {
     p := libc.calloc(1, n) else return null
-    return p[0..n]
+    p[0..n]
 }
 
 /// How much of a host stack the evaluation may use: the rest is kept for the host.
@@ -241,7 +241,7 @@ run_coroutines :: fn(m: ^Machine, body: fn() -> Outcome needs Run) -> Outcome ne
     sched := Sched(m: m)
     stack := root_host_stack()!
     defer libc.free(stack.ptr)
-    return with &sched on stack {
+    with &sched on stack {
         // The body's own locals are the enclosing function's: the stack is measured in a
         // function it calls.
         m.set_stack_floor(stack.len)
@@ -330,7 +330,7 @@ handoff :: fn(m: ^Machine, to: u32, msg: Msg) -> Msg needs Run {
     m.stack_floor = s.stack_floor
     r := m.fib.mail
     m.fib.mail = .None
-    return r
+    r
 }
 
 with_rec :: fn(m: ^Machine, key: WithKey) -> ?^WithRec {
@@ -338,7 +338,7 @@ with_rec :: fn(m: ^Machine, key: WithKey) -> ?^WithRec {
         w := &m.fib.withs[i]
         if w.key.frame is key.frame and w.key.label is key.label { return w }
     }
-    return null
+    null
 }
 
 same_key :: fn(a, b: WithKey) -> bool => a.frame is b.frame and a.label is b.label
@@ -361,7 +361,7 @@ new_fiber :: fn(m: ^Machine, owner: WithKey, start: Start, state: FState, stack:
     rec.state = state
     rec.stack = budget
     if w := m.with_rec(owner) { w.owned.push(id) }
-    return id
+    id
 }
 
 /// A new coroutine for thread `thread`, starting with `start`.
@@ -380,7 +380,7 @@ add_coro :: fn(m: ^Machine, start: Start, want: usize, thread: u32) -> u32 needs
     id := m.fib.coros.len.to(u32)
     arg := new(CoroArg(m: m, id: id))
     m.fib.coros.push(CoroRec(k: null, started: false, finished: false, arg: arg.cast(rawptr), host_stack: host, saved: null, owner: WithKey(frame: 0, label: 0), epoch: 1, state: .Running, start: start, stack: ~u64(0), thread: thread))
-    return id
+    id
 }
 
 check_stack :: fn(m: ^Machine, span: source.Span, stack: []const u8) -> Flow!() needs Alloc {
@@ -457,7 +457,7 @@ complete :: fn(m: ^Machine, span: source.Span, key: WithKey, f: Flow, crossing: 
         return !f
     }
     try m.complete_ok(span, key)
-    return !f
+    !f
 }
 
 /// Stops every fiber of `key` that is suspended, without running their defers.
@@ -507,7 +507,7 @@ switch_to :: fn(m: ^Machine, span: source.Span, key: WithKey, fiber: u32, msg: M
         rec.finished = true
         return .None
     }
-    return m.handoff(fiber, msg)
+    m.handoff(fiber, msg)
 }
 
 /// Performs `ctl` operation `op` of the handler at context `n` from the running fiber:
@@ -554,7 +554,7 @@ consume :: fn(m: ^Machine, span: source.Span, fr: ^Frame, k: []const u8) -> Flow
         }
     }
     rec.state = .Running
-    return (fiber: id.to(u32), key: w)
+    (fiber: id.to(u32), key: w)
 }
 
 /// True if `f` is an exit whose target lies outside the `with … on` `key`: anything but a

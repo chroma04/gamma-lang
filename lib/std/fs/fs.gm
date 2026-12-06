@@ -51,7 +51,7 @@ pub read_all :: fn(path: string) -> IoError![]u8 needs Fs + Alloc {
     exact := make(u8, len)
     exact.copy_from(data[0..len])
     free(data)
-    return exact
+    exact
 }
 
 /// The absolute path of `path` with symbolic links, `.` and `..` resolved, in memory from the
@@ -87,27 +87,26 @@ pub write_all_to :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {
         if n is 0 { return !.Other(0) }
         done += n
     }
-    return
 }
 
 /// Replaces the contents of the file at `path` with `bytes`, creating it if needed.
 pub write_all :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs {
     f := try Fs.open(path, OpenOptions(read: false, write: true, create: true, truncate: true))
     defer Fs.close(f)
-    return write_all_to(f, bytes)
+    write_all_to(f, bytes)
 }
 
 /// Appends `bytes` to the file at `path`, creating it if needed.
 pub append :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs {
     f := try Fs.open(path, OpenOptions(read: false, append: true, create: true))
     defer Fs.close(f)
-    return write_all_to(f, bytes)
+    write_all_to(f, bytes)
 }
 
 /// Whether something exists at `path`. A symbolic link counts only if its target exists.
 pub exists :: fn(path: string) -> bool needs Fs {
     _ = Fs.stat(path) else return false
-    return true
+    true
 }
 
 /// Copies the file at `from` to `to`, replacing `to`. Copying a file onto itself leaves it
@@ -128,7 +127,6 @@ pub copy :: fn(from, to: string) -> IoError!() needs Fs {
         total += u64(n)
     }
     try Fs.truncate(dst, total)
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -285,7 +283,6 @@ pub make_dir_all :: fn(path: string) -> IoError!() needs Fs {
             if info.kind is not .Dir { return !e }
         }
     }
-    return
 }
 
 /// Whether `c` separates the names of a path: `/`, and on Windows also `\`.
@@ -349,7 +346,6 @@ pub remove_all :: fn(path: string) -> IoError!() needs Fs + Alloc {
             }
         }
     }
-    return
 }
 
 // ---------------------------------------------------------------------------------
@@ -402,7 +398,7 @@ temp_stem :: fn(dir, prefix: string, buf: []u8) -> ?usize {
     buf[0..dir.len].copy_from(dir)
     if sep is 1 { buf[dir.len] = '/' }
     buf[dir.len + sep..n].copy_from(prefix)
-    return n
+    n
 }
 
 // Fills the 16 bytes of `buf` from `at` with random lowercase hex digits.
@@ -505,12 +501,11 @@ pub write_atomic :: fn(path: string, bytes: []const u8) -> IoError!() needs Fs +
         _ = Fs.remove(tmp)
         return !e
     }
-    return
 }
 
 fill_temp :: fn(f: File, bytes: []const u8) -> IoError!() needs Fs {
     try write_all_to(f, bytes)
-    return f.sync()
+    f.sync()
 }
 
 hex_digit :: fn(v: u8) -> u8 => if v < 10 { '0' + v } else { 'a' + v - 10 }

@@ -305,21 +305,21 @@ value_error :: fn(spec: ^const OptionSpec, value: string) -> ?string needs Alloc
         if value not in choices { return str.format("invalid value `{}` for {} (expected {})", value, name, choice_list(choices.items)) }
     }
     if spec.nonempty and value.len is 0 { return str.format("`{}=` needs {}", name, spec.needs) }
-    return null
+    null
 }
 
 /// The words of `text`, which are separated by spaces.
 words :: fn(text: string) -> List(string) needs Alloc {
     out := list(string)
     for w in str.split(text, " ") { out.push(w) }
-    return out
+    out
 }
 
 /// `a, b or c`.
 choice_list :: fn(choices: []const string) -> string needs Alloc {
     last := choices.len - 1
     head := str.join(choices[..last], ", ")
-    return str.format("{} or {}", head, choices[last])
+    str.format("{} or {}", head, choices[last])
 }
 
 /// The mode that the value of a `--mode=` option names.
@@ -354,7 +354,7 @@ syntax :: fn(spec: ^const OptionSpec) -> string needs Alloc {
             .Optional => str.format("{}[={}]", name, placeholder)
         })
     }
-    return str.join(parts.items, ", ")
+    str.join(parts.items, ", ")
 }
 
 /// Writes the lines of the options of the usage text.

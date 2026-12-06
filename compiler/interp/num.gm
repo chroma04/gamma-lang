@@ -13,7 +13,7 @@ num_ext :: fn(signed: bool, bits: u32, v: u128) -> u128 {
     if bits >= 128 { return v }
     masked := v & num_mask(bits)
     if signed and (masked >> u128(bits - 1)) & 1 is 1 { return masked | ~num_mask(bits) }
-    return masked
+    masked
 }
 
 /// An exact integer of up to 129 bits: its sign and magnitude (zero is not negative).
@@ -25,7 +25,7 @@ NumVal :: struct {
 /// The integer whose bits (sign-extended to 128 if `signed`) are `v`.
 num_val :: fn(signed: bool, v: u128) -> NumVal {
     if signed and (v >> 127) is 1 { return NumVal(neg: true, mag: 0 -% v) }
-    return NumVal(neg: false, mag: v)
+    NumVal(neg: false, mag: v)
 }
 
 /// The two's-complement bits of `x`, modulo 2^128.
@@ -37,7 +37,7 @@ num_fits :: fn(x: NumVal, signed: bool, bits: u32) -> bool {
         lim := u128(1) << u128(bits - 1)
         return if x.neg { x.mag <= lim } else { x.mag < lim }
     }
-    return not x.neg and x.mag <= num_mask(bits)
+    not x.neg and x.mag <= num_mask(bits)
 }
 
 /// `x` clamped to the range of an integer type.
@@ -50,7 +50,7 @@ num_sat :: fn(x: NumVal, signed: bool, bits: u32) -> NumVal {
     }
     if x.neg { return NumVal(neg: false, mag: 0) }
     if x.mag > num_mask(bits) { return NumVal(neg: false, mag: num_mask(bits)) }
-    return x
+    x
 }
 
 /// The integer part of the finite float `x` rounded as `op` says (`Trunc`, `Round` to even,
@@ -103,7 +103,7 @@ num_float_int :: fn(x: f64, op: tir.Builtin) -> ?NumVal {
         mag = u128(q)
         if up { mag += 1 }
     }
-    return NumVal(neg: neg and mag is not 0, mag: mag)
+    NumVal(neg: neg and mag is not 0, mag: mag)
 }
 
 // ---------------------------------------------------------------------------------
@@ -120,13 +120,13 @@ num_f64_to_f16 :: fn(x: f64) -> u16 => ratio.f16_bits(x)
 num_round :: fn(x: f64, width: u16) -> f64 {
     if width is 32 { return f64(x.to(f32)) }
     if width is 16 { return num_f16_to_f64(num_f64_to_f16(x)) }
-    return x
+    x
 }
 
 /// The width in bits of float type `t`, or of a float stored in `n` bytes.
 float_width :: fn(m: ^const Machine, t: Ty, n: usize) -> u16 {
     if .Float(w) := m.kind(t) { return w }
-    return if n is 2 { 16 } else if n is 4 { 32 } else { 64 }
+    if n is 2 { 16 } else if n is 4 { 32 } else { 64 }
 }
 
 /// The float of type `t` in `b`, as an `f64`.
@@ -134,7 +134,7 @@ get_float :: fn(m: ^const Machine, t: Ty, b: []const u8) -> f64 {
     w := float_width(m, t, b.len)
     if w is 16 { return num_f16_to_f64(m.get_uint(b[0..2]).wrap(u16)) }
     if w is 32 { return f64(m.get_uint(b[0..4]).wrap(u32).bits(f32)) }
-    return m.get_uint(b[0..8]).wrap(u64).bits(f64)
+    m.get_uint(b[0..8]).wrap(u64).bits(f64)
 }
 
 /// Writes `x`, rounded to the float type `t`, to `dst`.
@@ -158,7 +158,7 @@ num_int_to_float :: fn(x: NumVal, width: u16) -> f64 {
     }
     v := x.mag.to(f64)
     if x.neg { v = -v }
-    return if width is 16 { num_round(v, 16) } else { v }
+    if width is 16 { num_round(v, 16) } else { v }
 }
 
 /// Whether the finite float `x` has no fractional part.
@@ -176,7 +176,7 @@ num_integral :: fn(x: f64) -> bool {
     if sh >= 0 { return true }
     k := -sh
     if k >= 64 { return false }
-    return (man & ((u64(1) << k.wrap(u64)) - 1)) is 0
+    (man & ((u64(1) << k.wrap(u64)) - 1)) is 0
 }
 
 /// `x` is a NaN.
@@ -187,7 +187,7 @@ num_fmin :: fn(x, y: f64) -> f64 {
     if num_is_nan(x) { return y }
     if num_is_nan(y) { return x }
     if x is 0.0 and y is 0.0 { return if x.bits(u64) >> 63 is 1 { x } else { y } }
-    return if x < y { x } else { y }
+    if x < y { x } else { y }
 }
 
 /// `max` of two floats, as `num_fmin`.
@@ -195,7 +195,7 @@ num_fmax :: fn(x, y: f64) -> f64 {
     if num_is_nan(x) { return y }
     if num_is_nan(y) { return x }
     if x is 0.0 and y is 0.0 { return if x.bits(u64) >> 63 is 1 { y } else { x } }
-    return if x > y { x } else { y }
+    if x > y { x } else { y }
 }
 
 // ---------------------------------------------------------------------------------
@@ -213,7 +213,7 @@ rd_uint :: fn(m: ^const Machine, b: []const u8) -> u128 {
         if b.len is 1 { return u128(b[0]) }
         if b.len is 2 { return u128(u16(b[0]) | (u16(b[1]) << 8)) }
     }
-    return m.get_uint(b)
+    m.get_uint(b)
 }
 
 /// Writes the low bytes of `v` to `b`, as `put_uint`, quicker for the common widths.
@@ -253,5 +253,5 @@ rd_int :: fn(m: ^const Machine, info: (signed: bool, bits: u32), b: []const u8) 
     v := rd_uint(m, b)
     if info.bits >= 128 { return v }
     if info.signed and (v >> u128(info.bits - 1)) & 1 is 1 { return v | ~num_mask(info.bits) }
-    return v & num_mask(info.bits)
+    v & num_mask(info.bits)
 }

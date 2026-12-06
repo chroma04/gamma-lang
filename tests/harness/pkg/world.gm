@@ -37,14 +37,13 @@ make_writable :: fn(t: ^kit.T, p: string) -> kit.Fail!() needs kit.Run {
         c.args([_]string("u+w", p))
         _ = try t.run_ok(c)
     }
-    return
 }
 
 canonical :: kit.canonical
 
 /// A fresh directory for the test `name`.
 world :: fn(t: ^kit.T, name: string) -> kit.Fail!World needs kit.Run {
-    return World(t: t, root: try kit.world_dir(t, "pkg", name))
+    World(t: t, root: try kit.world_dir(t, "pkg", name))
 }
 
 at :: fn(w: ^const World, rel: string) -> string needs Alloc => kit.join(w.root, rel)
@@ -60,7 +59,7 @@ outside :: fn(t: ^kit.T, name: string) -> kit.Fail!World needs kit.Run {
     owned := fs.make_temp_dir(base, prefix, buf) else e => return !t.fail("cannot make a directory in {}: {}", base, e)
     dir := kit.join(owned, name)
     fs.make_dir_all(dir) else e => return !t.fail("cannot make {}: {}", dir, e)
-    return World(t: t, root: try canonical(t, dir), owned: owned)
+    World(t: t, root: try canonical(t, dir), owned: owned)
 }
 
 /// Deletes what `outside` made.
@@ -76,7 +75,7 @@ dispose :: fn(w: ^const World) needs Alloc + Fs + Proc {
 file_url :: fn(p: string) -> string needs Alloc {
     s := str.replace_alloc(p, "\\", "/")
     if s.len > 0 and s[0] is '/' { return str.format("file://{}", s) }
-    return str.format("file:///{}", s)
+    str.format("file:///{}", s)
 }
 
 url_of :: fn(w: ^const World, rel: string) -> string needs Alloc => file_url(w.at(rel))
@@ -86,7 +85,7 @@ put :: fn(w: ^const World, rel, text: string) -> kit.Fail!() needs kit.Run => w.
 /// The text of the file `rel`, empty if there is none.
 get :: fn(w: ^const World, rel: string) -> string needs Alloc + Fs {
     bytes := fs.read_all(w.at(rel)) else return ""
-    return bytes
+    bytes
 }
 
 has :: fn(w: ^const World, rel: string) -> bool needs Alloc + Fs => fs.exists(w.at(rel))
@@ -100,7 +99,6 @@ rm :: fn(w: ^const World, rel: string) needs Alloc + Fs {
 mkdir :: fn(w: ^const World, rel: string) -> kit.Fail!() needs Alloc + Fs {
     p := w.at(rel)
     fs.make_dir_all(p) else e => return !w.t.fail("cannot make {}: {}", p, e)
-    return
 }
 
 /// Makes the symbolic link `rel` pointing to `target`.
@@ -108,18 +106,17 @@ symlink :: fn(w: ^const World, target, rel: string) -> kit.Fail!() needs kit.Run
     c := kit.command("ln")
     c.args([_]string("-s", target, w.at(rel)))
     _ = try w.t.run_ok(c)
-    return
 }
 
 /// Sets the modification time of `rel` (creating the file if there is none) to `days`
 /// days ago.
 age :: fn(w: ^const World, rel: string, days: u64) -> kit.Fail!() needs kit.Run {
-    return touch_ago(w.t, w.at(rel), days)
+    touch_ago(w.t, w.at(rel), days)
 }
 
 /// Like `age`, for the file that records the last use of the checkout `dir`.
 age_stamp :: fn(w: ^const World, dir: string, days: u64) -> kit.Fail!() needs kit.Run {
-    return touch_ago(w.t, str.format("{}.used", dir), days)
+    touch_ago(w.t, str.format("{}.used", dir), days)
 }
 
 touch_ago :: fn(t: ^kit.T, p: string, days: u64) -> kit.Fail!() needs kit.Run {
@@ -139,7 +136,6 @@ touch_ago :: fn(t: ^kit.T, p: string, days: u64) -> kit.Fail!() needs kit.Run {
     c := kit.command("touch")
     c.args([_]string("-t", stamp, p))
     _ = try t.run_ok(c)
-    return
 }
 
 /// Runs git in `dir` (relative to the world) and returns its output.
@@ -153,7 +149,7 @@ git :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!string
     if not out.success() {
         return !w.t.fail("git {} failed: {}", str.join(args, " "), out.err)
     }
-    return str.trim(out.out)
+    str.trim(out.out)
 }
 
 set_identity :: fn(c: ^kit.Command) needs Alloc {
@@ -166,7 +162,6 @@ set_identity :: fn(c: ^kit.Command) needs Alloc {
 /// Like `git`, for commands whose output does not matter.
 git_run :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!() needs kit.Run {
     _ = try w.git(dir, args)
-    return
 }
 
 /// Creates the repository `name` with `items`, one commit and, if given, a tag.
@@ -174,7 +169,7 @@ new_repo :: fn(w: ^const World, name: string, items: []const Item, tag: ?string)
     try w.mkdir(name)
     try w.git_run(name, [_]string("init", "-q"))
     for it in items { try w.put(str.format("{}/{}", name, it.name), it.text) }
-    return w.commit(name, "initial", tag)
+    w.commit(name, "initial", tag)
 }
 
 /// Commits all changes in the repository `dir` and tags the commit.
@@ -182,7 +177,6 @@ commit :: fn(w: ^const World, dir, msg: string, tag: ?string) -> kit.Fail!() nee
     try w.git_run(dir, [_]string("add", "-A"))
     try w.git_run(dir, [_]string("commit", "-q", "-m", msg))
     if tag_name := tag { try w.git_run(dir, [_]string("tag", tag_name)) }
-    return
 }
 
 lib_manifest :: fn(name: string) -> string needs Alloc => str.format("[package]\nname = \"{}\"\nversion = \"1.0.0\"\n", name)
@@ -201,7 +195,7 @@ new_lib :: fn(w: ^const World, name: string, n: i32, tag: ?string) -> kit.Fail!(
 /// A new version of the library: changes the number, commits, tags.
 bump :: fn(w: ^const World, name: string, n: i32, tag: string) -> kit.Fail!() needs kit.Run {
     try w.put(str.format("{}/lib.gm", name), lib_source(n))
-    return w.commit(name, "bump", tag)
+    w.commit(name, "bump", tag)
 }
 
 /// The command `gamma args` run in `dir` of the world, with the cache directory of the
@@ -211,7 +205,7 @@ command :: fn(w: ^const World, dir: string, args: []const string) -> kit.Command
     c.dir = w.at(dir)
     c.set("GAMMA_CACHE_DIR", w.cache_dir())
     set_identity(&c)
-    return c
+    c
 }
 
 gamma :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => w.t.run(w.command(dir, args))
@@ -225,25 +219,25 @@ bad :: fn(w: ^const World, dir: string, args: []const string) -> kit.Fail!kit.Ou
     if out.success() {
         return !w.t.fail("`gamma {}` succeeded\nstdout:\n{}\nstderr:\n{}", str.join(args, " "), out.out, out.err)
     }
-    return out
+    out
 }
 
 /// Runs gamma, which must succeed, and checks what it printed.
 prints :: fn(w: ^const World, dir: string, args: []const string, expected: string) -> kit.Fail!() needs kit.Run {
     out := try w.ok(dir, args)
-    return w.t.expect_text(str.format("the output of `gamma {}`", str.join(args, " ")), expected, out.out)
+    w.t.expect_text(str.format("the output of `gamma {}`", str.join(args, " ")), expected, out.out)
 }
 
 /// Runs gamma, which must fail, and checks that its error message has `needle`.
 fails_with :: fn(w: ^const World, dir: string, args: []const string, needle: string) -> kit.Fail!() needs kit.Run {
     out := try w.bad(dir, args)
-    return w.t.expect_contains("the error message", out.err, needle)
+    w.t.expect_contains("the error message", out.err, needle)
 }
 
 /// An application `app` whose manifest has `deps` and which prints `body`.
 app :: fn(w: ^const World, deps, imports, body: string) -> kit.Fail!() needs kit.Run {
     try w.put("app/gamma.toml", str.format("[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\n{}", deps))
-    return w.put("app/main.gm", str.format("{}\nmain :: fn() needs Out {{\n{}\n}}\n", imports, body))
+    w.put("app/main.gm", str.format("{}\nmain :: fn() needs Out {{\n{}\n}}\n", imports, body))
 }
 
 /// An application that imports `names` and prints the sum of their `value()`s.
@@ -255,7 +249,7 @@ sum_app :: fn(w: ^const World, deps: string, names: []const string) -> kit.Fail!
         if i > 0 { sum.extend(" + ") }
         sum.write("{}.value()", n)
     }
-    return w.app(deps, imports.items, str.format("    print(\"{{}}\\n\", {})", sum.items))
+    w.app(deps, imports.items, str.format("    print(\"{{}}\\n\", {})", sum.items))
 }
 
 // ---------------------------------------------------------------------------------
@@ -279,19 +273,19 @@ lock_field :: fn(lock, name, field_name: string) -> ?string needs Alloc {
             }
         }
     }
-    return null
+    null
 }
 
 /// Like `lock_field`, and fails the test if there is no such field.
 field :: fn(t: ^kit.T, lock, name, field_name: string) -> kit.Fail!string needs Alloc {
     v := lock_field(lock, name, field_name) else return !t.fail("gamma.lock has no `{}` for the package {}:\n{}", field_name, name, lock)
-    return v
+    v
 }
 
 /// Fails the test unless the lock has `expected` as the value of `field` for `name`.
 expect_field :: fn(t: ^kit.T, lock, name, field_name, expected: string) -> kit.Fail!() needs Alloc {
     got := lock_field(lock, name, field_name) else "(missing)"
-    return t.expect_text(str.format("the {} of {} in gamma.lock", field_name, name), expected, got)
+    t.expect_text(str.format("the {} of {} in gamma.lock", field_name, name), expected, got)
 }
 
 /// The number of `[[package]]` entries of a lock file.
@@ -301,7 +295,7 @@ packages_in :: fn(lock: string) -> usize needs Alloc => str.count(lock, "[[packa
 zeros :: fn() -> string needs Alloc {
     z := list(u8)
     str.repeat(&z, "0", 64)
-    return z.items
+    z.items
 }
 
 // ---------------------------------------------------------------------------------
@@ -321,7 +315,7 @@ checkouts :: fn(w: ^const World) -> []string needs Alloc + Fs {
         }
     }
     v.items.sort()
-    return v.items
+    v.items
 }
 
 /// The unpacked archives in the cache's `url` store.
@@ -338,7 +332,7 @@ archive_dirs :: fn(w: ^const World) -> []string needs Alloc + Fs {
         }
     }
     v.items.sort()
-    return v.items
+    v.items
 }
 
 /// The number of entries (of any kind) in the directories of `rel`.
@@ -352,7 +346,7 @@ entries_below :: fn(w: ^const World, rel: string) -> usize needs Alloc + Fs {
             n += 1
         }
     }
-    return n
+    n
 }
 
 /// Whether the directory `rel` has any entry.
@@ -361,7 +355,7 @@ has_entries :: fn(w: ^const World, rel: string) -> bool needs Alloc + Fs {
         _ = r else break
         return true
     }
-    return false
+    false
 }
 
 /// The file mode letters of `p` as `ls -l` shows them (`dr-xr-xr-x`).
@@ -370,7 +364,7 @@ mode_of :: fn(t: ^kit.T, p: string) -> kit.Fail!string needs kit.Run {
     c.args([_]string("-ld", p))
     out := try t.run_ok(c)
     word := str.nth_field(out.out, " ", 0) else ""
-    return word
+    word
 }
 
 /// Fails the test unless nobody may write `p`.
@@ -379,7 +373,6 @@ expect_read_only :: fn(t: ^kit.T, p: string) -> kit.Fail!() needs kit.Run {
     for i in 1..mode.len {
         if mode[i] is 'w' { return !t.fail("{} is writable: {}", p, mode) }
     }
-    return
 }
 
 /// Whether the tests run as the superuser, who can write anywhere.
@@ -387,5 +380,5 @@ is_root :: fn(t: ^kit.T) -> kit.Fail!bool needs kit.Run {
     c := kit.command("id")
     c.arg("-u")
     out := try t.run_ok(c)
-    return str.trim(out.out) is "0"
+    str.trim(out.out) is "0"
 }

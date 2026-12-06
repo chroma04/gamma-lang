@@ -73,7 +73,7 @@ assign :: fn(cx: ^FnCx, places: []const ast.Expr, op: ast.AssignOp, value: ^cons
         }
         return cx.assign_place(cx.index_value(b, index, place_ast.span), place_ast, op, value, span)
     }
-    return cx.assign_place(cx.expr(place_ast, null), place_ast, op, value, span)
+    cx.assign_place(cx.expr(place_ast, null), place_ast, op, value, span)
 }
 
 /// `place op value` with the place already checked.
@@ -112,7 +112,7 @@ copy_expr :: fn(e: ^Expr) -> ^Expr needs Alloc {
         .Deref(p) => { c.kind = .Deref(copy_expr(p)) }
         _ => {}
     }
-    return c
+    c
 }
 
 /// `place op value` for `place op= value`: the right operand of an arithmetic or bitwise
@@ -129,7 +129,7 @@ compound_op :: fn(cx: ^FnCx, op: ast.BinOp, place: ^Expr, value: ^const ast.Expr
     if pt is not rt and cx.numeric(rt) and lossless(cx.s, rt, pt) {
         r = tir.mk(pt, .Builtin(.Convert, one_expr(r)), r.span)
     }
-    return cx.arith_op(op, place, r, span)
+    cx.arith_op(op, place, r, span)
 }
 
 numeric :: fn(cx: ^FnCx, t: Ty) -> bool => cx.s.tys.is_integer(t) or cx.s.tys.kind(t) is .Float(_)
@@ -138,7 +138,7 @@ numeric :: fn(cx: ^FnCx, t: Ty) -> bool => cx.s.tys.is_integer(t) or cx.s.tys.ki
 one_expr :: fn(e: ^Expr) -> []Expr needs Alloc {
     l := list(Expr)
     l.push(e^)
-    return l.items
+    l.items
 }
 
 /// For an assignment to a plain name: whether it names mutable storage (reports it if not).
@@ -165,7 +165,7 @@ assignable_name :: fn(cx: ^FnCx, place: ^const ast.Expr) -> bool needs Load {
         }
         cx.error(place.span, msg)
     }
-    return not immutable
+    not immutable
 }
 
 /// Reports an error unless `place` is a mutable place (§7.2).

@@ -30,7 +30,7 @@ escape_time :: fn(cr, ci: f64) -> u32 {
         zr = t
         n += 1
     }
-    return n
+    n
 }
 
 /// The palette character for an iteration count. Counts are bent with a square root so that
@@ -41,7 +41,7 @@ shade :: fn(n: u32) -> u8 {
     x := (math.sqrt(f64(n)) - 1.5) * 1.1
     if x < 0.0 { return PALETTE[0] }
     idx := x.trunc(usize)
-    return PALETTE[if idx < levels { idx } else { levels - 1 }]
+    PALETTE[if idx < levels { idx } else { levels - 1 }]
 }
 
 /// Draws the region [-2.2, 0.8] x [-1.2, 1.2]. Terminal cells are about twice as tall as
@@ -76,7 +76,7 @@ main :: fn() -> u8 needs Out + Err + Alloc + Env {
         return 1
     }
     render(width, height)
-    return 0
+    0
 }
 
 test "points inside and outside the set" {

@@ -32,7 +32,7 @@ dump :: fn(s: ^Sema, f: ^const Func, label: string) -> string needs Alloc {
     for i, t in enumerate(f.temps) { d.line(1, str.format("temp {}: {}", i, s.show(t))) }
     d.line(1, str.format("ret {}", s.show(f.ret)))
     d.show_insts(1, f.body)
-    return d.out.items
+    d.out.items
 }
 
 Dumper :: struct {
@@ -65,7 +65,7 @@ show_value :: fn(d: ^Dumper, v: Value) -> string needs Alloc => match v {
 show_values :: fn(d: ^Dumper, vs: []const Value) -> string needs Alloc {
     parts := list(string)
     for v in vs { parts.push(d.show_value(v)) }
-    return str.join(parts.items, ", ")
+    str.join(parts.items, ", ")
 }
 
 show_place :: fn(d: ^Dumper, p: Place) -> string needs Alloc {
@@ -86,7 +86,7 @@ show_place :: fn(d: ^Dumper, p: Place) -> string needs Alloc {
             .Payload(off, _) => out.write(".payload@{}", off)
         }
     }
-    return out.items
+    out.items
 }
 
 show_callee :: fn(d: ^Dumper, c: Callee) -> string needs Alloc => match c {
@@ -97,7 +97,7 @@ show_callee :: fn(d: ^Dumper, c: Callee) -> string needs Alloc => match c {
 
 show_dst :: fn(t: ?u32) -> string needs Alloc {
     x := t else return ""
-    return str.format("%{} = ", x)
+    str.format("%{} = ", x)
 }
 
 show_inst :: fn(d: ^Dumper, depth: usize, i: ^const Inst) needs Alloc {
@@ -227,7 +227,7 @@ variant_text :: fn(A: type, x: A) -> string needs Alloc {
     for c in full {
         if c is not '.' { out.push(c) }
     }
-    return out.items
+    out.items
 }
 
 /// The name of the kind of a TIR expression.
@@ -288,7 +288,7 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
         if x.file is not y.file { return x.file < y.file }
         if x.lo is not y.lo { return x.lo < y.lo }
         if x.hi is not y.hi { return x.hi < y.hi }
-        return a^ < b^
+        a^ < b^
     })
     cx := context(s)
     out := list(u8)
@@ -297,7 +297,7 @@ pub program_dump :: fn(s: ^Sema) -> string needs Alloc {
         out.extend(dump(s, &func, fn_label(s, f)))
         for e in verify(s, &func) { out.write("! {}\n", e) }
     }
-    return out.items
+    out.items
 }
 
 /// Whether `f` is a generic function, or nested in one, and not an instance: its body
@@ -310,7 +310,7 @@ generic_context :: fn(s: ^Sema, f: u32) -> bool {
         if sig.generics.len > 0 { return true }
         at = if usize(g) < s.defs.len { s.defs[g].parent } else { null }
     }
-    return false
+    false
 }
 
 /// How the dump names function `f`: its name and where it is declared, and an instance
@@ -325,5 +325,5 @@ fn_label :: fn(s: ^Sema, f: u32) -> string needs Alloc {
     if sig.span is source.DUMMY { return sig.name }
     file := s.l.sm.file(sig.span.file)
     lc := file.line_col(sig.span.lo)
-    return str.format("{}@{}:{}:{}", sig.name, file.path, lc.line, lc.col)
+    str.format("{}@{}:{}:{}", sig.name, file.path, lc.line, lc.col)
 }

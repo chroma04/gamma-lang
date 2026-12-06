@@ -22,7 +22,7 @@ markdown_module :: fn(m: ^const Module, index: ?string) -> string needs Alloc {
             markdown_declaration(&out, &d)
         }
     }
-    return finish(out.items)
+    finish(out.items)
 }
 
 markdown_declaration :: fn(out: ^List(u8), d: ^const Decl) needs Alloc {
@@ -65,7 +65,7 @@ markdown_index :: fn(title: string, modules: []const Module) -> string needs All
         }
         out.extend(" |\n")
     }
-    return finish(out.items)
+    finish(out.items)
 }
 
 /// The first sentence of the module's documentation.
@@ -77,7 +77,7 @@ first_sentence :: fn(doc: string) -> string needs Alloc {
     if i := str.find(doc, "\n\n") { para = doc[0..i] }
     line := squash(para)
     if i := str.find(line, ". ") { return line[0..i + 1] }
-    return line
+    line
 }
 
 /// Ends the text with exactly one line feed.
@@ -85,5 +85,5 @@ finish :: fn(s: string) -> string needs Alloc {
     out := list(u8)
     out.extend(trim_end(s))
     out.push('\n')
-    return out.items
+    out.items
 }

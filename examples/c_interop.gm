@@ -37,7 +37,7 @@ compare_i32 :: fn(a, b: rawptr) -> c.c_int {
     y := b.cast(^const i32)^
     if x < y { return -1 }
     if x > y { return 1 }
-    return 0
+    0
 }
 
 /// Gamma permissions as a C-style bit set: one `u16`, with the layout fixed by the language.
