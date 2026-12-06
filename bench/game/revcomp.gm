@@ -1,0 +1,106 @@
+//! reverse-complement: reads DNA sequences in FASTA format and writes each one's reverse
+//! complement, wrapped to lines of 60 bases. The lines of a sequence are shared out to
+//! threads, each building its part of the output.
+//!
+//!     gamma build --mode=fast revcomp.gm && ./revcomp < in.fa > out.fa
+
+io :: import "std/io"
+thread :: import "std/thread"
+
+LINE :: 60
+
+/// The complement of every byte that names a base, in either case; the rest map to 0.
+COMPLEMENT :: complement_table()
+
+complement_table :: fn() -> [256]u8 {
+    t := [256]u8(fill: 0)
+    pairs := "ATCGGCTAUAMKRYWWSSYRKMVBHDDHBVNN"
+    i: usize = 0
+    while i < pairs.len {
+        t[pairs[i]] = pairs[i + 1]
+        t[pairs[i] + ('a' - 'A')] = pairs[i + 1]
+        i += 2
+    }
+    return t
+}
+
+/// A part of one sequence's output: the output lines `first..last` of `seq` (the
+/// sequence without line feeds), reversed and complemented into `out`.
+Part :: struct {
+    seq: []const u8
+    out: []u8
+    first: usize
+    last: usize
+}
+
+write_lines :: fn(p: ^Part) needs Sys {
+    seq := p.seq
+    n := seq.len
+    o := p.first * (LINE + 1)
+    for k in p.first..p.last {
+        // Output line k holds seq[n - 60k - 1], seq[n - 60k - 2], … down to index `stop`.
+        top := n - k * LINE
+        stop := if top > LINE { top - LINE } else { 0 }
+        i := top
+        while i > stop {
+            i -= 1
+            p.out[o] = COMPLEMENT[seq[i]]
+            o += 1
+        }
+        p.out[o] = '\n'
+        o += 1
+    }
+}
+
+/// `body` without its line feeds, moved to its start.
+#noinline
+squeeze :: fn(body: []u8) -> []u8 {
+    n: usize = 0
+    for b in body {
+        if b is not '\n' {
+            body[n] = b
+            n += 1
+        }
+    }
+    return body[..n]
+}
+
+/// Writes the header and reverse complement of the sequence `body` (lines with their line
+/// feeds), which is overwritten.
+reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, threads: []thread.Thread) needs Out + Alloc + Sys {
+    seq := squeeze(body)
+    n := seq.len
+    lines := (n + LINE - 1) / LINE
+    out := make(u8, n + lines)
+    defer free(out)
+    k := parts.len
+    for t in 0..k {
+        parts[t] = Part(seq: seq, out: out, first: lines * t / k, last: lines * (t + 1) / k)
+        threads[t] = thread.spawn(write_lines, &parts[t]) else trap("cannot start a thread")
+    }
+    for t in threads { t.join() }
+    Out.write(header)
+    Out.write(out)
+}
+
+main :: fn() needs Out + In + Alloc + Sys {
+    data := list(u8)
+    defer data.deinit()
+    io.read_to_list(&data) else trap("cannot read the input")
+    k := usize(thread.cpu_count())
+    parts := make_fill(T: Part, k, Part(seq: data.items, out: data.items, first: 0, last: 0))
+    threads := make(thread.Thread, k)
+    defer {
+        free(parts)
+        free(threads)
+    }
+    text := data.items
+    at: usize = 0
+    while at < text.len {
+        // A record: a header line starting with '>', then the sequence up to the next '>'.
+        eol := (text[at..].index_of('\n') else text.len - at) + at + 1
+        next := if t := text[eol.min(text.len)..].index_of('>') { eol + t } else { text.len }
+        reverse_complement(text[at..eol.min(text.len)], text[eol.min(text.len)..next], parts, threads)
+        at = next
+    }
+}

@@ -78,6 +78,28 @@ pub deinit :: fn(a: ^Arena) {
     a.last = 0
 }
 
+/// Releases every allocation, like `deinit`, but keeps the most recent chunk (the
+/// largest) for the allocations that follow, so an arena that is filled and emptied over
+/// and over stops asking its parent for memory once its chunk is big enough. Blocks from
+/// before the reset are dead (§15.6). `deinit` still releases the kept chunk.
+#invalidates(a)
+pub reset :: fn(a: ^Arena) {
+    when target.mode is .Safe {
+        // Every allocation is a block of its own (see `Block`): there is no chunk to keep.
+        deinit(a)
+    } else {
+        c := a.chunk else return
+        h := c.cast(^Chunk)
+        while p := h.prev {
+            older := p.cast(^Chunk)
+            h.prev = older.prev
+            a.parent.vt.free(a.parent.data, p, older.size, 16)
+        }
+        a.used = align_up(@size_of(Chunk), 16)
+        a.last = a.used
+    }
+}
+
 arena_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
     a := data.cast(^Arena)
     when target.mode is .Safe {

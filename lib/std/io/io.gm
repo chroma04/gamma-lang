@@ -122,9 +122,7 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
     while true {
         n := try In.read(buf[..])
         if n is 0 { return }
-        for b in buf[0..n] {
-            out.push(b)
-        }
+        out.extend(buf[0..n])
     }
 }
 

@@ -1,0 +1,99 @@
+//! regex-redux: removes the descriptions and line feeds of a FASTA file with a regular
+//! expression, counts the matches of nine DNA patterns, and applies five substitutions,
+//! one after another (`std/regex`). The counts run in threads of their own, beside the
+//! substitutions.
+//!
+//!     gamma build --mode=fast regexredux.gm && ./regexredux < in.fa
+
+io :: import "std/io"
+regex :: import "std/regex"
+thread :: import "std/thread"
+
+VARIANTS :: [_]string(
+    "agggtaaa|tttaccct",
+    "[cgt]gggtaaa|tttaccc[acg]",
+    "a[act]ggtaaa|tttacc[agt]t",
+    "ag[act]gtaaa|tttac[agt]ct",
+    "agg[act]taaa|ttta[agt]cct",
+    "aggg[acg]aaa|ttt[cgt]ccct",
+    "agggt[cgt]aa|tt[acg]accct",
+    "agggta[cgt]a|t[acg]taccct",
+    "agggtaa[cgt]|[acg]ttaccct",
+)
+
+SUBSTITUTIONS :: [_](string, string)(
+    ("tHa[Nt]", "<4>"),
+    ("aND|caN|Ha[DS]|WaS", "<3>"),
+    ("a[NSt]|BY", "<2>"),
+    ("<[^>]*>", "|"),
+    ("\\|[^|][^|]*\\|", "-"),
+)
+
+compile :: fn(pattern: string) -> regex.Regex needs Alloc => regex.compile(pattern) else trap("bad pattern")
+
+/// One count: the matches of `pattern` in `seq`.
+Count :: struct {
+    seq: string
+    pattern: string
+    count: usize = 0
+}
+
+count_matches :: fn(c: ^Count) needs Sys {
+    with trapping(heap_allocator()) {
+        re := compile(c.pattern)
+        defer re.deinit()
+        for _ in re.matches(c.seq) { c.count += 1 }
+    }
+}
+
+/// The substitutions, one after another, giving the length of the result.
+Substitute :: struct {
+    seq: string
+    length: usize = 0
+}
+
+substitute_all :: fn(s: ^Substitute) needs Sys {
+    with trapping(heap_allocator()) {
+        a := list(u8)
+        b := list(u8)
+        defer {
+            a.deinit()
+            b.deinit()
+        }
+        a.extend(s.seq)
+        for sub in SUBSTITUTIONS {
+            re := compile(sub.0)
+            defer re.deinit()
+            b.clear()
+            re.replace_all(a.items, sub.1, &b)
+            t := a
+            a = b
+            b = t
+        }
+        s.length = a.len
+    }
+}
+
+main :: fn() needs Out + In + Alloc + Sys {
+    input := list(u8)
+    defer input.deinit()
+    io.read_to_list(&input) else trap("cannot read the input")
+    seq := list(u8)
+    defer seq.deinit()
+    cleanup := compile(">.*|\n")
+    defer cleanup.deinit()
+    cleanup.replace_all(input.items, "", &seq)
+
+    sub := Substitute(seq: seq.items)
+    sub_thread := thread.spawn(substitute_all, &sub) else trap("cannot start a thread")
+    counts := [9]Count(fill: Count(seq: seq.items, pattern: ""))
+    threads: [9]thread.Thread = ---
+    for i in 0..9 {
+        counts[i] = Count(seq: seq.items, pattern: VARIANTS[i])
+        threads[i] = thread.spawn(count_matches, &counts[i]) else trap("cannot start a thread")
+    }
+    for t in threads { t.join() }
+    sub_thread.join()
+    for c in counts { print("{} {}\n", c.pattern, c.count) }
+    print("\n{}\n{}\n{}\n", input.len, seq.len, sub.length)
+}

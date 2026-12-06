@@ -270,17 +270,25 @@ pub to_f64 :: fn(a: Int) -> f64 {
 
 // |z| += b.
 mag_add :: fn(z: ^Int, b: []const u32) needs Alloc {
-    l := &z.limbs
-    l.reserve(b.len.max(l.len) + 1 - l.len)
-    while l.len < b.len { l.push(0) }
+    z.limbs.reserve(b.len.max(z.limbs.len) + 1 - z.limbs.len)
+    while z.limbs.len < b.len { z.limbs.push(0) }
+    // The loops below work on a local copy of the slice: a store through `z.limbs` could
+    // change `z` itself as far as the C compiler knows, which reloads it at every limb.
+    l := z.limbs.items
     carry: u64 = 0
-    for i in 0..l.len {
-        if i >= b.len and carry is 0 { break }
-        s := u64(l[i]) + carry + (if i < b.len { u64(b[i]) } else { 0 })
+    for i in 0..b.len {
+        s := u64(l[i]) + u64(b[i]) + carry
         l[i] = s.wrap(u32)
         carry = s >> 32
     }
-    if carry > 0 { l.push(carry.wrap(u32)) }
+    i := b.len
+    while carry > 0 and i < l.len {
+        s := u64(l[i]) + carry
+        l[i] = s.wrap(u32)
+        carry = s >> 32
+        i += 1
+    }
+    if carry > 0 { z.limbs.push(carry.wrap(u32)) }
     return
 }
 
@@ -288,19 +296,25 @@ mag_add :: fn(z: ^Int, b: []const u32) needs Alloc {
 mag_sub :: fn(z: ^Int, b: []const u32) {
     l := z.limbs.items
     borrow: u64 = 0
-    for i in 0..l.len {
-        if i >= b.len and borrow is 0 { break }
-        d := u64(l[i]) -% (if i < b.len { u64(b[i]) } else { 0 }) -% borrow
+    for i in 0..b.len {
+        d := u64(l[i]) -% u64(b[i]) -% borrow
         l[i] = d.wrap(u32)
         borrow = d >> 63
+    }
+    i := b.len
+    while borrow > 0 and i < l.len {
+        d := u64(l[i]) -% borrow
+        l[i] = d.wrap(u32)
+        borrow = d >> 63
+        i += 1
     }
 }
 
 // |z| = b - |z|, where b > |z|.
 mag_rsub :: fn(z: ^Int, b: []const u32) needs Alloc {
-    l := &z.limbs
-    l.reserve(b.len - l.len)
-    while l.len < b.len { l.push(0) }
+    z.limbs.reserve(b.len - z.limbs.len)
+    while z.limbs.len < b.len { z.limbs.push(0) }
+    l := z.limbs.items
     borrow: u64 = 0
     for i in 0..b.len {
         d := u64(b[i]) -% u64(l[i]) -% borrow
@@ -499,11 +513,11 @@ pub mul :: fn(z: ^Int, b: Int) needs Alloc {
 
 // |z| *= m.
 mul_limb :: fn(z: ^Int, m: u32) needs Alloc {
-    z.limbs.reserve(1)
+    l := z.limbs.items
     carry: u64 = 0
-    for i in 0..z.limbs.len {
-        t := u64(z.limbs[i]) * u64(m) + carry
-        z.limbs[i] = t.wrap(u32)
+    for i in 0..l.len {
+        t := u64(l[i]) * u64(m) + carry
+        l[i] = t.wrap(u32)
         carry = t >> 32
     }
     if carry > 0 { z.limbs.push(carry.wrap(u32)) }
@@ -548,10 +562,15 @@ pub pow :: fn(z: ^Int, n: u32) needs Alloc {
 shifted :: fn(alloc: Allocator, a: []const u32, s: u32) -> List(u32) needs Alloc {
     r := empty(alloc)
     r.reserve(a.len + 1)
+    r.extend(a)
+    l := r.items
     carry: u32 = 0
-    for x in a {
-        r.push((x <<% s) | carry)
-        carry = if s is 0 { 0 } else { x >> (32 - s) }
+    if s > 0 {
+        for i in 0..l.len {
+            x := l[i]
+            l[i] = (x <<% s) | carry
+            carry = x >> (32 - s)
+        }
     }
     r.push(carry)
     return r
@@ -584,12 +603,16 @@ mag_divrem :: fn(alloc: Allocator, a, b: []const u32) -> (q: List(u32), r: List(
     n := b.len
     m := a.len - n
     s := @clz(b[n - 1])
-    v := shifted(alloc, b, s)
-    defer v.deinit()
-    u := shifted(alloc, a, s)
-    defer u.deinit()
+    vl := shifted(alloc, b, s)
+    defer vl.deinit()
+    ul := shifted(alloc, a, s)
+    defer ul.deinit()
     q.reserve(m + 1)
     for _ in 0..m + 1 { q.push(0) }
+    // Local slices, so that the stores below do not make the C compiler reload the lists.
+    v := vl.items
+    u := ul.items
+    qs := q.items
     base: u64 = 0x1_0000_0000
     vtop := u64(v[n - 1])
     vnext := u64(v[n - 2])
@@ -627,7 +650,7 @@ mag_divrem :: fn(alloc: Allocator, a, b: []const u32) -> (q: List(u32), r: List(
             }
             u[j + n] = u[j + n] +% c.wrap(u32)
         }
-        q[j] = qhat.wrap(u32)
+        qs[j] = qhat.wrap(u32)
     }
     // The remainder is u[0..n] >> s.
     r.reserve(n)

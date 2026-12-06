@@ -1,0 +1,124 @@
+//! fannkuch-redux: the maximum number of prefix reversals ("pancake flips") over all
+//! permutations of 1..n, and a checksum. The n! permutations are numbered and split into
+//! blocks, which threads take in turn through an atomic counter.
+//!
+//!     gamma build --mode=fast fannkuchredux.gm && ./fannkuchredux 12
+
+str :: import "std/str"
+thread :: import "std/thread"
+
+MAX_N :: 16
+BLOCKS :: 96
+
+Work :: struct {
+    n: usize
+    total: u64
+    block_size: u64
+    next_block: u64 = 0
+    mutex: thread.Mutex
+    checksum: i64 = 0
+    max_flips: u32 = 0
+}
+
+/// The number of flips until the permutation `p` starts with 0.
+flips :: fn(p: ^const [MAX_N]u8) -> u32 {
+    first := usize(p[0])
+    if first is 0 { return 0 }
+    q := p^
+    count: u32 = 0
+    while first is not 0 {
+        // Reverse q[0..=first]; the old first element lands at index `first`.
+        lo: usize = 1
+        hi := first - 1
+        while lo < hi {
+            t := q[lo]
+            q[lo] = q[hi]
+            q[hi] = t
+            lo += 1
+            hi -= 1
+        }
+        next := usize(q[first])
+        q[first] = first.wrap(u8)
+        first = next
+        count += 1
+    }
+    return count
+}
+
+/// Runs blocks of permutations until there are none left.
+worker :: fn(w: ^Work) needs Sys {
+    n := w.n
+    fact: [MAX_N + 1]u64 = ---
+    fact[0] = 1
+    for i in 1..=n { fact[i] = fact[i - 1] * u64(i) }
+    checksum: i64 = 0
+    max_flips: u32 = 0
+    while true {
+        start := @atomic_add(&w.next_block, w.block_size, .Relaxed)
+        if start >= w.total { break }
+        end := (start + w.block_size).min(w.total)
+
+        // The permutation numbered `start`, and the rotation counts that lead to it.
+        p: [MAX_N]u8 = ---
+        count: [MAX_N]u8 = ---
+        for i in 0..n { p[i] = i.wrap(u8) }
+        idx := start
+        i := n - 1
+        while i > 0 {
+            d := idx / fact[i]
+            idx -= d * fact[i]
+            count[i] = d.to(u8)
+            // Rotate p[0..=i] left by d.
+            tmp := p
+            for j in 0..=i { p[j] = tmp[(j + d.to(usize)) % (i + 1)] }
+            i -= 1
+        }
+
+        index := start
+        while true {
+            f := flips(&p)
+            checksum += if index % 2 is 0 { i64(f) } else { -i64(f) }
+            if f > max_flips { max_flips = f }
+            index += 1
+            if index >= end { break }
+
+            // The next permutation: rotate p[0..=k] left by one for the first level k
+            // whose count has not run out, resetting the counts below it.
+            first := p[1]
+            p[1] = p[0]
+            p[0] = first
+            k: usize = 1
+            count[1] += 1
+            while usize(count[k]) > k {
+                count[k] = 0
+                k += 1
+                p0 := p[0]
+                for j in 0..k { p[j] = p[j + 1] }
+                p[k] = p0
+                count[k] += 1
+            }
+        }
+    }
+    w.mutex.lock()
+    w.checksum += checksum
+    if max_flips > w.max_flips { w.max_flips = max_flips }
+    w.mutex.unlock()
+}
+
+main :: fn() needs Out + Err + Env + Alloc + Sys {
+    n := str.parse_int(usize, Env.args().get(1) else "7") else 7
+    if n < 3 or n > MAX_N {
+        eprint("n must be between 3 and {}\n", MAX_N)
+        return
+    }
+    total: u64 = 1
+    for i in 1..=n { total *= u64(i) }
+    // An even block size keeps every block starting on an even permutation index.
+    block_size := (total / BLOCKS + 1) / 2 * 2
+    w := Work(n: n, total: total, block_size: block_size.max(2), mutex: thread.mutex())
+    threads := make(thread.Thread, usize(thread.cpu_count()))
+    defer free(threads)
+    for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) else trap("cannot start a thread") }
+    for t in threads { t.join() }
+    print("{}\nPfannkuchen({}) = {}\n", w.checksum, n, w.max_flips)
+}

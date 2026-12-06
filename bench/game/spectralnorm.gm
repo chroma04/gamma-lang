@@ -1,0 +1,92 @@
+//! spectral-norm: the spectral norm of an infinite matrix, by the power method, with the
+//! rows of each product split across threads and four columns at a time in a vector.
+//!
+//!     gamma build --mode=fast spectralnorm.gm && ./spectralnorm 5500
+
+str :: import "std/str"
+math :: import "std/math"
+thread :: import "std/thread"
+
+F4 :: #simd [4]f64
+
+/// One thread's share of `out = A v` (or `out = Aᵀ v`): the rows `lo..hi`.
+Part :: struct {
+    v: []const f64
+    out: []f64
+    lo: usize
+    hi: usize
+    transposed: bool
+}
+
+/// `A(i, j) = 1 / ((i + j)(i + j + 1) / 2 + i + 1)`, here its inverse for four columns
+/// `j..j + 4` at once: `ij` holds `i + j` for each lane, `base` is `i + 1` (or, transposed,
+/// the lanes' own `j + 1`).
+mul_rows :: fn(p: ^Part) needs Sys {
+    n := p.v.len
+    steps := F4(0, 1, 2, 3)
+    for i in p.lo..p.hi {
+        fi := i.to(f64)
+        sum := F4(fill: 0)
+        ij := steps + F4(fill: fi)
+        base := if p.transposed { steps + F4(fill: 1) } else { F4(fill: fi + 1) }
+        j: usize = 0
+        while j + 4 <= n {
+            sum += F4.load(p.v[j..]) / (ij * (ij + F4(fill: 1)) * F4(fill: 0.5) + base)
+            ij += F4(fill: 4)
+            if p.transposed { base += F4(fill: 4) }
+            j += 4
+        }
+        total := sum.reduce_sum()
+        while j < n {
+            a := if p.transposed { eval_a(j, i) } else { eval_a(i, j) }
+            total += p.v[j] / a
+            j += 1
+        }
+        p.out[i] = total
+    }
+}
+
+eval_a :: fn(i, j: usize) -> f64 => ((i + j) * (i + j + 1) / 2 + i + 1).to(f64)
+
+/// `out = A v`, or `Aᵀ v`, across `parts.len` threads.
+mul :: fn(v: []const f64, out: []f64, transposed: bool, parts: []Part, threads: []thread.Thread) needs Sys {
+    n := v.len
+    k := parts.len
+    for t in 0..k {
+        parts[t] = Part(v: v, out: out, lo: n * t / k, hi: n * (t + 1) / k, transposed: transposed)
+        threads[t] = thread.spawn(mul_rows, &parts[t]) else trap("cannot start a thread")
+    }
+    for t in threads { t.join() }
+}
+
+main :: fn() needs Out + Env + Alloc + Sys {
+    n := str.parse_int(usize, Env.args().get(1) else "100") else 100
+    u := make_fill(T: f64, n, 1)
+    v := make_fill(T: f64, n, 0)
+    tmp := make_fill(T: f64, n, 0)
+    defer {
+        free(u)
+        free(v)
+        free(tmp)
+    }
+    k := usize(thread.cpu_count())
+    parts := make_fill(T: Part, k, Part(v: u, out: v, lo: 0, hi: 0, transposed: false))
+    threads := make(thread.Thread, k)
+    defer {
+        free(parts)
+        free(threads)
+    }
+    for _ in 0..10 {
+        mul(u, tmp, false, parts, threads)
+        mul(tmp, v, true, parts, threads)
+        mul(v, tmp, false, parts, threads)
+        mul(tmp, u, true, parts, threads)
+    }
+    vbv := 0.0
+    vv := 0.0
+    for i in 0..n {
+        vbv += u[i] * v[i]
+        vv += v[i] * v[i]
+    }
+    print("{:.9}\n", math.sqrt(vbv / vv))
+}

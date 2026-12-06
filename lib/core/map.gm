@@ -66,15 +66,16 @@ find :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn
     }
 }
 
-/// Stores a key known to be absent; there must be a free slot.
+/// Stores a key known to be absent, returning its slot; there must be a free slot.
 insert_new :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
-                 m: ^HashMap(K, V, hash, eq), k: ^const K, v: ^const V) {
+                 m: ^HashMap(K, V, hash, eq), k: ^const K, v: ^const V) -> usize {
     n := m.slots.len
     i := key_hash(hash, k, m.seed).wrap(usize) & (n - 1)
     while m.slots[i].state is FULL { i = (i + 1) & (n - 1) }
     if m.slots[i].state is EMPTY { m.used += 1 }
     m.slots[i] = Slot(K, V)(state: FULL, key: k^, value: v^)
     m.count += 1
+    return i
 }
 
 /// Doubles the table (or creates it) and drops tombstones; a table at most half full of live
@@ -129,7 +130,7 @@ pub put :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?
         return
     }
     if (m.used + 1) * 4 > m.slots.len * 3 { m.grow() }
-    m.insert_new(&k, &v)
+    _ = m.insert_new(&k, &v)
     return
 }
 
@@ -161,12 +162,21 @@ pub Entry :: struct(K, V: type) {
 /// (`found` is false), the stored key may be replaced by an equal one, such as a copy the
 /// map should own: `if not e.found { e.key^ = dupe(word) }`.
 #tied(m) #invalidates(m)
+#inline
 pub entry :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
                 m: ^HashMap(K, V, hash, eq), k: K, default: V) -> Entry(K, V) needs Alloc {
+    // The lookup is inlined where `entry` is called; adding a key is not.
     if i := m.find(&k) { return Entry(K, V)(key: &m.slots[i].key, value: &m.slots[i].value, found: true) }
+    return m.entry_new(k, default)
+}
+
+/// `entry` for a key that is absent.
+#tied(m) #invalidates(m)
+#noinline
+entry_new :: fn(K, V: type, hash :: ?^fn(key: ^const K, seed: u64) -> u64, eq :: ?^fn(a, b: ^const K) -> bool,
+                m: ^HashMap(K, V, hash, eq), k: K, default: V) -> Entry(K, V) needs Alloc {
     if (m.used + 1) * 4 > m.slots.len * 3 { m.grow() }
-    m.insert_new(&k, &default)
-    i := m.find(&k) else trap("unreachable: the key was just inserted")
+    i := m.insert_new(&k, &default)
     return Entry(K, V)(key: &m.slots[i].key, value: &m.slots[i].value, found: false)
 }
 
