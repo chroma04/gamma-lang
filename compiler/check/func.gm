@@ -709,7 +709,7 @@ finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr n
     ret := cx.ret
     tys := &cx.s.tys
     if tys.is_unit(ret) or tys.kind(block.ty) is .Never or tys.is_error(block.ty) { return block }
-    if not tys.is_unit(block.ty) or tail_is_value(b) { return cx.coerce_tail(block, ret) }
+    if not tys.is_unit(block.ty) or tail_is_value(b) { return returning_tail(cx.s, cx.coerce_tail(block, ret)) }
     if cx.coercion_steps(block.ty, ret) is null {
         cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret)))
         return block
@@ -725,6 +725,19 @@ coerce_tail :: fn(cx: ^FnCx, block: ^Expr, ty: Ty) -> ^Expr needs Load {
     tb.tail = cx.coerce_tail(t, ty)
     block.ty = ty
     return block
+}
+
+/// `block` with its value returned by a `return`: a body's value leaves the function
+/// exactly as `return v` does (§11.1), so `errdefer` statements see an error (§8.8) and
+/// the back ends see one form.
+returning_tail :: fn(s: ^Sema, block: ^Expr) -> ^Expr needs Alloc {
+    .Block(tb) := block.kind else return block
+    t := tb.tail else return block
+    if s.tys.kind(t.ty) is .Never { return block }
+    stmts := list(tir.Stmt)
+    for st in tb.stmts { stmts.push(st) }
+    stmts.push(.Expr(tir.mk(s.tys.never_ty(), .Return(0, t), t.span)))
+    return block_typed(s.tys.never_ty(), stmts.items, null, block.span)
 }
 
 /// Whether block `b` ends with an expression that is not control flow, so that a type

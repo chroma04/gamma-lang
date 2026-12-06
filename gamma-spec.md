@@ -1436,7 +1436,7 @@ defer_stmt = ( 'defer' | 'errdefer' ) ( block | expr | assignment )
 
 `errdefer S` registers `S` to run only when the enclosing block is left **abnormally**:
 
-- by a `return` of an error value (`return !e`, or `try` propagating an error) from the enclosing function, through this block; or
+- by a `return` of an error value (`return !e`, `try` propagating an error, or a function body whose value is an error, §11.1) from the enclosing function, through this block; or
 - by the block's frame being **unwound**: an `esc` exit (§12.7) or a cancellation (§14.5) that passes through the function containing the block, on its way to a `with` in some *caller*.
 
 A block left by falling off its end, by `break`/`continue`, by `return` of a non-error value (including `null`), or by a `break` from a handler clause whose installing `with` is in the *same* function, does not run `errdefer` statements.
@@ -1664,7 +1664,7 @@ effect     = effect_ref                              // an effect, a named set (
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- `-> R` may be omitted when the return type is `()`. With an `=>` body, the expression's value is returned. With a block body, the block's value (§8.1) is returned, converted to `R` as by `return`: `fn(x: i32) -> i32 { y := x + 1; y * y }`. A block that ends without a value gives `()`, which is an error unless `()` converts to `R`: for `E!()` it is a success, so an `E!()` function may simply end. In a function returning `()` the block's value is unused (§7.14). `return` is needed only to leave before the end.
+- `-> R` may be omitted when the return type is `()`. With an `=>` body, the expression's value is returned. With a block body, the block's value (§8.1) is returned exactly as by `return` (converted to `R`, and running `errdefer` statements if it is an error, §8.8): `fn(x: i32) -> i32 { y := x + 1; y * y }`. A block that ends without a value gives `()`, which is an error unless `()` converts to `R`: for `E!()` it is a success, so an `E!()` function may simply end. In a function returning `()` the block's value is unused (§7.14). `return` is needed only to leave before the end.
 - A top-level function's signature is known before any body is checked, so it is never inferred: without `-> R` its return type is `()`.
 - A function literal without `-> R` and without an expected return type (from a parameter type or an annotation, §6.4) takes its return type from its body. With an `=>` body it is the type of the expression. With a block body it is the common type of the values of its `return` statements and of the block's own value: the first of these with a value gives the type (the `return`s come first, in order, then the block's value) and the others convert to it; a literal-only `return 0` takes the usual fallback (§6.1) unless another `return` constrains it; `return` without a value, and a block that ends without a value, mean `()`. This applies to nested functions `name :: fn …` (§11.8) as well, except that one which refers to itself must declare `-> R`, because its own type is not yet known inside its body. A literal with an expected function type or an explicit `-> R` is checked against that type and is not inferred.
 - The effect set after `needs` lists every effect the function may perform that it does not handle itself (§12.3), joined with `+`: `needs Alloc + Out`. Without `needs`, the function performs none. `needs not` is the empty set written out; it is allowed only on a foreign function, where leaving the clause out means `needs Sys` (§19.2).

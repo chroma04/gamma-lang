@@ -32,6 +32,13 @@ separator :: fn() -> string {
     when target.os is .Windows { "\\" } else { "/" }
 }
 
+/// The body's value is returned as by `return`: an error runs `errdefer` (§8.8).
+guarded :: fn(fail: bool) -> E!i64 needs Out {
+    errdefer print("undo\n")
+    defer print("cleanup\n")
+    if fail { !.Negative } else { 1 }
+}
+
 /// A nested block as the last statement gives the value.
 scoped :: fn(n: i64) -> i64 {
     {
@@ -45,6 +52,8 @@ main :: fn() needs Out {
     print("{} {} {}\n", check(1) is !.Negative, check_twice(1, -1) is !.Negative, check_twice(1, 2) is !_)
     print("{} {}\n", half(8)!, half(3) is null)
     print("{} {}\n", separator().len, scoped(4))
+    _ = guarded(true)
+    _ = guarded(false)
 
     // A block used as an expression has its own scope.
     area := {
