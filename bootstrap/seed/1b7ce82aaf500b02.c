@@ -1181,6 +1181,7 @@ extern const uint8_t gm_s61oa7qjdgj6d[57];
 extern const uint8_t gm_s63jrdfu5o5ps[9];
 extern const uint8_t gm_s677r76pa1oks[7];
 extern const uint8_t gm_s67h6d8kdg7qc[167];
+extern const uint8_t gm_s69bsqmeda76v[55];
 extern const uint8_t gm_s6aamtn65omr1[7];
 extern const uint8_t gm_s6bbu24cfq0ok[14];
 extern const uint8_t gm_s6ccueucpa122[6];
@@ -3072,6 +3073,7 @@ const uint8_t gm_s60n1k0cqjuaq[144] = "`{}` of dependency `{}` names `{}`, which
 const uint8_t gm_s61oa7qjdgj6d[57] = "this value is given by `break`, but a deferred call of `";
 const uint8_t gm_s63jrdfu5o5ps[9] = "volatile";
 const uint8_t gm_s67h6d8kdg7qc[167] = "a name in the position of an optional matches only a present value (\302\2479.3); to bind the optional as it is, absent value included, write `\077` before the name (`.V(\077x)`)";
+const uint8_t gm_s69bsqmeda76v[55] = "a typed parameter after `const`, like `const N: usize`";
 const uint8_t gm_s6aamtn65omr1[7] = "LaneNe";
 const uint8_t gm_s6bbu24cfq0ok[14] = ", sha256 = {}";
 const uint8_t gm_s6ccueucpa122[6] = "  {}\012";
