@@ -4,46 +4,18 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
-- s93 review (decisions/082; user accepted 1-5 + dropping complex, PR #153, progress in
-  082 "Status"). Fixed: OOM as `!` (now `Alloc.exhausted`), one-function-
-  per-name splitting modules (`T.f :: fn`), `trunc` as "fits" (now `to`/`wrap`),
-  error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
-  removed from compiler/). Still only proposed: `b is 'é'` never
-  matching bytes, `s.show(t)` strings only to format again (376).
-- Small helper fns are costly in Debug builds (s96, std/json masks): frame + backtrace +
-  0xDD poison per call; inlining the expression made Debug parse 1.8× faster. Not a
-  language issue; consider cheaper frames for leaf fns without locals' addresses taken.
-- Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
-  `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
-  options and positionals, so the program takes `args[0]` as the command itself).
-- Optional chaining: fixed s94 (`x?.f`, §10.3).
-- OOM recovery handler literal (s95, 4 lines, recurred in std/http, examples/allocators,
-  6 conformance tests): added core `out_of_memory(f) -> bool`. Watch: `break v` from a
-  clause is not coerced to the `with`'s type (`E!T` vs `T`): needed an annotation once
-  (example2_editor); generalize if it recurs. Every custom `handler Alloc for T` needs a
-  forwarding `exhausted` clause (`=> Alloc.exhausted(size, align)` + `needs Alloc`): 2
-  sites; consider a forwarding default for `esc` ops only if it recurs.
-- Choosing an output format by file extension (s91): all three image starter programs had
-  the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
-  most programs of its domain"). Done.
-- Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
-  worker); procedure now in docs/contributing.md. Watch.
-
-
-- Benchmarks Game (s102, decisions/086). Fixed: named scalar constants not folded
-  (lowered to values), no realloc for growing buffers (allocator `remap`), regex and
-  bigint slowness, no run-time byte shuffle (`v.swizzle`), one-byte `str.find` (32 lanes).
-  Still open, flag if recurs: `index_of` on `[]u8` is a plain loop (3.3 GB/s; callers
-  must know to use `str.find`; core generics cannot specialize on `T is u8`);
-  `#simd` code needs `CFLAGS=-march=…` to get SSSE3+ (Gamma targets baseline x86-64):
-  candidate `gamma build --cpu=native|x86-64-v2`; mask `first()` still missing (C used
-  movemask+ctz in fannkuch's count step); arena allocation through `Alloc.current()`
-  vtable costs binary-trees ~12% (devirtualization idea, 086).
+- (none) The s103 sweep (decisions/087) redesigned or rejected every open entry. Log new
+  ones here with where, how often and the candidate fix.
 
 ## Settled — do not re-flag (reason)
 - s103 sweep (decisions/087): mask `first()` added; `break v` wraps into the `with`'s
   `?T`/`E!T`; missing forwarding clause gets a fix-it (no default); `x else null` → `??S`
-  rejected (uniform per type, §16.1); `--cpu` rejected (cflags/CFLAGS, guide 04).
+  rejected (uniform per type, §16.1); `--cpu` rejected (cflags/CFLAGS, guide 04);
+  core `index_of` on one-byte types searches 32 bytes at a time (`@size_of(T) is 1`);
+  Debug helper cost, `fn(sink)` format args, 2-stage intrinsic builds rejected with
+  reasons; `Alloc.current()` devirtualization is a perf candidate, not a pain point.
+- Earlier fixes (s91-s95): cli subcommands, optional chaining, `out_of_memory`, image
+  `format_of`, `b is 'é'` (also `u8('é')`), 082 items 1-8/10/11.
 - Borrowed results a reused buffer overwrites (s90 csv): field-path contracts
   `#tied(r.fields)`/`#invalidates(r.buf, …)` make the kept record a compile error (087 §2).
 - Compile-time value parameters: re-opened by the user s103, now `const N: usize`

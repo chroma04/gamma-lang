@@ -404,8 +404,27 @@ pub is_sorted_by :: fn(T: type, s: []const T, less: fn(a, b: ^const T) -> bool) 
 
 /// The index of the first element equal to `x`.
 pub index_of :: fn(T: type, s: []const T, x: T) -> ?usize where Eq(T) {
+    // A value of a one-byte type compares as its byte (§7.6): bytes are searched 32 at a
+    // time. The condition is a constant of each instantiation.
+    if @size_of(T) is 1 { return index_of_byte(s.ptr.cast([^]const u8)[0..s.len], (&x).cast(^const u8)^) }
     for i in 0..s.len {
         if s[i] is x { return i }
+    }
+    return null
+}
+
+Bytes32 :: #simd [32]u8
+
+// The index of the first byte `c` in `s`.
+index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
+    i: usize = 0
+    want := Bytes32(fill: c)
+    while i + 32 <= s.len {
+        if k := Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
+        i += 32
+    }
+    for j in i..s.len {
+        if s[j] is c { return j }
     }
     return null
 }

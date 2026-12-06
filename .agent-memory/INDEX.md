@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-06, s102)
+## State (2026-12-06, s103)
 - `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -18,14 +18,9 @@
   bootstrap/build.sh then tools/test.sh (subsets for the Safe, s390x, aarch64, WASI
   lanes; Windows via cross-built gamma.exe + harness.exe), plus fuzz smoke, difftest,
   benchmarks, editors.
-- Last sessions (details: history.md, decisions/): s77-s85 perf rounds and the lowered IR
-  (072-077; cgen's whole-program analyses stay on TIR, 075); s84 roadmap sweep (076).
-  s86 bug sweep (gotchas/bug-sweeps.md) · s87 0.4.0 · s88 Peregrine Fil-C (078: wait for
-  ucontext) · s89 agent-facing CLI: `gamma primer`, `gamma spec`, `gamma doc std/X` (079).
-  s90-s91 std admission by domains (080): spec §22 = 9 closed domains, a reference
-  example per starter row (examples/README.md). s92 refactor sweep. s93 design review
-  (082, PR #153). s96 dogfooding `#simd`/`[E]T` (083).
-  s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
+- Last sessions (details: history.md, decisions/README.md by topic): s77-s85 perf + LIR
+  (072-077) · s88 Fil-C (078) · s89/s101 agent CLI (079) · s90-s91 std domains (080) ·
+  s93 design review (082) · s96 `#simd`/`[E]T` (083) · s97 0.5.0 prep.
   s98 compile-time memory safety (084): §15.6 dead values (check/dead.gm), §15.7 contracts
   `#tied`/`#invalidates`, lint stale-element-pointer on the engine (PRs #157, #158).
   s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
@@ -34,6 +29,9 @@
   s101 agent CLI follow-ups (079): JSON diagnostics' `spec` field, `gamma doc --brief`.
   s102 Benchmarks Game (086): bench/game/, regex lazy DFA, std/big 64-bit limbs, allocator
   `remap` (+`@heap_remap`, seed refreshed), `v.swizzle`; all within 2× of C with ivybridge.
+  s103 pain-point sweep (087): `const N: usize` params (Breaking; `N :: T` = error+fix),
+  field-path contracts `#tied(r.f)`, mask `first()`, core byte `index_of` 3×, `break v`
+  wraps into the `with`'s type; seed refreshed twice. pain-points.md "Open" is empty.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
@@ -49,9 +47,9 @@
 1. roadmap/next.md, top down: tooling gaps, testing (ASan lane, difftest coverage),
    language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
-3. spec-notes/pain-points.md "Open": flag to the user before acting on the big one.
-4. Perf candidates from 086 (only with evidence): `--cpu` build option (SIMD needs
-   SSSE3+), mask `first()`, `Alloc.current()` devirtualization (binary-trees 1.84×).
+3. spec-notes/pain-points.md "Open" (empty after s103): log new ones as they recur.
+4. Perf candidate from 086 (only with evidence): `Alloc.current()` devirtualization
+   (binary-trees 1.84×). `--cpu` rejected, mask `first()` done (087).
 
 ## Map
 - roadmap/        next.md (all open work, prioritized) · bugs.md (open bugs, allowed
@@ -66,7 +64,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s97
+- history.md      compact project history, s1–s103
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

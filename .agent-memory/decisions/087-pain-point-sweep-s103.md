@@ -67,3 +67,36 @@ unless new evidence (a count) appears.
   words, ctz on little-endian, clz minus padding on big-endian, chosen by
   `__BYTE_ORDER__`); interp/vector.gm loop. Test run/vector_mask_first.gm (2..64 lanes).
   s390x path only exercised by the CI lane.
+
+## 8. 082 leftovers
+- `b is 'é'`: DONE already (s94); checked s103 that `B :: u8('é')` and `c: u8 = 'é'` are
+  errors too (the missing `B: u8 : 'é'` form no longer exists). Closed.
+- Item 9 `fn(sink)` format args: REJECTED. Re-checked s95: the `.show(` calls are
+  diagnostics, dumps and cgen hash keys that need a `string`; none on a clean build's
+  path. A second-class value in a rest tuple would need a new escape rule for no
+  measured gain. Reopen only with a profile showing string formatting on a hot path.
+
+## 9. Small helpers costly in Debug (s96 json): REJECTED as a language issue
+- Debug's per-call frame, backtrace link and 0xDD poison are what Debug is for (§1.4,
+  trap reports with call chains). Measure in Checked/Fast (where gcc inlines);
+  `#inline` exists for a helper on a Debug-hot path. Cheaper leaf frames would trade
+  away backtrace entries; not worth a mode-specific rule.
+
+## 10. Adding an intrinsic the prelude uses needs a 2-stage build: BY DESIGN
+- Inherent to self-hosting from a seed; procedure in docs/contributing.md ("The bootstrap
+  seed"); done three times this session (const params, mask first). Closed.
+
+## 11. `Alloc.current()` through the vtable (binary-trees ~12%, 086): not a pain point
+- The design (allocation as an effect handled by an `Allocator` value, §15.2) stays.
+  Devirtualizing a `with a.allocator()` whose value is known is an optimization; it
+  stays a perf candidate in roadmap/next.md, to be done with a profile, not a language
+  change.
+
+## 12. `index_of` on `[]u8` a plain loop (086): core specializes by size (DONE)
+- No language change: lib/core/slice.gm `index_of` starts with `if @size_of(T) is 1`
+  (a constant per instantiation, folded by the C compiler) and searches with a private
+  `index_of_byte` (32-lane `#simd`, `first()`). Valid because every one-byte `Eq` type
+  compares as its byte (integers, bool, u8-tagged enums, 1-byte structs/arrays).
+  std/str `find_byte` deleted (find's one-byte path calls `index_of`).
+- Measured (Fast, baseline x86-64, 1 GB absent byte): 94 ms vs 292 ms = 3.1×. Works in
+  the interpreter and in compile-time evaluation (`AT :: "…".index_of('w')`).

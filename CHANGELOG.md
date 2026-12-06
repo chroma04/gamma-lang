@@ -50,6 +50,11 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
+  or `null`.
+- `gamma fix` adds a missing clause of a handler declaration that needs the effect it
+  handles as one passing the operation on (`exhausted(self, size, align) =>
+  Alloc.exhausted(size, align)`).
 - **Contracts may name a field path (§15.7).** `#tied(r.fields)` and
   `#invalidates(r.buf, r.fields)` narrow a contract to fields below a parameter, so a type
   that reuses one buffer and keeps another is described exactly. `std/csv`'s `next` and
@@ -87,6 +92,10 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
+  elements at a time: about 3× faster on long slices.
+- A `break v` that gives a `with` its value is coerced to the `with`'s optional or
+  result type, as a `return` value is (§12.7.1).
 - **`std/regex` searches with a lazy DFA.** A search looks at each byte of the text once,
   on a DFA built from the pattern as the text needs its states, kept in memory allocated
   with the regex; the backtracking-free simulation (the Pike VM) now runs only where the
