@@ -1,0 +1,18 @@
+// Named constants: a scalar one is its value; an aggregate one is read from its storage.
+LIMIT :: u32(0x8000_0000)
+NEG :: i16(-3)
+RATE :: f64(2.5)
+ON :: bool(true)
+TABLE :: [3]u8(1, 2, 3)
+
+f :: fn(x: u32, i: usize) -> u32 {
+    if ON and x < LIMIT { return x + u32(TABLE[i % 3]) }
+    return x & ~LIMIT
+}
+
+g :: fn(y: i16, z: f64) -> f64 => if y < NEG { z * RATE } else { z }
+
+main :: fn() {
+    _ = f(1, 2)
+    _ = g(-4, 1.0)
+}

@@ -125,3 +125,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   constant bounds as compile errors (§7.9); generational pool kept out of std (guide idiom).
 - s101 (user: "pick some roadmap items"): decisions/079 follow-ups: `--diag-format=json`
   `spec` field (diag.gm citations), `gamma doc --brief` (doc/brief.gm, `--all` to stdout).
+- s102 (user: Benchmarks Game in Gamma, ≤2× the fastest C): bench/game/ (10 programs,
+  README table, tests/examples/game_*.run); fixes in decisions/086; seed refreshed (`@heap_remap`).

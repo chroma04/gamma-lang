@@ -8,7 +8,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
     n := i.name.name
     in_prelude := cx.s.l.modules[cx.module].is_prelude
     // Compiler-internal heap primitives behind the core library's heap allocator.
-    if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free") { return cx.heap_intrinsic(n, args, span) }
+    if in_prelude and n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap") { return cx.heap_intrinsic(n, args, span) }
     if in_prelude and n is "copy_elems" { return cx.copy_intrinsic(args, span) }
     if in_prelude or cx.s.l.modules[cx.module].is_std {
         if sig := sys_sig(&cx.s.tys, n) { return cx.sys_intrinsic(n, sig, args, span) }
@@ -65,7 +65,7 @@ intrinsic :: fn(cx: ^FnCx, i: ast.IntrinsicExpr, span: source.Span) -> ^Expr nee
         "variants" => return cx.variants_intrinsic(n, args, span)
         "variant_name" => return cx.variant_name_intrinsic(args, span)
         _ => {
-            internal := n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "copy_elems") or sys_sig(&cx.s.tys, n) is not null
+            internal := n in ("alloc_tag", "alloc_check", "heap_alloc", "heap_free", "heap_remap", "copy_elems") or sys_sig(&cx.s.tys, n) is not null
             if internal {
                 cx.error(i.name.span, str.format("`@{}` is internal to the core and standard libraries (§20.1)", n))
             } else {
@@ -630,7 +630,7 @@ coerced_args :: fn(cx: ^FnCx, tys: []const Ty, args: []const ast.Arg) -> ?[]Expr
 }
 
 /// The heap primitives behind the core library's allocator (`@alloc_tag`, `@alloc_check`,
-/// `@heap_alloc`, `@heap_free`).
+/// `@heap_alloc`, `@heap_free`, `@heap_remap`).
 heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys
     usize_ty := tys.usize_ty()
@@ -650,6 +650,13 @@ heap_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sourc
         "heap_alloc" => {
             params = tys2(usize_ty, usize_ty)
             op = .HeapAlloc
+            ty = tys.optional(bytes)
+        }
+        "heap_remap" => {
+            l := list(Ty)
+            for t in [4]Ty(bytes, usize_ty, usize_ty, usize_ty) { l.push(t) }
+            params = l.items
+            op = .HeapRemap
             ty = tys.optional(bytes)
         }
         _ => { params = tys3(bytes, usize_ty, usize_ty) }

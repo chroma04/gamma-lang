@@ -368,9 +368,10 @@ hidden module name `map` (the test runner's allocation tracker uses it), and
 way `std/fs` re-exports `core.File`.
 
 Core modules see the prelude's private declarations and may use a few host-facing intrinsics:
-`@heap_alloc` and `@heap_free`, and the system services behind the default handlers
-(`@sys_read`, `@clock_now`, `@clock_wall`, `@clock_sleep`, `@rand_fill`, the file system and
-network calls). Services that can fail return a count or a negative error code that the
+`@heap_alloc`, `@heap_free` and `@heap_remap` (`realloc`, for the heap allocator's
+`remap`), and the system services behind the default handlers (`@sys_read`,
+`@clock_now`, `@clock_wall`, `@clock_sleep`, `@rand_fill`, the file system and network
+calls). Services that can fail return a count or a negative error code that the
 prelude turns into an `IoError`, so both back ends report errors identically. They may also
 use `is` and `@hash` on unconstrained type parameters: the map's public constructors require
 `Eq` exactly when the default hashing is used. The whole core library is checked on every

@@ -1,3 +1,3 @@
 trap: out of memory
-  at <core>/prelude.gm:638:37
+  at <core>/prelude.gm:642:37
   called from tests/conformance/run/alloc_exhausted_trap.gm:6:13 in main

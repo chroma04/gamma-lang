@@ -134,4 +134,80 @@ main :: fn() needs Alloc + Out {
     for text in [_]string("", "-", "12a", "1__0", "_1", "1_", " 1", "+-1") {
         if !err := big.parse(text) { print("  {:q}: {}\n", text, err) }
     }
+
+    long_division()
+}
+
+// Long division of operands with awkward limbs.
+long_division :: fn() needs Alloc + Out {
+    print("long division\n")
+    // Operands built from limbs of 64 bits that are all zeros, all ones, only the top bit,
+    // or mixed, which make the quotient estimate of long division need its corrections.
+    // Each result must satisfy a == q * b + r with |r| < |b| and r of the sign of a.
+    x: u64 = 1
+    next :: fn() -> u64 {
+        x = x *% 6364136223846793005 +% 1442695040888963407
+        return match (x >> 61) % 4 {
+            0 => 0
+            1 => 0xFFFF_FFFF_FFFF_FFFF
+            2 => 0x8000_0000_0000_0000
+            _ => x
+        }
+    }
+    operand :: fn(limbs: u64) -> big.Int needs Alloc {
+        z := big.new()
+        for _ in 0..limbs {
+            z.shl(64)
+            v := next()
+            z.add(big.from_u64(v))
+        }
+        if next() % 2 is 1 { z.neg() }
+        return z
+    }
+    checked := 0
+    failed := 0
+    for i in 0..400 {
+        a := operand(1 + u64(i % 9))
+        defer a.deinit()
+        b := operand(1 + u64(i % 5))
+        defer b.deinit()
+        if i % 3 is 0 { b.shr((i % 64).wrap(usize)) }
+        if b.is_zero() { continue }
+        q := a.clone()
+        defer q.deinit()
+        r := big.new()
+        defer r.deinit()
+        q.div_rem(b, &r)
+        back := q.clone()
+        defer back.deinit()
+        back.mul(b)
+        back.add(r)
+        ra := r.clone()
+        defer ra.deinit()
+        ra.abs()
+        ba := b.clone()
+        defer ba.deinit()
+        ba.abs()
+        q2 := a.clone()
+        defer q2.deinit()
+        q2.div(b)
+        r2 := a.clone()
+        defer r2.deinit()
+        r2.rem(b)
+        ok := back.equal(a) and ra.compare(ba) < 0 and (r.is_zero() or r.sign() is a.sign()) and q2.equal(q) and r2.equal(r)
+        checked += 1
+        if not ok { failed += 1 }
+    }
+    print("  {} divisions checked, {} wrong\n", checked, failed)
+    big3 := big.parse("340282366920938463463374607431768211457")!
+    defer big3.deinit()
+    d3 := big.parse("18446744073709551629")!
+    defer d3.deinit()
+    q3 := big3.clone()
+    defer q3.deinit()
+    r3 := big.new()
+    defer r3.deinit()
+    q3.div_rem(d3, &r3)
+    show("  (2^128 + 1) / (2^64 + 13)", q3)
+    show("  remainder", r3)
 }

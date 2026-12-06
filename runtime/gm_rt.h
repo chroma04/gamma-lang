@@ -607,12 +607,16 @@ GM_API uint32_t gm_cpu_count(void);
 GM_API void gm_sys_write(int32_t fd, const void *p, size_t n);
 GM_API int64_t gm_term_size(int32_t fd);
 
-/* ---- heap (behind the core library's @heap_alloc / @heap_free) ------------------ */
+/* ---- heap (behind the core library's @heap_alloc / @heap_free / @heap_remap) ----- */
 
 /* Returns NULL when out of memory. In debug builds (gm_debug != 0) the block is filled with
  * 0xAA, and gm_heap_free traps on double and invalid frees (it keeps track of live blocks). */
 GM_API void *gm_heap_alloc(size_t size, size_t align);
 GM_API void gm_heap_free(void *p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col);
+/* Moves the block p of `old` bytes to one of `new` bytes with the same contents, without
+ * copying where the C library can (realloc); NULL, with p unchanged, where it cannot, and
+ * always in debug builds. */
+GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align);
 /* Debug builds: records the allocator (owner, vt) and site of the block at p (§18.3). */
 GM_API void gm_alloc_tag(void *p, void *owner, void *vt, const uint8_t *file, size_t flen, uint32_t line, uint32_t col);
 /* Debug builds: traps if the block at p was allocated by another allocator, and forgets it. */

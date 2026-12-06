@@ -233,6 +233,12 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
         }
         "trunc", "wrap", "round", "floor", "ceil", "sat" => return cx.vector_lane_conversion(recv, vt, n, args, span)
         "shuffle" => return cx.vector_shuffle(recv, vt, args, span)
+        "swizzle" => {
+            if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
+            if not (tys.kind(lane) is .Int(false, 8) or tys.kind(lane) is .Int(true, 8)) { return cx.lane_needs(n, vt, "byte lanes (`u8` or `i8`)", span) }
+            idx := cx.value_arg(args, 0, tys.simd(len, tys.u8_ty()), span)
+            return builtin(.Swizzle, vt, [2]^Expr(recv, idx)[..], span)
+        }
         "store" => {
             if not cx.arity(args, 1, n, span) { return error_expr(cx.s, span) }
             dst := cx.value_arg(args, 0, tys.slice(false, lane), span)
@@ -240,7 +246,7 @@ vector_method :: fn(cx: ^FnCx, recv: ^Expr, vt: Ty, n: string, args: []const ast
         }
         _ => {}
     }
-    cx.error(span, str.format("vectors have no method `.{}`; they have `reduce_sum`, `reduce_min`, `reduce_max`, `min`, `max`, `abs`, `sqrt`, `to`, `trunc`, `wrap`, `round`, `floor`, `ceil`, `sat`, `shuffle`, `store` and the comparisons `lanes_eq`, `lanes_ne`, `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`, and masks `all`, `any`, `count` and `select` (§21.3)", n))
+    cx.error(span, str.format("vectors have no method `.{}`; they have `reduce_sum`, `reduce_min`, `reduce_max`, `min`, `max`, `abs`, `sqrt`, `to`, `trunc`, `wrap`, `round`, `floor`, `ceil`, `sat`, `shuffle`, `swizzle`, `store` and the comparisons `lanes_eq`, `lanes_ne`, `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`, and masks `all`, `any`, `count` and `select` (§21.3)", n))
     return error_expr(cx.s, span)
 }
 

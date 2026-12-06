@@ -1,0 +1,3 @@
+# The Benchmarks Game program bench/game/mandelbrot.gm on a small input.
+example: ../bench/game/mandelbrot.gm
+args: 200

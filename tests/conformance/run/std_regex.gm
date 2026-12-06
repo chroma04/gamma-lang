@@ -1,8 +1,9 @@
 // std/regex: the RE2 syntax (classes, escapes, anchors, groups, flags, counted and lazy
 // repetition), leftmost-first matching, UTF-8, successive matches with empty ones,
-// replacement templates, the errors with their offsets, and patterns that make
-// backtracking engines take exponential time.
+// replacement templates, the errors with their offsets, patterns that make backtracking
+// engines take exponential time, and the same answers from the DFA as from the Pike VM.
 regex :: import "std/regex"
+str :: import "std/str"
 
 // Prints the first match of `pattern` in `text` with its groups.
 show :: fn(pattern, text: string) needs Alloc + Out {
@@ -39,6 +40,51 @@ replace :: fn(pattern, text, template: string) needs Alloc + Out {
     defer out.deinit()
     re.replace_all(text, template, &out)
     print("{:q} -> {:q}\n", template, out.items)
+}
+
+// The matches of `re` in `text`, as start and end offsets, and the text with each match
+// replaced by its first group.
+spans :: fn(re: ^regex.Regex, text: string, out: ^List(usize), replaced: ^List(u8)) needs Alloc {
+    for m in re.matches(text) {
+        out.push(m.start)
+        out.push(m.end)
+    }
+    re.replace_all(text, "[$1]", replaced)
+}
+
+// Whether `pattern` finds the same matches and groups in `text` as the same pattern after
+// an assertion that always holds, which keeps a search off the DFA.
+agree :: fn(pattern, text: string) needs Alloc + Out {
+    fast := regex.compile(pattern)!
+    defer fast.deinit()
+    slow := regex.compile(str.format("(?:\\b|\\B)(?:{})", pattern))!
+    defer slow.deinit()
+    a := list(usize)
+    defer a.deinit()
+    b := list(usize)
+    defer b.deinit()
+    ra := list(u8)
+    defer ra.deinit()
+    rb := list(u8)
+    defer rb.deinit()
+    // Twice: the second search starts from the states the first one built.
+    for _ in 0..2 {
+        a.clear()
+        ra.clear()
+        spans(&fast, text, &a, &ra)
+    }
+    spans(&slow, text, &b, &rb)
+    same := a.items is b.items and ra.items is rb.items
+    print("  {:q}: {} matches, {}\n", pattern, a.len / 2, if same { "same" } else { "DIFFERENT" })
+}
+
+// `n` bytes from `alphabet`, chosen by a fixed pseudo-random sequence.
+text_of :: fn(alphabet: string, n: usize, out: ^List(u8)) needs Alloc {
+    x: u32 = 12345
+    for _ in 0..n {
+        x = x *% 1103515245 +% 12345
+        out.push(alphabet[usize(x >> 16) % alphabet.len])
+    }
 }
 
 main :: fn() needs Alloc + Out {
@@ -132,4 +178,29 @@ main :: fn() needs Alloc + Out {
         defer r.deinit()
         print("  {:q}: {}\n", pattern, r.find(long.items))
     }
+
+    print("the DFA and the Pike VM agree\n")
+    ab := list(u8)
+    defer ab.deinit()
+    text_of("ab", 3000, &ab)
+    // More states than the DFA keeps: its cache is emptied and rebuilt.
+    agree("(a|b)*a(a|b){12}", ab.items)
+    agree("a(a|b){9}b", ab.items)
+    agree("(?:ab|ba)+", ab.items)
+    tags := list(u8)
+    defer tags.deinit()
+    text_of("acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt<", 5000, &tags)
+    // Bytes that start no match are skipped while no match is under way.
+    agree("<[^>]*>|<(g+)", tags.items)
+    agree("t(ac)+", tags.items)
+    agree("x*", "aaxxbxx")
+    agree("(a|ab)(c|bcd)(d*)", "abcd abcd")
+    mixed := list(u8)
+    defer mixed.deinit()
+    text_of("ab", 300, &mixed)
+    mixed.extend("é ab")
+    // A non-ASCII byte where the pattern may match a non-ASCII character: the Pike VM
+    // takes over, while patterns that cannot match one go on.
+    agree("[^a]b+", mixed.items)
+    agree("(b+)a", mixed.items)
 }

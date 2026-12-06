@@ -49,6 +49,8 @@ main :: fn() {
     _ = a.trunc(usize) //~ ERROR to integer lanes
     _ = i.shuffle(a, 0) //~ ERROR takes a `w` of the same type as `v`
     _ = i.shuffle(i, 8) //~ ERROR lane 8 does not exist: `v` and `w` of `#simd [4]i32` together have lanes 0 to 7
+    _ = i.swizzle(i) //~ ERROR `.swizzle` needs byte lanes (`u8` or `i8`)
+    _ = i.wrap(u8).swizzle(i) //~ ERROR expected `#simd [4]u8`, found `#simd [4]i32`
     _ = a << 1 //~ ERROR shifts integer lanes
     _ = -a.lanes_lt(a) //~ ERROR does not apply to the lanes
 }

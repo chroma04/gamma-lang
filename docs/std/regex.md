@@ -51,6 +51,14 @@ RE2, a repetition never takes an iteration that matches the empty string, so
 `(a|)+` matches `aa` with the group capturing the last `a`, where Perl and Python
 capture an empty string after it.
 
+**Performance.** Most searches run on a DFA built lazily from the pattern, which looks
+at each byte once: one pass forward finds where the leftmost match ends, a short pass
+backward where it starts, and groups cost a further pass over the match only when they
+are asked for (`captures`, a template with `$`). Patterns with anchors or word
+boundaries, and texts with non-ASCII characters where the pattern could match one (by
+`.` or a negated class), use a slower simulation of the pattern's automaton, still in
+linear time.
+
 A `Regex` keeps the memory matching needs, allocated when it is compiled, so matching
 never allocates and takes the regex by pointer: one regex serves one thread at a time.
 

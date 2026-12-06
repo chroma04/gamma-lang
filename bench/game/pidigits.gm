@@ -1,0 +1,74 @@
+//! pidigits: the first N digits of π, with the step-by-step unbounded spigot algorithm on
+//! arbitrary-precision integers (`std/big`), ten digits to a line.
+//!
+//!     gamma build --mode=fast pidigits.gm && ./pidigits 10000
+
+str :: import "std/str"
+big :: import "std/big"
+
+/// The state of the spigot: the linear fractional transformation (num, acc, den), and two
+/// temporaries.
+Spigot :: struct {
+    num: big.Int
+    acc: big.Int
+    den: big.Int
+    t1: big.Int
+    t2: big.Int
+}
+
+/// floor((num * nth + acc) / den)
+extract_digit :: fn(s: ^Spigot, nth: i64) -> i64 needs Alloc {
+    s.t1.set(s.num)
+    s.t1.mul_i64(nth)
+    s.t1.add(s.acc)
+    s.t1.div(s.den)
+    return s.t1.to_i64()!
+}
+
+eliminate_digit :: fn(s: ^Spigot, d: i64) needs Alloc {
+    s.t2.set(s.den)
+    s.t2.mul_i64(d)
+    s.acc.sub(s.t2)
+    s.acc.mul_i64(10)
+    s.num.mul_i64(10)
+}
+
+next_term :: fn(s: ^Spigot, k: i64) needs Alloc {
+    k2 := k * 2 + 1
+    s.t2.set(s.num)
+    s.t2.mul_i64(2)
+    s.acc.add(s.t2)
+    s.acc.mul_i64(k2)
+    s.den.mul_i64(k2)
+    s.num.mul_i64(k)
+}
+
+main :: fn() needs Out + Env + Alloc {
+    n := str.parse_int(u32, Env.args().get(1) else "27") else 27
+    s := Spigot(num: big.from_i64(1), acc: big.from_i64(0), den: big.from_i64(1), t1: big.new(), t2: big.new())
+    defer {
+        s.num.deinit()
+        s.acc.deinit()
+        s.den.deinit()
+        s.t1.deinit()
+        s.t2.deinit()
+    }
+    line: [10]u8 = ---
+    i: u32 = 0
+    k: i64 = 0
+    while i < n {
+        k += 1
+        next_term(&s, k)
+        if s.num.compare(s.acc) > 0 { continue }
+        d := extract_digit(&s, 3)
+        if d is not extract_digit(&s, 4) { continue }
+        line[i % 10] = '0' + d.to(u8)
+        i += 1
+        if i % 10 is 0 { print("{}\t:{}\n", string(line[..]), i) }
+        eliminate_digit(&s, d)
+    }
+    if i % 10 is not 0 {
+        for j in i % 10..10 { line[j] = ' ' }
+        print("{}\t:{}\n", string(line[..]), i)
+    }
+}

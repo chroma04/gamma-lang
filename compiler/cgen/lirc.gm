@@ -83,7 +83,7 @@ lir_builtin :: fn(op: tir.Builtin) -> bool => match op {
     .Convert, .Trunc, .Narrow, .Round, .Floor, .Ceil, .Checked, .Sat, .Bits, .Cast, .Addr, .ToPtr, .PtrAdd, .PtrSub, .PtrDiff => true
     .Tag, .FromTag, .Min, .Max, .Clamp, .Abs, .AbsDiff, .IsNan, .IsInf, .IsFinite, .SignBit, .Sqrt, .Fma => true
     .Rotl, .Rotr, .Clz, .Ctz, .Popcount, .Bswap, .Bitreverse, .Pow(_), .CstrLen, .Fence, .BlackBox, .Hash, .Fiber => true
-    .Unreachable, .Cover(_), .HeapAlloc, .HeapFree, .CopyElems, .Sys(_), .AllocTag, .AllocCheck => true
+    .Unreachable, .Cover(_), .HeapAlloc, .HeapFree, .HeapRemap, .CopyElems, .Sys(_), .AllocTag, .AllocCheck => true
     .AtomicLoad, .AtomicStore, .AtomicSwap, .AtomicCas, .AtomicRmw(_), .VolatileLoad, .VolatileStore => true
     .Fiber, .Asm(_) => true
     _ => false
@@ -1014,6 +1014,10 @@ lc_builtin :: fn(c: ^LirC, span: source.Span, t: Ty, op: tir.Builtin, args: []co
         .HeapFree => {
             fg.linef("gm_heap_free({}, {}, {}, {});", vals[0], vals[1], vals[2], loc)
             return fg.unit()
+        }
+        .HeapRemap => {
+            p := fg.tmp(fg.g.ty.s.tys.intern(.Rawptr), str.format("gm_heap_remap({}, {}, {}, {})", vals[0], vals[1], vals[2], vals[3]))
+            return fg.tmp(t, p)
         }
         .CopyElems => {
             .Slice(_, elem) := fg.g.ty.kind(tys[0]) else return fg.unit()

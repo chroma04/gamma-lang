@@ -4,7 +4,7 @@
 // is reserved for generated code and not listed.
 
 /// The runtime's `gm_` identifiers that do not end in a digit, sorted.
-RUNTIME_NAMES :: [305]string(
+RUNTIME_NAMES :: [306]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
     "gm_altstack_keyed", "gm_args", "gm_asyncify_start_rewind", "gm_asyncify_start_unwind",
     "gm_asyncify_stop_rewind", "gm_asyncify_stop_unwind", "gm_atag", "gm_atag_cap", "gm_atag_find",
@@ -28,7 +28,7 @@ RUNTIME_NAMES :: [305]string(
     "gm_fs_rename", "gm_fs_seek", "gm_fs_set_mode", "gm_fs_set_modified", "gm_fs_stat",
     "gm_fs_symlink", "gm_fs_sync", "gm_fs_truncate", "gm_fs_write", "gm_futex_wait",
     "gm_futex_wake", "gm_hb_cap", "gm_hb_find", "gm_hb_index", "gm_hb_record", "gm_hb_slot",
-    "gm_hb_tab", "gm_hb_used", "gm_hblock", "gm_heap_alloc", "gm_heap_free", "gm_heap_release",
+    "gm_hb_tab", "gm_hb_used", "gm_hblock", "gm_heap_alloc", "gm_heap_free", "gm_heap_release", "gm_heap_remap",
     "gm_hval", "gm_ibp", "gm_int_dec", "gm_io_error", "gm_is_batch", "gm_isize", "gm_kind", "gm_ld_v_",
     "gm_lexically_same", "gm_load_ptr", "gm_load_uint", "gm_main_call", "gm_main_thread",
     "gm_make_pipe", "gm_mkdir", "gm_mode_kind", "gm_mulhi", "gm_n_", "gm_net_accept",

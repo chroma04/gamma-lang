@@ -489,6 +489,9 @@ pub Builtin :: union {
     /// `v.shuffle(i0, …)` and `v.shuffle(w, i0, …)`: the payload is the number of vector
     /// arguments (1 or 2); the arguments after them are `usize` constants.
     Shuffle: u8
+    /// `v.swizzle(idx)`: lane `i` is `v[idx[i]]`, or 0 where `idx[i]` is not below the
+    /// lane count (`v` has byte lanes).
+    Swizzle
     /// `V.load(xs)` and `v.store(dst)`.
     VecLoad
     VecStore
@@ -515,6 +518,7 @@ pub Builtin :: union {
     /// The heap primitives behind the core library's allocator.
     HeapAlloc
     HeapFree
+    HeapRemap
     AllocTag
     AllocCheck
     /// `@copy_elems(dst, src)` in the core library: copies the elements of the slice `src`

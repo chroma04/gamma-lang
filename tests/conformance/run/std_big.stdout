@@ -51,3 +51,7 @@ parse errors
   "1_": .Syntax(1)
   " 1": .Syntax(0)
   "+-1": .Syntax(1)
+long division
+  385 divisions checked, 0 wrong
+  (2^128 + 1) / (2^64 + 13): 18446744073709551603
+  remainder: 170

@@ -1,0 +1,3 @@
+# The Benchmarks Game program bench/game/knucleotide.gm on a small input.
+example: ../bench/game/knucleotide.gm
+stdin: ../bench/game/data/fasta1000.txt

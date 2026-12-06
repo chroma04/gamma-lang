@@ -1,0 +1,90 @@
+//! binary-trees: allocates, walks and frees many perfect binary trees. Each tree's nodes
+//! come from an arena that is emptied at once; the tree depths are shared out to
+//! threads, each with an arena of its own.
+//!
+//!     gamma build --mode=fast binarytrees.gm && ./binarytrees 21
+
+str :: import "std/str"
+arena :: import "std/arena"
+thread :: import "std/thread"
+
+MIN_DEPTH :: 4
+
+Node :: struct {
+    left: ?^Node
+    right: ?^Node
+}
+
+/// A perfect tree of the given depth, from the current allocator.
+make_tree :: fn(depth: u32) -> ^Node needs Alloc {
+    if depth is 0 { return new(Node(left: null, right: null)) }
+    return new(Node(left: make_tree(depth - 1), right: make_tree(depth - 1)))
+}
+
+/// The number of nodes.
+check :: fn(t: ^const Node) -> u64 {
+    if l := t.left {
+        if r := t.right { return 1 + check(l) + check(r) }
+    }
+    return 1
+}
+
+/// The trees of one depth: how many, and the sum of their checks.
+Depth :: struct {
+    depth: u32
+    iterations: u64
+    checks: u64 = 0
+}
+
+Work :: struct {
+    depths: []Depth
+    next: usize = 0
+}
+
+/// Takes depths until there are none left, building and walking their trees one at a
+/// time, each in an arena released before the next.
+worker :: fn(w: ^Work) needs Sys {
+    with trapping(heap_allocator()) {
+        a := arena.new()
+        defer a.deinit()
+        while true {
+            i := @atomic_add(&w.next, 1, .Relaxed)
+            if i >= w.depths.len { return }
+            d := &w.depths[i]
+            for _ in 0..d.iterations {
+                with a.allocator() { d.checks += check(make_tree(d.depth)) }
+                a.reset()
+            }
+        }
+    }
+}
+
+main :: fn() needs Out + Env + Alloc + Sys {
+    n := str.parse_int(u32, Env.args().get(1) else "10") else 10
+    max_depth := n.max(MIN_DEPTH + 2)
+
+    stretch := arena.new()
+    with stretch.allocator() {
+        print("stretch tree of depth {}\t check: {}\n", max_depth + 1, check(make_tree(max_depth + 1)))
+    }
+    stretch.deinit()
+
+    long_lived := arena.new()
+    defer long_lived.deinit()
+    tree := with long_lived.allocator() { make_tree(max_depth) }
+
+    depths := list(Depth)
+    defer depths.deinit()
+    d := MIN_DEPTH
+    while d <= max_depth {
+        depths.push(Depth(depth: d, iterations: u64(1) << (max_depth - d + MIN_DEPTH)))
+        d += 2
+    }
+    w := Work(depths: depths.items)
+    threads := make(thread.Thread, usize(thread.cpu_count()))
+    defer free(threads)
+    for i in 0..threads.len { threads[i] = thread.spawn(worker, &w) else trap("cannot start a thread") }
+    for t in threads { t.join() }
+    for e in depths { print("{}\t trees of depth {}\t check: {}\n", e.iterations, e.depth, e.checks) }
+    print("long lived tree of depth {}\t check: {}\n", max_depth, check(tree))
+}

@@ -1,0 +1,120 @@
+//! k-nucleotide: counts the k-nucleotides (substrings of length k) of the third DNA
+//! sequence of a FASTA file in hash tables, and writes the frequencies of those of length
+//! 1 and 2 and the counts of five given ones. Each table is filled by a thread of its own.
+//!
+//!     gamma build --mode=fast knucleotide.gm && ./knucleotide < in.fa
+
+io :: import "std/io"
+hm :: import "std/collections/hash_map"
+thread :: import "std/thread"
+
+new_counts :: fn() -> Counts needs Alloc => hm.hash_map_with(K: u64, u32, hash_key, same_key)
+
+/// A k-nucleotide is packed two bits a base into a `u64` (k ≤ 32).
+Counts :: hm.HashMap(u64, u32, hash_key, same_key)
+
+hash_key :: fn(key: ^const u64, _seed: u64) -> u64 => key^ ~ (key^ >> 7)
+
+same_key :: fn(a, b: ^const u64) -> bool => a^ is b^
+
+/// The code of each base: A, C, G, T (either case) are 0, 1, 2, 3.
+CODES :: code_table()
+
+code_table :: fn() -> [256]u8 {
+    t := [256]u8(fill: 0)
+    for i, c in enumerate(BASES) {
+        t[c] = i.wrap(u8)
+        t[c | 0x20] = i.wrap(u8)
+    }
+    return t
+}
+
+BASES :: "ACGT"
+
+/// The table for one length `k`, filled by a thread.
+Job :: struct {
+    seq: []const u8
+    k: usize
+    counts: Counts
+}
+
+/// Counts every k-nucleotide of the sequence.
+count_all :: fn(job: ^Job) needs Sys {
+    with trapping(heap_allocator()) {
+        k := job.k
+        seq := job.seq
+        mask := (u64(1) << (2 * k)) -% 1
+        key: u64 = 0
+        for i in 0..k - 1 { key = (key << 2 | u64(seq[i])) & mask }
+        for i in k - 1..seq.len {
+            key = (key << 2 | u64(seq[i])) & mask
+            e := job.counts.entry(key, 0)
+            e.value^ += 1
+        }
+    }
+}
+
+/// The text of the k-nucleotide `key`.
+decode :: fn(key: u64, k: usize, buf: []u8) -> string {
+    x := key
+    i := k
+    while i > 0 {
+        i -= 1
+        buf[i] = BASES[(x & 3).wrap(usize)]
+        x >>= 2
+    }
+    return buf[..k]
+}
+
+/// Writes every k-nucleotide with its percentage, most frequent first.
+write_frequencies :: fn(counts: ^Counts, k: usize, total: usize) needs Out + Alloc {
+    entries := list((u64, u32))
+    defer entries.deinit()
+    for key, n in counts.entries() { entries.push((key, n)) }
+    entries.sort_by(fn(a, b: ^const (u64, u32)) -> bool => a.1 > b.1 or (a.1 is b.1 and a.0 < b.0))
+    buf: [32]u8 = ---
+    for e in entries {
+        print("{} {:.3}\n", decode(e.0, k, buf[..]), 100.0 * e.1.to(f64) / total.to(f64))
+    }
+    print("\n")
+}
+
+/// Writes how often the k-nucleotide `text` occurs.
+write_count :: fn(counts: ^Counts, text: string) needs Out {
+    key: u64 = 0
+    for c in text { key = key << 2 | u64(CODES[c]) }
+    print("{}\t{}\n", counts.get(key) else 0, text)
+}
+
+main :: fn() needs Out + In + Alloc + Sys {
+    seq := list(u8)
+    defer seq.deinit()
+    r := io.reader()
+    in_three := false
+    while line := r.next_line() else trap("cannot read the input") {
+        if in_three {
+            if line.len > 0 and line[0] is '>' { break }
+            seq.extend(line)
+        } else if line.starts_with(">THREE") {
+            in_three = true
+        }
+    }
+    codes := seq.items
+    for i in 0..codes.len { codes[i] = CODES[codes[i]] }
+    lengths := [_]usize(18, 12, 6, 4, 3, 2, 1)
+    jobs := [7]Job(fill: Job(seq: seq.items, k: 1, counts: new_counts()))
+    threads: [7]thread.Thread = ---
+    for i in 0..7 {
+        jobs[i] = Job(seq: seq.items, k: lengths[i], counts: new_counts())
+        threads[i] = thread.spawn(count_all, &jobs[i]) else trap("cannot start a thread")
+    }
+    for t in threads { t.join() }
+    defer for i in 0..7 { jobs[i].counts.deinit() }
+    write_frequencies(&jobs[6].counts, 1, seq.len)
+    write_frequencies(&jobs[5].counts, 2, seq.len - 1)
+    for text in ("GGT", "GGTA", "GGTATT", "GGTATTTTAATT", "GGTATTTTAATTTATAGT") {
+        for i in 0..7 {
+            if jobs[i].k is text.len { write_count(&jobs[i].counts, text) }
+        }
+    }
+}

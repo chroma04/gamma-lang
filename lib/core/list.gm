@@ -56,6 +56,17 @@ regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, 
         l.cap = new_cap
         return
     }
+    // One that can move it more cheaply than a copy (the heap, through `realloc`) is asked
+    // next, unless `tail` lies in the block, which moving would release.
+    in_block := tail.addr() >= l.items.ptr.addr() and tail.addr() < l.items.ptr.addr() + size * l.cap
+    if l.cap > 0 and not in_block and remap := l.alloc.vt.remap {
+        if p := remap(l.alloc.data, l.items.ptr, size * l.cap, size * new_cap, align) {
+            @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size])
+            l.items = p[0..n]
+            l.cap = new_cap
+            return
+        }
+    }
     raw := l.alloc.vt.alloc(l.alloc.data, size * new_cap, align) else Alloc.exhausted(size * new_cap, align)
     p := raw
     @copy_elems(p[0..n * size], l.items.ptr[0..n * size])

@@ -1,0 +1,72 @@
+//! mandelbrot: plots the Mandelbrot set on an N-by-N bitmap, written as a portable bitmap
+//! (PBM). Each byte of the bitmap is eight pixels, iterated together in a vector; the rows
+//! are shared out to threads through an atomic counter.
+//!
+//!     gamma build --mode=fast mandelbrot.gm && ./mandelbrot 16000 > out.pbm
+
+str :: import "std/str"
+thread :: import "std/thread"
+
+F8 :: #simd [8]f64
+U8x8 :: #simd [8]u8
+
+/// The pixel bits of one byte, most significant first.
+BITS :: U8x8(128, 64, 32, 16, 8, 4, 2, 1)
+
+Work :: struct {
+    n: usize
+    bytes_per_row: usize
+    pixels: []u8
+    next_row: usize = 0
+}
+
+/// Eight pixels of the row with imaginary part `ci`, with real parts `cr`, as one byte:
+/// a bit is set when its point has not escaped after 7 rounds of 7 iterations. Once a point
+/// escapes its magnitude only grows (to infinity, then NaN), so the test can wait for the
+/// end, and the loop stops early, every 7 iterations, when all eight have escaped.
+pixel_byte :: fn(cr: F8, ci: f64) -> u8 {
+    zr := cr
+    zi := F8(fill: ci)
+    civ := F8(fill: ci)
+    four := F8(fill: 4)
+    for _ in 0..7 {
+        for _ in 0..7 {
+            zr2 := zr * zr
+            zi2 := zi * zi
+            zi = (zr + zr) * zi + civ
+            zr = zr2 - zi2 + cr
+        }
+        if not (zr * zr + zi * zi).lanes_le(four).any() { return 0 }
+    }
+    return (zr * zr + zi * zi).lanes_le(four).select(BITS, U8x8(fill: 0)).reduce_sum()
+}
+
+render :: fn(w: ^Work) needs Sys {
+    n := w.n
+    scale := 2.0 / n.to(f64)
+    while true {
+        y := @atomic_add(&w.next_row, 1, .Relaxed)
+        if y >= n { return }
+        ci := scale * y.to(f64) - 1.0
+        row := w.pixels[y * w.bytes_per_row..(y + 1) * w.bytes_per_row]
+        for b in 0..w.bytes_per_row {
+            x := (b * 8).to(f64)
+            cr := (F8(0, 1, 2, 3, 4, 5, 6, 7) + F8(fill: x)) * F8(fill: scale) - F8(fill: 1.5)
+            row[b] = pixel_byte(cr, ci)
+        }
+    }
+}
+
+main :: fn() needs Out + Env + Alloc + Sys {
+    n := str.parse_int(usize, Env.args().get(1) else "200") else 200
+    bytes_per_row := (n + 7) / 8
+    w := Work(n: n, bytes_per_row: bytes_per_row, pixels: make_fill(T: u8, n * bytes_per_row, 0))
+    defer free(w.pixels)
+    k := thread.cpu_count()
+    threads := make(thread.Thread, usize(k))
+    defer free(threads)
+    for i in 0..threads.len { threads[i] = thread.spawn(render, &w) else trap("cannot start a thread") }
+    for t in threads { t.join() }
+    print("P4\n{} {}\n", n, n)
+    Out.write(w.pixels)
+}

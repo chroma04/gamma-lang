@@ -1,0 +1,169 @@
+//! fasta: writes DNA sequences, one copied from a given sequence and two chosen at random
+//! from weighted alphabets, in FASTA format with lines of 60 bases.
+//!
+//!     gamma build --mode=fast fasta.gm && ./fasta 25000000 > out.fa
+
+str :: import "std/str"
+thread :: import "std/thread"
+
+LINE :: 60
+LINES_PER_BLOCK :: 1024
+
+IM :: 139968
+IA :: 3877
+IC :: 29573
+
+ALU :: "GGCCGGGCGCGGTGGCTCACGCCTGTAATCCCAGCACTTTGGGAGGCCGAGGCGGGCGGATCACCTGAGGTCAGGAGTTCGAGACCAGCCTGGCCAACATGGTGAAACCCCGTCTCTACTAAAAATACAAAAATTAGCCGGGCGTGGTGGCGCGCGCCTGTAATCCCAGCTACTCGGGAGGCTGAGGCAGGAGAATCGCTTGAACCCGGGAGGCGGAGGTTGCAGTGAGCCGAGATCGCGCCACTGCACTCCAGCCTGGGCGACAGAGCGAGACTCCGTCTCAAAAA"
+
+Base :: struct {
+    code: u8
+    p: f64
+}
+
+IUB :: [_]Base(
+    Base(code: 'a', p: 0.27), Base(code: 'c', p: 0.12), Base(code: 'g', p: 0.12), Base(code: 't', p: 0.27),
+    Base(code: 'B', p: 0.02), Base(code: 'D', p: 0.02), Base(code: 'H', p: 0.02), Base(code: 'K', p: 0.02),
+    Base(code: 'M', p: 0.02), Base(code: 'N', p: 0.02), Base(code: 'R', p: 0.02), Base(code: 'S', p: 0.02),
+    Base(code: 'V', p: 0.02), Base(code: 'W', p: 0.02), Base(code: 'Y', p: 0.02),
+)
+
+HOMO_SAPIENS :: [_]Base(
+    Base(code: 'a', p: 0.3029549426680),
+    Base(code: 'c', p: 0.1979883004921),
+    Base(code: 'g', p: 0.1975473066391),
+    Base(code: 't', p: 0.3015094502008),
+)
+
+/// Writes `n` bases of `seq` repeated, wrapped to lines of `LINE`.
+repeat :: fn(seq: string, n: usize) needs Out + Alloc {
+    // `seq` twice over, so that any line is one slice of it.
+    twice := make(u8, seq.len * 2)
+    defer free(twice)
+    twice[..seq.len].copy_from(seq)
+    twice[seq.len..].copy_from(seq)
+    buf := make(u8, (LINE + 1) * LINES_PER_BLOCK)
+    defer free(buf)
+    at: usize = 0
+    left := n
+    while left > 0 {
+        len: usize = 0
+        while left > 0 and len + LINE + 1 <= buf.len {
+            k := left.min(LINE)
+            buf[len..len + k].copy_from(twice[at..at + k])
+            buf[len + k] = '\n'
+            len += k + 1
+            left -= k
+            at += k
+            if at >= seq.len { at -= seq.len }
+        }
+        Out.write(buf[..len])
+    }
+}
+
+/// The linear congruential generator the benchmark prescribes.
+Random :: struct {
+    seed: u32 = 42
+}
+
+/// A random sequence being written by several threads. The numbers must come from the
+/// generator in order, and the blocks must be written in order: a thread takes a block of
+/// numbers and a ticket under the lock, turns its numbers into bases on its own, then
+/// waits for its ticket's turn to write.
+Shared :: struct {
+    cumulative: []const f64
+    codes: []const u8
+    rng: ^Random
+    lock: thread.Mutex
+    left: usize
+    next_ticket: u64 = 0
+    turn: u64 = 0
+}
+
+worker :: fn(sh: ^Shared) needs Sys {
+    thread.defaults(fn() needs Out + Alloc { convert_blocks(sh) })
+}
+
+convert_blocks :: fn(sh: ^Shared) needs Sys + Out + Alloc {
+    numbers := make(u32, LINE * LINES_PER_BLOCK)
+    buf := make(u8, (LINE + 1) * LINES_PER_BLOCK)
+    defer {
+        free(numbers)
+        free(buf)
+    }
+    while true {
+        sh.lock.lock()
+        count := sh.left.min(numbers.len)
+        if count is 0 {
+            sh.lock.unlock()
+            return
+        }
+        seed := sh.rng.seed
+        for i in 0..count {
+            seed = (seed * IA + IC) % IM
+            numbers[i] = seed
+        }
+        sh.rng.seed = seed
+        sh.left -= count
+        ticket := sh.next_ticket
+        sh.next_ticket += 1
+        sh.lock.unlock()
+
+        len: usize = 0
+        col: usize = 0
+        for i in 0..count {
+            r := numbers[i].to(f64) * (1.0 / IM.to(f64))
+            j: usize = 0
+            while sh.cumulative[j] < r { j += 1 }
+            buf[len] = sh.codes[j]
+            len += 1
+            col += 1
+            if col is LINE {
+                buf[len] = '\n'
+                len += 1
+                col = 0
+            }
+        }
+        if col is not 0 {
+            buf[len] = '\n'
+            len += 1
+        }
+
+        while @atomic_load(&sh.turn, .Acquire) is not ticket { thread.yield_now() }
+        Out.write(buf[..len])
+        @atomic_store(&sh.turn, ticket + 1, .Release)
+    }
+}
+
+/// Writes `n` bases chosen at random with the weights of `table`.
+random :: fn(table: []const Base, n: usize, rng: ^Random) needs Alloc + Sys {
+    // Cumulative probabilities, the last forced to 1 so every number finds a base.
+    cumulative := make_fill(T: f64, table.len, 0)
+    codes := make_fill(T: u8, table.len, 0)
+    defer {
+        free(cumulative)
+        free(codes)
+    }
+    acc := 0.0
+    for i, b in enumerate(table) {
+        acc += b.p
+        cumulative[i] = acc
+        codes[i] = b.code
+    }
+    cumulative[table.len - 1] = 1.0
+    sh := Shared(cumulative: cumulative, codes: codes, rng: rng, lock: thread.mutex(), left: n)
+    threads := make(thread.Thread, usize(thread.cpu_count()))
+    defer free(threads)
+    for i in 0..threads.len { threads[i] = thread.spawn(worker, &sh) else trap("cannot start a thread") }
+    for t in threads { t.join() }
+}
+
+main :: fn() needs Out + Env + Alloc + Sys {
+    n := str.parse_int(usize, Env.args().get(1) else "1000") else 1000
+    rng := Random()
+    print(">ONE Homo sapiens alu\n")
+    repeat(ALU, 2 * n)
+    print(">TWO IUB ambiguity codes\n")
+    random(&IUB, 3 * n, &rng)
+    print(">THREE Homo sapiens frequency\n")
+    random(&HOMO_SAPIENS, 5 * n, &rng)
+}

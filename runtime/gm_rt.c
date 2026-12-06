@@ -4491,6 +4491,10 @@ GM_API void *gm_heap_alloc(size_t size, size_t align) { (void)size; (void)align;
 GM_API void gm_heap_free(void *p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col) {
     (void)p; (void)size; (void)align; (void)file; (void)line; (void)col;
 }
+GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align) {
+    (void)p; (void)old; (void)new; (void)align;
+    return NULL;
+}
 GM_API void gm_alloc_tag(void *p, void *owner, void *vt, const uint8_t *file, size_t flen, uint32_t line, uint32_t col) {
     (void)p; (void)owner; (void)vt; (void)file; (void)flen; (void)line; (void)col;
 }
@@ -4702,6 +4706,31 @@ GM_API void gm_heap_free(void *p, size_t size, size_t align, const char *file, u
     gm_rt_release();
     memset(p, 0xDD, size);
     gm_heap_release(p);
+}
+
+/* Moves the block p of `old` bytes to one of `new` bytes with the same contents, through
+ * realloc, which can grow a block in place or remap a large block's pages instead of
+ * copying them. NULL if it cannot, with p as it was, and always in Debug builds, which
+ * keep track of every block, and under Fil-C. */
+GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align) {
+#ifdef __FILC__
+    (void)p; (void)old; (void)new; (void)align;
+    return NULL;
+#else
+    if (align == 0) align = 1;
+    if (gm_debug != 0 || new > SIZE_MAX - align - sizeof(void *)) return NULL;
+    uint8_t *raw;
+    memcpy(&raw, (uint8_t *)p - sizeof(void *), sizeof raw);
+    size_t off = (size_t)((uint8_t *)p - raw);
+    uint8_t *nraw = (uint8_t *)realloc(raw, new + align + sizeof(void *));
+    if (nraw == NULL) return NULL;
+    uintptr_t a = ((uintptr_t)nraw + sizeof(void *) + (align - 1)) & ~(uintptr_t)(align - 1);
+    uint8_t *np = nraw + (a - (uintptr_t)nraw);
+    /* The new block may be aligned differently from the old one. */
+    if ((size_t)(np - nraw) != off) memmove(np, nraw + off, old < new ? old : new);
+    memcpy(np - sizeof(void *), &nraw, sizeof nraw);
+    return np;
+#endif
 }
 
 #endif /* GM_FREESTANDING */

@@ -1,0 +1,40 @@
+// `v.swizzle(idx)` on byte lanes (§5.6.2): lane `i` is `v[idx[i]]`, and 0 where `idx[i]`
+// is not below the lane count. The indices are computed at run time.
+B16 :: #simd [16]u8
+I8x8 :: #simd [8]i8
+B32 :: #simd [32]u8
+
+show :: fn(T: type, v: []const T) needs Out {
+    for x in v { print("{} ", x) }
+    print("\n")
+}
+
+main :: fn() needs Out {
+    base := @black_box(u8(10))
+    v: B16 = ---
+    rev: B16 = ---
+    for i in 0..16 {
+        v[i] = base + i.wrap(u8)
+        rev[i] = (15 - i).wrap(u8)
+    }
+    show([16]u8(v.swizzle(rev))[..])
+    // Out-of-range indices give 0, whatever their size.
+    odd := B16(0, 16, 1, 17, 2, 100, 3, 255, 15, 15, 15, 15, 32, 31, 14, 128)
+    show([16]u8(v.swizzle(odd))[..])
+    // Broadcasting lane 3, and reversing a prefix as in a pancake flip.
+    show([16]u8(v.swizzle(B16(fill: @black_box(u8(3)))))[..])
+    f := B16(fill: @black_box(u8(4)))
+    ramp := B16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+    show([16]u8(v.swizzle(f.lanes_ge(ramp).select(f -% ramp, ramp)))[..])
+
+    w := I8x8(-1, -2, -3, -4, -5, -6, -7, -8)
+    show([8]i8(w.swizzle(#simd [8]u8(7, 6, 5, 4, 8, 2, 1, @black_box(u8(0)))))[..])
+
+    big: B32 = ---
+    idx: B32 = ---
+    for i in 0..32 {
+        big[i] = (i * 3).wrap(u8)
+        idx[i] = ((i * 7) % 40).wrap(u8)
+    }
+    show([32]u8(big.swizzle(idx))[..])
+}
