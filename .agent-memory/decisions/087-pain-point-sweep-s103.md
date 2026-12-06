@@ -21,3 +21,18 @@ unless new evidence (a count) appears.
   seed refreshed → sources migrated → `::` became the error.
 - Editors: tree-sitter `parameter` has optional field `const` (parser.c regenerated with
   `npx tree-sitter generate`), TextMate rule for `const` after `(`/`,`.
+
+## 2. Borrowed results a reused buffer overwrites (s90 csv): field-path contracts (DONE)
+- Redesign: a contract argument may be a field path `p.f.g` (spec §15.7). sema.gm
+  `apply_contract` resolves names to field indices (`FnSig.tied_path/tied_text`,
+  `inval_places: []ContractPlace`); check/dead.gm `dv_declared_inval` feeds the same
+  per-path kill loop the inferred summaries already used; `tied_path` extends the owned
+  anchor. ide/info.gm prints the places as written.
+- std/csv: `next` `#tied(r.fields)` `#invalidates(r.buf, r.ends, r.fields)`; `header`
+  `#tied(r.head)` + all five fields. Keeping a record across `next` is now a compile
+  error; the header stays valid (tests conformance/check/contract_field_paths.gm).
+- Limit: a field string loaded from the record (`name := row[0]`) is a new value, not
+  tracked; only the record slice is caught. io `next_line` NOT annotated: its buffer is
+  inline and overwritten, not freed or moved (contracts are about lifetime, §15.6).
+- The std rule stays: "valid until the next call" in the first sentence, plus a keeping
+  form; now also the contract.

@@ -50,6 +50,11 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **Contracts may name a field path (§15.7).** `#tied(r.fields)` and
+  `#invalidates(r.buf, r.fields)` narrow a contract to fields below a parameter, so a type
+  that reuses one buffer and keeps another is described exactly. `std/csv`'s `next` and
+  `header` declare theirs: a record kept across the next call of `next` is a compile
+  error, while the header stays valid.
 - `tools/difftest` tests the dead-value rules: each seed adds a function of heap and arena
   pointer code, which every back end must run alike, and checks that `gamma check` rejects
   exactly the uses that a model of §15.6 and §15.7 rejects, and only uses of memory that

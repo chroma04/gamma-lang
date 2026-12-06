@@ -21,4 +21,13 @@ two_arguments :: fn(a, b: ^Buf) -> ^Buf => b
 #invalidates(b) //~ ERROR `#invalidates` applies only to a function
 not_a_function :: 5
 
+#invalidates(b.n) //~ ERROR `b.n` is a `usize`, which holds no pointer
+field_without_pointer :: fn(b: ^Buf) {}
+
+#invalidates(b.size) //~ ERROR type `Buf` has no field `size`
+unknown_field :: fn(b: ^Buf) {}
+
+#tied(b.data.len) //~ ERROR a contract's field path goes through structs, but `[]u8` is not one
+through_a_slice :: fn(b: ^Buf) -> []u8 => b.data
+
 main :: fn() {}

@@ -1168,6 +1168,8 @@ dv_expr :: fn(w: ^DvWalk, e: ^Expr, st0: DvState, out: ?^List(DvLeaf)) -> DvStat
 /// argument the result is tied to, and those whose owned memory the call invalidates.
 DvContract :: struct {
     tied: ?usize
+    /// The field path after the tied argument's place (`#tied(r.fields)`).
+    tied_path: []const u32 = empty_slice(u32)
     invalidates: u64
     /// The template's signature, for names in diagnostics.
     sig: ^const sema.FnSig
@@ -1187,11 +1189,41 @@ dv_contract :: fn(s: ^Sema, c: u32) -> DvContract {
     arg: usize = 0
     for i, p in enumerate(sig.params) {
         if p.generic is not null { continue }
-        if ti := sig.tied and usize(ti) is i { out.tied = arg }
+        if ti := sig.tied and usize(ti) is i {
+            out.tied = arg
+            out.tied_path = sig.tied_path
+        }
         if i < 64 and sig.invalidates & (u64(1) << i) is not 0 and arg < 64 { out.invalidates |= u64(1) << arg }
         arg += 1
     }
     return out
+}
+
+/// The places the contract of `sig` invalidates, by the indices of a call's arguments.
+dv_declared_inval :: fn(sig: ^const sema.FnSig) -> []const DvInval needs Alloc {
+    out := list(DvInval)
+    arg: usize = 0
+    for i, p in enumerate(sig.params) {
+        if p.generic is not null { continue }
+        for q in sig.inval_places {
+            if usize(q.param) is i { out.push(DvInval(arg: arg, path: q.path)) }
+        }
+        arg += 1
+    }
+    return out.items
+}
+
+/// How the contract of `sig` names what it invalidates through parameter `param`: the
+/// places as written (`r.buf, r.fields`).
+dv_inval_text :: fn(sig: ^const sema.FnSig, param: string) -> string needs Alloc {
+    out := list(u8)
+    for q in sig.inval_places {
+        if sig.params[q.param].name is not param { continue }
+        if out.len > 0 { out.extend(", ") }
+        out.extend(q.text)
+    }
+    if out.len is 0 { return param }
+    return out.items
 }
 
 /// The name of the parameter of `sig` that is argument `arg` of a call.
@@ -1287,14 +1319,25 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
             // plain data, a pointer to an array of numbers). A struct passed by value is a
             // copy, so the result points only into what it owns.
             owned: []const u64 = empty_slice(u64)
-            if r := loc.root { owned = dv_one(w.dv_owned_at(r, loc.path)) }
-            result = if w.dv_points_into(args[i].ty) { dv_union(dv_inexact(loc.anchors), owned) } else { owned }
+            if r := loc.root {
+                path := list(u32)
+                path.extend(loc.path)
+                path.extend(k.tied_path)
+                owned = dv_one(w.dv_owned_at(r, path.items))
+            }
+            result = if k.tied_path.len is 0 and w.dv_points_into(args[i].ty) { dv_union(dv_inexact(loc.anchors), owned) } else { owned }
         }
         if inval {
-            if sum := inferred {
-                // Only the places below the argument that the callee was seen to change.
+            // The places below the argument that the callee was seen to change, or that
+            // its contract names.
+            places := if sum := inferred { sum.inval } else { dv_declared_inval(k.sig) }
+            whole := inferred is null
+            for x in places {
+                if x.arg is i and x.path.len > 0 { whole = false }
+            }
+            if not whole {
                 if r := loc.root {
-                    for x in sum.inval {
+                    for x in places {
                         if x.arg is not i { continue }
                         path := list(u32)
                         path.extend(loc.path)
@@ -1313,7 +1356,7 @@ dv_call :: fn(w: ^DvWalk, e: ^Expr, c: u32, args: []Expr, st0: DvState, out: ?^L
     st = w.dv_forget(st, forget)
     if killed.len > 0 {
         i := first_inval else 0
-        st = w.dv_kill(st, killed, DvKill(span: e.span, freed: false, local: 0, call: (name: k.sig.name, param: dv_param_name(k.sig, i)), inferred: inferred is not null))
+        st = w.dv_kill(st, killed, DvKill(span: e.span, freed: false, local: 0, call: (name: k.sig.name, param: if inferred is null { dv_inval_text(k.sig, dv_param_name(k.sig, i)) } else { dv_param_name(k.sig, i) }), inferred: inferred is not null))
     }
     if w.regions.len > 0 and dv_allocates(w.s, c) {
         result = dv_union(result, w.regions[w.regions.len - 1])

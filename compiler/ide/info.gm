@@ -100,12 +100,10 @@ first_line :: fn(s: ^const sema.Sema, span: Span) -> string needs Alloc {
 fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
     sig := &s.fns[f]
     out := list(u8)
-    if t := sig.tied { out.write("#tied({})\n", sig.params[t].name) }
-    if sig.invalidates is not 0 {
+    if sig.tied is not null { out.write("#tied({})\n", sig.tied_text) }
+    if sig.inval_places.len > 0 {
         names := list(string)
-        for i, p in enumerate(sig.params) {
-            if i < 64 and sig.invalidates & (u64(1) << i.wrap(u32)) is not 0 { names.push(p.name) }
-        }
+        for q in sig.inval_places { names.push(q.text) }
         out.write("#invalidates({})\n", str.join(names.items, ", "))
     }
     return out.items

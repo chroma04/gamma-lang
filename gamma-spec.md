@@ -2410,7 +2410,14 @@ Two attributes (§20.2) on a function state what a call does to the memory its a
 - **`#tied(p)`**: the result points into memory reached through the argument for `p`. A function has at most one `#tied` parameter, and its result type must be able to hold a pointer.
 - **`#invalidates(p, …)`**: a call may free or move the memory that the argument for each named parameter owns: the memory reached through the pointers stored in what the argument points to (or, for a struct passed by value, in the struct). What the argument itself points to stays valid.
 
-Each named parameter must be a parameter of the function, neither generic nor a rest parameter, whose type holds a pointer (a pointer, slice or `rawptr`, or an optional, array, tuple, struct or union holding one). Neither attribute is checked against the function's body: like a type, it is a promise to callers. Calls through a `^fn` value or a function value carry no contract.
+Each argument of either attribute names a parameter of the function, neither generic nor a rest parameter, or a **field path** below it, `p.f.g`: the fields of the struct `p` points to (or of `p`, a struct passed by value), and of the struct fields after it. What it names must have a type that holds a pointer (a pointer, slice or `rawptr`, or an optional, array, tuple, struct or union holding one). A path narrows the contract to that field: `#tied(r.cur)` ties the result to the memory owned at field `cur` of the argument's place, and `#invalidates(r.cur)` kills only what is owned below it, so a reader that reuses one buffer for each record and keeps another for its header says which results the next call ends:
+
+```
+#tied(r.fields)
+#invalidates(r.buf, r.ends, r.fields)
+pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc     // std/csv
+```
+ Neither attribute is checked against the function's body: like a type, it is a promise to callers. Calls through a `^fn` value or a function value carry no contract.
 
 ```
 #tied(m)
@@ -2426,8 +2433,8 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc
 
 - A pointer read from a field of a place with a root (`l.items`, `q.data`) has, besides being a new value, the anchor of the memory owned at that field.
 - The *place of an argument* is `e` for an argument `&e`; `q^` for a pointer value `q`; and the argument itself for a struct value that is a place.
-- The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`. If the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
-- A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated.
+- The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`; for `#tied(p.f)`, owned at that place's path followed by `f`. If the contract names the parameter itself and the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
+- A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated; for `#invalidates(p.f)`, the memory owned below that place's path followed by `f`.
 - Assigning to a place, and passing a pointer to a non-`const` place to a call whose contract does not name that parameter, may replace the pointers stored at or below it without freeing what they pointed to: the live tracked locals holding the memory owned below the place lose those anchors, and stay alive. (A dead one stays dead, whatever becomes of the memory it pointed into.)
 - A call of `new`, `make`, `make_fill`, `make_aligned` or `dupe` (§21.2) written directly in the body of a `with` that installs an `Allocator` value (not inside a function literal) also has the anchors of the memory owned that the allocator value has: memory from an arena's allocator dies when the arena releases its memory.
 

@@ -17,11 +17,6 @@ Before flagging, check "Settled" below: those are decided.
 - Small helper fns are costly in Debug builds (s96, std/json masks): frame + backtrace +
   0xDD poison per call; inlining the expression made Debug parse 1.8× faster. Not a
   language issue; consider cheaper frames for leaf fns without locals' addresses taken.
-- Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
-  header fields from `next()` and they were overwritten by later rows. Fixed for the
-  common case by `header()` (own copy); general rule for std: a reader that reuses its
-  buffer must say "valid until the next call" in the first sentence and offer a keeping
-  form for the record users keep. Watch for it in future readers (TOML, regex captures).
 - `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
   `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
   bare `null` fallback always discards the error (uniform whatever T is); conformance
@@ -55,6 +50,8 @@ Before flagging, check "Settled" below: those are decided.
   vtable costs binary-trees ~12% (devirtualization idea, 086).
 
 ## Settled — do not re-flag (reason)
+- Borrowed results a reused buffer overwrites (s90 csv): field-path contracts
+  `#tied(r.fields)`/`#invalidates(r.buf, …)` make the kept record a compile error (087 §2).
 - Compile-time value parameters: re-opened by the user s103, now `const N: usize`
   (decisions/087 §1); the declaration matches a type's `N: usize`.
 - Integer limits written `T.MAX`/`i64.min` (s89, twice): §5.2 + §23.4 now name

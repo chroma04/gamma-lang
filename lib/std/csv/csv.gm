@@ -164,7 +164,8 @@ unquoted :: fn(r: ^Reader) -> Error!() needs Alloc {
 
 /// The next record, or `null` at the end of the text. The fields stay valid until the next
 /// call of `next` or `deinit`; copy those you keep (`dupe`).
-#tied(r)
+#tied(r.fields)
+#invalidates(r.buf, r.ends, r.fields)
 pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
     while line_break(r) {}                      // empty lines
     if r.at >= r.text.len { return null }
@@ -197,7 +198,8 @@ pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc {
 /// Reads the next record, as `next` does, as the header: its fields stay valid until
 /// `deinit` rather than until the next call. Call it first for a file whose first record
 /// names the columns; it returns the empty list at the end of the text.
-#tied(r)
+#tied(r.head)
+#invalidates(r.buf, r.ends, r.fields, r.head_buf, r.head)
 pub header :: fn(r: ^Reader) -> Error![]const string needs Alloc {
     if (try next(r)) is null { return empty_slice(string) }
     r.head_buf.clear()
