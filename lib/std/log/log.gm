@@ -34,7 +34,7 @@ pub Log :: effect {
 }
 
 /// Writes a record of `level`, formatted from `template` and `args` as `print` does.
-pub log :: fn(A: type, level: Level, template :: string, args: ..A) needs Log {
+pub log :: fn(A: type, level: Level, const template: string, args: ..A) needs Log {
     if Log.begin(level) {
         @write(fn(b) => Log.write(b), template, ..args)
         Log.end()
@@ -42,16 +42,16 @@ pub log :: fn(A: type, level: Level, template :: string, args: ..A) needs Log {
 }
 
 /// Writes a `Debug` record.
-pub debug :: fn(A: type, template :: string, args: ..A) needs Log => log(.Debug, template, ..args)
+pub debug :: fn(A: type, const template: string, args: ..A) needs Log => log(.Debug, template, ..args)
 
 /// Writes an `Info` record.
-pub info :: fn(A: type, template :: string, args: ..A) needs Log => log(.Info, template, ..args)
+pub info :: fn(A: type, const template: string, args: ..A) needs Log => log(.Info, template, ..args)
 
 /// Writes a `Warn` record.
-pub warn :: fn(A: type, template :: string, args: ..A) needs Log => log(.Warn, template, ..args)
+pub warn :: fn(A: type, const template: string, args: ..A) needs Log => log(.Warn, template, ..args)
 
 /// Writes an `Error` record.
-pub error :: fn(A: type, template :: string, args: ..A) needs Log => log(.Error, template, ..args)
+pub error :: fn(A: type, const template: string, args: ..A) needs Log => log(.Error, template, ..args)
 
 // The upper-case name of a level, as written in a line.
 name :: fn(level: Level) -> string {

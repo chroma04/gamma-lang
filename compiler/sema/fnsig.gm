@@ -90,14 +90,19 @@ resolve_fn_sig :: fn(s: ^Sema, module: usize, sig: ^const ast.FnSig, literal: bo
     mark := s.scope_mark()
     for p in sig.params {
         if p.comptime {
-            // `N :: usize`: a compile-time value parameter (§16.5).
+            // `const N: usize`: a compile-time value parameter (§16.5).
             if not literal {
                 s.error(p.span, "a function type cannot have compile-time parameters")
                 ok = false
                 continue
             }
             ty_expr := p.ty else {
-                s.error(p.span, "a compile-time parameter needs a type: `N :: usize`")
+                s.error(p.span, "a compile-time parameter needs a type: `const N: usize`")
+                ok = false
+                continue
+            }
+            if is_effects_kind(ty_expr) or (if .Ident(i) := ty_expr.kind { i.name is "type" } else { false }) {
+                s.error(p.span, "a type or effect-set parameter is compile-time already; remove `const` (§16.5)")
                 ok = false
                 continue
             }

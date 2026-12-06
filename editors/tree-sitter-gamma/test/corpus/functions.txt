@@ -60,7 +60,7 @@ unit :: fn() => ()
 Parameters with defaults and compile-time parameters
 ================================================================================
 
-f :: fn(T: type, n :: usize, x: T = 0) {}
+f :: fn(T: type, const n: usize, x: T = 0) {}
 g :: fn(a, b: i32, c) {}
 h :: fn(name: string = "x", loc: SourceLocation = @caller_location()) {}
 

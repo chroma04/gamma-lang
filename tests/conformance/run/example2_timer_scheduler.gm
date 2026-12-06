@@ -17,17 +17,17 @@ Heap :: struct(T: type, N: usize) {
     less: ^fn(a, b: T) -> bool
 }
 
-heap :: fn(T: type, N :: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) {
+heap :: fn(T: type, const N: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) {
     return Heap(T, N)(items: [N]?T(fill: null), less: less)
 }
 
-swap_at :: fn(T: type, N :: usize, h: ^Heap(T, N), i, j: usize) {
+swap_at :: fn(T: type, const N: usize, h: ^Heap(T, N), i, j: usize) {
     t := h.items[i]
     h.items[i] = h.items[j]
     h.items[j] = t
 }
 
-heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) {
+heap_push :: fn(T: type, const N: usize, h: ^Heap(T, N), x: T) {
     if h.len is N { trap("heap full") }
     h.items[h.len] = x
     i := h.len
@@ -40,7 +40,7 @@ heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) {
     }
 }
 
-heap_pop :: fn(T: type, N :: usize, h: ^Heap(T, N)) -> ?T {
+heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T {
     if h.len is 0 { return null }
     top := h.items[0]
     h.len -= 1

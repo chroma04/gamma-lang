@@ -284,7 +284,7 @@ results_built_in_place :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return
 }
 
-FORWARD_PROGRAM :: "say :: fn(A: type, template :: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, template :: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1)\n    shout(\"b {}\\n\", 2)\n    shout(\"c {}!\\n\", 3)\n}\n"
+FORWARD_PROGRAM :: "say :: fn(A: type, const template: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, const template: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1)\n    shout(\"b {}\\n\", 2)\n    shout(\"c {}!\\n\", 3)\n}\n"
 
 forwarded_templates_share :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }

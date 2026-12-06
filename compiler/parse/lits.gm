@@ -8,7 +8,7 @@ parse_decl_params :: fn(p: ^Parser) -> Abort![]ast.Param needs Alloc {
     params := (try p.parse_params()).params
     for param in params {
         if param.comptime {
-            p.report(param.span, "parameters of a type are always compile-time; declare them with `:`, not `::`")
+            p.report(param.span, "parameters of a type are always compile-time; declare them `N: T`, without `const`")
         } else if param.names.len is 0 or param.ty is null {
             p.report(param.span, "type parameters must be named and typed, like `T: type`")
         }

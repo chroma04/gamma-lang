@@ -204,7 +204,7 @@ UNIT :: &quot;meter&quot;</code></pre>
 <pre><code>copy_all :: fn(
     T: type,
     from: []const T,
-    n :: usize = 1,
+    const n: usize = 1,
     notify: ^fn(s: ^const T) needs Events,
 ) -&gt; AllocError![]T needs Alloc + Events where Plain(T)</code></pre>
 <p>Copies <code>n</code> shapes with the allocator in effect.</p>

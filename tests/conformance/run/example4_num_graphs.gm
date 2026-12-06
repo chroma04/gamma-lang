@@ -54,7 +54,7 @@ Heap :: struct(T: type, N: usize) {
     len: usize = 0
 }
 
-heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) -> bool where Ord(T) {
+heap_push :: fn(T: type, const N: usize, h: ^Heap(T, N), x: T) -> bool where Ord(T) {
     if h.len is N { return false }
     i := h.len
     h.len += 1
@@ -68,7 +68,7 @@ heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) -> bool where Ord(T) 
     return true
 }
 
-heap_pop :: fn(T: type, N :: usize, h: ^Heap(T, N)) -> ?T where Ord(T) {
+heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T where Ord(T) {
     if h.len is 0 { return null }
     top := h.items[0]
     h.len -= 1
@@ -94,13 +94,13 @@ Dsu :: struct(N: usize) {
     sets: u32
 }
 
-dsu :: fn(N :: usize) -> Dsu(N) {
+dsu :: fn(const N: usize) -> Dsu(N) {
     d := Dsu(N)(parent: [N]u32(fill: 0), size: [N]u32(fill: 1), sets: N.to(u32))
     for i in 0..N { d.parent[i] = i.to(u32) }
     return d
 }
 
-find :: fn(N :: usize, d: ^Dsu(N), x: u32) -> u32 {
+find :: fn(const N: usize, d: ^Dsu(N), x: u32) -> u32 {
     root := x
     while d.parent[usize(root)] is not root { root = d.parent[usize(root)] }
     cur := x
@@ -112,7 +112,7 @@ find :: fn(N :: usize, d: ^Dsu(N), x: u32) -> u32 {
     return root
 }
 
-union_sets :: fn(N :: usize, d: ^Dsu(N), a, b: u32) -> bool {
+union_sets :: fn(const N: usize, d: ^Dsu(N), a, b: u32) -> bool {
     ra := find(N: N, d, a)
     rb := find(N: N, d, b)
     if ra is rb { return false }
@@ -216,7 +216,7 @@ kruskal :: fn() -> (weight: u32, picked: usize) {
 }
 
 // Topological order of a DAG by Kahn's algorithm; ties broken by smallest index.
-topo :: fn(N :: usize, edges: []const (u32, u32), out: []u32) -> usize {
+topo :: fn(const N: usize, edges: []const (u32, u32), out: []u32) -> usize {
     indeg := [N]u32(fill: 0)
     for e in edges { indeg[usize(e.1)] += 1 }
     ready := Heap(u32, N)(items: [N]u32(fill: 0))

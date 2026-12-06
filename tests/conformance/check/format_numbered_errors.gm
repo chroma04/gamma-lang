@@ -1,7 +1,7 @@
 //! stage: check
 // Numbered placeholders and `{:q}` are checked at the template and at the placeholder (§21.6.1).
 
-log :: fn(A: type, template :: string, args: ..A) needs Out { print(template, ..args) }
+log :: fn(A: type, const template: string, args: ..A) needs Out { print(template, ..args) }
 quoted :: fn(T: type, x: T) needs Out { print("{:q}\n", x) }
 
 main :: fn() needs Out {

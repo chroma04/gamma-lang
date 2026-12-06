@@ -10,7 +10,7 @@ show :: fn(A: type, label: string, args: ..A) needs Out {
 // Forwarding: a spread passes the whole tuple on.
 fwd :: fn(A: type, args: ..A) needs Out => show("fwd", ..args)
 
-logf :: fn(A: type, template :: string, args: ..A) needs Out {
+logf :: fn(A: type, const template: string, args: ..A) needs Out {
     print("[log] ")
     print(template, ..args)
 }

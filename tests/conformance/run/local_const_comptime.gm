@@ -1,6 +1,6 @@
 // Local constants may be used where a compile-time value is needed (§17.2): array
 // lengths, local type aliases, static assertions, `when` and compile-time arguments.
-mk :: fn(N :: usize) -> [N]u8 { return [N]u8(fill: 7) }
+mk :: fn(const N: usize) -> [N]u8 { return [N]u8(fill: 7) }
 
 square :: fn(x: usize) -> usize => x * x
 

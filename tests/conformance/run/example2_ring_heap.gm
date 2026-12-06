@@ -5,11 +5,11 @@ Ring :: struct(T: type, N: usize) {
     len: usize = 0
 }
 
-ring :: fn(T: type, N :: usize) -> Ring(T, N) where Plain(T) {
+ring :: fn(T: type, const N: usize) -> Ring(T, N) where Plain(T) {
     return Ring(T, N)(buf: ---)
 }
 
-ring_push :: fn(T: type, N :: usize, r: ^Ring(T, N), x: T) -> ?T {
+ring_push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) -> ?T {
     // returns the evicted element when full
     if r.len is N {
         old := r.buf[r.head]
@@ -22,14 +22,14 @@ ring_push :: fn(T: type, N :: usize, r: ^Ring(T, N), x: T) -> ?T {
     return null
 }
 
-ring_items :: fn(T: type, N :: usize, r: ^const Ring(T, N)) needs Yield(T) {
+ring_items :: fn(T: type, const N: usize, r: ^const Ring(T, N)) needs Yield(T) {
     for i in 0..r.len {
         yield(r.buf[(r.head + i) % N])
     }
 }
 
 // An iterator whose result type is ?T, so a loop over it can `break x`.
-ring_scan :: fn(T: type, N :: usize, r: ^const Ring(T, N)) -> ?T needs Yield(T) {
+ring_scan :: fn(T: type, const N: usize, r: ^const Ring(T, N)) -> ?T needs Yield(T) {
     for i in 0..r.len {
         yield(r.buf[(r.head + i) % N])
     }
@@ -42,11 +42,11 @@ Heap :: struct(T: type, N: usize) {
     less: ^fn(a, b: T) -> bool
 }
 
-heap :: fn(T: type, N :: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) where Plain(T) {
+heap :: fn(T: type, const N: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) where Plain(T) {
     return Heap(T, N)(items: ---, less: less)
 }
 
-heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) -> bool {
+heap_push :: fn(T: type, const N: usize, h: ^Heap(T, N), x: T) -> bool {
     if h.len is N { return false }
     i := h.len
     h.items[i] = x
@@ -62,7 +62,7 @@ heap_push :: fn(T: type, N :: usize, h: ^Heap(T, N), x: T) -> bool {
     return true
 }
 
-heap_pop :: fn(T: type, N :: usize, h: ^Heap(T, N)) -> ?T {
+heap_pop :: fn(T: type, const N: usize, h: ^Heap(T, N)) -> ?T {
     if h.len is 0 { return null }
     top := h.items[0]
     h.len -= 1
@@ -83,7 +83,7 @@ heap_pop :: fn(T: type, N :: usize, h: ^Heap(T, N)) -> ?T {
     return top
 }
 
-drain :: fn(T: type, N :: usize, h: ^Heap(T, N)) needs Yield(T) {
+drain :: fn(T: type, const N: usize, h: ^Heap(T, N)) needs Yield(T) {
     while x := heap_pop(h) { yield(x) }
 }
 

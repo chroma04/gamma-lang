@@ -171,7 +171,7 @@ Writes one field of the current record, in quotes if it needs them.
 ### `formatted`
 
 ```gamma
-formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) needs Alloc
+formatted :: fn(A: type, w: ^Writer, const template: string, args: ..A) needs Alloc
 ```
 
 Writes one field formatted like `print` (a number, say: `w.formatted("{:.2}", x)`), in

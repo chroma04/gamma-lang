@@ -251,7 +251,7 @@ So far this is Zig's `comptime T: type`. The differences:
 
 - **Constraints are declared.** `where Ord(T)` states what the body needs; the checker checks the body against it, once, and a call with a type that is not ordered is an error at the call. Zig checks each instantiation instead. The predicates are a closed, built-in set (`Eq`, `Ord`, `Num`, `Int`, `Neg`, `Float`, `Plain`, §16.3); there are no user-defined traits.
 - **Types are never computed.** There is no function that returns a `type`, no `@typeInfo`, no `inline for` over fields. A generic *struct* (`Pair(A, B)`) is how a type is parameterized. Equality, hashing and printing are derived from a type's structure by the language, so the most common uses of reflection do not need it; serialization is code a program writes for its types (C.8 has the reasoning).
-- **Compile-time evaluation runs ordinary functions.** Any function without run-time effects can be called where a constant is needed (`TABLE :: build_table()`), and `@static_assert` checks conditions. A compile-time value parameter is written `n :: usize`.
+- **Compile-time evaluation runs ordinary functions.** Any function without run-time effects can be called where a constant is needed (`TABLE :: build_table()`), and `@static_assert` checks conditions. A compile-time value parameter is written `const n: usize`, close to Zig's `comptime n: usize`.
 - **Conditional compilation is `when`**, which takes a compile-time condition (`target.os`, `target.arch`, `target.mode` or any constant) and checks only the branch taken.
 
 ## Interfaces: function pointers, or effects

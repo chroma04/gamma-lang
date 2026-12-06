@@ -205,6 +205,6 @@ pub collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc {
 
 /// Appends formatted text (§21.6.1): `out.write("{}: {}\n", name, n)`.
 #invalidates(l)
-pub write :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc {
+pub write :: fn(A: type, l: ^List(u8), const template: string, args: ..A) needs Alloc {
     @write(fn(b) => l.extend(b), template, ..args)
 }

@@ -3,17 +3,17 @@ Matrix :: struct(T: type, R, C: usize) {
     d: [R][C]T
 }
 
-zero :: fn(T: type, R, C :: usize) -> Matrix(T, R, C) where Num(T) {
+zero :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
     return Matrix(T, R, C)(d: [R][C]T(fill: [C]T(fill: 0)))
 }
 
-eye :: fn(T: type, N :: usize) -> Matrix(T, N, N) where Num(T) {
+eye :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {
     m := zero(T, N, N)
     for i in 0..N { m.d[i][i] = 1 }
     return m
 }
 
-mul :: fn(T: type, R, K, C :: usize, a: ^const Matrix(T, R, K), b: ^const Matrix(T, K, C)) -> Matrix(T, R, C) where Num(T) {
+mul :: fn(T: type, const R, K, C: usize, a: ^const Matrix(T, R, K), b: ^const Matrix(T, K, C)) -> Matrix(T, R, C) where Num(T) {
     out := zero(T, R, C)
     for i in 0..R {
         for j in 0..C {
@@ -26,7 +26,7 @@ mul :: fn(T: type, R, K, C :: usize, a: ^const Matrix(T, R, K), b: ^const Matrix
 }
 
 // Square matrix power by repeated squaring.
-power :: fn(T: type, N :: usize, m: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) where Num(T) {
+power :: fn(T: type, const N: usize, m: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) where Num(T) {
     result := eye(T, N)
     base := m
     k := e
@@ -39,13 +39,13 @@ power :: fn(T: type, N :: usize, m: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) 
     return result
 }
 
-trace :: fn(T: type, N :: usize, m: ^const Matrix(T, N, N)) -> T where Num(T) {
+trace :: fn(T: type, const N: usize, m: ^const Matrix(T, N, N)) -> T where Num(T) {
     t: T = 0
     for i in 0..N { t += m.d[i][i] }
     return t
 }
 
-transpose :: fn(T: type, R, C :: usize, m: ^const Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
+transpose :: fn(T: type, const R, C: usize, m: ^const Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
     out := zero(T, C, R)
     for i in 0..R {
         for j in 0..C { out.d[j][i] = m.d[i][j] }
@@ -54,7 +54,7 @@ transpose :: fn(T: type, R, C :: usize, m: ^const Matrix(T, R, C)) -> Matrix(T, 
 }
 
 // Checked product for integer matrices: null if any intermediate overflows T.
-mul_checked :: fn(T: type, R, K, C :: usize, a: ^const Matrix(T, R, K), b: ^const Matrix(T, K, C)) -> ?Matrix(T, R, C) where Int(T) {
+mul_checked :: fn(T: type, const R, K, C: usize, a: ^const Matrix(T, R, K), b: ^const Matrix(T, K, C)) -> ?Matrix(T, R, C) where Int(T) {
     out := zero(T, R, C)
     for i in 0..R {
         for j in 0..C {

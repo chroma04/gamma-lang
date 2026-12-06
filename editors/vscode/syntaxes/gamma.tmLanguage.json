@@ -303,6 +303,10 @@
           "captures": { "1": { "name": "storage.modifier.const.gamma" } }
         },
         {
+          "match": "(?:(?<=[(,])|^)\\s*\\b(const)\\b(?=\\s+[A-Za-z_])",
+          "captures": { "1": { "name": "storage.modifier.const.gamma" } }
+        },
+        {
           "match": "(?<=[\\w)\\]])\\s+\\b(on)\\b(?=\\s+[A-Za-z_(.])",
           "captures": { "1": { "name": "keyword.control.on.gamma" } }
         },

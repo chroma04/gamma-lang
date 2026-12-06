@@ -8,6 +8,14 @@ Versions and what each kind of change means are described in
 
 ### Breaking
 
+- **Compile-time value parameters are written `const N: usize` (§16.5).** The old
+  `N :: usize` read as binding `N` to the type `usize`, which is what `::` means
+  everywhere else; the parameter is now declared like any other (and like a generic
+  type's `N: usize`), with `const` saying that its value is known at compile time:
+  `rotate :: fn(const N: usize, T: type, a: [N]T, by: usize)`,
+  `print :: fn(A: type, const template: string, args: ..A)`. `N :: T` in a parameter list
+  is a compile error whose fix `gamma fix` applies. `const` is not written on type or
+  effect-set parameters, rest parameters, function types or a type's parameters.
 - **Uses of dead values are compile errors (§15.6).** A pointer, many-pointer or slice
   into an object whose lifetime has ended is dead: it may be overwritten, and its length
   and address read, but any other use is an error, and a compile error where the

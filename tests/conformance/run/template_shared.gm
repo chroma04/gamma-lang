@@ -6,20 +6,20 @@
 str :: import "std/str"
 
 /// Counts the bytes a template writes, beside the template's own length.
-measure :: fn(A: type, template :: string, args: ..A) -> (written: usize, len: usize) {
+measure :: fn(A: type, const template: string, args: ..A) -> (written: usize, len: usize) {
     n: usize = 0
     @write(fn(b) { n += b.len }, template, ..args)
     return (written: n, len: template.len)
 }
 
 /// Writes to the ambient output, twice: through `print` and through `@write`.
-log :: fn(A: type, template :: string, args: ..A) needs Out {
+log :: fn(A: type, const template: string, args: ..A) needs Out {
     print(template, ..args)
     @write(fn(b) { Out.write(b) }, template, ..args)
 }
 
 /// A sink that is not a function literal.
-into :: fn(A: type, out: ^List(u8), sink: fn(l: ^List(u8), b: []const u8), template :: string, args: ..A) {
+into :: fn(A: type, out: ^List(u8), sink: fn(l: ^List(u8), b: []const u8), const template: string, args: ..A) {
     @write(fn(b) { sink(out, b) }, template, ..args)
 }
 
@@ -28,7 +28,7 @@ Fail :: effect {
 }
 
 /// A sink that performs: the write stops where it fails.
-strict :: fn(A: type, template :: string, args: ..A) -> u32 needs Fail {
+strict :: fn(A: type, const template: string, args: ..A) -> u32 needs Fail {
     pieces: u32 = 0
     @write(fn(b) {
         if b is "!" { Fail.fail("bang") }

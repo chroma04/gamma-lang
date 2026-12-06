@@ -196,7 +196,7 @@ struct   true     try      union    using    when     while    with
 
 | Word | Special only |
 | --- | --- |
-| `const` | immediately after `^`, `[^]` or `[]` in a type (§5.5) |
+| `const` | immediately after `^`, `[^]` or `[]` in a type (§5.5), and at the start of a function parameter, before its name (§16.5) |
 | `on` | after the handler list of a `with` (§12.7) |
 | `where` | after a function signature or a type's parameter list (§16.3) |
 | `needs` | right after the parameter list or result type of a function signature (declarations, literals, `fn` and `^fn` types, foreign members, §11.1), and after the type of a handler declaration (§12.4) |
@@ -1638,7 +1638,7 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 fn_lit     = 'fn' '(' [ param % ',' ] ')' [ '->' type ] [ needs ] [ where_clause ] fn_body
 fn_body    = block | '=>' expr
-param      = ident { ',' ident } [ ( ':' [ '..' ] | '::' ) type ] [ '=' expr ]   // ': ..T' is a rest parameter (§11.2)
+param      = [ 'const' ] ident { ',' ident } [ ':' [ '..' ] type ] [ '=' expr ]   // 'const' (§16.5); ': ..T' a rest parameter (§11.2)
 needs      = 'needs' effect_set | 'needs' 'not'      // 'needs not': foreign functions only (§19.2)
 effect_set = effect { '+' effect }
 effect     = effect_ref                              // an effect, a named set (§12.3) or an effect-set parameter (§16.6)
@@ -1659,7 +1659,7 @@ Parameters are immutable bindings. Each parameter is a **distinct object** initi
 
 A parameter may have a default `= e`, where `e` is a constant expression (§7.15) of the parameter's type, evaluated once at compile time (§17.2): a default that traps or cannot be evaluated is a compile error at the default, whether or not any call omits the argument, and every call that omits the argument receives the same value. A default cannot refer to other parameters, which are run-time values. If the parameter's type mentions a type parameter, the default is used only when that type parameter is inferred from it (§16.5; supplying the type parameter and omitting the argument is a compile error unless the default has the supplied type), and it is checked and evaluated for each distinct type it is used at, by the first call that omits the argument. A default may also be the intrinsic `@caller_location()`, which is evaluated at each call site and gives that call's location. Parameters with defaults may be followed only by parameters with defaults. A parameter whose default is `@caller_location()` is bound only by name: positional arguments (and unnamed tuple spreads) never bind to it.
 
-A parameter of type `type` is a **type parameter**, and a parameter declared `name :: T` is a **compile-time value parameter**; either makes the function generic (§16.1, §16.5).
+A parameter of type `type` is a **type parameter**, and a parameter declared `const name: T` is a **compile-time value parameter**; either makes the function generic (§16.1, §16.5).
 
 **Rest parameters.** The last parameter of a function literal (other than parameters whose default is `@caller_location()`) may be declared `name: ..T`, where `T` is an unnamed tuple type or a type parameter. It takes the **rest arguments**, the positional arguments after those of the parameters before it, as one tuple of type `T`; if `T` is a type parameter, it is inferred as the tuple of the rest arguments' types (§16.2). A rest parameter cannot be named in a call and has no default: with no rest arguments it is `()`.
 
@@ -2476,7 +2476,7 @@ max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 
 - **Checked once.** The body is type-checked once, where it is written, treating each type parameter as an opaque type that supports only what its constraints grant (§16.3). An error in a generic body is reported there, whether or not the function is ever called.
 - **Monomorphized.** Each distinct set of type arguments produces a separate compiled function. Instantiation never fails type-checking, with two exceptions, both reported at the instantiating call: an untyped literal used at type `T` is checked against each instantiation (`T(300)` where `T` is `u8`), and an `@write` template is checked against its arguments (§21.6.1). `T(c)` for an untyped constant `c` types `c` at `T`, exactly as `x: T = c` does (it needs `Num(T)`, or `Float(T)` for a float constant); `T(x)` for a typed `x` is not available, since no conversion to every type `T` is lossless: use `x.to(T)`, `x.wrap(T)`, `x.sat(T)` or `x.checked(T)`.
-- Type parameters, effect-set parameters (`E: effects`, §16.6) and `::` parameters are compile-time; parameters declared with `:` whose type is not `type` or `effects` are ordinary run-time parameters.
+- Type parameters, effect-set parameters (`E: effects`, §16.6) and `const` parameters are compile-time; any other parameter is an ordinary run-time parameter.
 - **Type arguments must be first-class run-time types.** A second-class function type `fn(…)`, `type`, an effect type, or any type containing one is not a valid argument for a type parameter (of a function or of a generic type). This is checked at each instantiation. Without it, `Box(fn() -> i32)` could store a second-class value and let it outlive its frame.
 
 ### 16.2 Inference of type arguments
@@ -2486,7 +2486,7 @@ At a call, type parameters may be omitted when they can be **inferred** from the
 - A compile-time parameter (a type parameter, an effect-set parameter or a compile-time value parameter) is **inferable** if the type of another parameter mentions it (other than inside a computed array length, §16.5). An inferable parameter is **never bound positionally**: it is inferred from the run-time arguments, or written by name when the arguments do not determine it or determine another type than wanted: `make_fill(T: u8, 64, 0)`. Positional arguments bind the remaining parameters in order (§11.3), so `max(scores)` passes `scores` and `max(i32, scores)` is an error. A compile-time parameter that is not inferable, such as `T` in `list(T: type) -> List(T)`, is an ordinary positional parameter: `list(string)`.
 - Inference matches each value argument's type against its parameter's type structurally (`[]const T` against `[]u8` gives `T = u8`, using the coercion `[]T → []const T` where necessary). Each type parameter must be determined by at least one argument, and all determinations must agree **exactly** — no widening is applied during inference. `f(1u8, 300u16)` against `fn(T: type, a, b: T)` is a compile error; write `f(T: u16, 1, 300)` or convert. The arguments are matched in an order that does not depend on how they are written: a function literal is matched after the other run-time arguments, so its parameter types can come from them (`apply_n(fn(w) => w + 1, 3, v)` takes `w`'s type from `v`).
 - In a method call (§7.10), the receiver is matched first, and the type parameters it determines are fixed: an argument whose parameter type mentions no other type parameter is coerced to that type (§6.4) instead of taking part in inference. With `names: List(string)`, `names.push(buf[..])` pushes a `string` even though `buf[..]` is a `[]u8`.
-- Untyped literal arguments do not determine a type parameter; they take the inferred type. A type parameter that nothing but untyped literals could determine takes their fallback types (§6.1): with `log :: fn(A: type, template :: string, args: ..A)`, `log("{}", 5)` has `A = i32` and `log("{} {}", 5, 1.5)` has `A = (i32, f64)`.
+- Untyped literal arguments do not determine a type parameter; they take the inferred type. A type parameter that nothing but untyped literals could determine takes their fallback types (§6.1): with `log :: fn(A: type, const template: string, args: ..A)`, `log("{}", 5)` has `A = i32` and `log("{} {}", 5, 1.5)` has `A = (i32, f64)`.
 - Writing an inferable parameter by name fixes it: the run-time arguments are then coerced to the types it gives, as at any coercion site (§6.4).
 - A named function, or a function literal, written as an argument whose parameter type is still to be inferred determines nothing and is a compile error: it converts to either kind of function type (§5.14), so it has no type of its own. Passed to `args: ..A`, it would be formatted as its address, which is almost never what was meant. Give it a function pointer type first (`p: ^fn() -> i32 = f`) to pass its address, or call it.
 
@@ -2546,13 +2546,15 @@ names := hm.hash_map_with(K: string, u32, hash: ascii_fold_hash, eq: ascii_fold_
 
 ### 16.5 Compile-time value parameters
 
-A function parameter declared with `::` instead of `:` is a **compile-time value parameter**:
+A function parameter declared with `const` before its names is a **compile-time value parameter**, a constant of its type that each call supplies:
 
 ```
-rotate :: fn(N :: usize, T: type, a: [N]T, by: usize) -> [N]T { … }
-print  :: fn(A: type, template :: string, args: ..A) needs Out
+rotate :: fn(const N: usize, T: type, a: [N]T, by: usize) -> [N]T { … }
+print  :: fn(A: type, const template: string, args: ..A) needs Out
 ```
 
+- `const` applies to every name of its group (`const R, C: usize`). It is not written on a type or effect-set parameter, which is compile-time already, nor on a rest parameter, in a function type (§5.14), or in a type's parameters (§16.4), which are all compile-time: each is a compile error.
+- *Rationale:* the declaration is written `N: usize`, as every parameter and a generic type's parameters are, because it gives `N` a type; `x :: e` would read as binding `N` to the type `usize`. `const` names what differs: the value is a constant, known when the call is compiled.
 - Its argument must be a constant expression (§7.15). Each distinct argument value produces a separate instantiation, as for type parameters, so inside the body the parameter is a constant: it may size arrays and be passed to other compile-time parameters.
 - The body is still checked once, treating the parameter as an unknown constant of its type. `when` conditions may not depend on it (§16.7).
 - Its type must be one whose values can be compared with `is` at compile time: a plain-data type without pointers (§5.19), `string` (compared by contents), or a function pointer type `^fn(…)` or `?^fn(…)` (compared by declaration, §16.4). Two arguments give the same instantiation iff they are `is`-equal.
@@ -2594,7 +2596,7 @@ This is how a stored function pointer can be polymorphic in its effects without 
 ### 16.7 Restrictions
 
 - `when` conditions may not depend on type parameters or compile-time value parameters of an enclosing generic function or type (that would make "checked once" impossible). Use separate functions.
-- A generic function named without arguments is not a value. Applied to *only* its compile-time arguments (types and `::` values, every one given, positionally or by name as §11.3 binds them, and at least one run-time parameter without a default left out) it denotes that instantiation as a function pointer (§11.7): `p: ^fn(s: string) -> ?u8 = parse_int(u8)` (`T` is not inferable there, so it is positional), `q: ^fn(x: u8) -> u8 = double(T: u8)` for `double :: fn(T: type, x: T) -> T`. A function without required run-time parameters is always called. When a function pointer type is expected, a bare generic function name takes its type arguments from it by matching its run-time parameter and result types (`p: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`); this needs every compile-time argument to be a type that the match determines. There is no other partial application of type arguments; write a wrapper function.
+- A generic function named without arguments is not a value. Applied to *only* its compile-time arguments (types and `const` values, every one given, positionally or by name as §11.3 binds them, and at least one run-time parameter without a default left out) it denotes that instantiation as a function pointer (§11.7): `p: ^fn(s: string) -> ?u8 = parse_int(u8)` (`T` is not inferable there, so it is positional), `q: ^fn(x: u8) -> u8 = double(T: u8)` for `double :: fn(T: type, x: T) -> T`. A function without required run-time parameters is always called. When a function pointer type is expected, a bare generic function name takes its type arguments from it by matching its run-time parameter and result types (`p: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`); this needs every compile-time argument to be a type that the match determines. There is no other partial application of type arguments; write a wrapper function.
 - Recursion between generic instantiations must terminate: an instantiation that (transitively) requires an instantiation with a strictly larger type argument is a compile error after an implementation-defined depth (at least 64).
 
 ### 16.8 Structural hashing
@@ -3101,7 +3103,7 @@ clear  :: fn(T: type, l: ^List(T))
 deinit :: fn(T: type, l: ^List(T))                                 // frees through l.alloc
 into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc          // hands over the storage, sized exactly
 collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc   // appends what `it` yields
-write  :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc  // @write into the list
+write  :: fn(A: type, l: ^List(u8), const template: string, args: ..A) needs Alloc  // @write into the list
 allocator :: fn(T: type, l: ^const List(T)) -> Allocator           // the allocator it captured
 ```
 
@@ -3115,8 +3117,8 @@ assert :: fn(cond: bool, msg: string = "assertion failed", loc: SourceLocation =
 expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLocation = @caller_location()) needs Test
 expect_eq :: fn(T: type, actual: T, expected: T) needs Test
 ok     :: fn(E, T: type, x: E!T, loc: SourceLocation = @caller_location()) -> T needs Test
-print  :: fn(A: type, template :: string, args: ..A) needs Out
-eprint :: fn(A: type, template :: string, args: ..A) needs Err
+print  :: fn(A: type, const template: string, args: ..A) needs Out
+eprint :: fn(A: type, const template: string, args: ..A) needs Err
 ```
 
 - `trap` traps in every build mode (§18.5).
@@ -3132,7 +3134,7 @@ eprint :: fn(A: type, template :: string, args: ..A) needs Err
 @write(sink, template, values…)
 ```
 
-`sink` is a second-class function `fn(bytes: []const u8)`; `template` is a compile-time `string`: a literal, a constant, or a `string` compile-time parameter of the enclosing generic function, so that functions like `log(template :: string, args: ..A)` can forward to `print` or `@write`. After the template come the **values**, one for each placeholder, as the rest arguments of a rest parameter do (§11.2): written out, or as a single spread of a tuple or array holding them (`@write(sink, template, ..args)`). `@write` calls `sink` zero or more times with consecutive, non-empty pieces of output, allocating nothing; how the output is divided into pieces is unspecified. Effects performed by `sink` are the effects of the `@write` expression.
+`sink` is a second-class function `fn(bytes: []const u8)`; `template` is a compile-time `string`: a literal, a constant, or a `string` compile-time parameter of the enclosing generic function, so that functions like `log(const template: string, args: ..A)` can forward to `print` or `@write`. After the template come the **values**, one for each placeholder, as the rest arguments of a rest parameter do (§11.2): written out, or as a single spread of a tuple or array holding them (`@write(sink, template, ..args)`). `@write` calls `sink` zero or more times with consecutive, non-empty pieces of output, allocating nothing; how the output is divided into pieces is unspecified. Effects performed by `sink` are the effects of the `@write` expression.
 
 **Template.**
 
@@ -3541,7 +3543,7 @@ op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->'
 where_clause  = 'where' ( IDENT '(' type ')' ) % ','
 ```
 
-In the parameter lists of `struct`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:`; `::` is not allowed there. `union(T)` with a single type argument sets the tag type; `union(P: type, …)` with named parameters declares a generic union.
+In the parameter lists of `struct`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:` alone; `const` is not allowed there. `union(T)` with a single type argument sets the tag type; `union(P: type, …)` with named parameters declares a generic union.
 
 ### A.3 Functions and handlers
 
@@ -3549,7 +3551,7 @@ In the parameter lists of `struct`, `union` and `effect` literals and of generic
 fn_lit        = 'fn' '(' [ param_list ] ')' [ '->' type ] [ needs ] [ where_clause ] fn_body
 fn_body       = block | '=>' expr
 param_list    = param % ','
-param         = IDENT { ',' IDENT } [ ( ':' [ '..' ] | '::' ) type ] [ '=' expr ]  // '::' compile-time (§16.5); ': ..' rest (§11.2)
+param         = [ 'const' ] IDENT { ',' IDENT } [ ':' [ '..' ] type ] [ '=' expr ]  // 'const' compile-time (§16.5); ': ..' rest (§11.2)
 
 handler_lit   = 'handler' effect_ref '{' { NL } { clause NL { NL } } '}'
 handler_decl  = 'handler' [ '(' param_list ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' { NL } { clause NL { NL } } '}'

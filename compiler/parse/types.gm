@@ -324,7 +324,10 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     rest := false
     ty: ?^ast.Expr = null
     if p.at(.Colon) or p.at(.ColonColon) {
-        if p.at(.ColonColon) { comptime = true }
+        if p.at(.ColonColon) {
+            comptime = true
+            p.report_colon_param(names.items, p.span(), marked)
+        }
         _ = p.bump()
         // `args: ..A`: a rest parameter (§11.3).
         if p.at(.DotDot) and comptime {
@@ -336,6 +339,17 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     default: ?^ast.Expr = null
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
     return ast.Param(names: names.items, comptime: comptime, rest: rest, ty: ty, default: default, span: p.span_from(start))
+}
+
+/// `N :: usize` in a parameter list: a compile-time value parameter is `const N: usize`
+/// (§16.5); `x :: e` binds `x` to the value `e`, which a parameter's type is not.
+report_colon_param :: fn(p: ^Parser, names: []const ast.Ident, colons: source.Span, marked: bool) needs Alloc {
+    d := diag.error(colons, "a compile-time value parameter is written `const N: T`, not `N :: T` (§16.5)")
+    edits := list(diag.Edit)
+    if not marked { edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[0].span.lo, hi: names[0].span.lo), text: "const ")) }
+    edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[names.len - 1].span.hi, hi: colons.hi), text: ":"))
+    d.add_fix_edits("write `const N: T`", edits.items)
+    p.report_diag(d)
 }
 
 /// An optional effect clause `needs E1 + E2 + …` (§11.1); `needs not`, the empty set,

@@ -55,8 +55,8 @@ Before flagging, check "Settled" below: those are decided.
   vtable costs binary-trees ~12% (devirtualization idea, 086).
 
 ## Settled — do not re-flag (reason)
-- `N: usize` in a type's parameters vs `N :: usize` in a function's (s89 trial 2): user
-  decided "fine as is". The primer states the asymmetry.
+- Compile-time value parameters: re-opened by the user s103, now `const N: usize`
+  (decisions/087 §1); the declaration matches a type's `N: usize`.
 - Integer limits written `T.MAX`/`i64.min` (s89, twice): §5.2 + §23.4 now name
   `@max_value(T)`; check/construct.gm `integer_limit` reports it with a fix.
 Done: format template code size (s78, decisions/073: shared bodies, no language change), function value as a format value / inferred type argument is an error (s75, §16.2), stale-element-pointer through struct pointers (060), dangling-address lint + errors (044/045), pub(package) (044), composite keys

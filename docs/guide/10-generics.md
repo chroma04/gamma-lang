@@ -148,18 +148,18 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0
 }
 
-stack :: fn(T: type, N :: usize) -> Stack(T, N) where Plain(T) {
+stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
     return Stack(T, N)(items: ---)
 }
 
-push :: fn(T: type, N :: usize, s: ^Stack(T, N), x: T) -> bool {
+push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x
     s.len += 1
     return true
 }
 
-pop :: fn(T: type, N :: usize, s: ^Stack(T, N)) -> ?T {
+pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1
     return s.items[s.len]
@@ -177,11 +177,11 @@ stack_demo :: fn() needs Out {
 
 Observe three things.
 
-- `N :: usize` is a **compile-time value parameter**. It is declared with `::` instead of `:`, its argument must be a constant expression, and each distinct value produces its own instantiation. Inside the body it is a constant, so it can size arrays. When it appears in the type of another parameter (as `N` does in `s: ^Stack(T, N)`), it is inferable like a type parameter.
+- `const N: usize` is a **compile-time value parameter**. It is declared like any parameter, with `const` in front, its argument must be a constant expression, and each distinct value produces its own instantiation. Inside the body it is a constant, so it can size arrays. When it appears in the type of another parameter (as `N` does in `s: ^Stack(T, N)`), it is inferable like a type parameter.
 - Because the body is checked once, without knowing `N`, an array length in it is either the parameter itself or plain `usize` arithmetic on such parameters and constants: `[N]T`, `[N + 1]T` and `[R * C]T` are fine, `[@size_of(T)]u8` is an error. Lengths are compared as written (`[A + B]T` and `[B + A]T` are different types, as are `[N + N]T` and `[2 * N]T`; only constant subexpressions are folded), and each instantiation computes them, so `[N - 1]T` with `N = 0` is a compile error where it is instantiated. Such an array is built with `[N]T(fill: x)` or `---`, since a list of elements cannot be counted against an unknown length.
 
 ```
-concat :: fn(A, B :: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
+concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
     out: [A + B]u8 = ---
     for i in 0..A { out[i] = x[i] }
     for i in 0..B { out[A + i] = y[i] }
@@ -371,7 +371,7 @@ The cost is one explicit argument. In exchange, every call tells you exactly whi
 
 ## Summary
 
-- A generic function or type has `type` or `::` parameters; it is checked once and monomorphized.
+- A generic function or type has `type` or `const` parameters; it is checked once and monomorphized.
 - Type arguments are inferred from value arguments, exactly; literals do not determine them. An inferable parameter is never positional: infer it, or write it by name (`largest(T: i32, xs)`).
 - Constraints (`Eq`, `Ord`, `Num`, `Int`, `Neg`, `Float`, `Plain`) are a closed set; for anything else pass a function or a constant struct.
 - Generic types take compile-time parameters, including function pointers, which is how maps customize hashing.

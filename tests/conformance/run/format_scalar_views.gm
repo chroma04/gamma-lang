@@ -3,7 +3,7 @@
 // at the limits of each type (§21.6.1).
 str :: import "std/str"
 
-show :: fn(A: type, template :: string, args: ..A) needs Out + Alloc {
+show :: fn(A: type, const template: string, args: ..A) needs Out + Alloc {
     print(template, ..args)
     s := str.format(template, ..args)
     defer free(s)

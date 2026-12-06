@@ -195,7 +195,7 @@ not: enabled if `color_enabled` says so for it.
 ### `print`
 
 ```gamma
-print :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Out
+print :: fn(A: type, p: Painter, style: Style, const template: string, args: ..A) needs Out
 ```
 
 Prints formatted text, as `print` does, in `style`. The style ends with the text (a
@@ -204,7 +204,7 @@ trailing newline is inside it, which terminals handle well).
 ### `eprint`
 
 ```gamma
-eprint :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Err
+eprint :: fn(A: type, p: Painter, style: Style, const template: string, args: ..A) needs Err
 ```
 
 As `print`, to standard error.
@@ -212,7 +212,7 @@ As `print`, to standard error.
 ### `write`
 
 ```gamma
-write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) needs Alloc
+write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, const template: string, args: ..A) needs Alloc
 ```
 
 Appends formatted text in `style` to `out`.

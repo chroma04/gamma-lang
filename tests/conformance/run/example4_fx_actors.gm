@@ -13,7 +13,7 @@ Mailbox :: struct(T: type, N: usize) {
     closed: bool = false
 }
 
-post :: fn(T: type, N :: usize, mb: ^Mailbox(T, N), x: T) needs Sys {
+post :: fn(T: type, const N: usize, mb: ^Mailbox(T, N), x: T) needs Sys {
     while true {
         mb.m.lock()
         if mb.len < N {
@@ -28,7 +28,7 @@ post :: fn(T: type, N :: usize, mb: ^Mailbox(T, N), x: T) needs Sys {
 }
 
 // The next message, or null once the mailbox is closed and drained.
-take :: fn(T: type, N :: usize, mb: ^Mailbox(T, N)) -> ?T needs Sys {
+take :: fn(T: type, const N: usize, mb: ^Mailbox(T, N)) -> ?T needs Sys {
     while true {
         mb.m.lock()
         if mb.len > 0 {
@@ -45,13 +45,13 @@ take :: fn(T: type, N :: usize, mb: ^Mailbox(T, N)) -> ?T needs Sys {
     }
 }
 
-shut :: fn(T: type, N :: usize, mb: ^Mailbox(T, N)) needs Sys {
+shut :: fn(T: type, const N: usize, mb: ^Mailbox(T, N)) needs Sys {
     mb.m.lock()
     mb.closed = true
     mb.m.unlock()
 }
 
-mailbox :: fn(T: type, N :: usize, zero: T) -> Mailbox(T, N) => Mailbox(T, N)(m: thread.mutex(), buf: [N]T(fill: zero))
+mailbox :: fn(T: type, const N: usize, zero: T) -> Mailbox(T, N) => Mailbox(T, N)(m: thread.mutex(), buf: [N]T(fill: zero))
 
 // ---- A Log effect handled separately by every actor --------------------------------
 

@@ -7,42 +7,42 @@ Fx :: struct(F: u32) {
     raw: i32
 }
 
-from_int :: fn(F :: u32, n: i32) -> Fx(F) => Fx(F)(raw: n << F)
+from_int :: fn(const F: u32, n: i32) -> Fx(F) => Fx(F)(raw: n << F)
 
-from_f64 :: fn(F :: u32, x: f64) -> Fx(F) {
+from_f64 :: fn(const F: u32, x: f64) -> Fx(F) {
     scaled := x * (i64(1) << F).to(f64)
     return Fx(F)(raw: scaled.round(i64).sat(i32))
 }
 
-to_f64 :: fn(F :: u32, x: Fx(F)) -> f64 => x.raw.to(f64) / (i64(1) << F).to(f64)
+to_f64 :: fn(const F: u32, x: Fx(F)) -> f64 => x.raw.to(f64) / (i64(1) << F).to(f64)
 
 // Saturating arithmetic.
-add_sat :: fn(F :: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw +| b.raw)
-sub_sat :: fn(F :: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw -| b.raw)
+add_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw +| b.raw)
+sub_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw -| b.raw)
 
 // Wrapping arithmetic.
-add_wrap :: fn(F :: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw +% b.raw)
+add_wrap :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) => Fx(F)(raw: a.raw +% b.raw)
 
 // Checked arithmetic: null on overflow.
-add_checked :: fn(F :: u32, a, b: Fx(F)) -> ?Fx(F) {
+add_checked :: fn(const F: u32, a, b: Fx(F)) -> ?Fx(F) {
     r := a.raw +? b.raw else return null
     return Fx(F)(raw: r)
 }
 
-mul_checked :: fn(F :: u32, a, b: Fx(F)) -> ?Fx(F) {
+mul_checked :: fn(const F: u32, a, b: Fx(F)) -> ?Fx(F) {
     wide := i64(a.raw) * i64(b.raw)
     half: i64 = if F > 0 { i64(1) << (F - 1) } else { 0 }
     r := ((wide + half) >> F).checked(i32) else return null
     return Fx(F)(raw: r)
 }
 
-mul_sat :: fn(F :: u32, a, b: Fx(F)) -> Fx(F) {
+mul_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) {
     wide := i64(a.raw) * i64(b.raw)
     half: i64 = if F > 0 { i64(1) << (F - 1) } else { 0 }
     return Fx(F)(raw: ((wide + half) >> F).sat(i32))
 }
 
-div_sat :: fn(F :: u32, a, b: Fx(F)) -> Fx(F) {
+div_sat :: fn(const F: u32, a, b: Fx(F)) -> Fx(F) {
     num := i64(a.raw) << F
     return Fx(F)(raw: (num / i64(b.raw)).sat(i32))
 }
@@ -59,7 +59,7 @@ isqrt :: fn(n: u64) -> u64 {
     return x
 }
 
-sqrt_fx :: fn(F :: u32, a: Fx(F)) -> Fx(F) {
+sqrt_fx :: fn(const F: u32, a: Fx(F)) -> Fx(F) {
     if a.raw <= 0 { return Fx(F)(raw: 0) }
     wide := a.raw.wrap(u64) << F
     return Fx(F)(raw: isqrt(wide).to(i32))
@@ -93,7 +93,7 @@ sin_quarter :: fn(angle: Fx(16)) -> Fx(16) {
 Q16 :: Fx(16)
 Q8 :: Fx(8)
 
-show :: fn(F :: u32, x: Fx(F), digits: u32, buf: []u8) -> string => fmt.fixed(to_f64(F: F, x), digits, buf)
+show :: fn(const F: u32, x: Fx(F), digits: u32, buf: []u8) -> string => fmt.fixed(to_f64(F: F, x), digits, buf)
 
 main :: fn() needs Out {
     b1: [400]u8 = ---

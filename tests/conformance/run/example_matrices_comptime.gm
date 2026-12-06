@@ -4,18 +4,18 @@ Matrix :: struct(T: type, R: usize, C: usize) {
     cells: [R][C]T
 }
 
-zero_matrix :: fn(T: type, R, C :: usize) -> Matrix(T, R, C) where Num(T) {
+zero_matrix :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
     return Matrix(T, R, C)(cells: [R][C]T(fill: [C]T(fill: 0)))
 }
 
-identity :: fn(T: type, N :: usize) -> Matrix(T, N, N) where Num(T) {
+identity :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {
     m := zero_matrix(T, N, N)
     for i in 0..N { m.cells[i][i] = 1 }
     return m
 }
 
 // Dimensions are checked by the type system: (R x K) * (K x C) = (R x C).
-mul :: fn(T: type, R, K, C :: usize, a: Matrix(T, R, K), b: Matrix(T, K, C)) -> Matrix(T, R, C) where Num(T) {
+mul :: fn(T: type, const R, K, C: usize, a: Matrix(T, R, K), b: Matrix(T, K, C)) -> Matrix(T, R, C) where Num(T) {
     out := zero_matrix(T, R, C)
     for i in 0..R {
         for j in 0..C {
@@ -27,7 +27,7 @@ mul :: fn(T: type, R, K, C :: usize, a: Matrix(T, R, K), b: Matrix(T, K, C)) -> 
     return out
 }
 
-transpose :: fn(T: type, R, C :: usize, a: Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
+transpose :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) -> Matrix(T, C, R) where Num(T) {
     out := zero_matrix(T, C, R)
     for i in 0..R {
         for j in 0..C { out.cells[j][i] = a.cells[i][j] }
@@ -35,13 +35,13 @@ transpose :: fn(T: type, R, C :: usize, a: Matrix(T, R, C)) -> Matrix(T, C, R) w
     return out
 }
 
-trace :: fn(T: type, N :: usize, a: Matrix(T, N, N)) -> T where Num(T) {
+trace :: fn(T: type, const N: usize, a: Matrix(T, N, N)) -> T where Num(T) {
     t: T = 0
     for i in 0..N { t += a.cells[i][i] }
     return t
 }
 
-power :: fn(T: type, N :: usize, a: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) where Num(T) {
+power :: fn(T: type, const N: usize, a: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) where Num(T) {
     result := identity(T, N)
     base := a
     n := e
@@ -53,7 +53,7 @@ power :: fn(T: type, N :: usize, a: Matrix(T, N, N), e: u32) -> Matrix(T, N, N) 
     return result
 }
 
-show :: fn(T: type, R, C :: usize, a: Matrix(T, R, C)) needs Out {
+show :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) needs Out {
     for i in 0..R {
         for j in 0..C {
             if j > 0 { print(" ") }
@@ -95,7 +95,7 @@ count_primes :: fn(flags: [SIEVE_LIMIT]bool) -> u32 {
 
 PRIME_COUNT :: count_primes(COMPOSITE)
 
-pascal :: fn(N :: usize) -> [N][N]u64 {
+pascal :: fn(const N: usize) -> [N][N]u64 {
     t := [N][N]u64(fill: [N]u64(fill: 0))
     for i in 0..N {
         t[i][0] = 1

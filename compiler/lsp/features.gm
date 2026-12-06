@@ -342,7 +342,7 @@ signature_help :: fn(cx: ^const Ctx, file: source.FileId, off: u32) -> Value nee
     if before_end > 0 and t[before_end - 1] is '.' {
         kept := list(string)
         for p in params {
-            if not (p.ends_with(": type") or str.contains(p, " :: ")) { kept.push(p) }
+            if not (p.ends_with(": type") or p.starts_with("const ")) { kept.push(p) }
         }
         params = kept
         if params.len > 0 { _ = params.remove(0) }

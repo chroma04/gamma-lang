@@ -263,7 +263,7 @@ pub field :: fn(w: ^Writer, s: string) needs Alloc {
 
 /// Writes one field formatted like `print` (a number, say: `w.formatted("{:.2}", x)`), in
 /// quotes if the result needs them.
-pub formatted :: fn(A: type, w: ^Writer, template :: string, args: ..A) needs Alloc {
+pub formatted :: fn(A: type, w: ^Writer, const template: string, args: ..A) needs Alloc {
     separate(w)
     start := w.out.len
     w.out.write(template, ..args)

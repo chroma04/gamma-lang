@@ -62,7 +62,7 @@ pub ParseError :: union {
     BadDirection: string
 }
 
-sayf :: fn(A: type, template :: string, args: ..A) needs Narrate {
+sayf :: fn(A: type, const template: string, args: ..A) needs Narrate {
     buf: [256]u8 = ---
     b := str.builder(buf[..])
     b.write(template, ..args)

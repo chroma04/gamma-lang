@@ -22,7 +22,7 @@ expi :: fn(theta: f64) -> Complex => Complex(re: math.cos(theta), im: math.sin(t
 is_pow2 :: fn(n: usize) -> bool => n > 0 and n & (n - 1) is 0
 
 // In-place iterative FFT. `inverse` selects the sign of the exponent and applies 1/N scaling.
-fft :: fn(N :: usize, x: ^[N]Complex, inverse: bool) {
+fft :: fn(const N: usize, x: ^[N]Complex, inverse: bool) {
     @static_assert(is_pow2(N), "FFT length must be a power of two")
     // bit-reversal permutation
     j: usize = 0
@@ -60,7 +60,7 @@ fft :: fn(N :: usize, x: ^[N]Complex, inverse: bool) {
 }
 
 // Convolution of two integer sequences through the frequency domain.
-convolve :: fn(N :: usize, a, b: []const i64, out: []i64) {
+convolve :: fn(const N: usize, a, b: []const i64, out: []i64) {
     fa := [N]Complex(fill: cx(0.0, 0.0))
     fb := [N]Complex(fill: cx(0.0, 0.0))
     for i, v in enumerate(a) { fa[i] = cx(v.to(f64), 0.0) }

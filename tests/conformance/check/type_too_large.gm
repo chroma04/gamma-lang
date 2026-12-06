@@ -14,7 +14,7 @@ Aligned :: #align(9223372036854775808) struct { a: u8 } //~ ERROR `Aligned` is t
 U :: union { A: [9223372036854775807]u8, B: u8 } //~ ERROR `U` is too large
 G :: struct(T: type) { a: [4611686018427387904]T } //~ ERROR `G(u64)` is too large
 UseG :: G(u64)
-sized :: fn(N :: usize) -> usize {
+sized :: fn(const N: usize) -> usize {
     x: [N]u8 = ---
     return x.len
 }

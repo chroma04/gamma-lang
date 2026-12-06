@@ -2349,6 +2349,16 @@
     "type": "parameter",
     "named": true,
     "fields": {
+      "const": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "const",
+            "named": false
+          }
+        ]
+      },
       "default": {
         "multiple": false,
         "required": false,

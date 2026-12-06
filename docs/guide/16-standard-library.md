@@ -76,7 +76,7 @@ that text is 16 bytes
 A function that forwards to `print` or `@write` takes the values as a rest parameter (`args: ..A`, [chapter 6](06-functions.md#rest-parameters)) and passes them on with a spread. Its template is a compile-time parameter, so a mistake in it is reported at the call that wrote it:
 
 ```gamma
-shout :: fn(A: type, template :: string, args: ..A) needs Out {
+shout :: fn(A: type, const template: string, args: ..A) needs Out {
     print("!! ")
     print(template, ..args)
     print("\n")

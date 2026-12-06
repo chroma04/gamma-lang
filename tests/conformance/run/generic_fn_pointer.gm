@@ -1,7 +1,7 @@
 // A generic function given only its compile-time arguments is a function value (§16.7).
 double :: fn(T: type, x: T) -> T where Num(T) => x + x
 
-scale :: fn(k :: i32, x: i32) -> i32 => k * x
+scale :: fn(const k: i32, x: i32) -> i32 => k * x
 
 zero :: fn(T: type) -> T where Num(T) => 0
 

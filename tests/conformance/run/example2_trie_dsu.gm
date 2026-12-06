@@ -76,13 +76,13 @@ Dsu :: struct(N: usize) {
     size: [N]u32
 }
 
-dsu :: fn(N :: usize) -> Dsu(N) {
+dsu :: fn(const N: usize) -> Dsu(N) {
     d := Dsu(N)(parent: ---, size: [N]u32(fill: 1))
     for i in 0..N { d.parent[i] = i.to(u32) }
     return d
 }
 
-root_of :: fn(N :: usize, d: ^Dsu(N), x: u32) -> u32 {
+root_of :: fn(const N: usize, d: ^Dsu(N), x: u32) -> u32 {
     r := x
     while d.parent[usize(r)] is not r { r = d.parent[usize(r)] }
     cur := x
@@ -94,7 +94,7 @@ root_of :: fn(N :: usize, d: ^Dsu(N), x: u32) -> u32 {
     return r
 }
 
-union_of :: fn(N :: usize, d: ^Dsu(N), a, b: u32) -> bool {
+union_of :: fn(const N: usize, d: ^Dsu(N), a, b: u32) -> bool {
     ra := root_of(d, a)
     rb := root_of(d, b)
     if ra is rb { return false }

@@ -4,7 +4,7 @@ Ring :: struct(T: type, N: usize) {
     head: usize = 0
 }
 
-push :: fn(T: type, N :: usize, r: ^Ring(T, N), x: T) {
+push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) {
     r.items[r.head % N] = x
     r.head += 1
 }
@@ -13,7 +13,7 @@ Keyed :: struct(K: type, key: ?^fn(x: K) -> u64 = null) {
     k: K
 }
 
-hash_of :: fn(K: type, key :: ?^fn(x: K) -> u64, x: Keyed(K, key)) -> u64 {
+hash_of :: fn(K: type, const key: ?^fn(x: K) -> u64, x: Keyed(K, key)) -> u64 {
     f := key else return 0
     return f(x.k)
 }

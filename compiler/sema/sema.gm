@@ -77,7 +77,7 @@ pub ParamInfo :: struct {
     pub span: source.Span
     /// A default argument, evaluated at each call.
     pub default: ?^ast.Expr
-    /// For a type parameter (`T: type`) or a compile-time value parameter (`N :: usize`):
+    /// For a type parameter (`T: type`) or a compile-time value parameter (`const N: usize`):
     /// its identity in the signature's types.
     pub generic: ?u32
     /// A rest parameter `name: ..T` (§11.3).

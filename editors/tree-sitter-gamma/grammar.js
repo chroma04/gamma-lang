@@ -587,8 +587,9 @@ module.exports = grammar({
     ),
     _parameter: $ => choice($.parameter, '...', $._type_only_parameter),
     parameter: $ => seq(
+      optional(field('const', 'const')),
       field('name', $.identifier),
-      optional(seq(choice(':', '::', seq(':', field('rest', '..'))), field('type', $._type))),
+      optional(seq(choice(':', seq(':', field('rest', '..'))), field('type', $._type))),
       optional(seq('=', field('default', $._expression))),
     ),
     _type_only_parameter: $ => choice(

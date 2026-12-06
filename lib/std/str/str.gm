@@ -819,7 +819,7 @@ pub reset :: fn(b: ^Builder) {
 
 /// Appends `args` formatted by `template`, as `print` would write them (§21.6.1):
 /// `b.write("{} of {}", n, total)`. Traps like `push` if the result does not fit.
-pub write :: fn(A: type, b: ^Builder, template :: string, args: ..A) {
+pub write :: fn(A: type, b: ^Builder, const template: string, args: ..A) {
     @write(fn(bytes: []const u8) => push(b, bytes), template, ..args)
 }
 
@@ -830,7 +830,7 @@ pub write :: fn(A: type, b: ^Builder, template :: string, args: ..A) {
 /// Formatted text (§21.6.1) in memory from the current allocator (release it with
 /// `free`): `str.format("{}-{:03}", name, n)`. To append to a list instead, use
 /// `List(u8).write`.
-pub format :: fn(A: type, template :: string, args: ..A) -> []u8 needs Alloc {
+pub format :: fn(A: type, const template: string, args: ..A) -> []u8 needs Alloc {
     // As `List(u8).write`, written out: one function instead of two keeps programs
     // smaller. Calls with the same value types share this body whatever their templates.
     l := list(u8)

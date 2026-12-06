@@ -2,7 +2,7 @@
 // the argument of a generic type's or function's compile-time parameter (§11.8, §16.4).
 W :: struct(f: ^fn(a, b: ^const i32) -> bool) { x: u8 }
 top :: fn(a, b: ^const i32) -> bool => a^ > b^
-pick :: fn(f :: ^fn(a, b: ^const i32) -> bool) -> bool { x: i32 = 1; y: i32 = 2; return f(&x, &y) }
+pick :: fn(const f: ^fn(a, b: ^const i32) -> bool) -> bool { x: i32 = 1; y: i32 = 2; return f(&x, &y) }
 main :: fn() needs Out {
     fl :: fn(a, b: ^const i32) -> bool => a^ > b^
     p: ^fn(a, b: ^const i32) -> bool = fl

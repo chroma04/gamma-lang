@@ -376,7 +376,7 @@ Forgets everything appended, keeping the buffer.
 ### `write`
 
 ```gamma
-write :: fn(A: type, b: ^Builder, template :: string, args: ..A)
+write :: fn(A: type, b: ^Builder, const template: string, args: ..A)
 ```
 
 Appends `args` formatted by `template`, as `print` would write them (§21.6.1):
@@ -385,7 +385,7 @@ Appends `args` formatted by `template`, as `print` would write them (§21.6.1):
 ### `format`
 
 ```gamma
-format :: fn(A: type, template :: string, args: ..A) -> []u8 needs Alloc
+format :: fn(A: type, const template: string, args: ..A) -> []u8 needs Alloc
 ```
 
 Formatted text (§21.6.1) in memory from the current allocator (release it with
