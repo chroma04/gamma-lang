@@ -76,7 +76,7 @@ parse_stmt_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
             body := try p.parse_defer_body()
             return .Defer(is_err: is_err, body: new(body))
         }
-        .Keyword(.When) => return .When(new(try p.parse_when_stmt()))
+        .Keyword(.When) => return p.parse_expr_or_assign()
         .Keyword(.While) => return p.parse_while(null)
         .Punct(.LBrace) => return .Block(try p.parse_block())
         .Ident(_), .Underscore => return p.parse_name_stmt()
@@ -229,7 +229,8 @@ parse_defer_body :: fn(p: ^Parser) -> Abort!ast.Stmt needs Alloc {
 
 // ----- when -----
 
-parse_when_stmt :: fn(p: ^Parser) -> Abort!ast.WhenStmt needs Alloc {
+/// `when c { … } else { … }` in a body (§8.9): a statement, or an expression like `if`.
+parse_when_expr :: fn(p: ^Parser) -> Abort!ast.WhenExpr needs Alloc {
     start := p.lo()
     _ = p.bump()
     cond := box(try p.parse_head_expr())
@@ -237,12 +238,12 @@ parse_when_stmt :: fn(p: ^Parser) -> Abort!ast.WhenStmt needs Alloc {
     else_: ?ast.WhenElse = null
     if p.eat_kw(.Else) {
         if p.at_kw(.When) {
-            else_ = ast.WhenElse.When(new(try p.parse_when_stmt()))
+            else_ = ast.WhenElse.When(new(try p.parse_when_expr()))
         } else {
             else_ = ast.WhenElse.Block(try p.parse_block())
         }
     }
-    return ast.WhenStmt(cond: cond, then: then, else_: else_, span: p.span_from(start))
+    return ast.WhenExpr(cond: cond, then: then, else_: else_, span: p.span_from(start))
 }
 
 // ----- conditions, if, while -----

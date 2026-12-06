@@ -66,8 +66,9 @@ per line (its `spec` field lists the cited sections). A program is a `.gm` file 
   module: `str.trim(s)`, not `s.trim()`. `len` is a field: `s.len`.
 - **Nothing implicit:** no destructors (use `defer`), no hidden allocation (an allocating
   call is fallible and needs `Alloc`).
-- A block body returns with `return`; `=> expr` is a one-expression body. The last
-  expression of an `if`/`match` arm is its value.
+- Every block's value is its last expression: function bodies, `if`/`match`/`when`
+  branches, clause bodies, `x := { … }`. `return` leaves early; `=> expr` is a
+  one-expression body.
 - Newlines end statements, except inside `( )` and `[ ]`. Trailing commas are allowed.
   There is no string `+`/`++`: use `str.format` or `list(u8)` plus `.write`.
 

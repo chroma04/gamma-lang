@@ -148,7 +148,7 @@ when target.ptr_bits is 64 {
 }
 ```
 
-`when` may also appear among the fields of a `struct`, the variants of a `union`, and as a statement inside a function (where each branch is a block with its own scope):
+`when` may also appear among the fields of a `struct`, the variants of a `union`, and inside a function, where each branch is a block with its own scope and, as with `if`, the `when` is an expression whose value is the taken branch's value:
 
 ```gamma
 Stats :: struct {
@@ -164,8 +164,12 @@ mode_demo :: fn() needs Out {
     } else {
         print("checks are on\n")
     }
+    checks := when target.mode is .Fast { "off" } else { "on" }
+    print("checks: {}\n", checks)
 }
 ```
+
+Since only the taken branch is checked, the branches of a `when` expression may even have different types on different targets.
 
 The predeclared module `target` (no import needed) provides:
 

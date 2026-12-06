@@ -50,6 +50,18 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **Every block's value is its last expression (§8.1).** One rule now covers every block,
+  where before it held only in some places. A function's block body yields its last
+  expression as its result (§11.1): `fn(x: i64) -> i64 { y := x + 1; y * y }`, and an
+  `E!()` function may end with a call whose result it returns; `return` is for leaving
+  early. A block written where an expression is expected is an expression of its own,
+  with its own scope: `area := { w := width(s); w * height(s) }`. `when` in a function
+  body is an expression like `if`, whose value is the taken branch's
+  (`sep := when target.os is .Windows { "\\" } else { "/" }`, §8.9). A function literal
+  without `-> R` takes its return type from its `return`s and its block's value. Programs
+  that compiled before mean the same; the error that told a block body's last expression
+  to use `return` is gone. The tree-sitter grammar parses the new forms.
+
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
 - `gamma fix` adds a missing clause of a handler declaration that needs the effect it

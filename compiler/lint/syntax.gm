@@ -387,7 +387,6 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
         }
         .Expr(e) => w.expr(e)
         .Defer(_, body) => w.stmt(body)
-        .When(wh) => w.when_stmt(wh)
         .While(wl) => {
             w.cond(&wl.cond, true)
             for part in wl.cond.parts {
@@ -410,14 +409,14 @@ stmt :: fn(w: ^Walk, s: ^const ast.Stmt) needs Alloc {
     }
 }
 
-when_stmt :: fn(w: ^Walk, wh: ^const ast.WhenStmt) needs Alloc {
+when_expr :: fn(w: ^Walk, wh: ^const ast.WhenExpr) needs Alloc {
     w.facts.whens.push(wh.span)
     w.expr(wh.cond)
     w.block(&wh.then)
     if els := wh.else_ {
         match els {
             .Block(b) => w.block(&b)
-            .When(inner) => w.when_stmt(inner)
+            .When(inner) => w.when_expr(inner)
         }
     }
 }
@@ -536,6 +535,7 @@ expr :: fn(w: ^Walk, e: ^const ast.Expr) needs Alloc {
             w.pop_label(f.label)
         }
         .Block(b) => w.block(&b)
+        .When(wh) => w.when_expr(wh)
         .Return(?v) => {
             if x := v {
                 if .Tuple(elems) := x.kind and elems.len is 0 {

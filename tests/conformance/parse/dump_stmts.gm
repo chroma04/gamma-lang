@@ -40,6 +40,8 @@ f :: fn() {
     k.cancel()
     { nested := 1 }
     when A { a() } else when B { b() } else { c() }
+    v := { inner := 1; inner + 1 }
+    w := when A { 1 } else { 2 }
     lbl: while true { break lbl }
     #inline
     helper :: fn() { }

@@ -673,7 +673,7 @@ fn_body :: fn(cx: ^FnCx, body: ^const ast.FnBody) -> ^Expr needs Load {
     ret := cx.ret
     checked := match body^ {
         .Expr(e) => cx.coerce(cx.expr(e, ret), ret)
-        .Block(b) => cx.finish_block_body(cx.block(&b, false), &b)
+        .Block(b) => cx.finish_block_body(cx.body_block(&b, ret), &b)
     }
     return cx.declare_temps(0, checked)
 }
@@ -693,40 +693,46 @@ push_temps :: fn(cx: ^FnCx, mark: usize, stmts: ^List(tir.Stmt)) needs Alloc {
     cx.block_temps.truncate(mark)
 }
 
-/// A block body that has been checked: falling off the end of an `E!()` function returns
-/// success (§11.1); other non-unit functions must return a value.
+/// The block body of a function returning `ret`: its value, the value of its last
+/// expression (§8.1), is the function's result (§11.1). In a function returning `()` the
+/// value is unused, so the block is checked as statements and a discarded value is
+/// reported as one (§7.14).
+body_block :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) -> ^Expr needs Load {
+    if cx.s.tys.is_unit(ret) { return cx.block(b, false) }
+    return cx.block_expected(b, true, ret)
+}
+
+/// A block body that has been checked: its value is converted to the return type. A
+/// body that ends without a value gives `()`, which is an error unless `()` converts to
+/// the return type, as it does to `E!()` (§11.1).
 finish_block_body :: fn(cx: ^FnCx, block: ^Expr, b: ^const ast.Block) -> ^Expr needs Load {
     ret := cx.ret
     tys := &cx.s.tys
-    if .Result(_, ok) := tys.kind(ret) and tys.is_unit(ok) and tys.kind(block.ty) is not .Never {
-        span := source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi)
-        success := cx.coerce(unit(cx.s, span), ret)
-        stmts := list(tir.Stmt)
-        stmts.push(.Expr(block))
-        return block_typed(ret, stmts.items, success, b.span)
+    if tys.is_unit(ret) or tys.kind(block.ty) is .Never or tys.is_error(block.ty) { return block }
+    if not tys.is_unit(block.ty) or tail_is_value(b) { return cx.coerce_tail(block, ret) }
+    if cx.coercion_steps(block.ty, ret) is null {
+        cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret)))
+        return block
     }
-    if not tys.is_unit(ret) and tys.kind(block.ty) is not .Never { cx.missing_return(b, ret) }
+    return cx.coerce(block, ret)
+}
+
+/// `block` converted to `ty` by converting its value, so that a mismatch is reported at
+/// the expression that gives the value.
+coerce_tail :: fn(cx: ^FnCx, block: ^Expr, ty: Ty) -> ^Expr needs Load {
+    .Block(tb) := block.kind else return cx.coerce(block, ty)
+    t := tb.tail else return cx.coerce(block, ty)
+    tb.tail = cx.coerce_tail(t, ty)
+    block.ty = ty
     return block
 }
 
-/// Reports that a block body returning `ret` can end without a value.
-missing_return :: fn(cx: ^FnCx, b: ^const ast.Block, ret: Ty) needs Load {
-    if b.stmts.len > 0 {
-        if .Expr(e) := b.stmts[b.stmts.len - 1].kind and e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_)) {
-            k := cx.obligations.len
-            while k > 0 {
-                k -= 1
-                .UnitStatement(ty, span) := cx.obligations[k] else continue
-                if span is not e.span { continue }
-                t := cx.infer.resolve(cx.s, ty)
-                if cx.s.tys.is_unit(t) or cx.s.tys.kind(t) is .Never { continue }
-                _ = cx.obligations.remove(k)
-                cx.error(e.span, str.format("a block body's last expression is not its value: write `return …`, or `=> …` for a body that is one expression (this function returns `{}`)", cx.show(ret)))
-                return
-            }
-        }
-    }
-    cx.error(source.Span(file: b.span.file, lo: b.span.hi, hi: b.span.hi), str.format("function returning `{}` can reach the end of its body without returning a value", cx.show(ret)))
+/// Whether block `b` ends with an expression that is not control flow, so that a type
+/// mismatch is better reported at it than at the end of the block.
+tail_is_value :: fn(b: ^const ast.Block) -> bool {
+    last := b.stmts.last() else return false
+    .Expr(e) := last.kind else return false
+    return e.kind not in (.If(_), .Match(_), .For(_), .With(_), .Block(_), .When(_))
 }
 
 /// Checks a block. If `value` is true, the block's value is used: its final statement,
@@ -793,6 +799,12 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
                 tail = ex
                 break
             }
+            if .Block(inner) := s.kind {
+                ex := cx.block_expected(&inner, true, expected)
+                diverges = cx.s.tys.kind(ex.ty) is .Never
+                tail = ex
+                break
+            }
         }
         mark := cx.block_temps.len
         st := cx.stmt(s)
@@ -820,7 +832,6 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
         .While(w) => return .Expr(cx.while_loop(w.label, &w.cond, &w.body, s.span))
         .Block(b) => return .Expr(cx.block(&b, false))
         .Defer(is_err, body) => return cx.defer_stmt(is_err, body)
-        .When(w) => return .Expr(cx.when_stmt(w))
         .LetElse(_, value, _) => {
             cx.error(s.span, "a binding with a pattern that can fail must be a statement of a block")
             return .Expr(cx.expr(value, null))
@@ -828,14 +839,16 @@ stmt :: fn(cx: ^FnCx, s: ^const ast.Stmt) -> tir.Stmt needs Load {
     }
 }
 
-/// A `when` in a body (§3.6): only the branch its compile-time condition selects is
-/// checked.
-when_stmt :: fn(cx: ^FnCx, w: ^const ast.WhenStmt) -> ^Expr needs Load {
-    taken := body_when_cond(cx.s, cx.module, w.cond) else return unit(cx.s, w.span)
-    if taken { return cx.block(&w.then, false) }
+/// A `when` in a body (§8.9): only the branch its compile-time condition selects is
+/// checked, and its value is the `when`'s value if `value` is true. Like an `if` without
+/// `else`, a `when` without `else` has type `()` (§7.12).
+when_expr :: fn(cx: ^FnCx, w: ^const ast.WhenExpr, value_: bool, expected: ?Ty) -> ^Expr needs Load {
+    value := value_ and w.else_ is not null
+    taken := body_when_cond(cx.s, cx.module, w.cond) else return if value { error_expr(cx.s, w.span) } else { unit(cx.s, w.span) }
+    if taken { return cx.block_expected(&w.then, value, expected) }
     match w.else_ {
-        .Block(b) => return cx.block(&b, false)
-        .When(inner) => return cx.when_stmt(inner)
+        .Block(b) => return cx.block_expected(&b, value, expected)
+        .When(inner) => return cx.when_expr(inner, value, expected)
         null => return unit(cx.s, w.span)
     }
 }
@@ -907,6 +920,7 @@ stmt_expr :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ^Expr needs Load {
         .For(f) => cx.for_loop(f)
         .Match(m) => cx.match_expr(m, false, null)
         .With(w) => cx.with_expr(w, false, null)
+        .When(w) => cx.when_expr(w, false, null)
         _ => {
             errors := cx.s.l.diags.error_count()
             x := cx.expr(e, null)

@@ -73,6 +73,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         .Match(m) => return cx.match_expr(m, true, expect)
         .For(f) => return cx.for_loop(f)
         .Block(b) => return cx.block_expected(&b, true, expect)
+        .When(w) => return cx.when_expr(w, true, expect)
         .Return(v) => return cx.return_expr(v, span)
         .Return(null) => return cx.return_expr(null, span)
         .Break(b) => return cx.break_expr(b.label, b.value, span)

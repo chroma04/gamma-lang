@@ -195,11 +195,18 @@ literal_body :: fn(cx: ^FnCx, body: ^const ast.FnBody, ret: Ty, infer_ret: bool)
             return cx.coerce(cx.expr(e, ret), ret)
         }
         .Block(b) => {
-            block := cx.block(&b, false)
-            // The return type is that of the `return`s: `()` if none has a value.
-            if cx.open_ret {
-                cx.ret = cx.open_ty else cx.s.tys.unit()
-                cx.open_ret = false
+            if not cx.open_ret { return cx.finish_block_body(cx.body_block(&b, ret), &b) }
+            // The return type is that of the `return`s and the block's value: the first
+            // with a value fixes it, `()` if none has one (§11.1).
+            block := cx.block(&b, true)
+            cx.open_ret = false
+            tys := &cx.s.tys
+            if t := cx.open_ty {
+                cx.ret = t
+            } else if tys.kind(block.ty) is .Never or tys.is_error(block.ty) {
+                cx.ret = tys.unit()
+            } else {
+                cx.ret = block.ty
             }
             return cx.finish_block_body(block, &b)
         }

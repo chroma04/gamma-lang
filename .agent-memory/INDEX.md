@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-06, s103)
+## State (2026-12-06, s104)
 - `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -32,6 +32,9 @@
   s103 pain-point sweep (087): `const N: usize` params (Breaking; `N :: T` = error+fix),
   field-path contracts `#tied(r.f)`, mask `first()`, core byte `index_of` 3×, `break v`
   wraps into the `with`'s type; seed refreshed twice. pain-points.md "Open" is empty.
+  s104 blocks are expressions (088): function block bodies yield their last expression,
+  `x := { … }`, `when` expressions (`ExprKind.When`); seed NOT refreshed, so compiler/
+  and lib/ (built by the seed) may not use these forms until `tools/refresh-seed.sh` runs.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
@@ -64,7 +67,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s103
+- history.md      compact project history, s1–s104
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

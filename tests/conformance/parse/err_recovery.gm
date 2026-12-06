@@ -8,9 +8,9 @@ first :: fn() {
         1,
         2 3 //~ ERROR expected `)` to close the argument list
     )
-    c := if { } //~ ERROR expected an expression, found `{`
+    c := if { } //~ ERROR a block must be parenthesized in this position
     d := 5
-    for x in { } //~ ERROR expected an expression, found `{`
+    for x in { } //~ ERROR a block must be parenthesized in this position
     e := 6
     if a = b { } //~ ERROR expected `{` after the condition, found `=`; to compare values, use `is`
     g :: fn() = 5 //~ ERROR expected a newline or `;` after the statement, found `=`

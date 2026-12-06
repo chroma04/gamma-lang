@@ -1,10 +1,21 @@
 //! stage: check
-// A block body's last expression is not its value (§11.1): one error says how to return it.
-sq :: fn(x: i64) -> i64 { x * x }                   //~ ERROR a block body's last expression is not its value
+// A block body's value is its last expression (§11.1); it must convert to the return type.
+nothing :: fn() {}
+
+wrong :: fn() -> i64 { "text" }                     //~ ERROR expected `i64`, found `string`
+unit_value :: fn() -> i64 { nothing() }             //~ ERROR expected `i64`, found `()`
+no_value :: fn() -> i64 {
+    x := 1
+}                                                   //~ ERROR can reach the end of its body without returning a value
+// An `if` without `else` has type `()` (§7.12).
+maybe :: fn(c: bool) -> i64 {
+    if c { 1 }                                      //~ ERROR is unused
+}                                                   //~ ERROR can reach the end of its body without returning a value
+// The value of a `()` function's body is unused (§7.14).
+discarded :: fn() { 5 }                             //~ ERROR is unused
+
 main :: fn() {
-    f :: fn(x: i64) -> i64 {
-        y := x + 1
-        y * 2                                       //~ ERROR write `return …`
-    }
-    _ = f(1)
+    // A `when` without `else` has type `()`, like an `if` without `else`.
+    x: i64 = when target.ptr_bits is 64 { 1 }       //~ ERROR expected `i64`, found `()` //~ ERROR is unused
+    _ = x
 }

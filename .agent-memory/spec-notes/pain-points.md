@@ -8,6 +8,8 @@ Before flagging, check "Settled" below: those are decided.
   ones here with where, how often and the candidate fix.
 
 ## Settled — do not re-flag (reason)
+- Blocks valued in some places only (s104, user): every block's value is its last
+  expression now, incl. function bodies, `{…}` and `when` (decisions/088).
 - s103 sweep (decisions/087): mask `first()` added; `break v` wraps into the `with`'s
   `?T`/`E!T`; missing forwarding clause gets a fix-it (no default); `x else null` → `??S`
   rejected (uniform per type, §16.1); `--cpu` rejected (cflags/CFLAGS, guide 04);

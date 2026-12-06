@@ -15,8 +15,8 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- There are two body forms: a block `{ ... }` that uses `return`, or `=> expr` for a single expression whose value is returned.
-- `-> R` gives the return type. **If you omit it, a named top-level function returns `()`**; its return type is never inferred from the body. (A function literal or nested function written where no type is expected does take its return type from its body, and a literal passed to a parameter of function type takes it from that type.) With a block body, the end of the block must be unreachable (every path returns) unless the return type is `()`, in which case falling off the end returns `()`.
+- There are two body forms: a block `{ ... }`, or `=> expr` for a single expression. Either way the body's value is the result: like every block ([chapter 3](03-control-flow.md#blocks-are-expressions)), a block body's value is its last expression. `return` leaves early, from anywhere in the body.
+- `-> R` gives the return type. **If you omit it, a named top-level function returns `()`**; its return type is never inferred from the body. (A function literal or nested function written where no type is expected does take its return type from its body, and a literal passed to a parameter of function type takes it from that type.) A block body that ends without a value is an error unless the return type is `()`, or `E!()`, where ending is a success.
 - `needs …` lists the effects the function may perform ([chapter 7](07-effects.md)); omitting it means none.
 
 > **Common mistake: forgetting `-> R`.** The compiler takes the missing arrow at its word:
@@ -34,7 +34,7 @@ divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)
 
 split_demo :: fn() -> u32 {
     q, r := divmod(17, 5)
-    return q * 10 + r
+    q * 10 + r
 }
 ```
 

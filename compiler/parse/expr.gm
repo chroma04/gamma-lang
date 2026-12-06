@@ -687,6 +687,13 @@ parse_primary :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             try p.deny_in_head("a `for` expression")
             return p.parse_for(null)
         }
+        .Keyword(.When) => {
+            try p.deny_in_head("a `when` expression")
+            start := p.lo()
+            w := try p.parse_when_expr()
+            return p.mk_expr(.When(new(w)), p.span_from(start))
+        }
+        .Punct(.LBrace) => return p.parse_block_expr()
         .Keyword(.Return) => return p.parse_return()
         .Keyword(.Break) => return p.parse_break()
         .Keyword(.Continue) => return p.parse_continue()
@@ -828,8 +835,8 @@ parse_resume :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     return p.mk_expr(.Resume(ast.ResumeExpr(cont: box(k), value: value)), p.span_from(start))
 }
 
-/// A block used as an expression (match arm bodies, handler clause bodies,
-/// `else e => { … }`).
+/// A block used as an expression (`x := { … }`, match arm bodies, handler clause
+/// bodies, `else e => { … }`).
 parse_block_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
     try p.deny_in_head("a block")
     block := try p.parse_block()

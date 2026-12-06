@@ -297,7 +297,6 @@ dump_stmt :: fn(s: ^const Stmt) -> Sx needs Alloc {
         }
         .Expr(e) => return node1("expr", dump_expr(e))
         .Defer(is_err, body) => return node1(if is_err { "errdefer" } else { "defer" }, dump_stmt(body))
-        .When(w) => return dump_when_stmt(w)
         .While(w) => {
             v := list(Sx)
             if l := w.label { v.push(node1("label", ident_sx(l))) }
@@ -316,16 +315,16 @@ dump_stmt :: fn(s: ^const Stmt) -> Sx needs Alloc {
     }
 }
 
-dump_when_stmt :: fn(w: ^const WhenStmt) -> Sx needs Alloc {
+dump_when_expr :: fn(w: ^const WhenExpr) -> Sx needs Alloc {
     v := list(Sx)
     v.push(dump_expr(w.cond))
     v.push(dump_block(&w.then))
     match w.else_ {
         null => {}
         .Block(b) => v.push(node1("else", dump_block(&b)))
-        .When(inner) => v.push(node1("else", dump_when_stmt(inner)))
+        .When(inner) => v.push(node1("else", dump_when_expr(inner)))
     }
-    return node("when-stmt", v)
+    return node("when", v)
 }
 
 dump_cond :: fn(c: ^const Cond) -> Sx needs Alloc {
@@ -474,6 +473,7 @@ dump_expr :: fn(e: ^const Expr) -> Sx needs Alloc {
             return node("for", v)
         }
         .Block(b) => return dump_block(&b)
+        .When(w) => return dump_when_expr(w)
         .Return(null) => return node("return", v)
         .Return(x) => return node1("return", dump_expr(x))
         .Break(b) => {

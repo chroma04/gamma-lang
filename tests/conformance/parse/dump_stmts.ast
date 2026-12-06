@@ -43,16 +43,28 @@
           (expr (call (field (ident k) cancel)))
           (block
             (binding var nested (int 1)))
-          (when-stmt (ident A)
-            (block
-              (expr (call (ident a))))
-            (else
-              (when-stmt (ident B)
-                (block
-                  (expr (call (ident b))))
-                (else
+          (expr
+            (when (ident A)
+              (block
+                (expr (call (ident a))))
+              (else
+                (when (ident B)
                   (block
-                    (expr (call (ident c))))))))
+                    (expr (call (ident b))))
+                  (else
+                    (block
+                      (expr (call (ident c)))))))))
+          (binding var v
+            (block
+              (binding var inner (int 1))
+              (expr (binary + (ident inner) (int 1)))))
+          (binding var w
+            (when (ident A)
+              (block
+                (expr (int 1)))
+              (else
+                (block
+                  (expr (int 2))))))
           (while (label lbl) (cond (bool true))
             (block
               (expr (break (label lbl)))))

@@ -35,7 +35,22 @@ shout :: fn(loud: bool) -> string {
 }
 ```
 
-The value of a block is the value of its last statement if that is an expression.
+### Blocks are expressions
+
+The value of a block is the value of its last statement if that is an expression, and `()` otherwise. That one rule holds for every block: the branches of `if` and `match`, a function's body (whose value is the function's result, [chapter 6](06-functions.md)), and a block written on its own where a value is expected, which keeps its temporaries out of the surrounding scope:
+
+```gamma
+hypot_sq :: fn(x, y: i32) -> i32 {
+    sum := {
+        xx := x * x
+        yy := y * y
+        xx + yy
+    }
+    sum
+}
+```
+
+Where nothing uses a block's value, as with a block written as a statement or a loop body, it must be `()`: a stray value is reported as unused, exactly like an expression statement.
 
 ### Binding conditions
 
@@ -379,9 +394,9 @@ Rules to remember:
 - A **trap** does not run deferred statements. Traps are not an exception mechanism; they terminate the process (see [chapter 13](13-safety.md)).
 - `defer` in a loop body runs at the end of every iteration, because each iteration is a block.
 
-## Statement-level `when`
+## `when` in function bodies
 
-`when cond { ... } else { ... }` looks like `if`, but the condition is evaluated at compile time and the untaken branch is not even type-checked. It is the replacement for `#ifdef` and is covered in [chapter 11](11-compile-time.md).
+`when cond { ... } else { ... }` looks like `if`, but the condition is evaluated at compile time and the untaken branch is not even type-checked. It is the replacement for `#ifdef` and is covered in [chapter 11](11-compile-time.md). Like `if`, it is an expression: `sep := when target.os is .Windows { "\\" } else { "/" }`.
 
 ## Summary
 

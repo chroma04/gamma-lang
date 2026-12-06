@@ -132,11 +132,10 @@ pub StmtKind :: union {
     Binding: (attrs: []Attribute, binding: Binding)
     /// `p = e`, `p op= e`, `a, b = e`, `_ = e`.
     Assign: (places: []Expr, op: AssignOp, value: ^Expr)
-    /// An expression statement (including `return`, `break`, `for`, `if`, `with`, …).
+    /// An expression statement (including `return`, `break`, `for`, `if`, `with`, `when`, …).
     Expr: ^Expr
     /// `defer S` / `errdefer S`; the body is a block, expression or assignment statement.
     Defer: (is_err: bool, body: ^Stmt)
-    When: ^WhenStmt
     While: WhileStmt
     /// `pattern := value else fallback` with a refutable pattern (§4.5).
     LetElse: (pat: Pattern, value: ^Expr, fallback: ^Expr)
@@ -150,7 +149,7 @@ pub WhileStmt :: struct {
     pub body: Block
 }
 
-pub WhenStmt :: struct {
+pub WhenExpr :: struct {
     pub cond: ^Expr
     pub then: Block
     pub else_: ?WhenElse
@@ -159,7 +158,7 @@ pub WhenStmt :: struct {
 
 pub WhenElse :: union {
     Block: Block
-    When: ^WhenStmt
+    When: ^WhenExpr
 }
 
 pub AssignOp :: union {
@@ -280,7 +279,10 @@ pub ExprKind :: union {
     Match: ^MatchExpr
     With: ^WithExpr
     For: ^ForExpr
-    /// A block used as an expression: match arm bodies, clause bodies, `else e => {…}`.
+    /// `when c { … } else { … }` in a body (§8.9).
+    When: ^WhenExpr
+    /// A block used as an expression: `x := { … }`, match arm bodies, clause bodies,
+    /// `else e => {…}`.
     Block: Block
     Return: ?^Expr
     Break: BreakExpr

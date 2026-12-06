@@ -119,4 +119,4 @@
                       (params l m)
                       (block)))))
               (block)))
-          (when-stmt (binary is (ident T) (paren (struct))) (block)))))))
+          (expr (when (binary is (ident T) (paren (struct))) (block))))))))

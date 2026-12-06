@@ -425,7 +425,7 @@ when target.os is .Linux {
 - The conditions of a `when` must be compile-time constant `bool` expressions (§17). Exactly one branch (or none, if there is no `else`) is **taken**.
 - A top-level or struct-body `when` does not introduce a scope: the declarations in the taken branch are declared in the enclosing scope as if written there.
 - Declarations in untaken branches are parsed but not otherwise checked; names in them need not resolve.
-- `when` may appear at top level, among the fields of a `struct` body or the variants of a `union` body, and as a statement (§8.9).
+- `when` may appear at top level, among the fields of a `struct` body or the variants of a `union` body, and in a function body, as a statement or an expression (§8.9).
 - A `when` condition may not depend on a type parameter of an enclosing generic (§16.7).
 
 The predeclared module `target` (no import needed) provides compile-time constants describing the compilation target: `target.os` (a union: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding`), `target.arch` (`.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, `.Other`), `target.endian` (`.Little`, `.Big`), `target.ptr_bits` (an untyped integer constant), and `target.mode` (`.Debug`, `.Checked`, `.Safe`, `.Fast`).
@@ -1293,7 +1293,7 @@ Argument binding rules are in §11.3.
 
 ### 7.12 Conditional expressions
 
-`if` and `match` are expressions (§8.2, §8.6). Used as expressions, each branch's block yields its value: a block's value is the value of its final statement if that statement is an expression; otherwise `()`. All branches must have the same type after coercion (§6.4) to the expected type, if any. Without one, the type is that of the first branch that is not `never` and to which every other branch coerces, so `if c { str.format("{}", n)! } else { "none" }` is a `string` (`[]u8` coerces to `[]const u8`) and `if c { u8(1) } else { u32(2) }` a `u32`. If no branch type qualifies and the branches are arrays of one element type `T` (of different lengths), the type is `[]const T`, each array standing for a slice of it as at any coercion site (a temporary array is held as in §15.1): `if c { [_]i32(1) } else { [_]i32(1, 2) }`. Otherwise it is the type of the first branch that is not `never`, and the other branches must coerce to it. These are the **joins** of types that `in` (§7.7), `else` (§10.4) and `for` over a tuple (§8.4) use as well. An `if` without `else` has type `()`.
+`if`, `match` and `when` are expressions (§8.2, §8.6, §8.9). Used as expressions, each branch's block yields its value (§8.1). All branches (of a `when`, only the taken one) must have the same type after coercion (§6.4) to the expected type, if any. Without one, the type is that of the first branch that is not `never` and to which every other branch coerces, so `if c { str.format("{}", n)! } else { "none" }` is a `string` (`[]u8` coerces to `[]const u8`) and `if c { u8(1) } else { u32(2) }` a `u32`. If no branch type qualifies and the branches are arrays of one element type `T` (of different lengths), the type is `[]const T`, each array standing for a slice of it as at any coercion site (a temporary array is held as in §15.1): `if c { [_]i32(1) } else { [_]i32(1, 2) }`. Otherwise it is the type of the first branch that is not `never`, and the other branches must coerce to it. These are the **joins** of types that `in` (§7.7), `else` (§10.4) and `for` over a tuple (§8.4) use as well. An `if` or `when` without `else` has type `()`: its branches are statement blocks.
 
 ### 7.13 Function and handler literals
 
@@ -1315,13 +1315,27 @@ A **constant expression** is an expression whose value is computed at compile ti
 
 ```
 block     = '{' { statement terminator } [ statement ] '}'
-statement = binding | assignment | expr | defer_stmt | when_stmt | while_stmt
+statement = binding | assignment | expr | defer_stmt | while_stmt
           | 'return' [ expr ] | 'break' [ label ] [ expr ] | 'continue' [ label ]
 ```
 
 `return`, `break`, `continue` and `resume` are expressions of type `never` (§5.17), so they can appear as operands, most usefully after `else`: `n = n *? 10 else return !.TooBig`. An operand after `return`/`break` extends to the end of the enclosing expression.
 
-A block is a sequence of statements, each ended by a newline or `;` (§2.8). A block introduces a scope. The value of a block used as an expression is defined in §7.12.
+A block is a sequence of statements, each ended by a newline or `;` (§2.8). A block introduces a scope.
+
+**A block's value** is the value of its last statement if that statement is an expression (a nested block counts as one); otherwise it is `()`, or `never` if the end of the block is unreachable. This one rule applies to every block: a function's block body, whose value is the function's result (§11.1), an `if`, `match` or `when` branch (§7.12), a handler clause body (§12.5), a `with` body (§12.7), and a block written where an expression is expected, which is an expression of its own:
+
+```
+area := {
+    w := width(shape)
+    h := height(shape)
+    w * h
+}
+```
+
+Where a block's value is not used — a block in statement position, a loop body, a deferred block — it must be `()` or `never`, as for any expression statement (§7.14). In the heads of `if`, `while`, `for`, `match`, `with` and `when`, a block expression must be parenthesized (§A.7 rule 4).
+
+*Rationale:* a block is an expression everywhere, so there is one rule to learn instead of a list of places where the last line counts. `return` is for leaving early; a function that ends with its result just writes it.
 
 ### 8.2 `if`
 
@@ -1437,9 +1451,14 @@ A deferred statement:
 
 *Rationale:* cleanup must run to completion and cannot be interrupted, suspended, or turned into a second exit.
 
-### 8.9 Statement-level `when`
+### 8.9 `when` in bodies
 
-`when c { … } else { … }` inside a function is like `if` with a compile-time condition: only the taken branch is type-checked and compiled; untaken branches are parsed only. Each branch is a block with its own scope. It is not an expression.
+`when c { … } else { … }` inside a function is like `if` with a compile-time condition (§3.6): only the taken branch is type-checked and compiled; untaken branches are parsed only. Each branch is a block with its own scope. Like `if`, it is an expression: with an `else`, its value is the value of the taken branch's block, and its type is that block's type, so the branches may have different types on different targets; without one, its type is `()`.
+
+```
+SEPARATOR :: "/"
+separator :: fn() -> string => when target.os is .Windows { "\\" } else { SEPARATOR }
+```
 
 ### 8.10 Unreachable code
 
@@ -1645,9 +1664,9 @@ effect     = effect_ref                              // an effect, a named set (
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- `-> R` may be omitted when the return type is `()`. With a block body, the end of the block must be unreachable or the return type must be `()` or `E!()` (falling off the end returns `()`, which for `E!()` is a success). With an `=>` body, the expression's value is returned.
+- `-> R` may be omitted when the return type is `()`. With an `=>` body, the expression's value is returned. With a block body, the block's value (§8.1) is returned, converted to `R` as by `return`: `fn(x: i32) -> i32 { y := x + 1; y * y }`. A block that ends without a value gives `()`, which is an error unless `()` converts to `R`: for `E!()` it is a success, so an `E!()` function may simply end. In a function returning `()` the block's value is unused (§7.14). `return` is needed only to leave before the end.
 - A top-level function's signature is known before any body is checked, so it is never inferred: without `-> R` its return type is `()`.
-- A function literal without `-> R` and without an expected return type (from a parameter type or an annotation, §6.4) takes its return type from its body. With an `=>` body it is the type of the expression. With a block body it is the common type of the values of its `return` statements: the first `return e` gives the type and the others convert to it; a literal-only `return 0` takes the usual fallback (§6.1) unless another `return` constrains it; `return` without a value, or no `return` at all, means `()`. A block that can reach its end while some `return` has a value is the error of an ordinary block body above. This applies to nested functions `name :: fn …` (§11.8) as well, except that one which refers to itself must declare `-> R`, because its own type is not yet known inside its body. A literal with an expected function type or an explicit `-> R` is checked against that type and is not inferred.
+- A function literal without `-> R` and without an expected return type (from a parameter type or an annotation, §6.4) takes its return type from its body. With an `=>` body it is the type of the expression. With a block body it is the common type of the values of its `return` statements and of the block's own value: the first of these with a value gives the type (the `return`s come first, in order, then the block's value) and the others convert to it; a literal-only `return 0` takes the usual fallback (§6.1) unless another `return` constrains it; `return` without a value, and a block that ends without a value, mean `()`. This applies to nested functions `name :: fn …` (§11.8) as well, except that one which refers to itself must declare `-> R`, because its own type is not yet known inside its body. A literal with an expected function type or an explicit `-> R` is checked against that type and is not inferred.
 - The effect set after `needs` lists every effect the function may perform that it does not handle itself (§12.3), joined with `+`: `needs Alloc + Out`. Without `needs`, the function performs none. `needs not` is the empty set written out; it is allowed only on a foreign function, where leaving the clause out means `needs Sys` (§19.2).
 - Parameter types may be omitted only in a literal whose expected type is a known function type (e.g. an argument to a parameter of function type); they are then taken from it. When the expected return type is a type parameter still to be inferred, an `=>` literal without `-> R` has the type of its body expression, which determines that parameter: `people.sort_by_key(fn(p) => (p.last, p.first))` infers the key type.
 
@@ -1886,7 +1905,7 @@ handler Log for ^FileLogger needs Fs {
 - The first clause parameter (`self`) has type `T`; the rest are the operation's parameters (and for `ctl`, the continuation).
 - `needs A` declares the effects the clauses may perform; the effects performed by every clause body must be a subset of `A`, checked as for functions (§12.3). They are handled by the handlers in scope at the `with` that installs the handler, **outside** that `with` (a clause never handles its own performs). They count as effects performed by the `with` statement.
 - A handler declaration must appear in the module that declares `E` or the module that declares `T` (or, if `T` is `^S`/`^const S`, the module that declares `S`). For each `E` and `T` there is at most one declaration.
-- Clauses of a handler declaration have no enclosing function, so labeled `break`/`continue` and captures are not available. A clause body behaves like a function body of its own: `return v` (and `try`, §10.5) ends the clause with the value `v`, which is the clause's result exactly as if it were the body's last expression. Unlabeled `break` (for `esc` and `ctl` operations) exits the installing `with` (§12.7).
+- Clauses of a handler declaration have no enclosing function, so labeled `break`/`continue` and captures are not available. A clause body behaves like a function body of its own: its block's value (§8.1) is the clause's result, and `return v` (and `try`, §10.5) ends the clause early with the value `v`. Unlabeled `break` (for `esc` and `ctl` operations) exits the installing `with` (§12.7).
 - A value of type `T` used in `with` installs a handler for every effect `E` that has a declaration `handler E for T`.
 - **Generic types.** `handler(P1: K1, …) E for T { … }` declares handlers for every instance of a generic type: the parameters (type parameters `T: type` or compile-time values `N: usize`, as for generic types, §16.4) may appear in `E`, `T`, the effect set and the clause bodies, and each must appear in `T`. A value whose type matches `T` installs the declaration instantiated with the matching arguments; the clauses are checked once, like generic functions (§16.1). No type may match two declarations of one effect: a declaration for a specific type that a generic declaration of the same effect also matches is a compile error, and so are two generic declarations whose types could be the same type for some arguments (as `^Pair(T, u8)` and `^Pair(u8, T)` could). Finding a value's handlers is therefore a lookup, never a choice between candidates.
 
@@ -3580,7 +3599,6 @@ stmt          = { attribute } binding                           // §20.2 reject
               | place_list assign_op expr
               | '_' '=' expr
               | defer_stmt
-              | when_stmt
               | [ label ] while_stmt
               | [ label ] for_stmt
               | 'return' [ expr ]
@@ -3588,9 +3606,8 @@ stmt          = { attribute } binding                           // §20.2 reject
               | 'continue' [ IDENT ]
               | pattern ':=' expr 'else' expr                     // §4.5; not a plain name
               | intrinsic_call
-              | block                                             // a nested scope
+              | block                                             // a nested scope; its value, if last (§8.1)
               | expr
-when_stmt     = 'when' expr block [ 'else' ( block | when_stmt ) ]
 place_list    = expr { ',' expr }
 assign_op     = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '<<=' | '>>=' | '&=' | '|=' | '~='
               | '+%=' | '-%=' | '*%=' | '<<%=' | '+|=' | '-|=' | '*|=' | '<<|='
@@ -3638,11 +3655,13 @@ primary       = literal | IDENT | '_' | '---' | 'null' | 'true' | 'false'
               | type_only                                          // ?T, ^T, []T, [N]T, fn types, struct/union/effect literals
               | fn_lit | handler_lit | import_expr | foreign_block
               | if_expr | match_expr | with_expr | [ label ] for_stmt   // for is an expression, §13.2
+              | when_expr | block                                 // §8.9; a block is an expression, §8.1
               | intrinsic_call
               | jump_expr
 jump_expr     = 'return' [ expr ] | 'break' [ IDENT ] [ expr ] | 'continue' [ IDENT ]
               | 'resume' postfix_expr [ ',' expr ]                     // all have type never
 tuple_expr    = '(' ')' | '(' arg { ',' arg } [ ',' ] ')'          // not a lone '(' expr ')'; all named or all unnamed after spreads (§5.9)
+when_expr     = 'when' expr block [ 'else' ( block | when_expr ) ]
 if_expr       = 'if' cond block { 'else' 'if' cond block } [ 'else' ( block | IDENT '=>' ( block | expr ) ) ]
 match_expr    = 'match' expr '{' { NL } { arm NL { NL } } '}'
 arm           = pattern { ',' pattern } [ 'if' expr ] '=>' ( expr | block )
@@ -3673,7 +3692,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 1. **Statements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label. `IDENT ':'` followed by anything else begins a typed binding. `IDENT '::'`, `IDENT ':='` and `IDENT ','` begin bindings (or destructuring / multiple assignment, decided by the operator after the list). Otherwise the statement is an expression or assignment.
 2. **Pattern vs expression in conditions.** In `cond_part`, the parser first tries `pattern ':='`; if no `:=` follows at the same nesting depth, the part is an expression.
 3. **`!` after an operand.** In a type position (after `:` in a binding, parameter or field, after `->`, inside a function type, after `needs`), `!` is always the error-union operator. In an expression position, a `!` directly after an operand is ambiguous between the postfix unwrap `x!` and the error-union type `E!T`. If the token after the `!` can begin a type, the parser attempts to parse a type there; if that succeeds, it produces a single node `Bang(lhs, rhs)`, and otherwise the postfix unwrap `lhs!`. Name resolution decides a `Bang`: if `lhs` denotes a type it is `E!T`; otherwise it is `lhs!` followed by the postfix operators of `rhs`, whose leading parenthesized part is reinterpreted as an argument list (so `x!(a)` calls the unwrapped value). An attempted type parse fails on `x![i]`, `x!?.f` and `x!.f`, so those simply unwrap and continue. When the rhs is a type but `lhs` is a value (`x!?u8`), resolution reports an error.
-4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, union, effect or handler literal, a function literal with a block body, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.)
+4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a block, a struct, union, effect or handler literal, a function literal with a block body, or an `if`, `match`, `with`, `for` or `when` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.)
 5. **`fn` types vs literals.** In an expression position, `fn(...)` followed by `{`, `=>`, or `-> T {` / `-> T =>` (after an optional effect set and `where` clause) is a literal; otherwise it is a type.
 6. **`else` dispatch.** See §7.3.
 7. **`..` in arguments** is spread (§11.4). Ranges with missing bounds exist only inside index brackets.

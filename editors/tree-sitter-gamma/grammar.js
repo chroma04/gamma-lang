@@ -95,11 +95,16 @@ module.exports = grammar({
   ],
 
   conflicts: $ => [
+    [$._item, $._primary_expression],
+    [$._item, $._statement],
     [$._primary_expression, $.label],
     [$.label, $.named_element],
     [$.label, $.named_argument],
     [$.result_unwrap_expression, $.error_union_expression],
     [$.if_expression],
+    [$.when_expression],
+    [$.when_declaration, $.when_expression],
+    [$.block, $.declaration_block],
     [$.foreign_block, $.identifier],
     [$.handler_expression, $.identifier],
     [$.handler_declaration, $.identifier],
@@ -216,9 +221,7 @@ module.exports = grammar({
       $.short_declaration,
       $.assignment_statement,
       $.defer_statement,
-      $.when_statement,
       $.while_statement,
-      $.block,
       $._expression,
     ),
 
@@ -230,19 +233,23 @@ module.exports = grammar({
 
     defer_statement: $ => seq(
       choice('defer', 'errdefer'),
-      choice($.block, $.assignment_statement, $._expression),
+      choice($.assignment_statement, $._expression),
     ),
 
-    when_statement: $ => seq(
+    when_expression: $ => seq(
       'when',
       field('condition', $._expression),
       field('consequence', $.block),
-      optional(field('alternative', $.when_else_statement)),
+      repeat($.else_when_clause),
+      optional($.when_else_clause),
     ),
-    when_else_statement: $ => seq(
+    else_when_clause: $ => prec.dynamic(1, seq(
       'else',
-      choice($.when_statement, $.block),
-    ),
+      'when',
+      field('condition', $._expression),
+      field('consequence', $.block),
+    )),
+    when_else_clause: $ => prec.dynamic(1, seq('else', field('body', $.block))),
 
     while_statement: $ => seq(
       optional(seq(field('label', $.label), ':')),
@@ -324,6 +331,8 @@ module.exports = grammar({
       $.match_expression,
       $.with_expression,
       $.for_expression,
+      $.when_expression,
+      $.block,
       $.return_expression,
       $.break_expression,
       $.continue_expression,
@@ -371,8 +380,7 @@ module.exports = grammar({
       field('left', $._expression),
       'else',
       choice(
-        seq(field('capture', choice($.identifier, $.discard)), '=>', field('right', choice($.block, $._expression))),
-        field('right', $.block),
+        seq(field('capture', choice($.identifier, $.discard)), '=>', field('right', $._expression)),
         field('right', $._expression),
       ),
     )),
@@ -491,7 +499,7 @@ module.exports = grammar({
       'else',
       choice(
         field('body', $.block),
-        seq(field('capture', choice($.identifier, $.discard)), '=>', field('body', choice($.block, $._expression))),
+        seq(field('capture', choice($.identifier, $.discard)), '=>', field('body', $._expression)),
       ),
     )),
 
@@ -505,7 +513,7 @@ module.exports = grammar({
       field('pattern', commaSep1($._expression)),
       optional(seq('if', field('guard', $._expression))),
       '=>',
-      field('value', choice($.block, $._expression)),
+      field('value', $._expression),
     ),
 
     with_expression: $ => seq(
@@ -619,7 +627,7 @@ module.exports = grammar({
       field('name', $.identifier),
       field('parameters', $.clause_parameters),
       '=>',
-      field('body', choice($.block, $._expression)),
+      field('body', $._expression),
     ),
     clause_parameters: $ => seq('(', commaSep($.identifier), optional(','), ')'),
 

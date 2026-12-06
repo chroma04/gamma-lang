@@ -485,6 +485,7 @@ expr :: fn(w: ^Walker, e: ^const ast.Expr) needs Alloc {
         }
         .For(f) => w.for_expr(f)
         .Block(b) => w.block(&b)
+        .When(x) => w.when_expr(x)
         .Break(x) => {
             w.label_use(x.label)
             if v := x.value { w.expr(v) }
@@ -621,7 +622,6 @@ stmt :: fn(w: ^Walker, s: ^const ast.Stmt) needs Alloc {
         }
         .Expr(e) => w.expr(e)
         .Defer(_, body) => w.stmt(body)
-        .When(x) => w.when_stmt(x)
         .While(x) => {
             w.push_scope(x.body.span.hi)
             w.cond(&x.cond)
@@ -640,13 +640,13 @@ stmt :: fn(w: ^Walker, s: ^const ast.Stmt) needs Alloc {
     }
 }
 
-when_stmt :: fn(w: ^Walker, x: ^const ast.WhenStmt) needs Alloc {
+when_expr :: fn(w: ^Walker, x: ^const ast.WhenExpr) needs Alloc {
     w.expr(x.cond)
     w.block(&x.then)
     if el := x.else_ {
         match el {
             .Block(b) => w.block(&b)
-            .When(x2) => w.when_stmt(x2)
+            .When(x2) => w.when_expr(x2)
         }
     }
 }

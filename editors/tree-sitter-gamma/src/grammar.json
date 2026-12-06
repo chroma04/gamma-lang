@@ -841,15 +841,7 @@
         },
         {
           "type": "SYMBOL",
-          "name": "when_statement"
-        },
-        {
-          "type": "SYMBOL",
           "name": "while_statement"
-        },
-        {
-          "type": "SYMBOL",
-          "name": "block"
         },
         {
           "type": "SYMBOL",
@@ -984,10 +976,6 @@
           "members": [
             {
               "type": "SYMBOL",
-              "name": "block"
-            },
-            {
-              "type": "SYMBOL",
               "name": "assignment_statement"
             },
             {
@@ -998,7 +986,7 @@
         }
       ]
     },
-    "when_statement": {
+    "when_expression": {
       "type": "SEQ",
       "members": [
         {
@@ -1022,15 +1010,18 @@
           }
         },
         {
+          "type": "REPEAT",
+          "content": {
+            "type": "SYMBOL",
+            "name": "else_when_clause"
+          }
+        },
+        {
           "type": "CHOICE",
           "members": [
             {
-              "type": "FIELD",
-              "name": "alternative",
-              "content": {
-                "type": "SYMBOL",
-                "name": "when_else_statement"
-              }
+              "type": "SYMBOL",
+              "name": "when_else_clause"
             },
             {
               "type": "BLANK"
@@ -1039,27 +1030,59 @@
         }
       ]
     },
-    "when_else_statement": {
-      "type": "SEQ",
-      "members": [
-        {
-          "type": "STRING",
-          "value": "else"
-        },
-        {
-          "type": "CHOICE",
-          "members": [
-            {
+    "else_when_clause": {
+      "type": "PREC_DYNAMIC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "else"
+          },
+          {
+            "type": "STRING",
+            "value": "when"
+          },
+          {
+            "type": "FIELD",
+            "name": "condition",
+            "content": {
               "type": "SYMBOL",
-              "name": "when_statement"
-            },
-            {
+              "name": "_expression"
+            }
+          },
+          {
+            "type": "FIELD",
+            "name": "consequence",
+            "content": {
               "type": "SYMBOL",
               "name": "block"
             }
-          ]
-        }
-      ]
+          }
+        ]
+      }
+    },
+    "when_else_clause": {
+      "type": "PREC_DYNAMIC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "else"
+          },
+          {
+            "type": "FIELD",
+            "name": "body",
+            "content": {
+              "type": "SYMBOL",
+              "name": "block"
+            }
+          }
+        ]
+      }
     },
     "while_statement": {
       "type": "SEQ",
@@ -1401,6 +1424,14 @@
         {
           "type": "SYMBOL",
           "name": "for_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "when_expression"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "block"
         },
         {
           "type": "SYMBOL",
@@ -1758,28 +1789,11 @@
                     "type": "FIELD",
                     "name": "right",
                     "content": {
-                      "type": "CHOICE",
-                      "members": [
-                        {
-                          "type": "SYMBOL",
-                          "name": "block"
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "_expression"
-                        }
-                      ]
+                      "type": "SYMBOL",
+                      "name": "_expression"
                     }
                   }
                 ]
-              },
-              {
-                "type": "FIELD",
-                "name": "right",
-                "content": {
-                  "type": "SYMBOL",
-                  "name": "block"
-                }
               },
               {
                 "type": "FIELD",
@@ -2912,17 +2926,8 @@
                     "type": "FIELD",
                     "name": "body",
                     "content": {
-                      "type": "CHOICE",
-                      "members": [
-                        {
-                          "type": "SYMBOL",
-                          "name": "block"
-                        },
-                        {
-                          "type": "SYMBOL",
-                          "name": "_expression"
-                        }
-                      ]
+                      "type": "SYMBOL",
+                      "name": "_expression"
                     }
                   }
                 ]
@@ -3097,17 +3102,8 @@
           "type": "FIELD",
           "name": "value",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "block"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_expression"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         }
       ]
@@ -4289,17 +4285,8 @@
           "type": "FIELD",
           "name": "body",
           "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "block"
-              },
-              {
-                "type": "SYMBOL",
-                "name": "_expression"
-              }
-            ]
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         }
       ]
@@ -6224,6 +6211,14 @@
   ],
   "conflicts": [
     [
+      "_item",
+      "_primary_expression"
+    ],
+    [
+      "_item",
+      "_statement"
+    ],
+    [
       "_primary_expression",
       "label"
     ],
@@ -6241,6 +6236,17 @@
     ],
     [
       "if_expression"
+    ],
+    [
+      "when_expression"
+    ],
+    [
+      "when_declaration",
+      "when_expression"
+    ],
+    [
+      "block",
+      "declaration_block"
     ],
     [
       "foreign_block",

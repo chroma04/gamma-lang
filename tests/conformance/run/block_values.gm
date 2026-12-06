@@ -1,0 +1,68 @@
+// Every block's value is its last expression (§7.12): function bodies (§11.1), blocks
+// used as expressions (§8.1) and `when` (§8.9), as for `if` and `match` arms.
+E :: union { Negative }
+
+square :: fn(x: i64) -> i64 { x * x }
+
+/// A literal value is typed by the return type.
+seven :: fn() -> u8 { 7 }
+
+sign :: fn(n: i64) -> string {
+    if n < 0 { return "negative" }
+    if n is 0 { "zero" } else { "positive" }
+}
+
+/// A body that ends without a value is a success of `E!()`.
+check :: fn(n: i64) -> E!() {
+    if n < 0 { return !.Negative }
+}
+
+/// The last call's result is the function's result.
+check_twice :: fn(a, b: i64) -> E!() {
+    try check(a)
+    check(b)
+}
+
+half :: fn(n: i64) -> ?i64 {
+    if n % 2 is not 0 { return null }
+    n / 2
+}
+
+separator :: fn() -> string {
+    when target.os is .Windows { "\\" } else { "/" }
+}
+
+/// A nested block as the last statement gives the value.
+scoped :: fn(n: i64) -> i64 {
+    {
+        doubled := n * 2
+        doubled + 1
+    }
+}
+
+main :: fn() needs Out {
+    print("{} {} {} {}\n", square(5), seven(), sign(-3), sign(0))
+    print("{} {} {}\n", check(1) is !.Negative, check_twice(1, -1) is !.Negative, check_twice(1, 2) is !_)
+    print("{} {}\n", half(8)!, half(3) is null)
+    print("{} {}\n", separator().len, scoped(4))
+
+    // A block used as an expression has its own scope.
+    area := {
+        w := 3
+        h := 4
+        w * h
+    }
+    print("{}\n", area)
+
+    // `when` as an expression: only the taken branch is checked.
+    bits := when target.ptr_bits is 64 { u32(64) } else { u32(32) }
+    print("{}\n", bits is target.ptr_bits)
+
+    // A literal without `-> R` takes its return type from its `return`s and its value.
+    bump := fn(x: i64) { x + 1 }
+    clamp := fn(x: i64) {
+        if x > 10 { return i64(10) }
+        x
+    }
+    print("{} {} {}\n", bump(1), clamp(50), clamp(3))
+}

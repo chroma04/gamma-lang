@@ -720,7 +720,7 @@ f :: fn() {
             (integer_literal)))))))
 
 ================================================================================
-Statement-level when
+when in a function body
 ================================================================================
 
 f :: fn() {
@@ -741,7 +741,7 @@ f :: fn() {
     (function_expression
       (parameters)
       (block
-        (when_statement
+        (when_expression
           (binary_expression
             (field_expression
               (identifier)
@@ -752,20 +752,68 @@ f :: fn() {
             (call_expression
               (identifier)
               (arguments)))
-          (when_else_statement
-            (when_statement
-              (binary_expression
-                (field_expression
-                  (identifier)
-                  (identifier))
-                (variant_expression
-                  (identifier)))
+          (else_when_clause
+            (binary_expression
+              (field_expression
+                (identifier)
+                (identifier))
+              (variant_expression
+                (identifier)))
+            (block
+              (call_expression
+                (identifier)
+                (arguments))))
+          (when_else_clause
+            (block
+              (call_expression
+                (identifier)
+                (arguments)))))))))
+
+================================================================================
+Blocks and when as expressions
+================================================================================
+
+f :: fn() -> i32 {
+    area := {
+        w := 3
+        w * 4
+    }
+    sep := when target.os is .Windows { 1 } else { 2 }
+    area + sep
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (identifier)
+      (block
+        (short_declaration
+          (identifier)
+          (block
+            (short_declaration
+              (identifier)
+              (integer_literal))
+            (binary_expression
+              (identifier)
+              (integer_literal))))
+        (short_declaration
+          (identifier)
+          (when_expression
+            (binary_expression
+              (field_expression
+                (identifier)
+                (identifier))
+              (variant_expression
+                (identifier)))
+            (block
+              (integer_literal))
+            (when_else_clause
               (block
-                (call_expression
-                  (identifier)
-                  (arguments)))
-              (when_else_statement
-                (block
-                  (call_expression
-                    (identifier)
-                    (arguments)))))))))))
+                (integer_literal)))))
+        (binary_expression
+          (identifier)
+          (identifier))))))
