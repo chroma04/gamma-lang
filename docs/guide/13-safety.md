@@ -51,7 +51,7 @@ The language gives you safe alternatives for nearly every checked operation, so 
 
 ```gamma
 at :: fn(xs: []const i32, i: usize) -> i32 {
-    return xs[i]                     // traps if i >= xs.len (UB in Fast)
+    xs[i]                     // traps if i >= xs.len (UB in Fast)
 }
 
 at_or_zero :: fn(xs: []const i32, i: usize) -> i32 => xs.get(i) else 0
@@ -72,7 +72,7 @@ Division by zero is not recoverable at the operator, so check first or use a fun
 divide :: fn(a, b: i32) -> ?i32 {
     if b is 0 { return null }
     if a is -2147483648 and b is -1 { return null }      // MIN / -1 overflows
-    return a / b
+    a / b
 }
 ```
 
@@ -106,7 +106,7 @@ level_name :: fn(n: u8) -> string => match n {
 ```gamma
 first_of :: fn(xs: []const u8) -> u8 {
     assert(xs.len > 0, "first_of needs a non-empty slice")
-    return xs[0]
+    xs[0]
 }
 ```
 

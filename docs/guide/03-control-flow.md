@@ -31,7 +31,7 @@ sign :: fn(x: i32) -> i32 => if x < 0 { -1 } else if x > 0 { 1 } else { 0 }
 
 shout :: fn(loud: bool) -> string {
     greeting := if loud { "HELLO" } else { "hello" }
-    return greeting
+    greeting
 }
 ```
 
@@ -59,7 +59,7 @@ The most important form of `if` replaces C's "test for NULL, then use" pattern. 
 ```gamma
 lookup :: fn(id: u32) -> ?string {
     if id is 1 { return "ada" }
-    return null
+    null
 }
 
 greet :: fn(id: u32) needs Out {
@@ -82,7 +82,7 @@ Shape :: union {
 
 radius_of :: fn(s: Shape) -> f32 {
     if .Circle(r) := s { return r }
-    return 0
+    0
 }
 ```
 
@@ -93,7 +93,7 @@ long_name :: fn(id: u32) -> bool {
     if name := lookup(id) and name.len > 3 {
         return true
     }
-    return false
+    false
 }
 ```
 
@@ -106,7 +106,7 @@ ParseError :: union { Empty, BadDigit }
 
 digit_value :: fn(c: u8) -> ParseError!u8 {
     if c in '0'..='9' { return c - '0' }
-    return !.BadDigit
+    !.BadDigit
 }
 
 show :: fn(c: u8) needs Out {
@@ -125,7 +125,7 @@ When a mismatch should leave the function (or loop) early, a pattern binding wit
 ```gamma
 area :: fn(s: Shape) -> ?f64 {
     .Circle(r) := s else return null
-    return 3.14159 * r * r
+    3.14159 * r * r
 }
 ```
 
@@ -147,7 +147,7 @@ collatz_steps :: fn(start: u64) -> u32 {
         }
         steps += 1
     }
-    return steps
+    steps
 }
 ```
 
@@ -159,7 +159,7 @@ sum_all :: fn(first: ?u32, rest: []const u32) -> u32 {
     if f := first { total += f }
     cur := rest.cursor()
     while x := cur.next() { total += x }
-    return total
+    total
 }
 ```
 
@@ -211,7 +211,7 @@ first_zero_row :: fn(grid: [4][4]u8) -> ?usize {
             }
         }
     }
-    return found
+    found
 }
 ```
 
@@ -371,7 +371,7 @@ copy_into :: fn(src: []const u8) -> usize needs Alloc {
     n := src.len
     if n > buf.len { n = buf.len }
     buf[0..n].copy_from(src[0..n])
-    return n
+    n
 }
 ```
 
@@ -384,7 +384,7 @@ make_pair :: fn() -> (a: []u8, b: []u8) needs Alloc {
     first := make(u8, 64)
     errdefer free(first)              // only if we fail after this point
     second := make(u8, 64)        // if this fails, `first` is freed
-    return (first, second)
+    (first, second)
 }
 ```
 

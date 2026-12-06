@@ -131,6 +131,7 @@ are not checked, a name written anywhere in a `when` is never reported as unused
 | `needless-index-conversion` | `usize(i)` as an index or slice bound where `i` has an unsigned type already: an index may have any unsigned type (§7.9). | `a[usize(i)]` → `a[i]` |
 | `needless-qualified-member` | a variant written with its type, `T.V`, as a member of an inline tuple on the right of `in`, where the element on the left has the type `T` already (§7.7) | `x in (T.A, T.B)` → `x in (.A, .B)` |
 | `needless-unit-return` | `return ()`, which `return` alone means (§8.7) | `return` |
+| `needless-return` | a `return` that ends a function's block body, whose value is returned without it (§11.1). A value that begins with `.name` keeps its `return`, since alone on its line it would continue the line before (§2.8) | `return x` → `x`; a bare `return` is removed |
 | `unnecessary-parens` | parentheses around a whole condition, matched or iterated value, initializer, assigned or returned value (kept where they span several lines, or around a construct with `{` in the head of an `if`, `while`, `for` or `match`, where they are needed) | the parentheses are removed |
 | `prefer-immutable` (allowed by default) | a variable declared with `:=` that is never assigned, nor borrowed or sliced mutably, so `::` would do | `:=` → `::`; no fix for `x: T = e`, nor where the initializer is a literal or a call with literal arguments, which `::` would evaluate at compile time |
 

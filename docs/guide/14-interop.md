@@ -43,7 +43,7 @@ libc :: foreign "c" {
 
 div_demo :: fn() -> c.c_int {
     d := libc.div(17, 5)      // d.quot is 3, d.rem is 2
-    return d.quot + d.rem
+    d.quot + d.rem
 }
 ```
 
@@ -80,7 +80,7 @@ Narrowing at the boundary is never implicit. A Gamma `usize` length does not bec
 
 ```gamma
 c_len :: fn(n: usize) -> c.c_uint {
-    return n.checked(c.c_uint) else trap("length does not fit")
+    n.checked(c.c_uint) else trap("length does not fit")
 }
 ```
 
@@ -96,7 +96,7 @@ cmp_i32 :: fn(a, b: rawptr) -> c.c_int {
     y := b.cast(^const i32)^
     if x < y { return -1 }
     if x > y { return 1 }
-    return 0
+    0
 }
 
 sort_with_c :: fn() needs Sys {
@@ -128,7 +128,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 {
     for i in 0..len {
         sum = sum +% u32(data[i])       // unchecked many-pointer indexing: C vouches for len
     }
-    return sum
+    sum
 }
 ```
 
@@ -200,7 +200,7 @@ Mode :: #bits(u16) struct {
 
 mode_demo :: fn() -> u16 {
     m := Mode(read: true, write: true, exec: false, kind: 3)
-    return u16(m)                       // 27: bits 0 and 1, and 3 in bits 3 to 6
+    u16(m)                       // 27: bits 0 and 1, and 3 in bits 3 to 6
 }
 ```
 
@@ -218,7 +218,7 @@ Word :: #c_union union {
 
 float_bits :: fn(x: f32) -> u32 {
     w := Word(as_f32: x)
-    return w.as_u32
+    w.as_u32
 }
 ```
 
@@ -233,7 +233,7 @@ Top-level bindings are immutable. Mutable static storage exists only through `#g
 
 next_request :: fn() -> u32 needs Sys {
     request_count += 1
-    return request_count
+    request_count
 }
 ```
 
@@ -258,7 +258,7 @@ Atomics do not require `Sys`; they are memory operations on memory the function 
 
 ```gamma
 increment :: fn(counter: ^u32) -> u32 {
-    return @atomic_add(counter, 1, .SeqCst)         // returns the previous value
+    @atomic_add(counter, 1, .SeqCst)         // returns the previous value
 }
 
 lock :: fn(flag: ^u32) {
@@ -283,7 +283,7 @@ UART_BASE :: usize(0x1000_0000)
 
 uart_ready :: fn() -> bool needs Sys {
     status := UART_BASE.to_ptr(^const u32) else return false
-    return @volatile_load(status) & 1 is 1
+    @volatile_load(status) & 1 is 1
 }
 
 uart_write :: fn(byte: u8) needs Sys {
@@ -298,7 +298,7 @@ uart_write :: fn(byte: u8) needs Sys {
 add :: fn(a, b: u32) -> u32 needs Sys {
     r := a
     @asm("addl %1, %0", ("+r", &r), ("r", b), "cc")   // x86-64
-    return r
+    r
 }
 
 barrier :: fn() needs Sys => @asm("", (), (), "memory")

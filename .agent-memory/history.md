@@ -132,4 +132,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   (seed refreshed), byte `index_of` in core, `break` wrapping, forwarding-clause fix-it;
   rejected with reasons: `??S` flattening, `--cpu`, Debug helper frames, `fn(sink)`.
 - s104 (user: generalize blocks as expressions): decisions/088. Function block bodies,
-  `x := { … }` and `when` expressions; tree-sitter grammar; no style lint, no seed refresh.
+  `x := { … }` and `when` expressions; tree-sitter grammar. Then (user) lint
+  `needless-return` + migration of compiler/lib/examples/harness, tail lowered to sunk
+  `return`s (errdefer, in-place results), seed refreshed.

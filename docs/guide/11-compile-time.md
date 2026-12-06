@@ -26,7 +26,7 @@ crc_table :: fn(poly: u32) -> [256]u32 {
         table[n] = c
         n += 1
     }
-    return table
+    table
 }
 
 CRC_TABLE :: crc_table(0xEDB88320)
@@ -37,7 +37,7 @@ crc32 :: fn(data: []const u8) -> u32 {
         idx := (crc ~ u32(b)) & 0xFF
         crc = (crc >> 8) ~ CRC_TABLE[idx]
     }
-    return crc ~ 0xFFFFFFFF
+    crc ~ 0xFFFFFFFF
 }
 ```
 
@@ -69,7 +69,7 @@ lookup_demo :: fn() -> u32 {
     buf: [LINE_MAX]u8 = ---              // array length: required at compile time
     table :: crc_table(0x82F63B78)       // opportunistic: computed now if it fits the budget
     buf[0] = 1
-    return table[1] +% u32(buf[0])
+    table[1] +% u32(buf[0])
 }
 ```
 
@@ -87,7 +87,7 @@ local_demo :: fn() -> usize {
     row: Row = Row(fill: 2)
     total := grid.len + row.len          // 9 + 4
     when K is 4 { total += 1 }
-    return total                         // 14
+    total                         // 14
 }
 ```
 

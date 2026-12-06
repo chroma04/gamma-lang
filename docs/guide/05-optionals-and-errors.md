@@ -26,7 +26,7 @@ first_even :: fn(xs: []const i32) -> ?i32 {
     for x in xs {
         if x % 2 is 0 { return x }       // an i32 becomes a present ?i32
     }
-    return null
+    null
 }
 ```
 
@@ -62,7 +62,7 @@ first_or_report :: fn(xs: []const i32) -> i32 needs Out {
         print("no even number\n")
         return -1
     }
-    return n
+    n
 }
 ```
 
@@ -78,7 +78,7 @@ first_or_report :: fn(xs: []const i32) -> i32 needs Out {
 Server :: struct { port: ?u16 }
 
 port_of :: fn(servers: []const Server, i: usize) -> u16 {
-    return servers.get(i)?.port else 8080
+    servers.get(i)?.port else 8080
 }
 
 main :: fn() needs Out {
@@ -99,7 +99,7 @@ In a function that itself returns an optional, `try x` unwraps a present value a
 sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
     x := try first_even(a)
     y := try first_even(b)
-    return x + y
+    x + y
 }
 ```
 
@@ -115,7 +115,7 @@ Several operations produce an optional so that "did it work" is a value rather t
 ```gamma
 scaled :: fn(xs: []const u16, i: usize, k: u16) -> u16 {
     x := xs.get(i) else return 0
-    return x *? k else 65535         // saturate to the maximum on overflow
+    x *? k else 65535         // saturate to the maximum on overflow
 }
 ```
 
@@ -137,7 +137,7 @@ parse_u16 :: fn(s: string) -> ParseError!u16 {
         if c not in '0'..='9' { return !.BadDigit(i) }    // `i` says where
         n = n *? 10 +? u16(c - '0') else return !.TooBig
     }
-    return n                                              // wraps as a success
+    n                                              // wraps as a success
 }
 ```
 
@@ -204,7 +204,7 @@ ConfigError :: union { Parse: ParseError, Missing }
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
     s := text else return !.Missing
-    return try parse_u16(s)             // a ParseError becomes ConfigError.Parse
+    try parse_u16(s)             // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
@@ -221,7 +221,7 @@ Both :: union { First: ParseError, Second: ParseError }
 
 pick_first :: fn(s: string) -> Both!u16 {
     value := parse_u16(s) else e => return !.First(e)
-    return value
+    value
 }
 ```
 
@@ -233,12 +233,12 @@ LoadError :: union { ..ReadError, ..ParseError, Missing }
 
 read :: fn(name: string) -> ReadError!string {
     if name.len is 0 { return !.NotFound(name) }
-    return "8080"
+    "8080"
 }
 
 load :: fn(name: string) -> LoadError!u16 {
     text := try read(name)              // ReadError.NotFound becomes LoadError.NotFound
-    return try parse_u16(text)          // ParseError.Empty becomes LoadError.Empty
+    try parse_u16(text)          // ParseError.Empty becomes LoadError.Empty
 }
 ```
 

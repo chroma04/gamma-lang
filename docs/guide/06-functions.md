@@ -15,7 +15,7 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- There are two body forms: a block `{ ... }`, or `=> expr` for a single expression. Either way the body's value is the result: like every block ([chapter 3](03-control-flow.md#blocks-are-expressions)), a block body's value is its last expression. `return` leaves early, from anywhere in the body.
+- There are two body forms: a block `{ ... }`, or `=> expr` for a single expression. Either way the body's value is the result: like every block ([chapter 3](03-control-flow.md#blocks-are-expressions)), a block body's value is its last expression. `return` leaves early, from anywhere in the body; ending a body with its value rather than with `return` is the usual style (`gamma lint` rule `needless-return`). A value that starts with a variant, `.Name`, keeps its `return` at the end of a body: on a line of its own it would continue the line before.
 - `-> R` gives the return type. **If you omit it, a named top-level function returns `()`**; its return type is never inferred from the body. (A function literal or nested function written where no type is expected does take its return type from its body, and a literal passed to a parameter of function type takes it from that type.) A block body that ends without a value is an error unless the return type is `()`, or `E!()`, where ending is a success.
 - `needs …` lists the effects the function may perform ([chapter 7](07-effects.md)); omitting it means none.
 
@@ -64,7 +64,7 @@ A parameter may have a default, which must be a constant expression; it is compu
 
 ```gamma
 clamp_add :: fn(a, b: i32, lo: i32 = 0, hi: i32 = 100) -> i32 {
-    return (a + b).clamp(lo, hi)
+    (a + b).clamp(lo, hi)
 }
 ```
 
@@ -75,7 +75,7 @@ call_demo :: fn() -> i32 {
     x := clamp_add(5, 7)                   // lo and hi use their defaults
     y := clamp_add(5, 7, hi: 10)           // skip lo, set hi
     z := clamp_add(hi: 50, b: 3, a: 1)     // all by name, in any order
-    return x + y + z
+    x + y + z
 }
 ```
 
@@ -90,7 +90,7 @@ spread_demo :: fn() -> i32 {
     p := clamp_add(..args)                 // clamp_add(5, 7)
     q := clamp_add(1, 2, ..opts)           // clamp_add(1, 2, lo: 0, hi: 10)
     r := clamp_add(1, 2, ..opts, hi: 3)    // hi overridden
-    return p + q + r
+    p + q + r
 }
 ```
 
@@ -211,7 +211,7 @@ apply_twice :: fn(f: fn(i32) -> i32, x: i32) -> i32 => f(f(x))
 
 closure_demo :: fn() -> i32 {
     offset := 10
-    return apply_twice(fn(v) => v + offset, 1)     // 21; `offset` captured
+    apply_twice(fn(v) => v + offset, 1)     // 21; `offset` captured
 }
 ```
 
@@ -270,7 +270,7 @@ sum_squares :: fn(xs: []const i32) -> i32 {
     sq :: fn(v: i32) -> i32 => v * v      // nested; captures nothing
     total := 0
     for x in xs { total += sq(x) }
-    return total
+    total
 }
 ```
 

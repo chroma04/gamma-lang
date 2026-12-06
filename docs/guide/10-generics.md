@@ -20,7 +20,7 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     for x in xs {
         if x > best { best = x }
     }
-    return best
+    best
 }
 ```
 
@@ -42,7 +42,7 @@ generic_demo :: fn(scores: []const i32) -> i32 {
     q: i32 = 2
     swap_values(&p, &q)                    // T = i32, inferred from ^i32
     swap_values(T: i32, &p, &q)            // or written, by name
-    return largest(scores) else 0          // T = i32, from the slice
+    largest(scores) else 0          // T = i32, from the slice
 }
 ```
 
@@ -92,11 +92,11 @@ Several constraints are separated by commas: `where Num(T), Plain(T)`.
 sum_all :: fn(T: type, xs: []const T) -> T where Num(T) {
     total: T = 0                   // an untyped literal at T: granted by Num
     for x in xs { total += x }
-    return total
+    total
 }
 
 first_or :: fn(T: type, xs: []const T, fallback: T) -> T {
-    return xs.first() else fallback    // needs no constraint: it only copies
+    xs.first() else fallback    // needs no constraint: it only copies
 }
 ```
 
@@ -112,11 +112,11 @@ count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
     for x in xs {
         if pred(x) { n += 1 }
     }
-    return n
+    n
 }
 
 passing :: fn(scores: []const u32, cutoff: u32) -> usize {
-    return count_if(scores, fn(s) => s >= cutoff)     // captures `cutoff`
+    count_if(scores, fn(s) => s >= cutoff)     // captures `cutoff`
 }
 ```
 
@@ -149,20 +149,20 @@ Stack :: struct(T: type, N: usize) {
 }
 
 stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
-    return Stack(T, N)(items: ---)
+    Stack(T, N)(items: ---)
 }
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x
     s.len += 1
-    return true
+    true
 }
 
 pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1
-    return s.items[s.len]
+    s.items[s.len]
 }
 
 stack_demo :: fn() needs Out {
@@ -185,7 +185,7 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
     out: [A + B]u8 = ---
     for i in 0..A { out[i] = x[i] }
     for i in 0..B { out[A + i] = y[i] }
-    return out
+    out
 }
 ```
 
@@ -216,7 +216,7 @@ lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
     h := seed
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
-    return h
+    h
 }
 
 fold_eq :: fn(a, b: ^const string) -> bool {
@@ -224,7 +224,7 @@ fold_eq :: fn(a, b: ^const string) -> bool {
     for i in 0..a^.len {
         if lower(a^[i]) is not lower(b^[i]) { return false }
     }
-    return true
+    true
 }
 
 case_insensitive_demo :: fn() needs Alloc {
@@ -259,7 +259,7 @@ bad_sum :: fn(T: type, xs: []const T) -> u32 needs Yield(T) {
     with (handler Yield(u32) { yield(v) => { total += v } }) {
         for x in xs { yield(x) }     // error: the `with` handles Yield(u32), and T might be u32
     }
-    return total
+    total
 }
 ```
 
@@ -269,7 +269,7 @@ A parameter declared `E: effects` stands for a whole set of effects. Written as 
 
 ```gamma
 apply :: fn(E: effects, f: ^fn(x: i32) -> i32 needs E, x: i32) -> i32 needs E {
-    return f(x)
+    f(x)
 }
 ```
 
@@ -361,7 +361,7 @@ dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
     for i in 0..xs.len {
         acc = ring.add(acc, ring.mul(xs[i], ys[i]))
     }
-    return acc
+    acc
 }
 
 use_dot :: fn(xs, ys: []const i32) -> i32 => dot(SAT_RING, xs, ys)

@@ -129,7 +129,7 @@ total_of :: fn(xs: []const u32) -> Overflow!u32 {
         if x is 0 { break () }           // stop early; the loop's value is a success
         sum += x
     }
-    return sum
+    sum
 }
 ```
 
@@ -172,7 +172,7 @@ index_of_word :: fn(text, target: string) -> ?usize {
         if w is target { return i }
         i += 1
     }
-    return null
+    null
 }
 ```
 
@@ -188,7 +188,7 @@ third := nth(str.split(row, ","), 2)       // ?string; stops the iterator there
 sum_of :: fn(T: type, it: fn() needs Yield(T)) -> T where Num(T) {
     s: T = 0
     for x in it() { s += x }
-    return s
+    s
 }
 total := sum_of(evens(data))               // T inferred from what `evens` yields
 ```
@@ -208,7 +208,7 @@ dot :: fn(a, b: []const i32) -> i32 {
         y := cb.next() else break         // stop when the shorter one runs out
         total += x * y
     }
-    return total
+    total
 }
 ```
 

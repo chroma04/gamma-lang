@@ -28,12 +28,31 @@ generalize unless there is a good reason not to. Decided: generalize all three (
   address/slice through a tail are caught (tested by hand: same messages as `return`).
 - Implementation small (~150 lines compiler); old programs keep their meaning.
 
+## Return semantics and the migration (user: "rewrite the compiler and lib instances")
+- A body's tail is lowered to `Return` (check/func.gm `returning_tail` → `sink_return`,
+  which returns from each branch of a value `if`/`match`/block). Needed because (1)
+  `errdefer` runs only on a `return` of an error (§8.8; a tail `!e` skipped it before),
+  (2) cgen builds results in place only for direct `return`s: `P := v else …` lowers the
+  rest of a block into an `if`, so without sinking `return x` → `x` built the result in a
+  join local (seen as ~1100 differing C lines for the compiler).
+- Measured: compiler C for pre- vs post-migration sources (same binary, positions and
+  hash names normalized) differs only by better code where sources had `return if/match`
+  (direct returns instead of join locals) and dead code after returns removed;
+  `build --emit-c compiler` median of 5: 1.70 s after vs 1.77 s before.
+- Lint `needless-return` (lint/syntax.gm `trailing_return`, manifest LINT_RULES[30]):
+  default warn; keeps `return .X` (§2.8 rule 2 would join the line; ~246 sites, open
+  pain point). Fix: drop `return ` / delete a bare `return` line (`whole_lines`; no fix if
+  a comment follows). Applied to compiler/, lib/std, examples/, tests/harness,
+  tools/difftest (all must lint clean); lib/core by script (top-level fn last statement,
+  it cannot be linted alone); guide/spec/README code fences by the same script.
+- Seed refreshed in the migration commit, started from a compiler bootstrapped at the
+  parent commit (old seed → parent compiler → refresh-seed.sh); `bootstrap/verify.sh`
+  needs `gamma0` from `bootstrap/build.sh` of the NEW seed (a stale gamma0 fails).
+
 ## Not done (deliberate)
-- No `needless-return` lint/migration: 2882 trailing `return e` in compiler/+lib/ stay
-  valid; churn without evidence of harm. Revisit only if mixed style causes confusion.
 - `while` stays valueless (loops get values only via `break v`; `for`/`with` unchanged).
-- compiler/ and lib/ (both built by the seed's compiler) must not use the new forms
-  until the seed is refreshed (tools/refresh-seed.sh); not refreshed here (unused).
+- Trailing `return`s inside the last `if`/`match` branches are not rewritten (only a
+  body's last statement).
 
 ## Tree-sitter
 - `when_expression` (+ `else_when_clause`, `when_else_clause`, like `if_expression`) and

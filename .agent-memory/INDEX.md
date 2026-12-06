@@ -32,9 +32,9 @@
   s103 pain-point sweep (087): `const N: usize` params (Breaking; `N :: T` = error+fix),
   field-path contracts `#tied(r.f)`, mask `first()`, core byte `index_of` 3×, `break v`
   wraps into the `with`'s type; seed refreshed twice. pain-points.md "Open" is empty.
-  s104 blocks are expressions (088): function block bodies yield their last expression,
-  `x := { … }`, `when` expressions (`ExprKind.When`); seed NOT refreshed, so compiler/
-  and lib/ (built by the seed) may not use these forms until `tools/refresh-seed.sh` runs.
+  s104 blocks are expressions (088): function block bodies yield their last expression
+  (lowered to `return`), `x := { … }`, `when` expressions; lint `needless-return`;
+  compiler/lib/examples migrated (~3000 sites); seed refreshed.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
@@ -77,6 +77,7 @@
 - Allocation never returns an error: OOM performs `Alloc.exhausted` (§15.2). Recover with
   `out_of_memory(fn() needs Alloc {…})` or a local handler; effect-free code growing an
   owned structure uses `with trapping(x.allocator()) {…}`.
+- End a block body with its value; `return` only to leave early (lint needless-return).
 - Inferable type params by name, first: `new(T: Page, ---)`. Tests: `ok(x)`, no `try`.
 - Core modules (`lib/core`) may use @heap_*, prelude privates, `is`/@hash on params.
 - New examples need a case in tests/examples/*.run and `gamma fmt`.

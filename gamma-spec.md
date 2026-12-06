@@ -86,7 +86,7 @@ count_todos :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     defer free(text)
     n: usize = 0
     for line in lines(text) { if line.starts_with("TODO") { n += 1 } }
-    return n
+    n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
@@ -550,7 +550,7 @@ Destructuring is the only multi-name binding form outside patterns (§9).
 ```
 eval_pair :: fn(v: Value) -> EvalError!i64 {
     .Pair(a, b) := v else return !.NotAPair
-    return a + b
+    a + b
 }
 ```
 
@@ -697,7 +697,7 @@ count_byte :: fn(s: []const u8, c: u8) -> usize {
         i += 16
     }
     for x in s[i..] { if x is c { n += 1 } }
-    return n
+    n
 }
 ```
 
@@ -838,7 +838,7 @@ Stack :: struct {
 sum :: fn(xs: []const u32) -> u32 {
     t: u32 = 0
     for x in xs { t += x }
-    return t
+    t
 }
 
 main :: fn() needs Out {
@@ -1755,7 +1755,7 @@ capture_output :: fn(body: fn() needs Out) -> []u8 needs Alloc {
     defer text.deinit()
     lo := io.ListOut(list: &text)             // io :: import "std/io"
     with &lo { body() }                       // body's Out is handled here
-    return text.into_slice()
+    text.into_slice()
 }
 ```
 
@@ -1877,7 +1877,7 @@ save_quietly :: fn(doc: ^const Doc) -> (IoError!(), u32) needs Fs {
         log(level, msg) => if level is .Warn { warnings += 1 }
     }
     r := with quiet { save(doc) }
-    return (r, warnings)
+    (r, warnings)
 }
 ```
 
@@ -2498,7 +2498,7 @@ A function with one or more parameters of type `type`, or one or more compile-ti
 max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     best := try xs.get(0)
     for x in xs { if x > best { best = x } }
-    return best
+    best
 }
 ```
 

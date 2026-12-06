@@ -32,7 +32,7 @@ connect :: fn(host: string) -> bool needs Log {
         return false
     }
     Log.log(.Debug, "connected")
-    return true
+    true
 }
 ```
 

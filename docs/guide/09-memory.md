@@ -32,12 +32,12 @@ format_into :: fn(out: []u8) -> usize {
     n := msg.len
     if n > out.len { n = out.len }
     out[0..n].copy_from(msg[0..n])
-    return n
+    n
 }
 
 stack_demo :: fn() -> usize {
     scratch: [64]u8 = ---
-    return format_into(scratch[..])
+    format_into(scratch[..])
 }
 ```
 
@@ -102,7 +102,7 @@ Because `Alloc` is an effect, the caller decides where memory comes from. `Alloc
 
 ```gamma
 make_in :: fn(a: Allocator, n: usize) -> []u8 needs Alloc {
-    return with a { make(u8, n) }       // allocated from `a`, whatever the context is
+    with a { make(u8, n) }       // allocated from `a`, whatever the context is
 }
 ```
 

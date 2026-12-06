@@ -17,7 +17,7 @@ count_lines :: fn(path: string) -> IoError!usize needs Fs + Alloc {
     defer free(text)
     n: usize = 0
     for b in bytes(text) { if b is '\n' { n += 1 } }
-    return n
+    n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {

@@ -60,7 +60,13 @@ Versions and what each kind of change means are described in
   (`sep := when target.os is .Windows { "\\" } else { "/" }`, §8.9). A function literal
   without `-> R` takes its return type from its `return`s and its block's value. Programs
   that compiled before mean the same; the error that told a block body's last expression
-  to use `return` is gone. The tree-sitter grammar parses the new forms.
+  to use `return` is gone. A body's value leaves the function exactly as `return` does,
+  so an error value runs `errdefer` statements. The tree-sitter grammar parses the new
+  forms.
+- **Lint rule `needless-return`**: a `return` that ends a function's block body, with a fix
+  that removes it (`return x` → `x`; a bare `return` goes). A value that begins with
+  `.name` keeps its `return`. The compiler, the library and the examples end their bodies
+  with their values.
 
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.

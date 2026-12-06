@@ -92,7 +92,7 @@ mandelbrot_steps :: fn(c: C64, limit: u32) -> u32 {
         if z.abs() > 2 { return n }
         z = z.mul(z).add(c)
     }
-    return limit
+    limit
 }
 ```
 
@@ -174,7 +174,7 @@ Useful methods on arrays and slices (full list in §21.3 of the [specification][
 largest_two :: fn(scores: []i32) -> (i32, i32) {
     scores.sort()
     n := scores.len                    // traps below if there are fewer than two scores
-    return (scores[n - 1], scores[n - 2])
+    (scores[n - 1], scores[n - 2])
 }
 ```
 
@@ -188,7 +188,7 @@ count_char :: fn(s: string, c: u8) -> usize {
     for b in bytes(s) {              // bytes(s) yields u8
         if b is c { n += 1 }
     }
-    return n
+    n
 }
 
 count_runes :: fn(s: string) -> usize {
@@ -196,7 +196,7 @@ count_runes :: fn(s: string) -> usize {
     for r in runes(s) {              // runes(s) yields rune (u32), decoding UTF-8
         if r is not ' ' { n += 1 }
     }
-    return n
+    n
 }
 ```
 
@@ -461,14 +461,14 @@ sum_list :: fn(head: ?^const Node) -> i32 {
         total += n.value
         cur = n.next
     }
-    return total
+    total
 }
 
 list_demo :: fn() -> i32 {
     c := Node(value: 3, next: null)
     b := Node(value: 2, next: &c)
     a := Node(value: 1, next: &b)
-    return sum_list(&a)               // 6
+    sum_list(&a)               // 6
 }
 ```
 
@@ -478,7 +478,7 @@ A **many-pointer** `[^]T` is C's `T *` used as an array: it supports `p + n`, `p
 sum_raw :: fn(p: [^]const i32, n: usize) -> i32 {
     total := 0
     for i in 0..n { total += p[i] }   // unchecked: you vouch for n
-    return total
+    total
 }
 ```
 

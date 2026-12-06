@@ -45,7 +45,7 @@ digits_in :: fn(n: u32) -> u32 {
         m /= 10
         count += 1
     }
-    return count
+    count
 }
 ```
 
@@ -64,7 +64,7 @@ bad :: fn(n: u32) -> u32 {
     for i in 0..n {
         total := total + 1         // error: `total` is already in scope
     }
-    return 0
+    0
 }
 ```
 
@@ -75,7 +75,7 @@ ok :: fn(xs: []const i32, ys: []const i32) -> i32 {
     total := 0
     for x in xs { total += x }     // `x` goes out of scope with the loop
     for x in ys { total += x }     // so this `x` is a new binding
-    return total
+    total
 }
 ```
 
@@ -103,7 +103,7 @@ divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)
 use_it :: fn() -> u32 {
     q, r := divmod(17, 5)          // q is 3, r is 2
     _, rest := divmod(100, 7)      // `_` discards one element
-    return q + r + rest
+    q + r + rest
 }
 ```
 
@@ -163,7 +163,7 @@ Untyped literals get their types by *inference over the whole function*, not fro
 sum_to :: fn(xs: []const u32) -> u32 {
     total := 0                // becomes u32: it is returned as u32 and added to u32s
     for x in xs { total += x }
-    return total
+    total
 }
 
 index_demo :: fn(items: []const u8) -> usize {
@@ -171,7 +171,7 @@ index_demo :: fn(items: []const u8) -> usize {
     while count < items.len { count += 1 }
     other := 0                // nothing constrains it: falls back to i32
     scale := 1.5              // falls back to f64
-    return count + 0
+    count + 0
 }
 ```
 
@@ -219,7 +219,7 @@ widen :: fn() -> u16 {
     b: u16 = a                // ok: coercion site, widening u8 -> u16
     c := a + b                // error: u8 + u16, operand types differ
     d := u16(a) + b           // ok: u16(a) is an explicit lossless conversion
-    return d
+    d
 }
 ```
 
@@ -267,7 +267,7 @@ bit_demo :: fn(flags: u32, n: u32) -> u32 {
     has_bit := flags & (1 << n) is not 0
     mask := (1 << n) - 1
     if has_bit { return low ~ mask }
-    return low
+    low
 }
 ```
 
@@ -293,7 +293,7 @@ check :: fn(x: i32, name: string, v: f64) -> bool {
     if x is 0 { return true }
     if name is "admin" { return true }       // compares contents, not addresses
     if v is not 1.5 { return false }
-    return x < 10 and name.len <= 5
+    x < 10 and name.len <= 5
 }
 ```
 
@@ -308,7 +308,7 @@ classify :: fn(c: u8) -> u32 {
     if c in '0'..='9' { return 1 }                 // inclusive range
     if c in ('a', 'e', 'i', 'o', 'u') { return 2 } // inline tuple
     if c not in 'a'..='z' { return 3 }
-    return 4
+    4
 }
 ```
 
@@ -356,7 +356,7 @@ continuation_demo :: fn(a, b, c: i32, delta: i32) -> i32 {
         .abs()                         // leading `.name`: continues
         .min(100)
     if ok { return total + step }
-    return total
+    total
 }
 ```
 

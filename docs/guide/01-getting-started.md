@@ -57,7 +57,7 @@ main :: fn() needs Out { ... }
 // 2. an exit status
 main :: fn() -> u8 needs Out {
     print("something went wrong\n")
-    return 2
+    2
 }
 
 // 3. a result: success exits with 0, an error prints its type and variant
