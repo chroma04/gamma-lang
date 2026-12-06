@@ -6,9 +6,9 @@ Big :: struct(N: usize) {
     len: usize = 0       // number of significant limbs; zero is len 0
 }
 
-big_zero :: fn(N :: usize) -> Big(N) => Big(N)(limbs: [N]u32(fill: 0), len: 0)
+big_zero :: fn(const N: usize) -> Big(N) => Big(N)(limbs: [N]u32(fill: 0), len: 0)
 
-from_u64 :: fn(N :: usize, v: u64) -> Big(N) {
+from_u64 :: fn(const N: usize, v: u64) -> Big(N) {
     b := big_zero(N)
     x := v
     while x > 0 {
@@ -19,14 +19,14 @@ from_u64 :: fn(N :: usize, v: u64) -> Big(N) {
     return b
 }
 
-trim :: fn(N :: usize, b: ^Big(N)) {
+trim :: fn(const N: usize, b: ^Big(N)) {
     while b.len > 0 and b.limbs[b.len - 1] is 0 { b.len -= 1 }
 }
 
-is_zero :: fn(N :: usize, b: ^const Big(N)) -> bool => b.len is 0
+is_zero :: fn(const N: usize, b: ^const Big(N)) -> bool => b.len is 0
 
 // -1, 0, 1
-cmp :: fn(N :: usize, a, b: ^const Big(N)) -> i32 {
+cmp :: fn(const N: usize, a, b: ^const Big(N)) -> i32 {
     if a.len < b.len { return -1 }
     if a.len > b.len { return 1 }
     i := a.len
@@ -40,7 +40,7 @@ cmp :: fn(N :: usize, a, b: ^const Big(N)) -> i32 {
 
 Overflow :: union { Overflow }
 
-add :: fn(N :: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
+add :: fn(const N: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
     r := big_zero(N)
     n := if a.len > b.len { a.len } else { b.len }
     carry: u64 = 0
@@ -59,7 +59,7 @@ add :: fn(N :: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
 }
 
 // a - b, requires a >= b
-sub :: fn(N :: usize, a, b: ^const Big(N)) -> Big(N) {
+sub :: fn(const N: usize, a, b: ^const Big(N)) -> Big(N) {
     assert(cmp(N: N, a, b) >= 0, "sub: a < b")
     r := big_zero(N)
     borrow: u64 = 0
@@ -75,7 +75,7 @@ sub :: fn(N :: usize, a, b: ^const Big(N)) -> Big(N) {
     return r
 }
 
-mul :: fn(N :: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
+mul :: fn(const N: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
     r := big_zero(N)
     if a.len is 0 or b.len is 0 { return r }
     if a.len + b.len > N + 1 { return !.Overflow }
@@ -98,7 +98,7 @@ mul :: fn(N :: usize, a, b: ^const Big(N)) -> Overflow!Big(N) {
     return r
 }
 
-mul_small :: fn(N :: usize, a: ^Big(N), m: u32) {
+mul_small :: fn(const N: usize, a: ^Big(N), m: u32) {
     carry: u64 = 0
     for i in 0..a.len {
         t := u64(a.limbs[i]) * u64(m) + carry
@@ -113,7 +113,7 @@ mul_small :: fn(N :: usize, a: ^Big(N), m: u32) {
 }
 
 // Divides in place and returns the remainder.
-divmod_small :: fn(N :: usize, a: ^Big(N), d: u32) -> u32 {
+divmod_small :: fn(const N: usize, a: ^Big(N), d: u32) -> u32 {
     rem: u64 = 0
     i := a.len
     while i > 0 {
@@ -126,7 +126,7 @@ divmod_small :: fn(N :: usize, a: ^Big(N), d: u32) -> u32 {
     return rem.to(u32)
 }
 
-shl1 :: fn(N :: usize, a: ^Big(N), bit: u32) {
+shl1 :: fn(const N: usize, a: ^Big(N), bit: u32) {
     carry := bit
     for i in 0..a.len {
         next := a.limbs[i] >> 31
@@ -140,7 +140,7 @@ shl1 :: fn(N :: usize, a: ^Big(N), bit: u32) {
 }
 
 // Binary long division: (quotient, remainder).
-divmod :: fn(N :: usize, a, b: ^const Big(N)) -> (q: Big(N), r: Big(N)) {
+divmod :: fn(const N: usize, a, b: ^const Big(N)) -> (q: Big(N), r: Big(N)) {
     assert(b.len > 0, "divide by zero")
     q := big_zero(N)
     r := big_zero(N)
@@ -161,7 +161,7 @@ divmod :: fn(N :: usize, a, b: ^const Big(N)) -> (q: Big(N), r: Big(N)) {
 }
 
 // Decimal text, most significant digit first, written backwards into `buf`.
-to_dec :: fn(N :: usize, a: ^const Big(N), buf: []u8) -> string {
+to_dec :: fn(const N: usize, a: ^const Big(N), buf: []u8) -> string {
     if a.len is 0 {
         buf[buf.len - 1] = '0'
         return buf[buf.len - 1..]

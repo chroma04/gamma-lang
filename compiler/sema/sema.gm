@@ -77,7 +77,7 @@ pub ParamInfo :: struct {
     pub span: source.Span
     /// A default argument, evaluated at each call.
     pub default: ?^ast.Expr
-    /// For a type parameter (`T: type`) or a compile-time value parameter (`N :: usize`):
+    /// For a type parameter (`T: type`) or a compile-time value parameter (`const N: usize`):
     /// its identity in the signature's types.
     pub generic: ?u32
     /// A rest parameter `name: ..T` (§11.3).
@@ -104,6 +104,21 @@ pub FnSig :: struct {
     /// `#invalidates(p, …)` (§15.7): the parameters, as bits by index in `params`, whose
     /// owned memory a call may free or move.
     pub invalidates: u64 = 0
+    /// The field path after the `#tied` parameter (`#tied(r.fields)`); empty for the
+    /// parameter itself.
+    pub tied_path: []const u32 = empty_slice(u32)
+    /// The `#tied` place as written (`r.fields`).
+    pub tied_text: string = ""
+    /// Each place `#invalidates` names, in order: a parameter and a field path from it.
+    pub inval_places: []const ContractPlace = empty_slice(ContractPlace)
+}
+
+/// A place a contract names (§15.7): parameter `param` (an index in `params`), or the field
+/// path `path` from what it points to, as written (`text`).
+pub ContractPlace :: struct {
+    pub param: u32
+    pub path: []const u32
+    pub text: string
 }
 
 /// A `#global` variable (§19.3) or a variable of a `foreign` block, by its declaration.
@@ -1031,8 +1046,17 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
     }
     sig := &s.fns[f]
     if tied and sig.tied is not null { s.error(attr.span, "a function has one `#tied` parameter (§15.7)") }
+    places := list(ContractPlace)
+    places.extend(sig.inval_places)
     for a in args {
-        .Ident(id) := a.kind else {
+        // `p` or a field path `p.f.g` (the fields of what `p` points to, or of `p`).
+        names := list(ast.Ident)
+        cur: ^const ast.Expr = &a
+        while .Field(base, name) := cur.kind {
+            names.insert(0, name)
+            cur = base
+        }
+        .Ident(id) := cur.kind else {
             s.error(a.span, usage)
             continue
         }
@@ -1044,17 +1068,52 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
             s.error(a.span, str.format("`{}` is not a parameter of `{}` (§15.7)", id.name, sig.name))
             continue
         }
-        if not s.holds_pointer(sig.params[i].ty) {
-            s.error(a.span, str.format("`{}` is a `{}`, which holds no pointer (§15.7)", id.name, s.show(sig.params[i].ty)))
+        // Follow the field path from what the parameter points to (or from the struct).
+        path := list(u32)
+        at := sig.params[i].ty
+        if .Ptr(_, inner) := s.tys.kind(at) and names.len > 0 { at = inner }
+        bad := false
+        for n in names {
+            fields := s.struct_fields(at) else {
+                s.error(n.span, str.format("a contract's field path goes through structs, but `{}` is not one (§15.7)", s.show(at)))
+                bad = true
+                break
+            }
+            k: ?usize = null
+            for j, fd in enumerate(fields) {
+                if fd.name is n.name { k = j }
+            }
+            j := k else {
+                s.error(n.span, str.format("type `{}` has no field `{}`", s.show(at), n.name))
+                bad = true
+                break
+            }
+            path.push(j.to(u32))
+            at = fields[j].ty
+        }
+        if bad { continue }
+        tb := list(u8)
+        tb.extend(id.name)
+        for n in names {
+            tb.push('.')
+            tb.extend(n.name)
+        }
+        text: string = tb.items
+        if not s.holds_pointer(at) {
+            s.error(a.span, str.format("`{}` is a `{}`, which holds no pointer (§15.7)", text, s.show(at)))
             continue
         }
         if tied {
             if not s.holds_pointer(sig.ret) { s.error(attr.span, str.format("`#tied` needs a result that can hold a pointer, but `{}` returns `{}` (§15.7)", sig.name, s.show(sig.ret))) }
             sig.tied = i
+            sig.tied_path = path.items
+            sig.tied_text = text
         } else if i < 64 {
             sig.invalidates |= u64(1) << i
+            places.push(ContractPlace(param: i, path: path.items, text: text))
         }
     }
+    if not tied { sig.inval_places = places.items }
 }
 
 check_allow_attr :: fn(s: ^Sema, attr: ^const ast.Attribute) needs Alloc {

@@ -983,7 +983,7 @@ without allocating.
 
 **Shared template bodies.** A template is a compile-time parameter, so such functions
 would have an instance per template; in the compiler those instances were 18% of its C.
-Instead, a generic function that uses a `template :: string` parameter as the template of
+Instead, a generic function that uses a `const template: string` parameter as the template of
 `@write`s in its own body, or passes it on as the only template of another such function,
 and otherwise only as a run-time `string` (not in the functions written in it, in a type,
 in a static assertion, or passed on to a generic function in another way), has one body

@@ -8,6 +8,14 @@ Versions and what each kind of change means are described in
 
 ### Breaking
 
+- **Compile-time value parameters are written `const N: usize` (§16.5).** The old
+  `N :: usize` read as binding `N` to the type `usize`, which is what `::` means
+  everywhere else; the parameter is now declared like any other (and like a generic
+  type's `N: usize`), with `const` saying that its value is known at compile time:
+  `rotate :: fn(const N: usize, T: type, a: [N]T, by: usize)`,
+  `print :: fn(A: type, const template: string, args: ..A)`. `N :: T` in a parameter list
+  is a compile error whose fix `gamma fix` applies. `const` is not written on type or
+  effect-set parameters, rest parameters, function types or a type's parameters.
 - **Uses of dead values are compile errors (§15.6).** A pointer, many-pointer or slice
   into an object whose lifetime has ended is dead: it may be overwritten, and its length
   and address read, but any other use is an error, and a compile error where the
@@ -42,6 +50,16 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
+  or `null`.
+- `gamma fix` adds a missing clause of a handler declaration that needs the effect it
+  handles as one passing the operation on (`exhausted(self, size, align) =>
+  Alloc.exhausted(size, align)`).
+- **Contracts may name a field path (§15.7).** `#tied(r.fields)` and
+  `#invalidates(r.buf, r.fields)` narrow a contract to fields below a parameter, so a type
+  that reuses one buffer and keeps another is described exactly. `std/csv`'s `next` and
+  `header` declare theirs: a record kept across the next call of `next` is a compile
+  error, while the header stays valid.
 - `tools/difftest` tests the dead-value rules: each seed adds a function of heap and arena
   pointer code, which every back end must run alike, and checks that `gamma check` rejects
   exactly the uses that a model of §15.6 and §15.7 rejects, and only uses of memory that
@@ -74,6 +92,10 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
+  elements at a time: about 3× faster on long slices.
+- A `break v` that gives a `with` its value is coerced to the `with`'s optional or
+  result type, as a `return` value is (§12.7.1).
 - **`std/regex` searches with a lazy DFA.** A search looks at each byte of the text once,
   on a DFA built from the pattern as the text needs its states, kept in memory allocated
   with the regex; the backtracking-free simulation (the Pike VM) now runs only where the

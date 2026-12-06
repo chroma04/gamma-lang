@@ -129,7 +129,7 @@ handler Log for ^Discard
 ### `log`
 
 ```gamma
-log :: fn(A: type, level: Level, template :: string, args: ..A) needs Log
+log :: fn(A: type, level: Level, const template: string, args: ..A) needs Log
 ```
 
 Writes a record of `level`, formatted from `template` and `args` as `print` does.
@@ -137,7 +137,7 @@ Writes a record of `level`, formatted from `template` and `args` as `print` does
 ### `debug`
 
 ```gamma
-debug :: fn(A: type, template :: string, args: ..A) needs Log
+debug :: fn(A: type, const template: string, args: ..A) needs Log
 ```
 
 Writes a `Debug` record.
@@ -145,7 +145,7 @@ Writes a `Debug` record.
 ### `info`
 
 ```gamma
-info :: fn(A: type, template :: string, args: ..A) needs Log
+info :: fn(A: type, const template: string, args: ..A) needs Log
 ```
 
 Writes an `Info` record.
@@ -153,7 +153,7 @@ Writes an `Info` record.
 ### `warn`
 
 ```gamma
-warn :: fn(A: type, template :: string, args: ..A) needs Log
+warn :: fn(A: type, const template: string, args: ..A) needs Log
 ```
 
 Writes a `Warn` record.
@@ -161,7 +161,7 @@ Writes a `Warn` record.
 ### `error`
 
 ```gamma
-error :: fn(A: type, template :: string, args: ..A) needs Log
+error :: fn(A: type, const template: string, args: ..A) needs Log
 ```
 
 Writes an `Error` record.

@@ -475,6 +475,8 @@ pub Builtin :: union {
     MaskAll
     MaskAny
     MaskCount
+    /// `m.first()`: the index of the first set lane, or `null`.
+    MaskFirst
     /// `m.select(a, b)`: each lane from `a` where `m` is true, else from `b`.
     Select
     /// `a.min(b)`, `a.max(b)` and `v.abs()`, lane by lane.

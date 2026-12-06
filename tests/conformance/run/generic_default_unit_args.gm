@@ -1,6 +1,6 @@
 // A generic parameter whose default is `()` takes the unit type when the argument is
 // omitted, as in the signature of `print`.
-note :: fn(A: type, template :: string, args: ..A) needs Out {
+note :: fn(A: type, const template: string, args: ..A) needs Out {
     print(template, ..args)
 }
 

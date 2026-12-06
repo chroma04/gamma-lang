@@ -265,7 +265,7 @@ a := shapes.area(&shapes.circle(1.0))
 copy_all :: fn(
     T: type,
     from: []const T,
-    n :: usize = 1,
+    const n: usize = 1,
     notify: ^fn(s: ^const T) needs Events,
 ) -> AllocError![]T needs Alloc + Events where Plain(T)
 ```

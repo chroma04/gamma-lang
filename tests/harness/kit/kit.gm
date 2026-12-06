@@ -121,7 +121,7 @@ pub new_test :: fn(cfg: ^const Config, name, param: string) -> T needs Alloc => 
 
 /// Records a failure with a message formatted like `print`'s and returns `Fail`, so that a
 /// test fails with `return !t.fail("…", …)`.
-pub fail :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail needs Alloc {
+pub fail :: fn(A: type, t: ^T, const template: string, args: ..A) -> Fail needs Alloc {
     t.failed = true
     if t.report.len > 0 and t.report.items.last() is not '\n' { t.report.push('\n') }
     t.report.write(template, ..args)
@@ -130,7 +130,7 @@ pub fail :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail needs Allo
 }
 
 /// Fails the test, with the message, unless `cond` holds.
-pub check :: fn(A: type, t: ^T, cond: bool, template :: string, args: ..A) -> Fail!() needs Alloc {
+pub check :: fn(A: type, t: ^T, cond: bool, const template: string, args: ..A) -> Fail!() needs Alloc {
     if not cond { return !t.fail(template, ..args) }
     return
 }
@@ -148,7 +148,7 @@ pub expect_contains :: fn(t: ^T, what: string, text, needle: string) -> Fail!() 
 }
 
 /// Ends the test without failing it, saying why it did not run: `return !t.skip("…")`.
-pub skip :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail needs Alloc {
+pub skip :: fn(A: type, t: ^T, const template: string, args: ..A) -> Fail needs Alloc {
     t.skipped = true
     t.report.write(template, ..args)
     t.report.push('\n')
@@ -156,7 +156,7 @@ pub skip :: fn(A: type, t: ^T, template :: string, args: ..A) -> Fail needs Allo
 }
 
 /// Adds a line to the test's report, which is shown if the test fails.
-pub log :: fn(A: type, t: ^T, template :: string, args: ..A) needs Alloc {
+pub log :: fn(A: type, t: ^T, const template: string, args: ..A) needs Alloc {
     t.report.write(template, ..args)
     t.report.push('\n')
 }

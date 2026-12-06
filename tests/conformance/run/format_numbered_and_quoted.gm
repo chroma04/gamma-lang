@@ -8,7 +8,7 @@ next :: fn(c: ^i32) -> i32 needs Out {
     return c^
 }
 
-forward :: fn(A: type, template :: string, args: ..A) needs Out + Alloc {
+forward :: fn(A: type, const template: string, args: ..A) needs Out + Alloc {
     s := str.format(template, ..args)
     print("<{}>\n", s)
 }

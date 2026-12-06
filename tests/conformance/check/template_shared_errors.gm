@@ -4,13 +4,13 @@
 // otherwise used as a run-time `string`.
 str :: import "std/str"
 
-log :: fn(A: type, template :: string, args: ..A) needs Out {
+log :: fn(A: type, const template: string, args: ..A) needs Out {
     print(template, ..args)
     print("({} bytes)\n", template.len)
 }
 
 /// Passes its template on: each template is checked against the writes of `log`.
-note :: fn(A: type, template :: string, args: ..A) needs Out => log(template, ..args)
+note :: fn(A: type, const template: string, args: ..A) needs Out => log(template, ..args)
 
 main :: fn() needs Out + Alloc {
     log("{}\n", 1)

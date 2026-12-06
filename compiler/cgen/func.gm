@@ -452,7 +452,7 @@ line :: fn(fg: ^FnGen, s: string) needs Alloc {
 
 /// Emits the formatted text (as `str.format` builds it) as a line at the current
 /// indentation.
-linef :: fn(A: type, fg: ^FnGen, template :: string, args: ..A) needs Alloc {
+linef :: fn(A: type, fg: ^FnGen, const template: string, args: ..A) needs Alloc {
     fg.indent_line()
     // As `List(u8).write`, written out: one function per template instead of two.
     out := &fg.out

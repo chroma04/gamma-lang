@@ -16,7 +16,7 @@ PRIMES :: [_]u32(2, 3, 5, 7, 11, 13)
 ORIGIN :: Planet(name: "origin", mass: 0)
 SQUARES :: squares(8)
 
-squares :: fn(N :: usize) -> [N]u32 {
+squares :: fn(const N: usize) -> [N]u32 {
     out: [N]u32 = ---
     for i in 0..N { out[i] = (i * i).to(u32) }
     return out

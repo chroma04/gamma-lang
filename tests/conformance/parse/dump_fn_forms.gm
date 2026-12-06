@@ -8,7 +8,7 @@ f3 :: fn(a: i32) -> i32 { return a }
 f4 :: fn(a, b) => a + b
 f5 :: fn() needs Out + Yield(i32)
 f6 :: fn() -> E!T needs Alloc { }
-f7 :: fn(T: type, n :: usize, x: u8 = 0) where Ord(T), Int(T) { }
+f7 :: fn(T: type, const n: usize, x: u8 = 0) where Ord(T), Int(T) { }
 f8 :: ^fn(rawptr) -> never needs Async
 f9 :: fn(fmt: cstring, ...) -> c_int
 f10 :: fn(List(T), m.U, ?V, fn(A) -> B)

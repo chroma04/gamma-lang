@@ -329,7 +329,7 @@ Threads :: struct(N: usize) {
     n: usize = 0
 }
 
-push_thread :: fn(N :: usize, t: ^Threads(N), pc: u32) {
+push_thread :: fn(const N: usize, t: ^Threads(N), pc: u32) {
     t.pcs[t.n] = pc
     t.n += 1
 }

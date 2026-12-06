@@ -4,59 +4,22 @@ fix. Flag it to the user. Minor ones with a clear design get implemented (CLAUDE
 Before flagging, check "Settled" below: those are decided.
 
 ## Open
-- s93 review (decisions/082; user accepted 1-5 + dropping complex, PR #153, progress in
-  082 "Status"). Fixed: OOM as `!` (now `Alloc.exhausted`), one-function-
-  per-name splitting modules (`T.f :: fn`), `trunc` as "fits" (now `to`/`wrap`),
-  error unions one level deep (union spread `..E`), `.items` (List embeds it; 2,690
-  removed from compiler/). Still only proposed: `b is 'é'` never
-  matching bytes, `s.show(t)` strings only to format again (376).
-- Vector masks have no "index of the first set lane" (s96, std/str find, once): the
-  candidate loop tests all 16 lanes after `.any()`. Candidate: mask `first() -> ?usize`
-  (movemask+ctz); would also enable deflate's match-length compare (083). Add only if a
-  second use appears.
-- Small helper fns are costly in Debug builds (s96, std/json masks): frame + backtrace +
-  0xDD poison per call; inlining the expression made Debug parse 1.8× faster. Not a
-  language issue; consider cheaper frames for leaf fns without locals' addresses taken.
-- Borrowed results that a reused buffer overwrites (s90, std/csv `Reader.next`): I kept
-  header fields from `next()` and they were overwritten by later rows. Fixed for the
-  common case by `header()` (own copy); general rule for std: a reader that reuses its
-  buffer must say "valid until the next call" in the first sentence and offer a keeping
-  form for the record users keep. Watch for it in future readers (TOML, regex captures).
-- `x else null` on `E!?S` is `??S`, not `?S` (s91, chat example, once): I wrote
-  `line := (r.next_line() else null) else break` expecting a string. Spec §10.4 now says a
-  bare `null` fallback always discards the error (uniform whatever T is); conformance
-  run/else_null_on_optional_result.gm. Idiom: `got := x else break; v := got else break`.
-  If it recurs, consider a diagnostic note when `??S` meets an expected `S`.
-- Fixed s91: std/cli had no subcommand support (csvtool example): added `cli.Command`,
-  `find_command`, `commands_help` (composes after `help`; no change to `parse`, which mixes
-  options and positionals, so the program takes `args[0]` as the command itself).
-- Optional chaining: fixed s94 (`x?.f`, §10.3).
-- OOM recovery handler literal (s95, 4 lines, recurred in std/http, examples/allocators,
-  6 conformance tests): added core `out_of_memory(f) -> bool`. Watch: `break v` from a
-  clause is not coerced to the `with`'s type (`E!T` vs `T`): needed an annotation once
-  (example2_editor); generalize if it recurs. Every custom `handler Alloc for T` needs a
-  forwarding `exhausted` clause (`=> Alloc.exhausted(size, align)` + `needs Alloc`): 2
-  sites; consider a forwarding default for `esc` ops only if it recurs.
-- Choosing an output format by file extension (s91): all three image starter programs had
-  the same 10 lines → added `image.Format`, `format_of`, `write` (§22.4 req. 3 "appears in
-  most programs of its domain"). Done.
-- Adding an intrinsic that the prelude uses needs a 2-stage build + seed refresh (s50 sys
-  worker); procedure now in docs/contributing.md. Watch.
-
-
-- Benchmarks Game (s102, decisions/086). Fixed: named scalar constants not folded
-  (lowered to values), no realloc for growing buffers (allocator `remap`), regex and
-  bigint slowness, no run-time byte shuffle (`v.swizzle`), one-byte `str.find` (32 lanes).
-  Still open, flag if recurs: `index_of` on `[]u8` is a plain loop (3.3 GB/s; callers
-  must know to use `str.find`; core generics cannot specialize on `T is u8`);
-  `#simd` code needs `CFLAGS=-march=…` to get SSSE3+ (Gamma targets baseline x86-64):
-  candidate `gamma build --cpu=native|x86-64-v2`; mask `first()` still missing (C used
-  movemask+ctz in fannkuch's count step); arena allocation through `Alloc.current()`
-  vtable costs binary-trees ~12% (devirtualization idea, 086).
+- (none) The s103 sweep (decisions/087) redesigned or rejected every open entry. Log new
+  ones here with where, how often and the candidate fix.
 
 ## Settled — do not re-flag (reason)
-- `N: usize` in a type's parameters vs `N :: usize` in a function's (s89 trial 2): user
-  decided "fine as is". The primer states the asymmetry.
+- s103 sweep (decisions/087): mask `first()` added; `break v` wraps into the `with`'s
+  `?T`/`E!T`; missing forwarding clause gets a fix-it (no default); `x else null` → `??S`
+  rejected (uniform per type, §16.1); `--cpu` rejected (cflags/CFLAGS, guide 04);
+  core `index_of` on one-byte types searches 32 bytes at a time (`@size_of(T) is 1`);
+  Debug helper cost, `fn(sink)` format args, 2-stage intrinsic builds rejected with
+  reasons; `Alloc.current()` devirtualization is a perf candidate, not a pain point.
+- Earlier fixes (s91-s95): cli subcommands, optional chaining, `out_of_memory`, image
+  `format_of`, `b is 'é'` (also `u8('é')`), 082 items 1-8/10/11.
+- Borrowed results a reused buffer overwrites (s90 csv): field-path contracts
+  `#tied(r.fields)`/`#invalidates(r.buf, …)` make the kept record a compile error (087 §2).
+- Compile-time value parameters: re-opened by the user s103, now `const N: usize`
+  (decisions/087 §1); the declaration matches a type's `N: usize`.
 - Integer limits written `T.MAX`/`i64.min` (s89, twice): §5.2 + §23.4 now name
   `@max_value(T)`; check/construct.gm `integer_limit` reports it with a fix.
 Done: format template code size (s78, decisions/073: shared bodies, no language change), function value as a format value / inferred type argument is an error (s75, §16.2), stale-element-pointer through struct pointers (060), dangling-address lint + errors (044/045), pub(package) (044), composite keys

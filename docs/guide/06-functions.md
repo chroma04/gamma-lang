@@ -130,7 +130,7 @@ rest_demo :: fn() needs Out {
 `A` is a type parameter that another parameter's type mentions, so it is inferred from the arguments and never written positionally ([chapter 10](10-generics.md) covers the rare case where you write one by name). Inside the function a rest parameter is an ordinary tuple. To pass it on to another function with a rest parameter, spread it: `print(template, ..values)`. This is how `print`, `eprint`, `@write` and the logging and formatting functions of the standard library take the values for their templates, and how you write your own wrappers around them:
 
 ```gamma
-log_line :: fn(A: type, template :: string, values: ..A) needs Out {
+log_line :: fn(A: type, const template: string, values: ..A) needs Out {
     print("[log] ")
     print(template, ..values)
 }

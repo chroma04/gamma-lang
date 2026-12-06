@@ -22,5 +22,5 @@ E :: effect {
     c: ctl()
 }
 
-P :: struct(T :: type) { } //~ ERROR parameters of a type are always compile-time
+P :: struct(const N: usize) { } //~ ERROR parameters of a type are always compile-time
 Q :: struct(T) { } //~ ERROR type parameters must be named and typed

@@ -301,7 +301,7 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0
 }
 
-push :: fn(T: type, N :: usize, s: ^Stack(T, N), x: T) -> bool {
+push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x
     s.len += 1
@@ -334,7 +334,7 @@ Point(x: 16, y: 7) 9 "b"
   - A type parameter the arguments determine is omitted or named (`T: u8`), never
     positional.
 - A generic type's parameters are compile-time: `N: usize`. A function marks one with
-  `::`: `N :: usize`. Functions on `Stack(T, N)` take `T` and `N` first, so methods work.
+  `const`: `const N: usize`. Functions on `Stack(T, N)` take `T` and `N` first, so methods work.
 - `fn(x) => x * k` captures by reference and cannot escape.
 
 ## Effects and iteration

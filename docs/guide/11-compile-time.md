@@ -56,7 +56,7 @@ It is *required* (and failure is a compile error) for:
 - top-level `::` initializers;
 - array lengths;
 - `when` conditions;
-- arguments for compile-time parameters (type parameters, `::` parameters, and all parameters of generic types);
+- arguments for compile-time parameters (type parameters, `const` parameters, and all parameters of generic types);
 - default values of parameters and fields;
 - `@static_assert`, and `#global` initializers.
 

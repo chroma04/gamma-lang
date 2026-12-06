@@ -404,8 +404,27 @@ pub is_sorted_by :: fn(T: type, s: []const T, less: fn(a, b: ^const T) -> bool) 
 
 /// The index of the first element equal to `x`.
 pub index_of :: fn(T: type, s: []const T, x: T) -> ?usize where Eq(T) {
+    // A value of a one-byte type compares as its byte (§7.6): bytes are searched 32 at a
+    // time. The condition is a constant of each instantiation.
+    if @size_of(T) is 1 { return index_of_byte(s.ptr.cast([^]const u8)[0..s.len], (&x).cast(^const u8)^) }
     for i in 0..s.len {
         if s[i] is x { return i }
+    }
+    return null
+}
+
+Bytes32 :: #simd [32]u8
+
+// The index of the first byte `c` in `s`.
+index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
+    i: usize = 0
+    want := Bytes32(fill: c)
+    while i + 32 <= s.len {
+        if k := Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
+        i += 32
+    }
+    for j in i..s.len {
+        if s[j] is c { return j }
     }
     return null
 }
@@ -531,7 +550,7 @@ pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
 
 // Writes each column's offset into `offsets`; the block's size and alignment, or `null`
 // if the size overflows.
-soa_extent :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usize) -> ?(size: usize, align: usize) {
+soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usize) -> ?(size: usize, align: usize) {
     off: usize = 0
     align: usize = 1
     for k in 0..K {
@@ -547,7 +566,7 @@ soa_extent :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usi
 }
 
 /// The column pointers of `n` new elements (`T.make(n)` of a `#soa []S`).
-pub soa_alloc :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, site: SourceLocation = @caller_location()) -> [K]rawptr needs Alloc {
+pub soa_alloc :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, site: SourceLocation = @caller_location()) -> [K]rawptr needs Alloc {
     offsets := [K]usize(fill: 0)
     ext := soa_extent(sizes, aligns, n, &offsets) else Alloc.exhausted(@max_value(usize), aligns[0])
     ptrs := [K]rawptr(fill: aligns[0].to_ptr(rawptr)!)
@@ -564,7 +583,7 @@ pub soa_alloc :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, site: SourceL
 
 /// Releases the block of a `#soa` slice of `n` elements whose first column is at `base`
 /// (`s.free()`).
-pub soa_free :: fn(K :: usize, sizes, aligns: [K]usize, n: usize, base: rawptr, site: SourceLocation = @caller_location()) needs Alloc {
+pub soa_free :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, base: rawptr, site: SourceLocation = @caller_location()) needs Alloc {
     offsets := [K]usize(fill: 0)
     ext := soa_extent(sizes, aligns, n, &offsets) else return
     if ext.size is 0 { return }

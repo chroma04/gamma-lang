@@ -127,3 +127,7 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   `spec` field (diag.gm citations), `gamma doc --brief` (doc/brief.gm, `--all` to stdout).
 - s102 (user: Benchmarks Game in Gamma, ≤2× the fastest C): bench/game/ (10 programs,
   README table, tests/examples/game_*.run); fixes in decisions/086; seed refreshed (`@heap_remap`).
+- s103 (user: address every open pain point; re-open `N :: usize`): decisions/087. `const`
+  parameters (two-stage, seed refreshed), field-path contracts (std/csv), mask `first()`
+  (seed refreshed), byte `index_of` in core, `break` wrapping, forwarding-clause fix-it;
+  rejected with reasons: `??S` flattening, `--cpu`, Debug helper frames, `fn(sink)`.

@@ -1,6 +1,6 @@
 //! stage: check
 // Format specs (§21.6.1) must be well formed and suit their argument's type.
-log :: fn(A: type, template :: string, args: ..A) needs Out { print(template, ..args) }
+log :: fn(A: type, const template: string, args: ..A) needs Out { print(template, ..args) }
 
 hexes :: fn(T: type, x: T) needs Out { print("{:x}\n", x) }
 

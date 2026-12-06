@@ -32,14 +32,14 @@ first_just :: fn(T: type, xs: []const Maybe(T)) -> Maybe(T) {
 Pair :: struct(A, B: type) { a: A, b: B }
 Pairs :: struct(A, B: type, N: usize) { items: [N]Pair(A, B), len: usize = 0 }
 
-add_pair :: fn(A, B: type, N :: usize, ps: ^Pairs(A, B, N), a: A, b: B) -> bool {
+add_pair :: fn(A, B: type, const N: usize, ps: ^Pairs(A, B, N), a: A, b: B) -> bool {
     if ps.len is N { return false }
     ps.items[ps.len] = Pair(A, B)(a: a, b: b)
     ps.len += 1
     return true
 }
 
-swap_all :: fn(A, B: type, N :: usize, ps: ^const Pairs(A, B, N)) -> Pairs(B, A, N) where Plain(A), Plain(B) {
+swap_all :: fn(A, B: type, const N: usize, ps: ^const Pairs(A, B, N)) -> Pairs(B, A, N) where Plain(A), Plain(B) {
     out := Pairs(B, A, N)(items: ---)
     for i in 0..ps.len {
         out.items[i] = Pair(B, A)(a: ps.items[i].b, b: ps.items[i].a)

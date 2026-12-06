@@ -3898,6 +3898,22 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "const",
+              "content": {
+                "type": "STRING",
+                "value": "const"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "FIELD",
           "name": "name",
           "content": {
@@ -3917,10 +3933,6 @@
                     {
                       "type": "STRING",
                       "value": ":"
-                    },
-                    {
-                      "type": "STRING",
-                      "value": "::"
                     },
                     {
                       "type": "SEQ",

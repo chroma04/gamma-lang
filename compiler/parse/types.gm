@@ -291,9 +291,13 @@ parse_params :: fn(p: ^Parser) -> Abort!Params needs Alloc {
     return Params(params: params.items, variadic: variadic)
 }
 
-/// `a, b: T = d`, `N :: usize`, a bare `x`, or (in function types) a bare type.
+/// `a, b: T = d`, `const N: usize`, a bare `x`, or (in function types) a bare type.
 parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
     start := p.lo()
+    // `const N: T`: a compile-time value parameter (§16.5). `const` is contextual: before
+    // a name, not before `:` or `,` (a parameter named `const`).
+    marked := p.at_word("const") and p.nth_is_name(1)
+    if marked { _ = p.bump() }
     // Count the leading `name {, name}` run.
     k: usize = 0
     names_found: usize = 0
@@ -304,6 +308,9 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
         k += 1
     }
     named := names_found > 0 and p.nth(k) in (.Punct(.Colon), .Punct(.ColonColon), .Punct(.Comma), .Punct(.RParen), .Punct(.Assign))
+    if marked and not (named and p.nth_is(k, .Colon)) {
+        return !p.expected("a typed parameter after `const`, like `const N: usize`")
+    }
     if not named {
         ty := box(try p.parse_type())
         return ast.Param(names: empty_slice(ast.Ident), comptime: false, rest: false, ty: ty, default: null, span: p.span_from(start))
@@ -313,19 +320,36 @@ parse_param_group :: fn(p: ^Parser) -> Abort!ast.Param needs Alloc {
         if i > 0 { _ = p.bump() }
         names.push(try p.parse_name("a parameter name"))
     }
-    comptime := false
+    comptime := marked
     rest := false
     ty: ?^ast.Expr = null
     if p.at(.Colon) or p.at(.ColonColon) {
-        comptime = p.at(.ColonColon)
+        if p.at(.ColonColon) {
+            comptime = true
+            p.report_colon_param(names.items, p.span(), marked)
+        }
         _ = p.bump()
         // `args: ..A`: a rest parameter (§11.3).
-        if not comptime and p.eat(.DotDot) { rest = true }
+        if p.at(.DotDot) and comptime {
+            p.report(p.span(), "a rest parameter is a run-time tuple; it cannot be `const`")
+        }
+        if p.eat(.DotDot) { rest = true }
         ty = box(try p.parse_type())
     }
     default: ?^ast.Expr = null
     if p.eat(.Assign) { default = box(try p.parse_expr()) }
     return ast.Param(names: names.items, comptime: comptime, rest: rest, ty: ty, default: default, span: p.span_from(start))
+}
+
+/// `N :: usize` in a parameter list: a compile-time value parameter is `const N: usize`
+/// (§16.5); `x :: e` binds `x` to the value `e`, which a parameter's type is not.
+report_colon_param :: fn(p: ^Parser, names: []const ast.Ident, colons: source.Span, marked: bool) needs Alloc {
+    d := diag.error(colons, "a compile-time value parameter is written `const N: T`, not `N :: T` (§16.5)")
+    edits := list(diag.Edit)
+    if not marked { edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[0].span.lo, hi: names[0].span.lo), text: "const ")) }
+    edits.push(diag.Edit(span: source.Span(file: colons.file, lo: names[names.len - 1].span.hi, hi: colons.hi), text: ":"))
+    d.add_fix_edits("write `const N: T`", edits.items)
+    p.report_diag(d)
 }
 
 /// An optional effect clause `needs E1 + E2 + …` (§11.1); `needs not`, the empty set,

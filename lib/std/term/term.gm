@@ -147,7 +147,7 @@ pub painter :: fn() -> Painter needs Env + Out => Painter(enabled: color_enabled
 pub error_painter :: fn() -> Painter needs Env + Err => Painter(enabled: color_enabled(Err.terminal() is not null))
 
 // Writes formatted text to `sink` between the sequence of `style` and `RESET`.
-styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), template :: string, args: ..A) {
+styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), const template: string, args: ..A) {
     buf: [SGR_MAX]u8 = ---
     seq := if p.enabled { sgr(style, buf[..]) } else { "" }
     if seq.len > 0 { sink(seq) }
@@ -157,17 +157,17 @@ styled :: fn(A: type, p: Painter, style: Style, sink: fn(bytes: []const u8), tem
 
 /// Prints formatted text, as `print` does, in `style`. The style ends with the text (a
 /// trailing newline is inside it, which terminals handle well).
-pub print :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Out {
+pub print :: fn(A: type, p: Painter, style: Style, const template: string, args: ..A) needs Out {
     styled(p, style, fn(bytes) => Out.write(bytes), template, ..args)
 }
 
 /// As `print`, to standard error.
-pub eprint :: fn(A: type, p: Painter, style: Style, template :: string, args: ..A) needs Err {
+pub eprint :: fn(A: type, p: Painter, style: Style, const template: string, args: ..A) needs Err {
     styled(p, style, fn(bytes) => Err.write(bytes), template, ..args)
 }
 
 /// Appends formatted text in `style` to `out`.
-pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, template :: string, args: ..A) needs Alloc {
+pub write :: fn(A: type, p: Painter, out: ^List(u8), style: Style, const template: string, args: ..A) needs Alloc {
     styled(p, style, fn(bytes) => out.extend(bytes), template, ..args)
 }
 

@@ -3,9 +3,9 @@ Matrix :: struct(T: type, R, C: usize) {
     d: [R * C]T
 }
 
-at :: fn(T: type, R, C :: usize, m: ^Matrix(T, R, C), r: usize, c: usize) -> T => m.d[r * C + c]
+at :: fn(T: type, const R, C: usize, m: ^Matrix(T, R, C), r: usize, c: usize) -> T => m.d[r * C + c]
 
-transpose :: fn(T: type, R, C :: usize, m: ^Matrix(T, R, C)) -> Matrix(T, C, R) where Plain(T) {
+transpose :: fn(T: type, const R, C: usize, m: ^Matrix(T, R, C)) -> Matrix(T, C, R) where Plain(T) {
     out := Matrix(T, C, R)(d: ---)
     for r in 0..R {
         for c in 0..C {
@@ -15,7 +15,7 @@ transpose :: fn(T: type, R, C :: usize, m: ^Matrix(T, R, C)) -> Matrix(T, C, R) 
     return out
 }
 
-concat :: fn(A, B :: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
+concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
     out: [A + B]u8 = ---
     for i in 0..A {
         out[i] = x[i]
@@ -26,7 +26,7 @@ concat :: fn(A, B :: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
     return out
 }
 
-sum :: fn(N :: usize, xs: [N]u8) -> usize {
+sum :: fn(const N: usize, xs: [N]u8) -> usize {
     s: usize = 0
     for x in xs {
         s += x
@@ -35,12 +35,12 @@ sum :: fn(N :: usize, xs: [N]u8) -> usize {
 }
 
 // `sum` infers `N` from a computed length.
-swapped :: fn(A, B :: usize, x: [A]u8, y: [B]u8) -> usize {
+swapped :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> usize {
     t: [A + B]u8 = concat(x, y)
     return sum(t)
 }
 
-halves :: fn(N :: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
+halves :: fn(const N: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
     out := [N / 2 + N % 2]i32(fill: 0)
     for i in 0..out.len {
         out[i] = xs[2 * i]
@@ -48,7 +48,7 @@ halves :: fn(N :: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
     return out
 }
 
-bits :: fn(K :: usize) -> [1 << K]bool => [1 << K]bool(fill: false)
+bits :: fn(const K: usize) -> [1 << K]bool => [1 << K]bool(fill: false)
 
 main :: fn() needs Out {
     m := Matrix(i32, 2, 3)(d: [6]i32(1, 2, 3, 4, 5, 6))

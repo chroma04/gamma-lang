@@ -9,18 +9,18 @@ Stack :: struct(T: type, N: usize) {
     len: usize = 0
 }
 
-stack :: fn(T: type, N :: usize) -> Stack(T, N) where Plain(T) {
+stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
     return Stack(T, N)(items: ---)
 }
 
-push :: fn(T: type, N :: usize, s: ^Stack(T, N), x: T) -> bool {
+push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
     s.items[s.len] = x
     s.len += 1
     return true
 }
 
-pop :: fn(T: type, N :: usize, s: ^Stack(T, N)) -> ?T {
+pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
     s.len -= 1
     return s.items[s.len]

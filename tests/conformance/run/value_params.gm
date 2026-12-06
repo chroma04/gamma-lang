@@ -1,5 +1,5 @@
 // Compile-time value parameters (§16.5) and typed constants as array lengths.
-rotate :: fn(N :: usize, T: type, a: [N]T, by: usize) -> [N]T {
+rotate :: fn(const N: usize, T: type, a: [N]T, by: usize) -> [N]T {
     out: [N]T = a
     for i in 0..N {
         out[(i + by) % N] = a[i]
@@ -7,29 +7,29 @@ rotate :: fn(N :: usize, T: type, a: [N]T, by: usize) -> [N]T {
     return out
 }
 
-sum :: fn(N :: usize, a: [N]i64) -> i64 {
+sum :: fn(const N: usize, a: [N]i64) -> i64 {
     t: i64 = 0
     for x in a { t += x }
     return t
 }
 
 // A compile-time parameter can be passed on, explicitly or by inference.
-twice :: fn(N :: usize, a: [N]i64) -> i64 => sum(a) + sum(N: N, a)
+twice :: fn(const N: usize, a: [N]i64) -> i64 => sum(a) + sum(N: N, a)
 
-zeros :: fn(N :: usize = 4) -> [N]i32 => [N]i32(fill: 0)
+zeros :: fn(const N: usize = 4) -> [N]i32 => [N]i32(fill: 0)
 
-repeat :: fn(times :: u8, s: string) needs Out {
+repeat :: fn(const times: u8, s: string) needs Out {
     for _ in 0..times { print("{}", s) }
     print("\n")
 }
 
-apply :: fn(f :: ^fn(x: i32) -> i32, x: i32) -> i32 => f(f(x))
+apply :: fn(const f: ^fn(x: i32) -> i32, x: i32) -> i32 => f(f(x))
 inc :: fn(x: i32) -> i32 => x + 1
 dbl :: fn(x: i32) -> i32 => x * 2
 
-pick :: fn(flag :: bool) -> i32 => if flag { 1 } else { 2 }
+pick :: fn(const flag: bool) -> i32 => if flag { 1 } else { 2 }
 
-label :: fn(s :: string, n: i32) needs Out => print("{} {} {}\n", s, s.len, n)
+label :: fn(const s: string, n: i32) needs Out => print("{} {} {}\n", s, s.len, n)
 
 GREETING :: "hello"
 SIZE :: @size_of(u64) * 2

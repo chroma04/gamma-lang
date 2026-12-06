@@ -2,13 +2,13 @@
 str :: import "std/str"
 GREETING :: "hello, {}!\n"
 
-log :: fn(A: type, level: string, template :: string, args: ..A) needs Out {
+log :: fn(A: type, level: string, const template: string, args: ..A) needs Out {
     print("[{}] ", level)
     print(template, ..args)
     print("\n")
 }
 
-format_into :: fn(A: type, b: ^str.Builder, template :: string, args: ..A) {
+format_into :: fn(A: type, b: ^str.Builder, const template: string, args: ..A) {
     @write(fn(bytes: []const u8) => b.push(bytes), template, ..args)
 }
 

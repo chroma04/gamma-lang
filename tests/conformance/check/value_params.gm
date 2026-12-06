@@ -1,10 +1,10 @@
 //! stage: check
 // Compile-time value parameters (§16.5).
-sized :: fn(N :: usize, a: [N + 1]u8) {}
+sized :: fn(const N: usize, a: [N + 1]u8) {}
 
-listed :: fn(N :: usize) -> [N]u8 => [N]u8(1, 2)   //~ ERROR construct it with `fill:`
+listed :: fn(const N: usize) -> [N]u8 => [N]u8(1, 2)   //~ ERROR construct it with `fill:`
 
-times :: fn(n :: u8) -> u8 => n
+times :: fn(const n: u8) -> u8 => n
 
 fail :: fn() -> usize => 1 / zero()
 zero :: fn() -> usize => 0
@@ -15,3 +15,6 @@ main :: fn() {
     _ = times(300)                             //~ ERROR does not fit in `u8`
     a: [fail()]u8 = ---                        //~ ERROR compile-time evaluation failed
 }
+
+redundant :: fn(const T: type) {}              //~ ERROR compile-time already
+redundant_effects :: fn(const E: effects) {}   //~ ERROR compile-time already

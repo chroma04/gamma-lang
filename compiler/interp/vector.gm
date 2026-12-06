@@ -61,6 +61,17 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
             }
             dst[0] = if r { 1 } else { 0 }
         }
+        .MaskFirst => {
+            dst.fill(0)
+            for i, x in enumerate(v[0]) {
+                if x is not 0 {
+                    b: [8]u8 = ---
+                    m.put_uint(b[0..us(m.size(m.opt_inner(res_ty)))], u128(i))
+                    m.make_some(res_ty, dst, b[0..us(m.size(m.opt_inner(res_ty)))])
+                    break
+                }
+            }
+        }
         .MaskCount => {
             c: u64 = 0
             for x in v[0] {

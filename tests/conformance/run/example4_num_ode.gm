@@ -3,17 +3,17 @@ math :: import "std/math"
 fmt :: import "std/fmt"
 
 // Vector helpers: loops over the components.
-axpy :: fn(N :: usize, a: f64, x, y: [N]f64) -> [N]f64 {
+axpy :: fn(const N: usize, a: f64, x, y: [N]f64) -> [N]f64 {
     r: [N]f64 = ---
     for i in 0..N { r[i] = y[i] + a * x[i] }
     return r
 }
 
-euler_step :: fn(N :: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
+euler_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
     return axpy(N: N, h, f(y, t), y)
 }
 
-rk4_step :: fn(N :: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
+rk4_step :: fn(const N: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -> [N]f64 {
     k1 := f(y, t)
     k2 := f(axpy(N: N, h / 2.0, k1, y), t + h / 2.0)
     k3 := f(axpy(N: N, h / 2.0, k2, y), t + h / 2.0)
@@ -25,7 +25,7 @@ rk4_step :: fn(N :: usize, f: fn([N]f64, f64) -> [N]f64, y: [N]f64, t, h: f64) -
 
 Method :: union { Euler, Rk4 }
 
-integrate :: fn(N :: usize, m: Method, f: fn([N]f64, f64) -> [N]f64, y0: [N]f64, t_end: f64, steps: u32) -> [N]f64 {
+integrate :: fn(const N: usize, m: Method, f: fn([N]f64, f64) -> [N]f64, y0: [N]f64, t_end: f64, steps: u32) -> [N]f64 {
     h := t_end / steps.to(f64)
     y := y0
     t := 0.0

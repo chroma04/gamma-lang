@@ -22,10 +22,10 @@ new_adt_info :: fn(name: string, module: usize, kind: AdtKind, span: source.Span
 empty_struct :: fn() -> AdtKind => .Struct(StructDef(fields: empty_slice(FieldDef), packed: false, align: null, bits: null))
 
 /// A type parameter of a generic declaration: whether it is an effect set, a type, or a
-/// value of the given type (`N :: usize`).
+/// value of the given type (`N: usize`).
 param_kind_of :: fn(s: ^Sema, module: usize, p: ^const ast.Param) -> ParamKind needs Load {
     t := p.ty else {
-        s.error(p.span, "a type parameter needs a type: `T: type` or `N :: usize`")
+        s.error(p.span, "a type parameter needs a type: `T: type` or `N: usize`")
         return .Value(s.tys.error())
     }
     if is_effects_kind(t) { return .Effects }

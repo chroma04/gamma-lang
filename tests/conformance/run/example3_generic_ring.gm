@@ -6,16 +6,16 @@ Ring :: struct(T: type, N: usize) {
     count: usize = 0
 }
 
-ring :: fn(T: type, N :: usize) -> Ring(T, N) where Plain(T) => Ring(T, N)(items: ---)
+ring :: fn(T: type, const N: usize) -> Ring(T, N) where Plain(T) => Ring(T, N)(items: ---)
 
-push :: fn(T: type, N :: usize, r: ^Ring(T, N), x: T) -> bool {
+push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) -> bool {
     if r.count is N { return false }
     r.items[(r.head + r.count) % N] = x
     r.count += 1
     return true
 }
 
-pop :: fn(T: type, N :: usize, r: ^Ring(T, N)) -> ?T {
+pop :: fn(T: type, const N: usize, r: ^Ring(T, N)) -> ?T {
     if r.count is 0 { return null }
     v := r.items[r.head]
     r.head = (r.head + 1) % N

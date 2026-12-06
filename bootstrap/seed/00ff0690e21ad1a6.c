@@ -1,0 +1,4469 @@
+#define GM_RT_SEPARATE 1
+#define GM_RT_PROGRAM 1
+/* The runtime of programs compiled by the Gamma C back end.
+ *
+ * The runtime is linked into a program in one of two ways. Normally the compiler
+ * emits one C translation unit: this header, gm_rt.c, then the generated code, and
+ * everything here is `static` so the unit is self-contained (and the optimizer sees
+ * the whole program). With GM_RT_SEPARATE defined, this header and gm_rt.c are
+ * compiled on their own into an object that is reused across programs, and the
+ * generated code includes only this header: the declarations marked GM_API and
+ * GM_API_VAR then have external linkage. The generated code also defines GM_RT_PROGRAM,
+ * which leaves out the system headers that only gm_rt.c needs.
+ * GNU C11 is required (statement expressions, zero-size arrays, __int128,
+ * __builtin_*_overflow).
+ */
+#ifndef GM_RT_H
+#define GM_RT_H
+
+#ifdef GM_FREESTANDING
+/* A freestanding target (spec 3.7.1): no operating system and no C library beyond the
+ * functions every freestanding toolchain provides (memcpy, memmove, memset, memcmp). The
+ * parts of the runtime that need an operating system are left out, and there is one thread
+ * of execution. */
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <stdarg.h>
+void *memcpy(void *, const void *, size_t);
+void *memmove(void *, const void *, size_t);
+void *memset(void *, int, size_t);
+int memcmp(const void *, const void *, size_t);
+#define strlen gm_strlen
+static inline size_t gm_strlen(const char *s) {
+    size_t n = 0;
+    while (s[n]) n++;
+    return n;
+}
+#define snprintf gm_snprintf
+static int gm_snprintf(char *dst, size_t cap, const char *fmt, ...);
+#define GM_TLS
+/* The context switch is private to the object: only the program's exports are symbols. */
+#define GM_ASM_GLOBL ".local "
+#else
+#define GM_ASM_GLOBL ".globl "
+#if defined(__wasi__)
+/* WASI (wasm32-wasi): a hosted target with files, clocks, arguments and the environment,
+ * but no threads, child processes, sockets or signals; the runtime's functions for those
+ * report IoError.Unsupported. There is one thread of execution, and fibers switch stacks
+ * through Binaryen's Asyncify transformation, which the compiler applies to the module
+ * (see "context switching" in gm_rt.c). */
+#define GM_WASI 1
+#define GM_TLS
+#else
+#define GM_TLS _Thread_local
+#endif
+
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE /* pthread_getattr_np */
+#endif
+
+#if defined(_WIN32)
+/* The Windows API level of the runtime (WaitOnAddress, GetCurrentThreadStackLimits), set
+ * before any system header fixes a lower one. */
+#if defined(_WIN32_WINNT) && _WIN32_WINNT < 0x0A00
+#undef _WIN32_WINNT
+#endif
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
+#endif
+
+#if defined(GM_RT_PROGRAM) && defined(GM_RT_SEPARATE)
+/* The generated code of a program that is linked with the separately compiled runtime
+ * needs only the declarations below, which use nothing from the operating system's headers;
+ * parsing those would take the C compiler about as long as a small program (on Windows,
+ * where every unit of a split build would parse <windows.h> and Winsock, much longer). */
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <stdarg.h>
+#include <string.h>
+#include <errno.h>
+#else
+#include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <time.h>
+#ifndef GM_WASI
+#include <signal.h>
+#endif
+#include <sys/types.h>
+#include <sys/stat.h>
+#if defined(_WIN32)
+/* Windows (MinGW-w64): the Win32 API and Winsock 2 stand in for the POSIX headers. */
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#include <shellapi.h>
+#include <io.h>
+#include <direct.h>
+#include <process.h>
+#include <bcrypt.h>
+#elif defined(GM_WASI)
+#include <unistd.h>
+#include <dirent.h>
+#else
+#include <unistd.h>
+#include <dirent.h>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <pthread.h>
+#include <sched.h>
+#include <poll.h>
+#include <sys/wait.h>
+#include <sys/ioctl.h>
+#if defined(__linux__) && !defined(__FILC__)
+#include <sys/syscall.h>
+#endif
+/* glibc's posix_spawn starts a child without copying the parent's address space (clone with
+ * CLONE_VM | CLONE_VFORK), reports a failed exec, and can change the child's directory
+ * (2.29): Proc.spawn uses it instead of fork, which costs time in proportion to the
+ * parent's memory. */
+#if defined(__GLIBC__) && !defined(__FILC__) && (__GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 29))
+#define GM_POSIX_SPAWN 1
+#include <spawn.h>
+#endif
+#endif
+#endif /* GM_RT_PROGRAM */
+#endif /* GM_FREESTANDING */
+
+/* GM_API: the linkage of the runtime's functions (and of its variables' definitions);
+ * GM_API_VAR: of the declarations of its variables here. */
+#ifdef GM_RT_SEPARATE
+#define GM_API
+#define GM_API_VAR extern
+#else
+#define GM_API static
+#define GM_API_VAR static
+#endif
+
+/* GM_HUGE_FN: marks a generated function with an enormous body (a very long chain of
+ * operations). GCC's points-to analysis and jump threading take time that grows much
+ * faster than such a function, so they are switched off for it. */
+#if defined(__GNUC__) && !defined(__clang__)
+#define GM_HUGE_FN __attribute__((optimize("no-tree-pta", "no-thread-jumps")))
+#else
+#define GM_HUGE_FN
+#endif
+
+/* GM_LONG_FN: marks a generated function with a very long body (thousands of operations,
+ * such as a long chain). From LLVM 19 on, Clang's early common-subexpression pass asks for
+ * the known bits of values through the selects and checks of such a body at a cost that
+ * grows with its length, so the whole function takes time that grows about with the cube
+ * of its length (minutes for ten thousand links, hours for fifty thousand). Such a function
+ * is compiled without optimization there. Apple numbers its Clang differently: Apple clang
+ * 17 is the first based on LLVM 19. */
+#if defined(__clang__) && ((defined(__apple_build_version__) && __clang_major__ >= 17) || \
+                           (!defined(__apple_build_version__) && __clang_major__ >= 19))
+#define GM_LONG_FN __attribute__((optnone, noinline))
+#else
+#define GM_LONG_FN
+#endif
+
+#define GM_XSTR(x) GM_STR(x)
+#define GM_STR(x) #x
+/* The assembler name of C symbol `s` (macOS prefixes an underscore). */
+#define GM_SYM(s) GM_XSTR(__USER_LABEL_PREFIX__) s
+
+/* ---- byte order ------------------------------------------------------------
+ *
+ * Integers (of up to 128 bits) are stored as one number in the target's byte order. Code
+ * that addresses the bytes of an integer goes through gm_ibp, which names the i-th least
+ * significant byte, so it does not depend on the order. */
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+#define GM_BIG_ENDIAN 1
+#else
+#define GM_BIG_ENDIAN 0
+#endif
+
+/* The i-th least significant byte of the integer of `size` bytes at p. */
+static inline uint8_t *gm_ibp(const void *p, size_t size, size_t i) {
+    uint8_t *b = (uint8_t *)p;
+    if (!GM_BIG_ENDIAN) return b + i;
+    return b + (size - 1 - i);
+}
+
+/* The unsigned integer of `size` (at most 16) bytes at p. */
+static inline unsigned __int128 gm_load_u128(const void *p, size_t size) {
+    unsigned __int128 v = 0;
+    for (size_t i = size; i > 0; i--) v = (v << 8) | *gm_ibp(p, size, i - 1);
+    return v;
+}
+
+/* Stores the low `size` (at most 16) bytes of v at p. */
+static inline void gm_store_u128(void *p, size_t size, unsigned __int128 v) {
+    for (size_t i = 0; i < size; i++) *gm_ibp(p, size, i) = (uint8_t)(v >> (8 * i));
+}
+
+/* a * b on __int128, wrapping, into *r; returns whether the product overflowed. Clang
+ * turns __builtin_mul_overflow on signed __int128 into a call of compiler-rt's __muloti4,
+ * which libgcc (the library Linux links) lacks: this uses 64 x 64-bit products only. */
+static inline bool gm_mul_ovf_i128(__int128 a, __int128 b, __int128 *r) {
+    unsigned __int128 ua = a < 0 ? -(unsigned __int128)a : (unsigned __int128)a;
+    unsigned __int128 ub = b < 0 ? -(unsigned __int128)b : (unsigned __int128)b;
+    uint64_t ah = (uint64_t)(ua >> 64), al = (uint64_t)ua, bh = (uint64_t)(ub >> 64), bl = (uint64_t)ub;
+    bool o = ah != 0 && bh != 0;
+    unsigned __int128 c1 = (unsigned __int128)ah * bl, c2 = (unsigned __int128)al * bh;
+    unsigned __int128 cross = c1 + c2;
+    if ((c1 >> 64) || (c2 >> 64) || (cross >> 64)) o = true;
+    unsigned __int128 lo = (unsigned __int128)al * bl;
+    unsigned __int128 m = lo + (cross << 64);
+    if (m < lo) o = true;
+    bool neg = (a < 0) != (b < 0);
+    unsigned __int128 lim = (unsigned __int128)1 << 127;
+    if (neg ? m > lim : m >= lim) o = true;
+    *r = (__int128)(neg ? -m : m);
+    return o;
+}
+
+/* ---- memory helpers ------------------------------------------------------ */
+
+/* GM_LD loads a value of C type T from address p (any alignment); GM_ST stores the value
+ * v of C type T at address p. Under Fil-C a memcpy is a call into its runtime, and one
+ * on a local makes the local escape to the heap, so they are typed accesses through a
+ * packed struct (alignment 1, any type may alias) instead. */
+#ifdef __FILC__
+#define GM_UNALIGNED(T, p) (((struct __attribute__((packed, may_alias)) { T v; } *)(p))->v)
+#define GM_LD(T, p) ({ T gm_ld_v_ = GM_UNALIGNED(T, p); gm_ld_v_; })
+#define GM_ST(T, p, v) do { T gm_st_v_ = (v); GM_UNALIGNED(T, p) = gm_st_v_; } while (0)
+#else
+#define GM_LD(T, p) ({ T gm_ld_v_; memcpy(&gm_ld_v_, (const void *)(p), sizeof(T)); gm_ld_v_; })
+#define GM_ST(T, p, v) do { T gm_st_v_ = (v); memcpy((void *)(p), &gm_st_v_, sizeof(T)); } while (0)
+#endif
+/* The value v as C type T of the same size: a blob as its mirror or back. */
+#define GM_CONV(T, v) ({ union { __typeof__(v) s; T d; } gm_cv_u_; gm_cv_u_.s = (v); gm_cv_u_.d; })
+/* Round half to even. The MinGW C library lacks roundeven; rint does it in the default
+ * rounding mode, which programs never change. */
+#ifdef _WIN32
+#define GM_ROUNDEVEN(x) __builtin_rint(x)
+#else
+#define GM_ROUNDEVEN(x) __builtin_roundeven(x)
+#endif
+/* `#fast_math` functions: float contraction and reassociation are permitted (§5.3). */
+#if defined(__clang__)
+#define GM_FAST_MATH_ATTR
+#define GM_FAST_MATH_BODY _Pragma("clang fp contract(fast) reassociate(on)")
+#else
+#define GM_FAST_MATH_ATTR __attribute__((optimize("associative-math", "no-signed-zeros", "no-trapping-math", "fp-contract=fast")))
+#define GM_FAST_MATH_BODY
+#endif
+/* Pointer arithmetic and tagging. Under Fil-C a pointer keeps its capability only while
+ * it is computed as a pointer (an integer turned back into a pointer has none), so the
+ * address is changed with zmkptr, which keeps the capability; elsewhere through
+ * uintptr_t, whose arithmetic wraps. GM_PTR_ADD adds a byte offset (any value: a
+ * negative offset wraps around). GM_PTR_TAG and GM_PTR_UNTAG set and clear a mark on a
+ * function's address, and GM_PTR_TAGGED tells whether it is set: bit 0, as the generated
+ * functions are aligned; on WebAssembly, where a function's "address" is its index in the
+ * function table and alignment means nothing, the top bit, as no table is that large. */
+#ifdef __FILC__
+#include <stdfil.h>
+#define GM_PTR_ADD(p, n) zmkptr((void *)(p), (unsigned long)(p) + (unsigned long)(n))
+#define GM_PTR_TAG(p) zorptr((void *)(p), 1)
+#define GM_PTR_UNTAG(p) zandptr((void *)(p), ~1ul)
+/* An address as a pointer (`to_ptr`): it grants no access. The empty asm hides where
+ * the address came from: the optimizer could fold a plain cast back into the pointer it
+ * was taken from, which keeps its capability. (zmkptr(NULL, n) is no better: filcc 0.686
+ * at -O1 and above drops an access through it instead of trapping.) */
+#define GM_INT_TO_PTR(n) ({ uintptr_t gm_n_ = (n); __asm__("" : "+r"(gm_n_)); (void *)gm_n_; })
+#else
+#define GM_INT_TO_PTR(n) ((void *)(uintptr_t)(n))
+#define GM_PTR_ADD(p, n) ((void *)((uintptr_t)(p) + (uintptr_t)(n)))
+#ifdef __wasm__
+#define GM_PTR_TAG_BIT ((uintptr_t)1 << (sizeof(uintptr_t) * 8 - 1))
+#else
+#define GM_PTR_TAG_BIT ((uintptr_t)1)
+#endif
+#define GM_PTR_TAG(p) ((void *)((uintptr_t)(p) | GM_PTR_TAG_BIT))
+#define GM_PTR_UNTAG(p) ((void *)((uintptr_t)(p) & ~GM_PTR_TAG_BIT))
+#endif
+#ifdef __FILC__
+#define GM_PTR_TAGGED(p) (((uintptr_t)(p) & 1) != 0)
+#else
+#define GM_PTR_TAGGED(p) (((uintptr_t)(p) & GM_PTR_TAG_BIT) != 0)
+#endif
+/* Rounds a double to the nearest binary16 (ties to even); returns its bits. */
+static inline uint16_t gm_f64_to_f16(double x) {
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    uint16_t sign = (uint16_t)((bits >> 63) << 15);
+    int exp = (int)((bits >> 52) & 0x7ff);
+    uint64_t man = bits & ((1ull << 52) - 1);
+    if (exp == 0x7ff) return man == 0 ? (uint16_t)(sign | 0x7c00) : (uint16_t)(sign | 0x7e00);
+    if (exp == 0) return sign;
+    int e = exp - 1023;
+    int he = e + 15;
+    if (he >= 1) {
+        if (he >= 0x1f) return (uint16_t)(sign | 0x7c00);
+        uint32_t keep = (uint32_t)(man >> 42);
+        uint64_t rem = man & ((1ull << 42) - 1);
+        uint64_t half = 1ull << 41;
+        uint32_t r = ((uint32_t)he << 10) | keep;
+        if (rem > half || (rem == half && (keep & 1) == 1)) r += 1;
+        return (uint16_t)(sign | r);
+    }
+    unsigned __int128 m = ((unsigned __int128)1 << 52) | man;
+    int shift = 28 - e;
+    if (shift >= 120) return sign;
+    unsigned __int128 q = m >> shift;
+    unsigned __int128 rem = m & (((unsigned __int128)1 << shift) - 1);
+    unsigned __int128 half = (unsigned __int128)1 << (shift - 1);
+    uint32_t r = (uint32_t)q;
+    if (rem > half || (rem == half && (r & 1) == 1)) r += 1;
+    return (uint16_t)(sign | r);
+}
+
+/* The number x converted to f16. Fil-C (as of 0.686) miscompiles the compiler's own
+ * routines for converting to _Float16 (__truncdfhf2 and the like), so Fil-C builds round
+ * with gm_f64_to_f16 instead (every source value converts to double exactly or, if an
+ * integer, beyond f16's range either way); on x86-64 they also have the F16C
+ * instructions (-mf16c) do float <-> f16 for arithmetic. */
+#ifdef __FILC__
+static inline _Float16 gm_f16_from(double d) {
+    uint16_t h = gm_f64_to_f16(d);
+    _Float16 f;
+    memcpy(&f, &h, sizeof f);
+    return f;
+}
+#define GM_F16(x) gm_f16_from((double)(x))
+#else
+#define GM_F16(x) ((_Float16)(x))
+#endif
+/* A zero value of C type T (scalar or blob). */
+#define GM_ZERO(T) ((T){})
+
+typedef struct { uint8_t b[0]; } gm_unit;
+
+/* ---- traps ---------------------------------------------------------------- */
+
+/* Debug builds keep a chain of the running Gamma functions: each pushes a gm_bt on entry,
+ * pops it on exit, and records in it the location of each call it makes. Functions of the
+ * core library have no name; backtraces leave them out. Each thread and each fiber has a
+ * chain of its own; a fiber's continues into the chain of the `with` that runs it. */
+typedef struct gm_bt {
+    struct gm_bt *prev;
+    const char *fn;
+    const char *file;
+    uint32_t line, col;
+} gm_bt;
+/* Records in the gm_bt `b` the location of the call about to be made. */
+#define GM_BT_AT(b, f, l, c) ((b).file = (f), (b).line = (l), (b).col = (c))
+GM_API_VAR GM_TLS gm_bt *gm_bt_top;
+
+/* Stops the program: flushes stdout, writes "trap: <msg>\n  at <file>:<line>:<col>\n" to
+ * stderr (the second line only if file is not NULL), followed in Debug builds by the calls
+ * leading there, and exits with status 134. */
+GM_API _Noreturn void gm_trap(const char *msg, const char *file, uint32_t line, uint32_t col);
+/* As gm_trap, with a message given as bytes (not NUL-terminated). */
+GM_API _Noreturn void gm_trap_bytes(const uint8_t *msg, size_t len, const char *file, uint32_t line, uint32_t col);
+/* The trap of a pointer cast to a type of alignment `align` that `addr` lacks. */
+GM_API _Noreturn void gm_trap_misaligned(uintptr_t addr, unsigned align, const char *file, uint32_t line, uint32_t col);
+/* The traps of failed checks, which format their messages here rather than in the
+ * generated code: index `i` out of bounds for length `len`; slice bounds lo..hi invalid for
+ * length `len`; a shift amount `n` too large for the integer type named `ty`; a vector load
+ * or store (`what`) of `lanes` lanes with a slice of `len` elements. */
+GM_API _Noreturn void gm_trap_index(uint64_t i, uint64_t len, const char *file, uint32_t line, uint32_t col);
+GM_API _Noreturn void gm_trap_slice(uint64_t lo, uint64_t hi, uint64_t len, const char *file, uint32_t line, uint32_t col);
+GM_API _Noreturn void gm_trap_shift(uint64_t n, const char *ty, const char *file, uint32_t line, uint32_t col);
+GM_API _Noreturn void gm_trap_lanes(const char *what, uint32_t lanes, uint64_t len, const char *file, uint32_t line,
+                                    uint32_t col);
+
+/* ---- growable byte buffer --------------------------------------------------- */
+
+typedef struct { uint8_t *data; size_t len, cap; } gm_buf;
+GM_API void gm_buf_push(gm_buf *b, const void *data, size_t len);
+GM_API void gm_buf_free(gm_buf *b);
+
+/* Traps: "integer overflow in `pow` (<base>^<n>)", for an integer `base` of `bits` bits
+ * stored in the size of its type. */
+GM_API _Noreturn void gm_trap_pow(const uint8_t *base, uint32_t bits, bool sgn, uint32_t n, const char *file,
+                                  uint32_t line, uint32_t col);
+
+/* ---- type descriptors (for formatting, spec §21.6.1) -------------------------- */
+
+typedef enum {
+    GM_K_INT,      /* bits, is_signed; storage `size` bytes, target byte order */
+    GM_K_FLOAT,    /* bits: 16, 32 or 64 */
+    GM_K_BOOL,
+    GM_K_PTR,      /* any pointer or function pointer: printed as 0x<hex> */
+    GM_K_SLICE,    /* elem; {ptr at 0, len (uintptr_t) at sizeof(void*)} */
+    GM_K_ARRAY,    /* elem, len */
+    GM_K_TUPLE,    /* fields (named == true: print "name: "); 1 unnamed elem prints "(x,)" */
+    GM_K_OPTIONAL, /* elem = payload at offset 0; if flag_offset == GM_NICHE the payload is a
+                      pointer and null is address 0, else present iff byte at flag_offset != 0 */
+    GM_K_RESULT,   /* elem = ok, err; is_err iff byte at tag_offset != 0; payload at payload_offset */
+    GM_K_STRUCT,   /* name, fields; fields named "_" are skipped */
+    GM_K_UNION,    /* name, variants; tag (tag_size bytes, tag_signed) at tag_offset;
+                      payload at payload_offset */
+    GM_K_OPAQUE,   /* printed as `name` verbatim (e.g. "<handler>") */
+    GM_K_BITS      /* a #bits struct: name, fields with *bit* offsets, packed into an unsigned
+                      integer of `size` bytes. A field's width is 1 for GM_K_BOOL and `bits` for
+                      GM_K_INT, GM_K_BITS and GM_K_UNION (the tag's width); fields named "_" are
+                      skipped like a struct's */
+} gm_kind;
+
+#define GM_NICHE 0xffffffffu
+
+typedef struct gm_type gm_type;
+
+typedef struct {
+    const char *name;     /* field / element name, or NULL for unnamed tuple elements */
+    uint32_t offset;
+    const gm_type *type;
+} gm_field;
+
+typedef struct {
+    const char *name;
+    int64_t tag;          /* the tag value (as a signed 64-bit number) */
+    const gm_type *payload; /* NULL if the variant has no payload */
+} gm_variant;
+
+struct gm_type {
+    gm_kind kind;
+    uint32_t size, align;
+    const char *name;
+    uint16_t bits;
+    bool is_signed;
+    const gm_type *elem;
+    const gm_type *err;
+    uint64_t len;
+    uint32_t nfields;
+    const gm_field *fields;
+    bool named;
+    uint32_t flag_offset;
+    uint32_t tag_offset, payload_offset;
+    uint8_t tag_size;
+    bool tag_signed;
+    uint32_t nvariants;
+    const gm_variant *variants;
+};
+
+/* Appends the display form of the value of type t at address v (§21.6.1). `top` is true for
+ * the argument itself: a []u8 / []const u8 slice is then written raw, otherwise quoted. */
+GM_API void gm_format(gm_buf *out, const gm_type *t, const void *v, bool top);
+/* The display form of the value of type t at address v, as `gm_format` with `top` gives
+ * it, where it already is or can cheaply be put: a string's own bytes, the digits of an
+ * integer in `scratch` (GM_VIEW_SCRATCH bytes); any other value is formatted into `b`
+ * (empty on entry, to be freed if it has data). Sets *data and returns the length. */
+#define GM_VIEW_SCRATCH 48
+GM_API size_t gm_format_view(gm_buf *b, uint8_t *scratch, const gm_type *t, const void *v, const void **data);
+/* Traps: "unwrap of error value <v>", the error `v` of type `t`. */
+GM_API _Noreturn void gm_trap_unwrap(const gm_type *t, const void *v, const char *file, uint32_t line, uint32_t col);
+
+/* A placeholder's format spec (§21.6.1). align: 0 auto, 1 left, 2 right, 3 center; kind:
+ * 0 display, 1 x, 2 X, 3 o, 4 b, 5 e; precision -1 when absent. */
+typedef struct {
+    uint8_t fill, align, plus, alt, zero, kind;
+    uint32_t width;
+    int32_t precision;
+} gm_spec;
+
+/* Appends the value of type t at address v as a placeholder with the spec s. */
+GM_API void gm_format_spec(gm_buf *out, const gm_type *t, const void *v, const gm_spec *s);
+
+/* A template known when the write runs (the one body that the instances of a generic
+ * function share whatever their templates, §21.6.1): its n placeholders, the n + 1 pieces
+ * of text around them, and for each placeholder the argument it writes and its spec (fmt,
+ * NULL for the default). The tables are static data of the generated code. The field names
+ * are words the runtime uses already: an exported Gamma function may not take a name that
+ * the runtime uses (§19.4). */
+typedef struct {
+    const uint8_t *ptr;
+    size_t len;
+} gm_tmpl_piece;
+typedef struct {
+    uint32_t n;
+    const gm_tmpl_piece *text;
+    const uint32_t *arg;
+    const gm_spec *const *fmt;
+} gm_tmpl;
+
+/* ---- ambient effects ---------------------------------------------------------- */
+
+GM_API void gm_write_out(const uint8_t *p, size_t len);  /* buffered stdout */
+GM_API void gm_write_err(const uint8_t *p, size_t len);  /* stderr, flushed */
+GM_API void gm_flush(void);                              /* flushes stdout */
+
+/* Statement coverage: `n` counters, written out at exit to the file `path` (if not NULL). */
+GM_API void gm_cover_init(uint32_t n, const char *path);
+GM_API_VAR uint32_t *gm_cover_counts;
+#define GM_COVER(i) (gm_cover_counts != NULL ? (void)__atomic_fetch_add(&gm_cover_counts[i], 1, __ATOMIC_RELAXED) : (void)0)
+
+/* Process arguments as a Gamma `[]const string`: returns a pointer to `argc` slices
+ * ({ptr, len} pairs, each 2 * sizeof(void*) bytes). Set by gm_set_args at startup. */
+GM_API void gm_set_args(int argc, char **argv);
+/* The index of the test that a test binary is to run: its first argument. Without one,
+ * prints its usage and returns -1. */
+GM_API long gm_test_index(int argc, char **argv);
+GM_API const void *gm_args(size_t *count);
+/* Looks up an environment variable; returns false if unset. */
+GM_API bool gm_env_var(const uint8_t *name, size_t len, const uint8_t **value, size_t *value_len);
+
+/* ---- system services (behind the core library's default handlers, §12.9) --------- */
+
+/* Operations that can fail return a count, or an error code: -1 - i for the i-th
+ * variant of IoError other than Other, and -1000 - errno for Other(errno). */
+GM_API int64_t gm_io_error(int err);
+GM_API int64_t gm_sys_read(void *p, size_t n);      /* standard input */
+GM_API uint64_t gm_clock_now(void);                 /* monotonic nanoseconds */
+GM_API int64_t gm_clock_wall(void);                 /* Unix time in nanoseconds */
+GM_API void gm_clock_sleep(uint64_t ns);
+GM_API void gm_rand_fill(void *p, size_t n);
+/* Files and directories: the flags of gm_fs_open, and handles that are file descriptors
+ * (files; C runtime descriptors on Windows) or indexes into a table of open directories. */
+enum { GM_FS_READ = 1, GM_FS_WRITE = 2, GM_FS_APPEND = 4, GM_FS_CREATE = 8, GM_FS_TRUNCATE = 16, GM_FS_EXCLUSIVE = 32 };
+GM_API int64_t gm_fs_open(const void *path, size_t len, uint32_t flags);
+GM_API int64_t gm_fs_close(int64_t f);
+GM_API int64_t gm_fs_read(int64_t f, void *p, size_t n);
+GM_API int64_t gm_fs_write(int64_t f, const void *p, size_t n);
+GM_API int64_t gm_fs_seek(int64_t f, int64_t offset, uint32_t whence);
+GM_API int64_t gm_fs_stat(const void *path, size_t len, void *out, size_t n);   /* size, kind (0 file, 1 directory, 2 symlink, 3 other), mtime, permission bits */
+GM_API int64_t gm_fs_lstat(const void *path, size_t len, void *out, size_t n);   /* as stat; no final symlink followed */
+GM_API int64_t gm_fs_remove(const void *path, size_t len);
+GM_API int64_t gm_fs_rename(const void *from, size_t from_len, const void *to, size_t to_len);
+GM_API int64_t gm_fs_make_dir(const void *path, size_t len);
+GM_API int64_t gm_fs_remove_dir(const void *path, size_t len);
+GM_API int64_t gm_fs_open_dir(const void *path, size_t len);
+GM_API int64_t gm_fs_next_entry(int64_t d, void *p, size_t n);   /* length + kind * 2^32; 0 after the last */
+GM_API int64_t gm_fs_close_dir(int64_t d);
+GM_API int64_t gm_fs_truncate(int64_t f, uint64_t size);
+GM_API int64_t gm_fs_sync(int64_t f);
+GM_API int64_t gm_fs_cwd(void *p, size_t n);          /* length; EINVAL if it does not fit */
+GM_API int64_t gm_fs_canonical(const void *path, size_t len, void *p, size_t n);   /* length; EINVAL if it does not fit */
+GM_API int64_t gm_fs_read_link(const void *path, size_t len, void *p, size_t n);   /* length; EINVAL if it does not fit */
+GM_API int64_t gm_fs_symlink(const void *target, size_t tlen, const void *path, size_t len);
+GM_API int64_t gm_fs_set_mode(const void *path, size_t len, uint32_t mode);
+GM_API int64_t gm_fs_set_modified(const void *path, size_t len, int64_t ns);   /* Unix nanoseconds */
+GM_API void gm_env_exit(uint8_t code);                /* ends the process after flushing output */
+/* TCP sockets; handles are file descriptors (SOCKET values on Windows). Host names are resolved with getaddrinfo;
+ * a failed lookup is Other(0), as in the interpreter. */
+GM_API int64_t gm_net_connect(const void *host, size_t len, uint16_t port);
+GM_API int64_t gm_net_listen(const void *host, size_t len, uint16_t port);
+GM_API int64_t gm_net_local_port(int64_t h);
+GM_API int64_t gm_net_accept(int64_t h);
+GM_API int64_t gm_net_send(int64_t h, const void *p, size_t n);
+GM_API int64_t gm_net_recv(int64_t h, void *p, size_t n);
+GM_API int64_t gm_net_close(int64_t h);
+GM_API int64_t gm_net_shutdown(int64_t h, uint32_t how);   /* 0 read, 1 write, 2 both */
+GM_API int64_t gm_net_set_timeouts(int64_t h, uint64_t recv_ns, uint64_t send_ns);   /* 0: none */
+GM_API int64_t gm_net_peer(int64_t h, void *p, size_t n);   /* "host:port"; EINVAL if it does not fit */
+
+/* Child processes. gm_proc_launch takes the argument vector, changes to the environment
+ * ("NAME=value" sets a variable, "NAME" removes it; applied to ours, or to an empty environment
+ * when flags has GM_PROC_CLEAR_ENV) and the working directory (empty: ours); the flags hold two
+ * bits per standard stream (stdin from bit 0, stdout from bit 2, stderr from bit 4: 0 inherit,
+ * 1 the null device, 2 a pipe), and GM_PROC_GROUP to start the child in a process group of its
+ * own (POSIX; a job object on Windows), which gm_proc_kill then ends as a whole. It returns a
+ * handle. gm_proc_read_out waits until a piped output
+ * stream has data and reads from it: the length plus 2^32 for stderr, or 0 once both streams
+ * have ended. gm_proc_wait returns the exit code, or the signal number plus 2^32. With
+ * GM_PROC_PROGRAM the file to run is `program` (searched for in PATH if it has no separator)
+ * instead of argv[0], which is then only the name the child sees. gm_proc_try_wait is
+ * gm_proc_wait that does not block: 2^33 while the child runs; once it returns a status the
+ * child is released as by gm_proc_wait. */
+enum { GM_PROC_CLEAR_ENV = 64, GM_PROC_GROUP = 128, GM_PROC_PROGRAM = 256 };
+GM_API int64_t gm_proc_launch(const void *argv, size_t argc, const void *env, size_t envc, const void *dir,
+                              size_t dir_len, const void *program, size_t program_len, uint32_t flags);
+GM_API int64_t gm_proc_write_in(int64_t h, const void *p, size_t n);
+GM_API int64_t gm_proc_close_in(int64_t h);
+GM_API int64_t gm_proc_read_out(int64_t h, void *p, size_t n);
+GM_API int64_t gm_proc_wait(int64_t h);
+GM_API int64_t gm_proc_try_wait(int64_t h);
+GM_API int64_t gm_proc_kill(int64_t h);
+/* gm_proc_fork starts a copy of this process (Linux with glibc; elsewhere IoError.Unsupported) whose
+ * stdin is the null device and whose output streams are pipes read with gm_proc_read_out:
+ * it returns 0 in the copy, which ends with gm_proc_fork_exit(status), and a handle here. */
+GM_API int64_t gm_proc_fork(void);
+GM_API void gm_proc_fork_exit(int32_t status);
+
+/* ---- threads (§19.6) ----------------------------------------------------------------
+ *
+ * A thread runs a plain function `void f(void *arg)`. Fibers, handler contexts and the exit in
+ * progress are per thread; the runtime's own shared tables are guarded by gm_rt_lock. */
+/* The lock guarding the runtime's shared tables. */
+GM_API void gm_rt_acquire(void);
+GM_API void gm_rt_release(void);
+GM_API int64_t gm_thread_spawn(void *f, void *arg);   /* a handle, or an error code */
+GM_API int64_t gm_thread_join(int64_t h);
+GM_API int64_t gm_thread_detach(int64_t h);
+GM_API void gm_thread_yield(void);
+/* Blocks while *addr == expected, until woken or the timeout (ns; negative: none) passes;
+ * 0 or an error code. May return early. */
+GM_API int64_t gm_futex_wait(uint32_t *addr, uint32_t expected, int64_t timeout_ns);
+GM_API int64_t gm_futex_wake(uint32_t *addr, uint32_t n);   /* UINT32_MAX: all */
+GM_API uint32_t gm_cpu_count(void);
+/* Writes to standard output (fd 1, buffered like Out) or standard error (fd 2). */
+GM_API void gm_sys_write(int32_t fd, const void *p, size_t n);
+GM_API int64_t gm_term_size(int32_t fd);
+
+/* ---- heap (behind the core library's @heap_alloc / @heap_free / @heap_remap) ----- */
+
+/* Returns NULL when out of memory. In debug builds (gm_debug != 0) the block is filled with
+ * 0xAA, and gm_heap_free traps on double and invalid frees (it keeps track of live blocks). */
+GM_API void *gm_heap_alloc(size_t size, size_t align);
+GM_API void gm_heap_free(void *p, size_t size, size_t align, const char *file, uint32_t line, uint32_t col);
+/* Moves the block p of `old` bytes to one of `new` bytes with the same contents, without
+ * copying where the C library can (realloc); NULL, with p unchanged, where it cannot, and
+ * always in debug builds. */
+GM_API void *gm_heap_remap(void *p, size_t old, size_t new, size_t align);
+/* Debug builds: records the allocator (owner, vt) and site of the block at p (§18.3). */
+GM_API void gm_alloc_tag(void *p, void *owner, void *vt, const uint8_t *file, size_t flen, uint32_t line, uint32_t col);
+/* Debug builds: traps if the block at p was allocated by another allocator, and forgets it. */
+GM_API void gm_alloc_check(void *p, void *owner, void *vt, const uint8_t *file, size_t flen, uint32_t line, uint32_t col,
+                           const char *tfile, uint32_t tline, uint32_t tcol);
+/* Nonzero in Debug builds (initially 1; set by the generated code). */
+GM_API_VAR int gm_debug;
+/* memset, called through a volatile pointer so that filling a frame that is about to die
+ * (Debug builds) is not removed as a dead store. */
+GM_API_VAR void *(*volatile gm_poison)(void *, int, size_t);
+/* Nonzero in Debug, Checked and Safe builds; zero in Fast ones (set by the generated code). */
+GM_API_VAR int gm_checks;
+
+/* ---- frames, handler contexts and non-local exits ----------------------------------
+ *
+ * The calling convention of generated code is described in docs/architecture.md. Each
+ * function's locals live in a frame struct starting with a gm_frame; handler contexts are
+ * linked lists of gm_node; `break`, `continue`, `return`, `Env.exit`, `resume` and fiber
+ * cancellation travel as the exit in progress, gm_unw.
+ */
+
+typedef struct gm_frame { struct gm_frame *up; uint8_t clause_lit; } gm_frame;
+typedef struct gm_with gm_with;
+typedef struct gm_node {
+    uint32_t eff;
+    uint8_t kind;               /* GM_LIT, GM_DECL or GM_NATIVE */
+    void *const *clauses;       /* clause functions, by operation */
+    void *env;                  /* literal: its frame; declaration: the handler value */
+    struct gm_node *hctx;       /* the context clauses run in */
+    gm_frame *with_frame;       /* the installing `with`, for clause exits */
+    uint32_t with_label;
+    void *result;               /* where a `break` from a clause stores the `with`'s value */
+    gm_with *fw;                /* the installing `with … on`, or NULL (§14) */
+    struct gm_node *next;
+} gm_node;
+enum { GM_LIT, GM_DECL, GM_NATIVE };
+typedef struct { void *code; void *env; gm_node *cx; } gm_closure;
+typedef struct { void *env; gm_node *cx; } gm_hval;
+/* Exit kinds. GM_RESUME ends a `ctl` clause, after which its driver switches to the fiber
+ * named by `resume`; GM_CANCEL unwinds a discarded fiber to its base. */
+enum { GM_NONE, GM_BREAK, GM_CONTINUE, GM_RETURN, GM_EXIT, GM_RESUME, GM_CANCEL };
+/* C11 memory orders, indexed by the tag of `MemoryOrder` (§19.6). */
+static const int gm_ord[] = {__ATOMIC_RELAXED, __ATOMIC_ACQUIRE, __ATOMIC_RELEASE, __ATOMIC_ACQ_REL, __ATOMIC_SEQ_CST};
+typedef struct { int kind; gm_frame *frame; uint32_t label; uint8_t is_err; uint8_t code; } gm_unwind;
+/* Each thread has its own exit in progress (§19.6). */
+GM_API_VAR GM_TLS gm_unwind gm_unw;
+
+/* Runs entry `f` of the program under context `cx` on a thread with a large stack and
+ * returns its exit status. */
+GM_API int gm_run_main(int (*f)(gm_node *), gm_node *cx);
+/* The same for a program that switches fibers: on WASI, that takes the fiber driver at the
+ * bottom of the stack (which brings in the code of the switch, see gm_rt.c). */
+GM_API int gm_run_main_fibers(int (*f)(gm_node *), gm_node *cx);
+/* On WASI, run an exported function (called by `f`, which ignores its argument): the
+ * _fibers variant under the fiber driver, unless one is already running below. */
+GM_API void gm_run_export(int (*f)(gm_node *));
+GM_API void gm_run_export_fibers(int (*f)(gm_node *));
+
+/* The innermost handler of effect `eff` in context `cx`, or NULL. The innermost node, most
+ * often the one, is looked at inline: a call is dear, under Fil-C especially. */
+GM_API gm_node *gm_find_outer(gm_node *cx, uint32_t eff);
+static inline gm_node *gm_find(gm_node *cx, uint32_t eff) {
+    return cx == NULL || cx->eff == eff ? cx : gm_find_outer(cx->next, eff);
+}
+/* Whether errdefers run as the current exit leaves a block of frame `fr` (§8.8). */
+GM_API bool gm_errdefer_runs(gm_frame *fr);
+
+/* ---- fibers (§14) ------------------------------------------------------------------------
+ *
+ * A `with … on` runs its body on a fiber: a gm_fiber with its own stack. The code that runs
+ * the `with` is the driver; it loops: switch to a fiber (gm_with_go), and when control comes
+ * back, look at why (w->event). A fiber that performs a `ctl` operation suspends in
+ * gm_ctl_perform; the driver then calls the clause (gm_with_clause) on its own stack. The
+ * clause ends with `resume`, which sets w->next and exits with GM_RESUME, or with another
+ * exit, which completes the `with`. A finished fiber switches to its driver for good
+ * (gm_fiber_finish).
+ *
+ * Fiber structs are never freed: a pool reuses them, and each suspension increments the
+ * fiber's epoch, so a continuation (fiber, epoch) that was already consumed is detected
+ * even after the fiber is reused.
+ */
+
+#define GM_MIN_STACK 16384
+/* Bytes at the bottom of a fiber stack kept for reporting an overflow. */
+#define GM_STACK_RESERVE 8192
+
+typedef struct gm_fiber gm_fiber;
+/* A continuation: the suspended fiber and its epoch. The layout of `cont(R)`. */
+typedef struct { gm_fiber *fiber; uintptr_t epoch; } gm_cont;
+/* Calls a `ctl` clause for a pending perform: `req` holds the node and the arguments. */
+typedef void (*gm_clause_thunk)(void *req, gm_cont k);
+
+enum { GM_EV_PERFORM = 1, GM_EV_DONE };
+
+struct gm_with {
+    void *driver_sp;            /* the driver's saved context while a fiber runs */
+    gm_fiber *suspended;        /* fibers suspended on this `with`'s operations, newest first */
+    uint32_t nsuspended;
+    gm_fiber *owned;            /* fibers created for this `with` */
+    gm_node *body_cx;           /* the body's handler context (for @fiber) */
+    uint8_t event;              /* why the driver runs again: GM_EV_PERFORM or GM_EV_DONE */
+    gm_fiber *event_fiber;
+    gm_fiber *next;             /* the fiber chosen by `resume` */
+};
+
+struct gm_fiber {
+    void *sp;                   /* saved context while not running */
+    uintptr_t limit;            /* the lowest address its frames may use (checked builds) */
+    gm_with *owner;             /* the `with` it was created for */
+    gm_with *susp_with;         /* while suspended: the `with` whose operation it performed */
+    uintptr_t epoch;
+    uint8_t state;              /* GM_FB_NEW, GM_FB_RUNNING, GM_FB_SUSPENDED or GM_FB_DONE */
+    uint8_t cancel;             /* set by `cancel` before switching to it */
+    uint8_t started;
+    gm_fiber *susp_next, *susp_prev;
+    gm_fiber *own_next;
+    gm_fiber *pool_next;
+    void (*start)(gm_fiber *);  /* the code it starts with */
+    /* the pending perform */
+    gm_clause_thunk thunk;
+    gm_bt *bt;                  /* its backtrace chain while it is not running */
+    void *req;
+    void *res;                  /* where `resume` stores the operation's result */
+    /* data for `start` */
+    void *frame, *env, *fn, *arg;
+    gm_node *cx, *inst;
+};
+
+enum { GM_FB_NEW, GM_FB_RUNNING, GM_FB_SUSPENDED, GM_FB_DONE };
+
+/* Creates a fiber of `w` on the memory [stack, stack + len), which will run start(fiber).
+ * `arg_size` bytes at the top of the stack are reserved for fiber->arg. Traps if the stack
+ * is smaller than GM_MIN_STACK (checked). */
+GM_API gm_fiber *gm_fiber_new(gm_with *w, uint8_t *stack, size_t len, void (*start)(gm_fiber *), size_t arg_size,
+                              const char *file, uint32_t line, uint32_t col);
+/* Registers a new fiber as suspended on `w` (made by @fiber) and returns its continuation. */
+GM_API gm_cont gm_fiber_cont(gm_with *w, gm_fiber *fb);
+/* Checked builds compare each frame's address with the lowest address the running stack
+   may use: the fiber's limit, or the thread's (§14.1, §18). */
+#if defined(__SANITIZE_ADDRESS__)
+#define GM_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define GM_ASAN 1
+#endif
+#endif
+#if defined(GM_ASAN) || defined(__FILC__)
+/* AddressSanitizer may place frames on a separate "fake stack", and Fil-C allocates frames
+   whose address is taken on its heap and runs fibers on stacks of its own, so frame
+   addresses say nothing about the stack's depth; both report overflows themselves. */
+#define GM_NO_FRAME_PROBES 1
+#define GM_STACK_CHECK(p, n) ((void)(p))
+#else
+#if defined(GM_FREESTANDING) || defined(GM_WASI)
+/* No signal handler or exception port to report an overflow: the probes in each function
+   (against a fiber's limit, and on WASI the module's own stack) are all there is. */
+#define GM_NO_FRAME_PROBES 1
+#endif
+/* `n` bounds the bytes of the function's other locals, which may lie below its frame `p`. */
+#if defined(GM_FREESTANDING) || defined(GM_WASI)
+#define GM_STACK_CHECK(p, n) do { if ((uintptr_t)(p) < gm_stack_limit + (uintptr_t)(n)) gm_stack_overflow(); } while (0)
+#else
+/* The frame address is above the function's locals where the C compiler keeps the frame
+   record at the top of the frame (x86-64, s390x, Clang on AArch64): the frame and the
+   temporaries must fit below it. GCC on AArch64 keeps the record at the bottom of the
+   frame unless the function has a stack protector: without one, the frame is above the
+   frame address already. */
+#if defined(__aarch64__) && defined(__GNUC__) && !defined(__clang__) && !defined(__SSP__) && !defined(__SSP_STRONG__) && !defined(__SSP_ALL__)
+#define GM_STACK_CHECK(p, n) do { (void)(p); if ((uintptr_t)__builtin_frame_address(0) < gm_stack_limit) gm_stack_overflow(); } while (0)
+#else
+#define GM_STACK_CHECK(p, n) do { if ((uintptr_t)__builtin_frame_address(0) < gm_stack_limit + (uintptr_t)(n) + sizeof(*(p))) gm_stack_overflow(); } while (0)
+#endif
+#endif
+#endif
+/* The probe of a function whose calls nest at most three deep, all of them direct calls of
+   functions of the same kind (the code generator decides which are): none if its frame is
+   small. At most four such frames, 1 KiB, then lie below the frame of the function that
+   probed last, in the space kept below the limit (GM_STACK_RESERVE on a fiber). */
+#define GM_SHALLOW_FRAME 256
+#define GM_STACK_CHECK_SHALLOW(p, n) do { if (sizeof(*(p)) + (n) > GM_SHALLOW_FRAME) GM_STACK_CHECK(p, n); } while (0)
+GM_API_VAR GM_TLS gm_fiber *gm_cur_fiber;   /* the running fiber, or NULL on the thread's stack */
+GM_API_VAR GM_TLS uintptr_t gm_stack_limit;        /* of the running stack; 0 if unknown */
+GM_API_VAR GM_TLS uintptr_t gm_thread_stack_limit; /* of the thread's own stack */
+/* Records the stack limit of the calling thread (at the start of `main` or of a thread). */
+GM_API void gm_thread_stack(void);
+GM_API _Noreturn void gm_stack_overflow(void);
+/* The trap of a call of function `name`, whose frame of `bytes` no stack can hold. */
+GM_API _Noreturn void gm_frame_overflow(const char *name, uint64_t bytes);
+/* Driver: switches to `fb` until something happens on `w` (an event). */
+GM_API void gm_with_go(gm_with *w, gm_fiber *fb);
+/* Driver: calls the clause for the pending perform of w->event_fiber. */
+GM_API void gm_with_clause(gm_with *w);
+/* Fiber: suspends on `w` until resumed (or cancelled: gm_unw.kind is then GM_CANCEL). */
+GM_API void gm_ctl_perform(gm_with *w, gm_clause_thunk thunk, void *req, void *res);
+/* Fiber: ends the running fiber and switches to its driver. */
+GM_API _Noreturn void gm_fiber_finish(gm_fiber *fb);
+/* Clause of `w`: consumes continuation *k for `resume`; returns where to store the value. */
+GM_API void *gm_resume(gm_with *w, const void *k, const char *file, uint32_t line, uint32_t col);
+/* Clause of `w`: consumes continuation *k and cancels its fiber (§14.5). */
+GM_API void gm_cancel_cont(gm_with *w, const void *k, const char *file, uint32_t line, uint32_t col);
+/* Driver: completes `w`. `crossing`: an exit from a fiber is leaving the `with`, so the
+ * suspended fibers are discarded; otherwise any suspended fiber is a checked error (§14.4).
+ * Then the fibers return to the pool. */
+GM_API void gm_with_end(gm_with *w, bool crossing, const char *file, uint32_t line, uint32_t col);
+
+#endif
+
+
+#define GM_NOINLINE __attribute__((noinline))
+/* The step of the structural hash: the state and the word, multiplied by an odd constant
+   to 128 bits, whose halves are folded together, so that every bit of the result depends
+   on every bit of both. */
+static inline uint64_t gm_mix64(uint64_t h, uint64_t x) {
+    unsigned __int128 m = (unsigned __int128)(h ^ x) * 0x9E3779B97F4A7C15ULL;
+    return (uint64_t)m ^ (uint64_t)(m >> 64);
+}
+static inline uint64_t gm_mix128(uint64_t h, unsigned __int128 x) {
+    return gm_mix64(gm_mix64(h, (uint64_t)x), (uint64_t)(x >> 64));
+}
+static inline uint64_t gm_mix_float(uint64_t h, double x) {
+    uint64_t bits;
+    if (x == 0) x = 0;
+    memcpy(&bits, &x, 8);
+    return gm_mix64(h, bits);
+}
+/* Mixes n bytes as little-endian words of eight, the last one of the bytes that are left. */
+static uint64_t gm_mix_bytes(uint64_t h, const uint8_t *p, uint64_t n) {
+    for (; n >= 8; p += 8, n -= 8) {
+        uint64_t w;
+        memcpy(&w, p, 8);
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+        w = __builtin_bswap64(w);
+#endif
+        h = gm_mix64(h, w);
+    }
+    if (n > 0) {
+        uint64_t w = 0;
+        for (uint64_t i = 0; i < n; i++) w |= (uint64_t)p[i] << (8 * i);
+        h = gm_mix64(h, w);
+    }
+    return h;
+}
+static double gm_fmin(double x, double y) {
+    if (x != x) return y;
+    if (y != y) return x;
+    if (x == 0 && y == 0) return __builtin_signbit(x) ? x : y;
+    return x < y ? x : y;
+}
+static double gm_fmax(double x, double y) {
+    if (x != x) return y;
+    if (y != y) return x;
+    if (x == 0 && y == 0) return __builtin_signbit(x) ? y : x;
+    return x > y ? x : y;
+}
+/* base ^ e by repeated squaring, wrapping at the width of T; *o is set when a product that
+ * contributes to the result overflowed T (so the true result does not fit T). */
+#define GM_POW_FN(name, T)                                                      \
+    static T name(T b, uint64_t e, bool *o) {                                   \
+        T r = 1;                                                                \
+        for (;;) {                                                              \
+            if ((e & 1) && __builtin_mul_overflow(r, b, &r)) *o = true;        \
+            e >>= 1;                                                            \
+            if (!e) return r;                                                   \
+            if (__builtin_mul_overflow(b, b, &b)) *o = true;                    \
+        }                                                                       \
+    }
+GM_POW_FN(gm_pow_u8, uint8_t)
+GM_POW_FN(gm_pow_i8, int8_t)
+GM_POW_FN(gm_pow_u16, uint16_t)
+GM_POW_FN(gm_pow_i16, int16_t)
+GM_POW_FN(gm_pow_u32, uint32_t)
+GM_POW_FN(gm_pow_i32, int32_t)
+GM_POW_FN(gm_pow_u64, uint64_t)
+GM_POW_FN(gm_pow_i64, int64_t)
+GM_POW_FN(gm_pow_u128, unsigned __int128)
+static __int128 gm_pow_i128(__int128 b, uint64_t e, bool *o) {
+    __int128 r = 1;
+    for (;;) {
+        if ((e & 1) && gm_mul_ovf_i128(r, b, &r)) *o = true;
+        e >>= 1;
+        if (!e) return r;
+        if (gm_mul_ovf_i128(b, b, &b)) *o = true;
+    }
+}
+/* Bit counts of the low `bits` bits of x (the caller masks the rest). */
+static unsigned __int128 gm_clz(unsigned __int128 x, int bits) {
+    uint64_t hi = (uint64_t)(x >> 64), lo = (uint64_t)x;
+    int n = hi ? __builtin_clzll(hi) : lo ? 64 + __builtin_clzll(lo) : 128;
+    return n - (128 - bits);
+}
+static unsigned __int128 gm_ctz(unsigned __int128 x, int bits) {
+    uint64_t hi = (uint64_t)(x >> 64), lo = (uint64_t)x;
+    int n = lo ? __builtin_ctzll(lo) : hi ? 64 + __builtin_ctzll(hi) : 128;
+    return n < bits ? n : bits;
+}
+static unsigned __int128 gm_popcount(unsigned __int128 x) {
+    return __builtin_popcountll((uint64_t)x) + __builtin_popcountll((uint64_t)(x >> 64));
+}
+static unsigned __int128 gm_bswap(unsigned __int128 x, int bits) {
+    unsigned __int128 r = ((unsigned __int128)__builtin_bswap64((uint64_t)x) << 64) | __builtin_bswap64((uint64_t)(x >> 64));
+    return r >> (128 - bits);
+}
+static unsigned __int128 gm_bitreverse(unsigned __int128 x, int bits) {
+    unsigned __int128 r = 0;
+    for (int i = 0; i < 4; i++) {
+        uint32_t w = (uint32_t)(x >> (32 * i));
+        w = ((w >> 1) & 0x55555555u) | ((w & 0x55555555u) << 1);
+        w = ((w >> 2) & 0x33333333u) | ((w & 0x33333333u) << 2);
+        w = ((w >> 4) & 0x0f0f0f0fu) | ((w & 0x0f0f0f0fu) << 4);
+        w = __builtin_bswap32(w);
+        r |= (unsigned __int128)w << (32 * (3 - i));
+    }
+    return r >> (128 - bits);
+}
+/* Rotates the low `bits` bits of x left by k (taken modulo bits). */
+static unsigned __int128 gm_rotl(unsigned __int128 x, uint64_t k, int bits) {
+    unsigned __int128 mask = bits == 128 ? ~(unsigned __int128)0 : (((unsigned __int128)1 << bits) - 1);
+    x &= mask;
+    k %= (uint64_t)bits;
+    if (k == 0) return x;
+    return ((x << k) | (x >> ((uint64_t)bits - k))) & mask;
+}
+typedef struct { _Alignas(1) uint8_t b[0]; } gm_b0_1;
+typedef struct { _Alignas(8) uint8_t b[16]; } gm_b16_8;
+typedef struct gm_csc7lc6jlkqkuq { uint64_t f0; uint64_t f1; } gm_csc7lc6jlkqkuq;
+typedef struct gm_csguankko4lmhd { uint32_t f0; } gm_csguankko4lmhd;
+typedef struct { uint8_t a[8]; } gm_t2doi72kmmlil;
+typedef struct { uint64_t f0; uint64_t f1; } gm_t2lqu8jsj511d;
+typedef struct { void * f0; void * f1; } gm_t3mf58gv9kf3n;
+typedef struct { uint32_t f0; } gm_t88rcucg1b7uk;
+typedef struct { uint8_t f0; } gm_t9qkh0rsooc8d;
+typedef struct { uint32_t f0; uint32_t f1; } gm_tcc1rq4n1avb2;
+typedef struct { uint64_t f0; uint8_t f1; uint8_t pe[7]; } gm_tf5srh4mp4b3i;
+typedef struct { uint8_t f0; uint8_t p1[1]; uint16_t f1; } gm_tjcj4j2gbh6c8;
+typedef struct { uint32_t f0; uint32_t f1; uint32_t f2; } gm_tl874t2atnlh3;
+typedef struct { uint64_t f0; uint32_t f1; uint8_t pe[4]; } gm_tn68el8d14vku;
+_Static_assert(sizeof(gm_csc7lc6jlkqkuq) == 16 && _Alignof(gm_csc7lc6jlkqkuq) == 8 && offsetof(gm_csc7lc6jlkqkuq, f0) == 0 && offsetof(gm_csc7lc6jlkqkuq, f1) == 8, "layout of `Mark`");
+_Static_assert(sizeof(gm_csguankko4lmhd) == 4 && _Alignof(gm_csguankko4lmhd) == 4 && offsetof(gm_csguankko4lmhd, f0) == 0, "layout of `Mutex`");
+_Static_assert(sizeof(gm_t2doi72kmmlil) == 8 && _Alignof(gm_t2doi72kmmlil) == 1 && offsetof(gm_t2doi72kmmlil, a) == 0, "layout of `[8]u8`");
+_Static_assert(sizeof(gm_t2lqu8jsj511d) == 16 && _Alignof(gm_t2lqu8jsj511d) == 8 && offsetof(gm_t2lqu8jsj511d, f0) == 0 && offsetof(gm_t2lqu8jsj511d, f1) == 8, "layout of `(u64, u64)`");
+_Static_assert(sizeof(gm_t3mf58gv9kf3n) == 16 && _Alignof(gm_t3mf58gv9kf3n) == 8 && offsetof(gm_t3mf58gv9kf3n, f0) == 0 && offsetof(gm_t3mf58gv9kf3n, f1) == 8, "layout of `Allocator`");
+typedef struct { gm_b16_8 f0; gm_b16_8 f1; } gm_t6j6smj7qoctu;
+typedef struct { uint8_t f0; uint8_t p1[7]; union { gm_tn68el8d14vku v0; gm_tn68el8d14vku v1; gm_tf5srh4mp4b3i v2; uint8_t v3; void * v4; uint32_t v5; } f1; } gm_t76123gfet73g;
+typedef struct { uint8_t f0; uint8_t p1[3]; union { gm_t9qkh0rsooc8d v0; gm_t9qkh0rsooc8d v1; uint8_t v2; gm_t9qkh0rsooc8d v3; gm_t9qkh0rsooc8d v4; gm_tcc1rq4n1avb2 v5; uint32_t v6; uint32_t v7; } f1; } gm_t8588ma2cr9d7;
+_Static_assert(sizeof(gm_t88rcucg1b7uk) == 4 && _Alignof(gm_t88rcucg1b7uk) == 4 && offsetof(gm_t88rcucg1b7uk, f0) == 0, "layout of `(u32,)`");
+_Static_assert(sizeof(gm_t9qkh0rsooc8d) == 1 && _Alignof(gm_t9qkh0rsooc8d) == 1 && offsetof(gm_t9qkh0rsooc8d, f0) == 0, "layout of `SeekFrom`");
+typedef struct { uint8_t f0; uint8_t p1[3]; gm_t88rcucg1b7uk f1; } gm_tbngattl1fo51;
+_Static_assert(sizeof(gm_tcc1rq4n1avb2) == 8 && _Alignof(gm_tcc1rq4n1avb2) == 4 && offsetof(gm_tcc1rq4n1avb2, f0) == 0 && offsetof(gm_tcc1rq4n1avb2, f1) == 4, "layout of `TermSize`");
+typedef struct { gm_t88rcucg1b7uk f0; uint8_t p1[4]; gm_b16_8 f1; } gm_tcmkompbl09il;
+typedef struct { gm_t9qkh0rsooc8d f0; uint8_t p1[3]; gm_t88rcucg1b7uk f1; gm_t88rcucg1b7uk f2; } gm_tcmtrmhj7ak4u;
+_Static_assert(sizeof(gm_tf5srh4mp4b3i) == 16 && _Alignof(gm_tf5srh4mp4b3i) == 8 && offsetof(gm_tf5srh4mp4b3i, f0) == 0 && offsetof(gm_tf5srh4mp4b3i, f1) == 8, "layout of `?usize`");
+typedef struct { gm_t88rcucg1b7uk f0; gm_t88rcucg1b7uk f1; } gm_tgglga8ro3isc;
+typedef struct { uint32_t f0; uint8_t p1[4]; gm_b16_8 f1; } gm_tiilmfd16v3fc;
+_Static_assert(sizeof(gm_tjcj4j2gbh6c8) == 4 && _Alignof(gm_tjcj4j2gbh6c8) == 2 && offsetof(gm_tjcj4j2gbh6c8, f0) == 0 && offsetof(gm_tjcj4j2gbh6c8, f1) == 2, "layout of `(signed: bool, bits: u16)`");
+_Static_assert(sizeof(gm_tl874t2atnlh3) == 12 && _Alignof(gm_tl874t2atnlh3) == 4 && offsetof(gm_tl874t2atnlh3, f0) == 0 && offsetof(gm_tl874t2atnlh3, f1) == 4 && offsetof(gm_tl874t2atnlh3, f2) == 8, "layout of `Span`");
+_Static_assert(sizeof(gm_tn68el8d14vku) == 16 && _Alignof(gm_tn68el8d14vku) == 8 && offsetof(gm_tn68el8d14vku, f0) == 0 && offsetof(gm_tn68el8d14vku, f1) == 8, "layout of `(i: usize, x: u32)`");
+typedef struct { uint8_t f0; uint8_t p1[3]; union { gm_t88rcucg1b7uk v0; } f1; } gm_tnnjeerolos0a;
+typedef struct { gm_b16_8 f0; } gm_tnpifv20irnph;
+typedef struct { gm_b16_8 a[1]; } gm_tpmdr2hmdhsqr;
+typedef struct { gm_b16_8 f0; uint64_t f1; gm_t3mf58gv9kf3n f2; } gm_trqfvmjtt4sij;
+typedef struct { uint8_t f0; union { gm_t9qkh0rsooc8d v0; gm_t9qkh0rsooc8d v1; gm_t9qkh0rsooc8d v2; gm_t9qkh0rsooc8d v3; } f1; } gm_ts6oqppjh0ba3;
+typedef struct { uint8_t f0; uint8_t p1[7]; union { gm_t76123gfet73g v0; uint8_t v1; } f1; } gm_t1ec8br9ddkav;
+typedef struct { uint8_t f0; uint8_t p1[7]; union { gm_tcmkompbl09il v0; gm_tiilmfd16v3fc v1; gm_b16_8 v2; } f1; } gm_t428ue2u3hf5g;
+_Static_assert(sizeof(gm_t6j6smj7qoctu) == 32 && _Alignof(gm_t6j6smj7qoctu) == 8 && offsetof(gm_t6j6smj7qoctu, f0) == 0 && offsetof(gm_t6j6smj7qoctu, f1) == 16, "layout of `(string, string)`");
+_Static_assert(sizeof(gm_t76123gfet73g) == 24 && _Alignof(gm_t76123gfet73g) == 8 && offsetof(gm_t76123gfet73g, f0) == 0 && offsetof(gm_t76123gfet73g, f1) == 8, "layout of `Flow`");
+_Static_assert(sizeof(gm_t8588ma2cr9d7) == 12 && _Alignof(gm_t8588ma2cr9d7) == 4 && offsetof(gm_t8588ma2cr9d7, f0) == 0 && offsetof(gm_t8588ma2cr9d7, f1) == 4, "layout of `Builtin`");
+typedef struct { uint64_t f0; gm_t88rcucg1b7uk f1; gm_tnnjeerolos0a f2; uint8_t pe[4]; } gm_t8nckeqfenl8a;
+_Static_assert(sizeof(gm_tbngattl1fo51) == 8 && _Alignof(gm_tbngattl1fo51) == 4 && offsetof(gm_tbngattl1fo51, f0) == 0 && offsetof(gm_tbngattl1fo51, f1) == 4, "layout of `(is_const: bool, pointee: Ty)`");
+typedef struct { uint8_t f0; uint8_t p1[7]; union { gm_t76123gfet73g v0; } f1; } gm_tcfa6l7reoosn;
+_Static_assert(sizeof(gm_tcmkompbl09il) == 24 && _Alignof(gm_tcmkompbl09il) == 8 && offsetof(gm_tcmkompbl09il, f0) == 0 && offsetof(gm_tcmkompbl09il, f1) == 8, "layout of `(ty: Ty, bytes: string)`");
+_Static_assert(sizeof(gm_tcmtrmhj7ak4u) == 12 && _Alignof(gm_tcmtrmhj7ak4u) == 4 && offsetof(gm_tcmtrmhj7ak4u, f0) == 0 && offsetof(gm_tcmtrmhj7ak4u, f1) == 4 && offsetof(gm_tcmtrmhj7ak4u, f2) == 8, "layout of `(op: LenOp, lhs: Ty, rhs: Ty)`");
+typedef struct { gm_b16_8 f0; gm_t88rcucg1b7uk f1; uint8_t p2[4]; gm_tnpifv20irnph f2; uint8_t f3; uint8_t pe[7]; } gm_tddtjfggdat0d;
+_Static_assert(sizeof(gm_tgglga8ro3isc) == 8 && _Alignof(gm_tgglga8ro3isc) == 4 && offsetof(gm_tgglga8ro3isc, f0) == 0 && offsetof(gm_tgglga8ro3isc, f1) == 4, "layout of `(err: Ty, ok: Ty)`");
+_Static_assert(sizeof(gm_tiilmfd16v3fc) == 24 && _Alignof(gm_tiilmfd16v3fc) == 8 && offsetof(gm_tiilmfd16v3fc, f0) == 0 && offsetof(gm_tiilmfd16v3fc, f1) == 8, "layout of `EffectRef`");
+_Static_assert(sizeof(gm_tnnjeerolos0a) == 8 && _Alignof(gm_tnnjeerolos0a) == 4 && offsetof(gm_tnnjeerolos0a, f0) == 0 && offsetof(gm_tnnjeerolos0a, f1) == 4, "layout of `ArrayKind`");
+_Static_assert(sizeof(gm_tnpifv20irnph) == 16 && _Alignof(gm_tnpifv20irnph) == 8 && offsetof(gm_tnpifv20irnph, f0) == 0, "layout of `(string,)`");
+_Static_assert(sizeof(gm_tpmdr2hmdhsqr) == 16 && _Alignof(gm_tpmdr2hmdhsqr) == 8 && offsetof(gm_tpmdr2hmdhsqr, a) == 0, "layout of `[1]string`");
+_Static_assert(sizeof(gm_trqfvmjtt4sij) == 40 && _Alignof(gm_trqfvmjtt4sij) == 8 && offsetof(gm_trqfvmjtt4sij, f0) == 0 && offsetof(gm_trqfvmjtt4sij, f1) == 16 && offsetof(gm_trqfvmjtt4sij, f2) == 24, "layout of `List(Sleeper)`");
+_Static_assert(sizeof(gm_ts6oqppjh0ba3) == 2 && _Alignof(gm_ts6oqppjh0ba3) == 1 && offsetof(gm_ts6oqppjh0ba3, f0) == 0 && offsetof(gm_ts6oqppjh0ba3, f1) == 1, "layout of `BinOp`");
+_Static_assert(sizeof(gm_t1ec8br9ddkav) == 32 && _Alignof(gm_t1ec8br9ddkav) == 8 && offsetof(gm_t1ec8br9ddkav, f0) == 0 && offsetof(gm_t1ec8br9ddkav, f1) == 8, "layout of `Flow!bool`");
+_Static_assert(sizeof(gm_t428ue2u3hf5g) == 32 && _Alignof(gm_t428ue2u3hf5g) == 8 && offsetof(gm_t428ue2u3hf5g, f0) == 0 && offsetof(gm_t428ue2u3hf5g, f1) == 8, "layout of `ConstKey`");
+typedef struct { uint8_t f0; uint8_t p1[7]; union { gm_tjcj4j2gbh6c8 v0; uint16_t v1; gm_tbngattl1fo51 v2; gm_tbngattl1fo51 v3; gm_tbngattl1fo51 v4; gm_t8nckeqfenl8a v5; gm_t6j6smj7qoctu v6; gm_t88rcucg1b7uk v7; gm_tgglga8ro3isc v8; gm_tddtjfggdat0d v9; gm_tddtjfggdat0d v10; gm_tiilmfd16v3fc v11; gm_t88rcucg1b7uk v12; uint32_t v13; gm_tgglga8ro3isc v14; gm_t428ue2u3hf5g v15; gm_tcmtrmhj7ak4u v16; uint32_t v17; gm_tnpifv20irnph v18; uint32_t v19; } f1; } gm_t53at80pfdus3;
+_Static_assert(sizeof(gm_t8nckeqfenl8a) == 24 && _Alignof(gm_t8nckeqfenl8a) == 8 && offsetof(gm_t8nckeqfenl8a, f0) == 0 && offsetof(gm_t8nckeqfenl8a, f1) == 8 && offsetof(gm_t8nckeqfenl8a, f2) == 12, "layout of `(len: u64, elem: Ty, kind: ArrayKind)`");
+_Static_assert(sizeof(gm_tcfa6l7reoosn) == 32 && _Alignof(gm_tcfa6l7reoosn) == 8 && offsetof(gm_tcfa6l7reoosn, f0) == 0 && offsetof(gm_tcfa6l7reoosn, f1) == 8, "layout of `Flow!()`");
+_Static_assert(sizeof(gm_tddtjfggdat0d) == 48 && _Alignof(gm_tddtjfggdat0d) == 8 && offsetof(gm_tddtjfggdat0d, f0) == 0 && offsetof(gm_tddtjfggdat0d, f1) == 16 && offsetof(gm_tddtjfggdat0d, f2) == 24 && offsetof(gm_tddtjfggdat0d, f3) == 40, "layout of `FnTy`");
+_Static_assert(sizeof(gm_t53at80pfdus3) == 56 && _Alignof(gm_t53at80pfdus3) == 8 && offsetof(gm_t53at80pfdus3, f0) == 0 && offsetof(gm_t53at80pfdus3, f1) == 8, "layout of `TyKind`");
+struct gm_fr_copy_from_f7j6p05 {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_deinit_tq06jtm {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_empty_slice_2p7d2kv {
+    gm_frame h;
+    gm_b16_8 ret;
+};
+struct gm_fr_fill_abmf5g5 {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_format_46el73v {
+    gm_frame h;
+    gm_b16_8 ret;
+};
+struct gm_fr_get_u64_tgpb2vh {
+    gm_frame h;
+    uint64_t ret;
+};
+struct gm_fr_kind_htv6093 {
+    gm_frame h;
+    gm_t53at80pfdus3 ret;
+};
+struct gm_fr_kind_jcnt4hm {
+    gm_frame h;
+    gm_t53at80pfdus3 ret;
+};
+struct gm_fr_list_fufbgf7 {
+    gm_frame h;
+    gm_trqfvmjtt4sij ret;
+};
+struct gm_fr_mark_kpppm1j {
+    gm_frame h;
+    gm_t2lqu8jsj511d ret;
+};
+struct gm_fr_opt_inner_q4ga84u {
+    gm_frame h;
+    gm_t88rcucg1b7uk ret;
+};
+struct gm_fr_push_rluch9r {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_rd_word_8flcq6o {
+    gm_frame h;
+    uint64_t ret;
+};
+struct gm_fr_regrow_bslikk9 {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_release_jn5kqdi {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_tmp_8k6u9c9 {
+    gm_frame h;
+    gm_b16_8 ret;
+};
+struct gm_fr_truncate_j7f0pmi {
+    gm_frame h;
+    gm_b0_1 ret;
+};
+struct gm_fr_unsupported_70vvk1e {
+    gm_frame h;
+    gm_t76123gfet73g ret;
+};
+struct gm_fr_us_cuv01fp {
+    gm_frame h;
+    uint64_t ret;
+};
+struct gm_fr_vector_builtin_3fn933h {
+    gm_frame h;
+    gm_trqfvmjtt4sij l23; /* args */
+    gm_trqfvmjtt4sij l56; /* args */
+    gm_tcfa6l7reoosn ret;
+};
+__attribute__((aligned(4))) void gm_f_apply_builtin_41dffti(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_t8588ma2cr9d7 a2, gm_t88rcucg1b7uk a3, gm_t88rcucg1b7uk a4, gm_t88rcucg1b7uk a5, gm_b16_8 a6, gm_b16_8 a7);
+__attribute__((aligned(4))) void gm_f_binop_nrsq3mp(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_ts6oqppjh0ba3 a2, gm_t88rcucg1b7uk a3, gm_t88rcucg1b7uk a4, gm_t88rcucg1b7uk a5, gm_b16_8 a6, gm_b16_8 a7, gm_b16_8 a8);
+__attribute__((aligned(4))) void gm_f_cmp_op_mflafbf(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_ts6oqppjh0ba3 a2, gm_t88rcucg1b7uk a3, gm_b16_8 a4, gm_b16_8 a5);
+__attribute__((aligned(4))) void gm_f_convert_is6an2k(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_t8588ma2cr9d7 a2, gm_t88rcucg1b7uk a3, gm_t88rcucg1b7uk a4, gm_b16_8 a5, gm_b16_8 a6);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_copy_from_f7j6p05(gm_b16_8 a0, gm_b16_8 a1);
+inline __attribute__((aligned(4))) void gm_f_deinit_tq06jtm(void * a0);
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_2p7d2kv(void);
+__attribute__((aligned(4))) void gm_f_equal_e5vf82h(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_t88rcucg1b7uk a2, gm_b16_8 a3, gm_b16_8 a4);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_fill_abmf5g5(gm_b16_8 a0, uint8_t a1);
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_46el73v(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
+__attribute__((aligned(4))) gm_b16_8 gm_f_format_roumpdn(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0, void * a1, gm_b16_8 a2);
+inline __attribute__((aligned(4))) uint64_t gm_f_get_u64_tgpb2vh(void * a0, gm_b16_8 a1);
+__attribute__((aligned(4))) unsigned __int128 gm_f_get_uint_bq8c4b7(void * a0, gm_b16_8 a1);
+inline __attribute__((aligned(4))) void gm_f_kind_htv6093(void *gm_out, void * a0, gm_csguankko4lmhd a1);
+inline __attribute__((aligned(4))) void gm_f_kind_jcnt4hm(void *gm_out, void * a0, gm_csguankko4lmhd a1);
+__attribute__((aligned(4))) gm_t8588ma2cr9d7 gm_f_lane_scalar_hgnqjfe(gm_t9qkh0rsooc8d a0);
+inline __attribute__((aligned(4))) void gm_f_list_fufbgf7(void *gm_out, void *env, gm_node *cx, gm_node *inst);
+__attribute__((aligned(4))) gm_b0_1 gm_f_make_some_tvb9ubk(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1, gm_b16_8 a2, gm_b16_8 a3);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_csc7lc6jlkqkuq gm_f_mark_kpppm1j(void * a0);
+inline __attribute__((aligned(4))) gm_csguankko4lmhd gm_f_opt_inner_q4ga84u(void * a0, gm_csguankko4lmhd a1);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b0_1 gm_f_push_rluch9r(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1);
+__attribute__((aligned(4))) void gm_f_put_uint_cddin99(void * a0, gm_b16_8 a1, unsigned __int128 a2);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline uint64_t gm_f_rd_word_8flcq6o(void * a0, gm_b16_8 a1);
+inline __attribute__((aligned(4))) gm_b0_1 gm_f_regrow_bslikk9(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1, gm_b16_8 a2);
+__attribute__((aligned(4))) gm_b0_1 gm_f_regrow_raw_4ag1s1i(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1, void * a2, uint64_t a3, uint64_t a4, uint64_t a5);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_release_jn5kqdi(void * a0, gm_csc7lc6jlkqkuq a1);
+__attribute__((aligned(4))) uint64_t gm_f_size_hr4b76n(void *env, gm_node *cx, gm_node *inst, void * a0, gm_t88rcucg1b7uk a1);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b16_8 gm_f_tmp_8k6u9c9(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1);
+__attribute__((aligned(4))) __attribute__((noinline)) gm_b16_8 gm_f_tmp_next_dalgo1f(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1);
+__attribute__((aligned(4))) void gm_f_trap_qh84l9d(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_b16_8 a2);
+inline __attribute__((aligned(4))) void gm_f_truncate_j7f0pmi(void * a0, uint64_t a1);
+inline __attribute__((aligned(4))) void gm_f_unsupported_70vvk1e(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_b16_8 a2);
+__attribute__((aligned(4))) __attribute__((always_inline)) inline uint64_t gm_f_us_cuv01fp(uint64_t a0);
+__attribute__((aligned(4))) void gm_f_vector_builtin_3fn933h(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_t8588ma2cr9d7 a2, gm_t88rcucg1b7uk a3, gm_t88rcucg1b7uk a4, gm_t88rcucg1b7uk a5, gm_b16_8 a6, gm_b16_8 a7);
+extern const uint8_t gm_s1tv0n9hk7497[58];
+extern const uint8_t gm_s4lpfn3di4rp9[66];
+extern const uint8_t gm_s5e5797b1jurs[20];
+extern const uint8_t gm_scqqkvgm1j3cs[65];
+extern const uint8_t gm_slnkfiltk5b43[57];
+extern const uint8_t gm_sm94b3smoinpd[60];
+extern const uint8_t gm_smsrao7h22muv[61];
+extern const uint8_t gm_so6lu2e8ofi9v[69];
+extern const uint8_t gm_spnr4ftjbm9m9[61];
+extern const uint8_t gm_spqlqjii789ln[57];
+extern const uint8_t gm_sqofr58g480ri[39];
+extern const char gm_src0ih77f43mhf2[];
+extern const char gm_src2ah81i3aa8hm[];
+extern const char gm_srcc24pnihhgkug[];
+extern const char gm_srcnqtpfma6qe4a[];
+extern const char gm_srcns60k96jj1mt[];
+extern const char gm_srcpit8mdn0781q[];
+extern const char gm_srcrgc9bkquf6nr[];
+extern const uint8_t gm_ssvci9220kuoj[45];
+extern const gm_tmpl gm_tplav8bdvvt8rem;
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_copy_from_f7j6p05(gm_b16_8 a0, gm_b16_8 a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_copy_from_f7j6p05 F;
+    gm_b16_8 gm_l0; /* s */
+    gm_b16_8 gm_l1; /* src */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    {
+        uint64_t t2 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
+        uint64_t t3 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+        uint8_t t4 = ((t2 == t3));
+        if (t4) {
+        } else {
+            gm_b16_8 t5;
+            GM_ST(void *, (uint8_t *)&t5, (void *)(gm_sqofr58g480ri));
+            GM_ST(uintptr_t, (uint8_t *)&t5 + 8, (uintptr_t)(38));
+            { gm_buf mb = {0}; size_t ml = GM_LD(uintptr_t, ((uint8_t *)&t5) + 8); const uint8_t *mp = GM_LD(void *, ((uint8_t *)&t5)); if (ml == 16 && memcmp(mp, "assertion failed", 16) == 0) gm_buf_push(&mb, mp, ml); else { gm_buf_push(&mb, "assertion failed: ", 18); gm_buf_push(&mb, mp, ml); } gm_trap_bytes(mb.data, mb.len, gm_srcc24pnihhgkug, 24, 5); }
+        }
+    }
+    gm_b16_8 t6 = gm_l0;
+    gm_b16_8 t7 = gm_l1;
+    if (GM_LD(uintptr_t, ((uint8_t *)&t6) + 8) != 0) memmove(GM_LD(void *, ((uint8_t *)&t6)), GM_LD(void *, ((uint8_t *)&t7)), GM_LD(uintptr_t, ((uint8_t *)&t6) + 8) * 1);
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+gm_fret:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_deinit_tq06jtm(void * a0) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_deinit_tq06jtm F;
+    void * gm_l0; /* l */
+    GM_STACK_CHECK(&F, 153u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    void * t2 = gm_l0;
+    uint64_t t3 = GM_LD(uint64_t, (((uint8_t *)t2) + 16));
+    uint8_t t4 = (t3 > ((uint64_t)0ULL));
+    if (t4) {
+        void * t5 = gm_l0;
+        void * t6 = GM_LD(void *, ((((uint8_t *)t5) + 24) + 8));
+        void * t7 = GM_LD(void *, (((uint8_t *)t6) + 16));
+        void * t8 = gm_l0;
+        void * t9 = GM_LD(void *, (((uint8_t *)t8) + 24));
+        void * t10 = gm_l0;
+        void * t11 = GM_LD(void *, ((uint8_t *)t10));
+        void * t12 = t11;
+        void * t13 = gm_l0;
+        uint64_t t14 = GM_LD(uint64_t, (((uint8_t *)t13) + 16));
+        uint64_t r15; bool o16 = __builtin_mul_overflow(((uint64_t)16ULL), t14, &r15);
+        if (o16) gm_trap("integer overflow in `*`", gm_srcrgc9bkquf6nr, 166, 64);
+        uint64_t t17 = r15;
+        void * t18 = t7;
+        gm_b0_1 t19;
+        ((void (*)(void *, void *, uint64_t, uint64_t))GM_PTR_UNTAG(t18))(t9, t12, t17, ((uint64_t)8ULL));
+    }
+    void * t20 = gm_l0;
+    gm_b16_8 t21 = gm_f_empty_slice_2p7d2kv();
+    GM_ST(gm_b16_8, ((uint8_t *)t20), t21);
+    void * t22 = gm_l0;
+    GM_ST(uint64_t, (((uint8_t *)t22) + 16), ((uint64_t)0ULL));
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+gm_fret:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_empty_slice_2p7d2kv(void) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_empty_slice_2p7d2kv F;
+    void * gm_l0; /* p */
+    GM_STACK_CHECK_SHALLOW(&F, 97u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    void * gm_l1;
+    void * t2 = GM_INT_TO_PTR(((uint64_t)8ULL));
+    gm_l1 = t2;
+    uint8_t t3 = (uint8_t)(GM_LD(void *, ((uint8_t *)&gm_l1)) != 0);
+    if (!t3) gm_trap("unwrap of null", gm_src2ah81i3aa8hm, 697, 10);
+    void * t4 = GM_LD(void *, ((uint8_t *)&gm_l1));
+    gm_l0 = t4;
+    void * t5 = gm_l0;
+    uint64_t t6 = ((uintptr_t)((uint64_t)0ULL)) - (uintptr_t)((uint64_t)0ULL);
+    gm_b16_8 t7;
+    GM_ST(void *, (uint8_t *)&t7, (void *)(((uint8_t *)t5 + (uintptr_t)((uint64_t)0ULL) * 16)));
+    GM_ST(uintptr_t, (uint8_t *)&t7 + 8, (uintptr_t)(t6));
+    F.ret = t7;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_fill_abmf5g5(gm_b16_8 a0, uint8_t a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_fill_abmf5g5 F;
+    gm_b16_8 gm_l0; /* s */
+    uint8_t gm_l1; /* x */
+    void * gm_l2; /* p */
+    uint64_t gm_l3; /* <tmp> */
+    uint64_t gm_l4; /* <tmp> */
+    uint64_t gm_l5; /* i */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    void * t7 = GM_LD(void *, ((uint8_t *)&gm_l0));
+    gm_l2 = t7;
+    gm_l4 = ((uint64_t)0ULL);
+    uint64_t t8 = GM_LD(uint64_t, (((uint8_t *)&gm_l0) + 8));
+    gm_l3 = t8;
+    {
+        for (;;) {
+            uint64_t t9 = gm_l4;
+            uint64_t t10 = gm_l3;
+            uint8_t t11 = (t9 < t10);
+            if (!t11) {
+                goto gm_lb1;
+            }
+            {
+                {
+                    {
+                        uint64_t t12 = gm_l4;
+                        gm_l5 = t12;
+                        void * t13 = gm_l2;
+                        uint64_t t14 = gm_l5;
+                        uint8_t t15 = gm_l1;
+                        GM_ST(uint8_t, (((uint8_t *)t13) + (uintptr_t)t14 * 1), t15);
+                        goto gm_lb4;
+                    }
+gm_lb5:;
+                    gm_trap("no match arm matched the scrutinee", gm_srcc24pnihhgkug, 18, 5);
+                }
+gm_lb4:;
+            }
+gm_lb3:;
+            uint64_t t16 = gm_l4;
+            uint64_t r17; bool o18 = __builtin_add_overflow(t16, ((uint64_t)1ULL), &r17);
+            uint64_t t19 = r17;
+            gm_l4 = t19;
+        }
+    }
+gm_lb1:;
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+gm_fret:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_46el73v(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0) {
+    struct gm_fr_format_46el73v F;
+    gm_tnpifv20irnph gm_l0; /* args */
+    GM_STACK_CHECK(&F, 96u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_tnpifv20irnph t2 = gm_l0;
+    gm_b16_8 t3;
+    GM_ST(void *, (uint8_t *)&t3, (void *)(gm_slnkfiltk5b43));
+    GM_ST(uintptr_t, (uint8_t *)&t3 + 8, (uintptr_t)(56));
+    gm_b16_8 t4 = gm_f_format_roumpdn((void *)NULL, cx, NULL, t2, ((void *)&gm_tplav8bdvvt8rem), t3);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    F.ret = t4;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) uint64_t gm_f_get_u64_tgpb2vh(void * a0, gm_b16_8 a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_get_u64_tgpb2vh F;
+    void * gm_l0; /* m */
+    gm_b16_8 gm_l1; /* b */
+    GM_STACK_CHECK_SHALLOW(&F, 145u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    uint64_t gm_l2;
+    uint64_t t2 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+    uint8_t t3 = (t2 <= ((uint64_t)8ULL));
+    if (t3) {
+        void * t4 = gm_l0;
+        gm_b16_8 t5 = gm_l1;
+        uint64_t t6 = gm_f_rd_word_8flcq6o(t4, t5);
+        gm_l2 = t6;
+    } else {
+        void * t7 = gm_l0;
+        gm_b16_8 t8 = gm_l1;
+        unsigned __int128 t9 = gm_f_get_uint_bq8c4b7(t7, t8);
+        uint64_t t10 = (uint64_t)t9;
+        gm_l2 = t10;
+    }
+    uint64_t t11 = gm_l2;
+    F.ret = t11;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) void gm_f_kind_htv6093(void *gm_out, void * a0, gm_csguankko4lmhd a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_kind_htv6093 F;
+    void * gm_l0; /* m */
+    gm_t88rcucg1b7uk gm_l1; /* t */
+    GM_STACK_CHECK_SHALLOW(&F, 40u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = GM_CONV(gm_t88rcucg1b7uk, a1);
+    void * t2 = gm_l0;
+    void * t3 = GM_LD(void *, (((uint8_t *)t2) + 8));
+    void * t4 = (void *)(((uint8_t *)t3) + 8);
+    gm_t88rcucg1b7uk t5 = gm_l1;
+    gm_f_kind_jcnt4hm((void *)&(*(gm_t53at80pfdus3 *)gm_out), t4, GM_CONV(gm_csguankko4lmhd, t5));
+    goto gm_fdone;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_kind_jcnt4hm(void *gm_out, void * a0, gm_csguankko4lmhd a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_kind_jcnt4hm F;
+    void * gm_l0; /* t */
+    gm_t88rcucg1b7uk gm_l1; /* ty */
+    GM_STACK_CHECK_SHALLOW(&F, 40u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = GM_CONV(gm_t88rcucg1b7uk, a1);
+    void * t2 = gm_l0;
+    void * t3 = GM_LD(void *, ((uint8_t *)t2));
+    uint64_t t4 = GM_LD(uint64_t, (((uint8_t *)t2) + 8));
+    uint32_t t5 = GM_LD(uint32_t, ((uint8_t *)&gm_l1));
+    if ((uintptr_t)t5 >= (uintptr_t)(t4)) gm_trap_index((uintptr_t)t5, t4, gm_src0ih77f43mhf2, 151, 54);
+    memmove(gm_out, (((uint8_t *)t3) + (uintptr_t)t5 * 56), 56);
+    goto gm_fdone;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_list_fufbgf7(void *gm_out, void *env, gm_node *cx, gm_node *inst) {
+    struct gm_fr_list_fufbgf7 F;
+    GM_STACK_CHECK(&F, 32u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_b16_8 t2 = gm_f_empty_slice_2p7d2kv();
+    gm_node *pn3 = gm_find(cx, 587034433);
+    if (!pn3) gm_trap("no handler installed for effect `Alloc`", gm_srcrgc9bkquf6nr, 13, 97);
+    gm_t3mf58gv9kf3n t4;
+    t4 = ((gm_t3mf58gv9kf3n (*)(void *, gm_node *, gm_node *))pn3->clauses[0])(pn3->env, pn3->hctx, pn3);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    GM_ST(gm_b16_8, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 0), t2);
+    GM_ST(uint64_t, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 16), ((uint64_t)0ULL));
+    GM_ST(gm_t3mf58gv9kf3n, ((uint8_t *)&(*(gm_trqfvmjtt4sij *)gm_out) + 24), t4);
+    goto gm_fdone;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_csc7lc6jlkqkuq gm_f_mark_kpppm1j(void * a0) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_mark_kpppm1j F;
+    void * gm_l0; /* m */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    void * t2 = gm_l0;
+    uint64_t t3 = GM_LD(uint64_t, ((((uint8_t *)t2) + 360) + 40));
+    void * t4 = gm_l0;
+    uint64_t t5 = GM_LD(uint64_t, ((((uint8_t *)t4) + 360) + 48));
+    gm_t2lqu8jsj511d t6;
+    GM_ST(uint64_t, ((uint8_t *)&t6 + 0), t3);
+    GM_ST(uint64_t, ((uint8_t *)&t6 + 8), t5);
+    F.ret = t6;
+    goto gm_fret;
+gm_fret:
+    return GM_CONV(gm_csc7lc6jlkqkuq, F.ret);
+gm_fprop:
+    return GM_CONV(gm_csc7lc6jlkqkuq, F.ret);
+}
+inline __attribute__((aligned(4))) gm_csguankko4lmhd gm_f_opt_inner_q4ga84u(void * a0, gm_csguankko4lmhd a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_opt_inner_q4ga84u F;
+    void * gm_l0; /* m */
+    gm_t88rcucg1b7uk gm_l1; /* t */
+    gm_t88rcucg1b7uk gm_l2; /* inner */
+    GM_STACK_CHECK_SHALLOW(&F, 106u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = GM_CONV(gm_t88rcucg1b7uk, a1);
+    gm_t53at80pfdus3 gm_l3;
+    {
+        {
+            void * t4 = gm_l0;
+            gm_t88rcucg1b7uk t5 = gm_l1;
+            gm_f_kind_htv6093((void *)&gm_l3, t4, GM_CONV(gm_csguankko4lmhd, t5));
+            uint8_t t6 = GM_LD(uint8_t, (((uint8_t *)&gm_l3) + 0));
+            uint8_t t7 = (uint8_t)(t6 == ((uint8_t)13ULL));
+            if (!t7) {
+                goto gm_lb2;
+            }
+            gm_t88rcucg1b7uk t8 = GM_LD(gm_t88rcucg1b7uk, (((uint8_t *)&gm_l3) + 8));
+            gm_l2 = t8;
+            gm_t88rcucg1b7uk t9 = gm_l2;
+            F.ret = t9;
+            goto gm_fret;
+        }
+gm_lb2:;
+        gm_t88rcucg1b7uk t10 = gm_l1;
+        F.ret = t10;
+        goto gm_fret;
+    }
+gm_lb1:;
+gm_fret:
+    return GM_CONV(gm_csguankko4lmhd, F.ret);
+gm_fprop:
+    return GM_CONV(gm_csguankko4lmhd, F.ret);
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b0_1 gm_f_push_rluch9r(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1) {
+    struct gm_fr_push_rluch9r F;
+    void * gm_l0; /* l */
+    gm_b16_8 gm_l1; /* x */
+    uint64_t gm_l2; /* n */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    void * t2 = gm_l0;
+    uint64_t t3 = GM_LD(uint64_t, (((uint8_t *)t2) + 8));
+    gm_l2 = t3;
+    void * t4 = gm_l0;
+    uint64_t t5 = GM_LD(uint64_t, (((uint8_t *)t4) + 16));
+    uint64_t t6 = gm_l2;
+    uint8_t t7 = ((t5 == t6));
+    if (t7) {
+        void * t8 = gm_l0;
+        gm_b16_8 t9 = gm_f_empty_slice_2p7d2kv();
+        gm_b16_8 t10 = GM_LD(gm_b16_8, ((uint8_t *)&t9));
+        gm_b0_1 t11 = gm_f_regrow_bslikk9((void *)NULL, cx, NULL, t8, ((uint64_t)1ULL), t10);
+        if (gm_unw.kind) {
+            goto gm_lad;
+        }
+    }
+    void * t12 = gm_l0;
+    void * t13 = GM_LD(void *, ((uint8_t *)t12));
+    uint64_t t14 = gm_l2;
+    gm_b16_8 t15 = gm_l1;
+    GM_ST(gm_b16_8, (((uint8_t *)t13) + (uintptr_t)t14 * 16), t15);
+    void * t16 = gm_l0;
+    void * t17 = gm_l0;
+    void * t18 = GM_LD(void *, ((uint8_t *)t17));
+    uint64_t t19 = gm_l2;
+    uint64_t r20; bool o21 = __builtin_add_overflow(t19, ((uint64_t)1ULL), &r20);
+    uint64_t t22 = r20;
+    uint64_t t23 = ((uintptr_t)t22) - (uintptr_t)((uint64_t)0ULL);
+    gm_b16_8 t24;
+    GM_ST(void *, (uint8_t *)&t24, (void *)(((uint8_t *)t18 + (uintptr_t)((uint64_t)0ULL) * 16)));
+    GM_ST(uintptr_t, (uint8_t *)&t24 + 8, (uintptr_t)(t23));
+    GM_ST(gm_b16_8, ((uint8_t *)t16), t24);
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline uint64_t gm_f_rd_word_8flcq6o(void * a0, gm_b16_8 a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_rd_word_8flcq6o F;
+    void * gm_l0; /* m */
+    gm_b16_8 gm_l1; /* b */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    void * t2 = gm_l0;
+    uint8_t t3 = GM_LD(uint8_t, (((uint8_t *)t2) + 89));
+    if (t3) {
+        uint64_t t4 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+        uint8_t t5 = ((t4 == ((uint64_t)8ULL)));
+        if (t5) {
+            void * t6 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t7 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t7)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t7, gm_srcnqtpfma6qe4a, 329, 36);
+            uint8_t t8 = GM_LD(uint8_t, (((uint8_t *)t6) + (uintptr_t)((uint64_t)0ULL) * 1));
+            uint64_t t9 = (uint64_t)t8;
+            void * t10 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t11 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t11)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t11, gm_srcnqtpfma6qe4a, 329, 49);
+            uint8_t t12 = GM_LD(uint8_t, (((uint8_t *)t10) + (uintptr_t)((uint64_t)1ULL) * 1));
+            uint64_t t13 = (uint64_t)t12;
+            unsigned __int128 n14 = (unsigned __int128)((uint64_t)8ULL);
+            if (n14 >= 64) gm_trap_shift((uint64_t)n14, "u64", gm_srcnqtpfma6qe4a, 329, 45);
+            uint64_t r15 = (uint64_t)((uint64_t)t13 << (int)n14);
+            bool o16 = (uint64_t)(r15 >> (int)n14) != t13;
+            if (o16) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 45);
+            uint64_t t17 = r15;
+            uint64_t t18 = (uint64_t)(t9 | t17);
+            void * t19 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t20 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)2ULL) >= (uintptr_t)(t20)) gm_trap_index((uintptr_t)((uint64_t)2ULL), t20, gm_srcnqtpfma6qe4a, 329, 68);
+            uint8_t t21 = GM_LD(uint8_t, (((uint8_t *)t19) + (uintptr_t)((uint64_t)2ULL) * 1));
+            uint64_t t22 = (uint64_t)t21;
+            unsigned __int128 n23 = (unsigned __int128)((uint64_t)16ULL);
+            if (n23 >= 64) gm_trap_shift((uint64_t)n23, "u64", gm_srcnqtpfma6qe4a, 329, 64);
+            uint64_t r24 = (uint64_t)((uint64_t)t22 << (int)n23);
+            bool o25 = (uint64_t)(r24 >> (int)n23) != t22;
+            if (o25) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 64);
+            uint64_t t26 = r24;
+            uint64_t t27 = (uint64_t)(t18 | t26);
+            void * t28 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t29 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)3ULL) >= (uintptr_t)(t29)) gm_trap_index((uintptr_t)((uint64_t)3ULL), t29, gm_srcnqtpfma6qe4a, 329, 88);
+            uint8_t t30 = GM_LD(uint8_t, (((uint8_t *)t28) + (uintptr_t)((uint64_t)3ULL) * 1));
+            uint64_t t31 = (uint64_t)t30;
+            unsigned __int128 n32 = (unsigned __int128)((uint64_t)24ULL);
+            if (n32 >= 64) gm_trap_shift((uint64_t)n32, "u64", gm_srcnqtpfma6qe4a, 329, 84);
+            uint64_t r33 = (uint64_t)((uint64_t)t31 << (int)n32);
+            bool o34 = (uint64_t)(r33 >> (int)n32) != t31;
+            if (o34) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 84);
+            uint64_t t35 = r33;
+            uint64_t t36 = (uint64_t)(t27 | t35);
+            void * t37 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t38 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)4ULL) >= (uintptr_t)(t38)) gm_trap_index((uintptr_t)((uint64_t)4ULL), t38, gm_srcnqtpfma6qe4a, 329, 108);
+            uint8_t t39 = GM_LD(uint8_t, (((uint8_t *)t37) + (uintptr_t)((uint64_t)4ULL) * 1));
+            uint64_t t40 = (uint64_t)t39;
+            unsigned __int128 n41 = (unsigned __int128)((uint64_t)32ULL);
+            if (n41 >= 64) gm_trap_shift((uint64_t)n41, "u64", gm_srcnqtpfma6qe4a, 329, 104);
+            uint64_t r42 = (uint64_t)((uint64_t)t40 << (int)n41);
+            bool o43 = (uint64_t)(r42 >> (int)n41) != t40;
+            if (o43) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 104);
+            uint64_t t44 = r42;
+            uint64_t t45 = (uint64_t)(t36 | t44);
+            void * t46 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t47 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)5ULL) >= (uintptr_t)(t47)) gm_trap_index((uintptr_t)((uint64_t)5ULL), t47, gm_srcnqtpfma6qe4a, 329, 128);
+            uint8_t t48 = GM_LD(uint8_t, (((uint8_t *)t46) + (uintptr_t)((uint64_t)5ULL) * 1));
+            uint64_t t49 = (uint64_t)t48;
+            unsigned __int128 n50 = (unsigned __int128)((uint64_t)40ULL);
+            if (n50 >= 64) gm_trap_shift((uint64_t)n50, "u64", gm_srcnqtpfma6qe4a, 329, 124);
+            uint64_t r51 = (uint64_t)((uint64_t)t49 << (int)n50);
+            bool o52 = (uint64_t)(r51 >> (int)n50) != t49;
+            if (o52) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 124);
+            uint64_t t53 = r51;
+            uint64_t t54 = (uint64_t)(t45 | t53);
+            void * t55 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t56 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)6ULL) >= (uintptr_t)(t56)) gm_trap_index((uintptr_t)((uint64_t)6ULL), t56, gm_srcnqtpfma6qe4a, 329, 148);
+            uint8_t t57 = GM_LD(uint8_t, (((uint8_t *)t55) + (uintptr_t)((uint64_t)6ULL) * 1));
+            uint64_t t58 = (uint64_t)t57;
+            unsigned __int128 n59 = (unsigned __int128)((uint64_t)48ULL);
+            if (n59 >= 64) gm_trap_shift((uint64_t)n59, "u64", gm_srcnqtpfma6qe4a, 329, 144);
+            uint64_t r60 = (uint64_t)((uint64_t)t58 << (int)n59);
+            bool o61 = (uint64_t)(r60 >> (int)n59) != t58;
+            if (o61) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 144);
+            uint64_t t62 = r60;
+            uint64_t t63 = (uint64_t)(t54 | t62);
+            void * t64 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t65 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)7ULL) >= (uintptr_t)(t65)) gm_trap_index((uintptr_t)((uint64_t)7ULL), t65, gm_srcnqtpfma6qe4a, 329, 168);
+            uint8_t t66 = GM_LD(uint8_t, (((uint8_t *)t64) + (uintptr_t)((uint64_t)7ULL) * 1));
+            uint64_t t67 = (uint64_t)t66;
+            unsigned __int128 n68 = (unsigned __int128)((uint64_t)56ULL);
+            if (n68 >= 64) gm_trap_shift((uint64_t)n68, "u64", gm_srcnqtpfma6qe4a, 329, 164);
+            uint64_t r69 = (uint64_t)((uint64_t)t67 << (int)n68);
+            bool o70 = (uint64_t)(r69 >> (int)n68) != t67;
+            if (o70) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 329, 164);
+            uint64_t t71 = r69;
+            uint64_t t72 = (uint64_t)(t63 | t71);
+            F.ret = t72;
+            goto gm_fret;
+        }
+        uint64_t t73 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+        uint8_t t74 = ((t73 == ((uint64_t)4ULL)));
+        if (t74) {
+            void * t75 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t76 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t76)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t76, gm_srcnqtpfma6qe4a, 330, 36);
+            uint8_t t77 = GM_LD(uint8_t, (((uint8_t *)t75) + (uintptr_t)((uint64_t)0ULL) * 1));
+            uint64_t t78 = (uint64_t)t77;
+            void * t79 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t80 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t80)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t80, gm_srcnqtpfma6qe4a, 330, 49);
+            uint8_t t81 = GM_LD(uint8_t, (((uint8_t *)t79) + (uintptr_t)((uint64_t)1ULL) * 1));
+            uint64_t t82 = (uint64_t)t81;
+            unsigned __int128 n83 = (unsigned __int128)((uint64_t)8ULL);
+            if (n83 >= 64) gm_trap_shift((uint64_t)n83, "u64", gm_srcnqtpfma6qe4a, 330, 45);
+            uint64_t r84 = (uint64_t)((uint64_t)t82 << (int)n83);
+            bool o85 = (uint64_t)(r84 >> (int)n83) != t82;
+            if (o85) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 330, 45);
+            uint64_t t86 = r84;
+            uint64_t t87 = (uint64_t)(t78 | t86);
+            void * t88 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t89 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)2ULL) >= (uintptr_t)(t89)) gm_trap_index((uintptr_t)((uint64_t)2ULL), t89, gm_srcnqtpfma6qe4a, 330, 68);
+            uint8_t t90 = GM_LD(uint8_t, (((uint8_t *)t88) + (uintptr_t)((uint64_t)2ULL) * 1));
+            uint64_t t91 = (uint64_t)t90;
+            unsigned __int128 n92 = (unsigned __int128)((uint64_t)16ULL);
+            if (n92 >= 64) gm_trap_shift((uint64_t)n92, "u64", gm_srcnqtpfma6qe4a, 330, 64);
+            uint64_t r93 = (uint64_t)((uint64_t)t91 << (int)n92);
+            bool o94 = (uint64_t)(r93 >> (int)n92) != t91;
+            if (o94) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 330, 64);
+            uint64_t t95 = r93;
+            uint64_t t96 = (uint64_t)(t87 | t95);
+            void * t97 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t98 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)3ULL) >= (uintptr_t)(t98)) gm_trap_index((uintptr_t)((uint64_t)3ULL), t98, gm_srcnqtpfma6qe4a, 330, 88);
+            uint8_t t99 = GM_LD(uint8_t, (((uint8_t *)t97) + (uintptr_t)((uint64_t)3ULL) * 1));
+            uint64_t t100 = (uint64_t)t99;
+            unsigned __int128 n101 = (unsigned __int128)((uint64_t)24ULL);
+            if (n101 >= 64) gm_trap_shift((uint64_t)n101, "u64", gm_srcnqtpfma6qe4a, 330, 84);
+            uint64_t r102 = (uint64_t)((uint64_t)t100 << (int)n101);
+            bool o103 = (uint64_t)(r102 >> (int)n101) != t100;
+            if (o103) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 330, 84);
+            uint64_t t104 = r102;
+            uint64_t t105 = (uint64_t)(t96 | t104);
+            F.ret = t105;
+            goto gm_fret;
+        }
+        uint64_t t106 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+        uint8_t t107 = ((t106 == ((uint64_t)1ULL)));
+        if (t107) {
+            void * t108 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t109 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t109)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t109, gm_srcnqtpfma6qe4a, 331, 36);
+            uint8_t t110 = GM_LD(uint8_t, (((uint8_t *)t108) + (uintptr_t)((uint64_t)0ULL) * 1));
+            uint64_t t111 = (uint64_t)t110;
+            F.ret = t111;
+            goto gm_fret;
+        }
+        uint64_t t112 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+        uint8_t t113 = ((t112 == ((uint64_t)2ULL)));
+        if (t113) {
+            void * t114 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t115 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t115)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t115, gm_srcnqtpfma6qe4a, 332, 36);
+            uint8_t t116 = GM_LD(uint8_t, (((uint8_t *)t114) + (uintptr_t)((uint64_t)0ULL) * 1));
+            uint64_t t117 = (uint64_t)t116;
+            void * t118 = GM_LD(void *, ((uint8_t *)&gm_l1));
+            uint64_t t119 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+            if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t119)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t119, gm_srcnqtpfma6qe4a, 332, 49);
+            uint8_t t120 = GM_LD(uint8_t, (((uint8_t *)t118) + (uintptr_t)((uint64_t)1ULL) * 1));
+            uint64_t t121 = (uint64_t)t120;
+            unsigned __int128 n122 = (unsigned __int128)((uint64_t)8ULL);
+            if (n122 >= 64) gm_trap_shift((uint64_t)n122, "u64", gm_srcnqtpfma6qe4a, 332, 45);
+            uint64_t r123 = (uint64_t)((uint64_t)t121 << (int)n122);
+            bool o124 = (uint64_t)(r123 >> (int)n122) != t121;
+            if (o124) gm_trap("integer overflow in `<<`", gm_srcnqtpfma6qe4a, 332, 45);
+            uint64_t t125 = r123;
+            uint64_t t126 = (uint64_t)(t117 | t125);
+            F.ret = t126;
+            goto gm_fret;
+        }
+    }
+    void * t127 = gm_l0;
+    gm_b16_8 t128 = gm_l1;
+    unsigned __int128 t129 = gm_f_get_uint_bq8c4b7(t127, t128);
+    uint64_t t130 = (uint64_t)t129;
+    F.ret = t130;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) gm_b0_1 gm_f_regrow_bslikk9(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1, gm_b16_8 a2) {
+    struct gm_fr_regrow_bslikk9 F;
+    void * gm_l0; /* l */
+    uint64_t gm_l1; /* extra */
+    gm_b16_8 gm_l2; /* tail */
+    GM_STACK_CHECK(&F, 80u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    gm_l2 = a2;
+    void * t2 = gm_l0;
+    void * t3 = t2;
+    uint64_t t4 = gm_l1;
+    void * t5 = GM_LD(void *, ((uint8_t *)&gm_l2));
+    void * t6 = t5;
+    uint64_t t7 = GM_LD(uint64_t, (((uint8_t *)&gm_l2) + 8));
+    gm_b0_1 t8 = gm_f_regrow_raw_4ag1s1i((void *)NULL, cx, NULL, t3, t4, t6, t7, ((uint64_t)16ULL), ((uint64_t)8ULL));
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline void gm_f_release_jn5kqdi(void * a0, gm_csc7lc6jlkqkuq a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_release_jn5kqdi F;
+    void * gm_l0; /* m */
+    gm_t2lqu8jsj511d gm_l1; /* mk */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = GM_CONV(gm_t2lqu8jsj511d, a1);
+    void * t2 = gm_l0;
+    uint64_t t3 = GM_LD(uint64_t, ((uint8_t *)&gm_l1));
+    GM_ST(uint64_t, ((((uint8_t *)t2) + 360) + 40), t3);
+    void * t4 = gm_l0;
+    uint64_t t5 = GM_LD(uint64_t, (((uint8_t *)&gm_l1) + 8));
+    GM_ST(uint64_t, ((((uint8_t *)t4) + 360) + 48), t5);
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+gm_fret:
+    return;
+gm_fprop:
+    return;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline gm_b16_8 gm_f_tmp_8k6u9c9(void *env, gm_node *cx, gm_node *inst, void * a0, uint64_t a1) {
+    struct gm_fr_tmp_8k6u9c9 F;
+    void * gm_l0; /* m */
+    uint64_t gm_l1; /* n */
+    void * gm_l2; /* sc */
+    gm_b16_8 gm_l3; /* chunk */
+    uint64_t gm_l4; /* base */
+    uint64_t gm_l5; /* top */
+    uint64_t gm_l6; /* size */
+    gm_b16_8 gm_l7; /* b */
+    GM_STACK_CHECK(&F, 524u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    uint8_t gm_l8;
+    void * t2 = gm_l0;
+    void * t3 = (void *)(((uint8_t *)t2) + 360);
+    gm_l2 = t3;
+    void * t4 = gm_l2;
+    void * t5 = GM_LD(void *, ((uint8_t *)t4));
+    uint64_t t6 = GM_LD(uint64_t, (((uint8_t *)t4) + 8));
+    void * t7 = gm_l2;
+    uint64_t t8 = GM_LD(uint64_t, (((uint8_t *)t7) + 40));
+    if ((uintptr_t)t8 >= (uintptr_t)(t6)) gm_trap_index((uintptr_t)t8, t6, gm_srcpit8mdn0781q, 394, 14);
+    gm_b16_8 t9 = GM_LD(gm_b16_8, (((uint8_t *)t5) + (uintptr_t)t8 * 16));
+    gm_l3 = t9;
+    void * t10 = GM_LD(void *, ((uint8_t *)&gm_l3));
+    uint64_t t11 = (uintptr_t)t10;
+    gm_l4 = t11;
+    uint64_t t12 = gm_l4;
+    void * t13 = gm_l2;
+    uint64_t t14 = GM_LD(uint64_t, (((uint8_t *)t13) + 48));
+    uint64_t r15; bool o16 = __builtin_add_overflow(t12, t14, &r15);
+    if (o16) gm_trap("integer overflow in `+`", gm_srcpit8mdn0781q, 398, 14);
+    uint64_t t17 = r15;
+    uint64_t r18; bool o19 = __builtin_add_overflow(t17, ((uint64_t)7ULL), &r18);
+    if (o19) gm_trap("integer overflow in `+`", gm_srcpit8mdn0781q, 398, 14);
+    uint64_t t20 = r18;
+    uint64_t t21 = gm_f_us_cuv01fp(((uint64_t)7ULL));
+    uint64_t t22 = (uint64_t)~t21;
+    uint64_t t23 = (uint64_t)(t20 & t22);
+    uint64_t t24 = gm_l4;
+    uint64_t r25; bool o26 = __builtin_sub_overflow(t23, t24, &r25);
+    if (o26) gm_trap("integer overflow in `-`", gm_srcpit8mdn0781q, 398, 12);
+    uint64_t t27 = r25;
+    gm_l5 = t27;
+    uint64_t t28 = gm_l1;
+    uint64_t t29 = gm_f_us_cuv01fp(t28);
+    gm_l6 = t29;
+    uint64_t t30 = gm_l1;
+    uint8_t t31 = ((t30 == ((uint64_t)0ULL)));
+    if (t31) {
+        gm_l8 = ((uint8_t)1);
+    } else {
+        uint64_t t32 = gm_l5;
+        uint64_t t33 = gm_l6;
+        uint64_t r34; bool o35 = __builtin_add_overflow(t32, t33, &r34);
+        if (o35) gm_trap("integer overflow in `+`", gm_srcpit8mdn0781q, 400, 18);
+        uint64_t t36 = r34;
+        uint64_t t37 = GM_LD(uint64_t, (((uint8_t *)&gm_l3) + 8));
+        uint8_t t38 = (t36 > t37);
+        gm_l8 = t38;
+    }
+    uint8_t t39 = gm_l8;
+    if (t39) {
+        void * t40 = gm_l0;
+        uint64_t t41 = gm_l1;
+        gm_b16_8 t42 = gm_f_tmp_next_dalgo1f((void *)NULL, cx, NULL, t40, t41);
+        if (gm_unw.kind) {
+            goto gm_lad;
+        }
+        F.ret = t42;
+        goto gm_fret;
+    }
+    void * t43 = GM_LD(void *, ((uint8_t *)&gm_l3));
+    uint64_t t44 = GM_LD(uint64_t, (((uint8_t *)&gm_l3) + 8));
+    uint64_t t45 = gm_l5;
+    uint64_t t46 = gm_l5;
+    uint64_t t47 = gm_l6;
+    uint64_t r48; bool o49 = __builtin_add_overflow(t46, t47, &r48);
+    if (o49) gm_trap("integer overflow in `+`", gm_srcpit8mdn0781q, 401, 21);
+    uint64_t t50 = r48;
+    uint64_t t51 = (uintptr_t)t45;
+    uint64_t t52 = (uintptr_t)t50;
+    if (t51 > t52 || t52 > (uintptr_t)t44) gm_trap_slice(t51, t52, t44, gm_srcpit8mdn0781q, 401, 10);
+    uint64_t t53 = ((uintptr_t)t50) - (uintptr_t)t45;
+    gm_b16_8 t54;
+    GM_ST(void *, (uint8_t *)&t54, (void *)(((uint8_t *)t43 + (uintptr_t)t45 * 1)));
+    GM_ST(uintptr_t, (uint8_t *)&t54 + 8, (uintptr_t)(t53));
+    gm_l7 = t54;
+    void * t55 = gm_l2;
+    uint64_t t56 = gm_l5;
+    uint64_t t57 = gm_l6;
+    uint64_t r58; bool o59 = __builtin_add_overflow(t56, t57, &r58);
+    if (o59) gm_trap("integer overflow in `+`", gm_srcpit8mdn0781q, 402, 14);
+    uint64_t t60 = r58;
+    GM_ST(uint64_t, (((uint8_t *)t55) + 48), t60);
+    gm_b16_8 t61 = gm_l7;
+    gm_f_fill_abmf5g5(t61, ((uint8_t)0ULL));
+    gm_b16_8 t62 = gm_l7;
+    F.ret = t62;
+    goto gm_fret;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+inline __attribute__((aligned(4))) void gm_f_truncate_j7f0pmi(void * a0, uint64_t a1) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_truncate_j7f0pmi F;
+    void * gm_l0; /* l */
+    uint64_t gm_l1; /* n */
+    GM_STACK_CHECK_SHALLOW(&F, 121u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    uint64_t t2 = gm_l1;
+    void * t3 = gm_l0;
+    uint64_t t4 = GM_LD(uint64_t, (((uint8_t *)t3) + 8));
+    uint8_t t5 = (t2 < t4);
+    if (t5) {
+        void * t6 = gm_l0;
+        void * t7 = gm_l0;
+        void * t8 = GM_LD(void *, ((uint8_t *)t7));
+        uint64_t t9 = GM_LD(uint64_t, (((uint8_t *)t7) + 8));
+        uint64_t t10 = gm_l1;
+        uint64_t t11 = (uintptr_t)((uint64_t)0ULL);
+        uint64_t t12 = (uintptr_t)t10;
+        if (t11 > t12 || t12 > (uintptr_t)t9) gm_trap_slice(t11, t12, t9, gm_srcrgc9bkquf6nr, 144, 36);
+        uint64_t t13 = ((uintptr_t)t10) - (uintptr_t)((uint64_t)0ULL);
+        gm_b16_8 t14;
+        GM_ST(void *, (uint8_t *)&t14, (void *)(((uint8_t *)t8 + (uintptr_t)((uint64_t)0ULL) * 16)));
+        GM_ST(uintptr_t, (uint8_t *)&t14 + 8, (uintptr_t)(t13));
+        GM_ST(gm_b16_8, ((uint8_t *)t6), t14);
+    }
+    F.ret = GM_ZERO(gm_b0_1);
+    goto gm_fret;
+gm_fret:
+    return;
+gm_fprop:
+    return;
+}
+inline __attribute__((aligned(4))) void gm_f_unsupported_70vvk1e(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_b16_8 a2) {
+    struct gm_fr_unsupported_70vvk1e F;
+    void * gm_l0; /* m */
+    gm_tl874t2atnlh3 gm_l1; /* span */
+    gm_b16_8 gm_l2; /* what */
+    GM_STACK_CHECK(&F, 120u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    gm_l2 = a2;
+    void * t2 = gm_l0;
+    gm_tl874t2atnlh3 t3 = gm_l1;
+    gm_b16_8 t4 = gm_l2;
+    gm_tnpifv20irnph t5;
+    GM_ST(gm_b16_8, ((uint8_t *)&t5 + 0), t4);
+    gm_b16_8 t6 = gm_f_format_46el73v((void *)NULL, cx, NULL, t5);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    gm_b16_8 t7 = GM_LD(gm_b16_8, ((uint8_t *)&t6));
+    gm_f_trap_qh84l9d((void *)&(*(gm_t76123gfet73g *)gm_out), (void *)NULL, cx, NULL, t2, t3, t7);
+    if (gm_unw.kind) {
+        goto gm_lad;
+    }
+    goto gm_fdone;
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}
+__attribute__((aligned(4))) __attribute__((always_inline)) inline uint64_t gm_f_us_cuv01fp(uint64_t a0) {
+    void *env = NULL; gm_node *cx = NULL; gm_node *inst = NULL;
+    struct gm_fr_us_cuv01fp F;
+    uint64_t gm_l0; /* x */
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    uint64_t t2 = gm_l0;
+    uint64_t t3 = (uint64_t)t2;
+    F.ret = t3;
+    goto gm_fret;
+gm_fret:
+    return F.ret;
+gm_fprop:
+    return F.ret;
+}
+__attribute__((aligned(4))) void gm_f_vector_builtin_3fn933h(void *gm_out, void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_t8588ma2cr9d7 a2, gm_t88rcucg1b7uk a3, gm_t88rcucg1b7uk a4, gm_t88rcucg1b7uk a5, gm_b16_8 a6, gm_b16_8 a7) {
+    struct gm_fr_vector_builtin_3fn933h F;
+    void * gm_l0; /* m */
+    gm_tl874t2atnlh3 gm_l1; /* span */
+    gm_t8588ma2cr9d7 gm_l2; /* op */
+    gm_t88rcucg1b7uk gm_l3; /* res_ty */
+    gm_t88rcucg1b7uk gm_l4; /* t0 */
+    gm_t88rcucg1b7uk gm_l5; /* t1 */
+    gm_b16_8 gm_l6; /* v */
+    gm_b16_8 gm_l7; /* dst */
+    uint64_t gm_l8; /* n */
+    gm_t88rcucg1b7uk gm_l9; /* lane */
+    uint64_t gm_l10; /* sz */
+    uint64_t gm_l11; /* <tmp> */
+    uint64_t gm_l12; /* <tmp> */
+    uint64_t gm_l13; /* i */
+    gm_b16_8 gm_l14; /* x */
+    gm_b16_8 gm_l15; /* y */
+    uint8_t gm_l16; /* r */
+    uint64_t gm_l17; /* n */
+    gm_t88rcucg1b7uk gm_l18; /* lane */
+    uint64_t gm_l19; /* sz */
+    gm_t2lqu8jsj511d gm_l20; /* mk */
+    gm_b16_8 gm_l21; /* acc */
+    gm_b16_8 gm_l22; /* next */
+    uint64_t gm_l24; /* <tmp> */
+    uint64_t gm_l25; /* <tmp> */
+    uint64_t gm_l26; /* i */
+    gm_b16_8 gm_l27; /* x */
+    gm_t8588ma2cr9d7 gm_l28; /* scalar */
+    uint8_t gm_l29; /* r */
+    gm_b16_8 gm_l30; /* <tmp> */
+    uint64_t gm_l31; /* <tmp> */
+    uint8_t gm_l32; /* x */
+    uint8_t gm_l33; /* r */
+    gm_b16_8 gm_l34; /* <tmp> */
+    uint64_t gm_l35; /* <tmp> */
+    uint8_t gm_l36; /* x */
+    gm_b16_8 gm_l37; /* <tmp> */
+    uint64_t gm_l38; /* <tmp> */
+    uint64_t gm_l39; /* i */
+    uint8_t gm_l40; /* x */
+    gm_t2doi72kmmlil gm_l41; /* b */
+    uint64_t gm_l42; /* c */
+    gm_b16_8 gm_l43; /* <tmp> */
+    uint64_t gm_l44; /* <tmp> */
+    uint8_t gm_l45; /* x */
+    uint64_t gm_l46; /* n */
+    gm_t88rcucg1b7uk gm_l47; /* lane */
+    uint64_t gm_l48; /* sz */
+    uint64_t gm_l49; /* <tmp> */
+    uint64_t gm_l50; /* <tmp> */
+    uint64_t gm_l51; /* i */
+    uint64_t gm_l52; /* n */
+    gm_t88rcucg1b7uk gm_l53; /* lane */
+    uint64_t gm_l54; /* sz */
+    gm_t8588ma2cr9d7 gm_l55; /* scalar */
+    uint64_t gm_l57; /* <tmp> */
+    uint64_t gm_l58; /* <tmp> */
+    uint64_t gm_l59; /* i */
+    gm_b16_8 gm_l60; /* <tmp> */
+    uint64_t gm_l61; /* <tmp> */
+    gm_b16_8 gm_l62; /* x */
+    uint64_t gm_l63; /* n */
+    gm_t88rcucg1b7uk gm_l64; /* from */
+    gm_t88rcucg1b7uk gm_l65; /* to */
+    uint64_t gm_l66; /* fsz */
+    uint64_t gm_l67; /* tsz */
+    gm_t8588ma2cr9d7 gm_l68; /* how */
+    uint64_t gm_l69; /* <tmp> */
+    uint64_t gm_l70; /* <tmp> */
+    uint64_t gm_l71; /* i */
+    gm_t9qkh0rsooc8d gm_l72; /* lop */
+    uint64_t gm_l73; /* n */
+    gm_t88rcucg1b7uk gm_l74; /* from */
+    gm_t88rcucg1b7uk gm_l75; /* to */
+    uint64_t gm_l76; /* fsz */
+    uint64_t gm_l77; /* tsz */
+    gm_t8588ma2cr9d7 gm_l78; /* scalar */
+    uint64_t gm_l79; /* <tmp> */
+    uint64_t gm_l80; /* <tmp> */
+    uint64_t gm_l81; /* i */
+    gm_b16_8 gm_l82; /* x */
+    gm_b16_8 gm_l83; /* d */
+    gm_tpmdr2hmdhsqr gm_l84; /* args */
+    uint8_t gm_l85; /* nv */
+    uint64_t gm_l86; /* n */
+    gm_t88rcucg1b7uk gm_l87; /* lane */
+    uint64_t gm_l88; /* sz */
+    uint64_t gm_l89; /* ops */
+    uint64_t gm_l90; /* <tmp> */
+    uint64_t gm_l91; /* <tmp> */
+    uint64_t gm_l92; /* j */
+    uint64_t gm_l93; /* k */
+    gm_b16_8 gm_l94; /* src */
+    uint64_t gm_l95; /* r */
+    uint64_t gm_l96; /* <tmp> */
+    uint64_t gm_l97; /* <tmp> */
+    uint64_t gm_l98; /* i */
+    uint64_t gm_l99; /* k */
+    GM_STACK_CHECK(&F, 8264u);
+    F.h.up = (gm_frame *)env;
+    F.h.clause_lit = 0 && env != NULL;
+    (void)inst;
+    gm_l0 = a0;
+    gm_l1 = a1;
+    gm_l2 = a2;
+    gm_l3 = a3;
+    gm_l4 = a4;
+    gm_l5 = a5;
+    gm_l6 = a6;
+    gm_l7 = a7;
+    gm_t53at80pfdus3 gm_l100;
+    gm_t1ec8br9ddkav gm_l101;
+    gm_t1ec8br9ddkav gm_l102;
+    gm_t1ec8br9ddkav gm_l103;
+    gm_t1ec8br9ddkav gm_l104;
+    gm_t1ec8br9ddkav gm_l105;
+    gm_t1ec8br9ddkav gm_l106;
+    uint8_t gm_l107;
+    gm_t53at80pfdus3 gm_l108;
+    gm_tcfa6l7reoosn gm_l109;
+    gm_tcfa6l7reoosn gm_l110;
+    uint8_t gm_l111;
+    uint8_t gm_l112;
+    gm_tf5srh4mp4b3i gm_l113;
+    gm_t53at80pfdus3 gm_l114;
+    gm_t53at80pfdus3 gm_l115;
+    gm_tcfa6l7reoosn gm_l116;
+    gm_t53at80pfdus3 gm_l117;
+    gm_t53at80pfdus3 gm_l118;
+    uint8_t gm_l119;
+    gm_t53at80pfdus3 gm_l120;
+    gm_tcfa6l7reoosn gm_l121;
+    gm_t53at80pfdus3 gm_l122;
+    gm_t53at80pfdus3 gm_l123;
+    gm_tcfa6l7reoosn gm_l124;
+    gm_tcfa6l7reoosn gm_l125;
+    gm_t53at80pfdus3 gm_l126;
+    uint8_t gm_l127;
+    {
+        {
+            {
+                {
+                    {
+                        {
+                            uint8_t t131 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t132 = (uint8_t)(t131 == ((uint8_t)41ULL));
+                            if (!t132) {
+                                goto gm_lb4;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb4:;
+                        {
+                            uint8_t t133 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t134 = (uint8_t)(t133 == ((uint8_t)42ULL));
+                            if (!t134) {
+                                goto gm_lb5;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb5:;
+                        {
+                            uint8_t t135 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t136 = (uint8_t)(t135 == ((uint8_t)43ULL));
+                            if (!t136) {
+                                goto gm_lb6;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb6:;
+                        {
+                            uint8_t t137 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t138 = (uint8_t)(t137 == ((uint8_t)44ULL));
+                            if (!t138) {
+                                goto gm_lb7;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb7:;
+                        {
+                            uint8_t t139 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t140 = (uint8_t)(t139 == ((uint8_t)45ULL));
+                            if (!t140) {
+                                goto gm_lb8;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb8:;
+                        {
+                            uint8_t t141 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t142 = (uint8_t)(t141 == ((uint8_t)46ULL));
+                            if (!t142) {
+                                goto gm_lb9;
+                            }
+                            goto gm_lb3;
+                        }
+gm_lb9:;
+                        goto gm_lb2;
+                    }
+gm_lb3:;
+                    {
+                        {
+                            void * t143 = gm_l0;
+                            gm_t88rcucg1b7uk t144 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l100, t143, GM_CONV(gm_csguankko4lmhd, t144));
+                            uint8_t t145 = GM_LD(uint8_t, (((uint8_t *)&gm_l100) + 0));
+                            uint8_t t146 = (uint8_t)(t145 == ((uint8_t)11ULL));
+                            if (!t146) {
+                                goto gm_lb11;
+                            }
+                            uint64_t t147 = GM_LD(uint64_t, (((uint8_t *)&gm_l100) + 8));
+                            gm_l8 = t147;
+                            gm_t88rcucg1b7uk t148 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l100) + 8) + 8));
+                            gm_l9 = t148;
+                            void * t149 = gm_l0;
+                            gm_t88rcucg1b7uk t150 = gm_l9;
+                            uint64_t t151 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t149, t150);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            uint64_t t152 = gm_f_us_cuv01fp(t151);
+                            gm_l10 = t152;
+                            gm_l12 = ((uint64_t)0ULL);
+                            uint64_t t153 = gm_l8;
+                            uint64_t t154 = gm_f_us_cuv01fp(t153);
+                            gm_l11 = t154;
+                            {
+                                for (;;) {
+                                    uint64_t t155 = gm_l12;
+                                    uint64_t t156 = gm_l11;
+                                    uint8_t t157 = (t155 < t156);
+                                    if (!t157) {
+                                        goto gm_lb12;
+                                    }
+                                    {
+                                        {
+                                            {
+                                                uint64_t t158 = gm_l12;
+                                                gm_l13 = t158;
+                                                void * t159 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                uint64_t t160 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t160)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t160, gm_srcns60k96jj1mt, 12, 22);
+                                                void * t161 = GM_LD(void *, (((uint8_t *)t159) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                                uint64_t t162 = GM_LD(uint64_t, ((((uint8_t *)t159) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                                uint64_t t163 = gm_l13;
+                                                uint64_t t164 = gm_l10;
+                                                uint64_t r165; bool o166 = __builtin_mul_overflow(t163, t164, &r165);
+                                                if (o166) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 12, 27);
+                                                uint64_t t167 = r165;
+                                                uint64_t t168 = gm_l13;
+                                                uint64_t r169; bool o170 = __builtin_add_overflow(t168, ((uint64_t)1ULL), &r169);
+                                                if (o170) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 12, 36);
+                                                uint64_t t171 = r169;
+                                                uint64_t t172 = gm_l10;
+                                                uint64_t r173; bool o174 = __builtin_mul_overflow(t171, t172, &r173);
+                                                if (o174) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 12, 35);
+                                                uint64_t t175 = r173;
+                                                uint64_t t176 = (uintptr_t)t167;
+                                                uint64_t t177 = (uintptr_t)t175;
+                                                if (t176 > t177 || t177 > (uintptr_t)t162) gm_trap_slice(t176, t177, t162, gm_srcns60k96jj1mt, 12, 22);
+                                                uint64_t t178 = ((uintptr_t)t175) - (uintptr_t)t167;
+                                                gm_b16_8 t179;
+                                                GM_ST(void *, (uint8_t *)&t179, (void *)(((uint8_t *)t161 + (uintptr_t)t167 * 1)));
+                                                GM_ST(uintptr_t, (uint8_t *)&t179 + 8, (uintptr_t)(t178));
+                                                gm_l14 = t179;
+                                                void * t180 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                uint64_t t181 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t181)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t181, gm_srcns60k96jj1mt, 13, 22);
+                                                void * t182 = GM_LD(void *, (((uint8_t *)t180) + (uintptr_t)((uint64_t)1ULL) * 16));
+                                                uint64_t t183 = GM_LD(uint64_t, ((((uint8_t *)t180) + (uintptr_t)((uint64_t)1ULL) * 16) + 8));
+                                                uint64_t t184 = gm_l13;
+                                                uint64_t t185 = gm_l10;
+                                                uint64_t r186; bool o187 = __builtin_mul_overflow(t184, t185, &r186);
+                                                if (o187) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 13, 27);
+                                                uint64_t t188 = r186;
+                                                uint64_t t189 = gm_l13;
+                                                uint64_t r190; bool o191 = __builtin_add_overflow(t189, ((uint64_t)1ULL), &r190);
+                                                if (o191) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 13, 36);
+                                                uint64_t t192 = r190;
+                                                uint64_t t193 = gm_l10;
+                                                uint64_t r194; bool o195 = __builtin_mul_overflow(t192, t193, &r194);
+                                                if (o195) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 13, 35);
+                                                uint64_t t196 = r194;
+                                                uint64_t t197 = (uintptr_t)t188;
+                                                uint64_t t198 = (uintptr_t)t196;
+                                                if (t197 > t198 || t198 > (uintptr_t)t183) gm_trap_slice(t197, t198, t183, gm_srcns60k96jj1mt, 13, 22);
+                                                uint64_t t199 = ((uintptr_t)t196) - (uintptr_t)t188;
+                                                gm_b16_8 t200;
+                                                GM_ST(void *, (uint8_t *)&t200, (void *)(((uint8_t *)t182 + (uintptr_t)t188 * 1)));
+                                                GM_ST(uintptr_t, (uint8_t *)&t200 + 8, (uintptr_t)(t199));
+                                                gm_l15 = t200;
+                                                {
+                                                    {
+                                                        uint8_t t201 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                                        uint8_t t202 = (uint8_t)(t201 == ((uint8_t)41ULL));
+                                                        if (!t202) {
+                                                            goto gm_lb18;
+                                                        }
+                                                        void * t203 = gm_l0;
+                                                        gm_tl874t2atnlh3 t204 = gm_l1;
+                                                        gm_t88rcucg1b7uk t205 = gm_l9;
+                                                        gm_b16_8 t206 = gm_l14;
+                                                        gm_b16_8 t207 = gm_l15;
+                                                        gm_f_equal_e5vf82h((void *)&gm_l101, (void *)NULL, cx, NULL, t203, t204, t205, t206, t207);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t208 = (uint8_t)!((((uint8_t *)&gm_l101))[0] != 0);
+                                                        if (t208) {
+                                                        } else {
+                                                            gm_t76123gfet73g t209 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l101) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t209);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t210 = GM_LD(uint8_t, (((uint8_t *)&gm_l101) + 8));
+                                                        gm_l16 = t210;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb18:;
+                                                    {
+                                                        uint8_t t211 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                                        uint8_t t212 = (uint8_t)(t211 == ((uint8_t)42ULL));
+                                                        if (!t212) {
+                                                            goto gm_lb19;
+                                                        }
+                                                        void * t213 = gm_l0;
+                                                        gm_tl874t2atnlh3 t214 = gm_l1;
+                                                        gm_t88rcucg1b7uk t215 = gm_l9;
+                                                        gm_b16_8 t216 = gm_l14;
+                                                        gm_b16_8 t217 = gm_l15;
+                                                        gm_f_equal_e5vf82h((void *)&gm_l102, (void *)NULL, cx, NULL, t213, t214, t215, t216, t217);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t218 = (uint8_t)!((((uint8_t *)&gm_l102))[0] != 0);
+                                                        if (t218) {
+                                                        } else {
+                                                            gm_t76123gfet73g t219 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l102) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t219);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t220 = GM_LD(uint8_t, (((uint8_t *)&gm_l102) + 8));
+                                                        uint8_t t221 = (uint8_t)!t220;
+                                                        gm_l16 = t221;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb19:;
+                                                    {
+                                                        uint8_t t222 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                                        uint8_t t223 = (uint8_t)(t222 == ((uint8_t)43ULL));
+                                                        if (!t223) {
+                                                            goto gm_lb20;
+                                                        }
+                                                        void * t224 = gm_l0;
+                                                        gm_tl874t2atnlh3 t225 = gm_l1;
+                                                        gm_t88rcucg1b7uk t226 = gm_l9;
+                                                        gm_b16_8 t227 = gm_l14;
+                                                        gm_b16_8 t228 = gm_l15;
+                                                        gm_ts6oqppjh0ba3 t229;
+                                                        GM_ST(uint8_t, (uint8_t *)&t229 + 1, 0);
+                                                        GM_ST(uint8_t, ((uint8_t *)&t229 + 0), ((uint8_t)10ULL));
+                                                        gm_f_cmp_op_mflafbf((void *)&gm_l103, (void *)NULL, cx, NULL, t224, t225, t229, t226, t227, t228);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t230 = (uint8_t)!((((uint8_t *)&gm_l103))[0] != 0);
+                                                        if (t230) {
+                                                        } else {
+                                                            gm_t76123gfet73g t231 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l103) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t231);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t232 = GM_LD(uint8_t, (((uint8_t *)&gm_l103) + 8));
+                                                        gm_l16 = t232;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb20:;
+                                                    {
+                                                        uint8_t t233 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                                        uint8_t t234 = (uint8_t)(t233 == ((uint8_t)44ULL));
+                                                        if (!t234) {
+                                                            goto gm_lb21;
+                                                        }
+                                                        void * t235 = gm_l0;
+                                                        gm_tl874t2atnlh3 t236 = gm_l1;
+                                                        gm_t88rcucg1b7uk t237 = gm_l9;
+                                                        gm_b16_8 t238 = gm_l14;
+                                                        gm_b16_8 t239 = gm_l15;
+                                                        gm_ts6oqppjh0ba3 t240;
+                                                        GM_ST(uint8_t, (uint8_t *)&t240 + 1, 0);
+                                                        GM_ST(uint8_t, ((uint8_t *)&t240 + 0), ((uint8_t)11ULL));
+                                                        gm_f_cmp_op_mflafbf((void *)&gm_l104, (void *)NULL, cx, NULL, t235, t236, t240, t237, t238, t239);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t241 = (uint8_t)!((((uint8_t *)&gm_l104))[0] != 0);
+                                                        if (t241) {
+                                                        } else {
+                                                            gm_t76123gfet73g t242 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l104) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t242);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t243 = GM_LD(uint8_t, (((uint8_t *)&gm_l104) + 8));
+                                                        gm_l16 = t243;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb21:;
+                                                    {
+                                                        uint8_t t244 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                                        uint8_t t245 = (uint8_t)(t244 == ((uint8_t)45ULL));
+                                                        if (!t245) {
+                                                            goto gm_lb22;
+                                                        }
+                                                        void * t246 = gm_l0;
+                                                        gm_tl874t2atnlh3 t247 = gm_l1;
+                                                        gm_t88rcucg1b7uk t248 = gm_l9;
+                                                        gm_b16_8 t249 = gm_l14;
+                                                        gm_b16_8 t250 = gm_l15;
+                                                        gm_ts6oqppjh0ba3 t251;
+                                                        GM_ST(uint8_t, (uint8_t *)&t251 + 1, 0);
+                                                        GM_ST(uint8_t, ((uint8_t *)&t251 + 0), ((uint8_t)12ULL));
+                                                        gm_f_cmp_op_mflafbf((void *)&gm_l105, (void *)NULL, cx, NULL, t246, t247, t251, t248, t249, t250);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t252 = (uint8_t)!((((uint8_t *)&gm_l105))[0] != 0);
+                                                        if (t252) {
+                                                        } else {
+                                                            gm_t76123gfet73g t253 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l105) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t253);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t254 = GM_LD(uint8_t, (((uint8_t *)&gm_l105) + 8));
+                                                        gm_l16 = t254;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb22:;
+                                                    {
+                                                        void * t255 = gm_l0;
+                                                        gm_tl874t2atnlh3 t256 = gm_l1;
+                                                        gm_t88rcucg1b7uk t257 = gm_l9;
+                                                        gm_b16_8 t258 = gm_l14;
+                                                        gm_b16_8 t259 = gm_l15;
+                                                        gm_ts6oqppjh0ba3 t260;
+                                                        GM_ST(uint8_t, (uint8_t *)&t260 + 1, 0);
+                                                        GM_ST(uint8_t, ((uint8_t *)&t260 + 0), ((uint8_t)13ULL));
+                                                        gm_f_cmp_op_mflafbf((void *)&gm_l106, (void *)NULL, cx, NULL, t255, t256, t260, t257, t258, t259);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t261 = (uint8_t)!((((uint8_t *)&gm_l106))[0] != 0);
+                                                        if (t261) {
+                                                        } else {
+                                                            gm_t76123gfet73g t262 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l106) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t262);
+                                                            goto gm_fdone;
+                                                        }
+                                                        uint8_t t263 = GM_LD(uint8_t, (((uint8_t *)&gm_l106) + 8));
+                                                        gm_l16 = t263;
+                                                        goto gm_lb17;
+                                                    }
+gm_lb23:;
+                                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 14, 22);
+                                                }
+gm_lb17:;
+                                                void * t264 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                uint64_t t265 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                uint64_t t266 = gm_l13;
+                                                if ((uintptr_t)t266 >= (uintptr_t)(t265)) gm_trap_index((uintptr_t)t266, t265, gm_srcns60k96jj1mt, 22, 17);
+                                                uint8_t t267 = gm_l16;
+                                                if (t267) {
+                                                    gm_l107 = ((uint8_t)1ULL);
+                                                } else {
+                                                    gm_l107 = ((uint8_t)0ULL);
+                                                }
+                                                uint8_t t268 = gm_l107;
+                                                GM_ST(uint8_t, (((uint8_t *)t264) + (uintptr_t)t266 * 1), t268);
+                                                goto gm_lb15;
+                                            }
+gm_lb16:;
+                                            gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 11, 13);
+                                        }
+gm_lb15:;
+                                    }
+gm_lb14:;
+                                    uint64_t t269 = gm_l12;
+                                    uint64_t r270; bool o271 = __builtin_add_overflow(t269, ((uint64_t)1ULL), &r270);
+                                    uint64_t t272 = r270;
+                                    gm_l12 = t272;
+                                }
+                            }
+gm_lb12:;
+                            goto gm_lb10;
+                        }
+gm_lb11:;
+                        {
+                            void * t273 = gm_l0;
+                            gm_tl874t2atnlh3 t274 = gm_l1;
+                            gm_b16_8 t275;
+                            GM_ST(void *, (uint8_t *)&t275, (void *)(gm_s4lpfn3di4rp9));
+                            GM_ST(uintptr_t, (uint8_t *)&t275 + 8, (uintptr_t)(65));
+                            gm_t76123gfet73g t276;
+                            gm_f_trap_qh84l9d((void *)&t276, (void *)NULL, cx, NULL, t273, t274, t275);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t276);
+                            goto gm_fdone;
+                        }
+                    }
+gm_lb10:;
+                    goto gm_lb1;
+                }
+gm_lb2:;
+            }
+            {
+                {
+                    {
+                        {
+                            uint8_t t278 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t279 = (uint8_t)(t278 == ((uint8_t)47ULL));
+                            if (!t279) {
+                                goto gm_lb26;
+                            }
+                            goto gm_lb25;
+                        }
+gm_lb26:;
+                        {
+                            uint8_t t280 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t281 = (uint8_t)(t280 == ((uint8_t)48ULL));
+                            if (!t281) {
+                                goto gm_lb27;
+                            }
+                            goto gm_lb25;
+                        }
+gm_lb27:;
+                        {
+                            uint8_t t282 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t283 = (uint8_t)(t282 == ((uint8_t)49ULL));
+                            if (!t283) {
+                                goto gm_lb28;
+                            }
+                            goto gm_lb25;
+                        }
+gm_lb28:;
+                        goto gm_lb24;
+                    }
+gm_lb25:;
+                    {
+                        {
+                            void * t286 = gm_l0;
+                            gm_t88rcucg1b7uk t287 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l108, t286, GM_CONV(gm_csguankko4lmhd, t287));
+                            uint8_t t288 = GM_LD(uint8_t, (((uint8_t *)&gm_l108) + 0));
+                            uint8_t t289 = (uint8_t)(t288 == ((uint8_t)11ULL));
+                            if (!t289) {
+                                goto gm_lb30;
+                            }
+                            uint64_t t290 = GM_LD(uint64_t, (((uint8_t *)&gm_l108) + 8));
+                            gm_l17 = t290;
+                            gm_t88rcucg1b7uk t291 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l108) + 8) + 8));
+                            gm_l18 = t291;
+                            {
+                                void * t293 = gm_l0;
+                                gm_t88rcucg1b7uk t294 = gm_l18;
+                                uint64_t t295 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t293, t294);
+                                if (gm_unw.kind) {
+                                    goto gm_ll285;
+                                }
+                                uint64_t t296 = gm_f_us_cuv01fp(t295);
+                                gm_l19 = t296;
+                                void * t297 = gm_l0;
+                                gm_t2lqu8jsj511d t298 = GM_CONV(gm_t2lqu8jsj511d, gm_f_mark_kpppm1j(t297));
+                                gm_l20 = t298;
+                                void * t299 = gm_l0;
+                                uint64_t t300 = gm_l19;
+                                uint64_t t301 = (uint64_t)t300;
+                                gm_b16_8 t302 = gm_f_tmp_8k6u9c9((void *)NULL, cx, NULL, t299, t301);
+                                if (gm_unw.kind) {
+                                    goto gm_ll285;
+                                }
+                                gm_l21 = t302;
+                                gm_b16_8 t303 = gm_l21;
+                                void * t304 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                uint64_t t305 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t305)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t305, gm_srcns60k96jj1mt, 30, 27);
+                                void * t306 = GM_LD(void *, (((uint8_t *)t304) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                uint64_t t307 = GM_LD(uint64_t, ((((uint8_t *)t304) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                uint64_t t308 = gm_l19;
+                                uint64_t t309 = (uintptr_t)((uint64_t)0ULL);
+                                uint64_t t310 = (uintptr_t)t308;
+                                if (t309 > t310 || t310 > (uintptr_t)t307) gm_trap_slice(t309, t310, t307, gm_srcns60k96jj1mt, 30, 27);
+                                uint64_t t311 = ((uintptr_t)t308) - (uintptr_t)((uint64_t)0ULL);
+                                gm_b16_8 t312;
+                                GM_ST(void *, (uint8_t *)&t312, (void *)(((uint8_t *)t306 + (uintptr_t)((uint64_t)0ULL) * 1)));
+                                GM_ST(uintptr_t, (uint8_t *)&t312 + 8, (uintptr_t)(t311));
+                                gm_b16_8 t313 = GM_LD(gm_b16_8, ((uint8_t *)&t312));
+                                gm_f_copy_from_f7j6p05(t303, t313);
+                                void * t314 = gm_l0;
+                                uint64_t t315 = gm_l19;
+                                uint64_t t316 = (uint64_t)t315;
+                                gm_b16_8 t317 = gm_f_tmp_8k6u9c9((void *)NULL, cx, NULL, t314, t316);
+                                if (gm_unw.kind) {
+                                    goto gm_ll285;
+                                }
+                                gm_l22 = t317;
+                                gm_trqfvmjtt4sij t318;
+                                gm_f_list_fufbgf7((void *)&t318, (void *)NULL, cx, NULL);
+                                if (gm_unw.kind) {
+                                    goto gm_ll285;
+                                }
+                                F.l23 = t318;
+                                gm_l25 = ((uint64_t)1ULL);
+                                uint64_t t319 = gm_l17;
+                                uint64_t t320 = gm_f_us_cuv01fp(t319);
+                                gm_l24 = t320;
+                                {
+                                    for (;;) {
+                                        uint64_t t321 = gm_l25;
+                                        uint64_t t322 = gm_l24;
+                                        uint8_t t323 = (t321 < t322);
+                                        if (!t323) {
+                                            goto gm_lb32;
+                                        }
+                                        {
+                                            {
+                                                {
+                                                    uint64_t t324 = gm_l25;
+                                                    gm_l26 = t324;
+                                                    void * t325 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                    uint64_t t326 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t326)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t326, gm_srcns60k96jj1mt, 35, 22);
+                                                    void * t327 = GM_LD(void *, (((uint8_t *)t325) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                                    uint64_t t328 = GM_LD(uint64_t, ((((uint8_t *)t325) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                                    uint64_t t329 = gm_l26;
+                                                    uint64_t t330 = gm_l19;
+                                                    uint64_t r331; bool o332 = __builtin_mul_overflow(t329, t330, &r331);
+                                                    if (o332) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 35, 27);
+                                                    uint64_t t333 = r331;
+                                                    uint64_t t334 = gm_l26;
+                                                    uint64_t r335; bool o336 = __builtin_add_overflow(t334, ((uint64_t)1ULL), &r335);
+                                                    if (o336) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 35, 36);
+                                                    uint64_t t337 = r335;
+                                                    uint64_t t338 = gm_l19;
+                                                    uint64_t r339; bool o340 = __builtin_mul_overflow(t337, t338, &r339);
+                                                    if (o340) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 35, 35);
+                                                    uint64_t t341 = r339;
+                                                    uint64_t t342 = (uintptr_t)t333;
+                                                    uint64_t t343 = (uintptr_t)t341;
+                                                    if (t342 > t343 || t343 > (uintptr_t)t328) gm_trap_slice(t342, t343, t328, gm_srcns60k96jj1mt, 35, 22);
+                                                    uint64_t t344 = ((uintptr_t)t341) - (uintptr_t)t333;
+                                                    gm_b16_8 t345;
+                                                    GM_ST(void *, (uint8_t *)&t345, (void *)(((uint8_t *)t327 + (uintptr_t)t333 * 1)));
+                                                    GM_ST(uintptr_t, (uint8_t *)&t345 + 8, (uintptr_t)(t344));
+                                                    gm_l27 = t345;
+                                                    gm_t8588ma2cr9d7 t346 = gm_l2;
+                                                    uint8_t t347 = GM_LD(uint8_t, (((uint8_t *)&t346) + 0));
+                                                    uint8_t t348 = (uint8_t)((t347 == ((uint8_t)47ULL)));
+                                                    gm_t8588ma2cr9d7 t349;
+                                                    GM_ST(uint8_t, (uint8_t *)&t349 + 1, 0);
+                                                    GM_ST(uint16_t, (uint8_t *)&t349 + 2, 0);
+                                                    GM_ST(uint32_t, (uint8_t *)&t349 + 4, 0);
+                                                    GM_ST(uint32_t, (uint8_t *)&t349 + 8, 0);
+                                                    GM_ST(uint8_t, ((uint8_t *)&t349 + 0), ((uint8_t)47ULL));
+                                                    if (t348) {
+                                                        void * t350 = gm_l0;
+                                                        gm_tl874t2atnlh3 t351 = gm_l1;
+                                                        gm_t9qkh0rsooc8d t352;
+                                                        GM_ST(uint8_t, ((uint8_t *)&t352 + 0), ((uint8_t)0ULL));
+                                                        gm_t88rcucg1b7uk t353 = gm_l18;
+                                                        gm_t88rcucg1b7uk t354 = gm_l18;
+                                                        gm_t88rcucg1b7uk t355 = gm_l18;
+                                                        gm_b16_8 t356 = gm_l21;
+                                                        gm_b16_8 t357 = gm_l27;
+                                                        gm_b16_8 t358 = gm_l22;
+                                                        gm_ts6oqppjh0ba3 t359;
+                                                        GM_ST(uint8_t, ((uint8_t *)&t359 + 0), ((uint8_t)0ULL));
+                                                        GM_ST(gm_t9qkh0rsooc8d, ((uint8_t *)&t359 + 1), t352);
+                                                        gm_f_binop_nrsq3mp((void *)&gm_l109, (void *)NULL, cx, NULL, t350, t351, t359, t353, t354, t355, t356, t357, t358);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ld292_1;
+                                                        }
+                                                        uint8_t t360 = (uint8_t)!((((uint8_t *)&gm_l109))[0] != 0);
+                                                        if (t360) {
+                                                        } else {
+                                                            gm_t76123gfet73g t361 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l109) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&F.ret + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&F.ret + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&F.ret + 4, 0);
+                                                            ((uint8_t *)&F.ret)[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&F.ret + 8), t361);
+                                                            gm_unw.kind = GM_RETURN; gm_unw.frame = (&F.h); gm_unw.label = 0; gm_unw.is_err = ((((uint8_t *)&F.ret))[0] != 0);
+                                                            goto gm_ld292_1;
+                                                        }
+                                                    } else {
+                                                        void * t362 = (void *)((uint8_t *)&F.l23);
+                                                        gm_f_truncate_j7f0pmi(t362, ((uint64_t)0ULL));
+                                                        void * t363 = (void *)((uint8_t *)&F.l23);
+                                                        gm_b16_8 t364 = gm_l21;
+                                                        gm_b0_1 t365 = gm_f_push_rluch9r((void *)NULL, cx, NULL, t363, t364);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ld292_1;
+                                                        }
+                                                        void * t366 = (void *)((uint8_t *)&F.l23);
+                                                        gm_b16_8 t367 = gm_l27;
+                                                        gm_b0_1 t368 = gm_f_push_rluch9r((void *)NULL, cx, NULL, t366, t367);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ld292_1;
+                                                        }
+                                                        gm_t8588ma2cr9d7 t369 = gm_l2;
+                                                        uint8_t t370 = GM_LD(uint8_t, (((uint8_t *)&t369) + 0));
+                                                        uint8_t t371 = (uint8_t)((t370 == ((uint8_t)48ULL)));
+                                                        gm_t8588ma2cr9d7 t372;
+                                                        GM_ST(uint8_t, (uint8_t *)&t372 + 1, 0);
+                                                        GM_ST(uint16_t, (uint8_t *)&t372 + 2, 0);
+                                                        GM_ST(uint32_t, (uint8_t *)&t372 + 4, 0);
+                                                        GM_ST(uint32_t, (uint8_t *)&t372 + 8, 0);
+                                                        GM_ST(uint8_t, ((uint8_t *)&t372 + 0), ((uint8_t)48ULL));
+                                                        if (t371) {
+                                                            gm_t8588ma2cr9d7 t373;
+                                                            GM_ST(uint8_t, (uint8_t *)&t373 + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&t373 + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&t373 + 4, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&t373 + 8, 0);
+                                                            GM_ST(uint8_t, ((uint8_t *)&t373 + 0), ((uint8_t)17ULL));
+                                                            gm_l28 = t373;
+                                                        } else {
+                                                            gm_t8588ma2cr9d7 t374;
+                                                            GM_ST(uint8_t, (uint8_t *)&t374 + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&t374 + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&t374 + 4, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&t374 + 8, 0);
+                                                            GM_ST(uint8_t, ((uint8_t *)&t374 + 0), ((uint8_t)18ULL));
+                                                            gm_l28 = t374;
+                                                        }
+                                                        void * t375 = gm_l0;
+                                                        gm_tl874t2atnlh3 t376 = gm_l1;
+                                                        gm_t8588ma2cr9d7 t377 = gm_l28;
+                                                        gm_t88rcucg1b7uk t378 = gm_l18;
+                                                        gm_t88rcucg1b7uk t379 = gm_l18;
+                                                        gm_t88rcucg1b7uk t380 = gm_l18;
+                                                        gm_b16_8 t381 = GM_LD(gm_b16_8, ((uint8_t *)&F.l23));
+                                                        gm_b16_8 t382 = gm_l22;
+                                                        gm_f_apply_builtin_41dffti((void *)&gm_l110, (void *)NULL, cx, NULL, t375, t376, t377, t378, t379, t380, t381, t382);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ld292_1;
+                                                        }
+                                                        uint8_t t383 = (uint8_t)!((((uint8_t *)&gm_l110))[0] != 0);
+                                                        if (t383) {
+                                                        } else {
+                                                            gm_t76123gfet73g t384 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l110) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&F.ret + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&F.ret + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&F.ret + 4, 0);
+                                                            ((uint8_t *)&F.ret)[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&F.ret + 8), t384);
+                                                            gm_unw.kind = GM_RETURN; gm_unw.frame = (&F.h); gm_unw.label = 0; gm_unw.is_err = ((((uint8_t *)&F.ret))[0] != 0);
+                                                            goto gm_ld292_1;
+                                                        }
+                                                    }
+                                                    gm_b16_8 t385 = gm_l21;
+                                                    gm_b16_8 t386 = gm_l22;
+                                                    gm_b16_8 t387 = GM_LD(gm_b16_8, ((uint8_t *)&t386));
+                                                    gm_f_copy_from_f7j6p05(t385, t387);
+                                                    goto gm_lb35;
+                                                }
+gm_lb36:;
+                                                gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 34, 13);
+                                            }
+gm_lb35:;
+                                        }
+gm_lb34:;
+                                        uint64_t t388 = gm_l25;
+                                        uint64_t r389; bool o390 = __builtin_add_overflow(t388, ((uint64_t)1ULL), &r389);
+                                        uint64_t t391 = r389;
+                                        gm_l25 = t391;
+                                    }
+                                }
+gm_lb32:;
+                                gm_b16_8 t392 = gm_l7;
+                                gm_b16_8 t393 = gm_l21;
+                                gm_b16_8 t394 = GM_LD(gm_b16_8, ((uint8_t *)&t393));
+                                gm_f_copy_from_f7j6p05(t392, t394);
+                                void * t395 = gm_l0;
+                                gm_t2lqu8jsj511d t396 = gm_l20;
+                                gm_f_release_jn5kqdi(t395, GM_CONV(gm_csc7lc6jlkqkuq, t396));
+                            }
+                            {
+                                void * t397 = (void *)((uint8_t *)&F.l23);
+                                gm_f_deinit_tq06jtm(t397);
+                            }
+                            goto gm_ls398;
+gm_ld292_1:;
+                            {
+                                gm_unwind gm_saved = gm_unw; gm_unw.kind = GM_NONE;
+                                void * t399 = (void *)((uint8_t *)&F.l23);
+                                gm_f_deinit_tq06jtm(t399);
+                                gm_unw = gm_saved;
+                            }
+                            goto gm_ll285;
+gm_ls398:;
+gm_lb31:;
+                            goto gm_lb29;
+                        }
+                        goto gm_ls400;
+gm_ll285:;
+                        if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741853) { gm_unw.kind = GM_NONE; goto gm_lb30; }
+                        goto gm_ll284;
+gm_ls400:;
+gm_lb30:;
+                        {
+                            void * t401 = gm_l0;
+                            gm_tl874t2atnlh3 t402 = gm_l1;
+                            gm_b16_8 t403;
+                            GM_ST(void *, (uint8_t *)&t403, (void *)(gm_sm94b3smoinpd));
+                            GM_ST(uintptr_t, (uint8_t *)&t403 + 8, (uintptr_t)(59));
+                            gm_t76123gfet73g t404;
+                            gm_f_trap_qh84l9d((void *)&t404, (void *)NULL, cx, NULL, t401, t402, t403);
+                            if (gm_unw.kind) {
+                                goto gm_ll284;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t404);
+                            goto gm_fdone;
+                        }
+                    }
+                    goto gm_ls405;
+gm_ll284:;
+                    if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741852) { gm_unw.kind = GM_NONE; goto gm_lb29; }
+                    goto gm_ll277;
+gm_ls405:;
+gm_lb29:;
+                    goto gm_lb1;
+                }
+                goto gm_ls406;
+gm_ll277:;
+                if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741847) { gm_unw.kind = GM_NONE; goto gm_lb24; }
+                goto gm_ll130;
+gm_ls406:;
+gm_lb24:;
+            }
+            {
+                {
+                    uint8_t t407 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t408 = (uint8_t)(t407 == ((uint8_t)50ULL));
+                    if (!t408) {
+                        goto gm_lb37;
+                    }
+                    gm_l29 = ((uint8_t)1);
+                    void * t409 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                    uint64_t t410 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t410)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t410, gm_srcns60k96jj1mt, 52, 22);
+                    gm_b16_8 t411 = GM_LD(gm_b16_8, (((uint8_t *)t409) + (uintptr_t)((uint64_t)0ULL) * 16));
+                    gm_l30 = t411;
+                    gm_l31 = ((uint64_t)0ULL);
+                    {
+                        for (;;) {
+                            uint64_t t412 = gm_l31;
+                            uint64_t t413 = GM_LD(uint64_t, (((uint8_t *)&gm_l30) + 8));
+                            uint8_t t414 = (t412 < t413);
+                            if (!t414) {
+                                goto gm_lb38;
+                            }
+                            {
+                                void * t415 = GM_LD(void *, ((uint8_t *)&gm_l30));
+                                uint64_t t416 = GM_LD(uint64_t, (((uint8_t *)&gm_l30) + 8));
+                                uint64_t t417 = gm_l31;
+                                {
+                                    {
+                                        uint8_t t418 = GM_LD(uint8_t, (((uint8_t *)t415) + (uintptr_t)t417 * 1));
+                                        gm_l32 = t418;
+                                        uint8_t t419 = gm_l32;
+                                        uint8_t t420 = ((t419 == ((uint8_t)0ULL)));
+                                        if (t420) {
+                                            gm_l29 = ((uint8_t)0);
+                                        }
+                                        goto gm_lb41;
+                                    }
+gm_lb42:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 52, 13);
+                                }
+gm_lb41:;
+                            }
+gm_lb40:;
+                            uint64_t t421 = gm_l31;
+                            uint64_t r422; bool o423 = __builtin_add_overflow(t421, ((uint64_t)1ULL), &r422);
+                            uint64_t t424 = r422;
+                            gm_l31 = t424;
+                        }
+                    }
+gm_lb38:;
+                    void * t425 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                    uint64_t t426 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t426)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t426, gm_srcns60k96jj1mt, 55, 13);
+                    uint8_t t427 = gm_l29;
+                    if (t427) {
+                        gm_l111 = ((uint8_t)1ULL);
+                    } else {
+                        gm_l111 = ((uint8_t)0ULL);
+                    }
+                    uint8_t t428 = gm_l111;
+                    GM_ST(uint8_t, (((uint8_t *)t425) + (uintptr_t)((uint64_t)0ULL) * 1), t428);
+                    goto gm_lb1;
+                }
+gm_lb37:;
+                {
+                    uint8_t t429 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t430 = (uint8_t)(t429 == ((uint8_t)51ULL));
+                    if (!t430) {
+                        goto gm_lb43;
+                    }
+                    gm_l33 = ((uint8_t)0);
+                    void * t431 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                    uint64_t t432 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t432)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t432, gm_srcns60k96jj1mt, 59, 22);
+                    gm_b16_8 t433 = GM_LD(gm_b16_8, (((uint8_t *)t431) + (uintptr_t)((uint64_t)0ULL) * 16));
+                    gm_l34 = t433;
+                    gm_l35 = ((uint64_t)0ULL);
+                    {
+                        for (;;) {
+                            uint64_t t434 = gm_l35;
+                            uint64_t t435 = GM_LD(uint64_t, (((uint8_t *)&gm_l34) + 8));
+                            uint8_t t436 = (t434 < t435);
+                            if (!t436) {
+                                goto gm_lb44;
+                            }
+                            {
+                                void * t437 = GM_LD(void *, ((uint8_t *)&gm_l34));
+                                uint64_t t438 = GM_LD(uint64_t, (((uint8_t *)&gm_l34) + 8));
+                                uint64_t t439 = gm_l35;
+                                {
+                                    {
+                                        uint8_t t440 = GM_LD(uint8_t, (((uint8_t *)t437) + (uintptr_t)t439 * 1));
+                                        gm_l36 = t440;
+                                        uint8_t t441 = gm_l36;
+                                        uint8_t t442 = (!(t441 == ((uint8_t)0ULL)));
+                                        if (t442) {
+                                            gm_l33 = ((uint8_t)1);
+                                        }
+                                        goto gm_lb47;
+                                    }
+gm_lb48:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 59, 13);
+                                }
+gm_lb47:;
+                            }
+gm_lb46:;
+                            uint64_t t443 = gm_l35;
+                            uint64_t r444; bool o445 = __builtin_add_overflow(t443, ((uint64_t)1ULL), &r444);
+                            uint64_t t446 = r444;
+                            gm_l35 = t446;
+                        }
+                    }
+gm_lb44:;
+                    void * t447 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                    uint64_t t448 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t448)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t448, gm_srcns60k96jj1mt, 62, 13);
+                    uint8_t t449 = gm_l33;
+                    if (t449) {
+                        gm_l112 = ((uint8_t)1ULL);
+                    } else {
+                        gm_l112 = ((uint8_t)0ULL);
+                    }
+                    uint8_t t450 = gm_l112;
+                    GM_ST(uint8_t, (((uint8_t *)t447) + (uintptr_t)((uint64_t)0ULL) * 1), t450);
+                    goto gm_lb1;
+                }
+gm_lb43:;
+            }
+            {
+                {
+                    uint8_t t451 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t452 = (uint8_t)(t451 == ((uint8_t)53ULL));
+                    if (!t452) {
+                        goto gm_lb49;
+                    }
+                    gm_b16_8 t453 = gm_l7;
+                    gm_f_fill_abmf5g5(t453, ((uint8_t)0ULL));
+                    void * t454 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                    uint64_t t455 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t455)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t455, gm_srcns60k96jj1mt, 66, 35);
+                    gm_b16_8 t456 = GM_LD(gm_b16_8, (((uint8_t *)t454) + (uintptr_t)((uint64_t)0ULL) * 16));
+                    gm_b16_8 t457 = GM_LD(gm_b16_8, ((uint8_t *)&t456));
+                    gm_l37 = t457;
+                    gm_l38 = ((uint64_t)0ULL);
+                    {
+                        for (;;) {
+                            uint64_t t458 = gm_l38;
+                            uint64_t t459 = GM_LD(uint64_t, (((uint8_t *)&gm_l37) + 8));
+                            uint8_t t460 = (t458 < t459);
+                            if (!t460) {
+                                goto gm_lb50;
+                            }
+                            {
+                                uint64_t t461 = gm_l38;
+                                void * t462 = GM_LD(void *, ((uint8_t *)&gm_l37));
+                                uint64_t t463 = GM_LD(uint64_t, (((uint8_t *)&gm_l37) + 8));
+                                uint64_t t464 = gm_l38;
+                                uint8_t t465 = GM_LD(uint8_t, (((uint8_t *)t462) + (uintptr_t)t464 * 1));
+                                gm_tf5srh4mp4b3i t466;
+                                GM_ST(uint8_t, (uint8_t *)&t466 + 9, 0);
+                                GM_ST(uint16_t, (uint8_t *)&t466 + 10, 0);
+                                GM_ST(uint32_t, (uint8_t *)&t466 + 12, 0);
+                                GM_ST(uint64_t, ((uint8_t *)&t466 + 0), t461);
+                                GM_ST(uint8_t, ((uint8_t *)&t466 + 8), t465);
+                                gm_l113 = t466;
+                                {
+                                    {
+                                        uint64_t t467 = GM_LD(uint64_t, ((uint8_t *)&gm_l113));
+                                        gm_l39 = t467;
+                                        uint8_t t468 = GM_LD(uint8_t, (((uint8_t *)&gm_l113) + 8));
+                                        gm_l40 = t468;
+                                        uint8_t t469 = gm_l40;
+                                        uint8_t t470 = (!(t469 == ((uint8_t)0ULL)));
+                                        if (t470) {
+                                            void * t471 = gm_l0;
+                                            void * t472 = (void *)((uint8_t *)&gm_l41);
+                                            void * t473 = gm_l0;
+                                            void * t474 = gm_l0;
+                                            gm_t88rcucg1b7uk t475 = gm_l3;
+                                            gm_t88rcucg1b7uk t476 = GM_CONV(gm_t88rcucg1b7uk, gm_f_opt_inner_q4ga84u(t474, GM_CONV(gm_csguankko4lmhd, t475)));
+                                            uint64_t t477 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t473, t476);
+                                            if (gm_unw.kind) {
+                                                goto gm_ll130;
+                                            }
+                                            uint64_t t478 = gm_f_us_cuv01fp(t477);
+                                            uint64_t t479 = (uintptr_t)((uint64_t)0ULL);
+                                            uint64_t t480 = (uintptr_t)t478;
+                                            if (t479 > t480 || t480 > (uintptr_t)((uint64_t)8ULL)) gm_trap_slice(t479, t480, ((uint64_t)8ULL), gm_srcns60k96jj1mt, 69, 32);
+                                            uint64_t t481 = ((uintptr_t)t478) - (uintptr_t)((uint64_t)0ULL);
+                                            gm_b16_8 t482;
+                                            GM_ST(void *, (uint8_t *)&t482, (void *)(((uint8_t *)t472 + (uintptr_t)((uint64_t)0ULL) * 1)));
+                                            GM_ST(uintptr_t, (uint8_t *)&t482 + 8, (uintptr_t)(t481));
+                                            uint64_t t483 = gm_l39;
+                                            unsigned __int128 t484 = (unsigned __int128)t483;
+                                            gm_f_put_uint_cddin99(t471, t482, t484);
+                                            void * t485 = gm_l0;
+                                            gm_t88rcucg1b7uk t486 = gm_l3;
+                                            gm_b16_8 t487 = gm_l7;
+                                            void * t488 = (void *)((uint8_t *)&gm_l41);
+                                            void * t489 = gm_l0;
+                                            void * t490 = gm_l0;
+                                            gm_t88rcucg1b7uk t491 = gm_l3;
+                                            gm_t88rcucg1b7uk t492 = GM_CONV(gm_t88rcucg1b7uk, gm_f_opt_inner_q4ga84u(t490, GM_CONV(gm_csguankko4lmhd, t491)));
+                                            uint64_t t493 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t489, t492);
+                                            if (gm_unw.kind) {
+                                                goto gm_ll130;
+                                            }
+                                            uint64_t t494 = gm_f_us_cuv01fp(t493);
+                                            uint64_t t495 = (uintptr_t)((uint64_t)0ULL);
+                                            uint64_t t496 = (uintptr_t)t494;
+                                            if (t495 > t496 || t496 > (uintptr_t)((uint64_t)8ULL)) gm_trap_slice(t495, t496, ((uint64_t)8ULL), gm_srcns60k96jj1mt, 70, 46);
+                                            uint64_t t497 = ((uintptr_t)t494) - (uintptr_t)((uint64_t)0ULL);
+                                            gm_b16_8 t498;
+                                            GM_ST(void *, (uint8_t *)&t498, (void *)(((uint8_t *)t488 + (uintptr_t)((uint64_t)0ULL) * 1)));
+                                            GM_ST(uintptr_t, (uint8_t *)&t498 + 8, (uintptr_t)(t497));
+                                            gm_b16_8 t499 = GM_LD(gm_b16_8, ((uint8_t *)&t498));
+                                            gm_b0_1 t500 = gm_f_make_some_tvb9ubk((void *)NULL, cx, NULL, t485, t486, t487, t499);
+                                            if (gm_unw.kind) {
+                                                goto gm_ll130;
+                                            }
+                                            goto gm_lb50;
+                                        }
+                                        goto gm_lb53;
+                                    }
+gm_lb54:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 66, 13);
+                                }
+gm_lb53:;
+                            }
+gm_lb52:;
+                            uint64_t t501 = gm_l38;
+                            uint64_t r502; bool o503 = __builtin_add_overflow(t501, ((uint64_t)1ULL), &r502);
+                            uint64_t t504 = r502;
+                            gm_l38 = t504;
+                        }
+                    }
+gm_lb50:;
+                    goto gm_lb1;
+                }
+gm_lb49:;
+            }
+            {
+                {
+                    uint8_t t505 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t506 = (uint8_t)(t505 == ((uint8_t)52ULL));
+                    if (!t506) {
+                        goto gm_lb55;
+                    }
+                    gm_l42 = ((uint64_t)0ULL);
+                    void * t507 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                    uint64_t t508 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                    if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t508)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t508, gm_srcns60k96jj1mt, 77, 22);
+                    gm_b16_8 t509 = GM_LD(gm_b16_8, (((uint8_t *)t507) + (uintptr_t)((uint64_t)0ULL) * 16));
+                    gm_l43 = t509;
+                    gm_l44 = ((uint64_t)0ULL);
+                    {
+                        for (;;) {
+                            uint64_t t510 = gm_l44;
+                            uint64_t t511 = GM_LD(uint64_t, (((uint8_t *)&gm_l43) + 8));
+                            uint8_t t512 = (t510 < t511);
+                            if (!t512) {
+                                goto gm_lb56;
+                            }
+                            {
+                                void * t513 = GM_LD(void *, ((uint8_t *)&gm_l43));
+                                uint64_t t514 = GM_LD(uint64_t, (((uint8_t *)&gm_l43) + 8));
+                                uint64_t t515 = gm_l44;
+                                {
+                                    {
+                                        uint8_t t516 = GM_LD(uint8_t, (((uint8_t *)t513) + (uintptr_t)t515 * 1));
+                                        gm_l45 = t516;
+                                        uint8_t t517 = gm_l45;
+                                        uint8_t t518 = (!(t517 == ((uint8_t)0ULL)));
+                                        if (t518) {
+                                            uint64_t t519 = gm_l42;
+                                            uint64_t r520; bool o521 = __builtin_add_overflow(t519, ((uint64_t)1ULL), &r520);
+                                            if (o521) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 78, 33);
+                                            uint64_t t522 = r520;
+                                            gm_l42 = t522;
+                                        }
+                                        goto gm_lb59;
+                                    }
+gm_lb60:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 77, 13);
+                                }
+gm_lb59:;
+                            }
+gm_lb58:;
+                            uint64_t t523 = gm_l44;
+                            uint64_t r524; bool o525 = __builtin_add_overflow(t523, ((uint64_t)1ULL), &r524);
+                            uint64_t t526 = r524;
+                            gm_l44 = t526;
+                        }
+                    }
+gm_lb56:;
+                    void * t527 = gm_l0;
+                    gm_b16_8 t528 = gm_l7;
+                    uint64_t t529 = gm_l42;
+                    unsigned __int128 t530 = (unsigned __int128)t529;
+                    gm_f_put_uint_cddin99(t527, t528, t530);
+                    goto gm_lb1;
+                }
+gm_lb55:;
+                {
+                    uint8_t t531 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t532 = (uint8_t)(t531 == ((uint8_t)54ULL));
+                    if (!t532) {
+                        goto gm_lb61;
+                    }
+                    {
+                        {
+                            void * t533 = gm_l0;
+                            gm_t88rcucg1b7uk t534 = gm_l5;
+                            gm_f_kind_htv6093((void *)&gm_l114, t533, GM_CONV(gm_csguankko4lmhd, t534));
+                            uint8_t t535 = GM_LD(uint8_t, (((uint8_t *)&gm_l114) + 0));
+                            uint8_t t536 = (uint8_t)(t535 == ((uint8_t)11ULL));
+                            if (!t536) {
+                                goto gm_lb63;
+                            }
+                            uint64_t t537 = GM_LD(uint64_t, (((uint8_t *)&gm_l114) + 8));
+                            gm_l46 = t537;
+                            gm_t88rcucg1b7uk t538 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l114) + 8) + 8));
+                            gm_l47 = t538;
+                            void * t539 = gm_l0;
+                            gm_t88rcucg1b7uk t540 = gm_l47;
+                            uint64_t t541 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t539, t540);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            uint64_t t542 = gm_f_us_cuv01fp(t541);
+                            gm_l48 = t542;
+                            gm_b16_8 t543 = gm_l7;
+                            void * t544 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                            uint64_t t545 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                            if ((uintptr_t)((uint64_t)2ULL) >= (uintptr_t)(t545)) gm_trap_index((uintptr_t)((uint64_t)2ULL), t545, gm_srcns60k96jj1mt, 85, 27);
+                            gm_b16_8 t546 = GM_LD(gm_b16_8, (((uint8_t *)t544) + (uintptr_t)((uint64_t)2ULL) * 16));
+                            gm_b16_8 t547 = GM_LD(gm_b16_8, ((uint8_t *)&t546));
+                            gm_f_copy_from_f7j6p05(t543, t547);
+                            gm_l50 = ((uint64_t)0ULL);
+                            uint64_t t548 = gm_l46;
+                            uint64_t t549 = gm_f_us_cuv01fp(t548);
+                            gm_l49 = t549;
+                            {
+                                for (;;) {
+                                    uint64_t t550 = gm_l50;
+                                    uint64_t t551 = gm_l49;
+                                    uint8_t t552 = (t550 < t551);
+                                    if (!t552) {
+                                        goto gm_lb64;
+                                    }
+                                    {
+                                        {
+                                            {
+                                                uint64_t t553 = gm_l50;
+                                                gm_l51 = t553;
+                                                void * t554 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                uint64_t t555 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t555)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t555, gm_srcns60k96jj1mt, 87, 20);
+                                                void * t556 = GM_LD(void *, (((uint8_t *)t554) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                                uint64_t t557 = GM_LD(uint64_t, ((((uint8_t *)t554) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                                uint64_t t558 = gm_l51;
+                                                if ((uintptr_t)t558 >= (uintptr_t)(t557)) gm_trap_index((uintptr_t)t558, t557, gm_srcns60k96jj1mt, 87, 20);
+                                                uint8_t t559 = GM_LD(uint8_t, (((uint8_t *)t556) + (uintptr_t)t558 * 1));
+                                                uint8_t t560 = (!(t559 == ((uint8_t)0ULL)));
+                                                if (t560) {
+                                                    void * t561 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                    uint64_t t562 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                    uint64_t t563 = gm_l51;
+                                                    uint64_t t564 = gm_l48;
+                                                    uint64_t r565; bool o566 = __builtin_mul_overflow(t563, t564, &r565);
+                                                    if (o566) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 87, 43);
+                                                    uint64_t t567 = r565;
+                                                    uint64_t t568 = gm_l51;
+                                                    uint64_t r569; bool o570 = __builtin_add_overflow(t568, ((uint64_t)1ULL), &r569);
+                                                    if (o570) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 87, 52);
+                                                    uint64_t t571 = r569;
+                                                    uint64_t t572 = gm_l48;
+                                                    uint64_t r573; bool o574 = __builtin_mul_overflow(t571, t572, &r573);
+                                                    if (o574) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 87, 51);
+                                                    uint64_t t575 = r573;
+                                                    uint64_t t576 = (uintptr_t)t567;
+                                                    uint64_t t577 = (uintptr_t)t575;
+                                                    if (t576 > t577 || t577 > (uintptr_t)t562) gm_trap_slice(t576, t577, t562, gm_srcns60k96jj1mt, 87, 39);
+                                                    uint64_t t578 = ((uintptr_t)t575) - (uintptr_t)t567;
+                                                    gm_b16_8 t579;
+                                                    GM_ST(void *, (uint8_t *)&t579, (void *)(((uint8_t *)t561 + (uintptr_t)t567 * 1)));
+                                                    GM_ST(uintptr_t, (uint8_t *)&t579 + 8, (uintptr_t)(t578));
+                                                    void * t580 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                    uint64_t t581 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                    if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t581)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t581, gm_srcns60k96jj1mt, 87, 75);
+                                                    void * t582 = GM_LD(void *, (((uint8_t *)t580) + (uintptr_t)((uint64_t)1ULL) * 16));
+                                                    uint64_t t583 = GM_LD(uint64_t, ((((uint8_t *)t580) + (uintptr_t)((uint64_t)1ULL) * 16) + 8));
+                                                    uint64_t t584 = gm_l51;
+                                                    uint64_t t585 = gm_l48;
+                                                    uint64_t r586; bool o587 = __builtin_mul_overflow(t584, t585, &r586);
+                                                    if (o587) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 87, 80);
+                                                    uint64_t t588 = r586;
+                                                    uint64_t t589 = gm_l51;
+                                                    uint64_t r590; bool o591 = __builtin_add_overflow(t589, ((uint64_t)1ULL), &r590);
+                                                    if (o591) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 87, 89);
+                                                    uint64_t t592 = r590;
+                                                    uint64_t t593 = gm_l48;
+                                                    uint64_t r594; bool o595 = __builtin_mul_overflow(t592, t593, &r594);
+                                                    if (o595) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 87, 88);
+                                                    uint64_t t596 = r594;
+                                                    uint64_t t597 = (uintptr_t)t588;
+                                                    uint64_t t598 = (uintptr_t)t596;
+                                                    if (t597 > t598 || t598 > (uintptr_t)t583) gm_trap_slice(t597, t598, t583, gm_srcns60k96jj1mt, 87, 75);
+                                                    uint64_t t599 = ((uintptr_t)t596) - (uintptr_t)t588;
+                                                    gm_b16_8 t600;
+                                                    GM_ST(void *, (uint8_t *)&t600, (void *)(((uint8_t *)t582 + (uintptr_t)t588 * 1)));
+                                                    GM_ST(uintptr_t, (uint8_t *)&t600 + 8, (uintptr_t)(t599));
+                                                    gm_b16_8 t601 = GM_LD(gm_b16_8, ((uint8_t *)&t600));
+                                                    gm_f_copy_from_f7j6p05(t579, t601);
+                                                }
+                                                goto gm_lb67;
+                                            }
+gm_lb68:;
+                                            gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 86, 13);
+                                        }
+gm_lb67:;
+                                    }
+gm_lb66:;
+                                    uint64_t t602 = gm_l50;
+                                    uint64_t r603; bool o604 = __builtin_add_overflow(t602, ((uint64_t)1ULL), &r603);
+                                    uint64_t t605 = r603;
+                                    gm_l50 = t605;
+                                }
+                            }
+gm_lb64:;
+                            goto gm_lb62;
+                        }
+gm_lb63:;
+                        {
+                            void * t606 = gm_l0;
+                            gm_tl874t2atnlh3 t607 = gm_l1;
+                            gm_b16_8 t608;
+                            GM_ST(void *, (uint8_t *)&t608, (void *)(gm_spqlqjii789ln));
+                            GM_ST(uintptr_t, (uint8_t *)&t608 + 8, (uintptr_t)(56));
+                            gm_t76123gfet73g t609;
+                            gm_f_trap_qh84l9d((void *)&t609, (void *)NULL, cx, NULL, t606, t607, t608);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t609);
+                            goto gm_fdone;
+                        }
+                    }
+gm_lb62:;
+                    goto gm_lb1;
+                }
+gm_lb61:;
+            }
+            {
+                {
+                    {
+                        {
+                            uint8_t t611 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t612 = (uint8_t)(t611 == ((uint8_t)55ULL));
+                            if (!t612) {
+                                goto gm_lb71;
+                            }
+                            goto gm_lb70;
+                        }
+gm_lb71:;
+                        {
+                            uint8_t t613 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t614 = (uint8_t)(t613 == ((uint8_t)56ULL));
+                            if (!t614) {
+                                goto gm_lb72;
+                            }
+                            goto gm_lb70;
+                        }
+gm_lb72:;
+                        {
+                            uint8_t t615 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                            uint8_t t616 = (uint8_t)(t615 == ((uint8_t)57ULL));
+                            if (!t616) {
+                                goto gm_lb73;
+                            }
+                            goto gm_lb70;
+                        }
+gm_lb73:;
+                        goto gm_lb69;
+                    }
+gm_lb70:;
+                    {
+                        {
+                            void * t619 = gm_l0;
+                            gm_t88rcucg1b7uk t620 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l115, t619, GM_CONV(gm_csguankko4lmhd, t620));
+                            uint8_t t621 = GM_LD(uint8_t, (((uint8_t *)&gm_l115) + 0));
+                            uint8_t t622 = (uint8_t)(t621 == ((uint8_t)11ULL));
+                            if (!t622) {
+                                goto gm_lb75;
+                            }
+                            uint64_t t623 = GM_LD(uint64_t, (((uint8_t *)&gm_l115) + 8));
+                            gm_l52 = t623;
+                            gm_t88rcucg1b7uk t624 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l115) + 8) + 8));
+                            gm_l53 = t624;
+                            {
+                                void * t626 = gm_l0;
+                                gm_t88rcucg1b7uk t627 = gm_l53;
+                                uint64_t t628 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t626, t627);
+                                if (gm_unw.kind) {
+                                    goto gm_ll618;
+                                }
+                                uint64_t t629 = gm_f_us_cuv01fp(t628);
+                                gm_l54 = t629;
+                                {
+                                    {
+                                        uint8_t t630 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                        uint8_t t631 = (uint8_t)(t630 == ((uint8_t)55ULL));
+                                        if (!t631) {
+                                            goto gm_lb78;
+                                        }
+                                        gm_t8588ma2cr9d7 t632;
+                                        GM_ST(uint8_t, (uint8_t *)&t632 + 1, 0);
+                                        GM_ST(uint16_t, (uint8_t *)&t632 + 2, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t632 + 4, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t632 + 8, 0);
+                                        GM_ST(uint8_t, ((uint8_t *)&t632 + 0), ((uint8_t)17ULL));
+                                        gm_l55 = t632;
+                                        goto gm_lb77;
+                                    }
+gm_lb78:;
+                                    {
+                                        uint8_t t633 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                                        uint8_t t634 = (uint8_t)(t633 == ((uint8_t)56ULL));
+                                        if (!t634) {
+                                            goto gm_lb79;
+                                        }
+                                        gm_t8588ma2cr9d7 t635;
+                                        GM_ST(uint8_t, (uint8_t *)&t635 + 1, 0);
+                                        GM_ST(uint16_t, (uint8_t *)&t635 + 2, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t635 + 4, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t635 + 8, 0);
+                                        GM_ST(uint8_t, ((uint8_t *)&t635 + 0), ((uint8_t)18ULL));
+                                        gm_l55 = t635;
+                                        goto gm_lb77;
+                                    }
+gm_lb79:;
+                                    {
+                                        gm_t8588ma2cr9d7 t636;
+                                        GM_ST(uint8_t, (uint8_t *)&t636 + 1, 0);
+                                        GM_ST(uint16_t, (uint8_t *)&t636 + 2, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t636 + 4, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t636 + 8, 0);
+                                        GM_ST(uint8_t, ((uint8_t *)&t636 + 0), ((uint8_t)20ULL));
+                                        gm_l55 = t636;
+                                        goto gm_lb77;
+                                    }
+gm_lb80:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 93, 35);
+                                }
+gm_lb77:;
+                                gm_trqfvmjtt4sij t637;
+                                gm_f_list_fufbgf7((void *)&t637, (void *)NULL, cx, NULL);
+                                if (gm_unw.kind) {
+                                    goto gm_ll618;
+                                }
+                                F.l56 = t637;
+                                gm_l58 = ((uint64_t)0ULL);
+                                uint64_t t638 = gm_l52;
+                                uint64_t t639 = gm_f_us_cuv01fp(t638);
+                                gm_l57 = t639;
+                                {
+                                    for (;;) {
+                                        uint64_t t640 = gm_l58;
+                                        uint64_t t641 = gm_l57;
+                                        uint8_t t642 = (t640 < t641);
+                                        if (!t642) {
+                                            goto gm_lb81;
+                                        }
+                                        {
+                                            {
+                                                {
+                                                    uint64_t t643 = gm_l58;
+                                                    gm_l59 = t643;
+                                                    void * t644 = (void *)((uint8_t *)&F.l56);
+                                                    gm_f_truncate_j7f0pmi(t644, ((uint64_t)0ULL));
+                                                    gm_b16_8 t645 = gm_l6;
+                                                    gm_l60 = t645;
+                                                    gm_l61 = ((uint64_t)0ULL);
+                                                    {
+                                                        for (;;) {
+                                                            uint64_t t646 = gm_l61;
+                                                            uint64_t t647 = GM_LD(uint64_t, (((uint8_t *)&gm_l60) + 8));
+                                                            uint8_t t648 = (t646 < t647);
+                                                            if (!t648) {
+                                                                goto gm_lb86;
+                                                            }
+                                                            {
+                                                                void * t649 = GM_LD(void *, ((uint8_t *)&gm_l60));
+                                                                uint64_t t650 = GM_LD(uint64_t, (((uint8_t *)&gm_l60) + 8));
+                                                                uint64_t t651 = gm_l61;
+                                                                {
+                                                                    {
+                                                                        gm_b16_8 t652 = GM_LD(gm_b16_8, (((uint8_t *)t649) + (uintptr_t)t651 * 16));
+                                                                        gm_l62 = t652;
+                                                                        void * t653 = (void *)((uint8_t *)&F.l56);
+                                                                        void * t654 = GM_LD(void *, ((uint8_t *)&gm_l62));
+                                                                        uint64_t t655 = GM_LD(uint64_t, (((uint8_t *)&gm_l62) + 8));
+                                                                        uint64_t t656 = gm_l59;
+                                                                        uint64_t t657 = gm_l54;
+                                                                        uint64_t r658; bool o659 = __builtin_mul_overflow(t656, t657, &r658);
+                                                                        if (o659) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 102, 42);
+                                                                        uint64_t t660 = r658;
+                                                                        uint64_t t661 = gm_l59;
+                                                                        uint64_t r662; bool o663 = __builtin_add_overflow(t661, ((uint64_t)1ULL), &r662);
+                                                                        if (o663) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 102, 51);
+                                                                        uint64_t t664 = r662;
+                                                                        uint64_t t665 = gm_l54;
+                                                                        uint64_t r666; bool o667 = __builtin_mul_overflow(t664, t665, &r666);
+                                                                        if (o667) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 102, 50);
+                                                                        uint64_t t668 = r666;
+                                                                        uint64_t t669 = (uintptr_t)t660;
+                                                                        uint64_t t670 = (uintptr_t)t668;
+                                                                        if (t669 > t670 || t670 > (uintptr_t)t655) gm_trap_slice(t669, t670, t655, gm_srcns60k96jj1mt, 102, 40);
+                                                                        uint64_t t671 = ((uintptr_t)t668) - (uintptr_t)t660;
+                                                                        gm_b16_8 t672;
+                                                                        GM_ST(void *, (uint8_t *)&t672, (void *)(((uint8_t *)t654 + (uintptr_t)t660 * 1)));
+                                                                        GM_ST(uintptr_t, (uint8_t *)&t672 + 8, (uintptr_t)(t671));
+                                                                        gm_b0_1 t673 = gm_f_push_rluch9r((void *)NULL, cx, NULL, t653, t672);
+                                                                        if (gm_unw.kind) {
+                                                                            goto gm_ld625_1;
+                                                                        }
+                                                                        goto gm_lb89;
+                                                                    }
+gm_lb90:;
+                                                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 102, 17);
+                                                                }
+gm_lb89:;
+                                                            }
+gm_lb88:;
+                                                            uint64_t t674 = gm_l61;
+                                                            uint64_t r675; bool o676 = __builtin_add_overflow(t674, ((uint64_t)1ULL), &r675);
+                                                            uint64_t t677 = r675;
+                                                            gm_l61 = t677;
+                                                        }
+                                                    }
+gm_lb86:;
+                                                    void * t678 = gm_l0;
+                                                    gm_tl874t2atnlh3 t679 = gm_l1;
+                                                    gm_t8588ma2cr9d7 t680 = gm_l55;
+                                                    gm_t88rcucg1b7uk t681 = gm_l53;
+                                                    gm_t88rcucg1b7uk t682 = gm_l53;
+                                                    gm_t88rcucg1b7uk t683 = gm_l53;
+                                                    gm_b16_8 t684 = GM_LD(gm_b16_8, ((uint8_t *)&F.l56));
+                                                    void * t685 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                    uint64_t t686 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                    uint64_t t687 = gm_l59;
+                                                    uint64_t t688 = gm_l54;
+                                                    uint64_t r689; bool o690 = __builtin_mul_overflow(t687, t688, &r689);
+                                                    if (o690) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 103, 85);
+                                                    uint64_t t691 = r689;
+                                                    uint64_t t692 = gm_l59;
+                                                    uint64_t r693; bool o694 = __builtin_add_overflow(t692, ((uint64_t)1ULL), &r693);
+                                                    if (o694) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 103, 94);
+                                                    uint64_t t695 = r693;
+                                                    uint64_t t696 = gm_l54;
+                                                    uint64_t r697; bool o698 = __builtin_mul_overflow(t695, t696, &r697);
+                                                    if (o698) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 103, 93);
+                                                    uint64_t t699 = r697;
+                                                    uint64_t t700 = (uintptr_t)t691;
+                                                    uint64_t t701 = (uintptr_t)t699;
+                                                    if (t700 > t701 || t701 > (uintptr_t)t686) gm_trap_slice(t700, t701, t686, gm_srcns60k96jj1mt, 103, 81);
+                                                    uint64_t t702 = ((uintptr_t)t699) - (uintptr_t)t691;
+                                                    gm_b16_8 t703;
+                                                    GM_ST(void *, (uint8_t *)&t703, (void *)(((uint8_t *)t685 + (uintptr_t)t691 * 1)));
+                                                    GM_ST(uintptr_t, (uint8_t *)&t703 + 8, (uintptr_t)(t702));
+                                                    gm_f_apply_builtin_41dffti((void *)&gm_l116, (void *)NULL, cx, NULL, t678, t679, t680, t681, t682, t683, t684, t703);
+                                                    if (gm_unw.kind) {
+                                                        goto gm_ld625_1;
+                                                    }
+                                                    uint8_t t704 = (uint8_t)!((((uint8_t *)&gm_l116))[0] != 0);
+                                                    if (t704) {
+                                                    } else {
+                                                        gm_t76123gfet73g t705 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l116) + 8));
+                                                        GM_ST(uint8_t, (uint8_t *)&F.ret + 1, 0);
+                                                        GM_ST(uint16_t, (uint8_t *)&F.ret + 2, 0);
+                                                        GM_ST(uint32_t, (uint8_t *)&F.ret + 4, 0);
+                                                        ((uint8_t *)&F.ret)[0] = 1;
+                                                        GM_ST(gm_t76123gfet73g, ((uint8_t *)&F.ret + 8), t705);
+                                                        gm_unw.kind = GM_RETURN; gm_unw.frame = (&F.h); gm_unw.label = 0; gm_unw.is_err = ((((uint8_t *)&F.ret))[0] != 0);
+                                                        goto gm_ld625_1;
+                                                    }
+                                                    goto gm_lb84;
+                                                }
+gm_lb85:;
+                                                gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 100, 13);
+                                            }
+gm_lb84:;
+                                        }
+gm_lb83:;
+                                        uint64_t t706 = gm_l58;
+                                        uint64_t r707; bool o708 = __builtin_add_overflow(t706, ((uint64_t)1ULL), &r707);
+                                        uint64_t t709 = r707;
+                                        gm_l58 = t709;
+                                    }
+                                }
+gm_lb81:;
+                            }
+                            {
+                                void * t710 = (void *)((uint8_t *)&F.l56);
+                                gm_f_deinit_tq06jtm(t710);
+                            }
+                            goto gm_ls711;
+gm_ld625_1:;
+                            {
+                                gm_unwind gm_saved = gm_unw; gm_unw.kind = GM_NONE;
+                                void * t712 = (void *)((uint8_t *)&F.l56);
+                                gm_f_deinit_tq06jtm(t712);
+                                gm_unw = gm_saved;
+                            }
+                            goto gm_ll618;
+gm_ls711:;
+gm_lb76:;
+                            goto gm_lb74;
+                        }
+                        goto gm_ls713;
+gm_ll618:;
+                        if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741898) { gm_unw.kind = GM_NONE; goto gm_lb75; }
+                        goto gm_ll617;
+gm_ls713:;
+gm_lb75:;
+                        {
+                            void * t714 = gm_l0;
+                            gm_tl874t2atnlh3 t715 = gm_l1;
+                            gm_b16_8 t716;
+                            GM_ST(void *, (uint8_t *)&t716, (void *)(gm_scqqkvgm1j3cs));
+                            GM_ST(uintptr_t, (uint8_t *)&t716 + 8, (uintptr_t)(64));
+                            gm_t76123gfet73g t717;
+                            gm_f_trap_qh84l9d((void *)&t717, (void *)NULL, cx, NULL, t714, t715, t716);
+                            if (gm_unw.kind) {
+                                goto gm_ll617;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t717);
+                            goto gm_fdone;
+                        }
+                    }
+                    goto gm_ls718;
+gm_ll617:;
+                    if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741897) { gm_unw.kind = GM_NONE; goto gm_lb74; }
+                    goto gm_ll610;
+gm_ls718:;
+gm_lb74:;
+                    goto gm_lb1;
+                }
+                goto gm_ls719;
+gm_ll610:;
+                if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741892) { gm_unw.kind = GM_NONE; goto gm_lb69; }
+                goto gm_ll130;
+gm_ls719:;
+gm_lb69:;
+            }
+            {
+                {
+                    uint8_t t720 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t721 = (uint8_t)(t720 == ((uint8_t)58ULL));
+                    if (!t721) {
+                        goto gm_lb91;
+                    }
+                    {
+                        {
+                            void * t722 = gm_l0;
+                            gm_t88rcucg1b7uk t723 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l117, t722, GM_CONV(gm_csguankko4lmhd, t723));
+                            uint8_t t724 = GM_LD(uint8_t, (((uint8_t *)&gm_l117) + 0));
+                            uint8_t t725 = (uint8_t)(t724 == ((uint8_t)11ULL));
+                            if (!t725) {
+                                goto gm_lb93;
+                            }
+                            uint64_t t726 = GM_LD(uint64_t, (((uint8_t *)&gm_l117) + 8));
+                            gm_l63 = t726;
+                            gm_t88rcucg1b7uk t727 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l117) + 8) + 8));
+                            gm_l64 = t727;
+                            {
+                                {
+                                    {
+                                        void * t728 = gm_l0;
+                                        gm_t88rcucg1b7uk t729 = gm_l3;
+                                        gm_f_kind_htv6093((void *)&gm_l118, t728, GM_CONV(gm_csguankko4lmhd, t729));
+                                    }
+                                    uint8_t t730 = GM_LD(uint8_t, (((uint8_t *)&gm_l118) + 0));
+                                    uint8_t t731 = (uint8_t)(t730 == ((uint8_t)11ULL));
+                                    if (!t731) {
+                                        goto gm_lb95;
+                                    }
+                                    gm_t88rcucg1b7uk t732 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l118) + 8) + 8));
+                                    gm_l65 = t732;
+                                    void * t733 = gm_l0;
+                                    gm_t88rcucg1b7uk t734 = gm_l64;
+                                    uint64_t t735 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t733, t734);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    uint64_t t736 = gm_f_us_cuv01fp(t735);
+                                    gm_l66 = t736;
+                                    void * t737 = gm_l0;
+                                    gm_t88rcucg1b7uk t738 = gm_l65;
+                                    uint64_t t739 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t737, t738);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    uint64_t t740 = gm_f_us_cuv01fp(t739);
+                                    gm_l67 = t740;
+                                    {
+                                        void * t741 = gm_l0;
+                                        gm_t88rcucg1b7uk t742 = gm_l65;
+                                        gm_f_kind_htv6093((void *)&gm_l120, t741, GM_CONV(gm_csguankko4lmhd, t742));
+                                    }
+                                    {
+                                        {
+                                            uint8_t t743 = GM_LD(uint8_t, (((uint8_t *)&gm_l120) + 0));
+                                            uint8_t t744 = (uint8_t)(t743 == ((uint8_t)3ULL));
+                                            if (!t744) {
+                                                goto gm_lb97;
+                                            }
+                                            gm_l119 = ((uint8_t)1);
+                                            goto gm_lb96;
+                                        }
+gm_lb97:;
+                                        {
+                                            gm_l119 = ((uint8_t)0);
+                                            goto gm_lb96;
+                                        }
+gm_lb98:;
+                                        gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 111, 35);
+                                    }
+gm_lb96:;
+                                    uint8_t t745 = gm_l119;
+                                    if (t745) {
+                                        gm_t8588ma2cr9d7 t746;
+                                        GM_ST(uint8_t, (uint8_t *)&t746 + 1, 0);
+                                        GM_ST(uint16_t, (uint8_t *)&t746 + 2, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t746 + 4, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t746 + 8, 0);
+                                        GM_ST(uint8_t, ((uint8_t *)&t746 + 0), ((uint8_t)3ULL));
+                                        gm_l68 = t746;
+                                    } else {
+                                        gm_t8588ma2cr9d7 t747;
+                                        GM_ST(uint8_t, (uint8_t *)&t747 + 1, 0);
+                                        GM_ST(uint16_t, (uint8_t *)&t747 + 2, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t747 + 4, 0);
+                                        GM_ST(uint32_t, (uint8_t *)&t747 + 8, 0);
+                                        GM_ST(uint8_t, ((uint8_t *)&t747 + 0), ((uint8_t)0ULL));
+                                        gm_l68 = t747;
+                                    }
+                                    gm_l70 = ((uint64_t)0ULL);
+                                    uint64_t t748 = gm_l63;
+                                    uint64_t t749 = gm_f_us_cuv01fp(t748);
+                                    gm_l69 = t749;
+                                    {
+                                        for (;;) {
+                                            uint64_t t750 = gm_l70;
+                                            uint64_t t751 = gm_l69;
+                                            uint8_t t752 = (t750 < t751);
+                                            if (!t752) {
+                                                goto gm_lb99;
+                                            }
+                                            {
+                                                {
+                                                    {
+                                                        uint64_t t753 = gm_l70;
+                                                        gm_l71 = t753;
+                                                        void * t754 = gm_l0;
+                                                        gm_tl874t2atnlh3 t755 = gm_l1;
+                                                        gm_t8588ma2cr9d7 t756 = gm_l68;
+                                                        gm_t88rcucg1b7uk t757 = gm_l64;
+                                                        gm_t88rcucg1b7uk t758 = gm_l65;
+                                                        void * t759 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                        uint64_t t760 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                        if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t760)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t760, gm_srcns60k96jj1mt, 112, 68);
+                                                        void * t761 = GM_LD(void *, (((uint8_t *)t759) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                                        uint64_t t762 = GM_LD(uint64_t, ((((uint8_t *)t759) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                                        uint64_t t763 = gm_l71;
+                                                        uint64_t t764 = gm_l66;
+                                                        uint64_t r765; bool o766 = __builtin_mul_overflow(t763, t764, &r765);
+                                                        if (o766) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 112, 73);
+                                                        uint64_t t767 = r765;
+                                                        uint64_t t768 = gm_l71;
+                                                        uint64_t r769; bool o770 = __builtin_add_overflow(t768, ((uint64_t)1ULL), &r769);
+                                                        if (o770) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 112, 83);
+                                                        uint64_t t771 = r769;
+                                                        uint64_t t772 = gm_l66;
+                                                        uint64_t r773; bool o774 = __builtin_mul_overflow(t771, t772, &r773);
+                                                        if (o774) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 112, 82);
+                                                        uint64_t t775 = r773;
+                                                        uint64_t t776 = (uintptr_t)t767;
+                                                        uint64_t t777 = (uintptr_t)t775;
+                                                        if (t776 > t777 || t777 > (uintptr_t)t762) gm_trap_slice(t776, t777, t762, gm_srcns60k96jj1mt, 112, 68);
+                                                        uint64_t t778 = ((uintptr_t)t775) - (uintptr_t)t767;
+                                                        gm_b16_8 t779;
+                                                        GM_ST(void *, (uint8_t *)&t779, (void *)(((uint8_t *)t761 + (uintptr_t)t767 * 1)));
+                                                        GM_ST(uintptr_t, (uint8_t *)&t779 + 8, (uintptr_t)(t778));
+                                                        gm_b16_8 t780 = GM_LD(gm_b16_8, ((uint8_t *)&t779));
+                                                        void * t781 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                        uint64_t t782 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                        uint64_t t783 = gm_l71;
+                                                        uint64_t t784 = gm_l67;
+                                                        uint64_t r785; bool o786 = __builtin_mul_overflow(t783, t784, &r785);
+                                                        if (o786) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 112, 102);
+                                                        uint64_t t787 = r785;
+                                                        uint64_t t788 = gm_l71;
+                                                        uint64_t r789; bool o790 = __builtin_add_overflow(t788, ((uint64_t)1ULL), &r789);
+                                                        if (o790) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 112, 112);
+                                                        uint64_t t791 = r789;
+                                                        uint64_t t792 = gm_l67;
+                                                        uint64_t r793; bool o794 = __builtin_mul_overflow(t791, t792, &r793);
+                                                        if (o794) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 112, 111);
+                                                        uint64_t t795 = r793;
+                                                        uint64_t t796 = (uintptr_t)t787;
+                                                        uint64_t t797 = (uintptr_t)t795;
+                                                        if (t796 > t797 || t797 > (uintptr_t)t782) gm_trap_slice(t796, t797, t782, gm_srcns60k96jj1mt, 112, 98);
+                                                        uint64_t t798 = ((uintptr_t)t795) - (uintptr_t)t787;
+                                                        gm_b16_8 t799;
+                                                        GM_ST(void *, (uint8_t *)&t799, (void *)(((uint8_t *)t781 + (uintptr_t)t787 * 1)));
+                                                        GM_ST(uintptr_t, (uint8_t *)&t799 + 8, (uintptr_t)(t798));
+                                                        gm_f_convert_is6an2k((void *)&gm_l121, (void *)NULL, cx, NULL, t754, t755, t756, t757, t758, t780, t799);
+                                                        if (gm_unw.kind) {
+                                                            goto gm_ll130;
+                                                        }
+                                                        uint8_t t800 = (uint8_t)!((((uint8_t *)&gm_l121))[0] != 0);
+                                                        if (t800) {
+                                                        } else {
+                                                            gm_t76123gfet73g t801 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l121) + 8));
+                                                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t801);
+                                                            goto gm_fdone;
+                                                        }
+                                                        goto gm_lb102;
+                                                    }
+gm_lb103:;
+                                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 112, 13);
+                                                }
+gm_lb102:;
+                                            }
+gm_lb101:;
+                                            uint64_t t802 = gm_l70;
+                                            uint64_t r803; bool o804 = __builtin_add_overflow(t802, ((uint64_t)1ULL), &r803);
+                                            uint64_t t805 = r803;
+                                            gm_l70 = t805;
+                                        }
+                                    }
+gm_lb99:;
+                                    goto gm_lb94;
+                                }
+gm_lb95:;
+                                {
+                                    void * t806 = gm_l0;
+                                    gm_tl874t2atnlh3 t807 = gm_l1;
+                                    gm_b16_8 t808;
+                                    GM_ST(void *, (uint8_t *)&t808, (void *)(gm_smsrao7h22muv));
+                                    GM_ST(uintptr_t, (uint8_t *)&t808 + 8, (uintptr_t)(60));
+                                    gm_t76123gfet73g t809;
+                                    gm_f_trap_qh84l9d((void *)&t809, (void *)NULL, cx, NULL, t806, t807, t808);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                    GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                    GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                    ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                    GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t809);
+                                    goto gm_fdone;
+                                }
+                            }
+gm_lb94:;
+                            goto gm_lb92;
+                        }
+gm_lb93:;
+                        {
+                            void * t810 = gm_l0;
+                            gm_tl874t2atnlh3 t811 = gm_l1;
+                            gm_b16_8 t812;
+                            GM_ST(void *, (uint8_t *)&t812, (void *)(gm_spnr4ftjbm9m9));
+                            GM_ST(uintptr_t, (uint8_t *)&t812 + 8, (uintptr_t)(60));
+                            gm_t76123gfet73g t813;
+                            gm_f_trap_qh84l9d((void *)&t813, (void *)NULL, cx, NULL, t810, t811, t812);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t813);
+                            goto gm_fdone;
+                        }
+                    }
+gm_lb92:;
+                    goto gm_lb1;
+                }
+gm_lb91:;
+            }
+            {
+                {
+                    uint8_t t814 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t815 = (uint8_t)(t814 == ((uint8_t)59ULL));
+                    if (!t815) {
+                        goto gm_lb104;
+                    }
+                    gm_t9qkh0rsooc8d t816 = GM_LD(gm_t9qkh0rsooc8d, (((uint8_t *)&gm_l2) + 4));
+                    gm_l72 = t816;
+                    {
+                        {
+                            void * t817 = gm_l0;
+                            gm_t88rcucg1b7uk t818 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l122, t817, GM_CONV(gm_csguankko4lmhd, t818));
+                            uint8_t t819 = GM_LD(uint8_t, (((uint8_t *)&gm_l122) + 0));
+                            uint8_t t820 = (uint8_t)(t819 == ((uint8_t)11ULL));
+                            if (!t820) {
+                                goto gm_lb106;
+                            }
+                            uint64_t t821 = GM_LD(uint64_t, (((uint8_t *)&gm_l122) + 8));
+                            gm_l73 = t821;
+                            gm_t88rcucg1b7uk t822 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l122) + 8) + 8));
+                            gm_l74 = t822;
+                            {
+                                {
+                                    void * t823 = gm_l0;
+                                    gm_t88rcucg1b7uk t824 = gm_l3;
+                                    gm_f_kind_htv6093((void *)&gm_l123, t823, GM_CONV(gm_csguankko4lmhd, t824));
+                                    uint8_t t825 = GM_LD(uint8_t, (((uint8_t *)&gm_l123) + 0));
+                                    uint8_t t826 = (uint8_t)(t825 == ((uint8_t)11ULL));
+                                    if (!t826) {
+                                        goto gm_lb108;
+                                    }
+                                    gm_t88rcucg1b7uk t827 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l123) + 8) + 8));
+                                    gm_l75 = t827;
+                                    void * t828 = gm_l0;
+                                    gm_t88rcucg1b7uk t829 = gm_l74;
+                                    uint64_t t830 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t828, t829);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    uint64_t t831 = gm_f_us_cuv01fp(t830);
+                                    gm_l76 = t831;
+                                    void * t832 = gm_l0;
+                                    gm_t88rcucg1b7uk t833 = gm_l75;
+                                    uint64_t t834 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t832, t833);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    uint64_t t835 = gm_f_us_cuv01fp(t834);
+                                    gm_l77 = t835;
+                                    gm_t9qkh0rsooc8d t836 = gm_l72;
+                                    gm_t8588ma2cr9d7 t837 = gm_f_lane_scalar_hgnqjfe(t836);
+                                    gm_l78 = t837;
+                                    gm_l80 = ((uint64_t)0ULL);
+                                    uint64_t t838 = gm_l73;
+                                    uint64_t t839 = gm_f_us_cuv01fp(t838);
+                                    gm_l79 = t839;
+                                    {
+                                        for (;;) {
+                                            uint64_t t840 = gm_l80;
+                                            uint64_t t841 = gm_l79;
+                                            uint8_t t842 = (t840 < t841);
+                                            if (!t842) {
+                                                goto gm_lb109;
+                                            }
+                                            {
+                                                {
+                                                    {
+                                                        uint64_t t843 = gm_l80;
+                                                        gm_l81 = t843;
+                                                        void * t844 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                        uint64_t t845 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                        if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t845)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t845, gm_srcns60k96jj1mt, 121, 22);
+                                                        void * t846 = GM_LD(void *, (((uint8_t *)t844) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                                        uint64_t t847 = GM_LD(uint64_t, ((((uint8_t *)t844) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                                        uint64_t t848 = gm_l81;
+                                                        uint64_t t849 = gm_l76;
+                                                        uint64_t r850; bool o851 = __builtin_mul_overflow(t848, t849, &r850);
+                                                        if (o851) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 121, 27);
+                                                        uint64_t t852 = r850;
+                                                        uint64_t t853 = gm_l81;
+                                                        uint64_t r854; bool o855 = __builtin_add_overflow(t853, ((uint64_t)1ULL), &r854);
+                                                        if (o855) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 121, 37);
+                                                        uint64_t t856 = r854;
+                                                        uint64_t t857 = gm_l76;
+                                                        uint64_t r858; bool o859 = __builtin_mul_overflow(t856, t857, &r858);
+                                                        if (o859) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 121, 36);
+                                                        uint64_t t860 = r858;
+                                                        uint64_t t861 = (uintptr_t)t852;
+                                                        uint64_t t862 = (uintptr_t)t860;
+                                                        if (t861 > t862 || t862 > (uintptr_t)t847) gm_trap_slice(t861, t862, t847, gm_srcns60k96jj1mt, 121, 22);
+                                                        uint64_t t863 = ((uintptr_t)t860) - (uintptr_t)t852;
+                                                        gm_b16_8 t864;
+                                                        GM_ST(void *, (uint8_t *)&t864, (void *)(((uint8_t *)t846 + (uintptr_t)t852 * 1)));
+                                                        GM_ST(uintptr_t, (uint8_t *)&t864 + 8, (uintptr_t)(t863));
+                                                        gm_l82 = t864;
+                                                        void * t865 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                        uint64_t t866 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                        uint64_t t867 = gm_l81;
+                                                        uint64_t t868 = gm_l77;
+                                                        uint64_t r869; bool o870 = __builtin_mul_overflow(t867, t868, &r869);
+                                                        if (o870) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 122, 26);
+                                                        uint64_t t871 = r869;
+                                                        uint64_t t872 = gm_l81;
+                                                        uint64_t r873; bool o874 = __builtin_add_overflow(t872, ((uint64_t)1ULL), &r873);
+                                                        if (o874) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 122, 36);
+                                                        uint64_t t875 = r873;
+                                                        uint64_t t876 = gm_l77;
+                                                        uint64_t r877; bool o878 = __builtin_mul_overflow(t875, t876, &r877);
+                                                        if (o878) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 122, 35);
+                                                        uint64_t t879 = r877;
+                                                        uint64_t t880 = (uintptr_t)t871;
+                                                        uint64_t t881 = (uintptr_t)t879;
+                                                        if (t880 > t881 || t881 > (uintptr_t)t866) gm_trap_slice(t880, t881, t866, gm_srcns60k96jj1mt, 122, 22);
+                                                        uint64_t t882 = ((uintptr_t)t879) - (uintptr_t)t871;
+                                                        gm_b16_8 t883;
+                                                        GM_ST(void *, (uint8_t *)&t883, (void *)(((uint8_t *)t865 + (uintptr_t)t871 * 1)));
+                                                        GM_ST(uintptr_t, (uint8_t *)&t883 + 8, (uintptr_t)(t882));
+                                                        gm_l83 = t883;
+                                                        gm_t9qkh0rsooc8d t884 = gm_l72;
+                                                        uint8_t t885 = GM_LD(uint8_t, (((uint8_t *)&t884) + 0));
+                                                        uint8_t t886 = (uint8_t)((t885 == ((uint8_t)0ULL)));
+                                                        gm_t9qkh0rsooc8d t887;
+                                                        GM_ST(uint8_t, ((uint8_t *)&t887 + 0), ((uint8_t)0ULL));
+                                                        if (t886) {
+                                                            gm_b16_8 t888 = gm_l82;
+                                                            gm_tpmdr2hmdhsqr t889;
+                                                            GM_ST(gm_b16_8, ((uint8_t *)&t889 + 0), t888);
+                                                            gm_l84 = t889;
+                                                            void * t890 = gm_l0;
+                                                            gm_tl874t2atnlh3 t891 = gm_l1;
+                                                            gm_t8588ma2cr9d7 t892 = gm_l78;
+                                                            gm_t88rcucg1b7uk t893 = gm_l75;
+                                                            gm_t88rcucg1b7uk t894 = gm_l74;
+                                                            gm_t88rcucg1b7uk t895 = gm_l74;
+                                                            void * t896 = (void *)((uint8_t *)&gm_l84);
+                                                            uint64_t t897 = ((uintptr_t)((uint64_t)1ULL)) - (uintptr_t)((uint64_t)0ULL);
+                                                            gm_b16_8 t898;
+                                                            GM_ST(void *, (uint8_t *)&t898, (void *)(((uint8_t *)t896 + (uintptr_t)((uint64_t)0ULL) * 16)));
+                                                            GM_ST(uintptr_t, (uint8_t *)&t898 + 8, (uintptr_t)(t897));
+                                                            gm_b16_8 t899 = gm_l83;
+                                                            gm_f_apply_builtin_41dffti((void *)&gm_l124, (void *)NULL, cx, NULL, t890, t891, t892, t893, t894, t895, t898, t899);
+                                                            if (gm_unw.kind) {
+                                                                goto gm_ll130;
+                                                            }
+                                                            uint8_t t900 = (uint8_t)!((((uint8_t *)&gm_l124))[0] != 0);
+                                                            if (t900) {
+                                                            } else {
+                                                                gm_t76123gfet73g t901 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l124) + 8));
+                                                                GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                                GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                                GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                                ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                                GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t901);
+                                                                goto gm_fdone;
+                                                            }
+                                                        } else {
+                                                            void * t902 = gm_l0;
+                                                            gm_tl874t2atnlh3 t903 = gm_l1;
+                                                            gm_t8588ma2cr9d7 t904 = gm_l78;
+                                                            gm_t88rcucg1b7uk t905 = gm_l74;
+                                                            gm_t88rcucg1b7uk t906 = gm_l75;
+                                                            gm_b16_8 t907 = gm_l82;
+                                                            gm_b16_8 t908 = GM_LD(gm_b16_8, ((uint8_t *)&t907));
+                                                            gm_b16_8 t909 = gm_l83;
+                                                            gm_f_convert_is6an2k((void *)&gm_l125, (void *)NULL, cx, NULL, t902, t903, t904, t905, t906, t908, t909);
+                                                            if (gm_unw.kind) {
+                                                                goto gm_ll130;
+                                                            }
+                                                            uint8_t t910 = (uint8_t)!((((uint8_t *)&gm_l125))[0] != 0);
+                                                            if (t910) {
+                                                            } else {
+                                                                gm_t76123gfet73g t911 = GM_LD(gm_t76123gfet73g, (((uint8_t *)&gm_l125) + 8));
+                                                                GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                                GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                                GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                                ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                                GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t911);
+                                                                goto gm_fdone;
+                                                            }
+                                                        }
+                                                        goto gm_lb112;
+                                                    }
+gm_lb113:;
+                                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 120, 13);
+                                                }
+gm_lb112:;
+                                            }
+gm_lb111:;
+                                            uint64_t t912 = gm_l80;
+                                            uint64_t r913; bool o914 = __builtin_add_overflow(t912, ((uint64_t)1ULL), &r913);
+                                            uint64_t t915 = r913;
+                                            gm_l80 = t915;
+                                        }
+                                    }
+gm_lb109:;
+                                    goto gm_lb107;
+                                }
+gm_lb108:;
+                                {
+                                    void * t916 = gm_l0;
+                                    gm_tl874t2atnlh3 t917 = gm_l1;
+                                    gm_b16_8 t918;
+                                    GM_ST(void *, (uint8_t *)&t918, (void *)(gm_so6lu2e8ofi9v));
+                                    GM_ST(uintptr_t, (uint8_t *)&t918 + 8, (uintptr_t)(68));
+                                    gm_t76123gfet73g t919;
+                                    gm_f_trap_qh84l9d((void *)&t919, (void *)NULL, cx, NULL, t916, t917, t918);
+                                    if (gm_unw.kind) {
+                                        goto gm_ll130;
+                                    }
+                                    GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                    GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                    GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                    ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                    GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t919);
+                                    goto gm_fdone;
+                                }
+                            }
+gm_lb107:;
+                            goto gm_lb105;
+                        }
+gm_lb106:;
+                        {
+                            void * t920 = gm_l0;
+                            gm_tl874t2atnlh3 t921 = gm_l1;
+                            gm_b16_8 t922;
+                            GM_ST(void *, (uint8_t *)&t922, (void *)(gm_scqqkvgm1j3cs));
+                            GM_ST(uintptr_t, (uint8_t *)&t922 + 8, (uintptr_t)(64));
+                            gm_t76123gfet73g t923;
+                            gm_f_trap_qh84l9d((void *)&t923, (void *)NULL, cx, NULL, t920, t921, t922);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t923);
+                            goto gm_fdone;
+                        }
+                    }
+gm_lb105:;
+                    goto gm_lb1;
+                }
+gm_lb104:;
+            }
+            {
+                {
+                    uint8_t t924 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t925 = (uint8_t)(t924 == ((uint8_t)60ULL));
+                    if (!t925) {
+                        goto gm_lb114;
+                    }
+                    uint8_t t926 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 4));
+                    gm_l85 = t926;
+                    {
+                        {
+                            void * t927 = gm_l0;
+                            gm_t88rcucg1b7uk t928 = gm_l4;
+                            gm_f_kind_htv6093((void *)&gm_l126, t927, GM_CONV(gm_csguankko4lmhd, t928));
+                            uint8_t t929 = GM_LD(uint8_t, (((uint8_t *)&gm_l126) + 0));
+                            uint8_t t930 = (uint8_t)(t929 == ((uint8_t)11ULL));
+                            if (!t930) {
+                                goto gm_lb116;
+                            }
+                            uint64_t t931 = GM_LD(uint64_t, (((uint8_t *)&gm_l126) + 8));
+                            gm_l86 = t931;
+                            gm_t88rcucg1b7uk t932 = GM_LD(gm_t88rcucg1b7uk, ((((uint8_t *)&gm_l126) + 8) + 8));
+                            gm_l87 = t932;
+                            void * t933 = gm_l0;
+                            gm_t88rcucg1b7uk t934 = gm_l87;
+                            uint64_t t935 = gm_f_size_hr4b76n((void *)NULL, cx, NULL, t933, t934);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            uint64_t t936 = gm_f_us_cuv01fp(t935);
+                            gm_l88 = t936;
+                            uint8_t t937 = gm_l85;
+                            uint64_t t938 = (uint64_t)t937;
+                            uint64_t t939 = gm_f_us_cuv01fp(t938);
+                            gm_l89 = t939;
+                            uint64_t t940 = gm_l89;
+                            gm_l91 = t940;
+                            uint64_t t941 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                            gm_l90 = t941;
+                            {
+                                for (;;) {
+                                    uint64_t t942 = gm_l91;
+                                    uint64_t t943 = gm_l90;
+                                    uint8_t t944 = (t942 < t943);
+                                    if (!t944) {
+                                        goto gm_lb117;
+                                    }
+                                    {
+                                        {
+                                            {
+                                                uint64_t t945 = gm_l91;
+                                                gm_l92 = t945;
+                                                void * t946 = gm_l0;
+                                                void * t947 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                uint64_t t948 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                uint64_t t949 = gm_l92;
+                                                gm_b16_8 t950 = GM_LD(gm_b16_8, (((uint8_t *)t947) + (uintptr_t)t949 * 16));
+                                                gm_b16_8 t951 = GM_LD(gm_b16_8, ((uint8_t *)&t950));
+                                                uint64_t t952 = gm_f_get_u64_tgpb2vh(t946, t951);
+                                                uint64_t t953 = gm_f_us_cuv01fp(t952);
+                                                gm_l93 = t953;
+                                                uint64_t t954 = gm_l93;
+                                                uint64_t t955 = gm_l89;
+                                                uint64_t t956 = gm_l86;
+                                                uint64_t t957 = gm_f_us_cuv01fp(t956);
+                                                uint64_t r958; bool o959 = __builtin_mul_overflow(t955, t957, &r958);
+                                                if (o959) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 137, 25);
+                                                uint64_t t960 = r958;
+                                                uint8_t t961 = (t954 >= t960);
+                                                if (t961) {
+                                                    void * t962 = gm_l0;
+                                                    gm_tl874t2atnlh3 t963 = gm_l1;
+                                                    gm_b16_8 t964;
+                                                    GM_ST(void *, (uint8_t *)&t964, (void *)(gm_ssvci9220kuoj));
+                                                    GM_ST(uintptr_t, (uint8_t *)&t964 + 8, (uintptr_t)(44));
+                                                    gm_t76123gfet73g t965;
+                                                    gm_f_trap_qh84l9d((void *)&t965, (void *)NULL, cx, NULL, t962, t963, t964);
+                                                    if (gm_unw.kind) {
+                                                        goto gm_ll130;
+                                                    }
+                                                    GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                                                    GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                                                    GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                                                    ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                                                    GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t965);
+                                                    goto gm_fdone;
+                                                }
+                                                void * t966 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                                uint64_t t967 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                                uint64_t t968 = gm_l93;
+                                                uint64_t t969 = gm_l86;
+                                                uint64_t t970 = gm_f_us_cuv01fp(t969);
+                                                if (t970 == 0) gm_trap("division by zero", gm_srcns60k96jj1mt, 138, 26);
+                                                uint64_t t971 = (uint64_t)(t968 / t970);
+                                                if ((uintptr_t)t971 >= (uintptr_t)(t967)) gm_trap_index((uintptr_t)t971, t967, gm_srcns60k96jj1mt, 138, 24);
+                                                gm_b16_8 t972 = GM_LD(gm_b16_8, (((uint8_t *)t966) + (uintptr_t)t971 * 16));
+                                                gm_l94 = t972;
+                                                uint64_t t973 = gm_l93;
+                                                uint64_t t974 = gm_l86;
+                                                uint64_t t975 = gm_f_us_cuv01fp(t974);
+                                                if (t975 == 0) gm_trap("division by zero", gm_srcns60k96jj1mt, 139, 22);
+                                                uint64_t t976 = (uint64_t)(t973 % t975);
+                                                gm_l95 = t976;
+                                                void * t977 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                                uint64_t t978 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                                uint64_t t979 = gm_l92;
+                                                uint64_t t980 = gm_l89;
+                                                uint64_t r981; bool o982 = __builtin_sub_overflow(t979, t980, &r981);
+                                                if (o982) gm_trap("integer overflow in `-`", gm_srcns60k96jj1mt, 140, 22);
+                                                uint64_t t983 = r981;
+                                                uint64_t t984 = gm_l88;
+                                                uint64_t r985; bool o986 = __builtin_mul_overflow(t983, t984, &r985);
+                                                if (o986) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 140, 21);
+                                                uint64_t t987 = r985;
+                                                uint64_t t988 = gm_l92;
+                                                uint64_t t989 = gm_l89;
+                                                uint64_t r990; bool o991 = __builtin_sub_overflow(t988, t989, &r990);
+                                                if (o991) gm_trap("integer overflow in `-`", gm_srcns60k96jj1mt, 140, 38);
+                                                uint64_t t992 = r990;
+                                                uint64_t r993; bool o994 = __builtin_add_overflow(t992, ((uint64_t)1ULL), &r993);
+                                                if (o994) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 140, 38);
+                                                uint64_t t995 = r993;
+                                                uint64_t t996 = gm_l88;
+                                                uint64_t r997; bool o998 = __builtin_mul_overflow(t995, t996, &r997);
+                                                if (o998) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 140, 37);
+                                                uint64_t t999 = r997;
+                                                uint64_t t1000 = (uintptr_t)t987;
+                                                uint64_t t1001 = (uintptr_t)t999;
+                                                if (t1000 > t1001 || t1001 > (uintptr_t)t978) gm_trap_slice(t1000, t1001, t978, gm_srcns60k96jj1mt, 140, 17);
+                                                uint64_t t1002 = ((uintptr_t)t999) - (uintptr_t)t987;
+                                                gm_b16_8 t1003;
+                                                GM_ST(void *, (uint8_t *)&t1003, (void *)(((uint8_t *)t977 + (uintptr_t)t987 * 1)));
+                                                GM_ST(uintptr_t, (uint8_t *)&t1003 + 8, (uintptr_t)(t1002));
+                                                void * t1004 = GM_LD(void *, ((uint8_t *)&gm_l94));
+                                                uint64_t t1005 = GM_LD(uint64_t, (((uint8_t *)&gm_l94) + 8));
+                                                uint64_t t1006 = gm_l95;
+                                                uint64_t t1007 = gm_l88;
+                                                uint64_t r1008; bool o1009 = __builtin_mul_overflow(t1006, t1007, &r1008);
+                                                if (o1009) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 140, 71);
+                                                uint64_t t1010 = r1008;
+                                                uint64_t t1011 = gm_l95;
+                                                uint64_t r1012; bool o1013 = __builtin_add_overflow(t1011, ((uint64_t)1ULL), &r1012);
+                                                if (o1013) gm_trap("integer overflow in `+`", gm_srcns60k96jj1mt, 140, 80);
+                                                uint64_t t1014 = r1012;
+                                                uint64_t t1015 = gm_l88;
+                                                uint64_t r1016; bool o1017 = __builtin_mul_overflow(t1014, t1015, &r1016);
+                                                if (o1017) gm_trap("integer overflow in `*`", gm_srcns60k96jj1mt, 140, 79);
+                                                uint64_t t1018 = r1016;
+                                                uint64_t t1019 = (uintptr_t)t1010;
+                                                uint64_t t1020 = (uintptr_t)t1018;
+                                                if (t1019 > t1020 || t1020 > (uintptr_t)t1005) gm_trap_slice(t1019, t1020, t1005, gm_srcns60k96jj1mt, 140, 67);
+                                                uint64_t t1021 = ((uintptr_t)t1018) - (uintptr_t)t1010;
+                                                gm_b16_8 t1022;
+                                                GM_ST(void *, (uint8_t *)&t1022, (void *)(((uint8_t *)t1004 + (uintptr_t)t1010 * 1)));
+                                                GM_ST(uintptr_t, (uint8_t *)&t1022 + 8, (uintptr_t)(t1021));
+                                                gm_b16_8 t1023 = GM_LD(gm_b16_8, ((uint8_t *)&t1022));
+                                                gm_f_copy_from_f7j6p05(t1003, t1023);
+                                                goto gm_lb120;
+                                            }
+gm_lb121:;
+                                            gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 135, 13);
+                                        }
+gm_lb120:;
+                                    }
+gm_lb119:;
+                                    uint64_t t1024 = gm_l91;
+                                    uint64_t r1025; bool o1026 = __builtin_add_overflow(t1024, ((uint64_t)1ULL), &r1025);
+                                    uint64_t t1027 = r1025;
+                                    gm_l91 = t1027;
+                                }
+                            }
+gm_lb117:;
+                            goto gm_lb115;
+                        }
+gm_lb116:;
+                        {
+                            void * t1028 = gm_l0;
+                            gm_tl874t2atnlh3 t1029 = gm_l1;
+                            gm_b16_8 t1030;
+                            GM_ST(void *, (uint8_t *)&t1030, (void *)(gm_s1tv0n9hk7497));
+                            GM_ST(uintptr_t, (uint8_t *)&t1030 + 8, (uintptr_t)(57));
+                            gm_t76123gfet73g t1031;
+                            gm_f_trap_qh84l9d((void *)&t1031, (void *)NULL, cx, NULL, t1028, t1029, t1030);
+                            if (gm_unw.kind) {
+                                goto gm_ll130;
+                            }
+                            GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                            GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                            GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                            ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                            GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t1031);
+                            goto gm_fdone;
+                        }
+                    }
+gm_lb115:;
+                    goto gm_lb1;
+                }
+gm_lb114:;
+            }
+            {
+                {
+                    uint8_t t1032 = GM_LD(uint8_t, (((uint8_t *)&gm_l2) + 0));
+                    uint8_t t1033 = (uint8_t)(t1032 == ((uint8_t)61ULL));
+                    if (!t1033) {
+                        goto gm_lb122;
+                    }
+                    gm_l97 = ((uint64_t)0ULL);
+                    uint64_t t1034 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                    gm_l96 = t1034;
+                    {
+                        for (;;) {
+                            uint64_t t1035 = gm_l97;
+                            uint64_t t1036 = gm_l96;
+                            uint8_t t1037 = (t1035 < t1036);
+                            if (!t1037) {
+                                goto gm_lb123;
+                            }
+                            {
+                                {
+                                    {
+                                        uint64_t t1038 = gm_l97;
+                                        gm_l98 = t1038;
+                                        void * t1039 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                        uint64_t t1040 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                        if ((uintptr_t)((uint64_t)1ULL) >= (uintptr_t)(t1040)) gm_trap_index((uintptr_t)((uint64_t)1ULL), t1040, gm_srcns60k96jj1mt, 145, 25);
+                                        void * t1041 = GM_LD(void *, (((uint8_t *)t1039) + (uintptr_t)((uint64_t)1ULL) * 16));
+                                        uint64_t t1042 = GM_LD(uint64_t, ((((uint8_t *)t1039) + (uintptr_t)((uint64_t)1ULL) * 16) + 8));
+                                        uint64_t t1043 = gm_l98;
+                                        if ((uintptr_t)t1043 >= (uintptr_t)(t1042)) gm_trap_index((uintptr_t)t1043, t1042, gm_srcns60k96jj1mt, 145, 25);
+                                        uint8_t t1044 = GM_LD(uint8_t, (((uint8_t *)t1041) + (uintptr_t)t1043 * 1));
+                                        uint64_t t1045 = (uint64_t)t1044;
+                                        uint64_t t1046 = gm_f_us_cuv01fp(t1045);
+                                        gm_l99 = t1046;
+                                        void * t1047 = GM_LD(void *, ((uint8_t *)&gm_l7));
+                                        uint64_t t1048 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                        uint64_t t1049 = gm_l98;
+                                        uint64_t t1050 = gm_l99;
+                                        uint64_t t1051 = GM_LD(uint64_t, (((uint8_t *)&gm_l7) + 8));
+                                        uint8_t t1052 = (t1050 < t1051);
+                                        if (t1052) {
+                                            void * t1053 = GM_LD(void *, ((uint8_t *)&gm_l6));
+                                            uint64_t t1054 = GM_LD(uint64_t, (((uint8_t *)&gm_l6) + 8));
+                                            if ((uintptr_t)((uint64_t)0ULL) >= (uintptr_t)(t1054)) gm_trap_index((uintptr_t)((uint64_t)0ULL), t1054, gm_srcns60k96jj1mt, 146, 43);
+                                            void * t1055 = GM_LD(void *, (((uint8_t *)t1053) + (uintptr_t)((uint64_t)0ULL) * 16));
+                                            uint64_t t1056 = GM_LD(uint64_t, ((((uint8_t *)t1053) + (uintptr_t)((uint64_t)0ULL) * 16) + 8));
+                                            uint64_t t1057 = gm_l99;
+                                            if ((uintptr_t)t1057 >= (uintptr_t)(t1056)) gm_trap_index((uintptr_t)t1057, t1056, gm_srcns60k96jj1mt, 146, 43);
+                                            uint8_t t1058 = GM_LD(uint8_t, (((uint8_t *)t1055) + (uintptr_t)t1057 * 1));
+                                            gm_l127 = t1058;
+                                        } else {
+                                            gm_l127 = ((uint8_t)0ULL);
+                                        }
+                                        uint8_t t1059 = gm_l127;
+                                        GM_ST(uint8_t, (((uint8_t *)t1047) + (uintptr_t)t1049 * 1), t1059);
+                                        goto gm_lb126;
+                                    }
+gm_lb127:;
+                                    gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 144, 13);
+                                }
+gm_lb126:;
+                            }
+gm_lb125:;
+                            uint64_t t1060 = gm_l97;
+                            uint64_t r1061; bool o1062 = __builtin_add_overflow(t1060, ((uint64_t)1ULL), &r1061);
+                            uint64_t t1063 = r1061;
+                            gm_l97 = t1063;
+                        }
+                    }
+gm_lb123:;
+                    goto gm_lb1;
+                }
+gm_lb122:;
+                {
+                    void * t1064 = gm_l0;
+                    gm_tl874t2atnlh3 t1065 = gm_l1;
+                    gm_b16_8 t1066;
+                    GM_ST(void *, (uint8_t *)&t1066, (void *)(gm_s5e5797b1jurs));
+                    GM_ST(uintptr_t, (uint8_t *)&t1066 + 8, (uintptr_t)(19));
+                    gm_t76123gfet73g t1067;
+                    gm_f_unsupported_70vvk1e((void *)&t1067, (void *)NULL, cx, NULL, t1064, t1065, t1066);
+                    if (gm_unw.kind) {
+                        goto gm_ll130;
+                    }
+                    GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+                    GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+                    GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+                    ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 1;
+                    GM_ST(gm_t76123gfet73g, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), t1067);
+                    goto gm_fdone;
+                }
+gm_lb128:;
+                gm_trap("no match arm matched the scrutinee", gm_srcns60k96jj1mt, 7, 5);
+            }
+        }
+        goto gm_ls1068;
+gm_ll130:;
+        if (gm_unw.kind == GM_BREAK && gm_unw.frame == &F.h && gm_unw.label == 1073741824) { gm_unw.kind = GM_NONE; goto gm_lb1; }
+        goto gm_lad;
+gm_ls1068:;
+gm_lb1:;
+    }
+    {
+        GM_ST(uint8_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 1, 0);
+        GM_ST(uint16_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 2, 0);
+        GM_ST(uint32_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 4, 0);
+        GM_ST(uint64_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8, 0);
+        GM_ST(uint64_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 16, 0);
+        GM_ST(uint64_t, (uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 24, 0);
+        ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out))[0] = 0;
+        GM_ST(gm_b0_1, ((uint8_t *)&(*(gm_tcfa6l7reoosn *)gm_out) + 8), GM_ZERO(gm_b0_1));
+        goto gm_fdone;
+    }
+    goto gm_fret;
+gm_lad:;
+    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
+    goto gm_fprop;
+gm_fret:
+    memcpy(gm_out, &F.ret, sizeof F.ret);
+gm_fdone:
+    return;
+gm_fprop:
+    return;
+}

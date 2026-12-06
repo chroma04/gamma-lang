@@ -196,7 +196,7 @@ struct   true     try      union    using    when     while    with
 
 | Word | Special only |
 | --- | --- |
-| `const` | immediately after `^`, `[^]` or `[]` in a type (§5.5) |
+| `const` | immediately after `^`, `[^]` or `[]` in a type (§5.5), and at the start of a function parameter, before its name (§16.5) |
 | `on` | after the handler list of a `with` (§12.7) |
 | `where` | after a function signature or a type's parameter list (§16.3) |
 | `needs` | right after the parameter list or result type of a function signature (declarations, literals, `fn` and `^fn` types, foreign members, §11.1), and after the type of a handler declaration (§12.4) |
@@ -704,9 +704,9 @@ count_byte :: fn(s: []const u8, c: u8) -> usize {
 - **Shape.** `T` is `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `f32`, `f64` or `bool`, and a concrete type; `N` is a constant power of two, at least 2, and the vector has at most 64 bytes. Types whose size depends on the target (`usize`, `isize`) and narrow types are not lanes, so a vector's layout is the same on every target.
 - **Layout.** That of `[N]T` (`bool` lanes are a byte each), aligned to its size. A vector is not C-compatible (§19.1): C passes vectors by target-specific conventions.
 - **Values.** A vector is constructed like an array, with exactly `N` lanes or `fill:`: `F4(1, 2, 3, 4)`, `F4(fill: 0)`, or `---` for plain lanes. Lanes are indexed and assigned like elements (`v[i]`, checked), a vector can be sliced and iterated like an array, and `V.load(xs)` makes a vector of the first `N` elements of a slice (checked: `xs.len >= N`), which `v.store(dst)` writes back.
-- **Operators** (§7.4.6) apply to each pair of lanes and give a vector. `is` and `is not` compare whole vectors and give `bool`, as for arrays, so vectors are `Eq` (§16.3); they are not ordered, so `< <= > >=` do not apply to them. Lanes are compared by methods that give a **mask** `#simd [N]bool`: `v.lanes_eq(w)` and `v.lanes_ne(w)`, and for numeric lanes `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`. A mask is tested with `.all()`, `.any()` or `.count()`, not as a condition.
+- **Operators** (§7.4.6) apply to each pair of lanes and give a vector. `is` and `is not` compare whole vectors and give `bool`, as for arrays, so vectors are `Eq` (§16.3); they are not ordered, so `< <= > >=` do not apply to them. Lanes are compared by methods that give a **mask** `#simd [N]bool`: `v.lanes_eq(w)` and `v.lanes_ne(w)`, and for numeric lanes `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`. A mask is tested with `.all()`, `.any()`, `.count()` or `.first()`, not as a condition.
 - **Conversions.** `V(a)` and `[N]T(v)` convert between a vector and the array of its lanes, `W(v)` between vectors of the same lane count where each lane converts losslessly (§6.5), and `v.to(F)` gives the nearest `f32` or `f64` lanes. `.bits(U)` reinterprets as for any plain data (§6.6).
-- **Methods** (§21.3): the lane comparisons above, `reduce_sum()`, `reduce_min()`, `reduce_max()`, `min(w)`, `max(w)`, `abs()`, `sqrt()`, `shuffle(i0, i1, …)` (the lanes at the constant indices, as a vector of as many lanes) and `shuffle(w, i0, …)` (the same over the lanes of `v` followed by those of `w`, a vector of the same type, so index `N + k` is `w[k]`), `swizzle(idx)` (byte lanes only: lane `i` is `v[idx[i]]`, or 0 where `idx[i] >= N`, for a run-time `idx` of type `#simd [N]u8`; *Implementation note:* one byte-shuffle instruction for 16 lanes where the target has one, such as x86 with SSSE3), `store(dst)`; the conversions `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes) and `sat(I)` to a vector of as many `I` lanes (`I` an integer lane type), each lane converted by the scalar rule of §6.6, checks included; on masks `all()`, `any()`, `count()` and `select(a, b)` (each lane from `a` where the mask is set, else from `b`).
+- **Methods** (§21.3): the lane comparisons above, `reduce_sum()`, `reduce_min()`, `reduce_max()`, `min(w)`, `max(w)`, `abs()`, `sqrt()`, `shuffle(i0, i1, …)` (the lanes at the constant indices, as a vector of as many lanes) and `shuffle(w, i0, …)` (the same over the lanes of `v` followed by those of `w`, a vector of the same type, so index `N + k` is `w[k]`), `swizzle(idx)` (byte lanes only: lane `i` is `v[idx[i]]`, or 0 where `idx[i] >= N`, for a run-time `idx` of type `#simd [N]u8`; *Implementation note:* one byte-shuffle instruction for 16 lanes where the target has one, such as x86 with SSSE3), `store(dst)`; the conversions `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes) and `sat(I)` to a vector of as many `I` lanes (`I` an integer lane type), each lane converted by the scalar rule of §6.6, checks included; on masks `all()`, `any()`, `count()`, `first()` (the index of the lowest set lane, or `null`; *Implementation note:* a mask-to-bits move and a count of trailing zeros where the target has them) and `select(a, b)` (each lane from `a` where the mask is set, else from `b`).
 
 #### 5.6.3 Math vectors
 
@@ -1638,7 +1638,7 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 fn_lit     = 'fn' '(' [ param % ',' ] ')' [ '->' type ] [ needs ] [ where_clause ] fn_body
 fn_body    = block | '=>' expr
-param      = ident { ',' ident } [ ( ':' [ '..' ] | '::' ) type ] [ '=' expr ]   // ': ..T' is a rest parameter (§11.2)
+param      = [ 'const' ] ident { ',' ident } [ ':' [ '..' ] type ] [ '=' expr ]   // 'const' (§16.5); ': ..T' a rest parameter (§11.2)
 needs      = 'needs' effect_set | 'needs' 'not'      // 'needs not': foreign functions only (§19.2)
 effect_set = effect { '+' effect }
 effect     = effect_ref                              // an effect, a named set (§12.3) or an effect-set parameter (§16.6)
@@ -1659,7 +1659,7 @@ Parameters are immutable bindings. Each parameter is a **distinct object** initi
 
 A parameter may have a default `= e`, where `e` is a constant expression (§7.15) of the parameter's type, evaluated once at compile time (§17.2): a default that traps or cannot be evaluated is a compile error at the default, whether or not any call omits the argument, and every call that omits the argument receives the same value. A default cannot refer to other parameters, which are run-time values. If the parameter's type mentions a type parameter, the default is used only when that type parameter is inferred from it (§16.5; supplying the type parameter and omitting the argument is a compile error unless the default has the supplied type), and it is checked and evaluated for each distinct type it is used at, by the first call that omits the argument. A default may also be the intrinsic `@caller_location()`, which is evaluated at each call site and gives that call's location. Parameters with defaults may be followed only by parameters with defaults. A parameter whose default is `@caller_location()` is bound only by name: positional arguments (and unnamed tuple spreads) never bind to it.
 
-A parameter of type `type` is a **type parameter**, and a parameter declared `name :: T` is a **compile-time value parameter**; either makes the function generic (§16.1, §16.5).
+A parameter of type `type` is a **type parameter**, and a parameter declared `const name: T` is a **compile-time value parameter**; either makes the function generic (§16.1, §16.5).
 
 **Rest parameters.** The last parameter of a function literal (other than parameters whose default is `@caller_location()`) may be declared `name: ..T`, where `T` is an unnamed tuple type or a type parameter. It takes the **rest arguments**, the positional arguments after those of the parameters before it, as one tuple of type `T`; if `T` is a type parameter, it is inferred as the tuple of the rest arguments' types (§16.2). A rest parameter cannot be named in a call and has no default: with no rest arguments it is `()`.
 
@@ -1934,6 +1934,8 @@ When an operation is performed, its handler's clause runs with the operation's a
 | `resume k, v` | — | — | §14.3 |
 
 "At clause level" means not inside a loop or labeled `with` that is itself inside the clause body; inside such a construct, `break` and `continue` refer to it as usual.
+
+**The `with`'s value.** A `break v` that exits a `with` (from a clause of a handler literal it installs, or to its label) gives it the value `v`, coerced to the `with`'s type as a `return` value is coerced to a function's result type (§6.4). When nothing else gives the `with` a type, its body's value does, so `break 7` from a clause of a `with` whose body is an `E!i32` call gives `7` wrapped. A `break` in a clause of a handler declaration, which many `with`s may install, must give exactly the type of each `with` that installs it.
 
 **Exit.** An exit **unwinds** every frame between the perform and the target: innermost first, each frame's pending `defer` and `errdefer` statements run, as if each function had returned (but with `errdefer` running, since its result will never be delivered; §8.8). Then control transfers to the target: after the `with` (for `break`), to the next iteration or after the loop (for `continue L` / `break L`), or out of the enclosing function (for `return`, which runs that function's own defers normally). Frames between the `with` and the target in the same function are left like an ordinary `break`/`return` would leave them.
 
@@ -2410,7 +2412,14 @@ Two attributes (§20.2) on a function state what a call does to the memory its a
 - **`#tied(p)`**: the result points into memory reached through the argument for `p`. A function has at most one `#tied` parameter, and its result type must be able to hold a pointer.
 - **`#invalidates(p, …)`**: a call may free or move the memory that the argument for each named parameter owns: the memory reached through the pointers stored in what the argument points to (or, for a struct passed by value, in the struct). What the argument itself points to stays valid.
 
-Each named parameter must be a parameter of the function, neither generic nor a rest parameter, whose type holds a pointer (a pointer, slice or `rawptr`, or an optional, array, tuple, struct or union holding one). Neither attribute is checked against the function's body: like a type, it is a promise to callers. Calls through a `^fn` value or a function value carry no contract.
+Each argument of either attribute names a parameter of the function, neither generic nor a rest parameter, or a **field path** below it, `p.f.g`: the fields of the struct `p` points to (or of `p`, a struct passed by value), and of the struct fields after it. What it names must have a type that holds a pointer (a pointer, slice or `rawptr`, or an optional, array, tuple, struct or union holding one). A path narrows the contract to that field: `#tied(r.cur)` ties the result to the memory owned at field `cur` of the argument's place, and `#invalidates(r.cur)` kills only what is owned below it, so a reader that reuses one buffer for each record and keeps another for its header says which results the next call ends:
+
+```
+#tied(r.fields)
+#invalidates(r.buf, r.ends, r.fields)
+pub next :: fn(r: ^Reader) -> Error!?[]const string needs Alloc     // std/csv
+```
+ Neither attribute is checked against the function's body: like a type, it is a promise to callers. Calls through a `^fn` value or a function value carry no contract.
 
 ```
 #tied(m)
@@ -2426,8 +2435,8 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc
 
 - A pointer read from a field of a place with a root (`l.items`, `q.data`) has, besides being a new value, the anchor of the memory owned at that field.
 - The *place of an argument* is `e` for an argument `&e`; `q^` for a pointer value `q`; and the argument itself for a struct value that is a place.
-- The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`. If the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
-- A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated.
+- The result of a call of a function declared `#tied(p)` has the anchor of the memory owned at the place of the argument for `p`; for `#tied(p.f)`, owned at that place's path followed by `f`. If the contract names the parameter itself and the parameter is a pointer, many-pointer or slice to a type that holds no pointer, so that it owns nothing the result could point into instead, the result also has the argument's anchors that are not whole.
+- A call of a function declared `#invalidates(p)` kills the memory owned below the place of the argument for `p`, after the arguments are evaluated; for `#invalidates(p.f)`, the memory owned below that place's path followed by `f`.
 - Assigning to a place, and passing a pointer to a non-`const` place to a call whose contract does not name that parameter, may replace the pointers stored at or below it without freeing what they pointed to: the live tracked locals holding the memory owned below the place lose those anchors, and stay alive. (A dead one stays dead, whatever becomes of the memory it pointed into.)
 - A call of `new`, `make`, `make_fill`, `make_aligned` or `dupe` (§21.2) written directly in the body of a `with` that installs an `Allocator` value (not inside a function literal) also has the anchors of the memory owned that the allocator value has: memory from an arena's allocator dies when the arena releases its memory.
 
@@ -2476,7 +2485,7 @@ max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 
 - **Checked once.** The body is type-checked once, where it is written, treating each type parameter as an opaque type that supports only what its constraints grant (§16.3). An error in a generic body is reported there, whether or not the function is ever called.
 - **Monomorphized.** Each distinct set of type arguments produces a separate compiled function. Instantiation never fails type-checking, with two exceptions, both reported at the instantiating call: an untyped literal used at type `T` is checked against each instantiation (`T(300)` where `T` is `u8`), and an `@write` template is checked against its arguments (§21.6.1). `T(c)` for an untyped constant `c` types `c` at `T`, exactly as `x: T = c` does (it needs `Num(T)`, or `Float(T)` for a float constant); `T(x)` for a typed `x` is not available, since no conversion to every type `T` is lossless: use `x.to(T)`, `x.wrap(T)`, `x.sat(T)` or `x.checked(T)`.
-- Type parameters, effect-set parameters (`E: effects`, §16.6) and `::` parameters are compile-time; parameters declared with `:` whose type is not `type` or `effects` are ordinary run-time parameters.
+- Type parameters, effect-set parameters (`E: effects`, §16.6) and `const` parameters are compile-time; any other parameter is an ordinary run-time parameter.
 - **Type arguments must be first-class run-time types.** A second-class function type `fn(…)`, `type`, an effect type, or any type containing one is not a valid argument for a type parameter (of a function or of a generic type). This is checked at each instantiation. Without it, `Box(fn() -> i32)` could store a second-class value and let it outlive its frame.
 
 ### 16.2 Inference of type arguments
@@ -2486,7 +2495,7 @@ At a call, type parameters may be omitted when they can be **inferred** from the
 - A compile-time parameter (a type parameter, an effect-set parameter or a compile-time value parameter) is **inferable** if the type of another parameter mentions it (other than inside a computed array length, §16.5). An inferable parameter is **never bound positionally**: it is inferred from the run-time arguments, or written by name when the arguments do not determine it or determine another type than wanted: `make_fill(T: u8, 64, 0)`. Positional arguments bind the remaining parameters in order (§11.3), so `max(scores)` passes `scores` and `max(i32, scores)` is an error. A compile-time parameter that is not inferable, such as `T` in `list(T: type) -> List(T)`, is an ordinary positional parameter: `list(string)`.
 - Inference matches each value argument's type against its parameter's type structurally (`[]const T` against `[]u8` gives `T = u8`, using the coercion `[]T → []const T` where necessary). Each type parameter must be determined by at least one argument, and all determinations must agree **exactly** — no widening is applied during inference. `f(1u8, 300u16)` against `fn(T: type, a, b: T)` is a compile error; write `f(T: u16, 1, 300)` or convert. The arguments are matched in an order that does not depend on how they are written: a function literal is matched after the other run-time arguments, so its parameter types can come from them (`apply_n(fn(w) => w + 1, 3, v)` takes `w`'s type from `v`).
 - In a method call (§7.10), the receiver is matched first, and the type parameters it determines are fixed: an argument whose parameter type mentions no other type parameter is coerced to that type (§6.4) instead of taking part in inference. With `names: List(string)`, `names.push(buf[..])` pushes a `string` even though `buf[..]` is a `[]u8`.
-- Untyped literal arguments do not determine a type parameter; they take the inferred type. A type parameter that nothing but untyped literals could determine takes their fallback types (§6.1): with `log :: fn(A: type, template :: string, args: ..A)`, `log("{}", 5)` has `A = i32` and `log("{} {}", 5, 1.5)` has `A = (i32, f64)`.
+- Untyped literal arguments do not determine a type parameter; they take the inferred type. A type parameter that nothing but untyped literals could determine takes their fallback types (§6.1): with `log :: fn(A: type, const template: string, args: ..A)`, `log("{}", 5)` has `A = i32` and `log("{} {}", 5, 1.5)` has `A = (i32, f64)`.
 - Writing an inferable parameter by name fixes it: the run-time arguments are then coerced to the types it gives, as at any coercion site (§6.4).
 - A named function, or a function literal, written as an argument whose parameter type is still to be inferred determines nothing and is a compile error: it converts to either kind of function type (§5.14), so it has no type of its own. Passed to `args: ..A`, it would be formatted as its address, which is almost never what was meant. Give it a function pointer type first (`p: ^fn() -> i32 = f`) to pass its address, or call it.
 
@@ -2546,13 +2555,15 @@ names := hm.hash_map_with(K: string, u32, hash: ascii_fold_hash, eq: ascii_fold_
 
 ### 16.5 Compile-time value parameters
 
-A function parameter declared with `::` instead of `:` is a **compile-time value parameter**:
+A function parameter declared with `const` before its names is a **compile-time value parameter**, a constant of its type that each call supplies:
 
 ```
-rotate :: fn(N :: usize, T: type, a: [N]T, by: usize) -> [N]T { … }
-print  :: fn(A: type, template :: string, args: ..A) needs Out
+rotate :: fn(const N: usize, T: type, a: [N]T, by: usize) -> [N]T { … }
+print  :: fn(A: type, const template: string, args: ..A) needs Out
 ```
 
+- `const` applies to every name of its group (`const R, C: usize`). It is not written on a type or effect-set parameter, which is compile-time already, nor on a rest parameter, in a function type (§5.14), or in a type's parameters (§16.4), which are all compile-time: each is a compile error.
+- *Rationale:* the declaration is written `N: usize`, as every parameter and a generic type's parameters are, because it gives `N` a type; `x :: e` would read as binding `N` to the type `usize`. `const` names what differs: the value is a constant, known when the call is compiled.
 - Its argument must be a constant expression (§7.15). Each distinct argument value produces a separate instantiation, as for type parameters, so inside the body the parameter is a constant: it may size arrays and be passed to other compile-time parameters.
 - The body is still checked once, treating the parameter as an unknown constant of its type. `when` conditions may not depend on it (§16.7).
 - Its type must be one whose values can be compared with `is` at compile time: a plain-data type without pointers (§5.19), `string` (compared by contents), or a function pointer type `^fn(…)` or `?^fn(…)` (compared by declaration, §16.4). Two arguments give the same instantiation iff they are `is`-equal.
@@ -2594,7 +2605,7 @@ This is how a stored function pointer can be polymorphic in its effects without 
 ### 16.7 Restrictions
 
 - `when` conditions may not depend on type parameters or compile-time value parameters of an enclosing generic function or type (that would make "checked once" impossible). Use separate functions.
-- A generic function named without arguments is not a value. Applied to *only* its compile-time arguments (types and `::` values, every one given, positionally or by name as §11.3 binds them, and at least one run-time parameter without a default left out) it denotes that instantiation as a function pointer (§11.7): `p: ^fn(s: string) -> ?u8 = parse_int(u8)` (`T` is not inferable there, so it is positional), `q: ^fn(x: u8) -> u8 = double(T: u8)` for `double :: fn(T: type, x: T) -> T`. A function without required run-time parameters is always called. When a function pointer type is expected, a bare generic function name takes its type arguments from it by matching its run-time parameter and result types (`p: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`); this needs every compile-time argument to be a type that the match determines. There is no other partial application of type arguments; write a wrapper function.
+- A generic function named without arguments is not a value. Applied to *only* its compile-time arguments (types and `const` values, every one given, positionally or by name as §11.3 binds them, and at least one run-time parameter without a default left out) it denotes that instantiation as a function pointer (§11.7): `p: ^fn(s: string) -> ?u8 = parse_int(u8)` (`T` is not inferable there, so it is positional), `q: ^fn(x: u8) -> u8 = double(T: u8)` for `double :: fn(T: type, x: T) -> T`. A function without required run-time parameters is always called. When a function pointer type is expected, a bare generic function name takes its type arguments from it by matching its run-time parameter and result types (`p: ^fn(x: u8) -> u8 = double` for `double :: fn(T: type, x: T) -> T`); this needs every compile-time argument to be a type that the match determines. There is no other partial application of type arguments; write a wrapper function.
 - Recursion between generic instantiations must terminate: an instantiation that (transitively) requires an instantiation with a strictly larger type argument is a compile error after an implementation-defined depth (at least 64).
 
 ### 16.8 Structural hashing
@@ -3047,7 +3058,7 @@ Builtin methods are resolved by §7.10 rule 2. `T` is a type argument.
 
 **Arrays and slices** (`a` of element type `T`): `len` (field-like, no parentheses), `ptr` (slices), `get(i) -> ?T`, `get_ptr(i) -> ?^T`, `first() -> ?T`, `last() -> ?T`, `cursor()`, `copy_from(src: []const T)` (lengths must be equal: checked; overlap allowed), `fill(x: T)`, `starts_with(p)`, `ends_with(p)`, `index_of(x) -> ?usize` (`Eq`), `swap(i, j)`, `sort()` (`Ord` elements), `sort_by(less: fn(a, b: ^const T) -> bool)`, `sort_by_key(key: fn(x: ^const T) -> K)` (`Ord(K)`), `min()`, `max()` (`Ord`; `?T`), `binary_search(x) -> (found: bool, at: usize)` (`Ord`; `at` is the first index whose element is not less than `x`), `upper_bound(x) -> usize` (`Ord`; the first index whose element is greater than `x`), `is_sorted()` (`Ord`), `is_sorted_by(less)`, `reverse()`, `rotate_left(k)` and `rotate_right(k)` (`k` at most `len`: checked), `dedup() -> usize` (`Eq`; moves the first element of each run of equal adjacent elements to the front and returns how many there are; the other elements follow, in an unspecified order), `partition(pred: fn(x: ^const T) -> bool) -> usize` (moves the elements satisfying `pred` to the front, not stably, and returns how many there are), `select_nth(n)` (`Ord`) and `select_nth_by(n, less)` (put at index `n` the element a sort would put there, no greater element before it and no smaller one after it; `n` less than `len`: checked). `stable_sort()`, `stable_sort_by(less)` and `stable_sort_by_key(key)` are the stable variants. All sorts and reorderings are in place and allocate nothing; each one leaves a permutation of the elements. If `<` (or `less`) is not a strict weak ordering on the elements — for example, floats including NaN — the result is an unspecified permutation of the input: never a trap or undefined behavior. `min`, `max`, `binary_search`, `upper_bound` and `is_sorted` likewise give an unspecified element, index or answer in that case.
 
-**Vectors** (§5.6.2) have none of the array methods; they have `reduce_sum()`, `reduce_min()`, `reduce_max()` (in lane order, with the scalar `+`, `min` and `max`), `min(w)`, `max(w)`, `abs()`, `sqrt()`, `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes), `sat(I)` (lane by lane, as the scalar methods), `to(F)`, `shuffle(i0, …)`, `shuffle(w, i0, …)`, on `u8` and `i8` lanes `swizzle(idx: #simd [N]u8)`, `store(dst: []T)` (checked: long enough), and on the type `load(xs: []const T)` (checked). Masks have `all()`, `any()`, `count() -> usize` and `select(a, b)`.
+**Vectors** (§5.6.2) have none of the array methods; they have `reduce_sum()`, `reduce_min()`, `reduce_max()` (in lane order, with the scalar `+`, `min` and `max`), `min(w)`, `max(w)`, `abs()`, `sqrt()`, `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes), `sat(I)` (lane by lane, as the scalar methods), `to(F)`, `shuffle(i0, …)`, `shuffle(w, i0, …)`, on `u8` and `i8` lanes `swizzle(idx: #simd [N]u8)`, `store(dst: []T)` (checked: long enough), and on the type `load(xs: []const T)` (checked). Masks have `all()`, `any()`, `count() -> usize`, `first() -> ?usize` and `select(a, b)`.
 
 **Math vectors** (§5.6.3) have none of the array methods; they have `dot(w)`, `cross(w)` (three elements), `norm()` (float elements), and element by element `min(w)`, `max(w)` and `abs()` (as the scalar methods).
 
@@ -3101,7 +3112,7 @@ clear  :: fn(T: type, l: ^List(T))
 deinit :: fn(T: type, l: ^List(T))                                 // frees through l.alloc
 into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc          // hands over the storage, sized exactly
 collect :: fn(T: type, l: ^List(T), it: fn() needs Yield(T)) needs Alloc   // appends what `it` yields
-write  :: fn(A: type, l: ^List(u8), template :: string, args: ..A) needs Alloc  // @write into the list
+write  :: fn(A: type, l: ^List(u8), const template: string, args: ..A) needs Alloc  // @write into the list
 allocator :: fn(T: type, l: ^const List(T)) -> Allocator           // the allocator it captured
 ```
 
@@ -3115,8 +3126,8 @@ assert :: fn(cond: bool, msg: string = "assertion failed", loc: SourceLocation =
 expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLocation = @caller_location()) needs Test
 expect_eq :: fn(T: type, actual: T, expected: T) needs Test
 ok     :: fn(E, T: type, x: E!T, loc: SourceLocation = @caller_location()) -> T needs Test
-print  :: fn(A: type, template :: string, args: ..A) needs Out
-eprint :: fn(A: type, template :: string, args: ..A) needs Err
+print  :: fn(A: type, const template: string, args: ..A) needs Out
+eprint :: fn(A: type, const template: string, args: ..A) needs Err
 ```
 
 - `trap` traps in every build mode (§18.5).
@@ -3132,7 +3143,7 @@ eprint :: fn(A: type, template :: string, args: ..A) needs Err
 @write(sink, template, values…)
 ```
 
-`sink` is a second-class function `fn(bytes: []const u8)`; `template` is a compile-time `string`: a literal, a constant, or a `string` compile-time parameter of the enclosing generic function, so that functions like `log(template :: string, args: ..A)` can forward to `print` or `@write`. After the template come the **values**, one for each placeholder, as the rest arguments of a rest parameter do (§11.2): written out, or as a single spread of a tuple or array holding them (`@write(sink, template, ..args)`). `@write` calls `sink` zero or more times with consecutive, non-empty pieces of output, allocating nothing; how the output is divided into pieces is unspecified. Effects performed by `sink` are the effects of the `@write` expression.
+`sink` is a second-class function `fn(bytes: []const u8)`; `template` is a compile-time `string`: a literal, a constant, or a `string` compile-time parameter of the enclosing generic function, so that functions like `log(const template: string, args: ..A)` can forward to `print` or `@write`. After the template come the **values**, one for each placeholder, as the rest arguments of a rest parameter do (§11.2): written out, or as a single spread of a tuple or array holding them (`@write(sink, template, ..args)`). `@write` calls `sink` zero or more times with consecutive, non-empty pieces of output, allocating nothing; how the output is divided into pieces is unspecified. Effects performed by `sink` are the effects of the `@write` expression.
 
 **Template.**
 
@@ -3541,7 +3552,7 @@ op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->'
 where_clause  = 'where' ( IDENT '(' type ')' ) % ','
 ```
 
-In the parameter lists of `struct`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:`; `::` is not allowed there. `union(T)` with a single type argument sets the tag type; `union(P: type, …)` with named parameters declares a generic union.
+In the parameter lists of `struct`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:` alone; `const` is not allowed there. `union(T)` with a single type argument sets the tag type; `union(P: type, …)` with named parameters declares a generic union.
 
 ### A.3 Functions and handlers
 
@@ -3549,7 +3560,7 @@ In the parameter lists of `struct`, `union` and `effect` literals and of generic
 fn_lit        = 'fn' '(' [ param_list ] ')' [ '->' type ] [ needs ] [ where_clause ] fn_body
 fn_body       = block | '=>' expr
 param_list    = param % ','
-param         = IDENT { ',' IDENT } [ ( ':' [ '..' ] | '::' ) type ] [ '=' expr ]  // '::' compile-time (§16.5); ': ..' rest (§11.2)
+param         = [ 'const' ] IDENT { ',' IDENT } [ ':' [ '..' ] type ] [ '=' expr ]  // 'const' compile-time (§16.5); ': ..' rest (§11.2)
 
 handler_lit   = 'handler' effect_ref '{' { NL } { clause NL { NL } } '}'
 handler_decl  = 'handler' [ '(' param_list ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' { NL } { clause NL { NL } } '}'

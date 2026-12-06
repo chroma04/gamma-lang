@@ -55,7 +55,7 @@ Ring :: struct(T: type, N: usize) {
 }
 
 // Appends `x`; when the ring is full the oldest element is overwritten and returned.
-push :: fn(T: type, N :: usize, r: ^Ring(T, N), x: T) -> ?T {
+push :: fn(T: type, const N: usize, r: ^Ring(T, N), x: T) -> ?T {
     evicted: ?T = null
     if r.count is N {
         evicted = r.items[r.head]

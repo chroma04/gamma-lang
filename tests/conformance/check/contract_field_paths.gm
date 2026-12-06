@@ -1,0 +1,44 @@
+//! stage: check
+// A contract may name a field path below a parameter (§15.7): `#tied(r.cur)` ties the
+// result to the memory owned at that field, and `#invalidates(r.cur)` kills only what is
+// owned below it, so a reader that reuses one buffer and keeps another is described exactly.
+Reader :: struct {
+    cur: List(u8)
+    kept: List(u8)
+}
+
+#tied(r.cur)
+#invalidates(r.cur)
+next :: fn(r: ^Reader) -> []const u8 needs Alloc {
+    r.cur.clear()
+    r.cur.push(1)
+    return r.cur.items
+}
+
+#tied(r.kept)
+#invalidates(r.cur, r.kept)
+keep :: fn(r: ^Reader) -> []const u8 needs Alloc {
+    r.kept.clear()
+    r.kept.extend(next(r))
+    return r.kept.items
+}
+
+reused :: fn(r: ^Reader) -> u8 needs Alloc {
+    a := r.next()
+    _ = r.next()
+    return a[0] //~ ERROR `a` is used after a call of `next`, which may free or move the memory it points into
+}
+
+kept_across :: fn(r: ^Reader) -> u8 needs Alloc {
+    k := r.keep()
+    _ = r.next()
+    return k[0]                 // allowed: `next` invalidates only `r.cur`
+}
+
+kept_again :: fn(r: ^Reader) -> u8 needs Alloc {
+    k := r.keep()
+    _ = r.keep()
+    return k[0] //~ ERROR `k` is used after a call of `keep`
+}
+
+main :: fn() {}
