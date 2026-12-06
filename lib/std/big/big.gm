@@ -41,9 +41,9 @@ math :: import "std/math"
 pub Int :: struct {
     // The sign; zero is never negative.
     negative: bool
-    // The magnitude in base 2^32, least significant limb first, with no zero limb at the
+    // The magnitude in base 2^64, least significant limb first, with no zero limb at the
     // top: zero has no limbs.
-    limbs: List(u32)
+    limbs: List(u64)
     alloc: Allocator
 }
 
@@ -53,7 +53,7 @@ pub ParseError :: union {
     Syntax: usize
 }
 
-empty :: fn(a: Allocator) -> List(u32) => with trapping(a) { list(u32) }
+empty :: fn(a: Allocator) -> List(u64) => with trapping(a) { list(u64) }
 
 // Drops zero limbs from the top, and the sign of zero.
 norm :: fn(z: ^Int) {
@@ -64,7 +64,7 @@ norm :: fn(z: ^Int) {
 }
 
 // Replaces the limbs of `z` with `l`, releasing the old ones.
-replace :: fn(z: ^Int, l: List(u32), negative: bool) {
+replace :: fn(z: ^Int, l: List(u64), negative: bool) {
     z.limbs.deinit()
     z.limbs = l
     z.negative = negative
@@ -76,7 +76,7 @@ replace :: fn(z: ^Int, l: List(u32), negative: bool) {
 // ---------------------------------------------------------------------------------
 
 /// Zero. It takes no memory until it grows.
-pub new :: fn() -> Int needs Alloc => Int(negative: false, limbs: list(u32), alloc: Alloc.current())
+pub new :: fn() -> Int needs Alloc => Int(negative: false, limbs: list(u64), alloc: Alloc.current())
 
 /// `x` as an `Int`.
 pub from_i64 :: fn(x: i64) -> Int needs Alloc => from_i128(i128(x))
@@ -103,8 +103,8 @@ set_magnitude :: fn(z: ^Int, m: u128) needs Alloc {
     z.limbs.clear()
     v := m
     while v > 0 {
-        z.limbs.push(v.wrap(u32))
-        v >>= 32
+        z.limbs.push(v.wrap(u64))
+        v >>= 64
     }
     z.negative = false
     return
@@ -158,7 +158,7 @@ pub is_zero :: fn(a: Int) -> bool => a.limbs.len is 0
 /// Whether `a` is even.
 pub is_even :: fn(a: Int) -> bool => a.limbs.len is 0 or a.limbs[0] & 1 is 0
 
-mag_cmp :: fn(a, b: []const u32) -> i32 {
+mag_cmp :: fn(a, b: []const u64) -> i32 {
     if a.len is not b.len { return if a.len < b.len { -1 } else { 1 } }
     i := a.len
     while i > 0 {
@@ -178,8 +178,8 @@ pub compare :: fn(a, b: Int) -> i32 {
 /// -1, 0 or 1 as `a` is less than, equal to or greater than `x`.
 pub compare_i64 :: fn(a: Int, x: i64) -> i32 {
     m := x.unsigned_abs()
-    limbs := [2]u32(m.wrap(u32), (m >> 32).wrap(u32))
-    n: usize = if m >> 32 > 0 { 2 } else if m > 0 { 1 } else { 0 }
+    limbs := [1]u64(m)
+    n: usize = if m > 0 { 1 } else { 0 }
     if a.negative is not (x < 0) { return if a.negative { -1 } else { 1 } }
     c := mag_cmp(a.limbs.items, limbs[0..n])
     return if a.negative { -c } else { c }
@@ -192,19 +192,17 @@ pub equal :: fn(a, b: Int) -> bool => compare(a, b) is 0
 pub bit_len :: fn(a: Int) -> usize {
     n := a.limbs.len
     if n is 0 { return 0 }
-    return n * 32 - usize(@clz(a.limbs[n - 1]))
+    return n * 64 - usize(@clz(a.limbs[n - 1]))
 }
 
 // The magnitude, if it fits in 128 bits.
 low128 :: fn(a: Int) -> ?u128 {
-    if a.limbs.len > 4 { return null }
-    v: u128 = 0
-    i := a.limbs.len
-    while i > 0 {
-        i -= 1
-        v = (v << 32) | u128(a.limbs[i])
+    return match a.limbs.len {
+        0 => 0
+        1 => u128(a.limbs[0])
+        2 => (u128(a.limbs[1]) << 64) | u128(a.limbs[0])
+        _ => null
     }
-    return v
 }
 
 /// `a` as an `i64`, or `null` if it does not fit.
@@ -247,11 +245,11 @@ pub to_f64 :: fn(a: Int) -> f64 {
         // The top 64 bits, with the lowest one set if any bit below them is (a sticky
         // bit), round to the same 53 bits as the whole number.
         shift = bits - 64
-        limb := shift / 32
-        off := (shift % 32).wrap(u32)
+        limb := shift / 64
+        off := (shift % 64).wrap(u32)
         l := a.limbs.items
-        word :: fn(i: usize) -> u64 => if i < l.len { u64(l[i]) } else { 0 }
-        wide := (u128(word(limb + 2)) << 64) | (u128(word(limb + 1)) << 32) | u128(word(limb))
+        word :: fn(i: usize) -> u128 => if i < l.len { u128(l[i]) } else { 0 }
+        wide := (word(limb + 1) << 64) | word(limb)
         top = (wide >> off).wrap(u64)
         sticky := (wide & ((u128(1) << off) - 1)) is not 0
         for i in 0..limb {
@@ -269,63 +267,63 @@ pub to_f64 :: fn(a: Int) -> f64 {
 // ---------------------------------------------------------------------------------
 
 // |z| += b.
-mag_add :: fn(z: ^Int, b: []const u32) needs Alloc {
+mag_add :: fn(z: ^Int, b: []const u64) needs Alloc {
     z.limbs.reserve(b.len.max(z.limbs.len) + 1 - z.limbs.len)
     while z.limbs.len < b.len { z.limbs.push(0) }
     // The loops below work on a local copy of the slice: a store through `z.limbs` could
     // change `z` itself as far as the C compiler knows, which reloads it at every limb.
     l := z.limbs.items
-    carry: u64 = 0
+    carry: u128 = 0
     for i in 0..b.len {
-        s := u64(l[i]) + u64(b[i]) + carry
-        l[i] = s.wrap(u32)
-        carry = s >> 32
+        s := u128(l[i]) + u128(b[i]) + carry
+        l[i] = s.wrap(u64)
+        carry = s >> 64
     }
     i := b.len
     while carry > 0 and i < l.len {
-        s := u64(l[i]) + carry
-        l[i] = s.wrap(u32)
-        carry = s >> 32
+        s := u128(l[i]) + carry
+        l[i] = s.wrap(u64)
+        carry = s >> 64
         i += 1
     }
-    if carry > 0 { z.limbs.push(carry.wrap(u32)) }
+    if carry > 0 { z.limbs.push(carry.wrap(u64)) }
     return
 }
 
 // |z| -= b, where |z| >= b.
-mag_sub :: fn(z: ^Int, b: []const u32) {
+mag_sub :: fn(z: ^Int, b: []const u64) {
     l := z.limbs.items
-    borrow: u64 = 0
+    borrow: u128 = 0
     for i in 0..b.len {
-        d := u64(l[i]) -% u64(b[i]) -% borrow
-        l[i] = d.wrap(u32)
-        borrow = d >> 63
+        d := u128(l[i]) -% u128(b[i]) -% borrow
+        l[i] = d.wrap(u64)
+        borrow = d >> 127
     }
     i := b.len
     while borrow > 0 and i < l.len {
-        d := u64(l[i]) -% borrow
-        l[i] = d.wrap(u32)
-        borrow = d >> 63
+        d := u128(l[i]) -% borrow
+        l[i] = d.wrap(u64)
+        borrow = d >> 127
         i += 1
     }
 }
 
 // |z| = b - |z|, where b > |z|.
-mag_rsub :: fn(z: ^Int, b: []const u32) needs Alloc {
+mag_rsub :: fn(z: ^Int, b: []const u64) needs Alloc {
     z.limbs.reserve(b.len - z.limbs.len)
     while z.limbs.len < b.len { z.limbs.push(0) }
     l := z.limbs.items
-    borrow: u64 = 0
+    borrow: u128 = 0
     for i in 0..b.len {
-        d := u64(b[i]) -% u64(l[i]) -% borrow
-        l[i] = d.wrap(u32)
-        borrow = d >> 63
+        d := u128(b[i]) -% u128(l[i]) -% borrow
+        l[i] = d.wrap(u64)
+        borrow = d >> 127
     }
     return
 }
 
 // z += (negative ? -1 : 1) * b.
-add_signed :: fn(z: ^Int, negative: bool, b: []const u32) needs Alloc {
+add_signed :: fn(z: ^Int, negative: bool, b: []const u64) needs Alloc {
     if b.len is 0 { return }
     if b.ptr is z.limbs.ptr {
         // z + z or z - z.
@@ -356,16 +354,16 @@ pub sub :: fn(z: ^Int, b: Int) needs Alloc => add_signed(z, not b.negative, b.li
 /// Makes `z` the sum `z + x`.
 pub add_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     m := x.unsigned_abs()
-    limbs := [2]u32(m.wrap(u32), (m >> 32).wrap(u32))
-    n: usize = if m >> 32 > 0 { 2 } else if m > 0 { 1 } else { 0 }
+    limbs := [1]u64(m)
+    n: usize = if m > 0 { 1 } else { 0 }
     return add_signed(z, x < 0, limbs[0..n])
 }
 
 /// Makes `z` the difference `z - x`.
 pub sub_i64 :: fn(z: ^Int, x: i64) needs Alloc {
     m := x.unsigned_abs()
-    limbs := [2]u32(m.wrap(u32), (m >> 32).wrap(u32))
-    n: usize = if m >> 32 > 0 { 2 } else if m > 0 { 1 } else { 0 }
+    limbs := [1]u64(m)
+    n: usize = if m > 0 { 1 } else { 0 }
     return add_signed(z, x >= 0, limbs[0..n])
 }
 
@@ -383,48 +381,48 @@ pub abs :: fn(z: ^Int) { z.negative = false }
 // ---------------------------------------------------------------------------------
 
 // Below this many limbs in the smaller factor, schoolbook multiplication is faster.
-KARATSUBA :: 40
+KARATSUBA :: 32
 
 // r[0..a.len + b.len] = a * b, where r starts zeroed.
-school :: fn(r: []u32, a, b: []const u32) {
+school :: fn(r: []u64, a, b: []const u64) {
     for i in 0..a.len {
-        ai := u64(a[i])
+        ai := u128(a[i])
         if ai is 0 { continue }
-        carry: u64 = 0
+        carry: u128 = 0
         for j in 0..b.len {
-            t := ai * u64(b[j]) + u64(r[i + j]) + carry
-            r[i + j] = t.wrap(u32)
-            carry = t >> 32
+            t := ai * u128(b[j]) + u128(r[i + j]) + carry
+            r[i + j] = t.wrap(u64)
+            carry = t >> 64
         }
-        r[i + b.len] = carry.wrap(u32)
+        r[i + b.len] = carry.wrap(u64)
     }
 }
 
 // r[..] += a, returning the carry out of r.
-add_into :: fn(r: []u32, a: []const u32) -> u32 {
-    carry: u64 = 0
+add_into :: fn(r: []u64, a: []const u64) -> u64 {
+    carry: u128 = 0
     for i in 0..r.len {
         if i >= a.len and carry is 0 { break }
-        s := u64(r[i]) + carry + (if i < a.len { u64(a[i]) } else { 0 })
-        r[i] = s.wrap(u32)
-        carry = s >> 32
+        s := u128(r[i]) + carry + (if i < a.len { u128(a[i]) } else { 0 })
+        r[i] = s.wrap(u64)
+        carry = s >> 64
     }
-    return carry.wrap(u32)
+    return carry.wrap(u64)
 }
 
 // r[..] -= a, where the result is not negative.
-sub_into :: fn(r: []u32, a: []const u32) {
-    borrow: u64 = 0
+sub_into :: fn(r: []u64, a: []const u64) {
+    borrow: u128 = 0
     for i in 0..r.len {
         if i >= a.len and borrow is 0 { break }
-        d := u64(r[i]) -% (if i < a.len { u64(a[i]) } else { 0 }) -% borrow
-        r[i] = d.wrap(u32)
-        borrow = d >> 63
+        d := u128(r[i]) -% (if i < a.len { u128(a[i]) } else { 0 }) -% borrow
+        r[i] = d.wrap(u64)
+        borrow = d >> 127
     }
 }
 
 // The limbs of `a` without zero limbs at the top.
-trimmed :: fn(a: []const u32) -> []const u32 {
+trimmed :: fn(a: []const u64) -> []const u64 {
     n := a.len
     while n > 0 and a[n - 1] is 0 { n -= 1 }
     return a[0..n]
@@ -432,7 +430,7 @@ trimmed :: fn(a: []const u32) -> []const u32 {
 
 // r[0..a.len + b.len] = a * b, where r starts zeroed, `scratch` has `4 * (a.len +
 // b.len)` limbs, and a.len >= b.len.
-karatsuba :: fn(r: []u32, a, b: []const u32, scratch: []u32) {
+karatsuba :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
     if b.len < KARATSUBA {
         school(r, a, b)
         return
@@ -470,13 +468,13 @@ karatsuba :: fn(r: []u32, a, b: []const u32, scratch: []u32) {
 }
 
 // r = a * b for any lengths, with r zeroed and of a.len + b.len limbs.
-mul_into :: fn(r: []u32, a, b: []const u32, scratch: []u32) {
+mul_into :: fn(r: []u64, a, b: []const u64, scratch: []u64) {
     if a.len is 0 or b.len is 0 { return }
     if a.len >= b.len { karatsuba(r[0..a.len + b.len], a, b, scratch) } else { karatsuba(r[0..a.len + b.len], b, a, scratch) }
 }
 
 // The product of two magnitudes, with memory from `alloc`.
-mag_mul :: fn(alloc: Allocator, a, b: []const u32) -> List(u32) needs Alloc {
+mag_mul :: fn(alloc: Allocator, a, b: []const u64) -> List(u64) needs Alloc {
     r := empty(alloc)
     n := a.len + b.len
     r.reserve(n)
@@ -512,29 +510,22 @@ pub mul :: fn(z: ^Int, b: Int) needs Alloc {
 }
 
 // |z| *= m.
-mul_limb :: fn(z: ^Int, m: u32) needs Alloc {
+mul_limb :: fn(z: ^Int, m: u64) needs Alloc {
     l := z.limbs.items
-    carry: u64 = 0
+    carry: u128 = 0
     for i in 0..l.len {
-        t := u64(l[i]) * u64(m) + carry
-        l[i] = t.wrap(u32)
-        carry = t >> 32
+        t := u128(l[i]) * u128(m) + carry
+        l[i] = t.wrap(u64)
+        carry = t >> 64
     }
-    if carry > 0 { z.limbs.push(carry.wrap(u32)) }
+    if carry > 0 { z.limbs.push(carry.wrap(u64)) }
     norm(z)
     return
 }
 
 /// Makes `z` the product `z * x`.
 pub mul_i64 :: fn(z: ^Int, x: i64) needs Alloc {
-    m := x.unsigned_abs()
-    if m >> 32 is 0 {
-        mul_limb(z, m.wrap(u32))
-    } else {
-        limbs := [2]u32(m.wrap(u32), (m >> 32).wrap(u32))
-        r := mag_mul(z.alloc, z.limbs.items, limbs[..])
-        replace(z, r, z.negative)
-    }
+    mul_limb(z, x.unsigned_abs())
     if x < 0 { neg(z) }
     return
 }
@@ -558,108 +549,100 @@ pub pow :: fn(z: ^Int, n: u32) needs Alloc {
 // Division
 // ---------------------------------------------------------------------------------
 
-// The limbs of `a << s` for `s` below 32, with one limb more than `a`.
-shifted :: fn(alloc: Allocator, a: []const u32, s: u32) -> List(u32) needs Alloc {
-    r := empty(alloc)
-    r.reserve(a.len + 1)
-    r.extend(a)
-    l := r.items
-    carry: u32 = 0
-    if s > 0 {
-        for i in 0..l.len {
-            x := l[i]
-            l[i] = (x <<% s) | carry
-            carry = x >> (32 - s)
-        }
-    }
-    r.push(carry)
-    return r
-}
-
-// The quotient and remainder of the magnitudes `a` and `b` (Knuth, algorithm D), where
-// `b` is not empty.
-mag_divrem :: fn(alloc: Allocator, a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc {
-    q := empty(alloc)
-    r := empty(alloc)
-    if mag_cmp(a, b) < 0 {
-        r.extend(a)
-        return (q: q, r: r)
-    }
-    if b.len is 1 {
-        q.reserve(a.len)
-        for _ in 0..a.len { q.push(0) }
-        d := u64(b[0])
-        rem: u64 = 0
-        i := a.len
+// Divides the magnitude in `u` by `b` (Knuth, algorithm D), where `b` is not empty and
+// does not share memory with `u` or `q`: `u` becomes the remainder and `q` the quotient.
+// Algorithm D estimates each quotient limb from the top limbs of both operands shifted
+// until the divisor's top bit is set; only those limbs are shifted, as they are needed,
+// and the rest of the work is done on the operands as they are, which divides alike.
+divrem_mag :: fn(u: ^List(u64), b: []const u64, q: ^List(u64)) needs Alloc {
+    q.clear()
+    if mag_cmp(u.items, b) < 0 { return }
+    n := b.len
+    if n is 1 {
+        q.reserve(u.len)
+        for _ in 0..u.len { q.push(0) }
+        qs := q.items
+        l := u.items
+        d := u128(b[0])
+        rem: u128 = 0
+        i := l.len
         while i > 0 {
             i -= 1
-            cur := (rem << 32) | u64(a[i])
-            q[i] = (cur / d).wrap(u32)
+            cur := (rem << 64) | u128(l[i])
+            qs[i] = (cur / d).wrap(u64)
             rem = cur % d
         }
-        if rem > 0 { r.push(rem.wrap(u32)) }
-        return (q: q, r: r)
+        u.clear()
+        if rem > 0 { u.push(rem.wrap(u64)) }
+        return
     }
-    n := b.len
-    m := a.len - n
-    s := @clz(b[n - 1])
-    vl := shifted(alloc, b, s)
-    defer vl.deinit()
-    ul := shifted(alloc, a, s)
-    defer ul.deinit()
+    m := u.len - n
     q.reserve(m + 1)
     for _ in 0..m + 1 { q.push(0) }
+    // Room for the limb that the shift would carry into.
+    u.push(0)
     // Local slices, so that the stores below do not make the C compiler reload the lists.
-    v := vl.items
-    u := ul.items
+    l := u.items
     qs := q.items
-    base: u64 = 0x1_0000_0000
-    vtop := u64(v[n - 1])
-    vnext := u64(v[n - 2])
+    s := @clz(b[n - 1])
+    // Limb `i` of `x << s`.
+    up :: fn(x: []const u64, i: usize) -> u64 {
+        if s is 0 { return x[i] }
+        if i is 0 { return x[0] <<% s }
+        return (x[i] <<% s) | (x[i - 1] >> (64 - s))
+    }
+    base := u128(1) << 64
+    mask := base - 1
+    vtop := u128(up(b, n - 1))
+    vnext := u128(up(b, n - 2))
     j := m + 1
     while j > 0 {
         j -= 1
-        num := (u64(u[j + n]) << 32) | u64(u[j + n - 1])
+        num := (u128(up(l, j + n)) << 64) | u128(up(l, j + n - 1))
         qhat := num / vtop
         rhat := num % vtop
-        while qhat >= base or qhat * vnext > ((rhat << 32) | u64(u[j + n - 2])) {
+        while qhat >= base or qhat * vnext > ((rhat << 64) | u128(up(l, j + n - 2))) {
             qhat -= 1
             rhat += vtop
             if rhat >= base { break }
         }
-        // u[j..j + n] -= qhat * v.
-        carry: u64 = 0
-        borrow: u64 = 0
+        // l[j..j + n] -= qhat * b.
+        carry: u128 = 0
+        borrow: u128 = 0
         for i in 0..n {
-            p := qhat * u64(v[i]) + carry
-            carry = p >> 32
-            t := u64(u[i + j]) + base - (p & 0xFFFF_FFFF) - borrow
-            u[i + j] = t.wrap(u32)
-            borrow = 1 - (t >> 32)
+            p := qhat * u128(b[i]) + carry
+            carry = p >> 64
+            t := u128(l[i + j]) + base - (p & mask) - borrow
+            l[i + j] = t.wrap(u64)
+            borrow = 1 - (t >> 64)
         }
-        t := u64(u[j + n]) + base - carry - borrow
-        u[j + n] = t.wrap(u32)
-        if 1 - (t >> 32) > 0 {
+        t := u128(l[j + n]) + base - carry - borrow
+        l[j + n] = t.wrap(u64)
+        if 1 - (t >> 64) > 0 {
             // qhat was one too large: add the divisor back.
             qhat -= 1
-            c: u64 = 0
+            c: u128 = 0
             for i in 0..n {
-                sum := u64(u[i + j]) + u64(v[i]) + c
-                u[i + j] = sum.wrap(u32)
-                c = sum >> 32
+                sum := u128(l[i + j]) + u128(b[i]) + c
+                l[i + j] = sum.wrap(u64)
+                c = sum >> 64
             }
-            u[j + n] = u[j + n] +% c.wrap(u32)
+            l[j + n] = l[j + n] +% c.wrap(u64)
         }
-        qs[j] = qhat.wrap(u32)
+        qs[j] = qhat.wrap(u64)
     }
-    // The remainder is u[0..n] >> s.
-    r.reserve(n)
-    for i in 0..n {
-        x := u[i]
-        if s > 0 { x = (x >> s) | (u[i + 1] <<% (32 - s)) }
-        r.push(x)
-    }
-    return (q: q, r: r)
+    // What is left below the divisor's length is the remainder.
+    u.truncate(n)
+    return
+}
+
+// The limbs of `b`, copied from `a`'s allocator if they share memory with `z` (or `r`).
+divisor :: fn(z: ^const Int, b: Int, other: ?^const Int) -> (limbs: []const u64, copy: List(u64)) needs Alloc {
+    shared := b.limbs.ptr is z.limbs.ptr or (if r := other { b.limbs.ptr is r.limbs.ptr } else { false })
+    if not shared { return (limbs: b.limbs.items, copy: empty(z.alloc)) }
+    c := empty(z.alloc)
+    c.extend(b.limbs.items)
+    return (limbs: c.items, copy: c)
 }
 
 /// Makes `z` the quotient `z / b`, truncated toward zero, and `r` the remainder, which
@@ -667,44 +650,54 @@ mag_divrem :: fn(alloc: Allocator, a, b: []const u32) -> (q: List(u32), r: List(
 /// Dividing by zero traps.
 pub div_rem :: fn(z: ^Int, b: Int, r: ^Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
-    qr := mag_divrem(z.alloc, z.limbs.items, b.limbs.items)
-    rem := qr.r
+    d := divisor(z, b, r)
+    defer d.copy.deinit()
+    q := empty(z.alloc)
+    divrem_mag(&z.limbs, d.limbs, &q)
     negative := z.negative
-    replace(r, rem, negative)
-    replace(z, qr.q, negative is not b.negative)
+    replace(r, z.limbs, negative)
+    z.limbs = q
+    z.negative = negative is not b.negative
+    norm(z)
     return
 }
 
 /// Makes `z` the quotient `z / b`, truncated toward zero. Dividing by zero traps.
 pub div :: fn(z: ^Int, b: Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
-    qr := mag_divrem(z.alloc, z.limbs.items, b.limbs.items)
-    qr.r.deinit()
-    replace(z, qr.q, z.negative is not b.negative)
+    d := divisor(z, b, null)
+    defer d.copy.deinit()
+    q := empty(z.alloc)
+    divrem_mag(&z.limbs, d.limbs, &q)
+    replace(z, q, z.negative is not b.negative)
     return
 }
 
 /// Makes `z` the remainder of `z / b`, which has the sign of `z`. Dividing by zero traps.
 pub rem :: fn(z: ^Int, b: Int) needs Alloc {
     if b.limbs.len is 0 { trap("std/big: division by zero") }
-    qr := mag_divrem(z.alloc, z.limbs.items, b.limbs.items)
-    qr.q.deinit()
-    replace(z, qr.r, z.negative)
+    d := divisor(z, b, null)
+    defer d.copy.deinit()
+    q := empty(z.alloc)
+    defer q.deinit()
+    divrem_mag(&z.limbs, d.limbs, &q)
+    norm(z)
     return
 }
 
 // |z| /= d, returning the remainder.
-div_limb :: fn(z: ^Int, d: u32) -> u32 {
-    rem: u64 = 0
-    i := z.limbs.len
+div_limb :: fn(z: ^Int, d: u64) -> u64 {
+    rem: u128 = 0
+    l := z.limbs.items
+    i := l.len
     while i > 0 {
         i -= 1
-        cur := (rem << 32) | u64(z.limbs[i])
-        z.limbs[i] = (cur / u64(d)).wrap(u32)
-        rem = cur % u64(d)
+        cur := (rem << 64) | u128(l[i])
+        l[i] = (cur / u128(d)).wrap(u64)
+        rem = cur % u128(d)
     }
     norm(z)
-    return rem.wrap(u32)
+    return rem.wrap(u64)
 }
 
 /// Makes `z` the power `z^e` modulo `m`, from 0 to `m` - 1. `e` must not be negative and
@@ -723,7 +716,7 @@ pub pow_mod :: fn(z: ^Int, e: Int, m: Int) needs Alloc {
         i -= 1
         mul(z, z^)
         rem(z, m)
-        if (e.limbs[i / 32] >> (i % 32).wrap(u32)) & 1 is 1 {
+        if (e.limbs[i / 64] >> (i % 64).wrap(u32)) & 1 is 1 {
             mul(z, base)
             rem(z, m)
         }
@@ -782,8 +775,8 @@ new_in :: fn(a: Allocator) -> Int => Int(negative: false, limbs: empty(a), alloc
 /// Makes `z` the product `z * 2^n`.
 pub shl :: fn(z: ^Int, n: usize) needs Alloc {
     if z.limbs.len is 0 or n is 0 { return }
-    whole := n / 32
-    bits := (n % 32).wrap(u32)
+    whole := n / 64
+    bits := (n % 64).wrap(u32)
     l := &z.limbs
     old := l.len
     l.reserve(whole + 1)
@@ -793,7 +786,7 @@ pub shl :: fn(z: ^Int, n: usize) needs Alloc {
     while i > 0 {
         i -= 1
         x := l[i]
-        if bits > 0 { l[i + whole + 1] |= x >> (32 - bits) }
+        if bits > 0 { l[i + whole + 1] |= x >> (64 - bits) }
         l[i + whole] = x <<% bits
     }
     for k in 0..whole { l[k] = 0 }
@@ -805,8 +798,8 @@ pub shl :: fn(z: ^Int, n: usize) needs Alloc {
 /// signed integer).
 pub shr :: fn(z: ^Int, n: usize) needs Alloc {
     if z.limbs.len is 0 or n is 0 { return }
-    whole := n / 32
-    bits := (n % 32).wrap(u32)
+    whole := n / 64
+    bits := (n % 64).wrap(u32)
     l := z.limbs.items
     // A negative number rounds down: one more when bits that are shifted out are set.
     lost := false
@@ -814,14 +807,14 @@ pub shr :: fn(z: ^Int, n: usize) needs Alloc {
         for i in 0..whole.min(l.len) {
             if l[i] is not 0 { lost = true }
         }
-        if bits > 0 and whole < l.len and l[whole] & ((u32(1) << bits) - 1) is not 0 { lost = true }
+        if bits > 0 and whole < l.len and l[whole] & ((u64(1) << bits) - 1) is not 0 { lost = true }
     }
     if whole >= l.len {
         z.limbs.clear()
     } else {
         for i in whole..l.len {
             x := l[i] >> bits
-            if bits > 0 and i + 1 < l.len { x |= l[i + 1] <<% (32 - bits) }
+            if bits > 0 and i + 1 < l.len { x |= l[i + 1] <<% (64 - bits) }
             l[i - whole] = x
         }
         z.limbs.truncate(l.len - whole)
@@ -830,7 +823,7 @@ pub shr :: fn(z: ^Int, n: usize) needs Alloc {
     norm(z)
     if lost {
         z.negative = false
-        one := [1]u32(1)
+        one := [1]u64(1)
         mag_add(z, one[..])
         z.negative = negative
     }
@@ -844,14 +837,14 @@ pub shr :: fn(z: ^Int, n: usize) needs Alloc {
 DIGITS :: "0123456789abcdefghijklmnopqrstuvwxyz"
 
 // The largest power of `base` that fits in a limb, and its exponent.
-chunk :: fn(base: u32) -> (power: u32, digits: usize) {
-    p := u64(base)
+chunk :: fn(base: u32) -> (power: u64, digits: usize) {
+    p := u128(base)
     k: usize = 1
-    while p * u64(base) <= 0xFFFF_FFFF {
-        p *= u64(base)
+    while p * u128(base) <= u128(@max_value(u64)) {
+        p *= u128(base)
         k += 1
     }
-    return (power: p.wrap(u32), digits: k)
+    return (power: p.wrap(u64), digits: k)
 }
 
 /// Appends `a` in `base` (2 to 36, lowercase letters above 9; a trap otherwise) to
@@ -866,7 +859,7 @@ pub write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc {
     defer work.deinit()
     parts := empty(a.alloc)
     defer parts.deinit()
-    parts.reserve(a.limbs.len * 32 / c.digits + 1)
+    parts.reserve(a.limbs.len * 64 / c.digits + 1)
     while work.limbs.len > 0 { parts.push(div_limb(&work, c.power)) }
     out.reserve(parts.len * c.digits)
     i := parts.len
@@ -874,11 +867,11 @@ pub write :: fn(a: Int, out: ^List(u8), base: u32 = 10) needs Alloc {
     while i > 0 {
         i -= 1
         v := parts[i]
-        digits: [32]u8 = ---
+        digits: [64]u8 = ---
         n: usize = 0
         while v > 0 {
-            digits[n] = DIGITS[v % base]
-            v /= base
+            digits[n] = DIGITS[v % u64(base)]
+            v /= u64(base)
             n += 1
         }
         if not first {
@@ -922,8 +915,8 @@ pub parse :: fn(text: string, base: u32 = 10) -> ParseError!Int needs Alloc {
     c := chunk(base)
     z := new()
     // Gather up to c.digits digits at a time: z = z * base^k + value.
-    acc: u32 = 0
-    mult: u32 = 1
+    acc: u64 = 0
+    mult: u64 = 1
     count: usize = 0
     while i < text.len {
         ch := text[i]
@@ -940,8 +933,8 @@ pub parse :: fn(text: string, base: u32 = 10) -> ParseError!Int needs Alloc {
             z.deinit()
             return !.Syntax(i)
         }
-        acc = acc * base + d
-        mult *= base
+        acc = acc * u64(base) + u64(d)
+        mult *= u64(base)
         count += 1
         if count % c.digits is 0 {
             push_digits(&z, mult, acc)
@@ -959,9 +952,9 @@ pub parse :: fn(text: string, base: u32 = 10) -> ParseError!Int needs Alloc {
 }
 
 // z = z * mult + value.
-push_digits :: fn(z: ^Int, mult: u32, value: u32) needs Alloc {
+push_digits :: fn(z: ^Int, mult: u64, value: u64) needs Alloc {
     mul_limb(z, mult)
-    one := [1]u32(value)
+    one := [1]u64(value)
     if value > 0 { mag_add(z, one[..]) }
     return
 }

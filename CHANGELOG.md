@@ -73,8 +73,12 @@ Versions and what each kind of change means are described in
 - Scalar named constants (integers, floats, `bool`) are compiled to their values instead
   of loads from static storage, so the C compiler folds them: a constant in a hot loop no
   longer costs a memory access.
-- `HashMap.entry` inlines its lookup, `io.read_to_list` appends each read in one block,
-  and the inner loops of `std/big` keep their slices in locals.
+- **`std/big` works in limbs of 64 bits**, with 128-bit intermediates, and divides in
+  place: long division shifts only the limbs its quotient estimates need, instead of
+  copying both operands shifted, and the dividend's memory becomes the remainder. The
+  pidigits benchmark (10,000 digits) runs in 1.2 s instead of 3.6 s.
+- `HashMap.entry` inlines its lookup, and `io.read_to_list` appends each read in one
+  block.
 - **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
   after a call that may free or move the memory a pointer or slice points into on some
   path, for any container with contracts and for functions whose bodies grow a list,
