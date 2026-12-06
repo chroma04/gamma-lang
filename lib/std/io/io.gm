@@ -118,11 +118,15 @@ trim_cr :: fn(line: []u8) -> string {
 
 /// Reads all of `In` into `out`, appending. A failure to grow the list is `.NoSpace`.
 pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
-    buf: [4096]u8 = ---
     while true {
-        n := try In.read(buf[..])
+        // Straight into the list's spare room, asking for as much as the list holds
+        // (64 KiB at least), so that a large input takes few reads and the list grows
+        // by doubling.
+        room := out.len.max(65536)
+        out.reserve(room)
+        n := try In.read(out.ptr[out.len..out.len + room])
         if n is 0 { return }
-        out.extend(buf[0..n])
+        out.items = out.ptr[0..out.len + n]
     }
 }
 

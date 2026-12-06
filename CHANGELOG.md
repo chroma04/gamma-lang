@@ -61,6 +61,16 @@ Versions and what each kind of change means are described in
   the C programs in `bench/game/README.md`.
 - `Arena.reset` (`std/arena`) empties an arena for reuse, keeping its latest chunk, so a
   loop that fills and empties an arena stops going back to the heap.
+- `v.swizzle(idx)` on vectors of `u8` or `i8` lanes (§5.6.2): the lanes of `v` at
+  indices known only at run time, 0 where an index is past the last lane. For 16 lanes it
+  is one `pshufb` on x86 with SSSE3 (`CFLAGS=-mssse3` or a later `-march`), and a loop
+  elsewhere. fannkuch-redux keeps its permutations in vectors with it: 3.8 s, down from
+  8.6 s, against 2.3 s for the fastest C program.
+- Allocators may have a `remap` (§15.2): moving a block to one of a new size more cheaply
+  than a new block and a copy. The heap allocator's uses `realloc`, which moves the pages
+  of a large block, and `List` asks for it before copying (§21.5), so growing a list to a
+  gigabyte costs a fraction of the time it did. Allocators built with `AllocVtable(…)`
+  without it keep working.
 
 ### Changed
 
@@ -77,8 +87,9 @@ Versions and what each kind of change means are described in
   place: long division shifts only the limbs its quotient estimates need, instead of
   copying both operands shifted, and the dividend's memory becomes the remainder. The
   pidigits benchmark (10,000 digits) runs in 1.2 s instead of 3.6 s.
-- `HashMap.entry` inlines its lookup, and `io.read_to_list` appends each read in one
-  block.
+- `str.find` with a one-byte needle compares 32 bytes at a time.
+- `HashMap.entry` inlines its lookup, and `io.read_to_list` reads straight into the spare
+  room of the list.
 - **The `stale-element-pointer` lint is the dead-value analysis in may-mode.** It reports a use
   after a call that may free or move the memory a pointer or slice points into on some
   path, for any container with contracts and for functions whose bodies grow a list,

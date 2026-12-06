@@ -5,7 +5,6 @@
 //!     gamma build --mode=fast knucleotide.gm && ./knucleotide < in.fa
 
 io :: import "std/io"
-str :: import "std/str"
 hm :: import "std/collections/hash_map"
 thread :: import "std/thread"
 
@@ -14,7 +13,7 @@ new_counts :: fn() -> Counts needs Alloc => hm.hash_map_with(K: u64, u32, hash_k
 /// A k-nucleotide is packed two bits a base into a `u64` (k ≤ 32).
 Counts :: hm.HashMap(u64, u32, hash_key, same_key)
 
-hash_key :: fn(key: ^const u64, seed: u64) -> u64 => key^ ~ (key^ >> 7)
+hash_key :: fn(key: ^const u64, _seed: u64) -> u64 => key^ ~ (key^ >> 7)
 
 same_key :: fn(a, b: ^const u64) -> bool => a^ is b^
 

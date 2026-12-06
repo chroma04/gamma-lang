@@ -1,0 +1,3 @@
+# The Benchmarks Game program bench/game/binarytrees.gm on a small input.
+example: ../bench/game/binarytrees.gm
+args: 10

@@ -59,3 +59,5 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
   blocks, template forwarding; nested helpers dropped (numbers)
 - 083 s96 dogfooding `#simd` (std/str find, std/json strings; deflate dropped) and `[E]T`
   (lexer, interp filter, doc); Debug cgen fixes for vector fill and mask tests (numbers)
+- 086 s102 Benchmarks Game (bench/game): regex lazy DFA, const folding, big 64-bit limbs,
+  allocator `remap`, `v.swizzle`, one-byte `str.find`; all 10 within 2× of C (ivybridge)

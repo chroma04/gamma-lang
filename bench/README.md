@@ -5,6 +5,9 @@ operations (`gamma bench bench/`, which CI runs on every pull request and compar
 base branch), and `programs/` holds small programs for counting instructions, which exercise the interpreter's call, effect and allocation paths.
 Each prints one number (a checksum), so a run is also a sanity check.
 
+`game/` holds the problems of the Computer Language Benchmarks Game, timed against the
+fastest C programs: see [`game/README.md`](game/README.md).
+
 | Program | What it does |
 |---|---|
 | `programs/empty.gm` | Prints a constant: the cost of starting up, to subtract from the others. |

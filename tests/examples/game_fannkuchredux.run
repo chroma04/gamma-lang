@@ -1,0 +1,3 @@
+# The Benchmarks Game program bench/game/fannkuchredux.gm on a small input.
+example: ../bench/game/fannkuchredux.gm
+args: 7

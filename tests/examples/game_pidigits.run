@@ -1,0 +1,3 @@
+# The Benchmarks Game program bench/game/pidigits.gm on a small input.
+example: ../bench/game/pidigits.gm
+args: 30

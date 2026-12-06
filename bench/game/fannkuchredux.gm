@@ -20,29 +20,41 @@ Work :: struct {
     max_flips: u32 = 0
 }
 
-/// The number of flips until the permutation `p` starts with 0.
-flips :: fn(p: ^const [MAX_N]u8) -> u32 {
-    first := usize(p[0])
-    if first is 0 { return 0 }
-    q := p^
+/// A permutation of up to 16 elements, one per lane.
+V :: #simd [16]u8
+
+RAMP :: V(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
+
+/// The number of flips until the permutation `p` starts with 0. A flip of the first
+/// `f + 1` elements is the swizzle that takes lane `f - j` to lane `j` for `j <= f`.
+flips :: fn(p: V) -> u32 {
+    v := p
+    first := v.swizzle(V(fill: 0))
     count: u32 = 0
-    while first is not 0 {
-        // Reverse q[0..=first]; the old first element lands at index `first`.
-        lo: usize = 1
-        hi := first - 1
-        while lo < hi {
-            t := q[lo]
-            q[lo] = q[hi]
-            q[hi] = t
-            lo += 1
-            hi -= 1
-        }
-        next := usize(q[first])
-        q[first] = first.wrap(u8)
-        first = next
+    while first[0] is not 0 {
+        reverse := first.lanes_ge(RAMP).select(first -% RAMP, RAMP)
+        // The next first element is known before the flip is done.
+        first = v.swizzle(first)
+        v = v.swizzle(reverse)
         count += 1
     }
     return count
+}
+
+/// The swizzles that advance a permutation: `shifts[k]` rotates the first 2, 3, …, k + 1
+/// elements left by one in turn, which is the step when the counts below level `k` have
+/// run out.
+shifts :: fn() -> [MAX_N]V {
+    out := [MAX_N]V(fill: RAMP)
+    m := [MAX_N]u8(fill: 0)
+    for j in 0..MAX_N { m[j] = j.wrap(u8) }
+    for k in 1..MAX_N {
+        first := m[0]
+        for j in 0..k { m[j] = m[j + 1] }
+        m[k] = first
+        out[k] = V(m)
+    }
+    return out
 }
 
 /// Runs blocks of permutations until there are none left.
@@ -51,6 +63,7 @@ worker :: fn(w: ^Work) needs Sys {
     fact: [MAX_N + 1]u64 = ---
     fact[0] = 1
     for i in 1..=n { fact[i] = fact[i - 1] * u64(i) }
+    shift := shifts()
     checksum: i64 = 0
     max_flips: u32 = 0
     while true {
@@ -61,7 +74,7 @@ worker :: fn(w: ^Work) needs Sys {
         // The permutation numbered `start`, and the rotation counts that lead to it.
         p: [MAX_N]u8 = ---
         count: [MAX_N]u8 = ---
-        for i in 0..n { p[i] = i.wrap(u8) }
+        for i in 0..MAX_N { p[i] = i.wrap(u8) }
         idx := start
         i := n - 1
         while i > 0 {
@@ -74,29 +87,24 @@ worker :: fn(w: ^Work) needs Sys {
             i -= 1
         }
 
+        perm := V(p)
         index := start
         while true {
-            f := flips(&p)
+            f := flips(perm)
             checksum += if index % 2 is 0 { i64(f) } else { -i64(f) }
             if f > max_flips { max_flips = f }
             index += 1
             if index >= end { break }
 
-            // The next permutation: rotate p[0..=k] left by one for the first level k
-            // whose count has not run out, resetting the counts below it.
-            first := p[1]
-            p[1] = p[0]
-            p[0] = first
+            // The next permutation: the first level k whose count has not run out
+            // advances, and the counts below it start again.
             k: usize = 1
-            count[1] += 1
-            while usize(count[k]) > k {
+            while usize(count[k]) >= k {
                 count[k] = 0
                 k += 1
-                p0 := p[0]
-                for j in 0..k { p[j] = p[j + 1] }
-                p[k] = p0
-                count[k] += 1
             }
+            count[k] += 1
+            perm = perm.swizzle(shift[k])
         }
     }
     w.mutex.lock()

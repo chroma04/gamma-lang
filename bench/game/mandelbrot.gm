@@ -10,8 +10,6 @@ thread :: import "std/thread"
 F8 :: #simd [8]f64
 U8x8 :: #simd [8]u8
 
-MAX_ITER :: 50
-
 /// The pixel bits of one byte, most significant first.
 BITS :: U8x8(128, 64, 32, 16, 8, 4, 2, 1)
 
@@ -23,7 +21,7 @@ Work :: struct {
 }
 
 /// Eight pixels of the row with imaginary part `ci`, with real parts `cr`, as one byte:
-/// a bit is set when its point has not escaped after `MAX_ITER` iterations. Once a point
+/// a bit is set when its point has not escaped after 7 rounds of 7 iterations. Once a point
 /// escapes its magnitude only grows (to infinity, then NaN), so the test can wait for the
 /// end, and the loop stops early, every 7 iterations, when all eight have escaped.
 pixel_byte :: fn(cr: F8, ci: f64) -> u8 {

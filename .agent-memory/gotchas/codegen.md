@@ -14,3 +14,5 @@
   avoid temporaries that only copy (decisions/068, 069).
 - A new intrinsic used by `lib/core` needs a two-stage build + seed refresh
   (docs/contributing.md "The bootstrap seed"). After cgen changes, refresh the seed.
+- Fast builds target baseline x86-64 (SSE2): no pshufb/AVX unless `CFLAGS=-march=…`; compare
+  with C built `-march=ivybridge` only under the same flag (086). `swizzle` falls back to a loop.

@@ -44,6 +44,16 @@ Before flagging, check "Settled" below: those are decided.
   worker); procedure now in docs/contributing.md. Watch.
 
 
+- Benchmarks Game (s102, decisions/086). Fixed: named scalar constants not folded
+  (lowered to values), no realloc for growing buffers (allocator `remap`), regex and
+  bigint slowness, no run-time byte shuffle (`v.swizzle`), one-byte `str.find` (32 lanes).
+  Still open, flag if recurs: `index_of` on `[]u8` is a plain loop (3.3 GB/s; callers
+  must know to use `str.find`; core generics cannot specialize on `T is u8`);
+  `#simd` code needs `CFLAGS=-march=…` to get SSSE3+ (Gamma targets baseline x86-64):
+  candidate `gamma build --cpu=native|x86-64-v2`; mask `first()` still missing (C used
+  movemask+ctz in fannkuch's count step); arena allocation through `Alloc.current()`
+  vtable costs binary-trees ~12% (devirtualization idea, 086).
+
 ## Settled — do not re-flag (reason)
 - `N: usize` in a type's parameters vs `N :: usize` in a function's (s89 trial 2): user
   decided "fine as is". The primer states the asymmetry.

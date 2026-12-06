@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-05, s101)
+## State (2026-12-06, s102)
 - `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -26,16 +26,14 @@
   example per starter row (examples/README.md). s92 refactor sweep. s93 design review
   (082, PR #153). s96 dogfooding `#simd`/`[E]T` (083).
   s97 0.5.0 release prep: Unreleased became 0.5.0 with a Breaking section (11 entries).
-  s98 compile-time memory safety (084, user-approved): plan doc + phase 1 = spec §15.6
-  dead values, compiler/check/dead.gm; literal `&a` into `?^T` bug fixed (PR #157). Then
-  phase 2 = §15.7 contracts `#tied`/`#invalidates`, Owned(root, path) anchors, `with`
-  regions, std annotated, seed refreshed (two-stage build, 084); phase 3: lint
-  stale-element-pointer = engine in may-mode (check/dead_lint.gm), lint/stale.gm gone,
-  new allow-by-default rules missing-invalidates/missing-tied (PR #158).
+  s98 compile-time memory safety (084): §15.6 dead values (check/dead.gm), §15.7 contracts
+  `#tied`/`#invalidates`, lint stale-element-pointer on the engine (PRs #157, #158).
   s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
   s100 Safe C lessons (085): difftest dead-value oracle (tools/difftest/memory; found 2
   spec/checker issues, fixed), constant bounds §7.9, no std handle pool (guide idiom).
   s101 agent CLI follow-ups (079): JSON diagnostics' `spec` field, `gamma doc --brief`.
+  s102 Benchmarks Game (086): bench/game/, regex lazy DFA, std/big 64-bit limbs, allocator
+  `remap` (+`@heap_remap`, seed refreshed), `v.swizzle`; all within 2× of C with ivybridge.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
@@ -52,6 +50,8 @@
    language. Performance §2 is empty (077).
 2. roadmap/bugs.md: small open bugs, good for a short session.
 3. spec-notes/pain-points.md "Open": flag to the user before acting on the big one.
+4. Perf candidates from 086 (only with evidence): `--cpu` build option (SIMD needs
+   SSSE3+), mask `first()`, `Alloc.current()` devirtualization (binary-trees 1.84×).
 
 ## Map
 - roadmap/        next.md (all open work, prioritized) · bugs.md (open bugs, allowed

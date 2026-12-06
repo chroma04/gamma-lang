@@ -129,6 +129,12 @@ vector_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, res_ty, t0
                 dst[(j - ops) * sz..(j - ops + 1) * sz].copy_from(src[r * sz..(r + 1) * sz])
             }
         }
+        .Swizzle => {
+            for i in 0..dst.len {
+                k := us(v[1][i])
+                dst[i] = if k < dst.len { v[0][k] } else { 0 }
+            }
+        }
         _ => return !m.unsupported(span, "this vector builtin")
     }
 }

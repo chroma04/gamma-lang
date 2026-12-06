@@ -1,6 +1,7 @@
-// std/str: `find` on strings long enough for its sixteen-bytes-at-a-time search agrees
-// with a byte-by-byte search, for matches in every position relative to the chunks,
-// needles whose first or last byte occurs often, and needles that run off the end.
+// std/str: `find` on strings long enough for its sixteen-bytes-at-a-time search (and its
+// 32-bytes-at-a-time search for a one-byte needle) agrees with a byte-by-byte search, for
+// matches in every position relative to the chunks, needles whose first or last byte
+// occurs often, and needles that run off the end.
 str :: import "std/str"
 
 naive :: fn(s, needle: string) -> ?usize {

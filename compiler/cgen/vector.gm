@@ -238,7 +238,7 @@ vec_blend :: fn(fg: ^FnGen, t: Ty, m: string, a: string, b: string) -> string ne
 is_vector_builtin :: fn(op: tir.Builtin) -> bool => match op {
     .LaneEq, .LaneNe, .LaneLt, .LaneLe, .LaneGt, .LaneGe, .ReduceSum, .ReduceMin, .ReduceMax => true
     .MaskAll, .MaskAny, .MaskCount, .Select, .LaneMin, .LaneMax, .LaneAbs, .LaneConvert, .LaneMap(_) => true
-    .Shuffle(_), .VecLoad, .VecStore => true
+    .Shuffle(_), .Swizzle, .VecLoad, .VecStore => true
     _ => false
 }
 
@@ -254,6 +254,7 @@ vector_builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builti
         .LaneConvert => return fg.vec_convert(t, tys[0], vals[0])
         .LaneMap(lop) => return try fg.vec_lane_map(span, t, lop, tys[0], vals[0])
         .Shuffle(_) => return fg.vec_shuffle(t, tys[0], vals, lanes)
+        .Swizzle => return fg.vec_swizzle(t, tys[1], vals[0], vals[1])
         _ => return fg.vec_load_store(span, t, op, tys, vals)
     }
 }
@@ -426,6 +427,28 @@ vec_shuffle :: fn(fg: ^FnGen, t: Ty, xt: Ty, vals: []const string, lanes: []cons
         fg.linef("memcpy((uint8_t *)&{} + {}, (uint8_t *)&{} + {} * {}, {});", res, u64(j) * bytes, src, k % vp.n, bytes, bytes)
     }
     fg.line("#endif")
+    return res
+}
+
+/// `v.swizzle(idx)` on byte lanes: one byte shuffle (`pshufb`) for 16 lanes on x86 with
+/// SSSE3, where an index with its top bit set gives 0, so indices of 16 and above get it;
+/// a loop over byte arrays elsewhere.
+vec_swizzle :: fn(fg: ^FnGen, t: Ty, it: Ty, v: string, idx: string) -> string needs sema.Load {
+    n := vec_parts(fg, t).n
+    va := fg.vec_load(t, v)
+    vi := fg.vec_load(it, idx)
+    res := fg.tmp_uninit(t)
+    if n is 16 {
+        fg.line("#if defined(__SSSE3__)")
+        b := str.format("b{}", fg.fresh())
+        fg.linef("{{ typedef char {} __attribute__((vector_size(16))); {} r = __builtin_ia32_pshufb128(({}){}, ({}){} | ({})({} > 15)); memcpy(&{}, &r, 16); }}", b, b, b, va, b, vi, b, vi, res)
+        fg.line("#else")
+    }
+    i := str.format("i{}", fg.fresh())
+    fg.linef("{{ uint8_t a[{}], x[{}], r[{}]; memcpy(a, &{}, {}); memcpy(x, &{}, {});", n, n, n, va, n, vi, n)
+    fg.linef("for (size_t {} = 0; {} < {}; {}++) r[{}] = x[{}] < {} ? a[x[{}] & {}] : 0;", i, i, n, i, i, i, n, i, n - 1)
+    fg.linef("memcpy(&{}, r, {}); }}", res, n)
+    if n is 16 { fg.line("#endif") }
     return res
 }
 
