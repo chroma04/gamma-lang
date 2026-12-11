@@ -1474,9 +1474,8 @@ program (it keeps them when `Loader.parsed` is set), not a second parse of the f
 Rules that read the checked program are in `checked.gm` (unused
 locals and declarations, variables that never change, comparisons with a known result; and,
 from `check.possible_dead_values`, the `stale-element-pointer`, `missing-invalidates` and
-`missing-tied` rules), `copy.gm` (the `mutated-copy` rule: locals holding a copy of a list or map that are changed as
-if they were the original) and `present.gm` (the `present-only-binding` rule: `match` arms
-whose present-only bindings leave the absent case to a catch-all arm). Addresses of locals
+`missing-tied` rules), and `copy.gm` (the `mutated-copy` rule: locals holding a copy of a list or map that are
+changed as if they were the original). Addresses of locals
 kept where they outlive the local are a compile error where certain (§15.1,
 `check/dangling.gm`) and the `dangling-address` lint where likely; uses of pointers certainly
 freed or past their local's scope, or used after a call declared `#invalidates`, are compile errors as well (§15.6, §15.7, `check/dead.gm`). `lint.gm` holds the table

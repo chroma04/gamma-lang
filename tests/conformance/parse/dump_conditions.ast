@@ -6,17 +6,17 @@
           (expr
             (if
               (branch
-                (cond (bind (bind-whole user) (call (ident find) (ident id))))
+                (cond (bind (bind user) (call (ident find) (ident id))))
                 (block))))
           (expr
             (if
               (branch
-                (cond (bind (path (dot Circle) (args (bind-whole r))) (ident shape)))
+                (cond (bind (path (dot Circle) (args (bind r))) (ident shape)))
                 (block))))
           (expr
             (if
               (branch
-                (cond (binary < (ident x) (int 3)) (bind (bind-whole y) (call (ident foo)))
+                (cond (binary < (ident x) (int 3)) (bind (bind y) (call (ident foo)))
                   (call (ident bar) (ident y)))
                 (block))))
           (expr
@@ -32,19 +32,19 @@
           (expr
             (if
               (branch
-                (cond (bind (err (bind-whole e)) (call (ident f))))
+                (cond (bind (err (bind e)) (call (ident f))))
                 (block))))
           (expr
             (if
               (branch
                 (cond
-                  (bind (path (ident Point) (args (bind-whole x) (named y (lit (int 0)))))
+                  (bind (path (ident Point) (args (bind x) (named y (lit (int 0)))))
                     (ident p)))
                 (block))))
           (expr
             (if
               (branch
-                (cond (bind (tuple (bind-whole a) (bind-whole b)) (call (ident pair))))
+                (cond (bind (tuple (bind a) (bind b)) (call (ident pair))))
                 (block))))
           (expr
             (if
@@ -54,9 +54,9 @@
           (expr
             (if
               (branch
-                (cond (bind (bind-whole v) (paren (binary or (ident t) (int 0)))) (ident w))
+                (cond (bind (bind v) (paren (binary or (ident t) (int 0)))) (ident w))
                 (block))))
-          (while (cond (bind (bind-whole line) (call (field (ident reader) next)))) (block))
+          (while (cond (bind (bind line) (call (field (ident reader) next)))) (block))
           (while (cond (ident x) (unary not (ident y))) (block))
           (expr
             (if
@@ -85,7 +85,7 @@
                 (cond (binary is (ident x) (dot A)))
                 (block))))
           (expr
-            (for (pats (bind-whole i))
+            (for (pats (bind i))
               (binary .. (int 0)
                 (paren
                   (if

@@ -4,7 +4,7 @@
       (fn (params)
         (block
           (expr
-            (for (label outer) (pats (bind-whole a)) (ident xs)
+            (for (label outer) (pats (bind a)) (ident xs)
               (block
                 (expr (break (label outer)))
                 (expr (continue (label outer)))
@@ -23,7 +23,7 @@
               (block
                 (expr (break (label w) (tuple))))))
           (binding var x
-            (for (pats (bind-whole a)) (ident xs)
+            (for (pats (bind a)) (ident xs)
               (block
                 (expr (break (ident a))))))
           (binding var g

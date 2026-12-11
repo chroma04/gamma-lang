@@ -333,7 +333,7 @@ plain_names :: fn(pat: ^const ast.Pattern) -> ?[]ast.Ident needs Alloc {
     for a in args {
         if a.name is not null { return null }
         match a.pat.kind {
-            .Whole(id) => names.push(id),
+            .Bind(id) => names.push(id),
             .Wildcard => names.push(ast.Ident(name: "_", span: a.pat.span)),
             _ => return null,
         }

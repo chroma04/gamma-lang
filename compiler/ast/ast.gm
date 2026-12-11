@@ -701,10 +701,8 @@ pub Pattern :: struct {
 pub PatternKind :: enum {
     /// `_`
     Wildcard,
-    /// A name the checker binds where it reads an expression as a pattern (§9.2).
+    /// A bare identifier: binds any value as it is (§9.2, §9.3).
     Bind(Ident),
-    /// A bare identifier in a written pattern, which binds any value as it is (§9.3).
-    Whole(Ident),
     /// An integer, character, string or bool literal, optionally negated: `Int`, `Str`,
     /// `Bool`, or a `Unary` `Neg` of an `Int` or `Float`.
     Lit(^Expr),

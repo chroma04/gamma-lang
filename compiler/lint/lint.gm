@@ -288,14 +288,6 @@ finding_diag :: fn(sm: ^const source.SourceMap, f: ^const Finding, sites: ^hash_
             check.add_dangling_notes(&d, name, local);
             return d
         }
-        .PresentOnlyBinding(span, name, catch_all, is_result) => {
-            value := if is_result { "a success value" } else { "a present value" };
-            absent := if is_result { "an error" } else { "`null`" };
-            d := lint_diag(span, "present-only-binding", str.format("`{}` matches only {}, so {} here goes to the catch-all arm", name, value, absent));
-            d.add_label(catch_all, str.format("{} is matched here", absent));
-            d.add_note(str.format("a name in the position of an optional or a result below the top of a pattern matches only a present or success value (§9.3); add an arm for the other case (such as `.V(null)`), or write `?{}` to bind the value as it is", name));
-            return d
-        }
         .MutatedCopy(span, name, local, origin) => {
             src := text_of(sm, origin);
             d := lint_diag(span, "mutated-copy", str.format("this changes `{}`, a copy of `{}`, which does not see the change", name, src));

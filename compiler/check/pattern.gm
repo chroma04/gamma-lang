@@ -24,7 +24,7 @@ Pat :: tir.Pat
 /// checked.
 bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List(PatBind)) needs Load {
     match p.kind {
-        .Bind(name) => .Whole(name) => if ctx is not .IsTest and not bound(binds, name.name) {
+        .Bind(name) => if ctx is not .IsTest and not bound(binds, name.name) {
             id := cx.new_local(name.name, cx.s.tys.error(), false, name.span);
             cx.locals[id].origin = .Pattern;
             binds.push(PatBind(name: name.name, local: id, span: name.span))
@@ -55,22 +55,19 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         return tir.mk_pat(ty, .Wild, p.span)
     }
     // A bare name binds any value as it is (§9.3).
-    if .Whole(name) := p.kind {
+    if .Bind(name) := p.kind {
         return cx.bind_pattern(name, ty, ctx, binds, p.span)
     }
     if r? := cx.shape_pattern(p, ty, ctx, binds) { return r }
-    // Implicit unwrapping of optionals and results in refutable contexts (§9.3). A bare
-    // binding unwraps one level: against `??T` it binds the present `?T`.
+    // Patterns that test a value are matched against the present or successful value of
+    // an optional or a result (§9.3).
     if ctx is not .Irrefutable {
-        bare := p.kind is .Bind(_);
         match tys.kind(ty) {
             .Optional(inner) => if p.kind is not .Null and p.kind is not .Wildcard {
-                ip := if bare { cx.pattern_here(p, inner, ctx, binds) } else { cx.pattern(p, inner, ctx, binds) };
-                return tir.mk_pat(ty, .Some(ip), p.span)
+                return tir.mk_pat(ty, .Some(cx.pattern(p, inner, ctx, binds)), p.span)
             }
             .Result(_, ok) => if p.kind is not .Err(_) and p.kind is not .Wildcard {
-                ip := if bare { cx.pattern_here(p, ok, ctx, binds) } else { cx.pattern(p, ok, ctx, binds) };
-                return tir.mk_pat(ty, .Ok(ip), p.span)
+                return tir.mk_pat(ty, .Ok(cx.pattern(p, ok, ctx, binds)), p.span)
             }
             _ => {}
         }
@@ -135,7 +132,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
     wild := tir.mk_pat(ty, .Wild, span);
     match p.kind {
         .Wildcard => return wild,
-        .Bind(name) => .Whole(name) => return cx.bind_pattern(name, ty, ctx, binds, span),
+        .Bind(name) => return cx.bind_pattern(name, ty, ctx, binds, span),
         .Present(_) => .Success(_) => return cx.shape_pattern(p, ty, ctx, binds) or wild,
         .Null => {
             if tys.kind(ty) is not .Optional(_) {
@@ -379,7 +376,7 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
         shorthand: ?ast.Ident = null;
         if a.name is null {
             shorthand = match a.pat.kind {
-                .Bind(n) => .Whole(n) => n,
+                .Bind(n) => n,
                 _ => null,
             }
         }

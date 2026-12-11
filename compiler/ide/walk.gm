@@ -760,7 +760,6 @@ pattern :: fn(w: ^Walker, p: ^const ast.Pattern, ty: ?Ty, from: u32) needs Alloc
         .Wildcard => {}
         .Null => {}
         .Bind(id) => w.declare(id, .Variable, from),
-        .Whole(id) => w.declare(id, .Variable, from),
         .Lit(e) => w.expr(e),
         .Range(lo, hi, _) => {
             w.expr(lo);

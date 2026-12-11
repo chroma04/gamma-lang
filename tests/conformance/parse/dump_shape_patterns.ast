@@ -1,0 +1,19 @@
+(file
+  (item
+    (binding const f
+      (fn (params)
+        (block
+          (expr
+            (match
+              (ident v)
+              (arm (pats (bind a)) (ident a))
+              (arm (pats (path (dot Break) (args (bind label) (present (bind value)))))
+                (ident b))
+              (arm (pats (tuple (success (bind x)) (err (bind e)))) (ident c))
+              (arm (pats (present (present (bind y)))) (ident d))))
+          (expr
+            (if
+              (branch
+                (cond (bind (present (path (dot Some) (args (bind y)))) (ident w)))
+                (block
+                  (expr (ident d)))))))))))

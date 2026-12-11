@@ -31,7 +31,6 @@ pub Finding :: enum {
     /// A bare name below the top of a `match` arm's pattern, in the position of an
     /// optional (or of a result, if `is_result`), whose absent value (or error) no arm
     /// names, so that it goes to the catch-all arm at `catch_all`.
-    PresentOnlyBinding(span: source.Span, name: string, catch_all: source.Span, is_result: bool),
     /// Local `name` (declared at `local`) holds a copy of the place at `origin`, which keeps
     /// its elements in a buffer it resizes, and is changed at `span` as if it were the
     /// original.
@@ -345,7 +344,6 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
         .Block(b) => c.block_stmts(f, b.stmts),
         .Match(_, arms) => {
             for a in arms { c.binds(f, a.pat) }
-            if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[f], arms, &c.out) }
         }
         .If(x) => {
             for cp in x.cond {

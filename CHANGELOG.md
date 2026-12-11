@@ -150,6 +150,10 @@ Versions and what each kind of change means are described in
 
 ### Changed
 
+- The `present-only-binding` lint is removed: it reported a bare name that matched only a
+  present value, which no pattern does any more (a bare name binds the value as it is,
+  and `x?` says that it tests). An incomplete `match` still points at an `x?` that left
+  `null` uncovered.
 - `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
   elements at a time: about 3× faster on long slices.
 - A `break v` that gives a `with` its value is coerced to the `with`'s optional or

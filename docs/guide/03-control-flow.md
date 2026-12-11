@@ -56,7 +56,7 @@ greet :: fn(id: u32) needs Out {
 }
 ```
 
-Against an optional `?T`, a bare name matches **only a present value** and binds a `T`. Against a result `E!T` it matches only success. To bind an optional or a result as it is, absent or failed included, write `?` before the name: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(?label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label, _)` would match only a labeled one (and an incomplete `match` points at `label`). The present-only rule is what makes `.Return(null)` and `.Return(x)` a natural pair of arms. When a catch-all arm follows, though, `.Return(v) => …` quietly sends `.Return(null)` to the catch-all; `gamma lint` reports that (rule `present-only-binding`) unless an arm names the absent case or the catch-all is an empty `_ => {}`. Binding conditions work with union variants too:
+`name?` matches **only a present value** of an optional `?T` and binds a `T`; against a result `E!T`, `name!` matches only success and `!e` only an error. A bare name matches every value and binds it as it is: in a `match` on a payload `(label: ?string, value: ?i32)`, `.Break(label, _)` matches every `.Break` and binds `label: ?string`, where `.Break(label?, _)` matches only a labeled one (and an incomplete `match` points at it). `.Return(null)` and `.Return(x?)` are a natural pair of arms. Patterns that test a value, such as a literal or a variant, need no sigil: against a `?Shape`, `.Circle(r)` matches a present circle. Binding conditions work with enum variants too:
 
 ```gamma
 Shape :: enum {
