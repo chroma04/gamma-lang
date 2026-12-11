@@ -115,7 +115,7 @@ for_iterator :: fn(cx: ^FnCx, f: ^const ast.ForExpr) -> ^Expr needs Load {
 }
 
 /// `for p in enumerate(xs)` as the loop over the slice that the iterator runs, without a
-/// handler: `{ s := xs; i := 0; loop i < s.len { p :: (i: i, x: s[i]); body } step i += 1 }`.
+/// handler: `{ s := xs; i := 0; loop i < s.len { p :: (i, s[i]); body } step i += 1 }`.
 /// `null` unless `call` is a call of the core library's `enumerate`.
 enumerate_loop :: fn(cx: ^FnCx, f: ^const ast.ForExpr, call: ^Expr, bound: []tir.Stmt, elem: Ty) -> ?^Expr needs Load {
     .Call(callee, args) := call.kind else return null;

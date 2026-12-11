@@ -32,7 +32,7 @@ Plan :: struct {
 }
 
 /// The size the image of `w` × `h` pixels becomes under the plan (at least 1 × 1).
-target_size :: fn(p: Plan, w, h: usize) -> (width: usize, height: usize) {
+target_size :: fn(p: Plan, w, h: usize) -> struct { width: usize, height: usize } {
     if p.percent > 0 { return (width: ((w * p.percent + 50) / 100).max(1), height: ((h * p.percent + 50) / 100).max(1)) }
     if p.width > 0 and p.height > 0 { return (width: p.width, height: p.height) }
     if p.width > 0 { return (width: p.width, height: ((h * p.width + w / 2) / w.max(1)).max(1)) }

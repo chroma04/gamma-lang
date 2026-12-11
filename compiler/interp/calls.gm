@@ -34,7 +34,7 @@ call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: T
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
-call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
+call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
     info := m.fn_info(f);
     if info.vm is null { return m.call_missing(span, f) }
     if args.len is not info.params.len { return !m.trap(span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len, info.params.len)) }
@@ -54,7 +54,7 @@ call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, 
 }
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
-enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
+enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
     marker: u8 = 0;
     if m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor { return !m.trap(span, "stack overflow") }
     if m.threads.list.len > 1 { try m.tick(span) }
@@ -107,7 +107,7 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
 /// Calls the clause for operation `op` of the handler installed at context `n`.
 call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     node := m.ctxs[us(n)];
-    installing: ?(frame: ^Frame, label: u32) = null;
+    installing: ?struct { frame: ^Frame, label: u32 } = null;
     if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
     match node.installed {
         .Lit(h, env, cx) => {

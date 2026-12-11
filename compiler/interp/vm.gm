@@ -995,7 +995,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
             k := m.find_ctx(cx, &p.effect_);
             if k is 0 or m.p.is_ctl(p.effect_.eff, p.op) { return null }
             node := &m.ctxs[us(k)];
-            installing: ?(frame: ^Frame, label: u32) = null;
+            installing: ?struct { frame: ^Frame, label: u32 } = null;
             if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
             match node.installed {
                 .Lit(h, env, lcx) => return m.vm_push_fn(cur, pc, m.p.handler_lit(h).clauses[us(p.op)], env, lcx, installing, true, null, x.args, x.dst, x.node),
@@ -1028,7 +1028,7 @@ vm_push_rec :: fn(m: ^Machine, cur: ^CallRec, pc: usize) -> ?^CallRec needs Allo
 /// `with` `installing` if any), with the arguments `args` after the handler value `self_`
 /// for a clause of a handler declaration; its result (the value of `n`) goes to `to`. A
 /// body that needs a frame gets it here, as `enter` gives it.
-vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, callee_cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, self_: ?[]u8, args: []Arg, to: Dest, n: ^Node) -> ?^CallRec needs Alloc {
+vm_push_fn :: fn(m: ^Machine, cur: ^CallRec, pc: usize, f: u32, env: ?^Frame, callee_cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, self_: ?[]u8, args: []Arg, to: Dest, n: ^Node) -> ?^CallRec needs Alloc {
     info := m.fn_info(f);
     callee := info.vm or return null;
     first: usize = if self_ is null { 0 } else { 1 };
@@ -1676,7 +1676,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
     if k is 0 { return !m.trap(n.span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(x.effect_.eff))) }
     if not m.p.is_ctl(x.effect_.eff, x.op) {
         node := &m.ctxs[us(k)];
-        installing: ?(frame: ^Frame, label: u32) = null;
+        installing: ?struct { frame: ^Frame, label: u32 } = null;
         if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
         match node.installed {
             .Lit(h, env, lcx) => return m.vm_invoke(caller, m.p.handler_lit(h).clauses[us(x.op)], env, lcx, installing, true, null, args, dst, n, regs, ret),
@@ -1772,7 +1772,7 @@ MAX_BUILTIN_ARGS :: usize(6)
 /// with the arguments `args` of the body `caller`, after the handler
 /// value `self_` for a clause of a handler declaration; its result goes to `dst` (`ret` is
 /// the caller's own result).
-vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, self_: ?[]u8, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
+vm_invoke :: fn(m: ^Machine, caller: ^const Code, f: u32, env: ?^Frame, cx: u32, installing: ?struct { frame: ^Frame, label: u32 }, is_clause_lit: bool, self_: ?[]u8, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
     info := m.fn_info(f);
     if info.vm is null { return m.call_missing(n.span, f) }
     first: usize = if self_ is null { 0 } else { 1 };

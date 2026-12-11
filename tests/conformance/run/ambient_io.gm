@@ -2,7 +2,7 @@
 // syntax: revised
 time :: import "std/time"
 
-count_lines :: fn() -> IoError!(lines: usize, bytes: usize) needs In {
+count_lines :: fn() -> IoError!struct { lines: usize, bytes: usize } needs In {
     buf: [7]u8 = ---;                 // small, so lines span several reads
     lines: usize = 0;
     bytes: usize = 0;

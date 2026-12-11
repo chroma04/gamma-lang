@@ -100,7 +100,7 @@ parse_number :: fn(text: string) -> ?f64 {
 
 /// The summary of what a benchmark measured, and the rest of its output: the last line that
 /// starts with `BENCH_MARKER` holds the runs per sample and the nanoseconds each sample took.
-summarize :: fn(output: string) -> ?(line: string, rest: string) needs Alloc {
+summarize :: fn(output: string) -> ?struct { line: string, rest: string } needs Alloc {
     at := str.rfind(output, BENCH_MARKER) or return null;
     if at is not 0 and output[at - 1] is not '\n' { return null }
     // The line, as `lines` reads it.

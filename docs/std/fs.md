@@ -262,7 +262,7 @@ counts as unset. The result is not checked to exist.
 ### `create_temp`
 
 ```gamma
-create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError!(file: File, path: string) needs Fs + Rand
+create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError! struct { file: File, path: string } needs Fs + Rand
 ```
 
 Creates a new file in `dir`, opened for reading and writing, and returns it with its

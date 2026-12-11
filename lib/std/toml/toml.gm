@@ -143,7 +143,7 @@ pub position :: fn(text: string, offset: usize) -> Position {
 
 // The key of a path that starts at `i`, and where the next one starts (`path.len` after
 // the last).
-path_key :: fn(path: string, i: usize) -> (key: string, next: usize) {
+path_key :: fn(path: string, i: usize) -> struct { key: string, next: usize } {
     j := i;
     while j < path.len and (path[j] is ' ' or path[j] is '\t') { j += 1 }
     start := j;

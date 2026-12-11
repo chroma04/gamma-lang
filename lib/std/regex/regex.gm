@@ -905,7 +905,7 @@ step_matches :: fn(re: ^const Regex, i: Inst, r: u32) -> bool {
 }
 
 // The character at byte `at` of `s` and its length; an ill-formed byte is U+FFFD.
-char_at :: fn(s: string, at: usize) -> (r: u32, len: usize) {
+char_at :: fn(s: string, at: usize) -> struct { r: u32, len: usize } {
     c := s[at];
     if c < 0x80 { return (r: u32(c), len: 1) }
     if d? := unicode.decode_rune(s[at..]) { return (r: d.rune, len: d.len) }

@@ -45,7 +45,7 @@ gamma :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Command needs A
 
 /// Writes `src` as `main.gm` in a fresh directory and builds it for WASI with the extra
 /// `args`; returns the directory and the module.
-build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail!(dir: string, module: string) needs kit.Run {
+build :: fn(t: ^kit.T, name, src: string, args: []const string) -> kit.Fail! struct { dir: string, module: string } needs kit.Run {
     dir := try tmp(t, name);
     try t.write(kit.join(dir, "main.gm"), src);
     c := gamma(t, dir, [_]string("build", "--target=wasm32-wasi"));

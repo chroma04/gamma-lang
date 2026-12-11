@@ -65,7 +65,7 @@ declare_foreign :: fn(s: ^Sema, module: usize, name: ast.Ident, block: ^const as
     s.l.modules[m].package = s.l.modules[module].package;
     for member in block.members {
         link_name: ?string = null;
-        callconv: ?(win64: bool, span: source.Span) = null;
+        callconv: ?struct { win64: bool, span: source.Span } = null;
         thread_local := false;
         for a in member.attrs {
             match a.name.name {

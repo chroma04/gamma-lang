@@ -12,6 +12,13 @@
   Not reproduced otherwise (s99: check/run/test each print once). If seen again, look for
   another per-instance re-check in mono_expr first.
 
+- tree-sitter grammar (s110, also on main): `if args? := a.args and args.len is 1 and
+  .Str(lit) := args[0].kind {` gives an ERROR node: a binding pattern after a comparison
+  in an `and` chain. 6 files in compiler/ (check/call.gm:6, check/expr.gm:181,
+  interp/vm_lir.gm:927, sema/foreign.gm:74, sema/sema.gm:932, sema/ty_expr.gm:502);
+  CI's corpus dirs (lib, tests/conformance, examples) pass. Check:
+  `cd editors/tree-sitter-gamma && STRICT=1 ./scripts/parse-corpus.sh ../../compiler`.
+
 ## Allowed behaviour differences (documented)
 - `print("{}", bytes)` of `[]u8` prints raw bytes (§21.6.1).
 - Stack-overflow backtrace depth differs between back ends (frame sizes): no shared stderr

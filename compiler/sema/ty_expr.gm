@@ -1,7 +1,7 @@
 // Evaluating type expressions to types (§5, §A.2).
 // syntax: revised
 /// Integer type names `u1` to `u128` and `i1` to `i128`: the signedness and the width.
-int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
+int_type_name :: fn(name: string) -> ?struct { signed: bool, bits: u16 } {
     if name.len < 2 or name[0] not in ('u', 'i') or name[1] is '0' or name.len > 4 { return null }
     bits: u32 = 0;
     for c in name[1..] {
@@ -65,7 +65,7 @@ pub push_type_alias :: fn(s: ^Sema, name: string, ty: Ty) needs Alloc {
 
 /// How much of the names that a declaration or body adds to the scope of its type and
 /// compile-time expressions is in scope.
-pub ScopeMark :: (types: usize, values: usize, fns: usize, consts: usize)
+pub ScopeMark :: struct { types: usize, values: usize, fns: usize, consts: usize }
 
 pub scope_mark :: fn(s: ^const Sema) -> ScopeMark => (
     types: s.type_params.len,
@@ -141,7 +141,7 @@ pub(package) names_type :: fn(s: ^Sema, module: usize, name: string) -> bool nee
 }
 
 decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
-    if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_)) }
+    if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_), .GenericAlias(_)) }
     if depth > 16 { return false }
     decl := &s.l.decls[d];
     .Binding(b) := decl.item.kind else return false;
@@ -245,7 +245,7 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
         .Bang(lhs, _) => return s.looks_like_type(module, lhs),
         .Call(callee, _, _) => {
             g := s.generic_decl(module, callee, false) or return false;
-            return s.resolve_decl(g.decl) is .GenericType(_)
+            return s.resolve_decl(g.decl) in (.GenericType(_), .GenericAlias(_))
         }
         .Attributed(_, inner) => return s.looks_like_type(module, inner),
         _ => return false,
@@ -355,11 +355,14 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
         }
         .Paren(inner) => return s.resolve_type(module, inner),
         .Tuple(elems) => {
+            payload := s.in_payload;
+            s.in_payload = false;
             if ast.has_spread(elems) {
                 s.error(e.span, "a tuple type cannot contain a spread");
                 return tys.error()
             }
             named := elems.len > 0 and elems[0].name is not null;
+            if named and not payload { s.named_tuple_type(e.span) }
             ts := list(Ty);
             for el in elems { ts.push(s.component_type(module, &el.value)) }
             names := list(string);
@@ -427,6 +430,10 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                         s.check_deprecated(g.decl, g.span);
                         template = t
                     }
+                    .GenericAlias(a) => {
+                        s.check_deprecated(g.decl, g.span);
+                        return s.apply_alias(module, a, args, e.span)
+                    }
                     .Error => return tys.error(),
                     _ => {}
                 }
@@ -487,7 +494,12 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             name := if inner.kind is .Union(_) { "union" } else { "struct" };
             return s.declare_adt(module, null, name, e)
         }
-        .Struct(_) => return s.declare_adt(module, null, "struct", e),
+        .Struct(lit) => {
+            // In the revised syntax a `struct` that is not the whole initializer of a
+            // binding is anonymous and structural (§5.10.1).
+            if s.l.sm.is_revised(e.span.file) { return s.anonymous_struct(module, lit, e.span) }
+            return s.declare_adt(module, null, "struct", e)
+        }
         .Union(_) => return s.declare_adt(module, null, "union", e),
         .Intrinsic(i) => {
             if i.name.name is "type_of" {
@@ -705,6 +717,20 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
 /// (§16.4).
 generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
     info := s.adts[template];
+    return s.generic_args(module, GenericParams(name: info.name, module: info.module, params: info.params, defaults: info.param_defaults), args, span)
+}
+
+/// The parameters of a generic type or alias, and where its defaults are written.
+GenericParams :: struct {
+    name: string,
+    module: usize,
+    params: []const u32,
+    defaults: []const ?^ast.Expr,
+}
+
+/// The arguments `args` of an application of a generic type or alias, one for each of
+/// its parameters, defaults filled in (§16.4).
+generic_args :: fn(s: ^Sema, module: usize, info: GenericParams, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
     params := info.params;
     name := info.name;
     // The argument expressions, copied: a pattern binds a copy of a payload.
@@ -755,7 +781,7 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
         m := module;
         if g? := given[i] {
             ep = g
-        } else if d? := info.param_defaults[i] {
+        } else if d? := info.defaults[i] {
             // A default is written in the module that declares the type.
             ep = d^;
             m = info.module
@@ -942,4 +968,124 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
         }
     }
     s.emit(d)
+}
+
+/// An anonymous `struct { … }` (§5.10.1): the structural type of its fields, in order,
+/// which a tuple of named elements also has. It takes no parameters, conditional fields,
+/// `pub`, `using`, defaults or attributes.
+anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span: source.Span) -> Ty needs Load {
+    tys := &s.tys;
+    if lit.params is not null or lit.where_.len > 0 {
+        s.error(span, "an anonymous struct cannot be generic; bind it to a name: `S :: struct(T: type) { … }` (§5.10.1)");
+        return tys.error()
+    }
+    ts := list(Ty);
+    names := list(string);
+    for m in lit.members {
+        match m {
+            .When(w) => {
+                s.error(w.span, "an anonymous struct has no conditional fields; bind it to a name (§5.10.1)");
+                return tys.error()
+            }
+            .Field(f) => {
+                if f.attrs.len > 0 or f.vis is not .Private or f.is_using or f.default is not null {
+                    s.error(f.span, "the fields of an anonymous struct take no `pub`, `using`, default or attribute; bind the struct to a name for them (§5.10.1)");
+                    return tys.error()
+                }
+                t := s.component_type(module, f.ty);
+                for n in f.names {
+                    if n.name in names {
+                        s.error(n.span, str.format("duplicate field `{}`", n.name));
+                        return tys.error()
+                    }
+                    names.push(n.name);
+                    ts.push(t)
+                }
+            }
+        }
+    }
+    return tys.intern(.Tuple(ts.items, names.items))
+}
+
+/// `(a: T, b: U)` written as a type: a tuple has no names, and the type of its named
+/// counterpart is spelled `struct { a: T, b: U }` (§5.9). In the revised syntax this is
+/// an error whose fix rewrites the parentheses; in the old syntax, the edit for `gamma
+/// migrate`. The edits touch only the parentheses, so nested ones apply together.
+named_tuple_type :: fn(s: ^Sema, span: source.Span) needs Alloc {
+    text := s.l.sm.file(span.file).text;
+    if span.hi <= span.lo or text[span.lo] is not '(' or text[span.hi - 1] is not ')' { return }
+    open := diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: span.lo + 1), text: "struct { ");
+    close := diag.Edit(span: source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), text: " }");
+    if not s.l.sm.is_revised(span.file) {
+        edits := s.migration or return;
+        for e in edits {
+            if e.span is open.span { return }
+        }
+        edits.push(open);
+        edits.push(close);
+        return
+    }
+    d := diag.error(span, "a tuple has no names: write the anonymous struct `struct { … }` (§5.9)");
+    d.add_fix_edits("write `struct { … }`", [_]diag.Edit(open, close));
+    s.emit(d)
+}
+
+/// A generic alias (§16.4): its parameters, and its body resolved with them in scope.
+pub GenericAlias :: struct {
+    name: string,
+    module: usize,
+    params: []u32,
+    defaults: []?^ast.Expr,
+    body: Ty,
+}
+
+/// Whether `f` is a type function (§16.4): its result type is `type` and its body is
+/// `=>` and an expression. The parser turns the ones whose body is a `struct`, `enum` or
+/// `union` literal into generic types.
+is_type_function :: fn(f: ^const ast.FnLit) -> bool {
+    ret := f.sig.ret or return false;
+    .Ident(r) := ret.kind else return false;
+    return r.name is "type" and f.body is .Expr(_)
+}
+
+/// Declares the generic alias `name :: fn(params) -> type => body` (§16.4).
+declare_generic_alias :: fn(s: ^Sema, module: usize, name: string, f: ^const ast.FnLit) -> DeclValue needs Load {
+    .Expr(body) := f.body else return .Error;
+    if f.sig.effects is not null or f.sig.variadic or f.where_.len > 0 {
+        s.error(f.span, "a type function takes no `needs`, `...` or `where` clause (§16.4)");
+        return .Error
+    }
+    mark := s.scope_mark();
+    defer s.restore_scope(mark);
+    params := list(u32);
+    defaults := list(?^ast.Expr);
+    for p in f.sig.params {
+        if p.comptime or p.rest {
+            s.error(p.span, "the parameters of a type function are compile-time without `const`, as a generic type's are (§16.4)");
+            return .Error
+        }
+        kind := s.param_kind_of(module, &p);
+        for n in p.names {
+            pid := s.new_param(n.name, kind);
+            params.push(pid);
+            defaults.push(p.default);
+            match kind {
+                .Value(_) => s.value_scope.push(ValueScoped(name: n.name, param: pid)),
+                _ => s.type_params.push(Scoped(name: n.name, ty: s.tys.param(pid))),
+            }
+        }
+    }
+    t := s.resolve_type(module, body);
+    if s.tys.is_error(t) { return .Error }
+    s.aliases.push(GenericAlias(name: name, module: module, params: params.items, defaults: defaults.items, body: t));
+    return .GenericAlias((s.aliases.len - 1).to(u32))
+}
+
+/// `A(args)` for the generic alias `a`: its body with the arguments for its parameters.
+apply_alias :: fn(s: ^Sema, module: usize, a: u32, args: []const ast.Arg, span: source.Span) -> Ty needs Load {
+    info := s.aliases[a];
+    targs := s.generic_args(module, GenericParams(name: info.name, module: info.module, params: info.params, defaults: info.defaults), args, span) or return s.tys.error();
+    map := list(Subst);
+    for i, pid in enumerate(info.params) { map.push(Subst(param: pid, ty: targs[i])) }
+    return s.subst(info.body, map.items)
 }

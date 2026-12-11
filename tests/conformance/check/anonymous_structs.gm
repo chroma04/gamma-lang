@@ -1,0 +1,29 @@
+//! stage: check
+// An anonymous `struct { … }` is structural and plain: no parameters, conditional
+// fields, `pub`, defaults, `using` or attributes. It coerces to a named struct only
+// when the fields match in name, type and order, and all of them are visible
+// (§5.10, §6.4). A tuple has no names, so `(a: T)` is not a type, except as a variant's
+// payload (§5.9, §5.11).
+QR :: struct { q, r: u32 }
+RQ :: struct { r, q: u32 }
+W :: struct { q: u32, r: u64 }
+Longer :: struct { q: u32, r: u32, s: bool }
+
+A :: ?struct(T: type) { x: T }  //~ ERROR an anonymous struct cannot be generic
+B :: ?struct { when true { x: i32 } }  //~ ERROR an anonymous struct has no conditional fields
+C :: ?struct { pub x: i32 }  //~ ERROR the fields of an anonymous struct take no `pub`
+D :: ?struct { x: i32 = 1 }  //~ ERROR the fields of an anonymous struct take no `pub`, `using`, default
+E :: ?struct { x: i32, x: u8 }  //~ ERROR duplicate field `x`
+F :: (a: i32, b: u8)  //~ ERROR a tuple has no names: write the anonymous struct `struct { … }`
+G :: enum { V(a: (b: i32)), W(c, d: u8) }  //~ ERROR a tuple has no names
+
+divmod :: fn(n, d: u32) -> struct { q, r: u32 } => (q: n / d, r: n % d)
+main :: fn() {
+    ok: QR = divmod(7, 2);
+    same: struct { q: u32, r: u32 } = divmod(7, 2);
+    order: RQ = divmod(7, 2);  //~ ERROR expected `RQ`, found `(q: u32, r: u32)`
+    width: W = divmod(7, 2);   //~ ERROR expected `W`, found `(q: u32, r: u32)`
+    more: Longer = divmod(7, 2);  //~ ERROR expected `Longer`, found `(q: u32, r: u32)`
+    back: struct { q, r: u32 } = ok  //~ ERROR expected `(q: u32, r: u32)`, found `QR` //~ NOTE spread it: `(..x)`
+}
+// syntax: revised

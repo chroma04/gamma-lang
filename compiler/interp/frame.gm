@@ -59,7 +59,7 @@ mark_upvar_addressed :: fn(m: ^Machine, e: ^Expr, depth: u32, addressed: []bool)
 }
 
 /// The captured variable that place `e` is part of, if it is not reached through a pointer.
-root_upvar :: fn(m: ^const Machine, e: ^Expr) -> ?(levels: u32, local: u32) {
+root_upvar :: fn(m: ^const Machine, e: ^Expr) -> ?struct { levels: u32, local: u32 } {
     match e.kind {
         .Upvar(levels, l) => return (levels: levels, local: l),
         .Field(base, _) => return root_upvar(m, base),

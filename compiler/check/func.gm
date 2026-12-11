@@ -571,7 +571,7 @@ pop_scope :: fn(cx: ^FnCx) {
 }
 
 /// A local name's binding and the depth of the function it belongs to.
-lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?(binding: LocalBinding, depth: u32) {
+lookup_local_at :: fn(cx: ^const FnCx, name: string) -> ?struct { binding: LocalBinding, depth: u32 } {
     i := cx.scopes.len;
     while i > 0 {
         i -= 1;
@@ -629,7 +629,7 @@ enter_fn :: fn(cx: ^FnCx, fn_id: u32, ret: Ty, declared: EffectSet) needs Alloc 
 
 /// Leaves a nested function, restoring the enclosing one's state: its locals, what it
 /// performed, and whether it captures.
-exit_fn :: fn(cx: ^FnCx) -> (locals: []tir.LocalDecl, performed: []Performed, captures: bool) {
+exit_fn :: fn(cx: ^FnCx) -> struct { locals: []tir.LocalDecl, performed: []Performed, captures: bool } {
     cx.pop_scope();
     f := cx.outer.pop() or return (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
     out := (locals: cx.locals.items, performed: cx.performed.items, captures: cx.captures);
@@ -781,7 +781,7 @@ block_expected :: fn(cx: ^FnCx, b: ^const ast.Block, value: bool, expected: ?Ty)
     stmts := list(tir.Stmt);
     tail: ?^Expr = null;
     diverges := false;
-    cause: ?(span: source.Span, why: string) = null;
+    cause: ?struct { span: source.Span, why: string } = null;
     n := b.stmts.len;
     for i in 0..n {
         s := &b.stmts[i];
@@ -1077,7 +1077,7 @@ stmt_diverges :: fn(s: ^Sema, st: tir.Stmt) -> bool => match st {
 }
 
 /// The expression that makes statement `st` diverge, with the reason it never completes.
-stmt_never_cause :: fn(s: ^Sema, st: tir.Stmt) -> ?(span: source.Span, why: string) {
+stmt_never_cause :: fn(s: ^Sema, st: tir.Stmt) -> ?struct { span: source.Span, why: string } {
     match st {
         .Expr(e) => return never_cause(s, e),
         .Let(_, null) => return null,
@@ -1088,7 +1088,7 @@ stmt_never_cause :: fn(s: ^Sema, st: tir.Stmt) -> ?(span: source.Span, why: stri
 }
 
 /// Why `e`, an expression of type `never`, never completes.
-never_cause :: fn(s: ^Sema, e: ^Expr) -> ?(span: source.Span, why: string) {
+never_cause :: fn(s: ^Sema, e: ^Expr) -> ?struct { span: source.Span, why: string } {
     why: string = match e.kind {
         .Loop(_) => "this loop never ends: it has no `break`",
         .Return(_) => "this `return` leaves the function",

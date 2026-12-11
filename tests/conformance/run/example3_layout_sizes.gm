@@ -12,7 +12,7 @@ Z :: struct { a: u8, e: Empty, b: [0]u32, c: u8 }
 Flags :: #bits(u32) struct { a: u7, b: u25 }
 WithBits :: struct { f: Flags, g: u8 }
 Tup :: (u8, u32, u8)
-NamedTup :: (a: u8, b: u64)
+NamedTup :: struct { a: u8, b: u64 }
 Big :: struct { x: u128, y: u8 }
 Mixed :: struct { a: u8, b: i128, c: u100 }
 

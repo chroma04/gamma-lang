@@ -177,7 +177,7 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
     // each is followed after the functions it calls have settled.
     order := list(u32);
     seen := make_fill(n, false);
-    stack := list((f: u32, next: usize));
+    stack := list(struct { f: u32, next: usize });
     for r in 0..n {
         if seen[r] { continue }
         seen[r] = true;

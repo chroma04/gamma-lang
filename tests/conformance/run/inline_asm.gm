@@ -15,7 +15,7 @@ when @target.arch is .X86_64 {
 
     // Two outputs, one of them a float: the constraints tie each output to an
     // input's register, so the empty template copies them.
-    split :: fn(x: f64) -> (bits: u64, copy: f64) needs Sys {
+    split :: fn(x: f64) -> struct { bits: u64, copy: f64 } needs Sys {
         bits: u64 = 0;
         copy: f64 = 0.0;
         @asm("", (("=r", &bits), ("=x", &copy)), (("0", x.bits(u64)), ("1", x)), ());
@@ -36,7 +36,7 @@ when @target.arch is .X86_64 {
 
     // Two outputs, one of them a float: the constraints tie each output to an
     // input's register, so the empty template copies them.
-    split :: fn(x: f64) -> (bits: u64, copy: f64) needs Sys {
+    split :: fn(x: f64) -> struct { bits: u64, copy: f64 } needs Sys {
         bits: u64 = 0;
         copy: f64 = 0.0;
         @asm("", (("=r", &bits), ("=w", &copy)), (("0", x.bits(u64)), ("1", x)), ());
@@ -45,7 +45,7 @@ when @target.arch is .X86_64 {
 } else {
     add :: fn(a, b: u32) -> u32 needs Sys => a + b
     mul_add :: fn(a, b, c: u64) -> u64 needs Sys => a * b + c
-    split :: fn(x: f64) -> (bits: u64, copy: f64) needs Sys => (bits: x.bits(u64), copy: x)
+    split :: fn(x: f64) -> struct { bits: u64, copy: f64 } needs Sys => (bits: x.bits(u64), copy: x)
 }
 
 main :: fn() needs Out + Sys {

@@ -1,0 +1,35 @@
+// Type functions (§16.4): one whose body is a `struct`, `enum` or `union` literal
+// declares a generic type; any other body is a generic alias, expanded where it is
+// applied, before inference.
+Pair :: fn(T: type) -> type => struct { first, second: T }
+Tree :: fn(T: type) -> type => enum { Leaf(T), Node(l, r: ^const Tree(T)) }
+Grid :: fn(T: type, W, H: usize) -> type => [H][W]T
+Opt :: fn(T: type) -> type => ?T
+Res :: fn(T: type, E: type = string) -> type => E!T
+
+// A generic type made by a type function has a namespace, as `struct(T: type)` has.
+Pair.sum :: fn(p: Pair(i32)) -> i32 => p.first + p.second
+
+// `T` is inferred from the `?u8` given for an `Opt(T)`.
+get :: fn(T: type, x: Opt(T), d: T) -> T => x or d
+
+total :: fn(t: ^const Tree(i32)) -> i32 => match t^ {
+    .Leaf(v) => v,
+    .Node(n) => total(n.l) + total(n.r),
+}
+
+main :: fn() needs Out {
+    p: Pair(i32) = (first: 1, second: 2);
+    print("{} {}\n", p, p.sum());
+    g: Grid(u8, 2, 3) = [3][2]u8(..[2]u8(..7));
+    print("{} {} {}\n", g.len, g[0].len, g[2][1]);
+    o: Opt(u8) = 4;
+    print("{} {}\n", get(o, 0), get(Opt(u8)(null), 9));
+    r: Res(i32) = !"no";
+    s: Res(i32, u8) = 5;
+    print("{} {}\n", r, s);
+    a := Tree(i32).Leaf(2);
+    b := Tree(i32).Leaf(3);
+    print("{}\n", total(&Tree(i32).Node(l: &a, r: &b)))
+}
+// syntax: revised

@@ -184,7 +184,7 @@ pub lgamma :: fn(x: f64) -> f64 => lgamma_r(x).0
 /// 1 where gamma is positive (and for NaN and the poles at the negative
 /// integers), and -1 where it is negative: for `x` in (-1, 0), (-3, -2), and
 /// so on. The sign at the pole `-0` is -1, that at `+0` is 1.
-pub lgamma_sign :: fn(x: f64) -> (value: f64, sign: i8) {
+pub lgamma_sign :: fn(x: f64) -> struct { value: f64, sign: i8 } {
     r := lgamma_r(x);
     return (value: r.0, sign: r.1)
 }

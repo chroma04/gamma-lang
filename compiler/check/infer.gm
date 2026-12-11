@@ -166,7 +166,7 @@ require_unsigned :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fall
 
 /// Raises the fallback of an unresolved variable. If the variable was already given a
 /// different type early, returns that type and where it was settled.
-set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback) -> ?(ty: Ty, at: source.Span) needs Alloc {
+set_fallback :: fn(t: ^InferTable, tys: ^types.Types, ty: Ty, fallback: Fallback) -> ?struct { ty: Ty, at: source.Span } needs Alloc {
     .Infer(v) := tys.kind(ty) else {
         if .Infer(w) := tys.kind(t.shallow(tys, ty)) {
             r := usize(t.root(w));

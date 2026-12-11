@@ -1,0 +1,47 @@
+// An anonymous `struct { … }` is the structural type of its fields; a named struct with
+// the same fields takes its values, and a spread `(..p)` goes the other way (§5.10, §6.4).
+QR :: struct { q, r: u32 }
+P :: struct { x: i32, y: i32 }
+
+divmod :: fn(n, d: u32) -> struct { q, r: u32 } => (q: n / d, r: n % d)
+
+// The same fields in the same order make the same type, however it is spelled.
+swap :: fn(p: struct { x: i32, y: i32 }) -> struct { x, y: i32 } => (x: p.y, y: p.x)
+
+// Coerced at compile time as well.
+quarter :: fn(n: u32) -> QR => divmod(n, 4)
+K :: quarter(9)
+
+Shape :: enum {
+    Point,
+    Rect(w, h: f32),
+}
+
+main :: fn() needs Out {
+    a := divmod(17, 5);
+    print("{} {}\n", a.q, a.r);
+    b: QR = divmod(9, 4);
+    print("{} {}\n", b.q, b.r);
+    (q, r) := divmod(7, 2);
+    print("{} {}\n", q, r);
+    p := P(x: 1, y: 2);
+    s := (..p);
+    t: struct { x: i32, y: i32 } = swap(s);
+    back: P = t;
+    print("{} {}\n", back.x, back.y);
+    m: ?P = swap(t);
+    if v? := m { print("{} {}\n", v.x, v.y) }
+    area := match Shape.Rect(w: 2.0, h: 3.0) {
+        .Point => 0.0,
+        .Rect(rect) => rect.w * rect.h,
+    };
+    print("{}\n", area);
+    print("{} {}\n", K.q, K.r);
+    // An anonymous struct literal where a struct is expected constructs it, and a
+    // `struct { … }` type constructs its values like any other type (§5.10.1).
+    named: ?P = (y: 5, x: 6);
+    rows := [_]QR((q: 1, r: 2), (r: 3, q: 4));
+    pair := struct { a: u8, b: bool }(b: true, a: 7);
+    print("{} {} {} {}\n", named, rows, pair.a, pair.b)
+}
+// syntax: revised

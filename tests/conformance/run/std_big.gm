@@ -38,7 +38,8 @@ main :: fn() needs Alloc + Out {
     print("  2^53 + 1 as f64: {}\n", tie.to_f64());
 
     print("division rounds toward zero\n");
-    for pair in [_](a: i64, b: i64)((a: 7, b: 2), (a: -7, b: 2), (a: 7, b: -2), (a: -7, b: -2), (a: 6, b: 3)) {
+    pairs := [_]struct { a: i64, b: i64 }((a: 7, b: 2), (a: -7, b: 2), (a: 7, b: -2), (a: -7, b: -2), (a: 6, b: 3));
+    for pair in pairs {
         q := big.from_i64(pair.a);
         defer q.deinit();
         d := big.from_i64(pair.b);

@@ -149,7 +149,7 @@ prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// What a construct gamma cannot check yet is called in its message.
 expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
     .Elements(_) => "element lists",
-    .Else(_) => "`else` on optionals and results",
+    .Else(_) => "fallbacks and chains on optionals and results",
     .OptLink(_) => .OptChain(_) => "`?.`",
     .Unwrap(_) => "`!`",
     .Bang(_) => "`!` on values",
@@ -379,7 +379,7 @@ decl_expr :: fn(cx: ^FnCx, d: usize, name: string, expect: ?Ty, span: source.Spa
         .Fn(f) => return cx.named_fn_value(f, name, expect, span),
         .Const(ty) => return tir.mk(ty, .Const(name, cx.s.l.decls[d].name.span), span),
         .Untyped(v) => return cx.untyped_literal(&v, span),
-        .Type(_) => .GenericType(_) => cx.error(span, str.format("expected a value, found the type `{}`", name)),
+        .Type(_) => .GenericType(_) => .GenericAlias(_) => cx.error(span, str.format("expected a value, found the type `{}`", name)),
         .Effect(_) => .EffectInst(_) => cx.error(span, str.format("expected a value, found the effect `{}`", name)),
         .EffectSet(_) => cx.error(span, str.format("expected a value, found the effect set `{}`", name)),
         .Op(_) => cx.error(span, str.format("the operation `{}` can only be called", name)),
@@ -426,6 +426,15 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
             _ => break,
         }
     }
+    // `(x: 1, y: 2)` where a struct is expected constructs it (§5.10.1).
+    if w? := want and cx.s.struct_fields(w) is not null and struct_literal(elems) {
+        args := list(ast.Arg);
+        for el in elems {
+            kind: ast.ArgKind = if n? := el.name { .Named(n, el.value) } else { .Spread(el.value) };
+            args.push(ast.Arg(kind: kind, span: el.value.span))
+        }
+        return cx.conversion(w, args.items, span)
+    }
     if ast.has_spread(elems) { return cx.spread_tuple(elems, want, span) }
     expected_elems: ?[]const Ty = null;
     if w? := want {
@@ -461,6 +470,20 @@ tuple :: fn(cx: ^FnCx, elems: []const ast.TupleElem, expect: ?Ty, span: source.S
     ts := list(Ty);
     for v in vals { ts.push(v.ty) }
     return tir.mk(tys.intern(.Tuple(ts.items, names.items)), .Aggregate(vals.items), span)
+}
+
+/// Whether a parenthesized list is an anonymous struct literal: named elements and
+/// spreads, at least one of them named (§5.10.1).
+struct_literal :: fn(elems: []const ast.TupleElem) -> bool {
+    named := false;
+    for el in elems {
+        if el.name is not null {
+            named = true
+        } else if not el.spread {
+            return false
+        }
+    }
+    return named
 }
 
 /// `v` converted to the expected element type `exp` of a tuple expression where it can
@@ -984,7 +1007,7 @@ bits_operand :: fn(cx: ^FnCx, t: Ty, op: string, span: source.Span) -> ?Ty needs
 bits_convert :: fn(v: ^Expr, to: Ty) -> ^Expr needs Alloc => tir.mk(to, .Builtin(.Convert, one_expr(v)), v.span)
 
 /// The operands of `is`, converted to one type.
-equalize :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, span: source.Span) -> (l: ^Expr, r: ^Expr) needs Load {
+equalize :: fn(cx: ^FnCx, l: ^Expr, r: ^Expr, span: source.Span) -> struct { l: ^Expr, r: ^Expr } needs Load {
     tys := &cx.s.tys;
     lt := cx.infer.resolve(cx.s, l.ty);
     rt := cx.infer.resolve(cx.s, r.ty);
@@ -1049,7 +1072,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             return t
         }
     }
-    // `G(args)` or `m.G(args)` where `G` is a generic type.
+    // `G(args)` or `m.G(args)` where `G` is a generic type or alias.
     if .Call(callee, _, _) := e.kind {
         d: usize = 0;
         match callee.kind {
@@ -1064,7 +1087,7 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             }
             _ => return null,
         }
-        if cx.s.resolve_decl(d) is not .GenericType(_) { return null }
+        if cx.s.resolve_decl(d) not in (.GenericType(_), .GenericAlias(_)) { return null }
         t := cx.resolve_ty(e);
         if cx.s.tys.is_error(t) { return null }
         return t
@@ -1240,7 +1263,7 @@ field_visible_here :: fn(cx: ^const FnCx, vis: ast.Visibility, t: Ty) -> bool {
 
 /// The first field of struct type `t` that is not visible here, if any, with what the
 /// field is visible to: "module" or "package".
-hidden_field :: fn(cx: ^const FnCx, t: Ty) -> ?(name: string, owner: string) {
+hidden_field :: fn(cx: ^const FnCx, t: Ty) -> ?struct { name: string, owner: string } {
     fields := cx.s.struct_fields(t) or return null;
     for f in fields {
         if not cx.field_visible_here(f.vis, t) { return (name: f.name, owner: if f.vis is .Package { "package" } else { "module" }) }

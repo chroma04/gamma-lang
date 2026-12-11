@@ -274,7 +274,7 @@ lossless :: fn(s: ^Sema, from, to: Ty) -> bool {
 }
 
 /// The signedness and the least and greatest width of an integer type over all targets.
-int_range :: fn(tys: ^types.Types, t: Ty) -> ?(signed: bool, min: u32, max: u32) {
+int_range :: fn(tys: ^types.Types, t: Ty) -> ?struct { signed: bool, min: u32, max: u32 } {
     match tys.kind(t) {
         .Int(s, bits) => return (signed: s, min: u32(bits), max: u32(bits)),
         .Usize => return (signed: false, min: 32, max: 64),

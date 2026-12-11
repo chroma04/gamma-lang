@@ -20,7 +20,7 @@ CopyScan :: struct {
     /// is written.
     candidates: hash_map.HashMap(u32, source.Span),
     /// The first change made through each local, in the order found.
-    changed: List((local: u32, at: source.Span)),
+    changed: List(struct { local: u32, at: source.Span }),
     /// The locals read whole, assigned whole or captured: their copies are deliberate.
     whole: hash_map.HashMap(u32, bool),
     /// The text of every place assigned whole.
@@ -37,14 +37,14 @@ mutated_copies :: fn(s: ^sema.Sema, f: usize, out: ^List(Finding)) needs Alloc {
     sc := CopyScan(
         s: s,
         candidates: hash_map.hash_map(u32, source.Span),
-        changed: list((local: u32, at: source.Span)),
+        changed: list(struct { local: u32, at: source.Span }),
         whole: hash_map.hash_map(u32, bool),
         assigned: hash_map.hash_map(string, bool),
         allocator: allocator,
     );
     sc.copy_expr(body);
     found := sc.changed;
-    found.items.sort_by_key(fn(x: ^const (local: u32, at: source.Span)) -> u32 => x.local);
+    found.items.sort_by_key(fn(x: ^const struct { local: u32, at: source.Span }) -> u32 => x.local);
     for c in found {
         origin := sc.candidates.get(c.local) or continue;
         if sc.whole.contains(c.local) or sc.assigned.contains(text_of(s.l.sm, origin)) { continue }

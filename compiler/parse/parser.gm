@@ -90,6 +90,9 @@ Parser :: struct {
     revised: bool,
     /// Whether the body of the handler clause last parsed began with a block-like form.
     item_block_like: bool = false,
+    /// The `and` or `or` whose capture body is being parsed: the body continues its
+    /// chain, so the other word is mixing (§10.4).
+    capture_chain: ?ast.BinOp = null,
 }
 
 /// Parses one lexed file into a syntax tree, reporting syntax errors to `diags`. `ids`

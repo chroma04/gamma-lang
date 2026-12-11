@@ -166,7 +166,7 @@ soa_template :: fn(s: ^Sema, len: ?u64, is_const: bool) -> u32 needs Load {
 }
 
 /// Whether `id` is the template of a shape of `#soa` type.
-soa_shape_of :: fn(s: ^const Sema, id: u32) -> ?(len: ?u64, is_const: bool) {
+soa_shape_of :: fn(s: ^const Sema, id: u32) -> ?struct { len: ?u64, is_const: bool } {
     for tm in s.soa_templates {
         if tm.id is id { return (len: tm.len, is_const: tm.is_const) }
     }
@@ -175,7 +175,7 @@ soa_shape_of :: fn(s: ^const Sema, id: u32) -> ?(len: ?u64, is_const: bool) {
 
 /// `subst` of the stand-in `#soa` type of `elem`: the real type, or the error type, with
 /// the reason kept for `report_soa_errors`.
-subst_soa :: fn(s: ^Sema, elem: Ty, shape: (len: ?u64, is_const: bool)) -> Ty needs Load {
+subst_soa :: fn(s: ^Sema, elem: Ty, shape: struct { len: ?u64, is_const: bool }) -> Ty needs Load {
     match s.soa_type_of(elem, shape.len, shape.is_const) {
         .Ok(t) => return t,
         .Err(msg) => {
@@ -337,7 +337,7 @@ pub soa_to_const :: fn(s: ^Sema, v: ^const Expr, src: Ty, target: Ty, span: sour
 
 /// The instance of the core function `name` (`soa_alloc` or `soa_free`) for the element of
 /// `info`, with its layout arguments.
-soa_core :: fn(s: ^Sema, name: string, info: SoaInfo, span: source.Span) -> ?(f: u32, sizes: ^Expr, aligns: ^Expr) needs Load {
+soa_core :: fn(s: ^Sema, name: string, info: SoaInfo, span: source.Span) -> ?struct { f: u32, sizes: ^Expr, aligns: ^Expr } needs Load {
     f := s.core_fn_of("slice", name) or {
         s.error(span, "`#soa` allocation is missing from the core library");
         return null
@@ -353,7 +353,7 @@ soa_core :: fn(s: ^Sema, name: string, info: SoaInfo, span: source.Span) -> ?(f:
 }
 
 /// The sizes and alignments of the element's fields, as `[K]usize` arrays.
-soa_layout :: fn(s: ^Sema, info: SoaInfo, span: source.Span) -> (sizes: ^Expr, aligns: ^Expr) needs Load {
+soa_layout :: fn(s: ^Sema, info: SoaInfo, span: source.Span) -> struct { sizes: ^Expr, aligns: ^Expr } needs Load {
     fields := s.soa_fields(info);
     sizes := list(Expr);
     aligns := list(Expr);

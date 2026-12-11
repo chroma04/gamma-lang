@@ -103,7 +103,7 @@ execute :: fn(db: ^Db, w: Words) -> CmdError!() needs Out + Alloc {
         for e in db.data.entries() { total += e.value }
         print("{} over {} keys\n", total, db.data.len())
     } else if cmd is "MAX" {
-        best: ?(key: string, value: i64) = null;
+        best: ?struct { key: string, value: i64 } = null;
         for e in db.data.entries() {
             replace := if b? := best { e.value > b.value or (e.value is b.value and e.key < b.key) } else { true };
             if replace { best = (key: e.key, value: e.value) }

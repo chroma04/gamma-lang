@@ -170,7 +170,7 @@ Run :: struct {
 
 /// Runs `src` with the interpreter and through the C back end; returns the exit code and
 /// standard output of each.
-run_both :: fn(t: ^kit.T, name, src: string) -> kit.Fail!(interp: Run, native: Run) needs kit.Run {
+run_both :: fn(t: ^kit.T, name, src: string) -> kit.Fail! struct { interp: Run, native: Run } needs kit.Run {
     path := try write_program(t, name, src);
     interp := Run(code: null, out: "", err: "");
     native := interp;

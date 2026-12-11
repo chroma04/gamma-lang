@@ -14,12 +14,12 @@ read :: fn(path: string) -> IoError!string {
 pos_error :: fn(kind: Kind, pos: usize) -> PosError => PosError(kind: kind, pos: pos)
 
 lifted :: fn() -> PosError!usize {
-    s := try read("x");                    //~ ERROR only a union error type lifts
+    s := try read("x");                    //~ ERROR only an enum error type lifts (§10.6); convert it with `or e => return !…`
     return s.len
 }
 
 wrapped :: fn() -> Wrapper!usize {
-    s := try read("x");                    //~ ERROR only a union error type lifts
+    s := try read("x");                    //~ ERROR only an enum error type lifts (§10.6); convert it with `or e => return !…`
     return s.len
 }
 

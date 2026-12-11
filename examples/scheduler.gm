@@ -44,7 +44,7 @@ Run :: struct {
 /// Runs `jobs` and appends to `out` what ran when, in the order the jobs ran.
 simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     // Jobs not yet arrived, earliest first; their index breaks ties.
-    pending := hp.heap((arrives: u64, index: u32));
+    pending := hp.heap(struct { arrives: u64, index: u32 });
     defer pending.deinit();
     for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32))) }
     ready := hp.heap_by(sooner);

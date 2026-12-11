@@ -39,7 +39,7 @@ Lc :: struct {
     max: u32,
     const_at: hash_map.HashMap(u64, u32),
     /// Jumps to patch to the end of each label's block.
-    pending: List((ins: u32, label: u32)),
+    pending: List(struct { ins: u32, label: u32 }),
     /// The position (`LirAnalysis`) of the instruction being compiled.
     pos: u32,
     /// The furthest instruction a jump goes to.
@@ -198,7 +198,7 @@ lir_compile :: fn(m: ^Machine, info: ^FnInfo, lb: LirBody) -> ^Code needs Alloc 
     const_at := hash_map.hash_map(u64, u32);
     for i, v in enumerate(an.consts.items) { const_at.put(v, rbase + i.to(u32)) }
     first := rbase + an.consts.len.to(u32);
-    c := Lc(m: m, info: info, f: func, ins: list(Ins), reg: list(u32), owned: list(bool), an: an, free_regs: list(u32), top: first, max: first, const_at: const_at, pending: list((ins: u32, label: u32)), pos: 0, joined: 0, sbase: sbase.to(u32), cur: 0, scratch_used: 0, open: list(LcScope), loops: list(VmLoop), subs: list(^Code));
+    c := Lc(m: m, info: info, f: func, ins: list(Ins), reg: list(u32), owned: list(bool), an: an, free_regs: list(u32), top: first, max: first, const_at: const_at, pending: list(struct { ins: u32, label: u32 }), pos: 0, joined: 0, sbase: sbase.to(u32), cur: 0, scratch_used: 0, open: list(LcScope), loops: list(VmLoop), subs: list(^Code));
     for _ in 0..func.temps.len {
         c.reg.push(NO_REG);
         c.owned.push(false)
@@ -395,7 +395,7 @@ lir_slots :: fn(m: ^Machine, func: ^const lir.Func, an: ^LirAnalysis) needs Allo
     for t in 0..func.temps.len {
         if m.size(func.temps[t]) > 8 { born[an.def[t]].push(t.to(u32)) }
     }
-    free := list((at: u64, size: u64));
+    free := list(struct { at: u64, size: u64 });
     top: u64 = 0;
     take :: fn(size: u64) -> u64 {
         n := (size + 7) / 8 * 8;
@@ -506,7 +506,7 @@ lir_wrap_word_flag :: fn(m: ^Machine, t: Ty) -> ?u64 needs Alloc {
 
 /// The size of the tag of union type `t` and the tag of each variant as a word, if the tag
 /// is at most 8 bytes.
-lir_tag :: fn(m: ^Machine, t: Ty) -> ?(size: u32, values: []u64) needs Alloc {
+lir_tag :: fn(m: ^Machine, t: Ty) -> ?struct { size: u32, values: []u64 } needs Alloc {
     u := m.union_def(t) or return null;
     ts := m.size(u.tag);
     if ts > 8 or ts is 0 { return null }
@@ -578,7 +578,7 @@ lir_bin :: fn(m: ^Machine, t: Ty, rt: Ty, op: tir.BinOp) -> ?LirBin needs Alloc 
 
 /// How an implicit coercion of a word of type `from` to `to` compiles: `true` for the same
 /// word, else the integer conversion.
-lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?(same: bool, from: IntW, to: IntW) needs Alloc {
+lir_coerce :: fn(m: ^Machine, kind: tir.Coercion, from: Ty, to: Ty) -> ?struct { same: bool, from: IntW, to: IntW } needs Alloc {
     if kind is .IntWiden {
         a := int_w(m, from) or return null;
         b := int_w(m, to) or return null;
@@ -740,7 +740,7 @@ arg_at :: fn(a: Arg) -> u32 => match a {
 }
 
 /// Where the value written to temporary `d` goes (as `lc_target`, for a word).
-lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (dst: Dest, skip: bool) needs Alloc {
+lc_dest :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { dst: Dest, skip: bool } needs Alloc {
     n := c.m.size(c.f.temps[d]);
     if n is 0 { return (dst: .None, skip: false) }
     if n > 8 { return (dst: .Slot(c.lc_slot(d)), skip: false) }
@@ -842,7 +842,7 @@ lc_sub :: fn(c: ^Lc, body: []const lir.Inst) -> ^Code needs Alloc {
     saved_loops := c.loops;
     saved_joined := c.joined;
     c.ins = list(Ins);
-    c.pending = list((ins: u32, label: u32));
+    c.pending = list(struct { ins: u32, label: u32 });
     c.loops = list(VmLoop);
     c.joined = 0;
     c.open.push(LcScope(label: NO_REG, sub: true));
@@ -1920,7 +1920,7 @@ lc_slice_access :: fn(c: ^Lc, insts: []const lir.Inst, i: usize, idx, len: lir.V
 /// Where the value written to temporary `d` goes: straight into a local's register when
 /// the next instruction only stores it there (`skip`: that store is compiled), else a
 /// register of its own.
-lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> (reg: u32, skip: bool) needs Alloc {
+lc_target :: fn(c: ^Lc, d: u32, next: ?^const lir.Inst) -> struct { reg: u32, skip: bool } needs Alloc {
     if c.an.uses[d] is 1 {
         if nx? := next {
             if .Store(pl, .Temp(t)) := nx.op and t is d and pl.proj.len is 0 {
@@ -2020,7 +2020,7 @@ LcPlace :: enum {
 /// The place `pl`, and its alignment, reached with the registers in `scratch` (given back
 /// by the caller after the access). With `regs`, a word of the frame's storage at a
 /// multiple of 8 is its register; without, it stays bytes of the storage (`At`).
-lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), regs: bool) -> (where: LcPlace, align: u64) needs Alloc {
+lc_place :: fn(c: ^Lc, pl: lir.Place, span: source.Span, scratch: ^List(u32), regs: bool) -> struct { where: LcPlace, align: u64 } needs Alloc {
     m := c.m;
     // The type at the place so far, and whether a packed struct was entered since the
     // last dereference (its fields may be unaligned).
@@ -2265,7 +2265,7 @@ lc_store :: fn(c: ^Lc, pl: lir.Place, v: lir.Value, span: source.Span) needs All
 /// For a word `t` at element `i` of the sequence a temporary points to (`*%p+[i]`, an
 /// element whose index is not checked or was proven): the registers of the pointer and
 /// the index, for one `StepLd` or `StepSt`.
-lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?(p: u32, i: u32, esz: u64, size: u32, align: u32) needs Alloc {
+lc_step :: fn(c: ^Lc, pl: lir.Place, t: Ty) -> ?struct { p: u32, i: u32, esz: u64, size: u32, align: u32 } needs Alloc {
     .Deref(pt) := pl.base else return null;
     if pl.proj.len is not 1 { return null }
     .Step(si, esz) := pl.proj[0] else return null;

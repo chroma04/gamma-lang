@@ -45,7 +45,7 @@ main :: fn() needs Out {
 `
 
 /// A fresh directory holding the program, and the program's path.
-setup :: fn(t: ^kit.T, name: string) -> kit.Fail!(dir: string, src: string) needs Alloc + Fs {
+setup :: fn(t: ^kit.T, name: string) -> kit.Fail! struct { dir: string, src: string } needs Alloc + Fs {
     dir := try t.scratch(kit.join("cross", name));
     src := kit.join(dir, "layout.gm");
     try t.write(src, PROGRAM);

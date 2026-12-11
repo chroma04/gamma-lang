@@ -463,7 +463,7 @@ pub max :: fn(T: type, s: []const T) -> ?T where Ord(T) {
 
 /// Searches the sorted `s` for `x`: whether it was found, and the index of the first
 /// element not less than `x` (where `x` would be inserted).
-pub binary_search :: fn(T: type, s: []const T, x: T) -> (found: bool, at: usize) where Ord(T) {
+pub binary_search :: fn(T: type, s: []const T, x: T) -> struct { found: bool, at: usize } where Ord(T) {
     lo: usize = 0;
     hi := s.len;
     while lo < hi {
@@ -550,7 +550,7 @@ pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
 
 // Writes each column's offset into `offsets`; the block's size and alignment, or `null`
 // if the size overflows.
-soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usize) -> ?(size: usize, align: usize) {
+soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usize) -> ?struct { size: usize, align: usize } {
     off: usize = 0;
     align: usize = 1;
     for k in 0..K {

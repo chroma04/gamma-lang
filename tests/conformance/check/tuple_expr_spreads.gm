@@ -1,7 +1,7 @@
 //! stage: check
 // Spreads in tuple expressions (§5.9, §11.4).
 // syntax: revised
-f :: fn(p: (x: i32, y: i32), s: []const i32, xs: [2]i32) {
+f :: fn(p: struct { x: i32, y: i32 }, s: []const i32, xs: [2]i32) {
     _ = (1, ..p);                   //~ ERROR a tuple must be either fully named or fully unnamed
     _ = (..p, ..p);                 //~ ERROR element `x` is supplied twice
     _ = (x: 0, ..p);                //~ ERROR element `x` is supplied twice

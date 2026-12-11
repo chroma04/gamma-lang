@@ -567,7 +567,7 @@ clause_value :: fn(cx: ^FnCx, c: ^const ast.Clause, kind: ast.OpKind, ret: Ty) -
 /// The parameters and result type of a clause for operation `o` of the instantiated
 /// effect `eref`: a `ctl` clause also takes the continuation `k` and never finishes
 /// normally (§14.3).
-clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) -> (params: []sema.ParamInfo, ret: Ty) needs Load {
+clause_signature :: fn(s: ^Sema, eref: ^const EffectRef, o: ^const sema.OpInfo) -> struct { params: []sema.ParamInfo, ret: Ty } needs Load {
     m := effect_map(s.effects[eref.eff].params, eref.args);
     params := list(sema.ParamInfo);
     for p in o.params { params.push(sema.ParamInfo(name: p.name, ty: s.subst(p.ty, m), span: p.span, default: null, generic: null, rest: false)) }
@@ -596,7 +596,7 @@ in_ctl_clause :: fn(cx: ^const FnCx) -> bool {
 }
 
 /// Checks the continuation operand of `resume`; returns it and its `R`.
-cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?(cont: ^Expr, r: Ty) needs Load {
+cont_operand :: fn(cx: ^FnCx, what: string, k: ^const ast.Expr) -> ?struct { cont: ^Expr, r: Ty } needs Load {
     if not cx.in_ctl_clause() {
         cx.error(k.span, str.format("`{}` is permitted only in the body of a `ctl` clause (§14)", what))
     } else if cx.in_defer {

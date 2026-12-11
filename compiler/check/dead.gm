@@ -145,7 +145,7 @@ DvKill :: struct {
     freed: bool,
     local: u32,
     /// For a call of a function declared `#invalidates(p)`: its name and `p`.
-    call: ?(name: string, param: string) = null,
+    call: ?struct { name: string, param: string } = null,
     /// Whether that call's effect was inferred from its body, not declared (may-mode).
     inferred: bool = false,
 }
@@ -436,7 +436,7 @@ dv_upvar_assigns :: fn(s: ^Sema, j: usize, e: ^Expr, out: []List(u32)) needs All
 }
 
 /// The upvar a place is rooted at, through fields and array elements.
-dv_upvar_root :: fn(s: ^Sema, e: ^Expr) -> ?(levels: u32, local: u32) {
+dv_upvar_root :: fn(s: ^Sema, e: ^Expr) -> ?struct { levels: u32, local: u32 } {
     match e.kind {
         .Upvar(levels, l) => return (levels: levels, local: l),
         .Field(base, _) => return dv_upvar_root(s, base),
@@ -1376,7 +1376,7 @@ dv_frees :: fn(s: ^Sema, c: u32) -> bool {
 
 /// The states after `cond` succeeds and after it fails; the locals it binds are declared
 /// in the innermost scope.
-dv_cond :: fn(w: ^DvWalk, cond: []tir.CondPart, st: DvState) -> (pass: DvState, fail: DvState) needs Alloc {
+dv_cond :: fn(w: ^DvWalk, cond: []tir.CondPart, st: DvState) -> struct { pass: DvState, fail: DvState } needs Alloc {
     pass := st;
     fail := w.dead_end;
     for c in cond {

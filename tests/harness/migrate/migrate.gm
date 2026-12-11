@@ -59,6 +59,8 @@ half :: fn(n: i32) -> string!i32 {
     return n / 2
 }
 
+digits :: fn(n: u32) -> (hi: u32, lo: ?(a: u32, b: bool)) => (hi: n / 10, lo: (a: n % 10, b: true))
+
 first :: fn(xs: []const ?i32) -> i32 {
     for x in xs {
         match x {
@@ -90,6 +92,7 @@ main :: fn() needs Out {
     got := with (handler Ask { ask(n, k) => resume k, n * 2 }) on stack[..] { Ask.ask(21) } is 42
     print("{}\n", got)
     print("{} {} {}\n", @max_value(u8), @min_value(i64), @max_value(usize) > 0)
+    print("{}\n", digits(42).lo)
 }
 `
 
@@ -136,6 +139,8 @@ half :: fn(n: i32) -> string!i32 {
     return n / 2
 }
 
+digits :: fn(n: u32) -> struct { hi: u32, lo: ?struct { a: u32, b: bool } } => (hi: n / 10, lo: (a: n % 10, b: true))
+
 first :: fn(xs: []const ?i32) -> i32 {
     for x in xs {
         match x {
@@ -166,7 +171,8 @@ main :: fn() needs Out {
     stack: [65536]u8 = ---;
     got := (with (handler Ask { ask(n, k) => resume(k, n * 2) }) on stack[..] { Ask.ask(21) }) is 42;
     print("{}\n", got);
-    print("{} {} {}\n", u8.max, i64.min, @max_value(usize) > 0)
+    print("{} {} {}\n", u8.max, i64.min, @max_value(usize) > 0);
+    print("{}\n", digits(42).lo)
 }
 `
 

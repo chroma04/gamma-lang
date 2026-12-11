@@ -107,7 +107,7 @@ mag_mul :: fn(a, b: []const u32) -> List(u32) needs Alloc {
 }
 
 /// The quotient of `a` and the single limb `d`, and the remainder.
-mag_divrem_small :: fn(a: []const u32, d: u32) -> (q: List(u32), r: u32) needs Alloc {
+mag_divrem_small :: fn(a: []const u32, d: u32) -> struct { q: List(u32), r: u32 } needs Alloc {
     q := zeros(a.len);
     rem: u64 = 0;
     i := a.len;
@@ -140,7 +140,7 @@ shl_small :: fn(a: []const u32, s: u32, extra: bool) -> List(u32) needs Alloc {
 }
 
 /// The quotient and remainder of `a` by `b` (Knuth, algorithm D). `b` must not be empty.
-mag_divrem :: fn(a, b: []const u32) -> (q: List(u32), r: List(u32)) needs Alloc {
+mag_divrem :: fn(a, b: []const u32) -> struct { q: List(u32), r: List(u32) } needs Alloc {
     if mag_cmp(a, b) < 0 {
         r := list(u32);
         r.extend(a);
@@ -453,7 +453,7 @@ pub mul :: fn(a, b: Int) -> Int needs Alloc => make(a.negative is not b.negative
 
 /// The quotient (rounded toward zero) and the remainder (with the sign of `a`) of `a` and
 /// `b`, so that `q * b + r` is `a`. Traps if `b` is zero.
-pub div_rem :: fn(a, b: Int) -> (q: Int, r: Int) needs Alloc {
+pub div_rem :: fn(a, b: Int) -> struct { q: Int, r: Int } needs Alloc {
     if b.is_zero() { trap("bigint: division by zero") }
     (q, r) := mag_divrem(a.mag.items, b.mag.items);
     return (make(a.negative is not b.negative, q), make(a.negative, r))
@@ -473,7 +473,7 @@ pub rem :: fn(a, b: Int) -> Int needs Alloc {
 
 /// The quotient of `a` and `b` rounded toward negative infinity, and the remainder, which
 /// has the sign of `b`.
-div_mod_floor :: fn(a, b: Int) -> (q: Int, r: Int) needs Alloc {
+div_mod_floor :: fn(a, b: Int) -> struct { q: Int, r: Int } needs Alloc {
     (q, r) := div_rem(a, b);
     if not r.is_zero() and r.negative is not b.negative {
         return (q.sub(one()), r.add(b))

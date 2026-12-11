@@ -236,7 +236,7 @@ The number as an `i64`, if it denotes an integer in range: `12`, `-0`, `1e3` and
 ### `to_f64`
 
 ```gamma
-to_f64 :: fn(n: Number) -> (value: f64, exact: bool)
+to_f64 :: fn(n: Number) -> struct { value: f64, exact: bool }
 ```
 
 The number as an `f64`, correctly rounded, and whether nothing was lost: `exact` is

@@ -309,7 +309,7 @@ crosses_defer :: fn(insts: []const lir.Inst, l: u32) -> bool {
     return (found.defer_ and found.br) or found.out
 }
 
-scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^(defer_: bool, br: bool, out: bool)) {
+scan_defer_br :: fn(xs: []const lir.Inst, l: u32, on: bool, found: ^struct { defer_: bool, br: bool, out: bool }) {
     for x in xs {
         match x.op {
             .Defer(_) => { found.defer_ = true }
@@ -597,7 +597,7 @@ lc_segments :: fn(c: ^LirC, insts: []const lir.Inst) -> Unsup!() needs sema.Load
 /// `last`); and how many of them are live across the point before each instruction.
 list_liveness :: fn(insts: []const lir.Inst, last: ^hash_map.HashMap(u32, usize)) -> []i64 needs Alloc {
     n := insts.len;
-    defined := list((t: u32, at: usize));
+    defined := list(struct { t: u32, at: usize });
     for k in 0..n {
         visit_insts(insts[k..k + 1], fn(x: ^const lir.Inst) {
             lir.for_each_value(&x.op, fn(v: lir.Value) {
@@ -920,7 +920,7 @@ lc_addr_of :: fn(c: ^LirC, v: lir.Value) -> string needs sema.Load {
 }
 
 /// The variant a value is known to be and its payload, if it is a variant not built yet.
-lc_lazy_variant :: fn(c: ^LirC, v: lir.Value) -> ?(variant: u32, payload: ?string) {
+lc_lazy_variant :: fn(c: ^LirC, v: lir.Value) -> ?struct { variant: u32, payload: ?string } {
     .Temp(t) := v else return null;
     x := c.lazy[t] or return null;
     .Variant(variant, payload, _) := x else return null;

@@ -15,7 +15,7 @@ Kind :: enum { Struct, Union, TypeAlias, Effect, Handler, Const, Var, Function, 
 
 /// For each kind, the title of the section listing its declarations and what to call one
 /// in a warning.
-NAMES :: [Kind](section: string, noun: string)(
+NAMES :: [Kind] struct { section: string, noun: string }(
     Struct: (section: "Structs", noun: "struct"),
     Union: (section: "Unions", noun: "union"),
     TypeAlias: (section: "Type aliases", noun: "type alias"),

@@ -1177,10 +1177,6 @@ struct gm_fr_error_ki8i3k6 {
     gm_frame h;
     gm_t88rcucg1b7uk ret;
 };
-struct gm_fr_fill_spelling_5vnbc73 {
-    gm_frame h;
-    gm_b0_1 ret;
-};
 struct gm_fr_format_4hl9u7b {
     gm_frame h;
     gm_b16_8 ret;
@@ -1540,7 +1536,7 @@ __attribute__((aligned(4))) void gm_f_error_s6hn871(void *gm_out, void *env, gm_
 __attribute__((aligned(4))) void * gm_f_expr_vmp704u(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_tkn42u7na3t81 a2);
 __attribute__((aligned(4))) void * gm_f_field_value_19vleud(void *env, gm_node *cx, gm_node *inst, void * a0, void * a1, gm_t88rcucg1b7uk a2);
 __attribute__((aligned(4))) uint8_t gm_f_field_visible_here_20vnoda(void * a0, gm_t9qkh0rsooc8d a1, gm_csguankko4lmhd a2);
-inline __attribute__((aligned(4))) gm_b0_1 gm_f_fill_spelling_5vnbc73(void *env, gm_node *cx, gm_node *inst, void * a0, const void * a1, void * a2);
+__attribute__((aligned(4))) gm_b0_1 gm_f_fill_spelling_5vnbc73(void *env, gm_node *cx, gm_node *inst, void * a0, const void * a1, void * a2);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_4hl9u7b(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_60vq8qs(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
 inline __attribute__((aligned(4))) gm_b16_8 gm_f_format_8g701o0(void *env, gm_node *cx, gm_node *inst, gm_tnpifv20irnph a0);
@@ -1572,7 +1568,6 @@ inline __attribute__((aligned(4))) void gm_f_list_nof7vfj(void *gm_out, void *en
 inline __attribute__((aligned(4))) void gm_f_list_s1kpkpr(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_uvfu1k1(void *gm_out, void *env, gm_node *cx, gm_node *inst);
 inline __attribute__((aligned(4))) void gm_f_list_vp1djv1_2(void *gm_out, void *env, gm_node *cx, gm_node *inst);
-__attribute__((aligned(4))) gm_b0_1 gm_f_migrate_l0jtj2l(void *env, gm_node *cx, gm_node *inst, void * a0, gm_tl874t2atnlh3 a1, gm_b16_8 a2);
 inline __attribute__((aligned(4))) void * gm_f_mk_9bc97fd(void *env, gm_node *cx, gm_node *inst, gm_t88rcucg1b7uk a0, const void * a1, gm_tl874t2atnlh3 a2);
 __attribute__((aligned(4))) void * gm_f_new_dsbahke(void *env, gm_node *cx, gm_node *inst, const void * a0, const void * a1);
 __attribute__((aligned(4))) uint32_t gm_f_new_local_003h9es(void *env, gm_node *cx, gm_node *inst, void * a0, gm_b16_8 a1, gm_t88rcucg1b7uk a2, uint8_t a3, gm_tl874t2atnlh3 a4);
@@ -1674,7 +1669,6 @@ extern const uint8_t gm_shvoch74oh0kq[59];
 extern const uint8_t gm_sj66n4fl4pp5d[18];
 extern const uint8_t gm_skr3v6bd9t3ir[59];
 extern const uint8_t gm_sm2k5tp7dtg07[4];
-extern const uint8_t gm_snenkhfev166s[3];
 extern const uint8_t gm_spevct0q3cjgb[5];
 extern const uint8_t gm_sr5or4g6pm2gc[26];
 extern const char gm_src0ih77f43mhf2[];
@@ -2164,45 +2158,6 @@ inline __attribute__((aligned(4))) gm_t88rcucg1b7uk gm_f_error_ki8i3k6(void *env
         goto gm_lad;
     }
     F.ret = t4;
-    goto gm_fret;
-    goto gm_fret;
-gm_lad:;
-    if (gm_unw.kind == GM_RETURN && gm_unw.frame == &F.h) { gm_unw.kind = GM_NONE; goto gm_fret; }
-    goto gm_fprop;
-gm_fret:
-    return F.ret;
-gm_fprop:
-    return F.ret;
-}
-inline __attribute__((aligned(4))) gm_b0_1 gm_f_fill_spelling_5vnbc73(void *env, gm_node *cx, gm_node *inst, void * a0, const void * a1, void * a2) {
-    struct gm_fr_fill_spelling_5vnbc73 F;
-    void * gm_l0; /* cx */
-    gm_t08olq97rscn3 gm_l1; /* name */
-    void * gm_l2; /* x */
-    GM_STACK_CHECK(&F, 104u);
-    F.h.up = (gm_frame *)env;
-    F.h.clause_lit = 0 && env != NULL;
-    (void)inst;
-    gm_l0 = a0;
-    memcpy(&gm_l1, a1, sizeof gm_l1);
-    gm_l2 = a2;
-    void * t2 = gm_l0;
-    uint32_t t3 = GM_LD(uint32_t, (((uint8_t *)&gm_l1) + 16));
-    uint32_t t4 = GM_LD(uint32_t, ((((uint8_t *)&gm_l1) + 16) + 4));
-    void * t5 = gm_l2;
-    uint32_t t6 = GM_LD(uint32_t, ((((uint8_t *)t5) + 80) + 4));
-    gm_tl874t2atnlh3 t7;
-    GM_ST(uint32_t, ((uint8_t *)&t7 + 0), t3);
-    GM_ST(uint32_t, ((uint8_t *)&t7 + 4), t4);
-    GM_ST(uint32_t, ((uint8_t *)&t7 + 8), t6);
-    gm_b16_8 t8;
-    GM_ST(void *, (uint8_t *)&t8, (void *)(gm_snenkhfev166s));
-    GM_ST(uintptr_t, (uint8_t *)&t8 + 8, (uintptr_t)(2));
-    gm_b0_1 t9 = gm_f_migrate_l0jtj2l((void *)NULL, cx, NULL, t2, t7, t8);
-    if (gm_unw.kind) {
-        goto gm_lad;
-    }
-    F.ret = GM_ZERO(gm_b0_1);
     goto gm_fret;
     goto gm_fret;
 gm_lad:;

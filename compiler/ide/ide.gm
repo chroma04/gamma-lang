@@ -164,7 +164,7 @@ pub outline_of :: fn(ix: ^const IdeIndex, file: FileId) -> []const DocSymbol {
 /// What to show for the name or expression around `off`.
 pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult {
     // The narrowest use of a declared name around `off`, with the text of its declaration.
-    by_use: ?(range: Span, hover: Hover) = null;
+    by_use: ?struct { range: Span, hover: Hover } = null;
     narrowest: ?Ref = null;
     use := narrowest_around(file, off);
     for r in ix.refs {
@@ -173,12 +173,12 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     if r? := narrowest {
         if h? := ix.defs.get(r.to) { by_use = (range: r.from, hover: h) }
     }
-    by_def: ?(range: Span, hover: Hover) = null;
+    by_def: ?struct { range: Span, hover: Hover } = null;
     def := narrowest_around(file, off);
     for kv in ix.defs.entries() {
         if def.offer(kv.key) { by_def = (range: kv.key, hover: kv.value) }
     }
-    named: ?(range: Span, hover: Hover) = null;
+    named: ?struct { range: Span, hover: Hover } = null;
     if a? := by_use {
         if b? := by_def {
             named = if width(b.range) < width(a.range) { b } else { a }
@@ -188,7 +188,7 @@ pub hover_at :: fn(ix: ^const IdeIndex, file: FileId, off: u32) -> ?HoverResult 
     } else {
         named = by_def
     }
-    typed: ?(span: Span, info: TypeInfo) = null;
+    typed: ?struct { span: Span, info: TypeInfo } = null;
     ty := narrowest_around(file, off);
     for kv in ix.types.entries() {
         if kv.value.hover and kv.key.hi > kv.key.lo and ty.offer(kv.key) { typed = (span: kv.key, info: kv.value) }

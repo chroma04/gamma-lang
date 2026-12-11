@@ -42,7 +42,7 @@ step :: fn(l: ^Life) needs Alloc {
     return ()
 }
 
-bounds :: fn(l: ^const Life) -> (min_x: i32, max_x: i32, min_y: i32, max_y: i32) {
+bounds :: fn(l: ^const Life) -> struct { min_x: i32, max_x: i32, min_y: i32, max_y: i32 } {
     min_x := 1_000_000;
     max_x := -1_000_000;
     min_y := 1_000_000;

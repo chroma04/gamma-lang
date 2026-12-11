@@ -71,7 +71,7 @@ MAX_WORDS :: 64
 parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> usize!() needs Alloc {
     // The word lists are slices of `words`, which grows: remember where each starts and
     // slice once it is complete.
-    spans := list((start: usize, len: usize));
+    spans := list(struct { start: usize, len: usize });
     defer spans.deinit();
     number: usize = 0;
     for line in str.lines(text) {

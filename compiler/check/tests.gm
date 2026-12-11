@@ -7,7 +7,7 @@
 /// module's in the order of their paths.
 check_tests :: fn(s: ^Sema, root: usize) needs Load {
     package := s.l.modules[root].package;
-    others := list((label: string, module: usize));
+    others := list(struct { label: string, module: usize });
     seen := list(usize);
     for o in s.l.other_items {
         m := &s.l.modules[o.module];
@@ -15,13 +15,13 @@ check_tests :: fn(s: ^Sema, root: usize) needs Load {
         seen.push(o.module);
         others.push((label: load.module_label(s.l, o.module), module: o.module))
     }
-    others.items.sort_by(fn(a, b: ^const (label: string, module: usize)) -> bool => a.label < b.label);
-    order := list((label: ?string, module: usize));
+    others.items.sort_by(fn(a, b: ^const struct { label: string, module: usize }) -> bool => a.label < b.label);
+    order := list(struct { label: ?string, module: usize });
     order.push((label: null, module: root));
     for x in others { order.push((label: x.label, module: x.module)) }
     for place in order {
         module := place.module;
-        names := list((bench: bool, name: string, span: source.Span));
+        names := list(struct { bench: bool, name: string, span: source.Span });
         // Checking a test may load modules, which adds items: index the list each time.
         for i in 0..s.l.other_items.len {
             o := s.l.other_items[i];

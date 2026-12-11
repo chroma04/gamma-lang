@@ -246,7 +246,7 @@ strip_one_space :: fn(s: string) -> string => str.strip_prefix(s, " ") or s
 is_indented :: fn(line: string) -> bool => line.starts_with("    ") and trim(line).len > 0
 
 /// The level and title of a heading line (without indentation), if it is one.
-heading :: fn(t: string) -> ?(level: usize, title: string) {
+heading :: fn(t: string) -> ?struct { level: usize, title: string } {
     n: usize = 0;
     while n < t.len and t[n] is '#' { n += 1 }
     if n < 1 or n > 6 { return null }
@@ -255,7 +255,7 @@ heading :: fn(t: string) -> ?(level: usize, title: string) {
 }
 
 /// The marker length of a list item line, and whether it is numbered.
-item_marker :: fn(t: string) -> ?(len: usize, numbered: bool) {
+item_marker :: fn(t: string) -> ?struct { len: usize, numbered: bool } {
     if t.starts_with("- ") or t.starts_with("* ") { return (len: 2, numbered: false) }
     digits: usize = 0;
     while digits < t.len and t[digits] in '0'..='9' { digits += 1 }
@@ -500,7 +500,7 @@ find_close :: fn(s: string, from, n: usize) -> ?usize {
 }
 
 /// `[label](url)` at `i`: the label, the url and the index after it.
-link :: fn(s: string, i: usize) -> ?(label: string, url: string, next: usize) {
+link :: fn(s: string, i: usize) -> ?struct { label: string, url: string, next: usize } {
     close := i + 1 + (s[i + 1..].index_of(']') or return null);
     if s.get(close + 1) is not '(' { return null }
     end := close + 2 + (s[close + 2..].index_of(')') or return null);

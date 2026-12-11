@@ -200,7 +200,7 @@ pub remove :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, 
 /// the map owned can be released.
 #invalidates(m)
 pub remove_entry :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, const eq: ?^fn(a, b: ^const K) -> bool,
-                       m: ^HashMap(K, V, hash, eq), k: K) -> ?(key: K, value: V) {
+                       m: ^HashMap(K, V, hash, eq), k: K) -> ?struct { key: K, value: V } {
     i := m.find(&k) or return null;
     m.slots[i].state = REMOVED;
     m.count -= 1;
@@ -215,7 +215,7 @@ pub len :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, con
 
 /// The entries, in an unspecified order. The map must not change during the iteration.
 pub entries :: fn(K, V: type, const hash: ?^fn(key: ^const K, seed: u64) -> u64, const eq: ?^fn(a, b: ^const K) -> bool,
-                  m: ^const HashMap(K, V, hash, eq)) needs Yield((key: K, value: V)) {
+                  m: ^const HashMap(K, V, hash, eq)) needs Yield(struct { key: K, value: V }) {
     for i in 0..m.slots.len {
         s := m.slots[i];
         if s.state is FULL { yield((key: s.key, value: s.value)) }

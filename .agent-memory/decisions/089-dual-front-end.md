@@ -66,12 +66,37 @@ sources move gradually (module by module, the test suite as oracle at each step)
    elsewhere is missed (found one: std/arena `when @target.mode is .Safe`, fixed by hand).
    The only tree difference: `a else b else c` → `(a or b) or c`. `x!.f` on optionals
    becomes `x?.f` (unwrap then field; no optional chain).
-2. Missing revised semantics: `and` chaining of results with different error types
-   (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
-   sequence (now: to the block, same in practice), anonymous `struct {…}` types and
-   coercion, type functions/generic aliases, `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node (node id reused:
-   watch for issues). The translator leaves named tuple types as they are (anonymous
-   structs first).
+2. Missing revised semantics: `defer` scoped to its sequence (now: to the block, same
+   in practice). `enumerate` names: DONE s110 (yields `(usize, T)` as §21.1 says). Payload groups `V(a, b: T)` share one type node
+   (node id reused: watch for issues).
+   DONE s110, ANONYMOUS STRUCTS (3 commits around a seed refresh): revised-file
+   `struct {…}` not a binding's whole initializer → `sema/ty_expr.gm anonymous_struct`
+   = interned named `.Tuple` (errors: params/where, `when`, pub/using/default/attrs, dup
+   field). Coercion anon → named struct: `check/coerce.gm anonymous_fits` (same
+   names/types/order, no hidden field, same layout) → `.TupleRename`; reverse mismatch
+   gets a "spread it" note. `(x: 1, y: 2)` where a struct is expected (through ?/!) →
+   construction (`check/expr.gm tuple`, `struct_literal`: named + spreads only);
+   `struct {…}(args)` callee → `conversion` (call.gm). `(a: T)` as a type: §5.9 error +
+   fix (revised) / migrate edit (old), both = two paren edits so nested ones apply in one
+   pass (`named_tuple_type`); payloads exempt via `Sema.in_payload` (set in adt.gm).
+   Repo rewritten with `gamma fix`/`lint --diag-format=json` + a JSON-edit applier (core
+   and std files are not reached by `gamma fix compiler`). Fix in alias position
+   (`X :: (a: T)`) yields a NOMINAL struct (2 cases: ScopeMark, a test's NamedTup) —
+   accepted. Positional tuple spread into an anonymous struct `struct{a,b: T}(..t)` still
+   works (named-tuple heritage; tests rely on it). Guide still old-syntax (step 6).
+   DONE s110: `and` on results lifts (`check/optionals.gm and_expr`, `lifts_into` =
+   coercion E!() → F!() exists; G is the side the other lifts into). Mixing in capture
+   bodies: `Parser.capture_chain` set before a non-block capture body, taken by the next
+   `parse_logic_revised` as its chain. Revised wording: `try (x or !.Missing)`, lift
+   error says "an enum … `or e => return`" (`LiftResult.NotUnion`, worded in try_expr).
+   DONE s110, TYPE FUNCTIONS (§16.4): nominal body → the revised parser rewrites the
+   binding to `struct(params) {…}`/`union(…)` (`parse/revised.gm
+   generic_type_function`, called from `stmt.gm parse_binding` for `::` without type);
+   other bodies → `DeclValue.GenericAlias(i)` (`sema/ty_expr.gm declare_generic_alias`:
+   params scoped like a generic ADT's, body resolved once to a Ty with `.Param`s;
+   `apply_alias` = `generic_args` (shared with generic types via `GenericParams`) +
+   `subst`). Expression position `Opt(u8)(null)` via `type_of_name`. Not done: `where`
+   on aliases (error), aliases in `gamma doc`/LSP beyond `decls` dump.
    DONE s109 (all files, not syntax-gated): `u8.max`/`T.min` members (check/construct.gm
    `integer_limit`; type params reach it via `type_of_name`); lone-spread fill
    `A(..x)` (`spread_fill`: fill iff x coerces to the element, else tuple/array spreads)
@@ -82,5 +107,6 @@ sources move gradually (module by module, the test suite as oracle at each step)
    `u8.max` (fixed-width only), `Mode(u)` → `Mode(..u)`, `fill: x` → `..x`,
    `union(u8)` → `enum u8`. Bootstrap lesson: the `fill:` error needed two steps (accept
    `..x`, refresh seed, then rewrite compiler/lib and add the error).
-3. Diagnostics wording in revised files still says `else` in places (`try x else`).
+3. Diagnostics wording: the known `else`→`or` places are fixed (s110); other messages
+   may still say `union` for enums (not swept).
 4. Editors/LSP/tree-sitter, guide, primer, CHANGELOG "Breaking" when the default flips.

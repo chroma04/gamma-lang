@@ -25,7 +25,7 @@ handler Audit for ^Journal {
     }
 }
 
-pub summary :: fn(j: ^const Journal) -> (added: u32, removed: u32, rejected: u32) {
+pub summary :: fn(j: ^const Journal) -> struct { added: u32, removed: u32, rejected: u32 } {
     added: u32 = 0;
     removed: u32 = 0;
     rejected: u32 = 0;

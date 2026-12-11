@@ -160,7 +160,7 @@ pub strip_suffix :: fn(s, suffix: string) -> ?string {
 /// Splits `s` at the first occurrence of `sep`: the text before it and the text after
 /// it, or `null` if `sep` does not occur. An empty `sep` splits at the start.
 #tied(s)
-pub split_once :: fn(s, sep: string) -> ?(before: string, after: string) {
+pub split_once :: fn(s, sep: string) -> ?struct { before: string, after: string } {
     i := find(s, sep) or return null;
     return (before: s[0..i], after: s[i + sep.len..s.len])
 }
@@ -347,7 +347,7 @@ pub ParseError :: enum {
 
 // The sign of the integer in `s` (which is not empty) and the index after it. A `-` is
 // an error for unsigned `T`.
-sign :: fn(T: type, s: string) -> ParseError!(neg: bool, at: usize) where Int(T) {
+sign :: fn(T: type, s: string) -> ParseError! struct { neg: bool, at: usize } where Int(T) {
     zero: T = 0;
     signed := (zero -% 1) < zero;
     if s[0] is '-' {

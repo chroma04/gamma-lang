@@ -59,7 +59,7 @@ Lw :: struct {
     bounds: u32 = 0,
     /// The local that `let` stores the value of an expression in: an `if`, `match` or `else`
     /// leaves its value there instead of in a result local of its own (`result_for`).
-    into: ?(e: ^const Expr, l: u32) = null,
+    into: ?struct { e: ^const Expr, l: u32 } = null,
     /// Whether `into` was taken.
     into_taken: bool = false,
 }

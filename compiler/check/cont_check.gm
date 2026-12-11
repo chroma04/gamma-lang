@@ -226,7 +226,7 @@ k_jump :: fn(cx: ^ContCheck, target: tir.Target, st: u8, is_break: bool, span: s
 }
 
 /// The states after `cond` succeeds and after it fails.
-k_cond :: fn(cx: ^ContCheck, cond: []tir.CondPart, st: u8) -> (pass: u8, fail: u8) needs Alloc {
+k_cond :: fn(cx: ^ContCheck, cond: []tir.CondPart, st: u8) -> struct { pass: u8, fail: u8 } needs Alloc {
     pass := st;
     fail: u8 = 0;
     for c in cond {

@@ -3,7 +3,7 @@
 // time.
 // syntax: revised
 /// The signedness and width of integer type `t` (a `bool` is one unsigned bit).
-int_info :: fn(m: ^const Machine, t: Ty) -> (signed: bool, bits: u32) => match m.s.tys.kind(t) {
+int_info :: fn(m: ^const Machine, t: Ty) -> struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
     .Int(signed, bits) => (signed: signed, bits: u32(bits)),
     .Usize => (signed: false, bits: m.s.l.target.ptr_bits()),
     .Isize => (signed: true, bits: m.s.l.target.ptr_bits()),
@@ -33,7 +33,7 @@ big_of :: fn(m: ^const Machine, bits: u128, t: Ty) -> bigint.Int needs Alloc {
 bigint_i128 :: fn(i: bigint.Int) -> ?i128 => i.to_i128()
 
 /// The smallest and largest values of integer type `t`.
-int_range :: fn(m: ^const Machine, t: Ty) -> (lo: bigint.Int, hi: bigint.Int) needs Alloc {
+int_range :: fn(m: ^const Machine, t: Ty) -> struct { lo: bigint.Int, hi: bigint.Int } needs Alloc {
     info := m.int_info(t);
     if info.signed {
         half := bigint.one().shl(u64(info.bits - 1));
@@ -1054,7 +1054,7 @@ reinterpret :: fn(m: ^Machine, v: Value, from: Ty, to: Ty, span: source.Span) ->
 }
 
 /// The byte offsets of the fields or elements of aggregate type `t`.
-offsets :: fn(m: ^Machine, t: Ty) -> ?(tys: []const Ty, offs: []const u64) needs Alloc {
+offsets :: fn(m: ^Machine, t: Ty) -> ?struct { tys: []const Ty, offs: []const u64 } needs Alloc {
     s := m.s;
     match s.tys.kind(t) {
         .Array(len, elem, _) => {

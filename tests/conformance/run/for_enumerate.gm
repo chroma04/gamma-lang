@@ -51,7 +51,7 @@ main :: fn() needs Out + Alloc {
     print("\n");
     // A single pattern binds the pair; struct elements are copied.
     pts := [2]Pt(Pt(x: 1, y: 2), Pt(x: 3, y: 4));
-    for p in enumerate(pts) { print("{} {} {} ", p.i, p.x.x, p.x.y) }
+    for p in enumerate(pts) { print("{} {} {} ", p.0, p.1.x, p.1.y) }
     print("\n");
     for i, _ in enumerate(empty_slice(u8)) { print("never {}\n", i) }
     for x in evens([5]i32(10, 11, 12, 13, 14)[..]) { print("{} ", x) }

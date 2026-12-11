@@ -22,7 +22,7 @@ round_up :: fn(x, align: u64) -> u64 {
 }
 
 /// Lays out fields in order with C rules.
-struct_layout :: fn(fields: []const (layout: Layout, align: ?u64), packed: bool, min_align: ?u64) -> Layout needs Alloc {
+struct_layout :: fn(fields: []const struct { layout: Layout, align: ?u64 }, packed: bool, min_align: ?u64) -> Layout needs Alloc {
     offset: u64 = 0;
     align: u64 = 1;
     offsets := list(u64);
@@ -38,7 +38,7 @@ struct_layout :: fn(fields: []const (layout: Layout, align: ?u64), packed: bool,
 }
 
 pair :: fn(a, b: Layout) -> Layout needs Alloc {
-    fields := [2](layout: Layout, align: ?u64)((layout: a, align: null), (layout: b, align: null));
+    fields := [2] struct { layout: Layout, align: ?u64 }((layout: a, align: null), (layout: b, align: null));
     return struct_layout(fields[..], false, null)
 }
 
@@ -83,7 +83,7 @@ compute_layout :: fn(s: ^Sema, t: Ty) -> Layout needs Alloc {
             return Layout(size: e.size *| len, align: if kind is .Simd { e.size *| len } else { e.align })
         }
         .Tuple(elems, _) => {
-            fields := list((layout: Layout, align: ?u64));
+            fields := list(struct { layout: Layout, align: ?u64 });
             for e in elems { fields.push((layout: s.layout(e), align: null)) }
             return struct_layout(fields.items, false, null)
         }
@@ -110,7 +110,7 @@ adt_layout :: fn(s: ^Sema, id: u32) -> Layout needs Alloc {
                 l := s.layout(u);
                 return Layout(size: l.size, align: l.align)
             }
-            fields := list((layout: Layout, align: ?u64));
+            fields := list(struct { layout: Layout, align: ?u64 });
             for f in def.fields { fields.push((layout: s.layout(f.ty), align: f.align)) }
             return struct_layout(fields.items, def.packed, def.align)
         }

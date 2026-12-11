@@ -40,7 +40,7 @@ bounded :: fn(v: i64, lo, hi: i64) -> ParseError!i64 {
     return v
 }
 
-split_pair :: fn(line: string) -> ParseError!(key: string, val: string) {
+split_pair :: fn(line: string) -> ParseError!struct { key: string, val: string } {
     for i in 0..line.len {
         if line[i] is '=' { return (key: trim(line[..i]), val: trim(line[i + 1..])) }
     }

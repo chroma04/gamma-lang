@@ -100,7 +100,7 @@ pub group_by :: fn(T: type, K: type, t: ^const table.Table(T), q: ^const query.Q
 
 /// An inner hash join of `ta` and `tb` on equal keys; `tb`'s key should be unique.
 pub join :: fn(A: type, B: type, K: type, ta: ^const table.Table(A), tb: ^const table.Table(B),
-               ka: fn(row: ^const A) -> K, kb: fn(row: ^const B) -> K) needs Yield((left: A, right: B)) + Alloc + Trace where Eq(K) {
+               ka: fn(row: ^const A) -> K, kb: fn(row: ^const B) -> K) needs Yield(struct { left: A, right: B }) + Alloc + Trace where Eq(K) {
     build := hm.hash_map(K, usize);
     defer build.deinit();
     right := tb.all();

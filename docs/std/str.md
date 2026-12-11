@@ -162,7 +162,7 @@ strip_suffix :: fn(s, suffix: string) -> ?string
 
 ```gamma
 #tied(s)
-split_once :: fn(s, sep: string) -> ?(before: string, after: string)
+split_once :: fn(s, sep: string) -> ?struct { before: string, after: string }
 ```
 
 Splits `s` at the first occurrence of `sep`: the text before it and the text after

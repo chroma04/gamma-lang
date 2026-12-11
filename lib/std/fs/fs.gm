@@ -424,7 +424,7 @@ temp_random :: fn(buf: []u8, at: usize) needs Rand {
 /// `dir.len + prefix.len + TEMP_EXTRA` bytes, or a `prefix` with a separator in it (`/`, and
 /// on Windows also `\`), gives
 /// `.InvalidInput` and creates nothing. The caller closes the file and removes it.
-pub create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError!(file: File, path: string) needs Fs + Rand {
+pub create_temp :: fn(dir, prefix: string, buf: []u8) -> IoError! struct { file: File, path: string } needs Fs + Rand {
     n := temp_stem(dir, prefix, buf) or return !.InvalidInput;
     opts := OpenOptions(read: true, write: true, create: true, exclusive: true);
     tries: u32 = 0;

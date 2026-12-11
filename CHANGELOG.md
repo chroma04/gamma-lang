@@ -8,6 +8,9 @@ Versions and what each kind of change means are described in
 
 ### Breaking
 
+- **`enumerate(xs)` yields `(usize, T)`,** as the spec says (§21.1), instead of the named
+  `(i: usize, x: T)`: `for i, x in enumerate(xs)` is unchanged, and a single binding
+  reads `p.0` and `p.1` instead of `p.i` and `p.x`.
 - **Compile-time value parameters are written `const N: usize` (§16.5).** The old
   `N :: usize` read as binding `N` to the type `usize`, which is what `::` means
   everywhere else; the parameter is now declared like any other (and like a generic
@@ -80,6 +83,30 @@ Versions and what each kind of change means are described in
   that is not an element spreads as before (`[2]i32(..(3, 4))`). `Mode(..u)` makes a
   plain `#bits(U)` struct from a `U`. In the revised syntax `Mode(u)` and `fill: x` are
   errors whose fixes write the spread; `gamma migrate` translates both.
+- **Anonymous structs (§5.10):** in the revised syntax a `struct { … }` written anywhere
+  but as the whole initializer of a binding is anonymous and structural: it is the type of
+  the anonymous struct literal with its fields, `divmod :: fn(n, d: u32) -> struct { q,
+  r: u32 } => (q: n / d, r: n % d)`. Its fields take no `pub`, defaults, `using` or
+  attributes, and it is not generic. A value of it coerces to a named struct with the
+  same fields in the same order, all visible; `(..p)` goes the other way, and an error
+  that expected the anonymous struct says so. An anonymous struct literal where a struct
+  is expected constructs it (`p: ?P = (x: 1, y: 2)`, `[_]QR((q: 1, r: 2))`), and
+  `struct { a: u8, b: bool }(a: 7, b: true)` constructs an anonymous struct. A tuple
+  has no names (§5.9): in the revised syntax `(a: T, b: U)` as a type is an error, except
+  as a variant's payload, and its fix writes `struct { a: T, b: U }`; `gamma migrate`
+  translates it too. The repository is rewritten so.
+- **Type functions (§16.4):** `Pair :: fn(T: type) -> type => struct { first, second: T }`
+  declares the generic type `struct(T: type) { … }`, with its namespace and methods; a
+  type function with any other body is a generic alias, expanded where it is applied:
+  `Grid :: fn(T: type, W, H: usize) -> type => [H][W]T`, `Opt :: fn(T: type) -> type =>
+  ?T`, so a parameter `x: Opt(T)` infers `T` from a `?u8`. Parameters may have defaults;
+  `const`, `needs` and `where` are errors.
+- **`and` chains results whose error types differ (§7.8):** `one(n) and v => two(v)` with
+  `Small!i32` and `Big!i32`, where `Small` lifts into `Big`, is a `Big!i32`, whichever
+  side the lifting error is on; two error types neither of which lifts into the other
+  are an error. A capture's body continues the chain of its `and` or `or`, so the other
+  word in it is mixing, which is an error: `x or e => (a and b)`. In the revised syntax
+  messages write fallbacks with `or` and tagged unions as `enum`.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with

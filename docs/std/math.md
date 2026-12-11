@@ -143,7 +143,7 @@ would cancel). `expm1(-inf)` is -1.
 ### `frexp`
 
 ```gamma
-frexp :: fn(x: f64) -> (frac: f64, exp: i32)
+frexp :: fn(x: f64) -> struct { frac: f64, exp: i32 }
 ```
 
 Splits `x` into a fraction and a power of two: `x = frac * 2**exp` with
@@ -365,7 +365,7 @@ relative error is small unless `x` is within about 1e-14 of a zero.
 ### `lgamma_sign`
 
 ```gamma
-lgamma_sign :: fn(x: f64) -> (value: f64, sign: i8)
+lgamma_sign :: fn(x: f64) -> struct { value: f64, sign: i8 }
 ```
 
 `lgamma(x)` together with the sign of the gamma function at `x`: `sign` is

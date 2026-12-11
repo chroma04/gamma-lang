@@ -63,7 +63,7 @@ sum :: fn(s: ^Stage) needs Task + Out + Clock {
 }
 
 /// Runs the pipeline to completion and returns the sum and the time it took.
-pipeline :: fn(count: u32) -> (total: u32, took: Duration) needs Out + Clock + Alloc {
+pipeline :: fn(count: u32) -> struct { total: u32, took: Duration } needs Out + Clock + Alloc {
     a := chan.channel(u32, 2);
     defer a.deinit();
     b := chan.channel(u32, 2);

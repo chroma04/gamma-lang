@@ -144,7 +144,7 @@ spread_parts :: fn(cx: ^FnCx, e: ^const ast.Expr, stmts: ^List(tir.Stmt)) -> ?[]
 /// The length and element type of an array that a spread may expand (§11.4): `[N]T` or
 /// a vector, whose length is known where it is written. `null` (after reporting) for an
 /// enum-indexed array or an array whose length depends on a compile-time parameter.
-spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?(len: u64, elem: Ty) needs Alloc {
+spread_array :: fn(cx: ^FnCx, vt: Ty, span: source.Span) -> ?struct { len: u64, elem: Ty } needs Alloc {
     match cx.s.tys.kind(vt) {
         .Array(_, _, .Enum(_)) => {
             cx.error(span, str.format("`{}` cannot be spread: its elements are named by its variants, not positions (§5.6.1)", cx.show(vt)));
@@ -210,7 +210,7 @@ spread_generic_args :: fn(cx: ^FnCx, args: []const ast.Arg, stmts: ^List(tir.Stm
             .Named(_, x) => x,
         };
         // For an argument before the last spread: whether it is named, and its name.
-        named: ?(name: ?ast.Ident) = null;
+        named: ?struct { name: ?ast.Ident } = null;
         match a.kind {
             .Spread(_) => {}
             .Positional(_) => {

@@ -42,6 +42,12 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
             out.extend("generic ");
             s.dump_adt(a, out)
         }
+        .GenericAlias(a) => {
+            info := &s.aliases[a];
+            out.write("type function {}", info.name);
+            s.dump_params(info.params, out);
+            out.write(" = {}\n", s.show(info.body))
+        }
         .Effect(e) => {
             info := &s.effects[e];
             out.write("effect {}", info.name);

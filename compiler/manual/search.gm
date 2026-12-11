@@ -109,7 +109,7 @@ terms :: fn(query: string) -> List(Term) needs Alloc {
 
 /// Where in `line` a word starts with one of the term's alternatives (equals one, for an
 /// alternative of one or two letters), and whether it is the query's own word; or null.
-term_at :: fn(line: string, t: ^const Term) -> ?(at: usize, own: bool) {
+term_at :: fn(line: string, t: ^const Term) -> ?struct { at: usize, own: bool } {
     i: usize = 0;
     while i < line.len {
         if not is_word_char(line[i]) {

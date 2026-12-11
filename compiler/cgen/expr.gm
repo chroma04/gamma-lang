@@ -155,7 +155,7 @@ clear_outside :: fn(fg: ^FnGen, t: Ty, dest: string, parts: []const BlobPart) ne
         fg.linef("memset(&{}, 0, sizeof {});", dest, dest);
         return
     }
-    stores := list((at: usize, len: usize));
+    stores := list(struct { at: usize, len: usize });
     i: usize = 0;
     while i < size {
         if covered[i] {
@@ -803,7 +803,7 @@ find_with :: fn(e: ^Expr, label: u32) -> bool {
 }
 
 /// The low and high 64-bit halves of `v` modulo 2^128 (two's complement).
-split_u128 :: fn(v: bigint.Int) -> (lo: u128, hi: u128) {
+split_u128 :: fn(v: bigint.Int) -> struct { lo: u128, hi: u128 } {
     m := bigint.bits128(v);
     return (m & 0xffff_ffff_ffff_ffff, m >> 64)
 }

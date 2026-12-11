@@ -292,7 +292,7 @@ all_ctors :: fn(s: ^Sema, ty: Ty, column: []const DPat) -> ?[]Ctor needs Alloc {
 }
 
 /// The least and greatest values of an integer type, on the target.
-int_bounds :: fn(tys: ^types.Types, ty: Ty, ptr_bits: u32) -> ?(min: Int, max: Int) needs Alloc {
+int_bounds :: fn(tys: ^types.Types, ty: Ty, ptr_bits: u32) -> ?struct { min: Int, max: Int } needs Alloc {
     signed := false;
     bits: u64 = 0;
     match tys.kind(ty) {

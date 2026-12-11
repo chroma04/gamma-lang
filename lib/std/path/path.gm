@@ -190,7 +190,7 @@ pub clean :: fn(p: string, buf: []u8) -> string {
 
 // The pieces `join` writes, in order: each non-empty part (after the first, without
 // its leading slashes), with whether a separator goes before it.
-pieces :: fn(parts: []const string) needs Yield((sep: bool, text: string)) {
+pieces :: fn(parts: []const string) needs Yield(struct { sep: bool, text: string }) {
     last: u8 = 0;
     any := false;
     for i in 0..parts.len {

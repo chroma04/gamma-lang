@@ -161,3 +161,9 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   updated. `gamma migrate` writes `enum u8` (not `enum(u8)`); 13 files fixed. Then 089
   gap 2 part: `u8.max`, `A(..x)` fills, `B(..u)` bits (seed refreshed between accepting
   `..x` and requiring it in compiler/lib).
+- s110 (2026-12-11): anonymous `struct {…}` types in revised files (structural, = named
+  tuple) + coercion to a matching named struct + literal construction; seed refreshed;
+  then named tuple types `(a: T)` became an error (§5.9) with a fix, applied repo-wide
+  (132 files), and `gamma migrate` translates them. Type functions / generic aliases
+  (§16.4); `and` lifting; mixing check in capture bodies; `or` wording. `enumerate`
+  yields `(usize, T)`. 089 gap 2 done.

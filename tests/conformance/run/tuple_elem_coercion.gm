@@ -1,13 +1,13 @@
 // Tuple expressions convert element by element to an expected tuple type (§5.9), also
 // through optionals and results.
 Op :: enum { And, Or }
-f :: fn(x: i32) -> (a: u8, b: ?u8) => (a: 1, b: 2)
+f :: fn(x: i32) -> struct { a: u8, b: ?u8 } => (a: 1, b: 2)
 g :: fn() -> (u8, ?u8) {
     v: u8 = 3;
     return (1, v)
 }
-h :: fn() -> ?(a: u8, b: ?u8) => (a: 1, b: null)
-k :: fn(i: u8) -> ?(l: u8, r: u8, op: ?Op) {
+h :: fn() -> ?struct { a: u8, b: ?u8 } => (a: 1, b: null)
+k :: fn(i: u8) -> ?struct { l: u8, r: u8, op: ?Op } {
     if i is 0 { return null }
     return (l: 2, r: i, op: Op.Or)
 }
