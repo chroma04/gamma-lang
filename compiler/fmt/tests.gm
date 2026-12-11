@@ -102,7 +102,7 @@ test "effect sets are tight" {
 }
 
 test "indentation follows brackets" {
-    check("f :: fn() {\nx := 1\n  if a {\ny\n   }\n}\n", "f :: fn() {\n    x := 1\n    if a {\n        y\n    }\n}\n");
+    check("f :: fn() {\nx := 1;\n  if a {\ny\n   }\n}\n", "f :: fn() {\n    x := 1;\n    if a {\n        y\n    }\n}\n");
     check("f(\na,\n   b\n)\n", "f(\n    a,\n    b\n)\n");
     check("x := [\n1,\n2,\n]\n", "x := [\n    1,\n    2,\n]\n");
     check("if a {\n  x\n} else {\n  y\n}\n", "if a {\n    x\n} else {\n    y\n}\n");
@@ -145,7 +145,7 @@ test "comments" {
 
 test "aligned columns are kept" {
     check("a    :: 1\nbcde :: 2\n", "a    :: 1\nbcde :: 2\n");
-    check("match x {\n.A     => 1\n.Bcdef => 2\n}\n", "match x {\n    .A     => 1\n    .Bcdef => 2\n}\n")
+    check("match x {\n.A     => 1,\n.Bcdef => 2,\n}\n", "match x {\n    .A     => 1,\n    .Bcdef => 2,\n}\n")
 }
 
 test "literals are verbatim" {
@@ -155,7 +155,7 @@ test "literals are verbatim" {
 }
 
 test "aligned columns survive text that changes before them" {
-    check("match x {\n.Rect(hw ,) => 1\n.Empty      => 2\n}\n", "match x {\n    .Rect(hw,)  => 1\n    .Empty      => 2\n}\n")
+    check("match x {\n.Rect(hw ,) => 1,\n.Empty      => 2,\n}\n", "match x {\n    .Rect(hw,)  => 1,\n    .Empty      => 2,\n}\n")
 }
 
 test "padding is kept only when it aligns" {
@@ -165,11 +165,13 @@ test "padding is kept only when it aligns" {
 }
 
 test "pattern bindings starting with a dot are statements" {
-    check("f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1\n    .A(n) := u else return 0\n    y := a\n        .b()\n    return n\n}\n")
+    check("f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    x := 1;\n    .A(n) := u else return 0;\n    y := a\n        .b();\n    n\n}\n");
+    // After a comment that follows the `{` of a block.
+    check("f :: fn(u: U) -> i32 {\n    // note\n        .A(n) := u else return 0;\n    n\n}\n", "f :: fn(u: U) -> i32 {\n    // note\n    .A(n) := u else return 0;\n    n\n}\n")
 }
 
 test "a variant starting a block is not a continuation" {
-    check("f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    }\n    return k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    }\n    return k\n}\n")
+    check("f :: fn(a: bool) -> V {\n    k: V = if a {\n            .A\n    } else {\n    .B\n    };\n    k\n}\n", "f :: fn(a: bool) -> V {\n    k: V = if a {\n        .A\n    } else {\n        .B\n    };\n    k\n}\n")
 }
 
 test "crlf input gives lf output inside block comments too" {
@@ -226,7 +228,7 @@ test "characters outside ASCII count as one column" {
 }
 
 test "a dot after an integer keeps its spacing, so that it does not become a float" {
-    check("f :: fn() {\n    a := 0x1. p\n    b := 1. e5\n    c := t.0.1\n    d := 1 .max(2)\n    e := 0xFF.abs()\n}\n", "f :: fn() {\n    a := 0x1. p\n    b := 1. e5\n    c := t.0.1\n    d := 1 .max(2)\n    e := 0xFF.abs()\n}\n")
+    check("f :: fn() {\n    a := 0x1. p;\n    b := 1. e5;\n    c := t.0.1;\n    d := 1 .max(2);\n    e := 0xFF.abs()\n}\n", "f :: fn() {\n    a := 0x1. p;\n    b := 1. e5;\n    c := t.0.1;\n    d := 1 .max(2);\n    e := 0xFF.abs()\n}\n")
 }
 
 test "`;` is tight before, spaced after" {
@@ -234,7 +236,9 @@ test "`;` is tight before, spaced after" {
 }
 
 test "arms of a case block are not continuations" {
-    check("f :: fn() {\n    x := r or {\n        .A => 0,\n            .B => 1,\n    };\n}\n", "f :: fn() {\n    x := r or {\n        .A => 0,\n        .B => 1,\n    };\n}\n")
+    check("f :: fn() {\n    x := r or {\n        .A => 0,\n            .B => 1,\n    };\n}\n", "f :: fn() {\n    x := r or {\n        .A => 0,\n        .B => 1,\n    };\n}\n");
+    // After an arm whose body is a block, with no comma.
+    check("f :: fn() {\n    x := r or {\n        .A => {\n            0\n        }\n            .B => 1,\n    };\n}\n", "f :: fn() {\n    x := r or {\n        .A => {\n            0\n        }\n        .B => 1,\n    };\n}\n")
 }
 
 test "a typed constant and `resume(k, v)`" {

@@ -183,6 +183,9 @@ Versions and what each kind of change means are described in
 
 ### Fixed
 
+- `gamma fmt` no longer indents a match or case arm that follows an arm whose body is a
+  block (with no comma after it) as if it continued that arm, nor a line starting with
+  `.name` after a comment at the start of a block.
 - Parallel builds sharing the cache on Windows could fail to link with "Permission
   denied": a build put its copy of a cached object over the one another build was
   linking. A cached file named after its contents is now kept when it is there already.

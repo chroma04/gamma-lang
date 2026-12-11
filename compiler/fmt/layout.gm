@@ -141,15 +141,15 @@ merges_with_tail :: fn(out: []const u8, b: string) -> bool needs Alloc {
 /// The characters of operators and other punctuation that `merges_with_tail` looks at.
 is_punct_char :: fn(c: u8) -> bool => c in ('-', '+', '*', '/', '%', '<', '>', '=', '!', '&', '|', '^', '~', '.', ':', '?', '@', '#')
 
-/// True for a `.` directly followed by a name, which joins the line to the previous one,
-/// unless the line is a pattern binding `.V(…) := …` (§2.8).
+/// True for a `.` directly followed by a name: a line starting with it continues a
+/// method chain, unless the previous element has ended.
 continues_with_name :: fn(src: string, info: Info) -> bool {
     if info.text is not "." { return false }
     c := src.get(info.hi) or return false;
-    return (c in 'a'..='z' or c in 'A'..='Z' or c is '_') and not syntax.line_binds(src[info.hi..])
+    return c in 'a'..='z' or c in 'A'..='Z' or c is '_'
 }
 
-/// True if the lexer joins the next line to a line ending in this token (§2.8).
+/// True if a line ending in this token, an operator, is continued by the next.
 continues_line :: fn(info: Info) -> bool {
     if info.open or info.close { return false }
     t := info.text;
@@ -268,8 +268,9 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
     min_len: usize = 0;
     // The previous line ends in a token after which the lexer joins the next line.
     cont_next := false;
-    // The last token ended an item or element with `,` or `;`: a line starting with `.name`
-    // after it is a new item, such as an arm of a case block, not a continuation.
+    // The last token ended an item or element with `,`, `;` or `}`, or began a block with
+    // `{`: a line starting with `.name` after it is a new item, such as an arm of a case
+    // block, not a continuation (a block-like form takes no postfix operators, A.7 rule 8).
     item_ended := false;
     after_lbrace := false;
     // The first token of the current line, and whether the previous token was
@@ -432,7 +433,7 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                     ))
                 }
                 cont_next = continues_line(info);
-                item_ended = info.text in (",", ";");
+                item_ended = info.text in (",", ";", "{", "}");
                 if not info.close { after_chain = false }
                 lbrace = info.text is "{" and not info.ta;
                 prev = .Tok(k)
