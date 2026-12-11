@@ -5,6 +5,10 @@
 /// caller still coerces to it where the context is a coercion site).
 expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
     span := e.span;
+    if pc? := cx.prechecked and pc.id is e.id and pc.span is span {
+        cx.prechecked = null;
+        return pc.value
+    }
     tys := &cx.s.tys;
     match e.kind {
         .Int(lit) => {
@@ -1074,6 +1078,11 @@ type_of_name :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
     if d? := cx.s.lookup_module_name(cx.module, id.name) {
         .Type(t) := cx.s.resolve_decl(d) else return null;
         return t
+    }
+    // A type parameter: `T.max` is reported with the intrinsic (§5.2).
+    if t? := cx.s.type_param(id.name) {
+        if .Param(p) := cx.s.tys.kind(t) and cx.s.param_kind(p) is .Type { return t }
+        return null
     }
     return cx.s.builtin_type(id.name)
 }

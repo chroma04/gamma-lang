@@ -15,9 +15,9 @@ Ps :: #soa []P
 by_ref :: fn(p: ^P) {}
 
 main :: fn() needs Alloc {
-    a := Arrays(fill: P(x: 0, y: 0));
+    a := Arrays(..P(x: 0, y: 0));
     c: #soa []const P = &a;
-    k :: Arrays(fill: P(x: 1, y: 1));
+    k :: Arrays(..P(x: 1, y: 1));
     _ = &a[0]; //~ ERROR an element of a `#soa` has no address
     _ = a[0].z; //~ ERROR type `P` has no field `z`
     _ = a.z; //~ ERROR type `#soa [2]P` has no column `z`

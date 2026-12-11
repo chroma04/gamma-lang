@@ -45,7 +45,7 @@ energy :: fn(bodies: []const Body) -> f64 {
 }
 
 offset_momentum :: fn(bodies: []Body) {
-    p := Vec3(fill: 0);
+    p := Vec3(..0);
     for b in bodies { p += b.vel * b.mass }
     bodies[0].vel = p * (-1.0 / SOLAR_MASS)
 }
@@ -53,7 +53,7 @@ offset_momentum :: fn(bodies: []Body) {
 main :: fn() needs Out + Env {
     n := str.parse_int(u32, Env.args().get(1) or "1000") or 1000;
     bodies := [5]Body(
-        Body(pos: Vec3(fill: 0), vel: Vec3(fill: 0), mass: SOLAR_MASS),
+        Body(pos: Vec3(..0), vel: Vec3(..0), mass: SOLAR_MASS),
         planet(  // Jupiter
             Vec3(4.84143144246472090e+00, -1.16032004402742839e+00, -1.03622044471123109e-01),
             Vec3(1.66007664274403694e-03, 7.69901118419740425e-03, -6.90460016972063023e-05),

@@ -46,7 +46,7 @@ run :: fn(job: ^Job) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    jobs := [4]Job(fill: Job(id: 0, result: 0, cancelled: false));
+    jobs := [4]Job(..Job(id: 0, result: 0, cancelled: false));
     ts: [4]thread.Thread = ---;
     for i in 0..4 {
         jobs[i] = Job(id: i.to(u32) * 10, result: 0, cancelled: false);

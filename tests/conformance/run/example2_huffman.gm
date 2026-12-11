@@ -44,7 +44,7 @@ assign :: fn(nodes: []const Node, at: i32, bits: u32, len: u8, table: []Code) {
 }
 
 main :: fn() needs Out + Alloc {
-    freq := [256]u32(fill: 0);
+    freq := [256]u32(..0);
     for c in bytes(TEXT) { freq[c] += 1 }
 
     nodes := list(Node);
@@ -69,7 +69,7 @@ main :: fn() needs Out + Alloc {
         nodes.push(Node(weight: w, left: a, right: b))
     }
     root := live.items[0];
-    table := [256]Code(fill: Code());
+    table := [256]Code(..Code());
     assign(nodes.items, root, 0, 0, table[..]);
 
     total_bits: usize = 0;

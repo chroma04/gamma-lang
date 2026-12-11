@@ -14,7 +14,7 @@ CmdError :: enum {
 }
 
 Words :: struct {
-    parts: [4]string = [4]string(fill: ""),
+    parts: [4]string = [4]string(..""),
     count: usize = 0,
 }
 

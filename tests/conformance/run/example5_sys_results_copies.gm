@@ -7,7 +7,7 @@ Shape :: enum {
     Empty,
 }
 
-mk :: fn(k: i64) -> Big => Big(a: [6]i64(fill: k))
+mk :: fn(k: i64) -> Big => Big(a: [6]i64(..k))
 
 sum :: fn(b: Big) -> i64 {
     s: i64 = 0;
@@ -23,7 +23,7 @@ box_sum :: fn(s: Shape) -> i64 {
 }
 
 fallible :: fn(k: i64) -> ErrB!Big {
-    if k < 0 { return !ErrB(code: k.to(i32), ctx: [8]i64(fill: k)) }
+    if k < 0 { return !ErrB(code: k.to(i32), ctx: [8]i64(..k)) }
     return mk(k)
 }
 
@@ -73,9 +73,9 @@ main :: fn() needs Out {
         }
         _ => {}
     }
-    w: Shape = .Wide([12]i64(fill: 2));
+    w: Shape = .Wide([12]i64(..2));
     if .Wide(a) := w {
-        w = .Wide([12]i64(fill: 9));
+        w = .Wide([12]i64(..9));
         print("wide copy {}\n", a[11])
     }
     // tuple destructuring is a copy
@@ -84,7 +84,7 @@ main :: fn() needs Out {
     t.0.a[0] = 100;
     print("destructure {} {} {}\n", x.a[0], y.a[0], t.0.a[0]);
     // results with big errors and payloads, try and defer
-    for pair in [3]Big(Big(a: [6]i64(1, 2, 3, 4, 5, 6)), Big(a: [6]i64(fill: -1)), Big(a: [6]i64(fill: 0))) {
+    for pair in [3]Big(Big(a: [6]i64(1, 2, 3, 4, 5, 6)), Big(a: [6]i64(..-1)), Big(a: [6]i64(..0))) {
         a := pair.a[0];
         b := pair.a[1];
         if r! := chain(a, b) {

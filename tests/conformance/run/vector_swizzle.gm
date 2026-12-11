@@ -22,8 +22,8 @@ main :: fn() needs Out {
     odd := B16(0, 16, 1, 17, 2, 100, 3, 255, 15, 15, 15, 15, 32, 31, 14, 128);
     show([16]u8(v.swizzle(odd))[..]);
     // Broadcasting lane 3, and reversing a prefix as in a pancake flip.
-    show([16]u8(v.swizzle(B16(fill: @black_box(u8(3)))))[..]);
-    f := B16(fill: @black_box(u8(4)));
+    show([16]u8(v.swizzle(B16(..@black_box(u8(3)))))[..]);
+    f := B16(..@black_box(u8(4)));
     ramp := B16(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15);
     show([16]u8(v.swizzle(f.lanes_ge(ramp).select(f -% ramp, ramp)))[..]);
 

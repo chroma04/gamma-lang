@@ -26,14 +26,14 @@ mul_rows :: fn(p: ^Part) needs Sys {
     steps := F4(0, 1, 2, 3);
     for i in p.lo..p.hi {
         fi := i.to(f64);
-        sum := F4(fill: 0);
-        ij := steps + F4(fill: fi);
-        base := if p.transposed { steps + F4(fill: 1) } else { F4(fill: fi + 1) };
+        sum := F4(..0);
+        ij := steps + F4(..fi);
+        base := if p.transposed { steps + F4(..1) } else { F4(..fi + 1) };
         j: usize = 0;
         while j + 4 <= n {
-            sum += F4.load(p.v[j..]) / (ij * (ij + F4(fill: 1)) * F4(fill: 0.5) + base);
-            ij += F4(fill: 4);
-            if p.transposed { base += F4(fill: 4) }
+            sum += F4.load(p.v[j..]) / (ij * (ij + F4(..1)) * F4(..0.5) + base);
+            ij += F4(..4);
+            if p.transposed { base += F4(..4) }
             j += 4
         }
         total := sum.reduce_sum();

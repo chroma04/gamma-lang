@@ -18,7 +18,7 @@ Heap :: struct(T: type, N: usize) {
 }
 
 heap :: fn(T: type, const N: usize, less: ^fn(a, b: T) -> bool) -> Heap(T, N) {
-    return Heap(T, N)(items: [N]?T(fill: null), less: less)
+    return Heap(T, N)(items: [N]?T(..null), less: less)
 }
 
 swap_at :: fn(T: type, const N: usize, h: ^Heap(T, N), i, j: usize) {

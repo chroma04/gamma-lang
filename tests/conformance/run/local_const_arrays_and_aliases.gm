@@ -6,7 +6,7 @@ N :: 3
 main :: fn() needs Out {
     a :: [_]i32(1, 2);
     b :: [3]u8(7, 8, 9);
-    c :: [N]i32(fill: 4);
+    c :: [N]i32(..4);
     s :: [_]Suit(.Clubs, .Diamonds);
     o :: ?i32(5);
     print("{} {} {} {} {}\n", a, b, c, s, o);

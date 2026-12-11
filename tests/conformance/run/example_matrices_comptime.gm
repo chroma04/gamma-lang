@@ -5,7 +5,7 @@ Matrix :: struct(T: type, R: usize, C: usize) {
 }
 
 zero_matrix :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
-    return Matrix(T, R, C)(cells: [R][C]T(fill: [C]T(fill: 0)))
+    return Matrix(T, R, C)(cells: [R][C]T(..[C]T(..0)))
 }
 
 identity :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {
@@ -68,7 +68,7 @@ show :: fn(T: type, const R, C: usize, a: Matrix(T, R, C)) needs Out {
 SIEVE_LIMIT :: 100
 
 sieve :: fn() -> [SIEVE_LIMIT]bool {
-    composite := [SIEVE_LIMIT]bool(fill: false);
+    composite := [SIEVE_LIMIT]bool(..false);
     composite[0] = true;
     composite[1] = true;
     i: usize = 2;
@@ -96,7 +96,7 @@ count_primes :: fn(flags: [SIEVE_LIMIT]bool) -> u32 {
 PRIME_COUNT :: count_primes(COMPOSITE)
 
 pascal :: fn(const N: usize) -> [N][N]u64 {
-    t := [N][N]u64(fill: [N]u64(fill: 0));
+    t := [N][N]u64(..[N]u64(..0));
     for i in 0..N {
         t[i][0] = 1;
         for j in 1..=i {

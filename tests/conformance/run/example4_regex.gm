@@ -76,7 +76,7 @@ peek :: fn(p: ^Parser) -> ?u8 => p.src.get(p.pos)
 // Adds the class for an escape letter (d, w, s and their upper-case negations) to `c`.
 escape_class :: fn(ch: u8, c: ^Class) -> bool {
     lower := if ch in 'A'..='Z' { ch + 32 } else { ch };
-    tmp := Class(bits: [4]u64(fill: 0));
+    tmp := Class(bits: [4]u64(..0));
     match lower {
         'd' => class_range(&tmp, '0', '9'),
         'w' => {
@@ -98,7 +98,7 @@ escape_class :: fn(ch: u8, c: ^Class) -> bool {
 }
 
 parse_class :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
-    cls := Class(bits: [4]u64(fill: 0));
+    cls := Class(bits: [4]u64(..0));
     negate := false;
     if c? := peek(p) {
         if c is '^' {
@@ -158,7 +158,7 @@ parse_atom :: fn(p: ^Parser) -> RegexError!u32 needs Alloc {
         '\\' => {
             e := peek(p) or return !fail(p, "dangling escape");
             p.pos += 1;
-            cls := Class(bits: [4]u64(fill: 0));
+            cls := Class(bits: [4]u64(..0));
             if escape_class(e, &cls) {
                 try add_node(p, .Set(cls))
             } else {
@@ -337,7 +337,7 @@ push_thread :: fn(const N: usize, t: ^Threads(N), pc: u32) {
 Vm :: struct {
     prog: []const Inst,
     text: string,
-    mark: [MAXP]u32 = [MAXP]u32(fill: 0),
+    mark: [MAXP]u32 = [MAXP]u32(..0),
     gen: u32 = 0,
     steps: u64 = 0,
 }
@@ -360,8 +360,8 @@ add_thread :: fn(vm: ^Vm, list: ^Threads(MAXP), pc: u32, pos: usize) {
 
 // The end of the longest match that starts exactly at `start`.
 longest_at :: fn(vm: ^Vm, start: usize) -> ?usize {
-    clist := Threads(MAXP)(pcs: [MAXP]u32(fill: 0));
-    nlist := Threads(MAXP)(pcs: [MAXP]u32(fill: 0));
+    clist := Threads(MAXP)(pcs: [MAXP]u32(..0));
+    nlist := Threads(MAXP)(pcs: [MAXP]u32(..0));
     best: ?usize = null;
     vm.gen += 1;
     add_thread(vm, &clist, 0, start);

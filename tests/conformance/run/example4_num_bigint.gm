@@ -6,7 +6,7 @@ Big :: struct(N: usize) {
     len: usize = 0,       // number of significant limbs; zero is len 0
 }
 
-big_zero :: fn(const N: usize) -> Big(N) => Big(N)(limbs: [N]u32(fill: 0), len: 0)
+big_zero :: fn(const N: usize) -> Big(N) => Big(N)(limbs: [N]u32(..0), len: 0)
 
 from_u64 :: fn(const N: usize, v: u64) -> Big(N) {
     b := big_zero(N);

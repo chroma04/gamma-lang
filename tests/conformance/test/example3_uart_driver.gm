@@ -97,7 +97,7 @@ handler Mmio for ^Fake {
 
 test "send waits for the transmitter" {
     script := [_]u32(0, 0, STATUS_TX_READY);
-    f := Fake(status_script: script[..], polls: 0, log: [16]u8(fill: 0), logged: 0, rx: "", rx_pos: 0);
+    f := Fake(status_script: script[..], polls: 0, log: [16]u8(..0), logged: 0, rx: "", rx_pos: 0);
     with &f {
         n := ok(send("ok"));
         expect(n is 2)
@@ -111,14 +111,14 @@ test "send waits for the transmitter" {
 
 test "timeouts and framing errors" {
     never_ready := [_]u32(0);
-    f := Fake(status_script: never_ready[..], polls: 0, log: [16]u8(fill: 0), logged: 0, rx: "", rx_pos: 0);
+    f := Fake(status_script: never_ready[..], polls: 0, log: [16]u8(..0), logged: 0, rx: "", rx_pos: 0);
     with &f {
         expect(send("x") is !.Timeout)
     }
     expect(f.polls is 5);
     expect(Clock.now().ns is 5_000_000);
     bad := [_]u32(STATUS_ERROR | STATUS_TX_READY);
-    g := Fake(status_script: bad[..], polls: 0, log: [16]u8(fill: 0), logged: 0, rx: "", rx_pos: 0);
+    g := Fake(status_script: bad[..], polls: 0, log: [16]u8(..0), logged: 0, rx: "", rx_pos: 0);
     with &g {
         expect(send("x") is !.Framing)
     }
@@ -127,7 +127,7 @@ test "timeouts and framing errors" {
 
 test "receive stops when the line goes quiet" {
     idle := [_]u32(0);
-    f := Fake(status_script: idle[..], polls: 0, log: [16]u8(fill: 0), logged: 0, rx: "ping", rx_pos: 0);
+    f := Fake(status_script: idle[..], polls: 0, log: [16]u8(..0), logged: 0, rx: "ping", rx_pos: 0);
     buf: [8]u8 = ---;
     with &f {
         n := ok(recv_into(buf[..]));
@@ -139,7 +139,7 @@ test "receive stops when the line goes quiet" {
 }
 
 test "a memory-backed device" {
-    dev := Device(regs: [4]u32(fill: 0), writes: 0);
+    dev := Device(regs: [4]u32(..0), writes: 0);
     dev.regs[REG_STATUS] = STATUS_TX_READY;
     with &dev {
         n := ok(send("abc"));

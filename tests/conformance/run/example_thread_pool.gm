@@ -83,8 +83,8 @@ transfer :: fn(t: ^TransferArg) needs Sys {
 Failure :: enum { Io(IoError) }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    job := Job(cursor: 0, counts: [NCHUNKS]u32(fill: 0), done_by: [NWORKERS]u32(fill: 0));
-    args := [NWORKERS]JobArg(fill: JobArg(job: &job, id: 0));
+    job := Job(cursor: 0, counts: [NCHUNKS]u32(..0), done_by: [NWORKERS]u32(..0));
+    args := [NWORKERS]JobArg(..JobArg(job: &job, id: 0));
     ts: [NWORKERS]thread.Thread = ---;
     for i in 0..NWORKERS {
         args[i] = JobArg(job: &job, id: i.wrap(u32));
@@ -101,7 +101,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     print("first chunks: {}\n", job.counts[0..6]);
 
     bank := Bank(m: thread.mutex(), balance: [4]i64(1000, 1000, 1000, 1000), transfers: 0);
-    targs := [NWORKERS]TransferArg(fill: TransferArg(bank: &bank, seed: 0));
+    targs := [NWORKERS]TransferArg(..TransferArg(bank: &bank, seed: 0));
     for i in 0..NWORKERS {
         targs[i] = TransferArg(bank: &bank, seed: 12345 + i.wrap(u32) * 7919);
         ts[i] = try thread.spawn(transfer, &targs[i])

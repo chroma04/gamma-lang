@@ -536,7 +536,7 @@ arr_expr :: fn(g: ^Gen, t: It, n: usize, d: u32) -> string needs Alloc {
         if c? := g.call(ty, d1) { return c }
     } else if r is 6 {
         e := g.int_expr(t, d1);
-        return format("[{}]{}(fill: {})", n, t.it_name(), e)
+        return format("[{}]{}(..{})", n, t.it_name(), e)
     }
     items := list(string);
     for _ in 0..n { items.push(g.int_expr(t, d1)) }

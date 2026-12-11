@@ -317,7 +317,7 @@ test "two clients talk to one server" {
     alice_ctx := Ctx(listener: l, port: port, name: "alice", limit: 9);
     bob_ctx := Ctx(listener: l, port: port, name: "bob", limit: 9);
     srv_ctx := Ctx(listener: l, port: port, name: "server", limit: 9);
-    rt := Runtime(ready: [8]?cont(())(fill: null), stacks: ---, joiner: null);
+    rt := Runtime(ready: [8]?cont(())(..null), stacks: ---, joiner: null);
     main_stack: [STACK]u8 = ---;
     // Everything the tasks print is captured, so the whole conversation can be checked at once.
     store: [2048]u8 = ---;

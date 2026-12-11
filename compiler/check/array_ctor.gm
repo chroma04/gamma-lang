@@ -48,25 +48,29 @@ without_call :: fn(e: ^const ast.Expr) -> ^const ast.Expr needs Alloc {
 /// A copy of `e` that the syntax tree may own.
 box_mut :: fn(e: ^const ast.Expr) -> ^ast.Expr needs Alloc => new(e^)
 
-/// `[N]T(fill: x)` where `N` is a compile-time parameter: the only way to construct such
+/// `[N]T(..x)` where `N` is a compile-time parameter: the only way to construct such
 /// an array (§16.5).
 construct_param_array :: fn(cx: ^FnCx, t: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
+    if v? := cx.spread_fill(args, elem) { return tir.mk(t, .ArrayFill(v), span) }
     if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" {
+        cx.fill_spelling(n, &x);
         v := cx.field_value(&x, elem);
         return tir.mk(t, .ArrayFill(v), span)
     }
-    cx.error(span, str.format("`{}` has a length that is a compile-time parameter; construct it with `fill:`", cx.show(t)));
+    cx.error(span, str.format("`{}` has a length that is a compile-time parameter; fill it: `{}(..x)`", cx.show(t), cx.show(t)));
     return error_expr(cx.s, span)
 }
 
-/// `[E]T(fill: x)` and `[E]T(A: a, B: b, …)`, naming every variant of the enum `E` once
+/// `[E]T(..x)` and `[E]T(A: a, B: b, …)`, naming every variant of the enum `E` once
 /// (§5.6). Values are evaluated in the order written.
 construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     names := list(string);
     if uv? := cx.s.union_variants(index) {
         for v in uv.variants { names.push(v.name) }
     }
+    if v? := cx.spread_fill(args, elem) { return tir.mk(ty, .ArrayFill(v), span) }
     if args.len is 1 and .Named(n, x) := args[0].kind and n.name is "fill" and n.name not in names {
+        cx.fill_spelling(n, &x);
         v := cx.field_value(&x, elem);
         return tir.mk(ty, .ArrayFill(v), span)
     }
@@ -93,7 +97,7 @@ construct_enum_array :: fn(cx: ^FnCx, ty: Ty, index: Ty, elem: Ty, args: []const
             _ => {
                 if not bad_args {
                     first := if names.len > 0 { names[0] } else { "A" };
-                    cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or with `fill:`", cx.show(ty), cx.show(index), cx.show(ty), first))
+                    cx.error(a.span, str.format("`{}` is constructed by naming each variant of `{}`: `{}({}: …)`, or filled: `{}(..x)`", cx.show(ty), cx.show(index), cx.show(ty), first, cx.show(ty)))
                 }
                 bad_args = true
             }
@@ -164,7 +168,15 @@ variant_position :: fn(cx: ^FnCx, v: ^Expr, e: Ty, span: source.Span) -> ^Expr n
 /// The elements of an array of `len` elements (or as many as given) of type `elem`.
 construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
+    if v? := cx.spread_fill(args, elem) {
+        l := len or {
+            cx.error(span, "`[_]T(..x)` cannot infer the length to fill; write it");
+            return error_expr(cx.s, span)
+        };
+        return tir.mk(ty or tys.array(l, elem), .ArrayFill(v), span)
+    }
     if args.len is 1 and .Named(n, e) := args[0].kind and n.name is "fill" {
+        cx.fill_spelling(n, &e);
         l := len or {
             cx.error(span, "`[_]T(fill: x)` cannot infer the length; write it");
             return error_expr(cx.s, span)
@@ -242,3 +254,9 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
 
 /// "1 is" or "3 are", for a count of given values.
 given :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 is" } else { str.format("{} are", n) }
+
+/// The fill `fill: x` of an array, which the revised syntax writes `..x` (§7.11): an edit
+/// for `gamma migrate`.
+fill_spelling :: fn(cx: ^FnCx, name: ast.Ident, x: ^const ast.Expr) needs Alloc {
+    cx.migrate(source.Span(file: name.span.file, lo: name.span.lo, hi: x.span.lo), "..")
+}

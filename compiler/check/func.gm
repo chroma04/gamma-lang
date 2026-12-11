@@ -173,6 +173,13 @@ NeedsAt :: struct {
     has_needs: bool,
 }
 
+/// An expression, known by its syntax id and span, whose checked value is `value`.
+Prechecked :: struct {
+    id: u32,
+    span: source.Span,
+    value: ^Expr,
+}
+
 pub FnCx :: struct {
     s: ^Sema,
     module: usize,
@@ -198,6 +205,9 @@ pub FnCx :: struct {
     /// Set just before checking an argument `&e` for a `^const T` parameter: `e` may be a
     /// temporary, which lives until the call returns (§7.10).
     temp_ref_arg: bool,
+    /// A spread value already checked to decide what its construction means (§7.11):
+    /// checking the same syntax again gives this value.
+    prechecked: ?Prechecked = null,
     /// The `match`es whose exhaustiveness waits for the final types of literals.
     deferred_matches: List(DeferredMatch),
     /// Inside a deferred statement (§8.8), whose labels start at `defer_label_base`.
@@ -1019,7 +1029,7 @@ error_expr :: fn(s: ^Sema, span: source.Span) -> ^Expr needs Alloc => tir.mk(s.t
 
 /// The error for `---` at a type that is not plain data (§4.4).
 uninit_message :: fn(s: ^Sema, ty: Ty) -> string needs Alloc {
-    hint := if s.tys.kind(ty) is .Array(_) { "; an array can start filled: `[N]T(fill: v)`" } else { "" };
+    hint := if s.tys.kind(ty) is .Array(_) { "; an array can start filled: `[N]T(..v)`" } else { "" };
     return str.format("`---` requires a plain-data type, but `{}` is not (§4.4){}", s.show(ty), hint)
 }
 

@@ -55,7 +55,7 @@ parse_nodes :: fn(p: ^Parser, close: string) -> TplError![]Node needs Alloc {
             return !.Stray(tag)
         }
         if tag.len > 0 and tag[0] is '#' {
-            words := [4]string(fill: "");
+            words := [4]string(.."");
             n: usize = 0;
             for w in str.fields(tag[1..]) {
                 if n < words.len { words[n] = w }

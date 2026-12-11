@@ -8,8 +8,8 @@ Choose :: effect {
 
 // The search state: the decisions made along the current path and how many alternatives each had.
 Search :: struct {
-    path: [MAX_DEPTH]usize = [MAX_DEPTH]usize(fill: 0),
-    arity: [MAX_DEPTH]usize = [MAX_DEPTH]usize(fill: 0),
+    path: [MAX_DEPTH]usize = [MAX_DEPTH]usize(..0),
+    arity: [MAX_DEPTH]usize = [MAX_DEPTH]usize(..0),
     len: usize = 0,               // decisions on the path
     cursor: usize = 0,            // next decision of the current run
     runs: u32 = 0,
@@ -93,7 +93,7 @@ draw :: fn(cols: []const usize) needs Out {
 
 queens_demo :: fn() needs Out {
     print("-- 6 queens\n");
-    cols: [8]usize = [8]usize(fill: 0);
+    cols: [8]usize = [8]usize(..0);
     n6 := search_all(fn() { queens(6, cols[..]) }, fn() -> bool {
         print("  solution:");
         for i in 0..6 { print(" {}", cols[i]) }
@@ -193,7 +193,7 @@ colour_map :: fn(colours: usize, assigned: []usize) needs Choose {
 misc_demo :: fn() needs Out {
     print("-- subset sums of 3 5 7 9 11 equal to 20\n");
     items := [5]i32(3, 5, 7, 9, 11);
-    taken := [5]bool(fill: false);
+    taken := [5]bool(..false);
     n := search_all(fn() { subset_sum(items[..], 20, taken[..]) }, fn() -> bool {
         print("  ");
         for i in 0..5 {
@@ -205,7 +205,7 @@ misc_demo :: fn() needs Out {
     print("  {} subsets\n", n);
 
     print("-- colouring Australia\n");
-    assigned := [7]usize(fill: 0);
+    assigned := [7]usize(..0);
     names := [_]string("red", "green", "blue");
     two := search_all(fn() { colour_map(2, assigned[..]) }, fn() -> bool => true);
     print("  with 2 colours: {} colourings\n", two);

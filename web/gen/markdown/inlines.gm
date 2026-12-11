@@ -253,7 +253,7 @@ bottom_index :: fn(cc: u8, can_open: bool, orig: usize) -> usize {
 }
 
 process_emphasis :: fn(p: ^Inliner, stack_bottom: ?usize) needs Alloc {
-    openers_bottom := [18]?usize(fill: stack_bottom);
+    openers_bottom := [18]?usize(..stack_bottom);
     // The first closer above the bottom of the stack.
     closer := p.delimiters;
     while c? := closer {

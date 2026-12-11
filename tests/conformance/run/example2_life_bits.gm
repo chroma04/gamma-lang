@@ -22,7 +22,7 @@ Board :: struct {
 }
 
 DEAD :: Flags(alive: false, changed: false, age: 0)
-BLANK :: [H][W]Flags(fill: [W]Flags(fill: DEAD))
+BLANK :: [H][W]Flags(..[W]Flags(..DEAD))
 
 // Compile-time table: how many in-bounds neighbors each cell has.
 neighbor_counts :: fn() -> [H][W]u8 {

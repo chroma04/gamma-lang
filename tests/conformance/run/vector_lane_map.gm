@@ -31,6 +31,6 @@ main :: fn() needs Out {
     print("{}\n", a.shuffle(3, 3));
     x := B8(1, 2, 3, 4, 5, 6, 7, 8);
     print("{}\n", x.shuffle(x, 8, 0));
-    print("{}\n", U4(fill: 9).shuffle(U4(fill: 1), 0, 4))
+    print("{}\n", U4(..9).shuffle(U4(..1), 0, 4))
 }
 // syntax: revised

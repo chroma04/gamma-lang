@@ -93,7 +93,7 @@ try_transfer :: fn(m: ^Mem, clock: ^Fake, from, to: u32, amount: i64) -> bool ne
 }
 
 main :: fn() needs Out {
-    mem := Mem(accts: [4]Account(fill: Account(id: 0, balance: 0)));
+    mem := Mem(accts: [4]Account(..Account(id: 0, balance: 0)));
     mem.accts[0] = Account(id: 1, balance: 500);
     mem.accts[1] = Account(id: 2, balance: 50);
     mem.accts[2] = Account(id: 3, balance: 0);

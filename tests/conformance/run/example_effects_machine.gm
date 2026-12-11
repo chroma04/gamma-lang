@@ -40,7 +40,7 @@ Instr :: enum {
 }
 
 Stack :: struct {
-    items: [16]i32 = [16]i32(fill: 0),
+    items: [16]i32 = [16]i32(..0),
     top: usize = 0,
 }
 

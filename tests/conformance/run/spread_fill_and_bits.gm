@@ -1,0 +1,24 @@
+// A lone spread fills an array with a value that is an element, and spreads a tuple or an
+// array that is not (§7.11); `B(..u)` makes a plain `#bits(U)` struct from a `U`, and
+// `B(..b)` copies the fields of another struct.
+Mode :: #bits(u8) struct { on: bool, level: u7 }
+Dir :: enum { N, E, S, W }
+P :: struct { x: i32, y: i32 }
+Q :: struct { x: i32, y: i32 }
+
+main :: fn() needs Out {
+    a := [4]u8(..7);
+    d := [Dir]u32(..1);
+    grid := [2][3]bool(..[3]bool(..true));
+    pairs := [2](i64, i64)(..(1, 2));
+    ds := [3]Dir(..(.S));
+    print("{} {} {} {} {}\n", a[3], d[.W], grid[1][2], pairs[1].1, ds[2]);
+    arr := [2]i32(..(3, 4));
+    t := (i64, i64)(..arr);
+    p := P(..Q(x: 1, y: 2));
+    print("{} {} {}\n", arr[1], t.0, p.y);
+    m := Mode(..u8(5));
+    copy := Mode(..m);
+    print("{} {} {} {}\n", m.on, m.level, copy.level, u8(Mode(..0xFF)))
+}
+// syntax: revised

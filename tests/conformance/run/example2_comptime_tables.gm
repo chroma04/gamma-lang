@@ -57,7 +57,7 @@ main :: fn() needs Out {
     print("{} primes, last {}, word name length {}\n", NP, PRIMES[NP - 1], WORD.len);
     print("{}\n", F20);
     for i in 0..SHAPES.len { print("{}: {}\n", NAMES[i], SHAPES[i]) }
-    g := Grid(4, 3)(cells: [3][4]u8(fill: [4]u8(fill: 7)));
+    g := Grid(4, 3)(cells: [3][4]u8(..[4]u8(..7)));
     print("{} {}\n", g.cells.len, @size_of(Grid(4, 3)));
     local :: count_primes(30);
     print("{}\n", local)

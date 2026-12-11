@@ -69,7 +69,7 @@ scenario :: fn(root: string) -> IoError!() needs Out + Fs + Rand + Alloc {
                        "empty", "top.txt");
     depths := [_]u32(0, 1, 1, 2, 2, 3, 0, 0);
     dir_at := [_]bool(true, false, true, false, true, false, true, false);
-    at_index: [8]i32 = [8]i32(fill: -1);
+    at_index: [8]i32 = [8]i32(..-1);
     seen: i32 = 0;
     ok := true;
     for r in fs.walk(root) {

@@ -79,7 +79,7 @@ decode :: fn(c: ^Cursor) -> Packet {
     id := get_be32(c);
     temp := get_be32(c).bits(f32);
     stamp := get_le64(c);
-    flags := Flags(get_u8(c));
+    flags := Flags(..get_u8(c));
     lo := u16(get_u8(c));
     hi := u16(get_u8(c));
     return Packet(id: id, temp: temp, stamp: stamp, flags: flags, seq: (lo | hi << 8).bits(i16))

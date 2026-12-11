@@ -87,7 +87,7 @@ main :: fn() needs Out + Sys {
     // A bit-field struct is a plain integer for C.
     p := Perm(read: true, write: true, exec: false, level: 3);
     print("perm bits: {}\n", u16(p));
-    q := Perm(u16(0b001_1101));
+    q := Perm(..u16(0b001_1101));
     print("exec: {}, write: {}, level: {}\n", q.exec, q.write, q.level)
 }
 

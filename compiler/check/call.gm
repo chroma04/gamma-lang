@@ -405,9 +405,23 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     if .Adt(id, _) := tys.kind(t) {
         match cx.s.adts[id].kind {
             .Struct(def) => {
-                // `Mode(u)`: a `#bits` struct from its underlying integer (§5.10.5).
+                // `Mode(..u)`: a `#bits` struct from its underlying integer (§5.10.5,
+                // §7.11), which the earlier syntax writes `Mode(u)`.
+                if def.bits is not null and args.len is 1 and .Spread(x) := args[0].kind {
+                    if b? := cx.bits_spread(t, &x, span) { return b }
+                    return cx.construct_struct(t, args, span)
+                }
                 one_positional := args.len is 1 and args[0].kind is .Positional(_);
                 if not (one_positional and def.bits is not null) { return cx.construct_struct(t, args, span) }
+                if cx.revised(span) {
+                    a := args[0].span;
+                    d := diag.error(a, str.format("a struct is constructed, never converted: `{}(..u)` spreads the bits of `u` (§7.11)", cx.show(t)));
+                    d.add_fix("spread the integer", source.Span(file: a.file, lo: a.lo, hi: a.lo), "..");
+                    cx.s.emit(d)
+                } else {
+                    a := args[0].span;
+                    cx.migrate(source.Span(file: a.file, lo: a.lo, hi: a.lo), "..")
+                }
             }
             // A `#c_union` is built from exactly one of its fields (§5.11.1).
             .CUnion(fields) => {
@@ -484,6 +498,26 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
     cx.obligations.push(.Conversion(v.ty, t, span));
+    return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
+}
+
+/// `B(..x)` for a `#bits(U)` struct `B` (§7.11): the struct whose bits are `x`, a `U`,
+/// unless `x` is a struct or a tuple, whose fields spread (then `null`, and the spread
+/// reads the value checked here).
+bits_spread :: fn(cx: ^FnCx, t: Ty, x: ^const ast.Expr, span: source.Span) -> ?^Expr needs Load {
+    tys := &cx.s.tys;
+    u := cx.s.bits_struct_ty(t) or return null;
+    v := cx.expr(x, u);
+    match tys.kind(cx.infer.resolve(cx.s, v.ty)) {
+        .Adt(_) => .Tuple(_) => {
+            cx.prechecked = Prechecked(id: x.id, span: x.span, value: v);
+            return null
+        }
+        .Error => return error_expr(cx.s, span),
+        _ => { v = cx.coerce(v, u) }
+    }
+    // Only a plain bit struct is made from its integer, a literal included.
+    cx.obligations.push(.Conversion(u, t, span));
     return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
 }
 

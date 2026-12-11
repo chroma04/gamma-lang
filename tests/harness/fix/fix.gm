@@ -74,7 +74,7 @@ main :: fn() needs Out {
     if s.len > 2 and limit > 1 {
         print("{}\n", area(.Dot))
     }
-    print("{}\n", @max_value(i64))
+    print("{}\n", i64.max)
 }
 `
 

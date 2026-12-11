@@ -65,7 +65,7 @@ vector_binary :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, 
     rt := cx.infer.resolve(cx.s, r.ty);
     if tys.is_error(rt) { return error_expr(cx.s, span) }
     if rt is not vt {
-        hint := if tys.is_vector(rt) { "" } else { "; a scalar is not spread over the lanes: use `V(fill: x)`" };
+        hint := if tys.is_vector(rt) { "" } else { "; a scalar is not spread over the lanes: use `V(..x)`" };
         cx.error(span, str.format("the operands of `{}` have different types: `{}` and `{}`{}", opn, cx.show(vt), cx.show(rt), hint));
         return error_expr(cx.s, span)
     }

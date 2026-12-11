@@ -15,7 +15,7 @@ name_of :: fn(d: Dir) -> string => NAMES[d]
 
 main :: fn() needs Out {
     for d in @variants(Dir) { print("{} -> {}\n", name_of(d), NAMES[OPPOSITE[d]]) }
-    g := Grid(counts: [Dir]u32(fill: 0));
+    g := Grid(counts: [Dir]u32(..0));
     g.counts[.E] += 3;
     g.counts[Dir.W] = 7;
     p := &g.counts;

@@ -71,7 +71,7 @@ sayf :: fn(A: type, const template: string, args: ..A) needs Narrate {
 
 /// Turns a line of text into a command.
 pub parse :: fn(line: string) -> ParseError!Command {
-    words := [4]string(fill: "");
+    words := [4]string(.."");
     n: usize = 0;
     for tok in str.fields(line) {
         if n < 4 {

@@ -20,7 +20,7 @@ show :: fn(T: type, xs: #soa []T) needs Out {
 hash :: fn(T: type, xs: #soa []T) -> u64 => @hash(xs, 0) //~ ERROR `@hash` needs the fields of `T`
 
 build :: fn(T: type, x: T) {
-    _ = #soa [2]T(fill: x) //~ ERROR constructing `#soa [2]T` needs the fields of `T`
+    _ = #soa [2]T(..x) //~ ERROR constructing `#soa [2]T` needs the fields of `T`
 }
 
 first :: fn(T: type, xs: #soa []T) -> T => xs[0]

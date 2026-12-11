@@ -10,7 +10,7 @@ Log :: effect { log: fn(c: Chunk) -> u32 }
 
 // Large locals and by-value parameters, a bounded call chain.
 checksum :: fn(c: Chunk) -> u32 {
-    scratch: [512]u8 = [512]u8(fill: 3);
+    scratch: [512]u8 = [512]u8(..3);
     s: u32 = 0;
     for i in 0..usize(c.len) {
         s = s *% 31 +% u32(c.data[i]) +% u32(scratch[i])
@@ -19,7 +19,7 @@ checksum :: fn(c: Chunk) -> u32 {
 }
 
 step :: fn(f: Frame, k: i64) -> Frame {
-    tmp: [64]i64 = [64]i64(fill: k);
+    tmp: [64]i64 = [64]i64(..k);
     g := f;
     g.regs[usize(g.pc % 12)] += tmp[3];
     g.pc += 1;
@@ -27,7 +27,7 @@ step :: fn(f: Frame, k: i64) -> Frame {
 }
 
 advance :: fn(f: Frame, n: u32) -> Frame {
-    big: [256]u32 = [256]u32(fill: n);
+    big: [256]u32 = [256]u32(..n);
     cur := f;
     for i in 0..usize(n) {
         cur = step(cur, i64(big[i]) + i.to(i64))
@@ -36,13 +36,13 @@ advance :: fn(f: Frame, n: u32) -> Frame {
 }
 
 make_chunk :: fn(seed: u8) -> Chunk {
-    c := Chunk(data: [96]u8(fill: seed), len: 40);
+    c := Chunk(data: [96]u8(..seed), len: 40);
     for i in 0..96 { c.data[i] = seed +% i.wrap(u8) }
     return c
 }
 
 worker :: fn(rounds: u32) -> u32 needs Gen + Log {
-    f := Frame(regs: [12]i64(fill: 1), pc: 0, flags: 7);
+    f := Frame(regs: [12]i64(..1), pc: 0, flags: 7);
     total: u32 = 0;
     for r in 0..rounds {
         f = advance(f, r + 2);
@@ -73,7 +73,7 @@ main :: fn() needs Out {
     print("stack ok {}\n", STACK >= @min_stack);
     stack: [STACK]u8 = ---;
     seen: i64 = 0;
-    hold: Frame = Frame(regs: [12]i64(fill: 0), pc: 0, flags: 0);
+    hold: Frame = Frame(regs: [12]i64(..0), pc: 0, flags: 0);
     r := with (handler Gen {
         emit(f, k) => {
             seen += sum_regs(f);

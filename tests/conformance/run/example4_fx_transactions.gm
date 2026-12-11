@@ -13,8 +13,8 @@ Abort :: effect {
 
 Ledger :: struct {
     slots: [4]i64,
-    undo_slot: [LOG_MAX]usize = [LOG_MAX]usize(fill: 0),
-    undo_old: [LOG_MAX]i64 = [LOG_MAX]i64(fill: 0),
+    undo_slot: [LOG_MAX]usize = [LOG_MAX]usize(..0),
+    undo_old: [LOG_MAX]i64 = [LOG_MAX]i64(..0),
     undo_len: usize = 0,
     writes: u32 = 0,
 }

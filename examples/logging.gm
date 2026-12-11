@@ -54,7 +54,7 @@ process :: fn(orders: []const Order) -> u64 needs Log + Abort {
 
 // Counts records per level and passes each one on to the handler outside the `with`.
 Stats :: struct {
-    seen: [4]u32 = [4]u32(fill: 0),
+    seen: [4]u32 = [4]u32(..0),
 }
 
 handler Log for ^Stats needs Log {

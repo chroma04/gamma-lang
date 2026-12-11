@@ -26,7 +26,7 @@ total_x :: fn(ps: #soa []const Particle) -> f32 {
 
 make_pairs :: fn() -> #soa [2]Pair => #soa [2]Pair(Pair(a: 1, b: 10), Pair(a: 2, b: 20))
 
-K :: #soa [2]Pair(fill: Pair(a: 7, b: 70))
+K :: #soa [2]Pair(..Pair(a: 7, b: 70))
 
 main :: fn() needs Out {
     // Layout: one array per field, in declaration order.
@@ -34,7 +34,7 @@ main :: fn() needs Out {
     print("{} {}\n", @size_of(#soa [4]Particle), @size_of(Ps) is 3 * @size_of(rawptr) + @size_of(usize));
 
     // Construction, elements and fields of elements.
-    a := #soa [3]Particle(fill: Particle(pos: V2(1, 2), vel: V2(0, 0), alive: true));
+    a := #soa [3]Particle(..Particle(pos: V2(1, 2), vel: V2(0, 0), alive: true));
     a[1].pos[0] = 9;
     a[2] = Particle(pos: V2(5, 5), vel: V2(1, 1), alive: false);
     a[0].vel = V2(2, 0);
@@ -47,7 +47,7 @@ main :: fn() needs Out {
     // Columns: the arrays themselves.
     print("{} {}\n", a.pos, a.alive);
     a.alive[2] = true;
-    a.vel = [3]V2(fill: V2(1, 0));
+    a.vel = [3]V2(..V2(1, 0));
 
     // Slices: by coercion and by slicing; a function changes the array through one.
     s: Ps = &a;

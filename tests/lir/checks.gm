@@ -9,7 +9,7 @@ range :: fn(xs: []const i64) -> i64 {
 }
 
 array :: fn() -> i64 {
-    a: [8]i64 = [8]i64(fill: 3);
+    a: [8]i64 = [8]i64(..3);
     t: i64 = 0;
     for i in 0..8 { t += a[i] }
     i: usize = 0;

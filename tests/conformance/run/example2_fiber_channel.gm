@@ -119,8 +119,8 @@ closer :: fn(a: ^Args) -> never needs Sched + Out {
 }
 
 main :: fn() needs Out {
-    chan := Chan(buf: [3]u32(fill: 0));
-    rt := Runtime(ready: [8]?cont(())(fill: null), stacks: ---);
+    chan := Chan(buf: [3]u32(..0));
+    rt := Runtime(ready: [8]?cont(())(..null), stacks: ---);
     a1 := Args(c: &chan, id: 1);
     a2 := Args(c: &chan, id: 2);
     a3 := Args(c: &chan, id: 7);

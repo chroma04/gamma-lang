@@ -107,8 +107,8 @@ main :: fn() needs Out + Alloc {
     print("\n");
 
     // Paths, using a heap ordered by a function on a struct.
-    prev: [6]u32 = [6]u32(fill: INF);
-    best: [6]u32 = [6]u32(fill: INF);
+    prev: [6]u32 = [6]u32(..INF);
+    best: [6]u32 = [6]u32(..INF);
     pq := hp.heap_by(T: State, cheaper);
     defer pq.deinit();
     best[0] = 0;

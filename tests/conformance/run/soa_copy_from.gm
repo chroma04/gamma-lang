@@ -17,12 +17,12 @@ main :: fn() needs Alloc + Out {
     print("{}\n", s);
     shift(s);
     print("{}\n", s);
-    arr := #soa [3]P(fill: P(a: 9, b: 9));
+    arr := #soa [3]P(..P(a: 9, b: 9));
     arr.copy_from(s[0..3]);
     print("{}\n", arr);
     t := Ps.make(2);
     defer t.free();
-    ones := #soa [2]P(fill: P(a: 1, b: 1));
+    ones := #soa [2]P(..P(a: 1, b: 1));
     t.copy_from(&ones);
     print("{}\n", t);
     s.copy_from(t);

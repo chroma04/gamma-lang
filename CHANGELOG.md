@@ -71,6 +71,15 @@ Versions and what each kind of change means are described in
   in it. `gamma migrate --allow-errors` translates a program that does not check, such
   as a test of diagnostics. `gamma migrate` writes a tagged union's tag type as
   `enum u8 { … }`, without parentheses.
+- **Integer limits are members (§5.2):** `u8.max`, `i16.min`, also through an alias, are
+  constants of the type. `usize`, `isize` and type parameters have none (their limits are
+  `@min_value(T)` and `@max_value(T)`), and `u8.MAX` is an error whose fix is `u8.max`.
+  `gamma migrate` writes `@max_value(u8)` as `u8.max`.
+- **Fills and bits are spreads (§7.11):** `[256]u8(..0)`, `[Dir]u32(..0)`, `F4(..1.0)` and
+  `#soa [N]S(..s)` give every element one value, which is checked once; a tuple or array
+  that is not an element spreads as before (`[2]i32(..(3, 4))`). `Mode(..u)` makes a
+  plain `#bits(U)` struct from a `U`. In the revised syntax `Mode(u)` is an error whose
+  fix adds the `..`; `gamma migrate` translates `Mode(u)` and `fill: x`.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with

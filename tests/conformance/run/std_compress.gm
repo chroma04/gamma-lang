@@ -88,7 +88,7 @@ main :: fn() needs Alloc + Out {
     print("round trips, compressed sizes at levels 0 1 4 6 9\n");
     roundtrip("empty", "");
     roundtrip("one byte", "x");
-    zeros: [3000]u8 = [3000]u8(fill: 0);
+    zeros: [3000]u8 = [3000]u8(..0);
     roundtrip("zeros", zeros[..]);
     text := sample(30000, false);
     defer text.deinit();

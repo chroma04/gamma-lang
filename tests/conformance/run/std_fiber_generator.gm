@@ -118,15 +118,15 @@ compare :: fn(ta, tb: ^Tree) needs Out {
 
 fringes :: fn() needs Out {
     // ((1 2) 3) and (1 (2 3)): the same leaves, different shapes.
-    p1 := [5]Node(fill: Node(key: 0));
+    p1 := [5]Node(..Node(key: 0));
     t1 := Tree(name: "left-leaning", root: inner(p1[..], 0, inner(p1[..], 1, leaf(p1[..], 2, 1), leaf(p1[..], 3, 2)), leaf(p1[..], 4, 3)));
-    p2 := [5]Node(fill: Node(key: 0));
+    p2 := [5]Node(..Node(key: 0));
     t2 := Tree(name: "right-leaning", root: inner(p2[..], 0, leaf(p2[..], 1, 1), inner(p2[..], 2, leaf(p2[..], 3, 2), leaf(p2[..], 4, 3))));
     // (1 (2 4)): the third leaf differs, and the walks are abandoned there.
-    p3 := [5]Node(fill: Node(key: 0));
+    p3 := [5]Node(..Node(key: 0));
     t3 := Tree(name: "other", root: inner(p3[..], 0, leaf(p3[..], 1, 1), inner(p3[..], 2, leaf(p3[..], 3, 2), leaf(p3[..], 4, 4))));
     // (1 2): shorter than the others.
-    p4 := [3]Node(fill: Node(key: 0));
+    p4 := [3]Node(..Node(key: 0));
     t4 := Tree(name: "short", root: inner(p4[..], 0, leaf(p4[..], 1, 1), leaf(p4[..], 2, 2)));
     compare(&t1, &t2);
     compare(&t1, &t3);

@@ -4,7 +4,7 @@
 // outside it, so a callee that switches allocators does not change the outcome.
 fixed_buffer :: import "std/fixed_buffer"
 
-Log :: struct { lines: [8]string = [8]string(fill: ""), n: usize = 0 }
+Log :: struct { lines: [8]string = [8]string(..""), n: usize = 0 }
 
 note :: fn(log: ^Log, s: string) {
     log.lines[log.n] = s;

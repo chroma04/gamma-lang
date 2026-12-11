@@ -49,7 +49,7 @@ cmp_key :: fn(a, b: rawptr) -> c.c_int needs Sys {
 }
 
 make_rec :: fn(i: u32) -> Rec {
-    r := Rec(key: (i * 37) % 11, weight: f64(i % 5) * 0.5, tags: [4]u16(fill: i.wrap(u16)), name: [10]u8(fill: 97), next: -i.wrap(i64));
+    r := Rec(key: (i * 37) % 11, weight: f64(i % 5) * 0.5, tags: [4]u16(..i.wrap(u16)), name: [10]u8(..97), next: -i.wrap(i64));
     r.name[0] = 97 +% (i % 26).wrap(u8);
     r.tags[3] = 0xbeef;
     return r

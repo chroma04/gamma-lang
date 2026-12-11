@@ -37,6 +37,6 @@
   (item
     (binding const t18 (ptr-type (field (call (ident List) (ident T)) Item))))
   (item
-    (binding const t19 (array-type (int 3) (call (ident u8) (named fill (int 0))))))
+    (binding const t19 (array-type (int 3) (call (ident u8) (spread (int 0))))))
   (item
     (binding const t20 (optional-type (call (call (ident G) (ident a) (ident b)) (ident c))))))

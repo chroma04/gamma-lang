@@ -13,15 +13,15 @@ main :: fn() needs Out {
     p := &r;
     p.i.b = 15;
     print("{} {}\n", p.i.b, u16(r));
-    back := Reg(u16(0x8123));
+    back := Reg(..u16(0x8123));
     print("{} {} {} {}\n", back.i.a, back.i.b, back.y, back.on);
-    flipped := r ~ Reg(u16(0x00ff));
+    flipped := r ~ Reg(..u16(0x00ff));
     print("{}\n", u16(flipped));
     raw: u16 = 0x0aa5;
     view := raw.bits(Reg);
     print("{} {}\n", view.i.a, view.y);
     blank: Reg = ---;
-    blank = Reg(u16(0));
+    blank = Reg(..u16(0));
     print("{}\n", blank.i.b)
 }
 // syntax: revised

@@ -15,7 +15,7 @@ calc :: fn() -> usize {
 build :: fn() -> [6]u32 {
     store: [1024]u8 = ---;
     fb := fixed_buffer.over(store[..]);
-    out: [6]u32 = [6]u32(fill: 0);
+    out: [6]u32 = [6]u32(..0);
     with trapping(fb.allocator()) {
         l := list(u32);
         defer l.deinit();

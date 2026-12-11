@@ -33,7 +33,7 @@ planet :: fn(r, mass, phase: f64) -> Body {
 
 /// The acceleration of body `i` from all the others.
 accel :: fn(bodies: []const Body, i: usize) -> Vec3 {
-    a := Vec3(fill: 0);
+    a := Vec3(..0);
     for j in 0..bodies.len {
         if j is i { continue }
         d := bodies[j].pos - bodies[i].pos;
@@ -75,7 +75,7 @@ main :: fn() -> u8 needs Out + Err + Env {
         return 1
     }
     bodies := [4]Body(
-        Body(pos: Vec3(fill: 0), vel: Vec3(fill: 0), mass: 1),
+        Body(pos: Vec3(..0), vel: Vec3(..0), mass: 1),
         planet(1.0, 0.001, 0.0),
         planet(2.0, 0.0005, 2.0),
         planet(3.5, 0.002, 4.0),
@@ -91,7 +91,7 @@ main :: fn() -> u8 needs Out + Err + Env {
 }
 
 test "a circular orbit keeps its radius" {
-    bodies := [2]Body(Body(pos: Vec3(fill: 0), vel: Vec3(fill: 0), mass: 1), planet(1.0, 0.0, 0.0));
+    bodies := [2]Body(Body(pos: Vec3(..0), vel: Vec3(..0), mass: 1), planet(1.0, 0.0, 0.0));
     for _ in 0..2000 { step(&bodies, 0.001) }
     expect(math.abs(bodies[1].pos.norm() - 1.0) < 0.001)
 }

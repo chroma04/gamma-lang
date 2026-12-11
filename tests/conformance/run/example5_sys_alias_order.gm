@@ -9,7 +9,7 @@ sum :: fn(b: Big) -> i64 {
 }
 
 mk :: fn(k: i64) -> Big {
-    b := Big(a: [6]i64(fill: k), tag: 1);
+    b := Big(a: [6]i64(..k), tag: 1);
     b.a[5] = k * 10;
     return b
 }
@@ -71,7 +71,7 @@ main :: fn() needs Out {
     p := &d;
     print("deref {}\n", pair_diff(p^, scribble(p^)));
     q := &d;
-    print("deref-then-mutate {}\n", pair_diff(p^, Big(a: [6]i64(fill: mutate(q)), tag: 0)));
+    print("deref-then-mutate {}\n", pair_diff(p^, Big(a: [6]i64(..mutate(q)), tag: 0)));
     print("d.a[2] now {}\n", d.a[2]);
     // 5. same variable twice
     print("twice {}\n", pair_diff(b, b));

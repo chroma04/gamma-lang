@@ -26,9 +26,9 @@ Work :: struct {
 /// end, and the loop stops early, every 7 iterations, when all eight have escaped.
 pixel_byte :: fn(cr: F8, ci: f64) -> u8 {
     zr := cr;
-    zi := F8(fill: ci);
-    civ := F8(fill: ci);
-    four := F8(fill: 4);
+    zi := F8(..ci);
+    civ := F8(..ci);
+    four := F8(..4);
     for _ in 0..7 {
         for _ in 0..7 {
             zr2 := zr * zr;
@@ -38,7 +38,7 @@ pixel_byte :: fn(cr: F8, ci: f64) -> u8 {
         }
         if not (zr * zr + zi * zi).lanes_le(four).any() { return 0 }
     }
-    return (zr * zr + zi * zi).lanes_le(four).select(BITS, U8x8(fill: 0)).reduce_sum()
+    return (zr * zr + zi * zi).lanes_le(four).select(BITS, U8x8(..0)).reduce_sum()
 }
 
 render :: fn(w: ^Work) needs Sys {
@@ -51,7 +51,7 @@ render :: fn(w: ^Work) needs Sys {
         row := w.pixels[y * w.bytes_per_row..(y + 1) * w.bytes_per_row];
         for b in 0..w.bytes_per_row {
             x := (b * 8).to(f64);
-            cr := (F8(0, 1, 2, 3, 4, 5, 6, 7) + F8(fill: x)) * F8(fill: scale) - F8(fill: 1.5);
+            cr := (F8(0, 1, 2, 3, 4, 5, 6, 7) + F8(..x)) * F8(..scale) - F8(..1.5);
             row[b] = pixel_byte(cr, ci)
         }
     }

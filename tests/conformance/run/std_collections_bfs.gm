@@ -57,7 +57,7 @@ main :: fn() needs Out + Alloc {
     goal := find('E');
 
     // Plain BFS: distance from the start to every reachable open cell.
-    dist: [H * W]u32 = [H * W]u32(fill: NONE);
+    dist: [H * W]u32 = [H * W]u32(..NONE);
     queue := dq.deque(Cell);
     defer queue.deinit();
     dist[start.y * W + start.x] = 0;
@@ -104,7 +104,7 @@ main :: fn() needs Out + Alloc {
 
     // 0-1 BFS: entering an open cell is free and entering a wall costs 2 (it has to be
     // broken), so free steps go to the front of the deque and costly ones to the back.
-    cost: [H * W]u32 = [H * W]u32(fill: NONE);
+    cost: [H * W]u32 = [H * W]u32(..NONE);
     work := dq.deque(Cell);
     defer work.deinit();
     cost[start.y * W + start.x] = 0;

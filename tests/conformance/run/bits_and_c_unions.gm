@@ -28,7 +28,7 @@ main :: fn() needs Out {
     m.level = 3;
     m.kind = 15;
     print("{} {} {} {}\n", m.write, m.level, m.kind, m.sort);
-    f := Flags(0xff);
+    f := Flags(..0xff);
     print("{} {}\n", f, u8(f));
     f.n = 5;
     print("{} {}\n", u8(f), f is Flags(a: true, b: true, n: 5));

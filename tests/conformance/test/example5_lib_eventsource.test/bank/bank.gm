@@ -31,7 +31,7 @@ pub Acct :: struct {
 pub MAX_ACCOUNTS :: 4
 
 pub Bank :: struct {
-    pub accts: [MAX_ACCOUNTS]Acct = [MAX_ACCOUNTS]Acct(fill: Acct(id: 0, owner: "", cents: 0, open: false)),
+    pub accts: [MAX_ACCOUNTS]Acct = [MAX_ACCOUNTS]Acct(..Acct(id: 0, owner: "", cents: 0, open: false)),
     pub n: usize = 0,
 }
 

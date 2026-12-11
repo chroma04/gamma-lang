@@ -43,7 +43,7 @@ main :: fn() needs Out {
     out: [2]u32 = ---;
     print("{} {}\n", first_n(nums[..], 2, out[..]), out);
     words := [_]string("a", "bb", "ccc");
-    ws: [5]string = [5]string(fill: "");
+    ws: [5]string = [5]string(.."");
     print("{}\n", first_n(words[..], 5, ws[..]));
     cutoff: u32 = 5;
     print("{} {}\n", last_index_where(nums[..], fn(x) => x < cutoff), last_index_where(nums[..], fn(x) => x > 9));

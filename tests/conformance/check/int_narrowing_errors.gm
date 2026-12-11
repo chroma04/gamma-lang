@@ -12,7 +12,7 @@ main :: fn() {
     _ = n.trunc(u8);                   //~ ERROR `.trunc` rounds a float; an integer converts with `.to(T)`, which traps if the value does not fit, or `.wrap(T)`, which keeps the low bits
     _ = n.floor(u8);                   //~ ERROR `.floor` rounds a float
     _ = f.wrap(i32);                   //~ ERROR `.wrap` keeps the low bits of an integer; a float converts with `.trunc`
-    v := #simd [4]i32(fill: 300);
+    v := #simd [4]i32(..300);
     _ = v.wrap(u8);
     _ = v.trunc(u8)                   //~ ERROR `.trunc` rounds float lanes; the integer lanes of `#simd [4]i32` convert with `.wrap(T)`
 }

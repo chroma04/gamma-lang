@@ -283,7 +283,7 @@ push_snapshot :: fn(s: ^Session, w: ^const World) {
 
 play :: fn(r: ^io.Reader) -> IoError!Outcome needs Say + In {
     w := new_world();
-    s := Session(history: [UNDO_DEPTH]World(fill: new_world()));
+    s := Session(history: [UNDO_DEPTH]World(..new_world()));
     scratch: [80]u8 = ---;
     Say.say("Welcome to the little cabin. Type commands; `quit` leaves.");
     look(&w);

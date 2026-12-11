@@ -2,7 +2,7 @@
 Big :: struct { a: [4]i32, n: i32 }
 
 make_big :: fn(s: i32) -> Big {
-    r := Big(a: [4]i32(fill: s), n: s);
+    r := Big(a: [4]i32(..s), n: s);
     r.a[1] = s + 1;
     return r
 }

@@ -14,7 +14,7 @@ Rec :: struct {
 }
 
 make_rec :: fn(i: u32) -> Rec {
-    r := Rec(id: i, prio: (i * 7919 % 101).to(i32) - 50, vals: [6]f64(fill: 0.5), tag: [8]u8(fill: 0), link: null);
+    r := Rec(id: i, prio: (i * 7919 % 101).to(i32) - 50, vals: [6]f64(..0.5), tag: [8]u8(..0), link: null);
     r.vals[(i % 6).to(usize)] = f64(i % 100);
     r.tag[(i % 8).to(usize)] = (i % 250).to(u8);
     return r

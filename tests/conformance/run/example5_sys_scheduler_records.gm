@@ -15,7 +15,7 @@ NTASKS :: 3
 
 // Work with large locals and by-value parameters.
 mix :: fn(a: Rec, b: Rec, salt: i64) -> Rec {
-    scratch: [128]i64 = [128]i64(fill: salt);
+    scratch: [128]i64 = [128]i64(..salt);
     r := a;
     for i in 0..10 { r.cells[i] = a.cells[i] + b.cells[9 - i] + scratch[i * 3] }
     r.round += 1;
@@ -96,11 +96,11 @@ checksum :: fn(r: Rec) -> i64 {
 }
 
 main :: fn() needs Out {
-    rt := Runtime(ready: [8]?cont(())(fill: null), head: 0, count: 0, stacks: ---, spawned: 0, live: 1,
-                  mailbox: Rec(owner: 99, round: 0, cells: [10]i64(fill: 1)), switches: 0);
-    slots := [NTASKS]Slot(fill: Slot(id: 0, mine: Rec(owner: 0, round: 0, cells: [10]i64(fill: 0)), history: [4]u32(fill: 0), done: false));
+    rt := Runtime(ready: [8]?cont(())(..null), head: 0, count: 0, stacks: ---, spawned: 0, live: 1,
+                  mailbox: Rec(owner: 99, round: 0, cells: [10]i64(..1)), switches: 0);
+    slots := [NTASKS]Slot(..Slot(id: 0, mine: Rec(owner: 0, round: 0, cells: [10]i64(..0)), history: [4]u32(..0), done: false));
     for i in 0..NTASKS {
-        slots[i] = Slot(id: i.to(u32) + 1, mine: Rec(owner: i.to(u32) + 1, round: 0, cells: [10]i64(fill: i.to(i64) + 2)), history: [4]u32(fill: 0), done: false)
+        slots[i] = Slot(id: i.to(u32) + 1, mine: Rec(owner: i.to(u32) + 1, round: 0, cells: [10]i64(..i.to(i64) + 2)), history: [4]u32(..0), done: false)
     }
     main_stack: [32768]u8 = ---;
     print("task stack ok {}\n", TASK_STACK >= @min_stack);

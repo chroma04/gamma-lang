@@ -162,7 +162,7 @@ main :: fn() needs Out {
     for i in 0..N { asc[i] = i.to(i32) }
     desc: [N]i32 = ---;
     for i in 0..N { desc[i] = (N - i).to(i32) }
-    same := [N]i32(fill: 7);
+    same := [N]i32(..7);
     quick_sort(asc[..]);
     quick_sort(desc[..]);
     quick_sort(same[..]);
@@ -186,7 +186,7 @@ main :: fn() needs Out {
     heap_sort(fs[..]);
     print("{}\n", fs);
     words := [_]string("pear", "apple", "fig", "banana", "cherry", "date", "elderberry", "grape", "kiwi", "lemon");
-    wtmp := [10]string(fill: "");
+    wtmp := [10]string(.."");
     merge_sort(words[..], wtmp[..]);
     print("{}\n", words);
 

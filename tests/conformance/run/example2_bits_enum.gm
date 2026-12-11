@@ -20,7 +20,7 @@ main :: fn() needs Out {
     r.flags = 7;
     r.mode = 7;
     print("{} {} {}\n", r.count, r.flags, u32(r));
-    r2 := Reg(raw);
+    r2 := Reg(..raw);
     print("{} {} {}\n", r2.prio, r2.mode, r2.top);
     r.prio = 15;
     r.count -= 4000;

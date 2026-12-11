@@ -65,7 +65,7 @@ test "walk visits every entry in pre-order" {
     order := [_]string("t/a.txt", "t/sub", "t/sub/b.txt", "t/sub/deep", "t/sub/deep/c.txt",
                        "t/sub/deep/d.txt", "t/other", "t/z.txt");
     depths := [_]u32(0, 0, 1, 1, 2, 2, 0, 0);
-    at: [8]i32 = [8]i32(fill: -1);
+    at: [8]i32 = [8]i32(..-1);
     count: i32 = 0;
     for r in fs.walk("t") {
         e := ok(r);

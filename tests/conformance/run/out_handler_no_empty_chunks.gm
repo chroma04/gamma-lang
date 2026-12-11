@@ -16,7 +16,7 @@ handler Out for ^Recorder {
 }
 
 main :: fn() needs Out {
-    r := Recorder(lens: [16]usize(fill: 0), n: 0);
+    r := Recorder(lens: [16]usize(..0), n: 0);
     empty := "";
     with &r {
         print("a{}b", empty);

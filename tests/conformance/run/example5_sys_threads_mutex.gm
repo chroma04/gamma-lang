@@ -73,7 +73,7 @@ ring_pop :: fn(r: ^Ring) -> ?Msg needs Sys {
 }
 
 make_msg :: fn(seq: u32) -> Msg {
-    m := Msg(seq: seq, payload: [10]u32(fill: seq), stamp: u64(seq) * 1_000_003);
+    m := Msg(seq: seq, payload: [10]u32(..seq), stamp: u64(seq) * 1_000_003);
     for i in 0..10 { m.payload[i] += i.to(u32) }
     return m
 }
@@ -130,7 +130,7 @@ Status :: #bits(u32) struct {
 bump_stage :: fn(p: ^u32) {
     while true {
         old := @atomic_load(p, .Acquire);
-        s := Status(old);
+        s := Status(..old);
         s.stage = s.stage +% 1;
         s.count += 1;
         if @atomic_cas(p, old, u32(s), .AcqRel, .Acquire) is null { return }
@@ -142,8 +142,8 @@ stage_worker :: fn(p: ^u32) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    sh := Shared(lock: thread.mutex(), acct: Acct(id: 7, balance: [4]i64(fill: 0), history: [6]i32(fill: 0), ops: 0));
-    jobs := [4]Job(fill: Job(sh: &sh, who: 0, rounds: 0));
+    sh := Shared(lock: thread.mutex(), acct: Acct(id: 7, balance: [4]i64(..0), history: [6]i32(..0), ops: 0));
+    jobs := [4]Job(..Job(sh: &sh, who: 0, rounds: 0));
     ts: [4]thread.Thread = ---;
     for i in 0..4 {
         jobs[i] = Job(sh: &sh, who: i.wrap(u32) + 1, rounds: 300);
@@ -167,7 +167,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     ws: [3]thread.Thread = ---;
     for i in 0..3 { ws[i] = try thread.spawn(stage_worker, &word) }
     for i in 0..3 { ws[i].join() }
-    st := Status(word);
+    st := Status(..word);
     print("status ready {} stage {} count {}\n", st.ready, st.stage, st.count)
 }
 // syntax: revised
