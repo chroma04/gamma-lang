@@ -131,3 +131,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   parameters (two-stage, seed refreshed), field-path contracts (std/csv), mask `first()`
   (seed refreshed), byte `index_of` in core, `break` wrapping, forwarding-clause fix-it;
   rejected with reasons: `??S` flattening, `--cpu`, Debug helper frames, `fn(sink)`.
+- s104 (user: ground-up syntax redesign, shared as an ephemeral doc): reviewed it, user
+  answered every point; decisions/088; whole spec revised on a PR (no code changes);
+  implementation plan in roadmap/next.md §S.

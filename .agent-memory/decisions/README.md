@@ -14,13 +14,14 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 037 errors policy (ch. 23), array spread · 038 HashMap to std, no relational constraints
 - 039 complex + `#vec` math vectors · 040 `#soa` · 042 generic `#soa []T` + SoaList
 - 041 stdlib batch 1 · 044 s39 pain-point changes · 045 dangling addresses are errors;
-  no shadowing stays · 047 `?x` pattern · 049 temp arrays as slices; flush before blocking
+  no shadowing stays · 047 `?x` pattern (SUPERSEDED by 088: `x?`/`x!` patterns) · 049 temp arrays as slices; flush before blocking
 - 054 pain-point sweep · 060 stale-element-pointer through struct pointers
 - 071 struct-typed errors: no lifting, no variant shorthand (REJECTED)
 - 061 spreads in tuple expressions
 - 084 compile-time memory safety: dead values (§15.6, check/dead.gm), spec-defined must-analysis, `#tied`/`#invalidates` (ACCEPTED s98; phases 1-3 done (§15.7 contracts, may-mode lint); phase 4 evidence-gated; docs/design/compile-time-memory-safety.md)
 - 085 lessons from Safe C (s100): difftest dead-value oracle (model + simulation; found and fixed arena-free false rejection, forget-on-dead wording), constant bounds §7.9, no std handle pool (evidence; guide idiom instead)
 - 087 s103 pain-point sweep: each open pain point redesigned or rejected; `const N: usize` parameters (Breaking)
+- 088 s104 syntax redesign (user-designed): `;` sequences/`,` lists, newlines whitespace, `enum` + untagged `union`, `or`/`and` on optionals/results, `x?`/`x!`, patterns `p?`/`p!`, anonymous structs, type functions, `resume(k, v)`, `@target` (SPEC WRITTEN on PR; implementation = roadmap/next.md "S")
 - 082 s93 whole-language review: ranked proposals with counts (ACCEPTED in part; done in PRs #153, #154; item 9 and spec split not done by evidence; drops await the user)
 
 ## Compiler architecture

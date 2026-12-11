@@ -13,7 +13,7 @@ This specification is self-contained. Chapters 1–23 and Appendices A–B are n
 | 5 | [Types](#5-types) |
 | 6 | [Literals, constants and conversions](#6-literals-constants-and-conversions) |
 | 7 | [Expressions](#7-expressions) |
-| 8 | [Statements and control flow](#8-statements-and-control-flow) |
+| 8 | [Sequences and control flow](#8-sequences-and-control-flow) |
 | 9 | [Patterns](#9-patterns) |
 | 10 | [Optionals and results](#10-optionals-and-results) |
 | 11 | [Functions](#11-functions) |
@@ -54,7 +54,7 @@ C programs reach their context through globals, `errno`, callbacks with a `void 
 
 One rule breaks ties: **when two features could do one job, one is removed.** "Fast" and "simple" are consequences rather than goals of their own: abstractions (generics, effects, iteration) compile away when their implementation is known statically (P2), and the language stays small because every feature must earn its place against the others.
 
-One rule of style runs through the syntax: **words for logic, sigils for shapes.** `and`, `or`, `not`, `is` and `in` are words and always give `bool`; a sigil tells one story about a value's shape across types, operators and unwrapping: `?` may be absent, `!` may have failed, `^` is a pointer (§B.2).
+One rule of style runs through the syntax: **words for logic, sigils for shapes.** `and`, `or`, `not`, `is` and `in` are words: `not`, `is` and `in` always give `bool`, and `and` and `or` combine `bool`s and, in the same sense, values that may be absent or may have failed (§7.8); a sigil tells one story about a value's shape across types, operators, unwrapping and patterns: `?` may be absent, `!` may have failed, `^` is a pointer (§B.2).
 
 Four rules show how the principles combine, and are the best place to start reading:
 
@@ -73,7 +73,7 @@ arena :: import "std/arena"
 
 // An iterator: yields the lines of a text, without their line breaks.
 lines :: fn(text: string) needs Yield(string) {
-    start: usize = 0
+    start: usize = 0;
     for i, b in enumerate(text) {
         if b is '\n' { yield(text[start..i]); start = i + 1 }
     }
@@ -82,22 +82,22 @@ lines :: fn(text: string) needs Yield(string) {
 
 // The signature says everything the function touches: a file system and an allocator.
 count_todos :: fn(path: string) -> IoError!usize needs Fs + Alloc {
-    text := try fs.read_all(path)            // from whatever allocator is current
-    defer free(text)
-    n: usize = 0
+    text := try fs.read_all(path);           // from whatever allocator is current
+    defer free(text);
+    n: usize = 0;
     for line in lines(text) { if line.starts_with("TODO") { n += 1 } }
-    return n
+    n
 }
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
-    scratch := arena.new()                   // the caller chooses where memory comes from
-    defer scratch.deinit()
+    scratch := arena.new();                  // the caller chooses where memory comes from
+    defer scratch.deinit();
     with scratch.allocator() { print("{} to do\n", try count_todos("plan.txt")) }
 }
 
 test "counts TODO lines" {                   // tests run on an in-memory file system
-    ok(fs.write_all("plan.txt", "TODO: parse\ndone: lex\nTODO: check\n"))
-    expect_eq(ok(count_todos("plan.txt")), 2)
+    ok(fs.write_all("plan.txt", "TODO: parse\ndone: lex\nTODO: check\n"));
+    expect_eq(ok(count_todos("plan.txt")), 2);
 }
 ```
 
@@ -125,7 +125,7 @@ In code examples, `...` stands for elided code and is not Gamma syntax.
 ### 1.3 Terms
 
 - **Compile error.** The program is ill-formed. A conforming implementation must reject it with a diagnostic.
-- **Trap.** Execution stops abnormally: the implementation reports the source location and reason (in Debug and Checked builds) and terminates the process. A trap is not catchable by Gamma code and does not run `defer` statements. *Note:* `trap` is not an exception mechanism; recoverable failure uses results (§10).
+- **Trap.** Execution stops abnormally: the implementation reports the source location and reason (in Debug and Checked builds) and terminates the process. A trap is not catchable by Gamma code and does not run `defer` expressions. *Note:* `trap` is not an exception mechanism; recoverable failure uses results (§10).
 - **Checked operation.** An operation with a precondition that is verified at run time in Debug and Checked builds (where a violation traps) and assumed in Fast builds. §18 lists every checked operation and what a violation means in Fast builds.
 - **Unspecified value.** A valid value of the correct type, about which nothing else is promised. Different evaluations may produce different values. Producing an unspecified value is never undefined behavior by itself.
 - **Undefined behavior (UB).** The program has no meaning. The complete list of operations that can cause UB is in §18.4; anything not on that list is defined, unspecified, implementation-defined, or a trap.
@@ -146,7 +146,7 @@ A conforming implementation provides three build modes, Debug, Checked and Fast,
 
 Safe builds follow every rule this specification states for Checked builds; where it says "Debug and Checked builds", Safe builds are included.
 
-How a mode and a target are chosen is implementation-defined; the reference implementation takes `--mode=debug|checked|safe|fast` (default `debug`; `safe` compiles with Fil-C through the C back end) and `--target=<triple>`, and `target.mode` (§3.6) reports the mode.
+How a mode and a target are chosen is implementation-defined; the reference implementation takes `--mode=debug|checked|safe|fast` (default `debug`; `safe` compiles with Fil-C through the C back end) and `--target=<triple>`, and `@target.mode` (§3.6) reports the mode.
 
 ---
 
@@ -171,7 +171,7 @@ A comment is equivalent to whitespace, except that a block comment containing a 
 
 ### 2.3 Tokens
 
-The token classes are: identifiers, keywords, literals, operators and punctuation, intrinsic names (`@name`), attribute names (`#name`), and the significant newline (§2.8). Tokenization is maximal munch: at each point the longest token that matches is taken, with the exceptions stated in §2.6.
+The token classes are: identifiers, keywords, literals, operators and punctuation, intrinsic names (`@name`) and attribute names (`#name`). Whitespace, newlines included, and comments separate tokens and are otherwise ignored (§2.8). Tokenization is maximal munch: at each point the longest token that matches is taken, with the exceptions stated in §2.6.
 
 ### 2.4 Identifiers and keywords
 
@@ -186,7 +186,7 @@ Identifiers are ASCII. They are case-sensitive. The identifier consisting of a s
 **Keywords** (reserved everywhere):
 
 ```
-and      break    cancel   continue ctl      defer    effect   else
+and      break    continue ctl      defer    effect   else     enum
 errdefer esc      false    fn       for      if       import   in
 is       match    not      null     or       pub      resume   return
 struct   true     try      union    using    when     while    with
@@ -198,7 +198,7 @@ struct   true     try      union    using    when     while    with
 | --- | --- |
 | `const` | immediately after `^`, `[^]` or `[]` in a type (§5.5), and at the start of a function parameter, before its name (§16.5) |
 | `on` | after the handler list of a `with` (§12.7) |
-| `where` | after a function signature or a type's parameter list (§16.3) |
+| `where` | after a function signature or a type's parameter list (§16.3), and after the pattern of a `match` arm, before its guard (§8.6) |
 | `needs` | right after the parameter list or result type of a function signature (declarations, literals, `fn` and `^fn` types, foreign members, §11.1), and after the type of a handler declaration (§12.4) |
 | `handler` | at the start of a handler literal, when an effect reference follows (`handler Log { … }`, `handler m.Log { … }`, §12.4), and at the start of a top-level declaration followed by an effect reference or `(` (`handler Log for T`, `handler(params) Log for T`); at top level `handler ::` and `handler :` declare a binding named `handler`, and elsewhere `handler` followed by anything but an identifier is an ordinary name (`handler(x)`, `handler.f`) |
 | `foreign` | when a string literal follows (`foreign "c" { … }`, §19.2) |
@@ -291,11 +291,11 @@ Exceptions to maximal munch:
 - `[^]` is three tokens, `[`, `^`, `]`; the parser recognizes the sequence.
 - `---` is always one token, so `a---b` is ill-formed; write `a - -b`.
 - A numeric field name is lexed as a plain decimal integer: after a `.` token, digits form an integer token and never a float literal, so `t.0.1` is `t` `.` `0` `.` `1` (the field `1` of the field `0` of `t`).
-- The words `is not` and `not in`, when they appear together on one line (separated only by whitespace or comments), form the single operator tokens `is not` and `not in` (§7.3).
+- The words `is not` and `not in`, when they appear together (separated only by whitespace or comments), form the single operator tokens `is not` and `not in` (§7.3).
 - `==` and `!=` are not tokens; the character pairs are ill-formed (equality is written `is` and `is not`, §7.6). Implementations should say so and may read them as `is` and `is not` to continue.
 - `&&` and `||` are not tokens either: logic is written `and` and `or` (§7.8). `a || b` does not parse, and `a && b` is `a & (&b)`, which is never well-typed; implementations should name the word to write instead.
 
-`;` may separate statements on one line (§2.8). It is never required.
+`;` is the sequence operator (§8.1) and `,` the separator of lists (§2.8).
 
 ### 2.7 Intrinsics and attributes
 
@@ -306,21 +306,18 @@ intrinsic_name = '@' ident        // one token; written INTRINSIC in Appendix A
 attribute_name = '#' ident        // one token; written ATTR in Appendix A
 ```
 
-### 2.8 Newlines and statement termination
+### 2.8 Whitespace, sequences and lists
 
-Newlines are significant inside braces `{ }` and at the top level, where they terminate statements and declarations. They are insignificant inside parentheses `( )` and brackets `[ ]`.
+Newlines are whitespace, like spaces and tabs: no rule of the grammar depends on where a line ends, and an expression may be broken across lines anywhere a space may appear.
 
-A newline token is **suppressed** (treated as whitespace) when any of the following holds:
+Two tokens give structure instead:
 
-1. The last token before it is a binary operator (any operator in §B.1 levels 3–11 that is binary, including `and`, `or`, `else`, `is`, `in`, `not in`, `is not`), an assignment operator, `,`, `::`, `:=`, `:`, `=>`, `->`, `.`, or an opening bracket of any kind.
-2. The first token after it (skipping blank lines and comments) is `else`, `and`, `or`, or `.` followed by an identifier — **except** directly inside a `match` body (§8.6), where every line begins an arm and a newline always ends the preceding arm, and except when that line contains a `:=` token outside brackets (strings and comments do not count, and the line is taken to end where a raw string or block comment carries on to the next one), which makes it a pattern binding (`.Num(n) := v else return`, §4.5).
-3. Its innermost enclosing bracket is `( )` or `[ ]`. Only the innermost bracket matters: newlines inside a `{ }` block are significant even when that block is itself inside parentheses (a function literal passed as an argument, for example).
+- **`;` sequences.** `a; b` evaluates `a`, then `b`, and has the value of `b`; the names `a` declares are in scope in `b` (§8.1). It is an operator, the loosest of all, and appears mostly inside a block `{ }` or parentheses.
+- **`,` separates the items of a list**: arguments and parameters, the elements of a tuple or array constructor, the fields of a struct, the variants of an enum, the operations of an effect, the clauses of a handler, the arms of a `match` and of a case block (§8.6). It is never an operator: each item is a complete expression, `;` sequences included, so `f(a; b, c)` passes the values of `a; b` and `c`. A trailing `,` after the last item is allowed.
 
-Rule 2's exception means a method chain cannot continue an arm's expression onto a new line in a `match` body; wrap the arm body in `{ }` or `( )` for that. Inside those, normal rules resume.
+An item or sequence element that **begins with a block-like form** — `if`, `match`, `while`, `for` or `with` (or a label before one), `when`, `defer` or `errdefer` directly followed by `{`, or a block `{` itself — ends at the `}` that closes that form, and the `;` or `,` after it may be left out. Such an element takes no further operators: `if c { a } else { b } + 1` as a sequence element is the `if` followed by a stray `+ 1`; write `(if c { a } else { b }) + 1`. Any other element, including a binding whose initializer ends in a block (`x := if c { 1 } else { 2 }`), needs its `;`. Likewise, the `,` may be left out after a match arm, a case (§10.4) or a handler clause whose body is such an element.
 
-A **`match` body** is the `{ }` that follows the scrutinee of a `match`: the first `{` after the `match` keyword at the same bracket depth. This is unambiguous because the head of a `match` (like the heads of `if`, `while`, `for`, `with` and `when`) cannot contain an unparenthesized `{` (§A.7, rule 4).
-
-Multiple consecutive newlines are one newline. `;` is equivalent to a newline.
+The top level of a file, and the bodies of `foreign` blocks and top-level `when` branches, hold declarations without any separator: every declaration starts with a token that cannot continue the expression before it (§A.1).
 
 ---
 
@@ -371,7 +368,7 @@ Top-level declarations and struct fields are private to their module unless mark
 - A declaration's signature must not mention a type less visible than the declaration: a `pub` declaration no private or `pub(package)` type, a `pub(package)` declaration no private type. The fields of a struct count with the visibility of the field, up to the struct's own: the `pub(package)` fields of a `pub` struct may mention `pub(package)` types, and its private fields any type.
 - A struct with any field that is not visible at a place cannot be constructed, spread, or matched with a struct pattern there. It can still be copied, passed and compared with `is`.
 - A method call (§7.10) finds a function only where the function's name is visible: a private function of a type's module is not a method of the type in other modules.
-- Union variants are public whenever the union is.
+- Enum variants are public whenever the enum is.
 - Effect operations are public whenever the effect is.
 
 ### 3.4 Top-level declarations
@@ -383,12 +380,13 @@ top_decl = [ doc ] { attribute } [ visibility ] binding
          | 'test' string_lit block
          | 'bench' string_lit block
 binding  = ident '::' expr
+         | ident ':' type ':' expr
          | ident '.' ident '::' fn_lit                // a function in a type's namespace
 ```
 
-Every top-level binding is immutable and its initializer is evaluated at compile time (§17). The kinds of value a top-level binding can denote are: a constant of any type whose value is known at compile time, a function, a type (`struct`, `union`, an alias), an effect, a named effect set (§12.3), a module (`import`), and a foreign block. The `#global` attribute (§19.3) introduces the only kind of mutable top-level storage.
+Top-level declarations follow one another without separators (§2.8). Every top-level binding is immutable and its initializer is evaluated at compile time (§17). The kinds of value a top-level binding can denote are: a constant of any type whose value is known at compile time, a function, a type (`struct`, `enum`, `union`, an alias), a type function (§16.4), an effect, a named effect set (§12.3), a module (`import`), and a foreign block. The `#global` attribute (§19.3) introduces the only kind of mutable top-level storage.
 
-A function may be declared in the **namespace of a type**: `T.f :: fn(…)`, where `T` names a struct or union (generic or not) that the same module declares. Its name is `T.f`, written so wherever it is named — `T.f(args)`, `m.T.f` from another module, `T.f` as a value — and it does not occupy the module's name `f`: one module may declare `Scheduler.deinit`, `Waiters.deinit` and a plain `deinit`. If its first run-time parameter takes a `T` (as `T`, `^T` or `^const T`), it is a method candidate of `T` (§7.10). `T` must not have a variant `f`, and `from_tag`, `make` and `load` are reserved for the builtins of those names. Its visibility is its own, as for any declaration.
+A function may be declared in the **namespace of a type**: `T.f :: fn(…)`, where `T` names a struct, enum or union (generic or not) that the same module declares. Its name is `T.f`, written so wherever it is named — `T.f(args)`, `m.T.f` from another module, `T.f` as a value — and it does not occupy the module's name `f`: one module may declare `Scheduler.deinit`, `Waiters.deinit` and a plain `deinit`. If its first run-time parameter takes a `T` (as `T`, `^T` or `^const T`), it is a method candidate of `T` (§7.10). `T` must not have a variant `f`, and `from_tag`, `make` and `load` are reserved for the builtins of those names. Its visibility is its own, as for any declaration.
 
 ```gamma
 Queue :: struct { items: List(u32) }
@@ -399,8 +397,8 @@ Stack.deinit :: fn(s: ^Stack) { s.items.deinit() }
 Queue.new :: fn() -> Queue needs Alloc => Queue(items: list(u32))    // not a method
 
 main :: fn() needs Alloc {
-    q := Queue.new()
-    defer q.deinit()                                                  // Queue.deinit(&q)
+    q := Queue.new();
+    defer q.deinit();                                                 // Queue.deinit(&q)
 }
 ```
 
@@ -410,12 +408,12 @@ Top-level declarations are mutually visible regardless of order. Their dependenc
 
 ### 3.5 Type aliases
 
-A top-level binding whose initializer is a type expression that is not a `struct`, `union` or `effect` literal is an **alias**: `Bytes :: []u8` makes `Bytes` and `[]u8` the same type. `struct`, `union` and `effect` literals create a new nominal type each time they are written; binding one to a name gives that type its name. A binding whose initializer is just the name of another declaration — `name` or `m.name` — that is a type (including a generic type), a function (including a generic one), an effect, an effect operation or a module is another name for that declaration: `Seq :: List`, `area :: shapes.area`, `Shape :: shapes.Shape`; `Seq(T)` then instantiates `List`, and a `pub` alias re-exports the declaration. An instantiation of a generic effect may be named the same way: `Bytes :: Yield(u8)` makes `Bytes` stand for `Yield(u8)` in effect sets, handler literals and `Bytes.yield(b)`. An alias may also be declared inside a function body (`Elem :: @type_of(xs[0])`, `Row :: [N]T`); it is visible to the rest of its block, like a local. A `struct` or `union` literal may be bound inside a function body too (`Row :: struct { id: u32, name: string }`, with the attributes it takes at top level, in function, test and handler clause bodies). It declares a **local type**, equivalent to a private top-level type of the module, visible to the rest of its block; like a nested function (§11.8) it captures nothing. Its field types, default values and payload types may refer only to top-level and predeclared names and to local types, aliases and compile-time constants in scope, and may not depend on a type or value parameter of the enclosing function, or on a run-time local: a local type in a generic function is the same type in every instance, and a reference to a parameter is a compile error. A local type may refer to itself through a pointer (`next: ?^Node`), but not to a local type declared later. A local type cannot be generic (`struct(T: type)`) and cannot be `pub`; its name follows the rule for local names (§4.6). Two functions may declare local types of the same name; they are different types. Since method candidates come from the top-level functions of the declaring module (§7.10) and no top-level function can mention a local type, local types have no methods; nested functions and function literals of the same block may take them as parameters. `effect` literals are declared only at top level.
+A top-level binding whose initializer is a type expression that is not a `struct`, `enum`, `union` or `effect` literal is an **alias**: `Bytes :: []u8` makes `Bytes` and `[]u8` the same type. A `struct`, `enum` or `union` literal that is the whole initializer of a binding (or the whole body of a type function, §16.4) creates a new **nominal** type, which the binding names; written anywhere else, it is an **anonymous** type, which is structural (§5.18). `effect` literals are always nominal. A binding whose initializer is just the name of another declaration — `name` or `m.name` — that is a type (including a generic type), a function (including a generic one), an effect, an effect operation or a module is another name for that declaration: `Seq :: List`, `area :: shapes.area`, `Shape :: shapes.Shape`; `Seq(T)` then instantiates `List`, and a `pub` alias re-exports the declaration. An instantiation of a generic effect may be named the same way: `Bytes :: Yield(u8)` makes `Bytes` stand for `Yield(u8)` in effect sets, handler literals and `Bytes.yield(b)`. An alias may also be declared inside a function body (`Elem :: @type_of(xs[0])`, `Row :: [N]T`); it is in scope in the rest of its sequence, like a local (§4.6). A `struct`, `enum` or `union` literal may be bound inside a function body too (`Row :: struct { id: u32, name: string }`, with the attributes it takes at top level, in function, test and handler clause bodies). It declares a **local type**, equivalent to a private top-level type of the module, in scope in the rest of its sequence; like a nested function (§11.8) it captures nothing. Its field types, default values and payload types may refer only to top-level and predeclared names and to local types, aliases and compile-time constants in scope, and may not depend on a type or value parameter of the enclosing function, or on a run-time local: a local type in a generic function is the same type in every instance, and a reference to a parameter is a compile error. A local type may refer to itself through a pointer (`next: ?^Node`), but not to a local type declared later. A local type cannot be generic (`struct(T: type)`) and cannot be `pub`; its name follows the rule for local names (§4.6). Two functions may declare local types of the same name; they are different types. Since method candidates come from the top-level functions of the declaring module (§7.10) and no top-level function can mention a local type, local types have no methods; nested functions and function literals of the same block may take them as parameters. `effect` literals are declared only at top level.
 
 ### 3.6 Conditional compilation: `when`
 
 ```
-when target.os is .Linux {
+when @target.os is .Linux {
     sys :: import "./sys_linux"
 } else {
     sys :: import "./sys_other"
@@ -423,12 +421,12 @@ when target.os is .Linux {
 ```
 
 - The conditions of a `when` must be compile-time constant `bool` expressions (§17). Exactly one branch (or none, if there is no `else`) is **taken**.
-- A top-level or struct-body `when` does not introduce a scope: the declarations in the taken branch are declared in the enclosing scope as if written there.
+- A top-level, struct-body or enum-body `when` does not introduce a scope: the declarations in the taken branch are declared in the enclosing scope as if written there. A top-level branch holds declarations without separators, like the top level (§2.8); a branch in a body holds fields or variants separated by `,`, and the `when` is itself an item of the body.
 - Declarations in untaken branches are parsed but not otherwise checked; names in them need not resolve.
-- `when` may appear at top level, among the fields of a `struct` body or the variants of a `union` body, and as a statement (§8.9).
+- `when` may appear at top level, among the fields of a `struct` body or the variants of an `enum` body, and in a function body (§8.9).
 - A `when` condition may not depend on a type parameter of an enclosing generic (§16.7).
 
-The predeclared module `target` (no import needed) provides compile-time constants describing the compilation target: `target.os` (a union: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding`), `target.arch` (`.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, `.Other`), `target.endian` (`.Little`, `.Big`), `target.ptr_bits` (an untyped integer constant), and `target.mode` (`.Debug`, `.Checked`, `.Safe`, `.Fast`).
+The intrinsic `@target` (§20.3) is a compile-time constant struct describing the compilation target: `@target.os` (an enum: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding`), `@target.arch` (`.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, `.Other`), `@target.endian` (`.Little`, `.Big`), `@target.ptr_bits` (an untyped integer constant) and `@target.mode` (`.Debug`, `.Checked`, `.Safe`, `.Fast`). What can differ between targets is reached through intrinsics, so that a program shows where it depends on the target.
 
 ### 3.7 The entry point
 
@@ -440,13 +438,13 @@ main :: fn() -> u8 needs …               // exit status
 main :: fn() -> E!() needs …             // E is any type
 ```
 
-The runtime installs the default handler for each ambient effect, calls `main`, and exits with status 0 (or the returned `u8`). If `main` returns an error, the runtime writes `error: ` and the error value to standard error, formatted as by `{}` (§21.6.1) and, for a union, preceded by its type name (`error: ConfigError.Missing`), and exits with status 1.
+The runtime installs the default handler for each ambient effect, calls `main`, and exits with status 0 (or the returned `u8`). If `main` returns an error, the runtime writes `error: ` and the error value to standard error, formatted as by `{}` (§21.6.1) and, for an enum, preceded by its type name (`error: ConfigError.Missing`), and exits with status 1.
 
 Command-line arguments and the environment are obtained through the `Env` effect.
 
 #### 3.7.1 Freestanding programs
 
-A target whose `target.os` is `.Freestanding` (§3.6) has no operating system: firmware, kernels, boot code. Everything that needs an operating system is absent, and the program supplies the rest itself through the same mechanisms a hosted program uses:
+A target whose `@target.os` is `.Freestanding` (§3.6) has no operating system: firmware, kernels, boot code. Everything that needs an operating system is absent, and the program supplies the rest itself through the same mechanisms a hosted program uses:
 
 - **No `main` and no ambient defaults.** The root module does not declare `main`. The program's entry points are its `#export`ed functions (§19.4), called by the startup code, interrupt table or host program it is linked with. An exported function's effect set is empty or `Sys`, so it installs every handler its body needs: an allocator over a static buffer (`with trapping(fb.allocator())`, `std/fixed_buffer`), an `Out` handler that writes to a serial port with `@volatile_store`, a `Clock` handler that reads a timer register. The default handlers `heap_allocator()`, `system_io()` and `system_output()` (§21.1) do not exist there; naming one is a compile error.
 - **Traps call the program.** The program may declare one top-level function with the attribute `#trap_hook`, of type `fn(msg: string, loc: SourceLocation) -> never needs Sys`. A trap calls it with the reason and location (the location is unspecified in Fast builds) instead of writing to standard error and terminating the process (§18.5); it must not return, typically halting or resetting the machine. Without a hook, a trap executes the target's trap instruction. `#trap_hook` is a compile error on a hosted target.
@@ -456,14 +454,14 @@ Tests and benchmarks run on the host (§3.8), so a freestanding program's module
 
 #### 3.7.2 Hosts without some services
 
-A hosted target may lack some of the services that the ambient effects and the standard library reach. The program keeps its shape (it has `main`, and every ambient effect has its default handler), and an operation the system does not offer fails with `IoError.Unsupported` (§21.7). On WASI (`target.os` is `.Wasi`, a WebAssembly module run by a WASI runtime), there are no child processes, sockets or threads: every operation of `Proc` and `Net` fails that way, and so does starting a thread (`std/thread`). Files and directories are those the runtime grants the module. Everything else, fibers included, works as on other hosts.
+A hosted target may lack some of the services that the ambient effects and the standard library reach. The program keeps its shape (it has `main`, and every ambient effect has its default handler), and an operation the system does not offer fails with `IoError.Unsupported` (§21.7). On WASI (`@target.os` is `.Wasi`, a WebAssembly module run by a WASI runtime), there are no child processes, sockets or threads: every operation of `Proc` and `Net` fails that way, and so does starting a thread (`std/thread`). Files and directories are those the runtime grants the module. Everything else, fibers included, works as on other hosts.
 
 ### 3.8 Tests
 
 ```
 test "parse rejects letters" {
-    expect(parse_u16("12a") is !.BadDigit(at: 2))
-    expect_eq(ok(parse_u16("42")), 42)
+    expect(parse_u16("12a") is !.BadDigit(at: 2));
+    expect_eq(ok(parse_u16("42")), 42);
 }
 ```
 
@@ -471,12 +469,12 @@ A `test` declaration is compiled only when building tests. Its body is the body 
 
 ```
 Test :: effect {
-    note: fn(bytes: []const u8)                          // part of a failure report
-    fail: esc(msg: string, loc: SourceLocation) -> never   // fail the test here
+    note: fn(bytes: []const u8),                         // part of a failure report
+    fail: esc(msg: string, loc: SourceLocation) -> never,  // fail the test here
 }
 ```
 
-`expect`, `expect_eq` and `ok` (§21.6) are ordinary functions that perform `Test`: `expect(c)` fails the test unless `c` holds, `expect_eq(a, e)` unless `a is e`, and `ok(x)` returns the success value of a result `x` or fails the test, reporting the error. A helper that checks something on a test's behalf declares `needs Test`, which says in its signature that it can fail a test. Because `fail` is an `esc` operation, a failure unwinds the test's frames, running their `defer`s, and ends the test; the test handler then writes the report: the `note`s, the message, and the location with the function containing it. Wherever a test reports an error value it is formatted as by `{}` (§21.6.1), so a union value is `.Name`, without the type name that `main` adds (§3.7). Only test and benchmark bodies are given a handler for `Test`; `main` cannot perform it.
+`expect`, `expect_eq` and `ok` (§21.6) are ordinary functions that perform `Test`: `expect(c)` fails the test unless `c` holds, `expect_eq(a, e)` unless `a is e`, and `ok(x)` returns the success value of a result `x` or fails the test, reporting the error. A helper that checks something on a test's behalf declares `needs Test`, which says in its signature that it can fail a test. Because `fail` is an `esc` operation, a failure unwinds the test's frames, running their `defer`s, and ends the test; the test handler then writes the report: the `note`s, the message, and the location with the function containing it. Wherever a test reports an error value it is formatted as by `{}` (§21.6.1), so an enum value is `.Name`, without the type name that `main` adds (§3.7). Only test and benchmark bodies are given a handler for `Test`; `main` cannot perform it.
 
 Running a program's tests runs those of its root module and of every module of the same package that the root module imports, directly or indirectly; the tests of the standard library and of dependency packages run only when one of their modules is the root. A test passes if its body completes; it fails if it performs `fail`, if a trap occurs, or if the test `Alloc` handler detects a leak, which it reports with the size of each block still allocated and, for blocks from `new`, `make`, `make_fill` and `dupe`, the source location of that call (a test that failed is not also checked for leaks). Test names in a module must be distinct.
 
@@ -486,8 +484,8 @@ The tool runs tests one at a time in the order they are found, or several at a t
 
 ```
 bench "push 1000 items" {
-    list := make_list(1000)
-    _ = @black_box(list.len)
+    list := make_list(1000);
+    _ = @black_box(list.len);
 }
 ```
 
@@ -504,14 +502,18 @@ A compiler may remove work whose result is unused or compute it at compile time,
 | Form | Meaning |
 | --- | --- |
 | `x :: e` | immutable binding; type from `e` |
+| `x: T : e` | immutable binding of type `T` |
 | `x := e` | mutable variable; type from `e` |
 | `x: T = e` | mutable variable of type `T` |
 | `x: T = ---` | mutable variable of type `T`, uninitialized (§4.4) |
-| `a, b := e` / `a, b :: e` | destructure a tuple (§4.5) |
+| `(a, b) := e` / `(a, b) :: e` | destructure (§4.5) |
+| `P := e else d` | bind a refutable pattern or leave (§4.5) |
+
+A binding is an expression of type `()`. The names it declares are in scope in the rest of the sequence that contains it (§4.6, §8.1), so a binding is normally followed by `;`: `n := count(xs); n * 2`.
 
 Mutable variables (`:=`, `: T =`) may appear only inside function bodies, `test` bodies and handler clause bodies. At top level, only immutable bindings exist (plus `#global`, §19.3).
 
-The type of `x` in `x := e` and `x :: e` is the type of `e`. If `e` is an untyped literal, that type is found by literal inference (§6.1), so `count := 0` takes its type from how `count` is used. Exception: an immutable binding whose initializer is an untyped constant expression is an untyped constant (§6.2), not a variable of an inferred type.
+The type of `x` in `x := e` and `x :: e` is the type of `e`. If `e` is an untyped literal, that type is found by literal inference (§6.1), so `count := 0` takes its type from how `count` is used. Exception: an immutable binding without a type annotation whose initializer is an untyped constant expression is an untyped constant (§6.2), not a variable of an inferred type. With an annotation, `e` is coerced to `T` (§6.4) in both forms: `x: T = e` and `x: T : e` differ only in mutability. A literal whose type is fixed by a suffix or a variant is preferred to an annotation where it says the same: `limit :: 10u32`, `d := Dir.North`.
 
 ### 4.2 Immutability
 
@@ -533,34 +535,32 @@ Parameters are immutable bindings (§11.2). A parameter that the function wishes
 
 `x: T = ---` declares `x` without initializing it. It is permitted only when `T` is a **plain-data type**: an integer or float type, or an array, tuple or struct (including `#packed` structs) all of whose element and field types are plain-data, or a `#bits` struct whose fields are all `bool`, integers or such `#bits` structs. Reading an uninitialized object (or any part of one) yields an unspecified value; it is never undefined behavior.
 
-Types that are not plain-data — `bool`, unions, optionals, results, pointers of every kind, slices, function pointers, `cont` — have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them.
+Types that are not plain-data — `bool`, enums, optionals, results, pointers of every kind, slices, function pointers, `cont` — have invariants an arbitrary bit pattern could violate, so `---` is a compile error for them.
 
 *Note:* Debug builds fill `---` storage with a recognizable pattern (`0xAA` bytes).
 
-`---` may also be used as the value of a struct field in a constructor, or as an argument, with the same restriction on the field's or parameter's type: `Buf(len: 0, data: ---)`, `new(T: Page, ---)`. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
+`---` is an expression, not only a form of declaration: it may appear wherever a value of a known plain-data type is expected, such as the value of a struct field in a constructor, an argument or the right side of an assignment, with the same restriction on that type: `Buf(len: 0, data: ---)`, `new(T: Page, ---)`. Inside a generic function, `---` at type `T` requires the constraint `Plain(T)` (§16.3).
 
-### 4.5 Destructuring
+### 4.5 Destructuring and pattern bindings
 
-`a, b := e` requires `e` to be a tuple with exactly as many elements; `a, b := 1, 2` is `a, b := (1, 2)`, as in multiple assignment (§4.7). Each name binds the corresponding element; `_` discards one. The names may not be annotated individually; annotate the whole binding with a tuple type instead: `q, r: (u32, u32) = divmod(17, 5)`.
+The left side of `:=` or `::` may be a pattern (§9) instead of a name. When the pattern is irrefutable for the type of `e` (§9.4), the binding declares the names it binds, as mutable variables with `:=` and immutable bindings with `::`; `_` discards a part. A tuple pattern takes the elements of a tuple in order, and a struct pattern takes fields by name (§9.2), so with `divmod` returning `struct { q, r: u32 }`, `(q, r) := divmod(17, 5)` declares `q` and `r`, and `(a, _) :: pair` an immutable `a`. The names may not be annotated individually; annotate the whole binding: `(q, r): (u32, u32) = (17 / 5, 17 % 5)`.
 
-Destructuring is the only multi-name binding form outside patterns (§9).
-
-**Pattern bindings with `else`.** A statement `P := e else d`, where `P` is a pattern other than a plain name or `_` (§9), matches `e` against `P` as a binding condition does (§8.2), including the unwrapping of optionals and results (§9.3). If it matches, `P`'s names are bound for the rest of the enclosing block; otherwise `d` is evaluated, and `d` must have type `never`: `return`, `break`, `continue`, `trap(…)`, or a block ending in one of them.
+**Pattern bindings with `else`.** A binding `P := e else d`, where `P` is a refutable pattern (§9.4), matches `e` against `P` as a binding condition does (§8.2), including `p?` and `p!` (§9.3). If it matches, `P`'s names (immutable, §9.2) are in scope in the rest of the sequence; otherwise `d` is evaluated, and `d` must have type `never`: `return`, `break`, `continue`, `trap(…)`, or a block ending in one of them.
 
 ```
 eval_pair :: fn(v: Value) -> EvalError!i64 {
-    .Pair(a, b) := v else return !.NotAPair
-    return a + b
+    .Pair(a, b) := v else return !.NotAPair;
+    a + b
 }
 ```
 
-The statement means `if P := e { rest of the block } else { d }`. A pattern binding without `else` is a compile error, and so is one whose `else` captures an error (`else e => …`); a plain name keeps the meaning of §10.4 (`x := opt else d` binds `x` to the fallback's result).
+`P := e else d; rest` means `if P := e { rest } else { d }`. `else` binds the whole binding, and the operators of `e` bind tighter, so `n? := find(k) or cached() else return` falls back first and leaves only if both are absent. An irrefutable pattern before `else` is a compile error ("pattern always matches"); a plain name takes its fallback with `or` instead (`x := opt or d`, §10.4). So is an `else` that captures an error (`else e => …`). A refutable pattern without `else` is a binding condition, allowed only as a condition (§8.2).
 
 ### 4.6 Scopes and shadowing
 
 Scopes nest: the universe scope (predeclared names, §21.1) contains each module's top-level scope, which contains function bodies, which contain blocks.
 
-- A local binding is in scope from the end of its declaration to the end of the enclosing block. A binding's own initializer cannot refer to it.
+- A local binding is in scope in the rest of the sequence that contains it (§8.1): from the `;` after the binding to the end of the innermost block, parenthesized sequence or list item that holds the sequence. The bindings of the condition of an `if` or `while` are also in scope in its branches or body (§8.2). A binding's own initializer cannot refer to it.
 - A local binding may not have the same name as another local binding or parameter of the same function that is in scope (**no shadowing** within a function). Locals *may* reuse the names of top-level declarations other than types, imported module names and predeclared names other than types; the local hides them for its scope. A local may **not** have the name of a type visible where it is declared: a predeclared type of §21.1 (`u8`, `string`, and every sized integer name such as `u1` or `i24`), a type or generic type declared or aliased at top level, a type parameter, or a local type alias or local type (§3.5). (A local `u2 := …` would otherwise make `x: u2` mean something else in its scope.) A name that hides a predeclared one hides it completely. The operations of the predeclared effects other than `yield` are not in the universe at all (§21.1), so a program may name its own declarations `now`, `read` or `exit` freely.
 - Function literals and handler literals are part of their enclosing function for this rule.
 - Top-level names in one module must be distinct, across all files of the module.
@@ -572,13 +572,13 @@ Scopes nest: the universe scope (predeclared names, §21.1) contains each module
 place = expr          place op= expr
 ```
 
-Assignment is a statement, never an expression. The left side must be a mutable place (§7.2), or `_`, which evaluates and discards the right side (§7.14). The right side is converted to the place's type by the implicit coercions of §6.4.
+Assignment is an expression of type `()`, at the level of bindings (§7.3): looser than every operator but `;`, and not associative (`a = b = c` is a compile error). The left side must be a mutable place (§7.2), or `_`, which evaluates and discards the right side (§7.14). The right side is converted to the place's type by the implicit coercions of §6.4.
 
 Compound assignment `p op= e` is `p = p op e` with `p` evaluated once. It exists for `+ - * / % << >> & | ~` and the wrapping and saturating forms `+% -% *% <<% +| -| *| <<|`. There is no `+?=` (its result would be an optional). For the arithmetic and bitwise operators, `e` may have a numeric type that converts losslessly to the type of `p` (§6.5), and is converted first: `total += x` adds a `u32` to a `u64` total. This is the one place where an operand widens implicitly; it cannot lose information, and the result has the place's type either way.
 
 The order of evaluation is: the place's sub-expressions (left to right), then the right side, then the store.
 
-Multiple assignment `a, b = (b, a)` assigns a tuple to a list of places; all right-side values are computed before any store, so it swaps. The parentheses may be left out: with two or more places, a comma-separated list on the right is that tuple, so `a, b = b, a + b` is `a, b = (b, a + b)`.
+Multiple assignment `(a, b) = (b, a)` assigns a tuple to a parenthesized list of places; all right-side values are computed before any store, so it swaps: `(a, b) = (b, a + b)`. Elements of the list may be `_`.
 
 ---
 
@@ -606,7 +606,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 ### 5.2 Integer types
 
-`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width. The limits of an integer type `T` are the intrinsics `@min_value(T)` and `@max_value(T)` (§20.3), which work for every width and for type parameters alike; integer types have no members, so `i64.MAX`, `i64.MIN` and their lowercase forms are compile errors that name the intrinsic (§23.4).
+`uN` holds the integers 0 … 2ᴺ−1, `iN` holds −2ᴺ⁻¹ … 2ᴺ⁻¹−1, for 1 ≤ N ≤ 128. Signed integers are two's complement. `usize` and `isize` have the target's pointer width. The limits of a fixed-width integer type are its members `min` and `max`, constants of that type: `u8.max` is 255, `i16.min` is −32768, also through an alias (`rune.max`, `c.c_int.min`). `usize` and `isize` have no members, since their limits depend on the target, and neither does a type parameter, whose type the body does not know (§16.1): for those, and for any integer type, the intrinsics `@min_value(T)` and `@max_value(T)` (§20.3) give the limits. `usize.max` is a compile error that names the intrinsic (§23.4).
 
 **Storage.** An integer of width N occupies the smallest of 1, 2, 4, 8, 16 bytes that holds N bits. Alignment equals the size up to 8 bytes; 16-byte integers have the alignment the target C ABI gives `__int128` (or 16 if none). Byte order is the target's. The bits above N in the storage are **padding**: they have unspecified content, and loads ignore them. There is no implicit bit-packing of integers in arrays or ordinary structs; use `#bits` structs (§5.10.5) for that.
 
@@ -620,7 +620,7 @@ Types are compile-time values of type `type`. A type expression may appear where
 
 ### 5.4 `bool`
 
-`bool` occupies one byte holding 0 (`false`) or 1 (`true`). Any other byte value in a `bool` object is undefined behavior to read (it can arise only through `bits`-style reinterpretation, `#c_union`, or foreign code).
+`bool` occupies one byte holding 0 (`false`) or 1 (`true`). Any other byte value in a `bool` object is undefined behavior to read (it can arise only through `bits`-style reinterpretation, an untagged `union` (§5.11.1), or foreign code).
 
 ### 5.5 Pointers
 
@@ -659,22 +659,22 @@ Layout: `N` elements at consecutive multiples of `stride(T)` (= `@size_of(T)`, w
 
 #### 5.6.1 Enum-indexed arrays
 
-`[E]T`, where `E` is an enum (a tagged union without payloads, §5.11), is an array with one element of type `T` per variant of `E`, indexed by values of `E` rather than by integers. It replaces C's table indexed by an enumeration constant (`names[COLOR_COUNT]`), with the two mistakes such tables invite ruled out: an element cannot be missing or listed against the wrong constant, and an index cannot be out of range.
+`[E]T`, where `E` is a simple enum (§5.11), is an array with one element of type `T` per variant of `E`, indexed by values of `E` rather than by integers. It replaces C's table indexed by an enumeration constant (`names[COLOR_COUNT]`), with the two mistakes such tables invite ruled out: an element cannot be missing or listed against the wrong constant, and an index cannot be out of range.
 
 ```
-Dir :: union { N, E, S, W }
+Dir :: enum { N, E, S, W }
 
 NAMES    :: [Dir]string(N: "north", E: "east", S: "south", W: "west")
 OPPOSITE :: [Dir]Dir(N: .S, E: .W, S: .N, W: .E)
 
-counts := [Dir]u32(fill: 0)
-counts[.E] += 1                                   // `.E` takes its type from the index
+counts := [Dir]u32(..0);
+counts[.E] += 1;                                  // `.E` takes its type from the index
 for d in @variants(Dir) { print("{}: {}\n", NAMES[d], counts[d]) }
 ```
 
-- **Type.** `E` must be a concrete enum type (not a type parameter); writing the name of any other type as an array length is a compile error. `[E]T` is a type of its own: it is not `[N]T` for the number `N` of `E`'s variants, and neither converts to the other. Two enum-indexed arrays are the same type when their enums and element types are the same.
+- **Type.** `E` must be a concrete simple enum type (not a type parameter); writing the name of any other type as an array length is a compile error. `[E]T` is a type of its own: it is not `[N]T` for the number `N` of `E`'s variants, and neither converts to the other. Two enum-indexed arrays are the same type when their enums and element types are the same.
 - **Layout.** That of `[N]T` with `N` the number of variants: the element of each variant is at the position of the variant in `@variants(E)`, which is declaration order, whatever the tag values (§5.11). `a.len` is `N`.
-- **Construction** names every variant exactly once, in any order (values are evaluated in the order written, §7.1), or repeats one value: `[E]T(V1: x1, …)`, `[E]T(fill: x)`. Positional elements are not allowed, for the reason struct construction is by name (§7.11). If `E` has a variant named `fill`, `fill:` names that variant. `---` is allowed for plain-data `T` (§4.4).
+- **Construction** names every variant exactly once, in any order (values are evaluated in the order written, §7.1), or repeats one value: `[E]T(V1: x1, …)`, `[E]T(..x)` (a fill, §7.11). Positional elements are not allowed, for the reason struct construction is by name (§7.11). `---` is allowed for plain-data `T` (§4.4).
 - **Indexing.** `a[e]` takes an `e` of type `E` exactly (an integer is a compile error) and needs no check (§7.9). It is a place when `a` is (§7.2); a pointer to an enum-indexed array indexes it too.
 - **Positions only on request.** `a[..]` is a slice of the elements in the order of `@variants(E)`; it is the only slicing form, and an enum-indexed array has no methods (§21.3) and is not adapted to a slice or many-pointer implicitly (§5.5, §7.2), since each of those would address elements by position. Everything else is as for arrays: copying, `is`, `@hash`, `for x in a` (elements in variant order), formatting as an array (§21.6.1) and compile-time evaluation.
 
@@ -689,23 +689,23 @@ B16 :: #simd [16]u8
 dot :: fn(a, b: F4) -> f32 => (a * b).reduce_sum()
 
 count_byte :: fn(s: []const u8, c: u8) -> usize {
-    n: usize = 0
-    i: usize = 0
-    needle := B16(fill: c)
+    n: usize = 0;
+    i: usize = 0;
+    needle := B16(..c);
     while i + 16 <= s.len {
-        n += B16.load(s[i..]).lanes_eq(needle).count()   // a mask of the matching bytes
-        i += 16
+        n += B16.load(s[i..]).lanes_eq(needle).count();  // a mask of the matching bytes
+        i += 16;
     }
     for x in s[i..] { if x is c { n += 1 } }
-    return n
+    n
 }
 ```
 
 - **Shape.** `T` is `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `f32`, `f64` or `bool`, and a concrete type; `N` is a constant power of two, at least 2, and the vector has at most 64 bytes. Types whose size depends on the target (`usize`, `isize`) and narrow types are not lanes, so a vector's layout is the same on every target.
 - **Layout.** That of `[N]T` (`bool` lanes are a byte each), aligned to its size. A vector is not C-compatible (§19.1): C passes vectors by target-specific conventions.
-- **Values.** A vector is constructed like an array, with exactly `N` lanes or `fill:`: `F4(1, 2, 3, 4)`, `F4(fill: 0)`, or `---` for plain lanes. Lanes are indexed and assigned like elements (`v[i]`, checked), a vector can be sliced and iterated like an array, and `V.load(xs)` makes a vector of the first `N` elements of a slice (checked: `xs.len >= N`), which `v.store(dst)` writes back.
+- **Values.** A vector is constructed like an array, with exactly `N` lanes or a fill: `F4(1, 2, 3, 4)`, `F4(..0)`, or `---` for plain lanes. Lanes are indexed and assigned like elements (`v[i]`, checked), a vector can be sliced and iterated like an array, and `V.load(xs)` makes a vector of the first `N` elements of a slice (checked: `xs.len >= N`), which `v.store(dst)` writes back.
 - **Operators** (§7.4.6) apply to each pair of lanes and give a vector. `is` and `is not` compare whole vectors and give `bool`, as for arrays, so vectors are `Eq` (§16.3); they are not ordered, so `< <= > >=` do not apply to them. Lanes are compared by methods that give a **mask** `#simd [N]bool`: `v.lanes_eq(w)` and `v.lanes_ne(w)`, and for numeric lanes `lanes_lt`, `lanes_le`, `lanes_gt` and `lanes_ge`. A mask is tested with `.all()`, `.any()`, `.count()` or `.first()`, not as a condition.
-- **Conversions.** `V(a)` and `[N]T(v)` convert between a vector and the array of its lanes, `W(v)` between vectors of the same lane count where each lane converts losslessly (§6.5), and `v.to(F)` gives the nearest `f32` or `f64` lanes. `.bits(U)` reinterprets as for any plain data (§6.6).
+- **Conversions.** A spread moves lanes between a vector and an array: `V(..a)` and `[N]T(..v)` (§11.4). `W(v)` converts between vectors of the same lane count where each lane converts losslessly (§6.5) — with one argument and at least two lanes it cannot be a construction — and `v.to(F)` gives the nearest `f32` or `f64` lanes. `.bits(U)` reinterprets as for any plain data (§6.6).
 - **Methods** (§21.3): the lane comparisons above, `reduce_sum()`, `reduce_min()`, `reduce_max()`, `min(w)`, `max(w)`, `abs()`, `sqrt()`, `shuffle(i0, i1, …)` (the lanes at the constant indices, as a vector of as many lanes) and `shuffle(w, i0, …)` (the same over the lanes of `v` followed by those of `w`, a vector of the same type, so index `N + k` is `w[k]`), `swizzle(idx)` (byte lanes only: lane `i` is `v[idx[i]]`, or 0 where `idx[i] >= N`, for a run-time `idx` of type `#simd [N]u8`; *Implementation note:* one byte-shuffle instruction for 16 lanes where the target has one, such as x86 with SSSE3), `store(dst)`; the conversions `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes) and `sat(I)` to a vector of as many `I` lanes (`I` an integer lane type), each lane converted by the scalar rule of §6.6, checks included; on masks `all()`, `any()`, `count()`, `first()` (the index of the lowest set lane, or `null`; *Implementation note:* a mask-to-bits move and a count of trailing zeros where the target has them) and `select(a, b)` (each lane from `a` where the mask is set, else from `b`).
 
 #### 5.6.3 Math vectors
@@ -722,7 +722,7 @@ lerp :: fn(a, b: Vec3, t: f32) -> Vec3 => a + (b - a) * t
 
 - **Shape.** `T` is a concrete integer or float type, and `N` is a constant 2, 3 or 4.
 - **Layout.** That of `[N]T`. A math vector is C-compatible where an array is: as a struct field (§19.1).
-- **Values.** As for an array: constructed with exactly `N` elements, `fill:` or `---` (`Vec3(1, 0, 0)`, `Vec3(fill: 0)`); indexed and assigned (`v[i]`, checked), iterated and sliced; `v.len` is `N`. `V(a)` and `[N]T(v)` convert between a math vector and the array of its elements, and `W(v)` between math vectors of the same length whose elements convert losslessly (§6.5).
+- **Values.** As for an array: constructed with exactly `N` elements, a fill or `---` (`Vec3(1, 0, 0)`, `Vec3(..0)`); indexed and assigned (`v[i]`, checked), iterated and sliced; `v.len` is `N`. A spread moves elements between a math vector and an array (`V(..a)`, `[N]T(..v)`), and `W(v)` converts between math vectors of the same length whose elements convert losslessly (§6.5).
 - **Operators** (§7.4.7) apply element by element, and `*` and `/` also scale by a scalar. `is` and `is not` compare whole math vectors, as for arrays (§7.6); unlike arrays, math vectors are not ordered, since no order of points is the natural one.
 - **Methods** (§21.3): `v.dot(w)` (`v[0]·w[0] + …`, added in element order with the rules of `+` and `*`), `v.cross(w)` (`N` = 3), `v.norm()` (`√(v.dot(v))`, float elements), and element by element `min(w)`, `max(w)` and `abs()`. A math vector has none of the array methods (§21.3).
 
@@ -733,7 +733,7 @@ lerp :: fn(a, b: Vec3, t: f32) -> Vec3 => a + (b - a) * t
 `#soa [N]S`, for a struct type `S`, is an array of `N` values of `S` stored **by field**: one array `[N]F` for each field `f: F` of `S`. `#soa []S` and `#soa []const S` are the slices of such arrays. They replace the parallel arrays a C program keeps in step by hand, which a library cannot generate from a struct, since Gamma has no field reflection (C.8).
 
 ```
-Particle :: struct { pos, vel: #vec [2]f32; alive: bool }
+Particle :: struct { pos, vel: #vec [2]f32, alive: bool }
 Particles :: #soa []Particle
 
 step :: fn(ps: Particles, dt: f32) {
@@ -743,12 +743,12 @@ step :: fn(ps: Particles, dt: f32) {
 }
 
 simulate :: fn(n: usize) needs Alloc + Out {
-    ps := Particles.make(n)
-    defer ps.free()
-    for i in 0..n { ps[i] = Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true) }
-    step(ps, 0.5)
-    print("{}\n", ps[0].pos)                             // [0.5, 0]
-    xs: []#vec [2]f32 = ps.pos                           // a whole column, contiguous
+    ps := Particles.make(n);
+    defer ps.free();
+    for i in 0..n { ps[i] = Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true) }
+    step(ps, 0.5);
+    print("{}\n", ps[0].pos);                            // [0.5, 0]
+    xs: []#vec [2]f32 = ps.pos;                          // a whole column, contiguous
 }
 ```
 
@@ -758,7 +758,7 @@ simulate :: fn(n: usize) needs Alloc + Out {
 - **Elements.** `a[i]` is element `i`, with the bounds check of indexing (§18.2). Read, it gathers the fields into an `S`; assigned (`a[i] = s`), it stores each field. It has no address: `&a[i]`, and a method call on it whose receiver must be a `^S`, are compile errors. `a[i].f` is element `i` of column `f`, an ordinary place (§7.2) of type `F`: it is read, assigned, extended by fields and indexing (`a[i].pos[0]`) and has an address.
 - **Columns.** `a.f` is the column of field `f`: for an array the array `[N]F` itself (a place when `a` is one), for a slice the slice `[]F` (`[]const F` for `#soa []const S`). `a.len` is the number of elements.
 - **Slicing and coercion.** `a[lo..hi]` and `a[..]` of an array place or a slice give a `#soa []S`, checked as slicing is (§7.9). `^#soa [N]S` coerces to `#soa []S`, `^const #soa [N]S` and `#soa []S` to `#soa []const S`, as for arrays (§5.5).
-- **Construction.** `#soa [N]S(e1, …, eN)`, `#soa [N]S(fill: s)`, and `---` when `S` is plain data.
+- **Construction.** `#soa [N]S(e1, …, eN)`, `#soa [N]S(..s)`, and `---` when `S` is plain data.
 - **Iteration and comparison.** `for s in a` gathers each element in order. `is` compares the elements (for slices also the lengths), so it compares the columns; `@hash` agrees with it (§16.8). They are not ordered. Of the array methods (§21.3) they have only `a.copy_from(src)`, for an array place or a slice that is not `const`: `src` is coerced to `#soa []const S`, must have the same length (checked) and may overlap `a`; each column is copied as by the slice method. Formatting writes the columns: an array as `#soa [2]P(x: [1, 2], y: [3, 4])`, a slice as `(x: [1, 2], y: [3, 4])` (§21.6.1).
 - **Allocation.** For a slice type `T :: #soa []S`, `T.make(n) -> T needs Alloc` allocates `n` elements, uninitialized as by `make` (§21.2), in one block that holds every column, each aligned for its type; `s.free() needs Alloc` releases it, and must be given exactly what `make` returned.
 
@@ -778,15 +778,13 @@ An empty slice still holds a non-null, suitably aligned pointer, which must not 
 
 ### 5.9 Tuples
 
-A tuple type `(T1, T2, …)` or `(a: T1, b: T2, …)` is structural: two tuple types are the same type iff they have the same element types in order and the same element names (an unnamed element matches only an unnamed one). A tuple type must be either fully named or fully unnamed. `(T)` with one element and no trailing comma is just a parenthesized `T`; a one-element tuple is `(T,)` or `(a: T)`. `()` is the empty tuple.
+A tuple type `(T1, T2, …)` is structural: two tuple types are the same type iff they have the same element types in order. A tuple's elements have no names: a tuple with names is a struct, which may be anonymous (`struct { x, y: f32 }`, §5.10), so `(x: f32, y: f32)` is not a type. `(T)` with one element and no trailing comma is just a parenthesized `T`; a one-element tuple is `(T,)`. `()` is the empty tuple.
 
-Elements are accessed by position `t.0`, `t.1` or, if named, by name `t.a`.
+Elements are accessed by position: `t.0`, `t.1`.
 
-**Name-erasing coercion.** A tuple value converts implicitly to a tuple type with the same element types in the same order if either type is unnamed (`(q: u32, r: u32)` ↔ `(u32, u32)`). Between two differently named tuple types there is no implicit conversion.
+**Tuple expressions.** `(e1, e2, …)` builds a tuple, and `(e,)` a tuple of one element. When a tuple expression appears where a tuple type with as many elements is expected — directly, or wrapped in optionals or results (`?(T1, T2)`, `E!(T1, T2)`) — each element is a coercion site (§6.4) for the corresponding element type: `(1, null)` where `(u8, ?u8)` is expected is `(u8(1), ?u8(null))`, and `(1, v)` with `v: u8` wraps `v`. A tuple value that is not written as a tuple expression does not convert to another tuple type; build one: `(i64, i64)(..p)`. A parenthesized list whose elements are all named, `(a: 1, b: 2)`, is not a tuple but an anonymous struct literal (§5.10.1).
 
-**Tuple expressions.** When a tuple expression `(e1, e2, …)` appears where a tuple type with as many elements is expected — directly, or wrapped in optionals or results (`?(T1, T2)`, `E!(T1, T2)`) — each element is a coercion site (§6.4) for the corresponding element type: `(a: 1, b: null)` where `(a: u8, b: ?u8)` is expected is `(a: u8(1), b: ?u8(null))`, and `(1, v)` with `v: u8` where `(u8, ?u8)` is expected wraps `v`. A tuple value that is not written as a tuple expression converts only by name erasure.
-
-A tuple expression may contain spreads `..e` (§11.4), and its elements are then those of an argument list: `(1, ..t)` with `t: (i32, i32)` is a three-element tuple, `(..a)` is the elements of an array `a: [N]T` as a tuple, and `(..p, z: 0)` extends a named tuple `p`. Once the spreads are expanded, the tuple must be fully named or fully unnamed, and each element is a coercion site as above. A later named element replaces the element of that name that a spread supplied, keeping its place and its type: `(..p, x: 5)` with `p: (x: f32, y: f32)` is a `(x: f32, y: f32)`. A name supplied twice otherwise is a compile error.
+A tuple expression may contain spreads `..e` (§11.4), and its elements are then those of an argument list: `(1, ..t)` with `t: (i32, i32)` is a three-element tuple, and `(..a)` is the elements of an array `a: [N]T` as a tuple. Spreading a struct supplies named elements, so `(..p, z: 0)` is an anonymous struct literal (§5.10.1). Once the spreads are expanded, the elements must be all unnamed (a tuple) or all named (an anonymous struct literal), and each element is a coercion site as above.
 
 Layout: like a struct with the same fields in the same order (§5.10.4).
 
@@ -796,17 +794,21 @@ Layout: like a struct with the same fields in the same order (§5.10.4).
 Vec2 :: struct { x, y: f32 }
 
 Window :: struct {
-    pub title: string
-    size: Vec2 = Vec2(x: 800, y: 600)
-    open: bool = true
+    pub title: string,
+    size: Vec2 = Vec2(x: 800, y: 600),
+    open: bool = true,
 }
 ```
 
-A `struct` literal creates a new nominal type. Fields are declared `name: Type`, optionally with `= default` where `default` is a constant expression (§7.15) of the field's type, evaluated once, at compile time, when the struct is declared (§17.2): a default that traps or cannot be evaluated is a compile error at the default, whether or not any construction uses it, and each construction takes the resulting value. A default that constructs the struct itself, directly or through the functions it calls, is a declaration cycle (§3.4). A default cannot name the type parameters of a generic struct; when the field's type mentions one (`next: ?T = null`), the default is checked in the declaration and its value is taken at each construction. `a, b: T` declares several fields of one type. Fields may be `pub` (§3.3). Field names must be distinct. A struct or union may not contain itself by value, directly or through the fields, elements and payloads of other types, since it would be infinitely large; it may hold a pointer to itself.
+A `struct` literal bound to a name creates a new nominal type (§3.5). Fields are declared `name: Type`, separated by `,`, optionally with `= default` where `default` is a constant expression (§7.15) of the field's type, evaluated once, at compile time, when the struct is declared (§17.2): a default that traps or cannot be evaluated is a compile error at the default, whether or not any construction uses it, and each construction takes the resulting value. A default that constructs the struct itself, directly or through the functions it calls, is a declaration cycle (§3.4). A default cannot name the type parameters of a generic struct; when the field's type mentions one (`next: ?T = null`), the default is checked in the declaration and its value is taken at each construction. `a, b: T` declares several fields of one type. Fields may be `pub` (§3.3). Field names must be distinct. A struct or enum may not contain itself by value, directly or through the fields, elements and payloads of other types, since it would be infinitely large; it may hold a pointer to itself.
+
+**Anonymous structs.** A `struct` literal written anywhere other than as the whole initializer of a binding (§3.5) is an **anonymous struct**: `divmod :: fn(n, d: u32) -> struct { q, r: u32 }`. Its fields are visible wherever the type is, and take no `pub`, defaults, `using` or attributes; it cannot be generic and has no methods (§7.10). Anonymous struct types are structural: two are the same type iff they have the same field names and types in the same order. A value of an anonymous struct type coerces to a named struct type whose fields have the same names and types in the same order, if all of them are visible (§6.4): a function returning `struct { q, r: u32 }` may be given to a `QR :: struct { q, r: u32 }`. The other way, spread it: `(..p)` is a `struct { … }` of the fields of `p`.
 
 #### 5.10.1 Construction
 
 `S(args)` constructs a struct. The arguments follow the call rules (§11.3), except that positional arguments are not allowed: named arguments fill fields by name, `..e` spreads a tuple or struct (§11.4), and fields not supplied take their defaults. A field without a default that is not supplied is a compile error. A field may be supplied as `---` if its type is plain-data (§4.4).
+
+An **anonymous struct literal** `(name: e, …)` — a parenthesized list whose elements are all named — has the anonymous struct type of its fields, in the order written: `(q: n / d, r: n % d)` is a `struct { q, r: u32 }`. Where a struct type is expected (directly, or wrapped in optionals or results), it is a construction of that type: it must name every field, in any order, and each element is a coercion site for its field (§6.4), as in `midpoint(p, (x: p.y, y: p.x))`. A struct that has fields not visible at the literal cannot be built this way, as by `S(…)` (§3.3).
 
 #### 5.10.2 Parameters
 
@@ -831,21 +833,21 @@ The struct's own fields and methods take precedence over the slice's. If the fir
 
 ```gamma
 Stack :: struct {
-    using items: []u32
-    top_name: string
+    using items: []u32,
+    top_name: string,
 }
 
 sum :: fn(xs: []const u32) -> u32 {
-    t: u32 = 0
+    t: u32 = 0;
     for x in xs { t += x }
-    return t
+    t
 }
 
 main :: fn() needs Out {
-    buf := [3]u32(4, 5, 6)
-    s := Stack(items: buf[..], top_name: "six")
-    s[0] = 1
-    print("{} {} {} {}\n", s.len, s[1..], 5 in s, sum(s))    // 3 [5, 6] true 12
+    buf := [3]u32(4, 5, 6);
+    s := Stack(items: buf[..], top_name: "six");
+    s[0] = 1;
+    print("{} {} {} {}\n", s.len, s[1..], 5 in s, sum(s));   // 3 [5, 6] true 12
 }
 ```
 
@@ -865,52 +867,53 @@ Fields are laid out in declaration order. Each field is placed at the next offse
 
 ```
 Mode :: #bits(u16) struct {
-    read, write, exec: bool    // 1 bit each
-    kind: u4
-    _: u9                      // explicit padding, unnamed
+    read, write, exec: bool,   // 1 bit each
+    kind: u4,
+    _: u9,                     // explicit padding, unnamed
 }
 ```
 
-`#bits(U)` packs the fields into the unsigned integer type `U` starting at the least significant bit, in declaration order. Field types must be `bool` (1 bit), `uN`, `iN`, payload-less unions with an explicit tag type, or other `#bits` structs. The widths must sum to exactly the width of `U`; fields named `_` are padding that is zero when constructed and cannot be named in a construction. The struct has the size and alignment of `U`. Fields cannot have their address taken. A `#bits` struct is **plain** when every field is a `bool`, an integer or a plain `#bits` struct: then every bit pattern of `U` is a valid value, so the struct is plain-data (§5.19), converts to and from `U` by `U(m)` and `Mode(u)` (§6.5), and takes the bitwise operators (§7.4); padding fields stay zero, so `~` complements only the named fields. A `#bits` struct with an enum field converts to `U` by `bits` (§6.6), and from `U` only by constructing it. A field of a nested `#bits` field is read and assigned like any field: `r.inner.flag = true`.
+`#bits(U)` packs the fields into the unsigned integer type `U` starting at the least significant bit, in declaration order. Field types must be `bool` (1 bit), `uN`, `iN`, simple enums (§5.11) with an explicit tag type, or other `#bits` structs. The widths must sum to exactly the width of `U`; fields named `_` are padding that is zero when constructed and cannot be named in a construction. The struct has the size and alignment of `U`. Fields cannot have their address taken. A `#bits` struct is **plain** when every field is a `bool`, an integer or a plain `#bits` struct: then every bit pattern of `U` is a valid value, so the struct is plain-data (§5.19), converts to `U` by `U(m)` (§6.5) and from it by the spread `Mode(..u)` (§7.11), and takes the bitwise operators (§7.4); padding fields stay zero, so `~` complements only the named fields. A `#bits` struct with an enum field converts to `U` by `bits` (§6.6), and from `U` only by constructing it. A field of a nested `#bits` field is read and assigned like any field: `r.inner.flag = true`.
 
-### 5.11 Unions
+### 5.11 Enums
 
 ```
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
-Dir :: union { N, E, S, W }                  // no payloads: an enum
-Errno :: union(i32) { Ok = 0, Perm = 1, NoEnt = 2 }
+Dir :: enum { N, E, S, W }                   // no payloads: a simple enum
+Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }
 ```
 
-A `union` literal creates a new nominal **tagged union**. Each variant has a distinct name and either a payload type or no payload. A union all of whose variants lack payloads is an **enum**.
+An `enum` literal is a **tagged union**: a set of variants, each with a distinct name and either a payload or none. Bound to a name it creates a new nominal type (§3.5). Written anywhere else it is an **anonymous enum**, which is structural: two anonymous enum types are the same type iff they have the same variants (names and payload types), tag type and tag values, in the same order, and a value of one coerces to a named enum of the same shape (§6.4), so `d is (enum { N, E, S, W }).S` compares a `Dir` with the variant of an anonymous enum. An anonymous enum takes no attributes and has no methods. An enum none of whose variants has a payload is a **simple enum**.
 
-- **Tag type.** By default the tag is the smallest of `u8`, `u16`, `u32` able to number the variants. `union(T)` sets it explicitly; `T` must be an integer type.
+- **Payloads.** `V(T)` carries one `T`. `V(T1, T2, …)` carries the tuple `(T1, T2, …)`, and `V(a: T1, b: T2, …)` the anonymous struct `struct { a: T1, b: T2, … }` (`V(w, h: f32)` shares a type, as fields do).
+- **Tag type.** By default the tag is the smallest of `u8`, `u16`, `u32` able to number the variants. `enum T { … }` sets it explicitly; `T` must be an integer type. A generic enum writes it after its parameters: `enum(T: type) u8 { … }`.
 - **Tag values.** By default variants are numbered 0, 1, 2, … in declaration order. Explicit values `Name = c` are allowed only when a tag type is given; a variant without an explicit value takes the previous value plus one. Tag values must be distinct and fit `T`.
-- **Construction.** `.Name(payload)` or `.Name` when the union type is known from context; `Shape.Circle(1.0)` otherwise. A tuple payload's elements are written directly as arguments: `.Rect(w: 2, h: 3)`.
-- **Inspection.** `match` (§8.6), `if pattern := e` (§8.2) and `is` (§7.6). `u.tag()` returns the tag value as the tag type.
-- **From a raw tag.** For an enum, `Dir.from_tag(x)` gives `?Dir`, which is `null` unless `x` is the tag of one of its variants. It is the only way to turn an integer into an enum; there is no unchecked form. A union with payloads has no `from_tag`, since a tag alone cannot give a payload.
-- **Reflection.** `@variants(T)` is a compile-time constant of type `[N]T` holding every variant of the enum `T` in declaration order, so `for d in @variants(Dir)` visits each variant and `@variants(Dir).len` counts them. `T` must be a tagged union none of whose variants has a payload, and a concrete type (not a type parameter). `@variant_name(x)` gives the name of the active variant of any tagged union value `x` as a `string`, as written in the declaration and without the dot: `@variant_name(Dir.E)` is `"E"`. It evaluates `x` once. Neither applies to a `#c_union`.
+- **Construction.** `.Name(payload)` or `.Name` when the enum type is known from context; `Shape.Circle(1.0)` otherwise. A tuple or struct payload's elements are written directly as arguments: `.Rect(w: 2, h: 3)`, `.Pair(1, 2)`.
+- **Inspection.** `match` (§8.6), binding conditions (§8.2) and `is` (§7.6). `u.tag()` returns the tag value as the tag type.
+- **From a raw tag.** For a simple enum, `Dir.from_tag(x)` gives `?Dir`, which is `null` unless `x` is the tag of one of its variants. It is the only way to turn an integer into an enum; there is no unchecked form. An enum with payloads has no `from_tag`, since a tag alone cannot give a payload.
+- **Reflection.** `@variants(T)` is a compile-time constant of type `[N]T` holding every variant of the simple enum `T` in declaration order, so `for d in @variants(Dir)` visits each variant and `@variants(Dir).len` counts them. `T` must be a concrete type (not a type parameter). `@variant_name(x)` gives the name of the active variant of any enum value `x` as a `string`, as written in the declaration and without the dot: `@variant_name(Dir.E)` is `"E"`. It evaluates `x` once. Neither applies to an untagged `union` (§5.11.1).
 
 ```
 for d in @variants(Dir) { print("{} ", @variant_name(d)) }    // N E S W
 ```
 
-- **Layout.** A tagged union is laid out as a struct `{ tag: TagType, payload: P }` where `P` is an untagged union of all payload types (size = maximum payload size, alignment = maximum payload alignment). An enum is just its tag.
-- **Spread.** `..E` in a union body, for a tagged union type `E`, declares every variant of `E` there, in `E`'s order, with the same names and payload types; they take the next tag values (`E`'s explicit tag values are not carried over). A name that `E` and the union both declare is a compile error, and so is a union that includes itself. The union **includes** `E`, and every union that `E` includes, so that a value of `E` lifts into it variant by variant (§10.6). It is still a distinct nominal type: a spread copies variants, not identity.
+- **Layout.** An enum is laid out as a struct `{ tag: TagType, payload: P }` where `P` is an untagged union of all payload types (size = maximum payload size, alignment = maximum payload alignment). A simple enum is just its tag.
+- **Spread.** `..E` in an enum body, for an enum type `E`, declares every variant of `E` there, in `E`'s order, with the same names and payload types; they take the next tag values (`E`'s explicit tag values are not carried over). A name that `E` and the enum both declare is a compile error, and so is an enum that includes itself. The enum **includes** `E`, and every enum that `E` includes, so that a value of `E` lifts into it variant by variant (§10.6). A named enum is still a distinct nominal type: a spread copies variants, not identity.
 
 ```
-ReadError :: union { NotFound: string, Denied, Io: IoError }
-LoadError :: union { ..ReadError, ..ParseError, Missing }   // NotFound, Denied, Io, the variants of ParseError, Missing
+ReadError :: enum { NotFound(string), Denied, Io(IoError) }
+LoadError :: enum { ..ReadError, ..ParseError, Missing }   // NotFound, Denied, Io, the variants of ParseError, Missing
 ```
 
-*Rationale:* an error type that composes others either nests them (`Read: ReadError`), so that a caller matches two levels and the variants of `ParseError` are no longer at hand, or repeats their variants and converts by hand. Spreading keeps one flat union, written once, whose values the inner errors lift into by name.
+*Rationale:* an error type that composes others either nests them (`Read(ReadError)`), so that a caller matches two levels and the variants of `ParseError` are no longer at hand, or repeats their variants and converts by hand. Spreading keeps one flat enum, written once, whose values the inner errors lift into by name.
 
 #### 5.11.1 Untagged unions
 
-`#c_union union { a: A, b: B }` is an untagged union with C layout: all fields at offset 0; size and alignment are the maximum. Every field must have a payload. It has no tag, cannot be matched or compared with `is`, and is constructed with exactly one named field: `U(a: x)`. Reading a field other than the one most recently written reinterprets its bytes (as `bits` does); doing so with a field type that is not plain-data is undefined behavior if the bytes are not a valid value of that type.
+`union { a: A, b: B }` is an untagged union with C layout: all fields at offset 0; size and alignment are the maximum. Fields are separated by `,`, and every field has a type. Bound to a name it is nominal, and anonymous elsewhere, like a struct (§5.10). It has no tag, cannot be matched or compared with `is`, and is constructed with exactly one named field: `U(a: x)`. Reading a field other than the one most recently written reinterprets its bytes (as `bits` does); doing so with a field type that is not plain-data is undefined behavior if the bytes are not a valid value of that type.
 
 ### 5.12 Optionals
 
@@ -920,7 +923,7 @@ LoadError :: union { ..ReadError, ..ParseError, Missing }   // NotFound, Denied,
 
 ### 5.13 Results
 
-`E!T` holds either a success value of type `T` or an error value of type `E`. `E` may be any type, though it is conventionally a union. `!` in a type is right-associative and binds looser than prefix type operators: `E!?^T` is `E!(?(^T))`. The error side may not be an optional without parentheses: `?E!T` is a compile error, written `?(E!T)` for an optional result or `(?E)!T` for a result whose error is optional, since either reading is natural (as with mixing `and` and `or`, §7.8). Layout is unspecified.
+`E!T` holds either a success value of type `T` or an error value of type `E`. `E` may be any type, though it is conventionally an enum. `!` in a type is right-associative and binds looser than prefix type operators: `E!?^T` is `E!(?(^T))`. The error side may not be an optional without parentheses: `?E!T` is a compile error, written `?(E!T)` for an optional result or `(?E)!T` for a result whose error is optional, since either reading is natural (as with mixing `and` and `or`, §7.8). Layout is unspecified.
 
 ### 5.14 Function types
 
@@ -951,14 +954,14 @@ A function pointer is one code address in size, C-compatible when its signature 
 
 ### 5.18 Type identity
 
-- Predeclared types, arrays, slices, pointers, optionals, results, function types and tuples are **structural**: two such types are the same iff they are built the same way from the same types (and, for arrays, the same length; for tuples, the same names).
-- `struct`, `union` and `effect` literals are **nominal**: each literal is a distinct type, even if two are written identically.
+- Predeclared types, arrays, slices, pointers, optionals, results, function types, tuples and anonymous `struct`, `enum` and `union` types are **structural**: two such types are the same iff they are built the same way from the same types (for arrays, also the same length; for anonymous types, the same names in the same order, and for anonymous enums the same tag type and values).
+- A `struct`, `enum` or `union` literal bound to a name (§3.5), and every `effect` literal, is **nominal**: each such literal is a distinct type, even if two are written identically.
 - An instantiation of a generic type `G(a1, …)` is identified by `G` and its arguments: type arguments compare by identity, value arguments compare with `is` — except function arguments, which compare by the identity of the named function they denote (§16.4).
 - An alias is the same type as what it names.
 
 ### 5.19 Plain-data types
 
-A type is **plain-data** if every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields are all plain-data. (Padding bytes are ignored.) Plain-data types are the ones that may be initialized with `---` (§4.4), reinterpreted with `bits` (§6.6), and read from a `#c_union` without restriction.
+A type is **plain-data** if every bit pattern of its size is a valid value: integer and float types; plain `#bits` structs (§5.10.5); arrays, tuples and structs whose elements and fields are all plain-data. (Padding bytes are ignored.) Plain-data types are the ones that may be initialized with `---` (§4.4), reinterpreted with `bits` (§6.6), and read from an untagged `union` without restriction.
 
 ---
 
@@ -974,9 +977,9 @@ An integer, float or character literal without a suffix is **untyped**: it denot
 - the two operands of a binary operator (other than a shift), the two bounds of a range, both sides of an assignment and of a comparison, the arms of an `if`/`match` expression, and the operand of `in` and its element type must have equal types;
 - a coercion site (§6.4) whose target type is known fixes the variable to that type (no widening is inferred: the variable becomes exactly the target type). If the target is `?T` or `E!T` (possibly nested), the variable becomes `T`, the type that the wrapping coercion starts from;
 - the amount operand of a shift (§7.4.3), an index (§7.9) and a slicing bound need not equal any other type; a variable used there is restricted to unsigned integer types.
-- a `match` scrutinee (or part of one) that integer literal or range patterns test is restricted to integer types; the patterns' values and the `match`'s exhaustiveness are checked against the final type, so a later statement may still fix it (`a := 1; match a { … }; n: u8 = a` makes `a` a `u8`).
+- a `match` scrutinee (or part of one) that integer literal or range patterns test is restricted to integer types; the patterns' values and the `match`'s exhaustiveness are checked against the final type, so a later expression may still fix it (`a := 1; match a { … }; n: u8 = a` makes `a` a `u8`).
 
-Inference considers the whole function body at once; the order of statements does not matter. After unification, every variable that is still unresolved takes its **fallback**: `usize` if it was created for, or unified with, a range bound, an array length, an index, a slicing bound or a shift amount (anything that counts or positions); otherwise `i32` for an integer variable and `f64` for a float variable. A few constructs need a variable's type while the body is still being checked, and there the variable takes its fallback early, from the constraints met so far: `@type_of` (§20.3), an intrinsic whose operation depends on the type a pointer points to (`@atomic_add(&x, …)`, `@volatile_load`), a format argument whose placeholder has a spec (`{:x}`, §21.6.1; `{}` formats by the final type), the handler value of `with` (§12.7), `expect_eq` (§21.6) and a type parameter that only literals determine (§16.2). Later uses must then agree with that type, and the program is rejected, not reinterpreted, wherever the whole-body rule would have chosen differently: `x := 0; T :: @type_of(x); y: u8 = x` is an error because `x` is already `i32`, and so is `n := 0; print("{:x}", n); for i in 0..n { … }`, where the range bound would have made `n` a `usize`. The error names the place that fixed the type; annotating the variable (`n: usize = 0`) resolves it. Then each literal is checked against its final type:
+Inference considers the whole function body at once; the order of its elements does not matter. After unification, every variable that is still unresolved takes its **fallback**: `usize` if it was created for, or unified with, a range bound, an array length, an index, a slicing bound or a shift amount (anything that counts or positions); otherwise `i32` for an integer variable and `f64` for a float variable. A few constructs need a variable's type while the body is still being checked, and there the variable takes its fallback early, from the constraints met so far: `@type_of` (§20.3), an intrinsic whose operation depends on the type a pointer points to (`@atomic_add(&x, …)`, `@volatile_load`), a format argument whose placeholder has a spec (`{:x}`, §21.6.1; `{}` formats by the final type), the handler value of `with` (§12.7), `expect_eq` (§21.6) and a type parameter that only literals determine (§16.2). Later uses must then agree with that type, and the program is rejected, not reinterpreted, wherever the whole-body rule would have chosen differently: `x := 0; T :: @type_of(x); y: u8 = x` is an error because `x` is already `i32`, and so is `n := 0; print("{:x}", n); for i in 0..n { … }`, where the range bound would have made `n` a `usize`. The error names the place that fixed the type; annotating the variable (`n: usize = 0`) resolves it. Then each literal is checked against its final type:
 
 - An integer literal must be exactly representable in its type. If the type is a float type, the integer must convert exactly: the float holds the integer itself, whatever its size (`x: f32 = 16777216` and `x: f64 = 1 << 60` are fine; `x: f32 = 16777217` is a compile error, and `16777217.0` is how to ask for the nearest `f32`).
 - A float literal at a float type is rounded to nearest-even; it is a compile error if the result is infinite. A float literal can never have an integer type (`3.0` cannot be an `i32`).
@@ -984,10 +987,10 @@ Inference considers the whole function body at once; the order of statements doe
 A suffix (`200u8`, `1.5f32`) fixes the type directly.
 
 ```
-count := 0                     // usize: fixed by the comparison below
+count := 0;                    // usize: fixed by the comparison below
 while count < items.len { count += 1 }
-total := 0                     // i32: nothing else constrains it
-scale := 1.5                   // f64
+total := 0;                    // i32: nothing else constrains it
+scale := 1.5;                  // f64
 for i in 0..10 { ... }         // usize, unless i is used at another type
 mask := 0xff; b: u8 = ...; if b & mask is 0 { ... }   // u8
 ```
@@ -1007,19 +1010,19 @@ TAU  :: 2 * PI
 
 Its value is computed exactly (integers are unbounded in principle, but an integer, or the numerator or denominator of a rational, of more than 2^22 bits is a compile error; float-valued expressions are exact rationals; `/` on two integer values is truncating integer division; mixing an integer and a float value makes a float value). A float value also has a sign when it is zero, as in IEEE arithmetic: unary `-` flips it, so `-0.0` is negative zero; a product or quotient whose exact value is zero is negative when exactly one operand is negative (counting negative zero); a sum or difference whose exact value is zero is negative zero only when it is `-0.0 + -0.0` or `-0.0 - 0.0`. Comparisons treat both zeros as equal. Each *use* of the constant is treated as if its exact value were written there as a literal, typed by literal inference (§6.1). `x: u8 = PAGE` is a compile error (4096 doesn't fit).
 
-Untyped constants are permitted at top level and as locals. A typed constant converts its value: `MAX :: usize(4096)`.
+Untyped constants are permitted at top level and as locals. A typed constant states its type: `MAX: usize : 4096`.
 
 ### 6.3 Typed constants and the meaning of `::`
 
-`x :: e` where `e` has a type is a typed immutable binding (§4.1). At top level its initializer is evaluated at compile time; locally it is evaluated at compile time if it can be (§17.2).
+`x :: e` where `e` has a type, and `x: T : e`, are typed immutable bindings (§4.1). At top level the initializer is evaluated at compile time; locally it is evaluated at compile time if it can be (§17.2).
 
-An immutable binding takes its type from its value, so a constant of a chosen type converts its value: `MAX :: usize(4096)`, `SCALE :: f64(1 << 60)`, `TABLE :: [4]u8(1, 2, 4, 8)`. An untyped constant expression given to a numeric conversion is evaluated exactly first (§6.2), then converted: `f64(1 << 60)` is 2^60, not a shift of `f64`s. There is no `x: T : e` form; a binding with a type annotation, `x: T = e`, is mutable (§4.1).
+`x: T : e` gives the binding type `T`, and `e` is coerced to it (§6.4), exactly as in the mutable `x: T = e`: `MAX: usize : 4096`, `SCALE: f64 : 1 << 60`, `TABLE: [4]u8 : [4]u8(1, 2, 4, 8)`. An untyped constant expression given a type is evaluated exactly first (§6.2), then typed: `SCALE` is 2^60, not a shift of `f64`s. `x :: T(e)` means the same when `T(e)` is a conversion (§6.5), and the annotation is preferred where a conversion is written only to choose the binding's type.
 
-*Rationale:* `x: T : e` was a second way to write `x :: T(e)`, and it read as a mutable binding with a stray colon.
+*Rationale:* the two binding forms differ only in their last character, `:` for immutable and `=` for mutable, with or without a type between the colons; `x :: e` is `x: T : e` with `T` inferred, as `x := e` is `x: T = e`.
 
 ### 6.4 Implicit coercions
 
-Gamma has no implicit conversions between different numeric types in expressions. Binary operators require operands of the identical type (§7.4); the one exception is the right side of a compound assignment (§4.7). The following coercions happen implicitly at **coercion sites** only: initialization of a binding, assignment, argument passing (including named and spread arguments), return, field values in constructors, `else` fallbacks, the operand of a `break` that supplies the value of a `with` or `for` (§12.7, §13.2), and arms of `if`/`match` expressions joined to a known result type.
+Gamma has no implicit conversions between different numeric types in expressions. Binary operators require operands of the identical type (§7.4); the one exception is the right side of a compound assignment (§4.7). The following coercions happen implicitly at **coercion sites** only: initialization of a binding, assignment, argument passing (including named and spread arguments), return, field values in constructors, the right operand of `or` (§7.8), the operand of a `break` that supplies the value of a `with` or `for` (§12.7, §13.2), and arms of `if`/`match` expressions joined to a known result type.
 
 | From | To | Rule |
 | --- | --- | --- |
@@ -1037,7 +1040,8 @@ Gamma has no implicit conversions between different numeric types in expressions
 | `[N]T` | `[]const T` | a slice of the whole array; a temporary array is held as in §15.1 |
 | `^Outer` | `^S` | embedding (§5.10.3) |
 | struct embedding a `[]T`, or a pointer to one | `[]T`, `[]const T` | the embedded slice (§5.10.3) |
-| tuple | tuple | name erasure (§5.9) |
+| anonymous struct | named struct | the same fields: names, types and order, all visible from the site (§5.10.1) |
+| anonymous enum | named enum | the same variants: names, payloads and tag values, in the same order, and the same tag type (§5.11) |
 | named or nested function | function, function pointer | §5.14 |
 | `^fn(...) needs A` | `^fn(...) needs A + B` | effect subsumption (§12.3) |
 
@@ -1047,7 +1051,7 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 
 ### 6.5 Lossless conversion: `T(x)`
 
-`T(x)` with a single positional argument is a **conversion** when `T` is not a tuple or array type; for those, `T(…)` is always construction (§7.11), with one value per element, so a tuple is never converted to another tuple type: `(i64, i64)(..p)` builds one from `p: (i32, i32)`, coercing each element. When `x` coerces to `T` implicitly (§6.4), the conversion is that coercion: `string(buf)` with `buf: []u8`. Otherwise it is permitted exactly when the conversion is lossless for every value of the source type, and is a compile error otherwise:
+`T(x)` with a single positional argument is a **conversion** when `T` is not a composite type: a struct, union, tuple or array type. For those, `T(…)` is always construction (§7.11), so one composite is never converted to another: `(i64, i64)(..p)` builds a tuple from `p: (i32, i32)`, coercing each element, and `B(..a)` builds a struct `B` from the fields of `a`. When `x` coerces to `T` implicitly (§6.4), the conversion is that coercion: `string(buf)` with `buf: []u8`. Otherwise it is permitted exactly when the conversion is lossless for every value of the source type, and is a compile error otherwise:
 
 | `x: S` | `T(x)` permitted when |
 | --- | --- |
@@ -1055,9 +1059,10 @@ Coercions do not chain, with one exception: any number of wrap-present / wrap-su
 | integer | `T` is a float type whose significand holds every value of `S` (`u24`/`i25` → `f32`, `u53`/`i54` → `f64`, `u11`/`i12` → `f16`) |
 | float | `T` is a wider float type |
 | `bool` | `T` is an integer type (`true` → 1, `false` → 0) |
-| enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to |
+| simple enum (§5.11) | `T` is its tag type, or an integer type its tag type widens to |
 | plain `#bits(U)` struct (§5.10.5) | `T` is `U` |
-| `U` integer | `T` is a plain `#bits(U)` struct (§5.10.5: every bit pattern is valid) |
+
+The reverse of the last row, from `U` to a plain `#bits(U)` struct, is the construction `Mode(..u)` (§7.11), since a struct type is constructed, never converted to.
 
 For `usize` and `isize` the rule is applied against every supported target (pointer width ≥ 32): `usize(x)` is permitted for `x: uN` with N ≤ 32, and so on. Converting between `usize`/`isize` and wider fixed-width types uses the methods of §6.6.
 
@@ -1093,7 +1098,7 @@ In a Safe build (§18.7) an address is not a pointer: a pointer made by `to_ptr`
 
 ### 6.7 Conversions that do not exist
 
-There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from integers to unions (use `from_tag`), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct struct types (construct one).
+There is no implicit or `T(x)` conversion from integer to `bool` (write `x is not 0`), from `bool` to anything but integers, from integers to enums (use `from_tag`), from slices to pointers (use `.ptr`), from arrays to slices (take a pointer or slice explicitly), or between distinct named struct types (construct one: `B(..a)`).
 
 ---
 
@@ -1101,7 +1106,7 @@ There is no implicit or `T(x)` conversion from integer to `bool` (write `x is no
 
 ### 7.1 Evaluation order
 
-Operands, arguments, constructor fields, array elements and tuple elements are evaluated **left to right**, each completely (including its side effects) before the next begins. The exceptions are the short-circuit operators `and`, `or` and `else`, and the conditional constructs. The callee of a call is evaluated before its arguments. For an assignment, see §4.7.
+Operands, arguments, constructor fields, array elements and tuple elements are evaluated **left to right**, each completely (including its side effects) before the next begins. The exceptions are the short-circuit operators `and` and `or`, and the conditional constructs. In a sequence `a; b` (§8.1), `a` is evaluated before `b`. The callee of a call is evaluated before its arguments. For an assignment, see §4.7.
 
 ### 7.2 Places
 
@@ -1117,7 +1122,7 @@ Precedence, tightest first. Operators on one level associate left-to-right unles
 
 | Level | Operators | Notes |
 | --- | --- | --- |
-| 1 | `e!` `e^` `e(args)` `e[i]` `e[i..j]` `e.name` `e.0` `e?.name` | postfix; `e?.` starts a chain (§10.3) |
+| 1 | `e?` `e!` `e^` `e(args)` `e[i]` `e[i..j]` `e.name` `e.0` | postfix; `e?` and `e!` unwrap (§10.3) |
 | 2 | `-e` `~e` `&e` `!e` `try e` | prefix; `!e` makes an error value (§10.2) |
 | 3 | `*` `/` `%` and `*% *| *?` | |
 | 4 | `+` `-` and `+% +| +? -% -| -?` | |
@@ -1126,18 +1131,23 @@ Precedence, tightest first. Operators on one level associate left-to-right unles
 | 7 | `..` `..=` | non-associative |
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` | non-associative |
 | 9 | `not` | prefix |
-| 10 | `and`, `or` | one kind per chain (mixing requires parentheses) |
-| 11 | `e else d`, `e else x => d` | right-associative |
+| 10 | `and`, `or`, `e or x => d`, `e and x => d`, `e or { cases }`, `e and { cases }` | one kind per chain (mixing requires parentheses); §7.8, §10.4 |
+| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `e = e`, `e op= e`, `p := e else d` | bindings and assignment (§4, §8.2); non-associative; type `()` |
+| 12 | `a; b` | sequence (§8.1); right-associative |
+
+Below every level is `,`, which separates the items of a list (§2.8) and is never an operator: `f(a; b, c)` passes two arguments, the first of them a sequence.
+
+**Bodies after `=>`.** The body of a function literal `fn(…) => e`, of a conditional branch `if c => e` (§8.2), and of a capture `x or e => d` (§10.4), and the operand of `return` and `break` (§8.7), extend over every operator but `;`: they stop at `;`, `,`, `else` and a closing bracket, so `if c => n += 1` and `fn(x) => total += x` assign, and `x or e => log(e); fallback` is `(x or e => log(e)); fallback`. A body that needs a sequence parenthesizes it or is a block. The body of a match arm or a case is an item of its comma-separated list and may be a whole sequence.
 
 **Mixing `and` and `or` requires parentheses**, as does mixing different bitwise operators and combining shifts with arithmetic. These are the C precedences most often misread; Gamma makes them compile errors instead of choosing.
 
 **Binary `~` is exclusive-or.** It is the one operator that does not keep its C meaning, because `^` is the pointer sigil. Unary `~` is complement, as in C.
 
-**Two-word operators.** `is not` and `not in` are single operators. After `is`, the word `not` always begins `is not`; before `in`, it always ends `not in`. They may not be split across lines.
+**Two-word operators.** `is not` and `not in` are single operators. After `is`, the word `not` always begins `is not`; before `in`, it always ends `not in`. Like every token, their words may be separated by any whitespace, newlines included (§2.8).
 
 **Type operators.** In type expressions, the prefix forms `?T`, `^T`, `^const T`, `[]T`, `[]const T`, `[N]T`, `[^]T`, `[^]const T` apply to the entire type that follows (so `?^T` is `?(^T)` and `[]?u8` is a slice of `?u8`). The infix `E!T` is right-associative and looser than every prefix form: `E!?^T` is `E!(?(^T))`. A type expression used as a value argument (`list(?u8)`) parses the same way.
 
-**`else` forms.** After `else`: the keyword `if` continues an `if` chain; `{` begins an `else` block of an `if`, or the block fallback of `x else { … }` (§10.4); an identifier immediately followed by `=>` begins an error capture (§10.4); anything else is the fallback operand of `e else d`.
+**Forms after `or` and `and`.** After `or` or `and`: an identifier immediately followed by `=>` begins a capture (§10.4); `{` begins a case block if its first element is a pattern followed by `=>` or `where`, and an expression block otherwise (§10.4); anything else is the right operand. After `else`, which follows only an `if` branch or the pattern binding of a let-else (§8.2): `if` continues an `if` chain, an identifier followed by `=>` begins an error capture of a binding condition (§8.2), and anything else is the `else` branch or fallback.
 
 ### 7.4 Arithmetic
 
@@ -1158,7 +1168,7 @@ For `+ - * <<` on integers:
 | `a +| b` | `T` | saturates to `T`'s minimum or maximum |
 | `a +? b` | `?T` | `null` |
 
-**Chaining `?` flavors.** An operand of `+? -? *?`, or the left operand of `<<?`, may itself be `?T`, so `a *? b +? c` needs no parentheses or `else` between steps. Both operands are evaluated, left to right; if either is `null` the result is `null`, otherwise the operator applies to the values. The other flavors and the unflavored operators never take optional operands: `a *? b + c` is a compile error.
+**Chaining `?` flavors.** An operand of `+? -? *?`, or the left operand of `<<?`, may itself be `?T`, so `a *? b +? c` needs no parentheses or `or` between steps. Both operands are evaluated, left to right; if either is `null` the result is `null`, otherwise the operator applies to the values. The other flavors and the unflavored operators never take optional operands: `a *? b + c` is a compile error.
 
 Overflow means the mathematical result is not representable in `T`. For `<<`, overflow means any bit shifted out differs from the result's sign bit (for signed) or is 1 (for unsigned); `<<%` discards shifted-out bits; `<<|` saturates; `<<?` gives `null`.
 
@@ -1184,7 +1194,7 @@ Float division follows IEEE 754 (division by zero gives ±∞ or NaN; it does no
 
 Arithmetic and bitwise operators do not apply to arrays: on an array of any length they would be a hidden loop (P2). They apply to vectors, whose operations are single instructions, and to math vectors, whose operations are at most four scalar operations (§7.4.7).
 
-On vectors (§5.6.2) every operator applies lane by lane, with the rules and checks of the scalar operator for each lane; the two operands have the same vector type (a scalar is never spread over the lanes: use `V(fill: x)`), except that a shift takes one scalar amount for every lane.
+On vectors (§5.6.2) every operator applies lane by lane, with the rules and checks of the scalar operator for each lane; the two operands have the same vector type (a scalar is never spread over the lanes: use `V(..x)`), except that a shift takes one scalar amount for every lane.
 
 | Operators | Lanes | Result |
 | --- | --- | --- |
@@ -1203,7 +1213,7 @@ Compound assignment works as for scalars (§4.7): `v *= 2`, `v += w`.
 
 ### 7.5 Comparison
 
-`< <= > >=` apply to two operands of type `bool` (`false < true`), the same integer type, the same float type (IEEE ordered comparison: false if either is NaN), the same enum type (payload-less union; compared by tag value), the same many-pointer type (which must point into the same allocation, §18.4), or the same tuple, array or slice type whose element types are all `bool`s, integers, floats, enums, or (recursively) such tuples, arrays and slices. Vectors and math vectors are not ordered (§5.6.2, §5.6.3).
+`< <= > >=` apply to two operands of type `bool` (`false < true`), the same integer type, the same float type (IEEE ordered comparison: false if either is NaN), the same simple enum type (compared by tag value), the same many-pointer type (which must point into the same allocation, §18.4), or the same tuple, array or slice type whose element types are all `bool`s, integers, floats, enums, or (recursively) such tuples, arrays and slices. Vectors and math vectors are not ordered (§5.6.2, §5.6.3).
 
 Tuples, arrays and slices (including `string`) compare **lexicographically**: find the first index `i` at which element `i` of `a` is not `is`-equal to element `i` of `b`; then `a < b` is element `i` of `a` `<` element `i` of `b`. If there is no such position, the shorter is less (tuples and arrays of one type have equal length, so they are equal). `a <= b` is `a < b or a is b`; `>` and `>=` are the mirror images. Strings therefore compare bytewise. Structs are deliberately **not** ordered: their field order records layout, not priority. To order structs, order a tuple of keys (`sort_by_key`, §21.3).
 
@@ -1220,14 +1230,14 @@ Comparisons do not chain: `a < b < c` is a compile error.
 | pointers of every kind, function pointers | same address |
 | arrays, vectors, tuples, structs | every element/lane/field pair is `is`-equal (padding is ignored) |
 | slices (including `string`) | same length and every element pair is `is`-equal: **content**, not address |
-| tagged unions | same tag, and payloads are `is`-equal |
+| enums | same tag, and payloads are `is`-equal |
 | `?T` | both `null`, or both present and the values are `is`-equal |
 | `E!T` | both errors with `is`-equal error values, or both successes with `is`-equal values |
 | `type` (compile time) | same type |
 
 Comparing slices by content is the one place where `is` looks through a value to memory it points to. It is a deliberate exception to P1's view of a slice as a `(ptr, len)` pair, so that `name is "admin"` means what it says; to compare the pairs, compare the fields (`a.ptr is b.ptr and a.len is b.len`).
 
-`is` is not defined for second-class function values, handlers, continuations, `#c_union`s, or any type containing one. Comparing a struct with private fields is allowed everywhere.
+`is` is not defined for second-class function values, handlers, continuations, untagged `union`s, or any type containing one. Comparing a struct with private fields is allowed everywhere.
 
 **Pattern tests.** If the right operand of `is` is a *pattern form* that is not itself a value — a variant with `_` in its payload (`.Circle(_)`), a variant name whose payload is omitted (`.Circle`), `null` for optionals (which is also a value), or an error pattern `!p` where `p` is `_` or one of these — then `is` tests whether the left operand matches the pattern. A pattern on the right of `is` may not bind names; `s is .Circle(r)` is a compile error (use `if .Circle(r) := s`).
 
@@ -1250,7 +1260,15 @@ The tuple form is written inline: `c in ('\n', '\r')`, `d in (.N, .S)`. `x` and 
 
 ### 7.8 Logical operators
 
-`and`, `or` and `not` take and give `bool`. `and` and `or` short-circuit. Mixing `and` and `or` in one expression requires parentheses. There are no truthy values: conditions must be `bool` (or binding conditions, §8.2).
+`not` takes and gives `bool`. `and` and `or` short-circuit, and work on `bool`s, optionals and results:
+
+| `a or b` | `a and b` |
+| --- | --- |
+| `a` if it succeeds, else `b` | `b` if `a` succeeds, else `a`'s failure |
+
+A `bool` succeeds when it is `true`, an optional when it is present and a result when it is a success. On two `bool`s they are the familiar logical operators. On optionals and results they are the fallback and the chaining of §10.4, where their typing is given: the right operand of `or` may be a plain value (`x or 0`), while both operands of `and` must fail the same way. A `bool` operand of `and` or a left operand of `or` takes only another `bool`: `x or false` with `x: ?bool` is a fallback giving `bool`, but `flag and opt` with `flag: bool` is an error (write `if flag => opt else null`).
+
+Mixing `and` and `or` in one expression requires parentheses, including inside a capture body (§10.4). There are no truthy values: conditions must be `bool` (or binding conditions, §8.2).
 
 ### 7.9 Indexing and slicing
 
@@ -1268,7 +1286,7 @@ Indexing a `string` gives a `u8`.
 `e.name` is resolved in this order:
 
 1. If `e` has (after at most one auto-dereference of `^S`/`^const S`) a struct or tuple type with a field `name` — including a field promoted by `using` — it is that field.
-2. If `e` is a slice, array, integer, float, pointer, union, optional, result, or range value and `name` is a builtin method of that type (§21.3), it is that method.
+2. If `e` is a slice, array, integer, float, pointer, enum, optional, result, or range value and `name` is a builtin method of that type (§21.3), it is that method.
 3. Otherwise, `e.name(args)` is a **method call**: let `S` be `e`'s type with at most one pointer level removed, and `M` the module that declares `S` (for a generic instantiation, the module declaring the generic). The **method candidates** named `name` are the function `S.name` declared in `S`'s namespace (§3.4), the top-level function `name` of `M`, and each operation `name` of an effect declared in `M`, whose first run-time parameter has type `S`, `^S` or `^const S` (§12.1). If the candidate is visible at the call site, the call means calling it with `e'` first, where `e'` is `e` adjusted by the receiver rules below: `f.read(buf)` is `Fs.read(f, buf)`. Otherwise it is a compile error.
 4. If no field or candidate is found and `e` is a struct embedding a slice, `name` is looked up on that slice by rules 1 and 2 (§5.10.3).
 
@@ -1282,26 +1300,32 @@ Methods cannot be added to types declared in other modules; write a free functio
 
 `f(args)` calls `f` if `f` is a function, function pointer, or second-class function value. If `f` denotes a **type**, `f(args)` is construction or conversion:
 
-- A struct type: construction (§5.10.1). Struct construction takes **named** arguments and spreads only; positional arguments are not allowed, so reordering fields can never silently change meaning, and `S(x)` with one positional argument is always a conversion.
-- A union variant `.V(args)` / `U.V(args)`: construction with the payload.
-- An array type `[N]T(e1, …, eN)`: exactly `N` elements; `[_]T(…)` infers `N`; `[N]T(fill: x)` repeats `x`; `[N]T(..t)` spreads a tuple of `N` elements, and a tuple type spreads an array the other way: `(T, T)(..a)` for `a: [2]T`. An enum-indexed array `[E]T(V: x, …)` names every variant of `E`, or is `[E]T(fill: x)` (§5.6.1).
-- A tuple type: construction from positional/named arguments and spreads, one value per element; each value coerces to its element's type (§6.4). It is never a conversion, even with one argument (§6.5).
+- A struct type: construction (§5.10.1). Struct construction takes **named** arguments and spreads only; positional arguments are not allowed, so reordering fields can never silently change meaning. `S(x)` with one positional argument is an error, never a conversion (§6.5); `S(..x)` spreads `x`.
+- An enum variant `.V(args)` / `E.V(args)`: construction with the payload, which is built from `(args)`: a tuple payload's elements by position, a struct payload's fields by name, and a single payload type from its one value (§5.11).
+- An array type `[N]T(e1, …, eN)`: exactly `N` elements; `[_]T(…)` infers `N`; `[N]T(..t)` spreads a tuple of `N` elements, and a tuple type spreads an array the other way: `(T, T)(..a)` for `a: [2]T`. An enum-indexed array `[E]T(V: x, …)` names every variant of `E` (§5.6.1).
+- A tuple type: construction from positional arguments and spreads, one value per element; each value coerces to its element's type (§6.4). It is never a conversion, even with one argument (§6.5).
+- An untagged `union` type: construction with exactly one named argument, the member that is set (§5.11.1).
 - An optional type `?T(x)`: an optional holding `x` (coerced to `T`), or with `null`, the absent value of `?T`. This is how inner levels of nested optionals are written: `??i32` holds `?i32(null)`.
 - Any other type with exactly one argument: conversion (§6.5).
+
+Two spreads of one value are not taken apart element by element but have a meaning of their own; each is the only argument of its construction:
+
+- **Fill.** `A(..x)`, where `A` is a fixed-length array type `[N]T`, an enum-indexed array `[E]T`, a vector or math vector (§5.6.2, §5.6.3) or an `#soa` array, and `x` coerces to the element type `T` (and is not itself a tuple or array that would spread), gives every element the value `x`: `[256]u8(..0)`, `[Dir]u32(..0)`, `F4(..1.0)`. `x` is evaluated once and copied; `[_]T(..x)` is an error, since there is no length to fill. A fill reads as "spread `x` over every element".
+- **Bits.** `B(..u)`, where `B` is a plain `#bits(U)` struct (§5.10.5) and `u` has type `U`, gives the struct whose bits are `u`; every bit pattern of a plain `#bits` struct is valid. It reads as spreading the bits of `u` over the fields. The other direction is the conversion `U(b)` (§6.5).
 
 Argument binding rules are in §11.3.
 
 ### 7.12 Conditional expressions
 
-`if` and `match` are expressions (§8.2, §8.6). Used as expressions, each branch's block yields its value: a block's value is the value of its final statement if that statement is an expression; otherwise `()`. All branches must have the same type after coercion (§6.4) to the expected type, if any. Without one, the type is that of the first branch that is not `never` and to which every other branch coerces, so `if c { str.format("{}", n)! } else { "none" }` is a `string` (`[]u8` coerces to `[]const u8`) and `if c { u8(1) } else { u32(2) }` a `u32`. If no branch type qualifies and the branches are arrays of one element type `T` (of different lengths), the type is `[]const T`, each array standing for a slice of it as at any coercion site (a temporary array is held as in §15.1): `if c { [_]i32(1) } else { [_]i32(1, 2) }`. Otherwise it is the type of the first branch that is not `never`, and the other branches must coerce to it. These are the **joins** of types that `in` (§7.7), `else` (§10.4) and `for` over a tuple (§8.4) use as well. An `if` without `else` has type `()`.
+`if` and `match` are expressions (§8.2, §8.6). Used as expressions, each branch yields its value: a block has the value of its sequence (§8.1), and a `=>` branch the value of its expression. All branches must have the same type after coercion (§6.4) to the expected type, if any. Without one, the type is that of the first branch that is not `never` and to which every other branch coerces, so `if c { str.format("{}", n)! } else { "none" }` is a `string` (`[]u8` coerces to `[]const u8`) and `if c { u8(1) } else { u32(2) }` a `u32`. If no branch type qualifies and the branches are arrays of one element type `T` (of different lengths), the type is `[]const T`, each array standing for a slice of it as at any coercion site (a temporary array is held as in §15.1): `if c { [_]i32(1) } else { [_]i32(1, 2) }`. Otherwise it is the type of the first branch that is not `never`, and the other branches must coerce to it. These are the **joins** of types that `in` (§7.7), `or` (§10.4) and `for` over a tuple (§8.4) use as well. An `if` without `else` has type `()`, and its branch must too (§8.2).
 
 ### 7.13 Function and handler literals
 
-`fn(params) -> R needs E { body }`, `fn(params) -> R => expr`, and `handler Eff { clauses }` are expressions. Their restrictions are in §11.6 and §12.5. A function literal may omit `-> R` when its return type is known from context or can be inferred from its body (§11.1).
+`fn(params) -> R needs E { body }`, `fn(params) -> R => expr`, and `handler Eff { clauses }` are expressions. The `expr` of an `=>` body extends to the next `;`, `,`, `else` or closing bracket (§7.3). Their restrictions are in §11.6 and §12.5. A function literal may omit `-> R` when its return type is known from context or can be inferred from its body (§11.1).
 
-### 7.14 Expression statements
+### 7.14 Discarded values
 
-An expression used as a statement must have type `()` or `never`. To discard a value deliberately, assign it to `_`: `_ = f()`. Discarding a result (`E!T`) or optional this way is permitted and visible.
+A value that nothing uses must have type `()` or `never`: the left operand of `;` (§8.1), the branch of an `if` without `else` (§8.2), a deferred expression (§8.8) and the body of a loop. To discard a value deliberately, assign it to `_`: `_ = f()`. Discarding a result (`E!T`) or optional this way is permitted and visible.
 
 ### 7.15 Constant expressions
 
@@ -1309,50 +1333,71 @@ A **constant expression** is an expression whose value is computed at compile ti
 
 ---
 
-## 8. Statements and control flow
+## 8. Sequences and control flow
 
-### 8.1 Blocks and statements
+### 8.1 Sequences and blocks
 
 ```
-block     = '{' { statement terminator } [ statement ] '}'
-statement = binding | assignment | expr | defer_stmt | when_stmt | while_stmt
-          | 'return' [ expr ] | 'break' [ label ] [ expr ] | 'continue' [ label ]
+seq   = expr { ';' expr }
+block = '{' [ seq ] [ ';' ] '}'
 ```
 
-`return`, `break`, `continue` and `resume` are expressions of type `never` (§5.17), so they can appear as operands, most usefully after `else`: `n = n *? 10 else return !.TooBig`. An operand after `return`/`break` extends to the end of the enclosing expression.
+A function body is a **sequence** of expressions joined by `;` (§2.8). Bindings (§4), assignments (§4.7), `defer` (§8.8), `return`, `break` and `continue` (§8.5, §8.7) and `when` (§8.9) are expressions too, so every element of a sequence is one.
 
-A block is a sequence of statements, each ended by a newline or `;` (§2.8). A block introduces a scope. The value of a block used as an expression is defined in §7.12.
+- **Evaluation.** `a; b` evaluates `a`, then `b`, and has the value and type of `b`. `a` must have type `()` or `never` (§7.14); if it has type `never`, `b` can never run, which is a compile error (§8.10). `;` is right-associative, so `a; b; c` is `a; (b; c)`.
+- **Scope.** Names declared by `a` are in scope in `b`, the rest of the sequence (§4.6). The rest of a sequence ends at the end of the innermost block, parenthesized sequence or list item that holds it.
+- **Blocks.** A block `{ s }` evaluates the sequence `s` in a new scope and has its value; `{}` has value `()`. A `;` after the last element changes nothing: `{ a; b; }` is `{ a; b }`, with the value of `b`, and a value that is not wanted is discarded with `_ = b` as anywhere (§7.14). A block takes no postfix operators (`{ … }.x` is an error); parenthesize a sequence that needs one: `(a; b).x`.
+- **Parenthesized sequences.** `(s)` evaluates a sequence where an expression is expected, without braces: `print((n := next(); n * n))`. Its declarations are in scope only inside the parentheses, except in the condition of an `if` or `while` (§8.2).
+- **Elements that end in a block.** An element that begins with a block-like form ends at the `}` that closes it, and the `;` after it may be left out (§2.8):
+
+```
+step :: fn(s: ^State) needs Out {
+    s.ticks += 1;
+    if s.ticks % 60 is 0 {
+        print("minute {}\n", s.ticks / 60)
+    }
+    for t in s.timers[..] {
+        t.left -|= 1
+    }
+    s.ticks
+}
+```
+
+`return`, `break`, `continue` and `resume` are expressions of type `never` (§5.17), so they can appear as operands, most usefully after `or`: `n = n *? 10 or return !.TooBig`. An operand after `return` or `break` extends as a body after `=>` does (§7.3): to the next `;`, `,`, `else` or closing bracket.
 
 ### 8.2 `if`
 
 ```
-if_expr   = 'if' cond block { 'else' 'if' cond block } [ 'else' ( block | capture ) ]
-cond      = cond_part { 'and' cond_part }
+if_expr = 'if' cond ( block | '=>' expr ) { 'else' 'if' cond ( block | '=>' expr ) }
+          [ 'else' ( block | expr | capture ) ]
+cond      = cond_part { 'and' cond_part } | '(' seq ';' cond ')'
 cond_part = pattern ':=' expr | expr
-capture   = ident '=>' ( block | expr )
+capture = ident '=>' expr
 ```
 
-The condition is a `bool` expression, or a **binding condition** `pattern := e`, or several of these joined by `and`.
+The condition is a `bool` expression, or a **binding condition** `pattern := e`, or several of these joined by `and`, possibly after a sequence (below). A branch is a block, or `=>` and an expression: `max :: fn(a, b: i32) -> i32 => if a > b => a else b`. The expression after `=>` extends as a body after `=>` does (§7.3), to the next `;`, `,`, `else` or closing bracket; so does an `else` branch that is not a block or `if`.
 
-- A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Like every name a pattern binds, they are immutable copies (§9.2): the `:=` of a binding condition matches a pattern, which is why it does not declare a variable as the statement `x := e` does. Refutable patterns are the point: `if user := find(id)` (an irrefutable binding pattern on an optional matches only a present value, §9.3), `if .Circle(r) := shape`, `if f := Fs.open(path, opts)` on a result (matches only success).
-- In a chain `c1 and c2 and …`, parts are evaluated left to right and the chain stops at the first failure. Names bound by a part are in scope in the later parts and in the `then` block — not in `else` branches.
-- Binding conditions may not be combined with `or` or negated with `not`.
-- **Error capture.** If the *last* part of an `if` condition is a binding condition on a result, the final `else` may be `else e => …`, which binds the error value to `e`. This is permitted only when the `if` has exactly one condition part.
+- **Binding conditions.** A binding condition succeeds if `e`'s value matches `pattern` (§9), binding the pattern's names. Like every name a pattern binds, they are immutable copies (§9.2): the `:=` of a binding condition matches a pattern, which is why it does not declare a variable as the plain binding `x := e` does. The pattern must be refutable (§9.4), and the patterns made to be tested are `p?`, matching a present optional, and `p!`, matching a success (§9.3): `if user? := find(id)`, `if .Circle(r) := shape`, `if f! := Fs.open(path, opts)`. An irrefutable pattern is a compile error ("condition always succeeds"): a bare name matches the whole value, so `if user := find(id)` binds the optional itself, and the error suggests `user?`.
+- **Chains.** In `c1 and c2 and …`, parts are evaluated left to right and the chain stops at the first failure. Names bound by a part are in scope in the later parts and in the `then` branch, not in `else` branches. Binding conditions may not be combined with `or` or negated with `not`.
+- **Condition sequences.** A condition may be a parenthesized sequence `(s1; s2; …; c)` whose last element `c` is the condition proper. The elements before it are evaluated first, unconditionally, and the names they declare are in scope in `c` and in every branch of the `if`, `else` branches included, though not after the `if`: `if (n := parse_count(arg); n > limit) { … } else if n is 0 { … }`. This is the one place where the names declared in parentheses outlive them (§8.1).
+- **Error capture.** If the condition is a single binding condition `p! := e` on a result, the final `else` may be `else err => …`, which binds the error value to `err`: `if f! := Fs.open(path, opts) { use(f) } else err => log(err)`.
+- **`else`-less `if`.** An `if` without `else` runs its branch or nothing, so its branch must have type `()` or `never`, and the `if` has type `()`. A branch with another type is an error, not a discarded value: `if c => f()` with `f` returning `i32` needs `if c => _ = f()` or an `else`.
+- **Braces in the head.** In the condition of an `if` or `while`, the head of a `match` or `with` and the iterated expression of a `for`, a `{` begins the body, so an expression block or case block there must be parenthesized: `if (x or { … }) > 0 { … }`.
 
 `if` is an expression (§7.12).
 
 ### 8.3 `while`
 
 ```
-while_stmt = [ label ':' ] 'while' cond block
+while_expr = [ label ':' ] 'while' cond block
 ```
 
-Evaluates `cond` before each iteration and runs the block while it succeeds. The condition may be a binding condition, as for `if`: `while line := reader.next() { … }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`.
+Evaluates `cond` before each iteration and runs the block while it succeeds. The condition is as for `if`, including binding conditions and condition sequences, whose elements run again before each test and whose names are in scope in the body: `while line? := reader.next() { … }`, `while (c := s.peek(); c is ' ') { s.skip() }`. `while true { … }` is an infinite loop; if it contains no `break` targeting it, its type is `never`. Otherwise a `while` has type `()`.
 
 ### 8.4 `for`
 
 ```
-for_stmt = [ label ':' ] 'for' pattern { ',' pattern } 'in' expr block   // also an expression, §13.2
+for_expr = [ label ':' ] 'for' pattern { ',' pattern } 'in' expr block   // its value: §13.2
 ```
 
 `for` runs its block once for each value **yielded** by the expression. It is defined in terms of effects in §13. The pattern must be irrefutable (§9.4) and introduces fresh names; naming an existing local is a compile error (no shadowing, §4.6). Use `_` to ignore the value.
@@ -1365,14 +1410,14 @@ for i, x in enumerate(xs) { … }      // tuple pattern without parentheses
 
 A tuple is iterated like the array of its elements, in order. Its elements must have one type, or a join (§7.12) to which every element coerces, and are converted to it: `for s in (name, "default")` with `name: []u8` iterates `string`s, and `for xs in ([_]i32(1), [_]i32(2, 3))` slices `[]const i32`.
 
-In a `for` head, a comma-separated list of patterns `p1, p2, …` is a tuple pattern `(p1, p2, …)`. (In `match` arms, by contrast, commas separate alternatives, §8.6.)
+In a `for` head, a comma-separated list of patterns `p1, p2, …` is the tuple pattern `(p1, p2, …)`; it is the one place where a tuple pattern needs no parentheses (§4.5).
 
 ### 8.5 `break`, `continue` and labels
 
 ```
 outer: for row in 0..h {
     for col in 0..w {
-        if grid[row][col] is target { break outer }
+        if grid[row][col] is target => break outer
     }
 }
 ```
@@ -1380,33 +1425,39 @@ outer: for row in 0..h {
 A **label** `name:` may precede `while`, `for` and `with` (and nothing else). Labels share the namespace of local bindings (§4.6).
 
 - `break` and `continue` without a label target the innermost enclosing `while` or `for`, or — directly inside a handler clause and not inside a loop in that clause — the `with` that installed the handler (§12.7).
-- `break L` / `continue L` target the labeled construct, which must lexically enclose the statement.
+- `break L` / `continue L` target the labeled construct, which must lexically enclose the expression.
 - `continue` is permitted only for loops (including `for`).
 - `break v` / `break L v` supply the value of a `with` expression (§12.7) or a `for` loop (§13.2). `while` loops have no value, so `break` targeting one takes no operand.
 
-When `break` or `continue` leaves scopes, their `defer` statements run (§8.8).
+When `break` or `continue` leaves scopes, their deferred expressions run (§8.8).
 
 ### 8.6 `match`
 
 ```
-match_expr = 'match' expr '{' { arm terminator } '}'
-arm        = pattern { ',' pattern } [ 'if' expr ] '=>' ( expr | block )
+match_expr = 'match' expr '{' [ arm { ',' arm } [ ',' ] ] '}'
+arm        = pattern { '=>' pattern } [ 'where' expr ] '=>' seq
 ```
 
 ```
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r)            => PI * r * r
-    .Rect(w, h) if w is h => w * w
-    .Rect(w, h)           => w * h
-    .Empty                => 0
+    .Circle(r) => PI * r * r,
+    .Rect(w, h) where w is h => w * w,
+    .Rect(w, h) => w * h,
+    .Empty => 0,
+}
+
+kind :: fn(d: Day) -> string => match d {
+    .Sat => .Sun => "weekend",
+    _ => "weekday",
 }
 ```
 
 - The scrutinee is evaluated once. Arms are tried in order; the first whose pattern matches and whose guard (if any) is `true` is chosen, and its body is evaluated. There is no fallthrough.
-- An arm with several patterns `p1, p2 => …` matches if any does; all alternatives must bind the same names with the same types.
+- Arms are separated by `,` (§2.8). An arm's body is a whole sequence, ending at the `,` or `}` after it; an arm whose body begins with a block-like form may leave out its `,`.
+- **Alternatives.** `p1 => p2 => body` matches if either pattern does. Every pattern before the last `=>` is an alternative; all alternatives must bind the same names with the same types. A pattern followed by `=>` is read as another alternative, and anything else as the body, so a body that is itself a pattern-shaped value followed by `=>` cannot occur: a body is an expression, and no expression is followed by `=>`.
+- **Guards.** `pattern where c => body` chooses the arm only if `c`, a `bool` expression that may use the pattern's names, is `true`. With alternatives, `where` follows the last one and guards them all. `where` in this position is a contextual keyword (§2.4).
 - **Exhaustiveness.** It is a compile error if some value of the scrutinee's type matches no arm, ignoring guards (an arm with a guard counts as matching nothing for exhaustiveness). It is also a compile error if an arm can never be chosen because earlier unguarded arms cover it.
-- Each arm begins on a new line (or after `;`). A newline at the end of an arm always ends it, even if the next line starts with `.` (§2.8).
-- `match` is an expression (§7.12).
+- `match` is an expression (§7.12). A case block after `or` or `and` (§10.4) is a `match` on the failure or success without the head, and has the same arms.
 
 ### 8.7 `return`
 
@@ -1415,35 +1466,35 @@ area :: fn(s: Shape) -> f32 => match s {
 ### 8.8 `defer` and `errdefer`
 
 ```
-defer_stmt = ( 'defer' | 'errdefer' ) ( block | expr | assignment )
+defer_expr = ( 'defer' | 'errdefer' ) expr
 ```
 
-`defer S` registers `S` to run when control leaves the enclosing block, by any means except a trap. Deferred statements of one block run in the reverse order of registration. A `defer` that was never reached is not registered.
+`defer e; rest` registers `e` to run when control leaves the sequence `rest` belongs to, by any means except a trap: after its last element, or when a `return`, `break`, `continue`, `try` or escape leaves it. That is the end of the scope a binding at the same place would have (§4.6): in a block, the end of the block; in a parenthesized sequence, the closing parenthesis. Deferred expressions of one sequence run in the reverse order of registration. A `defer` that was never reached is not registered. `e` is an expression of type `()`, typically a call, an assignment or a block; the operand extends as far as an operand of `return` does (§8.1).
 
-`errdefer S` registers `S` to run only when the enclosing block is left **abnormally**:
+`errdefer e` registers `e` to run only when that sequence is left **abnormally**:
 
-- by a `return` of an error value (`return !e`, or `try` propagating an error) from the enclosing function, through this block; or
-- by the block's frame being **unwound**: an `esc` exit (§12.7) or a cancellation (§14.5) that passes through the function containing the block, on its way to a `with` in some *caller*.
+- by a `return` of an error value (`return !e`, or `try` propagating an error) from the enclosing function, through this sequence; or
+- by the sequence's frame being **unwound**: an `esc` exit (§12.7) or a cancellation (§14.5) that passes through the function containing it, on its way to a `with` in some *caller*.
 
-A block left by falling off its end, by `break`/`continue`, by `return` of a non-error value (including `null`), or by a `break` from a handler clause whose installing `with` is in the *same* function, does not run `errdefer` statements.
+A sequence left by its end, by `break`/`continue`, by `return` of a non-error value (including `null`), or by a `break` from a handler clause whose installing `with` is in the *same* function, does not run `errdefer` expressions.
 
-A deferred statement:
+A deferred expression:
 
 - runs with the bindings in scope where it was written, using their values at the time it runs;
-- may not contain `return`, `try`, `resume`, or a `break`/`continue` that leaves the deferred statement;
-- may not perform `esc` or `ctl` operations that are not handled inside the deferred statement itself (that is, it may only *perform* `fn` operations; a `for` loop inside a `defer` is fine because the loop handles its own `Yield`).
+- may not contain `return`, `try`, `resume`, or a `break`/`continue` that leaves the deferred expression;
+- may not perform `esc` or `ctl` operations that are not handled inside the deferred expression itself (that is, it may only *perform* `fn` operations; a `for` loop inside a `defer` is fine because the loop handles its own `Yield`).
 
-`Alloc` is the exception: a deferred statement may allocate. It runs under an `Alloc` handler whose `current` is the current allocator where the `defer` was written and whose `exhausted` traps (§15.2), so running out of memory during cleanup cannot become a second exit.
+`Alloc` is the exception: a deferred expression may allocate. It runs under an `Alloc` handler whose `current` is the current allocator where the `defer` was written and whose `exhausted` traps (§15.2), so running out of memory during cleanup cannot become a second exit.
 
 *Rationale:* cleanup must run to completion and cannot be interrupted, suspended, or turned into a second exit.
 
-### 8.9 Statement-level `when`
+### 8.9 `when` in a function body
 
-`when c { … } else { … }` inside a function is like `if` with a compile-time condition: only the taken branch is type-checked and compiled; untaken branches are parsed only. Each branch is a block with its own scope. It is not an expression.
+`when c { … } else { … }` inside a function body is like `if` with a compile-time condition: only the taken branch is type-checked and compiled; untaken branches are parsed only. Each branch is a block with its own scope, and must have type `()`; the `when` has type `()`.
 
 ### 8.10 Unreachable code
 
-A statement that follows a statement of type `never` in the same block is a compile error ("unreachable code"). This catches code after `return`, `break`, `trap(...)`.
+An element of a sequence that follows an element of type `never` is a compile error ("unreachable code"). This catches code after `return`, `break`, `trap(...)`.
 
 ---
 
@@ -1454,19 +1505,22 @@ A statement that follows a statement of type `never` in the same block is a comp
 ```
 pattern = '_'
         | ident                                   // binding
-        | '?' ident                               // binding of an optional or result as it is
+        | pattern '?'                             // present optional
+        | pattern '!'                             // success of a result
+        | '!' pattern                             // error of a result
         | literal | '-' literal                   // integer, char, string, bool literal
         | qualified_const                         // a constant reached through a module: m.MAX
         | range_pattern                           // lo..hi, lo..=hi
         | 'null'
-        | '!' pattern                             // error of a result
-        | '.' ident [ '(' pattern_args ')' ]      // union variant, type from scrutinee
+        | '.' ident [ '(' pattern_args ')' ]      // enum variant, type from scrutinee
         | type_name '.' ident [ '(' pattern_args ')' ]
         | type_name '(' field_pattern % ',' ')'   // struct
-        | '(' pattern_args ')'                    // tuple
+        | '(' pattern_args ')'                    // tuple or struct; one pattern alone is grouping
 pattern_args  = pattern % ','  |  field_pattern % ','
 field_pattern = ident ':' pattern | ident        // `x` alone means `x: x`
 ```
+
+The postfix forms bind tighter than the prefix `!`, as in expressions (§7.3): `!e?` is `!(e?)`.
 
 ### 9.2 Meaning
 
@@ -1475,44 +1529,48 @@ A pattern is matched against a value of a known type, the **scrutinee type**.
 | Pattern | Matches | Binds |
 | --- | --- | --- |
 | `_` | anything | nothing |
-| `x` | anything (but see §9.3) | `x` to the value |
-| `?x` | anything, against an optional or a result (§9.3) | `x` to the value as it is |
+| `x` | anything | `x` to the value, as it is |
+| `p?` | a present optional whose value matches `p` | what `p` binds |
+| `p!` | a successful result whose value matches `p` | what `p` binds |
+| `!p` | a result holding an error that matches `p` | what `p` binds |
 | literal, constant | values `is`-equal to it | nothing |
 | `lo..hi`, `lo..=hi` | integers (or chars) in the range | nothing |
 | `null` | an absent optional | nothing |
-| `!p` | a result holding an error that matches `p` | what `p` binds |
-| `.V` | union value with variant `V` and no payload | nothing |
-| `.V(p…)` | union value with variant `V` whose payload matches | what the sub-patterns bind |
-| `S(f: p, …)` | struct value whose listed fields match; unlisted fields are ignored | what the sub-patterns bind |
-| `(p1, p2, …)` | tuple whose elements match | what the sub-patterns bind |
+| `.V` | enum value with variant `V` and no payload | nothing |
+| `.V(…)` | enum value with variant `V` whose payload matches | what the sub-patterns bind |
+| `S(f: p, …)`, `(f: p, …)` | struct value whose listed fields match; unlisted fields are ignored | what the sub-patterns bind |
+| `(p1, p2, …)` | tuple whose elements match, or struct whose fields match by name (below) | what the sub-patterns bind |
 
 - Literal patterns are permitted for integer, `bool`, and `string` scrutinees (strings compare by content). Float literal patterns are not permitted.
 - Range patterns are permitted for integer scrutinees. Bounds must be constant, `lo <= hi` (for `..`, `lo < hi`).
-- In a variant pattern with a tuple payload, the payload's elements are written directly: `.Rect(w, h)` or `.Rect(w: a, h: b)`. A single-element payload `.Circle(r)`. When the payload is a tuple of any size other than one and the pattern has exactly one positional sub-pattern, that sub-pattern matches the whole payload: `.Rect(r)` binds `r: (w: f64, h: f64)`, and a nested tuple pattern such as `.Pair((x, 0))` and `.Rect(_)` work the same way. With as many sub-patterns as elements the elements are matched one by one, as above.
+- **Lists.** A parenthesized list of two or more patterns, or of one with a trailing comma, takes its scrutinee apart. Against a tuple its elements match the tuple's elements by position. Against a struct, named or anonymous, each element names a field, as `f: p` or as the shorthand `f` for `f: f`, and unlisted fields are ignored: with `divmod` returning `struct { q, r: u32 }`, `(q, r)` binds both fields and `(r: rem)` binds `r` as `rem`; a positional element that is not a bare name is an error there. `(p)` with one pattern and no comma is `p`. `S(f: p, …)` is the same as a list of fields, with the struct type written: it checks that the scrutinee is an `S`, which an anonymous list cannot, since it takes its type from the scrutinee.
+- **Variant payloads.** `.V(args)` matches a value with variant `V` whose payload matches `(args)`, as a list or grouping by the rule above: `.Circle(r)` binds the `f32` of `Circle(f32)`; `.Rect(w, h)` takes the fields of `Rect(w: f32, h: f32)` by name, and `.Rect(w: a, h: b)` binds them as `a` and `b`; `.Rect(r)` binds the whole payload, `r: struct { w, h: f32 }`; `.Pair(x, 0)` matches the elements of `Pair(i32, i32)` by position. This mirrors construction (§5.11).
 - In a struct pattern, the struct's fields must be visible (§3.3).
 - A binding pattern binds an immutable name (a copy of the matched part). To change the value, copy it into a variable (`v := x`); assigning to the bound name would change only the copy, which reads as a change to the matched value.
-- **Bare names always bind.** A pattern consisting of a bare identifier is always a binding, never a comparison. To prevent the classic mistake of a binding silently capturing everything, a bare identifier pattern that names a visible constant value (a top-level or local `::` binding of a number, string, `bool` or enum — not a function, type, module or effect) is a compile error: compare with a guard (`x if x is PAGE => …`) or, for a constant of another module, with a qualified pattern (`limits.MAX => …`).
-- A qualified pattern `a.b` or `a.b(…)` is a union variant if `a` names a union type, and a constant if `a` names a module and `b` a constant there.
+- **Bare names always bind.** A pattern consisting of a bare identifier is always a binding, never a comparison. To prevent the classic mistake of a binding silently capturing everything, a bare identifier pattern that names a visible constant value (a top-level or local `::` binding of a number, string, `bool` or enum — not a function, type, module or effect) is a compile error: compare with a guard (`x where x is PAGE => …`) or, for a constant of another module, with a qualified pattern (`limits.MAX => …`).
+- A qualified pattern `a.b` or `a.b(…)` is an enum variant if `a` names an enum type, and a constant if `a` names a module and `b` a constant there.
 
 ### 9.3 Optionals and results
 
-Values of `?T` and `E!T` implicitly wrap, and patterns implicitly unwrap:
+A bare binding matches every value, and binds it as it is: against a scrutinee of type `?T` it binds a `?T`, against `E!T` an `E!T`. The **shape patterns** say what to unwrap, with the sigil of the type they unwrap (§5.12, §5.13):
 
-- Against a scrutinee of type `?T`, any pattern other than `null`, `_` and `?x` is matched against the present value: `5` matches a present 5. A **bare binding** `x` against `?T` matches **only a present value** and binds `x: T`.
-- Against `E!T`, any pattern other than `!p`, `_` and `?x` is matched against the success value, and a bare binding matches only success.
-- The binding **`?x`** matches any value of `?T` or `E!T`, absent or failed included, and binds `x` to it as it is: `x: ?T` or `x: E!T`. It is irrefutable (§9.4). Against a type that is neither an optional nor a result it is a compile error, since `x` would bind the same.
+- `p?` against `?T` matches a present value that matches `p` at type `T`: `x?` binds `x: T`, and `null` and `x?` are exhaustive.
+- `p!` against `E!T` matches a success that matches `p` at type `T`, and `!p` an error that matches `p` at type `E`: `x!` and `!e` are exhaustive.
+- `p?` against anything but an optional, and `p!` or `!p` against anything but a result, is a compile error.
 
-Each rule unwraps one level: against `??T` a bare binding binds the present `?T`, and against `E!?T` it binds the success value `?T`, so `null` and a binding are exhaustive for `??T`. A pattern that is neither a bare binding nor excluded above is matched against the present value by the same rules, so `5` against `??i32` matches only a doubly present 5.
+Values of `?T` and `E!T` implicitly wrap (§6.4), and the patterns that test a value do not need the shape written: against `?T` or `E!T`, a literal, constant, range, variant, struct or list pattern is matched against the present or success value, so `5` matches a present 5, `.Circle(r)` against a `?Shape` a present circle. `_`, a bare binding, `null`, `!p` and the shape patterns themselves are not unwrapped; `p?` and `p!` may still be written around a pattern that would unwrap anyway, and mean the same.
 
-The rule applies at every depth of a pattern: in `.Return(x)` against a payload `?i32`, `x` matches only a present value, so `.Return(null)` and `.Return(x)` are exhaustive. To get an optional part as it is, write `?x`: `.Break(?label, ?value)` against a payload `(label: ?string, value: ?i32)` matches every `.Break` and binds both optionals. When a `match` is not exhaustive because of a bare binding at such a position, the error should point at the binding and suggest `?x`.
+Each shape pattern unwraps one level: against `??T`, `x?` binds the present `?T`, `x??` the `T`, and `null?` matches a present `null`; `null`, `null?` and `x??` are exhaustive. Against `E!?T`, `x!` binds the success value `?T`.
 
-This is what makes `if user := find(id)` and `while line := next()` work. The implicit unwrapping applies only in refutable contexts (binding conditions and `match`). In a `for` pattern or a destructuring binding, a bare binding binds the whole value, so `for r in results() { … }` binds `r: E!T`. Within `match`, an exhaustive set for `?T` is `null` plus patterns covering `T`; for `E!T`, `!p` patterns covering `E` plus patterns covering `T`.
+The rules apply at every depth of a pattern: in `.Return(x)` against a payload `?i32`, `x` binds the optional and the arm matches every `.Return`; `.Return(null)` and `.Return(x?)` split it. Within `match`, an exhaustive set for `?T` is `null` plus patterns covering `T`; for `E!T`, `!p` patterns covering `E` plus patterns covering `T`.
 
-*Note:* because of this rule, a bare binding is refutable when the scrutinee is an optional or result. In `x := e` statements (not conditions) no pattern is involved, so `x` simply gets the type of `e`.
+*Rationale:* a bare name that tested for presence made the same pattern bind a `T` in a condition and a `?T` in a destructuring, and needed a second form, `?x`, for the value as it is. With `x?`, a pattern says what it tests, and the sigil is the one in the type: `?` for optionals, `!` for results.
 
 ### 9.4 Irrefutability
 
-A pattern is **irrefutable** for a type if it matches every value of the type. Irrefutable: `_`; a binding against a non-optional, non-result type; `?x`; tuple and struct patterns of irrefutable sub-patterns; a variant pattern of a union with exactly one variant. `for` patterns and destructuring must be irrefutable. Binding conditions (§8.2) are normally refutable; an irrefutable binding condition is a compile error ("condition always succeeds").
+A pattern is **irrefutable** for a type if it matches every value of the type. Irrefutable: `_`; a bare binding; a list or struct pattern of irrefutable sub-patterns against a tuple or struct type; a variant pattern of an enum with exactly one variant whose payload pattern is irrefutable. Every shape pattern, `null`, literal, constant and range pattern is refutable, and so is every pattern that is unwrapped against an optional or result (§9.3).
+
+`for` patterns and declaring bindings (§4.5) must be irrefutable. A binding condition (§8.2) or the pattern of a let-else binding (§4.5) must be refutable; an irrefutable one is a compile error ("condition always succeeds", "pattern always matches").
 
 ### 9.5 Patterns in `is`
 
@@ -1522,17 +1580,18 @@ The right side of `is` may be a pattern that binds nothing (§7.6).
 
 ## 10. Optionals and results
 
-The two types mirror each other; `try` and `else` work on both.
+The two types mirror each other; `try`, `or` and `and` work on both, and each has its own sigil.
 
 |  | Optional `?T` | Result `E!T` |
 | --- | --- | --- |
 | Absent / failed value | `null` | `!e` |
 | Present / success value | `x` (wraps implicitly, §6.4) | `x` (wraps implicitly) |
-| Trust-me unwrap | `x!` | `x!` |
-| Chain | `x?.f`, `x?.m(…)` | — |
+| Trust-me unwrap | `x?` | `x!` |
 | Propagate | `try x` | `try x` |
-| Fallback | `x else d` | `x else d`, `x else e => d` |
-| Checked unwrap | `if v := x` | `if v := x { } else e => …` |
+| Fallback | `x or d` | `x or d`, `x or e => d`, `x or { cases }` |
+| Chain | `x and y`, `x and v => d`, `x and { cases }` | the same |
+| Checked unwrap | `if v? := x` | `if v! := x { } else e => …` |
+| Pattern | `null`, `p?` | `!p`, `p!` |
 
 ### 10.1 Nesting
 
@@ -1540,31 +1599,55 @@ Wrapping is one level. For `x: ??i32`, `null` is the outer absent value, and the
 
 ### 10.2 Error values: `!e`
 
-`!e` is a prefix expression that makes a result in the error state from `e`. Its type is `E!T` where `E` is `e`'s type and `T` comes from context. With a union error type known from context, variant shorthand works: `return !.TooBig`.
+`!e` is a prefix expression that makes a result in the error state from `e`. Its type is `E!T` where `E` is `e`'s type and `T` comes from context. With an enum error type known from context, variant shorthand works: `return !.TooBig`.
 
 `!` is never logical negation, which is the word `not` (§7.8, §C.5); where `!e` is used as a `bool`, implementations should say so.
 
-### 10.3 Unwrap: `x!`, and chaining: `x?.f`
+### 10.3 Unwrap: `x?` and `x!`
 
-`x!` on `?T` or `E!T` gives the `T`. It is a **checked operation**: if `x` is `null` (or an error), the program traps in Debug and Checked builds, reporting the source location (and, for a result, the error value's type and variant). In Fast builds the result is an unspecified value of type `T` (§18).
+`x?` on `?T` gives the present `T`, and `x!` on `E!T` the success `T`. Each is a **checked operation**: if `x` is `null` (or an error), the program traps in Debug and Checked builds, reporting the source location (and, for a result, the error value's type and variant). In Fast builds the result is an unspecified value of type `T` (§18). `x?` on a result and `x!` on an optional are compile errors that name the other form. Each unwraps one level: `x??` on `??T` gives the `T`.
 
-`x!` says "this cannot fail here." To handle failure, use `try`, `else`, `?.` or a binding condition.
+`x?` and `x!` say "this cannot fail here." To handle failure, use `try`, `or`, `and` or a binding condition. The same forms are the patterns that match a present or successful value (§9.3), so `v := x?` traps where `if v? := x` tests.
 
-**Chaining.** `x?.name` and `x?.0`, with `x: ?T`, start an **optional chain**: if `x` is `null`, the chain is `null` and the rest of it is not evaluated; otherwise it goes on with the present value, as `x!.name` would. The chain extends over the postfix operations that follow (fields, calls, indexing, `^`, `!` and further `?.`), to the end of the postfix expression, so `cfg.get("server")?.get("port")?.as_int()` evaluates `as_int()` only if both lookups found something. A chain whose last operation gives `R` has type `?R`, or `R` itself if `R` is an optional, so that a chain through functions returning optionals is one level deep, or if `R` is `()` (or `never`), so that `log?.flush()` is a statement. A chain is a value, not a place: it cannot be assigned or have its address taken. `?.` applies to optionals only; a result is made one with `r else null` first.
+*Rationale:* the sigil of an unwrap is the sigil of its type, so `?` always concerns absence and `!` always failure (§B.2), in types, patterns and expressions alike. A reader who knows the type of `x` knows which one is right, and one who sees `x?` knows `x` is an optional, even though `x?` propagates in Rust and chains in Swift: Gamma spells propagation `try` and chaining `and`.
 
-A postfix `?` not followed by `.` is a compile error that names `x!`, `try x` and `x else d`; `gamma fix` rewrites it to `x!`.
+### 10.4 Fallback and chaining: `or` and `and`
 
-*Rationale:* the forms are spelled by what they do. `!` insists, on optionals and results alike, and `?` stays the sigil of "maybe absent" (§B.2): `x?.f` is a value that may be absent. A bare `x?` that trapped read, to a Rust or Swift programmer, as propagation or as a chain.
+On optionals and results, `or` and `and` are the operators of §7.8, with "succeeds" meaning present or success. `x or d` gives `x`'s value unwrapped if `x` succeeds, and `d` otherwise; `x and y` gives `y` if `x` succeeds, and `x`'s failure otherwise. The right operand is evaluated only when it is the result.
 
-### 10.4 Fallback: `else`
+**`x or d`: fallback.**
 
-`x else d` evaluates `x`; if it is present (or success), the result is the unwrapped value; otherwise `d` is evaluated and is the result. `d` is not evaluated when `x` is present.
+- If `x: ?T`, then `d` must have type `T`, `?T`, `E!T`, or `never`, or a type `U` that joins with `T` as the branches of an `if` do (§7.12). The result type is `T` if `d` is `T` or `never`, `?T` if `d` is `?T`, and `E!T` if `d` is `E!T`: this is how an absent value is given an error, as in `try (lookup(k) or !.Missing)`. When `d` is an error value `!e` whose error type comes from context, the context is the enclosing `try`'s function result type `F!U` (so `E` is `F`), or the expected type of the whole `or` expression.
+- If `x: E!T`, `d` must have type `T`, `E2!T` (giving a result `E2!T`), `?T` (giving `?T`: the error is discarded, as in `parse(s) or null`), `never`, or a type `U` that joins with `T`. A bare `null` fallback always has this meaning, also when `T` is itself an optional `?S`: then `x or null` is a `??S` whose outer `null` stands for the error, so `x or null` means the same whatever `T` is. To stop at either an error or an absent value, take one level at a time: `got := x or break` then `v := got or break`.
+- If `x: bool`, `d` must be a `bool` (§7.8); a `bool` is not a fallback for anything else.
+- **Joins.** A fallback of type `U` that coerces to `T` is converted to `T`. Otherwise, when `T` coerces to `U` by a coercion that applies inside `?` and `!` (§6.4: one that only adds `const`), `x` is converted to `?U` (or `E!U`) and the result type is `U`: `str.format("{}", n) or "none"` is a `string`, and so is `x: string = lookup(k) or ""` with `lookup` giving a `?[]u8`.
+- **Chains.** `a or b or c` tries each operand in turn and gives the first that succeeds, or the last; it is typed left to right, as `(a or b) or c`, and the grouping does not change its value.
+- `d` may be `return …`, `break`, `continue`, `trap(…)`, all of type `never`: `n = n *? 10 or return !.TooBig`.
 
-- If `x: ?T`, then `d` must have type `T`, `?T`, `E!T`, or `never`, or a type `U` that joins with `T` as the branches of an `if` do (§7.12). The result type is `T` if `d` is `T` or `never`, `?T` if `d` is `?T`, and `E!T` if `d` is `E!T`: this is how an absent value is given an error, as in `try (lookup(k) else !.Missing)`. When `d` is an error value `!e` whose error type comes from context, the context is the enclosing `try`'s function result type `F!U` (so `E` is `F`), or the expected type of the whole `else` expression. Since `else` is right-associative, `a else b else c` means `a else (b else c)`.
-- If `x: E!T`, `d` must have type `T`, `E2!T` (giving a result `E2!T`), `?T` (giving `?T`: the error is discarded, as in `parse(s) else null`), `never`, or a type `U` that joins with `T`. A bare `null` fallback always has this meaning, also when `T` is itself an optional `?S`: then `x else null` is a `??S` whose outer `null` stands for the error, so `x else null` means the same whatever `T` is. To stop at either an error or an absent value, take one level at a time: `got := x else break` then `v := got else break`.
-- **Joins.** A fallback of type `U` that coerces to `T` is converted to `T`. Otherwise, when `T` coerces to `U` by a coercion that applies inside `?` and `!` (§6.4: one that only adds `const`), `x` is converted to `?U` (or `E!U`) and the result type is `U`: `str.format("{}", n) else "none"` is a `string`, and so is `x: string = lookup(k) else ""` with `lookup` giving a `?[]u8`.
-- `x else e => d` (results only) binds the error value to the immutable name `e` in `d`. The `=>` body extends as far as an expression can (to the end of the enclosing statement, argument or arm) — parenthesize to limit it.
-- `d` may be `return …`, `break`, `continue`, `trap(…)`, all of type `never`: `n = n *? 10 else return !.TooBig`.
+**`x and y`: chaining.** `x` and `y` fail in the same way: both optionals, both results, or both `bool`. The result fails as `x` did, or else is `y`:
+
+- If `x: ?T`, `y` may be a `?U`, giving a `?U`, or a value of a type `U` that is neither an optional nor a result, which wraps, also giving `?U`. A chain through functions that return optionals is one level deep. When `y` has type `()` or `never`, the result is `()`.
+- If `x: E!T`, `y` may be an `F!U` or a plain `U`. The result is `G!U`, where `G` is whichever of `E` and `F` the other is or lifts into (§10.6); if neither does, the operands are an error. A plain `y` gives `E!U`.
+- An optional with a result, or either with a `bool`, is a compile error: convert one first (`r or null`, `opt or !.Missing`).
+
+**Captures.** The value a failure or success carries can be bound for the right operand:
+
+- `x or e => d`, with `x` a result, binds the error value to the immutable name `e` in `d`: `parse_u16(s) or e => return !.BadPort(e)`.
+- `x and v => d`, with `x` an optional or a result, binds the present or success value to `v` in `d`: `find(id) and u => u.name` is the user's name, or `null`. `cfg.get("server") and s => s.get("port") and p => p.as_int()` looks up both levels and converts only if both are present.
+- The body `d` extends as a body after `=>` does (§7.3): to the next `;`, `,`, `else` or closing bracket, across further `and` or `or` of the same kind, which it chains. Mixing `and` and `or` in a body without parentheses is an error, as anywhere (§7.8): `x or e => (a and b)`.
+
+**Case blocks.** `x or { arms }`, with `x` a result, matches the error value against the arms of a `match` (§8.6); `x and { arms }`, with `x` an optional or a result, matches the present or success value. They mean `x or e => match e { arms }` and `x and v => match v { arms }`:
+
+```
+port := parse_u16(text) or {
+    .Empty => DEFAULT_PORT,
+    .BadDigit(i) => return !.BadPort(i),
+};
+```
+
+A `{` after `or` or `and` begins a case block when its first element is a pattern followed by `=>` or `where`, and an expression block otherwise: `x or { log("using default"); 0 }` falls back to the value of the block.
+
+`try x or d` without parentheses is a compile error (§10.5).
 
 ### 10.5 Propagation: `try`
 
@@ -1572,52 +1655,52 @@ A postfix `?` not followed by `.` is a compile error that names `x!`, `try x` an
 
 - In a function returning `?U`, `x` must be an optional; the function returns `null`.
 - In a function returning `F!U`, `x` must be a result `E!T` whose error type `E` is `F` or **lifts** into `F` (§10.6); the function returns `!lift(e)`.
-- In any other function, `try` is a compile error. In particular `try` never converts between optionals and results; write `try (lookup(k) else !.Missing)` to give an absent value an error.
+- In any other function, `try` is a compile error. In particular `try` never converts between optionals and results; write `try (lookup(k) or !.Missing)` to give an absent value an error.
 
-`try` is a prefix operator at level 2: `try a.b()` applies to `a.b()`, and `try x + 1` is `(try x) + 1`. Unparenthesized `try x else d` is a compile error, because it would mean `(try x) else d`; write `try (x else d)` or `(try x) else d`.
+`try` is a prefix operator at level 2: `try a.b()` applies to `a.b()`, and `try x + 1` is `(try x) + 1`. Unparenthesized `try x or d` and `try x and y` are compile errors, because they would mean `(try x) or d`; write `try (x or d)` or `(try x) or d`.
 
-Inside a handler clause or a function literal, `try` returns from the function that `return` would (§8.7). `errdefer` statements run when `try` propagates an error (§8.8).
+Inside a handler clause or a function literal, `try` returns from the function that `return` would (§8.7). `errdefer` expressions run when `try` propagates an error (§8.8).
 
 ### 10.6 Error lifting
 
-A value `e: E` lifts to a union type `F`:
+A value `e: E` lifts to an enum type `F`:
 
 - **by payload**, if `F` has **exactly one** variant whose payload type is `E`: as that variant, `F.V(e)`;
 - **by spread**, if `F` includes `E` (§5.11): variant by variant, so `E.V(p)` becomes `F.V(p)`, the variant of the same name with the same payload.
 
 If both apply, lifting is ambiguous and a compile error. Lifting applies:
 
-- in `try` (§10.5);
+- in `try` (§10.5) and `and` (§10.4);
 - in `return !e` and at any coercion site where an `E!T` is converted to `F!T` (this is a coercion, §6.4).
 
-Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x else e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
+Lifting by payload is one level: it does not search payloads of payloads. If two variants carry payload type `E`, lifting is ambiguous and a compile error; handle the error explicitly: `x or e => return !.Which(e)`. An error type that should take the variants of several others without nesting includes them by spread.
 
-Only a union is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) else e => return !calc_error(.Memory(e), pos)` (C.8).
+Only an enum is a lifting target. An error type that is a struct (`CalcError :: struct { kind: ErrorKind, pos: usize }`) gets no lifting and no variant shorthand: its other fields are context that a lift would have to make up. Name the conversion in a function and call it where the context is known: `store(vars, v) or e => return !calc_error(.Memory(e), pos)` (C.8).
 
 ```
-LoadError :: union { Parse: ParseError, Io: IoError, Missing }
+LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
 
 load_config :: fn(path: string) -> LoadError!Config needs Alloc + Fs {
-    text := try read_file(path)        // IoError lifts to .Io
-    port := try parse_u16(text)        // ParseError lifts to .Parse
+    text := try read_file(path);        // IoError lifts to .Io
+    port := try parse_u16(text);        // ParseError lifts to .Parse
     …
 }
 
-FlatError :: union { ..ParseError, Io: IoError, Missing }
+FlatError :: enum { ..ParseError, Io(IoError), Missing }
 
 load_flat :: fn(path: string) -> FlatError!Config needs Alloc + Fs {
-    text := try read_file(path)        // IoError lifts to .Io
-    port := try parse_u16(text)        // ParseError.BadDigit(i) lifts to FlatError.BadDigit(i)
+    text := try read_file(path);        // IoError lifts to .Io
+    port := try parse_u16(text);        // ParseError.BadDigit(i) lifts to FlatError.BadDigit(i)
     …
 }
 ```
 
 ### 10.7 Optional-returning arithmetic
 
-`a +? b`, `a -? b`, `a *? b`, `a <<? b` give `?T` and accept `?T` operands, so they chain (§7.4.2). `x.checked(T)` and `a.get(i)` give optionals. These compose with `else` and `try`:
+`a +? b`, `a -? b`, `a *? b`, `a <<? b` give `?T` and accept `?T` operands, so they chain (§7.4.2). `x.checked(T)` and `a.get(i)` give optionals. These compose with `or` and `try`:
 
 ```
-n = n *? 10 +? d else return !.TooBig
+n = n *? 10 +? d or return !.TooBig
 ```
 
 ---
@@ -1629,9 +1712,9 @@ n = n *? 10 +? d else return !.TooBig
 A function is a value written as a **function literal** and usually bound to a name with `::`:
 
 ```
-add    :: fn(a, b: i32) -> i32 { return a + b }
+add    :: fn(a, b: i32) -> i32 { a + b }
 square :: fn(x: f32) -> f32 => x * x
-divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)
+divmod :: fn(n, d: u32) -> struct { q, r: u32 } => (q: n / d, r: n % d)
 greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 ```
 
@@ -1645,9 +1728,9 @@ effect     = effect_ref                              // an effect, a named set (
 ```
 
 - `a, b: i32` declares two parameters of one type.
-- `-> R` may be omitted when the return type is `()`. With a block body, the end of the block must be unreachable or the return type must be `()` or `E!()` (falling off the end returns `()`, which for `E!()` is a success). With an `=>` body, the expression's value is returned.
+- `-> R` may be omitted when the return type is `()`. The value of the body is returned: the value of the `=>` expression, or the value of the block (§8.1), so `return` is not needed at the end of a block. A block body whose last element is not a value of the return type must have an unreachable end, or the return type must be `()` or `E!()` and the block's value `()` (falling off the end returns `()`, which for `E!()` is a success).
 - A top-level function's signature is known before any body is checked, so it is never inferred: without `-> R` its return type is `()`.
-- A function literal without `-> R` and without an expected return type (from a parameter type or an annotation, §6.4) takes its return type from its body. With an `=>` body it is the type of the expression. With a block body it is the common type of the values of its `return` statements: the first `return e` gives the type and the others convert to it; a literal-only `return 0` takes the usual fallback (§6.1) unless another `return` constrains it; `return` without a value, or no `return` at all, means `()`. A block that can reach its end while some `return` has a value is the error of an ordinary block body above. This applies to nested functions `name :: fn …` (§11.8) as well, except that one which refers to itself must declare `-> R`, because its own type is not yet known inside its body. A literal with an expected function type or an explicit `-> R` is checked against that type and is not inferred.
+- A function literal without `-> R` and without an expected return type (from a parameter type or an annotation, §6.4) takes its return type from its body. With an `=>` body it is the type of the expression. With a block body it is the common type of the block's value and the values of its `return` expressions, joined as the branches of an `if` are (§7.12); a literal-only `return 0` takes the usual fallback (§6.1) unless another value constrains it; a block whose value is `()` and whose `return`s have no value means `()`. This applies to nested functions `name :: fn …` (§11.8) as well, except that one which refers to itself must declare `-> R`, because its own type is not yet known inside its body. A literal with an expected function type or an explicit `-> R` is checked against that type and is not inferred.
 - The effect set after `needs` lists every effect the function may perform that it does not handle itself (§12.3), joined with `+`: `needs Alloc + Out`. Without `needs`, the function performs none. `needs not` is the empty set written out; it is allowed only on a foreign function, where leaving the clause out means `needs Sys` (§19.2).
 - Parameter types may be omitted only in a literal whose expected type is a known function type (e.g. an argument to a parameter of function type); they are then taken from it. When the expected return type is a type parameter still to be inferred, an `=>` literal without `-> R` has the type of its body expression, which determines that parameter: `people.sort_by_key(fn(p) => (p.last, p.first))` infers the key type.
 
@@ -1661,14 +1744,14 @@ A parameter may have a default `= e`, where `e` is a constant expression (§7.15
 
 A parameter of type `type` is a **type parameter**, and a parameter declared `const name: T` is a **compile-time value parameter**; either makes the function generic (§16.1, §16.5).
 
-**Rest parameters.** The last parameter of a function literal (other than parameters whose default is `@caller_location()`) may be declared `name: ..T`, where `T` is an unnamed tuple type or a type parameter. It takes the **rest arguments**, the positional arguments after those of the parameters before it, as one tuple of type `T`; if `T` is a type parameter, it is inferred as the tuple of the rest arguments' types (§16.2). A rest parameter cannot be named in a call and has no default: with no rest arguments it is `()`.
+**Rest parameters.** The last parameter of a function literal (other than parameters whose default is `@caller_location()`) may be declared `name: ..T`, where `T` is a tuple type or a type parameter. It takes the **rest arguments**, the positional arguments after those of the parameters before it, as one tuple of type `T`; if `T` is a type parameter, it is inferred as the tuple of the rest arguments' types (§16.2). A rest parameter cannot be named in a call and has no default: with no rest arguments it is `()`.
 
 ```
 show :: fn(A: type, label: string, args: ..A) needs Out {
     print("{}: {}\n", label, args)
 }
 
-show("none")                // args is ()
+show("none");               // args is ()
 show("two", 5, "x")         // args is (5, "x"): A is (i32, string)
 ```
 
@@ -1692,23 +1775,23 @@ The argument list is a tuple: `f(..t)` where `t: (i32, i32)` passes `t`'s elemen
 
 `..e` in an argument list, constructor or tuple expression (§5.9):
 
-- If `e` is an unnamed tuple, its elements become positional arguments.
-- If `e` is an array `[N]T` or a vector `#simd [N]T` (§5.6.2), it spreads as the unnamed tuple `(T, …, T)` of its `N` elements, in index order: `(u8, u8, u8)(..[_]u8(10, 20, 30))` is `(10, 20, 30)`. `N` must be known where the spread is written, so an array whose length depends on a compile-time parameter (§16.5) cannot be spread, and neither can an enum-indexed array, whose elements have no positions (§5.6.1).
-- If `e` is a named tuple or a struct (whose fields are all visible), its elements/fields become named arguments.
+- If `e` is a tuple, its elements become positional arguments.
+- If `e` is an array `[N]T` or a vector `#simd [N]T` (§5.6.2), it spreads as the tuple `(T, …, T)` of its `N` elements, in index order: `(u8, u8, u8)(..[_]u8(10, 20, 30))` is `(10, 20, 30)`. `N` must be known where the spread is written, so an array whose length depends on a compile-time parameter (§16.5) cannot be spread, and neither can an enum-indexed array, whose elements have no positions (§5.6.1).
+- If `e` is a struct (whose fields are all visible), its fields become named arguments.
 - Several spreads may appear. A later explicit **named** argument overrides a name supplied by a spread: `Window(..w, title: "new")` is `w` with a different title. A name supplied twice by spreads, or twice explicitly, is a compile error.
 
 The prefix `..` in an argument list or tuple expression is always spread; there are no open-ended ranges outside index brackets (§7.9). A tuple type cannot contain a spread.
 
 ### 11.5 Results of calls
 
-A function returns one value. Several values are returned as a tuple, and destructured by the caller: `q, r := divmod(17, 5)`. A function whose return type is `never` must not return; every path through its body must end in an expression of type `never`.
+A function returns one value. Several values are returned as a tuple or an anonymous struct, and destructured by the caller: `(q, r) := divmod(17, 5)` (§4.5). A function whose return type is `never` must not return; every path through its body must end in an expression of type `never`.
 
 ### 11.6 Second-class functions
 
 A function literal that refers to a local binding of an enclosing function **captures** it by reference. Such a literal, and every value of a function type `fn(…)` (as opposed to a function pointer `^fn(…)`), is **second-class**:
 
 - It may be bound with `::` to a local, passed as an argument, and called.
-- It may not be stored in a mutable variable, a struct, tuple, array, union, optional, or result; returned (also from a function literal); assigned; pointed to with `&`; or captured by a function pointer or a nested named function. It may be captured by another function literal or handler literal (which is then itself second-class).
+- It may not be stored in a mutable variable, a struct, tuple, array, enum, untagged union, optional, or result; returned (also from a function literal); assigned; pointed to with `&`; or captured by a function pointer or a nested named function. It may be captured by another function literal or handler literal (which is then itself second-class).
 
 These restrictions ensure a second-class function never outlives the frame that created it, so captured locals are always valid while it can be called. Accordingly, a second-class function type `fn(…)` may be written only as the type of a parameter or of an immutable local; it may not be part of another type (a field, element, pointee, payload of `?` or `!`) or a type argument (§16.1).
 
@@ -1721,8 +1804,8 @@ A handler literal's type has no name, so handler literals cannot be passed as ar
 
 ```
 retry :: fn(times: u32, op: fn() -> IoError!()) -> IoError!() {
-    for _ in 1..times { if op() is not !_ { return } }
-    return op()                         // last attempt: its error is ours
+    for _ in 1..times { if op() is not !_ => return }
+    op()                                // last attempt: its error is ours
 }
 
 try retry(3, fn() => Net.send(conn, packet))   // Net is handled by retry's caller
@@ -1732,11 +1815,11 @@ try retry(3, fn() => Net.send(conn, packet))   // Net is handled by retry's call
 
 ```
 capture_output :: fn(body: fn() needs Out) -> []u8 needs Alloc {
-    text := list(u8)
-    defer text.deinit()
-    lo := io.ListOut(list: &text)             // io :: import "std/io"
+    text := list(u8);
+    defer text.deinit();
+    lo := io.ListOut(list: &text);            // io :: import "std/io"
     with &lo { body() }                       // body's Out is handled here
-    return text.into_slice()
+    text.into_slice()
 }
 ```
 
@@ -1754,7 +1837,7 @@ A `name :: fn(…) { … }` binding inside a function body whose literal capture
 
 A nested function may be generic (§16.1); it is then always a nested function, and its body refers only to top-level names, to its own parameters and locals, and to itself. A function literal used as a value cannot be generic, since a function value has a single type.
 
-A `struct` or `union` declared in the body (§3.5) is likewise equivalent to a private top-level type; nested functions and function literals after it may use it in their signatures and bodies.
+A `struct`, `enum` or `union` type declared in the body (§3.5) is likewise equivalent to a private top-level type; nested functions and function literals after it may use it in their signatures and bodies.
 
 ### 11.9 Recursion
 
@@ -1774,30 +1857,26 @@ An **effect** is an interface whose implementation is supplied by the caller's c
 
 ```
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
-Yield :: effect(T: type) {
-    yield: esc(x: T)
-}
-Abort :: effect {
-    abort: esc() -> never
-}
+Yield :: effect(T: type) { yield: esc(x: T) }
+Abort :: effect { abort: esc() -> never }
 Async :: effect {
-    suspend: ctl(what: Waitable)
-    spawn:   ctl(task: Task)
+    suspend: ctl(what: Waitable),
+    spawn:   ctl(task: Task),
 }
 Screen :: effect {
-    draw: fn(text: string)
-    size: fn() -> ?Size = null                  // a handler may leave it out
+    draw: fn(text: string),
+    size: fn() -> ?Size = null,                 // a handler may leave it out
 }
 ```
 
 ```
-effect_lit = 'effect' [ '(' param % ',' ')' ] '{' { op_decl terminator } '}'
+effect_lit = 'effect' [ '(' param % ',' ')' ] '{' [ op_decl { ',' op_decl } [ ',' ] ] '}'
 op_decl    = ident ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param % ',' ] ')' [ '->' type ] [ '=' expr ]
 ```
 
-An `effect` literal creates a nominal effect type. Its parameters, if any, are types (`effect(T: type)`) or effect sets (`effect(E: effects)`, §16.6); an effect is instantiated by applying it to arguments. Each **operation** has a name, a **kind** (`fn`, `esc` or `ctl`), parameters, and a result type (default `()`).
+An `effect` literal creates a nominal effect type. Its operations are separated by `,`. Its parameters, if any, are types (`effect(T: type)`) or effect sets (`effect(E: effects)`, §16.6); an effect is instantiated by applying it to arguments. Each **operation** has a name, a **kind** (`fn`, `esc` or `ctl`), parameters, and a result type (default `()`).
 
 **Default results.** A `fn` operation may declare a **default result** `= e`, where `e` is a constant expression (§7.15) of the operation's result type, under the rules of parameter defaults (§11.2): it is evaluated once, at compile time, in the declaring module, and a default that traps or cannot be evaluated is a compile error at the default whether or not any handler uses it. A handler may leave out the clause of such an operation (§12.4); performing the operation then gives the default result, as a clause `op(…) => e` would. A default cannot refer to the operation's parameters, which are run-time values. In a generic effect, a default whose type mentions the effect's parameters (`get: fn() -> ?T = null`) is checked for each instance whose handler uses it. An `esc` or `ctl` operation has no default result: what its clause does is the point of declaring it so. Defaults let an effect offer an optional capability that most handlers do not have, such as whether output reaches a terminal (`Out.terminal`, §21.7), without every handler spelling out that it lacks it.
 
@@ -1847,21 +1926,22 @@ A **handler** for effect `E` provides one **clause** for each operation of `E`, 
 ### 12.5 Handler literals
 
 ```
-handler_lit = 'handler' effect_ref '{' { clause terminator } '}'
-clause      = ident '(' [ ident % ',' ] ')' '=>' ( expr | block )
+handler_lit = 'handler' effect_ref '{' [ clause { ',' clause } [ ',' ] ] '}'
+clause      = ident '(' [ ident % ',' ] ')' '=>' seq
 ```
 
 ```
 save_quietly :: fn(doc: ^const Doc) -> (IoError!(), u32) needs Fs {
-    warnings := 0u32
+    warnings := 0u32;
     quiet :: handler Log {
-        log(level, msg) => if level is .Warn { warnings += 1 }
-    }
-    r := with quiet { save(doc) }
-    return (r, warnings)
+        log(level, msg) => if level is .Warn => warnings += 1,
+    };
+    r := with quiet { save(doc) };
+    (r, warnings)
 }
 ```
 
+- Clauses are separated by `,`, and a clause's body is a whole sequence, like the body of a match arm (§8.6); a clause whose body begins with a block-like form may leave out its `,`.
 - Clause parameters are names only; their types come from the operation. A `ctl` clause has one extra, final parameter: the continuation (§14.2).
 - A handler literal may capture locals of the enclosing function by reference, and is **second-class** under exactly the rules of §11.6: it may be bound with `::` to a local, used in `with`, and captured by other second-class literals; it cannot be stored, returned, or outlive its frame. A handler literal cannot be a top-level declaration; a handler that needs no frame is a handler declaration (§12.6).
 - Effects performed by a clause body are handled by the handlers in scope **where the literal is written**. They count as effects performed by the enclosing function at that point.
@@ -1871,20 +1951,20 @@ save_quietly :: fn(doc: ^const Doc) -> (IoError!(), u32) needs Fs {
 ### 12.6 Handler declarations
 
 ```
-handler_decl = 'handler' [ '(' params ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' { decl_clause terminator } '}'
-decl_clause  = ident '(' ident { ',' ident } ')' '=>' ( expr | block )
+handler_decl = 'handler' [ '(' params ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' [ decl_clause { ',' decl_clause } [ ',' ] ] '}'
+decl_clause  = ident '(' ident { ',' ident } ')' '=>' seq
 ```
 
 ```
 FileLogger :: struct { file: fs.File, min: Level }
 
 handler Log for ^FileLogger needs Fs {
-    log(self, level, msg) => if level >= self.min { _ = fs.write_all_to(self.file, msg) }
+    log(self, level, msg) => if level >= self.min => _ = fs.write_all_to(self.file, msg),
 }
 ```
 
 - The first clause parameter (`self`) has type `T`; the rest are the operation's parameters (and for `ctl`, the continuation).
-- `needs A` declares the effects the clauses may perform; the effects performed by every clause body must be a subset of `A`, checked as for functions (§12.3). They are handled by the handlers in scope at the `with` that installs the handler, **outside** that `with` (a clause never handles its own performs). They count as effects performed by the `with` statement.
+- `needs A` declares the effects the clauses may perform; the effects performed by every clause body must be a subset of `A`, checked as for functions (§12.3). They are handled by the handlers in scope at the `with` that installs the handler, **outside** that `with` (a clause never handles its own performs). They count as effects performed by the `with` expression.
 - A handler declaration must appear in the module that declares `E` or the module that declares `T` (or, if `T` is `^S`/`^const S`, the module that declares `S`). For each `E` and `T` there is at most one declaration.
 - Clauses of a handler declaration have no enclosing function, so labeled `break`/`continue` and captures are not available. A clause body behaves like a function body of its own: `return v` (and `try`, §10.5) ends the clause with the value `v`, which is the clause's result exactly as if it were the body's last expression. Unlabeled `break` (for `esc` and `ctl` operations) exits the installing `with` (§12.7).
 - A value of type `T` used in `with` installs a handler for every effect `E` that has a declaration `handler E for T`.
@@ -1894,7 +1974,7 @@ handler Log for ^FileLogger needs Fs {
 Collector :: struct(T: type, N: usize) { items: [N]T, len: usize = 0 }
 
 handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
-    yield(self, x) => if self.len < N { self.items[self.len] = x; self.len += 1 }
+    yield(self, x) => if self.len < N { self.items[self.len] = x; self.len += 1 },
 }
 ```
 
@@ -1931,13 +2011,13 @@ When an operation is performed, its handler's clause runs with the operation's a
 | `continue` (unlabeled, at clause level) | not allowed | same as producing `()`; only for `()`-returning operations | not allowed |
 | `break` / `break v` (unlabeled, at clause level) | not allowed | **exit** the installing `with`, with value `v` | exit the `with` (§14.4) |
 | `break L` / `continue L` / `return` (handler literals only) | not allowed | **exit** to that target, which must lexically enclose the installing `with` | as `esc` (§14.4) |
-| `resume k, v` | — | — | §14.3 |
+| `resume(k, v)` | — | — | §14.3 |
 
 "At clause level" means not inside a loop or labeled `with` that is itself inside the clause body; inside such a construct, `break` and `continue` refer to it as usual.
 
 **The `with`'s value.** A `break v` that exits a `with` (from a clause of a handler literal it installs, or to its label) gives it the value `v`, coerced to the `with`'s type as a `return` value is coerced to a function's result type (§6.4). When nothing else gives the `with` a type, its body's value does, so `break 7` from a clause of a `with` whose body is an `E!i32` call gives `7` wrapped. A `break` in a clause of a handler declaration, which many `with`s may install, must give exactly the type of each `with` that installs it.
 
-**Exit.** An exit **unwinds** every frame between the perform and the target: innermost first, each frame's pending `defer` and `errdefer` statements run, as if each function had returned (but with `errdefer` running, since its result will never be delivered; §8.8). Then control transfers to the target: after the `with` (for `break`), to the next iteration or after the loop (for `continue L` / `break L`), or out of the enclosing function (for `return`, which runs that function's own defers normally). Frames between the `with` and the target in the same function are left like an ordinary `break`/`return` would leave them.
+**Exit.** An exit **unwinds** every frame between the perform and the target: innermost first, each frame's pending `defer` and `errdefer` expressions run, as if each function had returned (but with `errdefer` running, since its result will never be delivered; §8.8). Then control transfers to the target: after the `with` (for `break`), to the next iteration or after the loop (for `continue L` / `break L`), or out of the enclosing function (for `return`, which runs that function's own defers normally). Frames between the `with` and the target in the same function are left like an ordinary `break`/`return` would leave them.
 
 *Note:* unwinding runs ordinary Gamma code (defers); it is not a stack-unwinding table mechanism. See Appendix D.
 
@@ -2028,11 +2108,11 @@ is defined as follows.
 
    ```
    evens :: fn(xs: []const i32) needs Yield(i32) {
-       for x in xs { if x % 2 is 0 { yield(x) } }   // yield goes to evens's caller
+       for x in xs { if x % 2 is 0 => yield(x) }   // yield goes to evens's caller
    }
 
    for e in evens(data) {
-       if e > 100 { break }
+       if e > 100 => break;
        print("{}\n", e)
    }
    ```
@@ -2043,7 +2123,7 @@ is defined as follows.
 tokenize :: fn(src: string) -> LexError!() needs Yield(Token)
 
 try for t in tokenize(src) {
-    if t is .Eof { break () }        // break with a success value
+    if t is .Eof => break ();        // break with a success value
     push_token(t)
 }
 ```
@@ -2057,7 +2137,7 @@ The core library (§21.4) provides at least:
 | `range(lo, hi)`, `range_incl(lo, hi)` | integers |
 | `each(xs)` | `xs: []const T` → `T` values |
 | `each_ptr(xs)` | `xs: []T` → `^T` (to modify elements) |
-| `enumerate(xs)` | `(i: usize, x: T)` |
+| `enumerate(xs)` | `(usize, T)`: each index and element |
 | `reversed(xs)` | `T` values, last to first |
 | `bytes(s)`, `runes(s)` | `u8`, `rune` from a string |
 
@@ -2073,10 +2153,10 @@ Any user function with `Yield(T)` in its effect set is an iterator; `for` knows 
 Internal iteration cannot advance two iterators in lockstep without fibers. Standard containers and slices therefore also provide **cursors**: values with a `next` method returning `?T` or `?^T`, used with `while`:
 
 ```
-ca := a.cursor()
-cb := b.cursor()
-while x := ca.next() {
-    y := cb.next() else break
+ca := a.cursor();
+cb := b.cursor();
+while x? := ca.next() {
+    y := cb.next() or break;
     combine(x, y)
 }
 ```
@@ -2090,9 +2170,9 @@ A general iterator can be turned into a pull-style generator by running it on a 
 A call of an iterator is not a value (§13.2), but an iterator can be passed to a function that runs it. An **iterator parameter** is a parameter of a second-class function type with no parameters whose effect set contains `Yield(T)`: `it: fn() needs Yield(T)` (§11.6). For such a parameter, an argument written as a call (`f(a1, …, an)`, a method call included) passes the iterator instead of running it. The callee `f` and the arguments `a1 … an` (and a method call's receiver) are evaluated once, left to right, before the call that receives the iterator and in the context outside it, as for the source of a `for` (§13.2). An operand that is a place (§7.2), such as a receiver the method takes by pointer or an array passed for a slice, is evaluated to that place: its indexes and dereferences are evaluated once, and the iterator uses the same storage each time. The function receives the function literal `fn() => f(v1, …, vn)` over those values and calls it to run the iterator, as many times as it chooses; only the call of `f` is repeated. `T` and the other type parameters in the parameter's type are inferred from the effects the call performs, as for any function literal argument (§16.2).
 
 ```
-words := collect(str.fields(line))       // a List(string)
-third := nth(str.split(csv, ","), 2)         // ?string
-n := count(runes(text))
+words := collect(str.fields(line));      // a List(string)
+third := nth(str.split(csv, ","), 2);        // ?string
+n := count(runes(text));
 names.collect(m.keys())                      // List.collect appends
 ```
 
@@ -2118,9 +2198,9 @@ with h on stack { B }
 
 If any handler installed by a `with` handles a `ctl` operation, the `with` must have an `on` clause, and vice versa. `stack` is an expression of type `[]u8`.
 
-- `B` runs on a new **fiber** whose stack is the memory of `stack`. The code that executes the `with` statement — on whatever stack it was already running — is the `with`'s **driver**.
+- `B` runs on a new **fiber** whose stack is the memory of `stack`. The code that executes the `with` expression — on whatever stack it was already running — is the `with`'s **driver**.
 - `fn` and `esc` clauses of the installed handlers run where performed, like any other handler.
-- `ctl` clauses run **on the driver's stack**, as if called from the `with` statement. Their effects are handled as stated in §12.5 and §12.6.
+- `ctl` clauses run **on the driver's stack**, as if called from the `with` expression. Their effects are handled as stated in §12.5 and §12.6.
 - The stack memory must stay valid, and must not be used for anything else, until the `with` completes. Stacks never grow or move; pointers into a suspended fiber's stack remain valid while the fiber exists.
 - Running out of fiber stack is a **checked** condition (§18): it traps in Debug and Checked builds. `stack` must be at least `@min_stack` bytes (checked).
 - An implementation may run the fiber on memory of its own, of at least the size of `stack`, rather than on `stack` itself; Safe builds do (§18.7). The rules above hold either way.
@@ -2141,12 +2221,12 @@ If a clause uses `k` only as the operand of `resume` or the receiver of `cancel(
 ### 14.3 `resume`
 
 ```
-resume k, v
+resume(k, v)
 ```
 
-`resume` may appear only in the body of a `ctl` clause. `k` is any postfix expression of type `cont(R)` and `v` must have type `R` (written `resume k` when `R` is `()`).
+`resume` may appear only in the body of a `ctl` clause. `k` is an expression of type `cont(R)` and `v` must have type `R`; `resume(k)` resumes with `()` when `R` is `()`. `resume` is a keyword, and its parenthesized operands are not a call, since it never returns.
 
-`resume k, v` has type `never`. It ends the clause: the clause's pending `defer` statements run, the clause's frame is discarded, and the driver switches to `k`'s fiber, where the suspended perform returns `v`. When that fiber (or any fiber of the same `with`) next performs a `ctl` operation of the `with`'s handlers, a fresh clause invocation runs on the driver.
+`resume(k, v)` has type `never`. It ends the clause: the clause's pending `defer` expressions run, the clause's frame is discarded, and the driver switches to `k`'s fiber, where the suspended perform returns `v`. When that fiber (or any fiber of the same `with`) next performs a `ctl` operation of the `with`'s handlers, a fresh clause invocation runs on the driver.
 
 Because `resume` is a transfer, not a call, a scheduler can switch between any number of fibers without the driver's stack growing.
 
@@ -2169,11 +2249,11 @@ In the first two cases, every continuation produced under this `with` must alrea
 k.cancel()
 ```
 
-`k.cancel()`, on a continuation `k`, is permitted only in a `ctl` clause, and has type `()`. It **cancels** the suspended fiber: control switches to it, and its frames are unwound from the perform outward to the base of the fiber, running their `defer` and `errdefer` statements (§8.8) — exactly like an `esc` exit. Then control returns to the clause, which continues after the call.
+`k.cancel()`, on a continuation `k`, is permitted only in a `ctl` clause, and has type `()`. It **cancels** the suspended fiber: control switches to it, and its frames are unwound from the perform outward to the base of the fiber, running their `defer` and `errdefer` expressions (§8.8) — exactly like an `esc` exit. Then control returns to the clause, which continues after the call.
 
 *Rationale:* cancelling returns to the clause, as a call does, so it is a method; `resume` ends the clause and stays a keyword, like `return`.
 
-Deferred statements cannot perform `ctl` operations (§8.8), so cancellation cannot suspend. If `k` represents the fiber running `B`, discarding it unwinds `B`'s frames, including the parts of `B` that are lexically in the function containing the `with`.
+Deferred expressions cannot perform `ctl` operations (§8.8), so cancellation cannot suspend. If `k` represents the fiber running `B`, discarding it unwinds `B`'s frames, including the parts of `B` that are lexically in the function containing the `with`.
 
 ### 14.6 Creating fibers
 
@@ -2193,51 +2273,47 @@ Deferred statements cannot perform `ctl` operations (§8.8), so cancellation can
 
 ```
 Async :: effect {
-    wait:  ctl(fd: Fd, events: Events)
-    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Async, arg: rawptr, stack: []u8)
-    exit:  ctl() -> never
-    join:  ctl()                      // wait until every spawned task has exited
+    wait:  ctl(fd: Fd, events: Events),
+    spawn: ctl(entry: ^fn(arg: rawptr) -> never needs Async, arg: rawptr, stack: []u8),
+    exit:  ctl() -> never,
+    join:  ctl(),                     // wait until every spawned task has exited
 }
 
 Scheduler :: struct {
-    ready:   Queue(cont(()))
-    waiting: Poller(cont(()))         // fds → continuations
-    joiner:  ?cont(())
-    live:    usize
+    ready:   Queue(cont(())),
+    waiting: Poller(cont(())),        // fds → continuations
+    joiner:  ?cont(()),
+    live:    usize,
 }
 
 handler Async for ^Scheduler needs Sys {
-    wait(self, fd, events, k) => {
-        self.waiting.add(fd, events, k)
-        resume self.next()
-    }
-    spawn(self, entry, arg, stack, k) => {
-        self.ready.push(@fiber(entry, arg, stack))
-        self.live += 1
-        resume k
-    }
-    exit(self, k) => {
-        k.cancel()
-        self.live -= 1
-        if self.live is 0 { if j := self.joiner { self.joiner = null; resume j } }
-        resume self.next()
-    }
-    join(self, k) => {
-        if self.live is 0 { resume k }
-        self.joiner = k
-        resume self.next()
-    }
+    wait(self, fd, events, k) =>
+        self.waiting.add(fd, events, k);
+        resume(self.next()),
+    spawn(self, entry, arg, stack, k) =>
+        self.ready.push(@fiber(entry, arg, stack));
+        self.live += 1;
+        resume(k),
+    exit(self, k) =>
+        k.cancel();
+        self.live -= 1;
+        if self.live is 0 and j? := self.joiner { self.joiner = null; resume(j) }
+        resume(self.next()),
+    join(self, k) =>
+        if self.live is 0 => resume(k);
+        self.joiner = k;
+        resume(self.next()),
 }
 
 // next(): pop a ready continuation, or block in the poller (a Sys call) until one is ready.
 ```
 
 ```
-sched := Scheduler(…)
+sched := Scheduler(…);
 with &sched on main_stack[..] {
-    spawn_task(serve, &conn_a, stack_a)       // library wrapper around `spawn`
-    spawn_task(serve, &conn_b, stack_b)
-    join()
+    spawn_task(serve, &conn_a, stack_a);      // library wrapper around `spawn`
+    spawn_task(serve, &conn_b, stack_b);
+    Async.join()
 }   // completes only after both tasks exit; every continuation has been consumed
 ```
 
@@ -2269,11 +2345,11 @@ Storage comes from four places:
 | Storage | Created by | Lives until |
 | --- | --- | --- |
 | static | string literals, top-level constants, `#global` | program exit |
-| automatic | locals, parameters, temporaries | the end of the enclosing block (temporaries: the end of the full expression or call that created them, except as below) |
+| automatic | locals, parameters, temporaries | the end of the local's scope (§4.6), or of the function for a parameter (temporaries: the end of the full expression or call that created them, except as below) |
 | fiber stack | locals of code running on a fiber | as automatic, on the fiber's stack (§14.1) |
 | allocated | an allocator (§15.2) | freed through the same allocator |
 
-**Temporary arrays used as slices.** A temporary array that is sliced (§7.9), or that stands for a `[]const T` at a coercion site (§6.4), is held in an unnamed immutable local declared just before the statement it is part of, and lives until the end of that statement's block, as a local declared there would. Where that statement is the final expression that gives a block its value (§7.12), the statement containing that block is used instead, and so on outward, so `xs: []const i64 = if c { [_]i64(1) } else { [_]i64(2, 3) }` holds either array until the end of the block of `xs`. The rules below apply to it as to a named local: returning a slice of it, or storing one where it outlives the block, is an error. A constant's initializer (§17.2) is in no block; there a temporary lives as long as the evaluation, so a constant cannot keep a slice of one, and the array is made a constant of its own (`ARR :: [_]i64(1, 2)`, then `ARR[..]`).
+**Temporary arrays used as slices.** A temporary array that is sliced (§7.9), or that stands for a `[]const T` at a coercion site (§6.4), is held in an unnamed immutable local declared just before the sequence element it is part of (§8.1), and lives as long as a local declared there would: to the end of the rest of that sequence. Where that element is the last one, which gives a block its value (§7.12), the element containing that block is used instead, and so on outward, so `xs: []const i64 = if c => [_]i64(1) else [_]i64(2, 3)` holds either array as long as `xs` is in scope. The rules below apply to it as to a named local: returning a slice of it, or storing one where it outlives its scope, is an error. A constant's initializer (§17.2) is in no block; there a temporary lives as long as the evaluation, so a constant cannot keep a slice of one, and the array is made a constant of its own (`ARR :: [_]i64(1, 2)`, then `ARR[..]`).
 
 Using a pointer to an object after its lifetime ends is an error: the pointer is dead (§15.6). Gamma does not track lifetimes in general; it rejects only the uses that are certain, which §15.6 defines, and these direct cases. With `x` a local or parameter of the function, and *an address of `x`* meaning `&x` (or `&` of a field or element of `x`), `x[..]` or a slice of an array `x`, those are:
 
@@ -2281,7 +2357,7 @@ Using a pointer to an object after its lifetime ends is an error: the pointer is
 - storing an address of `x`, by itself or held in another value, by assignment to a place that outlives `x`: one rooted at a local declared in an enclosing scope, at a local of an enclosing function (from a function literal or nested function, §11.6), or at a `#global`;
 - returning a second-class value (always rejected, §11.6).
 
-Every local lives until the end of the block, arm or condition that declares it, so these rules matter most for the bindings of a loop and of patterns: a loop variable or pattern binding is a copy of the element or payload, and its storage is gone after its scope, or reused by the next iteration. A pointer into the original is written `&xs[i]`. Storing an address through a pointer or a slice, or passing it to a function that may keep it, is not rejected, since the target may live no longer than `x`; `gamma lint` reports the likely cases (`dangling-address`).
+Every local lives until the end of its scope (§4.6), so these rules matter most for the bindings of a loop and of patterns: a loop variable or pattern binding is a copy of the element or payload, and its storage is gone after its scope, or reused by the next iteration. A pointer into the original is written `&xs[i]`. Storing an address through a pointer or a slice, or passing it to a function that may keep it, is not rejected, since the target may live no longer than `x`; `gamma lint` reports the likely cases (`dangling-address`).
 
 *Note:* Debug builds poison freed allocations and dead stack frames, which detects some other dangling uses at run time (§18.3); Safe builds detect all of them (§18.7).
 
@@ -2289,18 +2365,18 @@ Every local lives until the end of the block, arm or condition that declares it,
 
 ```
 Allocator :: struct {
-    pub data: rawptr
-    pub vt:   ^const AllocVtable
+    pub data: rawptr,
+    pub vt:   ^const AllocVtable,
 }
 AllocVtable :: struct {
-    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8
-    pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool
-    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize)
-    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null
+    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8,
+    pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool,
+    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize),
+    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null,
 }
 Alloc :: effect {
-    current:   fn() -> Allocator
-    exhausted: esc(size: usize, align: usize) -> never
+    current:   fn() -> Allocator,
+    exhausted: esc(size: usize, align: usize) -> never,
 }
 ```
 
@@ -2312,29 +2388,29 @@ An **`Allocator`** is a first-class handle. The **`Alloc`** effect supplies the 
 - **Long-lived structures capture their allocator at construction** and use that stored handle for every later operation. A `List` created under the heap allocator keeps growing on the heap even when used inside an arena's `with`.
 
 ```
-names := list(string)                 // captures the current allocator (the heap)
-defer names.deinit()
+names := list(string);                // captures the current allocator (the heap)
+defer names.deinit();
 with arena.allocator() {
-    tmp := make(u8, 256)              // from the arena
+    tmp := make(u8, 256);             // from the arena
     names.push("ada")                 // grows on the heap: the list kept its allocator
 }
 ```
 
 **Running out.** When an allocator cannot provide a block, the function that asked performs **`Alloc.exhausted(size, align)`**, whichever allocator it used: the current one, or one a structure stored. A request whose size overflows `usize` counts as `size` `@max_value(usize)`. So allocating functions return plain values (`make(u8, n)` is a `[]u8`, `names.push(x)` is `()`), and every function that may allocate performs `Alloc`, including `push` on a list that keeps its own allocator. The handler decides what happens, once, for everything under its `with`:
 
-- **`Allocator` is itself a handler for `Alloc`**: the core library declares `handler Alloc for Allocator needs Alloc { current(self) => self; exhausted(self, size, align) => Alloc.exhausted(size, align) }` (legal because both are declared in the same core module, §12.6). `with arena.allocator() { … }` makes an arena current and leaves running out to the `Alloc` handler outside.
-- **`trapping(a)`** is `a`, trapping when it runs out (`Trapping`, §21.2). Code with no `Alloc` handler outside it installs one of these: an exported function (§19.4), a thread's entry, a function that performs no effects but grows a structure it owns. The default handler of `main` is the heap, trapping (§21.2); a test that runs out of memory fails (§3.8); a deferred statement runs under a trapping handler (§8.8).
-- **A handler literal recovers**: its `exhausted` clause `break`s out of its `with` (or returns from the function). The exit unwinds every frame in between and runs their `defer` and `errdefer` statements (§12.7.1), so a structure that was half built is released as if an error had been returned. `out_of_memory(f)` (§21.2) runs `f` under such a handler and reports whether it ran out.
+- **`Allocator` is itself a handler for `Alloc`**: the core library declares `handler Alloc for Allocator needs Alloc { current(self) => self, exhausted(self, size, align) => Alloc.exhausted(size, align) }` (legal because both are declared in the same core module, §12.6). `with arena.allocator() { … }` makes an arena current and leaves running out to the `Alloc` handler outside.
+- **`trapping(a)`** is `a`, trapping when it runs out (`Trapping`, §21.2). Code with no `Alloc` handler outside it installs one of these: an exported function (§19.4), a thread's entry, a function that performs no effects but grows a structure it owns. The default handler of `main` is the heap, trapping (§21.2); a test that runs out of memory fails (§3.8); a deferred expression runs under a trapping handler (§8.8).
+- **A handler literal recovers**: its `exhausted` clause `break`s out of its `with` (or returns from the function). The exit unwinds every frame in between and runs their `defer` and `errdefer` expressions (§12.7.1), so a structure that was half built is released as if an error had been returned. `out_of_memory(f)` (§21.2) runs `f` under such a handler and reports whether it ran out.
 
 ```
 // A request handler that runs out answers 500; the server goes on.
 served := with (handler Alloc {
-    current() => Alloc.current()
-    exhausted(size, align) => break false
+    current() => Alloc.current(),
+    exhausted(size, align) => break false,
 }) {
-    handle(req, &res)
+    handle(req, &res);
     true
-}
+};
 ```
 
 An allocator's `resize` and `free` receive the size and alignment that the block was allocated (or last resized) with; the core functions and library containers guarantee this. Freeing memory through an allocator other than the one that allocated it is undefined behavior. Debug builds tag every allocation with its allocator and trap on a mismatch, reporting both call sites.
@@ -2362,43 +2438,43 @@ Every object is aligned to at least its type's alignment. Allocators must return
 
 When an object's lifetime ends (§15.1), every pointer, many-pointer and slice into it is **dead**, wherever it is held. A dead value may be overwritten, and its length and address (`s.len`, `p.addr()`, `s.ptr.addr()`), which are integers, may be read. Any other use is an error: dereferencing, indexing or slicing it, passing, returning, storing or copying it, comparing it with `is`, or freeing it again. Where the rules below show that a use is of a value that is dead on every path reaching it, the use is a compile error. Any other use of a dead value that accesses memory has undefined behavior (§18.4, case 1), and traps in a Safe build (§18.7).
 
-The rules follow one function body at a time, through the values held in its own locals, from its statements, the signatures of the core functions named below and the contracts of the functions it calls (§15.7). What they do not see is taken to be alive: memory reached through pointers, other functions' bodies, and the paths of `try` failures and `esc` exits. So the code they reject is wrong on every path that reaches it, and it always has an accepted form: use the value before it dies, or not at all.
+The rules follow one function body at a time, through the values held in its own locals, from its expressions, the signatures of the core functions named below and the contracts of the functions it calls (§15.7). What they do not see is taken to be alive: memory reached through pointers, other functions' bodies, and the paths of `try` failures and `esc` exits. So the code they reject is wrong on every path that reaches it, and it always has an accepted form: use the value before it dies, or not at all.
 
 **Tracked locals.** A local or parameter is *tracked* if its type is a pointer of any kind, a slice or `rawptr`, or an optional of one, its address is never taken (`&x`, as for a receiver `x.f()` whose parameter is a pointer), and no function or handler literal assigns it.
 
 **Anchors.** At each point of the body, a tracked local has a set of *anchors*: what its value is certainly derived from. An anchor is the storage of a local of the function, or one value, produced by one evaluation of an expression.
 
 - An address of a local `x` (`&x`, `&` of a field or array element of `x`, a slice of an array `x`, including a temporary array, §15.1) has the anchor *the storage of `x`*.
-- A pointer, slice or address derived from a value `q` has the anchors of `q`: `&q^`, `&q.f` and `&q[i]` through a pointer or slice `q`, `q[a..b]`, `q + n`, `q - n`, `q.cast(P)`, `q.get_ptr(i)`, `q.ptr`, `q!`, `try q`, a value bound from `q` by a pattern's name or its `?`/`!` payload, and an implicit coercion of `q` (§6.4).
+- A pointer, slice or address derived from a value `q` has the anchors of `q`: `&q^`, `&q.f` and `&q[i]` through a pointer or slice `q`, `q[a..b]`, `q + n`, `q - n`, `q.cast(P)`, `q.get_ptr(i)`, `q.ptr`, `q?`, `q!`, `try q`, a value bound from `q` by a pattern's name, including inside `p?` and `p!`, and an implicit coercion of `q` (§6.4).
 - A tracked local's value has the local's anchors. A tuple, struct, array, variant or error value has the anchors of all its parts.
-- An `if`, `match` or `else` value has the anchors that every one of its branches has.
+- An `if`, `match`, `or` or `and` value has the anchors that every one of its branches or operands that can give it has.
 - Any other pointer value is a new value, its own anchor: a call's result, a value loaded from memory, an untracked local's or a `#global`'s value, a parameter's value on entry.
 
 Initializing or assigning a tracked local gives it the anchors of the value; a value with none is its own anchor, so that freeing it is seen through its copies.
 
 **Kills.** A kill makes dead every tracked local that holds one of its anchors:
 
-- The end of the scope of a local `x` (§4.6) kills the storage of `x`, after the deferred statements of the scope have run: the end of a block, of a `match` arm, and of the `then` branch of an `if` or one iteration of a loop for the bindings of its condition.
+- The end of the scope of a local `x` (§4.6) kills the storage of `x`, after the deferred expressions of the scope have run: the end of the rest of the sequence that declares it, of a `match` arm, and of the branches of an `if` or one iteration of a loop for the bindings of its condition.
 - A call of `free`, `free_aligned` or `destroy` (§21.2) kills the anchors of its first argument, except memory owned at an empty field path (§15.7), such as the anchor a block allocated in a `with` has from its arena: that stands for every block the place owns, and freeing one block leaves the others alive. Freeing a value anchored at the storage of a local is a compile error, since no allocator provided it.
 - A call of a function declared `#invalidates` kills memory owned by its arguments (§15.7).
-- An exit (`return`, `break`, `continue`, the end of a block) runs the deferred statements of the scopes it leaves, innermost first, and ends their locals. An `errdefer` runs on a `return` of a value written `!e`. On a `return` from a function returning `E!T` with any other value, the tracked locals that an `errdefer` it leaves assigns lose their anchors.
+- An exit (`return`, `break`, `continue`, the end of a sequence) runs the deferred expressions of the scopes it leaves, innermost first, and ends their locals. An `errdefer` runs on a `return` of a value written `!e`. On a `return` from a function returning `E!T` with any other value, the tracked locals that an `errdefer` it leaves assigns lose their anchors.
 
-**Joins.** Where paths meet (after an `if`, a `match`, an `else`, `and` or `or`, at the start of each iteration of a loop, and after a loop or a labelled `with`), a tracked local keeps the anchors it has on every path, and is dead only if it is dead on every path. A loop is followed until its first iteration's state stops changing.
+**Joins.** Where paths meet (after an `if`, a `match`, an `and` or an `or`, at the start of each iteration of a loop, and after a loop or a labelled `with`), a tracked local keeps the anchors it has on every path, and is dead only if it is dead on every path. A loop is followed until its first iteration's state stops changing.
 
-**Delivered values.** A value given by a block (§7.12), by a `break` or by a `return` must not be dead when it arrives: it is a compile error if a kill made on the way out, by the deferred statements and the ends of the scopes it leaves, hits an anchor that the value has on that branch. Each branch of an `if` or `match` that gives the value is judged by itself.
+**Delivered values.** A value given by a block (§7.12), by a `break` or by a `return` must not be dead when it arrives: it is a compile error if a kill made on the way out, by the deferred expressions and the ends of the scopes it leaves, hits an anchor that the value has on that branch. Each branch of an `if` or `match` that gives the value is judged by itself.
 
 ```
 shouted :: fn(name: string) -> string needs Alloc {
-    buf := dupe(name)
-    defer free(buf)
-    buf[0] = '*'
-    return buf[1..]           // error: returned, but the deferred `free` frees `buf` first
+    buf := dupe(name);
+    defer free(buf);
+    buf[0] = '*';
+    buf[1..]                  // error: returned, but the deferred `free` frees `buf` first
 }
 
 reuse :: fn() needs Alloc + Out {
-    buf := make(u8, 16)
-    free(buf)
-    print("{}\n", buf.len)   // allowed: the length of a dead slice
+    buf := make(u8, 16);
+    free(buf);
+    print("{}\n", buf.len);  // allowed: the length of a dead slice
     buf[0] = 1                // error: `buf` is used after it was freed
 }
 ```
@@ -2442,21 +2518,21 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc
 
 ```
 grow :: fn() needs Alloc + Out {
-    l := list(i32)
-    defer l.deinit()
-    l.push(1)
-    p := &l[0]
-    l.push(2)
-    print("{}\n", p^)         // error: `p` is used after a call of `push`, which may move it
-    p = &l[0]
+    l := list(i32);
+    defer l.deinit();
+    l.push(1);
+    p := &l[0];
+    l.push(2);
+    print("{}\n", p^);        // error: `p` is used after a call of `push`, which may move it
+    p = &l[0];
     print("{}\n", p^)         // allowed: taken again after the call
 }
 
 scratch :: fn() needs Alloc + Out {
-    a := arena.new()
-    s: []u8 = empty_slice(u8)
+    a := arena.new();
+    s: []u8 = empty_slice(u8);
     with a.allocator() { s = make_fill(4, u8(1)) }
-    a.deinit()
+    a.deinit();
     print("{}\n", s[0])       // error: `s` is used after a call of `deinit`, which may free it
 }
 ```
@@ -2477,9 +2553,9 @@ A function with one or more parameters of type `type`, or one or more compile-ti
 
 ```
 max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := try xs.get(0)
-    for x in xs { if x > best { best = x } }
-    return best
+    best := try xs.get(0);
+    for x in xs { if x > best => best = x }
+    best
 }
 ```
 
@@ -2500,9 +2576,9 @@ At a call, type parameters may be omitted when they can be **inferred** from the
 - A named function, or a function literal, written as an argument whose parameter type is still to be inferred determines nothing and is a compile error: it converts to either kind of function type (§5.14), so it has no type of its own. Passed to `args: ..A`, it would be formatted as its address, which is almost never what was meant. Give it a function pointer type first (`p: ^fn() -> i32 = f`) to pass its address, or call it.
 
 ```
-biggest := max(scores) else 0        // T = i32, from scores: []i32 (coerced to []const T)
-names   := list(string)              // T is not inferable: a positional parameter
-bytes   := make_fill(T: u8, 64, 0)   // T by name: the literals alone would make it i32
+biggest := max(scores) or 0;        // T = i32, from scores: []i32 (coerced to []const T)
+names   := list(string);             // T is not inferable: a positional parameter
+bytes   := make_fill(T: u8, 64, 0);  // T by name: the literals alone would make it i32
 names.push("ada")                    // push(string, &names, "ada"): T inferred, & inserted (§7.10)
 ```
 
@@ -2518,7 +2594,7 @@ The constraints are a closed set of predicates on types. A generic body may use 
 | Constraint | Satisfied by | Grants |
 | --- | --- | --- |
 | `Eq(T)` | every type for which `is` is defined (§7.6) | `is`, `is not`, `in` over `T`, literal patterns of `T`, `@hash` (§16.8) |
-| `Ord(T)` | `bool`, integer, float and enum types; tuples, arrays (other than math vectors) and slices of `Ord` types (§7.5) | `Eq`, plus `< <= > >=` |
+| `Ord(T)` | `bool`, integer, float and simple enum types; tuples, arrays (other than math vectors) and slices of `Ord` types (§7.5) | `Eq`, plus `< <= > >=` |
 | `Num(T)` | integer and float types | `Ord`, plus `+ - * /`, untyped literals at `T` |
 | `Int(T)` | integer types | `Num`, plus `%`, the overflow flavors, shifts, bitwise ops, and the integer methods of §21.3 (`.to`, `.wrap`, `.checked`, `.sat`, `min`, `abs_diff`, …) |
 | `Neg(T)` | signed integer and float types | `Num`, plus unary `-` |
@@ -2531,7 +2607,7 @@ Operations beyond these come in as function parameters (`less: fn(a, b: ^const T
 
 ### 16.4 Generic types
 
-The parameters of a `struct`, `union` or `effect` are always compile-time, because they are part of the type. They may be types or values of the types allowed for compile-time value parameters (§16.5), including function values. The standard library's hash map (`std/collections/hash_map`) is declared:
+The parameters of a `struct`, `enum`, `union` or `effect` are always compile-time, because they are part of the type. They may be types or values of the types allowed for compile-time value parameters (§16.5), including function values. The standard library's hash map (`std/collections/hash_map`) is declared:
 
 ```
 HashMap :: struct(K, V: type,
@@ -2540,8 +2616,8 @@ HashMap :: struct(K, V: type,
     …
 }
 
-ids := hm.hash_map(string, u32)                             // @hash and `is`
-ids.put("ada", 1)
+ids := hm.hash_map(string, u32);                            // @hash and `is`
+ids.put("ada", 1);
 
 names := hm.hash_map_with(K: string, u32, hash: ascii_fold_hash, eq: ascii_fold_eq)   // case-insensitive keys
 ```
@@ -2552,6 +2628,19 @@ names := hm.hash_map_with(K: string, u32, hash: ascii_fold_hash, eq: ascii_fold_
 - Two instantiations `G(a1, …)` and `G(b1, …)` are the same type iff each pair of arguments is the same: types are identical, values are `is`-equal, functions are the same declaration (§5.18).
 - `where` clauses on a generic type constrain its type parameters; they are checked at each instantiation (a compile error at the instantiation if violated) and assumed inside the type's declaration and its methods.
 - A generic type is written applied: `List(T)`. Inside its own module, methods take it as `^List(T)`, with the type's parameters as their leading compile-time parameters.
+
+**Type functions.** A function whose parameters are all compile-time, whose result type is `type` and whose body is `=>` and a type expression is a **type function**:
+
+```
+Pair :: fn(T: type) -> type => struct { first, second: T }
+Grid :: fn(T: type, W, H: usize) -> type => [H][W]T
+Opt  :: fn(T: type) -> type => ?T
+```
+
+- Its parameters are compile-time without `const`, as a generic type's are, and may have defaults. Its body is a single type expression, never a block: a type function cannot branch on its parameters (§16.7) or inspect them, so whatever it is applied to, it builds the same shape.
+- When the body is a `struct`, `enum` or `union` literal, which is then nominal (§3.4), the type function declares a generic type: `Pair` above is the same declaration as `Pair :: struct(T: type) { first, second: T }`, which is the short form of it, and it has a namespace, methods and handler declarations as that would. Each distinct argument list gives one type, so `Pair(i32)` is the same type wherever it is written (§5.18).
+- Any other body declares a **generic alias**: `Grid(u8, 4, 4)` is `[4][4]u8` and `Opt(T)` is `?T`, expanded where they are written, before inference, so a parameter of type `Opt(T)` infers `T` from a `?u8` argument.
+- A type function is applied only to compile-time arguments, where a type is expected or as the argument of a `type` parameter; it is not a run-time value and cannot be passed to a parameter of function type.
 
 ### 16.5 Compile-time value parameters
 
@@ -2567,7 +2656,7 @@ print  :: fn(A: type, const template: string, args: ..A) needs Out
 - Its argument must be a constant expression (§7.15). Each distinct argument value produces a separate instantiation, as for type parameters, so inside the body the parameter is a constant: it may size arrays and be passed to other compile-time parameters.
 - The body is still checked once, treating the parameter as an unknown constant of its type. `when` conditions may not depend on it (§16.7).
 - Its type must be one whose values can be compared with `is` at compile time: a plain-data type without pointers (§5.19), `string` (compared by contents), or a function pointer type `^fn(…)` or `?^fn(…)` (compared by declaration, §16.4). Two arguments give the same instantiation iff they are `is`-equal.
-- Inside the body (and in the fields of a generic type, §16.4), an array length may depend on compile-time `usize` parameters: it is either such a parameter (`[N]T`) or a **computed length**, an expression over them, integer constants and the plain operators `+ - * / % << >> & | ~` (`[N + 1]T`, `[R * C]T`, `[N / 2]T`). The body is checked once, so array types are compared symbolically: two computed lengths are the same when they are the same expression after folding constant subexpressions, and otherwise different (`[A + B]T` and `[B + A]T` are different types, as are `[2 * N]T` and `[N + N]T`). Lengths that must agree are written the same way. Each instantiation evaluates the computed lengths it uses; one that overflows or divides by zero for the arguments given is a compile error at the instantiation. A length computed from a type (`[@size_of(T)]u8` for a type parameter `T`), with another operator or from a parameter of a type other than `usize`, is a compile error. An array whose length depends on a parameter is constructed with `[N]T(fill: x)` or `---` (positional elements cannot be counted against an unknown length), and `a.len` is its length.
+- Inside the body (and in the fields of a generic type, §16.4), an array length may depend on compile-time `usize` parameters: it is either such a parameter (`[N]T`) or a **computed length**, an expression over them, integer constants and the plain operators `+ - * / % << >> & | ~` (`[N + 1]T`, `[R * C]T`, `[N / 2]T`). The body is checked once, so array types are compared symbolically: two computed lengths are the same when they are the same expression after folding constant subexpressions, and otherwise different (`[A + B]T` and `[B + A]T` are different types, as are `[2 * N]T` and `[N + N]T`). Lengths that must agree are written the same way. Each instantiation evaluates the computed lengths it uses; one that overflows or divides by zero for the arguments given is a compile error at the instantiation. A length computed from a type (`[@size_of(T)]u8` for a type parameter `T`), with another operator or from a parameter of a type other than `usize`, is a compile error. An array whose length depends on a parameter is constructed with a fill `[N]T(..x)` (§7.11) or `---` (positional elements cannot be counted against an unknown length), and `a.len` is its length.
 - A compile-time value parameter that appears in the type of another parameter, other than inside a computed length, is inferable (`N` above, from `a: [N]T`; not `N` from `a: [N + 1]T`) and is omitted or supplied together with the type parameters (§16.2). Any other compile-time value parameter (such as `template`) is bound like an ordinary parameter.
 - A type parameter used only by an omitted defaulted parameter takes the default's type: with `f :: fn(A: type, x: A = ())`, `f()` has `A = ()`.
 
@@ -2583,7 +2672,7 @@ apply :: fn(E: effects, f: ^fn(x: i32) needs E, x: i32) needs E {
 }
 
 Sched :: effect(E: effects) {
-    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8)
+    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8),
     …
 }
 ```
@@ -2610,7 +2699,7 @@ This is how a stored function pointer can be polymorphic in its effects without 
 
 ### 16.8 Structural hashing
 
-`@hash(x, seed)` (§20.3) is defined for every type that satisfies `Eq`, and only those. It is derived from the structure of the type exactly as `is` is (§7.6): integers, `bool` and enums by value; floats by value with `-0.0` hashed as `0.0`; pointers by address; arrays, vectors, tuples and structs by their elements, lanes and fields in order (padding ignored); slices by length and content; unions by tag and payload; optionals and results by state and value. The guarantee is:
+`@hash(x, seed)` (§20.3) is defined for every type that satisfies `Eq`, and only those. It is derived from the structure of the type exactly as `is` is (§7.6): integers, `bool` and simple enums by value; floats by value with `-0.0` hashed as `0.0`; pointers by address; arrays, vectors, tuples and structs by their elements, lanes and fields in order (padding ignored); slices by length and content; other enums by tag and payload; optionals and results by state and value. The guarantee is:
 
 > if `a is b`, then `@hash(a, s) is @hash(b, s)` for every seed `s`.
 
@@ -2632,10 +2721,10 @@ The idiomatic replacements:
 | Hash or compare keys | nothing to write: `@hash` and `is` are structural; custom ones are parameters of the hash map type (§16.4) |
 | A data structure with fixed, consistent behavior | a compile-time parameter of the type: `BTree(K, V, less: by_name)` |
 | Print or log any value | `print("{} at {}", name, pos)`, which formats every type structurally (§21.6); custom display is an ordinary function returning a string |
-| Run-time dispatch over a closed set of cases | a tagged union and `match` |
+| Run-time dispatch over a closed set of cases | an enum and `match` |
 | Run-time dispatch over an open set (plugins, drivers) | a struct holding a data pointer and a `^const` vtable of `^fn`s, as `Allocator` does (§15.2) |
 | An implementation supplied by the caller's context | an effect and a handler (§12) |
-| Generic arithmetic over user-defined number types | pass the operations as a constant struct: `dot(FIXED_RING, xs, ys)` with `Ring :: struct(T: type) { zero: T; add, mul: ^fn(a, b: T) -> T }` |
+| Generic arithmetic over user-defined number types | pass the operations as a constant struct: `dot(FIXED_RING, xs, ys)` with `Ring :: struct(T: type) { zero: T, add, mul: ^fn(a, b: T) -> T }` |
 | Methods on a type | functions in the type's module, called with method syntax (§7.10) |
 | Extend another module's type | a free function |
 
@@ -2687,7 +2776,7 @@ Values of type `type`, effect types, modules, and untyped constants exist only a
 
 ### 17.7 Static assertions
 
-`@static_assert(cond, "message")` may appear as a top-level declaration or statement. `cond` must be a compile-time `bool`; if it is `false`, compilation fails with the message. In a generic body, a condition that depends on the body's parameters (`@size_of(T) <= 8`) is checked for each instantiation.
+`@static_assert(cond, "message")` may appear as a top-level declaration or in a sequence. `cond` must be a compile-time `bool`; if it is `false`, compilation fails with the message. In a generic body, a condition that depends on the body's parameters (`@size_of(T) <= 8`) is checked for each instantiation.
 
 ```
 @static_assert(@size_of(Header) is 16, "Header must match the on-disk format")
@@ -2741,7 +2830,7 @@ The following, and only the following, have undefined behavior in Checked and Fa
 2. Accessing memory through a pointer `^T` that is misaligned for `T`, or that does not point to `@size_of(T)` bytes of one object (for example a `^u64` to the last four bytes of an array, or a `downcast_unchecked` to an `Outer` that the object is not the start of, when the access runs past the object). Accessing in-bounds, aligned bytes as another type is defined (below).
 3. Indexing or slicing out of bounds in Fast builds (§18.2), and any access through a many-pointer outside its allocation; pointer arithmetic that leaves an allocation (other than one-past-the-end); subtracting or comparing many-pointers into different allocations.
 4. Writing to an object through a pointer derived (by `cast`) from a `const` pointer when the object is a constant, string literal, or otherwise in read-only static memory.
-5. Reading a `bool`, union, optional, result, pointer, or function pointer whose bytes are not a valid value of its type (reachable only through `#c_union`, foreign code, or `cast`).
+5. Reading a `bool`, enum, optional, result, pointer, or function pointer whose bytes are not a valid value of its type (reachable only through an untagged `union`, foreign code, or `cast`).
 6. Freeing memory through the wrong allocator, or twice.
 7. A data race (§19.6).
 8. The Fast-build cases marked "undefined behavior" in §18.2.
@@ -2756,7 +2845,7 @@ Memory has no declared type. An access through a `^T` whose address is aligned f
 
 ### 18.5 Traps
 
-A trap terminates the process immediately (Debug, Checked and Safe builds report the reason, and Debug and Checked builds the location, to standard error first); on a freestanding target it calls the program's `#trap_hook` instead (§3.7.1). It does not unwind, run `defer` statements, or return to any handler. `trap(msg)` (§21.6) traps unconditionally in every build mode.
+A trap terminates the process immediately (Debug, Checked and Safe builds report the reason, and Debug and Checked builds the location, to standard error first); on a freestanding target it calls the program's `#trap_hook` instead (§3.7.1). It does not unwind, run `defer` expressions, or return to any handler. `trap(msg)` (§21.6) traps unconditionally in every build mode.
 
 ### 18.6 What Checked mode does not check
 
@@ -2764,7 +2853,7 @@ Checked mode checks local facts: arithmetic, bounds, unwraps and the continuatio
 
 ### 18.7 Safe builds
 
-A Safe build performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the **allocation** it was derived from: a global, a local, a `#thread_local`, or a block obtained from the system by an allocator. An access through a pointer traps unless it lies within that allocation, the allocation is still live, and the access is otherwise permitted. A trap reports its reason; it need not report the source location. Safe builds are optional (§1.4); where `target.mode` can be `.Safe`, they behave as follows.
+A Safe build performs every check of a Checked build and also checks every memory access. Each pointer carries, invisibly, the **allocation** it was derived from: a global, a local, a `#thread_local`, or a block obtained from the system by an allocator. An access through a pointer traps unless it lies within that allocation, the allocation is still live, and the access is otherwise permitted. A trap reports its reason; it need not report the source location. Safe builds are optional (§1.4); where `@target.mode` can be `.Safe`, they behave as follows.
 
 The cases of §18.4 become:
 
@@ -2781,7 +2870,7 @@ The cases of §18.4 become:
 
 Running out of stack, on a thread or a fiber, traps. Frames may be larger than in other builds, so a deep recursion that fits in a Checked build's stack can trap in a Safe build's.
 
-Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. The library's allocators (§15.2) give each allocation its own block in Safe builds so that the checks reach every object; an allocator written in Gamma can do the same by testing `target.mode`.
+Safe builds protect allocations, not what a program does inside them: an allocator that hands out pieces of one large block protects only the block, so an access past the end of one piece into the next is not caught. The library's allocators (§15.2) give each allocation its own block in Safe builds so that the checks reach every object; an allocator written in Gamma can do the same by testing `@target.mode`.
 
 *Rationale:* Safe builds follow the model of Fil-C (a memory-safe implementation of C), which a C-generating implementation can use directly. Because the checks are on accesses, not on the source program, code written for other builds needs no change, and code that is memory-safe behaves the same in all builds.
 
@@ -2805,13 +2894,13 @@ A type is **C-compatible** if it is one of:
 | `[N]T` and `#vec [N]T` of a C-compatible `T` (as a struct field) | `T[N]` |
 | `std/complex`'s `Complex(f32)`, `Complex(f64)` (on x86-64 System V and AArch64, also as parameters and results) | `float _Complex`, `double _Complex`: a struct of two floats has their layout and is classified like them there |
 | `struct` whose fields are all C-compatible (including `#packed`, `#align`) | `struct` with the same layout |
-| `#c_union` whose fields are all C-compatible | `union` |
+| untagged `union` whose fields are all C-compatible | `union` |
 | `#bits(U)` struct | `U` (C bitfields have implementation-defined layout, so Gamma exposes the underlying integer instead) |
 | `()` as a return type | `void` |
 
 The module `std/c` provides aliases for C's platform-dependent types: `c_char`, `c_schar`, `c_uchar`, `c_short`, `c_ushort`, `c_int`, `c_uint`, `c_long`, `c_ulong`, `c_longlong`, `c_size_t`, and so on.
 
-Unions (tagged), optionals of non-pointers, results, slices, tuples, arrays as parameters, second-class functions and `cont` are not C-compatible.
+Enums, optionals of non-pointers, results, slices, tuples, arrays as parameters, second-class functions and `cont` are not C-compatible.
 
 ### 19.2 Foreign functions
 
@@ -2830,9 +2919,9 @@ libc :: foreign "c" {
 - Parameter and result types must be C-compatible.
 - A foreign function needs `Sys` unless annotated. An annotation with a smaller set — usually `needs not`, the empty set, which ends the signature and is allowed only here — is a **trusted assertion** by the programmer that the C function touches nothing but its arguments; it is not verified. (`needs not Alloc` is a syntax error: Gamma has no way to exclude an effect, and `not` never means "everything but".) Foreign functions are never evaluated at compile time regardless (§17.6).
 - **Variadic** functions are declared with a final `...`. Arguments passed in the variadic position must have C-compatible scalar types of at least C `int` width for integers and `f64` for floats (C's default argument promotions are not applied implicitly; convert explicitly, e.g. `c.c_int(x)`, `f64(y)`). Gamma functions use rest parameters (§11.2) instead.
-- Narrowing at the boundary (`usize` lengths to `c.c_uint`, and so on) is never implicit: write `n.to(c.c_uint)` or `n.checked(c.c_uint) else …`. `T(x)` checks the *type's* range, never a proven value range, so that legality never depends on how clever the compiler's analysis is.
+- Narrowing at the boundary (`usize` lengths to `c.c_uint`, and so on) is never implicit: write `n.to(c.c_uint)` or `n.checked(c.c_uint) or …`. `T(x)` checks the *type's* range, never a proven value range, so that legality never depends on how clever the compiler's analysis is.
 - An interpreter may call foreign functions itself, with the semantics of a native call: C sees the memory the pointers it is given point to, and what C writes there is visible afterwards. Where it cannot give a call those semantics (a library it cannot load, a signature it cannot pass), it must run the program natively instead.
-- **Calling convention**: the target's C ABI by default. `#callconv(.X)` selects another: `.C` (the target's C ABI, the default, so it only states the default), `.SysV` (the System V AMD64 ABI) and `.Win64` (the Microsoft x64 ABI). `.SysV` and `.Win64` exist only where `target.arch` is `.X86_64`; naming them on another architecture, or naming any other convention, is an error. On the supported x86-64 targets the C ABI is System V, so `.SysV` means exactly `.C`; only `.Win64` differs.
+- **Calling convention**: the target's C ABI by default. `#callconv(.X)` selects another: `.C` (the target's C ABI, the default, so it only states the default), `.SysV` (the System V AMD64 ABI) and `.Win64` (the Microsoft x64 ABI). `.SysV` and `.Win64` exist only where `@target.arch` is `.X86_64`; naming them on another architecture, or naming any other convention, is an error. On the supported x86-64 targets the C ABI is System V, so `.SysV` means exactly `.C`; only `.Win64` differs.
   - The attribute applies to a top-level function declaration, to a foreign member (it describes the C function being called), and to a `^fn` type: `#callconv(.Win64) ^fn(a: i32) -> i32`. Anywhere else it is an error.
   - A function or function pointer type with a convention other than `.C` has the plain calling convention (§19.1): its effect set must be empty or `Sys`, and a function must be top-level, non-generic and capture nothing. A function literal that captures nothing and is written where such a pointer type is expected has that convention.
   - The convention is part of a function pointer type: `#callconv(.Win64) ^fn(i32) -> i32` and `^fn(i32) -> i32` are different types and no coercion converts between them, including the effect-widening coercion of §12.3. A function with a convention other than `.C` used as a value is a `^fn` carrying its convention; it cannot become a second-class `fn` value, which always uses the language's own convention. `@fiber` (§14.6) and thread entry points (§19.6) take `.C` pointers only.
@@ -2859,7 +2948,7 @@ checksum :: fn(data: [^]const u8, len: usize) -> u32 { … }
 #export("gm_load")
 load :: fn(path: cstring) -> c.c_int needs Sys {
     with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
-        cfg := load_config(path_from(path)) else e => { last_error = code(e); return -1 }
+        cfg := load_config(path_from(path)) or e => { last_error = code(e); return -1 };
         …
     }
 }
@@ -2879,7 +2968,7 @@ All of these perform `Sys`.
 | `@volatile_store(p, v)` | store `v` to `p^` likewise |
 | `@asm(template, outputs, inputs, clobbers)` | inline assembly (below) |
 
-`@asm(template, outputs, inputs, clobbers)` is a statement-like expression of type `()` that executes inline assembly:
+`@asm(template, outputs, inputs, clobbers)` is an expression of type `()` that executes inline assembly:
 
 - `template` is a compile-time string in the syntax of the target's GCC-compatible assembler, with operands referred to as `%0`, `%1`, … (outputs first, then inputs) as in GNU C.
 - `outputs` is a list of pairs `(constraint, p)`, where `constraint` is a compile-time string such as `"=r"` or `"+r"` and `p: ^T` points to the place the operand is written to (and read from, for `+`).
@@ -2920,8 +3009,8 @@ Gamma adopts the C11 memory model.
 | arrays | §5.6 |
 | slices | `(ptr, len)` |
 | structs | C layout in declaration order (§5.10.4) |
-| tagged unions | `{ tag, payload }` (§5.11) |
-| `#c_union`, `#bits` | C union; underlying integer |
+| enums | `{ tag, payload }` (§5.11) |
+| untagged `union`, `#bits` | C union; underlying integer |
 | tuples | as a struct of the same fields |
 | `?T` (non-pointer), `E!T`, `cont`, second-class values | unspecified |
 
@@ -2945,7 +3034,6 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | `#packed` | struct literal | no padding, alignment 1 | 5.10.4 |
 | `#align(n)` | struct literal, field, `#global` | raise alignment to `n` | 5.10.4 |
 | `#bits(U)` | struct literal | bit-packed into `U` | 5.10.5 |
-| `#c_union` | union literal | untagged C union | 5.11.1 |
 | `#simd` | array type `[N]T` | a vector of `N` lanes | 5.6.2 |
 | `#vec` | array type `[N]T` | a math vector of `N` elements | 5.6.3 |
 | `#soa` | array type `[N]S`, slice type `[]S` | stored by field: one array per field of the struct `S` | 5.6.4 |
@@ -2968,12 +3056,13 @@ Attributes precede the declaration, field, or type literal they modify. Intrinsi
 | Intrinsic | Result | Compile-time | § |
 | --- | --- | --- | --- |
 | `@size_of(T)`, `@align_of(T)` | `usize`, the size or alignment of type `T` in bytes | yes | 5 |
-| `@min_value(T)`, `@max_value(T)` | `T`, the smallest or largest value of integer type `T` (a type parameter needs `Int(T)`) | yes | 5.2 |
+| `@min_value(T)`, `@max_value(T)` | `T`, the smallest or largest value of integer type `T` (a type parameter needs `Int(T)`); for a fixed-width type, `T.min` and `T.max` say the same | yes | 5.2 |
+| `@target` | the compile-time constant struct describing the target: `os`, `arch`, `endian`, `ptr_bits`, `mode` | yes | 3.6 |
 | `@offset_of(S, field)` | `usize`, the offset of the field in bytes | yes | 5.10.4 |
 | `@type_of(e)` | `type` (`e` is not evaluated) | yes | — |
 | `@type_name(T)` | `string` | yes | — |
-| `@variants(T)` | `[N]T`; every variant of the enum `T` in declaration order | yes | 5.11 |
-| `@variant_name(x)` | `string`; the name of the active variant of the tagged union value `x` | yes, if `x` is | 5.11 |
+| `@variants(T)` | `[N]T`; every variant of the simple enum `T` in declaration order | yes | 5.11 |
+| `@variant_name(x)` | `string`; the name of the active variant of the enum value `x` | yes, if `x` is | 5.11 |
 | `@location()` | `SourceLocation` (file, line, column, function) of the call | yes | — |
 | `@caller_location()` | as above, of the caller (only as a parameter default) | yes | — |
 | `@static_assert(c, msg)` | `()` | yes | 17.7 |
@@ -3013,7 +3102,6 @@ The universe holds the **effects** but not their **operations**, with one except
 | effects | `Yield`, `Alloc`, `Out`, `Err`, `In`, `Clock`, `Rand`, `Fs`, `Net`, `Proc`, `Env`, `Sys`, `Test` |
 | operations | `yield` only; the others are reached through their effects |
 | functions | `range`, `range_incl`, `each`, `each_ptr`, `enumerate`, `reversed`, `zip`, `collect`, `count`, `nth`, `bytes`, `runes`, `empty_slice`, `new`, `make`, `make_fill`, `make_aligned`, `dupe`, `free`, `free_aligned`, `destroy`, `list`, `print`, `eprint`, `trap`, `assert`, `expect`, `expect_eq`, `ok`, and the default handlers `heap_allocator`, `system_io` and `system_output` (§19.4) |
-| modules | `target` (§3.6) |
 
 ### 21.2 Allocation
 
@@ -3036,7 +3124,7 @@ trapping      :: fn(a: Allocator) -> Trapping
 out_of_memory :: fn(f: fn() needs Alloc) -> bool needs Alloc
 ```
 
-`trapping(a)` is the handler for code with no `Alloc` handler outside it: memory comes from `a`, and running out traps (§15.2). The default handler of `main` (§19.4) is `trapping(heap_allocator())`. `out_of_memory(f)` runs `f`, with the current allocator, under a handler that ends it if it runs out: its pending `defer` and `errdefer` statements run (§12.7.1), and the result is `true`; otherwise `false`.
+`trapping(a)` is the handler for code with no `Alloc` handler outside it: memory comes from `a`, and running out traps (§15.2). The default handler of `main` (§19.4) is `trapping(heap_allocator())`. `out_of_memory(f)` runs `f`, with the current allocator, under a handler that ends it if it runs out: its pending `defer` and `errdefer` expressions run (§12.7.1), and the result is `true`; otherwise `false`.
 
 `make` returns uninitialized storage (filled with `0xAA` in Debug builds), so it requires a plain-data element type; `make_fill` works for any type. `new(T: X, ---)` is allowed when `X` is plain-data (§4.4).
 
@@ -3056,7 +3144,7 @@ Builtin methods are resolved by §7.10 rule 2. `T` is a type argument.
 
 **`usize`:** `to_ptr(P)`.
 
-**Arrays and slices** (`a` of element type `T`): `len` (field-like, no parentheses), `ptr` (slices), `get(i) -> ?T`, `get_ptr(i) -> ?^T`, `first() -> ?T`, `last() -> ?T`, `cursor()`, `copy_from(src: []const T)` (lengths must be equal: checked; overlap allowed), `fill(x: T)`, `starts_with(p)`, `ends_with(p)`, `index_of(x) -> ?usize` (`Eq`), `swap(i, j)`, `sort()` (`Ord` elements), `sort_by(less: fn(a, b: ^const T) -> bool)`, `sort_by_key(key: fn(x: ^const T) -> K)` (`Ord(K)`), `min()`, `max()` (`Ord`; `?T`), `binary_search(x) -> (found: bool, at: usize)` (`Ord`; `at` is the first index whose element is not less than `x`), `upper_bound(x) -> usize` (`Ord`; the first index whose element is greater than `x`), `is_sorted()` (`Ord`), `is_sorted_by(less)`, `reverse()`, `rotate_left(k)` and `rotate_right(k)` (`k` at most `len`: checked), `dedup() -> usize` (`Eq`; moves the first element of each run of equal adjacent elements to the front and returns how many there are; the other elements follow, in an unspecified order), `partition(pred: fn(x: ^const T) -> bool) -> usize` (moves the elements satisfying `pred` to the front, not stably, and returns how many there are), `select_nth(n)` (`Ord`) and `select_nth_by(n, less)` (put at index `n` the element a sort would put there, no greater element before it and no smaller one after it; `n` less than `len`: checked). `stable_sort()`, `stable_sort_by(less)` and `stable_sort_by_key(key)` are the stable variants. All sorts and reorderings are in place and allocate nothing; each one leaves a permutation of the elements. If `<` (or `less`) is not a strict weak ordering on the elements — for example, floats including NaN — the result is an unspecified permutation of the input: never a trap or undefined behavior. `min`, `max`, `binary_search`, `upper_bound` and `is_sorted` likewise give an unspecified element, index or answer in that case.
+**Arrays and slices** (`a` of element type `T`): `len` (field-like, no parentheses), `ptr` (slices), `get(i) -> ?T`, `get_ptr(i) -> ?^T`, `first() -> ?T`, `last() -> ?T`, `cursor()`, `copy_from(src: []const T)` (lengths must be equal: checked; overlap allowed), `fill(x: T)`, `starts_with(p)`, `ends_with(p)`, `index_of(x) -> ?usize` (`Eq`), `swap(i, j)`, `sort()` (`Ord` elements), `sort_by(less: fn(a, b: ^const T) -> bool)`, `sort_by_key(key: fn(x: ^const T) -> K)` (`Ord(K)`), `min()`, `max()` (`Ord`; `?T`), `binary_search(x) -> struct { found: bool, at: usize }` (`Ord`; `at` is the first index whose element is not less than `x`), `upper_bound(x) -> usize` (`Ord`; the first index whose element is greater than `x`), `is_sorted()` (`Ord`), `is_sorted_by(less)`, `reverse()`, `rotate_left(k)` and `rotate_right(k)` (`k` at most `len`: checked), `dedup() -> usize` (`Eq`; moves the first element of each run of equal adjacent elements to the front and returns how many there are; the other elements follow, in an unspecified order), `partition(pred: fn(x: ^const T) -> bool) -> usize` (moves the elements satisfying `pred` to the front, not stably, and returns how many there are), `select_nth(n)` (`Ord`) and `select_nth_by(n, less)` (put at index `n` the element a sort would put there, no greater element before it and no smaller one after it; `n` less than `len`: checked). `stable_sort()`, `stable_sort_by(less)` and `stable_sort_by_key(key)` are the stable variants. All sorts and reorderings are in place and allocate nothing; each one leaves a permutation of the elements. If `<` (or `less`) is not a strict weak ordering on the elements — for example, floats including NaN — the result is an unspecified permutation of the input: never a trap or undefined behavior. `min`, `max`, `binary_search`, `upper_bound` and `is_sorted` likewise give an unspecified element, index or answer in that case.
 
 **Vectors** (§5.6.2) have none of the array methods; they have `reduce_sum()`, `reduce_min()`, `reduce_max()` (in lane order, with the scalar `+`, `min` and `max`), `min(w)`, `max(w)`, `abs()`, `sqrt()`, `trunc(I)`, `round(I)`, `floor(I)`, `ceil(I)` (float lanes), `wrap(I)` (integer lanes), `sat(I)` (lane by lane, as the scalar methods), `to(F)`, `shuffle(i0, …)`, `shuffle(w, i0, …)`, on `u8` and `i8` lanes `swizzle(idx: #simd [N]u8)`, `store(dst: []T)` (checked: long enough), and on the type `load(xs: []const T)` (checked). Masks have `all()`, `any()`, `count() -> usize`, `first() -> ?usize` and `select(a, b)`.
 
@@ -3064,7 +3152,7 @@ Builtin methods are resolved by §7.10 rule 2. `T` is a type argument.
 
 **Strings** additionally: `cstr_len()` on `cstring`, `utf8_valid()`.
 
-**Unions:** `tag()`; on the type, `from_tag(x) -> ?U` (enums only).
+**Enums:** `tag()`; on the type, `from_tag(x) -> ?E` (simple enums only).
 
 **Optionals and results:** none beyond the operators of §10.
 
@@ -3077,7 +3165,7 @@ range      :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T)
 range_incl :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T)
 each       :: fn(T: type, xs: []const T) needs Yield(T)
 each_ptr   :: fn(T: type, xs: []T) needs Yield(^T)
-enumerate  :: fn(T: type, xs: []const T) needs Yield((i: usize, x: T))
+enumerate  :: fn(T: type, xs: []const T) needs Yield((usize, T))
 reversed   :: fn(T: type, xs: []const T) needs Yield(T)
 bytes      :: fn(s: string) needs Yield(u8)
 runes      :: fn(s: string) needs Yield(rune)
@@ -3098,7 +3186,7 @@ nth        :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T
 
 ```
 // core/list
-List   :: struct(T: type) { pub using items: []T; cap: usize; alloc: Allocator }    // l.len is the length
+List   :: struct(T: type) { pub using items: []T, cap: usize, alloc: Allocator }    // l.len is the length
 list   :: fn(T: type) -> List(T) needs Alloc                        // captures Alloc.current()
 push   :: fn(T: type, l: ^List(T), x: T) needs Alloc
 extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc
@@ -3163,14 +3251,14 @@ index       = '0' | digit19 {digit}          (a decimal number, at most 65536, w
 | floats | the shortest decimal that reads back as the same value at the argument's type (among equally short candidates, the one nearest the exact value of the float, and on an exact tie the one whose last digit is even), without a trailing `.0`: positional notation when 10⁻⁶ ≤ \|x\| < 10²¹ (`1.5`, `-2`, `0.001`), otherwise `<digits>e<exponent>` (`1e21`, `2.5e-7`); `-0.0` is `-0`; `nan`, `inf`, `-inf` |
 | `bool` | `true`, `false` |
 | enums | `.Name` |
-| tagged unions | `.Name(payload)`; a tuple payload's elements are written directly: `.Rect(w: 2, h: 3)` |
-| structs | `Name(field: value, …)`, all fields (including private ones) in declaration order |
-| tuples | `(a, b)`, or `(name: a, …)` |
+| enums with payloads | `.Name(payload)`; a tuple or struct payload's elements are written directly: `.Rect(w: 2, h: 3)` |
+| structs | `Name(field: value, …)`, all fields (including private ones) in declaration order; an anonymous struct `(field: value, …)` |
+| tuples | `(a, b)`; a one-element tuple `(a,)` |
 | arrays, slices | `[a, b, …]`; a `string` or `[]u8` anywhere other than as an argument itself (inside an aggregate, optional or result) is written quoted with escapes |
 | `?T` | the value, or `null` |
 | `E!T` | the value, or `!` followed by the error |
 | pointers of every kind (including `cstring`), function pointers | `0x` and the address in hexadecimal; to print a C string, slice it: `s[0..s.cstr_len()]`. A named function written as a value is a compile error (as for inference, §16.2): give it a function pointer type first |
-| `#c_union`, `cont`, `Allocator` internals | `<TypeName>` |
+| untagged `union`s, `cont`, `Allocator` internals | `<TypeName>` |
 
 The rules are fixed and not extensible: there is no way for a type to customize its formatting. A type that wants a particular presentation provides a function that produces it (`date.iso(d, &buf)`), and the caller passes the result as a `string`.
 
@@ -3198,43 +3286,43 @@ kind  = 'x' | 'X' | 'o' | 'b' | 'e' | 'q'
 A spec that does not apply to its argument's type is a compile error at the placeholder; for an argument whose type is a type parameter, and for a template given as a compile-time parameter, it is reported at the instantiating call (§16.1). An untyped integer literal formatted with a precision or `e` has type `f64`.
 
 ```
-print("{:<10}|{:>6}|{:6.2}\n", name, count, ratio)         // Ada       |    12|  0.83
+print("{:<10}|{:>6}|{:6.2}\n", name, count, ratio);        // Ada       |    12|  0.83
 print("{:08.3} {:+} {:#06x} {:b}\n", -3.14159, 5, 255, 5)  // -003.142 +5 0x00ff 101
 ```
 
 ```
-print("hello, world\n")
-print("{} scored {} ({})\n", player.name, score, rank)     // Ada scored 1200 (.Gold)
+print("hello, world\n");
+print("{} scored {} ({})\n", player.name, score, rank);    // Ada scored 1200 (.Gold)
 print("{}\n", pos)                                           // Vec2(x: 1.5, y: -2)
 ```
 
 ### 21.7 Core types and ambient effect signatures
 
 ```
-IoError :: union {
+IoError :: enum {
     NotFound, PermissionDenied, AlreadyExists, WouldBlock, Interrupted,
     BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof, NoSpace, ConnectionRefused,
     TimedOut,                                   // a send or receive outlived its timeout
     Unsupported,                                // the system does not offer the operation (§3.7.2)
-    Other: i32                                  // OS error code
+    Other(i32),                                 // OS error code
 }
 Instant  :: struct { pub ns: u64 }              // monotonic, since an unspecified epoch
 Duration :: struct { pub ns: u64 }
 // methods: i.since(earlier) -> Duration (checked: not earlier than `earlier`), i.after(d) -> Instant,
 // d.plus(d2), d.minus(d2) (checked), d.to_ms() -> u64 (whole milliseconds);
 // std/time constructs them: time.ns(n), time.us(n), time.ms(n), time.secs(n) -> Duration (n: u64; checked)
-SourceLocation :: struct { pub file: string; pub line, column: u32; pub function: string }
+SourceLocation :: struct { pub file: string, pub line, column: u32, pub function: string }
 TermSize :: struct { pub columns, rows: u32 }    // character cells; both 0 if the terminal does not say
 
-Out   :: effect { write: fn(bytes: []const u8); terminal: fn() -> ?TermSize = null }
-Err   :: effect { write: fn(bytes: []const u8); terminal: fn() -> ?TermSize = null }
-In    :: effect { read: fn(buf: []u8) -> IoError!usize; terminal: fn() -> ?TermSize = null }  // read: 0 at end of input
-Clock :: effect { now: fn() -> Instant; wall: fn() -> i64; sleep: fn(d: Duration) }
+Out   :: effect { write: fn(bytes: []const u8), terminal: fn() -> ?TermSize = null }
+Err   :: effect { write: fn(bytes: []const u8), terminal: fn() -> ?TermSize = null }
+In    :: effect { read: fn(buf: []u8) -> IoError!usize, terminal: fn() -> ?TermSize = null }  // read: 0 at end of input
+Clock :: effect { now: fn() -> Instant, wall: fn() -> i64, sleep: fn(d: Duration) }
 Rand  :: effect { fill: fn(buf: []u8) }
 Env   :: effect {
-    args: fn() -> []const string
-    var:  fn(name: string) -> ?string
-    exit: esc(code: u8) -> never
+    args: fn() -> []const string,
+    var:  fn(name: string) -> ?string,
+    exit: esc(code: u8) -> never,
 }
 ```
 
@@ -3243,53 +3331,55 @@ Env   :: effect {
 `Clock.wall` gives Unix time in nanoseconds. `Fs`, `Net` and `Proc` are declared by the core library with operations for files, directories, sockets and child processes whose exact set is outside the scope of this specification; the language requires only that they exist, report failures as `IoError`, and have the default and test handlers of §12.9. The reference core library's `Fs` is:
 
 ```
-File, Dir :: struct { pub handle: i64 }          // handles: a number whose meaning is the issuing handler's
-OpenOptions :: struct { pub read: bool = true; pub write, append, create, truncate, exclusive: bool = false }
-FileKind :: union { File, Dir, Symlink, Other }
-FileInfo :: struct { pub size: u64; pub kind: FileKind; pub modified: i64; pub mode: u32 }   // Unix nanoseconds; POSIX permission bits
-DirEntry :: struct { pub len: usize; pub kind: FileKind }                    // a name's length, and what it is
-SeekFrom :: union { Start, Current, End }
+File :: struct { pub handle: i64 }               // handles: a number whose meaning is the issuing handler's
+Dir  :: struct { pub handle: i64 }
+OpenOptions :: struct { pub read: bool = true, pub write, append, create, truncate, exclusive: bool = false }
+FileKind :: enum { File, Dir, Symlink, Other }
+FileInfo :: struct { pub size: u64, pub kind: FileKind, pub modified: i64, pub mode: u32 }   // Unix nanoseconds; POSIX permission bits
+DirEntry :: struct { pub len: usize, pub kind: FileKind }                    // a name's length, and what it is
+SeekFrom :: enum { Start, Current, End }
 Fs :: effect {
-    open: fn(path: string, opts: OpenOptions) -> IoError!File
-    close: fn(f: File)
-    read: fn(f: File, buf: []u8) -> IoError!usize               // 0 at the end of the file
-    write: fn(f: File, bytes: []const u8) -> IoError!usize      // may write fewer bytes
-    seek: fn(f: File, offset: i64, from: SeekFrom) -> IoError!u64
-    stat: fn(path: string) -> IoError!FileInfo
-    remove, make_dir, remove_dir: fn(path: string) -> IoError!()
-    rename: fn(from, to: string) -> IoError!()
-    open_dir: fn(path: string) -> IoError!Dir
-    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry     // a name into buf (never . or ..); null after the last
-    close_dir: fn(d: Dir)
-    lstat: fn(path: string) -> IoError!FileInfo                 // does not follow a final symlink
-    truncate: fn(f: File, size: u64) -> IoError!()
-    sync: fn(f: File) -> IoError!()                             // flushes the file to the device
-    cwd: fn(buf: []u8) -> IoError!usize                         // the working directory into buf; InvalidInput if too small
-    canonical: fn(path: string, buf: []u8) -> IoError!usize     // the absolute path, symlinks, `.` and `..` resolved, into buf; InvalidInput if too small
-    read_link: fn(path: string, buf: []u8) -> IoError!usize     // a symlink's target into buf; InvalidInput if too small or not a link
-    symlink: fn(target, path: string) -> IoError!()             // creates `path`, a symlink to `target`
-    set_mode: fn(path: string, mode: u32) -> IoError!()         // the permission bits (chmod)
-    set_modified: fn(path: string, ns: i64) -> IoError!()       // the modification time, in Unix nanoseconds
+    open: fn(path: string, opts: OpenOptions) -> IoError!File,
+    close: fn(f: File),
+    read: fn(f: File, buf: []u8) -> IoError!usize,              // 0 at the end of the file
+    write: fn(f: File, bytes: []const u8) -> IoError!usize,     // may write fewer bytes
+    seek: fn(f: File, offset: i64, from: SeekFrom) -> IoError!u64,
+    stat: fn(path: string) -> IoError!FileInfo,
+    remove, make_dir, remove_dir: fn(path: string) -> IoError!(),
+    rename: fn(from, to: string) -> IoError!(),
+    open_dir: fn(path: string) -> IoError!Dir,
+    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry,    // a name into buf (never . or ..); null after the last
+    close_dir: fn(d: Dir),
+    lstat: fn(path: string) -> IoError!FileInfo,                // does not follow a final symlink
+    truncate: fn(f: File, size: u64) -> IoError!(),
+    sync: fn(f: File) -> IoError!(),                            // flushes the file to the device
+    cwd: fn(buf: []u8) -> IoError!usize,                        // the working directory into buf; InvalidInput if too small
+    canonical: fn(path: string, buf: []u8) -> IoError!usize,    // the absolute path, symlinks, `.` and `..` resolved, into buf; InvalidInput if too small
+    read_link: fn(path: string, buf: []u8) -> IoError!usize,    // a symlink's target into buf; InvalidInput if too small or not a link
+    symlink: fn(target, path: string) -> IoError!(),            // creates `path`, a symlink to `target`
+    set_mode: fn(path: string, mode: u32) -> IoError!(),        // the permission bits (chmod)
+    set_modified: fn(path: string, ns: i64) -> IoError!(),      // the modification time, in Unix nanoseconds
 }
 ```
 
 and its `Net` (TCP) is:
 
 ```
-Socket, Listener :: struct { pub handle: i64 }  // handles
-Shutdown :: union { Read, Write, Both }
+Socket   :: struct { pub handle: i64 }          // handles
+Listener :: struct { pub handle: i64 }
+Shutdown :: enum { Read, Write, Both }
 Net :: effect {
-    connect: fn(host: string, port: u16) -> IoError!Socket
-    listen: fn(host: string, port: u16) -> IoError!Listener     // port 0: any free port
-    local_port: fn(l: Listener) -> IoError!u16
-    accept: fn(l: Listener) -> IoError!Socket
-    send: fn(s: Socket, bytes: []const u8) -> IoError!usize       // may send fewer bytes
-    recv: fn(s: Socket, buf: []u8) -> IoError!usize               // 0 once the peer has closed
-    close: fn(s: Socket)
-    close_listener: fn(l: Listener)
-    shutdown: fn(s: Socket, how: Shutdown) -> IoError!()
-    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!()   // null: wait forever; a call that times out gives TimedOut
-    peer: fn(s: Socket, buf: []u8) -> IoError!usize                    // "host:port" into buf; InvalidInput if too small
+    connect: fn(host: string, port: u16) -> IoError!Socket,
+    listen: fn(host: string, port: u16) -> IoError!Listener,    // port 0: any free port
+    local_port: fn(l: Listener) -> IoError!u16,
+    accept: fn(l: Listener) -> IoError!Socket,
+    send: fn(s: Socket, bytes: []const u8) -> IoError!usize,      // may send fewer bytes
+    recv: fn(s: Socket, buf: []u8) -> IoError!usize,              // 0 once the peer has closed
+    close: fn(s: Socket),
+    close_listener: fn(l: Listener),
+    shutdown: fn(s: Socket, how: Shutdown) -> IoError!(),
+    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!(),  // null: wait forever; a call that times out gives TimedOut
+    peer: fn(s: Socket, buf: []u8) -> IoError!usize,                   // "host:port" into buf; InvalidInput if too small
 }
 ```
 
@@ -3297,26 +3387,26 @@ and its `Proc` (child processes) is:
 
 ```
 Child :: struct { pub handle: i64 }              // a started child process
-Stdio :: union { Inherit, Null, Pipe }          // what a child's standard stream is connected to
-Stream :: union { Stdout, Stderr }
+Stdio :: enum { Inherit, Null, Pipe }          // what a child's standard stream is connected to
+Stream :: enum { Stdout, Stderr }
 SpawnOptions :: struct {
-    pub stdin, stdout, stderr: Stdio = .Inherit
-    pub dir: ?string = null                     // the child's working directory; null: ours
-    pub env: []const string = empty_slice(string)   // changes to the environment, in order: "NAME=value" sets, "NAME" removes
-    pub clear_env: bool = false                 // the changes apply to an empty environment instead of ours
-    pub group: bool = false                     // the child leads a process group of its own (a job object on Windows)
-    pub program: ?string = null                 // the file to run; null: argv[0]. Then argv[0] is only the name the child sees
+    pub stdin, stdout, stderr: Stdio = .Inherit,
+    pub dir: ?string = null,                    // the child's working directory; null: ours
+    pub env: []const string = empty_slice(string),  // changes to the environment, in order: "NAME=value" sets, "NAME" removes
+    pub clear_env: bool = false,                // the changes apply to an empty environment instead of ours
+    pub group: bool = false,                    // the child leads a process group of its own (a job object on Windows)
+    pub program: ?string = null,                // the file to run; null: argv[0]. Then argv[0] is only the name the child sees
 }
-Chunk :: struct { pub from: Stream; pub len: usize }
-ExitStatus :: union { Exited: u32, Signaled: i32 }   // its exit code, or the signal that ended it
+Chunk :: struct { pub from: Stream, pub len: usize }
+ExitStatus :: enum { Exited(u32), Signaled(i32) }   // its exit code, or the signal that ended it
 Proc :: effect {
-    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child   // the program (`program`, else argv[0]) without a separator is looked up in PATH
-    write: fn(c: Child, bytes: []const u8) -> IoError!usize     // to a piped stdin; may write fewer bytes
-    close_in: fn(c: Child)                                       // the child sees the end of its input
-    read: fn(c: Child, buf: []u8) -> IoError!?Chunk              // from whichever piped output has data; null once all have ended
-    wait: fn(c: Child) -> IoError!ExitStatus                     // closes our ends of its pipes, waits, releases the child
-    try_wait: fn(c: Child) -> IoError!?ExitStatus                // null while the child runs; a status releases it as `wait` does
-    kill: fn(c: Child) -> IoError!()                             // ends it at once; it must still be waited for
+    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child,  // the program (`program`, else argv[0]) without a separator is looked up in PATH
+    write: fn(c: Child, bytes: []const u8) -> IoError!usize,    // to a piped stdin; may write fewer bytes
+    close_in: fn(c: Child),                                      // the child sees the end of its input
+    read: fn(c: Child, buf: []u8) -> IoError!?Chunk,             // from whichever piped output has data; null once all have ended
+    wait: fn(c: Child) -> IoError!ExitStatus,                    // closes our ends of its pipes, waits, releases the child
+    try_wait: fn(c: Child) -> IoError!?ExitStatus,               // null while the child runs; a status releases it as `wait` does
+    kill: fn(c: Child) -> IoError!(),                            // ends it at once; it must still be waited for
 }
 ```
 
@@ -3400,7 +3490,7 @@ Modules follow the core library's conventions, so that learning one teaches the 
 
 - **Names.** A module is named by its subject as a noun (`std/time`, `std/path`), never `util` or `misc`. Functions are named by what they produce or do; a function and its allocating variant differ by a documented suffix or module, not by overloading.
 - **Text and bytes out.** An operation that produces text or bytes has a form writing into a caller-supplied buffer (returning the used part, trapping only on a documented size precondition) or appending to a `List(u8)`; a form that allocates its result performs `Alloc` and returns a `[]u8`, released with `free`. Running out of memory is `Alloc.exhausted` (§15.2), never a variant of a module's error union.
-- **Text in.** Parsers take a `string` and return `E!T` with an error union whose variants carry the position of the problem.
+- **Text in.** Parsers take a `string` and return `E!T` with an error enum whose variants carry the position of the problem.
 - **Containers** capture the current allocator at construction and allocate from it afterwards, as `List` does (§21.5); their growing functions perform `Alloc` for `Alloc.exhausted`. A function that grows a container it owns without performing `Alloc` installs `trapping(c.allocator())` around the growth.
 - **Sequences** are produced by iterators (`Yield`, §13) rather than by returning allocated arrays, unless the caller asks for a collection.
 - **Effects.** A replaceable service (logging, randomness, time) is an effect or a handler of an ambient effect, so callers and tests can substitute it with `with`. A module that talks to the world (a client or a server) does so through the ambient effects, so its programs run against the test handlers too.
@@ -3446,7 +3536,7 @@ An implementation adds no compile errors of its own and makes none optional: a p
 
 A compile error is reported by a diagnostic, written for the programmer in the terms of the program:
 
-1. **Where.** Its location is the smallest piece of text that breaks the rule: the operator, the argument, the name, not the whole statement. Further locations the explanation needs (the parameter an argument does not fit, the earlier declaration of a name) are attached to it.
+1. **Where.** Its location is the smallest piece of text that breaks the rule: the operator, the argument, the name, not the whole expression. Further locations the explanation needs (the parameter an argument does not fit, the earlier declaration of a name) are attached to it.
 2. **What.** One sentence naming the rule broken, in terms of the program: the names, types and effects involved, and what was expected where it differs from what was found. A rule that a reader may not know is cited by its section.
 3. **How to fix it, when the rule decides.** When the rule leaves one way to write what was meant (`is` for `==`, `Fs.open` for a bare `open`, `_ = f()` for an ignored result), the diagnostic says it, and tools may apply it. When there are several, it may name each. When the intent cannot be known, it says nothing rather than guess.
 4. **Each mistake once.** An implementation continues after an error so that independent errors are reported together, but does not report what follows only from an earlier error (uses of a declaration that failed, a type unknown because of an error), and reports a mistake in a generic body once, not per instantiation.
@@ -3456,7 +3546,7 @@ A compile error is reported by a diagnostic, written for the programmer in the t
 
 A diagnostic explains the program in terms of Gamma. Its suggestions come from the program (its declarations, the names in scope, the expected type, the import that would make a name resolve) and from this specification (the rule broken and the alternative it states). Nothing else is consulted:
 
-- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5), octal by leading zero (§2.5.1) and integer limits written as members of the type, `T.MAX` and `T.MIN` in any case (§5.2). Any other foreign syntax gets the diagnostic the text earns as Gamma.
+- **Other languages.** Their notation is recognized only where this specification replaced a widespread notation and names the replacement: `==`, `!=`, `&&` and `||` (§2.6), `!` as negation (§10.2), `=` as a comparison (§C.5), octal by leading zero (§2.5.1), integer limits written in another case (`u8.MAX`) or as members of a type that has none (`usize.max`, §5.2), and a postfix `?` on a result (§10.3). Any other foreign syntax gets the diagnostic the text earns as Gamma.
 - **Characters.** A character that is not part of the language is reported by its code point (§2.1). A diagnostic does not say what it looks like (a Greek question mark for `;`, a typographic quote, a non-breaking space): the code point identifies it, and what it resembles depends on the font.
 
 *Rationale.* Guesses from outside the language need tables that are never complete (every look-alike character, every other language's syntax), must be maintained forever, and mislead when they guess wrong. The rules of this specification are finite, and a diagnostic that rests on one can be checked against it.
@@ -3467,7 +3557,7 @@ Compiling needs memory and time, so some sizes have bounds. Each is a minimum th
 
 | Quantity | At least |
 | --- | --- |
-| Nesting of brackets, blocks, statements and other syntax | 64 levels |
+| Nesting of brackets, blocks, sequences and other syntax | 64 levels |
 | Postfix operations applied in a row to one operand (`a.b.c(…)[i]!…`) | 100 000 |
 | Magnitude of the exponent of a float literal (§2.5.2) | 100 000 |
 | Steps of one compile-time evaluation (§17.3) | 10⁷, or `#fuel(n)` |
@@ -3482,12 +3572,12 @@ One bound is a rule rather than a limit, since the target's address space decide
 
 ## Appendix A. Grammar
 
-This grammar is normative. Notation is that of §1.2. Terminals in `'quotes'`. `NL` is a significant newline or `;` (§2.8). Lexical productions are in §2. The quoted words `'needs'`, `'handler'`, `'foreign'`, `'where'`, `'on'`, `'const'`, `'test'` and `'bench'` are contextual keywords (§2.4): identifiers except where the grammar uses them. `ATTR` is an attribute name and `INTRINSIC` an intrinsic name (§2.7); each is one token, `#` or `@` and the identifier together, so `'#global'` is the attribute name `global`. Where the grammar is ambiguous, the disambiguation rules listed in §A.7 apply. In every brace-delimited list (blocks, struct fields, union variants, effect operations, handler clauses, match arms, foreign members, top-level `when` bodies), the `NL` after the last element may be omitted, so short bodies fit on one line: `handler Log { log(l, m) => {} }`.
+This grammar is normative. Notation is that of §1.2. Terminals in `'quotes'`. Newlines are whitespace (§2.8): every separator appears in the grammar as `';'` or `','`. Lexical productions are in §2. The quoted words `'needs'`, `'handler'`, `'foreign'`, `'where'`, `'on'`, `'const'`, `'test'` and `'bench'` are contextual keywords (§2.4): identifiers except where the grammar uses them. `ATTR` is an attribute name and `INTRINSIC` an intrinsic name (§2.7); each is one token, `#` or `@` and the identifier together, so `'#global'` is the attribute name `global`. Where the grammar is ambiguous, the disambiguation rules listed in §A.7 apply. Every comma-separated list in braces or parentheses may end with a `,`, and the `;` or `,` after an element that begins with a block-like form may be left out (§A.7, rule 8), so short bodies fit on one line: `handler Log { log(l, m) => {} }`.
 
 ### A.1 Files and declarations
 
 ```
-file          = { NL } [ top_decl { NL { NL } top_decl } { NL } ]   // the last NL may be omitted
+file          = { top_decl }                                    // no separators (§2.8)
 
 top_decl      = { attribute } [ visibility ] binding
               | 'when' expr top_block { 'else' 'when' expr top_block } [ 'else' top_block ]
@@ -3495,19 +3585,22 @@ top_decl      = { attribute } [ visibility ] binding
               | 'test' STRING block
               | 'bench' STRING block
               | intrinsic_call                                  // @static_assert(...)
-top_block     = '{' { NL } { top_decl NL { NL } } '}'
+top_block     = '{' { top_decl } '}'
 
-binding       = IDENT '::' expr
+binding       = IDENT '::' expr                                 // immutable
+              | IDENT ':' type ':' expr                         // immutable, typed
               | IDENT '.' IDENT '::' fn_lit                     // top level only: §3.4
-              | IDENT ':' type '=' expr                         // only inside functions or with #global
-              | IDENT ':=' expr                                 // only inside functions
-              | ident_list ( '::' | ':=' ) expr                 // destructuring
-              | ident_list ':' type ( ':' | '=' ) expr
-ident_list    = IDENT ',' IDENT { ',' IDENT }
+              | IDENT ':' type '=' expr                         // mutable: only inside functions, or with #global
+              | IDENT ':=' expr                                 // mutable: only inside functions
+              | pattern ( '::' | ':=' ) expr                    // destructuring (§4.5) or a binding condition (§8.2)
+              | pattern ':' type ( ':' | '=' ) expr
+              | pattern ':=' expr 'else' expr                   // §4.5; the pattern is refutable
 visibility    = 'pub' [ '(' 'package' ')' ]                    // `package` is an identifier here
 
 attribute     = ATTR [ '(' [ expr % ',' ] ')' ]
 ```
+
+The `expr` of a binding extends over level 10 and tighter (§7.3): a binding stops at `;`, `,`, a closing bracket, and, for a binding condition, the `and` that joins condition parts (§A.7, rule 2).
 
 ### A.2 Types
 
@@ -3519,7 +3612,7 @@ prefix_type   = '?' prefix_type
               | '^' [ 'const' ] prefix_type
               | '[' ']' [ 'const' ] prefix_type
               | '[' '^' ']' [ 'const' ] prefix_type
-              | '[' expr ']' prefix_type                        // [N]T; [E]T when expr names an enum type (§5.6.1)
+              | '[' expr ']' prefix_type                        // [N]T; [E]T when expr names a simple enum (§5.6.1)
               | '#simd' '[' expr ']' prefix_type                // a vector (§5.6.2)
               | '#vec' '[' expr ']' prefix_type                 // a math vector (§5.6.3)
               | '#soa' '[' [ expr ] ']' [ 'const' ] prefix_type   // stored by field (§5.6.4)
@@ -3527,32 +3620,33 @@ prefix_type   = '?' prefix_type
               | { attribute } '^' fn_type                       // #callconv (§19.2)
               | fn_type
               | tuple_type
-              | struct_lit | union_lit | effect_lit
+              | struct_lit | enum_lit | union_lit | effect_lit
               | 'cont' '(' type ')'
               | postfix_expr                                    // names, m.T, G(args)
 fn_type       = 'fn' '(' [ fn_type_param % ',' ] ')' [ '->' type ] [ needs ]
 fn_type_param = [ IDENT { ',' IDENT } ':' ] type | '...'                       // '...' only in foreign
 tuple_type    = '(' ')' | '(' type ',' ')' | '(' type ',' type { ',' type } [ ',' ] ')'
-              | '(' IDENT ':' type { ',' IDENT ':' type } [ ',' ] ')'
 needs         = 'needs' effect_set | 'needs' 'not'               // 'needs not': foreign functions only (§19.2)
 effect_set    = effect_ref { '+' effect_ref }                   // also an effect-set argument (§16.6)
 effect_ref    = postfix_expr                                    // Log, Yield(T), m.Net, Sched(Out), Io, E
 
-struct_lit    = { attribute } 'struct' [ '(' param_list ')' ] [ where_clause ] '{' { NL } [ field_decl { ( ',' | NL ) { NL } field_decl } ] { NL } '}'
-field_decl    = [ visibility ] [ 'using' ] IDENT { ',' IDENT } ':' type [ '=' expr ]
-              | { attribute } field_decl
-              | 'when' expr '{' { field_decl NL } '}' [ 'else' '{' { field_decl NL } '}' ]
-union_lit     = { attribute } 'union' [ '(' type ')' | '(' param_list ')' ] [ where_clause ]
-                '{' { NL } [ variant { ( ',' | NL ) { NL } variant } ] { NL } [ ',' ] { NL } '}'
-variant       = IDENT [ ':' type ] [ '=' expr ]
+struct_lit    = { attribute } 'struct' [ '(' param_list ')' ] [ where_clause ] '{' [ field % ',' [ ',' ] ] '}'
+union_lit     = { attribute } 'union' [ '(' param_list ')' ] '{' [ field % ',' [ ',' ] ] '}'   // untagged (§5.11.1)
+field         = { attribute } [ visibility ] [ 'using' ] IDENT { ',' IDENT } ':' type [ '=' expr ]
+              | 'when' expr '{' [ field % ',' [ ',' ] ] '}' [ 'else' '{' [ field % ',' [ ',' ] ] '}' ]
+enum_lit      = { attribute } 'enum' [ '(' param_list ')' ] [ type ] [ where_clause ]
+                '{' [ variant % ',' [ ',' ] ] '}'                // [ type ]: the tag type (§5.11)
+variant       = IDENT [ '(' payload ')' ] [ '=' expr ]
               | '..' type
-              | 'when' expr '{' { variant ( ',' | NL ) } '}' [ 'else' '{' { variant ( ',' | NL ) } '}' ]
-effect_lit    = 'effect' [ '(' param_list ')' ] '{' { NL } { op_decl NL { NL } } '}'
+              | 'when' expr '{' [ variant % ',' [ ',' ] ] '}' [ 'else' '{' [ variant % ',' [ ',' ] ] '}' ]
+payload       = type % ','                                      // one type, or a tuple of them
+              | ( IDENT { ',' IDENT } ':' type ) % ','            // an anonymous struct
+effect_lit    = 'effect' [ '(' param_list ')' ] '{' [ op_decl % ',' [ ',' ] ] '}'
 op_decl       = IDENT ':' ( 'fn' | 'esc' | 'ctl' ) '(' [ param_list ] ')' [ '->' type ] [ '=' expr ]
 where_clause  = 'where' ( IDENT '(' type ')' ) % ','
 ```
 
-In the parameter lists of `struct`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:` alone; `const` is not allowed there. `union(T)` with a single type argument sets the tag type; `union(P: type, …)` with named parameters declares a generic union.
+In the parameter lists of `struct`, `enum`, `union` and `effect` literals and of generic handler declarations every parameter is compile-time, so parameters are declared with `:` alone; `const` is not allowed there. A field or payload group `a, b: T` declares several names of one type: the names of a group end at its `:`.
 
 ### A.3 Functions and handlers
 
@@ -3562,54 +3656,50 @@ fn_body       = block | '=>' expr
 param_list    = param % ','
 param         = [ 'const' ] IDENT { ',' IDENT } [ ':' [ '..' ] type ] [ '=' expr ]  // 'const' compile-time (§16.5); ': ..' rest (§11.2)
 
-handler_lit   = 'handler' effect_ref '{' { NL } { clause NL { NL } } '}'
-handler_decl  = 'handler' [ '(' param_list ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' { NL } { clause NL { NL } } '}'
-clause        = IDENT '(' [ IDENT % ',' ] ')' '=>' ( expr | block )
+handler_lit   = 'handler' effect_ref '{' [ clause % ',' [ ',' ] ] '}'
+handler_decl  = 'handler' [ '(' param_list ')' ] effect_ref 'for' type [ 'needs' effect_set ] '{' [ clause % ',' [ ',' ] ] '}'
+clause        = IDENT '(' [ IDENT % ',' ] ')' '=>' seq
 
-foreign_block = 'foreign' STRING '{' { NL } { foreign_member NL { NL } } '}'
+foreign_block = 'foreign' STRING '{' { foreign_member } '}'       // no separators (§2.8)
 foreign_member= { attribute } IDENT '::' fn_type
               | { attribute } '#global' IDENT ':' type
 import_expr   = 'import' STRING
 ```
 
-### A.4 Statements
+### A.4 Sequences and blocks
 
 ```
-block         = '{' { NL } [ stmt { NL { NL } stmt } ] { NL } '}'
-stmt          = { attribute } binding                           // §20.2 rejects attributes that do not apply
-              | place_list assign_op expr
-              | '_' '=' expr
-              | defer_stmt
-              | when_stmt
-              | [ label ] while_stmt
-              | [ label ] for_stmt
-              | 'return' [ expr ]
-              | 'break' [ IDENT ] [ expr ]
-              | 'continue' [ IDENT ]
-              | pattern ':=' expr 'else' expr                     // §4.5; not a plain name
-              | intrinsic_call
-              | block                                             // a nested scope
-              | expr
-when_stmt     = 'when' expr block [ 'else' ( block | when_stmt ) ]
-place_list    = expr { ',' expr }
+seq           = expr { ';' expr }                               // right-assoc (§8.1)
+block         = '{' [ seq [ ';' ] ] '}'
+expr          = { attribute } binding                           // §20.2 rejects attributes that do not apply
+              | logic_expr assign_op logic_expr                 // left: a place, a parenthesized list of places, or `_` (§4.7)
+              | ( 'defer' | 'errdefer' ) expr
+              | when_expr
+              | logic_expr
+when_expr     = 'when' expr block [ 'else' ( block | when_expr ) ]
 assign_op     = '=' | '+=' | '-=' | '*=' | '/=' | '%=' | '<<=' | '>>=' | '&=' | '|=' | '~='
               | '+%=' | '-%=' | '*%=' | '<<%=' | '+|=' | '-|=' | '*|=' | '<<|='
-defer_stmt    = ( 'defer' | 'errdefer' ) ( block | expr | place_list assign_op expr )
 label         = IDENT ':'
-while_stmt    = 'while' cond block
-for_stmt      = 'for' pattern { ',' pattern } 'in' expr block
+while_expr    = 'while' cond block
+for_expr      = 'for' pattern { ',' pattern } 'in' expr block
 cond          = cond_part { 'and' cond_part }
-cond_part     = pattern ':=' expr | expr
+              | '(' seq ';' cond_part { 'and' cond_part } ')'    // a condition sequence (§8.2)
+cond_part     = pattern ':=' logic_expr | logic_expr
 ```
+
+`expr` is level 11 of §7.3 and `seq` level 12. The elements a sequence may hold are expressions of every kind; bindings, assignments, `defer` and `when` have type `()` (§8.1).
 
 ### A.5 Expressions
 
-Precedence levels are those of §7.3 / Appendix B; the productions from `else_expr` down to `postfix_expr` correspond to levels 11 down to 1.
+Precedence levels are those of §7.3 / Appendix B; the productions from `logic_expr` down to `postfix_expr` correspond to levels 10 down to 1.
 
 ```
-expr          = else_expr
-else_expr     = logic_expr [ 'else' ( IDENT '=>' ( expr | block ) | block | else_expr ) ]   // block: not in a head (rule 4)
-logic_expr    = not_expr { 'and' not_expr } | not_expr 'or' not_expr { 'or' not_expr }
+logic_expr    = not_expr { 'and' logic_rhs }
+              | not_expr 'or' logic_rhs { 'or' logic_rhs }      // one kind per chain, through capture bodies (§7.8)
+logic_rhs     = not_expr
+              | IDENT '=>' expr                                  // a capture (§10.4)
+              | case_block | block                              // (§10.4)
+case_block    = '{' arm % ',' [ ',' ] '}'
 not_expr      = 'not' not_expr | cmp_expr
 cmp_expr      = range_expr [ cmp_op ( range_expr | is_pattern ) ]
 cmp_op        = 'is' [ 'not' ] | [ 'not' ] 'in' | '<' | '<=' | '>' | '>='
@@ -3624,65 +3714,68 @@ add_op        = '+' | '-' | '+%' | '-%' | '+|' | '-|' | '+?' | '-?'
 mul_op        = '*' | '/' | '%' | '*%' | '*|' | '*?'
 prefix_expr   = ( '-' | '~' | '&' | '!' | 'try' ) prefix_expr
               | postfix_expr
-postfix_expr  = primary { postfix }
-postfix       = '!' | '^'
-              | '(' [ arg % ',' ] ')'
+postfix_expr  = primary { postfix }                               // no postfix after a block-like primary (rule 8)
+postfix       = '?' | '!' | '^'
+              | '(' [ arg % ',' [ ',' ] ] ')'
               | '[' expr ']'
               | '[' [ expr ] ( '..' | '..=' ) [ expr ] ']'
               | '.' IDENT | '.' INT
-              | '?' '.' IDENT | '?' '.' INT              // starts an optional chain (§10.3)
-arg           = expr | IDENT ':' expr | '..' expr                // a name is never `_` (§11.3)
+arg           = seq | IDENT ':' seq | '..' expr                   // a name is never `_` (§11.3)
 primary       = literal | IDENT | '_' | '---' | 'null' | 'true' | 'false'
-              | '(' expr ')' | tuple_expr
+              | '(' seq ')' | tuple_expr
               | '.' IDENT                                         // variant, type from context
-              | type_only                                          // ?T, ^T, []T, [N]T, fn types, struct/union/effect literals
+              | type_only                                          // ?T, ^T, []T, [N]T, fn types, struct/enum/union/effect literals
               | fn_lit | handler_lit | import_expr | foreign_block
-              | if_expr | match_expr | with_expr | [ label ] for_stmt   // for is an expression, §13.2
+              | if_expr | match_expr | block
+              | [ label ] ( while_expr | for_expr | with_expr )    // for is an expression, §13.2
               | intrinsic_call
               | jump_expr
 jump_expr     = 'return' [ expr ] | 'break' [ IDENT ] [ expr ] | 'continue' [ IDENT ]
-              | 'resume' postfix_expr [ ',' expr ]                     // all have type never
-tuple_expr    = '(' ')' | '(' arg { ',' arg } [ ',' ] ')'          // not a lone '(' expr ')'; all named or all unnamed after spreads (§5.9)
-if_expr       = 'if' cond block { 'else' 'if' cond block } [ 'else' ( block | IDENT '=>' ( block | expr ) ) ]
-match_expr    = 'match' expr '{' { NL } { arm NL { NL } } '}'
-arm           = pattern { ',' pattern } [ 'if' expr ] '=>' ( expr | block )
-with_expr     = [ label ] 'with' with_item { ',' with_item } [ 'on' expr ] block
+              | 'resume' '(' expr [ ',' expr ] ')'                // all have type never
+tuple_expr    = '(' ')' | '(' arg ',' ')' | '(' arg ',' arg { ',' arg } [ ',' ] ')'
+              | '(' IDENT ':' seq ')'                             // all named or all unnamed after spreads (§5.9)
+if_expr       = 'if' cond if_body { 'else' 'if' cond if_body } [ 'else' ( block | IDENT '=>' expr | expr ) ]
+if_body       = block | '=>' expr
+match_expr    = 'match' expr '{' [ arm % ',' [ ',' ] ] '}'
+arm           = pattern { '=>' pattern } [ 'where' expr ] '=>' seq
+with_expr     = 'with' with_item { ',' with_item } [ 'on' expr ] block
 with_item     = [ effect_set ':' ] expr
-intrinsic_call= INTRINSIC [ '(' [ arg % ',' ] ')' ]
+intrinsic_call= INTRINSIC [ '(' [ arg % ',' [ ',' ] ] ')' ]
 is_pattern    = pattern                                            // binding-free; §7.6
 ```
 
 ### A.6 Patterns
 
 ```
-pattern       = '_' | IDENT | '?' IDENT | 'null'
+pattern       = pattern_atom { '?' | '!' }                       // p? present, p! success (§9.3)
+pattern_atom  = '_' | IDENT | 'null'
               | [ '-' ] literal
               | literal_bound ( '..' | '..=' ) literal_bound
               | '!' pattern
               | '.' IDENT [ '(' pattern_args ')' ]
               | postfix_expr '.' IDENT [ '(' pattern_args ')' ]    // Shape.Circle(r), m.CONST (§9.2)
               | postfix_expr '(' field_pat % ',' ')'               // struct pattern
-              | '(' pattern_args ')'
-pattern_args  = pattern % ',' | field_pat % ','
+              | '(' pattern_args ')'                               // one pattern without ',' is grouping
+pattern_args  = pattern % ',' [ ',' ] | field_pat % ',' [ ',' ]
 field_pat     = IDENT ':' pattern | IDENT
 literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified constant
 ```
 
 ### A.7 Disambiguation rules
 
-1. **Statements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label. `IDENT ':'` followed by anything else begins a typed binding. `IDENT '::'`, `IDENT ':='` and `IDENT ','` begin bindings (or destructuring / multiple assignment, decided by the operator after the list). Otherwise the statement is an expression or assignment.
-2. **Pattern vs expression in conditions.** In `cond_part`, the parser first tries `pattern ':='`; if no `:=` follows at the same nesting depth, the part is an expression.
-3. **`!` after an operand.** In a type position (after `:` in a binding, parameter or field, after `->`, inside a function type, after `needs`), `!` is always the error-union operator. In an expression position, a `!` directly after an operand is ambiguous between the postfix unwrap `x!` and the error-union type `E!T`. If the token after the `!` can begin a type, the parser attempts to parse a type there; if that succeeds, it produces a single node `Bang(lhs, rhs)`, and otherwise the postfix unwrap `lhs!`. Name resolution decides a `Bang`: if `lhs` denotes a type it is `E!T`; otherwise it is `lhs!` followed by the postfix operators of `rhs`, whose leading parenthesized part is reinterpreted as an argument list (so `x!(a)` calls the unwrapped value). An attempted type parse fails on `x![i]`, `x!?.f` and `x!.f`, so those simply unwrap and continue. When the rhs is a type but `lhs` is a value (`x!?u8`), resolution reports an error.
-4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, union, effect or handler literal, a function literal with a block body, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.)
+1. **Elements beginning with an identifier.** `IDENT ':'` followed by `for`, `while` or `with` is a label. `IDENT ':'` followed by anything else begins a typed binding. Otherwise an element is parsed as an expression, and if `:=`, `::`, `:` or an assignment operator follows it at the same bracket depth, what was parsed is reinterpreted as a pattern (for a binding) or a place (for an assignment); a parenthesized list before `=` is a list of places, before `:=` or `::` a list pattern (§4.5, §4.7).
+2. **Conditions.** In `cond_part`, the parser first tries `pattern ':='`; if no `:=` follows at the same nesting depth, the part is an expression. In a condition, an `and` at the condition's own depth always joins two parts, so the initializer of a binding condition that uses `and` is parenthesized: `if v? := (a and b) { … }`.
+3. **`!` after an operand.** In a type position (after `:` in a binding, parameter or field, after `->`, inside a function type, after `needs`), `!` is always the error-union operator. In an expression position, a `!` directly after an operand is ambiguous between the postfix unwrap `x!` and the error-union type `E!T`. If the token after the `!` can begin a type, the parser attempts to parse a type there; if that succeeds, it produces a single node `Bang(lhs, rhs)`, and otherwise the postfix unwrap `lhs!`. Name resolution decides a `Bang`: if `lhs` denotes a type it is `E!T`; otherwise it is `lhs!` followed by the postfix operators of `rhs`, whose leading parenthesized part is reinterpreted as an argument list (so `x!(a)` calls the unwrapped value). An attempted type parse fails on `x![i]` and `x!.f`, so those simply unwrap and continue. When the rhs is a type but `lhs` is a value (`x!?u8`), resolution reports an error. A `?` after an operand is always the postfix unwrap, since `?` begins a type only as a prefix.
+4. **`{` after a head.** In the heads of `if`, `while`, `for … in`, `match`, `with` and `when`, the first `{` at the head's own bracket depth always begins the body. Any construct containing a `{` — a struct, enum, union, effect or handler literal, a function literal with a block body, a block, a case block, or an `if`, `match`, `with` or `for` expression — must be parenthesized when it appears in such a head. (Construction uses `( )`, so this rarely matters.)
 5. **`fn` types vs literals.** In an expression position, `fn(...)` followed by `{`, `=>`, or `-> T {` / `-> T =>` (after an optional effect set and `where` clause) is a literal; otherwise it is a type.
-6. **`else` dispatch.** See §7.3.
+6. **After `or`, `and` and `else`.** See §7.3. In particular, a `{` after `or` or `and` begins a case block if its first element is a pattern followed by `=>` or `where`, and a block otherwise.
 7. **`..` in arguments** is spread (§11.4). Ranges with missing bounds exist only inside index brackets.
-8. **Match arms.** A newline at the end of a match arm always ends it (§2.8).
+8. **Block-like elements.** An element of a sequence, or an item of a comma-separated list, that begins with `if`, `match`, `while`, `for` or `with` (or a label before one), with `when`, with `defer` or `errdefer` directly followed by `{`, or with a block `{`, ends at the `}` that closes that form; the `;` or `,` after it may be left out, and no operator or postfix continues it. So may the `,` after a match arm, case or handler clause whose body is such an element. Elsewhere, a block, an `if`, `match`, `while`, `for` or `with` used as an operand takes no postfix operators: `{ … }.x` is an error, and `(if c => a else b).x` is written with parentheses (§2.8, §8.1).
 9. **`is` right operand.** The right operand of `is`/`is not` is parsed as an expression; if it contains `_` or a variant name without its required payload, it is reinterpreted as a binding-free pattern (§7.6).
-10. **`resume k, v`** parses `k` as a postfix expression, so `resume self.next()` resumes the continuation that `self.next()` returns; a `,` after it introduces the value, which extends as far as an expression can.
-11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the statement (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.
+10. **Arms.** In a match arm or a case, after each `=>` the parser tries a pattern followed by `=>` or `where`; if one is found, it is another alternative of the arm, and otherwise what follows is the arm's body (§8.6).
+11. **Labels in `break` and `continue`.** In `break IDENT …` and `continue IDENT`, the identifier is a label if a `while`, `for` or `with` carrying that label lexically encloses the expression (labels are visible inside handler literal clauses written within the labeled construct, but not inside function literals or nested functions). Otherwise, for `break`, the identifier begins the value operand. `break` and `return` take an operand exactly when the next token can begin an expression.
 12. **Type prefixes before a call.** A prefix type operator (`?`, `^`, `^const`, `[]`, `[N]`, `[_]`, `[^]`, with or without `const`) applies to the postfix expression that follows it, including calls: `?List(u8)` is `?(List(u8))`. If name resolution finds that the final call of that operand is not the application of a generic type (it is a construction or conversion, so it produces a value, not a type), the call is instead applied to the whole prefixed type: `?i32(5)` is `(?i32)(5)` and `[3]u8(1, 2, 3)` is `([3]u8)(1, 2, 3)`. Postfix operations after such a construction apply to the constructed value: `[3]u8(1, 2, 3)[0]` is `(([3]u8)(1, 2, 3))[0]`.
-13. **Attributes.** Newlines directly after an attribute are not significant, so an attribute may be written on its own line before the declaration, field or literal it modifies.
+13. **Top-level declarations** follow one another without separators. A declaration ends where its initializer cannot continue: no declaration begins with a token that can continue an expression (an identifier, `#`, `@`, `pub`, `when`, `handler`, `test` and `bench` cannot follow an operand).
 
 ---
 
@@ -3692,7 +3785,7 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 
 | Level | Operators | Associativity | Notes |
 | --- | --- | --- | --- |
-| 1 | `x!` `x^` `f(…)` `a[i]` `a[i..j]` `.name` `.0` `?.name` | left | postfix |
+| 1 | `x?` `x!` `x^` `f(…)` `a[i]` `a[i..j]` `.name` `.0` | left | postfix; `x?` unwraps an optional, `x!` a result |
 | 2 | `-x` `~x` `&x` `!e` `try x` | prefix | `!e` makes an error value |
 | 3 | `*` `/` `%` `*%` `*\|` `*?` | left | `/` and `%` have no flavors |
 | 4 | `+` `-` `+%` `+\|` `+?` `-%` `-\|` `-?` | left | |
@@ -3701,31 +3794,33 @@ literal_bound = [ '-' ] literal | postfix_expr '.' IDENT           // qualified 
 | 7 | `..` `..=` | none | |
 | 8 | `is` `is not` `in` `not in` `<` `<=` `>` `>=` | none | never chain |
 | 9 | `not` | prefix | |
-| 10 | `and` `or` | left | one operator kind per chain: mixing requires parentheses |
-| 11 | `x else y`, `x else e => y` | right | `try x else y` unparenthesized is an error |
+| 10 | `and` `or`, with captures `x or e => y`, `x and v => y` and case blocks | left | one operator kind per chain: mixing requires parentheses; `try x or y` unparenthesized is an error |
+| 11 | `p := e`, `p :: e`, `p: T = e`, `p: T : e`, `p := e else d`, `=` and compound assignment | none | type `()` |
+| 12 | `a; b` | right | sequence |
+
+`,` separates list items and is not an operator. A body after `=>` and the operand of `return` or `break` extend to the next `;`, `,`, `else` or closing bracket.
 
 Type operators: prefix `?`, `^`, `^const`, `[]`, `[]const`, `[N]`, `[^]`, `[^]const` apply to the whole type that follows; infix `!` is right-associative and looser than all of them.
-
-Assignment (`=` and compound forms) is a statement.
 
 ### B.2 Sigils
 
 | Sigil | Story | Forms |
 | --- | --- | --- |
-| `?` | maybe absent | `?T`, `x?.f`, `+?` |
-| `!` | may have failed; insists it did not | `E!T`, `!e`, `x!` |
+| `?` | maybe absent; insists it is not | `?T`, `x?`, the pattern `p?`, `+?` |
+| `!` | may have failed; insists it did not | `E!T`, `!e`, `x!`, the patterns `p!` and `!p` |
 | `^` | pointer | `^T`, `^const T`, `[^]T`, `^fn`, `x^` |
-| `:` | naming | `x: T`, `x := e`, `x :: e`, `label:` |
-| `=>` | maps to | expression bodies, match arms, handler clauses, `else e =>` |
+| `:` | naming | `x: T`, `x := e`, `x :: e`, `x: T : e`, `label:` |
+| `=>` | maps to | expression bodies, `if c =>`, match arms and their alternatives, handler clauses, captures `or e =>` and `and v =>` |
+| `;` / `,` | then / and also | the sequence `a; b`; the items of a list |
 | `..` | span, splice | ranges `a..b`, slicing `a[i..]`, spread `f(..t)`, rest parameters `args: ..A` |
 | `@` / `#` | intrinsic / attribute | `@size_of(T)`, `#packed` |
 | `---` | don't care | uninitialized plain data |
 
 ### B.3 Keywords
 
-**Reserved (31):** `and` `break` `continue` `ctl` `defer` `effect` `else` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`.
+**Reserved (32):** `and` `break` `continue` `ctl` `defer` `effect` `else` `enum` `errdefer` `esc` `false` `fn` `for` `if` `import` `in` `is` `match` `not` `null` `or` `pub` `resume` `return` `struct` `true` `try` `union` `using` `when` `while` `with`.
 
-**Contextual:** `const` (after `^`, `[]`, `[^]`), `on` (in `with`), `where` (after a signature or type parameters), `needs` (after a signature's parameters or result type), `handler` (before an effect reference), `foreign` (before a string literal), `test` and `bench` (top-level). `type` and `cont` are predeclared, reserved type names.
+**Contextual:** `const` (after `^`, `[]`, `[^]`), `on` (in `with`), `where` (after a signature or type parameters, and after a match arm's pattern), `needs` (after a signature's parameters or result type), `handler` (before an effect reference), `foreign` (before a string literal), `test` and `bench` (top-level). `type` and `cont` are predeclared, reserved type names.
 
 ### B.4 Build modes
 
@@ -3757,13 +3852,13 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 
 ### C.2 P1 — Data is bytes you can lay out
 
-- **C layout by default** for structs, unions and pointers; `?^T` is a nullable C pointer (§5.10.4, §5.12). Tagged unions, optionals of non-pointers, slices and tuples stay out of foreign signatures, where their layouts would be a promise to C (§19.1).
+- **C layout by default** for structs, unions and pointers; `?^T` is a nullable C pointer (§5.10.4, §5.12). Enums, optionals of non-pointers, slices and tuples stay out of foreign signatures, where their layouts would be a promise to C (§19.1).
 - **Values copy bitwise and own nothing.** There are no destructors, move semantics or copy constructors (§15.4); cleanup is explicit, structured by `defer` and `errdefer` (§8.8). Ownership tracking would make Gamma a different language; Debug builds tag allocations, poison freed memory and detect leaks instead (§18.3).
 - **Vectors are arrays with lane-wise operators** (§5.6.2). Their layout is fixed (the array of the lanes, aligned to its size), so they are plain data like any array. They are the way to apply an operator to many values in one instruction; ordinary arrays have no arithmetic, since `+` on an array of any length would be a loop (P2). Lane comparisons are methods that give masks, so `is` keeps its one meaning (C.5).
 - **Math vectors are arrays with element-wise operators** (§5.6.3): the layout of `[N]T`, so they belong in C structs and buffers, and at most four elements, so an operator is at most four scalar operations. They differ from vectors in what they promise: a vector promises one instruction and an alignment, a math vector a C layout. Both follow the same operator rules.
 - **Structure-of-arrays is a layout of arrays and slices** (§5.6.4): one array per field, the layout of the parallel arrays a C program would declare. Indexing gives the element by value and fields of elements as places, so no element needs an address it does not have.
 - **Arbitrary-width integers** (`u1` … `u128`, as C23's `_BitInt` up to the widths machines compute with) make protocol fields and bit manipulation exact, with storage rules that keep them addressable; packing is opt-in through `#bits` structs, whose layout is fully specified, unlike C bitfields (§5.2, §5.10.5).
-- **`---` only for plain data.** Reading uninitialized integers gives an unspecified value, never UB; types with invariants (`bool`, unions, pointers) must be initialized, so forgetting to cannot create an invalid value (§4.4, §5.19).
+- **`---` only for plain data.** Reading uninitialized integers gives an unspecified value, never UB; types with invariants (`bool`, enums, pointers) must be initialized, so forgetting to cannot create an invalid value (§4.4, §5.19).
 - **One-shot continuations on caller-provided stacks.** Multi-shot continuations would copy stacks and break pointers into them. One-shot ones allocate nothing and keep every pointer valid (§14). This is also where the effects of Gamma stop: it covers exactly the one-shot uses of algebraic effects — generators, async I/O and schedulers, early exit, dependency injection — and leaves out the multi-shot ones, such as backtracking by re-running a continuation.
 - **Threads follow the C11 memory model**, with atomics as intrinsics (§19.6). Existing knowledge and tools apply unchanged.
 
@@ -3793,18 +3888,18 @@ A Gamma signature `fn(path: string) -> LoadError!Config needs Alloc + Fs` says w
 
 ### C.5 P4 — Mistakes are rejected, not interpreted
 
-- **Equality is the word `is`.** `=` is only assignment, so `if x = 0` cannot be written. Words describe logic (`and`, `or`, `not`, `is`, `in`), sigils describe shapes: `?` maybe absent, `!` may have failed, `^` a pointer, each telling one story across types, operators and unwrapping (§B.2). Freeing `!` from "not" lets it mean "failed" everywhere. A word always gives `bool`, so vectors compare lanes with methods (`v.lanes_eq(w)`) and `is` on vectors compares them whole (§5.6.2).
+- **Equality is the word `is`.** `=` is only assignment, so `if x = 0` cannot be written. Words describe logic (`and`, `or`, `not`, `is`, `in`), sigils describe shapes: `?` maybe absent, `!` may have failed, `^` a pointer, each telling one story across types, operators and unwrapping (§B.2). Freeing `!` from "not" lets it mean "failed" everywhere, and `?` and `!` each unwrap only their own type (§10.3). `and` and `or` say "if it succeeded, go on" and "if it failed, try this", for a `bool` as for an optional or a result, and they never turn one kind into another (§7.8); the comparison words always give `bool`, so vectors compare lanes with methods (`v.lanes_eq(w)`) and `is` on vectors compares them whole (§5.6.2).
 - **Precedence errors instead of precedence rules.** Mixing `and` with `or`, different bitwise operators, or shifts with arithmetic requires parentheses; comparisons do not chain (§7.3). These are the precedences programmers most often misremember; Gamma rejects the ambiguous text rather than choosing a meaning for it. Binary `~` is exclusive-or, since `^` is the pointer sigil and pointers are far more common than XOR.
 - **No null by default.** Every pointer kind is non-null; `?^T` is nullable and costs nothing extra. Optionals and results mirror each other and wrap implicitly, so success paths read like plain code (§10).
-- **Unions are tagged and matches exhaustive** (§8.6). Integers become enums only through `from_tag`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
+- **Enums are tagged unions, and matches are exhaustive** (§8.6). Integers become enums only through `from_tag`, which checks, because values arriving from C or the network may be out of range. A table indexed by an enum is `[E]T`, built by naming every variant, so it cannot miss an entry or list one against the wrong variant, and indexing it cannot go out of range (§5.6.1).
 - **Arithmetic is never undefined.** Overflow without a check gives an unspecified value, so an optimizer cannot use overflow to delete a program's own safety checks; undefined behavior is confined to a closed list of memory and concurrency errors that cannot be checked cheaply (§18.4). The overflow flavors are spelled by the sigil story: `+%` wraps, `+|` saturates, `+?` gives an optional; their method forms follow the conversions, where `wrap`, `sat` and `checked` name the flavors and the plain name is checked (`x.to(T)`, `x.wrap(T)`, `x.checked(T)`; `x.pow(n)`, `x.pow_checked(n)`).
 - **Literals are typed by inference, not defaults.** `count := 0` takes its type from how `count` is used, and a literal that does not fit its type is an error, not a wrap (§6.1). Only a literal that nothing constrains falls back: to `usize` if it counts or positions something (a range bound, a length, an index, a shift amount), otherwise `i32` or `f64`.
 - **A dead pointer is rejected where its death is certain.** Using a value after a `free` or a scope end that it certainly points into is a compile error (§15.6). The rule follows one body and the core functions' signatures and needs no annotations; it does not try to prove the rest safe, which is what Safe builds are for (§18.7).
 - **`usize` is not `u64`.** Code correct on a 64-bit target must not silently break on a 32-bit one (§5.1).
 - **Ignored results must be discarded explicitly** (`_ = f()`), so an unhandled error is always visible in the source (§7.14).
-- **Struct construction is by name only**, so reordering fields can never silently change a constructor's meaning, and `S(x)` with one positional argument is always a conversion (§7.11).
+- **Struct construction is by name only**, so reordering fields can never silently change a constructor's meaning (§7.11).
 - **No octal-by-leading-zero, no implicit string concatenation, no fallthrough, no truthiness.** Each is a classic C bug with no compensating benefit.
-- **Newlines end statements** except where a line obviously continues; inside `( )` and `[ ]` newlines are ignored (§2.8).
+- **Separators are written, not inferred.** Newlines are whitespace; `;` sequences and `,` lists (§2.8). No rule depends on where a line breaks, so a long expression can be broken anywhere, and a line that begins with `.`, `-` or `(` never silently joins or splits a statement.
 
 ### C.6 P5 — Every rule is local
 
@@ -3820,7 +3915,7 @@ Generic code is ordinary code with compile-time parameters, **checked once** whe
 | --- | --- |
 | Bounding a generic body | closed constraints, plus function parameters |
 | Implementation fixed per type, called directly | compile-time parameters of functions and types (a hash map's `hash` and `eq`, §16.4) |
-| Implementation chosen at run time | a struct with a vtable of `^fn` (as `Allocator`), or a tagged union |
+| Implementation chosen at run time | a struct with a vtable of `^fn` (as `Allocator`), or an enum |
 | Implementation supplied by context | effects and handlers |
 | Implementation found **implicitly** and **composed** (`Hash` for `(A, B)` from `Hash` for `A` and `B`) | deliberately absent |
 
@@ -3830,10 +3925,11 @@ The first four already exist, each with its cost and its code visible where it i
 
 ### C.7 One feature per job
 
-- **`::` names everything, `T(...)` makes everything.** A reader learns three patterns and then reads declarations, construction and control flow uniformly (§3.4, §7.11).
-- **`else` means "otherwise" everywhere**: an `if` chain, a fallback `x else d`, an error capture `else e => …`, a pattern binding `P := e else d` (§10.4, §4.5).
+- **`::` names everything, `T(...)` makes everything.** A reader learns three patterns and then reads declarations, construction and control flow uniformly (§3.4, §7.11). `T(…)` on a struct, enum variant, tuple or array always constructs, and a spread takes a value apart for it (`B(..a)`, `[N]T(..x)`); only a scalar type converts.
+- **`or` and `and` are the conditionals of values**, `if` and `match` the conditionals of code: a fallback `x or d`, a chain `x and y`, a capture `x or e => …`, a case block `x or { … }` (§10.4). `else` belongs to `if`, and to a pattern binding `P := e else d`, which leaves when the pattern does not match (§4.5).
+- **`;` sequences and `,` lists**, everywhere: a function body, a parenthesized expression and a condition are sequences; arguments, fields, variants, operations, clauses and arms are lists (§2.8).
 - **`..` means "span or splice"**: ranges and slicing, spreading arguments, rest parameters.
-- **`{ }` holds code or members**: blocks, and the bodies of `struct`, `union`, `effect` and handler literals — never a list of names. An effect set is a sum after `needs` (`needs Alloc + Out`), so a signature never ends in a brace pair next to its body (§11.1).
+- **`{ }` holds code or members**: blocks, and the bodies of `struct`, `enum`, `union`, `effect` and handler literals — never a list of names. An effect set is a sum after `needs` (`needs Alloc + Out`), so a signature never ends in a brace pair next to its body (§11.1).
 - **One mechanism for context** (effects), **one for failure the caller decides** (results), **one for iteration** (`Yield`), **one for generics** (compile-time parameters).
 - **The standard library obeys the same rules** (§22): no hidden allocation, I/O through effects, nothing that needs a mechanism the language lacks.
 
@@ -3852,7 +3948,9 @@ The first four already exist, each with its cost and its code visible where it i
 | A default literal type without inference | P4 | `i := 0; while i < xs.len` would fail or wrap |
 | `T(x)` succeeding when the *value* is provably in range | P5 | legality would depend on the compiler's analysis |
 | Binding inferred type arguments by position | P5 | which argument binds which parameter would depend on counting them |
-| Case-sensitive line continuation (`.lower` continues, `.Upper` does not) | P4 | would make naming conventions part of the grammar |
+| Case-sensitive grammar (`.lower` a member and `.Upper` a variant, so that `x and .name` could call a method on the success) | P4 | would make naming conventions part of the grammar; `x and v => v.name` names the value instead |
+| Significant newlines | P4 | made the meaning of a line depend on the one before it, with exceptions for lines that obviously continue; `;` and `,` say it instead (§2.8) |
+| A postfix `?` that propagates, or `?.` that chains | one feature per job | `try` propagates and `and` chains, on optionals and results alike; `x?` keeps one meaning, the unwrap of an optional (§10.3) |
 | Separating effects with `,` like constraints, or constraints with `+` like effects | one feature per job | they are different things. An effect set is one value, a union that can be named (`Io :: Fs + Alloc`) and passed as one argument (`Sched(Out + Clock)`), where a comma would start the next argument. A `where` clause is a list of separate predicates on different types, like a parameter list, and there is nothing to name or pass (§12.3, §16.3) |
 | Effect variables in the types of run-time values | P2 | needs a run-time representation of effect rows; second-class callbacks and effect-set parameters cover the uses (C.4) |
 | Multi-shot continuations | P1 | require copying stacks; break pointers into them |
@@ -3880,7 +3978,7 @@ The first four already exist, each with its cost and its code visible where it i
 | `in` on library containers (`k in m`) | P5, one feature per job | a privilege the core's containers would have and no library container could; `m.contains(k)` reads as well and works the same way for every container |
 | More containers in the core library | §22.1 | the core holds what the language definition refers to; `List` is the one container it refers to (§21.5), and the others are library code that needs nothing a program lacks |
 | A packed set type over an enum | one feature per job | `[E]bool` is a set indexed by the enum (§5.6.1), a `#bits` struct packs named flags (§5.10.5), and the library has integer bit sets |
-| Lifting into a struct error type (the other fields from their defaults), or variant shorthand through a struct's union field (`!.Memory(e)` for `CalcError(kind: .Memory(e), pos: 0)`) | P4, P2 | a struct error's other fields are context, such as where the error happened, that the lift would make up, and the made-up value reads as a real one; a union variant adds nothing that is not there. A function that builds the error from what the site knows says what is filled in (§10.6) |
+| Lifting into a struct error type (the other fields from their defaults), or variant shorthand through a struct's enum field (`!.Memory(e)` for `CalcError(kind: .Memory(e), pos: 0)`) | P4, P2 | a struct error's other fields are context, such as where the error happened, that the lift would make up, and the made-up value reads as a real one; an enum variant adds nothing that is not there. A function that builds the error from what the site knows says what is filled in (§10.6) |
 
 ### C.9 Future directions
 
