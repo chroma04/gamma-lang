@@ -19,7 +19,7 @@ Encoding and decoding write into a buffer you supply and return the part of it t
 written, or append to a `List(u8)`. Nothing else allocates, and nothing performs
 effects.
 
-## Unions
+## Enums
 
 ### `DecodeError`
 

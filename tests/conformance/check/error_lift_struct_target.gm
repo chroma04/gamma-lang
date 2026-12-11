@@ -24,7 +24,7 @@ wrapped :: fn() -> Wrapper!usize {
 }
 
 shorthand :: fn() -> PosError!() {
-    return !.Bad                          //~ ERROR needs a union type
+    return !.Bad                          //~ ERROR needs an enum type
 }
 
 explicit :: fn(at: usize) -> PosError!usize {

@@ -90,7 +90,7 @@ Zone :: struct {
 The rules of a time zone. Make one with `load`, `local`, `parse`, `from_tz_string`,
 `utc` or `fixed`; release it with `deinit`.
 
-## Unions
+## Enums
 
 ### `ZoneError`
 

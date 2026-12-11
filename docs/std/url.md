@@ -63,7 +63,7 @@ Fields:
 - `query`: The query after `?`, without the `?`.
 - `fragment`: The fragment after `#`, without the `#`.
 
-## Unions
+## Enums
 
 ### `ParseError`
 

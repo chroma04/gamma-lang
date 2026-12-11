@@ -64,7 +64,7 @@ Fields:
 - `second`: 0 to 59.
 - `nanosecond`: 0 to 999_999_999.
 
-## Unions
+## Enums
 
 ### `Weekday`
 

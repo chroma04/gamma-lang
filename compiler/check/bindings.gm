@@ -164,7 +164,7 @@ local_type_init :: fn(cx: ^FnCx, e: ^const ast.Expr) -> ?Ty needs Load {
             return null
         }
         .Effect(_) => {
-            cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs and unions can be declared (§3.5)");
+            cx.error(e.span, "an effect is declared at top level; inside a function only aliases, structs, enums and unions can be declared (§3.5)");
             return cx.s.tys.error()
         }
         .Paren(inner) => return cx.local_type_init(inner),

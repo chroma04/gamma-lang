@@ -154,6 +154,11 @@ Versions and what each kind of change means are described in
   present value, which no pattern does any more (a bare name binds the value as it is,
   and `x?` says that it tests). An incomplete `match` still points at an `x?` that left
   `null` uncovered.
+- Messages call a tagged union an enum (`cannot infer the enum type of `.A` here`,
+  `` `@variants` takes an enum type``), and an untagged union an untagged `union`; the
+  tag-type hint writes `enum u8 { … }`. `gamma doc` lists enums under "Enums", apart from
+  untagged unions. `#c_union` is not an attribute one writes: it is an error that says
+  an untagged union is `union { … }`.
 - `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
   elements at a time: about 3× faster on long slices.
 - A `break v` that gives a `with` its value is coerced to the `with`'s optional or

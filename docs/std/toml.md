@@ -138,7 +138,7 @@ Position :: struct {
 
 A line and a column, counting from 1; the column counts bytes.
 
-## Unions
+## Enums
 
 ### `Value`
 

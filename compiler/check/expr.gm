@@ -99,7 +99,7 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
         .Continue(null) => return cx.continue_expr(null, span),
         .DotIdent(name) => {
             t := expect or {
-                cx.error(span, str.format("cannot infer the union type of `.{}` here", name.name));
+                cx.error(span, str.format("cannot infer the enum type of `.{}` here", name.name));
                 return error_expr(cx.s, span)
             };
             return cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, null, span)

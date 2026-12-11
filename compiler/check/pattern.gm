@@ -420,7 +420,7 @@ path_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, args: ?[]ast.PatArg, ty: Ty
                     return cx.struct_pattern(path, t, args, ty, ctx, binds, span)
                 }
             }
-            cx.error(path.span, "expected a union type or a module before `.` in a pattern");
+            cx.error(path.span, "expected an enum type or a module before `.` in a pattern");
             return wild
         }
         .Ident(_) => return cx.struct_pattern(path, cx.type_of_name(path), args, ty, ctx, binds, span),
@@ -444,12 +444,12 @@ variant_pattern :: fn(cx: ^FnCx, u: Ty, vname: ast.Ident, args: ?[]ast.PatArg, t
             cx.error(span, c_union_match(cx.s, u));
             return wild
         }
-        d := diag.error(span, str.format("`.{}` matches a union variant, but this is `{}`", vname.name, cx.show(u)));
+        d := diag.error(span, str.format("`.{}` matches an enum variant, but this is `{}`", vname.name, cx.show(u)));
         // Results and optionals have no variants; their patterns unwrap (§9.3).
         if vname.name in ("Ok", "Err") {
-            d.add_note("a result is not a union: match its error with `!e` (or `!.Variant`) and its success value with a plain pattern, as in `!e => …` and `v => …` (§9.3)")
+            d.add_note("a result is not an enum: match its error with `!e` (or `!.Variant`) and its success value with a plain pattern, as in `!e => …` and `v => …` (§9.3)")
         } else if vname.name in ("Some", "None") {
-            d.add_note("an optional is not a union: match absence with `null` and the present value with a plain pattern, as in `null => …` and `v => …` (§9.3)")
+            d.add_note("an optional is not an enum: match absence with `null` and the present value with a plain pattern, as in `null => …` and `v => …` (§9.3)")
         }
         cx.s.emit(d);
         return wild
@@ -505,11 +505,11 @@ declare_binds :: fn(cx: ^FnCx, binds: ^const List(PatBind)) needs Load {
     for b in binds { cx.declare(b.name, .Var(b.local), b.span) }
 }
 
-/// Whether `t` is a `#c_union` type.
+/// Whether `t` is an untagged `union` type.
 is_c_union :: fn(cx: ^const FnCx, t: Ty) -> bool {
     .Adt(id, _) := cx.s.tys.kind(t) else return false;
     return cx.s.adts[id].kind is .CUnion(_)
 }
 
-/// The error for matching a value of `#c_union` type `t` (§5.11.1).
-c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format("`{}` is a `#c_union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)", s.show(t))
+/// The error for matching a value of untagged `union` type `t` (§5.11.1).
+c_union_match :: fn(s: ^Sema, t: Ty) -> string needs Alloc => str.format("`{}` is an untagged `union`: it has no tag, so it cannot be matched; read one of its fields instead (§5.11.1)", s.show(t))

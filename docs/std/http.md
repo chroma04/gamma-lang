@@ -150,7 +150,7 @@ Fields:
 - `body`: The body; append to it with `res.body.write(…)`, `res.body.extend(…)` or a
   `json.writer(&res.body)`.
 
-## Unions
+## Enums
 
 ### `Error`
 

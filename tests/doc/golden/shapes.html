@@ -39,8 +39,8 @@ c := shapes.circle(2.0)</code></pre>
 <li><a href="#Point"><code>Point</code></a></li>
 <li><a href="#Pair"><code>Pair</code></a></li>
 <li><a href="#Counter"><code>Counter</code></a></li>
-<li><a href="#Slot"><code>Slot</code></a></li>
 <li><a href="#Shape"><code>Shape</code></a></li>
+<li><a href="#Slot"><code>Slot</code></a></li>
 <li><a href="#PointRef"><code>PointRef</code></a></li>
 <li><a href="#Measure"><code>Measure</code></a></li>
 <li><a href="#Points"><code>Points</code></a></li>
@@ -106,6 +106,17 @@ c := shapes.circle(2.0)</code></pre>
     pub n: u32 = 0,
 }</code></pre>
 <p>Counts the shapes it hears about.</p>
+<h2>Enums</h2>
+<h3 id="Shape"><code>Shape</code></h3>
+<pre><code>Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
+}</code></pre>
+<p>A shape. Each variant holds its size.</p>
+<ul>
+<li><code>Circle(radius)</code> is round;</li>
+<li><code>Square(side)</code> has four equal sides.</li>
+</ul>
 <h2>Unions</h2>
 <h3 id="Slot"><code>Slot</code></h3>
 <pre><code>Slot :: union {
@@ -121,16 +132,6 @@ c := shapes.circle(2.0)</code></pre>
 <dt><code>int</code></dt>
 <dd>A whole number.</dd>
 </dl>
-<h3 id="Shape"><code>Shape</code></h3>
-<pre><code>Shape :: enum u8 {
-    Circle(f64),
-    Square(f64),
-}</code></pre>
-<p>A shape. Each variant holds its size.</p>
-<ul>
-<li><code>Circle(radius)</code> is round;</li>
-<li><code>Square(side)</code> has four equal sides.</li>
-</ul>
 <h2>Type aliases</h2>
 <h3 id="PointRef"><code>PointRef</code></h3>
 <pre><code>PointRef :: ^Point</code></pre>

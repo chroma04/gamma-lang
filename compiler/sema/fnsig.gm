@@ -41,7 +41,7 @@ namespace_owner :: fn(s: ^Sema, module: usize, name: ast.Ident, owner: string) -
     match s.resolve_decl(d) {
         .Type(t) => {
             .Adt(a, _) := s.tys.kind(t) else {
-                s.error(name.span, str.format("`{}` is not a struct or union, so it has no namespace for `{}` (§7.10)", owner, member));
+                s.error(name.span, str.format("`{}` is not a struct, enum or union, so it has no namespace for `{}` (§7.10)", owner, member));
                 return null
             };
             id = s.tys.template(a)

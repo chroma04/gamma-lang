@@ -18,16 +18,16 @@ Pair :: struct(T: type) where Eq(T) {
 Counter :: struct {
     pub n: u32 = 0,
 }
+/// A shape.
+Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
+}
 /// Where a value is stored.
 Slot :: union {
     empty: (),
     int: i64,
     float: f64,
-}
-/// A shape.
-Shape :: enum u8 {
-    Circle(f64),
-    Square(f64),
 }
 /// A pointer to a point.
 PointRef :: ^Point

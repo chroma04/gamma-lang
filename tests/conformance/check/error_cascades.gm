@@ -1,6 +1,6 @@
 //! stage: check
 // One mistake is reported once: later uses of a declaration with an error do not add errors.
-U :: enum(bool) { A, B } //~ ERROR a union's tag type must be an integer type
+U :: enum(bool) { A, B } //~ ERROR an enum's tag type must be an integer type
 g :: fn() -> i32 needs Out { print("hi\n"); return 1 }
 S :: struct { x: i32 = g() } //~ ERROR may not perform effects //~ ERROR this performs the effect `Out`
 F4 :: #simd [4]f32

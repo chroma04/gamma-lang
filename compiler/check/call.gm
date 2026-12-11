@@ -25,7 +25,7 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
     match callee.kind {
         .DotIdent(name) => {
             t := expect or {
-                cx.error(callee.span, str.format("cannot infer the union type of `.{}` here", name.name));
+                cx.error(callee.span, str.format("cannot infer the enum type of `.{}` here", name.name));
                 return error_expr(cx.s, span)
             };
             return cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, args, span)

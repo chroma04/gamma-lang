@@ -48,7 +48,7 @@ Reader :: struct {
 A cursor over `data`: `pos` is the number of bytes taken so far. Each function below
 returns `null` when fewer bytes remain than it needs, and then leaves `pos` as it was.
 
-## Unions
+## Enums
 
 ### `Endian`
 
