@@ -151,6 +151,11 @@ main :: fn() {
     try expect_int(t, "the kind of x", dig(r, "items.0.kind"), 5);
     try expect_string(t, "the detail of x", dig(r, "items.0.detail"), "i32");
     try expect_int(t, "the kind of shift", dig(r, "items.2.kind"), 2);
+    // As it is typed: `pt.` with no `;` yet, before the next statement.
+    typing := str.replace_alloc(text, "    count := 3;\n", "    pt.\n    count := 3;\n");
+    try l.change(path, 3, typing);
+    r = try l.result("textDocument/completion", at(path, 9, 7));
+    try t.expect_text("the labels while typing", "x,y,shift", names_of(elements(field(r, "items")), "label"));
     try l.shutdown();
     return
 }
