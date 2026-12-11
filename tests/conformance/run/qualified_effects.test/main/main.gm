@@ -3,10 +3,11 @@ eff :: import "../eff"
 work :: fn() needs eff.Log { eff.Log.log(1); eff.Log.log(2) }
 gen :: fn() needs eff.Gen(i32) { eff.Gen.emit(-4) }
 main :: fn() needs Out {
-    total: u32 = 0
+    total: u32 = 0;
     with (handler eff.Log { log(n) => { total += n } }) { work() }
-    c := eff.Counter(total: 10)
+    c := eff.Counter(total: 10);
     with &c { work() }
     with (handler eff.Gen(i32) { emit(x) => print("emit {}\n", x) }) { gen() }
     print("{} {}\n", total, c.total)
 }
+// syntax: revised

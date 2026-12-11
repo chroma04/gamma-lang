@@ -1,42 +1,42 @@
 Log :: effect {
-    log: fn(msg: string)
+    log: fn(msg: string),
 }
 
 Fail :: effect {
-    fail: esc(code: i32) -> never
+    fail: esc(code: i32) -> never,
 }
 
 Choice :: effect {
-    pick: esc(n: u32) -> u32
+    pick: esc(n: u32) -> u32,
 }
 
 inner :: fn(depth: u32) -> u32 needs Log + Fail {
-    defer Log.log("inner defer")
-    Log.log("inner start")
+    defer Log.log("inner defer");
+    Log.log("inner start");
     if depth is 0 { Fail.fail(42) }
     return inner(depth - 1) + 1
 }
 
 middle :: fn(depth: u32) -> u32 needs Log + Fail {
-    defer Log.log("middle defer")
-    errdefer Log.log("middle errdefer")
+    defer Log.log("middle defer");
+    errdefer Log.log("middle errdefer");
     return inner(depth) * 2
 }
 
 run_nested :: fn() needs Out {
     outer :: handler Log {
-        log(m) => print("outer: {}\n", m)
-    }
+        log(m) => print("outer: {}\n", m),
+    };
     with outer {
-        quiet_count := 0
+        quiet_count := 0;
         inner_h :: handler Log {
             log(m) => {
-                quiet_count += 1
+                quiet_count += 1;
                 Log.log(m)         // goes to the enclosing (outer) handler
             }
-        }
+        };
         with inner_h {
-            Log.log("hello")
+            Log.log("hello");
             Log.log("world")
         }
         print("forwarded {}\n", quiet_count)
@@ -45,11 +45,11 @@ run_nested :: fn() needs Out {
 
 run_fail :: fn(depth: u32) -> i32 needs Out {
     printer :: handler Log {
-        log(m) => print("  {}\n", m)
-    }
+        log(m) => print("  {}\n", m),
+    };
     r := with printer, (handler Fail { fail(c) => break c }) {
         middle(depth).to(i32)
-    }
+    };
     return r
 }
 
@@ -58,14 +58,14 @@ find_first :: fn(limit: u32) -> ?u32 needs Out {
     for i in 1..limit {
         r := with (handler Choice { pick(n) => n * 2 }) {
             Choice.pick(i)
-        }
+        };
         if r > 10 { return r }
     }
     return null
 }
 
 labelled :: fn() -> u32 needs Out {
-    total: u32 = 0
+    total: u32 = 0;
     outer: for i in 0..5 {
         for j in 0..5 {
             with (handler Choice { pick(n) => { if n > 6 { break outer } else { n } } }) {
@@ -77,8 +77,9 @@ labelled :: fn() -> u32 needs Out {
 }
 
 main :: fn() needs Out {
-    run_nested()
-    print("result {}\n", run_fail(2))
-    print("find {} {}\n", find_first(10), find_first(3))
+    run_nested();
+    print("result {}\n", run_fail(2));
+    print("find {} {}\n", find_first(10), find_first(3));
     print("labelled {}\n", labelled())
 }
+// syntax: revised

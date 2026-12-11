@@ -2,8 +2,8 @@
 hm :: import "std/collections/hash_map"
 
 pub Registry :: struct(T: type) {
-    items: List(T)
-    names: hm.HashMap(string, u16)
+    items: List(T),
+    names: hm.HashMap(string, u16),
 }
 
 pub registry :: fn(T: type) -> Registry(T) needs Alloc {
@@ -11,16 +11,16 @@ pub registry :: fn(T: type) -> Registry(T) needs Alloc {
 }
 
 pub deinit :: fn(T: type, r: ^Registry(T)) {
-    r.items.deinit()
+    r.items.deinit();
     r.names.deinit()
 }
 
 /// Adds `v` under `name` and returns its id; adding a name twice traps.
 pub add :: fn(T: type, r: ^Registry(T), name: string, v: T) -> u16 needs Alloc {
     if r.names.contains(name) { trap("duplicate registry name") }
-    id := r.items.items.len.to(u16)
-    r.items.push(v)
-    r.names.put(name, id)
+    id := r.items.items.len.to(u16);
+    r.items.push(v);
+    r.names.put(name, id);
     return id
 }
 
@@ -37,3 +37,4 @@ pub view :: fn(T: type, r: ^const Registry(T), id: u16) -> ?^const T {
 }
 
 pub len :: fn(T: type, r: ^const Registry(T)) -> usize => r.items.items.len
+// syntax: revised

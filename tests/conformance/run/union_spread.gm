@@ -1,20 +1,20 @@
 // A union includes the variants of others with `..E` (§5.11), and their values lift into it
 // variant by variant: in `try`, in `return !e` and in the coercion of a result (§10.6), also
 // for generic unions and in compile-time evaluation.
-ReadError :: union { NotFound: string, Denied, Io: IoError }
-ParseError :: union { BadDigit: usize, Empty }
-LoadError :: union { ..ReadError, ..ParseError, Missing }
+ReadError :: enum { NotFound(string), Denied, Io(IoError) }
+ParseError :: enum { BadDigit(usize), Empty }
+LoadError :: enum { ..ReadError, ..ParseError, Missing }
 
 // Spread variants follow the variants before them; a spread union includes what it spreads.
-Inner :: union { X, Y: u8 }
-Outer :: union { Z, ..Inner }
-Outermost :: union {
-    ..Outer
-    Last: string
+Inner :: enum { X, Y(u8) }
+Outer :: enum { Z, ..Inner }
+Outermost :: enum {
+    ..Outer,
+    Last(string),
 }
 
-Gen :: union(T: type) { None, Some: T }
-Wide :: union(T: type) { ..Gen(T), Other }
+Gen :: enum(T: type) { None, Some(T) }
+Wide :: enum(T: type) { ..Gen(T), Other }
 
 read :: fn(ok: u8) -> ReadError!string {
     if ok is 0 { return !.NotFound("cfg") }
@@ -24,7 +24,7 @@ read :: fn(ok: u8) -> ReadError!string {
 
 parse :: fn(s: string) -> ParseError!u32 {
     if s.len is 0 { return !.Empty }
-    n: u32 = 0
+    n: u32 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n * 10 + u32(c - '0')
@@ -33,9 +33,9 @@ parse :: fn(s: string) -> ParseError!u32 {
 }
 
 load :: fn(ok: u8, extra: string) -> LoadError!u32 {
-    text := try read(ok)
-    n := try parse(text)
-    m := try parse(extra)
+    text := try read(ok);
+    n := try parse(text);
+    m := try parse(extra);
     if m is 7 { return !ParseError.Empty }
     return n + m
 }
@@ -60,12 +60,13 @@ AT_COMPILE_TIME :: outer(0)
 
 main :: fn() needs Out {
     for ok in 0..3 { print("{}\n", load(ok.to(u8), "1")) }
-    print("{} {} {}\n", load(2, "x1"), load(2, ""), load(2, "7"))
-    print("{} {}\n", direct(0), direct(2))
-    e: LoadError = .Missing
-    print("{} {} {}\n", e, e.tag(), LoadError.BadDigit(2).tag())
-    print("{} {} {}\n", outer(0), outer(1), outer(4))
-    print("{} {}\n", outermost(0), Outermost.Last("end"))
-    print("{}\n", AT_COMPILE_TIME)
+    print("{} {} {}\n", load(2, "x1"), load(2, ""), load(2, "7"));
+    print("{} {}\n", direct(0), direct(2));
+    e: LoadError = .Missing;
+    print("{} {} {}\n", e, e.tag(), LoadError.BadDigit(2).tag());
+    print("{} {} {}\n", outer(0), outer(1), outer(4));
+    print("{} {}\n", outermost(0), Outermost.Last("end"));
+    print("{}\n", AT_COMPILE_TIME);
     print("{} {}\n", pick(.Some(9)), pick(.None))
 }
+// syntax: revised

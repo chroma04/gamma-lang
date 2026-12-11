@@ -4,8 +4,9 @@
 release :: fn(s: []u8) needs Alloc { free(s) }
 
 main :: fn() needs Out + Alloc {
-    s := make(u8, 8)
-    release(s)
-    print("freed once\n")
+    s := make(u8, 8);
+    release(s);
+    print("freed once\n");
     release(s)
 }
+// syntax: revised

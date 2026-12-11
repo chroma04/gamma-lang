@@ -2,70 +2,70 @@
 arena :: import "std/arena"
 str :: import "std/str"
 
-Value :: union {
-    Text: string
-    Items: []const string
-    Flag: bool
+Value :: enum {
+    Text(string),
+    Items([]const string),
+    Flag(bool),
 }
 
-Node :: union {
-    Text: string
-    Var: string
-    If: IfNode
-    Each: EachNode
+Node :: enum {
+    Text(string),
+    Var(string),
+    If(IfNode),
+    Each(EachNode),
 }
 
 IfNode :: struct { cond: string, body: []Node }
 EachNode :: struct { list: string, name: string, body: []Node }
 
-TplError :: union {
-    Unclosed: string
-    Stray: string
-    BadTag: string
+TplError :: enum {
+    Unclosed(string),
+    Stray(string),
+    BadTag(string),
 }
 
-RenderError :: union { Unbound: string, NotAList: string }
+RenderError :: enum { Unbound(string), NotAList(string) }
 
 Emit :: effect { put: fn(s: string) }
 Scope :: effect { lookup: fn(name: string) -> ?Value }
 Fail :: effect { fail: esc(e: RenderError) -> never }
 
 Parser :: struct {
-    src: string
-    pos: usize = 0
+    src: string,
+    pos: usize = 0,
 }
 
 // Parses nodes until the closing tag `{{/close}}` (or the end of input when `close` is empty).
 parse_nodes :: fn(p: ^Parser, close: string) -> TplError![]Node needs Alloc {
-    nodes := list(Node)
+    nodes := list(Node);
     while p.pos < p.src.len {
-        rest := p.src[p.pos..]
-        open := str.find(rest, "{{") else {
-            nodes.push(Node.Text(rest))
-            p.pos = p.src.len
+        rest := p.src[p.pos..];
+        open := str.find(rest, "{{") or {
+            nodes.push(Node.Text(rest));
+            p.pos = p.src.len;
             break
-        }
+        };
         if open > 0 { nodes.push(Node.Text(rest[0..open])) }
-        after := rest[open + 2..]
-        end := str.find(after, "}}") else return !.BadTag(after)
-        tag := str.trim(after[0..end])
-        p.pos += open + 2 + end + 2
+        after := rest[open + 2..];
+        end := str.find(after, "}}") or return !.BadTag(after);
+        tag := str.trim(after[0..end]);
+        p.pos += open + 2 + end + 2;
         if tag.len > 0 and tag[0] is '/' {
             if tag[1..] is close { return nodes.items }
             return !.Stray(tag)
         }
         if tag.len > 0 and tag[0] is '#' {
-            words := [4]string(fill: "")
-            n: usize = 0
+            words := [4]string(fill: "");
+            n: usize = 0;
             for w in str.fields(tag[1..]) {
                 if n < words.len { words[n] = w }
                 n += 1
             }
             if words[0] is "if" and n is 2 {
-                body := try parse_nodes(p, "if")
+                body := try parse_nodes(p, "if");
                 nodes.push(Node.If(IfNode(cond: words[1], body: body)))
             } else if words[0] is "each" and n is 4 and words[2] is "as" {
-                body := try parse_nodes(p, "each")
+                body := try parse_nodes(p, "each");
                 nodes.push(Node.Each(EachNode(list: words[1], name: words[3], body: body)))
             } else {
                 return !.BadTag(tag)
@@ -79,33 +79,33 @@ parse_nodes :: fn(p: ^Parser, close: string) -> TplError![]Node needs Alloc {
 }
 
 truthy :: fn(v: Value) -> bool => match v {
-    .Text(s) => s.len > 0
-    .Items(xs) => xs.len > 0
-    .Flag(b) => b
+    .Text(s) => s.len > 0,
+    .Items(xs) => xs.len > 0,
+    .Flag(b) => b,
 }
 
 render :: fn(nodes: []const Node) needs Emit + Scope + Fail {
     for n in nodes {
         match n {
-            .Text(t) => Emit.put(t)
+            .Text(t) => Emit.put(t),
             .Var(name) => {
-                v := Scope.lookup(name) else Fail.fail(.Unbound(name))
+                v := Scope.lookup(name) or Fail.fail(.Unbound(name));
                 match v {
-                    .Text(s) => Emit.put(s)
-                    .Flag(b) => Emit.put(if b { "yes" } else { "no" })
-                    .Items(_) => Fail.fail(.NotAList(name))
+                    .Text(s) => Emit.put(s),
+                    .Flag(b) => Emit.put(if b { "yes" } else { "no" }),
+                    .Items(_) => Fail.fail(.NotAList(name)),
                 }
             }
             .If(node) => {
-                v := Scope.lookup(node.cond) else Fail.fail(.Unbound(node.cond))
+                v := Scope.lookup(node.cond) or Fail.fail(.Unbound(node.cond));
                 if truthy(v) { render(node.body) }
             }
             .Each(node) => {
-                v := Scope.lookup(node.list) else Fail.fail(.Unbound(node.list))
+                v := Scope.lookup(node.list) or Fail.fail(.Unbound(node.list));
                 items := match v {
-                    .Items(xs) => xs
-                    _ => Fail.fail(.NotAList(node.list))
-                }
+                    .Items(xs) => xs,
+                    _ => Fail.fail(.NotAList(node.list)),
+                };
                 for i, item in enumerate(items) {
                     layer :: handler Scope {
                         lookup(name) => if name is node.name {
@@ -115,7 +115,7 @@ render :: fn(nodes: []const Node) needs Emit + Scope + Fail {
                         } else {
                             Scope.lookup(name)
                         }
-                    }
+                    };
                     with layer { render(node.body) }
                 }
             }
@@ -131,55 +131,56 @@ handler Emit for ^Sink needs Alloc {
 }
 
 Globals :: struct {
-    title: string
-    names: []const string
-    admin: bool
+    title: string,
+    names: []const string,
+    admin: bool,
 }
 
 handler Scope for ^const Globals {
     lookup(self, name) => match name {
-        "title" => Value.Text(self.title)
-        "names" => Value.Items(self.names)
-        "admin" => Value.Flag(self.admin)
-        "empty" => Value.Text("")
-        _ => null
+        "title" => Value.Text(self.title),
+        "names" => Value.Items(self.names),
+        "admin" => Value.Flag(self.admin),
+        "empty" => Value.Text(""),
+        _ => null,
     }
 }
 
 try_render :: fn(src: string, g: ^const Globals) needs Out + Alloc {
-    a := arena.new()
-    defer a.deinit()
-    p := Parser(src: src)
-    nodes := with a.allocator() { parse_nodes(&p, "") } else e => {
+    a := arena.new();
+    defer a.deinit();
+    p := Parser(src: src);
+    nodes := (with a.allocator() { parse_nodes(&p, "") }) or e => {
         match e {
-            .Unclosed(t) => print("template error: unclosed {}\n", t)
-            .Stray(t) => print("template error: stray {}\n", t)
-            .BadTag(t) => print("template error: bad tag {}\n", t)
+            .Unclosed(t) => print("template error: unclosed {}\n", t),
+            .Stray(t) => print("template error: stray {}\n", t),
+            .BadTag(t) => print("template error: bad tag {}\n", t),
         }
         return
-    }
-    sink := Sink(out: list(u8))
-    defer sink.out.deinit()
-    failure: ?RenderError = null
-    with &sink, g, (handler Fail { fail(e) => { failure = e
+    };
+    sink := Sink(out: list(u8));
+    defer sink.out.deinit();
+    failure: ?RenderError = null;
+    with &sink, g, (handler Fail { fail(e) => { failure = e;
         break } }) {
         render(nodes)
     }
-    if f := failure {
+    if f? := failure {
         print("render error: {}\n", f)
     }
     print("---\n{}\n---\n", sink.out.items)
 }
 
 main :: fn() needs Out + Alloc {
-    names := [_]string("ada", "grace", "alan")
-    g := Globals(title: "Pioneers", names: names[..], admin: true)
-    try_render("<h1>{{title}}</h1>\n{{#each names as n}}{{@first}} {{n}};\n{{/each}}{{#if admin}}admin mode{{/if}}", &g)
-    try_render("{{#if empty}}hidden{{/if}}[{{ title }}]", &g)
-    try_render("{{missing}}", &g)
-    try_render("{{#each title as x}}{{/each}}", &g)
-    try_render("{{#if admin}}never closed", &g)
-    try_render("stray {{/if}}", &g)
-    try_render("{{#bogus a}}", &g)
+    names := [_]string("ada", "grace", "alan");
+    g := Globals(title: "Pioneers", names: names[..], admin: true);
+    try_render("<h1>{{title}}</h1>\n{{#each names as n}}{{@first}} {{n}};\n{{/each}}{{#if admin}}admin mode{{/if}}", &g);
+    try_render("{{#if empty}}hidden{{/if}}[{{ title }}]", &g);
+    try_render("{{missing}}", &g);
+    try_render("{{#each title as x}}{{/each}}", &g);
+    try_render("{{#if admin}}never closed", &g);
+    try_render("stray {{/if}}", &g);
+    try_render("{{#bogus a}}", &g);
     try_render("oops {{title", &g)
 }
+// syntax: revised

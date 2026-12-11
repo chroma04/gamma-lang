@@ -2,24 +2,24 @@
 c :: import "std/c"
 
 DivT :: struct {
-    quot: c.c_int
-    rem: c.c_int
+    quot: c.c_int,
+    rem: c.c_int,
 }
 
 LDivT :: struct {
-    quot: c.c_long
-    rem: c.c_long
+    quot: c.c_long,
+    rem: c.c_long,
 }
 
 // C's `double complex` is passed like this struct on the supported targets.
 Complex :: struct {
-    re: f64
-    im: f64
+    re: f64,
+    im: f64,
 }
 
 ComplexF :: struct {
-    re: f32
-    im: f32
+    re: f32,
+    im: f32,
 }
 
 libc :: foreign "c" {
@@ -40,42 +40,42 @@ libm :: foreign "m" {
 
 // Integers and floats mixed, nested structs and arrays.
 Pair :: struct {
-    a: u8
-    b: f32
+    a: u8,
+    b: f32,
 }
 
 Mixed :: struct {
-    id: u16
-    p: Pair
-    xs: [3]i16
-    ok: bool
+    id: u16,
+    p: Pair,
+    xs: [3]i16,
+    ok: bool,
 }
 
 // Larger than two registers: passed in memory.
 Big :: struct {
-    v: [6]u64
-    tag: u8
+    v: [6]u64,
+    tag: u8,
 }
 
-Word :: #c_union union {
-    as_u32: u32
-    as_f32: f32
+Word :: union {
+    as_u32: u32,
+    as_f32: f32,
 }
 
 Flags :: #bits(u8) struct {
-    a, b: bool
-    n: u6
+    a, b: bool,
+    n: u6,
 }
 
 Packed :: #packed struct {
-    a: u8
-    b: u32
-    c: u16
+    a: u8,
+    b: u32,
+    c: u16,
 }
 
 Aligned :: #align(16) struct {
-    x: u8
-    #align(8) y: u8
+    x: u8,
+    #align(8) y: u8,
 }
 
 #export("gm_test_layout")
@@ -93,9 +93,9 @@ scale_mixed :: fn(m: Mixed, scale: f64) -> Mixed {
 
 #export("gm_test_big")
 reverse_big :: fn(b: Big) -> Big {
-    r := b
+    r := b;
     for i in 0..6 { r.v[i] = b.v[5 - i] }
-    r.tag = b.tag + 1
+    r.tag = b.tag + 1;
     return r
 }
 
@@ -108,28 +108,29 @@ apply :: fn(f: ^fn(z: Complex) -> Complex, z: Complex) -> Complex => f(z)
 swap_parts :: fn(z: Complex) -> Complex => Complex(re: z.im, im: z.re)
 
 main :: fn() needs Out {
-    d := libc.div(17, 5)
-    print("div {} {}\n", d.quot, d.rem)
-    l := libc.ldiv(-1000000007, 10)
-    print("ldiv {} {}\n", l.quot, l.rem)
-    z := Complex(re: 3.0, im: 4.0)
-    print("cabs {}\n", libm.cabs(z))
-    w := libm.conj(z)
-    print("conj {} {}\n", w.re, w.im)
+    d := libc.div(17, 5);
+    print("div {} {}\n", d.quot, d.rem);
+    l := libc.ldiv(-1000000007, 10);
+    print("ldiv {} {}\n", l.quot, l.rem);
+    z := Complex(re: 3.0, im: 4.0);
+    print("cabs {}\n", libm.cabs(z));
+    w := libm.conj(z);
+    print("conj {} {}\n", w.re, w.im);
     // On s390x a `float complex` travels as two floats in separate registers, which a struct
     // of two floats does not.
-    when target.arch is .S390x {
+    when @target.arch is .S390x {
         print("cabsf 10\n")
     } else {
         print("cabsf {}\n", libm.cabsf(ComplexF(re: 6.0, im: 8.0)))
     }
-    m := libc.gm_test_mix(Mixed(id: 41, p: Pair(a: 21, b: 1.5), xs: [3]i16(1, -2, 3), ok: false), 3.0)
-    print("mixed {} {} {} {} {}\n", m.id, m.p.a, m.p.b, m.xs, m.ok)
-    b := libc.gm_test_big(Big(v: [6]u64(1, 2, 3, 4, 5, 6), tag: 9))
-    print("big {} {}\n", b.v, b.tag)
-    print("word {}\n", libc.gm_test_word(Word(as_u32: 7), Flags(a: true, b: false, n: 5)))
-    pk := libc.gm_test_layout(Packed(a: 1, b: 50000, c: 7), Aligned(x: 2, y: 3))
-    print("layout {} {} {} {}\n", pk.a, pk.b, pk.c, @size_of(Packed))
-    s := apply(swap_parts, z)
+    m := libc.gm_test_mix(Mixed(id: 41, p: Pair(a: 21, b: 1.5), xs: [3]i16(1, -2, 3), ok: false), 3.0);
+    print("mixed {} {} {} {} {}\n", m.id, m.p.a, m.p.b, m.xs, m.ok);
+    b := libc.gm_test_big(Big(v: [6]u64(1, 2, 3, 4, 5, 6), tag: 9));
+    print("big {} {}\n", b.v, b.tag);
+    print("word {}\n", libc.gm_test_word(Word(as_u32: 7), Flags(a: true, b: false, n: 5)));
+    pk := libc.gm_test_layout(Packed(a: 1, b: 50000, c: 7), Aligned(x: 2, y: 3));
+    print("layout {} {} {} {}\n", pk.a, pk.b, pk.c, @size_of(Packed));
+    s := apply(swap_parts, z);
     print("apply {} {}\n", s.re, s.im)
 }
+// syntax: revised

@@ -25,62 +25,62 @@ io :: import "std/io"
 str :: import "std/str"
 
 Road :: struct {
-    to: u32
-    length: u64
+    to: u32,
+    length: u64,
 }
 
 /// The places and roads of a map. Names point into the text of the map.
 Map :: struct {
-    names: List(string)
-    index: hm.HashMap(string, u32)
-    roads: List(List(Road))
+    names: List(string),
+    index: hm.HashMap(string, u32),
+    roads: List(List(Road)),
 }
 
 new_map :: fn() -> Map needs Alloc => Map(names: list(string), index: hm.hash_map(string, u32), roads: list(List(Road)))
 
 deinit :: fn(m: ^Map) {
     for i in 0..m.roads.len { m.roads[i].deinit() }
-    m.roads.deinit()
-    m.names.deinit()
+    m.roads.deinit();
+    m.names.deinit();
     m.index.deinit()
 }
 
 /// The index of place `name`, added if it is new.
 place :: fn(m: ^Map, name: string) -> u32 needs Alloc {
-    if i := m.index.get(name) { return i }
-    i := m.names.len.to(u32)
-    m.names.push(name)
-    m.index.put(name, i)
-    m.roads.push(list(Road))
+    if i? := m.index.get(name) { return i }
+    i := m.names.len.to(u32);
+    m.names.push(name);
+    m.index.put(name, i);
+    m.roads.push(list(Road));
     return i
 }
 
 /// Reads the map in `text`, or gives the number of a line it cannot read.
 parse_map :: fn(text: string) -> usize!Map needs Alloc {
-    m := new_map()
-    number: usize = 0
+    m := new_map();
+    number: usize = 0;
     for line in str.lines(text) {
-        number += 1
-        content := if i := line.index_of('#') { line[0..i] } else { line }
-        fields: [3]string = [_]string("", "", "")
-        n: usize = 0
+        number += 1;
+        content := if i? := line.index_of('#') { line[0..i] } else { line };
+        fields: [3]string = [_]string("", "", "");
+        n: usize = 0;
         for f in str.fields(content) {
             if n is 3 {
-                n = 4
+                n = 4;
                 break
             }
-            fields[n] = f
+            fields[n] = f;
             n += 1
         }
         if n is 0 { continue }
-        length := str.parse_int(u64, fields[2]) else 0
+        length := str.parse_int(u64, fields[2]) or 0;
         if n is not 3 or length is 0 {
-            m.deinit()
+            m.deinit();
             return !number
         }
-        a := place(&m, fields[0])
-        b := place(&m, fields[1])
-        m.roads[a].push(Road(to: b, length: length))
+        a := place(&m, fields[0]);
+        b := place(&m, fields[1]);
+        m.roads[a].push(Road(to: b, length: length));
         m.roads[b].push(Road(to: a, length: length))
     }
     return m
@@ -89,27 +89,27 @@ parse_map :: fn(text: string) -> usize!Map needs Alloc {
 /// The result of a search: the distance to each place (`null` if unreachable) and the
 /// place before it on a shortest route.
 Paths :: struct {
-    dist: []?u64
-    prev: []u32
+    dist: []?u64,
+    prev: []u32,
 }
 
 /// Dijkstra's algorithm from `start`.
 shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
-    n := m.names.len
-    none: ?u64 = null
-    p := Paths(dist: make_fill(n, none), prev: make_fill(n, start))
-    p.dist[start] = 0
-    queue := hp.heap((dist: u64, at: u32))
-    defer queue.deinit()
-    queue.push((dist: 0, at: start))
-    while next := queue.pop() {
+    n := m.names.len;
+    none: ?u64 = null;
+    p := Paths(dist: make_fill(n, none), prev: make_fill(n, start));
+    p.dist[start] = 0;
+    queue := hp.heap((dist: u64, at: u32));
+    defer queue.deinit();
+    queue.push((dist: 0, at: start));
+    while next? := queue.pop() {
         // An entry for a place already reached by a shorter route is out of date.
         if p.dist[next.at] is not next.dist { continue }
         for r in m.roads[next.at] {
-            d := next.dist + r.length
-            if p.dist[r.to] is null or d < p.dist[r.to]! {
-                p.dist[r.to] = d
-                p.prev[r.to] = next.at
+            d := next.dist + r.length;
+            if p.dist[r.to] is null or d < p.dist[r.to]? {
+                p.dist[r.to] = d;
+                p.prev[r.to] = next.at;
                 queue.push((dist: d, at: r.to))
             }
         }
@@ -119,10 +119,10 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
 
 /// The places of the shortest route from the search's start to `to`, in order.
 route :: fn(p: Paths, to: u32, out: ^List(u32)) needs Alloc {
-    out.clear()
-    at := to
+    out.clear();
+    at := to;
     while true {
-        out.push(at)
+        out.push(at);
         if p.prev[at] is at { break }
         at = p.prev[at]
     }
@@ -132,86 +132,87 @@ route :: fn(p: Paths, to: u32, out: ^List(u32)) needs Alloc {
 usage :: fn() needs Err => eprint("usage: routes MAP FROM [TO]\n")
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
-    args := Env.args()
+    args := Env.args();
     if args.len < 3 or args.len > 4 {
-        usage()
+        usage();
         return 2
     }
-    text := fs.read_all(args[1]) else e => {
-        eprint("routes: {}: {}\n", args[1], io.describe(e))
+    text := fs.read_all(args[1]) or e => {
+        eprint("routes: {}: {}\n", args[1], io.describe(e));
         return 2
-    }
-    defer free(text)
-    m := parse_map(text) else line => {
-        eprint("routes: {}:{}: expected two places and a length\n", args[1], line)
+    };
+    defer free(text);
+    m := parse_map(text) or line => {
+        eprint("routes: {}:{}: expected two places and a length\n", args[1], line);
         return 2
-    }
-    defer m.deinit()
-    start := m.index.get(args[2]) else {
-        eprint("routes: no place named {} on the map\n", args[2])
+    };
+    defer m.deinit();
+    start := m.index.get(args[2]) or {
+        eprint("routes: no place named {} on the map\n", args[2]);
         return 2
-    }
-    p := shortest(&m, start)
+    };
+    p := shortest(&m, start);
     defer {
-        free(p.dist)
+        free(p.dist);
         free(p.prev)
     }
     if args.len is 3 {
         // Every reachable place, nearest first (ties by name).
-        order := list(u32)
-        defer order.deinit()
+        order := list(u32);
+        defer order.deinit();
         for i in 0..m.names.len {
             if p.dist[i] is not null { order.push(i.to(u32)) }
         }
-        order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]!, m.names[i^]))
-        for i in order { print("{:>5}  {}\n", p.dist[i]!, m.names[i]) }
+        order.items.sort_by_key(fn(i: ^const u32) => (p.dist[i^]?, m.names[i^]));
+        for i in order { print("{:>5}  {}\n", p.dist[i]?, m.names[i]) }
         return 0
     }
-    goal := m.index.get(args[3]) else {
-        eprint("routes: no place named {} on the map\n", args[3])
+    goal := m.index.get(args[3]) or {
+        eprint("routes: no place named {} on the map\n", args[3]);
         return 2
-    }
-    length := p.dist[goal] else {
-        print("no route from {} to {}\n", args[2], args[3])
+    };
+    length := p.dist[goal] or {
+        print("no route from {} to {}\n", args[2], args[3]);
         return 1
-    }
-    places := list(u32)
-    defer places.deinit()
-    route(p, goal, &places)
+    };
+    places := list(u32);
+    defer places.deinit();
+    route(p, goal, &places);
     for k, i in enumerate(places.items) {
         if k > 0 { print(" -> ") }
         print("{}", m.names[i])
     }
-    print("\n{} km\n", length)
+    print("\n{} km\n", length);
     return 0
 }
 
 test "shortest routes" {
-    m := ok(parse_map("a b 7\na c 9\na f 14\nb c 10\nb d 15\nc d 11\nc f 2\nd e 6\ne f 9\n"))
-    defer m.deinit()
-    p := shortest(&m, m.index.get("a")!)
+    m := ok(parse_map("a b 7\na c 9\na f 14\nb c 10\nb d 15\nc d 11\nc f 2\nd e 6\ne f 9\n"));
+    defer m.deinit();
+    p := shortest(&m, m.index.get("a")?);
     defer {
-        free(p.dist)
+        free(p.dist);
         free(p.prev)
     }
-    expect_eq(p.dist[m.index.get("e")!], 20)                // a -> c -> f -> e
-    expect_eq(p.dist[m.index.get("f")!], 11)
-    places := list(u32)
-    defer places.deinit()
-    route(p, m.index.get("e")!, &places)
-    expect_eq(places.len, 4)
+    expect_eq(p.dist[m.index.get("e")?], 20);                // a -> c -> f -> e
+    expect_eq(p.dist[m.index.get("f")?], 11);
+    places := list(u32);
+    defer places.deinit();
+    route(p, m.index.get("e")?, &places);
+    expect_eq(places.len, 4);
     expect_eq(m.names[places[1]], "c")
 }
 
 test "unreachable places and bad lines" {
-    m := ok(parse_map("# comment\na b 1\nc d 1   # an island\n"))
-    defer m.deinit()
-    p := shortest(&m, m.index.get("a")!)
+    m := ok(parse_map("# comment\na b 1\nc d 1   # an island\n"));
+    defer m.deinit();
+    p := shortest(&m, m.index.get("a")?);
     defer {
-        free(p.dist)
+        free(p.dist);
         free(p.prev)
     }
-    expect(p.dist[m.index.get("d")!] is null)
-    expect(parse_map("a b 1\na b\n") is !2)
+    expect(p.dist[m.index.get("d")?] is null);
+    expect(parse_map("a b 1\na b\n") is !2);
     expect(parse_map("a b 0\n") is !1)
 }
+// syntax: revised

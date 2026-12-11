@@ -29,55 +29,55 @@ test "wildcards and sets" {
         (pattern: "\\*", path: "*", want: true),
         (pattern: "\\*", path: "x", want: false),
         (pattern: "a\\", path: "a\\", want: true),
-    )
+    );
     for c in cases {
         expect_eq((c.pattern, c.path, glob.matches(c.pattern, c.path)), (c.pattern, c.path, c.want))
     }
 }
 
 test "alternatives" {
-    expect(glob.matches("*.{gm,md}", "a.md"))
-    expect(glob.matches("*.{gm,md}", "a.gm"))
-    expect(not glob.matches("*.{gm,md}", "a.txt"))
-    expect(glob.matches("{a,b{c,d}}x", "bdx"))
-    expect(glob.matches("{,pre}fix", "fix"))
-    expect(glob.matches("{*.gm,README}", "README"))
-    expect(glob.matches("{a,b", "{a,b"))
+    expect(glob.matches("*.{gm,md}", "a.md"));
+    expect(glob.matches("*.{gm,md}", "a.gm"));
+    expect(not glob.matches("*.{gm,md}", "a.txt"));
+    expect(glob.matches("{a,b{c,d}}x", "bdx"));
+    expect(glob.matches("{,pre}fix", "fix"));
+    expect(glob.matches("{*.gm,README}", "README"));
+    expect(glob.matches("{a,b", "{a,b"));
     expect(glob.matches("\\{a,b}", "{a,b}"))
 }
 
 test "components and **" {
-    expect(glob.matches("src/*/x.gm", "src/a/x.gm"))
-    expect(not glob.matches("src/*/x.gm", "src/a/b/x.gm"))
-    expect(glob.matches("src/**/x.gm", "src/x.gm"))
-    expect(glob.matches("src/**/x.gm", "src/a/b/x.gm"))
-    expect(glob.matches("**/x.gm", "x.gm"))
-    expect(glob.matches("**", "a/b/c"))
-    expect(glob.matches("a/**/**/b", "a/x/b"))
-    expect(glob.matches("a//b/", "a/b"))
-    expect(glob.matches("/etc/*", "/etc/hosts"))
-    expect(not glob.matches("/etc/*", "etc/hosts"))
-    expect(not glob.matches("etc/*", "/etc/hosts"))
-    expect(not glob.matches("a**b", "a/b"))                  // `**` inside a component is `*`
+    expect(glob.matches("src/*/x.gm", "src/a/x.gm"));
+    expect(not glob.matches("src/*/x.gm", "src/a/b/x.gm"));
+    expect(glob.matches("src/**/x.gm", "src/x.gm"));
+    expect(glob.matches("src/**/x.gm", "src/a/b/x.gm"));
+    expect(glob.matches("**/x.gm", "x.gm"));
+    expect(glob.matches("**", "a/b/c"));
+    expect(glob.matches("a/**/**/b", "a/x/b"));
+    expect(glob.matches("a//b/", "a/b"));
+    expect(glob.matches("/etc/*", "/etc/hosts"));
+    expect(not glob.matches("/etc/*", "etc/hosts"));
+    expect(not glob.matches("etc/*", "/etc/hosts"));
+    expect(not glob.matches("a**b", "a/b"));                  // `**` inside a component is `*`
     expect(glob.matches("a**b", "axxb"))
 }
 
 test "hidden names" {
-    expect(not glob.matches("*", ".profile"))
-    expect(glob.matches(".*", ".profile"))
-    expect(glob.matches("*", ".profile", hidden: true))
-    expect(not glob.matches("?profile", ".profile"))
-    expect(not glob.matches("**/x", ".git/x"))
-    expect(glob.matches("**/x", ".git/x", hidden: true))
-    expect(glob.matches(".git/**", ".git/a"))
+    expect(not glob.matches("*", ".profile"));
+    expect(glob.matches(".*", ".profile"));
+    expect(glob.matches("*", ".profile", hidden: true));
+    expect(not glob.matches("?profile", ".profile"));
+    expect(not glob.matches("**/x", ".git/x"));
+    expect(glob.matches("**/x", ".git/x", hidden: true));
+    expect(glob.matches(".git/**", ".git/a"));
     expect(not glob.matches("**", "a/.b/c"))
 }
 
 // The paths `glob` finds, one per line.
 found :: fn(pattern: string, hidden: bool = false) -> []u8 needs Alloc + Fs + Test {
-    out := list(u8)
+    out := list(u8);
     for r in glob.glob(pattern, hidden: hidden) {
-        e := ok(r)
+        e := ok(r);
         out.write("{}{}\n", e.path, if e.kind is .Dir { "/" } else { "" })
     }
     return out.into_slice()
@@ -91,7 +91,7 @@ make_tree :: fn() needs Fs + Test {
 }
 
 test "finding files" {
-    make_tree()
+    make_tree();
     cases := [_](pattern: string, want: string)(
         (pattern: "p/src/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\n"),
         (pattern: "p/**/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/util/str.gm\n"),
@@ -107,37 +107,38 @@ test "finding files" {
         (pattern: "p/README.md/*", want: ""),
         (pattern: "missing", want: ""),
         (pattern: "p//src///b.gm", want: "p/src/b.gm\n"),
-    )
+    );
     for c in cases {
-        got := found(c.pattern)
-        defer free(got)
+        got := found(c.pattern);
+        defer free(got);
         expect_eq((c.pattern, string(got)), (c.pattern, c.want))
     }
-    all := found("p/**/*.gm", hidden: true)
-    defer free(all)
+    all := found("p/**/*.gm", hidden: true);
+    defer free(all);
     expect_eq(string(all), "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/.cache/x.gm\np/src/util/str.gm\n")
 }
 
 test "absolute patterns" {
-    make_tree()
-    buf: [512]u8 = ---
-    n := ok(Fs.cwd(buf[..]))
-    cwd := buf[0..n]
-    pattern := list(u8)
-    defer pattern.deinit()
-    pattern.write("{}/p/*.md", if cwd is "/" { "" } else { cwd })
-    got := found(pattern.items)
-    defer free(got)
-    want := list(u8)
-    defer want.deinit()
-    want.write("{}/p/README.md\n", if cwd is "/" { "" } else { cwd })
+    make_tree();
+    buf: [512]u8 = ---;
+    n := ok(Fs.cwd(buf[..]));
+    cwd := buf[0..n];
+    pattern := list(u8);
+    defer pattern.deinit();
+    pattern.write("{}/p/*.md", if cwd is "/" { "" } else { cwd });
+    got := found(pattern.items);
+    defer free(got);
+    want := list(u8);
+    defer want.deinit();
+    want.write("{}/p/README.md\n", if cwd is "/" { "" } else { cwd });
     expect_eq(string(got), string(want.items))
 }
 
 test "a matching path is checked by matches too" {
-    make_tree()
+    make_tree();
     for r in glob.glob("p/**/*.gm") {
-        e := ok(r)
+        e := ok(r);
         expect(glob.matches("p/**/*.gm", e.path))
     }
 }
+// syntax: revised

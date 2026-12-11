@@ -10,7 +10,7 @@
 //!
 //!     gamma run life.gm
 //!     gamma run life.gm 6 data/life-pattern.txt
-
+// syntax: revised
 fs :: import "std/fs"
 str :: import "std/str"
 
@@ -28,8 +28,8 @@ DY :: [3]usize(H - 1, 0, 1)
 /// `table[alive][neighbors]` says whether a cell is alive in the next generation. It is
 /// built from a rule string such as "B3/S23" while compiling: no effects, so it can run then.
 rule_table :: fn(rule: string) -> [2][9]bool {
-    table := [2][9]bool(fill: [9]bool(fill: false))
-    row: usize = 0
+    table := [2][9]bool(fill: [9]bool(fill: false));
+    row: usize = 0;
     for c in bytes(rule) {
         if c is 'B' {
             row = 0
@@ -50,14 +50,14 @@ GLIDER :: ".#.\n..#\n###"
 BLINKER :: "###"
 
 Grid :: struct {
-    cells: [H][W]bool
+    cells: [H][W]bool,
 }
 
 empty :: fn() -> Grid => Grid(cells: [H][W]bool(fill: [W]bool(fill: false)))
 
 /// Number of live cells among the eight neighbors of (x, y), wrapping around the edges.
 neighbors :: fn(g: ^const Grid, x, y: usize) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for dy in DY {
         for dx in DX {
             if dx is 0 and dy is 0 { continue }
@@ -69,10 +69,10 @@ neighbors :: fn(g: ^const Grid, x, y: usize) -> usize {
 
 /// The next generation; `g` is not modified.
 step :: fn(g: ^const Grid) -> Grid {
-    next := empty()
+    next := empty();
     for y in 0..H {
         for x in 0..W {
-            alive := if g.cells[y][x] { 1 } else { 0 }
+            alive := if g.cells[y][x] { 1 } else { 0 };
             next.cells[y][x] = RULE[alive][neighbors(g, x, y)]
         }
     }
@@ -80,7 +80,7 @@ step :: fn(g: ^const Grid) -> Grid {
 }
 
 population :: fn(g: ^const Grid) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for row in g.cells {
         for cell in row {
             if cell { n += 1 }
@@ -91,7 +91,7 @@ population :: fn(g: ^const Grid) -> usize {
 
 /// Draws the pattern text into the grid with its top-left corner at (ox, oy).
 stamp :: fn(g: ^Grid, text: string, ox, oy: usize) {
-    y: usize = 0
+    y: usize = 0;
     for line in str.lines(text) {
         if line.len > 0 and line[0] is '#' and line.len > 1 and line[1] is ' ' { continue }
         for x, c in enumerate(line) {
@@ -102,71 +102,71 @@ stamp :: fn(g: ^Grid, text: string, ox, oy: usize) {
 }
 
 show :: fn(g: ^const Grid, generation: usize) needs Out {
-    print("generation {} ({} alive)\n", generation, g.population())
+    print("generation {} ({} alive)\n", generation, g.population());
     for y in 0..H {
-        row: [W]u8 = ---
+        row: [W]u8 = ---;
         for x in 0..W { row[x] = if g.cells[y][x] { '#' } else { '.' } }
-        text: string = row[..]
+        text: string = row[..];
         print("{}\n", text)
     }
 }
 
 main :: fn() -> u8 needs Out + Err + Fs + Alloc + Env {
-    args := Env.args()[1..]
-    generations: usize = 4
+    args := Env.args()[1..];
+    generations: usize = 4;
     if args.len >= 1 {
-        generations = str.parse_int(usize, args[0]) else {
-            eprint("error: '{}' is not a number of generations\n", args[0])
+        generations = str.parse_int(usize, args[0]) or {
+            eprint("error: '{}' is not a number of generations\n", args[0]);
             return 1
         }
     }
-    g := empty()
+    g := empty();
     if args.len >= 2 {
-        text := fs.read_all(args[1]) else {
-            eprint("error: cannot read {}\n", args[1])
+        text := fs.read_all(args[1]) or {
+            eprint("error: cannot read {}\n", args[1]);
             return 1
-        }
-        defer free(text)
+        };
+        defer free(text);
         stamp(&g, text, 2, 2)
     } else {
-        stamp(&g, GLIDER, 1, 1)
+        stamp(&g, GLIDER, 1, 1);
         stamp(&g, BLINKER, 12, 6)
     }
-    gen: usize = 0
+    gen: usize = 0;
     while true {
-        show(&g, gen)
+        show(&g, gen);
         if gen is generations { break }
-        g = step(&g)
-        gen += 1
+        g = step(&g);
+        gen += 1;
         print("\n")
     }
     return 0
 }
 
 test "rule table is Conway's" {
-    expect(RULE[0][3])           // birth with three neighbors
-    expect(not RULE[0][2])
-    expect(RULE[1][2] and RULE[1][3])
+    expect(RULE[0][3]);           // birth with three neighbors
+    expect(not RULE[0][2]);
+    expect(RULE[1][2] and RULE[1][3]);
     expect(not RULE[1][1] and not RULE[1][4])
 }
 
 test "a blinker has period two" {
-    g := empty()
-    stamp(&g, BLINKER, 5, 5)
-    a := step(&g)
-    expect(a.cells[4][6] and a.cells[5][6] and a.cells[6][6])
-    expect_eq(a.population(), 3)
+    g := empty();
+    stamp(&g, BLINKER, 5, 5);
+    a := step(&g);
+    expect(a.cells[4][6] and a.cells[5][6] and a.cells[6][6]);
+    expect_eq(a.population(), 3);
     expect(step(&a) is g)
 }
 
 test "a glider travels diagonally and wraps around the torus" {
-    g := empty()
-    stamp(&g, GLIDER, 0, 0)
-    h := g
+    g := empty();
+    stamp(&g, GLIDER, 0, 0);
+    h := g;
     for _ in 0..4 { h = step(&h) }
-    shifted := empty()
-    stamp(&shifted, GLIDER, 1, 1)
-    expect(h is shifted)
+    shifted := empty();
+    stamp(&shifted, GLIDER, 1, 1);
+    expect(h is shifted);
     // It moves one cell diagonally every four generations, so 4 * W generations in all
     // take it around the torus (W is a multiple of H) and back to where it started.
     for _ in 0..(4 * W - 4) { h = step(&h) }
@@ -174,8 +174,8 @@ test "a glider travels diagonally and wraps around the torus" {
 }
 
 test "neighbors wrap at the corners" {
-    g := empty()
-    g.cells[H - 1][W - 1] = true
-    expect_eq(neighbors(&g, 0, 0), 1)
+    g := empty();
+    g.cells[H - 1][W - 1] = true;
+    expect_eq(neighbors(&g, 0, 0), 1);
     expect_eq(neighbors(&g, 1, 1), 0)
 }

@@ -16,30 +16,30 @@ unlock :: fn(l: ^SpinLock) {
 }
 
 Shared :: struct {
-    lk: SpinLock
-    plain: u64                 // protected by lk
-    maxseen: u32
-    bits: u32
-    parity: u32
+    lk: SpinLock,
+    plain: u64,                 // protected by lk
+    maxseen: u32,
+    bits: u32,
+    parity: u32,
 }
 
 ITER :: 500
 NT :: 4
 
 Worker :: struct {
-    sh: ^Shared
-    id: u32
+    sh: ^Shared,
+    id: u32,
 }
 
 work :: fn(w: ^Worker) needs Sys {
-    sh := w.sh
+    sh := w.sh;
     for i in 0..ITER {
-        lock(&sh.lk)
-        sh.plain += 1
-        unlock(&sh.lk)
+        lock(&sh.lk);
+        sh.plain += 1;
+        unlock(&sh.lk);
         _ = @atomic_max(&sh.maxseen, w.id * 1000 + i.wrap(u32), .Relaxed)
     }
-    _ = @atomic_or(&sh.bits, u32(1) << w.id, .SeqCst)
+    _ = @atomic_or(&sh.bits, u32(1) << w.id, .SeqCst);
     _ = @atomic_xor(&sh.parity, 1, .SeqCst)
 }
 
@@ -47,75 +47,76 @@ work :: fn(w: ^Worker) needs Sys {
 RING :: 8
 
 Ring :: struct {
-    slots: [RING]u32
-    head: u32                  // written by the producer
-    tail: u32                  // written by the consumer
-    sum: u64
-    received: u32
+    slots: [RING]u32,
+    head: u32,                  // written by the producer
+    tail: u32,                  // written by the consumer
+    sum: u64,
+    received: u32,
 }
 
 COUNT :: 300
 
 producer :: fn(r: ^Ring) needs Sys {
-    n: u32 = 0
+    n: u32 = 0;
     while n < COUNT {
-        head := @atomic_load(&r.head, .Relaxed)
-        tail := @atomic_load(&r.tail, .Acquire)
+        head := @atomic_load(&r.head, .Relaxed);
+        tail := @atomic_load(&r.tail, .Acquire);
         if head - tail is RING {
-            thread.yield_now()
+            thread.yield_now();
             continue
         }
-        r.slots[(head % RING).to(usize)] = n * n
-        @atomic_store(&r.head, head + 1, .Release)
+        r.slots[(head % RING).to(usize)] = n * n;
+        @atomic_store(&r.head, head + 1, .Release);
         n += 1
     }
 }
 
 consumer :: fn(r: ^Ring) needs Sys {
-    got: u32 = 0
+    got: u32 = 0;
     while got < COUNT {
-        tail := @atomic_load(&r.tail, .Relaxed)
-        head := @atomic_load(&r.head, .Acquire)
+        tail := @atomic_load(&r.tail, .Relaxed);
+        head := @atomic_load(&r.head, .Acquire);
         if head is tail {
-            thread.yield_now()
+            thread.yield_now();
             continue
         }
-        r.sum += u64(r.slots[(tail % RING).to(usize)])
-        @atomic_store(&r.tail, tail + 1, .Release)
+        r.sum += u64(r.slots[(tail % RING).to(usize)]);
+        @atomic_store(&r.tail, tail + 1, .Release);
         got += 1
     }
     r.received = got
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    sh := Shared(lk: SpinLock(flag: 0), plain: 0, maxseen: 0, bits: 0, parity: 0)
-    ws := [NT]Worker(fill: Worker(sh: &sh, id: 0))
-    ts: [NT]thread.Thread = ---
+    sh := Shared(lk: SpinLock(flag: 0), plain: 0, maxseen: 0, bits: 0, parity: 0);
+    ws := [NT]Worker(fill: Worker(sh: &sh, id: 0));
+    ts: [NT]thread.Thread = ---;
     for i in 0..NT {
-        ws[i] = Worker(sh: &sh, id: i.wrap(u32))
+        ws[i] = Worker(sh: &sh, id: i.wrap(u32));
         ts[i] = try thread.spawn(work, &ws[i])
     }
     for i in 0..NT { ts[i].join() }
-    print("plain counter {} (expected {})\n", sh.plain, NT * ITER)
-    print("max seen {}\n", sh.maxseen)
-    print("bits {} parity {}\n", sh.bits, sh.parity)
+    print("plain counter {} (expected {})\n", sh.plain, NT * ITER);
+    print("max seen {}\n", sh.maxseen);
+    print("bits {} parity {}\n", sh.bits, sh.parity);
 
-    ring := Ring(slots: [RING]u32(fill: 0), head: 0, tail: 0, sum: 0, received: 0)
-    p := try thread.spawn(producer, &ring)
-    c := try thread.spawn(consumer, &ring)
-    p.join()
-    c.join()
-    expected: u64 = 0
+    ring := Ring(slots: [RING]u32(fill: 0), head: 0, tail: 0, sum: 0, received: 0);
+    p := try thread.spawn(producer, &ring);
+    c := try thread.spawn(consumer, &ring);
+    p.join();
+    c.join();
+    expected: u64 = 0;
     for n in 0..COUNT { expected += u64(n) * u64(n) }
-    print("received {} sum {} (expected {})\n", ring.received, ring.sum, expected)
-    print("head {} tail {}\n", ring.head, ring.tail)
+    print("received {} sum {} (expected {})\n", ring.received, ring.sum, expected);
+    print("head {} tail {}\n", ring.head, ring.tail);
 
-    x: u32 = 10
-    old := @atomic_swap(&x, 20, .AcqRel)
-    miss := @atomic_cas(&x, 99, 1, .SeqCst, .SeqCst)
-    hit := @atomic_cas(&x, 20, 30, .SeqCst, .SeqCst)
-    @fence(.SeqCst)
-    print("swap old {} miss {} hit {} now {}\n", old, miss, hit, @atomic_load(&x, .SeqCst))
-    print("sub {} min {} and {}\n", @atomic_sub(&x, 5, .Relaxed), @atomic_min(&x, 7, .Relaxed), @atomic_and(&x, 0b110, .Relaxed))
+    x: u32 = 10;
+    old := @atomic_swap(&x, 20, .AcqRel);
+    miss := @atomic_cas(&x, 99, 1, .SeqCst, .SeqCst);
+    hit := @atomic_cas(&x, 20, 30, .SeqCst, .SeqCst);
+    @fence(.SeqCst);
+    print("swap old {} miss {} hit {} now {}\n", old, miss, hit, @atomic_load(&x, .SeqCst));
+    print("sub {} min {} and {}\n", @atomic_sub(&x, 5, .Relaxed), @atomic_min(&x, 7, .Relaxed), @atomic_and(&x, 0b110, .Relaxed));
     print("final {}\n", x)
 }
+// syntax: revised

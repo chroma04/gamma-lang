@@ -4,7 +4,8 @@
 Vec3 :: #vec [3]f32
 
 main :: fn() needs Out {
-    v := Vec3(1, 2, 3)
-    i: usize = 3
+    v := Vec3(1, 2, 3);
+    i: usize = 3;
     print("{}\n", v[i])
 }
+// syntax: revised

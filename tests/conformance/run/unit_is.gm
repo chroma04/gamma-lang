@@ -1,5 +1,5 @@
 // `()` next to a value is the unit value: `r is ()` tests an E!() result for success.
-E :: union { Bad }
+E :: enum { Bad }
 f :: fn(ok: bool) -> E!() {
     if not ok { return !.Bad }
     return ()
@@ -10,3 +10,4 @@ handler Log for ^S { note(self, m) => { self.n += 1 } }
 main :: fn() needs Out {
     print("{} {} {}\n", f(true) is (), f(false) is not (), () is ())
 }
+// syntax: revised

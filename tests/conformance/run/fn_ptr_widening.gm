@@ -4,7 +4,7 @@ Log :: effect { log: fn(s: string) }
 
 twice :: fn(x: i32) -> i32 => x * 2
 shout :: fn(x: i32) -> i32 needs Log {
-    Log.log("shout")
+    Log.log("shout");
     return x * 10
 }
 
@@ -13,11 +13,12 @@ apply_fn :: fn(f: fn(x: i32) -> i32, x: i32) -> i32 => f(x)
 
 main :: fn() needs Out {
     with (handler Log { log(s) => print("log: {}\n", s) }) {
-        p: ^fn(x: i32) -> i32 = twice
-        q: ^fn(x: i32) -> i32 needs Log = p
-        print("{} {}\n", apply(q, 4), apply(shout, 4))
-        print("{} {}\n", apply(twice, 5), apply_fn(twice, 6))
-        r: ?^fn(x: i32) -> i32 = twice
-        if f := r { print("{}\n", f(7)) }
+        p: ^fn(x: i32) -> i32 = twice;
+        q: ^fn(x: i32) -> i32 needs Log = p;
+        print("{} {}\n", apply(q, 4), apply(shout, 4));
+        print("{} {}\n", apply(twice, 5), apply_fn(twice, 6));
+        r: ?^fn(x: i32) -> i32 = twice;
+        if f? := r { print("{}\n", f(7)) }
     }
 }
+// syntax: revised

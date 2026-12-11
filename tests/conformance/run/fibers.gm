@@ -1,29 +1,29 @@
 // Fibers and continuations (§14).
-
+// syntax: revised
 Gen :: effect {
-    emit: ctl(x: i32)
+    emit: ctl(x: i32),
 }
 
 Ask :: effect {
-    ask: ctl(prompt: string) -> i32
+    ask: ctl(prompt: string) -> i32,
 }
 
 numbers :: fn(n: i32) needs Gen {
-    i := 0
+    i := 0;
     while i < n {
-        Gen.emit(i)
+        Gen.emit(i);
         i += 1
     }
 }
 
 // A generator: the clause runs on the driver and resumes the producer.
 sum_of :: fn(n: i32) -> i32 {
-    stack: [32768]u8 = ---
-    total := 0
+    stack: [32768]u8 = ---;
+    total := 0;
     with (handler Gen {
         emit(x, k) => {
-            total += x
-            resume k
+            total += x;
+            resume(k)
         }
     }) on stack[..] {
         numbers(n)
@@ -33,157 +33,157 @@ sum_of :: fn(n: i32) -> i32 {
 
 // Resuming with a value: the perform returns it.
 asking :: fn() -> i32 needs Out {
-    stack: [32768]u8 = ---
-    next := 10
+    stack: [32768]u8 = ---;
+    next := 10;
     r := with (handler Ask {
         ask(p, k) => {
-            print("asked {}\n", p)
-            next += 1
-            resume k, next
+            print("asked {}\n", p);
+            next += 1;
+            resume(k, next)
         }
     }) on stack[..] {
-        a := Ask.ask("first")
-        b := Ask.ask("second")
+        a := Ask.ask("first");
+        b := Ask.ask("second");
         a * 100 + b
-    }
+    };
     return r
 }
 
 // `break` from a clause completes the `with`; the continuation is discarded first,
 // which runs the suspended fiber's defers.
 first_big :: fn(limit: i32) -> i32 needs Out {
-    stack: [32768]u8 = ---
+    stack: [32768]u8 = ---;
     r := with (handler Gen {
         emit(x, k) => {
             if x > limit {
-                k.cancel()
+                k.cancel();
                 break x
             }
-            resume k
+            resume(k)
         }
     }) on stack[..] {
-        defer print("producer unwound\n")
-        numbers(100)
+        defer print("producer unwound\n");
+        numbers(100);
         -1
-    }
+    };
     return r
 }
 
 // A scheduler: tasks are fibers made with `@fiber`, kept in a queue of continuations.
 Task :: effect {
-    yield_now: ctl()
-    spawn: ctl(entry: ^fn(n: i32) -> never needs Task + Out, arg: i32)
-    exit: ctl() -> never
+    yield_now: ctl(),
+    spawn: ctl(entry: ^fn(n: i32) -> never needs Task + Out, arg: i32),
+    exit: ctl() -> never,
 }
 
 Sched :: struct {
-    ready: List(cont(()))
-    stack_mem: []u8
-    used: usize
-    live: i32
+    ready: List(cont(())),
+    stack_mem: []u8,
+    used: usize,
+    live: i32,
 }
 
 next_task :: fn(s: ^Sched) -> cont(()) {
     if s.ready.items.len is 0 { trap("no task is ready") }
-    k := s.ready.items[0]
-    i: usize = 1
+    k := s.ready.items[0];
+    i: usize = 1;
     while i < s.ready.items.len {
-        s.ready.items[i - 1] = s.ready.items[i]
+        s.ready.items[i - 1] = s.ready.items[i];
         i += 1
     }
-    _ = s.ready.pop()
+    _ = s.ready.pop();
     return k
 }
 
 handler Task for ^Sched needs Alloc + Out {
     yield_now(self, k) => {
-        _ = self.ready.push(k)
-        r := next_task(self)
-        resume r
+        _ = self.ready.push(k);
+        r := next_task(self);
+        resume(r)
     }
     spawn(self, entry, arg, k) => {
-        f := @fiber(entry, arg, self.stack_mem[self.used * 32768..(self.used + 1) * 32768])
-        self.used += 1
-        self.live += 1
-        _ = self.ready.push(f)
-        resume k
+        f := @fiber(entry, arg, self.stack_mem[self.used * 32768..(self.used + 1) * 32768]);
+        self.used += 1;
+        self.live += 1;
+        _ = self.ready.push(f);
+        resume(k)
     }
     exit(self, k) => {
-        k.cancel()
-        self.live -= 1
+        k.cancel();
+        self.live -= 1;
         if self.live is 0 { break }
-        r := next_task(self)
-        resume r
+        r := next_task(self);
+        resume(r)
     }
 }
 
 worker :: fn(n: i32) -> never needs Task + Out {
-    defer print("worker {} done\n", n)
-    i := 0
+    defer print("worker {} done\n", n);
+    i := 0;
     while i < 3 {
-        print("worker {} step {}\n", n, i)
-        Task.yield_now()
+        print("worker {} step {}\n", n, i);
+        Task.yield_now();
         i += 1
     }
     Task.exit()
 }
 
 run_tasks :: fn() needs Out + Alloc {
-    stacks: [4 * 32768]u8 = ---
-    s := Sched(ready: list(cont(())), stack_mem: stacks[..], used: 0, live: 1)
-    main_stack: [32768]u8 = ---
+    stacks: [4 * 32768]u8 = ---;
+    s := Sched(ready: list(cont(())), stack_mem: stacks[..], used: 0, live: 1);
+    main_stack: [32768]u8 = ---;
     with &s on main_stack[..] {
-        Task.spawn(worker, 1)
-        Task.spawn(worker, 2)
-        print("main spawned\n")
+        Task.spawn(worker, 1);
+        Task.spawn(worker, 2);
+        print("main spawned\n");
         Task.exit()
     }
-    print("all tasks done, {} stacks used\n", s.used)
+    print("all tasks done, {} stacks used\n", s.used);
     s.ready.deinit()
 }
 
 // An exit crossing the `with` from its body discards the other suspended fibers.
 Fail :: effect {
-    fail: esc(code: i32) -> never
+    fail: esc(code: i32) -> never,
 }
 
 Job :: effect {
-    start: ctl(entry: ^fn(n: i32) -> never needs Fail + Out, arg: i32)
+    start: ctl(entry: ^fn(n: i32) -> never needs Fail + Out, arg: i32),
 }
 
 crossing :: fn() -> i32 needs Out {
-    stack: [32768]u8 = ---
-    s1: [32768]u8 = ---
+    stack: [32768]u8 = ---;
+    s1: [32768]u8 = ---;
     r := with (handler Fail { fail(c) => break c }) {
         with (handler Job {
             start(entry, arg, k) => {
-                f := @fiber(entry, arg, s1[..])
+                f := @fiber(entry, arg, s1[..]);
                 // The starter stays suspended in `k` while the new task runs.
-                _ = k
-                resume f
+                _ = k;
+                resume(f)
             }
         }) on stack[..] {
-            defer print("body unwound\n")
-            Job.start(failing, 7)
+            defer print("body unwound\n");
+            Job.start(failing, 7);
             0
         }
-    }
+    };
     return r
 }
 
 failing :: fn(n: i32) -> never needs Fail + Out {
-    defer print("failing task unwound\n")
+    defer print("failing task unwound\n");
     Fail.fail(n)
 }
 
 // Nested fibers: the inner body performs an operation of the outer `with`.
 nested :: fn() -> i32 {
-    s1: [32768]u8 = ---
-    s2: [32768]u8 = ---
-    total := 0
-    with (handler Gen { emit(x, k) => { total += x; resume k } }) on s1[..] {
-        with (handler Ask { ask(p, k) => resume k, 5 }) on s2[..] {
-            Gen.emit(Ask.ask("x"))
+    s1: [32768]u8 = ---;
+    s2: [32768]u8 = ---;
+    total := 0;
+    with (handler Gen { emit(x, k) => { total += x; resume(k) } }) on s1[..] {
+        with (handler Ask { ask(p, k) => resume(k, 5) }) on s2[..] {
+            Gen.emit(Ask.ask("x"));
             Gen.emit(Ask.ask("y") * 2)
         }
         Gen.emit(100)
@@ -193,42 +193,42 @@ nested :: fn() -> i32 {
 
 // Values of any type travel through `resume`; a clause's defers run when it resumes.
 Lines :: effect {
-    read_line: ctl() -> ?string
+    read_line: ctl() -> ?string,
 }
 
 echo :: fn() needs Out {
-    stack: [32768]u8 = ---
-    input := [2]string("alpha", "beta")
-    i: usize = 0
+    stack: [32768]u8 = ---;
+    input := [2]string("alpha", "beta");
+    i: usize = 0;
     with (handler Lines {
         read_line(k) => {
-            defer print("clause done\n")
+            defer print("clause done\n");
             if i < input.len {
-                i += 1
-                resume k, input[i - 1]
+                i += 1;
+                resume(k, input[i - 1])
             }
-            resume k, null
+            resume(k, null)
         }
     }) on stack[..] {
         each :: fn(f: fn(s: string) needs Lines) needs Lines {
-            while line := Lines.read_line() { f(line) }
-        }
-        n := 0
+            while line? := Lines.read_line() { f(line) }
+        };
+        n := 0;
         each(fn(s: string) needs Lines {
-            print("line {} ({})\n", s, s.len)
+            print("line {} ({})\n", s, s.len);
             n += 1
-        })
+        });
         print("{} lines\n", n)
     }
 }
 
 main :: fn() needs Out + Alloc {
-    print("sum {}\n", sum_of(5))
-    print("asking {}\n", asking())
-    print("first big {}\n", first_big(3))
-    run_tasks()
-    print("crossing {}\n", crossing())
-    print("nested {}\n", nested())
-    echo()
+    print("sum {}\n", sum_of(5));
+    print("asking {}\n", asking());
+    print("first big {}\n", first_big(3));
+    run_tasks();
+    print("crossing {}\n", crossing());
+    print("nested {}\n", nested());
+    echo();
     print("min stack {}\n", @min_stack)
 }

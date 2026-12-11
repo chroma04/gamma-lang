@@ -5,15 +5,16 @@ words :: fn(text: string) needs Yield(string) {
 }
 
 test "ok in a loop over an iterator" {
-    got := list(string)
-    defer got.deinit()
+    got := list(string);
+    defer got.deinit();
     for w in words("x y") { got.push(w) }
     expect(got.items.len is 1)
 }
 
 test "ok in a loop over an array" {
-    got := list(string)
-    defer got.deinit()
+    got := list(string);
+    defer got.deinit();
     for w in [2]string("x", "y") { got.push(w) }
     expect(got.items.len is 2)
 }
+// syntax: revised

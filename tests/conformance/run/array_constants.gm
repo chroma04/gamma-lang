@@ -2,3 +2,4 @@
 NAMES :: [_]string("a", "bc")
 N :: [3]i32(1, 2, 3)
 main :: fn() needs Out { print("{} {}\n", NAMES, N) }
+// syntax: revised

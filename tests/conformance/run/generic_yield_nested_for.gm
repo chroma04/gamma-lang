@@ -5,7 +5,8 @@ repeat_each :: fn(T: type, xs: []const T, times: u32) needs Yield(T) {
     }
 }
 main :: fn() needs Out {
-    xs := [2]i32(1, 2)
+    xs := [2]i32(1, 2);
     for v in repeat_each(xs[..], 3) { print("{} ", v) }
     print("\n")
 }
+// syntax: revised

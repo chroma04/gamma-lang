@@ -1,6 +1,6 @@
 // A function literal whose block ends in `try f()` (of type `()`) succeeds with `()` when the
 // call does, as a named function does.
-E :: union { Bad }
+E :: enum { Bad }
 
 work :: fn(ok: bool) -> E!() {
     if ok { return () }
@@ -8,12 +8,13 @@ work :: fn(ok: bool) -> E!() {
 }
 
 call :: fn(body: fn() -> E!()) -> E!() {
-    try body()
+    try body();
     return ()
 }
 
 main :: fn() needs Out {
-    good := call(fn() -> E!() { try work(true) })
-    bad := call(fn() -> E!() { try work(false) })
+    good := call(fn() -> E!() { try work(true) });
+    bad := call(fn() -> E!() { try work(false) });
     print("{} {}\n", good is !_, bad is !_)
 }
+// syntax: revised

@@ -5,85 +5,86 @@ url :: import "std/url"
 
 show :: fn(text: string) needs Alloc + Out {
     match url.parse(text) {
-        !e => print("{:q}: {}\n", text, e)
-        u => {
-            out := list(u8)
-            defer out.deinit()
-            url.write(&out, u)
+        !e => print("{:q}: {}\n", text, e),
+        u! => {
+            out := list(u8);
+            defer out.deinit();
+            url.write(&out, u);
             print("{:q}: scheme {} user {} host {} port {} path {:q} query {} fragment {}{}\n", text, u.scheme, u.user, u.host, u.port, u.path, u.query, u.fragment, if out.items is text { "" } else { " REWRITTEN" })
         }
     }
 }
 
 resolve :: fn(base: url.Url, ref: string) needs Alloc + Out {
-    out := list(u8)
-    defer out.deinit()
-    url.resolve(&out, base, url.parse(ref)!)
+    out := list(u8);
+    defer out.deinit();
+    url.resolve(&out, base, url.parse(ref)!);
     print("{:q} -> {}\n", ref, out.items)
 }
 
 main :: fn() needs Alloc + Out {
-    print("parsing\n")
-    show("http://example.com")
-    show("https://user:pw@example.com:8443/a/b?x=1&y=2#frag")
-    show("http://[::1]:8080/")
-    show("http://[2001:db8::7]/c=GB?objectClass?one")
-    show("http://host:/empty-port")
-    show("file:///etc/hosts")
-    show("mailto:someone@example.com")
-    show("urn:isbn:0451450523")
-    show("/search?q=gamma+lang")
-    show("../img.png")
-    show("?only=query")
-    show("#only-fragment")
-    show("")
-    show("a/b%20c")
-    print("errors\n")
-    show("http://exa mple.com")
-    show("http://example.com/%zz")
-    show("http://example.com/%4")
-    show("1http://x")
-    show("ht~tp://x")
-    show("http://x:99999/")
-    show("http://x:8a/")
-    show("http://[::1/")
-    show("http://[::1]x/")
-    show("http://x/a#b#c")
-    show("http://x/[y]")
-    show("caf\u{e9}")
+    print("parsing\n");
+    show("http://example.com");
+    show("https://user:pw@example.com:8443/a/b?x=1&y=2#frag");
+    show("http://[::1]:8080/");
+    show("http://[2001:db8::7]/c=GB?objectClass?one");
+    show("http://host:/empty-port");
+    show("file:///etc/hosts");
+    show("mailto:someone@example.com");
+    show("urn:isbn:0451450523");
+    show("/search?q=gamma+lang");
+    show("../img.png");
+    show("?only=query");
+    show("#only-fragment");
+    show("");
+    show("a/b%20c");
+    print("errors\n");
+    show("http://exa mple.com");
+    show("http://example.com/%zz");
+    show("http://example.com/%4");
+    show("1http://x");
+    show("ht~tp://x");
+    show("http://x:99999/");
+    show("http://x:8a/");
+    show("http://[::1/");
+    show("http://[::1]x/");
+    show("http://x/a#b#c");
+    show("http://x/[y]");
+    show("caf\u{e9}");
 
-    print("decoding\n")
-    buf: [64]u8 = ---
-    print("{}\n", url.decode("a%20b%2Fc%e2%82%AC", buf[..]))
-    print("{}\n", url.decode("a+b%2B", buf[..], form: true))
-    print("{}\n", url.decode("a+b", buf[..]))
-    print("{} {}\n", url.decode("bad%2", buf[..]), url.decode("%G0", buf[..]))
+    print("decoding\n");
+    buf: [64]u8 = ---;
+    print("{}\n", url.decode("a%20b%2Fc%e2%82%AC", buf[..]));
+    print("{}\n", url.decode("a+b%2B", buf[..], form: true));
+    print("{}\n", url.decode("a+b", buf[..]));
+    print("{} {}\n", url.decode("bad%2", buf[..]), url.decode("%G0", buf[..]));
 
-    print("encoding\n")
-    out := list(u8)
-    defer out.deinit()
-    url.encode(&out, "a b/c?d=é~")
-    out.push('|')
-    url.encode(&out, "/dir name/file.txt", .Path)
-    out.push('|')
-    url.encode(&out, "x y&z=1", .Form)
-    print("{}\n", out.items)
+    print("encoding\n");
+    out := list(u8);
+    defer out.deinit();
+    url.encode(&out, "a b/c?d=é~");
+    out.push('|');
+    url.encode(&out, "/dir name/file.txt", .Path);
+    out.push('|');
+    url.encode(&out, "x y&z=1", .Form);
+    print("{}\n", out.items);
 
-    print("query pairs\n")
+    print("query pairs\n");
     for key, value in url.query_pairs("a=1&&b=&c&d=x=y&") { print("{:q}={:q}\n", key, value) }
 
-    print("resolving\n")
-    base := url.parse("http://a/b/c/d;p?q")!
+    print("resolving\n");
+    base := url.parse("http://a/b/c/d;p?q")!;
     normal := [_]string(
         "g:h", "g", "./g", "g/", "/g", "//g", "?y", "g?y", "#s", "g#s", "g?y#s", ";x", "g;x",
         "g;x?y#s", "", ".", "./", "..", "../", "../g", "../..", "../../", "../../g",
-    )
+    );
     for r in normal { resolve(base, r) }
     abnormal := [_]string(
         "../../../g", "../../../../g", "/./g", "/../g", "g.", ".g", "g..", "..g", "./../g",
         "./g/.", "g/./h", "g/../h", "g;x=1/./y", "g;x=1/../y", "g?y/./x", "g?y/../x", "g#s/./x",
         "g#s/../x", "http:g",
-    )
+    );
     for r in abnormal { resolve(base, r) }
     resolve(url.parse("http://a")!, "b")
 }
+// syntax: revised

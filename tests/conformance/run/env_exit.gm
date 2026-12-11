@@ -1,10 +1,11 @@
 //! exit: 3
 // Env: arguments and exit (§12.9). `exit` unwinds to `main`, running defers.
 main :: fn() needs Out + Env {
-    defer print("deferred in main\n")
-    a := Env.args()
-    print("{} argument(s)\n", a.len)
-    missing := Env.var("GAMMA_TEST_SURELY_UNSET_VARIABLE") else "unset"
-    print("{}\n", missing)
+    defer print("deferred in main\n");
+    a := Env.args();
+    print("{} argument(s)\n", a.len);
+    missing := Env.var("GAMMA_TEST_SURELY_UNSET_VARIABLE") or "unset";
+    print("{}\n", missing);
     Env.exit(3)
 }
+// syntax: revised

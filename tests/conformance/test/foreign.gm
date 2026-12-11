@@ -7,10 +7,10 @@ libc :: foreign "c" {
     #link_name("abs") absolute :: fn(x: c.c_int) -> c.c_int needs not
 }
 
-ParseError :: union { TooLong }
+ParseError :: enum { TooLong }
 
 test "strlen counts bytes" {
-    expect(libc.strlen(c"four") is 4)
+    expect(libc.strlen(c"four") is 4);
     expect(libc.strlen(c"") is 0)
 }
 
@@ -19,32 +19,33 @@ test "abs of a negative" {
 }
 
 test "output is captured" {
-    print("length {}\n", libc.strlen(c"captured"))
+    print("length {}\n", libc.strlen(c"captured"));
     expect(libc.strlen(c"abc") is 4, "wrong length")
 }
 
 test "errors fail" {
-    r: ParseError!usize = !.TooLong
-    n := ok(r)
+    r: ParseError!usize = !.TooLong;
+    n := ok(r);
     print("unreachable {}\n", n)
 }
 
 test "traps" {
-    xs := [3]i32(1, 2, 3)
-    i := usize(libc.strlen(c"12345"))
-    print("before the trap\n")
+    xs := [3]i32(1, 2, 3);
+    i := usize(libc.strlen(c"12345"));
+    print("before the trap\n");
     expect(xs[i] is 0)
 }
 
 test "leaks are caught" {
-    p := new(T: i32, 5)
+    p := new(T: i32, 5);
     _ = p
 }
 
 test "allocation is balanced" {
-    p := new(T: i32, 5)
-    defer destroy(p)
-    p^ = c.c_int(libc.absolute(-3))
+    p := new(T: i32, 5);
+    defer destroy(p);
+    p^ = c.c_int(libc.absolute(-3));
     expect(p^ is 3)
 }
 //! safe: skip Debug builds name the test in failure locations
+// syntax: revised

@@ -5,12 +5,13 @@
 fixed_buffer :: import "std/fixed_buffer"
 
 main :: fn() needs Out + Alloc {
-    xs := make(u8, 4)
-    print("allocated\n")
-    store: [16]u8 = ---
-    fb := fixed_buffer.over(store[..])
+    xs := make(u8, 4);
+    print("allocated\n");
+    store: [16]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
     with fb.allocator() {
         free(xs)
     }
     print("not reached\n")
 }
+// syntax: revised

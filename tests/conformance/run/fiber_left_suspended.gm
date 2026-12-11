@@ -1,21 +1,22 @@
 //! exit: 134
 // A `with` may not complete while continuations it produced are unconsumed (§14.4).
 Gen :: effect {
-    emit: ctl(x: i32)
+    emit: ctl(x: i32),
 }
 
 main :: fn() needs Out {
-    stack: [32768]u8 = ---
+    stack: [32768]u8 = ---;
     with (handler Gen {
         emit(x, k) => {
             // Copying `k` leaves the check to run time (§14.2).
-            kept := k
-            print("emit {}\n", x)
+            kept := k;
+            print("emit {}\n", x);
             break
         }
     }) on stack[..] {
-        Gen.emit(1)
+        Gen.emit(1);
         print("unreachable\n")
     }
     print("unreachable\n")
 }
+// syntax: revised

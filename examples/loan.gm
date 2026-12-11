@@ -26,9 +26,9 @@ str :: import "std/str"
 
 /// Asks questions on `Out` and reads the answers from `In`.
 Asker :: struct {
-    r: io.Reader
+    r: io.Reader,
     // Repeat each answer after its question: the input is not a person typing.
-    echo: bool
+    echo: bool,
 }
 
 new_asker :: fn() -> Asker needs In => Asker(r: io.reader(), echo: In.terminal() is null)
@@ -38,50 +38,50 @@ new_asker :: fn() -> Asker needs In => Asker(r: io.reader(), echo: In.terminal()
 ask :: fn(T: type, a: ^Asker, question, default: string, parse: fn(s: string) -> string!T) -> IoError!?T needs In + Out {
     while true {
         if default.len > 0 { print("{} [{}]: ", question, default) } else { print("{}: ", question) }
-        line := (try a.r.next_line()) else {
-            print("\n")
+        line := (try a.r.next_line()) or {
+            print("\n");
             return null
-        }
+        };
         if a.echo { print("{}\n", line) }
-        answer := if str.trim(line).len is 0 { default } else { str.trim(line) }
+        answer := if str.trim(line).len is 0 { default } else { str.trim(line) };
         if answer.len is 0 {
-            print("  Please answer.\n")
+            print("  Please answer.\n");
             continue
         }
-        value := parse(answer) else problem => {
-            print("  {}\n", problem)
+        value := parse(answer) or problem => {
+            print("  {}\n", problem);
             continue
-        }
+        };
         return value
     }
 }
 
 /// An amount of money: a positive number, with `_` or `,` between groups of digits.
 parse_amount :: fn(s: string) -> string!f64 {
-    digits: [64]u8 = ---
-    n: usize = 0
+    digits: [64]u8 = ---;
+    n: usize = 0;
     for c in s {
         if c is ',' { continue }
         if n is digits.len { return !"That is too long for an amount." }
-        digits[n] = c
+        digits[n] = c;
         n += 1
     }
-    v := str.parse_float(f64, string(digits[0..n])) else return !"Write the amount as a number, like 250000 or 250,000."
+    v := str.parse_float(f64, string(digits[0..n])) or return !"Write the amount as a number, like 250000 or 250,000.";
     if not (v > 0.0 and v < 1e12) { return !"The amount must be more than 0 and less than a trillion." }
     return v
 }
 
 /// A yearly interest rate in percent, a trailing `%` allowed.
 parse_rate :: fn(s: string) -> string!f64 {
-    text := str.strip_suffix(s, "%") else s
-    v := str.parse_float(f64, str.trim(text)) else return !"Write the rate as a number of percent, like 4.5."
+    text := str.strip_suffix(s, "%") or s;
+    v := str.parse_float(f64, str.trim(text)) or return !"Write the rate as a number of percent, like 4.5.";
     if not (v >= 0.0 and v <= 50.0) { return !"The rate must be between 0 and 50 percent." }
     return v
 }
 
 /// A term in whole years.
 parse_years :: fn(s: string) -> string!u32 {
-    v := str.parse_int(u32, s) else return !"Write the term as a whole number of years."
+    v := str.parse_int(u32, s) or return !"Write the term as a whole number of years.";
     if v < 1 or v > 50 { return !"The term must be from 1 to 50 years." }
     return v
 }
@@ -109,23 +109,23 @@ payment :: fn(amount, rate: f64, count: u32) -> f64 {
 
 /// Asks the questions and prints the results; false if the input ended first.
 interview :: fn() -> IoError!bool needs In + Out {
-    a := new_asker()
-    amount := (try ask(&a, "Amount borrowed", "", parse_amount)) else return false
-    percent := (try ask(&a, "Yearly interest rate in %", "5", parse_rate)) else return false
-    years := (try ask(&a, "Term in years", "25", parse_years)) else return false
-    print("Payments: 1) monthly  2) every two weeks  3) weekly\n")
-    per_year := (try ask(&a, "Choose", "1", parse_frequency)) else return false
-    schedule := (try ask(&a, "Show the balance at the end of each year?", "n", parse_yes_no)) else return false
+    a := new_asker();
+    amount := (try ask(&a, "Amount borrowed", "", parse_amount)) or return false;
+    percent := (try ask(&a, "Yearly interest rate in %", "5", parse_rate)) or return false;
+    years := (try ask(&a, "Term in years", "25", parse_years)) or return false;
+    print("Payments: 1) monthly  2) every two weeks  3) weekly\n");
+    per_year := (try ask(&a, "Choose", "1", parse_frequency)) or return false;
+    schedule := (try ask(&a, "Show the balance at the end of each year?", "n", parse_yes_no)) or return false;
 
-    rate := percent / 100.0 / per_year.to(f64)
-    count := years * per_year
-    pay := payment(amount, rate, count)
-    total := pay * count.to(f64)
-    print("\n{} payments of {:.2}\n", count, pay)
-    print("total paid {:.2}, of which interest {:.2}\n", total, total - amount)
+    rate := percent / 100.0 / per_year.to(f64);
+    count := years * per_year;
+    pay := payment(amount, rate, count);
+    total := pay * count.to(f64);
+    print("\n{} payments of {:.2}\n", count, pay);
+    print("total paid {:.2}, of which interest {:.2}\n", total, total - amount);
     if schedule {
-        print("\n year     balance\n")
-        balance := amount
+        print("\n year     balance\n");
+        balance := amount;
         for year in 1..=years {
             for _ in 0..per_year { balance = balance * (1.0 + rate) - pay }
             // Rounding leaves a few millionths at the end.
@@ -136,44 +136,45 @@ interview :: fn() -> IoError!bool needs In + Out {
 }
 
 main :: fn() -> u8 needs In + Out + Err {
-    done := interview() else e => {
-        eprint("loan: cannot read the answers: {}\n", io.describe(e))
+    done := interview() or e => {
+        eprint("loan: cannot read the answers: {}\n", io.describe(e));
         return 1
-    }
+    };
     return if done { 0 } else { 1 }
 }
 
 /// What `interview` prints given the answers `input`.
 transcript :: fn(input: string, out: ^List(u8)) -> bool needs Alloc + Test {
-    src := io.StringIn(data: input)
-    lo := io.ListOut(list: out)
+    src := io.StringIn(data: input);
+    lo := io.ListOut(list: out);
     return with &src, Out + Err: &lo { ok(interview()) }
 }
 
 test "answers are checked and asked again" {
-    out := list(u8)
-    defer out.deinit()
-    expect(transcript("lots\n-5\n100_000\n\n\n3\nmaybe\ny\n", &out))
-    text := string(out.items)
-    expect(str.contains(text, "Amount borrowed: lots\n  Write the amount as a number"))
-    expect(str.contains(text, "Amount borrowed: -5\n  The amount must be more than 0"))
-    expect(str.contains(text, "Yearly interest rate in % [5]: \n"))
-    expect(str.contains(text, "Answer y or n."))
-    expect(str.contains(text, "1300 payments of"))
+    out := list(u8);
+    defer out.deinit();
+    expect(transcript("lots\n-5\n100_000\n\n\n3\nmaybe\ny\n", &out));
+    text := string(out.items);
+    expect(str.contains(text, "Amount borrowed: lots\n  Write the amount as a number"));
+    expect(str.contains(text, "Amount borrowed: -5\n  The amount must be more than 0"));
+    expect(str.contains(text, "Yearly interest rate in % [5]: \n"));
+    expect(str.contains(text, "Answer y or n."));
+    expect(str.contains(text, "1300 payments of"));
     expect(str.contains(text, "   25        0.00\n"))
 }
 
 test "the payment" {
     // 200,000 over 30 years at 6% a year, monthly: the textbook 1199.10.
-    expect_eq(math.round(payment(200_000.0, 0.005, 360) * 100.0), 119910.0)
-    expect_eq(payment(1200.0, 0.0, 12), 100.0)
-    expect_eq(ok(parse_amount("250,000.50")), 250000.5)
-    expect_eq(ok(parse_rate("4.5 %")), 4.5)
+    expect_eq(math.round(payment(200_000.0, 0.005, 360) * 100.0), 119910.0);
+    expect_eq(payment(1200.0, 0.0, 12), 100.0);
+    expect_eq(ok(parse_amount("250,000.50")), 250000.5);
+    expect_eq(ok(parse_rate("4.5 %")), 4.5);
     expect_eq(ok(parse_frequency("Weekly")), 52)
 }
 
 test "the input can end early" {
-    out := list(u8)
-    defer out.deinit()
+    out := list(u8);
+    defer out.deinit();
     expect(not transcript("1000\n4\n", &out))
 }
+// syntax: revised

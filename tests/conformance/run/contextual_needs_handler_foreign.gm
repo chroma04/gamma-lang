@@ -2,9 +2,9 @@
 Tick :: effect { tick: fn(n: u32) }
 
 Pt :: struct {
-    needs: u32
-    handler: u32
-    foreign: u32
+    needs: u32,
+    handler: u32,
+    foreign: u32,
 }
 
 handler :: fn(needs: u32, foreign: u32) -> u32 => needs + foreign
@@ -24,11 +24,11 @@ handler Tick for ^u32 {
 }
 
 main :: fn() needs Out {
-    needs := 3
-    p := Pt(needs: needs, handler: 5, foreign: foreign)
-    h := handler(p.needs, p.foreign)
-    print("{} {}\n", h, p.handler)
-    total: u32 = 0
+    needs := 3;
+    p := Pt(needs: needs, handler: 5, foreign: foreign);
+    h := handler(p.needs, p.foreign);
+    print("{} {}\n", h, p.handler);
+    total: u32 = 0;
     with (handler Tick {
         tick(n) => {
             total += n
@@ -36,8 +36,9 @@ main :: fn() needs Out {
     }) {
         apply(ticks, p.handler)
     }
-    print("{}\n", total)
-    handler := 1
-    needs = handler + needs
+    print("{}\n", total);
+    handler := 1;
+    needs = handler + needs;
     print("{}\n", needs)
 }
+// syntax: revised

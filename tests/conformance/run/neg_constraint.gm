@@ -2,3 +2,4 @@
 sg :: fn(T: type, a: T) -> T where Neg(T) => -a
 absv :: fn(T: type, a: T) -> T where Neg(T) => if a < 0 { -a } else { a }
 main :: fn() needs Out { print("{} {} {}\n", sg(T: i32, 5), absv(T: f64, -2.5), absv(T: i8, 3)) }
+// syntax: revised

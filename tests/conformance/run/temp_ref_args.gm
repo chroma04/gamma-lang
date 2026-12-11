@@ -2,12 +2,12 @@
 // temporary array for a []const T one (§7.2); the temporary lives for the call.
 Mat :: struct(R: usize, C: usize) { v: [R][C]i32 }
 transpose :: fn(const R: usize, const C: usize, m: ^const Mat(R, C)) -> Mat(C, R) {
-    out := Mat(C, R)(v: ---)
+    out := Mat(C, R)(v: ---);
     for i in 0..R { for j in 0..C { out.v[j][i] = m.v[i][j] } }
     return out
 }
 trace :: fn(const N: usize, m: ^const Mat(N, N)) -> i32 {
-    s: i32 = 0
+    s: i32 = 0;
     for i in 0..N { s += m.v[i][i] }
     return s
 }
@@ -16,14 +16,14 @@ len2 :: fn(p: ^const Pt) -> i32 => p.x * p.x + p.y * p.y
 bump :: fn(p: ^Pt) { p.x += 1 }
 mk :: fn(x: i32) -> Pt => Pt(x: x, y: 2)
 main :: fn() needs Out {
-    m := Mat(2, 2)(v: [2][2]i32([2]i32(1, 2), [2]i32(3, 4)))
-    print("{} {}\n", trace(&transpose(&m)), len2(&mk(3)))
-    print("{}\n", len2(&(Pt(x: 1, y: 1))))
+    m := Mat(2, 2)(v: [2][2]i32([2]i32(1, 2), [2]i32(3, 4)));
+    print("{} {}\n", trace(&transpose(&m)), len2(&mk(3)));
+    print("{}\n", len2(&(Pt(x: 1, y: 1))));
     slices()
 }
 
 total :: fn(xs: []const i64) -> i64 {
-    s: i64 = 0
+    s: i64 = 0;
     for x in xs { s += x }
     return s
 }
@@ -32,3 +32,4 @@ three :: fn() -> [3]i64 => [3]i64(4, 5, 6)
 slices :: fn() needs Out {
     print("{} {} {}\n", total([_]i64(1, 2, 3)[..]), names([_]string("a", "b")[..]), total(three()[1..]))
 }
+// syntax: revised

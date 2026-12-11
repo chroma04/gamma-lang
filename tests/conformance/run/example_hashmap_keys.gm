@@ -5,7 +5,7 @@ hm :: import "std/collections/hash_map"
 Cell :: struct { x, y: i32 }
 
 Life :: struct {
-    alive: hm.HashMap(Cell, bool)
+    alive: hm.HashMap(Cell, bool),
 }
 
 life_free :: fn(l: ^Life) { l.alive.deinit() }
@@ -20,103 +20,103 @@ neighbors :: fn(c: Cell) needs Yield(Cell) {
 }
 
 step :: fn(l: ^Life) needs Alloc {
-    counts := hm.hash_map(Cell, u32)
-    defer counts.deinit()
+    counts := hm.hash_map(Cell, u32);
+    defer counts.deinit();
     for e in l.alive.entries() {
         for n in neighbors(e.key) {
-            old := counts.get(n) else 0
+            old := counts.get(n) or 0;
             counts.put(n, old + 1)
         }
     }
-    next := hm.hash_map(Cell, bool)
-    errdefer next.deinit()
+    next := hm.hash_map(Cell, bool);
+    errdefer next.deinit();
     for e in counts.entries() {
-        n := e.value
-        was := l.alive.contains(e.key)
+        n := e.value;
+        was := l.alive.contains(e.key);
         if n is 3 or (n is 2 and was) {
             next.put(e.key, true)
         }
     }
-    l.alive.deinit()
-    l.alive = next
+    l.alive.deinit();
+    l.alive = next;
     return ()
 }
 
 bounds :: fn(l: ^const Life) -> (min_x: i32, max_x: i32, min_y: i32, max_y: i32) {
-    min_x := 1_000_000
-    max_x := -1_000_000
-    min_y := 1_000_000
-    max_y := -1_000_000
+    min_x := 1_000_000;
+    max_x := -1_000_000;
+    min_y := 1_000_000;
+    max_y := -1_000_000;
     for e in l.alive.entries() {
-        min_x = min_x.min(e.key.x)
-        max_x = max_x.max(e.key.x)
-        min_y = min_y.min(e.key.y)
+        min_x = min_x.min(e.key.x);
+        max_x = max_x.max(e.key.x);
+        min_y = min_y.min(e.key.y);
         max_y = max_y.max(e.key.y)
     }
     return (min_x: min_x, max_x: max_x, min_y: min_y, max_y: max_y)
 }
 
 draw :: fn(l: ^const Life) needs Out {
-    b := bounds(l)
-    y := b.min_y
+    b := bounds(l);
+    y := b.min_y;
     while y <= b.max_y {
-        x := b.min_x
+        x := b.min_x;
         while x <= b.max_x {
             if l.alive.contains(Cell(x: x, y: y)) { print("#") } else { print(".") }
             x += 1
         }
-        print("\n")
+        print("\n");
         y += 1
     }
 }
 
 main :: fn() needs Out + Alloc {
-    life := Life(alive: hm.hash_map(Cell, bool))
-    defer life_free(&life)
+    life := Life(alive: hm.hash_map(Cell, bool));
+    defer life_free(&life);
     // a glider
-    glider := [_]Cell(Cell(x: 1, y: 0), Cell(x: 2, y: 1), Cell(x: 0, y: 2), Cell(x: 1, y: 2), Cell(x: 2, y: 2))
+    glider := [_]Cell(Cell(x: 1, y: 0), Cell(x: 2, y: 1), Cell(x: 0, y: 2), Cell(x: 1, y: 2), Cell(x: 2, y: 2));
     for c in glider { life.alive.put(c, true) }
-    print("gen 0: {} cells\n", life.alive.len())
-    draw(&life)
+    print("gen 0: {} cells\n", life.alive.len());
+    draw(&life);
     for g in 1..=4 {
-        step(&life)
+        step(&life);
         print("gen {}: {} cells\n", g, life.alive.len())
     }
-    draw(&life)
-    b := bounds(&life)
-    print("bounds {}\n", b)
+    draw(&life);
+    b := bounds(&life);
+    print("bounds {}\n", b);
 
     // inverted index: word -> list of line numbers
-    index := hm.hash_map(string, List(u32))
+    index := hm.hash_map(string, List(u32));
     defer {
         for e in index.entries() {
-            l := e.value
+            l := e.value;
             l.deinit()
         }
         index.deinit()
     }
-    lines := [_]string("a b c", "b c d", "c d e", "a e")
+    lines := [_]string("a b c", "b c d", "c d e", "a e");
     for i, line in enumerate(lines[..]) {
-        start: usize = 0
+        start: usize = 0;
         for j in 0..=line.len {
             if j is line.len or line[j] is ' ' {
-                w := line[start..j]
-                start = j + 1
-                if p := index.get(w) {
-                    l := p
-                    l.push(i.to(u32))
+                w := line[start..j];
+                start = j + 1;
+                if p? := index.get(w) {
+                    l := p;
+                    l.push(i.to(u32));
                     index.put(w, l)
                 } else {
-                    l := list(u32)
-                    l.push(i.to(u32))
+                    l := list(u32);
+                    l.push(i.to(u32));
                     index.put(w, l)
                 }
             }
         }
     }
-    keys := [_]string("a", "b", "c", "d", "e", "z")
+    keys := [_]string("a", "b", "c", "d", "e", "z");
     for k in keys {
-        if l := index.get(k) {
+        if l? := index.get(k) {
             print("{}: {}\n", k, l.items)
         } else {
             print("{}: absent\n", k)
@@ -124,22 +124,23 @@ main :: fn() needs Out + Alloc {
     }
 
     // nested optionals from a map of optionals
-    opt := hm.hash_map(string, ?i32)
-    defer opt.deinit()
-    opt.put("some", 5)
-    opt.put("none", null)
-    print("{} {} {}\n", opt.get("some"), opt.get("none"), opt.get("missing"))
-    r := opt.get("none")
-    print("present key with null value: {}\n", r is not null)
-    print("missing key: {}\n", opt.get("missing") is null)
+    opt := hm.hash_map(string, ?i32);
+    defer opt.deinit();
+    opt.put("some", 5);
+    opt.put("none", null);
+    print("{} {} {}\n", opt.get("some"), opt.get("none"), opt.get("missing"));
+    r := opt.get("none");
+    print("present key with null value: {}\n", r is not null);
+    print("missing key: {}\n", opt.get("missing") is null);
 
     // tuple keys and removal
-    pairs := hm.hash_map((u8, u8), string)
-    defer pairs.deinit()
-    pairs.put((1, 2), "one-two")
-    pairs.put((2, 1), "two-one")
-    pairs.put((1, 2), "again")
-    print("{} {} {}\n", pairs.len(), pairs.get((1, 2)), pairs.get((9, 9)))
-    print("removed {}, then {}\n", pairs.remove((2, 1)), pairs.remove((2, 1)))
+    pairs := hm.hash_map((u8, u8), string);
+    defer pairs.deinit();
+    pairs.put((1, 2), "one-two");
+    pairs.put((2, 1), "two-one");
+    pairs.put((1, 2), "again");
+    print("{} {} {}\n", pairs.len(), pairs.get((1, 2)), pairs.get((9, 9)));
+    print("removed {}, then {}\n", pairs.remove((2, 1)), pairs.remove((2, 1)));
     print("len {}\n", pairs.len())
 }
+// syntax: revised

@@ -4,39 +4,40 @@ arena :: import "std/arena"
 
 main :: fn() needs Out + Alloc {
     // A fixed buffer: allocations come from `store`, front to back.
-    store: [64]u8 = ---
-    fb := fixed_buffer.over(store[..])
+    store: [64]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
     with fb.allocator() {
-        a := make(u8, 3)
-        b := make(u64, 2)                 // aligned to 8
-        print("{} {} aligned: {}\n", a.len, b.len, b.ptr.addr() % 8 is 0)
-        print("used {}\n", fb.bytes_used())
-        free(b)                               // the most recent allocation is given back
-        print("used {}\n", fb.bytes_used())
-        print("too big: {}\n", out_of_memory(fn() { _ = make(u8, 100) }))
-        c := make(u8, 56)                 // exactly what is left after `a`
+        a := make(u8, 3);
+        b := make(u64, 2);                 // aligned to 8
+        print("{} {} aligned: {}\n", a.len, b.len, b.ptr.addr() % 8 is 0);
+        print("used {}\n", fb.bytes_used());
+        free(b);                               // the most recent allocation is given back
+        print("used {}\n", fb.bytes_used());
+        print("too big: {}\n", out_of_memory(fn() { _ = make(u8, 100) }));
+        c := make(u8, 56);                 // exactly what is left after `a`
         print("used {} with {} more\n", fb.bytes_used(), c.len)
     }
-    fb.reset()
-    print("after reset {}\n", fb.bytes_used())
+    fb.reset();
+    print("after reset {}\n", fb.bytes_used());
 
     // An arena: many allocations, released at once.
-    ar := arena.new()
-    defer ar.deinit()
-    total: u64 = 0
+    ar := arena.new();
+    defer ar.deinit();
+    total: u64 = 0;
     with ar.allocator() {
         for i in 0..1000 {
-            p := new(T: u64, 7)
-            total += p^
-            s := make(u8, i % 50 + 1)
+            p := new(T: u64, 7);
+            total += p^;
+            s := make(u8, i % 50 + 1);
             s.fill(1)
         }
-        big := make(u8, 100_000)          // bigger than a chunk
-        big[99_999] = 5
-        total += u64(big[99_999])
-        l := list(u32)                        // a list keeps the arena it was made with
+        big := make(u8, 100_000);          // bigger than a chunk
+        big[99_999] = 5;
+        total += u64(big[99_999]);
+        l := list(u32);                        // a list keeps the arena it was made with
         for i in 0..100 { l.push(i) }
         total += u64(l.items.len.to(u32))
     }
     print("arena total {}\n", total)
 }
+// syntax: revised

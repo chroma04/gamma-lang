@@ -4,14 +4,15 @@
 arena :: import "std/arena"
 
 main :: fn() needs Out + Alloc {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     s := with a.allocator() {
         make(u8, 32)
-    }
-    print("allocated {} bytes from the arena\n", s.len)
+    };
+    print("allocated {} bytes from the arena\n", s.len);
     // Wrong: `s` came from the arena, but the current allocator is the heap.
-    free(s)
+    free(s);
     print("unreachable\n")
 }
 //! safe: skip tests the Debug check of allocators; in Safe builds the heap frees the arena block and the arena traps later
+// syntax: revised

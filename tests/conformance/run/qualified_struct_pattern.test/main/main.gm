@@ -2,10 +2,10 @@
 geo :: import "../geo"
 
 describe :: fn(p: geo.P) -> string => match p {
-    geo.P(x: 0, y: 0) => "origin"
-    geo.P(x: 0) => "on the y axis"
-    geo.P(y: 0) => "on the x axis"
-    _ => "elsewhere"
+    geo.P(x: 0, y: 0) => "origin",
+    geo.P(x: 0) => "on the y axis",
+    geo.P(y: 0) => "on the x axis",
+    _ => "elsewhere",
 }
 
 main :: fn() needs Out {
@@ -14,3 +14,4 @@ main :: fn() needs Out {
     }
     if geo.P(x: 7, y: v) := geo.P(x: 7, y: 8) { print("y = {}\n", v) }
 }
+// syntax: revised

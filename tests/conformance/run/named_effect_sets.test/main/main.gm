@@ -7,23 +7,24 @@ Io :: fx.Console
 Wider :: fx.Timed + Rand
 
 greet :: fn(name: string) needs Io {
-    l := list(u8)
-    defer l.deinit()
-    l.write("hi {}", name)
+    l := list(u8);
+    defer l.deinit();
+    l.write("hi {}", name);
     print("{}\n", string(l.items))
 }
 
 later :: fn() needs Wider {
-    _ = Clock.now()
+    _ = Clock.now();
     greet("later")
 }
 
 apply :: fn(E: effects, f: ^fn(s: string) needs E, s: string) needs E => f(s)
 
 main :: fn() needs Io + Clock + Rand {
-    greet("ada")
-    later()
-    apply(greet, "a pointer")
-    s := fiber.scheduler(Io)
+    greet("ada");
+    later();
+    apply(greet, "a pointer");
+    s := fiber.scheduler(Io);
     s.deinit()
 }
+// syntax: revised

@@ -1,22 +1,23 @@
 //! exit: 134
 // Consuming a continuation twice is a checked error (§14.2 rule 1).
 Gen :: effect {
-    emit: ctl(x: i32)
+    emit: ctl(x: i32),
 }
 
 main :: fn() needs Out {
-    stack: [32768]u8 = ---
-    saved: ?cont(()) = null
+    stack: [32768]u8 = ---;
+    saved: ?cont(()) = null;
     with (handler Gen {
         emit(x, k) => {
-            print("emit {}\n", x)
-            if s := saved { resume s }
-            saved = k
-            resume k
+            print("emit {}\n", x);
+            if s? := saved { resume(s) }
+            saved = k;
+            resume(k)
         }
     }) on stack[..] {
-        Gen.emit(1)
+        Gen.emit(1);
         Gen.emit(2)
     }
     print("unreachable\n")
 }
+// syntax: revised

@@ -11,7 +11,7 @@ show :: fn(A: type, label: string, args: ..A) needs Out {
 fwd :: fn(A: type, args: ..A) needs Out => show("fwd", ..args)
 
 logf :: fn(A: type, const template: string, args: ..A) needs Out {
-    print("[log] ")
+    print("[log] ");
     print(template, ..args)
 }
 
@@ -21,16 +21,17 @@ traced :: fn(A: type, args: ..A, loc: SourceLocation = @caller_location()) needs
 }
 
 main :: fn() needs Out {
-    print("{}\n", sum3(1, 2, 3, 4))
-    print("{}\n", count(1u8, 2u8))
-    show("none")
-    show("one", 5)
-    show("two", 5, "x")
-    show(label: "named first", 1)
-    fwd(1, 2)
-    t := (7, 8)
-    show("spread", ..t)
-    logf("{} + {} = {}\n", 1, 2, 3)
-    logf("plain\n")
+    print("{}\n", sum3(1, 2, 3, 4));
+    print("{}\n", count(1u8, 2u8));
+    show("none");
+    show("one", 5);
+    show("two", 5, "x");
+    show(label: "named first", 1);
+    fwd(1, 2);
+    t := (7, 8);
+    show("spread", ..t);
+    logf("{} + {} = {}\n", 1, 2, 3);
+    logf("plain\n");
     traced(true, 'a')
 }
+// syntax: revised

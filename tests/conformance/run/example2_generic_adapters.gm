@@ -8,7 +8,7 @@ filter_it :: fn(T: type, src: fn() needs Yield(T), pred: fn(T) -> bool) needs Yi
 }
 
 fold :: fn(T, Acc: type, src: fn() needs Yield(T), init: Acc, f: fn(Acc, T) -> Acc) -> Acc {
-    acc := init
+    acc := init;
     for x in src() { acc = f(acc, x) }
     return acc
 }
@@ -18,11 +18,12 @@ range_it :: fn(lo, hi: i32) needs Yield(i32) {
 }
 
 main :: fn() needs Out {
-    k := 3
-    evens :: fn() needs Yield(i32) { filter_it(T: i32, fn() needs Yield(i32) { range_it(0, 20) }, fn(x) => x % 2 is 0) }
-    scaled :: fn() needs Yield(i32) { map_it(T: i32, evens, fn(x) => x * k) }
-    total := fold(Acc: i32, scaled, 0, fn(a, x) => a + x)
-    print("{}\n", total)
+    k := 3;
+    evens :: fn() needs Yield(i32) { filter_it(T: i32, fn() needs Yield(i32) { range_it(0, 20) }, fn(x) => x % 2 is 0) };
+    scaled :: fn() needs Yield(i32) { map_it(T: i32, evens, fn(x) => x * k) };
+    total := fold(Acc: i32, scaled, 0, fn(a, x) => a + x);
+    print("{}\n", total);
     for x in scaled() { print("{} ", x) }
     print("\n")
 }
+// syntax: revised

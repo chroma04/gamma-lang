@@ -5,3 +5,4 @@
 main :: fn() needs Out {
     print("hello, world\n")
 }
+// syntax: revised

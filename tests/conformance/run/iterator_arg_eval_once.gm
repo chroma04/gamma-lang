@@ -3,8 +3,8 @@
 Counter :: struct { n: i32 }
 
 next :: fn(c: ^Counter) -> i32 needs Out {
-    c.n += 1
-    print("next {}\n", c.n)
+    c.n += 1;
+    print("next {}\n", c.n);
     return c.n
 }
 
@@ -15,13 +15,13 @@ upto :: fn(n: i32) needs Yield(i32) {
 Bag :: struct { k: i32 }
 
 make_bag :: fn(c: ^Counter) -> Bag needs Out {
-    print("make_bag\n")
+    print("make_bag\n");
     return Bag(k: next(c))
 }
 
 // Each run counts how often it was started, in the receiver.
 items :: fn(b: ^Bag) needs Yield(i32) {
-    b.k += 1
+    b.k += 1;
     for i in 0..b.k { yield(i) }
 }
 
@@ -30,7 +30,7 @@ doubled :: fn(src: fn() needs Yield(i32)) needs Yield(i32) {
 }
 
 twice :: fn(it: fn() needs Yield(i32)) -> i32 {
-    s: i32 = 0
+    s: i32 = 0;
     for x in it() { s += x }
     for x in it() { s += x }
     return s
@@ -41,18 +41,19 @@ skip :: fn(it: fn() needs Yield(i32)) -> i32 => 7
 around :: fn(a: i32, it: fn() needs Yield(i32), b: i32) -> i32 => a * 100 + twice(it) * 10 + b
 
 main :: fn() needs Out {
-    c := Counter(n: 0)
+    c := Counter(n: 0);
     // Evaluated once for two runs, and once for no run at all.
-    print("{}\n", twice(upto(next(&c))))
-    print("{}\n", skip(upto(next(&c))))
+    print("{}\n", twice(upto(next(&c))));
+    print("{}\n", skip(upto(next(&c))));
     // The arguments around the iterator and inside it are evaluated left to right.
-    print("{}\n", around(next(&c), upto(next(&c)), next(&c)))
+    print("{}\n", around(next(&c), upto(next(&c)), next(&c)));
     // A receiver that is a place stays that place: both runs act on `b`.
-    b := Bag(k: 1)
-    print("{}\n", twice(b.items()))
-    print("{}\n", b.k)
+    b := Bag(k: 1);
+    print("{}\n", twice(b.items()));
+    print("{}\n", b.k);
     // A receiver that is a call is evaluated once.
-    print("{}\n", twice(make_bag(&c).items()))
+    print("{}\n", twice(make_bag(&c).items()));
     // An iterator passed through an adapter: the inner call's arguments are evaluated once too.
     print("{}\n", twice(doubled(upto(next(&c)))))
 }
+// syntax: revised

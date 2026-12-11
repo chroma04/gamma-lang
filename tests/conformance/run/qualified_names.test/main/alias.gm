@@ -5,9 +5,10 @@ mk :: s.mk
 pmk :: s.pmk
 
 aliases :: fn() needs Out + Alloc {
-    a: A(i32) = mk(T: i32, 3)
-    b := B(y: 4)
-    l: L(u8) = list(u8)
-    defer l.deinit()
+    a: A(i32) = mk(T: i32, 3);
+    b := B(y: 4);
+    l: L(u8) = list(u8);
+    defer l.deinit();
     print("{} {} {} {}\n", a.x, b.y, l.items.len, pmk(9))
 }
+// syntax: revised

@@ -1,13 +1,13 @@
 // Option declarations: what a command line may contain. Value kinds are checked at parse
 // time; integer kinds are made from a Gamma integer type, so their range follows the type.
-
+// syntax: revised
 /// What an option takes.
-pub Kind :: union {
-    Flag
-    Count
-    Str
-    Int: ^fn(v: i64) -> bool
-    Choice: []const string
+pub Kind :: enum {
+    Flag,
+    Count,
+    Str,
+    Int(^fn(v: i64) -> bool),
+    Choice([]const string),
 }
 
 /// The integer kind for type `T`: any `i64` that converts to `T` is accepted.
@@ -16,27 +16,27 @@ pub int_kind :: fn(T: type) -> Kind where Int(T) {
 }
 
 pub Opt :: struct {
-    pub name: string
-    pub short: u8 = 0
-    pub kind: Kind
-    pub help: string = ""
-    pub required: bool = false
-    pub default: ?string = null
-    pub metavar: string = "VALUE"
+    pub name: string,
+    pub short: u8 = 0,
+    pub kind: Kind,
+    pub help: string = "",
+    pub required: bool = false,
+    pub default: ?string = null,
+    pub metavar: string = "VALUE",
 }
 
 pub Positional :: struct {
-    pub name: string
-    pub help: string = ""
-    pub required: bool = true
-    pub many: bool = false
+    pub name: string,
+    pub help: string = "",
+    pub required: bool = true,
+    pub many: bool = false,
 }
 
 pub Spec :: struct {
-    pub program: string
-    pub about: string
-    opts: List(Opt)
-    pos: List(Positional)
+    pub program: string,
+    pub about: string,
+    opts: List(Opt),
+    pos: List(Positional),
 }
 
 pub spec :: fn(program, about: string) -> Spec needs Alloc {
@@ -44,7 +44,7 @@ pub spec :: fn(program, about: string) -> Spec needs Alloc {
 }
 
 pub deinit :: fn(s: ^Spec) {
-    s.opts.deinit()
+    s.opts.deinit();
     s.pos.deinit()
 }
 

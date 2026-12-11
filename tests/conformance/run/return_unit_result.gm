@@ -1,6 +1,6 @@
 // `return` alone is `return ()`, which a function returning `E!()` takes as a success, and
 // one returning `?()` as present (§8.7).
-Fail :: union { Odd }
+Fail :: enum { Odd }
 
 check :: fn(n: u32) -> Fail!() needs Out {
     if n % 2 is 1 { return !.Odd }
@@ -19,3 +19,4 @@ main :: fn() needs Out {
     }
     print("{} {}\n", seen(1) is not null, seen(0) is null)
 }
+// syntax: revised

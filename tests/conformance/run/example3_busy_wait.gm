@@ -7,7 +7,7 @@ Shared :: struct { lock: u32, counter: u64, ready: u32, data: u64 }
 worker :: fn(s: ^Shared) needs Sys {
     for _ in 0..200 {
         while @atomic_swap(&s.lock, 1, .Acquire) is 1 {}
-        s.counter += 1
+        s.counter += 1;
         @atomic_store(&s.lock, 0, .Release)
     }
 }
@@ -18,12 +18,13 @@ waiter :: fn(s: ^Shared) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    s := Shared(lock: 0, counter: 0, ready: 0, data: 1000)
-    w := try thread.spawn(waiter, &s)
-    ts: [8]thread.Thread = ---
+    s := Shared(lock: 0, counter: 0, ready: 0, data: 1000);
+    w := try thread.spawn(waiter, &s);
+    ts: [8]thread.Thread = ---;
     for i in 0..8 { ts[i] = try thread.spawn(worker, &s) }
     for i in 0..8 { ts[i].join() }
-    @atomic_store(&s.ready, 1, .Release)
-    w.join()
+    @atomic_store(&s.ready, 1, .Release);
+    w.join();
     print("{}\n", s.counter)
 }
+// syntax: revised

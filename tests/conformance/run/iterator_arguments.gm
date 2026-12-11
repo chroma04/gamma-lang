@@ -8,44 +8,45 @@ evens :: fn(xs: []const i32) needs Yield(i32) {
 
 // A function of the program with an iterator parameter; `T` is inferred.
 sum_of :: fn(T: type, it: fn() needs Yield(T)) -> T where Num(T) {
-    s: T = 0
+    s: T = 0;
     for x in it() { s += x }
     return s
 }
 
 numbers :: fn(n: i32, calls: ^u32) needs Yield(i32) {
-    calls^ += 1
+    calls^ += 1;
     for i in 0..n { yield(i) }
 }
 
 main :: fn() needs Out + Alloc {
-    line := "alpha beta  gamma"
-    words := collect(str.fields(line))
-    defer words.deinit()
-    print("{} {}\n", words.items.len, words.items)
-    print("{}\n", count(str.fields(line)))
-    print("{} {}\n", nth(str.fields(line), 1), nth(str.fields(line), 3))
-    data := [6]i32(1, 2, 3, 4, 5, 6)
-    print("{}\n", sum_of(evens(data[..])))
-    print("{}\n", sum_of(range(u64(1), 101)))
-    print("{}\n", count((evens(data[..]))))
+    line := "alpha beta  gamma";
+    words := collect(str.fields(line));
+    defer words.deinit();
+    print("{} {}\n", words.items.len, words.items);
+    print("{}\n", count(str.fields(line)));
+    print("{} {}\n", nth(str.fields(line), 1), nth(str.fields(line), 3));
+    data := [6]i32(1, 2, 3, 4, 5, 6);
+    print("{}\n", sum_of(evens(data[..])));
+    print("{}\n", sum_of(range(u64(1), 101)));
+    print("{}\n", count((evens(data[..]))));
     // `nth` stops the iterator at the value it returns.
-    calls: u32 = 0
-    print("{} {}\n", nth(numbers(1000, &calls), 3), calls)
+    calls: u32 = 0;
+    print("{} {}\n", nth(numbers(1000, &calls), 3), calls);
     // The call runs each time the callee calls the parameter.
-    _ = count(numbers(2, &calls))
-    print("{}\n", calls)
+    _ = count(numbers(2, &calls));
+    print("{}\n", calls);
     // `List.collect` appends.
-    l := list(u32)
-    defer l.deinit()
-    l.collect(range(u32(1), 4))
-    l.collect(range(u32(7), 9))
-    print("{}\n", l.items)
-    names := [3]string("ann", "bo", "cy")
-    ages := [2]u8(31, 47)
+    l := list(u32);
+    defer l.deinit();
+    l.collect(range(u32(1), 4));
+    l.collect(range(u32(7), 9));
+    print("{}\n", l.items);
+    names := [3]string("ann", "bo", "cy");
+    ages := [2]u8(31, 47);
     for n, a in zip(names[..], ages[..]) { print("{}: {}\n", n, a) }
-    print("{}\n", count(zip(names[..], data[..])))
+    print("{}\n", count(zip(names[..], data[..])));
     // A local named like a universe function hides it.
-    count := 3
+    count := 3;
     print("{}\n", count)
 }
+// syntax: revised

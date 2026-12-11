@@ -12,10 +12,11 @@ bump :: fn(arg: ^u32) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    mine = 100
-    a := try thread.spawn(T: u32, bump, &shared)
-    b := try thread.spawn(T: u32, bump, &shared)
-    a.join()
-    b.join()
+    mine = 100;
+    a := try thread.spawn(T: u32, bump, &shared);
+    b := try thread.spawn(T: u32, bump, &shared);
+    a.join();
+    b.join();
     print("main's copy {}, shared {}\n", mine, shared)
 }
+// syntax: revised

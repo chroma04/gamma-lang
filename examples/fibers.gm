@@ -9,7 +9,7 @@
 //! advances time instead of waiting.
 //!
 //! Run from the examples/ directory:  gamma run fibers.gm      (or: gamma test fibers.gm)
-
+// syntax: revised
 time :: import "std/time"
 fiber :: import "std/fiber"
 chan :: import "std/fiber/channel"
@@ -24,88 +24,88 @@ Chan :: chan.Channel(u32)
 
 /// One pipeline stage. Every stage sleeps `delay` per item, as if the work took that long.
 Stage :: struct {
-    name: string
-    input: ?^Chan
-    output: ?^Chan
-    count: u32
-    delay: Duration
-    total: u32 = 0
+    name: string,
+    input: ?^Chan,
+    output: ?^Chan,
+    count: u32,
+    delay: Duration,
+    total: u32 = 0,
 }
 
 generate :: fn(s: ^Stage) needs Task + Out + Clock {
-    out := s.output!
-    defer out.close()
+    out := s.output?;
+    defer out.close();
     for i in 1..s.count + 1 {
-        Clock.sleep(s.delay)
-        print("{}: {}\n", s.name, i)
+        Clock.sleep(s.delay);
+        print("{}: {}\n", s.name, i);
         _ = out.send(i)
     }
 }
 
 square :: fn(s: ^Stage) needs Task + Out + Clock {
-    input := s.input!
-    out := s.output!
-    defer out.close()
-    while x := input.recv() {
-        Clock.sleep(s.delay)
-        print("{}: {} -> {}\n", s.name, x, x * x)
+    input := s.input?;
+    out := s.output?;
+    defer out.close();
+    while x? := input.recv() {
+        Clock.sleep(s.delay);
+        print("{}: {} -> {}\n", s.name, x, x * x);
         _ = out.send(x * x)
     }
 }
 
 sum :: fn(s: ^Stage) needs Task + Out + Clock {
-    input := s.input!
-    while x := input.recv() {
-        Clock.sleep(s.delay)
-        s.total += x
+    input := s.input?;
+    while x? := input.recv() {
+        Clock.sleep(s.delay);
+        s.total += x;
         print("{}: +{} = {}\n", s.name, x, s.total)
     }
 }
 
 /// Runs the pipeline to completion and returns the sum and the time it took.
 pipeline :: fn(count: u32) -> (total: u32, took: Duration) needs Out + Clock + Alloc {
-    a := chan.channel(u32, 2)
-    defer a.deinit()
-    b := chan.channel(u32, 2)
-    defer b.deinit()
-    gen := Stage(name: "generate", input: null, output: &a, count: count, delay: time.ms(5))
-    sq := Stage(name: "square", input: &a, output: &b, count: 0, delay: time.ms(10))
-    acc := Stage(name: "sum", input: &b, output: null, count: 0, delay: time.ms(2))
+    a := chan.channel(u32, 2);
+    defer a.deinit();
+    b := chan.channel(u32, 2);
+    defer b.deinit();
+    gen := Stage(name: "generate", input: null, output: &a, count: count, delay: time.ms(5));
+    sq := Stage(name: "square", input: &a, output: &b, count: 0, delay: time.ms(10));
+    acc := Stage(name: "sum", input: &b, output: null, count: 0, delay: time.ms(2));
 
     // Every task and the code under `with` needs a stack of its own.
-    main_stack: [STACK]u8 = ---
-    s1: [STACK]u8 = ---
-    s2: [STACK]u8 = ---
-    s3: [STACK]u8 = ---
+    main_stack: [STACK]u8 = ---;
+    s1: [STACK]u8 = ---;
+    s2: [STACK]u8 = ---;
+    s3: [STACK]u8 = ---;
 
-    sched := fiber.scheduler(Out + Clock)
-    defer sched.deinit()
-    start := Clock.now()
+    sched := fiber.scheduler(Out + Clock);
+    defer sched.deinit();
+    start := Clock.now();
     with &sched on main_stack[..] {
-        fiber.spawn(generate, &gen, s1[..])
-        fiber.spawn(square, &sq, s2[..])
-        fiber.spawn(sum, &acc, s3[..])
+        fiber.spawn(generate, &gen, s1[..]);
+        fiber.spawn(square, &sq, s2[..]);
+        fiber.spawn(sum, &acc, s3[..]);
         fiber.Sched.join()
     }
     return (total: acc.total, took: Clock.now().since(start))
 }
 
 main :: fn() needs Out + Clock + Alloc {
-    r := pipeline(6)
-    print("sum of squares: {}\n", r.total)
+    r := pipeline(6);
+    print("sum of squares: {}\n", r.total);
     // The sleeps run one after another (one fiber runs at a time), so at least
     // 6 * (5 + 10 + 2) ms went by. The exact figure is not printed: it is real time.
     print("took at least 102 ms: {}\n", r.took.to_ms() >= 102)
 }
 
 test "the pipeline sums the squares" {
-    r := pipeline(4)
+    r := pipeline(4);
     expect_eq(r.total, 30)
 }
 
 test "tests run on a fake clock" {
     // `sleep` advances the fake clock and returns at once, so the elapsed time is
     // exact and the test is instant.
-    r := pipeline(5)
+    r := pipeline(5);
     expect_eq(r.took.to_ms(), 5 * (5 + 10 + 2))
 }

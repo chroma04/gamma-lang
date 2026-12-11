@@ -7,18 +7,18 @@ Sum :: struct { t: u32 }
 handler Acc for ^Sum { add(self, x) => { self.t += x } }
 
 calc :: fn() -> usize {
-    s := Sum(t: 0)
+    s := Sum(t: 0);
     with &s { Acc.add(3); Acc.add(4) }
     return s.t
 }
 
 build :: fn() -> [6]u32 {
-    store: [1024]u8 = ---
-    fb := fixed_buffer.over(store[..])
-    out: [6]u32 = [6]u32(fill: 0)
+    store: [1024]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
+    out: [6]u32 = [6]u32(fill: 0);
     with trapping(fb.allocator()) {
-        l := list(u32)
-        defer l.deinit()
+        l := list(u32);
+        defer l.deinit();
         for i in 0..6 { l.push(u32(i) * 3) }
         for i in 0..6 { out[i] = l.items[i] }
     }
@@ -30,7 +30,8 @@ T :: build()
 Buf :: struct { b: [calc()]u8 }
 
 main :: fn() needs Out {
-    L :: calc()
-    x := Buf(b: ---)
+    L :: calc();
+    x := Buf(b: ---);
     print("{} {} {} {} {}\n", K, L, x.b.len, T[5], T.len)
 }
+// syntax: revised

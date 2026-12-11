@@ -6,12 +6,12 @@ hp :: import "std/collections/heap"
 INF :: u32(0xffff_ffff)
 
 Edge :: struct {
-    to: u32
-    w: u32
+    to: u32,
+    w: u32,
 }
 
 next_random :: fn(state: ^u64) -> u64 {
-    state^ = state^ *% 6364136223846793005 +% 1442695040888963407
+    state^ = state^ *% 6364136223846793005 +% 1442695040888963407;
     return state^ >> 33
 }
 
@@ -21,33 +21,33 @@ free_graph :: fn(adj: ^List(List(Edge))) {
 }
 
 make_graph :: fn(n: usize) -> List(List(Edge)) needs Alloc {
-    adj := list(List(Edge))
-    errdefer free_graph(&adj)
+    adj := list(List(Edge));
+    errdefer free_graph(&adj);
     for _ in 0..n { adj.push(list(Edge)) }
     return adj
 }
 
 add_edge :: fn(adj: ^List(List(Edge)), a, b, w: u32) needs Alloc {
-    adj.items[a].push(Edge(to: b, w: w))
-    adj.items[b].push(Edge(to: a, w: w))
+    adj.items[a].push(Edge(to: b, w: w));
+    adj.items[b].push(Edge(to: a, w: w));
     return ()
 }
 
 // With the heap of tuples ordered by distance first.
 shortest :: fn(adj: []List(Edge), src: u32, dist: []u32) needs Alloc {
     for i in 0..dist.len { dist[i] = INF }
-    pq := hp.heap((u32, u32))
-    defer pq.deinit()
-    dist[src] = 0
-    pq.push((0, src))
-    while top := pq.pop() {
-        d := top.0
-        u := top.1
+    pq := hp.heap((u32, u32));
+    defer pq.deinit();
+    dist[src] = 0;
+    pq.push((0, src));
+    while top? := pq.pop() {
+        d := top.0;
+        u := top.1;
         if d > dist[u] { continue }
         for e in adj[u].items {
-            nd := d + e.w
+            nd := d + e.w;
             if nd < dist[e.to] {
-                dist[e.to] = nd
+                dist[e.to] = nd;
                 pq.push((nd, e.to))
             }
         }
@@ -58,21 +58,21 @@ shortest :: fn(adj: []List(Edge), src: u32, dist: []u32) needs Alloc {
 // Without a heap: scan for the nearest unfinished node each round.
 shortest_slow :: fn(adj: []List(Edge), src: u32, dist: []u32, done: []u8) {
     for i in 0..dist.len {
-        dist[i] = INF
+        dist[i] = INF;
         done[i] = 0
     }
-    dist[src] = 0
+    dist[src] = 0;
     for _ in 0..dist.len {
-        best := INF
-        u: usize = dist.len
+        best := INF;
+        u: usize = dist.len;
         for i in 0..dist.len {
             if done[i] is 0 and dist[i] < best {
-                best = dist[i]
+                best = dist[i];
                 u = i
             }
         }
         if u is dist.len { break }
-        done[u] = 1
+        done[u] = 1;
         for e in adj[u].items {
             if dist[u] + e.w < dist[e.to] { dist[e.to] = dist[u] + e.w }
         }
@@ -80,95 +80,96 @@ shortest_slow :: fn(adj: []List(Edge), src: u32, dist: []u32, done: []u8) {
 }
 
 State :: struct {
-    cost: u32
-    node: u32
-    via: u32
+    cost: u32,
+    node: u32,
+    via: u32,
 }
 
 cheaper :: fn(a, b: ^const State) -> bool => a.cost < b.cost
 
 main :: fn() needs Out + Alloc {
     // A small graph with a known answer.
-    g := make_graph(6)
-    defer free_graph(&g)
-    add_edge(&g, 0, 1, 7)
-    add_edge(&g, 0, 2, 9)
-    add_edge(&g, 0, 5, 14)
-    add_edge(&g, 1, 2, 10)
-    add_edge(&g, 1, 3, 15)
-    add_edge(&g, 2, 3, 11)
-    add_edge(&g, 2, 5, 2)
-    add_edge(&g, 3, 4, 6)
-    add_edge(&g, 4, 5, 9)
-    dist: [6]u32 = ---
-    shortest(g.items, 0, dist[..])
-    print("distances from 0:")
+    g := make_graph(6);
+    defer free_graph(&g);
+    add_edge(&g, 0, 1, 7);
+    add_edge(&g, 0, 2, 9);
+    add_edge(&g, 0, 5, 14);
+    add_edge(&g, 1, 2, 10);
+    add_edge(&g, 1, 3, 15);
+    add_edge(&g, 2, 3, 11);
+    add_edge(&g, 2, 5, 2);
+    add_edge(&g, 3, 4, 6);
+    add_edge(&g, 4, 5, 9);
+    dist: [6]u32 = ---;
+    shortest(g.items, 0, dist[..]);
+    print("distances from 0:");
     for d in dist[..] { print(" {}", d) }
-    print("\n")
+    print("\n");
 
     // Paths, using a heap ordered by a function on a struct.
-    prev: [6]u32 = [6]u32(fill: INF)
-    best: [6]u32 = [6]u32(fill: INF)
-    pq := hp.heap_by(T: State, cheaper)
-    defer pq.deinit()
-    best[0] = 0
-    pq.push(State(cost: 0, node: 0, via: INF))
-    while s := pq.pop() {
+    prev: [6]u32 = [6]u32(fill: INF);
+    best: [6]u32 = [6]u32(fill: INF);
+    pq := hp.heap_by(T: State, cheaper);
+    defer pq.deinit();
+    best[0] = 0;
+    pq.push(State(cost: 0, node: 0, via: INF));
+    while s? := pq.pop() {
         if s.cost > best[s.node] { continue }
-        prev[s.node] = s.via
+        prev[s.node] = s.via;
         for e in g.items[s.node].items {
-            nc := s.cost + e.w
+            nc := s.cost + e.w;
             if nc < best[e.to] {
-                best[e.to] = nc
+                best[e.to] = nc;
                 pq.push(State(cost: nc, node: e.to, via: s.node))
             }
         }
     }
-    route := list(u32)
-    defer route.deinit()
-    at: u32 = 4
+    route := list(u32);
+    defer route.deinit();
+    at: u32 = 4;
     while at is not INF {
-        route.push(at)
+        route.push(at);
         at = prev[at]
     }
-    print("path to 4 (cost {}):", best[4])
-    i := route.items.len
+    print("path to 4 (cost {}):", best[4]);
+    i := route.items.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         print(" {}", route.items[i])
     }
-    print("\n")
+    print("\n");
 
     // A pseudo-random graph: the two algorithms agree everywhere.
-    n: usize = 300
-    big := make_graph(n)
-    defer free_graph(&big)
-    seed: u64 = 2024
+    n: usize = 300;
+    big := make_graph(n);
+    defer free_graph(&big);
+    seed: u64 = 2024;
     for u in 1..n {
         // A spanning chain keeps it connected, then extra random edges.
         add_edge(&big, (u - 1).wrap(u32), u.wrap(u32), (next_random(&seed) % 50).wrap(u32) + 1)
     }
     for _ in 0..900 {
-        a := (next_random(&seed) % 300).wrap(u32)
-        b := (next_random(&seed) % 300).wrap(u32)
+        a := (next_random(&seed) % 300).wrap(u32);
+        b := (next_random(&seed) % 300).wrap(u32);
         add_edge(&big, a, b, (next_random(&seed) % 100).wrap(u32) + 1)
     }
-    fast := make(u32, n)
-    defer free(fast)
-    slow := make(u32, n)
-    defer free(slow)
-    done := make(u8, n)
-    defer free(done)
-    shortest(big.items, 0, fast)
-    shortest_slow(big.items, 0, slow, done)
-    differ: u32 = 0
-    total: u64 = 0
-    far: u32 = 0
+    fast := make(u32, n);
+    defer free(fast);
+    slow := make(u32, n);
+    defer free(slow);
+    done := make(u8, n);
+    defer free(done);
+    shortest(big.items, 0, fast);
+    shortest_slow(big.items, 0, slow, done);
+    differ: u32 = 0;
+    total: u64 = 0;
+    far: u32 = 0;
     for k in 0..n {
         if fast[k] is not slow[k] { differ += 1 }
-        total += u64(fast[k])
+        total += u64(fast[k]);
         if fast[k] > far { far = fast[k] }
     }
-    print("random graph: {} nodes differ, total distance {}, farthest {}\n", differ, total, far)
+    print("random graph: {} nodes differ, total distance {}, farthest {}\n", differ, total, far);
     return ()
 }
+// syntax: revised

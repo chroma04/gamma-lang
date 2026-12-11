@@ -2,59 +2,60 @@
 // block and copying (§21.5). Moving the block keeps the contents; a `remap` that gives
 // null leaves the block as it was, and the list falls back to a new block.
 Mover :: struct {
-    inner: Allocator
-    allocs: u32 = 0
-    remaps: u32 = 0
-    refused: u32 = 0
-    refuse: bool = false
+    inner: Allocator,
+    allocs: u32 = 0,
+    remaps: u32 = 0,
+    refused: u32 = 0,
+    refuse: bool = false,
 }
 
 mover_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
-    m := data.cast(^Mover)
-    m.allocs += 1
+    m := data.cast(^Mover);
+    m.allocs += 1;
     return m.inner.vt.alloc(m.inner.data, size, align)
 }
 
 mover_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
 
 mover_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
-    m := data.cast(^Mover)
+    m := data.cast(^Mover);
     m.inner.vt.free(m.inner.data, p, size, align)
 }
 
 // Moves the block itself, as `realloc` would.
 mover_remap :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 {
-    m := data.cast(^Mover)
+    m := data.cast(^Mover);
     if m.refuse {
-        m.refused += 1
+        m.refused += 1;
         return null
     }
-    q := m.inner.vt.alloc(m.inner.data, new, align) else return null
+    q := m.inner.vt.alloc(m.inner.data, new, align) or return null;
     for i in 0..old.min(new) { q[i] = p[i] }
-    m.inner.vt.free(m.inner.data, p, old, align)
-    m.remaps += 1
+    m.inner.vt.free(m.inner.data, p, old, align);
+    m.remaps += 1;
     return q
 }
 
 MOVING :: AllocVtable(alloc: mover_alloc, resize: mover_resize, free: mover_free, remap: mover_remap)
 
 fill :: fn(m: ^Mover) needs Out + Alloc {
-    l := with Allocator(data: m, vt: &MOVING) { list(u64) }
-    defer l.deinit()
+    l := with Allocator(data: m, vt: &MOVING) { list(u64) };
+    defer l.deinit();
     for i in 0..1000 { l.push(u64(i) * u64(i)) }
     // Extending a list from its own items: the source lies in the block being moved.
-    l.extend(l.items[0..l.len])
-    l.insert(1, 7)
-    sum: u64 = 0
+    l.extend(l.items[0..l.len]);
+    l.insert(1, 7);
+    sum: u64 = 0;
     for x in l { sum += x }
     print("{} items, sum {}, first {} {} {}\n", l.len, sum, l[0], l[1], l[2])
 }
 
 main :: fn() needs Out + Alloc {
-    m := Mover(inner: Alloc.current())
-    fill(&m)
-    print("allocs {}, remaps {}\n", m.allocs, m.remaps)
-    r := Mover(inner: Alloc.current(), refuse: true)
-    fill(&r)
+    m := Mover(inner: Alloc.current());
+    fill(&m);
+    print("allocs {}, remaps {}\n", m.allocs, m.remaps);
+    r := Mover(inner: Alloc.current(), refuse: true);
+    fill(&r);
     print("allocs {}, remaps {}, refused {}\n", r.allocs, r.remaps, r.refused)
 }
+// syntax: revised

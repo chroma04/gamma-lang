@@ -6,18 +6,19 @@ arena :: import "std/arena"
 ok_alloc :: fn(n: usize) -> bool needs Alloc => not out_of_memory(fn() { free(make(u8, n)) })
 
 main :: fn() needs Out + Alloc {
-    print("{}\n", ok_alloc(1 << 62))
-    print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_FFF0))
-    print("{}\n", ok_alloc(100))
-    l := list(u64)
-    defer l.deinit()
-    print("{}\n", out_of_memory(fn() { l.reserve(1 << 60) }))
-    a := arena.new()
-    defer a.deinit()
+    print("{}\n", ok_alloc(1 << 62));
+    print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_FFF0));
+    print("{}\n", ok_alloc(100));
+    l := list(u64);
+    defer l.deinit();
+    print("{}\n", out_of_memory(fn() { l.reserve(1 << 60) }));
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_FFF0))
-        print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_F000))
-        print("{}\n", ok_alloc(1 << 62))
+        print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_FFF0));
+        print("{}\n", ok_alloc(0xFFFF_FFFF_FFFF_F000));
+        print("{}\n", ok_alloc(1 << 62));
         print("{}\n", ok_alloc(100))
     }
 }
+// syntax: revised

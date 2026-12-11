@@ -4,8 +4,8 @@ Inner :: effect { inner: ctl(n: u32) }
 Abort :: effect { abort: esc(code: u32) -> never }
 body :: fn() needs Inner + Out { defer print("inner body cleanup\n"); Inner.inner(1) }
 first :: fn() needs Out {
-    stack: [65536]u8 = ---
-    code: u32 = 0
+    stack: [65536]u8 = ---;
+    code: u32 = 0;
     with (handler Abort { abort(c) => { code = c; break } }) {
         with (handler Inner { inner(n, k) => { Abort.abort(n + 40) } }) on stack[..] { body() }
     }
@@ -14,21 +14,22 @@ first :: fn() needs Out {
 
 Outer :: effect { outer: ctl() }
 work :: fn() needs Inner + Out {
-    defer print("work cleanup\n")
-    Inner.inner(2)
+    defer print("work cleanup\n");
+    Inner.inner(2);
     print("never\n")
 }
 second :: fn() needs Out {
-    s1: [65536]u8 = ---
-    s2: [32768]u8 = ---
+    s1: [65536]u8 = ---;
+    s2: [32768]u8 = ---;
     with (handler Outer { outer(k) => { k.cancel(); break } }) on s1[..] {
-        defer print("outer body cleanup\n")
-        with (handler Inner { inner(n, k2) => { Outer.outer(); resume k2 } }) on s2[..] { work() }
+        defer print("outer body cleanup\n");
+        with (handler Inner { inner(n, k2) => { Outer.outer(); resume(k2) } }) on s2[..] { work() }
     }
     print("done\n")
 }
 
 main :: fn() needs Out {
-    first()
+    first();
     second()
 }
+// syntax: revised

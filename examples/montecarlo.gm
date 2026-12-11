@@ -27,8 +27,8 @@ str :: import "std/str"
 
 /// One sample: 4 if a random point of the unit square is inside the quarter circle, else 0.
 sample :: fn() -> f64 needs Rand {
-    x := random.float()
-    y := random.float()
+    x := random.float();
+    y := random.float();
     return if x * x + y * y < 1.0 { 4.0 } else { 0.0 }
 }
 
@@ -39,20 +39,20 @@ throw :: fn(s: ^stats.Summary, n: u64) needs Rand {
 
 /// Prints the estimate after `s.count` points, with its interval at `level`.
 report :: fn(s: stats.Summary, level: f64) needs Out {
-    mean := s.mean() else return
-    ci := s.confidence_interval(level) else return
-    inside := if ci.lo <= math.pi and math.pi <= ci.hi { "yes" } else { "no" }
+    mean := s.mean() or return;
+    ci := s.confidence_interval(level) or return;
+    inside := if ci.lo <= math.pi and math.pi <= ci.hi { "yes" } else { "no" };
     print("{:>9}  {:.5}  [{:.5}, {:.5}]  ±{:.5}  {}\n", s.count, mean, ci.lo, ci.hi, (ci.hi - ci.lo) / 2.0, inside)
 }
 
 /// The estimates at 1000 points and each tenfold more, up to `points`.
 run :: fn(points: u64, level: f64) needs Rand + Out {
-    print("{:>9}  {:7}  {:18}  {:8}  π inside\n", "points", "π ≈", "interval", "margin")
-    s := stats.summary()
-    target: u64 = 1000
+    print("{:>9}  {:7}  {:18}  {:8}  π inside\n", "points", "π ≈", "interval", "margin");
+    s := stats.summary();
+    target: u64 = 1000;
     while true {
-        throw(&s, target.min(points) - s.count)
-        report(s, level)
+        throw(&s, target.min(points) - s.count);
+        report(s, level);
         if s.count >= points { break }
         target *= 10
     }
@@ -65,42 +65,42 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
         cli.Opt(long: "seed", value: "N", help: "repeat the same points"),
         cli.Opt(long: "level", value: "P", help: "the confidence level (default 0.95)"),
         cli.Opt(long: "points", value: "N", help: "how many points (default 1000000)"),
-    )
-    seed: ?u64 = null
-    level := 0.95
-    points: u64 = 1_000_000
+    );
+    seed: ?u64 = null;
+    level := 0.95;
+    points: u64 = 1_000_000;
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
             .Opt(o) => match o.index {
-                0 => if n := str.parse_int(u64, o.value) {
-                    seed = n
+                0 => if n! := str.parse_int(u64, o.value) {
+                    seed = n;
                     true
                 } else {
                     false
                 }
-                1 => if p := str.parse_float(f64, o.value) and p > 0.0 and p < 1.0 {
-                    level = p
+                1 => if p! := str.parse_float(f64, o.value) and p > 0.0 and p < 1.0 {
+                    level = p;
                     true
                 } else {
                     false
                 }
-                _ => if n := str.parse_int(u64, o.value) and n >= 1000 {
-                    points = n
+                _ => if n! := str.parse_int(u64, o.value) and n >= 1000 {
+                    points = n;
                     true
                 } else {
                     false
                 }
             }
-            _ => false
-        }
+            _ => false,
+        };
         if not good {
-            usage()
+            usage();
             return 2
         }
     }
-    if s := seed {
+    if s? := seed {
         // A seeded generator handles `Rand` inside the block: the same points every time.
-        rng := random.seeded(s)
+        rng := random.seeded(s);
         with &rng { run(points, level) }
     } else {
         run(points, level)
@@ -109,22 +109,23 @@ main :: fn() -> u8 needs Rand + Out + Err + Env {
 }
 
 test "a seeded run repeats itself" {
-    a := random.seeded(1)
-    b := random.seeded(1)
-    sa := stats.summary()
-    sb := stats.summary()
+    a := random.seeded(1);
+    b := random.seeded(1);
+    sa := stats.summary();
+    sb := stats.summary();
     with &a { throw(&sa, 500) }
     with &b { throw(&sb, 500) }
     expect_eq(sa.mean(), sb.mean())
 }
 
 test "the interval narrows and holds π" {
-    rng := random.seeded(2026)
-    s := stats.summary()
+    rng := random.seeded(2026);
+    s := stats.summary();
     with &rng { throw(&s, 1000) }
-    wide := s.confidence_interval()!
+    wide := s.confidence_interval()?;
     with &rng { throw(&s, 99000) }
-    narrow := s.confidence_interval()!
-    expect(narrow.hi - narrow.lo < (wide.hi - wide.lo) / 5.0)
+    narrow := s.confidence_interval()?;
+    expect(narrow.hi - narrow.lo < (wide.hi - wide.lo) / 5.0);
     expect(narrow.lo < math.pi and math.pi < narrow.hi)
 }
+// syntax: revised

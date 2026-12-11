@@ -1,80 +1,80 @@
 // A vending-machine state machine modelled with ADTs and exhaustive matching, with a
 // logging effect whose handler counts events by severity.
-Coin :: union(u8) { Nickel = 5, Dime = 10, Quarter = 25 }
+Coin :: enum(u8) { Nickel = 5, Dime = 10, Quarter = 25 }
 
-Product :: union { Chips, Candy, Soda }
+Product :: enum { Chips, Candy, Soda }
 
-State :: union {
-    Idle
-    Collecting: u32
-    Dispensing: (item: Product, change: u32)
-    OutOfOrder: string
+State :: enum {
+    Idle,
+    Collecting(u32),
+    Dispensing(item: Product, change: u32),
+    OutOfOrder(string),
 }
 
-Event :: union {
-    Insert: Coin
-    Select: Product
-    Cancel
-    Take
-    Kick
+Event :: enum {
+    Insert(Coin),
+    Select(Product),
+    Cancel,
+    Take,
+    Kick,
 }
 
-Level :: union { Info, Warn, Alert }
+Level :: enum { Info, Warn, Alert }
 
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
 
 price :: fn(p: Product) -> u32 => match p {
-    .Chips => 50
-    .Candy => 35
-    .Soda => 65
+    .Chips => 50,
+    .Candy => 35,
+    .Soda => 65,
 }
 
 name_of :: fn(p: Product) -> string => match p {
-    .Chips => "chips"
-    .Candy => "candy"
-    .Soda => "soda"
+    .Chips => "chips",
+    .Candy => "candy",
+    .Soda => "soda",
 }
 
 step :: fn(s: State, e: Event) -> State needs Log {
     return match s {
         .OutOfOrder(why) => {
-            Log.log(.Alert, why)
+            Log.log(.Alert, why);
             s
         }
         .Idle => match e {
-            .Insert(c) => State.Collecting(u32(u8(c)))
+            .Insert(c) => State.Collecting(u32(u8(c))),
             .Select(_) => {
-                Log.log(.Warn, "insert coins first")
+                Log.log(.Warn, "insert coins first");
                 s
             }
-            .Kick => State.OutOfOrder("kicked while idle")
-            _ => s
+            .Kick => State.OutOfOrder("kicked while idle"),
+            _ => s,
         }
         .Collecting(credit) => match e {
-            .Insert(c) => State.Collecting(credit + u32(u8(c)))
+            .Insert(c) => State.Collecting(credit + u32(u8(c))),
             .Select(p) => {
                 if credit >= price(p) {
-                    Log.log(.Info, name_of(p))
+                    Log.log(.Info, name_of(p));
                     State.Dispensing(item: p, change: credit - price(p))
                 } else {
-                    Log.log(.Warn, "not enough credit")
+                    Log.log(.Warn, "not enough credit");
                     s
                 }
             }
             .Cancel => {
-                Log.log(.Info, "refund")
+                Log.log(.Info, "refund");
                 State.Idle
             }
-            .Kick => State.OutOfOrder("kicked with money inside")
-            .Take => s
+            .Kick => State.OutOfOrder("kicked with money inside"),
+            .Take => s,
         }
         .Dispensing(item, change) => match e {
             .Take => if change > 0 { State.Collecting(change) } else { State.Idle }
-            .Kick => State.OutOfOrder("kicked while dispensing")
+            .Kick => State.OutOfOrder("kicked while dispensing"),
             _ => {
-                Log.log(.Warn, "take your item first")
+                Log.log(.Warn, "take your item first");
                 s
             }
         }
@@ -82,9 +82,9 @@ step :: fn(s: State, e: Event) -> State needs Log {
 }
 
 Counter :: struct {
-    info: u32 = 0
-    warn: u32 = 0
-    alert: u32 = 0
+    info: u32 = 0,
+    warn: u32 = 0,
+    alert: u32 = 0,
 }
 
 handler Log for ^Counter needs Out {
@@ -100,20 +100,20 @@ handler Log for ^Counter needs Out {
 
 describe :: fn(s: State) needs Out {
     match s {
-        .Idle => print("  state: idle\n")
-        .Collecting(c) => print("  state: collecting {} cents\n", c)
-        .Dispensing(item, change) => print("  state: dispensing {} (change {})\n", name_of(item), change)
-        .OutOfOrder(why) => print("  state: out of order ({})\n", why)
+        .Idle => print("  state: idle\n"),
+        .Collecting(c) => print("  state: collecting {} cents\n", c),
+        .Dispensing(item, change) => print("  state: dispensing {} (change {})\n", name_of(item), change),
+        .OutOfOrder(why) => print("  state: out of order ({})\n", why),
     }
 }
 
 run :: fn(label: string, events: []const Event) needs Out {
-    print("{}\n", label)
-    c := Counter()
-    s: State = .Idle
+    print("{}\n", label);
+    c := Counter();
+    s: State = .Idle;
     with &c {
         for e in events {
-            s = step(s, e)
+            s = step(s, e);
             describe(s)
         }
     }
@@ -124,15 +124,16 @@ main :: fn() needs Out {
     a := [_]Event(
         .Insert(.Quarter), .Insert(.Quarter), .Insert(.Dime),
         .Select(.Soda), .Take, .Take,
-    )
-    run("purchase with change", a[..])
-    b := [_]Event(.Select(.Chips), .Insert(.Dime), .Select(.Candy), .Cancel)
-    run("too little then cancel", b[..])
+    );
+    run("purchase with change", a[..]);
+    b := [_]Event(.Select(.Chips), .Insert(.Dime), .Select(.Candy), .Cancel);
+    run("too little then cancel", b[..]);
     c := [_]Event(
         .Insert(.Nickel), .Insert(.Quarter), .Insert(.Dime), .Select(.Candy),
         .Insert(.Dime), .Kick, .Take,
-    )
-    run("vandalism", c[..])
-    print("{} {} {}\n", Coin.Dime, Event.Insert(.Nickel), State.Dispensing(item: .Candy, change: 5))
+    );
+    run("vandalism", c[..]);
+    print("{} {} {}\n", Coin.Dime, Event.Insert(.Nickel), State.Dispensing(item: .Candy, change: 5));
     print("{} {}\n", Coin.from_tag(25), Coin.from_tag(7))
 }
+// syntax: revised

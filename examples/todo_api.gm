@@ -23,52 +23,52 @@ str :: import "std/str"
 url :: import "std/url"
 
 Todo :: struct {
-    id: u32
-    text: []u8
+    id: u32,
+    text: []u8,
 }
 
 Store :: struct {
-    todos: List(Todo)
+    todos: List(Todo),
 }
 
 // Writes `n` as a JSON object.
 write_todo :: fn(w: ^json.Writer, n: Todo) -> json.WriteError!() needs Alloc {
-    try w.begin_object()
-    try w.key("id")
-    try w.write_int(n.id)
-    try w.key("text")
-    try w.write_string(n.text)
-    try w.end_object()
+    try w.begin_object();
+    try w.key("id");
+    try w.write_int(n.id);
+    try w.key("text");
+    try w.write_string(n.text);
+    try w.end_object();
     return
 }
 
 // Answers with `status` and a JSON body `{"error": message}`.
 fail :: fn(res: ^http.Response, status: u16, message: string) needs Alloc {
-    res.status = status
-    res.add_header("Content-Type", "application/json")
-    res.body.write("{{\"error\": \"{}\"}}\n", message)
+    res.status = status;
+    res.add_header("Content-Type", "application/json");
+    res.body.write("{{\"error\": \"{}\"}}\n", message);
     return
 }
 
 // Adds the todo in the JSON `body` to the store.
 add :: fn(store: ^Store, body: []const u8, res: ^http.Response) needs Alloc {
-    doc := json.parse(body) else return fail(res, 400, "the body is not JSON")
-    defer doc.deinit()
+    doc := json.parse(body) or return fail(res, 400, "the body is not JSON");
+    defer doc.deinit();
     text := match json.get(doc.root, "text") {
-        .String(s) => s
-        _ => return fail(res, 400, "expected {\\\"text\\\": string}")
-    }
-    n := Todo(id: store.todos.len.to(u32) + 1, text: dupe(text))
-    store.todos.push(n)
-    res.status = 201
+        .String(s) => s,
+        _ => return fail(res, 400, "expected {\\\"text\\\": string}"),
+    };
+    n := Todo(id: store.todos.len.to(u32) + 1, text: dupe(text));
+    store.todos.push(n);
+    res.status = 201;
     return write_json(res, n)
 }
 
 write_json :: fn(res: ^http.Response, n: Todo) needs Alloc {
-    res.add_header("Content-Type", "application/json")
-    w := json.writer(&res.body)
-    write_todo(&w, n)! // parsed text is valid UTF-8, so writing it cannot fail
-    res.body.push('\n')
+    res.add_header("Content-Type", "application/json");
+    w := json.writer(&res.body);
+    write_todo(&w, n)!; // parsed text is valid UTF-8, so writing it cannot fail
+    res.body.push('\n');
     return
 }
 
@@ -77,16 +77,16 @@ handle :: fn(store: ^Store, req: http.Request, res: ^http.Response) needs Alloc 
     if req.path is "/todos" {
         if req.method is "POST" { return add(store, req.body, res) }
         if req.method is not "GET" { return fail(res, 405, "method not allowed") }
-        res.add_header("Content-Type", "application/json")
-        w := json.writer(&res.body)
-        w.begin_array()!
+        res.add_header("Content-Type", "application/json");
+        w := json.writer(&res.body);
+        w.begin_array()!;
         for n in store.todos { write_todo(&w, n)! }
-        w.end_array()!
-        res.body.push('\n')
+        w.end_array()!;
+        res.body.push('\n');
         return
     }
-    id_text := str.strip_prefix(req.path, "/todos/") else return fail(res, 404, "not found")
-    id := str.parse_int(u32, id_text) else return fail(res, 404, "not found")
+    id_text := str.strip_prefix(req.path, "/todos/") or return fail(res, 404, "not found");
+    id := str.parse_int(u32, id_text) or return fail(res, 404, "not found");
     if req.method is not "GET" { return fail(res, 405, "method not allowed") }
     if id is 0 or usize(id) > store.todos.len { return fail(res, 404, "no such todo") }
     return write_json(res, store.todos[id - 1])
@@ -98,66 +98,67 @@ deinit :: fn(store: ^Store) needs Alloc {
 }
 
 main :: fn() -> u8 needs Alloc + Net + Out + Err + Env {
-    port := str.parse_int(u16, Env.args().get(1) else "8080") else {
-        eprint("usage: todo_api [PORT]\n")
+    port := str.parse_int(u16, Env.args().get(1) or "8080") or {
+        eprint("usage: todo_api [PORT]\n");
         return 2
-    }
-    store := Store(todos: list(Todo))
-    defer store.deinit()
-    l := Net.listen("127.0.0.1", port) else e => {
-        eprint("todo_api: cannot listen on port {}: {}\n", port, e)
+    };
+    store := Store(todos: list(Todo));
+    defer store.deinit();
+    l := Net.listen("127.0.0.1", port) or e => {
+        eprint("todo_api: cannot listen on port {}: {}\n", port, e);
         return 1
-    }
-    print("serving on http://127.0.0.1:{}/todos\n", port)
-    _ = http.serve(l, fn(req, res) => handle(&store, req, res))
+    };
+    print("serving on http://127.0.0.1:{}/todos\n", port);
+    _ = http.serve(l, fn(req, res) => handle(&store, req, res));
     return 1
 }
 
 // Sends one request to the handler over the in-memory network and returns the reply.
 call :: fn(store: ^Store, method, path, body: string) -> http.Reply needs Alloc + Net {
-    l := Net.listen("localhost", 0)!
-    defer Net.close_listener(l)
-    port := l.local_port()!
-    c := Net.connect("localhost", port)!
-    defer Net.close(c)
-    target := str.format("http://localhost:{}{}", port, path)
-    defer free(target)
-    http.send_request(c, method, url.parse(target)!, empty_slice(http.Header), body)!
-    _ = http.handle_connection(l.accept()!, fn(req, res) => handle(store, req, res))
+    l := Net.listen("localhost", 0)!;
+    defer Net.close_listener(l);
+    port := l.local_port()!;
+    c := Net.connect("localhost", port)!;
+    defer Net.close(c);
+    target := str.format("http://localhost:{}{}", port, path);
+    defer free(target);
+    http.send_request(c, method, url.parse(target)!, empty_slice(http.Header), body)!;
+    _ = http.handle_connection(l.accept()!, fn(req, res) => handle(store, req, res));
     return http.read_reply(c, method)!
 }
 
 test "add and list todos" {
-    store := Store(todos: list(Todo))
-    defer store.deinit()
-    a := call(&store, "POST", "/todos", "{\"text\": \"buy milk\"}")
-    defer a.deinit()
-    expect_eq(a.status, 201)
-    expect_eq(string(a.body), "{\"id\":1,\"text\":\"buy milk\"}\n")
-    b := call(&store, "POST", "/todos", "{\"text\": \"call \\\"Ann\\\"\"}")
-    defer b.deinit()
-    all := call(&store, "GET", "/todos", "")
-    defer all.deinit()
-    expect_eq(all.headers.find("Content-Type"), "application/json")
-    expect_eq(string(all.body), "[{\"id\":1,\"text\":\"buy milk\"},{\"id\":2,\"text\":\"call \\\"Ann\\\"\"}]\n")
-    one := call(&store, "GET", "/todos/2", "")
-    defer one.deinit()
+    store := Store(todos: list(Todo));
+    defer store.deinit();
+    a := call(&store, "POST", "/todos", "{\"text\": \"buy milk\"}");
+    defer a.deinit();
+    expect_eq(a.status, 201);
+    expect_eq(string(a.body), "{\"id\":1,\"text\":\"buy milk\"}\n");
+    b := call(&store, "POST", "/todos", "{\"text\": \"call \\\"Ann\\\"\"}");
+    defer b.deinit();
+    all := call(&store, "GET", "/todos", "");
+    defer all.deinit();
+    expect_eq(all.headers.find("Content-Type"), "application/json");
+    expect_eq(string(all.body), "[{\"id\":1,\"text\":\"buy milk\"},{\"id\":2,\"text\":\"call \\\"Ann\\\"\"}]\n");
+    one := call(&store, "GET", "/todos/2", "");
+    defer one.deinit();
     expect_eq(one.status, 200)
 }
 
 test "errors" {
-    store := Store(todos: list(Todo))
-    defer store.deinit()
+    store := Store(todos: list(Todo));
+    defer store.deinit();
     cases := [_](string, string, string, u16)(
         ("GET", "/todos/7", "", 404),
         ("GET", "/nothing", "", 404),
         ("DELETE", "/todos", "", 405),
         ("POST", "/todos", "not json", 400),
         ("POST", "/todos", "{\"text\": 3}", 400),
-    )
+    );
     for c in cases {
-        r := call(&store, c.0, c.1, c.2)
-        defer r.deinit()
+        r := call(&store, c.0, c.1, c.2);
+        defer r.deinit();
         expect_eq(r.status, c.3)
     }
 }
+// syntax: revised

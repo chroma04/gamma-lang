@@ -5,3 +5,4 @@ h :: fn(T: type) -> T where Float(T) => T(1.5)
 main :: fn() needs Out {
     print("{} {} {}\n", g(T: u8, 2), g(T: f64, 0.5), h(f32))
 }
+// syntax: revised

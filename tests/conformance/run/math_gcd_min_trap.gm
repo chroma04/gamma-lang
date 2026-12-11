@@ -4,7 +4,8 @@
 math :: import "std/math"
 
 main :: fn() needs Out {
-    print("{}\n", math.gcd(i8(-128), 96))
-    a: i8 = @black_box(-128)
+    print("{}\n", math.gcd(i8(-128), 96));
+    a: i8 = @black_box(-128);
     print("{}\n", math.gcd(a, 0))
 }
+// syntax: revised

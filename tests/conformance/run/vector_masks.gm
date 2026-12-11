@@ -7,18 +7,18 @@ B4 :: #simd [4]bool
 V2 :: #simd [2]u8
 
 check2 :: fn() -> usize {
-    zero := V2(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V2(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 2 { wrong += 1 }
     for k in 0..2 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V2(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V2(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 2 - 1 { wrong += 1 }
     }
     return wrong
@@ -27,18 +27,18 @@ check2 :: fn() -> usize {
 V4 :: #simd [4]u8
 
 check4 :: fn() -> usize {
-    zero := V4(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V4(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 4 { wrong += 1 }
     for k in 0..4 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V4(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V4(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 4 - 1 { wrong += 1 }
     }
     return wrong
@@ -47,18 +47,18 @@ check4 :: fn() -> usize {
 V8 :: #simd [8]u8
 
 check8 :: fn() -> usize {
-    zero := V8(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V8(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 8 { wrong += 1 }
     for k in 0..8 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V8(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V8(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 8 - 1 { wrong += 1 }
     }
     return wrong
@@ -67,18 +67,18 @@ check8 :: fn() -> usize {
 V16 :: #simd [16]u8
 
 check16 :: fn() -> usize {
-    zero := V16(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V16(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 16 { wrong += 1 }
     for k in 0..16 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V16(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V16(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 16 - 1 { wrong += 1 }
     }
     return wrong
@@ -87,18 +87,18 @@ check16 :: fn() -> usize {
 V32 :: #simd [32]u8
 
 check32 :: fn() -> usize {
-    zero := V32(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V32(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 32 { wrong += 1 }
     for k in 0..32 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V32(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V32(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 32 - 1 { wrong += 1 }
     }
     return wrong
@@ -107,37 +107,38 @@ check32 :: fn() -> usize {
 V64 :: #simd [64]u8
 
 check64 :: fn() -> usize {
-    zero := V64(fill: 0)
-    wrong: usize = 0
-    none := zero.lanes_ne(zero)
+    zero := V64(fill: 0);
+    wrong: usize = 0;
+    none := zero.lanes_ne(zero);
     if none.any() or none.all() or none.count() is not 0 { wrong += 1 }
-    full := zero.lanes_eq(zero)
+    full := zero.lanes_eq(zero);
     if not full.any() or not full.all() or full.count() is not 64 { wrong += 1 }
     for k in 0..64 {
-        one := zero
-        one[k] = 1
-        m := one.lanes_eq(V64(fill: 1))
+        one := zero;
+        one[k] = 1;
+        m := one.lanes_eq(V64(fill: 1));
         if not m.any() or m.all() or m.count() is not 1 { wrong += 1 }
-        rest := one.lanes_eq(zero)
+        rest := one.lanes_eq(zero);
         if not rest.any() or rest.all() or rest.count() is not 64 - 1 { wrong += 1 }
     }
     return wrong
 }
 
 main :: fn() needs Out {
-    print("{} {} {} {} {} {}\n", check2(), check4(), check8(), check16(), check32(), check64())
+    print("{} {} {} {} {} {}\n", check2(), check4(), check8(), check16(), check32(), check64());
 
     // `fill:` with a value known only at run time, for each kind of lane.
-    b: u8 = 200
-    print("{}\n", V4(fill: b))
-    x: i16 = -7
-    print("{}\n", #simd [8]i16(fill: x))
-    f: f32 = 1.5
-    print("{}\n", #simd [4]f32(fill: f))
-    d: f64 = -0.25
-    print("{}\n", #simd [2]f64(fill: d))
-    big: i64 = -9000000000
-    print("{}\n", #simd [2]i64(fill: big))
-    yes := true
+    b: u8 = 200;
+    print("{}\n", V4(fill: b));
+    x: i16 = -7;
+    print("{}\n", #simd [8]i16(fill: x));
+    f: f32 = 1.5;
+    print("{}\n", #simd [4]f32(fill: f));
+    d: f64 = -0.25;
+    print("{}\n", #simd [2]f64(fill: d));
+    big: i64 = -9000000000;
+    print("{}\n", #simd [2]i64(fill: big));
+    yes := true;
     print("{} {}\n", B4(fill: yes), B4(fill: not yes).any())
 }
+// syntax: revised

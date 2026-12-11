@@ -4,19 +4,20 @@ plain :: fn() {}
 say :: fn() needs Out => print("said")
 
 Entry :: struct {
-    name: string
-    run: ^fn() needs Out
+    name: string,
+    run: ^fn() needs Out,
 }
 
 TABLE :: [_]Entry(Entry(name: "plain", run: plain), Entry(name: "say", run: say))
 
 main :: fn() needs Out {
     for e in TABLE {
-        print("{}: ", e.name)
-        e.run()
+        print("{}: ", e.name);
+        e.run();
         print("\n")
     }
-    p: ^fn() needs Out = plain
-    p()
+    p: ^fn() needs Out = plain;
+    p();
     print("{}\n", TABLE[0].run is p)
 }
+// syntax: revised

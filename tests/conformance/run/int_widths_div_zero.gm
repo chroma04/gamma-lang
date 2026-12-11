@@ -1,8 +1,9 @@
 //! exit: 134
 // Dividing a 128-bit integer by zero traps.
 main :: fn() needs Out {
-    a: i128 = -(1 << 100)
-    zero: i128 = 0
-    print("{}\n", a / (zero + 4))
+    a: i128 = -(1 << 100);
+    zero: i128 = 0;
+    print("{}\n", a / (zero + 4));
     print("{}\n", a % zero)
 }
+// syntax: revised

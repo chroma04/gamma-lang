@@ -8,9 +8,10 @@ boom :: fn(n: ^u8) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    print("before\n")
-    n: u8 = 100
-    t := try thread.spawn(boom, &n)
-    t.join()
+    print("before\n");
+    n: u8 = 100;
+    t := try thread.spawn(boom, &n);
+    t.join();
     print("unreachable\n")
 }
+// syntax: revised

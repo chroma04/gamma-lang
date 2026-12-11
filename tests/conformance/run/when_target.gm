@@ -1,6 +1,6 @@
 //! ptr_bits: 64
 // Conditional compilation, the target module, static assertions and locations (§3.6, §17.7, §20.3).
-when target.ptr_bits is 64 {
+when @target.ptr_bits is 64 {
     WORD :: u64
     word_name :: fn() -> string => "64-bit"
 } else {
@@ -11,42 +11,43 @@ when target.ptr_bits is 64 {
 @static_assert(@size_of(WORD) * 8 is target.ptr_bits, "WORD matches the pointer width")
 
 Header :: struct {
-    magic: u32
-    when target.endian is .Little {
-        le: bool
+    magic: u32,
+    when @target.endian is .Little {
+        le: bool,
     } else {
-        be: bool
+        be: bool,
     }
 }
 
-Flavor :: union {
-    Plain
+Flavor :: enum {
+    Plain,
     when false { Hidden }
-    Spicy
+    Spicy,
 }
 
 where_am_i :: fn(loc: SourceLocation = @caller_location()) -> u32 => loc.line
 
 main :: fn() needs Out {
-    print("{} {}\n", word_name(), @size_of(WORD))
-    when target.endian is .Little {
-        h := Header(magic: 1, le: true)
+    print("{} {}\n", word_name(), @size_of(WORD));
+    when @target.endian is .Little {
+        h := Header(magic: 1, le: true);
         print("{}\n", h)
     } else {
-        h := Header(magic: 1, be: true)
+        h := Header(magic: 1, be: true);
         print("Header(magic: {}, le: {})\n", h.magic, h.be)
     }
-    f: Flavor = .Spicy
-    print("{} {}\n", f, Flavor.Spicy.tag())
-    when target.os is .FreeBSD {
+    f: Flavor = .Spicy;
+    print("{} {}\n", f, Flavor.Spicy.tag());
+    when @target.os is .FreeBSD {
         print("freebsd\n")
-    } else when target.ptr_bits is 64 {
+    } else when @target.ptr_bits is 64 {
         print("64\n")
     } else {
         print("other\n")
     }
-    @static_assert(@size_of(Header) is 8, "header size")
-    here := @location()
-    print("{} {} {}\n", here.line, here.column, here.function)
+    @static_assert(@size_of(Header) is 8, "header size");
+    here := @location();
+    print("{} {} {}\n", here.line, here.column, here.function);
     print("{}\n", where_am_i())
 }
+// syntax: revised

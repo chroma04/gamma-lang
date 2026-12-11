@@ -5,6 +5,7 @@
 IV3 :: #vec [3]i32
 
 main :: fn() needs Out {
-    v := IV3(1, 2, 2147483647)
+    v := IV3(1, 2, 2147483647);
     print("{}\n", v + IV3(fill: 1))
 }
+// syntax: revised

@@ -13,8 +13,8 @@ half :: fn(w: ^Work) -> i64 {
 
 task :: fn(w: ^Work) needs fiber.Sched(Out) + Out {
     for i in 0..5 {
-        w.n = i
-        print("task {} -> {}\n", i, half(w))
+        w.n = i;
+        print("task {} -> {}\n", i, half(w));
         fiber.Sched.yield_now()
     }
 }
@@ -24,15 +24,16 @@ note :: fn(s: string) needs Out {
 }
 
 main :: fn() needs Out + Alloc {
-    main_stack: [32768]u8 = ---
-    task_stack: [32768]u8 = ---
-    w := Work(n: 0)
-    sched := fiber.scheduler(Out)
-    defer sched.deinit()
+    main_stack: [32768]u8 = ---;
+    task_stack: [32768]u8 = ---;
+    w := Work(n: 0);
+    sched := fiber.scheduler(Out);
+    defer sched.deinit();
     with &sched on main_stack[..] {
-        note("start")
-        fiber.spawn(task, &w, task_stack[..])
-        note("spawned")
+        note("start");
+        fiber.spawn(task, &w, task_stack[..]);
+        note("spawned");
         fiber.Sched.join()
     }
 }
+// syntax: revised

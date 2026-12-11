@@ -3,44 +3,44 @@
 fiber :: import "std/fiber"
 
 Log :: struct {
-    events: [64]u32
-    n: usize
+    events: [64]u32,
+    n: usize,
 }
 
 rec :: fn(l: ^Log, x: u32) {
-    l.events[l.n] = x
+    l.events[l.n] = x;
     l.n += 1
 }
 
 dump :: fn(title: string, l: ^Log) needs Out {
-    print("{}:", title)
+    print("{}:", title);
     for i in 0..l.n { print(" {}", l.events[i]) }
     print("\n")
 }
 
 // Event `name * 10 + round` for each round; `name * 10 + 9` when the task's defer runs.
 Job :: struct {
-    log: ^Log
-    name: u32
-    rounds: u32
+    log: ^Log,
+    name: u32,
+    rounds: u32,
 }
 
 worker :: fn(j: ^Job) needs fiber.Sched {
-    defer rec(j.log, j.name * 10 + 9)
+    defer rec(j.log, j.name * 10 + 9);
     for i in 0..j.rounds {
-        rec(j.log, j.name * 10 + i)
+        rec(j.log, j.name * 10 + i);
         fiber.Sched.yield_now()
     }
 }
 
 // A task that starts another and yields until the child (whose data lives in the parent's frame) is done.
 parent :: fn(j: ^Job) needs fiber.Sched {
-    rec(j.log, 100)
-    child := Job(log: j.log, name: 9, rounds: 2)
-    stack: [20000]u8 = ---
-    fiber.spawn(worker, &child, stack[..])
-    fiber.Sched.yield_now()
-    rec(j.log, 101)
+    rec(j.log, 100);
+    child := Job(log: j.log, name: 9, rounds: 2);
+    stack: [20000]u8 = ---;
+    fiber.spawn(worker, &child, stack[..]);
+    fiber.Sched.yield_now();
+    rec(j.log, 101);
     for i in 0..3 { fiber.Sched.yield_now() }
     rec(j.log, 102)
 }
@@ -49,58 +49,58 @@ Total :: struct { sum: u32 }
 
 adder :: fn(t: ^Total) needs fiber.Sched {
     for i in 1..4 {
-        t.sum += i
+        t.sum += i;
         fiber.Sched.yield_now()
     }
 }
 
 interleave :: fn() needs Out + Alloc {
-    s := fiber.scheduler()
-    defer s.deinit()
-    log := Log(events: ---, n: 0)
-    main_stack: [24576]u8 = ---
-    sa: [24576]u8 = ---
-    sb: [24576]u8 = ---
-    sc: [24576]u8 = ---
-    a := Job(log: &log, name: 1, rounds: 3)
-    b := Job(log: &log, name: 2, rounds: 2)
-    c := Job(log: &log, name: 3, rounds: 1)
+    s := fiber.scheduler();
+    defer s.deinit();
+    log := Log(events: ---, n: 0);
+    main_stack: [24576]u8 = ---;
+    sa: [24576]u8 = ---;
+    sb: [24576]u8 = ---;
+    sc: [24576]u8 = ---;
+    a := Job(log: &log, name: 1, rounds: 3);
+    b := Job(log: &log, name: 2, rounds: 2);
+    c := Job(log: &log, name: 3, rounds: 1);
     with &s on main_stack[..] {
-        fiber.spawn(worker, &a, sa[..])
-        fiber.spawn(worker, &b, sb[..])
-        fiber.spawn(worker, &c, sc[..])
-        rec(&log, 0)
-        fiber.Sched.join()
+        fiber.spawn(worker, &a, sa[..]);
+        fiber.spawn(worker, &b, sb[..]);
+        fiber.spawn(worker, &c, sc[..]);
+        rec(&log, 0);
+        fiber.Sched.join();
         rec(&log, 1)
     }
     dump("interleaved", &log)
 }
 
 nested :: fn() needs Out + Alloc {
-    s := fiber.scheduler()
-    defer s.deinit()
-    log := Log(events: ---, n: 0)
-    main_stack: [24576]u8 = ---
-    st: [40000]u8 = ---
-    j := Job(log: &log, name: 0, rounds: 0)
+    s := fiber.scheduler();
+    defer s.deinit();
+    log := Log(events: ---, n: 0);
+    main_stack: [24576]u8 = ---;
+    st: [40000]u8 = ---;
+    j := Job(log: &log, name: 0, rounds: 0);
     with &s on main_stack[..] {
-        fiber.spawn(parent, &j, st[..])
+        fiber.spawn(parent, &j, st[..]);
         fiber.Sched.join()
     }
     dump("nested", &log)
 }
 
 sums :: fn() needs Out + Alloc {
-    s := fiber.scheduler()
-    defer s.deinit()
-    main_stack: [24576]u8 = ---
-    s1: [24576]u8 = ---
-    s2: [24576]u8 = ---
-    t1 := Total(sum: 0)
-    t2 := Total(sum: 100)
+    s := fiber.scheduler();
+    defer s.deinit();
+    main_stack: [24576]u8 = ---;
+    s1: [24576]u8 = ---;
+    s2: [24576]u8 = ---;
+    t1 := Total(sum: 0);
+    t2 := Total(sum: 100);
     with &s on main_stack[..] {
-        fiber.spawn(adder, &t1, s1[..])
-        fiber.spawn(adder, &t2, s2[..])
+        fiber.spawn(adder, &t1, s1[..]);
+        fiber.spawn(adder, &t2, s2[..]);
         fiber.Sched.join()
     }
     print("sums {} {}\n", t1.sum, t2.sum)
@@ -108,20 +108,21 @@ sums :: fn() needs Out + Alloc {
 
 // Join with nothing spawned returns at once; main can yield with nobody else ready.
 idle :: fn() needs Out + Alloc {
-    s := fiber.scheduler()
-    defer s.deinit()
-    main_stack: [24576]u8 = ---
+    s := fiber.scheduler();
+    defer s.deinit();
+    main_stack: [24576]u8 = ---;
     with &s on main_stack[..] {
-        fiber.Sched.join()
-        fiber.Sched.yield_now()
+        fiber.Sched.join();
+        fiber.Sched.yield_now();
         fiber.Sched.join()
     }
     print("idle ok\n")
 }
 
 main :: fn() needs Out + Alloc {
-    interleave()
-    nested()
-    sums()
+    interleave();
+    nested();
+    sums();
     idle()
 }
+// syntax: revised

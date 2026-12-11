@@ -1,15 +1,15 @@
 // The ambient `In`, `Clock` and `Rand` effects with their default handlers (§12.9, §21.7).
-
+// syntax: revised
 time :: import "std/time"
 
 count_lines :: fn() -> IoError!(lines: usize, bytes: usize) needs In {
-    buf: [7]u8 = ---                 // small, so lines span several reads
-    lines: usize = 0
-    bytes: usize = 0
+    buf: [7]u8 = ---;                 // small, so lines span several reads
+    lines: usize = 0;
+    bytes: usize = 0;
     while true {
-        n := try In.read(buf[..])
+        n := try In.read(buf[..]);
         if n is 0 { break }
-        bytes += n
+        bytes += n;
         for b in buf[0..n] {
             if b is '\n' { lines += 1 }
         }
@@ -18,25 +18,25 @@ count_lines :: fn() -> IoError!(lines: usize, bytes: usize) needs In {
 }
 
 main :: fn() -> IoError!() needs Out + In + Clock + Rand {
-    t0 := Clock.now()
-    c := try count_lines()
-    print("{} lines, {} bytes\n", c.lines, c.bytes)
-    small: [4]u8 = ---
-    print("eof again: {}\n", try In.read(small[..]))
+    t0 := Clock.now();
+    c := try count_lines();
+    print("{} lines, {} bytes\n", c.lines, c.bytes);
+    small: [4]u8 = ---;
+    print("eof again: {}\n", try In.read(small[..]));
 
-    Clock.sleep(time.ms(5))
-    elapsed := Clock.now().since(t0)
-    print("slept at least 5 ms: {}\n", elapsed.to_ms() >= 5)
-    print("later: {}\n", t0.after(time.secs(1)).ns - t0.ns)
-    print("durations: {} {} {}\n", time.us(3).ns, time.ms(2).plus(time.ns(7)).ns, time.secs(2).minus(time.ms(500)).to_ms())
-    print("wall clock after 2020: {}\n", Clock.wall() > 1_577_836_800_000_000_000)
+    Clock.sleep(time.ms(5));
+    elapsed := Clock.now().since(t0);
+    print("slept at least 5 ms: {}\n", elapsed.to_ms() >= 5);
+    print("later: {}\n", t0.after(time.secs(1)).ns - t0.ns);
+    print("durations: {} {} {}\n", time.us(3).ns, time.ms(2).plus(time.ns(7)).ns, time.secs(2).minus(time.ms(500)).to_ms());
+    print("wall clock after 2020: {}\n", Clock.wall() > 1_577_836_800_000_000_000);
 
-    a: [32]u8 = ---
-    b: [32]u8 = ---
-    Rand.fill(a[..])
-    Rand.fill(b[..])
-    print("random buffers differ: {}\n", a is not b)
+    a: [32]u8 = ---;
+    b: [32]u8 = ---;
+    Rand.fill(a[..]);
+    Rand.fill(b[..]);
+    print("random buffers differ: {}\n", a is not b);
 
-    err: IoError = .Other(5)
+    err: IoError = .Other(5);
     print("{} {}\n", err, IoError.NotFound)
 }

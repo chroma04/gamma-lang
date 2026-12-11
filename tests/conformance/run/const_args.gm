@@ -4,10 +4,10 @@
 Big :: struct { name: string, n: i64, xs: [4]i16, f: f64, ok: bool, c: cstring }
 
 bump :: fn(b: Big) -> i64 {
-    c := b
-    c.n += 1
-    c.xs[2] -= 7
-    w: i64 = c.xs[2]
+    c := b;
+    c.n += 1;
+    c.xs[2] -= 7;
+    w: i64 = c.xs[2];
     return c.n * 1000 + w
 }
 
@@ -16,11 +16,12 @@ show :: fn(b: Big, site: SourceLocation = @caller_location()) needs Out {
 }
 
 main :: fn() needs Out {
-    total: i64 = 0
+    total: i64 = 0;
     for i in 0..3 {
         total += bump(Big(name: "lit", n: -5, xs: [4]i16(1, -2, 3, -4), f: 2.5, ok: true, c: c"abc"))
     }
-    print("{}\n", total)
-    show(Big(name: "héllo", n: -9_000_000_000, xs: [4]i16(-1, 0, 0, 32767), f: -0.125, ok: false, c: c"Z"))
+    print("{}\n", total);
+    show(Big(name: "héllo", n: -9_000_000_000, xs: [4]i16(-1, 0, 0, 32767), f: -0.125, ok: false, c: c"Z"));
     show(Big(name: "héllo", n: -9_000_000_000, xs: [4]i16(-1, 0, 0, 32767), f: -0.125, ok: false, c: c"Z"))
 }
+// syntax: revised

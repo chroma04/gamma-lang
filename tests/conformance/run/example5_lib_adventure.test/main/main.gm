@@ -48,30 +48,31 @@ SCRIPT :: [_]string(
 )
 
 main :: fn() needs Out + Alloc {
-    g := content.manor()
-    defer world.deinit(&g)
-    console := engine.Console()
-    dice := engine.Lcg(state: 7)
+    g := content.manor();
+    defer world.deinit(&g);
+    console := engine.Console();
+    dice := engine.Lcg(state: 7);
     ender :: handler engine.Halt {
-        halt() => break
-    }
-    played: u32 = 0
+        halt() => break,
+    };
+    played: u32 = 0;
     with &console, &dice, ender {
         for line in SCRIPT {
-            print("> {}\n", line)
-            cmd := engine.parse(line) else e => {
+            print("> {}\n", line);
+            cmd := engine.parse(line) or e => {
                 match e {
-                    .Empty => print("  (nothing)\n")
-                    .UnknownVerb(v) => print("  I don't know how to `{}`.\n", v)
-                    .MissingObject(v) => print("  `{}` what?\n", v)
-                    .BadDirection(d) => print("  `{}` is not a direction.\n", d)
+                    .Empty => print("  (nothing)\n"),
+                    .UnknownVerb(v) => print("  I don't know how to `{}`.\n", v),
+                    .MissingObject(v) => print("  `{}` what?\n", v),
+                    .BadDirection(d) => print("  `{}` is not a direction.\n", d),
                 }
                 continue
-            }
-            played += 1
+            };
+            played += 1;
             engine.step(&g, cmd)
         }
     }
-    print("played {} commands, {} lines of narration, {} moves, score {}\n", played, console.lines, g.moves, g.score)
+    print("played {} commands, {} lines of narration, {} moves, score {}\n", played, console.lines, g.moves, g.score);
     return ()
 }
+// syntax: revised

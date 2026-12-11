@@ -9,8 +9,9 @@ libc :: foreign "c" {
 }
 
 main :: fn() needs Out + Sys {
-    libc.errno = 0
-    r := libc.open(c"/nonexistent/gamma-errno-test", 0)
+    libc.errno = 0;
+    r := libc.open(c"/nonexistent/gamma-errno-test", 0);
     // ENOENT is 2 on every Unix the tests run on.
     print("{} {}\n", r, libc.errno)
 }
+// syntax: revised

@@ -11,25 +11,26 @@ thread :: import "std/thread"
 #global nine: u32 = 9
 
 worker :: fn(arg: ^u32) needs Sys {
-    id := arg^
+    id := arg^;
     for _ in 0..1000 { _ = @atomic_add(&hits, 1, .Relaxed) }
-    tl += id
+    tl += id;
     thread.defaults(fn() {
         print("worker {} tl {}\n", id, tl)
-    })
+    });
     _ = @atomic_swap(&flag, true, .SeqCst)
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    ids := [_]u32(1, 2, 3)
-    ts: [3]thread.Thread = ---
+    ids := [_]u32(1, 2, 3);
+    ts: [3]thread.Thread = ---;
     for i in 0..3 { ts[i] = try thread.spawn(worker, &ids[i]); ts[i].join() }
-    print("hits {} flag {} tl {}\n", @atomic_load(&hits, .SeqCst), @atomic_load(&flag, .SeqCst), tl)
-    table[2] = 30
-    print("{} {}\n", table[2], msg.cstr_len())
-    ptr = &nine
-    if p := ptr { print("{}\n", p^) }
-    m := thread.mutex()
-    print("try {} {}\n", m.try_lock(), m.try_lock())
+    print("hits {} flag {} tl {}\n", @atomic_load(&hits, .SeqCst), @atomic_load(&flag, .SeqCst), tl);
+    table[2] = 30;
+    print("{} {}\n", table[2], msg.cstr_len());
+    ptr = &nine;
+    if p? := ptr { print("{}\n", p^) }
+    m := thread.mutex();
+    print("try {} {}\n", m.try_lock(), m.try_lock());
     m.unlock()
 }
+// syntax: revised

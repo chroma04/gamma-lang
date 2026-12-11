@@ -1,20 +1,20 @@
 // `m.first()` on masks of every lane count (§5.6.2): `null` with no lane set, and the
 // lowest set lane wherever it is, with or without later lanes set. Each `check` prints how
 // many results differ from what they should be.
-
+// syntax: revised
 V2 :: #simd [2]u8
 
 check2 :: fn() -> usize {
-    zero := V2(fill: 0)
-    wrong: usize = 0
+    zero := V2(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..2 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V2(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[2 - 1] = 1
+        last := one;
+        last[2 - 1] = 1;
         if last.lanes_eq(V2(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong
@@ -23,16 +23,16 @@ check2 :: fn() -> usize {
 V4 :: #simd [4]u8
 
 check4 :: fn() -> usize {
-    zero := V4(fill: 0)
-    wrong: usize = 0
+    zero := V4(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..4 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V4(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[4 - 1] = 1
+        last := one;
+        last[4 - 1] = 1;
         if last.lanes_eq(V4(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong
@@ -41,16 +41,16 @@ check4 :: fn() -> usize {
 V8 :: #simd [8]u8
 
 check8 :: fn() -> usize {
-    zero := V8(fill: 0)
-    wrong: usize = 0
+    zero := V8(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..8 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V8(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[8 - 1] = 1
+        last := one;
+        last[8 - 1] = 1;
         if last.lanes_eq(V8(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong
@@ -59,16 +59,16 @@ check8 :: fn() -> usize {
 V16 :: #simd [16]u8
 
 check16 :: fn() -> usize {
-    zero := V16(fill: 0)
-    wrong: usize = 0
+    zero := V16(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..16 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V16(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[16 - 1] = 1
+        last := one;
+        last[16 - 1] = 1;
         if last.lanes_eq(V16(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong
@@ -77,16 +77,16 @@ check16 :: fn() -> usize {
 V32 :: #simd [32]u8
 
 check32 :: fn() -> usize {
-    zero := V32(fill: 0)
-    wrong: usize = 0
+    zero := V32(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..32 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V32(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[32 - 1] = 1
+        last := one;
+        last[32 - 1] = 1;
         if last.lanes_eq(V32(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong
@@ -95,16 +95,16 @@ check32 :: fn() -> usize {
 V64 :: #simd [64]u8
 
 check64 :: fn() -> usize {
-    zero := V64(fill: 0)
-    wrong: usize = 0
+    zero := V64(fill: 0);
+    wrong: usize = 0;
     if zero.lanes_ne(zero).first() is not null { wrong += 1 }
     if zero.lanes_eq(zero).first() is not 0 { wrong += 1 }
     for k in 0..64 {
-        one := zero
-        one[k] = 1
+        one := zero;
+        one[k] = 1;
         if one.lanes_eq(V64(fill: 1)).first() is not k { wrong += 1 }
-        last := one
-        last[64 - 1] = 1
+        last := one;
+        last[64 - 1] = 1;
         if last.lanes_eq(V64(fill: 1)).first() is not k { wrong += 1 }
     }
     return wrong

@@ -3,11 +3,12 @@
 bs :: import "std/collections/bitset"
 
 main :: fn() needs Out + Alloc {
-    s := bs.bitset(65)
-    defer s.deinit()
-    s.insert(64)
-    print("inserted 64: {}\n", s.contains(64))
-    s.insert(65)
-    print("unreachable\n")
+    s := bs.bitset(65);
+    defer s.deinit();
+    s.insert(64);
+    print("inserted 64: {}\n", s.contains(64));
+    s.insert(65);
+    print("unreachable\n");
     return ()
 }
+// syntax: revised

@@ -32,39 +32,39 @@ MARGIN :: i64(20)
 
 /// The columns of the CSV text: names and values, column by column.
 Table :: struct {
-    names: List(string)
-    columns: List(List(f64))
+    names: List(string),
+    columns: List(List(f64)),
 }
 
 deinit :: fn(t: ^Table) needs Alloc {
     for name in t.names { free(name) }
-    t.names.deinit()
+    t.names.deinit();
     for i in 0..t.columns.len { t.columns[i].deinit() }
     t.columns.deinit()
 }
 
-ReadError :: union {
-    Csv: csv.Error
+ReadError :: enum {
+    Csv(csv.Error),
     /// A field that is not a number: its line and column number.
-    NotNumber: (line: usize, column: usize)
+    NotNumber(line: usize, column: usize),
     /// Fewer than two columns or two rows.
-    TooLittle
+    TooLittle,
 }
 
 /// Reads a table of numbers with a header line.
 read_table :: fn(text: string) -> ReadError!Table needs Alloc {
-    t := Table(names: list(string), columns: list(List(f64)))
-    errdefer t.deinit()
-    r := csv.reader(text)
-    defer r.deinit()
+    t := Table(names: list(string), columns: list(List(f64)));
+    errdefer t.deinit();
+    r := csv.reader(text);
+    defer r.deinit();
     for name in try r.header() {
-        t.names.push(str.format("{}", name))
+        t.names.push(str.format("{}", name));
         t.columns.push(list(f64))
     }
-    line: usize = 2
-    while row := try r.next() {
+    line: usize = 2;
+    while row? := try r.next() {
         for i, field in enumerate(row) {
-            x := str.parse_float(f64, str.trim(field)) else return !.NotNumber(line: line, column: i + 1)
+            x := str.parse_float(f64, str.trim(field)) or return !.NotNumber(line: line, column: i + 1);
             if i < t.columns.len { t.columns[i].push(x) }
         }
         line += 1
@@ -75,49 +75,49 @@ read_table :: fn(text: string) -> ReadError!Table needs Alloc {
 
 /// An axis: its range and the step of its grid lines.
 Axis :: struct {
-    lo: f64
-    hi: f64
-    step: f64
+    lo: f64,
+    hi: f64,
+    step: f64,
 }
 
 /// An axis covering `lo`..`hi` with about five grid steps of 1, 2 or 5 times a power of
 /// ten, its ends on grid lines.
 axis :: fn(lo, hi: f64) -> Axis {
-    span := if hi > lo { hi - lo } else { 1.0 }
-    raw := span / 5.0
-    p := math.pow(10.0, math.floor(math.log10(raw)))
-    step := if raw / p < 1.5 { p } else if raw / p < 3.5 { 2.0 * p } else if raw / p < 7.5 { 5.0 * p } else { 10.0 * p }
+    span := if hi > lo { hi - lo } else { 1.0 };
+    raw := span / 5.0;
+    p := math.pow(10.0, math.floor(math.log10(raw)));
+    step := if raw / p < 1.5 { p } else if raw / p < 3.5 { 2.0 * p } else if raw / p < 7.5 { 5.0 * p } else { 10.0 * p };
     return Axis(lo: math.floor(lo / step) * step, hi: math.ceil(hi / step) * step, step: step)
 }
 
 /// Draws the chart of the table into a new image.
 draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image needs Alloc {
-    xs := t.columns[0].items
-    xsum := stats.summarize(xs)
-    ysum := stats.summarize(t.columns[1].items)
+    xs := t.columns[0].items;
+    xsum := stats.summarize(xs);
+    ysum := stats.summarize(t.columns[1].items);
     for c in t.columns[2..] { ysum.merge(stats.summarize(c.items)) }
-    ax := axis(xsum.min, xsum.max)
-    ay := axis(ysum.min, ysum.max)
-    img := try image.new(width, height, image.WHITE)
-    w := width.sat(i64) - 2 * MARGIN
-    h := height.sat(i64) - 2 * MARGIN
+    ax := axis(xsum.min, xsum.max);
+    ay := axis(ysum.min, ysum.max);
+    img := try image.new(width, height, image.WHITE);
+    w := width.sat(i64) - 2 * MARGIN;
+    h := height.sat(i64) - 2 * MARGIN;
     // Pixel coordinates of a data point.
-    px :: fn(x: f64) -> i64 => MARGIN + ((x - ax.lo) / (ax.hi - ax.lo) * (w - 1).to(f64)).round(i64)
-    py :: fn(y: f64) -> i64 => MARGIN + h - 1 - ((y - ay.lo) / (ay.hi - ay.lo) * (h - 1).to(f64)).round(i64)
-    gx := ax.lo
+    px :: fn(x: f64) -> i64 => MARGIN + ((x - ax.lo) / (ax.hi - ax.lo) * (w - 1).to(f64)).round(i64);
+    py :: fn(y: f64) -> i64 => MARGIN + h - 1 - ((y - ay.lo) / (ay.hi - ay.lo) * (h - 1).to(f64)).round(i64);
+    gx := ax.lo;
     while gx <= ax.hi + ax.step / 2.0 {
-        img.line(px(gx), MARGIN, px(gx), MARGIN + h - 1, GRID)
+        img.line(px(gx), MARGIN, px(gx), MARGIN + h - 1, GRID);
         gx += ax.step
     }
-    gy := ay.lo
+    gy := ay.lo;
     while gy <= ay.hi + ay.step / 2.0 {
-        img.line(MARGIN, py(gy), MARGIN + w - 1, py(gy), GRID)
+        img.line(MARGIN, py(gy), MARGIN + w - 1, py(gy), GRID);
         gy += ay.step
     }
-    img.rect(MARGIN, MARGIN, w, h, image.BLACK)
+    img.rect(MARGIN, MARGIN, w, h, image.BLACK);
     for s, col in enumerate(t.columns[1..]) {
-        color := COLORS[s % COLORS.len]
-        ys := col.items
+        color := COLORS[s % COLORS.len];
+        ys := col.items;
         for i in 1..ys.len { img.line(px(xs[i - 1]), py(ys[i - 1]), px(xs[i]), py(ys[i]), color) }
         for i in 0..ys.len { img.fill_circle(px(xs[i]), py(ys[i]), 2, color) }
     }
@@ -126,80 +126,80 @@ draw :: fn(t: ^const Table, width, height: usize) -> image.Error!image.Image nee
 
 /// The legend: each series' color, and the grid of each axis.
 legend :: fn(t: ^const Table) needs Err {
-    xs := stats.summarize(t.columns[0].items)
-    ys := stats.summarize(t.columns[1].items)
+    xs := stats.summarize(t.columns[0].items);
+    ys := stats.summarize(t.columns[1].items);
     for c in t.columns[2..] { ys.merge(stats.summarize(c.items)) }
     for s, name in enumerate(t.names[1..]) { eprint("{}: {}\n", COLOR_NAMES[s % COLORS.len], name) }
-    ax := axis(xs.min, xs.max)
-    ay := axis(ys.min, ys.max)
-    eprint("{} from {} to {}, grid every {}\n", t.names[0], ax.lo, ax.hi, ax.step)
+    ax := axis(xs.min, xs.max);
+    ay := axis(ys.min, ys.max);
+    eprint("{} from {} to {}, grid every {}\n", t.names[0], ax.lo, ax.hi, ax.step);
     eprint("values from {} to {}, grid every {}\n", ay.lo, ay.hi, ay.step)
 }
 
 main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
-    opts := [_]cli.Opt(cli.Opt(long: "width", value: "N", help: "image width"), cli.Opt(long: "height", value: "N", help: "image height"))
-    size := [_]usize(480, 320)
-    output: ?string = null
+    opts := [_]cli.Opt(cli.Opt(long: "width", value: "N", help: "image width"), cli.Opt(long: "height", value: "N", help: "image height"));
+    size := [_]usize(480, 320);
+    output: ?string = null;
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
-            .Opt(o) => if n := str.parse_int(usize, o.value) {
-                size[o.index] = n
+            .Opt(o) => if n! := str.parse_int(usize, o.value) {
+                size[o.index] = n;
                 n >= 2 * MARGIN.to(usize) + 2
             } else {
                 false
             }
             .Pos(p) => {
-                taken := output is null
-                output = p
+                taken := output is null;
+                output = p;
                 taken
             }
-            _ => false
-        }
+            _ => false,
+        };
         if not good {
-            eprint("usage: plot [--width N] [--height N] OUTPUT.png|.ppm|.pgm|- < data.csv\n")
+            eprint("usage: plot [--width N] [--height N] OUTPUT.png|.ppm|.pgm|- < data.csv\n");
             return 2
         }
     }
-    name := output else {
-        eprint("usage: plot [--width N] [--height N] OUTPUT.png|.ppm|.pgm|- < data.csv\n")
+    name := output or {
+        eprint("usage: plot [--width N] [--height N] OUTPUT.png|.ppm|.pgm|- < data.csv\n");
         return 2
-    }
-    text := io.read_all() else {
-        eprint("plot: cannot read standard input\n")
+    };
+    text := io.read_all() or {
+        eprint("plot: cannot read standard input\n");
         return 1
-    }
-    defer free(text)
-    t := read_table(text) else e => {
+    };
+    defer free(text);
+    t := read_table(text) or e => {
         match e {
-            .Csv(p) => eprint("plot: malformed CSV: {}\n", p)
-            .NotNumber(at) => eprint("plot: line {}, column {}: not a number\n", at.line, at.column)
-            .TooLittle => eprint("plot: need at least two columns and two rows\n")
+            .Csv(p) => eprint("plot: malformed CSV: {}\n", p),
+            .NotNumber(at) => eprint("plot: line {}, column {}: not a number\n", at.line, at.column),
+            .TooLittle => eprint("plot: need at least two columns and two rows\n"),
         }
         return 1
-    }
-    defer t.deinit()
-    img := draw(&t, size[0], size[1]) else {
-        eprint("plot: out of memory\n")
+    };
+    defer t.deinit();
+    img := draw(&t, size[0], size[1]) or {
+        eprint("plot: out of memory\n");
         return 1
-    }
-    defer img.deinit()
-    file := list(u8)
-    defer file.deinit()
+    };
+    defer img.deinit();
+    file := list(u8);
+    defer file.deinit();
     written := if name is "-" {
         img.write_ppm(&file, plain: true)
-    } else if f := image.format_of(name) {
+    } else if f? := image.format_of(name) {
         img.write(&file, f)
     } else {
-        eprint("plot: {}: unknown extension (use .png, .ppm or .pgm)\n", name)
+        eprint("plot: {}: unknown extension (use .png, .ppm or .pgm)\n", name);
         return 2
-    }
-    written
-    legend(&t)
+    };
+    written;
+    legend(&t);
     if name is "-" {
         Out.write(file.items)
     } else {
-        fs.write_all(name, file.items) else e => {
-            eprint("plot: {}: cannot write: {}\n", name, e)
+        fs.write_all(name, file.items) or e => {
+            eprint("plot: {}: cannot write: {}\n", name, e);
             return 1
         }
     }
@@ -207,25 +207,26 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
 }
 
 test "axes end on round values" {
-    a := axis(-2.1, 25.8)
-    expect_eq(a.step, 5.0)
-    expect_eq(a.lo, -5.0)
-    expect_eq(a.hi, 30.0)
-    b := axis(1.0, 12.0)
-    expect_eq(b.step, 2.0)
-    expect_eq(b.lo, 0.0)
+    a := axis(-2.1, 25.8);
+    expect_eq(a.step, 5.0);
+    expect_eq(a.lo, -5.0);
+    expect_eq(a.hi, 30.0);
+    b := axis(1.0, 12.0);
+    expect_eq(b.step, 2.0);
+    expect_eq(b.lo, 0.0);
     expect_eq(b.hi, 12.0)
 }
 
 test "draw" {
-    t := ok(read_table("x,a,b\n0,0,10\n10,10,0\n"))
-    defer t.deinit()
-    img := ok(draw(&t, 60, 60))
-    defer img.deinit()
-    expect_eq(img.get(30, 20), image.BLACK)                 // the frame's top edge
-    expect_eq(img.get(20, 39), COLORS[0])                   // series a starts bottom left
-    expect_eq(img.get(20, 20), COLORS[1])                   // series b starts top left
-    expect_eq(img.get(5, 5), image.WHITE)                   // the margin
-    expect(read_table("x,y\n1,2\n3,oops\n") is !.NotNumber(line: 3, column: 2))
+    t := ok(read_table("x,a,b\n0,0,10\n10,10,0\n"));
+    defer t.deinit();
+    img := ok(draw(&t, 60, 60));
+    defer img.deinit();
+    expect_eq(img.get(30, 20), image.BLACK);                 // the frame's top edge
+    expect_eq(img.get(20, 39), COLORS[0]);                   // series a starts bottom left
+    expect_eq(img.get(20, 20), COLORS[1]);                   // series b starts top left
+    expect_eq(img.get(5, 5), image.WHITE);                   // the margin
+    expect(read_table("x,y\n1,2\n3,oops\n") is !.NotNumber(line: 3, column: 2));
     expect(read_table("x\n1\n2\n") is !.TooLittle)
 }
+// syntax: revised

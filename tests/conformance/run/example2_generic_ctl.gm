@@ -7,12 +7,12 @@ producer :: fn(T: type, items: []const T) needs Gen(T) {
 }
 
 collect_sum :: fn(T: type, items: []const T) -> T where Num(T) {
-    stack: [16384]u8 = ---
-    total: T = 0
+    stack: [16384]u8 = ---;
+    total: T = 0;
     with (handler Gen(T) {
         next(x, k) => {
-            total += x
-            resume k
+            total += x;
+            resume(k)
         }
     }) on stack[..] {
         producer(items)
@@ -21,21 +21,21 @@ collect_sum :: fn(T: type, items: []const T) -> T where Num(T) {
 }
 
 quiz :: fn() -> u32 needs Ask(u32) + Out {
-    defer print("quiz over\n")
-    a := Ask.ask("a?")
-    b := Ask.ask("b?")
-    print("a={} b={}\n", a, b)
+    defer print("quiz over\n");
+    a := Ask.ask("a?");
+    b := Ask.ask("b?");
+    print("a={} b={}\n", a, b);
     return a * b
 }
 
 answer :: fn() -> u32 needs Out {
-    stack: [16384]u8 = ---
-    n: u32 = 6
+    stack: [16384]u8 = ---;
+    n: u32 = 6;
     return with (handler Ask(u32) {
         ask(q, k) => {
-            print("asked {}\n", q)
-            n += 1
-            resume k, n
+            print("asked {}\n", q);
+            n += 1;
+            resume(k, n)
         }
     }) on stack[..] {
         quiz()
@@ -46,19 +46,19 @@ answer :: fn() -> u32 needs Out {
 Tick :: effect { tick: ctl(n: u32) }
 
 inner_gen :: fn() needs Gen(u32) + Out {
-    defer print("  inner gen cleanup\n")
+    defer print("  inner gen cleanup\n");
     for i in 0..5 { Gen.next(i) }
 }
 
 outer_body :: fn() needs Tick + Out {
-    defer print("  outer body cleanup\n")
-    stack: [16384]u8 = ---
-    acc: u32 = 0
+    defer print("  outer body cleanup\n");
+    stack: [16384]u8 = ---;
+    acc: u32 = 0;
     with (handler Gen(u32) {
         next(x, k) => {
-            acc += x
-            Tick.tick(acc)       // performed in the outer fiber's context: suspends the whole outer fiber
-            resume k
+            acc += x;
+            Tick.tick(acc);       // performed in the outer fiber's context: suspends the whole outer fiber
+            resume(k)
         }
     }) on stack[..] {
         inner_gen()
@@ -67,15 +67,15 @@ outer_body :: fn() needs Tick + Out {
 }
 
 run_outer :: fn(stop_at: u32) needs Out {
-    stack: [65536]u8 = ---
+    stack: [65536]u8 = ---;
     with (handler Tick {
         tick(n, k) => {
-            print("tick {}\n", n)
+            print("tick {}\n", n);
             if n >= stop_at {
-                k.cancel()
+                k.cancel();
                 break
             }
-            resume k
+            resume(k)
         }
     }) on stack[..] {
         outer_body()
@@ -83,10 +83,11 @@ run_outer :: fn(stop_at: u32) needs Out {
 }
 
 main :: fn() needs Out {
-    ia := [_]i32(1, 2, 3, 4)
-    print("{}\n", collect_sum(ia[..]))
-    fa := [_]f64(0.5, 0.25)
-    print("{}\n", collect_sum(fa[..]))
-    print("{}\n", answer())
+    ia := [_]i32(1, 2, 3, 4);
+    print("{}\n", collect_sum(ia[..]));
+    fa := [_]f64(0.5, 0.25);
+    print("{}\n", collect_sum(fa[..]));
+    print("{}\n", answer());
     run_outer(100)
 }
+// syntax: revised

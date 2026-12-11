@@ -10,15 +10,16 @@ mkarr :: fn() -> [3]i32 { return [3]i32(7, 8, 9) }
 it :: fn(s: []const i32) needs Yield(i32) { for x in s { yield(x) } }
 main :: fn() needs Out {
     for x in each([3]i32(1, 2, 3)) { print("e{} ", x) }
-    print("\n")
+    print("\n");
     for x in reversed(mkarr()) { print("r{} ", x) }
-    print("\n")
+    print("\n");
     for x in walk(&mk(10)) { print("w{} ", x) }
-    print("\n")
+    print("\n");
     for x in it(mkarr()) { print("i{} ", x) }
-    print("\n")
+    print("\n");
     for x in it([3]i32(4, 5, 6)[..]) { print("s{} ", x) }
-    print("\n")
+    print("\n");
     for x in mk(20).items() { print("m{} ", x) }
     print("\n")
 }
+// syntax: revised

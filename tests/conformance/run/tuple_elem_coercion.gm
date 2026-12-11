@@ -1,9 +1,9 @@
 // Tuple expressions convert element by element to an expected tuple type (§5.9), also
 // through optionals and results.
-Op :: union { And, Or }
+Op :: enum { And, Or }
 f :: fn(x: i32) -> (a: u8, b: ?u8) => (a: 1, b: 2)
 g :: fn() -> (u8, ?u8) {
-    v: u8 = 3
+    v: u8 = 3;
     return (1, v)
 }
 h :: fn() -> ?(a: u8, b: ?u8) => (a: 1, b: null)
@@ -16,8 +16,9 @@ e :: fn(ok: bool) -> u8!(i64, string) {
     return (5, "five")
 }
 main :: fn() needs Out {
-    print("{} {} {} {}\n", f(0), g(), h(), k(1))
-    print("{} {}\n", k(0), e(true))
-    t: (f64, ?i64) = (1, 2)
+    print("{} {} {} {}\n", f(0), g(), h(), k(1));
+    print("{} {}\n", k(0), e(true));
+    t: (f64, ?i64) = (1, 2);
     print("{}\n", t)
 }
+// syntax: revised

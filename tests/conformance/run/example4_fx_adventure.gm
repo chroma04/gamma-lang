@@ -10,13 +10,13 @@ WIDTH :: 44
 // ---- Effects --------------------------------------------------------------------
 
 Say :: effect {
-    say: fn(text: string)           // one paragraph; the handler decides how to lay it out
+    say: fn(text: string),           // one paragraph; the handler decides how to lay it out
 }
 
-Outcome :: union { Won: u32, Quit, Eof }
+Outcome :: enum { Won(u32), Quit, Eof }
 
 Quit :: effect {
-    leave: esc(why: Outcome) -> never
+    leave: esc(why: Outcome) -> never,
 }
 
 // Wraps paragraphs at WIDTH columns.
@@ -25,26 +25,26 @@ Wrapper :: struct { lines: u32 = 0 }
 // (The loop lives in a plain function: a `for` over an iterator that updates a local, written
 // directly in a handler declaration's clause, makes the C back end fail.)
 wrap_paragraph :: fn(self: ^Wrapper, text: string) needs Out {
-    col: usize = 0
+    col: usize = 0;
     for w in str.fields(text) {
         if col > 0 and col + 1 + w.len > WIDTH {
-            print("\n")
-            self.lines += 1
+            print("\n");
+            self.lines += 1;
             col = 0
         }
         if col > 0 {
-            print(" ")
+            print(" ");
             col += 1
         }
-        print("{}", w)
+        print("{}", w);
         col += w.len
     }
-    print("\n")
+    print("\n");
     self.lines += 1
 }
 
 handler Say for ^Wrapper needs Out {
-    say(self, text) => wrap_paragraph(self, text)
+    say(self, text) => wrap_paragraph(self, text),
 }
 
 // ---- The world ------------------------------------------------------------------
@@ -55,10 +55,10 @@ SOUTH :: 2
 WEST :: 3
 
 Room :: struct {
-    name: string
-    desc: string
-    exits: [4]usize
-    dark: bool
+    name: string,
+    desc: string,
+    exits: [4]usize,
+    dark: bool,
 }
 
 ROOMS :: [N_ROOMS]Room(
@@ -80,25 +80,25 @@ HELD :: 99
 NO_EXIT :: 99
 
 World :: struct {
-    where_: [N_ITEMS]usize          // room index, or HELD
-    here: usize
-    door_open: bool
-    moves: u32
-    capacity: u32
+    where_: [N_ITEMS]usize,          // room index, or HELD
+    here: usize,
+    door_open: bool,
+    moves: u32,
+    capacity: u32,
 }
 
 new_world :: fn() -> World => World(where_: [N_ITEMS]usize(0, 3, 4, 1), here: 0, door_open: false, moves: 0, capacity: 2)
 
-CmdError :: union {
-    Unknown: string
-    NoExit
-    Locked
-    Dark
-    Heavy
-    Full
-    NotHere: string
-    NotCarrying: string
-    Missing: string
+CmdError :: enum {
+    Unknown(string),
+    NoExit,
+    Locked,
+    Dark,
+    Heavy,
+    Full,
+    NotHere(string),
+    NotCarrying(string),
+    Missing(string),
 }
 
 item_id :: fn(name: string) -> ?usize {
@@ -109,7 +109,7 @@ item_id :: fn(name: string) -> ?usize {
 }
 
 carried :: fn(w: ^const World) -> u32 {
-    n: u32 = 0
+    n: u32 = 0;
     for i in 0..N_ITEMS {
         if w.where_[i] is HELD { n += 1 }
     }
@@ -123,74 +123,74 @@ visible :: fn(w: ^const World) -> bool => not ROOMS[w.here].dark or has_lamp(w)
 // ---- Commands -------------------------------------------------------------------
 
 look :: fn(w: ^World) needs Say {
-    r := ROOMS[w.here]
+    r := ROOMS[w.here];
     if not visible(w) {
-        Say.say("It is pitch dark. You can't see a thing.")
+        Say.say("It is pitch dark. You can't see a thing.");
         return
     }
-    Say.say(r.desc)
+    Say.say(r.desc);
     for i in 0..N_ITEMS {
         if w.where_[i] is w.here {
-            buf: [48]u8 = ---
-            b := str.builder(buf[..])
-            b.write("You see a {} here.", ITEM_NAMES[i])
+            buf: [48]u8 = ---;
+            b := str.builder(buf[..]);
+            b.write("You see a {} here.", ITEM_NAMES[i]);
             Say.say(b.str())
         }
     }
 }
 
 go :: fn(w: ^World, dir: usize) -> CmdError!() needs Say {
-    next := ROOMS[w.here].exits[dir]
+    next := ROOMS[w.here].exits[dir];
     if next is NO_EXIT { return !.NoExit }
     // The iron door in the cave mouth is locked until the key is used.
     if w.here is 2 and dir is NORTH and not w.door_open { return !.Locked }
-    w.here = next
-    w.moves += 1
+    w.here = next;
+    w.moves += 1;
     look(w)
 }
 
 take :: fn(w: ^World, name: string) -> CmdError!() needs Say {
-    id := item_id(name) else return !.Unknown(name)
+    id := item_id(name) or return !.Unknown(name);
     if not visible(w) or w.where_[id] is not w.here { return !.NotHere(name) }
     if id is ROCK { return !.Heavy }
     if carried(w) >= w.capacity { return !.Full }
-    w.where_[id] = HELD
-    w.moves += 1
+    w.where_[id] = HELD;
+    w.moves += 1;
     Say.say("Taken.")
 }
 
 drop :: fn(w: ^World, name: string) -> CmdError!() needs Say {
-    id := item_id(name) else return !.Unknown(name)
+    id := item_id(name) or return !.Unknown(name);
     if w.where_[id] is not HELD { return !.NotCarrying(name) }
-    w.where_[id] = w.here
-    w.moves += 1
+    w.where_[id] = w.here;
+    w.moves += 1;
     Say.say("Dropped.")
 }
 
 use :: fn(w: ^World, name: string) -> CmdError!() needs Say {
-    id := item_id(name) else return !.Unknown(name)
+    id := item_id(name) or return !.Unknown(name);
     if w.where_[id] is not HELD { return !.NotCarrying(name) }
     if id is KEY and w.here is 2 {
-        w.door_open = true
-        w.moves += 1
-        Say.say("The key turns with a groan and the iron door swings open.")
+        w.door_open = true;
+        w.moves += 1;
+        Say.say("The key turns with a groan and the iron door swings open.");
         return ()
     }
     Say.say("Nothing happens.")
 }
 
 inventory :: fn(w: ^const World) needs Say {
-    n := carried(w)
+    n := carried(w);
     if n is 0 {
-        Say.say("You carry nothing.")
+        Say.say("You carry nothing.");
         return
     }
-    buf: [96]u8 = ---
-    b := str.builder(buf[..])
-    b.push("You carry:")
+    buf: [96]u8 = ---;
+    b := str.builder(buf[..]);
+    b.push("You carry:");
     for i in 0..N_ITEMS {
         if w.where_[i] is HELD {
-            b.push(" ")
+            b.push(" ");
             b.push(ITEM_NAMES[i])
         }
     }
@@ -206,17 +206,17 @@ direction :: fn(name: string) -> ?usize {
 }
 
 report :: fn(e: CmdError) needs Say {
-    buf: [96]u8 = ---
-    b := str.builder(buf[..])
+    buf: [96]u8 = ---;
+    b := str.builder(buf[..]);
     match e {
-        .Unknown(what) => b.write("I don't know what \"{}\" means.", what)
-        .NoExit => b.push("You can't go that way.")
-        .Locked => b.push("The iron door is locked.")
-        .Dark => b.push("It is too dark.")
-        .Heavy => b.push("The rock is far too heavy to carry.")
-        .Full => b.push("Your hands are full. Drop something first.")
-        .NotHere(what) => b.write("There is no {} here.", what)
-        .NotCarrying(what) => b.write("You are not carrying a {}.", what)
+        .Unknown(what) => b.write("I don't know what \"{}\" means.", what),
+        .NoExit => b.push("You can't go that way."),
+        .Locked => b.push("The iron door is locked."),
+        .Dark => b.push("It is too dark."),
+        .Heavy => b.push("The rock is far too heavy to carry."),
+        .Full => b.push("Your hands are full. Drop something first."),
+        .NotHere(what) => b.write("There is no {} here.", what),
+        .NotCarrying(what) => b.write("You are not carrying a {}.", what),
         .Missing(verb) => {
             if verb is "go" { b.push("Go where?") } else { b.write("{} what?", verb) }
         }
@@ -227,27 +227,27 @@ report :: fn(e: CmdError) needs Say {
 // Runs one command line. Returns an error for the player to read; `leave` ends the session.
 // Error payloads point into `scratch`, which therefore has to outlive the call.
 execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say + Quit {
-    trimmed := str.trim(line)
-    text := str.to_lower(trimmed[0..trimmed.len.min(scratch.len)], scratch)
-    text = str.trim(text)
+    trimmed := str.trim(line);
+    text := str.to_lower(trimmed[0..trimmed.len.min(scratch.len)], scratch);
+    text = str.trim(text);
     if text.len is 0 { return () }
-    verb := text
-    noun := ""
-    if parts := str.split_once(text, " ") {
-        verb = parts.before
+    verb := text;
+    noun := "";
+    if parts? := str.split_once(text, " ") {
+        verb = parts.before;
         noun = str.trim(parts.after)
     }
     match verb {
-        "look", "l" => look(w)
+        "look" => "l" => look(w),
         "go" => {
             if noun.len is 0 { return !.Missing("go") }
-            d := direction(noun) else return !.Unknown(noun)
+            d := direction(noun) or return !.Unknown(noun);
             try go(w, d)
         }
-        "north", "n", "east", "e", "south", "s", "west", "w" => {
-            try go(w, direction(verb)!)
+        "north" => "n" => "east" => "e" => "south" => "s" => "west" => "w" => {
+            try go(w, direction(verb)?)
         }
-        "take", "get" => {
+        "take" => "get" => {
             if noun.len is 0 { return !.Missing("take") }
             try take(w, noun)
         }
@@ -259,17 +259,17 @@ execute :: fn(w: ^World, line: string, scratch: []u8) -> CmdError!() needs Say +
             if noun.len is 0 { return !.Missing("use") }
             try use(w, noun)
         }
-        "inventory", "i" => inventory(w)
-        "quit", "q" => Quit.leave(.Quit)
-        _ => return !.Unknown(verb)
+        "inventory" => "i" => inventory(w),
+        "quit" => "q" => Quit.leave(.Quit),
+        _ => return !.Unknown(verb),
     }
 }
 
 // ---- The session ----------------------------------------------------------------
 
 Session :: struct {
-    history: [UNDO_DEPTH]World
-    depth: usize = 0
+    history: [UNDO_DEPTH]World,
+    depth: usize = 0,
 }
 
 push_snapshot :: fn(s: ^Session, w: ^const World) {
@@ -277,63 +277,64 @@ push_snapshot :: fn(s: ^Session, w: ^const World) {
         for i in 1..UNDO_DEPTH { s.history[i - 1] = s.history[i] }
         s.depth -= 1
     }
-    s.history[s.depth] = w^
+    s.history[s.depth] = w^;
     s.depth += 1
 }
 
 play :: fn(r: ^io.Reader) -> IoError!Outcome needs Say + In {
-    w := new_world()
-    s := Session(history: [UNDO_DEPTH]World(fill: new_world()))
-    scratch: [80]u8 = ---
-    Say.say("Welcome to the little cabin. Type commands; `quit` leaves.")
-    look(&w)
+    w := new_world();
+    s := Session(history: [UNDO_DEPTH]World(fill: new_world()));
+    scratch: [80]u8 = ---;
+    Say.say("Welcome to the little cabin. Type commands; `quit` leaves.");
+    look(&w);
     outcome := session: with (handler Quit { leave(why) => { break why } }) {
-        while line := try r.next_line() {
-            text := str.trim(line)
+        while line? := try r.next_line() {
+            text := str.trim(line);
             if text is "undo" {
                 if s.depth is 0 {
                     Say.say("Nothing to undo.")
                 } else {
-                    s.depth -= 1
-                    w = s.history[s.depth]
-                    Say.say("Undone.")
+                    s.depth -= 1;
+                    w = s.history[s.depth];
+                    Say.say("Undone.");
                     look(&w)
                 }
                 continue
             }
-            before := w
-            execute(&w, line, scratch[..]) else e => {
-                report(e)
+            before := w;
+            execute(&w, line, scratch[..]) or e => {
+                report(e);
                 continue
-            }
+            };
             if w.moves is not before.moves { push_snapshot(&s, &before) }
             if w.here is 0 and w.where_[TREASURE] is HELD {
                 break session Outcome.Won(w.moves)
             }
         }
         Outcome.Eof
-    }
+    };
     return outcome
 }
 
 main :: fn() -> IoError!() needs Out + In {
-    wrap := Wrapper()
-    r := io.reader()
+    wrap := Wrapper();
+    r := io.reader();
     // One reader serves several games in a row, until the input runs out.
-    games: u32 = 0
-    finished := false
+    games: u32 = 0;
+    finished := false;
     while not finished {
-        games += 1
-        print("=== game {} ===\n", games)
-        outcome := with &wrap { try play(&r) }
+        games += 1;
+        print("=== game {} ===\n", games);
+        outcome := with &wrap { try play(&r) };
         match outcome {
-            .Won(moves) => print("*** You win in {} moves! ***\n", moves)
-            .Quit => print("Bye.\n")
+            .Won(moves) => print("*** You win in {} moves! ***\n", moves),
+            .Quit => print("Bye.\n"),
             .Eof => {
-                print("(end of input)\n")
+                print("(end of input)\n");
                 finished = true
             }
         }
     }
     print("{} games, {} lines of output\n", games, wrap.lines)
 }
+// syntax: revised
