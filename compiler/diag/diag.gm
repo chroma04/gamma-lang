@@ -1,57 +1,57 @@
 //! Diagnostics: errors and warnings with their locations, secondary labels, notes and
 //! machine-applicable fixes, and their rendering in the `human`, `short` and `json`
 //! formats of `gamma --diag-format` (the same text, byte for byte).
-
+// syntax: revised
 source :: import "../source"
 str :: import "std/str"
 
-pub Severity :: union { Note, Warning, Error }
+pub Severity :: enum { Note, Warning, Error }
 
 severity_name :: fn(s: Severity) -> string => match s {
-    .Note => "note"
-    .Warning => "warning"
-    .Error => "error"
+    .Note => "note",
+    .Warning => "warning",
+    .Error => "error",
 }
 
 /// A secondary location attached to a diagnostic.
 pub Label :: struct {
-    pub span: source.Span
-    pub message: string
+    pub span: source.Span,
+    pub message: string,
 }
 
 /// A replacement of the text at `span` (empty for an insertion) by `text`.
 pub Edit :: struct {
-    pub span: source.Span
-    pub text: string
+    pub span: source.Span,
+    pub text: string,
 }
 
 /// A change to the source that resolves a diagnostic, for tools to apply.
 pub Fix :: struct {
-    pub message: string
-    pub edits: List(Edit)
+    pub message: string,
+    pub edits: List(Edit),
 }
 
 pub Diagnostic :: struct {
-    pub severity: Severity
-    pub message: string
+    pub severity: Severity,
+    pub message: string,
     /// The primary location.
-    pub span: source.Span
-    pub labels: List(Label)
-    pub notes: List(string)
-    pub fixes: List(Fix)
+    pub span: source.Span,
+    pub labels: List(Label),
+    pub notes: List(string),
+    pub fixes: List(Fix),
     /// The lint rule of a `gamma lint` warning, shown as `warning[rule]`.
-    pub code: ?string = null
+    pub code: ?string = null,
 }
 
 /// The diagnostics of a compilation, in the order they were reported.
 pub Diagnostics :: struct {
-    pub list: List(Diagnostic)
+    pub list: List(Diagnostic),
     /// The errors in `list`.
-    errors: usize
+    errors: usize,
     /// The errors raised, including those dropped.
-    raised: usize
+    raised: usize,
     /// While above zero, diagnostics are dropped (a parser trying an alternative).
-    suppressed: u32
+    suppressed: u32,
 }
 
 pub diagnostics :: fn() -> Diagnostics needs Alloc => Diagnostics(list: list(Diagnostic), errors: 0, raised: 0, suppressed: 0)
@@ -70,21 +70,21 @@ pub error :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
 
 /// A new warning at `span`.
 pub warning :: fn(span: source.Span, message: string) -> Diagnostic needs Alloc {
-    d := error(span, message)
-    d.severity = .Warning
+    d := error(span, message);
+    d.severity = .Warning;
     return d
 }
 
 /// A new warning of lint rule `code` at `span`.
 pub lint :: fn(span: source.Span, code: string, message: string) -> Diagnostic needs Alloc {
-    d := warning(span, message)
-    d.code = code
+    d := warning(span, message);
+    d.code = code;
     return d
 }
 
 /// The severity as printed: `warning`, or `warning[code]` for a lint.
 heading :: fn(d: ^const Diagnostic) -> string needs Alloc {
-    c := d.code else return severity_name(d.severity)
+    c := d.code or return severity_name(d.severity);
     return str.format("{}[{}]", severity_name(d.severity), c)
 }
 
@@ -98,15 +98,15 @@ pub add_note :: fn(d: ^Diagnostic, note: string) needs Alloc {
 
 /// Adds a fix that replaces the text at `span` with `text`.
 pub add_fix :: fn(d: ^Diagnostic, message: string, span: source.Span, text: string) needs Alloc {
-    edits := list(Edit)
-    edits.push(Edit(span: span, text: text))
+    edits := list(Edit);
+    edits.push(Edit(span: span, text: text));
     d.fixes.push(Fix(message: message, edits: edits))
 }
 
 /// Adds a fix made of several edits of non-overlapping spans.
 pub add_fix_edits :: fn(d: ^Diagnostic, message: string, edits: []const Edit) needs Alloc {
-    l := list(Edit)
-    l.extend(edits)
+    l := list(Edit);
+    l.extend(edits);
     d.fixes.push(Fix(message: message, edits: l))
 }
 
@@ -128,8 +128,8 @@ pub push :: fn(ds: ^Diagnostics, d: Diagnostic) needs Alloc {
 
 /// How many diagnostics were recorded and raised, to drop the later ones with `reset`.
 pub Mark :: struct {
-    pub len: usize
-    pub raised: usize
+    pub len: usize,
+    pub raised: usize,
 }
 
 pub mark :: fn(ds: ^const Diagnostics) -> Mark => Mark(len: ds.list.len, raised: ds.raised)
@@ -139,7 +139,7 @@ pub reset :: fn(ds: ^Diagnostics, m: Mark) {
     for d in ds.list[m.len..] {
         if d.severity is .Error { ds.errors -= 1 }
     }
-    ds.list.truncate(m.len)
+    ds.list.truncate(m.len);
     ds.raised = m.raised
 }
 
@@ -172,13 +172,13 @@ pub error_count :: fn(ds: ^const Diagnostics) -> usize => ds.raised
 
 /// Sorts the diagnostics by file and position, keeping the order of those at one place.
 pub sort :: fn(ds: ^Diagnostics) {
-    xs := ds.list.items
+    xs := ds.list.items;
     // Insertion sort: stable, and the list is nearly sorted already.
     for i in 1..xs.len {
-        d := xs[i]
-        j := i
+        d := xs[i];
+        j := i;
         while j > 0 and before(d.span, xs[j - 1].span) {
-            xs[j] = xs[j - 1]
+            xs[j] = xs[j - 1];
             j -= 1
         }
         xs[j] = d
@@ -188,23 +188,23 @@ pub sort :: fn(ds: ^Diagnostics) {
 before :: fn(a, b: source.Span) -> bool => (a.file, a.lo) < (b.file, b.lo)
 
 /// How diagnostics are printed.
-pub Format :: union {
+pub Format :: enum {
     /// The message, then the source line with the location marked, then the labels and
     /// notes.
-    Human
+    Human,
     /// One line per diagnostic, `path:line:col: severity: message`, then one line per
     /// label and note.
-    Short
+    Short,
     /// One JSON object per line, with locations, notes and fixes.
-    Json
+    Json,
 }
 
 /// Appends `d` to `out` in `format`.
 pub render :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, format: Format, out: ^List(u8)) needs Alloc {
     match format {
-        .Human => render_human(sm, d, out)
-        .Short => render_short(sm, d, out)
-        .Json => render_json(sm, d, out)
+        .Human => render_human(sm, d, out),
+        .Short => render_short(sm, d, out),
+        .Json => render_json(sm, d, out),
     }
 }
 
@@ -214,46 +214,46 @@ LONG_LINE :: 200
 WINDOW :: 120
 
 render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
-    out.write("{}: {}\n", heading(d), d.message)
+    out.write("{}: {}\n", heading(d), d.message);
     if d.span is not source.DUMMY {
-        f := sm.file(d.span.file)
-        lc := f.line_col(d.span.lo)
-        line := lc.line
-        col := lc.col
-        number := str.format("{}", line)
-        gutter := number.len.max(2)
-        pad := spaces(gutter)
-        out.write("{}--> {}:{}:{}\n", pad, f.path, line, col)
-        text := f.line_text(line)
-        len := if f.is_ascii() { text.len.to(u32) } else { source.char_count(text).to(u32) }
-        end := f.line_col(d.span.hi)
-        width := if end.line is line { (end.col - col).max(1) } else { (len + 1 - col).max(1) }
-        shown := list(u8)
-        caret := col - 1
+        f := sm.file(d.span.file);
+        lc := f.line_col(d.span.lo);
+        line := lc.line;
+        col := lc.col;
+        number := str.format("{}", line);
+        gutter := number.len.max(2);
+        pad := spaces(gutter);
+        out.write("{}--> {}:{}:{}\n", pad, f.path, line, col);
+        text := f.line_text(line);
+        len := if f.is_ascii() { text.len.to(u32) } else { source.char_count(text).to(u32) };
+        end := f.line_col(d.span.hi);
+        width := if end.line is line { (end.col - col).max(1) } else { (len + 1 - col).max(1) };
+        shown := list(u8);
+        caret := col - 1;
         if len > LONG_LINE {
             // A very long line is shown as a window around the location, so that many
             // errors on one line do not repeat all of it.
-            start := (col - 1) -| WINDOW / 3
-            stop := (start + WINDOW).min(len)
+            start := (col - 1) -| WINDOW / 3;
+            stop := (start + WINDOW).min(len);
             if start > 0 { shown.extend("…") }
-            body := if f.is_ascii() { text[start..stop] } else { text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))] }
-            push_untabbed(&shown, body)
+            body := if f.is_ascii() { text[start..stop] } else { text[source.char_offset(text, usize(start))..source.char_offset(text, usize(stop))] };
+            push_untabbed(&shown, body);
             if stop < len { shown.extend("…") }
-            width = width.min(stop + 1 - col)
+            width = width.min(stop + 1 - col);
             caret = col - 1 - start + (if start > 0 { u32(1) } else { 0 })
         } else {
             push_untabbed(&shown, text)
         }
-        out.write("{} |\n", pad)
-        out.write("{}{} | {}\n", spaces(gutter - number.len), number, string(shown.items))
-        out.write("{} | {}", pad, spaces(usize(caret)))
+        out.write("{} |\n", pad);
+        out.write("{}{} | {}\n", spaces(gutter - number.len), number, string(shown.items));
+        out.write("{} | {}", pad, spaces(usize(caret)));
         for _ in 0..width.max(1) { out.push('^') }
         out.push('\n')
     }
     for l in d.labels {
         if l.span is source.DUMMY { continue }
-        f := sm.file(l.span.file)
-        lc := f.line_col(l.span.lo)
+        f := sm.file(l.span.file);
+        lc := f.line_col(l.span.lo);
         out.write("  note: {} ({}:{}:{})\n", l.message, f.path, lc.line, lc.col)
     }
     for n in d.notes { out.write("  = note: {}\n", n) }
@@ -261,7 +261,7 @@ render_human :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
 
 /// `n` spaces.
 spaces :: fn(n: usize) -> string needs Alloc {
-    s := list(u8)
+    s := list(u8);
     for _ in 0..n { s.push(' ') }
     return s.items
 }
@@ -272,15 +272,15 @@ push_untabbed :: fn(out: ^List(u8), text: string) needs Alloc {
 }
 
 render_short :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
-    location(sm, d.span, out)
-    out.write("{}: {}\n", heading(d), d.message)
+    location(sm, d.span, out);
+    out.write("{}: {}\n", heading(d), d.message);
     for l in d.labels {
         if l.span is source.DUMMY { continue }
-        location(sm, l.span, out)
+        location(sm, l.span, out);
         out.write("note: {}\n", l.message)
     }
     for n in d.notes {
-        location(sm, d.span, out)
+        location(sm, d.span, out);
         out.write("note: {}\n", n)
     }
 }
@@ -288,66 +288,66 @@ render_short :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List
 // `path:line:col: `, or nothing for a diagnostic without a location.
 location :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8)) needs Alloc {
     if span is source.DUMMY { return }
-    f := sm.file(span.file)
-    lc := f.line_col(span.lo)
+    f := sm.file(span.file);
+    lc := f.line_col(span.lo);
     out.write("{}:{}:{}: ", f.path, lc.line, lc.col)
 }
 
 // The fields of an object are in the order of their names.
 render_json :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(u8)) needs Alloc {
-    located := d.span is not source.DUMMY
-    out.push('{')
-    if c := d.code {
-        out.extend("\"code\":")
-        json_string(c, out)
+    located := d.span is not source.DUMMY;
+    out.push('{');
+    if c? := d.code {
+        out.extend("\"code\":");
+        json_string(c, out);
         out.push(',')
     }
     if located {
-        json_before_line(sm, d.span, out)
+        json_before_line(sm, d.span, out);
         out.push(',')
     }
-    out.extend("\"fixes\":[")
+    out.extend("\"fixes\":[");
     for i, fx in enumerate(d.fixes.items) {
         if i > 0 { out.push(',') }
-        out.extend("{\"edits\":[")
+        out.extend("{\"edits\":[");
         for j, e in enumerate(fx.edits.items) {
             if j > 0 { out.push(',') }
-            out.push('{')
-            json_location(sm, e.span, out)
-            out.extend(",\"text\":")
-            json_string(e.text, out)
+            out.push('{');
+            json_location(sm, e.span, out);
+            out.extend(",\"text\":");
+            json_string(e.text, out);
             out.push('}')
         }
-        out.extend("],\"message\":")
-        json_string(fx.message, out)
+        out.extend("],\"message\":");
+        json_string(fx.message, out);
         out.push('}')
     }
-    out.extend("],\"labels\":[")
+    out.extend("],\"labels\":[");
     for i, l in enumerate(d.labels.items) {
         if i > 0 { out.push(',') }
-        out.push('{')
-        json_location_split(sm, l.span, out, l.message)
+        out.push('{');
+        json_location_split(sm, l.span, out, l.message);
         out.push('}')
     }
-    out.extend("]")
+    out.extend("]");
     if located {
         json_after_line(sm, d.span, out, d.message)
     } else {
-        out.extend(",\"message\":")
+        out.extend(",\"message\":");
         json_string(d.message, out)
     }
-    out.extend(",\"notes\":[")
+    out.extend(",\"notes\":[");
     for i, n in enumerate(d.notes.items) {
         if i > 0 { out.push(',') }
         json_string(n, out)
     }
-    out.extend("]")
+    out.extend("]");
     if located { out.write(",\"offset\":{}", d.span.lo) }
-    out.extend(",\"severity\":")
-    json_string(severity_name(d.severity), out)
-    out.extend(",\"spec\":[")
-    cited := citations(d)
-    defer cited.deinit()
+    out.extend(",\"severity\":");
+    json_string(severity_name(d.severity), out);
+    out.extend(",\"spec\":[");
+    cited := citations(d);
+    defer cited.deinit();
     for i, id in enumerate(cited.items) {
         if i > 0 { out.push(',') }
         json_string(id, out)
@@ -358,18 +358,18 @@ render_json :: fn(sm: ^const source.SourceMap, d: ^const Diagnostic, out: ^List(
 /// The sections of the specification that the message, labels and notes of `d` cite as
 /// `§N.M`, each once, in the order they first appear.
 citations :: fn(d: ^const Diagnostic) -> List(string) needs Alloc {
-    ids := list(string)
-    add_citations(d.message, &ids)
+    ids := list(string);
+    add_citations(d.message, &ids);
     for l in d.labels { add_citations(l.message, &ids) }
     for n in d.notes { add_citations(n, &ids) }
     return ids
 }
 
 add_citations :: fn(text: string, ids: ^List(string)) needs Alloc {
-    rest := text
-    while at := str.find(rest, "§") {
-        rest = rest[at + "§".len..]
-        id := citation(rest)
+    rest := text;
+    while at? := str.find(rest, "§") {
+        rest = rest[at + "§".len..];
+        id := citation(rest);
         if id.len > 0 and id not in ids { ids.push(id) }
     }
 }
@@ -378,7 +378,7 @@ add_citations :: fn(text: string, ids: ^List(string)) needs Alloc {
 // parts; a final dot ends a sentence and is not part of it.
 citation :: fn(s: string) -> string {
     if s.len is 0 { return "" }
-    i: usize = 0
+    i: usize = 0;
     if s[0] in 'A'..='Z' {
         // A capital that starts a word (`§Foo`) is not an appendix.
         if s.len > 1 and (s[1] in 'a'..='z' or s[1] in 'A'..='Z') { return "" }
@@ -388,7 +388,7 @@ citation :: fn(s: string) -> string {
         if i is 0 { return "" }
     }
     while i + 1 < s.len and s[i] is '.' and s[i + 1] in '0'..='9' {
-        i += 1
+        i += 1;
         while i < s.len and s[i] in '0'..='9' { i += 1 }
     }
     return s[0..i]
@@ -396,31 +396,31 @@ citation :: fn(s: string) -> string {
 
 // The location fields of `span`, `column` to `file` and then `line` and `offset`.
 json_location :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8)) needs Alloc {
-    json_before_line(sm, span, out)
-    lc := sm.file(span.file).line_col(span.lo)
+    json_before_line(sm, span, out);
+    lc := sm.file(span.file).line_col(span.lo);
     out.write(",\"line\":{},\"offset\":{}", lc.line, span.lo)
 }
 
 // A location with a `message` field, which sorts between `line` and `offset`.
 json_location_split :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8), message: string) needs Alloc {
-    json_before_line(sm, span, out)
-    json_after_line(sm, span, out, message)
+    json_before_line(sm, span, out);
+    json_after_line(sm, span, out, message);
     out.write(",\"offset\":{}", span.lo)
 }
 
 // `"column"` to `"file"`: the fields that sort before `"fixes"`.
 json_before_line :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8)) needs Alloc {
-    f := sm.file(span.file)
-    lc := f.line_col(span.lo)
-    end := f.line_col(span.hi)
-    out.write("\"column\":{},\"end_column\":{},\"end_line\":{},\"end_offset\":{},\"file\":", lc.col, end.col, end.line, span.hi)
+    f := sm.file(span.file);
+    lc := f.line_col(span.lo);
+    end := f.line_col(span.hi);
+    out.write("\"column\":{},\"end_column\":{},\"end_line\":{},\"end_offset\":{},\"file\":", lc.col, end.col, end.line, span.hi);
     json_string(f.path, out)
 }
 
 // `"line"` and `"message"`.
 json_after_line :: fn(sm: ^const source.SourceMap, span: source.Span, out: ^List(u8), message: string) needs Alloc {
-    lc := sm.file(span.file).line_col(span.lo)
-    out.write(",\"line\":{},\"message\":", lc.line)
+    lc := sm.file(span.file).line_col(span.lo);
+    out.write(",\"line\":{},\"message\":", lc.line);
     json_string(message, out)
 }
 
@@ -429,79 +429,79 @@ HEX :: "0123456789abcdef"
 /// Appends `s` as a JSON string. Control characters are escaped; everything else,
 /// including non-ASCII text, is copied.
 pub json_string :: fn(s: string, out: ^List(u8)) needs Alloc {
-    out.push('"')
+    out.push('"');
     for c in s {
         match c {
-            '"' => out.extend("\\\"")
-            '\\' => out.extend("\\\\")
-            '\n' => out.extend("\\n")
-            '\r' => out.extend("\\r")
-            '\t' => out.extend("\\t")
-            0x08 => out.extend("\\b")
-            0x0C => out.extend("\\f")
+            '"' => out.extend("\\\""),
+            '\\' => out.extend("\\\\"),
+            '\n' => out.extend("\\n"),
+            '\r' => out.extend("\\r"),
+            '\t' => out.extend("\\t"),
+            0x08 => out.extend("\\b"),
+            0x0C => out.extend("\\f"),
             0..=0x1F => {
-                out.extend("\\u00")
-                out.push(HEX[c >> 4])
+                out.extend("\\u00");
+                out.push(HEX[c >> 4]);
                 out.push(HEX[c & 0xF])
             }
-            _ => out.push(c)
+            _ => out.push(c),
         }
     }
     out.push('"')
 }
 
 test "short and json rendering" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        id := sm.add("t.gm", "a ( b\n  ]\n")
-        d := error(source.span(id, 2, 3), "unclosed `(`")
-        d.add_label(source.span(id, 8, 9), "this `]` does not match")
-        d.add_note("a \"note\"\tthere")
-        d.add_fix("write `)`", source.span(id, 8, 9), ")")
-        out := list(u8)
-        render(&sm, &d, .Short, &out)
-        expect_eq(string(out.items), "t.gm:1:3: error: unclosed `(`\nt.gm:2:3: note: this `]` does not match\nt.gm:1:3: note: a \"note\"\tthere\n")
-        out.clear()
-        render(&sm, &d, .Json, &out)
+        sm := source.source_map();
+        id := sm.add("t.gm", "a ( b\n  ]\n");
+        d := error(source.span(id, 2, 3), "unclosed `(`");
+        d.add_label(source.span(id, 8, 9), "this `]` does not match");
+        d.add_note("a \"note\"\tthere");
+        d.add_fix("write `)`", source.span(id, 8, 9), ")");
+        out := list(u8);
+        render(&sm, &d, .Short, &out);
+        expect_eq(string(out.items), "t.gm:1:3: error: unclosed `(`\nt.gm:2:3: note: this `]` does not match\nt.gm:1:3: note: a \"note\"\tthere\n");
+        out.clear();
+        render(&sm, &d, .Json, &out);
         expected :: ``{"column":3,"end_column":4,"end_line":1,"end_offset":3,"file":"t.gm","fixes":[{"edits":[{"column":3,"end_column":4,"end_line":2,"end_offset":9,"file":"t.gm","line":2,"offset":8,"text":")"}],"message":"write `)`"}],"labels":[{"column":3,"end_column":4,"end_line":2,"end_offset":9,"file":"t.gm","line":2,"message":"this `]` does not match","offset":8}],"line":1,"message":"unclosed `(`","notes":["a \"note\"\tthere"],"offset":2,"severity":"error","spec":[]}
-``
+``;
         expect_eq(string(out.items), expected)
     }
 }
 
 test "json names the cited sections" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        id := sm.add("t.gm", "a == b\n")
-        d := error(source.span(id, 2, 4), "`==` is written `is` (§2.6, §C.5)")
-        d.add_label(source.span(id, 0, 1), "compared here (§7.6.)")
-        d.add_note("see §2.6 and §Foo; also §")
-        out := list(u8)
-        render(&sm, &d, .Json, &out)
+        sm := source.source_map();
+        id := sm.add("t.gm", "a == b\n");
+        d := error(source.span(id, 2, 4), "`==` is written `is` (§2.6, §C.5)");
+        d.add_label(source.span(id, 0, 1), "compared here (§7.6.)");
+        d.add_note("see §2.6 and §Foo; also §");
+        out := list(u8);
+        render(&sm, &d, .Json, &out);
         assert(string(out.items).ends_with(`"severity":"error","spec":["2.6","C.5","7.6"]}
-`))
-        none := error(source.DUMMY, "no citation")
+`));
+        none := error(source.DUMMY, "no citation");
         expect_eq(citations(&none).len, 0)
     }
 }
 
 test "a lint warning names its rule" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        id := sm.add("t.gm", "x := 1\n")
-        d := lint(source.span(id, 0, 1), "unused-variable", "the variable `x` is never used")
-        out := list(u8)
-        render(&sm, &d, .Short, &out)
-        expect_eq(string(out.items), "t.gm:1:1: warning[unused-variable]: the variable `x` is never used\n")
-        out.clear()
-        render(&sm, &d, .Json, &out)
-        assert(string(out.items).starts_with(`{"code":"unused-variable","column":1,`))
+        sm := source.source_map();
+        id := sm.add("t.gm", "x := 1\n");
+        d := lint(source.span(id, 0, 1), "unused-variable", "the variable `x` is never used");
+        out := list(u8);
+        render(&sm, &d, .Short, &out);
+        expect_eq(string(out.items), "t.gm:1:1: warning[unused-variable]: the variable `x` is never used\n");
+        out.clear();
+        render(&sm, &d, .Json, &out);
+        assert(string(out.items).starts_with(`{"code":"unused-variable","column":1,`));
         assert(str.contains(string(out.items), `"severity":"warning"`))
     }
 }

@@ -19,12 +19,12 @@
 //! allocator that was current at creation, so no operation after construction allocates
 //! and none can fail for lack of memory. Bits at positions `n` and above are never set,
 //! which keeps the whole-word operations (`count`, `union_with`, …) exact.
-
+// syntax: revised
 /// A set of the integers below its capacity, stored one bit each.
 pub BitSet :: struct {
-    words: []u64
-    cap: usize
-    alloc: Allocator
+    words: []u64,
+    cap: usize,
+    alloc: Allocator,
 }
 
 // The number of words that hold `n` bits.
@@ -32,11 +32,11 @@ words_for :: fn(n: usize) -> usize => n / 64 + (if n % 64 is 0 { 0 } else { 1 })
 
 /// An empty set that can hold the integers `0..n`, using the current allocator.
 pub bitset :: fn(n: usize) -> BitSet needs Alloc {
-    a := Alloc.current()
-    count := words_for(n)
+    a := Alloc.current();
+    count := words_for(n);
     if count is 0 { return BitSet(words: empty_slice(u64), cap: n, alloc: a) }
-    raw := a.vt.alloc(a.data, 8 * count, 8) else Alloc.exhausted(8 * count, 8)
-    words := raw.cast([^]u64)[0..count]
+    raw := a.vt.alloc(a.data, 8 * count, 8) or Alloc.exhausted(8 * count, 8);
+    words := raw.cast([^]u64)[0..count];
     for i in 0..count { words[i] = 0 }
     return BitSet(words: words, cap: n, alloc: a)
 }
@@ -64,7 +64,7 @@ pub contains :: fn(b: ^const BitSet, i: usize) -> bool {
 
 /// The number of members.
 pub count :: fn(b: ^const BitSet) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for w in b.words { n += usize(@popcount(w)) }
     return n
 }
@@ -104,12 +104,12 @@ pub intersect_with :: fn(b: ^BitSet, other: ^const BitSet) {
 /// the member plus one steps through the set in increasing order.
 pub next_member :: fn(b: ^const BitSet, from: usize) -> ?usize {
     if from >= b.cap { return null }
-    wi := from / 64
+    wi := from / 64;
     // Drop the bits below `from` in its word, then scan the words from there.
-    w := b.words[wi] & (~u64(0) <<% (from % 64).wrap(u32))
+    w := b.words[wi] & (~u64(0) <<% (from % 64).wrap(u32));
     while true {
         if w is not 0 { return wi * 64 + usize(@ctz(w)) }
-        wi += 1
+        wi += 1;
         if wi >= b.words.len { return null }
         w = b.words[wi]
     }
@@ -117,9 +117,9 @@ pub next_member :: fn(b: ^const BitSet, from: usize) -> ?usize {
 
 /// The members in increasing order. The set must not change during the iteration.
 pub items :: fn(b: ^const BitSet) needs Yield(usize) {
-    from: usize = 0
-    while i := next_member(b, from) {
-        yield(i)
+    from: usize = 0;
+    while i? := next_member(b, from) {
+        yield(i);
         from = i + 1
     }
 }
@@ -130,6 +130,6 @@ pub deinit :: fn(b: ^BitSet) {
     if b.words.len > 0 {
         b.alloc.vt.free(b.alloc.data, b.words.ptr.cast([^]u8), 8 * b.words.len, 8)
     }
-    b.words = empty_slice(u64)
+    b.words = empty_slice(u64);
     b.cap = 0
 }

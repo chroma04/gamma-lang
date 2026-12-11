@@ -6,7 +6,7 @@
 //! directory of every dependency of every package in the graph. Path dependencies need
 //! no resolution; git and archive (`url = …`) dependencies are fetched into the package
 //! store and locked in `gamma.lock`, next to the root package's manifest.
-
+// syntax: revised
 fs :: import "std/fs"
 load :: import "../load"
 process :: import "std/process"
@@ -20,10 +20,10 @@ read_message :: fn(e: IoError) -> string needs Alloc => load.describe_read_error
 
 /// The lowercase hexadecimal digits of `bytes`.
 pub hex :: fn(bytes: []const u8) -> string needs Alloc {
-    out := make(u8, bytes.len * 2)
-    digits :: "0123456789abcdef"
+    out := make(u8, bytes.len * 2);
+    digits :: "0123456789abcdef";
     for i, b in enumerate(bytes) {
-        out[2 * i] = digits[b >> 4]
+        out[2 * i] = digits[b >> 4];
         out[2 * i + 1] = digits[b & 15]
     }
     return out
@@ -31,7 +31,7 @@ pub hex :: fn(bytes: []const u8) -> string needs Alloc {
 
 /// The SHA-256 of `data`, in hexadecimal.
 pub sha256_hex :: fn(data: []const u8) -> string needs Alloc {
-    d := sha256.sum(data)
+    d := sha256.sum(data);
     return hex(d[..])
 }
 
@@ -43,7 +43,7 @@ pub join :: fn(a, b: string) -> string needs Alloc => load.join(a, b)
 parent :: fn(p: string) -> ?string needs Alloc => load.parent(p)
 
 /// The last name of `p`.
-base_name :: fn(p: string) -> string needs Alloc => load.file_name(p) else ""
+base_name :: fn(p: string) -> string needs Alloc => load.file_name(p) or ""
 
 pub is_dir :: fn(p: string) -> bool needs Fs => load.is_dir(p)
 
@@ -51,49 +51,49 @@ pub is_file :: fn(p: string) -> bool needs Fs => load.is_file(p)
 
 /// The text of the file at `path`, or the message `cannot read PATH: REASON`.
 read_text :: fn(path: string) -> string!string needs Alloc + Fs {
-    data := fs.read_all(path) else e => { return !str.format("cannot read {}: {}", path, read_message(e)) }
+    data := fs.read_all(path) or e => { return !str.format("cannot read {}: {}", path, read_message(e)) };
     return data
 }
 
 /// Writes `text` to `path` through a temporary file, so a reader never sees half a file.
 write_atomic :: fn(path: string, text: string) -> string!() needs Alloc + Fs + Rand {
-    fs.write_atomic(path, text) else e => { return !str.format("cannot write {}: {}", path, io_message(e)) }
+    fs.write_atomic(path, text) or e => { return !str.format("cannot write {}: {}", path, io_message(e)) };
     return
 }
 
 /// A name no other process uses, for a temporary file or directory in `dir`.
 private_name :: fn(dir, what: string) -> string needs Alloc + Rand {
-    r: [8]u8 = ---
-    Rand.fill(r[..])
+    r: [8]u8 = ---;
+    Rand.fill(r[..]);
     return join(dir, str.format(".tmp-{}-{}", what, hex(r[..])))
 }
 
 /// What a finished program wrote and how it ended.
 pub Ran :: struct {
-    pub ok: bool
+    pub ok: bool,
     /// The exit code (127 when the program could not be started).
-    pub code: u32
-    pub out: string
-    pub err: string
+    pub code: u32,
+    pub out: string,
+    pub err: string,
 }
 
 /// Runs `argv` (a program name and its arguments) and collects what it writes. A program
 /// that cannot be started gives code 127 and the system's reason in `err`.
 pub run :: fn(argv: []const string) -> Ran needs Alloc + Proc {
-    o := process.output(argv) else e => {
-        reason := load.os_error_text(e)
+    o := process.output(argv) or e => {
+        reason := load.os_error_text(e);
         return Ran(ok: false, code: 127, out: "", err: reason)
-    }
+    };
     code: u32 = match o.status {
-        .Exited(c) => c
-        .Signaled(_) => 255
-    }
+        .Exited(c) => c,
+        .Signaled(_) => 255,
+    };
     return Ran(ok: process.success(o.status), code: code, out: string(o.out.items), err: string(o.err.items))
 }
 
 /// Makes `dir` and its parents, or says why not.
 make_dirs :: fn(dir: string) -> string!() needs Alloc + Fs {
-    fs.make_dir_all(dir) else e => { return !str.format("cannot create {}: {}", dir, io_message(e)) }
+    fs.make_dir_all(dir) or e => { return !str.format("cannot create {}: {}", dir, io_message(e)) };
     return
 }
 
@@ -102,10 +102,10 @@ make_dirs :: fn(dir: string) -> string!() needs Alloc + Fs {
 /// 0700) first: the cache holds objects and executables that builds link and run, so
 /// others must not be able to put files there.
 pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
-    if root := cache_dir() {
+    if root? := cache_dir() {
         if not fs.exists(root) {
-            try make_dirs(root)
-            when target.os is not .Windows { _ = Fs.set_mode(root, 0o700) }
+            try make_dirs(root);
+            when @target.os is not .Windows { _ = Fs.set_mode(root, 0o700) }
         }
     }
     return make_dirs(dir)
@@ -115,18 +115,18 @@ pub make_cache_dirs :: fn(dir: string) -> string!() needs Alloc + Env + Fs {
 /// value turns the cache off), else `$XDG_CACHE_HOME/gamma`, else `~/Library/Caches/gamma`
 /// on macOS and `~/.cache/gamma` elsewhere.
 pub cache_dir :: fn() -> ?string needs Alloc + Env {
-    if dir := Env.var("GAMMA_CACHE_DIR") {
+    if dir? := Env.var("GAMMA_CACHE_DIR") {
         return if dir.len is 0 { null } else { dir }
     }
-    if dir := Env.var("XDG_CACHE_HOME") {
+    if dir? := Env.var("XDG_CACHE_HOME") {
         if dir.len > 0 { return join(dir, "gamma") }
     }
-    when target.os is .Windows {
-        base := Env.var("LOCALAPPDATA") else Env.var("USERPROFILE") else return null
+    when @target.os is .Windows {
+        base := Env.var("LOCALAPPDATA") or Env.var("USERPROFILE") or return null;
         if base.len is 0 { return null }
         return join(base, "gamma")
     } else {
-        home := Env.var("HOME") else return null
+        home := Env.var("HOME") or return null;
         if home.len is 0 { return null }
         // The host's system, not the one gamma was built for, so that the generated C
         // of gamma is the same for every Unix-like host.

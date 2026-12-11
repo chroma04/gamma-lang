@@ -2,15 +2,16 @@
 hm :: import "std/collections/hash_map"
 
 main :: fn() needs Out + Alloc {
-    m := hm.hash_map(u32, u32)
-    defer m.deinit()
+    m := hm.hash_map(u32, u32);
+    defer m.deinit();
     for i in 0..1000000 {
         m.put(i, i * 2)
     }
-    total: u64 = 0
+    total: u64 = 0;
     for i in 0..1000000 {
-        total += u64(m.get(i)!)
+        total += u64(m.get(i)?)
     }
-    print("{}\n", total)
+    print("{}\n", total);
     return ()
 }
+// syntax: revised

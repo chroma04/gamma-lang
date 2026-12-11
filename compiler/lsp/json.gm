@@ -1,6 +1,6 @@
 //! The JSON values of the language server: building them, reading the fields of a request,
 //! and writing them with the members of every object in the order of their keys.
-
+// syntax: revised
 diag :: import "../diag"
 json :: import "std/json"
 
@@ -8,7 +8,7 @@ pub Value :: json.Value
 
 /// An object under construction. `put` replaces a member of the same name.
 pub Obj :: struct {
-    members: List(json.Member)
+    members: List(json.Member),
 }
 
 obj :: fn() -> Obj needs Alloc => Obj(members: list(json.Member))
@@ -16,7 +16,7 @@ obj :: fn() -> Obj needs Alloc => Obj(members: list(json.Member))
 put :: fn(o: ^Obj, key: string, v: Value) needs Alloc {
     for i in 0..o.members.len {
         if o.members[i].key is key {
-            o.members[i].value = v
+            o.members[i].value = v;
             return
         }
     }
@@ -38,47 +38,47 @@ NULL :: Value.Null
 
 /// An array value.
 array :: fn(items: []const Value) -> Value needs Alloc {
-    l := list(Value)
-    l.extend(items)
+    l := list(Value);
+    l.extend(items);
     return Value.Array(l.items)
 }
 
 /// Member `key` of an object, or null if `v` is not an object or has no such member.
-pub field :: fn(v: Value, key: string) -> Value => json.get(v, key) else Value.Null
+pub field :: fn(v: Value, key: string) -> Value => json.get(v, key) or Value.Null
 
 /// Member `a` of member `b`, and so on: `v["a"]["b"]` of a language with such indexing.
 path2 :: fn(v: Value, a, b: string) -> Value => field(field(v, a), b)
 
 as_str :: fn(v: Value) -> ?string => match v {
-    .String(s) => s
-    _ => null
+    .String(s) => s,
+    _ => null,
 }
 
 as_array :: fn(v: Value) -> ?[]Value => match v {
-    .Array(xs) => xs
-    _ => null
+    .Array(xs) => xs,
+    _ => null,
 }
 
 as_bool :: fn(v: Value) -> ?bool => match v {
-    .Bool(b) => b
-    _ => null
+    .Bool(b) => b,
+    _ => null,
 }
 
 /// An integer value that fits an `i64` (and was written without a fraction).
 as_i64 :: fn(v: Value) -> ?i64 {
-    .Number(n) := v else return null
+    .Number(n) := v else return null;
     if n.text.index_of('.') is not null or n.text.index_of('e') is not null or n.text.index_of('E') is not null { return null }
     return json.to_i64(n)
 }
 
 /// A non-negative integer value that fits a `u64`.
 as_u64 :: fn(v: Value) -> ?u64 {
-    .Number(n) := v else return null
+    .Number(n) := v else return null;
     if n.text.len is 0 { return null }
-    x: u64 = 0
+    x: u64 = 0;
     for c in n.text {
         if c not in '0'..='9' { return null }
-        d := u64(c - '0')
+        d := u64(c - '0');
         if x > (@max_value(u64) - d) / 10 { return null }
         x = x * 10 + d
     }
@@ -87,20 +87,20 @@ as_u64 :: fn(v: Value) -> ?u64 {
 
 /// Whether `v` is the boolean `true`.
 is_true :: fn(v: Value) -> bool => match v {
-    .Bool(b) => b
-    _ => false
+    .Bool(b) => b,
+    _ => false,
 }
 
 /// Appends the compact JSON text of `v` to `out`, with the members of each object ordered
 /// by key (a later member of the same name replaces an earlier one).
 write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
     match v {
-        .Null => out.extend("null")
-        .Bool(b) => out.extend(if b { "true" } else { "false" })
-        .Number(n) => out.extend(n.text)
-        .String(s) => diag.json_string(s, out)
+        .Null => out.extend("null"),
+        .Bool(b) => out.extend(if b { "true" } else { "false" }),
+        .Number(n) => out.extend(n.text),
+        .String(s) => diag.json_string(s, out),
         .Array(xs) => {
-            out.push('[')
+            out.push('[');
             for i, x in enumerate(xs) {
                 if i > 0 { out.push(',') }
                 write_value(out, x)
@@ -109,21 +109,21 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
         }
         .Object(ms) => {
             // The index of the member that counts for each key, in key order.
-            order := list(usize)
-            defer order.deinit()
+            order := list(usize);
+            defer order.deinit();
             for i in 0..ms.len {
-                last := true
+                last := true;
                 for j in (i + 1)..ms.len {
                     if ms[j].key is ms[i].key { last = false }
                 }
                 if last { order.push(i) }
             }
-            order.items.sort_by(fn(a, b: ^const usize) -> bool => ms[a^].key < ms[b^].key)
-            out.push('{')
+            order.items.sort_by(fn(a, b: ^const usize) -> bool => ms[a^].key < ms[b^].key);
+            out.push('{');
             for k, i in enumerate(order.items) {
                 if k > 0 { out.push(',') }
-                diag.json_string(ms[i].key, out)
-                out.push(':')
+                diag.json_string(ms[i].key, out);
+                out.push(':');
                 write_value(out, ms[i].value)
             }
             out.push('}')
@@ -133,8 +133,8 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
 
 /// The compact JSON text of `v`.
 to_text :: fn(v: Value) -> string needs Alloc {
-    out := list(u8)
-    write_value(&out, v)
+    out := list(u8);
+    write_value(&out, v);
     return out.items
 }
 

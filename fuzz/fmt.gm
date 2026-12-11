@@ -1,6 +1,6 @@
 //! Formats text the parser accepts and checks that formatting never fails and is
 //! idempotent.
-
+// syntax: revised
 c :: import "std/c"
 ast :: import "gammac/ast"
 diag :: import "gammac/diag"
@@ -12,17 +12,17 @@ harness :: import "./harness"
 
 body :: fn(input: string) needs Alloc {
     if not input.utf8_valid() { return }
-    diags := diag.diagnostics()
-    lexed := syntax.lex(0, input, &diags)
-    next_id: ast.NodeId = 0
-    _ = parse.parse_file(0, &lexed, &next_id, &diags)
+    diags := diag.diagnostics();
+    lexed := syntax.lex(0, input, &diags);
+    next_id: ast.NodeId = 0;
+    _ = parse.parse_file(0, &lexed, &next_id, &diags);
     if diags.has_errors() { return }
-    out := fmt.format_source(input) else e => {
+    out := fmt.format_source(input) or e => {
         trap(str.format("cannot format valid source: {}", e.message))
-    }
-    again := fmt.format_source(out) else e => {
+    };
+    again := fmt.format_source(out) or e => {
         trap(str.format("cannot format formatted source: {}", e.message))
-    }
+    };
     if out is not again { trap("formatting is not idempotent") }
 }
 

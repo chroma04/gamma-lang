@@ -77,7 +77,7 @@
 //! `tests/conformance/` (`conformance/run/std_process.gm`). Set `BLESS=1` to rewrite golden
 //! files from the current output instead of comparing, and `GAMMA_TEST_DEBUG_INFO=1` to build
 //! the C back end's programs with `-g`.
-
+// syntax: revised
 fs :: import "std/fs"
 kit :: import "../kit"
 driver :: import "gammac/driver"
@@ -87,12 +87,12 @@ str :: import "std/str"
 DIR :: "tests/conformance"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
-    found := list(string)
-    collect(kit.join(cfg.root, DIR), &found)
-    found.items.sort()
+    found := list(string);
+    collect(kit.join(cfg.root, DIR), &found);
+    found.items.sort();
     for p in found {
-        rel := path.relative_to(p, cfg.root) else p
-        name := path.relative_to(p, kit.join(cfg.root, DIR)) else p
+        rel := path.relative_to(p, cfg.root) or p;
+        name := path.relative_to(p, kit.join(cfg.root, DIR)) or p;
         out.push(kit.Test(name: name, run: run_one, param: rel))
     }
 }
@@ -100,8 +100,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc + Fs {
 /// The tests below `dir`: `.gm` files and `.test` directories.
 collect :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
     for r in fs.entries(dir) {
-        e := r else return
-        p := kit.join(dir, e.name)
+        e := r or return;
+        p := kit.join(dir, e.name);
         if e.kind is .Dir {
             if path.extension(e.name) is "test" { out.push(p) } else { collect(p, out) }
         } else if path.extension(e.name) is "gm" {
@@ -113,7 +113,7 @@ collect :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 /// The `.gm` files below `dir`, sorted.
 gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
     for r in fs.walk(dir) {
-        e := r else continue
+        e := r or continue;
         if e.kind is .File and path.extension(e.path) is "gm" { out.push(dupe(e.path)) }
     }
     out.items.sort()
@@ -121,91 +121,91 @@ gm_files :: fn(dir: string, out: ^List(string)) needs Alloc + Fs {
 
 /// `p` with its extension (if any) replaced by `ext` (without the dot).
 with_ext :: fn(p, ext: string) -> string needs Alloc {
-    e := path.extension(p)
-    stem := if e.len > 0 { p[0..p.len - e.len - 1] } else { p }
+    e := path.extension(p);
+    stem := if e.len > 0 { p[0..p.len - e.len - 1] } else { p };
     return str.format("{}.{}", stem, ext)
 }
 
-pub Stage :: union { Lex, Parse, Check, Run, Test, Lint }
+pub Stage :: enum { Lex, Parse, Check, Run, Test, Lint }
 
 stage_command :: fn(s: Stage) -> string => match s {
-    .Lex => "lex"
-    .Parse => "parse"
-    .Check => "check"
-    .Run => "run"
-    .Test => "test"
-    .Lint => "lint"
+    .Lex => "lex",
+    .Parse => "parse",
+    .Check => "check",
+    .Run => "run",
+    .Test => "test",
+    .Lint => "lint",
 }
 
 /// A diagnostic a test expects: in `file` on `line` (0: one without a location).
 pub Expected :: struct {
-    file: string
-    line: u32
-    severity: string
-    message: string
+    file: string,
+    line: u32,
+    severity: string,
+    message: string,
 }
 
 /// What the directives and annotations of a test ask for.
 pub Expectations :: struct {
-    pub stage: Stage = .Run
-    pub dump: bool = false
+    pub stage: Stage = .Run,
+    pub dump: bool = false,
     /// Compare standard error with `<name>.stderr`.
-    pub stderr: bool = false
+    pub stderr: bool = false,
     /// The build mode of `run` and `test`, if not the default.
-    pub mode: ?string = null
+    pub mode: ?string = null,
     /// The `--filter` of a `test` test.
-    pub filter: ?string = null
-    pub exit: u32 = 0
-    pub arch: ?string = null
-    pub endian: ?string = null
-    pub os: ?string = null
-    pub ptr_bits: ?u32 = null
-    pub safe_skip: bool = false
-    pub ubsan_skip: bool = false
-    pub needs_f16: bool = false
-    pub needs_threads: bool = false
-    pub needs_sockets: bool = false
-    pub native: bool = false
-    pub lint_args: List(string)
-    pub diags: List(Expected)
+    pub filter: ?string = null,
+    pub exit: u32 = 0,
+    pub arch: ?string = null,
+    pub endian: ?string = null,
+    pub os: ?string = null,
+    pub ptr_bits: ?u32 = null,
+    pub safe_skip: bool = false,
+    pub ubsan_skip: bool = false,
+    pub needs_f16: bool = false,
+    pub needs_threads: bool = false,
+    pub needs_sockets: bool = false,
+    pub native: bool = false,
+    pub lint_args: List(string),
+    pub diags: List(Expected),
 }
 
 is_run_or_test :: fn(s: Stage) -> bool => s in (.Run, .Test)
 
 /// The expectations of the test's files.
 pub parse_expectations :: fn(t: ^kit.T, files: []const string) -> kit.Fail!Expectations needs Alloc + Fs {
-    e := Expectations(lint_args: list(string), diags: list(Expected))
+    e := Expectations(lint_args: list(string), diags: list(Expected));
     for f in files {
-        src := try t.read(f)
+        src := try t.read(f);
         try parse_file(t, f, src, &e)
     }
     return e
 }
 
 parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
-    line_no: u32 = 0
+    line_no: u32 = 0;
     for line in str.lines(src) {
-        line_no += 1
-        trimmed := str.trim_start(line)
-        if d := str.strip_prefix(trimmed, "//!") {
+        line_no += 1;
+        trimmed := str.trim_start(line);
+        if d? := str.strip_prefix(trimmed, "//!") {
             try parse_directive(t, file, line_no, str.trim(d), e)
         }
-        first := true
+        first := true;
         for ann in str.split(line, "//~") {
             if first {
-                first = false
+                first = false;
                 continue
             }
-            unlocated := ann.len > 0 and ann[0] is '?'
-            rest := str.trim(if unlocated { ann[1..] } else { ann })
-            sev, msg := rest, ""
-            if sp := str.split_once(rest, " ") { sev, msg = sp.before, sp.after }
+            unlocated := ann.len > 0 and ann[0] is '?';
+            rest := str.trim(if unlocated { ann[1..] } else { ann });
+            (sev, msg) := (rest, "");
+            if sp? := str.split_once(rest, " ") { (sev, msg) = (sp.before, sp.after) }
             severity := match sev {
-                "ERROR" => "error"
-                "WARNING" => "warning"
-                "NOTE" => "note"
-                _ => return !t.fail("{}:{}: unknown annotation `{}`", file, line_no, sev)
-            }
+                "ERROR" => "error",
+                "WARNING" => "warning",
+                "NOTE" => "note",
+                _ => return !t.fail("{}:{}: unknown annotation `{}`", file, line_no, sev),
+            };
             e.diags.push(Expected(file: file, line: if unlocated { 0 } else { line_no }, severity: severity, message: str.trim(msg)))
         }
     }
@@ -213,63 +213,63 @@ parse_file :: fn(t: ^kit.T, file, src: string, e: ^Expectations) -> kit.Fail!() 
 }
 
 parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expectations) -> kit.Fail!() needs Alloc {
-    if v := str.strip_prefix(d, "stage:") {
+    if v? := str.strip_prefix(d, "stage:") {
         e.stage = match str.trim(v) {
-            "lex" => .Lex
-            "parse" => .Parse
-            "check" => .Check
-            "run" => .Run
-            "test" => .Test
-            "lint" => .Lint
-            _ => return !t.fail("{}: unknown stage `{}`", file, str.trim(v))
+            "lex" => .Lex,
+            "parse" => .Parse,
+            "check" => .Check,
+            "run" => .Run,
+            "test" => .Test,
+            "lint" => .Lint,
+            _ => return !t.fail("{}: unknown stage `{}`", file, str.trim(v)),
         }
-    } else if v := str.strip_prefix(d, "lint:") {
+    } else if v? := str.strip_prefix(d, "lint:") {
         for w in str.fields(v) { e.lint_args.push(w) }
     } else if d is "dump" {
         e.dump = true
     } else if d is "stderr" {
         e.stderr = true
-    } else if v := str.strip_prefix(d, "mode:") {
+    } else if v? := str.strip_prefix(d, "mode:") {
         e.mode = str.trim(v)
-    } else if v := str.strip_prefix(d, "filter:") {
+    } else if v? := str.strip_prefix(d, "filter:") {
         e.filter = str.trim(v)
-    } else if v := str.strip_prefix(d, "os:") {
-        os := str.trim(v)
+    } else if v? := str.strip_prefix(d, "os:") {
+        os := str.trim(v);
         if os not in ("unix", "windows", "wasi") { return !t.fail("{}:{}: unknown os `{}`", file, line, os) }
         e.os = os
-    } else if v := str.strip_prefix(d, "endian:") {
+    } else if v? := str.strip_prefix(d, "endian:") {
         e.endian = str.trim(v)
-    } else if v := str.strip_prefix(d, "arch:") {
+    } else if v? := str.strip_prefix(d, "arch:") {
         e.arch = str.trim(v)
-    } else if v := str.strip_prefix(d, "needs:") {
+    } else if v? := str.strip_prefix(d, "needs:") {
         for need in str.split(v, ",") {
             match str.trim(need) {
                 "f16" => { e.needs_f16 = true }
                 "threads" => { e.needs_threads = true }
                 "sockets" => { e.needs_sockets = true }
-                _ => return !t.fail("{}:{}: unknown requirement `{}`", file, line, str.trim(need))
+                _ => return !t.fail("{}:{}: unknown requirement `{}`", file, line, str.trim(need)),
             }
         }
-    } else if v := str.strip_prefix(d, "ptr_bits:") {
+    } else if v? := str.strip_prefix(d, "ptr_bits:") {
         e.ptr_bits = match str.trim(v) {
-            "32" => 32
-            "64" => 64
-            _ => return !t.fail("{}:{}: unknown pointer size `{}`", file, line, str.trim(v))
+            "32" => 32,
+            "64" => 64,
+            _ => return !t.fail("{}:{}: unknown pointer size `{}`", file, line, str.trim(v)),
         }
-    } else if v := str.strip_prefix(d, "safe:") {
+    } else if v? := str.strip_prefix(d, "safe:") {
         if str.strip_prefix(str.trim(v), "skip ") is null {
             return !t.fail("{}:{}: expected `safe: skip <reason>`", file, line)
         }
         e.safe_skip = true
-    } else if v := str.strip_prefix(d, "ubsan:") {
+    } else if v? := str.strip_prefix(d, "ubsan:") {
         if str.strip_prefix(str.trim(v), "skip ") is null {
             return !t.fail("{}:{}: expected `ubsan: skip <reason>`", file, line)
         }
         e.ubsan_skip = true
     } else if str.strip_prefix(d, "native:") is not null {
         e.native = true
-    } else if v := str.strip_prefix(d, "exit:") {
-        e.exit = str.parse_int(u32, str.trim(v)) else return !t.fail("{}: bad exit code", file)
+    } else if v? := str.strip_prefix(d, "exit:") {
+        e.exit = str.parse_int(u32, str.trim(v)) or return !t.fail("{}: bad exit code", file)
     } else {
         return !t.fail("{}:{}: unknown directive `{}`", file, line, d)
     }
@@ -279,49 +279,49 @@ parse_directive :: fn(t: ^kit.T, file: string, line: u32, d: string, e: ^Expecta
 /// A diagnostic in the compiler's `--diag-format=short` output.
 Reported :: struct {
     /// The file, or null for a diagnostic without a location.
-    file: ?string
-    line: u32
-    severity: string
-    message: string
+    file: ?string,
+    line: u32,
+    severity: string,
+    message: string,
 }
 
 /// Parses `path:line:col: severity: message` and `severity: message` lines; `files` are
 /// the test's files, to recognize the path prefix.
 parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) needs Alloc {
-    out := list(Reported)
+    out := list(Reported);
     for line in str.lines(stderr) {
-        located: ?(file: string, rest: string) = null
+        located: ?(file: string, rest: string) = null;
         for f in files {
             // Diagnostics name files with `/` on every system.
-            prefix := str.format("{}:", forward_slashes(f))
-            if rest := str.strip_prefix(line, prefix) {
-                located = (file: f, rest: rest)
+            prefix := str.format("{}:", forward_slashes(f));
+            if rest? := str.strip_prefix(line, prefix) {
+                located = (file: f, rest: rest);
                 break
             }
         }
-        at := located else {
+        at := located or {
             // Diagnostics without a location still count.
             for sev in ("error", "warning") {
-                if msg := str.strip_prefix(line, str.format("{}: ", sev)) {
+                if msg? := str.strip_prefix(line, str.format("{}: ", sev)) {
                     out.push(Reported(file: null, line: 0, severity: sev, message: msg))
                 }
             }
             continue
-        }
+        };
         // `line:col: severity: message`; the message may contain colons.
-        line_no: u32 = 0
-        tail := ""
-        if a := str.split_once(at.rest, ":") {
-            line_no = str.parse_int(u32, a.before) else 0
-            if b := str.split_once(a.after, ":") { tail = str.trim_start(b.after) }
+        line_no: u32 = 0;
+        tail := "";
+        if a? := str.split_once(at.rest, ":") {
+            line_no = str.parse_int(u32, a.before) or 0;
+            if b? := str.split_once(a.after, ":") { tail = str.trim_start(b.after) }
         }
-        sev, msg := tail, ""
-        if sp := str.split_once(tail, ": ") { sev, msg = sp.before, sp.after }
+        (sev, msg) := (tail, "");
+        if sp? := str.split_once(tail, ": ") { (sev, msg) = (sp.before, sp.after) }
         // A lint's rule follows the severity: `warning[unused-variable]: …`.
-        message: string = msg
-        if sp := str.split_once(sev, "[") {
-            sev = sp.before
-            rule := str.strip_suffix(sp.after, "]") else sp.after
+        message: string = msg;
+        if sp? := str.split_once(sev, "[") {
+            sev = sp.before;
+            rule := str.strip_suffix(sp.after, "]") or sp.after;
             message = str.format("[{}] {}", rule, msg)
         }
         if sev in ("error", "warning", "note") {
@@ -337,28 +337,28 @@ forward_slashes :: fn(s: string) -> string needs Alloc => str.replace_alloc(s, "
 /// written as `<std>` and the rest of such a path with `/` separators, and without the
 /// report a WebAssembly runtime adds to a trap.
 normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
-    text := driver.strip_wasm_trap_report(stderr)
-    native := t.repo("lib/std")
-    forward := forward_slashes(native)
-    back := str.replace_alloc(native, "/", "\\")
-    out := list(u8)
+    text := driver.strip_wasm_trap_report(stderr);
+    native := t.repo("lib/std");
+    forward := forward_slashes(native);
+    back := str.replace_alloc(native, "/", "\\");
+    out := list(u8);
     for line in lines_with_breaks(text) {
-        found: ?(at: usize, len: usize) = null
+        found: ?(at: usize, len: usize) = null;
         for d in [_]string(native, forward, back) {
-            if i := str.find(line, d) {
-                found = (at: i, len: d.len)
+            if i? := str.find(line, d) {
+                found = (at: i, len: d.len);
                 break
             }
         }
-        f := found else {
-            out.extend(line)
+        f := found or {
+            out.extend(line);
             continue
-        }
-        rest := line[f.at + f.len..]
-        end := str.find(rest, ":") else rest.len
-        out.extend(line[0..f.at])
-        out.extend("<std>")
-        out.extend(forward_slashes(rest[0..end]))
+        };
+        rest := line[f.at + f.len..];
+        end := str.find(rest, ":") or rest.len;
+        out.extend(line[0..f.at]);
+        out.extend("<std>");
+        out.extend(forward_slashes(rest[0..end]));
         out.extend(rest[end..])
     }
     return out.items
@@ -366,10 +366,10 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
 
 /// The lines of `s`, each with its line break.
 lines_with_breaks :: fn(s: string) needs Yield(string) {
-    start: usize = 0
+    start: usize = 0;
     for i, c in enumerate(s) {
         if c is '\n' {
-            yield(s[start..i + 1])
+            yield(s[start..i + 1]);
             start = i + 1
         }
     }
@@ -378,40 +378,40 @@ lines_with_breaks :: fn(s: string) needs Yield(string) {
 
 /// Gives the command the file `input` as standard input, if it exists.
 set_stdin :: fn(t: ^kit.T, c: ^kit.Command, input: string) -> kit.Fail!() needs Alloc + Fs {
-    if bytes := try t.read_if_exists(input) { c.stdin(bytes) }
+    if bytes? := try t.read_if_exists(input) { c.stdin(bytes) }
     return
 }
 
 /// A directory for the temporary files of WebAssembly modules, relative to the repository's
 /// root, where the tests run: a module sees only the current directory.
 wasi_tmp_dir :: fn(t: ^const kit.T) -> string needs Alloc + Fs {
-    dir := kit.join(t.cfg.tmp, "wasi-tmp")
-    _ = fs.make_dir_all(dir)
-    return forward_slashes(path.relative_to(dir, t.cfg.root) else dir)
+    dir := kit.join(t.cfg.tmp, "wasi-tmp");
+    _ = fs.make_dir_all(dir);
+    return forward_slashes(path.relative_to(dir, t.cfg.root) or dir)
 }
 
 /// Runs a `run` or `test` test (`command`) through the C back end in build mode `mode`
 /// and compares it with the expectations.
 run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations, mode: ?string, stderr_golden: ?string) -> kit.Fail!() needs kit.Run {
-    lane := if mode is "safe" { "[C back end, Safe build]" } else { "[C back end]" }
-    c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"))
+    lane := if mode is "safe" { "[C back end, Safe build]" } else { "[C back end]" };
+    c := t.gamma([_]string(command, "--backend=c", "--diag-format=short"));
     if Env.var("GAMMA_TEST_DEBUG_INFO") is "1" { c.arg("-g") }
-    if m := mode { c.arg(str.format("--mode={}", m)) }
-    if f := exp.filter {
+    if m? := mode { c.arg(str.format("--mode={}", m)) }
+    if f? := exp.filter {
         if command is "test" { c.arg(str.format("--filter={}", f)) }
     }
-    c.arg(target)
+    c.arg(target);
     if t.cfg.os_kind is "wasi" { c.set("TMPDIR", wasi_tmp_dir(t)) }
-    try set_stdin(t, &c, with_ext(golden, "stdin"))
-    out := try t.run(c)
-    problems := list(u8)
-    code := out.code()
+    try set_stdin(t, &c, with_ext(golden, "stdin"));
+    out := try t.run(c);
+    problems := list(u8);
+    code := out.code();
     if code is not exp.exit {
         problems.write("{} exit status {} (expected {})\nstderr:\n{}\n", lane, out.status, exp.exit, out.err)
     }
-    if d := try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}", d) }
-    if g := stderr_golden {
-        if d := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
+    if d? := try t.golden_diff(str.format("{} output", lane), golden, out.out) { problems.write("{}", d) }
+    if g? := stderr_golden {
+        if d? := try t.golden_diff(str.format("{} standard error", lane), g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
     return
@@ -419,40 +419,40 @@ run_c :: fn(t: ^kit.T, command, target, golden: string, exp: ^const Expectations
 
 /// Runs the conformance test at `t.param` (a file, or a `.test` directory).
 run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    p := t.param
-    files := list(string)
-    target := p
-    if (Fs.stat(p) else e => return !t.fail("cannot stat {}: {}", p, e)).kind is .Dir {
-        gm_files(p, &files)
-        main := kit.join(p, "main")
+    p := t.param;
+    files := list(string);
+    target := p;
+    if (Fs.stat(p) or e => return !t.fail("cannot stat {}: {}", p, e)).kind is .Dir {
+        gm_files(p, &files);
+        main := kit.join(p, "main");
         if fs.exists(main) { target = main }
     } else {
         files.push(p)
     }
-    exp := try parse_expectations(t, files.items)
-    cfg := t.cfg
-    if e := exp.endian {
+    exp := try parse_expectations(t, files.items);
+    cfg := t.cfg;
+    if e? := exp.endian {
         if e is not (if cfg.target.little_endian { "little" } else { "big" }) { return !t.skip("for {}-endian targets", e) }
     }
-    if os := exp.os {
+    if os? := exp.os {
         if os is not cfg.os_kind { return !t.skip("for {} only", os) }
     }
-    if bits := exp.ptr_bits {
+    if bits? := exp.ptr_bits {
         if u64(bits) is not cfg.target.ptr_bytes * 8 { return !t.skip("for {}-bit targets", bits) }
     }
-    if arch := exp.arch {
+    if arch? := exp.arch {
         if arch is not cfg.arch { return !t.skip("for {} only", arch) }
     }
     if exp.mode is "safe" { return run_safe_only(t, target, &exp) }
-    command := stage_command(exp.stage)
-    c := t.gamma([_]string(command, "--diag-format=short"))
+    command := stage_command(exp.stage);
+    c := t.gamma([_]string(command, "--diag-format=short"));
     if exp.stage is .Lint { c.args(exp.lint_args.items) }
     if exp.dump { c.arg("--dump") }
     if is_run_or_test(exp.stage) {
-        if m := exp.mode { c.arg(str.format("--mode={}", m)) }
+        if m? := exp.mode { c.arg(str.format("--mode={}", m)) }
     }
     if exp.stage is .Test {
-        if f := exp.filter { c.arg(str.format("--filter={}", f)) }
+        if f? := exp.filter { c.arg(str.format("--filter={}", f)) }
     }
     if exp.native and is_run_or_test(exp.stage) {
         if not cfg.c { return !t.skip("needs the C back end") }
@@ -461,67 +461,67 @@ run_one :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         // `run` goes through C by default: the first lane is the interpreter.
         c.arg("--backend=interp")
     }
-    c.arg(target)
-    try set_stdin(t, &c, with_ext(p, "stdin"))
-    out := try t.run(c)
-    problems := list(u8)
+    c.arg(target);
+    try set_stdin(t, &c, with_ext(p, "stdin"));
+    out := try t.run(c);
+    problems := list(u8);
 
     // Diagnostics. With `//! stderr`, the golden file accounts for all of standard error.
-    reported := if exp.stderr { list(Reported) } else { parse_reported(out.err, files.items) }
-    missing := list(u8)
+    reported := if exp.stderr { list(Reported) } else { parse_reported(out.err, files.items) };
+    missing := list(u8);
     for d in exp.diags {
-        found: ?usize = null
+        found: ?usize = null;
         for i, r in enumerate(reported.items) {
-            here := if d.line is 0 { r.file is null } else { r.file is d.file and r.line is d.line }
+            here := if d.line is 0 { r.file is null } else { r.file is d.file and r.line is d.line };
             if here and r.severity is d.severity and str.contains(r.message, d.message) {
-                found = i
+                found = i;
                 break
             }
         }
-        if i := found { _ = reported.remove(i) } else {
+        if i? := found { _ = reported.remove(i) } else {
             missing.write("  {}:{}: expected {} containing {}\n", d.file, d.line, d.severity, kit.quote(d.message))
         }
     }
     if missing.len > 0 { problems.write("missing diagnostics:\n{}", missing.items) }
     // Notes (secondary locations) need not be expected.
-    unexpected := list(u8)
+    unexpected := list(u8);
     for r in reported {
         if r.severity is "note" { continue }
-        unexpected.write("  {}{}{}: {}: {}\n", r.file else "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)
+        unexpected.write("  {}{}{}: {}: {}\n", r.file or "", if r.file is null { "" } else { ":" }, r.line, r.severity, r.message)
     }
     if unexpected.len > 0 { problems.write("unexpected diagnostics:\n{}", unexpected.items) }
 
     // Exit status.
-    expects_errors := false
+    expects_errors := false;
     for d in exp.diags {
         if d.severity is "error" { expects_errors = true }
     }
-    want_code := if is_run_or_test(exp.stage) and not expects_errors { exp.exit } else if expects_errors { 1 } else { 0 }
+    want_code := if is_run_or_test(exp.stage) and not expects_errors { exp.exit } else if expects_errors { 1 } else { 0 };
     if out.code() is not want_code {
         problems.write("exit status {} (expected {})\nstderr:\n{}\n", out.status, want_code, out.err)
     }
 
     // Golden output.
-    golden: ?string = null
+    golden: ?string = null;
     if exp.dump and exp.stage is .Lex { golden = with_ext(p, "tokens") }
     if exp.dump and exp.stage is .Parse { golden = with_ext(p, "ast") }
     if is_run_or_test(exp.stage) and not expects_errors { golden = with_ext(p, "stdout") }
-    if g := golden {
-        if d := try t.golden("output", g, out.out) { problems.write("{}", d) }
+    if g? := golden {
+        if d? := try t.golden("output", g, out.out) { problems.write("{}", d) }
     }
 
     // Golden standard error.
-    stderr_golden: ?string = null
+    stderr_golden: ?string = null;
     if exp.stderr and is_run_or_test(exp.stage) and not expects_errors { stderr_golden = with_ext(p, "stderr") }
-    if g := stderr_golden {
-        if d := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
+    if g? := stderr_golden {
+        if d? := try t.golden("standard error", g, normalize_stderr(t, out.err)) { problems.write("{}", d) }
     }
     if problems.len > 0 { return !t.fail("{}", problems.items) }
 
     compiled := is_run_or_test(exp.stage) and not expects_errors and not cfg.bless
         and not (exp.needs_f16 and not cfg.target.f16)
-        and not ((exp.needs_threads or exp.needs_sockets) and cfg.os_kind is "wasi")
-    stdout_golden := with_ext(p, "stdout")
+        and not ((exp.needs_threads or exp.needs_sockets) and cfg.os_kind is "wasi");
+    stdout_golden := with_ext(p, "stdout");
     // `test` uses the C back end already.
     if compiled and not exp.native and exp.stage is .Run and cfg.c {
         try run_c(t, command, target, stdout_golden, &exp, exp.mode, stderr_golden)

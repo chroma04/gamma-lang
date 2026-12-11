@@ -3,7 +3,7 @@
 //! The lexer drops comments, so the text between two tokens (the "gap") is whitespace and/or
 //! comments; comments in it are wrapped in `<span class="c">`. Highlighting never changes the
 //! text: stripping the tags from the output and unescaping it gives back the input exactly.
-
+// syntax: revised
 arena :: import "std/arena"
 diag :: import "gammac/diag"
 source :: import "gammac/source"
@@ -12,24 +12,24 @@ syntax :: import "gammac/syntax"
 
 /// Escapes text for HTML content and attribute values.
 pub escape :: fn(s: string) -> string needs Alloc {
-    out := list(u8)
-    push_escaped(&out, s)
+    out := list(u8);
+    push_escaped(&out, s);
     return out.items
 }
 
 /// Appends `s` to `out`, escaped.
 pub push_escaped :: fn(out: ^List(u8), s: string) needs Alloc {
-    start: usize = 0
+    start: usize = 0;
     for i, c in enumerate(s) {
         entity := match c {
-            '&' => "&amp;"
-            '<' => "&lt;"
-            '>' => "&gt;"
-            '"' => "&quot;"
-            _ => continue
-        }
-        out.extend(s[start..i])
-        out.extend(entity)
+            '&' => "&amp;",
+            '<' => "&lt;",
+            '>' => "&gt;",
+            '"' => "&quot;",
+            _ => continue,
+        };
+        out.extend(s[start..i]);
+        out.extend(entity);
         start = i + 1
     }
     out.extend(s[start..])
@@ -37,33 +37,33 @@ pub push_escaped :: fn(out: ^List(u8), s: string) needs Alloc {
 
 /// Reverses `escape`.
 pub unescape :: fn(s: string) -> string needs Alloc {
-    out := list(u8)
-    i: usize = 0
+    out := list(u8);
+    i: usize = 0;
     while i < s.len {
         if s[i] is '&' {
-            rest := s[i..]
+            rest := s[i..];
             if rest.starts_with("&lt;") {
-                out.push('<')
-                i += 4
+                out.push('<');
+                i += 4;
                 continue
             }
             if rest.starts_with("&gt;") {
-                out.push('>')
-                i += 4
+                out.push('>');
+                i += 4;
                 continue
             }
             if rest.starts_with("&quot;") {
-                out.push('"')
-                i += 6
+                out.push('"');
+                i += 6;
                 continue
             }
             if rest.starts_with("&amp;") {
-                out.push('&')
-                i += 5
+                out.push('&');
+                i += 5;
                 continue
             }
         }
-        out.push(s[i])
+        out.push(s[i]);
         i += 1
     }
     return out.items
@@ -77,33 +77,33 @@ is_char_boundary :: fn(s: string, i: usize) -> bool {
 
 /// Highlights Gamma source as HTML (the inside of a `<code>` element).
 pub highlight :: fn(src: string) -> string needs Alloc {
-    out := list(u8)
-    write_highlighted(&out, src)
+    out := list(u8);
+    write_highlighted(&out, src);
     return out.items
 }
 
 /// Appends the highlighted `src` to `out`.
 pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
-    sm := source.source_map()
-    defer sm.files.deinit()
-    file := sm.add("snippet.gm", src)
-    diags := diag.diagnostics()
-    lexed := syntax.lex(file, src, &diags)
-    tokens := lexed.tokens.items
-    pos: usize = 0
+    sm := source.source_map();
+    defer sm.files.deinit();
+    file := sm.add("snippet.gm", src);
+    diags := diag.diagnostics();
+    lexed := syntax.lex(file, src, &diags);
+    tokens := lexed.tokens.items;
+    pos: usize = 0;
     for i, tok in enumerate(tokens) {
-        lo := usize(tok.span.lo)
-        hi := usize(tok.span.hi)
-        usable := lo >= pos and lo <= hi and hi <= src.len and is_char_boundary(src, lo) and is_char_boundary(src, hi)
+        lo := usize(tok.span.lo);
+        hi := usize(tok.span.hi);
+        usable := lo >= pos and lo <= hi and hi <= src.len and is_char_boundary(src, lo) and is_char_boundary(src, hi);
         // Unexpected spans (or `Eof`): stop here and show the rest as plain text.
         if not usable { break }
-        gap(out, src[pos..lo])
-        text := src[lo..hi]
-        if c := class(src, tokens, i) {
-            out.extend("<span class=\"")
-            out.extend(c)
-            out.extend("\">")
-            push_escaped(out, text)
+        gap(out, src[pos..lo]);
+        text := src[lo..hi];
+        if c? := class(src, tokens, i) {
+            out.extend("<span class=\"");
+            out.extend(c);
+            out.extend("\">");
+            push_escaped(out, text);
             out.extend("</span>")
         } else {
             push_escaped(out, text)
@@ -115,9 +115,9 @@ pub write_highlighted :: fn(out: ^List(u8), src: string) needs Alloc {
 
 /// The CSS class of token `i`, if it has one.
 class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
-    tok := tokens[i]
+    tok := tokens[i];
     return match tok.kind {
-        .Keyword(_) => "k"
+        .Keyword(_) => "k",
         .Ident(name) => if name in ("const", "on", "where", "test") or is_contextual_keyword(tokens, i, name) {
             "k"
         } else if name[0] in 'A'..='Z' {
@@ -127,33 +127,33 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
         } else {
             null
         }
-        .Str(_) => "s"
+        .Str(_) => "s",
         .Int(_) => if src[tok.span.lo..].starts_with("'") { "s" } else { "n" }
-        .Float(_) => "n"
-        .Intrinsic(_), .Attribute(_) => "a"
-        _ => null
+        .Float(_) => "n",
+        .Intrinsic(_) => .Attribute(_) => "a",
+        _ => null,
     }
 }
 
 /// True for `needs`, `handler` or `foreign` where it is a keyword (§2.4): `needs` before
 /// an effect (or `not`), `handler` before an effect, `foreign` before a library name.
 is_contextual_keyword :: fn(tokens: []const syntax.Token, i: usize, name: string) -> bool {
-    next := tokens.get(i + 1) else return false
+    next := tokens.get(i + 1) or return false;
     if i > 0 and tokens[i - 1].kind is .Punct(.Dot) { return false }
     return match name {
-        "needs" => next.kind is .Ident(_) or next.kind is .Keyword(.Not)
-        "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind is .Newline))
-        "foreign" => next.kind is .Str(_)
-        _ => false
+        "needs" => next.kind is .Ident(_) or next.kind is .Keyword(.Not),
+        "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind is .Newline)),
+        "foreign" => next.kind is .Str(_),
+        _ => false,
     }
 }
 
 /// True for an identifier directly followed by `(`, or in a definition `name :: fn`.
 is_function_name :: fn(tokens: []const syntax.Token, i: usize) -> bool {
-    next := tokens.get(i + 1) else return false
+    next := tokens.get(i + 1) or return false;
     if next.kind is .Punct(.LParen) and next.span.lo is tokens[i].span.hi { return true }
     if next.kind is .Punct(.ColonColon) {
-        third := tokens.get(i + 2) else return false
+        third := tokens.get(i + 2) or return false;
         return third.kind is .Keyword(.Fn)
     }
     return false
@@ -161,46 +161,46 @@ is_function_name :: fn(tokens: []const syntax.Token, i: usize) -> bool {
 
 /// Emits the text between tokens: whitespace as is, comments wrapped in `<span class="c">`.
 gap :: fn(out: ^List(u8), text: string) needs Alloc {
-    rest := text
+    rest := text;
     while rest.len > 0 {
-        line := str.find(rest, "//")
-        block := str.find(rest, "/*")
+        line := str.find(rest, "//");
+        block := str.find(rest, "/*");
         start := if line is not null and block is not null {
-            if line! < block! { line! } else { block! }
+            if line? < block? { line? } else { block? }
         } else if line is not null {
-            line!
+            line?
         } else {
-            block else {
-                push_escaped(out, rest)
+            block or {
+                push_escaped(out, rest);
                 return
             }
-        }
-        push_escaped(out, rest[..start])
-        comment := rest[start..]
+        };
+        push_escaped(out, rest[..start]);
+        comment := rest[start..];
         len := if comment.starts_with("//") {
-            comment.index_of('\n') else comment.len
+            comment.index_of('\n') or comment.len
         } else {
             block_len(comment)
-        }
-        out.extend("<span class=\"c\">")
-        push_escaped(out, comment[..len])
-        out.extend("</span>")
+        };
+        out.extend("<span class=\"c\">");
+        push_escaped(out, comment[..len]);
+        out.extend("</span>");
         rest = comment[len..]
     }
 }
 
 /// The length of the (nesting) block comment at the start of `s`, or all of `s` if unclosed.
 block_len :: fn(s: string) -> usize {
-    depth: u32 = 0
-    i: usize = 0
+    depth: u32 = 0;
+    i: usize = 0;
     while i < s.len {
-        rest := s[i..]
+        rest := s[i..];
         if rest.starts_with("/*") {
-            depth += 1
+            depth += 1;
             i += 2
         } else if rest.starts_with("*/") {
-            depth -= 1
-            i += 2
+            depth -= 1;
+            i += 2;
             if depth is 0 { return i }
         } else {
             i += 1
@@ -210,15 +210,15 @@ block_len :: fn(s: string) -> usize {
 }
 
 with_arena :: fn(body: fn() needs Alloc) needs Alloc {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() { body() }
 }
 
 /// Strips tags and unescapes, which must give back the original text.
 plain :: fn(html: string) -> string needs Alloc {
-    out := list(u8)
-    in_tag := false
+    out := list(u8);
+    in_tag := false;
     for c in html {
         if c is '<' {
             in_tag = true
@@ -233,19 +233,19 @@ plain :: fn(html: string) -> string needs Alloc {
 
 test "classes" {
     with_arena(fn() {
-        h := highlight("main :: fn() needs Out {\n    x := foo(1) // hi\n    @write(\"a<b\", 'c', 2.5)\n}\n")
-        expect(str.contains(h, "<span class=\"f\">main</span>"))
-        expect(str.contains(h, "<span class=\"k\">fn</span>"))
-        expect(str.contains(h, "<span class=\"k\">needs</span>"))
-        n := highlight("f(needs: u8) -> u8 needs Alloc => needs\n")
-        expect(not str.contains(n, "<span class=\"k\">needs</span>: u8"))
-        expect(str.contains(n, "<span class=\"k\">needs</span> <span class=\"t\">Alloc</span>"))
-        expect(str.contains(h, "<span class=\"t\">Out</span>"))
-        expect(str.contains(h, "<span class=\"f\">foo</span>"))
-        expect(str.contains(h, "<span class=\"c\">// hi</span>"))
-        expect(str.contains(h, "<span class=\"a\">@write</span>"))
-        expect(str.contains(h, "<span class=\"s\">&quot;a&lt;b&quot;</span>"))
-        expect(str.contains(h, "<span class=\"s\">'c'</span>"))
+        h := highlight("main :: fn() needs Out {\n    x := foo(1) // hi\n    @write(\"a<b\", 'c', 2.5)\n}\n");
+        expect(str.contains(h, "<span class=\"f\">main</span>"));
+        expect(str.contains(h, "<span class=\"k\">fn</span>"));
+        expect(str.contains(h, "<span class=\"k\">needs</span>"));
+        n := highlight("f(needs: u8) -> u8 needs Alloc => needs\n");
+        expect(not str.contains(n, "<span class=\"k\">needs</span>: u8"));
+        expect(str.contains(n, "<span class=\"k\">needs</span> <span class=\"t\">Alloc</span>"));
+        expect(str.contains(h, "<span class=\"t\">Out</span>"));
+        expect(str.contains(h, "<span class=\"f\">foo</span>"));
+        expect(str.contains(h, "<span class=\"c\">// hi</span>"));
+        expect(str.contains(h, "<span class=\"a\">@write</span>"));
+        expect(str.contains(h, "<span class=\"s\">&quot;a&lt;b&quot;</span>"));
+        expect(str.contains(h, "<span class=\"s\">'c'</span>"));
         expect(str.contains(h, "<span class=\"n\">2.5</span>"))
     })
 }
@@ -261,7 +261,7 @@ test "comments and garbage round trip" {
             "",
             "\n\n  ",
             "a < b && \"q\" // c & d",
-        )
+        );
         for src in sources { expect_eq(plain(highlight(src)), src) }
     })
 }

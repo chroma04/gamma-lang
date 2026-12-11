@@ -46,7 +46,7 @@
 //! your own to serve several at once. Request and reply bodies are read whole into memory,
 //! up to a limit. Bodies may be sent with `Content-Length` or chunked; the library sends
 //! `Content-Length`.
-
+// syntax: revised
 net :: import "std/net"
 str :: import "std/str"
 ascii :: import "std/ascii"
@@ -54,13 +54,13 @@ url :: import "std/url"
 
 /// A header field: a name (compared without regard to case) and its value.
 pub Header :: struct {
-    pub name: string
-    pub value: string
+    pub name: string,
+    pub value: string,
 }
 
 /// The header fields of a message, in the order they arrived.
 pub Headers :: struct {
-    pub items: []const Header
+    pub items: []const Header,
 }
 
 /// The value of the first field named `name` (in any case), if there is one.
@@ -72,29 +72,29 @@ pub find :: fn(h: Headers, name: string) -> ?string {
 }
 
 /// Why a request or a reply failed.
-pub Error :: union {
+pub Error :: enum {
     /// The connection failed or was closed early.
-    Io: IoError
+    Io(IoError),
     /// The URL is malformed.
-    Url: url.ParseError
+    Url(url.ParseError),
     /// The URL is not an absolute `http` URL with a host (an `https` URL needs TLS, which
     /// the library does not have).
-    UnsupportedUrl
+    UnsupportedUrl,
     /// The peer sent something that is not HTTP/1.x; the text says what.
-    BadMessage: string
+    BadMessage(string),
     /// The peer used a feature the library does not support (a transfer coding other than
     /// chunked); the text says which.
-    Unsupported: string
+    Unsupported(string),
     /// The header or the body was larger than the limit.
-    TooLarge
+    TooLarge,
 }
 
 /// Size limits for what is read from the peer.
 pub Limits :: struct {
     /// The request or status line and the header fields together.
-    pub head: usize = 64 * 1024
+    pub head: usize = 64 * 1024,
     /// The body.
-    pub body: usize = 16 * 1024 * 1024
+    pub body: usize = 16 * 1024 * 1024,
 }
 
 // ---------------------------------------------------------------------------------
@@ -103,16 +103,16 @@ pub Limits :: struct {
 
 // Bytes read from a socket, of which those before `pos` are used.
 Conn :: struct {
-    s: net.Socket
-    buf: List(u8)
-    pos: usize
+    s: net.Socket,
+    buf: List(u8),
+    pos: usize,
 }
 
 // Reads what the socket has into the buffer; the number of bytes, 0 at the end.
 fill :: fn(c: ^Conn) -> Error!usize needs Net + Alloc {
-    chunk: [4096]u8 = ---
-    n := c.s.recv(chunk[..]) else e => return !.Io(e)
-    c.buf.extend(chunk[0..n])
+    chunk: [4096]u8 = ---;
+    n := c.s.recv(chunk[..]) or e => return !.Io(e);
+    c.buf.extend(chunk[0..n]);
     return n
 }
 
@@ -126,14 +126,14 @@ want :: fn(c: ^Conn, n: usize) -> Error!bool needs Net + Alloc {
 
 // The parsed start line and header fields, which point into `raw`.
 Head :: struct {
-    raw: List(u8)
-    start: string                               // the request or status line
-    fields: List(Header)
-    leftover: usize                             // where the body starts in `raw`
+    raw: List(u8),
+    start: string,                               // the request or status line
+    fields: List(Header),
+    leftover: usize,                             // where the body starts in `raw`
 }
 
 deinit_head :: fn(h: ^Head) {
-    h.raw.deinit()
+    h.raw.deinit();
     h.fields.deinit()
 }
 
@@ -143,22 +143,22 @@ is_token :: fn(c: u8) -> bool => ascii.is_alnum(c) or c in "!#$%&'*+-.^_`|~"
 // `pending` holds bytes already read from `s`. A peer that closes before sending anything
 // gives `.Io(.UnexpectedEof)`.
 read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u8)) -> Error!Head needs Alloc + Net {
-    c := Conn(s: s, buf: list(u8), pos: 0)
-    errdefer c.buf.deinit()
-    c.buf.extend(pending)
+    c := Conn(s: s, buf: list(u8), pos: 0);
+    errdefer c.buf.deinit();
+    c.buf.extend(pending);
     // Find the empty line: "\n\n" or "\n\r\n" (lines may end in a lone LF, RFC 9112 2.2).
-    scan: usize = 0
-    end: usize = 0
+    scan: usize = 0;
+    end: usize = 0;
     outer: while true {
-        items := c.buf.items
+        items := c.buf.items;
         while scan < items.len {
             if items[scan] is '\n' {
                 if scan + 1 < items.len and items[scan + 1] is '\n' {
-                    end = scan + 2
+                    end = scan + 2;
                     break outer
                 }
                 if scan + 2 < items.len and items[scan + 1] is '\r' and items[scan + 2] is '\n' {
-                    end = scan + 3
+                    end = scan + 3;
                     break outer
                 }
                 if scan + 2 >= items.len { break }  // wait for the bytes after this line break
@@ -169,26 +169,26 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
         if try fill(&c) is 0 { return !.Io(.UnexpectedEof) }
     }
     if end > limit { return !.TooLarge }
-    h := Head(raw: c.buf, start: "", fields: list(Header), leftover: end)
-    errdefer h.fields.deinit()
-    text := string(h.raw[0..end])
-    first := true
+    h := Head(raw: c.buf, start: "", fields: list(Header), leftover: end);
+    errdefer h.fields.deinit();
+    text := string(h.raw[0..end]);
+    first := true;
     for line0 in str.split(text, "\n") {
-        line := str.strip_suffix(line0, "\r") else line0
+        line := str.strip_suffix(line0, "\r") or line0;
         if first {
-            h.start = line
-            first = false
+            h.start = line;
+            first = false;
             continue
         }
         if line.len is 0 { break }
         if line[0] is ' ' or line[0] is '\t' { return !.BadMessage("obsolete line folding in a header field") }
-        colon := line.index_of(':') else return !.BadMessage("a header field without a colon")
-        name := line[0..colon]
+        colon := line.index_of(':') or return !.BadMessage("a header field without a colon");
+        name := line[0..colon];
         if name.len is 0 { return !.BadMessage("a header field with an empty name") }
         for ch in name {
             if not is_token(ch) { return !.BadMessage("a header field name with a space or separator") }
         }
-        value := line[colon + 1..]
+        value := line[colon + 1..];
         while value.len > 0 and (value[0] is ' ' or value[0] is '\t') { value = value[1..] }
         while value.len > 0 and (value[value.len - 1] is ' ' or value[value.len - 1] is '\t') { value = value[0..value.len - 1] }
         h.fields.push(Header(name: name, value: value))
@@ -197,29 +197,29 @@ read_head :: fn(s: net.Socket, limit: usize, pending: []const u8 = empty_slice(u
 }
 
 // How the body of a message is delimited.
-Framing :: union {
-    None
-    Length: usize
-    Chunked
-    UntilClose
+Framing :: enum {
+    None,
+    Length(usize),
+    Chunked,
+    UntilClose,
 }
 
 // The framing that the header fields give, or `otherwise` when they give none.
 framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
-    if te := h.find("Transfer-Encoding") {
+    if te? := h.find("Transfer-Encoding") {
         if str.eq_ignore_case(str.trim(te), "chunked") { return .Chunked }
         return !.Unsupported("a transfer coding other than chunked")
     }
-    len: ?usize = null
+    len: ?usize = null;
     for f in h.items {
         if not str.eq_ignore_case(f.name, "Content-Length") { continue }
-        n := str.parse_int(usize, f.value) else return !.BadMessage("a malformed Content-Length")
-        if l := len {
+        n := str.parse_int(usize, f.value) or return !.BadMessage("a malformed Content-Length");
+        if l? := len {
             if l is not n { return !.BadMessage("conflicting Content-Length fields") }
         }
         len = n
     }
-    if n := len {
+    if n? := len {
         if n > limit { return !.TooLarge }
         return .Length(n)
     }
@@ -229,12 +229,12 @@ framing :: fn(h: Headers, otherwise: Framing, limit: usize) -> Error!Framing {
 // Reads a line of a chunked body (without its line break).
 chunk_line :: fn(c: ^Conn) -> Error!string needs Net + Alloc {
     while true {
-        items := c.buf.items
+        items := c.buf.items;
         for i in c.pos..items.len {
             if items[i] is '\n' {
-                line := string(items[c.pos..i])
-                c.pos = i + 1
-                return str.strip_suffix(line, "\r") else line
+                line := string(items[c.pos..i]);
+                c.pos = i + 1;
+                return str.strip_suffix(line, "\r") or line
             }
         }
         if items.len - c.pos > 4096 { return !.BadMessage("a chunk line too long") }
@@ -258,14 +258,14 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
         }
         .Chunked => {
             while true {
-                line := try chunk_line(c)
-                size_text := line[0..(line.index_of(';') else line.len)]
-                size := str.parse_radix(usize, str.trim(size_text), 16) else return !.BadMessage("a malformed chunk size")
+                line := try chunk_line(c);
+                size_text := line[0..(line.index_of(';') or line.len)];
+                size := str.parse_radix(usize, str.trim(size_text), 16) or return !.BadMessage("a malformed chunk size");
                 if size is 0 { break }
                 if body.len + size > limit { return !.TooLarge }
                 if not try want(c, size + 1) { return !.Io(.UnexpectedEof) }
-                body.extend(c.buf[c.pos..c.pos + size])
-                c.pos += size
+                body.extend(c.buf[c.pos..c.pos + size]);
+                c.pos += size;
                 if (try chunk_line(c)).len > 0 { return !.BadMessage("chunk data longer than its size") }
             }
             // Trailer fields, which are ignored, up to an empty line.
@@ -277,10 +277,10 @@ read_body :: fn(c: ^Conn, how: Framing, limit: usize, body: ^List(u8)) -> Error!
 
 // The body of the message whose head is `h`, read from `s`.
 body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u8)) -> Error!() needs Alloc + Net {
-    c := Conn(s: s, buf: list(u8), pos: 0)
-    defer c.buf.deinit()
-    c.buf.extend(h.raw[h.leftover..])
-    try read_body(&c, how, limit, body)
+    c := Conn(s: s, buf: list(u8), pos: 0);
+    defer c.buf.deinit();
+    c.buf.extend(h.raw[h.leftover..]);
+    try read_body(&c, how, limit, body);
     return
 }
 
@@ -291,19 +291,19 @@ body_of :: fn(s: net.Socket, h: ^Head, how: Framing, limit: usize, body: ^List(u
 /// A reply from a server. Release it with `deinit`.
 pub Reply :: struct {
     /// The status code: 200, 404, …
-    pub status: u16
+    pub status: u16,
     /// The reason phrase after the code, such as `OK`; servers may send any text.
-    pub reason: string
-    pub headers: Headers
-    pub body: []const u8
-    head: Head
-    content: List(u8)
+    pub reason: string,
+    pub headers: Headers,
+    pub body: []const u8,
+    head: Head,
+    content: List(u8),
 }
 
 /// Releases the reply's memory; its strings are no longer valid.
 #invalidates(r)
 pub deinit :: fn(r: ^Reply) {
-    deinit_head(&r.head)
+    deinit_head(&r.head);
     r.content.deinit()
 }
 
@@ -317,73 +317,73 @@ pub get :: fn(target: string, limits: Limits = Limits()) -> Error!Reply needs Al
 /// when there is a body or the method is `POST` or `PUT`, `Content-Length`; `headers`
 /// must not contain those.
 pub request :: fn(method: string, target: string, headers: []const Header, body: []const u8, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
-    u := url.parse(target) else e => return !.Url(e)
-    scheme := u.scheme else return !.UnsupportedUrl
-    host := u.host else return !.UnsupportedUrl
+    u := url.parse(target) or e => return !.Url(e);
+    scheme := u.scheme or return !.UnsupportedUrl;
+    host := u.host or return !.UnsupportedUrl;
     if not str.eq_ignore_case(scheme, "http") or host.len is 0 { return !.UnsupportedUrl }
-    port := u.port else 80
-    s := Net.connect(host, port) else e => return !.Io(e)
-    defer Net.close(s)
-    try send_request(s, method, u, headers, body)
+    port := u.port or 80;
+    s := Net.connect(host, port) or e => return !.Io(e);
+    defer Net.close(s);
+    try send_request(s, method, u, headers, body);
     return read_reply(s, method, limits)
 }
 
 /// Writes a request to an open connection: the first half of `request`, for connections
 /// you manage yourself. `u` gives the host and the target (its path and query).
 pub send_request :: fn(s: net.Socket, method: string, u: url.Url, headers: []const Header, body: []const u8) -> Error!() needs Alloc + Net {
-    out := list(u8)
-    defer out.deinit()
-    out.extend(method)
-    out.push(' ')
-    out.extend(if u.path.len is 0 { "/" } else { u.path })
-    if q := u.query {
-        out.push('?')
+    out := list(u8);
+    defer out.deinit();
+    out.extend(method);
+    out.push(' ');
+    out.extend(if u.path.len is 0 { "/" } else { u.path });
+    if q? := u.query {
+        out.push('?');
         out.extend(q)
     }
-    out.extend(" HTTP/1.1\r\nHost: ")
-    host := u.host else ""
-    ipv6 := host.index_of(':') is not null
+    out.extend(" HTTP/1.1\r\nHost: ");
+    host := u.host or "";
+    ipv6 := host.index_of(':') is not null;
     if ipv6 { out.push('[') }
-    out.extend(host)
+    out.extend(host);
     if ipv6 { out.push(']') }
-    if p := u.port { out.write(":{}", p) }
-    out.extend("\r\nConnection: close\r\n")
+    if p? := u.port { out.write(":{}", p) }
+    out.extend("\r\nConnection: close\r\n");
     if body.len > 0 or method is "POST" or method is "PUT" { out.write("Content-Length: {}\r\n", body.len) }
     for h in headers {
-        assert(valid_field(h), "http.request: a header field with a line break or a bad name")
+        assert(valid_field(h), "http.request: a header field with a line break or a bad name");
         out.write("{}: {}\r\n", h.name, h.value)
     }
-    out.extend("\r\n")
-    out.extend(body)
-    net.send_all(s, out.items) else e => return !.Io(e)
+    out.extend("\r\n");
+    out.extend(body);
+    net.send_all(s, out.items) or e => return !.Io(e);
     return
 }
 
 /// Reads the reply to a request sent on `s` with `send_request`: the second half of
 /// `request`. `method` is the request's, since the reply to `HEAD` has no body.
 pub read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -> Error!Reply needs Alloc + Net {
-    carry := list(u8)                           // bytes read after an interim reply
-    defer carry.deinit()
+    carry := list(u8);                           // bytes read after an interim reply
+    defer carry.deinit();
     while true {
-        h := try read_head(s, limits.head, carry.items)
-        errdefer deinit_head(&h)
+        h := try read_head(s, limits.head, carry.items);
+        errdefer deinit_head(&h);
         // The status line: HTTP/1.x SP code SP reason.
-        line := h.start
+        line := h.start;
         if not line.starts_with("HTTP/1.") or line.len < 12 or line[8] is not ' ' { return !.BadMessage("not an HTTP/1.x status line") }
-        status := str.parse_int(u16, line[9..12]) else return !.BadMessage("a malformed status code")
+        status := str.parse_int(u16, line[9..12]) or return !.BadMessage("a malformed status code");
         if status < 100 or status > 999 or (line.len > 12 and line[12] is not ' ') { return !.BadMessage("a malformed status code") }
         if status >= 100 and status < 200 {
             // An interim reply (100 Continue, 103 Early Hints): the real one follows.
-            carry.clear()
-            carry.extend(h.raw[h.leftover..])
-            deinit_head(&h)
+            carry.clear();
+            carry.extend(h.raw[h.leftover..]);
+            deinit_head(&h);
             continue
         }
-        headers := Headers(items: h.fields.items)
-        how := if method is "HEAD" or status is 204 or status is 304 { Framing.None } else { try framing(headers, .UntilClose, limits.body) }
-        content := list(u8)
-        errdefer content.deinit()
-        try body_of(s, &h, how, limits.body, &content)
+        headers := Headers(items: h.fields.items);
+        how := if method is "HEAD" or status is 204 or status is 304 { Framing.None } else { try framing(headers, .UntilClose, limits.body) };
+        content := list(u8);
+        errdefer content.deinit();
+        try body_of(s, &h, how, limits.body, &content);
         return Reply(status: status, reason: if line.len > 13 { line[13..] } else { "" }, headers: headers, body: content.items, head: h, content: content)
     }
 }
@@ -395,27 +395,27 @@ pub read_reply :: fn(s: net.Socket, method: string, limits: Limits = Limits()) -
 /// A request, as a handler sees it. Its strings are valid until the handler returns.
 pub Request :: struct {
     /// `GET`, `POST`, …, as sent (methods are case-sensitive).
-    pub method: string
+    pub method: string,
     /// The request target as sent: `/path?query` (or `*`, or an absolute URL from a proxy).
-    pub target: string
+    pub target: string,
     /// The target's path, still percent-encoded (decode it with `url.decode`).
-    pub path: string
+    pub path: string,
     /// The target's query, still encoded (split it with `url.query_pairs`).
-    pub query: ?string
-    pub headers: Headers
-    pub body: []const u8
+    pub query: ?string,
+    pub headers: Headers,
+    pub body: []const u8,
 }
 
 /// What a handler answers: a status (200 unless changed), header fields and a body. The
 /// server adds `Content-Length` and `Connection: close`, and `Content-Type:
 /// text/plain; charset=utf-8` if the body is not empty and no `Content-Type` was added.
 pub Response :: struct {
-    pub status: u16 = 200
+    pub status: u16 = 200,
     /// The body; append to it with `res.body.write(…)`, `res.body.extend(…)` or a
     /// `json.writer(&res.body)`.
-    pub body: List(u8)
-    fields: List(u8)
-    has_type: bool = false
+    pub body: List(u8),
+    fields: List(u8),
+    has_type: bool = false,
 }
 
 // Whether a header field can be sent as it is: a token name, no line break in the value.
@@ -435,77 +435,77 @@ valid_field :: fn(h: Header) -> bool {
 /// injecting fields); the server's own fields (`Content-Length`, `Transfer-Encoding`,
 /// `Connection`) may not be added.
 pub add_header :: fn(r: ^Response, name, value: string) needs Alloc {
-    assert(valid_field(Header(name: name, value: value)), "http.add_header: a bad name or a line break in the value")
+    assert(valid_field(Header(name: name, value: value)), "http.add_header: a bad name or a line break in the value");
     for own in ("Content-Length", "Transfer-Encoding", "Connection") {
         assert(not str.eq_ignore_case(name, own), "http.add_header: the server sets this field")
     }
     if str.eq_ignore_case(name, "Content-Type") { r.has_type = true }
-    r.fields.write("{}: {}\r\n", name, value)
+    r.fields.write("{}: {}\r\n", name, value);
     return
 }
 
 /// The reason phrase of a status code (`Not Found` for 404), or the empty string for one
 /// RFC 9110 does not define.
 pub reason :: fn(status: u16) -> string => match status {
-    100 => "Continue"
-    101 => "Switching Protocols"
-    200 => "OK"
-    201 => "Created"
-    202 => "Accepted"
-    204 => "No Content"
-    206 => "Partial Content"
-    301 => "Moved Permanently"
-    302 => "Found"
-    303 => "See Other"
-    304 => "Not Modified"
-    307 => "Temporary Redirect"
-    308 => "Permanent Redirect"
-    400 => "Bad Request"
-    401 => "Unauthorized"
-    403 => "Forbidden"
-    404 => "Not Found"
-    405 => "Method Not Allowed"
-    406 => "Not Acceptable"
-    408 => "Request Timeout"
-    409 => "Conflict"
-    410 => "Gone"
-    411 => "Length Required"
-    413 => "Content Too Large"
-    414 => "URI Too Long"
-    415 => "Unsupported Media Type"
-    422 => "Unprocessable Content"
-    429 => "Too Many Requests"
-    431 => "Request Header Fields Too Large"
-    500 => "Internal Server Error"
-    501 => "Not Implemented"
-    502 => "Bad Gateway"
-    503 => "Service Unavailable"
-    504 => "Gateway Timeout"
-    505 => "HTTP Version Not Supported"
-    _ => ""
+    100 => "Continue",
+    101 => "Switching Protocols",
+    200 => "OK",
+    201 => "Created",
+    202 => "Accepted",
+    204 => "No Content",
+    206 => "Partial Content",
+    301 => "Moved Permanently",
+    302 => "Found",
+    303 => "See Other",
+    304 => "Not Modified",
+    307 => "Temporary Redirect",
+    308 => "Permanent Redirect",
+    400 => "Bad Request",
+    401 => "Unauthorized",
+    403 => "Forbidden",
+    404 => "Not Found",
+    405 => "Method Not Allowed",
+    406 => "Not Acceptable",
+    408 => "Request Timeout",
+    409 => "Conflict",
+    410 => "Gone",
+    411 => "Length Required",
+    413 => "Content Too Large",
+    414 => "URI Too Long",
+    415 => "Unsupported Media Type",
+    422 => "Unprocessable Content",
+    429 => "Too Many Requests",
+    431 => "Request Header Fields Too Large",
+    500 => "Internal Server Error",
+    501 => "Not Implemented",
+    502 => "Bad Gateway",
+    503 => "Service Unavailable",
+    504 => "Gateway Timeout",
+    505 => "HTTP Version Not Supported",
+    _ => "",
 }
 
 // Sends a response with `status`, the fields and body of `r` (the body left out for HEAD).
 send_response :: fn(s: net.Socket, r: ^Response, head_only: bool) -> Error!() needs Alloc + Net {
-    out := list(u8)
-    defer out.deinit()
-    out.write("HTTP/1.1 {} {}\r\n", r.status, reason(r.status))
-    out.extend(r.fields.items)
+    out := list(u8);
+    defer out.deinit();
+    out.write("HTTP/1.1 {} {}\r\n", r.status, reason(r.status));
+    out.extend(r.fields.items);
     if r.body.len > 0 and not r.has_type { out.extend("Content-Type: text/plain; charset=utf-8\r\n") }
-    out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len)
+    out.write("Content-Length: {}\r\nConnection: close\r\n\r\n", r.body.len);
     if not head_only { out.extend(r.body.items) }
-    net.send_all(s, out.items) else e => return !.Io(e)
+    net.send_all(s, out.items) or e => return !.Io(e);
     return
 }
 
 // Answers with a status and a short text body, for requests the server rejects itself.
 send_error :: fn(s: net.Socket, status: u16) -> Error!() needs Alloc + Net {
-    r := Response(body: list(u8), fields: list(u8))
-    defer r.body.deinit()
-    defer r.fields.deinit()
-    r.status = status
-    r.body.write("{} {}\n", status, reason(status))
-    try send_response(s, &r, false)
+    r := Response(body: list(u8), fields: list(u8));
+    defer r.body.deinit();
+    defer r.fields.deinit();
+    r.status = status;
+    r.body.write("{} {}\n", status, reason(status));
+    try send_response(s, &r, false);
     return
 }
 
@@ -518,66 +518,66 @@ pub Handler :: fn(req: Request, res: ^Response) needs Alloc
 /// connection. Malformed requests are answered by the server itself (400, 413, 431, 501,
 /// 505). The error is returned for your logs; the client has had the best answer possible.
 pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Limits()) -> Error!() needs Alloc + Net {
-    defer Net.close(s)
-    h := read_head(s, limits.head) else e => {
+    defer Net.close(s);
+    h := read_head(s, limits.head) or e => {
         if e is .TooLarge { _ = send_error(s, 431) }
         if e is .BadMessage(_) { _ = send_error(s, 400) }
         return !e
-    }
-    defer deinit_head(&h)
+    };
+    defer deinit_head(&h);
     // The request line: method SP target SP HTTP/1.x.
-    parts := [3]string(fill: "")
+    parts := [3]string(fill: "");
     if str.split_into(h.start, " ", parts[..]) is not 3 or parts[0].len is 0 or parts[1].len is 0 {
-        _ = send_error(s, 400)
+        _ = send_error(s, 400);
         return !.BadMessage("a malformed request line")
     }
     for c in parts[0] {
         if not is_token(c) {
-            _ = send_error(s, 400)
+            _ = send_error(s, 400);
             return !.BadMessage("a malformed method")
         }
     }
     if not parts[2].starts_with("HTTP/1.") or parts[2].len is not 8 {
-        _ = send_error(s, 505)
+        _ = send_error(s, 505);
         return !.BadMessage("not HTTP/1.x")
     }
-    headers := Headers(items: h.fields.items)
-    how := framing(headers, .None, limits.body) else e => {
-        _ = send_error(s, if e is .TooLarge { 413 } else if e is .Unsupported(_) { 501 } else { 400 })
+    headers := Headers(items: h.fields.items);
+    how := framing(headers, .None, limits.body) or e => {
+        _ = send_error(s, if e is .TooLarge { 413 } else if e is .Unsupported(_) { 501 } else { 400 });
         return !e
-    }
-    if expect := headers.find("Expect") {
+    };
+    if expect? := headers.find("Expect") {
         if str.eq_ignore_case(expect, "100-continue") and how is not .None {
-            net.send_all(s, "HTTP/1.1 100 Continue\r\n\r\n") else e => return !.Io(e)
+            net.send_all(s, "HTTP/1.1 100 Continue\r\n\r\n") or e => return !.Io(e)
         }
     }
-    body := list(u8)
-    defer body.deinit()
-    body_of(s, &h, how, limits.body, &body) else e => {
+    body := list(u8);
+    defer body.deinit();
+    body_of(s, &h, how, limits.body, &body) or e => {
         if e is .TooLarge { _ = send_error(s, 413) }
         if e is .BadMessage(_) { _ = send_error(s, 400) }
         return !e
-    }
-    target := parts[1]
-    q := target.index_of('?')
+    };
+    target := parts[1];
+    q := target.index_of('?');
     req := Request(
-        method: parts[0], target: target, path: target[0..(q else target.len)],
-        query: if i := q { target[i + 1..] } else { null }, headers: headers, body: body.items)
-    res := Response(body: list(u8), fields: list(u8))
-    defer res.body.deinit()
-    defer res.fields.deinit()
+        method: parts[0], target: target, path: target[0..(q or target.len)],
+        query: if i? := q { target[i + 1..] } else { null }, headers: headers, body: body.items);
+    res := Response(body: list(u8), fields: list(u8));
+    defer res.body.deinit();
+    defer res.fields.deinit();
     served := with (handler Alloc {
-        current() => Alloc.current()
-        exhausted(size, align) => break false
+        current() => Alloc.current(),
+        exhausted(size, align) => break false,
     }) {
-        handle(req, &res)
+        handle(req, &res);
         true
-    }
+    };
     if not served {
-        try send_error(s, 500)
+        try send_error(s, 500);
         return
     }
-    try send_response(s, &res, req.method is "HEAD")
+    try send_response(s, &res, req.method is "HEAD");
     return
 }
 
@@ -586,7 +586,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
 /// it.
 pub serve :: fn(l: net.Listener, handle: Handler, limits: Limits = Limits()) -> IoError!() needs Alloc + Net {
     while true {
-        s := try l.accept()
+        s := try l.accept();
         _ = handle_connection(s, handle, limits)
     }
 }

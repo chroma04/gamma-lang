@@ -7,34 +7,34 @@
 // summary of a function it calls grows, so the last walk of each body sees the final
 // summaries of its callees, and its findings are the lint's. The summaries also give the
 // contracts a function could declare (`missing-invalidates`, `missing-tied`).
-
+// syntax: revised
 /// A place below a pointer parameter whose owned memory a function may free or move:
 /// the parameter, as the index of its argument in a call, and the field path from what it
 /// points to.
 pub DvInval :: struct {
-    pub arg: usize
-    pub path: []const u32
+    pub arg: usize,
+    pub path: []const u32,
 }
 
 /// What a function may do to the memory its arguments reach, as inferred from its body.
 pub DvSummary :: struct {
-    pub inval: []const DvInval = empty_slice(DvInval)
+    pub inval: []const DvInval = empty_slice(DvInval),
     /// The argument whose memory the result may point into, when it is one argument.
-    pub tied: ?usize = null
+    pub tied: ?usize = null,
     /// Whether the result was seen to point into more than one argument's memory.
-    pub tied_many: bool = false
+    pub tied_many: bool = false,
 }
 
 /// A use, at `span`, of local `name` that a call at `at` of function `call` may have made
 /// dead by freeing or moving what argument `param` owns; `inferred` if that is the
 /// function's inferred summary rather than its contract.
 pub DvFinding :: struct {
-    pub span: source.Span
-    pub name: string
-    pub call: string
-    pub param: string
-    pub at: source.Span
-    pub inferred: bool
+    pub span: source.Span,
+    pub name: string,
+    pub call: string,
+    pub param: string,
+    pub at: source.Span,
+    pub inferred: bool,
 }
 
 /// The longest field path a summary records; a deeper place is recorded as its prefix of
@@ -44,16 +44,16 @@ DV_MAX_PATH :: 4
 /// The lint's view of a program: the uses that may be of dead values, and each function's
 /// inferred summary (by function; instances of generic functions under their template).
 pub DvLintResult :: struct {
-    pub findings: []const DvFinding
-    pub sums: []const DvSummary
+    pub findings: []const DvFinding,
+    pub sums: []const DvSummary,
 }
 
 /// The argument index of parameter local `p` of the function being followed, if it is a
 /// parameter.
 dv_arg_of :: fn(w: ^DvWalk, p: u32) -> ?usize {
-    name := w.def.locals[p].name
-    sig := &w.s.fns[w.fid]
-    arg: usize = 0
+    name := w.def.locals[p].name;
+    sig := &w.s.fns[w.fid];
+    arg: usize = 0;
     for x in sig.params {
         if x.generic is not null { continue }
         if x.name is name { return arg }
@@ -67,7 +67,7 @@ dv_arg_of :: fn(w: ^DvWalk, p: u32) -> ?usize {
 dv_note_kills :: fn(w: ^DvWalk, anchors: []const u64) needs Alloc {
     for a in anchors {
         if not dv_is_owned(a) { continue }
-        k := w.owned[(a >> 3).wrap(usize)]
+        k := w.owned[(a >> 3).wrap(usize)];
         w.dv_note_place(k.root, k.path)
     }
 }
@@ -76,7 +76,7 @@ dv_note_kills :: fn(w: ^DvWalk, anchors: []const u64) needs Alloc {
 /// `path` of `root`, if `root` is what a pointer parameter points to.
 dv_note_place :: fn(w: ^DvWalk, root: u64, path: []const u32) needs Alloc {
     if not w.may or root & 7 is not 2 { return }
-    arg := w.dv_arg_of((root >> 3).wrap(u32)) else return
+    arg := w.dv_arg_of((root >> 3).wrap(u32)) or return;
     w.dv_add_inval(arg, if path.len > DV_MAX_PATH { path[..DV_MAX_PATH] } else { path })
 }
 
@@ -85,11 +85,11 @@ dv_add_inval :: fn(w: ^DvWalk, arg: usize, path: []const u32) needs Alloc {
         // A place already recorded at or above this one covers it.
         if x.arg is arg and path.starts_with(x.path) { return }
     }
-    kept := list(DvInval)
+    kept := list(DvInval);
     for x in w.summary.inval {
         if not (x.arg is arg and x.path.starts_with(path)) { kept.push(x) }
     }
-    kept.push(DvInval(arg: arg, path: path))
+    kept.push(DvInval(arg: arg, path: path));
     w.summary.inval = kept.items
 }
 
@@ -99,10 +99,10 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
     if not w.s.holds_pointer(w.s.fns[w.fid].ret) { return }
     for leaf in leaves {
         for a in leaf.anchors {
-            root := if dv_is_owned(a) { w.owned[(a >> 3).wrap(usize)].root } else if dv_is_exact(a) { a >> 3 } else { a }
+            root := if dv_is_owned(a) { w.owned[(a >> 3).wrap(usize)].root } else if dv_is_exact(a) { a >> 3 } else { a };
             if root & 7 is not 2 { continue }
-            arg := w.dv_arg_of((root >> 3).wrap(u32)) else continue
-            if t := w.summary.tied and t is not arg { w.summary.tied_many = true }
+            arg := w.dv_arg_of((root >> 3).wrap(u32)) or continue;
+            if t? := w.summary.tied and t is not arg { w.summary.tied_many = true }
             if w.summary.tied is null { w.summary.tied = arg }
         }
     }
@@ -111,7 +111,7 @@ dv_note_returned :: fn(w: ^DvWalk, leaves: []const DvLeaf) needs Alloc {
 dv_same_summary :: fn(a, b: ^const DvSummary) -> bool {
     if a.tied is not b.tied or a.tied_many is not b.tied_many or a.inval.len is not b.inval.len { return false }
     for x in a.inval {
-        found := false
+        found := false;
         for y in b.inval {
             if x.arg is y.arg and x.path is y.path { found = true }
         }
@@ -125,7 +125,7 @@ dv_same_summary :: fn(a, b: ^const DvSummary) -> bool {
 dv_callees :: fn(s: ^Sema, e: ^Expr, out: ^List(u32), frees: ^bool) needs Alloc {
     if .Call(callee, _) := e.kind and .Fn(c) := callee {
         if dv_frees(s, c) { frees^ = true }
-        t := dv_template(s, c)
+        t := dv_template(s, c);
         if t not in out^ { out.push(t) }
     }
     tir.for_each_child(e, fn(x: ^Expr) { dv_callees(s, x, out, frees) })
@@ -134,7 +134,7 @@ dv_callees :: fn(s: ^Sema, e: ^Expr, out: ^List(u32), frees: ^bool) needs Alloc 
 /// Whether function `i` returns a value that can hold a pointer and has a parameter that
 /// holds one, so that its result may be tied to it.
 dv_may_tie :: fn(s: ^Sema, i: usize) -> bool {
-    sig := &s.fns[i]
+    sig := &s.fns[i];
     if not s.holds_pointer(sig.ret) { return false }
     for p in sig.params {
         if p.generic is null and s.holds_pointer(p.ty) { return true }
@@ -145,20 +145,20 @@ dv_may_tie :: fn(s: ^Sema, i: usize) -> bool {
 /// Follows every body in may-mode until the summaries settle, and gives the findings of
 /// each body's last walk with the summaries.
 pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
-    n := s.defs.len
-    sums := make_fill(n, DvSummary())
-    found := make_fill(n, empty_slice(DvFinding))
-    writes := dv_upvar_writes(s)
-    callers := list(List(u32))
+    n := s.defs.len;
+    sums := make_fill(n, DvSummary());
+    found := make_fill(n, empty_slice(DvFinding));
+    writes := dv_upvar_writes(s);
+    callers := list(List(u32));
     for _ in 0..n { callers.push(list(u32)) }
-    frees := make_fill(n, false)
-    calls := make_fill(n, empty_slice(u32))
+    frees := make_fill(n, false);
+    calls := make_fill(n, empty_slice(u32));
     for i in 0..n {
         if s.fns[i].instance is not null { continue }
-        body := s.defs[i].body else continue
-        cs := list(u32)
-        dv_callees(s, body, &cs, &frees[i])
-        calls[i] = cs.items
+        body := s.defs[i].body or continue;
+        cs := list(u32);
+        dv_callees(s, body, &cs, &frees[i]);
+        calls[i] = cs.items;
         for c in cs {
             if usize(c) < n { callers[c].push(i.to(u32)) }
         }
@@ -172,62 +172,62 @@ pub possible_dead_values :: fn(s: ^Sema) -> DvLintResult needs Alloc {
             if usize(c) < n and sums[c].inval.len > 0 { return true }
         }
         return false
-    }
+    };
     // Callees first: the bodies in post-order of the call graph, so that outside cycles
     // each is followed after the functions it calls have settled.
-    order := list(u32)
-    seen := make_fill(n, false)
-    stack := list((f: u32, next: usize))
+    order := list(u32);
+    seen := make_fill(n, false);
+    stack := list((f: u32, next: usize));
     for r in 0..n {
         if seen[r] { continue }
-        seen[r] = true
-        stack.push((f: r.to(u32), next: 0))
+        seen[r] = true;
+        stack.push((f: r.to(u32), next: 0));
         while stack.len > 0 {
-            top := &stack[stack.len - 1]
-            cs := calls[top.f]
+            top := &stack[stack.len - 1];
+            cs := calls[top.f];
             if top.next < cs.len {
-                c := cs[top.next]
-                top.next += 1
+                c := cs[top.next];
+                top.next += 1;
                 if usize(c) < n and not seen[c] {
-                    seen[c] = true
+                    seen[c] = true;
                     stack.push((f: c, next: 0))
                 }
                 continue
             }
-            order.push(top.f)
+            order.push(top.f);
             _ = stack.pop()
         }
     }
-    queued := make_fill(n, false)
-    work := list(u32)
+    queued := make_fill(n, false);
+    work := list(u32);
     for k in 0..order.len {
-        i := usize(order[order.len - 1 - k])
+        i := usize(order[order.len - 1 - k]);
         if calls[i].len > 0 or frees[i] or dv_may_tie(s, i) {
-            work.push(i.to(u32))
+            work.push(i.to(u32));
             queued[i] = true
         }
     }
-    while w := work.pop() {
-        i := usize(w)
-        queued[i] = false
+    while w? := work.pop() {
+        i := usize(w);
+        queued[i] = false;
         if not kills(i) and not dv_may_tie(s, i) { continue }
-        scan := dv_scan(s, i, writes[i].items)
-        walk := dv_walk_body(s, i, scan, true, sums)
-        found[i] = walk.findings.items
+        scan := dv_scan(s, i, writes[i].items);
+        walk := dv_walk_body(s, i, scan, true, sums);
+        found[i] = walk.findings.items;
         if dv_same_summary(&walk.summary, &sums[i]) { continue }
-        sums[i] = walk.summary
+        sums[i] = walk.summary;
         for c in callers[i] {
             if not queued[c] {
-                queued[c] = true
+                queued[c] = true;
                 work.push(c)
             }
         }
     }
-    out := list(DvFinding)
+    out := list(DvFinding);
     for f in found {
         // The first use of each local after each call.
         for x in f {
-            dup := false
+            dup := false;
             for y in out {
                 if y.name is x.name and y.at is x.at and y.span.file is x.span.file { dup = true }
             }

@@ -1,5 +1,5 @@
 // Checking that a function's LIR is well formed (`verify`).
-
+// syntax: revised
 /// What is wrong with `f`, one message per fault (empty if it is well formed):
 ///
 /// - each temporary is written by exactly one instruction, and read only after it, in the
@@ -18,31 +18,31 @@ pub verify :: fn(s: ^Sema, f: ^const Func) -> []string needs Alloc => run_verifi
 verify_structure :: fn(f: ^const Func) -> []string needs Alloc => run_verifier(null, f)
 
 run_verifier :: fn(s: ?^Sema, f: ^const Func) -> []string needs Alloc {
-    v := Verifier(s: s, f: f, errors: list(string), written: list(bool), visible: list(bool), labels: list(bool), open: list(u32))
+    v := Verifier(s: s, f: f, errors: list(string), written: list(bool), visible: list(bool), labels: list(bool), open: list(u32));
     for _ in 0..f.temps.len {
-        v.written.push(false)
+        v.written.push(false);
         v.visible.push(false)
     }
     for _ in 0..f.labels { v.labels.push(false) }
-    v.check_list(f.body, true)
+    v.check_list(f.body, true);
     return v.errors.items
 }
 
 Verifier :: struct {
     /// Without it, types are not checked.
-    s: ?^Sema
-    f: ^const Func
-    errors: List(string)
-    written: List(bool)
+    s: ?^Sema,
+    f: ^const Func,
+    errors: List(string),
+    written: List(bool),
     /// Whether each temporary may be read here.
-    visible: List(bool)
+    visible: List(bool),
     /// Whether each label has been defined.
-    labels: List(bool)
+    labels: List(bool),
     /// The blocks that enclose the instruction being checked, innermost last; a defer's
     /// body starts afresh (`NO_LABEL` marks where it starts).
-    open: List(u32)
+    open: List(u32),
     /// How many `install` lists of `With`s enclose the instruction being checked.
-    installing: u32 = 0
+    installing: u32 = 0,
 }
 
 /// What `Verifier.open` holds where a `defer`'s body starts: no branch may cross it.
@@ -55,12 +55,12 @@ fault :: fn(v: ^Verifier, text: string) needs Alloc {
 /// Checks a list; `block_body` if it is the body of a block or of the function.
 check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Alloc {
     // The temporaries written in this list stop being visible after it.
-    made := list(u32)
+    made := list(u32);
     for i in 0..insts.len {
-        v.check_inst(&insts[i], block_body)
-        if t := dst_of(&insts[i].op) {
+        v.check_inst(&insts[i], block_body);
+        if t? := dst_of(&insts[i].op) {
             if usize(t) < v.visible.len {
-                v.visible[t] = true
+                v.visible[t] = true;
                 made.push(t)
             }
         }
@@ -69,7 +69,7 @@ check_list :: fn(v: ^Verifier, insts: []const Inst, block_body: bool) needs Allo
 }
 
 check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
-    if t := dst_of(&i.op) {
+    if t? := dst_of(&i.op) {
         if usize(t) >= v.written.len {
             v.fault(str.format("%{} is not a temporary", t))
         } else if v.written[t] {
@@ -79,126 +79,126 @@ check_inst :: fn(v: ^Verifier, i: ^const Inst, block_body: bool) needs Alloc {
         }
     }
     match i.op {
-        .Move(_, x) => v.check_value(x)
+        .Move(_, x) => v.check_value(x),
         .Load(d, p) => {
-            v.check_place(p)
+            v.check_place(p);
             v.same_type("load", p, d_type(v, d))
         }
-        .AddrOf(_, p), .IsPresent(_, p, _), .TagIs(_, p, _) => v.check_place(p)
-        .Bin(_, _, a, b), .Eq(_, _, a, b) => {
-            v.check_value(a)
+        .AddrOf(_, p) => .IsPresent(_, p, _) => .TagIs(_, p, _) => v.check_place(p),
+        .Bin(_, _, a, b) => .Eq(_, _, a, b) => {
+            v.check_value(a);
             v.check_value(b)
         }
-        .Un(_, _, a), .Coerce(_, _, a) => v.check_value(a)
-        .Builtin(_, _, args), .Aggregate(_, args) => for x in args { v.check_value(x) }
+        .Un(_, _, a) => .Coerce(_, _, a) => v.check_value(a),
+        .Builtin(_, _, args) => .Aggregate(_, args) => for x in args { v.check_value(x) }
         .Call(_, c, args) => {
             if .Value(x) := c { v.check_value(x) }
             for x in args { v.check_value(x) }
         }
-        .Variant(_, _, ?x), .Wrap(_, _, ?x) => if y := x { v.check_value(y) }
+        .Variant(_, _, x) => .Wrap(_, _, x) => if y? := x { v.check_value(y) }
         .Store(p, x) => {
-            v.check_place(p)
-            v.check_value(x)
+            v.check_place(p);
+            v.check_value(x);
             if v.typed(x) { v.same_type("store", p, value_type(v.f, x)) }
         }
         .Check(c) => match c {
             .Bounds(a, b) => {
-                v.check_value(a)
-                v.check_value(b)
-                if s := v.s {
+                v.check_value(a);
+                v.check_value(b);
+                if s? := v.s {
                     if v.typed(a) and not s.tys.is_integer(value_type(v.f, a)) { v.fault(str.format("a bounds check of an index of type {}", s.show(value_type(v.f, a)))) }
                     if v.typed(b) and s.tys.kind(value_type(v.f, b)) is not .Usize { v.fault(str.format("a bounds check against a length of type {}", s.show(value_type(v.f, b)))) }
                 }
             }
-            .Range(lo, hi, ?len, _) => {
-                v.check_value(lo)
-                v.check_value(hi)
-                if x := len { v.check_value(x) }
+            .Range(lo, hi, len, _) => {
+                v.check_value(lo);
+                v.check_value(hi);
+                if x? := len { v.check_value(x) }
             }
             .Unwrap(present, p, _) => {
-                v.check_value(present)
+                v.check_value(present);
                 v.check_place(p)
             }
         }
-        .Str(_), .Template(_), .FnRef(_), .Closure(_), .HandlerRef(_), .NoArm, .Unreachable, .Tir(_) => {}
-        .Fill(_, x) => v.check_value(x)
+        .Str(_) => .Template(_) => .FnRef(_) => .Closure(_) => .HandlerRef(_) => .NoArm => .Unreachable => .Tir(_) => {}
+        .Fill(_, x) => v.check_value(x),
         .MakeSlice(_, ptr, lo, hi, _, _) => {
-            v.check_value(ptr)
-            v.check_value(lo)
+            v.check_value(ptr);
+            v.check_value(lo);
             v.check_value(hi)
         }
-        .Write(sink, _, _, args, ?table) => {
+        .Write(sink, _, _, args, table) => {
             if .Value(x) := sink { v.check_value(x) }
             for x in args { v.check_value(x) }
-            if x := table { v.check_value(x) }
+            if x? := table { v.check_value(x) }
         }
         .Block(l, body) => {
-            v.check_define(l)
-            v.open.push(l)
-            v.check_list(body, true)
+            v.check_define(l);
+            v.open.push(l);
+            v.check_list(body, true);
             _ = v.open.pop()
         }
         .Loop(l, body) => {
-            v.check_define(l)
+            v.check_define(l);
             // Not a target: its body is not a block.
-            v.open.push(NO_LABEL - 1)
-            v.check_list(body, false)
+            v.open.push(NO_LABEL - 1);
+            v.check_list(body, false);
             _ = v.open.pop()
         }
         .If(c, then, else_) => {
-            v.check_value(c)
-            v.check_list(then, false)
+            v.check_value(c);
+            v.check_list(then, false);
             v.check_list(else_, false)
         }
-        .Br(l) => v.check_target(l)
+        .Br(l) => v.check_target(l),
         .BrIf(c, _, l) => {
-            v.check_value(c)
+            v.check_value(c);
             v.check_target(l)
         }
-        .Return(?x) => if y := x { v.check_value(y) }
+        .Return(x) => if y? := x { v.check_value(y) }
         .Defer(_, body) => {
             if not block_body { v.fault("a defer is not directly in a block") }
-            v.open.push(NO_LABEL)
-            v.check_list(body, true)
+            v.open.push(NO_LABEL);
+            v.check_list(body, true);
             _ = v.open.pop()
         }
-        .Trap(x) => v.check_value(x)
-        .Assert(?x) => if y := x { v.check_value(y) }
-        .In(_, _, a, b), .BitsSet(_, a, _, b) => {
-            v.check_value(a)
+        .Trap(x) => v.check_value(x),
+        .Assert(x) => if y? := x { v.check_value(y) }
+        .In(_, _, a, b) => .BitsSet(_, a, _, b) => {
+            v.check_value(a);
             v.check_value(b)
         }
-        .BitsGet(_, a, _) => v.check_value(a)
-        .DebugOnly(body) => v.check_list(body, false)
-        .With(l, _, install, ?on, body) => {
-            if x := on { v.check_value(x) }
-            v.check_define(l)
-            v.open.push(l)
-            v.installing += 1
-            v.check_list(install, false)
-            v.installing -= 1
-            v.check_list(body, true)
+        .BitsGet(_, a, _) => v.check_value(a),
+        .DebugOnly(body) => v.check_list(body, false),
+        .With(l, _, install, on, body) => {
+            if x? := on { v.check_value(x) }
+            v.check_define(l);
+            v.open.push(l);
+            v.installing += 1;
+            v.check_list(install, false);
+            v.installing -= 1;
+            v.check_list(body, true);
             _ = v.open.pop()
         }
         .Install(h) => {
             if v.installing is 0 { v.fault("an install is not in the install list of a with") }
             match h {
                 .Lit(_) => {}
-                .Value(_, x), .Decl(_, x) => v.check_value(x)
+                .Value(_, x) => .Decl(_, x) => v.check_value(x),
             }
         }
-        .Exit(_, ?x) => if y := x { v.check_value(y) }
+        .Exit(_, x) => if y? := x { v.check_value(y) }
         .Resume(k, x) => {
-            v.check_value(k)
+            v.check_value(k);
             v.check_value(x)
         }
-        .Cancel(k) => v.check_value(k)
+        .Cancel(k) => v.check_value(k),
     }
 }
 
 check_define :: fn(v: ^Verifier, l: u32) needs Alloc {
     if usize(l) >= v.labels.len {
-        v.fault(str.format("@{} is not a label", l))
+        v.fault(str.format("@{} is not a label", l));
         return
     }
     if v.labels[l] { v.fault(str.format("@{} is defined twice", l)) }
@@ -207,10 +207,10 @@ check_define :: fn(v: ^Verifier, l: u32) needs Alloc {
 
 /// Checks that `l` is the label of an enclosing block, inside the innermost defer body.
 check_target :: fn(v: ^Verifier, l: u32) needs Alloc {
-    i := v.open.len
+    i := v.open.len;
     while i > 0 {
-        i -= 1
-        x := v.open[i]
+        i -= 1;
+        x := v.open[i];
         if x is NO_LABEL { break }
         if x is l { return }
     }
@@ -218,7 +218,7 @@ check_target :: fn(v: ^Verifier, l: u32) needs Alloc {
 }
 
 check_value :: fn(v: ^Verifier, x: Value) needs Alloc {
-    .Temp(t) := x else return
+    .Temp(t) := x else return;
     v.check_read(t)
 }
 
@@ -233,12 +233,12 @@ check_read :: fn(v: ^Verifier, t: u32) needs Alloc {
 check_place :: fn(v: ^Verifier, p: Place) needs Alloc {
     match p.base {
         .Local(l) => if usize(l) >= v.f.locals.len { v.fault(str.format("l{} is not a local", l)) }
-        .Deref(t) => v.check_read(t)
-        .Upvar(_), .Global(_), .Const(_) => {}
+        .Deref(t) => v.check_read(t),
+        .Upvar(_) => .Global(_) => .Const(_) => {}
     }
     for x in p.proj {
         match x {
-            .Elem(i, _), .Step(i, _) => v.check_value(i)
+            .Elem(i, _) => .Step(i, _) => v.check_value(i),
             _ => {}
         }
     }
@@ -246,7 +246,7 @@ check_place :: fn(v: ^Verifier, p: Place) needs Alloc {
 
 /// Whether the type of `x` can be read: it is not a temporary that does not exist.
 typed :: fn(v: ^Verifier, x: Value) -> bool {
-    .Temp(t) := x else return true
+    .Temp(t) := x else return true;
     return usize(t) < v.f.temps.len
 }
 
@@ -255,9 +255,9 @@ d_type :: fn(v: ^Verifier, t: u32) -> ?Ty => if usize(t) < v.f.temps.len { v.f.t
 
 /// Checks that the value an instruction (`what`) moves in or out of `p` has `p`'s type.
 same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {
-    s := v.s else return
-    vt := t else return
-    pt := place_type(s, v.f, &p) else return
+    s := v.s or return;
+    vt := t or return;
+    pt := place_type(s, v.f, &p) or return;
     if pt is not vt { v.fault(str.format("{} of a {} at a place of type {}", what, s.show(vt), s.show(pt))) }
 }
 
@@ -265,10 +265,10 @@ same_type :: fn(v: ^Verifier, what: string, p: Place, t: ?Ty) needs Alloc {
 
 /// A function of `temps` temporaries (all of one type) and `labels` labels, with `body`.
 test_fn :: fn(temps: usize, labels: u32, body: []Inst) -> Func needs Alloc {
-    ts := list(Ty)
+    ts := list(Ty);
     for _ in 0..temps { ts.push(Ty(id: 0)) }
-    ls := list(Local)
-    ls.push(Local(ty: Ty(id: 0), size: 8, align: 8))
+    ls := list(Local);
+    ls.push(Local(ty: Ty(id: 0), size: 8, align: 8));
     return Func(fn_id: 0, locals: ls.items, temps: ts.items, ret: Ty(id: 0), body: body, labels: labels, loops: empty_slice(LoopLabels), escapes: 0)
 }
 
@@ -276,62 +276,62 @@ at :: fn(op: Op) -> Inst => Inst(op: op, span: source.DUMMY)
 
 /// The instructions as a list of their own.
 insts_of :: fn(xs: []const Inst) -> []Inst needs Alloc {
-    l := list(Inst)
-    l.extend(xs)
+    l := list(Inst);
+    l.extend(xs);
     return l.items
 }
 
 test "a well-formed function has no faults" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        k: Value = .Word(Ty(id: 0), 1)
-        inner := insts_of([_]Inst(at(.Move(1, .Temp(0))), at(.BrIf(.Temp(1), false, 0)), at(.Store(Place(base: .Local(0)), .Temp(1)))))
-        body := insts_of([_]Inst(at(.Move(0, k)), at(.Block(0, inner)), at(.Return(.Temp(0)))))
-        f := test_fn(2, 1, body)
+        k: Value = .Word(Ty(id: 0), 1);
+        inner := insts_of([_]Inst(at(.Move(1, .Temp(0))), at(.BrIf(.Temp(1), false, 0)), at(.Store(Place(base: .Local(0)), .Temp(1)))));
+        body := insts_of([_]Inst(at(.Move(0, k)), at(.Block(0, inner)), at(.Return(.Temp(0)))));
+        f := test_fn(2, 1, body);
         expect_eq(verify_structure(&f).len, 0)
     }
 }
 
 test "temporaries are written once and read after" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        k: Value = .Word(Ty(id: 0), 1)
-        twice := test_fn(1, 0, insts_of([_]Inst(at(.Move(0, k)), at(.Move(0, k)))))
-        expect_eq(verify_structure(&twice)[0], "%0 is written twice")
-        early := test_fn(2, 0, insts_of([_]Inst(at(.Move(1, .Temp(0))), at(.Move(0, k)))))
-        expect_eq(verify_structure(&early)[0], "%0 is read where it is not written before")
+        k: Value = .Word(Ty(id: 0), 1);
+        twice := test_fn(1, 0, insts_of([_]Inst(at(.Move(0, k)), at(.Move(0, k)))));
+        expect_eq(verify_structure(&twice)[0], "%0 is written twice");
+        early := test_fn(2, 0, insts_of([_]Inst(at(.Move(1, .Temp(0))), at(.Move(0, k)))));
+        expect_eq(verify_structure(&early)[0], "%0 is read where it is not written before");
         // A temporary written in a block is not visible after it.
-        inner := insts_of([_]Inst(at(.Move(0, k))))
-        scoped := test_fn(2, 1, insts_of([_]Inst(at(.Block(0, inner)), at(.Move(1, .Temp(0))))))
+        inner := insts_of([_]Inst(at(.Move(0, k))));
+        scoped := test_fn(2, 1, insts_of([_]Inst(at(.Block(0, inner)), at(.Move(1, .Temp(0))))));
         expect_eq(verify_structure(&scoped)[0], "%0 is read where it is not written before")
     }
 }
 
 test "branches go to enclosing blocks only" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        outside := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, empty_slice(Inst))), at(.Br(0)))))
-        expect_eq(verify_structure(&outside)[0], "br @0 does not go to an enclosing block")
-        to_loop := test_fn(0, 1, insts_of([_]Inst(at(.Loop(0, insts_of([_]Inst(at(.Br(0)))))))))
-        expect_eq(verify_structure(&to_loop)[0], "br @0 does not go to an enclosing block")
+        outside := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, empty_slice(Inst))), at(.Br(0)))));
+        expect_eq(verify_structure(&outside)[0], "br @0 does not go to an enclosing block");
+        to_loop := test_fn(0, 1, insts_of([_]Inst(at(.Loop(0, insts_of([_]Inst(at(.Br(0)))))))));
+        expect_eq(verify_structure(&to_loop)[0], "br @0 does not go to an enclosing block");
         // Not out of a defer's body.
-        deferred := insts_of([_]Inst(at(.Defer(false, insts_of([_]Inst(at(.Br(0))))))))
-        out_of_defer := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, deferred)))))
-        expect_eq(verify_structure(&out_of_defer)[0], "br @0 does not go to an enclosing block")
-        twice := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, empty_slice(Inst))), at(.Block(0, empty_slice(Inst))))))
+        deferred := insts_of([_]Inst(at(.Defer(false, insts_of([_]Inst(at(.Br(0))))))));
+        out_of_defer := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, deferred)))));
+        expect_eq(verify_structure(&out_of_defer)[0], "br @0 does not go to an enclosing block");
+        twice := test_fn(0, 1, insts_of([_]Inst(at(.Block(0, empty_slice(Inst))), at(.Block(0, empty_slice(Inst))))));
         expect_eq(verify_structure(&twice)[0], "@0 is defined twice")
     }
 }
 
 test "a defer is directly in a block" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        d := insts_of([_]Inst(at(.Defer(false, empty_slice(Inst)))))
-        f := test_fn(0, 0, insts_of([_]Inst(at(.If(.Word(Ty(id: 0), 1), d, empty_slice(Inst))))))
+        d := insts_of([_]Inst(at(.Defer(false, empty_slice(Inst)))));
+        f := test_fn(0, 0, insts_of([_]Inst(at(.If(.Word(Ty(id: 0), 1), d, empty_slice(Inst))))));
         expect_eq(verify_structure(&f)[0], "a defer is not directly in a block")
     }
 }

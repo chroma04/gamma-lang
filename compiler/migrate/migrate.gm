@@ -3,39 +3,39 @@
 //! since some rewrites depend on types; then each of its files under the input that is
 //! not in the revised syntax yet is edited by span and marked `// syntax: revised`.
 //! The command lives as long as the compiler reads both syntaxes.
-
+// syntax: revised
 /// The line that selects the revised syntax for a file (`syntax.SYNTAX_MARKER`).
 MARKER :: "// syntax: revised"
 
 /// The edits for one file and the constructs left for a hand translation.
 pub Translation :: struct {
-    pub text: string
-    pub manual: List(Manual)
+    pub text: string,
+    pub manual: List(Manual),
 }
 
 /// The text of the file `id` of `sm` in the revised syntax, given the edits that the
 /// checker found for it (`typed`, in any order).
 translate :: fn(sm: ^const source.SourceMap, id: source.FileId, typed: []const diag.Edit) -> Translation needs Alloc {
-    text := sm.file(id).text
-    diags := diag.diagnostics()
-    next_id: ast.NodeId = 0
-    lexed := syntax.lex(id, text, &diags)
-    tree := parse.parse_file(id, &lexed, &next_id, &diags)
-    w := new_walk(id, text, &lexed)
+    text := sm.file(id).text;
+    diags := diag.diagnostics();
+    next_id: ast.NodeId = 0;
+    lexed := syntax.lex(id, text, &diags);
+    tree := parse.parse_file(id, &lexed, &next_id, &diags);
+    w := new_walk(id, text, &lexed);
     // The edits that types decide go first: at one place, they come before a separator.
     for e in typed {
         if e.span.file is id { w.replace(e.span.lo, e.span.hi, e.text) }
     }
-    w.walk_file(&tree)
-    edits := list(diag.Edit)
+    w.walk_file(&tree);
+    edits := list(diag.Edit);
     for e in w.edits {
         if edits.len > 0 and edits[edits.len - 1].span.hi > e.span.lo {
-            w.note(e.span, "overlapping rewrites; translate this by hand")
+            w.note(e.span, "overlapping rewrites; translate this by hand");
             continue
         }
         edits.push(e)
     }
-    out := fix.apply(text, edits.items)
+    out := fix.apply(text, edits.items);
     return Translation(text: mark(out), manual: w.manual)
 }
 
@@ -43,7 +43,7 @@ translate :: fn(sm: ^const source.SourceMap, id: source.FileId, typed: []const d
 /// begin the file if there is one, and is the last line otherwise, so that no line moves
 /// (traps and caller locations report lines).
 mark :: fn(text: string) -> string needs Alloc {
-    at: usize = 0
+    at: usize = 0;
     while at < text.len and text[at..].starts_with("//") {
         while at < text.len and text[at] is not '\n' { at += 1 }
         if at < text.len { at += 1 }
@@ -56,56 +56,67 @@ mark :: fn(text: string) -> string needs Alloc {
 /// `gamma migrate PATH`: checks the program at `path` and rewrites its files under `path`
 /// that are in the old syntax. Returns the exit status.
 pub command :: fn(path: string, setup: fix.Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        diags := diag.diagnostics()
-        next_id: ast.NodeId = 0
-        l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover)
-        l.target = setup.target
-        prepared := pkg.prepare_build(path, setup.packages, setup.profile) else return 1
-        l.resolution = prepared.resolution
-        typed := list(diag.Edit)
+        sm := source.source_map();
+        diags := diag.diagnostics();
+        next_id: ast.NodeId = 0;
+        l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover);
+        l.target = setup.target;
+        prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return 1;
+        l.resolution = prepared.resolution;
+        typed := list(diag.Edit);
+        // The core library is loaded already; it is checked as a program of its own.
+        core := lint.canonical(path) is lint.canonical(setup.core);
         if l.load_core(setup.core, setup.mode) {
-            s := sema.sema(&l)
-            s.migration = &typed
-            check.install(&s)
-            s.resolve_ambient()
-            if m := l.load_root(path) {
-                s.resolve_declarations()
-                check.check_program(&s, m, true)
+            s := sema.sema(&l);
+            s.migration = &typed;
+            check.install(&s);
+            s.resolve_ambient();
+            if root? := (if core { l.prelude } else { l.load_root(path) }) {
+                s.resolve_declarations();
+                check.check_program(&s, root, true);
+                if core { check.check_core_library(&s) }
             }
         }
         if diags.has_errors() {
-            fix.render(&sm, &diags, setup.format)
-            eprint("gamma: `{}` does not check; migrate a program without errors\n", path)
+            fix.render(&sm, &diags, setup.format);
+            eprint("gamma: `{}` does not check; migrate a program without errors\n", path);
             return 1
         }
-        root := lint.canonical(path)
-        dir := load.is_dir(root)
-        count: usize = 0
-        manual: usize = 0
+        root := lint.canonical(path);
+        dir := load.is_dir(root);
+        count: usize = 0;
+        manual: usize = 0;
         for id in 0..sm.files.len {
-            f := sm.file(id.to(source.FileId))
+            f := sm.file(id.to(source.FileId));
             if f.revised { continue }
-            p := lint.canonical(f.path)
-            inside := if dir { load.starts_with(p, root) } else { p is root }
+            // The core library's files are named `<core>/…` in messages, and
+            // `<core>/target.gm` is made by the compiler, not read from a file.
+            file_path := f.path;
+            if core {
+                rest := str.strip_prefix(f.path, load.CORE_PREFIX) or continue;
+                file_path = load.join(path, rest);
+                if not load.is_file(file_path) { continue }
+            }
+            p := lint.canonical(file_path);
+            inside := if dir { load.starts_with(p, root) } else { p is root };
             if not inside { continue }
-            t := translate(&sm, id.to(source.FileId), typed.items)
-            if not fix.write_file(f.path, t.text) {
-                eprint("gamma: cannot write `{}`\n", f.path)
+            t := translate(&sm, id.to(source.FileId), typed.items);
+            if not fix.write_file(file_path, t.text) {
+                eprint("gamma: cannot write `{}`\n", file_path);
                 return 1
             }
-            count += 1
+            count += 1;
             for m in t.manual {
-                diags.push(diag.warning(m.span, str.format("left as it is: {}", m.message)))
+                diags.push(diag.warning(m.span, str.format("left as it is: {}", m.message)));
                 manual += 1
             }
         }
-        fix.render(&sm, &diags, setup.format)
+        fix.render(&sm, &diags, setup.format);
         if setup.format is not .Json {
-            eprint("gamma: migrated {} file{}", count, fix.plural_s(count))
+            eprint("gamma: migrated {} file{}", count, fix.plural_s(count));
             if manual > 0 { eprint(", with {} construct{} to translate by hand", manual, fix.plural_s(manual)) }
             eprint("\n")
         }

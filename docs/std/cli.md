@@ -86,12 +86,12 @@ option table.
 ### `Arg`
 
 ```gamma
-Arg :: union {
-    Opt: (index: usize, value: string)
-    Pos: string
-    Unknown: string
-    MissingValue: usize
-    UnexpectedValue: usize
+Arg :: enum {
+    Opt(index: usize, value: string)
+    Pos(string)
+    Unknown(string)
+    MissingValue(usize)
+    UnexpectedValue(usize)
 }
 ```
 

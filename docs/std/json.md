@@ -115,13 +115,13 @@ closed by its `end_`. Calls that break these rules, or nest deeper than
 ### `Value`
 
 ```gamma
-Value :: union {
+Value :: enum {
     Null
-    Bool: bool
-    Number: Number
-    String: string
-    Array: []Value
-    Object: []Member
+    Bool(bool)
+    Number(Number)
+    String(string)
+    Array([]Value)
+    Object([]Member)
 }
 ```
 
@@ -130,16 +130,16 @@ A JSON value.
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    UnexpectedEnd: usize
-    UnexpectedByte: usize
-    InvalidNumber: usize
-    InvalidEscape: usize
-    InvalidSurrogate: usize
-    ControlCharacter: usize
-    InvalidUtf8: usize
-    TrailingData: usize
-    TooDeep: usize
+ParseError :: enum {
+    UnexpectedEnd(usize)
+    UnexpectedByte(usize)
+    InvalidNumber(usize)
+    InvalidEscape(usize)
+    InvalidSurrogate(usize)
+    ControlCharacter(usize)
+    InvalidUtf8(usize)
+    TrailingData(usize)
+    TooDeep(usize)
 }
 ```
 
@@ -161,7 +161,7 @@ Variants:
 ### `WriteError`
 
 ```gamma
-WriteError :: union {
+WriteError :: enum {
     NonFinite
     InvalidUtf8
 }

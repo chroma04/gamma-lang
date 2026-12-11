@@ -95,9 +95,9 @@ The rules of a time zone. Make one with `load`, `local`, `parse`, `from_tz_strin
 ### `ZoneError`
 
 ```gamma
-ZoneError :: union {
-    Io: IoError
-    Invalid: usize
+ZoneError :: enum {
+    Io(IoError)
+    Invalid(usize)
 }
 ```
 
@@ -112,10 +112,10 @@ Variants:
 ### `Resolved`
 
 ```gamma
-Resolved :: union {
-    Unique: i64
-    Ambiguous: (earlier: i64, later: i64)
-    Missing: (before: i64, after: i64)
+Resolved :: enum {
+    Unique(i64)
+    Ambiguous(earlier: i64, later: i64)
+    Missing(before: i64, after: i64)
 }
 ```
 

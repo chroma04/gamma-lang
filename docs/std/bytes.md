@@ -53,7 +53,7 @@ returns `null` when fewer bytes remain than it needs, and then leaves `pos` as i
 ### `Endian`
 
 ```gamma
-Endian :: union {
+Endian :: enum {
     Little
     Big
 }

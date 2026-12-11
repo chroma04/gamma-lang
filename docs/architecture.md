@@ -205,6 +205,14 @@ whose last line it is, is read in the revised syntax, every other file in the ea
   marker takes the blank line after the leading comments, or else the last line, so that
   no line moves. Optional chains `?.` are left for a hand translation and reported.
   `a else b else c` becomes `a or b or c`, which groups the other way and means the same.
+  The program is checked for one target and build mode, so a binding inside a `when`
+  branch taken only elsewhere is not translated by type; checking the result for each
+  target and mode (`gamma check --target=… --mode=…`) finds one. Given the core library's
+  directory, it checks the core library as a program of its own, with every declaration
+  resolved (`check.check_core_library`), and maps its `<core>/` file names back to files.
+- The compiler, the core and standard libraries, the examples, the tools and most tests
+  are in the revised syntax. The conformance tests of the checker, the linter, the parser
+  and the lexer, and the data and fixtures read as text, stay in the earlier one.
 
 ## Diagnostics
 

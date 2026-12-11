@@ -7,7 +7,7 @@
 //! gamma checks declarations so far: what each top-level binding denotes (a type, an
 //! effect, a function signature, a constant, …), as `gamma decls` shows it. Where it meets
 //! a construct it cannot check yet it reports so (`unsupported`).
-
+// syntax: revised
 ast :: import "../ast"
 bigint :: import "../bigint"
 diag :: import "../diag"
@@ -27,528 +27,528 @@ GenericArg :: types.GenericArg
 pub Load :: Alloc + Fs
 
 /// What a top-level binding denotes.
-pub DeclValue :: union {
+pub DeclValue :: enum {
     /// A type (an alias, or a nominal `struct`/`union` literal).
-    Type: Ty
+    Type(Ty),
     /// A generic struct or union, by its id, applied to arguments to give a type (§16.4).
-    GenericType: u32
+    GenericType(u32),
     /// An effect, by its id.
-    Effect: u32
+    Effect(u32),
     /// A generic effect with its arguments: `Ev :: Events(Msg)` (§3.5).
-    EffectInst: EffectRef
+    EffectInst(EffectRef),
     /// A named effect set: `Io :: Fs + Alloc` (§12.3).
-    EffectSet: EffectSet
+    EffectSet(EffectSet),
     /// A function, by its index in `Sema.fns`.
-    Fn: u32
+    Fn(u32),
     /// An effect operation: the effect and the operation's index (§12.1).
-    Op: (effect_: u32, index: u32)
+    Op(effect_: u32, index: u32),
     /// A typed constant, of this type.
-    Const: Ty
+    Const(Ty),
     /// An untyped constant (§6.2).
-    Untyped: Untyped
+    Untyped(Untyped),
     /// A module binding (§3.2), by the module's index.
-    Module: usize
+    Module(usize),
     /// A `#global` variable (§19.3), of this type.
-    Global: Ty
+    Global(Ty),
     /// The declaration has errors (already reported).
-    Error
+    Error,
 }
 
-pub DeclState :: union {
-    Unresolved
-    InProgress
-    Done: DeclValue
+pub DeclState :: enum {
+    Unresolved,
+    InProgress,
+    Done(DeclValue),
 }
 
 /// A test or benchmark.
 pub TestCase :: struct {
-    pub name: string
+    pub name: string,
     /// The path of its module's directory relative to its package's root, if it is not
     /// the root module.
-    pub module: ?string
+    pub module: ?string,
     /// The function that runs it (for a benchmark: the function to give `entry_point`).
-    pub entry: u32
+    pub entry: u32,
 }
 
 /// A parameter of a function signature or of an effect operation.
 pub ParamInfo :: struct {
-    pub name: string
-    pub ty: Ty
-    pub span: source.Span
+    pub name: string,
+    pub ty: Ty,
+    pub span: source.Span,
     /// A default argument, evaluated at each call.
-    pub default: ?^ast.Expr
+    pub default: ?^ast.Expr,
     /// For a type parameter (`T: type`) or a compile-time value parameter (`const N: usize`):
     /// its identity in the signature's types.
-    pub generic: ?u32
+    pub generic: ?u32,
     /// A rest parameter `name: ..T` (§11.3).
-    pub rest: bool
+    pub rest: bool,
 }
 
 /// The signature of a function.
 pub FnSig :: struct {
-    pub name: string
-    pub span: source.Span
+    pub name: string,
+    pub span: source.Span,
     /// The module the function is declared in.
-    pub module: usize
-    pub params: []ParamInfo
-    pub ret: Ty
-    pub effects: EffectSet
+    pub module: usize,
+    pub params: []ParamInfo,
+    pub ret: Ty,
+    pub effects: EffectSet,
     /// The type parameters, in order (empty unless the function is generic, §16.1).
-    pub generics: []u32
+    pub generics: []u32,
     /// For an instance of a generic function: the generic function and the arguments.
-    pub instance: ?FnInstance = null
+    pub instance: ?FnInstance = null,
     /// Whether the function has the Win64 calling convention (`#callconv(.Win64)`, §19.2).
-    pub win64: bool = false
+    pub win64: bool = false,
     /// `#tied(p)` (§15.7): the index in `params` of the parameter the result points into.
-    pub tied: ?u32 = null
+    pub tied: ?u32 = null,
     /// `#invalidates(p, …)` (§15.7): the parameters, as bits by index in `params`, whose
     /// owned memory a call may free or move.
-    pub invalidates: u64 = 0
+    pub invalidates: u64 = 0,
     /// The field path after the `#tied` parameter (`#tied(r.fields)`); empty for the
     /// parameter itself.
-    pub tied_path: []const u32 = empty_slice(u32)
+    pub tied_path: []const u32 = empty_slice(u32),
     /// The `#tied` place as written (`r.fields`).
-    pub tied_text: string = ""
+    pub tied_text: string = "",
     /// Each place `#invalidates` names, in order: a parameter and a field path from it.
-    pub inval_places: []const ContractPlace = empty_slice(ContractPlace)
+    pub inval_places: []const ContractPlace = empty_slice(ContractPlace),
 }
 
 /// A place a contract names (§15.7): parameter `param` (an index in `params`), or the field
 /// path `path` from what it points to, as written (`text`).
 pub ContractPlace :: struct {
-    pub param: u32
-    pub path: []const u32
-    pub text: string
+    pub param: u32,
+    pub path: []const u32,
+    pub text: string,
 }
 
 /// A `#global` variable (§19.3) or a variable of a `foreign` block, by its declaration.
 pub GlobalInfo :: struct {
-    pub decl: usize
-    pub name: string
-    pub ty: Ty
-    pub module: usize
+    pub decl: usize,
+    pub name: string,
+    pub ty: Ty,
+    pub module: usize,
     /// The initializer of a `#global`; a foreign variable has none.
-    pub init: ?^const ast.Expr
-    pub thread_local: bool
+    pub init: ?^const ast.Expr,
+    pub thread_local: bool,
     /// For a foreign variable: its symbol.
-    pub link_name: ?string
+    pub link_name: ?string,
     /// The alignment `#align(n)` raises the variable's to.
-    pub align: ?u64
+    pub align: ?u64,
     /// The initial value, once evaluated for code generation.
-    pub value: ?^tir.Cell = null
+    pub value: ?^tir.Cell = null,
 }
 
 /// A function of a `foreign` block (§19.2): its library and its symbol.
 pub ForeignFn :: struct {
-    pub fn_id: u32
-    pub lib: string
-    pub link_name: string
+    pub fn_id: u32,
+    pub lib: string,
+    pub link_name: string,
 }
 
 /// A top-level function whose body is still to be checked.
 pub PendingBody :: struct {
-    pub fn_id: u32
-    pub module: usize
-    pub lit: ^const ast.FnLit
+    pub fn_id: u32,
+    pub module: usize,
+    pub lit: ^const ast.FnLit,
 }
 
 /// A typed constant's initializer or a field's default value, checked with the function
 /// bodies against its declared type.
 pub PendingConst :: struct {
-    pub module: usize
-    pub init: ^const ast.Expr
-    pub ty: Ty
+    pub module: usize,
+    pub init: ^const ast.Expr,
+    pub ty: Ty,
 }
 
 /// A handler declaration `handler E for T needs A { … }` for a non-generic type (§12.6).
 pub HandlerDeclInfo :: struct {
-    pub effect_: EffectRef
-    pub for_ty: Ty
+    pub effect_: EffectRef,
+    pub for_ty: Ty,
     /// The effects its clauses perform, where the `with` installing it is.
-    pub effects: EffectSet
+    pub effects: EffectSet,
     /// By operation; an operation without a clause has none.
-    pub clauses: []u32
+    pub clauses: []u32,
     /// Whether a clause may exit the installing `with` (it is written with a `break`).
-    pub exits: bool = true
+    pub exits: bool = true,
 }
 
 /// A handler declaration for a generic type: `handler(T: type) E for X(T) { … }`. Its
 /// clauses are generic functions of the parameters.
 pub HandlerTemplate :: struct {
-    pub generics: []u32
-    pub effect_: EffectRef
-    pub for_ty: Ty
-    pub effects: EffectSet
-    pub clauses: []u32
-    pub exits: bool = true
-    pub span: source.Span
+    pub generics: []u32,
+    pub effect_: EffectRef,
+    pub for_ty: Ty,
+    pub effects: EffectSet,
+    pub clauses: []u32,
+    pub exits: bool = true,
+    pub span: source.Span,
 }
 
 /// The declaration a template gave for some arguments.
 pub TemplateInstance :: struct {
-    pub template: usize
-    pub args: []const Ty
-    pub decl: u32
+    pub template: usize,
+    pub args: []const Ty,
+    pub decl: u32,
 }
 
 /// A clause of a handler declaration whose body is still to be checked.
 pub PendingClause :: struct {
-    pub module: usize
+    pub module: usize,
     /// The clause, or for an operation the handler leaves to its default result (§12.1),
     /// a clause-less entry with `default` set.
-    pub clause: ?^const ast.Clause
+    pub clause: ?^const ast.Clause,
     /// The default result and the module of its effect, for a clause the handler omits.
-    pub default: ?(value: ^const ast.Expr, module: usize) = null
-    pub fn_id: u32
-    pub kind: ast.OpKind
-    pub effect_: EffectRef
+    pub default: ?(value: ^const ast.Expr, module: usize) = null,
+    pub fn_id: u32,
+    pub kind: ast.OpKind,
+    pub effect_: EffectRef,
 }
 
 /// A `break` in a clause of a handler declaration, which exits the `with` installing
 /// the handler (§12.7).
 pub DeclBreak :: struct {
-    pub fn_id: u32
-    pub ty: Ty
-    pub span: source.Span
+    pub fn_id: u32,
+    pub ty: Ty,
+    pub span: source.Span,
 }
 
 /// A `with` installing handler declarations, whose clauses' `break`s must give values of
 /// its type.
 pub DeclWithCheck :: struct {
-    pub decls: []u32
-    pub ty: Ty
-    pub span: source.Span
+    pub decls: []u32,
+    pub ty: Ty,
+    pub span: source.Span,
 }
 
 pub InlineFn :: struct {
-    pub fn_id: u32
-    pub span: source.Span
+    pub fn_id: u32,
+    pub span: source.Span,
 }
 
 /// The inlining and code generation hints of a function (§11.10): `#inline` (`true`) or
 /// `#noinline` (`false`), `#cold` and `#fast_math`.
 pub FnHint :: struct {
-    pub fn_id: u32
-    pub inline: ?bool
-    pub cold: bool
-    pub fast_math: bool
+    pub fn_id: u32,
+    pub inline: ?bool,
+    pub cold: bool,
+    pub fast_math: bool,
 }
 
 pub OpInfo :: struct {
-    pub name: string
-    pub kind: ast.OpKind
-    pub params: []ParamInfo
-    pub ret: Ty
+    pub name: string,
+    pub kind: ast.OpKind,
+    pub params: []ParamInfo,
+    pub ret: Ty,
     /// The result a handler without a clause for the operation gives (§12.1): a constant
     /// expression of the effect's module.
-    pub default: ?^ast.Expr = null
+    pub default: ?^ast.Expr = null,
 }
 
 /// An effect declaration (§12.1).
 pub EffectInfo :: struct {
-    pub name: string
-    pub module: usize
+    pub name: string,
+    pub module: usize,
     /// The parameters of a generic effect (`Yield(T)`).
-    pub params: []u32
-    pub ops: []OpInfo
+    pub params: []u32,
+    pub ops: []OpInfo,
 }
 
 pub FieldDef :: struct {
-    pub name: string
-    pub ty: Ty
-    pub vis: ast.Visibility
+    pub name: string,
+    pub ty: Ty,
+    pub vis: ast.Visibility,
     /// `#align(n)` on the field.
-    pub align: ?u64
+    pub align: ?u64,
 }
 
 pub VariantDef :: struct {
-    pub name: string
-    pub payload: ?Ty
+    pub name: string,
+    pub payload: ?Ty,
     /// The tag value (fits the union's tag type).
-    pub tag: bigint.Int
+    pub tag: bigint.Int,
 }
 
 pub StructDef :: struct {
-    pub fields: []FieldDef
-    pub packed: bool
-    pub align: ?u64
+    pub fields: []FieldDef,
+    pub packed: bool,
+    pub align: ?u64,
     /// `#bits(U)`: the underlying integer type.
-    pub bits: ?Ty
+    pub bits: ?Ty,
 }
 
-pub AdtKind :: union {
-    Struct: StructDef
-    Union: (tag: Ty, variants: []VariantDef)
+pub AdtKind :: enum {
+    Struct(StructDef),
+    Union(tag: Ty, variants: []VariantDef),
     /// `#c_union`: every field at offset 0, no tag.
-    CUnion: []FieldDef
+    CUnion([]FieldDef),
 }
 
 /// A struct or union type, by its id (the index in `Sema.adts`).
 pub AdtInfo :: struct {
-    pub name: string
-    pub module: usize
-    pub kind: AdtKind
+    pub name: string,
+    pub module: usize,
+    pub kind: AdtKind,
     /// For a struct: whether each field has a default value.
-    pub defaults: []bool
+    pub defaults: []bool,
     /// For a struct: the default value of each field, if any.
-    pub default_exprs: []?^ast.Expr
+    pub default_exprs: []?^ast.Expr,
     /// The first field of a struct is declared `using` (§5.10.3).
-    pub has_using: bool
+    pub has_using: bool,
     /// The type parameters of a generic struct or union, and their default arguments.
-    pub params: []u32
-    pub param_defaults: []?^ast.Expr
+    pub params: []u32,
+    pub param_defaults: []?^ast.Expr,
     /// Declared with an explicit tag type (`union(u8) { … }`).
-    pub explicit_tag: bool
+    pub explicit_tag: bool,
     /// For a union: the unions whose variants it includes by spread (`..E`), directly or
     /// through another spread, so that their values lift into it by name (§10.6).
-    pub spreads: []Ty
+    pub spreads: []Ty,
     /// The literal, for errors found when instantiating a generic type.
-    pub span: source.Span
+    pub span: source.Span,
     /// The top-level declaration that names it.
-    pub decl: ?usize
+    pub decl: ?usize,
 }
 
 /// The constraints of §16.3.
-pub Constraint :: union { Eq, Ord, Num, Int, Neg, Float, Plain }
+pub Constraint :: enum { Eq, Ord, Num, Int, Neg, Float, Plain }
 
 /// What a generic parameter stands for.
-pub ParamKind :: union {
-    Type
+pub ParamKind :: enum {
+    Type,
     /// An effect-set parameter (`E: effects`, §16.6).
-    Effects
+    Effects,
     /// A compile-time value parameter, of this type (§16.5).
-    Value: Ty
+    Value(Ty),
 }
 
 ParamData :: struct {
-    kind: ParamKind
-    constraints: List(Constraint)
+    kind: ParamKind,
+    constraints: List(Constraint),
 }
 
 /// A generic struct or union instantiated for some arguments.
 Instance :: struct {
-    template: u32
-    args: []Ty
-    inst: u32
+    template: u32,
+    args: []Ty,
+    inst: u32,
 }
 
 /// A name in scope for type expressions: a type parameter or a value parameter.
 Scoped :: struct {
-    name: string
-    ty: Ty
+    name: string,
+    ty: Ty,
 }
 
 ValueScoped :: struct {
-    name: string
-    param: u32
+    name: string,
+    param: u32,
 }
 
 /// What a local of the body being checked is to the compile-time expressions in it
 /// (§17.2).
-pub LocalConstKind :: union {
+pub LocalConstKind :: enum {
     /// An untyped constant (`x :: 5`).
-    Untyped: Untyped
+    Untyped(Untyped),
     /// A constant evaluated at compile time: its type, and the place of its name.
-    Const: (ty: Ty, name: string, span: source.Span)
+    Const(ty: Ty, name: string, span: source.Span),
     /// A variable, whose value is not known at compile time: `true` if it is mutable, and
     /// `false` for a parameter or an immutable local evaluated at run time.
-    Var: bool
+    Var(bool),
 }
 
 pub LocalConst :: struct {
-    pub name: string
-    pub kind: LocalConstKind
+    pub name: string,
+    pub kind: LocalConstKind,
 }
 
 /// A function declared in the body with `name :: fn …` that takes no captures.
 pub LocalFn :: struct {
-    pub name: string
-    pub fn_id: u32
+    pub name: string,
+    pub fn_id: u32,
 }
 
 /// A constraint on a type argument to check when the `where` clause of the signature or
 /// type being declared is known.
 Deferred :: struct {
-    ty: Ty
-    c: Constraint
-    param: u32
-    template: u32
-    span: source.Span
+    ty: Ty,
+    c: Constraint,
+    param: u32,
+    template: u32,
+    span: source.Span,
 }
 
 /// A function or operation that is a method candidate of a struct or union (§7.10).
 MethodCandidate :: struct {
-    adt: u32
-    name: string
-    span: source.Span
+    adt: u32,
+    name: string,
+    span: source.Span,
 }
 
 pub Sema :: struct {
-    pub l: ^load.Loader
-    pub tys: types.Types
+    pub l: ^load.Loader,
+    pub tys: types.Types,
     /// The state of each declaration of the loader, by index.
-    states: List(DeclState)
-    pub fns: List(FnSig)
+    states: List(DeclState),
+    pub fns: List(FnSig),
     /// The checked form of each function, by the same index as `fns`; a function whose
     /// body is not checked yet has none.
-    pub defs: List(tir.FnDef)
+    pub defs: List(tir.FnDef),
     /// The top-level functions whose bodies are still to be checked, in declaration order.
-    pub pending_bodies: List(PendingBody)
-    pub pending_consts: List(PendingConst)
+    pub pending_bodies: List(PendingBody),
+    pub pending_consts: List(PendingConst),
     /// The handler literals of the bodies checked so far (§12.5).
-    pub handlers: List(tir.HandlerLit)
-    pub handler_decls: List(HandlerDeclInfo)
+    pub handlers: List(tir.HandlerLit),
+    pub handler_decls: List(HandlerDeclInfo),
     /// Whether the handler declarations have been declared.
-    pub handlers_declared: bool
+    pub handlers_declared: bool,
     /// The handler declarations for generic types, and the declarations they gave so far.
-    pub handler_templates: List(HandlerTemplate)
-    pub handler_instances: List(TemplateInstance)
+    pub handler_templates: List(HandlerTemplate),
+    pub handler_instances: List(TemplateInstance),
     /// Set while the body of a test or benchmark is checked.
-    pub in_test: bool
-    pub pending_clauses: List(PendingClause)
-    pub decl_clause_breaks: List(DeclBreak)
-    pub decl_with_checks: List(DeclWithCheck)
+    pub in_test: bool,
+    pub pending_clauses: List(PendingClause),
+    pub decl_clause_breaks: List(DeclBreak),
+    pub decl_with_checks: List(DeclWithCheck),
     /// The functions marked `#inline` (§11.10), and where.
-    pub inline_fns: List(InlineFn)
+    pub inline_fns: List(InlineFn),
     /// The hints of the functions that have any, by function.
-    pub fn_hints: List(FnHint)
+    pub fn_hints: List(FnHint),
     /// The symbols the program exports (§19.4).
-    pub exports: List(string)
+    pub exports: List(string),
     /// The function exported under each symbol of `exports`.
-    pub export_fns: List(u32)
+    pub export_fns: List(u32),
     /// The program's `#trap_hook` function (§3.7.1).
-    pub trap_hook: ?u32
+    pub trap_hook: ?u32,
     /// The tests and benchmarks checked (§3.8, §3.9), the root module's first, then each
     /// other module's in the order of their paths.
-    pub tests: List(TestCase)
-    pub benches: List(TestCase)
+    pub tests: List(TestCase),
+    pub benches: List(TestCase),
     /// By effect id; the first is the pseudo-effect of `..E` terms.
-    pub effects: List(EffectInfo)
-    pub adts: List(AdtInfo)
+    pub effects: List(EffectInfo),
+    pub adts: List(AdtInfo),
     /// By parameter id.
-    params: List(ParamData)
-    instances: List(Instance)
+    params: List(ParamData),
+    instances: List(Instance),
     /// The instance of a generic struct or union for its arguments (`Instance.inst`).
-    adt_instances: hash_map.HashMap((u32, []const Ty), u32)
+    adt_instances: hash_map.HashMap((u32, []const Ty), u32),
     /// The instances of generic functions, by the function and its arguments.
-    fn_instances: hash_map.HashMap((u32, []const Ty), u32)
+    fn_instances: hash_map.HashMap((u32, []const Ty), u32),
     /// The instances of generic functions whose calls are still to be followed, and how
     /// deeply instantiations nest at the one being followed (§16.7).
-    pub mono_queue: List(MonoRequest)
-    pub mono_depth: u32
+    pub mono_queue: List(MonoRequest),
+    pub mono_depth: u32,
     /// For each generic function, the compile-time `string` parameters that it uses only
     /// as `@write` templates (§21.6.1), worked out on first use (`check/share.gm`).
-    pub template_params: hash_map.HashMap(u32, []const u32)
+    pub template_params: hash_map.HashMap(u32, []const u32),
     /// The bodies that the instances of such functions share, by the generic function
     /// and its arguments with each such template replaced by `template_marker`.
-    pub shared_writes: hash_map.HashMap((u32, []const Ty), SharedWrite)
+    pub shared_writes: hash_map.HashMap((u32, []const Ty), SharedWrite),
     /// Set while resolving the signature of a foreign function, which may be variadic.
-    allow_variadic: bool
+    allow_variadic: bool,
     /// The variadic foreign functions (§19.2).
-    pub variadic_fns: List(u32)
+    pub variadic_fns: List(u32),
     /// The library and symbol of each foreign function.
-    pub foreign_fns: List(ForeignFn)
+    pub foreign_fns: List(ForeignFn),
     /// While `gamma migrate` checks a program: the edits to the files in the old syntax
     /// that only types decide (a bare binding that unwraps becomes `x?` or `x!`).
-    pub migration: ?^List(diag.Edit) = null
+    pub migration: ?^List(diag.Edit) = null,
     /// The `#global` and foreign variables.
-    pub globals: List(GlobalInfo)
-    type_params: List(Scoped)
-    value_scope: List(ValueScoped)
+    pub globals: List(GlobalInfo),
+    type_params: List(Scoped),
+    value_scope: List(ValueScoped),
     /// The locals and nested functions of the body being checked, for the compile-time
     /// expressions in it.
-    pub local_consts: List(LocalConst)
-    pub local_fns: List(LocalFn)
+    pub local_consts: List(LocalConst),
+    pub local_fns: List(LocalFn),
     /// The lowest host stack address that compile-time evaluation may use, while one runs
     /// (0 otherwise); evaluations started inside it share it.
-    pub eval_stack_floor: usize = 0
+    pub eval_stack_floor: usize = 0,
     /// The declarations being resolved, for cycle reports.
-    resolving: List(usize)
+    resolving: List(usize),
     /// Structural type aliases being resolved a second time (see `resolve_decl`).
-    alias_reentry: List(usize)
+    alias_reentry: List(usize),
     /// Structs and unions whose fields are being resolved.
-    pub adts_in_progress: List(u32)
-    constraint_defer: u32
-    deferred: List(Deferred)
-    adt_inst_depth: u32
-    adt_new_instances: List(Instance)
-    adt_inst_overflowed: bool
-    method_candidates: List(MethodCandidate)
+    pub adts_in_progress: List(u32),
+    constraint_defer: u32,
+    deferred: List(Deferred),
+    adt_inst_depth: u32,
+    adt_new_instances: List(Instance),
+    adt_inst_overflowed: bool,
+    method_candidates: List(MethodCandidate),
     /// The layouts computed in the current query (`layout`), by type: an entry counts only
     /// if it was made in generation `layout_gen`.
-    layout_cache: List(CachedLayout)
-    layout_gen: u32
+    layout_cache: List(CachedLayout),
+    layout_gen: u32,
     /// The ambient effects (§12.9), once resolved.
-    pub yield_effect: ?u32
+    pub yield_effect: ?u32,
     /// The typed constants and evaluated defaults (§17.2), by where they are declared and
     /// their type.
-    pub consts: List(tir.ConstDef)
-    const_ids: hash_map.HashMap((source.Span, Ty), u32)
+    pub consts: List(tir.ConstDef),
+    const_ids: hash_map.HashMap((source.Span, Ty), u32),
     /// The bodies of the instances of generic functions produced so far (§16.7).
-    inst_defs: hash_map.HashMap(u32, tir.FnDef)
+    inst_defs: hash_map.HashMap(u32, tir.FnDef),
     /// The functions whose bodies are being checked, for cycles of compile-time
     /// evaluation.
-    pub checking: List(u32)
+    pub checking: List(u32),
     /// The number of coverage counters the program is instrumented with (`gamma test
     /// --coverage`).
-    pub cover_counters: u32 = 0
+    pub cover_counters: u32 = 0,
     /// Checks the constant expression `e` against `expected` and evaluates it, as the
     /// constant `name` declared at `span`: its id once evaluated, or `null` after
     /// reporting why not (installed by the body checker).
-    pub eval_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, name: string, span: source.Span) -> ?u32 needs Alloc + Fs = null
+    pub eval_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty, name: string, span: source.Span) -> ?u32 needs Alloc + Fs = null,
     /// The length of an array given by the typed constant expression `e` (installed by
     /// the body checker).
-    pub length_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen needs Alloc + Fs = null
+    pub length_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen needs Alloc + Fs = null,
     /// The type of the constant expression `e`, for `@type_of(e)` (installed by the body
     /// checker).
-    pub type_of_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Alloc + Fs = null
+    pub type_of_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Alloc + Fs = null,
     /// The array lengths computed from compile-time parameters, with where they are
     /// written, checked for each instantiation (§16.5).
-    pub len_exprs: List((t: Ty, span: source.Span))
+    pub len_exprs: List((t: Ty, span: source.Span)),
     /// The messages of the static assertions checked for each instance (§17.7).
-    pub deferred_asserts: List(?[]u8)
+    pub deferred_asserts: List(?[]u8),
     /// The generic nested functions, declared like top-level ones, by id with their name.
-    pub nested_generic: List((fn_id: u32, name: ast.Ident))
+    pub nested_generic: List((fn_id: u32, name: ast.Ident)),
     /// The step budget of compile-time evaluations in the declaration being resolved
     /// (§17.3).
-    pub fuel: u64 = STEP_BUDGET
+    pub fuel: u64 = STEP_BUDGET,
     /// The structs that stand for `#soa` arrays and slices (§5.6.4), and what they store.
-    pub soa: hash_map.HashMap(u32, SoaInfo)
+    pub soa: hash_map.HashMap(u32, SoaInfo),
     /// The struct made for each `#soa` type so far.
-    soa_types: List(SoaMade)
+    soa_types: List(SoaMade),
     /// The generic stand-ins for `#soa` types of a type parameter, one for each shape.
-    soa_templates: List(SoaTemplate)
+    soa_templates: List(SoaTemplate),
     /// Why a `#soa` type of an instantiation's type argument cannot exist, until reported at
     /// the instantiation.
-    pub soa_errors: List(string)
+    pub soa_errors: List(string),
     /// The spans of `a[i]` expressions that gather an element of a `#soa` (for errors).
-    pub soa_gathers: List(source.Span)
+    pub soa_gathers: List(source.Span),
     /// The `.name` of each read of a slice that a struct embeds (§5.10.3), written where the
     /// struct itself would do (`l.items[i]`, `l.items.len`), for `gamma lint`.
-    pub needless_embedded: List(source.Span)
+    pub needless_embedded: List(source.Span),
     /// Each `usize(x)` index or slice bound whose `x` has an unsigned type already (§7.9),
     /// with the span of `x`, for `gamma lint`.
-    pub needless_conversions: List((source.Span, source.Span))
+    pub needless_conversions: List((source.Span, source.Span)),
     /// Each `T.V` member of an inline `in` tuple whose element already has the type `T`,
     /// with the span of `T.`, for `gamma lint`.
-    pub needless_qualified: List((source.Span, source.Span))
+    pub needless_qualified: List((source.Span, source.Span)),
     /// Set while gamma tries an expression as an untyped constant without reporting why
     /// it is not one.
-    pub quiet_untyped: bool = false
+    pub quiet_untyped: bool = false,
     /// The declarations that some name was resolved to (in their own module's scope or as
     /// a member of their module), by declaration; for `gamma lint`'s unused declarations.
-    pub decl_uses: List(bool)
+    pub decl_uses: List(bool),
     /// The declarations named from a module other than their own, by declaration.
-    pub outside_uses: List(bool)
+    pub outside_uses: List(bool),
     /// Each use of a local variable by name: the spans of its declaration and of the use.
     /// Unlike the typed program, it keeps the uses that checking evaluates away
     /// (`a.len` of an array, `@type_of(x)`), for `gamma lint`'s unused locals.
-    pub local_uses: hash_map.HashMap((source.Span, source.Span), bool)
+    pub local_uses: hash_map.HashMap((source.Span, source.Span), bool),
     /// How many distinct uses each local variable has, by the span of its declaration.
-    pub local_use_counts: hash_map.HashMap(source.Span, u32)
+    pub local_use_counts: hash_map.HashMap(source.Span, u32),
     /// The top-level function that each nested function (function literal, nested function
     /// or handler clause) is written in.
-    pub nested_owner: hash_map.HashMap(u32, u32)
+    pub nested_owner: hash_map.HashMap(u32, u32),
 }
 
 pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
@@ -626,8 +626,8 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         local_uses: hash_map.hash_map((source.Span, source.Span), bool),
         local_use_counts: hash_map.hash_map(source.Span, u32),
         nested_owner: hash_map.hash_map(u32, u32),
-    )
-    s.effects.push(EffectInfo(name: "..", module: 0, params: empty_slice(u32), ops: empty_slice(OpInfo)))
+    );
+    s.effects.push(EffectInfo(name: "..", module: 0, params: empty_slice(u32), ops: empty_slice(OpInfo)));
     return s
 }
 
@@ -637,7 +637,7 @@ STEP_BUDGET :: u64(50_000_000)
 /// The checked form of function `f`: an instance of a generic function has the body
 /// produced for its arguments, once it is.
 pub def_of :: fn(s: ^const Sema, f: u32) -> tir.FnDef {
-    if d := s.inst_defs.get(f) { return d }
+    if d? := s.inst_defs.get(f) { return d }
     return s.defs[f]
 }
 
@@ -647,17 +647,17 @@ pub NO_FN :: u32(0xFFFF_FFFF)
 
 /// The generic function that `f` instantiates, or `f`.
 pub generic_of :: fn(s: ^const Sema, f: u32) -> u32 {
-    if inst := s.fns[f].instance { return inst.template }
+    if inst? := s.fns[f].instance { return inst.template }
     return f
 }
 
 /// The function whose frame holds the local that an upvar `levels` frames up from `f`
 /// names.
 pub frame_up :: fn(s: ^const Sema, f: u32, levels: u32) -> ?u32 {
-    cur := f
+    cur := f;
     for _ in 0..levels {
         if usize(cur) >= s.defs.len { return null }
-        cur = s.defs[cur].parent else return null
+        cur = s.defs[cur].parent or return null
     }
     return cur
 }
@@ -672,9 +672,9 @@ pub const_id :: fn(s: ^const Sema, span: source.Span, ty: Ty) -> ?u32 => s.const
 
 /// Registers a constant to evaluate when its value is needed.
 pub add_const :: fn(s: ^Sema, c: tir.ConstDef) -> u32 needs Alloc {
-    id := s.consts.len.to(u32)
-    s.consts.push(c)
-    s.const_ids.put((c.span, c.ty), id)
+    id := s.consts.len.to(u32);
+    s.consts.push(c);
+    s.const_ids.put((c.span, c.ty), id);
     return id
 }
 
@@ -716,28 +716,28 @@ pub CORE_EFFECTS :: [12]string("Out", "Err", "Env", "Alloc", "Sys", "In", "Clock
 /// Resolves the core library's ambient effects, as loading the prelude does, so that
 /// their ids come first.
 pub resolve_ambient :: fn(s: ^Sema) needs Load {
-    prelude := s.l.prelude else return
-    if d := s.l.lookup(prelude, "Yield") {
+    prelude := s.l.prelude or return;
+    if d? := s.l.lookup(prelude, "Yield") {
         if .Effect(e) := s.resolve_decl(d) { s.yield_effect = e }
     }
     for name in CORE_EFFECTS {
-        if d := s.l.lookup(prelude, name) { _ = s.resolve_decl(d) }
+        if d? := s.l.lookup(prelude, name) { _ = s.resolve_decl(d) }
     }
 }
 
 /// The generic type `name` of the core prelude, if it declares one.
 prelude_template :: fn(s: ^Sema, name: string) -> ?u32 needs Load {
-    prelude := s.l.prelude else return null
-    d := s.l.lookup(prelude, name) else return null
-    .GenericType(template) := s.resolve_decl(d) else return null
+    prelude := s.l.prelude or return null;
+    d := s.l.lookup(prelude, name) or return null;
+    .GenericType(template) := s.resolve_decl(d) else return null;
     return template
 }
 
 /// The effect `name` of the core prelude (`Out`, `Test`, ...), if it declares one.
 pub prelude_effect :: fn(s: ^Sema, name: string) -> ?types.EffectRef needs Load {
-    prelude := s.l.prelude else return null
-    d := s.l.lookup(prelude, name) else return null
-    .Effect(eff) := s.resolve_decl(d) else return null
+    prelude := s.l.prelude or return null;
+    d := s.l.lookup(prelude, name) or return null;
+    .Effect(eff) := s.resolve_decl(d) else return null;
     return types.EffectRef(eff: eff, args: empty_slice(types.GenericArg))
 }
 
@@ -746,23 +746,23 @@ pub range_template :: fn(s: ^Sema, inclusive: bool) -> ?u32 needs Load => s.prel
 
 /// The type argument of `t` if `t` is an instance of the prelude's generic type `name`.
 prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
-    .Adt(id, args) := s.tys.kind(t) else return null
-    template := s.prelude_template(name) else return null
+    .Adt(id, args) := s.tys.kind(t) else return null;
+    template := s.prelude_template(name) or return null;
     if s.tys.template(id) is not template or args.len is 0 { return null }
-    .Type(e) := args[0] else return null
+    .Type(e) := args[0] else return null;
     return e
 }
 
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
 pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
-    if e := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
-    if e := s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
+    if e? := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
+    if e? := s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
     return null
 }
 
 /// The default value of field `i` of struct `id`, if it has one.
 pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
-    exprs := s.adts[id].default_exprs
+    exprs := s.adts[id].default_exprs;
     if i >= exprs.len { return null }
     return exprs[i]
 }
@@ -770,7 +770,7 @@ pub field_default_expr :: fn(s: ^const Sema, id: u32, i: usize) -> ?^ast.Expr {
 /// Whether effect `eff` is one of the ambient effects the runtime serves (§12.9): those
 /// of the core library other than `Yield` and `Test`.
 pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
-    info := &s.effects[eff]
+    info := &s.effects[eff];
     if not s.l.modules[info.module].is_prelude { return false }
     return info.name is not "Test" and info.name in CORE_EFFECTS
 }
@@ -779,19 +779,19 @@ pub is_ambient :: fn(s: ^const Sema, eff: u32) -> bool {
 /// the function bodies: module by module in load order, each module's declarations in
 /// declaration order, then the checks that span declarations.
 pub resolve_declarations :: fn(s: ^Sema) needs Load {
-    done: usize = 0
+    done: usize = 0;
     while done < s.l.modules.len {
-        m := done
-        done += 1
+        m := done;
+        done += 1;
         if s.l.modules[m].is_prelude { continue }
         // Resolving may load modules and add declarations, but not to this module.
-        n := s.l.modules[m].scope.len
+        n := s.l.modules[m].scope.len;
         for i in 0..n {
             _ = s.resolve_decl(s.l.modules[m].scope[i].decl)
         }
     }
-    s.check_method_candidates()
-    s.l.check_import_cycles()
+    s.check_method_candidates();
+    s.l.check_import_cycles();
     s.check_pub_signatures()
 }
 
@@ -805,51 +805,51 @@ pub state :: fn(s: ^Sema, id: usize) -> DeclState needs Alloc {
 }
 
 set_state :: fn(s: ^Sema, id: usize, v: DeclState) needs Alloc {
-    _ = s.state(id)
+    _ = s.state(id);
     s.states[id] = v
 }
 
 /// The value of declaration `id`, resolving it the first time.
 pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     match s.state(id) {
-        .Done(v) => return v
+        .Done(v) => return v,
         .InProgress => {
             // `Link :: ?^Node` used by a field of `Node` while `Link` is being resolved:
             // `Node` is usable by now, so resolving the alias again succeeds. A real cycle
             // is found again on the second pass.
             if s.is_structural_alias(id) and id not in s.alias_reentry {
-                s.alias_reentry.push(id)
-                v := s.compute_decl(id)
-                if i := s.alias_reentry.items.index_of(id) { _ = s.alias_reentry.remove(i) }
+                s.alias_reentry.push(id);
+                v := s.compute_decl(id);
+                if i? := s.alias_reentry.items.index_of(id) { _ = s.alias_reentry.remove(i) }
                 return v
             }
-            s.report_cycle(id)
+            s.report_cycle(id);
             return .Error
         }
         .Unresolved => {}
     }
-    s.set_state(id, .InProgress)
-    s.resolving.push(id)
+    s.set_state(id, .InProgress);
+    s.resolving.push(id);
     // Its own errors are reported, whatever needed it.
-    quiet := s.quiet_untyped
-    s.quiet_untyped = false
-    defer s.quiet_untyped = quiet
+    quiet := s.quiet_untyped;
+    s.quiet_untyped = false;
+    defer s.quiet_untyped = quiet;
     // A declaration is resolved in its module's scope: the names of whatever needed it
     // first are not visible.
-    type_params := s.type_params
-    value_scope := s.value_scope
-    local_consts := s.local_consts
-    local_fns := s.local_fns
-    s.type_params = list(Scoped)
-    s.value_scope = list(ValueScoped)
-    s.local_consts = list(LocalConst)
-    s.local_fns = list(LocalFn)
-    v := s.compute_decl(id)
-    s.type_params = type_params
-    s.value_scope = value_scope
-    s.local_consts = local_consts
-    s.local_fns = local_fns
-    _ = s.resolving.pop()
+    type_params := s.type_params;
+    value_scope := s.value_scope;
+    local_consts := s.local_consts;
+    local_fns := s.local_fns;
+    s.type_params = list(Scoped);
+    s.value_scope = list(ValueScoped);
+    s.local_consts = list(LocalConst);
+    s.local_fns = list(LocalFn);
+    v := s.compute_decl(id);
+    s.type_params = type_params;
+    s.value_scope = value_scope;
+    s.local_consts = local_consts;
+    s.local_fns = local_fns;
+    _ = s.resolving.pop();
     // A cycle report may already have marked this declaration as failed.
     if s.states[id] is .InProgress { s.states[id] = .Done(v) }
     if .Done(r) := s.states[id] { return r }
@@ -860,45 +860,45 @@ pub resolve_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
 /// optional, array or function type syntax; resolving one has no side effects, so it may
 /// be done twice.
 is_structural_alias :: fn(s: ^const Sema, id: usize) -> bool {
-    d := &s.l.decls[id]
+    d := &s.l.decls[id];
     if d.item.attrs.len > 0 { return false }
-    .Binding(b) := d.item.kind else return false
+    .Binding(b) := d.item.kind else return false;
     if b.ty is not null { return false }
     return match b.init.kind {
-        .OptionalType(_), .PtrType(_), .SliceType(_), .ManyPtrType(_), .ArrayType(_), .ErrorUnionType(_), .FnType(_) => true
-        _ => false
+        .OptionalType(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ArrayType(_) => .ErrorUnionType(_) => .FnType(_) => true,
+        _ => false,
     }
 }
 
 report_cycle :: fn(s: ^Sema, id: usize) needs Alloc {
-    start := s.resolving.items.index_of(id) else 0
-    cycle := s.resolving[start..]
-    names := list(string)
+    start := s.resolving.items.index_of(id) or 0;
+    cycle := s.resolving[start..];
+    names := list(string);
     for d in cycle { names.push(str.format("`{}`", s.l.decls[d].name.name)) }
-    span := s.l.decls[id].name.span
-    d := diag.error(span, str.format("dependency cycle between declarations: {}", str.join(names.items, " -> ")))
+    span := s.l.decls[id].name.span;
+    d := diag.error(span, str.format("dependency cycle between declarations: {}", str.join(names.items, " -> ")));
     for c in cycle[1..] { d.add_label(s.l.decls[c].name.span, "part of the cycle") }
-    s.emit(d)
+    s.emit(d);
     for c in cycle { s.set_state(c, .Done(.Error)) }
 }
 
 compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
-    decl := s.l.decls[id]
-    item := decl.item
-    module := decl.module
-    name := decl.name
-    .Binding(b) := item.kind else return .Error
-    global := false
-    thread_local := false
-    fuel: ?u64 = null
-    hints: ?ast.Attribute = null
-    inline := false
-    hint_set := FnHint(fn_id: 0, inline: null, cold: false, fast_math: false)
-    align_attr: ?ast.Attribute = null
-    export: ?(sym: string, span: source.Span) = null
-    callconv: ?(win64: bool, span: source.Span) = null
-    trap_hook: ?source.Span = null
-    contracts := list(ast.Attribute)
+    decl := s.l.decls[id];
+    item := decl.item;
+    module := decl.module;
+    name := decl.name;
+    .Binding(b) := item.kind else return .Error;
+    global := false;
+    thread_local := false;
+    fuel: ?u64 = null;
+    hints: ?ast.Attribute = null;
+    inline := false;
+    hint_set := FnHint(fn_id: 0, inline: null, cold: false, fast_math: false);
+    align_attr: ?ast.Attribute = null;
+    export: ?(sym: string, span: source.Span) = null;
+    callconv: ?(win64: bool, span: source.Span) = null;
+    trap_hook: ?source.Span = null;
+    contracts := list(ast.Attribute);
     for attr in item.attrs {
         match attr.name.name {
             "global" => { global = true }
@@ -913,11 +913,11 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
             "thread_local" => { thread_local = true }
             // `#fuel(n)` raises the step budget of this declaration's evaluations (§17.3).
             "fuel" => {
-                ok := false
-                if args := attr.args and args.len is 1 {
-                    if r := s.try_untyped(module, &args[0]) and .Ok(.Int(i)) := r and i.is_positive() {
-                        if n := i.to_u64() {
-                            fuel = n
+                ok := false;
+                if args? := attr.args and args.len is 1 {
+                    if r? := s.try_untyped(module, &args[0]) and .Ok(.Int(i)) := r and i.is_positive() {
+                        if n? := i.to_u64() {
+                            fuel = n;
                             ok = true
                         }
                     }
@@ -925,27 +925,27 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
                 if not ok { s.error(attr.span, "`#fuel(n)` takes a positive integer constant") }
             }
             "export" => {
-                ok := false
-                if args := attr.args and args.len is 1 and .Str(lit) := args[0].kind {
+                ok := false;
+                if args? := attr.args and args.len is 1 and .Str(lit) := args[0].kind {
                     if not lit.bytes.utf8_valid() { s.unsupported(args[0].span, "symbol names with special characters") }
-                    export = (sym: lit.bytes, span: attr.span)
+                    export = (sym: lit.bytes, span: attr.span);
                     ok = true
                 }
                 if not ok { s.error(attr.span, "`#export` takes the symbol name: `#export(\"sym\")`") }
             }
             "trap_hook" => {
-                if args := attr.args and args.len > 0 { s.error(attr.span, "`#trap_hook` takes no arguments") }
+                if args? := attr.args and args.len > 0 { s.error(attr.span, "`#trap_hook` takes no arguments") }
                 trap_hook = attr.span
             }
             "callconv" => {
                 if callconv is not null { s.error(attr.span, "a function has one calling convention") }
-                callconv = null
-                if w := s.callconv_attr(&attr) { callconv = (win64: w, span: attr.span) }
+                callconv = null;
+                if w? := s.callconv_attr(&attr) { callconv = (win64: w, span: attr.span) }
             }
             // Inlining hints (§11.10) do not change the meaning of a program.
-            "inline", "noinline", "cold", "fast_math" => {
+            "inline" => "noinline" => "cold" => "fast_math" => {
                 if attr.name.name in ("inline", "noinline") {
-                    inline = attr.name.name is "inline"
+                    inline = attr.name.name is "inline";
                     hint_set.inline = inline
                 } else if attr.name.name is "cold" {
                     hint_set.cold = true
@@ -955,79 +955,79 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
                 hints = attr
             }
             // Read by `gamma lint`.
-            "allow" => s.check_allow_attr(&attr)
+            "allow" => s.check_allow_attr(&attr),
             // Contracts on what a call does to its arguments' memory (§15.7).
-            "tied", "invalidates" => contracts.push(attr)
+            "tied" => "invalidates" => contracts.push(attr),
             // Uses of the declaration warn.
             "deprecated" => {
-                ok := true
-                if args := attr.args {
+                ok := true;
+                if args? := attr.args {
                     ok = args.len is 1 and args[0].kind is .Str(_)
                 }
                 if not ok { s.error(attr.span, "`#deprecated` takes an optional message: `#deprecated(\"use g\")`") }
             }
-            "packed", "bits", "c_union" => s.error(attr.span, str.format("`#{}` goes directly before a `struct` or `union` literal (§20.2)", attr.name.name))
-            "link_name" => s.error(attr.span, "`#link_name` applies to a member of a `foreign` block (§19.2)")
-            other => s.error(attr.span, str.format("unknown attribute `#{}` (§20.2)", other))
+            "packed" => "bits" => "c_union" => s.error(attr.span, str.format("`#{}` goes directly before a `struct` or `union` literal (§20.2)", attr.name.name)),
+            "link_name" => s.error(attr.span, "`#link_name` applies to a member of a `foreign` block (§19.2)"),
+            other => s.error(attr.span, str.format("unknown attribute `#{}` (§20.2)", other)),
         }
     }
     if thread_local and not global { s.error(name.span, "`#thread_local` applies only to a `#global`") }
-    global_align: ?u64 = null
-    if a := align_attr {
+    global_align: ?u64 = null;
+    if a? := align_attr {
         if global {
             global_align = s.attr_power_of_two(module, &a)
         } else {
             s.error(a.span, "`#align` goes directly before a `struct` or `union` literal, or on a `#global` (§20.2)")
         }
     }
-    v: DeclValue = .Error
-    saved_fuel := s.fuel
-    s.fuel = fuel else STEP_BUDGET
+    v: DeclValue = .Error;
+    saved_fuel := s.fuel;
+    s.fuel = fuel or STEP_BUDGET;
     if global {
-        v = s.declare_global(module, name, &b)
+        v = s.declare_global(module, name, &b);
         if .Global(ty) := v {
             s.globals.push(GlobalInfo(decl: id, name: name.name, ty: ty, module: module, init: b.init, thread_local: thread_local, link_name: null, align: global_align))
         }
     } else {
         v = s.compute_binding(id, module, name, &b)
     }
-    s.fuel = saved_fuel
-    if c := callconv {
+    s.fuel = saved_fuel;
+    if c? := callconv {
         match v {
-            .Fn(f) => s.apply_callconv(f, c.win64, c.span)
+            .Fn(f) => s.apply_callconv(f, c.win64, c.span),
             .Error => {}
-            _ => s.error(c.span, "`#callconv` applies only to a function, a foreign function or a `^fn` type")
+            _ => s.error(c.span, "`#callconv` applies only to a function, a foreign function or a `^fn` type"),
         }
     }
-    if h := hints {
+    if h? := hints {
         if .Fn(f) := v and inline { s.inline_fns.push(InlineFn(fn_id: f, span: h.span)) }
         if .Fn(f) := v {
-            hint_set.fn_id = f
+            hint_set.fn_id = f;
             s.fn_hints.push(hint_set)
         }
         if v is not .Fn(_) and v is not .Error {
             s.error(h.span, str.format("`#{}` applies only to a function (§20.2)", h.name.name))
         }
     }
-    if span := trap_hook {
+    if span? := trap_hook {
         match v {
-            .Fn(f) => s.trap_hook_fn(f, span)
+            .Fn(f) => s.trap_hook_fn(f, span),
             .Error => {}
-            _ => s.error(span, "`#trap_hook` applies only to a function")
+            _ => s.error(span, "`#trap_hook` applies only to a function"),
         }
     }
-    if e := export {
+    if e? := export {
         match v {
-            .Fn(f) => s.export_fn(f, e.sym, e.span)
+            .Fn(f) => s.export_fn(f, e.sym, e.span),
             .Error => {}
-            _ => s.error(e.span, "`#export` applies only to a function")
+            _ => s.error(e.span, "`#export` applies only to a function"),
         }
     }
     for attr in contracts {
         match v {
-            .Fn(f) => s.apply_contract(f, &attr)
+            .Fn(f) => s.apply_contract(f, &attr),
             .Error => {}
-            _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name))
+            _ => s.error(attr.span, str.format("`#{}` applies only to a function (§15.7)", attr.name.name)),
         }
     }
     return v
@@ -1037,82 +1037,82 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
 /// parameter that holds a pointer, or a value that holds one; `#tied` names one, and the
 /// function must return a value that can hold a pointer.
 apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
-    tied := attr.name.name is "tied"
-    usage := if tied { "`#tied` names the parameter the result points into: `#tied(l)`" } else { "`#invalidates` names the parameters whose memory a call may free or move: `#invalidates(l)`" }
-    args := attr.args else {
-        s.error(attr.span, usage)
+    tied := attr.name.name is "tied";
+    usage := if tied { "`#tied` names the parameter the result points into: `#tied(l)`" } else { "`#invalidates` names the parameters whose memory a call may free or move: `#invalidates(l)`" };
+    args := attr.args or {
+        s.error(attr.span, usage);
         return
-    }
+    };
     if args.len is 0 or (tied and args.len > 1) {
-        s.error(attr.span, usage)
+        s.error(attr.span, usage);
         return
     }
-    sig := &s.fns[f]
+    sig := &s.fns[f];
     if tied and sig.tied is not null { s.error(attr.span, "a function has one `#tied` parameter (§15.7)") }
-    places := list(ContractPlace)
-    places.extend(sig.inval_places)
+    places := list(ContractPlace);
+    places.extend(sig.inval_places);
     for a in args {
         // `p` or a field path `p.f.g` (the fields of what `p` points to, or of `p`).
-        names := list(ast.Ident)
-        cur: ^const ast.Expr = &a
+        names := list(ast.Ident);
+        cur: ^const ast.Expr = &a;
         while .Field(base, name) := cur.kind {
-            names.insert(0, name)
+            names.insert(0, name);
             cur = base
         }
         .Ident(id) := cur.kind else {
-            s.error(a.span, usage)
+            s.error(a.span, usage);
             continue
-        }
-        found: ?u32 = null
+        };
+        found: ?u32 = null;
         for i, p in enumerate(sig.params) {
             if p.name is id.name and p.generic is null and not p.rest { found = i.to(u32) }
         }
-        i := found else {
-            s.error(a.span, str.format("`{}` is not a parameter of `{}` (§15.7)", id.name, sig.name))
+        i := found or {
+            s.error(a.span, str.format("`{}` is not a parameter of `{}` (§15.7)", id.name, sig.name));
             continue
-        }
+        };
         // Follow the field path from what the parameter points to (or from the struct).
-        path := list(u32)
-        at := sig.params[i].ty
+        path := list(u32);
+        at := sig.params[i].ty;
         if .Ptr(_, inner) := s.tys.kind(at) and names.len > 0 { at = inner }
-        bad := false
+        bad := false;
         for n in names {
-            fields := s.struct_fields(at) else {
-                s.error(n.span, str.format("a contract's field path goes through structs, but `{}` is not one (§15.7)", s.show(at)))
-                bad = true
+            fields := s.struct_fields(at) or {
+                s.error(n.span, str.format("a contract's field path goes through structs, but `{}` is not one (§15.7)", s.show(at)));
+                bad = true;
                 break
-            }
-            k: ?usize = null
+            };
+            k: ?usize = null;
             for j, fd in enumerate(fields) {
                 if fd.name is n.name { k = j }
             }
-            j := k else {
-                s.error(n.span, str.format("type `{}` has no field `{}`", s.show(at), n.name))
-                bad = true
+            j := k or {
+                s.error(n.span, str.format("type `{}` has no field `{}`", s.show(at), n.name));
+                bad = true;
                 break
-            }
-            path.push(j.to(u32))
+            };
+            path.push(j.to(u32));
             at = fields[j].ty
         }
         if bad { continue }
-        tb := list(u8)
-        tb.extend(id.name)
+        tb := list(u8);
+        tb.extend(id.name);
         for n in names {
-            tb.push('.')
+            tb.push('.');
             tb.extend(n.name)
         }
-        text: string = tb.items
+        text: string = tb.items;
         if not s.holds_pointer(at) {
-            s.error(a.span, str.format("`{}` is a `{}`, which holds no pointer (§15.7)", text, s.show(at)))
+            s.error(a.span, str.format("`{}` is a `{}`, which holds no pointer (§15.7)", text, s.show(at)));
             continue
         }
         if tied {
             if not s.holds_pointer(sig.ret) { s.error(attr.span, str.format("`#tied` needs a result that can hold a pointer, but `{}` returns `{}` (§15.7)", sig.name, s.show(sig.ret))) }
-            sig.tied = i
-            sig.tied_path = path.items
+            sig.tied = i;
+            sig.tied_path = path.items;
             sig.tied_text = text
         } else if i < 64 {
-            sig.invalidates |= u64(1) << i
+            sig.invalidates |= u64(1) << i;
             places.push(ContractPlace(param: i, path: path.items, text: text))
         }
     }
@@ -1120,7 +1120,7 @@ apply_contract :: fn(s: ^Sema, f: u32, attr: ^const ast.Attribute) needs Alloc {
 }
 
 check_allow_attr :: fn(s: ^Sema, attr: ^const ast.Attribute) needs Alloc {
-    args := attr.args else empty_slice(ast.Expr)
+    args := attr.args or empty_slice(ast.Expr);
     if args.len is 0 { s.error(attr.span, "`#allow` takes the names of lint rules: `#allow(\"unused-parameter\")`") }
     for a in args {
         if a.kind is not .Str(_) { s.error(a.span, "`#allow` takes the names of lint rules as string literals") }
@@ -1131,24 +1131,24 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
     if b.kind is .Var {
         if b.init.kind is .Import(_) {
             // The loader reports it.
-            s.l.resolve_import(id)
+            s.l.resolve_import(id);
             return .Error
         }
-        e := diag.error(b.span, "top-level bindings are immutable; use `::` (mutable storage needs `#global`)")
+        e := diag.error(b.span, "top-level bindings are immutable; use `::` (mutable storage needs `#global`)");
         // `x := v` becomes `x :: v`.
-        between := source.Span(file: b.span.file, lo: name.span.hi, hi: b.init.span.lo)
-        text := s.l.sm.file(between.file).text[between.lo..between.hi]
+        between := source.Span(file: b.span.file, lo: name.span.hi, hi: b.init.span.lo);
+        text := s.l.sm.file(between.file).text[between.lo..between.hi];
         if b.ty is null and str.trim(text) is ":=" { e.add_fix("write `::`", between, " :: ") }
-        s.emit(e)
+        s.emit(e);
         return .Error
     }
-    init := b.init
+    init := b.init;
     match init.kind {
         .Import(_) => {
-            s.l.resolve_import(id)
+            s.l.resolve_import(id);
             return match s.l.decls[id].state {
-                .Module(m) => DeclValue.Module(m)
-                _ => DeclValue.Error
+                .Module(m) => DeclValue.Module(m),
+                _ => DeclValue.Error,
             }
         }
         .Foreign(blk) => if b.ty is null { return s.declare_foreign(module, name, blk) }
@@ -1157,27 +1157,27 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
         // `Io :: Fs + Alloc`: a named effect set (§12.3).
         .Binary(.Add(.Checked), _, _) => {
             if b.ty is null and s.is_effect_sum(module, init) {
-                set := s.resolve_effect_set(module, effect_terms(init))
+                set := s.resolve_effect_set(module, effect_terms(init));
                 if has_splice(set) {
-                    s.error(init.span, "a named effect set cannot contain an effect-set parameter")
+                    s.error(init.span, "a named effect set cannot contain an effect-set parameter");
                     return .Error
                 }
                 return .EffectSet(set)
             }
         }
         .Handler(_) => {
-            s.error(init.span, "a handler literal cannot be a top-level declaration; bind it inside a function, or declare a handler for a type with `handler E for T { … }` (§12.6)")
+            s.error(init.span, "a handler literal cannot be a top-level declaration; bind it inside a function, or declare a handler for a type with `handler E for T { … }` (§12.6)");
             return .Error
         }
-        .Struct(_), .Union(_) => {
+        .Struct(_) => .Union(_) => {
             if b.ty is null {
-                ty := s.declare_adt(module, id, name.name, init)
+                ty := s.declare_adt(module, id, name.name, init);
                 return if s.tys.is_error(ty) { DeclValue.Error } else { DeclValue.Type(ty) }
             }
         }
         .Attributed(_, inner) => {
             if b.ty is null and inner.kind in (.Struct(_), .Union(_)) {
-                ty := s.declare_adt(module, id, name.name, init)
+                ty := s.declare_adt(module, id, name.name, init);
                 return if s.tys.is_error(ty) { DeclValue.Error } else { DeclValue.Type(ty) }
             }
         }
@@ -1185,10 +1185,10 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
     }
     // An untyped constant expression?
     if b.ty is null {
-        if r := s.try_untyped(module, init) {
+        if r? := s.try_untyped(module, init) {
             return match r {
-                .Ok(v) => DeclValue.Untyped(v)
-                .Failed => DeclValue.Error
+                .Ok(v) => DeclValue.Untyped(v),
+                .Failed => DeclValue.Error,
             }
         }
     }
@@ -1199,46 +1199,46 @@ compute_binding :: fn(s: ^Sema, id: usize, module: usize, name: ast.Ident, b: ^c
 declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^ast.Expr, init: ^const ast.Expr) -> DeclValue needs Load {
     if annot is null {
         // A name for another declaration (§3.5): `mk :: shapes.make`, `Map :: HashMap`.
-        if found := s.aliased_decl(module, init) {
-            d := found.decl else return .Error
-            v := s.resolve_decl(d)
+        if found? := s.aliased_decl(module, init) {
+            d := found.decl or return .Error;
+            v := s.resolve_decl(d);
             match v {
-                .Const(_), .Global(_) => {}
-                _ => return v
+                .Const(_) => .Global(_) => {}
+                _ => return v,
             }
         }
         // `Ev :: Events(Msg)`: an instantiation of a generic effect.
         if .Call(callee, _, _) := init.kind {
-            if found := s.aliased_decl(module, callee) {
-                if d := found.decl {
+            if found? := s.aliased_decl(module, callee) {
+                if d? := found.decl {
                     if s.resolve_decl(d) is .Effect(_) {
-                        r := s.resolve_effect_ref(module, init) else return .Error
+                        r := s.resolve_effect_ref(module, init) or return .Error;
                         return .EffectInst(r)
                     }
                 }
             }
         }
         if s.looks_like_type(module, init) {
-            ty := s.resolve_type(module, init)
+            ty := s.resolve_type(module, init);
             return if s.tys.is_error(ty) { DeclValue.Error } else { DeclValue.Type(ty) }
         }
     }
-    expected: ?Ty = null
-    if a := annot { expected = s.resolve_type(module, a) }
-    if t := expected and s.tys.is_error(t) { return .Error }
+    expected: ?Ty = null;
+    if a? := annot { expected = s.resolve_type(module, a) }
+    if t? := expected and s.tys.is_error(t) { return .Error }
     // What gamma can type without checking it as an expression is evaluated when its
     // value is needed; anything else is checked and evaluated now (§17.2).
-    if hook := s.eval_hook and s.const_check(module, init, expected) is null {
-        id := hook(s, module, init, expected, name.name, name.span) else return .Error
+    if hook? := s.eval_hook and s.const_check(module, init, expected) is null {
+        id := hook(s, module, init, expected, name.name, name.span) or return .Error;
         return .Const(s.consts[id].ty)
     }
-    ty := s.const_type(module, init, expected) else return .Error
+    ty := s.const_type(module, init, expected) or return .Error;
     if s.eval_hook is not null {
         _ = s.add_const(tir.ConstDef(name: name.name, span: name.span, ty: ty, module: module, ast: init, expected: expected, fuel: s.fuel))
     }
     if s.tys.is_error(ty) { return .Error }
-    if bad := s.non_constant_part(ty) {
-        s.error(init.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ty), s.show(bad)))
+    if bad? := s.non_constant_part(ty) {
+        s.error(init.span, str.format("a constant cannot hold `{}`, which contains `{}` (§17.4)", s.show(ty), s.show(bad)));
         return .Error
     }
     return .Const(ty)
@@ -1248,44 +1248,44 @@ declare_const_or_type :: fn(s: ^Sema, module: usize, name: ast.Ident, annot: ?^a
 /// alias declaration. `decl` is `null` if `name` is missing from or private to module `m`
 /// (reported).
 AliasTarget :: struct {
-    decl: ?usize
+    decl: ?usize,
 }
 
 aliased_decl :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ?AliasTarget needs Load {
     match e.kind {
         .Ident(id) => {
-            d := s.lookup_module_name(module, id.name) else return null
+            d := s.lookup_module_name(module, id.name) or return null;
             return AliasTarget(decl: d)
         }
-        .Paren(inner) => return s.aliased_decl(module, inner)
+        .Paren(inner) => return s.aliased_decl(module, inner),
         .Field(base, name) => {
-            m := s.module_named(module, base) else return null
+            m := s.module_named(module, base) or return null;
             return AliasTarget(decl: s.module_member(m, name, module))
         }
-        _ => return null
+        _ => return null,
     }
 }
 
 /// The part of a type that a constant may not contain (§17.4): mutable pointers,
 /// `rawptr`, continuations, and allocator handles.
 pub non_constant_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
-    bad: ?Ty = null
+    bad: ?Ty = null;
     s.walk(t, fn(x: Ty) {
         is_bad := match s.tys.kind(x) {
-            .Ptr(c, _), .ManyPtr(c, _), .Slice(c, _) => not c
-            .Rawptr, .Cont(_) => true
-            .Adt(id, _) => s.tys.adt_name(id) is "Allocator"
-            _ => false
-        }
+            .Ptr(c, _) => .ManyPtr(c, _) => .Slice(c, _) => not c,
+            .Rawptr => .Cont(_) => true,
+            .Adt(id, _) => s.tys.adt_name(id) is "Allocator",
+            _ => false,
+        };
         if is_bad and bad is null { bad = x }
-    })
+    });
     return bad
 }
 
 /// Calls `f` on `t` and every type it is built from (not through definitions).
 pub walk :: fn(s: ^const Sema, t: Ty, f: fn(t: Ty)) {
-    f(t)
-    k := s.tys.kind(t)
+    f(t);
+    k := s.tys.kind(t);
     types.for_each_component(&k, fn(c: Ty) { s.walk(c, f) })
 }
 
@@ -1297,14 +1297,14 @@ pub walk :: fn(s: ^const Sema, t: Ty, f: fn(t: Ty)) {
 /// has type `first`, as a method candidate of that type if the type is declared in
 /// `module`. A struct may not have both a field and a method candidate named alike (§7.10).
 declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: Ty) needs Alloc {
-    t := first
+    t := first;
     if .Ptr(_, p) := s.tys.kind(first) { t = p }
-    .Adt(adt, _) := s.tys.kind(t) else return
+    .Adt(adt, _) := s.tys.kind(t) else return;
     if s.adts[adt].module is not module { return }
     if .Struct(def) := s.adts[adt].kind {
         for f in def.fields {
             if f.name is name.name {
-                s.error(name.span, str.format("`{}` has a field `{}`, so a method of that name could never be called (§7.10)", s.show(t), name.name))
+                s.error(name.span, str.format("`{}` has a field `{}`, so a method of that name could never be called (§7.10)", s.show(t), name.name));
                 break
             }
         }
@@ -1315,22 +1315,22 @@ declare_method_candidate :: fn(s: ^Sema, module: usize, name: ast.Ident, first: 
 /// Reports a type with two method candidates of one name (§7.10).
 check_method_candidates :: fn(s: ^Sema) needs Alloc {
     // The first candidate of each type and name.
-    seen := hash_map.hash_map((u32, string), source.Span)
-    defer seen.deinit()
+    seen := hash_map.hash_map((u32, string), source.Span);
+    defer seen.deinit();
     for c in s.method_candidates {
-        f := seen.get((c.adt, c.name)) else {
-            seen.put((c.adt, c.name), c.span)
+        f := seen.get((c.adt, c.name)) or {
+            seen.put((c.adt, c.name), c.span);
             continue
-        }
+        };
         // Report at the later declaration.
-        at := c.span
-        other := f
+        at := c.span;
+        other := f;
         if c.span.file < f.file or (c.span.file is f.file and c.span.lo < f.lo) {
-            at = f
+            at = f;
             other = c.span
         }
-        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts[c.adt].name, c.name))
-        d.add_label(other, "the other candidate")
+        d := diag.error(at, str.format("`{}` would have two methods named `{}`: a method call must find exactly one (§7.10)", s.adts[c.adt].name, c.name));
+        d.add_label(other, "the other candidate");
         s.emit(d)
     }
     s.method_candidates.clear()
@@ -1340,20 +1340,20 @@ check_method_candidates :: fn(s: ^Sema) needs Alloc {
 /// (§3.3).
 check_pub_signatures :: fn(s: ^Sema) needs Alloc {
     for i in 0..s.l.decls.len {
-        d := &s.l.decls[i]
-        vis := d.item.vis
+        d := &s.l.decls[i];
+        vis := d.item.vis;
         if vis is .Private or d.item.kind is not .Binding(_) { continue }
         if i >= s.states.len { continue }
-        .Done(v) := s.states[i] else continue
+        .Done(v) := s.states[i] else continue;
         // Each mentioned type with the visibility it needs.
-        tys := list(Mention)
+        tys := list(Mention);
         match v {
             .Fn(f) => {
-                sig := &s.fns[f]
+                sig := &s.fns[f];
                 for p in sig.params {
                     if p.generic is null { tys.push(Mention(ty: p.ty, need: vis)) }
                 }
-                tys.push(Mention(ty: sig.ret, need: vis))
+                tys.push(Mention(ty: sig.ret, need: vis));
                 effect_arg_tys(sig.effects.effects, vis, &tys)
             }
             .Effect(e) => {
@@ -1364,8 +1364,8 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
                     tys.push(Mention(ty: op.ret, need: vis))
                 }
             }
-            .EffectInst(r) => effect_arg_tys([1]EffectRef(r)[..], vis, &tys)
-            .EffectSet(set) => effect_arg_tys(set.effects, vis, &tys)
+            .EffectInst(r) => effect_arg_tys([1]EffectRef(r)[..], vis, &tys),
+            .EffectSet(set) => effect_arg_tys(set.effects, vis, &tys),
             .Type(t) => {
                 if .Adt(id, _) := s.tys.kind(t) and s.adts[id].decl is i {
                     s.adt_field_tys(id, vis, &tys)
@@ -1376,14 +1376,14 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
             .GenericType(id) => {
                 if s.adts[id].decl is i { s.adt_field_tys(id, vis, &tys) }
             }
-            .Const(t), .Global(t) => tys.push(Mention(ty: t, need: vis))
+            .Const(t) => .Global(t) => tys.push(Mention(ty: t, need: vis)),
             _ => {}
         }
         for m in tys {
-            if h := s.hidden_part(m.ty, m.need) {
-                what := if vis is .Package { "pub(package)" } else { "pub" }
-                kind := if h.vis is .Package { "`pub(package)`" } else { "private" }
-                s.error(d.name.span, str.format("the `{}` declaration `{}` mentions the {} type `{}` (§3.3)", what, d.name.name, kind, s.show(h.ty)))
+            if h? := s.hidden_part(m.ty, m.need) {
+                what := if vis is .Package { "pub(package)" } else { "pub" };
+                kind := if h.vis is .Package { "`pub(package)`" } else { "private" };
+                s.error(d.name.span, str.format("the `{}` declaration `{}` mentions the {} type `{}` (§3.3)", what, d.name.name, kind, s.show(h.ty)));
                 break
             }
         }
@@ -1392,8 +1392,8 @@ check_pub_signatures :: fn(s: ^Sema) needs Alloc {
 
 /// A type that a declaration's signature mentions, and the visibility it needs.
 Mention :: struct {
-    ty: Ty
-    need: ast.Visibility
+    ty: Ty,
+    need: ast.Visibility,
 }
 
 effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(Mention)) needs Alloc {
@@ -1408,10 +1408,10 @@ effect_arg_tys :: fn(refs: []const EffectRef, need: ast.Visibility, tys: ^List(M
 /// needing at most the visibility `vis` of the struct, or of the payloads of a union.
 adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
     match s.adts[id].kind {
-        .Struct(def) => push_field_tys(def.fields, vis, tys)
-        .CUnion(fields) => push_field_tys(fields, vis, tys)
+        .Struct(def) => push_field_tys(def.fields, vis, tys),
+        .CUnion(fields) => push_field_tys(fields, vis, tys),
         .Union(_, variants) => for v in variants {
-            if p := v.payload { tys.push(Mention(ty: p, need: vis)) }
+            if p? := v.payload { tys.push(Mention(ty: p, need: vis)) }
         }
     }
 }
@@ -1419,7 +1419,7 @@ adt_field_tys :: fn(s: ^const Sema, id: u32, vis: ast.Visibility, tys: ^List(Men
 push_field_tys :: fn(fields: []const FieldDef, vis: ast.Visibility, tys: ^List(Mention)) needs Alloc {
     for f in fields {
         if f.vis is .Private { continue }
-        need := if f.vis.tag() < vis.tag() { f.vis } else { vis }
+        need := if f.vis.tag() < vis.tag() { f.vis } else { vis };
         tys.push(Mention(ty: f.ty, need: need))
     }
 }
@@ -1427,16 +1427,16 @@ push_field_tys :: fn(fields: []const FieldDef, vis: ast.Visibility, tys: ^List(M
 /// The first type in `t` that a declaration less visible than `need` names, with that
 /// declaration's visibility.
 hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?(ty: Ty, vis: ast.Visibility) {
-    found: ?(ty: Ty, vis: ast.Visibility) = null
+    found: ?(ty: Ty, vis: ast.Visibility) = null;
     s.walk(t, fn(x: Ty) {
         if found is null {
             if .Adt(id, _) := s.tys.kind(x) {
-                if d := s.adts[s.tys.template(id)].decl {
-                    vis := s.l.decls[d].item.vis
+                if d? := s.adts[s.tys.template(id)].decl {
+                    vis := s.l.decls[d].item.vis;
                     if vis.tag() < need.tag() { found = (ty: x, vis: vis) }
                 }
             }
         }
-    })
+    });
     return found
 }

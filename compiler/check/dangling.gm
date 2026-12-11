@@ -2,7 +2,7 @@
 // where it certainly outlives the local, which is a compile error. The cases where it only
 // may are the `dangling-address` lint; they are followed all the same, so that each
 // address is judged once, as there.
-
+// syntax: revised
 /// How long a place lives, as the depth of the scope that holds it; storage reached
 /// through a pointer, a slice or a global outlives every scope of the function.
 OUTER :: -1i64
@@ -12,21 +12,21 @@ UNKNOWN :: -2i64
 /// Reports the addresses kept where they certainly outlive their local, in every function
 /// but the instances of generic ones, which repeat their template's.
 check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
-    found := list(Dangling)
+    found := list(Dangling);
     for i in 0..s.defs.len {
         if s.fns[i].instance is not null { continue }
-        def := &s.defs[i]
-        body := def.body else continue
-        depth := list(i64)
+        def := &s.defs[i];
+        body := def.body or continue;
+        depth := list(i64);
         for _ in def.locals { depth.push(UNKNOWN) }
         for p in def.params { depth[p] = 0 }
-        w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
+        w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span));
         w.d_expr(body, true)
     }
     for f in found {
         if not f.certain { continue }
-        d := diag.error(f.span, dangling_message(f.name, f.why))
-        add_dangling_notes(&d, f.name, f.local)
+        d := diag.error(f.span, dangling_message(f.name, f.why));
+        add_dangling_notes(&d, f.name, f.local);
         s.emit(d)
     }
 }
@@ -34,90 +34,90 @@ check_dangling_addresses :: fn(s: ^Sema) needs Alloc {
 /// The addresses in the body of function `f` that only may dangle, which the
 /// `dangling-address` lint reports.
 pub possible_dangling_addresses :: fn(s: ^Sema, f: usize) -> List(Dangling) needs Alloc {
-    found := list(Dangling)
-    def := &s.defs[f]
-    body := def.body else return found
-    depth := list(i64)
+    found := list(Dangling);
+    def := &s.defs[f];
+    body := def.body or return found;
+    depth := list(i64);
     for _ in def.locals { depth.push(UNKNOWN) }
     for p in def.params { depth[p] = 0 }
-    w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span))
-    w.d_expr(body, true)
+    w := DWalk(s: s, def: def, depth: depth, cur: 0, out: &found, reported: list(source.Span));
+    w.d_expr(body, true);
     return found
 }
 
 /// The label and note of a dangling address of `name`, declared at `local`.
 pub add_dangling_notes :: fn(d: ^diag.Diagnostic, name: string, local: source.Span) needs Alloc {
     if name is TEMP_ARRAY {
-        d.add_label(local, "this array lives until the end of the block of the statement it is in")
-        d.add_note("a temporary array used as a slice is held until the end of its block (§15.1); put it in a variable that lives long enough")
+        d.add_label(local, "this array lives until the end of the block of the statement it is in");
+        d.add_note("a temporary array used as a slice is held until the end of its block (§15.1); put it in a variable that lives long enough");
         return
     }
-    d.add_label(local, str.format("`{}` lives until the end of its scope", name))
+    d.add_label(local, str.format("`{}` lives until the end of its scope", name));
     d.add_note("a loop variable or a pattern binding is a copy, whose storage is gone or reused after its scope (§15.1); point into the original (`&items[i]`), or keep the value instead")
 }
 
 pub dangling_message :: fn(name: string, why: string) -> string needs Alloc {
     if name is TEMP_ARRAY {
         return match why {
-            "stored" => "this slice of a temporary array is stored where it outlives the array"
-            "returned" => "this slice of a temporary array is returned, but the array ends with the call"
-            _ => "this slice of a temporary array is passed to a call that may keep it after the array ends"
+            "stored" => "this slice of a temporary array is stored where it outlives the array",
+            "returned" => "this slice of a temporary array is returned, but the array ends with the call",
+            _ => "this slice of a temporary array is passed to a call that may keep it after the array ends",
         }
     }
     return match why {
-        "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name)
-        "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name)
-        _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name)
+        "stored" => str.format("this address of `{}` is stored where it outlives `{}`", name, name),
+        "returned" => str.format("this address of `{}` is returned, but `{}` ends with the call", name, name),
+        _ => str.format("this address of `{}` is passed to a call that may keep it after `{}` ends", name, name),
     }
 }
 
 /// An address of local `name` (declared at `local`), taken at `span`, kept as `why` says.
 pub Dangling :: struct {
-    pub span: source.Span
-    pub name: string
-    pub local: source.Span
-    pub why: string
-    pub certain: bool
+    pub span: source.Span,
+    pub name: string,
+    pub local: source.Span,
+    pub why: string,
+    pub certain: bool,
 }
 
 DWalk :: struct {
-    s: ^Sema
-    def: ^const tir.FnDef
+    s: ^Sema,
+    def: ^const tir.FnDef,
     /// The scope depth of each local declared so far.
-    depth: List(i64)
-    cur: i64
-    out: ^List(Dangling)
-    reported: List(source.Span)
+    depth: List(i64),
+    cur: i64,
+    out: ^List(Dangling),
+    reported: List(source.Span),
 }
 
 /// An address held by a value: where it is taken, of which local, and whether it is
 /// inside another value.
 Held :: struct {
-    span: source.Span
-    local: u32
-    inside: bool
+    span: source.Span,
+    local: u32,
+    inside: bool,
 }
 
 /// How long a place lives, and whether that is certain.
 Storage :: struct {
-    depth: i64
-    certain: bool
+    depth: i64,
+    certain: bool,
 }
 
 d_declare :: fn(w: ^DWalk, l: u32) { w.depth[l] = w.cur }
 
 d_declare_pat :: fn(w: ^DWalk, p: ^tir.Pat) {
     match p.kind {
-        .Bind(l) => w.d_declare(l)
-        _ => tir.for_each_subpat(p, fn(q: ^tir.Pat) { w.d_declare_pat(q) })
+        .Bind(l) => w.d_declare(l),
+        _ => tir.for_each_subpat(p, fn(q: ^tir.Pat) { w.d_declare_pat(q) }),
     }
 }
 
 /// The local a place is rooted at, through fields and array elements.
 d_root :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
     match e.kind {
-        .Local(l) => return l
-        .Field(base, _) => return d_root(s, base)
+        .Local(l) => return l,
+        .Field(base, _) => return d_root(s, base),
         .Index(base, _, _) => if s.tys.kind(base.ty) in (.Array(_), .ParamArray(_)) { return d_root(s, base) }
         .Slice(sl) => if s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) { return d_root(s, sl.base) }
         _ => {}
@@ -131,13 +131,13 @@ d_root :: fn(s: ^Sema, e: ^Expr) -> ?u32 {
 d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage {
     match p.kind {
         .Local(l) => {
-            d := w.depth[l]
+            d := w.depth[l];
             if d is UNKNOWN { return null }
             return Storage(depth: d, certain: true)
         }
-        .Upvar(_), .Global(_) => return Storage(depth: OUTER, certain: true)
-        .Deref(_) => return Storage(depth: OUTER, certain: false)
-        .Field(base, _) => return w.d_storage(base)
+        .Upvar(_) => .Global(_) => return Storage(depth: OUTER, certain: true),
+        .Deref(_) => return Storage(depth: OUTER, certain: false),
+        .Field(base, _) => return w.d_storage(base),
         .Index(base, _, _) => {
             if w.s.tys.kind(base.ty) in (.Array(_), .ParamArray(_)) { return w.d_storage(base) }
             return Storage(depth: OUTER, certain: false)
@@ -146,7 +146,7 @@ d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage {
             if w.s.tys.kind(sl.base.ty) in (.Array(_), .ParamArray(_)) { return w.d_storage(sl.base) }
             return Storage(depth: OUTER, certain: false)
         }
-        _ => return null
+        _ => return null,
     }
 }
 
@@ -154,63 +154,63 @@ d_storage :: fn(w: ^DWalk, p: ^Expr) -> ?Storage {
 /// inside another value.
 d_held :: fn(s: ^Sema, e: ^Expr, inside: bool, out: ^List(Held)) needs Alloc {
     match e.kind {
-        .AddrOf(p) => if l := d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
+        .AddrOf(p) => if l? := d_root(s, p) { out.push(Held(span: e.span, local: l, inside: inside)) }
         .Slice(sl) => if s.tys.kind(sl.base.ty) is .Array(_) {
-            if l := d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
+            if l? := d_root(s, sl.base) { out.push(Held(span: e.span, local: l, inside: inside)) }
         }
-        .Coerce(_, x) => d_held(s, x, inside, out)
-        .MakeErr(x) => d_held(s, x, true, out)
-        .Aggregate(xs), .Array(xs) => for i in 0..xs.len { d_held(s, &xs[i], true, out) }
-        .Variant(v) => if x := v.payload { d_held(s, x, true, out) }
-        .Block(b) => if t := b.tail { d_held(s, t, inside, out) }
+        .Coerce(_, x) => d_held(s, x, inside, out),
+        .MakeErr(x) => d_held(s, x, true, out),
+        .Aggregate(xs) => .Array(xs) => for i in 0..xs.len { d_held(s, &xs[i], true, out) }
+        .Variant(v) => if x? := v.payload { d_held(s, x, true, out) }
+        .Block(b) => if t? := b.tail { d_held(s, t, inside, out) }
         .If(x) => {
-            d_held(s, x.then, inside, out)
-            if el := x.else_ { d_held(s, el, inside, out) }
+            d_held(s, x.then, inside, out);
+            if el? := x.else_ { d_held(s, el, inside, out) }
         }
         _ => {}
     }
 }
 
 d_report :: fn(w: ^DWalk, at: source.Span, l: u32, why: string, certain: bool) needs Alloc {
-    local := w.def.locals[l]
-    hidden := local.name.starts_with("<") and local.name is not TEMP_ARRAY
+    local := w.def.locals[l];
+    hidden := local.name.starts_with("<") and local.name is not TEMP_ARRAY;
     if at is source.DUMMY or hidden or at in w.reported { return }
-    w.reported.push(at)
+    w.reported.push(at);
     w.out.push(Dangling(span: at, name: local.name, local: local.span, why: why, certain: certain))
 }
 
 /// Reports the addresses that `value` holds of locals that `target` (a lifetime)
 /// outlives; `certain` if the target's lifetime is.
 d_check_store :: fn(w: ^DWalk, value: ^Expr, target: i64, why: string, certain: bool) needs Alloc {
-    held := list(Held)
-    d_held(w.s, value, false, &held)
+    held := list(Held);
+    d_held(w.s, value, false, &held);
     for h in held {
         // Returning the address itself is rejected by `check_escapes`.
         if why is "returned" and not h.inside { continue }
-        d := w.depth[h.local]
+        d := w.depth[h.local];
         if d is not UNKNOWN and target < d { w.d_report(h.span, h.local, why, certain) }
     }
 }
 
 d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
-    template := c
-    if inst := w.s.fns[c].instance { template = inst.template }
-    params := list(Ty)
+    template := c;
+    if inst? := w.s.fns[c].instance { template = inst.template }
+    params := list(Ty);
     for p in w.s.fns[template].params {
         if p.generic is null { params.push(p.ty) }
     }
     // The longest-lived storage that the call may write to, through a mutable pointer.
-    target: ?i64 = null
+    target: ?i64 = null;
     for i in 0..args.len {
-        a := &args[i]
+        a := &args[i];
         if .Ptr(c2, _) := w.s.tys.kind(a.ty) and not c2 {
-            t: ?i64 = OUTER
+            t: ?i64 = OUTER;
             if .AddrOf(p) := a.kind {
-                t = null
-                if st := w.d_storage(p) { t = st.depth }
+                t = null;
+                if st? := w.d_storage(p) { t = st.depth }
             }
-            if x := t {
-                if cur := target {
+            if x? := t {
+                if cur? := target {
                     if x < cur { target = x }
                 } else {
                     target = x
@@ -218,7 +218,7 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
             }
         }
     }
-    t := target else return
+    t := target or return;
     for i in 0..args.len.min(params.len) {
         if w.s.tys.kind(params[i]) is .Param(_) { w.d_check_store(&args[i], t, "passed to be stored", false) }
     }
@@ -228,53 +228,53 @@ d_call :: fn(w: ^DWalk, c: u32, args: []Expr) needs Alloc {
 d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
     match e.kind {
         .Block(b) => {
-            w.cur += 1
-            w.d_stmts(b.stmts)
-            if t := b.tail { w.d_expr(t, tail) }
-            w.cur -= 1
+            w.cur += 1;
+            w.d_stmts(b.stmts);
+            if t? := b.tail { w.d_expr(t, tail) }
+            w.cur -= 1;
             return
         }
         .Return(levels, value) => if levels is 0 {
-            w.d_check_store(value, OUTER, "returned", true)
-            w.d_expr(value, false)
+            w.d_check_store(value, OUTER, "returned", true);
+            w.d_expr(value, false);
             return
         }
         .Match(scrutinee, arms) => {
-            w.d_expr(scrutinee, false)
+            w.d_expr(scrutinee, false);
             for a in arms {
-                w.cur += 1
-                w.d_declare_pat(a.pat)
-                if g := a.guard { w.d_expr(g, false) }
-                w.d_expr(a.body, tail)
+                w.cur += 1;
+                w.d_declare_pat(a.pat);
+                if g? := a.guard { w.d_expr(g, false) }
+                w.d_expr(a.body, tail);
                 w.cur -= 1
             }
             return
         }
         .If(x) => {
-            w.cur += 1
-            w.d_cond(x.cond)
-            w.d_expr(x.then, tail)
-            w.cur -= 1
-            if el := x.else_ { w.d_expr(el, tail) }
+            w.cur += 1;
+            w.d_cond(x.cond);
+            w.d_expr(x.then, tail);
+            w.cur -= 1;
+            if el? := x.else_ { w.d_expr(el, tail) }
             return
         }
         .Loop(x) => {
-            w.cur += 1
-            w.d_cond(x.cond)
-            w.d_block(x.body)
-            if st := x.step { w.d_expr(st, false) }
-            w.cur -= 1
+            w.cur += 1;
+            w.d_cond(x.cond);
+            w.d_block(x.body);
+            if st? := x.step { w.d_expr(st, false) }
+            w.cur -= 1;
             return
         }
         .Else(x) => {
-            w.d_expr(x.lhs, false)
-            w.cur += 1
-            if l := x.capture { w.d_declare(l) }
-            w.d_expr(x.rhs, tail)
-            w.cur -= 1
+            w.d_expr(x.lhs, false);
+            w.cur += 1;
+            if l? := x.capture { w.d_declare(l) }
+            w.d_expr(x.rhs, tail);
+            w.cur -= 1;
             return
         }
-        .Call(.Fn(c), args) => w.d_call(c, args)
+        .Call(.Fn(c), args) => w.d_call(c, args),
         _ => {}
     }
     if tail { w.d_check_store(e, OUTER, "returned", true) }
@@ -282,18 +282,18 @@ d_expr :: fn(w: ^DWalk, e: ^Expr, tail: bool) needs Alloc {
 }
 
 d_block :: fn(w: ^DWalk, b: ^tir.Block) needs Alloc {
-    w.cur += 1
-    w.d_stmts(b.stmts)
-    if t := b.tail { w.d_expr(t, false) }
+    w.cur += 1;
+    w.d_stmts(b.stmts);
+    if t? := b.tail { w.d_expr(t, false) }
     w.cur -= 1
 }
 
 d_cond :: fn(w: ^DWalk, cond: []tir.CondPart) needs Alloc {
     for c in cond {
         match c {
-            .Bool(x) => w.d_expr(x, false)
+            .Bool(x) => w.d_expr(x, false),
             .Match(p, v) => {
-                w.d_expr(v, false)
+                w.d_expr(v, false);
                 w.d_declare_pat(p)
             }
         }
@@ -306,9 +306,9 @@ d_cond :: fn(w: ^DWalk, cond: []tir.CondPart) needs Alloc {
 d_stmts :: fn(w: ^DWalk, stmts: []tir.Stmt) needs Alloc {
     for i, st in enumerate(stmts) {
         if .Assign(place, value) := st {
-            if t := w.d_storage(place) and not t.certain and assigned_later(place, stmts[i + 1..]) {
-                w.d_expr(place, false)
-                w.d_expr(value, false)
+            if t? := w.d_storage(place) and not t.certain and assigned_later(place, stmts[i + 1..]) {
+                w.d_expr(place, false);
+                w.d_expr(value, false);
                 continue
             }
         }
@@ -340,29 +340,29 @@ same_place :: fn(a, b: ^Expr) -> bool {
 
 d_stmt :: fn(w: ^DWalk, st: tir.Stmt) needs Alloc {
     match st {
-        .Let(l, null) => w.d_declare(l)
-        .Let(l, x) => {
-            w.d_expr(x, false)
+        .Let(l, null) => w.d_declare(l),
+        .Let(l, x?) => {
+            w.d_expr(x, false);
             w.d_declare(l)
         }
         .LetTuple(ls, x) => {
-            w.d_expr(x, false)
+            w.d_expr(x, false);
             for l in ls {
-                if id := l { w.d_declare(id) }
+                if id? := l { w.d_declare(id) }
             }
         }
         .Assign(place, value) => {
-            w.d_expr(place, false)
-            w.d_expr(value, false)
-            if t := w.d_storage(place) { w.d_check_store(value, t.depth, "stored", t.certain) }
+            w.d_expr(place, false);
+            w.d_expr(value, false);
+            if t? := w.d_storage(place) { w.d_check_store(value, t.depth, "stored", t.certain) }
         }
         .AssignTuple(places, value) => {
             for p in places {
-                if x := p { w.d_expr(x, false) }
+                if x? := p { w.d_expr(x, false) }
             }
             w.d_expr(value, false)
         }
-        .Expr(x) => w.d_expr(x, false)
-        .Defer(_, body) => w.d_expr(body, false)
+        .Expr(x) => w.d_expr(x, false),
+        .Defer(_, body) => w.d_expr(body, false),
     }
 }

@@ -23,22 +23,22 @@
 //! elements (growing, `insert`, `remove`) copies whole columns. All the
 //! columns live in one block of `capacity()` elements, which growing replaces, so a
 //! slice of `items` or of one of its columns is valid only until the list next grows.
-
+// syntax: revised
 /// A growable list of `S` values stored by field, which keeps the allocator it was
 /// created with. `S` is a struct that `#soa` can store (§5.6.4).
 pub SoaList :: struct(S: type) {
     /// The elements: `items.len` is the length and `for x in l.items` iterates.
-    pub items: #soa []S
+    pub items: #soa []S,
     // The whole block from `make`; `items` is its first `items.len` elements.
-    block: #soa []S
-    alloc: Allocator
+    block: #soa []S,
+    alloc: Allocator,
 }
 
 /// An empty list using the current allocator. It allocates on the first push.
 pub soa_list :: fn(S: type) -> SoaList(S) needs Alloc {
-    Cols :: #soa []S
+    Cols :: #soa []S;
     // No elements allocate nothing, so this cannot fail.
-    none := Cols.make(0)
+    none := Cols.make(0);
     return SoaList(S)(items: none, block: none, alloc: Alloc.current())
 }
 
@@ -61,42 +61,42 @@ pub reserve :: fn(S: type, l: ^SoaList(S), extra: usize) needs Alloc {
 // Moves the list into a larger block with room for `extra` more elements and appends `tail`
 // (which may be part of the old block) after the existing ones.
 regrow :: fn(S: type, l: ^SoaList(S), extra: usize, tail: #soa []const S) needs Alloc {
-    Cols :: #soa []S
-    n := l.items.len
+    Cols :: #soa []S;
+    n := l.items.len;
     if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), 1) }
-    cap := l.block.len
-    new_cap := n + extra
+    cap := l.block.len;
+    new_cap := n + extra;
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
     if cap is 0 and new_cap < 4 { new_cap = 4 }
-    fresh := with l.alloc { Cols.make(new_cap) }
-    fresh[0..n].copy_from(l.items)
-    fresh[n..n + tail.len].copy_from(tail)
+    fresh := with l.alloc { Cols.make(new_cap) };
+    fresh[0..n].copy_from(l.items);
+    fresh[n..n + tail.len].copy_from(tail);
     with l.alloc { l.block.free() }
-    l.block = fresh
-    l.items = fresh[0..n + tail.len]
+    l.block = fresh;
+    l.items = fresh[0..n + tail.len];
     return
 }
 
 /// Appends `x`.
 #invalidates(l)
 pub push :: fn(S: type, l: ^SoaList(S), x: S) needs Alloc {
-    reserve(l, 1)
-    n := l.items.len
-    l.items = l.block[0..n + 1]
-    l.items[n] = x
+    reserve(l, 1);
+    n := l.items.len;
+    l.items = l.block[0..n + 1];
+    l.items[n] = x;
     return
 }
 
 /// Appends the elements of `xs`, which may be part of the list itself.
 #invalidates(l)
 pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if l.block.len - n < xs.len {
         // `xs` may be part of the list's own block: it is copied before that is released.
         return regrow(l, xs.len, xs)
     }
-    l.items = l.block[0..n + xs.len]
-    l.items[n..].copy_from(xs)
+    l.items = l.block[0..n + xs.len];
+    l.items[n..].copy_from(xs);
     return
 }
 
@@ -104,32 +104,32 @@ pub extend :: fn(S: type, l: ^SoaList(S), xs: #soa []const S) needs Alloc {
 /// length (`i` equal to the length appends).
 #invalidates(l)
 pub insert :: fn(S: type, l: ^SoaList(S), i: usize, x: S) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if i > n { trap("soa_list.insert: index out of bounds") }
-    reserve(l, 1)
-    l.items = l.block[0..n + 1]
-    l.items[i + 1..].copy_from(l.items[i..n])
-    l.items[i] = x
+    reserve(l, 1);
+    l.items = l.block[0..n + 1];
+    l.items[i + 1..].copy_from(l.items[i..n]);
+    l.items[i] = x;
     return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
 /// be less than the length.
 pub remove :: fn(S: type, l: ^SoaList(S), i: usize) -> S {
-    x := l.items[i]
-    n := l.items.len
-    l.items[i..n - 1].copy_from(l.items[i + 1..])
-    l.items = l.items[0..n - 1]
+    x := l.items[i];
+    n := l.items.len;
+    l.items[i..n - 1].copy_from(l.items[i + 1..]);
+    l.items = l.items[0..n - 1];
     return x
 }
 
 /// Removes and returns the element at index `i`, moving the last element into its place
 /// (constant time, but the order changes). `i` must be less than the length.
 pub swap_remove :: fn(S: type, l: ^SoaList(S), i: usize) -> S {
-    x := l.items[i]
-    n := l.items.len
-    l.items[i] = l.items[n - 1]
-    l.items = l.items[0..n - 1]
+    x := l.items[i];
+    n := l.items.len;
+    l.items[i] = l.items[n - 1];
+    l.items = l.items[0..n - 1];
     return x
 }
 
@@ -140,10 +140,10 @@ pub truncate :: fn(S: type, l: ^SoaList(S), n: usize) {
 
 /// Removes and returns the last element.
 pub pop :: fn(S: type, l: ^SoaList(S)) -> ?S {
-    n := l.items.len
+    n := l.items.len;
     if n is 0 { return null }
-    x := l.items[n - 1]
-    l.items = l.items[0..n - 1]
+    x := l.items[n - 1];
+    l.items = l.items[0..n - 1];
     return x
 }
 
@@ -156,6 +156,6 @@ pub clear :: fn(S: type, l: ^SoaList(S)) {
 #invalidates(l)
 pub deinit :: fn(S: type, l: ^SoaList(S)) {
     with trapping(l.alloc) { l.block.free() }
-    l.items = l.block[0..0]
+    l.items = l.block[0..0];
     l.block = l.items
 }

@@ -47,10 +47,10 @@ headers, which decompression skips and compression leaves empty.
 ### `Error`
 
 ```gamma
-Error :: union {
+Error :: enum {
     Truncated
-    Malformed: usize
-    BadHeader: usize
+    Malformed(usize)
+    BadHeader(usize)
     Checksum
     TooLarge
 }

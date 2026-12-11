@@ -1,5 +1,5 @@
 // Bit-level helpers shared by the files of std/math. Everything here is private.
-
+// syntax: revised
 // Negative zero (the literal -0.0 would be an exact constant and lose its sign).
 NEG_ZERO :: (0x8000_0000_0000_0000u64).bits(f64)
 
@@ -26,24 +26,24 @@ shl :: fn(a: i32, s: i32) -> i32 => a <<% s.wrap(u32)
 
 // x * 2**n, correctly rounded, also when the result is subnormal.
 scalbn :: fn(x: f64, n0: i32) -> f64 {
-    y := x
-    n := n0
+    y := x;
+    n := n0;
     if n > 1023 {
-        y *= 0x1.0p1023
-        n -= 1023
+        y *= 0x1.0p1023;
+        n -= 1023;
         if n > 1023 {
-            y *= 0x1.0p1023
-            n -= 1023
+            y *= 0x1.0p1023;
+            n -= 1023;
             if n > 1023 { n = 1023 }
         }
     } else if n < -1022 {
         // Scale in two steps and keep the final exponent below -53 so that
         // the last multiplication is the only rounding.
-        y *= 0x1.0p-1022 * 0x1.0p53
-        n += 1022 - 53
+        y *= 0x1.0p-1022 * 0x1.0p53;
+        n += 1022 - 53;
         if n < -1022 {
-            y *= 0x1.0p-1022 * 0x1.0p53
-            n += 1022 - 53
+            y *= 0x1.0p-1022 * 0x1.0p53;
+            n += 1022 - 53;
             if n < -1022 { n = -1022 }
         }
     }

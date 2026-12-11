@@ -1,41 +1,41 @@
 // Constraints on type parameters (§16.3) and what may be a type argument (§16.1).
-
+// syntax: revised
 parse_constraint :: fn(name: string) -> ?Constraint => match name {
-    "Eq" => Constraint.Eq
-    "Ord" => Constraint.Ord
-    "Num" => Constraint.Num
-    "Int" => Constraint.Int
-    "Neg" => Constraint.Neg
-    "Float" => Constraint.Float
-    "Plain" => Constraint.Plain
-    _ => null
+    "Eq" => Constraint.Eq,
+    "Ord" => Constraint.Ord,
+    "Num" => Constraint.Num,
+    "Int" => Constraint.Int,
+    "Neg" => Constraint.Neg,
+    "Float" => Constraint.Float,
+    "Plain" => Constraint.Plain,
+    _ => null,
 }
 
 pub constraint_name :: fn(c: Constraint) -> string => @variant_name(c)
 
 /// Whether constraint `a` implies `b`.
 implies :: fn(a, b: Constraint) -> bool => match a {
-    .Eq => b is .Eq
-    .Ord => b in (.Ord, .Eq)
-    .Num => b in (.Num, .Ord, .Eq)
-    .Int => b in (.Int, .Num, .Ord, .Eq, .Plain)
-    .Neg => b in (.Neg, .Num, .Ord, .Eq, .Plain)
-    .Float => b in (.Float, .Neg, .Num, .Ord, .Eq, .Plain)
-    .Plain => b is .Plain
+    .Eq => b is .Eq,
+    .Ord => b in (.Ord, .Eq),
+    .Num => b in (.Num, .Ord, .Eq),
+    .Int => b in (.Int, .Num, .Ord, .Eq, .Plain),
+    .Neg => b in (.Neg, .Num, .Ord, .Eq, .Plain),
+    .Float => b in (.Float, .Neg, .Num, .Ord, .Eq, .Plain),
+    .Plain => b is .Plain,
 }
 
 declare_constraint :: fn(s: ^Sema, module: usize, c: ^const ast.Constraint) needs Load {
-    k := parse_constraint(c.name.name) else {
-        msg := str.format("unknown constraint `{}`; the constraints are Eq, Ord, Num, Int, Neg, Float and Plain", c.name.name)
+    k := parse_constraint(c.name.name) or {
+        msg := str.format("unknown constraint `{}`; the constraints are Eq, Ord, Num, Int, Neg, Float and Plain", c.name.name);
         if c.name.name is "Signed" { msg = str.format("{}; `Signed` is now `Neg`", msg) }
-        s.error(c.name.span, msg)
+        s.error(c.name.span, msg);
         return
-    }
-    t := s.resolve_type(module, c.ty)
+    };
+    t := s.resolve_type(module, c.ty);
     match s.tys.kind(t) {
-        .Param(p) => s.params[p].constraints.push(k)
+        .Param(p) => s.params[p].constraints.push(k),
         .Error => {}
-        _ => s.error(c.ty.span, "a constraint applies to a type parameter of this declaration")
+        _ => s.error(c.ty.span, "a constraint applies to a type parameter of this declaration"),
     }
 }
 
@@ -50,10 +50,10 @@ pub param_has :: fn(s: ^const Sema, p: u32, c: Constraint) -> bool {
 /// Ends a signature or generic type declaration: once the outermost one has declared its
 /// `where` clause, checks the constraints that waited for it.
 end_constraint_defer :: fn(s: ^Sema) needs Alloc {
-    s.constraint_defer -= 1
+    s.constraint_defer -= 1;
     if s.constraint_defer > 0 { return }
-    deferred := s.deferred
-    s.deferred = list(Deferred)
+    deferred := s.deferred;
+    s.deferred = list(Deferred);
     for d in deferred {
         if not s.satisfies(d.ty, d.c) { s.error(d.span, s.unsatisfied(d.ty, d.c, d.param, d.template)) }
     }
@@ -66,33 +66,33 @@ unsatisfied :: fn(s: ^const Sema, t: Ty, c: Constraint, p: u32, template: u32) -
 /// True if the (concrete or parameter) type `t` satisfies `c` (§16.3).
 pub satisfies :: fn(s: ^const Sema, t: Ty, c: Constraint) -> bool needs Alloc {
     if .Param(p) := s.tys.kind(t) { return s.param_has(p, c) }
-    is_float := s.tys.kind(t) is .Float(_)
+    is_float := s.tys.kind(t) is .Float(_);
     return match c {
-        .Eq => s.has_eq(t)
-        .Ord => s.has_ord(t)
-        .Num => s.tys.is_integer(t) or is_float
-        .Int => s.tys.is_integer(t)
-        .Neg => s.tys.is_signed_integer(t) or is_float
-        .Float => is_float
-        .Plain => s.is_plain(t)
+        .Eq => s.has_eq(t),
+        .Ord => s.has_ord(t),
+        .Num => s.tys.is_integer(t) or is_float,
+        .Int => s.tys.is_integer(t),
+        .Neg => s.tys.is_signed_integer(t) or is_float,
+        .Float => is_float,
+        .Plain => s.is_plain(t),
     }
 }
 
 pub(package) has_ord :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
-    .Bool, .Int(_), .Usize, .Isize, .Float(_), .ManyPtr(_) => true
-    .Tuple(elems, _) => all_ord(s, elems)
+    .Bool => .Int(_) => .Usize => .Isize => .Float(_) => .ManyPtr(_) => true,
+    .Tuple(elems, _) => all_ord(s, elems),
     // Vectors and math vectors are not ordered (§5.6.2, §5.6.3).
-    .Array(_, elem, kind) => kind not in (.Simd, .Math) and s.has_ord(elem)
-    .ParamArray(_, elem), .Slice(_, elem) => s.has_ord(elem)
-    .Param(p) => s.param_has(p, .Ord)
+    .Array(_, elem, kind) => kind not in (.Simd, .Math) and s.has_ord(elem),
+    .ParamArray(_, elem) => .Slice(_, elem) => s.has_ord(elem),
+    .Param(p) => s.param_has(p, .Ord),
     .Adt(_) => {
-        u := s.union_variants(t) else return false
+        u := s.union_variants(t) or return false;
         for v in u.variants {
             if v.payload is not null { return false }
         }
         true
     }
-    _ => false
+    _ => false,
 }
 
 all_ord :: fn(s: ^const Sema, elems: []const Ty) -> bool {
@@ -104,7 +104,7 @@ all_ord :: fn(s: ^const Sema, elems: []const Ty) -> bool {
 
 /// The types `is` is defined for (§7.6).
 pub has_eq :: fn(s: ^const Sema, t: Ty) -> bool needs Alloc {
-    seen := list(Ty)
+    seen := list(Ty);
     return s.has_eq_in(t, &seen)
 }
 
@@ -112,52 +112,52 @@ pub has_eq :: fn(s: ^const Sema, t: Ty) -> bool needs Alloc {
 /// have equality (the other parts decide), so self-recursive types terminate.
 has_eq_in :: fn(s: ^const Sema, t: Ty, seen: ^List(Ty)) -> bool needs Alloc {
     match s.tys.kind(t) {
-        .Fn(_), .Handler(_), .Cont(_), .Type => return false
-        .Param(p) => return s.param_has(p, .Eq)
+        .Fn(_) => .Handler(_) => .Cont(_) => .Type => return false,
+        .Param(p) => return s.param_has(p, .Eq),
         .Tuple(elems, _) => {
             for e in elems {
                 if not s.has_eq_in(e, seen) { return false }
             }
             return true
         }
-        .Array(_, elem, _), .ParamArray(_, elem), .Slice(_, elem), .Optional(elem) => return s.has_eq_in(elem, seen)
-        .Result(err, ok) => return s.has_eq_in(err, seen) and s.has_eq_in(ok, seen)
+        .Array(_, elem, _) => .ParamArray(_, elem) => .Slice(_, elem) => .Optional(elem) => return s.has_eq_in(elem, seen),
+        .Result(err, ok) => return s.has_eq_in(err, seen) and s.has_eq_in(ok, seen),
         .Adt(id, _) => {
             if t in seen { return true }
-            seen.push(t)
-            r := true
+            seen.push(t);
+            r := true;
             match s.adts[id].kind {
                 .Struct(def) => for f in def.fields {
                     if not s.has_eq_in(f.ty, seen) {
-                        r = false
+                        r = false;
                         break
                     }
                 }
                 .Union(_, variants) => for v in variants {
-                    if p := v.payload and not s.has_eq_in(p, seen) {
-                        r = false
+                    if p? := v.payload and not s.has_eq_in(p, seen) {
+                        r = false;
                         break
                     }
                 }
                 .CUnion(_) => { r = false }
             }
-            _ = seen.pop()
+            _ = seen.pop();
             return r
         }
-        _ => return true
+        _ => return true,
     }
 }
 
 pub(package) is_plain :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
-    .Int(_), .Usize, .Isize, .Float(_) => true
-    .Array(_, elem, _), .ParamArray(_, elem) => s.is_plain(elem)
-    .Tuple(elems, _) => all_plain(s, elems)
-    .Param(p) => s.param_has(p, .Plain)
+    .Int(_) => .Usize => .Isize => .Float(_) => true,
+    .Array(_, elem, _) => .ParamArray(_, elem) => s.is_plain(elem),
+    .Tuple(elems, _) => all_plain(s, elems),
+    .Param(p) => s.param_has(p, .Plain),
     .Adt(id, _) => match s.adts[id].kind {
-        .Struct(def) => plain_fields(s, def)
-        _ => false
+        .Struct(def) => plain_fields(s, def),
+        _ => false,
     }
-    _ => false
+    _ => false,
 }
 
 all_plain :: fn(s: ^const Sema, elems: []const Ty) -> bool {
@@ -176,7 +176,7 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
             if not s.is_plain(f.ty) { return false }
         } else {
             // A `#bits` struct whose fields are `bool`, integers or such structs (§5.19).
-            ok := s.tys.is_integer(f.ty) or s.tys.kind(f.ty) is .Bool or (s.bits_struct_ty(f.ty) is not null and s.is_plain(f.ty))
+            ok := s.tys.is_integer(f.ty) or s.tys.kind(f.ty) is .Bool or (s.bits_struct_ty(f.ty) is not null and s.is_plain(f.ty));
             if not ok { return false }
         }
     }
@@ -185,8 +185,8 @@ plain_fields :: fn(s: ^const Sema, def: StructDef) -> bool {
 
 /// The underlying integer type of a `#bits` struct, if `ty` is one.
 pub(package) bits_struct_ty :: fn(s: ^const Sema, ty: Ty) -> ?Ty {
-    .Adt(id, _) := s.tys.kind(ty) else return null
-    .Struct(def) := s.adts[id].kind else return null
+    .Adt(id, _) := s.tys.kind(ty) else return null;
+    .Struct(def) := s.adts[id].kind else return null;
     return def.bits
 }
 
@@ -204,34 +204,34 @@ pub second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
 
 inner_second_class_part :: fn(s: ^const Sema, t: Ty) -> ?Ty {
     match s.tys.kind(t) {
-        .Handler(_), .Type => return t
-        .Ptr(_, x), .ManyPtr(_, x), .Slice(_, x), .Optional(x), .Cont(x) => return s.inner_second_class_part(x)
-        .Array(_, x, _), .ParamArray(_, x) => return s.inner_second_class_part(x)
-        .Result(err, ok) => return s.inner_second_class_part(err) else s.inner_second_class_part(ok)
+        .Handler(_) => .Type => return t,
+        .Ptr(_, x) => .ManyPtr(_, x) => .Slice(_, x) => .Optional(x) => .Cont(x) => return s.inner_second_class_part(x),
+        .Array(_, x, _) => .ParamArray(_, x) => return s.inner_second_class_part(x),
+        .Result(err, ok) => return s.inner_second_class_part(err) or s.inner_second_class_part(ok),
         .Tuple(elems, _) => {
             for x in elems {
-                if p := s.inner_second_class_part(x) { return p }
+                if p? := s.inner_second_class_part(x) { return p }
             }
             return null
         }
         .Adt(_, args) => {
             for a in args {
                 if .Type(x) := a {
-                    if p := s.inner_second_class_part(x) { return p }
+                    if p? := s.inner_second_class_part(x) { return p }
                 }
             }
             return null
         }
-        _ => return null
+        _ => return null,
     }
 }
 
 /// Brings the compile-time parameters among `params` into scope for a generic body, and
 /// returns what `unscope_type_params` needs to take them out again.
 pub scope_type_params :: fn(s: ^Sema, params: []const ParamInfo) -> ScopeMark needs Alloc {
-    before := s.scope_mark()
+    before := s.scope_mark();
     for p in params {
-        pid := p.generic else continue
+        pid := p.generic or continue;
         if s.params[pid].kind is .Value(_) {
             s.value_scope.push(ValueScoped(name: p.name, param: pid))
         } else {
@@ -257,16 +257,16 @@ pub param_constraints :: fn(s: ^const Sema, p: u32) -> []const Constraint => s.p
 
 /// A generic function and the arguments of one of its instances.
 pub FnInstance :: struct {
-    pub template: u32
-    pub args: []const Ty
+    pub template: u32,
+    pub args: []const Ty,
 }
 
 /// The body that the instances of a generic function share whatever the templates they
 /// write (`check/share.gm`): the function, and its writes by the template parameter each
 /// writes and the type of the values it is given (`null`: none).
 pub SharedWrite :: struct {
-    pub id: u32
-    pub sites: []const (param: u32, args: ?Ty)
+    pub id: u32,
+    pub sites: []const (param: u32, args: ?Ty),
 }
 
 /// Adds the function of a shared body with signature `sig`; its definition comes later.
@@ -281,30 +281,30 @@ MAX_MONO_DEPTH :: u32(256)
 /// An instance whose generic body's calls are still to be followed: the instances they
 /// call are instantiated in turn.
 pub MonoRequest :: struct {
-    pub generic: u32
-    pub instance: u32
-    pub args: []const Ty
-    pub span: source.Span
-    pub depth: u32
+    pub generic: u32,
+    pub instance: u32,
+    pub args: []const Ty,
+    pub span: source.Span,
+    pub depth: u32,
 }
 
 /// The instance of generic function `f` for `args`, allocated on the first request (at
 /// `span`). Its body is not produced: the `tir` dump shows generic functions by their
 /// templates, and only the calls in it are followed (see `MonoRequest`).
 pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> u32 needs Load {
-    if id := s.fn_instances.get((f, args)) { return id }
-    sig := s.fns[f]
-    map := list(Subst)
+    if id? := s.fn_instances.get((f, args)) { return id }
+    sig := s.fns[f];
+    map := list(Subst);
     for i, g in enumerate(sig.generics) { map.push(Subst(param: g, ty: args[i])) }
-    params := list(ParamInfo)
+    params := list(ParamInfo);
     for p in sig.params {
         if p.generic is not null { continue }
-        q := p
-        q.ty = s.subst(p.ty, map.items)
+        q := p;
+        q.ty = s.subst(p.ty, map.items);
         params.push(q)
     }
-    kept := list(Ty)
-    kept.extend(args)
+    kept := list(Ty);
+    kept.extend(args);
     inst := FnSig(
         name: sig.name,
         span: sig.span,
@@ -314,20 +314,20 @@ pub instantiate :: fn(s: ^Sema, f: u32, args: []const Ty, span: source.Span) -> 
         effects: s.subst_effects(&sig.effects, map.items),
         generics: empty_slice(u32),
         instance: FnInstance(template: f, args: kept.items),
-    )
-    s.report_soa_errors(span)
-    kind: tir.FnKind = if s.defs[f].kind is .Clause { .Clause } else { .Named }
-    id := s.add_fn(inst, bodiless_def(kind))
-    s.fn_instances.put((f, kept.items), id)
+    );
+    s.report_soa_errors(span);
+    kind: tir.FnKind = if s.defs[f].kind is .Clause { .Clause } else { .Named };
+    id := s.add_fn(inst, bodiless_def(kind));
+    s.fn_instances.put((f, kept.items), id);
     for a in args {
         if s.tys.has_param(a) { return id }
     }
-    depth := s.mono_depth + 1
+    depth := s.mono_depth + 1;
     if depth > MAX_MONO_DEPTH {
-        s.error(span, str.format("generic instantiations nest more than {} deep; does a generic function call itself with ever-larger type arguments? (§16.7)", MAX_MONO_DEPTH))
+        s.error(span, str.format("generic instantiations nest more than {} deep; does a generic function call itself with ever-larger type arguments? (§16.7)", MAX_MONO_DEPTH));
         return id
     }
-    s.mono_queue.push(MonoRequest(generic: f, instance: id, args: kept.items, span: span, depth: depth))
+    s.mono_queue.push(MonoRequest(generic: f, instance: id, args: kept.items, span: span, depth: depth));
     return id
 }
 
@@ -342,22 +342,22 @@ pub bound_to :: fn(binds: []const Subst, p: u32) -> ?Ty {
 /// Binds type parameters by matching a parameter type `pat` against an argument type
 /// `actual`; a parameter bound already keeps its type.
 pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs Alloc {
-    tys := &s.tys
+    tys := &s.tys;
     if tys.has_infer(actual) or tys.is_error(actual) { return }
-    a := tys.kind(actual)
+    a := tys.kind(actual);
     match tys.kind(pat) {
         .Param(p) => if bound_to(binds.items, p) is null { binds.push(Subst(param: p, ty: actual)) }
         .ParamArray(len, x) => match a {
             .ParamArray(len2, y) => {
-                s.match_params(len, len2, binds)
+                s.match_params(len, len2, binds);
                 s.match_params(x, y, binds)
             }
             // `[N]T` against `[4]u8` gives `N = 4` (as a `u64`, converted by the caller).
             .Array(n, y, .Plain) => {
                 if .Param(p) := tys.kind(len) and bound_to(binds.items, p) is null {
-                    bytes := list(u8)
+                    bytes := list(u8);
                     for i in 0..8 { bytes.push((n >> u64(i * 8)).wrap(u8)) }
-                    v := tys.intern(.Value(.Bytes(tys.int(false, 64), bytes.items)))
+                    v := tys.intern(.Value(.Bytes(tys.int(false, 64), bytes.items)));
                     binds.push(Subst(param: p, ty: v))
                 }
                 s.match_params(x, y, binds)
@@ -370,11 +370,11 @@ pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs
         .Array(_, x, _) => if .Array(_, y, _) := a { s.match_params(x, y, binds) }
         .Optional(x) => if .Optional(y) := a { s.match_params(x, y, binds) }
         .Result(e1, o1) => if .Result(e2, o2) := a {
-            s.match_params(e1, e2, binds)
+            s.match_params(e1, e2, binds);
             s.match_params(o1, o2, binds)
         }
         .Adt(x, xs) => if .Adt(y, ys) := a {
-            same := tys.template(x) is tys.template(y) or soa_const_view(tys, x, y)
+            same := tys.template(x) is tys.template(y) or soa_const_view(tys, x, y);
             if same and xs.len is ys.len {
                 for i, p in enumerate(xs) {
                     if .Type(pt) := p and .Type(qt) := ys[i] { s.match_params(pt, qt, binds) }
@@ -385,7 +385,7 @@ pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs
             for i, x in enumerate(xs) { s.match_params(x, ys[i], binds) }
         }
         .Fn(f) => match a {
-            .Fn(g), .FnPtr(g) => s.match_fn_params(&f, &g, binds)
+            .Fn(g) => .FnPtr(g) => s.match_fn_params(&f, &g, binds),
             _ => {}
         }
         .FnPtr(f) => if .FnPtr(g) := a { s.match_fn_params(&f, &g, binds) }
@@ -397,7 +397,7 @@ pub match_params :: fn(s: ^Sema, pat: Ty, actual: Ty, binds: ^List(Subst)) needs
 match_fn_params :: fn(s: ^Sema, f: ^const types.FnTy, g: ^const types.FnTy, binds: ^List(Subst)) needs Alloc {
     if f.params.len is not g.params.len { return }
     for i, p in enumerate(f.params) { s.match_params(p, g.params[i], binds) }
-    s.match_params(f.ret, g.ret, binds)
+    s.match_params(f.ret, g.ret, binds);
     s.match_effects(&f.effects, &g.effects, binds)
 }
 
@@ -412,37 +412,37 @@ soa_const_view :: fn(tys: ^const types.Types, pat: u32, actual: u32) -> bool {
 match_effects :: fn(s: ^Sema, pat: ^const EffectSet, actual: ^const EffectSet, binds: ^List(Subst)) needs Alloc {
     for p in pat.effects {
         if p.eff is types.SPLICE or p.args.len is 0 { continue }
-        found: ?EffectRef = null
-        count := 0
+        found: ?EffectRef = null;
+        count := 0;
         for a in actual.effects {
             if a.eff is p.eff {
-                found = a
+                found = a;
                 count += 1
             }
         }
         if count is not 1 { continue }
-        a := found else continue
+        a := found or continue;
         for i, x in enumerate(p.args) {
             if i < a.args.len and .Type(xt) := x and .Type(yt) := a.args[i] { s.match_params(xt, yt, binds) }
         }
     }
-    splice: ?EffectRef = null
-    splices := 0
+    splice: ?EffectRef = null;
+    splices := 0;
     for p in pat.effects {
         if p.eff is types.SPLICE {
-            splice = p
+            splice = p;
             splices += 1
         }
     }
     if splices is not 1 { return }
-    sp := splice else return
+    sp := splice or return;
     if sp.args.len is 0 { return }
-    .Type(t) := sp.args[0] else return
-    .Param(e) := s.tys.kind(t) else return
+    .Type(t) := sp.args[0] else return;
+    .Param(e) := s.tys.kind(t) else return;
     if bound_to(binds.items, e) is not null { return }
-    rest := list(EffectRef)
+    rest := list(EffectRef);
     for a in actual.effects {
-        named := false
+        named := false;
         for p in pat.effects {
             if p.eff is not types.SPLICE and p.eff is a.eff { named = true }
         }
@@ -453,12 +453,12 @@ match_effects :: fn(s: ^Sema, pat: ^const EffectSet, actual: ^const EffectSet, b
 
 /// The value of an integer key, as its type gives it (two's complement for a signed one).
 pub key_int :: fn(s: ^const Sema, k: types.ConstKey) -> ?bigint.Int needs Alloc {
-    .Bytes(t, b) := k else return null
+    .Bytes(t, b) := k else return null;
     if not s.tys.is_integer(t) { return null }
-    v := bigint.zero()
-    i := b.len
+    v := bigint.zero();
+    i := b.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         v = v.shl(8).add(bigint.from_u64(u64(b[i])))
     }
     if s.tys.is_signed_integer(t) and b.len > 0 and b[b.len - 1] >= 128 { v = v.sub(bigint.one().shl(u64(b.len * 8))) }
@@ -468,12 +468,12 @@ pub key_int :: fn(s: ^const Sema, k: types.ConstKey) -> ?bigint.Int needs Alloc 
 /// The key of integer `i` of integer type `ty`: its bytes, little-endian two's
 /// complement whatever the target.
 pub int_key :: fn(s: ^Sema, ty: Ty, i: bigint.Int) -> types.ConstKey needs Load {
-    size := s.layout(ty).size
-    bytes := list(u8)
-    x := i
+    size := s.layout(ty).size;
+    bytes := list(u8);
+    x := i;
     for _ in 0..size {
-        low := x.bit_and(bigint.from_u64(255)).to_u64() else 0
-        bytes.push(low.wrap(u8))
+        low := x.bit_and(bigint.from_u64(255)).to_u64() or 0;
+        bytes.push(low.wrap(u8));
         x = x.shr(8)
     }
     return .Bytes(ty, bytes.items)
@@ -482,44 +482,44 @@ pub int_key :: fn(s: ^Sema, ty: Ty, i: bigint.Int) -> types.ConstKey needs Load 
 /// The key of the compile-time value `v` of type `ty` used as a generic argument (§16.4),
 /// or `null` after reporting that gamma cannot key it.
 pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types.ConstKey needs Load {
-    tys := &s.tys
+    tys := &s.tys;
     match v {
         .Int(bits) => if tys.is_integer(ty) {
             w: u32 = match tys.kind(ty) {
-                .Int(_, b) => u32(b)
-                _ => s.l.target.ptr_bits()
-            }
-            i := bigint.from_u128(bits)
+                .Int(_, b) => u32(b),
+                _ => s.l.target.ptr_bits(),
+            };
+            i := bigint.from_u128(bits);
             if tys.is_signed_integer(ty) and w > 0 and (bits >> u128(w - 1)) & 1 is 1 { i = i.sub(bigint.one().shl(u64(w))) }
             return s.int_key(ty, i)
         }
         .Bool(b) => {
-            bytes := list(u8)
-            bytes.push(if b { 1 } else { 0 })
+            bytes := list(u8);
+            bytes.push(if b { 1 } else { 0 });
             return .Bytes(ty, bytes.items)
         }
-        .Fn(f) => return .Fn(f, s.fns[f].name)
-        .Null => return .Null
+        .Fn(f) => return .Fn(f, s.fns[f].name),
+        .Null => return .Null,
         .Slice(sl) => if ty is tys.string_ty() {
-            bytes := list(u8)
+            bytes := list(u8);
             for k in 0..sl.len {
                 .Int(b) := value_at(sl.start, k) else {
-                    s.error(span, "this compile-time string points outside its data (§17.4)")
+                    s.error(span, "this compile-time string points outside its data (§17.4)");
                     return null
-                }
+                };
                 bytes.push(b.to(u8))
             }
             return .Str(bytes.items)
         }
-        .Float(_), .Agg(_) => {
+        .Float(_) => .Agg(_) => {
             // Plain data by its bytes, so that values equal with `is` have one key.
-            bytes := list(u8)
+            bytes := list(u8);
             for _ in 0..s.layout(ty).size.to(usize) { bytes.push(0) }
             if s.canonical_bytes(v, ty, bytes.items) { return .Bytes(ty, bytes.items) }
         }
         _ => {}
     }
-    s.unsupported(span, "compile-time arguments of this type")
+    s.unsupported(span, "compile-time arguments of this type");
     return null
 }
 
@@ -528,7 +528,7 @@ pub value_key :: fn(s: ^Sema, v: tir.Value, ty: Ty, span: source.Span) -> ?types
 /// NaN as one NaN, so that values equal with `is` (§5.18) have equal bytes. False for
 /// a value it cannot write.
 canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs Load {
-    tys := &s.tys
+    tys := &s.tys;
     match v {
         .Int(bits) => {
             for i in 0..out.len { out[i] = (bits >> u128(i * 8)).wrap(u8) }
@@ -539,57 +539,57 @@ canonical_bytes :: fn(s: ^Sema, v: tir.Value, ty: Ty, out: []u8) -> bool needs L
             return true
         }
         .Float(x) => {
-            raw: u64 = 0
+            raw: u64 = 0;
             match tys.kind(ty) {
                 .Float(64) => {
-                    raw = x.bits(u64)
+                    raw = x.bits(u64);
                     if raw & 0xfffffffffffff is not 0 and (raw >> 52) & 0x7ff is 0x7ff { raw = 0x7ff8000000000000 }
                     if raw & 0x7fffffffffffffff is 0 { raw = 0 }
                 }
                 .Float(32) => {
-                    raw = u64(x.to(f32).bits(u32))
+                    raw = u64(x.to(f32).bits(u32));
                     if raw & 0x7fffff is not 0 and (raw >> 23) & 0xff is 0xff { raw = 0x7fc00000 }
                     if raw & 0x7fffffff is 0 { raw = 0 }
                 }
-                _ => return false
+                _ => return false,
             }
             for i in 0..out.len { out[i] = (raw >> u64(i * 8)).wrap(u8) }
             return true
         }
         .Agg(a) => match tys.kind(ty) {
             .Array(_, elem, _) => {
-                size := s.layout(elem).size.to(usize)
+                size := s.layout(elem).size.to(usize);
                 for i, x in enumerate(a.elems) {
                     if (i + 1) * size > out.len or not s.canonical_bytes(x, elem, out[i * size..(i + 1) * size]) { return false }
                 }
                 return true
             }
             .Tuple(elems, _) => {
-                offs := s.layout(ty).offsets
+                offs := s.layout(ty).offsets;
                 for i, e in enumerate(elems) {
                     if i >= a.elems.len or not s.canonical_field(a.elems[i], e, offs[i], out) { return false }
                 }
                 return true
             }
             .Adt(id, _) => {
-                .Struct(def) := s.adts[id].kind else return false
+                .Struct(def) := s.adts[id].kind else return false;
                 if def.bits is not null { return false }
-                offs := s.layout(ty).offsets
+                offs := s.layout(ty).offsets;
                 for i, f in enumerate(def.fields) {
                     if i >= a.elems.len or not s.canonical_field(a.elems[i], f.ty, offs[i], out) { return false }
                 }
                 return true
             }
-            _ => return false
+            _ => return false,
         }
-        _ => return false
+        _ => return false,
     }
 }
 
 /// `canonical_bytes` for a field at byte `offset` of `out`.
 canonical_field :: fn(s: ^Sema, v: tir.Value, ty: Ty, offset: u64, out: []u8) -> bool needs Load {
-    start := offset.to(usize)
-    end := start + s.layout(ty).size.to(usize)
+    start := offset.to(usize);
+    end := start + s.layout(ty).size.to(usize);
     if end > out.len { return false }
     return s.canonical_bytes(v, ty, out[start..end])
 }
@@ -598,10 +598,10 @@ canonical_field :: fn(s: ^Sema, v: tir.Value, ty: Ty, offset: u64, out: []u8) ->
 value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
     // A place that is a whole cell has no elements after it.
     if p.path.len is 0 and k is not 0 { return null }
-    v := p.cell.v
+    v := p.cell.v;
     for i, x in enumerate(p.path) {
-        .Agg(a) := v else return null
-        j := if i + 1 is p.path.len { x + k } else { x }
+        .Agg(a) := v else return null;
+        j := if i + 1 is p.path.len { x + k } else { x };
         if j >= u64(a.elems.len) { return null }
         v = a.elems[j.to(usize)]
     }
@@ -611,10 +611,10 @@ value_at :: fn(p: tir.Place, k: u64) -> ?tir.Value {
 /// Whether a value of type `t` can hold a pointer, a many-pointer, a slice or a `rawptr`,
 /// directly or in a part (§15.7). A type parameter may.
 pub holds_pointer :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
-    .Ptr(_), .ManyPtr(_), .Slice(_), .Rawptr, .Param(_), .Infer(_), .Error => true
-    .Array(_, elem, _), .ParamArray(_, elem) => s.holds_pointer(elem)
-    .Optional(x) => s.holds_pointer(x)
-    .Result(err, ok) => s.holds_pointer(err) or s.holds_pointer(ok)
+    .Ptr(_) => .ManyPtr(_) => .Slice(_) => .Rawptr => .Param(_) => .Infer(_) => .Error => true,
+    .Array(_, elem, _) => .ParamArray(_, elem) => s.holds_pointer(elem),
+    .Optional(x) => s.holds_pointer(x),
+    .Result(err, ok) => s.holds_pointer(err) or s.holds_pointer(ok),
     .Tuple(elems, _) => {
         for i, e in enumerate(elems) {
             if elems[..i].index_of(e) is null and s.holds_pointer(e) { return true }
@@ -630,7 +630,7 @@ pub holds_pointer :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
         }
         .Union(_, variants) => {
             for v in variants {
-                if p := v.payload and s.holds_pointer(p) { return true }
+                if p? := v.payload and s.holds_pointer(p) { return true }
             }
             false
         }
@@ -641,5 +641,5 @@ pub holds_pointer :: fn(s: ^const Sema, t: Ty) -> bool => match s.tys.kind(t) {
             false
         }
     }
-    _ => false
+    _ => false,
 }

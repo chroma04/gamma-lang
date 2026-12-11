@@ -44,7 +44,7 @@ Fields:
 ### `Alphabet`
 
 ```gamma
-Alphabet :: union {
+Alphabet :: enum {
     Standard
     Url
 }
@@ -56,10 +56,10 @@ Which 64 characters stand for the values: the standard alphabet uses `+` and `/`
 ### `DecodeError`
 
 ```gamma
-DecodeError :: union {
-    InvalidByte: usize
+DecodeError :: enum {
+    InvalidByte(usize)
     InvalidLength
-    InvalidPadding: usize
+    InvalidPadding(usize)
 }
 ```
 
@@ -77,8 +77,8 @@ Variants:
 ### `AppendError`
 
 ```gamma
-AppendError :: union {
-    Decode: DecodeError
+AppendError :: enum {
+    Decode(DecodeError)
 }
 ```
 

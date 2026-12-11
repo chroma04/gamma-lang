@@ -17,7 +17,7 @@
 //! Each synthesized program is checked and run in its own arena (`session.gm`); `input.gm`
 //! tells declarations from statements and unfinished inputs, and `report.gm` renders
 //! diagnostics and traps relative to the input.
-
+// syntax: revised
 diag :: import "../diag"
 driver :: import "../driver"
 fs :: import "std/fs"
@@ -29,46 +29,46 @@ Host :: Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys
 
 pub Options :: struct {
     /// No banner and no prompts (always the case when stdin is not a terminal).
-    pub quiet: bool = false
-    pub mode: driver.Mode = .Debug
-    pub format: diag.Format = .Human
+    pub quiet: bool = false,
+    pub mode: driver.Mode = .Debug,
+    pub format: diag.Format = .Human,
     /// A file whose declarations are loaded before the first prompt.
-    pub preload: ?string = null
+    pub preload: ?string = null,
     /// The compiler's version, for the banner.
-    pub version: string = ""
+    pub version: string = "",
 }
 
 /// What the command line of `gamma repl` asks for.
-pub Cli :: union {
-    Run: Options
-    Help
-    Bad: string
+pub Cli :: enum {
+    Run(Options),
+    Help,
+    Bad(string),
 }
 
 /// Reads the arguments after `repl`. Of the options of the other commands it takes the
 /// ones that mean something here (`--mode`, `--diag-format`) and ignores the rest.
 pub parse_options :: fn(args: []const string) -> Cli needs Alloc {
-    o := Options()
-    i: usize = 0
+    o := Options();
+    i: usize = 0;
     while i < args.len {
-        a := args[i]
+        a := args[i];
         if a in ("--help", "-h") { return .Help }
         match driver.scan(args, i, true) {
             .Found(hit) => {
-                value := hit.value else ""
+                value := hit.value or "";
                 match hit.id {
                     .Quiet => { o.quiet = true }
                     .Mode => { o.mode = driver.mode_of(value) }
                     .DiagFormat => { o.format = driver.format_of(value) }
                     _ => {}
                 }
-                i = hit.next
+                i = hit.next;
                 continue
             }
-            .Bad(message) => return .Bad(message)
+            .Bad(message) => return .Bad(message),
             .Other => {}
         }
-        i += 1
+        i += 1;
         if a.starts_with("-") { return .Bad(str.format("unknown option `{}`", a)) }
         if o.preload is not null { return .Bad("more than one input file given") }
         o.preload = a
@@ -91,33 +91,33 @@ An input continues on the next line while brackets are open or it is incomplete.
 /// A statement kept for replay.
 Rec :: struct {
     /// As the user wrote it.
-    shown: string
+    shown: string,
     /// As replayed: rewritten for variables that were defined again.
-    text: string
+    text: string,
     /// Replaying it repeats effects other than allocation: it defines a variable from
     /// such an expression.
-    impure: bool
+    impure: bool,
 }
 
 Chunk :: struct {
-    names: []string
-    text: string
+    names: []string,
+    text: string,
 }
 
 Repl :: struct {
-    opts: Options
-    chunks: List(Chunk)
-    recs: List(Rec)
+    opts: Options,
+    chunks: List(Chunk),
+    recs: List(Rec),
     /// User variable name -> the name it has in the synthesized `main`.
-    vars: List(Var)
-    fresh: u32
+    vars: List(Var),
+    fresh: u32,
 }
 
 /// How the last input is placed in the synthesized `main`.
 Tail :: struct {
-    prefix: string
-    input: string
-    suffix: string
+    prefix: string,
+    input: string,
+    suffix: string,
 }
 
 /// Declared in every synthesized program: names the type an expression gets when its type
@@ -130,60 +130,60 @@ new_repl :: fn(opts: Options) -> Repl needs Alloc => Repl(opts: opts, chunks: li
 
 /// Forgets the session.
 reset :: fn(r: ^Repl) {
-    r.chunks.clear()
-    r.recs.clear()
+    r.chunks.clear();
+    r.recs.clear();
     r.vars.clear()
 }
 
 /// Checks the session plus `new_decls` (replacing the chunks that declare `replaced`),
 /// the statements `replay`, and `tail`.
 compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []const string, tail: ?Tail, effects: string, sentinel: bool) -> Compiled needs Host {
-    src := list(u8)
-    src.extend(HELPERS)
+    src := list(u8);
+    src.extend(HELPERS);
     for c in r.chunks {
-        skip := false
+        skip := false;
         for n in c.names {
             for x in replaced {
                 if n is x { skip = true }
             }
         }
         if skip { continue }
-        src.extend(c.text)
+        src.extend(c.text);
         src.extend("\n\n")
     }
-    lo: usize = 0
-    input := ""
-    if d := new_decls {
-        lo = src.len
-        input = d
-        src.extend(d)
+    lo: usize = 0;
+    input := "";
+    if d? := new_decls {
+        lo = src.len;
+        input = d;
+        src.extend(d);
         src.extend("\n\n")
     }
-    src.write("main :: fn() -> IoError!() needs {} {{\n", effects)
+    src.write("main :: fn() -> IoError!() needs {} {{\n", effects);
     for t in replay {
-        src.extend("    ")
-        src.extend(t)
+        src.extend("    ");
+        src.extend(t);
         src.push('\n')
     }
     if sentinel and replay.len > 0 {
         src.write("    print(\"{}\")\n    eprint(\"{}\")\n", SENTINEL, SENTINEL)
     }
-    if t := tail {
-        src.extend(t.prefix)
-        lo = src.len
-        input = t.input
-        src.extend(t.input)
+    if t? := tail {
+        src.extend(t.prefix);
+        lo = src.len;
+        input = t.input;
+        src.extend(t.input);
         src.extend(t.suffix)
     }
-    src.extend("}\n")
-    c := check_source(src.items, r.opts.mode, lo.to(u32), input)
-    src.deinit()
+    src.extend("}\n");
+    c := check_source(src.items, r.opts.mode, lo.to(u32), input);
+    src.deinit();
     return c
 }
 
 /// The text of the statements kept for replay; only the pure ones if `pure_only`.
 replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc {
-    out := list(string)
+    out := list(string);
     for rec in r.recs {
         if pure_only and rec.impure { continue }
         out.push(rec.text)
@@ -193,7 +193,7 @@ replay_texts :: fn(r: ^const Repl, pure_only: bool) -> List(string) needs Alloc 
 
 /// The variables that are called something else in the synthesized `main`.
 renamed_vars :: fn(r: ^const Repl) -> List(Var) needs Alloc {
-    out := list(Var)
+    out := list(Var);
     for v in r.vars {
         if v.name is not v.internal { out.push(v) }
     }
@@ -207,48 +207,48 @@ show :: fn(text: string) needs Err {
 
 submit :: fn(r: ^Repl, text: string, c: Classified) needs Host {
     if c.items is null and c.stmts is null {
-        show(syntax_errors(text, r.opts.format))
+        show(syntax_errors(text, r.opts.format));
         return
     }
-    if items := c.items {
+    if items? := c.items {
         // `n :: 12` is a constant if it can be one, else a local variable.
-        local: ?StmtInfo = null
-        if s := c.stmts {
-            all := true
+        local: ?StmtInfo = null;
+        if s? := c.stmts {
+            all := true;
             for i in items {
                 if not i.plain_const { all = false }
             }
             if all { local = s }
         }
-        msg := r.try_decls(text, items) else return
-        if s := local {
+        msg := r.try_decls(text, items) or return;
+        if s? := local {
             _ = r.statements(text, s)
         } else {
             show(msg)
         }
         return
     }
-    if s := c.stmts { _ = r.statements(text, s) }
+    if s? := c.stmts { _ = r.statements(text, s) }
 }
 
 /// Adds declarations. On failure the rendered diagnostics are returned.
 try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Host {
-    names := list(string)
+    names := list(string);
     for i in items {
         for n in i.names {
             if n is "main" { return "error: `main` is reserved by the REPL\n" }
             names.push(n)
         }
     }
-    replay := r.replay_texts(false)
-    c := r.compile(text, names.items, replay.items, null, ALL_EFFECTS, false)
-    replay.deinit()
-    defer c.release()
+    replay := r.replay_texts(false);
+    c := r.compile(text, names.items, replay.items, null, ALL_EFFECTS, false);
+    replay.deinit();
+    defer c.release();
     if c.prog is null { return c.shown(r.opts.format) }
-    show(c.shown(r.opts.format))
-    kept := list(Chunk)
+    show(c.shown(r.opts.format));
+    kept := list(Chunk);
     for ch in r.chunks {
-        replaced := false
+        replaced := false;
         for n in ch.names {
             for x in names {
                 if n is x { replaced = true }
@@ -257,97 +257,97 @@ try_decls :: fn(r: ^Repl, text: string, items: []const Item) -> ?string needs Ho
         if not replaced { kept.push(ch) }
     }
     for i in items { kept.push(Chunk(names: i.names, text: i.text)) }
-    r.chunks = kept
+    r.chunks = kept;
     return null
 }
 
 /// Runs statements. Returns whether the input was accepted.
 statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     // Variables defined again get fresh names; uses refer to the current ones.
-    defs := list(Def)
-    next_vars := list(Var)
-    next_vars.extend(r.vars.items)
+    defs := list(Def);
+    next_vars := list(Var);
+    next_vars.extend(r.vars.items);
     for b in info.bindings {
         if b.name is "_" { continue }
-        internal := b.name
+        internal := b.name;
         if lookup_var(r.vars.items, b.name) is not null {
-            r.fresh += 1
+            r.fresh += 1;
             internal = str.format("{}__{}", b.name, r.fresh)
         }
-        defs.push(Def(lo: b.lo, hi: b.hi, name: internal))
+        defs.push(Def(lo: b.lo, hi: b.hi, name: internal));
         set_var(&next_vars, b.name, internal)
     }
-    uses := r.renamed_vars()
-    body := text
-    changed := uses.len > 0
+    uses := r.renamed_vars();
+    body := text;
+    changed := uses.len > 0;
     for d in defs {
         if d.name is not text[d.lo..d.hi] { changed = true }
     }
     if changed { body = rename(text, defs.items, uses.items) }
-    replay := r.replay_texts(false)
-    raw := Tail(prefix: "    ", input: body, suffix: "\n")
-    c_raw := r.compile(null, empty_slice(string), replay.items, raw, ALL_EFFECTS, true)
-    chosen := c_raw
-    value := false
+    replay := r.replay_texts(false);
+    raw := Tail(prefix: "    ", input: body, suffix: "\n");
+    c_raw := r.compile(null, empty_slice(string), replay.items, raw, ALL_EFFECTS, true);
+    chosen := c_raw;
+    value := false;
     if c_raw.prog is not null {
         // The raw reading is the one to run.
     } else if info.single_expr {
-        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: "\n    print(\"{}\\n\", __repl_v)\n")
-        c_val := r.compile(null, empty_slice(string), replay.items, tail, ALL_EFFECTS, true)
+        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: "\n    print(\"{}\\n\", __repl_v)\n");
+        c_val := r.compile(null, empty_slice(string), replay.items, tail, ALL_EFFECTS, true);
         if c_val.prog is not null {
-            chosen = c_val
-            value = true
+            chosen = c_val;
+            value = true;
             c_raw.release()
         } else {
-            unused := false
+            unused := false;
             if c_raw.diags.list.len > 0 { unused = str.contains(c_raw.diags.list[0].message, "is unused") }
-            shown_c := if unused { &c_val } else { &c_raw }
-            show(shown_c.shown(r.opts.format))
-            c_val.release()
-            c_raw.release()
-            replay.deinit()
+            shown_c := if unused { &c_val } else { &c_raw };
+            show(shown_c.shown(r.opts.format));
+            c_val.release();
+            c_raw.release();
+            replay.deinit();
             return false
         }
     } else {
-        show(c_raw.shown(r.opts.format))
-        c_raw.release()
-        replay.deinit()
+        show(c_raw.shown(r.opts.format));
+        c_raw.release();
+        replay.deinit();
         return false
     }
-    replay.deinit()
-    defer chosen.release()
-    show(chosen.shown(r.opts.format))
+    replay.deinit();
+    defer chosen.release();
+    show(chosen.shown(r.opts.format));
     // What to replay later: the statement itself, or for a printed expression only when it
     // may change variables.
-    kept: ?string = null
+    kept: ?string = null;
     if not value {
         kept = body
     } else if may_mutate(body) {
         kept = str.format("_ = {}", body)
     }
-    impure := false
-    kept_text: ?string = null
-    if k := kept {
-        pure := r.replay_texts(true)
-        tail := Tail(prefix: "    ", input: k, suffix: "\n")
-        probe := r.compile(null, empty_slice(string), pure.items, tail, "Alloc", false)
-        impure = probe.prog is null
-        probe.release()
-        pure.deinit()
+    impure := false;
+    kept_text: ?string = null;
+    if k? := kept {
+        pure := r.replay_texts(true);
+        tail := Tail(prefix: "    ", input: k, suffix: "\n");
+        probe := r.compile(null, empty_slice(string), pure.items, tail, "Alloc", false);
+        impure = probe.prog is null;
+        probe.release();
+        pure.deinit();
         if not impure or info.bindings.len > 0 { kept_text = k }
     }
-    ok := run(&chosen, r.opts.mode, r.recs.len > 0)
+    ok := run(&chosen, r.opts.mode, r.recs.len > 0);
     if not ok { return false }
-    if k := kept_text {
+    if k? := kept_text {
         if impure {
-            names := list(string)
+            names := list(string);
             for b in info.bindings { names.push(b.name) }
-            joined := str.join(names.items, ", ")
+            joined := str.join(names.items, ", ");
             eprint("note: {} will be evaluated again before each later input, because its definition has effects\n", joined)
         }
         r.recs.push(Rec(shown: dupe(text), text: k, impure: impure))
     }
-    r.vars = next_vars
+    r.vars = next_vars;
     return true
 }
 
@@ -355,7 +355,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
 set_var :: fn(vars: ^List(Var), name, internal: string) needs Alloc {
     for i in 0..vars.len {
         if vars[i].name is name {
-            vars[i].internal = internal
+            vars[i].internal = internal;
             return
         }
     }
@@ -364,26 +364,26 @@ set_var :: fn(vars: ^List(Var), name, internal: string) needs Alloc {
 
 /// `:type EXPR`.
 type_of :: fn(r: ^Repl, source_text: string) needs Host {
-    replay := r.replay_texts(false)
-    defer replay.deinit()
-    uses := r.renamed_vars()
-    expr := source_text
+    replay := r.replay_texts(false);
+    defer replay.deinit();
+    uses := r.renamed_vars();
+    expr := source_text;
     if uses.len > 0 { expr = rename(source_text, empty_slice(Def), uses.items) }
-    direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: ")))\n")
-    c := r.compile(null, empty_slice(string), replay.items, direct, ALL_EFFECTS, true)
+    direct := Tail(prefix: `    print("{}\n", @type_name(@type_of(`, input: expr, suffix: ")))\n");
+    c := r.compile(null, empty_slice(string), replay.items, direct, ALL_EFFECTS, true);
     if c.prog is null {
-        bound := Tail(prefix: `    print("{}\n", __repl_type(`, input: expr, suffix: "))\n")
-        c2 := r.compile(null, empty_slice(string), replay.items, bound, ALL_EFFECTS, true)
+        bound := Tail(prefix: `    print("{}\n", __repl_type(`, input: expr, suffix: "))\n");
+        c2 := r.compile(null, empty_slice(string), replay.items, bound, ALL_EFFECTS, true);
         if c2.prog is null {
-            show(c.shown(r.opts.format))
-            c.release()
-            c2.release()
+            show(c.shown(r.opts.format));
+            c.release();
+            c2.release();
             return
         }
-        c.release()
+        c.release();
         c = c2
     }
-    _ = run(&c, r.opts.mode, r.recs.len > 0)
+    _ = run(&c, r.opts.mode, r.recs.len > 0);
     c.release()
 }
 
@@ -397,39 +397,39 @@ read_error_text :: fn(e: IoError) -> string needs Alloc {
 
 /// Adds the declarations of a file; false if that failed.
 load_file :: fn(r: ^Repl, path_text: string) -> bool needs Host {
-    path := str.trim(path_text)
-    bytes := fs.read_all(path) else e => {
-        eprint("error: cannot read {}: {}\n", path, read_error_text(e))
+    path := str.trim(path_text);
+    bytes := fs.read_all(path) or e => {
+        eprint("error: cannot read {}: {}\n", path, read_error_text(e));
         return false
-    }
+    };
     if not bytes.utf8_valid() {
-        eprint("error: cannot read {}: stream did not contain valid UTF-8\n", path)
+        eprint("error: cannot read {}: stream did not contain valid UTF-8\n", path);
         return false
     }
-    text: string = bytes
-    c := classify(text)
-    items := c.items else {
-        show(syntax_errors(text, r.opts.format))
+    text: string = bytes;
+    c := classify(text);
+    items := c.items or {
+        show(syntax_errors(text, r.opts.format));
         return false
-    }
-    rest := list(Item)
-    has_main := false
+    };
+    rest := list(Item);
+    has_main := false;
     for i in items {
-        is_main := false
+        is_main := false;
         for n in i.names {
             if n is "main" { is_main = true }
         }
         if is_main { has_main = true } else { rest.push(i) }
     }
-    load_text := text
+    load_text := text;
     if has_main {
-        eprint("note: `main` in {} is not loaded\n", path)
-        parts := list(string)
+        eprint("note: `main` in {} is not loaded\n", path);
+        parts := list(string);
         for i in rest { parts.push(i.text) }
         load_text = str.join(parts.items, "\n\n")
     }
-    msg := r.try_decls(load_text, rest.items) else return true
-    show(msg)
+    msg := r.try_decls(load_text, rest.items) or return true;
+    show(msg);
     return false
 }
 
@@ -443,49 +443,49 @@ is_space :: fn(c: u8) -> bool => c in (' ', '\t', '\n', '\r', 0x0B, 0x0C)
 
 /// Runs a `:` command; false to leave.
 command :: fn(r: ^Repl, line: string) -> bool needs Host {
-    cmd := line
-    arg := ""
+    cmd := line;
+    arg := "";
     for i, c in enumerate(line) {
         if is_space(c) {
-            cmd = line[0..i]
-            arg = str.trim(line[i + 1..])
+            cmd = line[0..i];
+            arg = str.trim(line[i + 1..]);
             break
         }
     }
     match cmd {
-        ":quit", ":q", ":exit" => return false
-        ":help", ":h", ":?" => Out.write(HELP)
-        ":reset" => r.reset()
-        ":list" => r.list_session()
-        ":type", ":t" => {
+        ":quit" => ":q" => ":exit" => return false,
+        ":help" => ":h" => ":?" => Out.write(HELP),
+        ":reset" => r.reset(),
+        ":list" => r.list_session(),
+        ":type" => ":t" => {
             if arg.len is 0 { eprint("error: `:type` needs an expression\n") } else { r.type_of(arg) }
         }
         ":load" => {
             if arg.len is 0 { eprint("error: `:load` needs a file\n") } else { _ = r.load_file(arg) }
         }
         ":cancel" => {}
-        _ => eprint("error: unknown command `{}` (`:help` lists the commands)\n", cmd)
+        _ => eprint("error: unknown command `{}` (`:help` lists the commands)\n", cmd),
     }
     return true
 }
 
 /// What reading a line of input found.
-Next :: union {
-    Line: string
-    End
+Next :: enum {
+    Line(string),
+    End,
     /// A line that is not UTF-8 text; its bytes are consumed.
-    Invalid
+    Invalid,
 }
 
 /// Reads one line, with its terminator. Reads a byte at a time, so that a program
 /// run by the REPL that reads `In` goes on where the REPL stopped.
 read_line :: fn() -> Next needs Alloc + In {
-    bytes := list(u8)
-    one: [1]u8 = ---
+    bytes := list(u8);
+    one: [1]u8 = ---;
     while true {
-        n := In.read(one[..]) else 0
+        n := In.read(one[..]) or 0;
         if n is 0 { break }
-        bytes.push(one[0])
+        bytes.push(one[0]);
         if one[0] is '\n' { break }
     }
     if bytes.len is 0 { return .End }
@@ -495,38 +495,38 @@ read_line :: fn() -> Next needs Alloc + In {
 
 /// Removes trailing `\n` and `\r` characters.
 trim_newlines :: fn(s: string) -> string {
-    n := s.len
+    n := s.len;
     while n > 0 and s[n - 1] in ('\n', '\r') { n -= 1 }
     return s[0..n]
 }
 
 /// Runs the REPL on standard input until it ends or `:quit`. Returns the exit status.
 pub command_run :: fn(options: Options) -> u8 needs Host {
-    opts := options
-    interactive := In.terminal() is not null and Out.terminal() is not null
-    opts.quiet = opts.quiet or not interactive
-    quiet := opts.quiet
-    r := new_repl(opts)
-    if path := opts.preload {
+    opts := options;
+    interactive := In.terminal() is not null and Out.terminal() is not null;
+    opts.quiet = opts.quiet or not interactive;
+    quiet := opts.quiet;
+    r := new_repl(opts);
+    if path? := opts.preload {
         if not r.load_file(path) { return 1 }
     }
     if not quiet { print("gamma {} repl; :help for commands, :quit to leave\n", opts.version) }
-    pending := list(u8)
+    pending := list(u8);
     while true {
         if not quiet { Out.write(if pending.len is 0 { ">> " } else { ".. " }) }
-        next := read_line()
+        next := read_line();
         line_text := match next {
             .End => {
                 if pending.len > 0 { r.submit_text(dupe(pending.items)) }
                 break
             }
             .Invalid => {
-                eprint("error: input is not valid UTF-8; the line was ignored\n")
+                eprint("error: input is not valid UTF-8; the line was ignored\n");
                 continue
             }
-            .Line(l) => l
-        }
-        line := trim_newlines(line_text)
+            .Line(l) => l,
+        };
+        line := trim_newlines(line_text);
         if pending.len is 0 {
             if str.trim_start(line).starts_with(":") {
                 if not r.command(str.trim(line)) { break }
@@ -534,16 +534,16 @@ pub command_run :: fn(options: Options) -> u8 needs Host {
             }
             if is_blank(line) { continue }
         } else if str.trim(line) is ":cancel" {
-            pending.clear()
+            pending.clear();
             continue
         }
         if pending.len > 0 { pending.push('\n') }
-        pending.extend(line)
-        c := classify(pending.items)
+        pending.extend(line);
+        c := classify(pending.items);
         // A blank line ends an input that only lacks its end, so that its error shows.
         if c.incomplete and not (str.trim(line).len is 0 and not open_brackets(pending.items)) { continue }
-        text := dupe(pending.items)
-        pending.clear()
+        text := dupe(pending.items);
+        pending.clear();
         r.submit(text, c)
     }
     return 0

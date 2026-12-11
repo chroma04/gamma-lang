@@ -1,6 +1,6 @@
 //! The driver: what gamma's commands share beyond the stages of the compiler.
 //!
-
+// syntax: revised
 //! The command line of gamma: the commands and their options.
 
 diag :: import "../diag"
@@ -9,85 +9,85 @@ load :: import "../load"
 pkg :: import "../pkg"
 
 /// What gamma was asked to do.
-pub Command :: union { Lex, Parse, Modules, Decls, Tir, Lir, Check, Lint, Fix, Migrate, Build, Run, Test, Bench }
+pub Command :: enum { Lex, Parse, Modules, Decls, Tir, Lir, Check, Lint, Fix, Migrate, Build, Run, Test, Bench }
 
 /// The build modes of §1.4 (Safe compiles with Fil-C).
-pub Mode :: union { Debug, Checked, Safe, Fast }
+pub Mode :: enum { Debug, Checked, Safe, Fast }
 
 pub Options :: struct {
-    pub command: Command
-    pub format: diag.Format = .Human
-    pub recover: bool = false
-    pub dump: bool = false
+    pub command: Command,
+    pub format: diag.Format = .Human,
+    pub recover: bool = false,
+    pub dump: bool = false,
     /// `build`, `run`: the build mode.
-    pub mode: Mode = .Debug
+    pub mode: Mode = .Debug,
     /// `build`: the executable, and whether to stop after writing C.
-    pub out: ?string = null
-    pub emit_c: bool = false
+    pub out: ?string = null,
+    pub emit_c: bool = false,
     /// `build`, `run`: add debug information that maps the executable back to the Gamma
     /// source (`-g`).
-    pub debug_info: bool = false
+    pub debug_info: bool = false,
     /// Whether `-g` was given, which wins over the manifest's `debug-info`.
-    pub debug_info_given: bool = false
+    pub debug_info_given: bool = false,
     /// `run`: the arguments after the file, for the program.
-    pub program_args: []const string = empty_slice(string)
+    pub program_args: []const string = empty_slice(string),
     /// `run`, `test`, `bench`: run the program in the interpreter instead of compiling it
     /// (`--backend=interp`).
-    pub interp: bool = false
+    pub interp: bool = false,
     /// `test`, `bench` with `--backend=interp`: the position among the selected tests of the
     /// one test to run in this process (`--run-test=n`, which `gamma` passes to the
     /// processes it starts for each test).
-    pub run_test: ?usize = null
+    pub run_test: ?usize = null,
     /// `run --backend=interp`: a program the interpreter cannot run (it calls foreign code
     /// or uses assembly) is compiled and run natively. A host without a C compiler turns
     /// this off, and such a program is refused.
-    pub native_fallback: bool = true
+    pub native_fallback: bool = true,
     /// `test`, `bench`: only the tests whose name or module path contains this text.
-    pub filter: ?string = null
+    pub filter: ?string = null,
     /// `test`, `bench`: also the tests of the modules of the package that nothing imports.
-    pub all: bool = false
+    pub all: bool = false,
     /// `test`, `bench`: also print the output of the tests that pass.
-    pub show_output: bool = false
+    pub show_output: bool = false,
     /// `test`: how many tests run at once (never 0).
-    pub jobs: usize = 1
+    pub jobs: usize = 1,
     /// `test`, `bench`: the longest a test may run, in seconds.
-    pub timeout: ?f64 = null
+    pub timeout: ?f64 = null,
     /// `test`, `bench`: print how long each test took and the total.
-    pub time: bool = false
+    pub time: bool = false,
     /// `test`: count the lines of the package that the tests run (`--coverage`), and the
     /// LCOV file to write them to (`--coverage=FILE`).
-    pub coverage: bool = false
-    pub coverage_file: ?string = null
+    pub coverage: bool = false,
+    pub coverage_file: ?string = null,
     /// `test`, `bench`: test the dependency of this name instead of the input's package.
-    pub package: ?string = null
+    pub package: ?string = null,
     /// `check`, `build`, `run`: never use the network for dependencies (`--offline`), fail
     /// if `gamma.lock` is not up to date (`--locked`), and the `[profile.NAME]` to use.
-    pub offline: bool = false
-    pub locked: bool = false
-    pub profile: ?string = null
+    pub offline: bool = false,
+    pub locked: bool = false,
+    pub profile: ?string = null,
     /// Whether `--mode` was given, which wins over the manifest's `mode`.
-    pub mode_given: bool = false
+    pub mode_given: bool = false,
     /// `build`, `run`: the `cflags` and `ldflags` of the root package's `gamma.toml`.
-    pub manifest_cflags: []const string = empty_slice(string)
-    pub manifest_ldflags: []const string = empty_slice(string)
+    pub manifest_cflags: []const string = empty_slice(string),
+    pub manifest_ldflags: []const string = empty_slice(string),
     /// `build`, `run`: the C sources and libraries the packages add to the build.
-    pub extras: ?pkg.Extras = null
+    pub extras: ?pkg.Extras = null,
     /// `check`, `build`, `run`, `test`, `bench`: the target triple to compile for
     /// (`--target=`).
-    pub target_triple: ?string = null
+    pub target_triple: ?string = null,
     /// The machine the program is compiled for, and the C toolchain that builds for it
     /// (or why there is none), as `new_session` chose them.
-    pub target: load.Target
-    pub toolchain: ?pkg.Toolchain = null
-    pub toolchain_error: ?string = null
+    pub target: load.Target,
+    pub toolchain: ?pkg.Toolchain = null,
+    pub toolchain_error: ?string = null,
     /// `lint`: the options of the command.
-    pub lint: lint.Options
+    pub lint: lint.Options,
 }
 
 /// The name of a mode as `target.mode` spells it.
 pub mode_name :: fn(m: Mode) -> string => match m {
-    .Debug => "Debug"
-    .Checked => "Checked"
-    .Safe => "Safe"
-    .Fast => "Fast"
+    .Debug => "Debug",
+    .Checked => "Checked",
+    .Safe => "Safe",
+    .Fast => "Fast",
 }

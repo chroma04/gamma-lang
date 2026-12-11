@@ -63,6 +63,11 @@ Versions and what each kind of change means are described in
   program first, since some rewrites depend on types (a binding condition `if x := f()`
   becomes `x?` or `x!`), then edits each file under `PATH` in place, keeping comments and
   layout, and marks it. Optional chains `x?.f` are reported for a hand translation.
+  Given the core library's directory, it translates the core library.
+- **The repository is in the revised syntax:** the compiler, the core and standard
+  libraries, the examples, the tools, the benchmarks, the fuzz targets and the tests
+  that run programs. The checker's, linter's, parser's and lexer's conformance tests
+  stay in the earlier syntax for now.
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
 - `gamma fix` adds a missing clause of a handler declaration that needs the effect it

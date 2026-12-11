@@ -1,25 +1,25 @@
 // The core prelude: declarations of the core library (spec §21) that are
 // written in Gamma. Its public names are visible in every module without an
 // import, as part of the universe scope (§21.1).
-
+// syntax: revised
 /// Standard output (§12.9, §21.7). `terminal` gives the size of the terminal the output
 /// goes to, or `null` when it goes anywhere else: a file, a pipe, a buffer.
 pub Out :: effect {
-    write: fn(bytes: []const u8)
-    terminal: fn() -> ?TermSize = null
+    write: fn(bytes: []const u8),
+    terminal: fn() -> ?TermSize = null,
 }
 
 /// Standard error (§12.9, §21.7), with `terminal` as for `Out`.
 pub Err :: effect {
-    write: fn(bytes: []const u8)
-    terminal: fn() -> ?TermSize = null
+    write: fn(bytes: []const u8),
+    terminal: fn() -> ?TermSize = null,
 }
 
 /// The size of a terminal in character cells; both are 0 when the terminal does not say
 /// (§21.7).
 pub TermSize :: struct {
-    pub columns: u32
-    pub rows: u32
+    pub columns: u32,
+    pub rows: u32,
 }
 
 /// Operations that escape Gamma's model: foreign calls, `#global` storage and
@@ -28,30 +28,30 @@ pub Sys :: effect {}
 
 /// The iteration effect (§13.1): an iterator is any function that performs it.
 pub Yield :: effect(T: type) {
-    yield: esc(x: T)
+    yield: esc(x: T),
 }
 
 /// Command-line arguments, environment variables and process exit (§12.9, §21.7).
 pub Env :: effect {
-    args: fn() -> []const string
-    var: fn(name: string) -> ?string
-    exit: esc(code: u8) -> never
+    args: fn() -> []const string,
+    var: fn(name: string) -> ?string,
+    exit: esc(code: u8) -> never,
 }
 
 /// Why an input or output operation failed (§21.7).
-pub IoError :: union {
+pub IoError :: enum {
     NotFound, PermissionDenied, AlreadyExists, WouldBlock, Interrupted,
     BrokenPipe, ConnectionReset, InvalidInput, UnexpectedEof, NoSpace, ConnectionRefused, TimedOut,
     Unsupported,                                // the system does not offer the operation
-    Other: i32                                  // OS error code
+    Other(i32),                                  // OS error code
 }
 
 /// Standard input (§12.9, §21.7): `read` returns 0 at the end of the input. `terminal`
 /// gives the size of the terminal the input comes from, or `null` when it comes from
 /// anywhere else.
 pub In :: effect {
-    read: fn(buf: []u8) -> IoError!usize
-    terminal: fn() -> ?TermSize = null
+    read: fn(buf: []u8) -> IoError!usize,
+    terminal: fn() -> ?TermSize = null,
 }
 
 /// A point in time on a monotonic clock, since an unspecified epoch.
@@ -62,14 +62,14 @@ pub Duration :: struct { pub ns: u64 }
 
 /// Time (§12.9, §21.7): `wall` gives Unix time in nanoseconds.
 pub Clock :: effect {
-    now: fn() -> Instant
-    wall: fn() -> i64
-    sleep: fn(d: Duration)
+    now: fn() -> Instant,
+    wall: fn() -> i64,
+    sleep: fn(d: Duration),
 }
 
 /// Random bytes (§12.9, §21.7).
 pub Rand :: effect {
-    fill: fn(buf: []u8)
+    fill: fn(buf: []u8),
 }
 
 /// An open file (§21.7).
@@ -80,64 +80,64 @@ pub Dir :: struct { pub handle: i64 }
 
 /// How `open` opens a file. The default opens an existing file for reading.
 pub OpenOptions :: struct {
-    pub read: bool = true
-    pub write: bool = false
-    pub append: bool = false        // every write goes to the end
-    pub create: bool = false        // create the file if it does not exist
-    pub truncate: bool = false      // empty the file
-    pub exclusive: bool = false     // create the file; fail if it exists
+    pub read: bool = true,
+    pub write: bool = false,
+    pub append: bool = false,        // every write goes to the end
+    pub create: bool = false,        // create the file if it does not exist
+    pub truncate: bool = false,      // empty the file
+    pub exclusive: bool = false,     // create the file; fail if it exists
 }
 
 /// What a file-system entry is.
-pub FileKind :: union { File, Dir, Symlink, Other }
+pub FileKind :: enum { File, Dir, Symlink, Other }
 
 /// What `stat` reports about a file or directory.
 pub FileInfo :: struct {
-    pub size: u64
-    pub kind: FileKind
-    pub modified: i64               // Unix time in nanoseconds
-    pub mode: u32                   // the POSIX permission bits; on Windows 0o444 (read-only) or 0o666
+    pub size: u64,
+    pub kind: FileKind,
+    pub modified: i64,               // Unix time in nanoseconds
+    pub mode: u32,                   // the POSIX permission bits; on Windows 0o444 (read-only) or 0o666
 }
 
 /// What `next_entry` reports about a directory entry: the length of its name, which it
 /// stored in the buffer, and what the entry is.
 pub DirEntry :: struct {
-    pub len: usize
-    pub kind: FileKind
+    pub len: usize,
+    pub kind: FileKind,
 }
 
 /// Where `seek` measures its offset from.
-pub SeekFrom :: union { Start, Current, End }
+pub SeekFrom :: enum { Start, Current, End }
 
 /// The file system (§12.9, §21.7). Paths are byte strings, relative to the working
 /// directory unless absolute.
 pub Fs :: effect {
-    open: fn(path: string, opts: OpenOptions) -> IoError!File
-    close: fn(f: File)
-    read: fn(f: File, buf: []u8) -> IoError!usize          // 0 at the end of the file
-    write: fn(f: File, bytes: []const u8) -> IoError!usize   // may write fewer bytes
-    seek: fn(f: File, offset: i64, from: SeekFrom) -> IoError!u64
-    stat: fn(path: string) -> IoError!FileInfo
-    remove: fn(path: string) -> IoError!()
-    rename: fn(from, to: string) -> IoError!()
-    make_dir: fn(path: string) -> IoError!()
-    remove_dir: fn(path: string) -> IoError!()                  // the directory must be empty
-    open_dir: fn(path: string) -> IoError!Dir
-    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry     // a name into buf; null after the last
-    close_dir: fn(d: Dir)
-    lstat: fn(path: string) -> IoError!FileInfo                 // does not follow a final symlink
-    truncate: fn(f: File, size: u64) -> IoError!()
-    sync: fn(f: File) -> IoError!()                             // flushes the file to the device
-    cwd: fn(buf: []u8) -> IoError!usize                         // the working directory into buf
-    canonical: fn(path: string, buf: []u8) -> IoError!usize    // the absolute path with symlinks, `.` and `..` resolved, into buf
-    read_link: fn(path: string, buf: []u8) -> IoError!usize    // a symlink's target into buf
-    symlink: fn(target, path: string) -> IoError!()            // creates `path`, a symlink to `target`
-    set_mode: fn(path: string, mode: u32) -> IoError!()        // the permission bits (on Windows only the owner-write bit counts)
-    set_modified: fn(path: string, ns: i64) -> IoError!()      // the modification time, in Unix nanoseconds
+    open: fn(path: string, opts: OpenOptions) -> IoError!File,
+    close: fn(f: File),
+    read: fn(f: File, buf: []u8) -> IoError!usize,          // 0 at the end of the file
+    write: fn(f: File, bytes: []const u8) -> IoError!usize,   // may write fewer bytes
+    seek: fn(f: File, offset: i64, from: SeekFrom) -> IoError!u64,
+    stat: fn(path: string) -> IoError!FileInfo,
+    remove: fn(path: string) -> IoError!(),
+    rename: fn(from, to: string) -> IoError!(),
+    make_dir: fn(path: string) -> IoError!(),
+    remove_dir: fn(path: string) -> IoError!(),                  // the directory must be empty
+    open_dir: fn(path: string) -> IoError!Dir,
+    next_entry: fn(d: Dir, buf: []u8) -> IoError!?DirEntry,     // a name into buf; null after the last
+    close_dir: fn(d: Dir),
+    lstat: fn(path: string) -> IoError!FileInfo,                 // does not follow a final symlink
+    truncate: fn(f: File, size: u64) -> IoError!(),
+    sync: fn(f: File) -> IoError!(),                             // flushes the file to the device
+    cwd: fn(buf: []u8) -> IoError!usize,                         // the working directory into buf
+    canonical: fn(path: string, buf: []u8) -> IoError!usize,    // the absolute path with symlinks, `.` and `..` resolved, into buf
+    read_link: fn(path: string, buf: []u8) -> IoError!usize,    // a symlink's target into buf
+    symlink: fn(target, path: string) -> IoError!(),            // creates `path`, a symlink to `target`
+    set_mode: fn(path: string, mode: u32) -> IoError!(),        // the permission bits (on Windows only the owner-write bit counts)
+    set_modified: fn(path: string, ns: i64) -> IoError!(),      // the modification time, in Unix nanoseconds
 }
 
 /// Which direction of a connection `shutdown` closes.
-pub Shutdown :: union { Read, Write, Both }
+pub Shutdown :: enum { Read, Write, Both }
 
 /// A TCP connection (§21.7).
 pub Socket :: struct { pub handle: i64 }
@@ -148,17 +148,17 @@ pub Listener :: struct { pub handle: i64 }
 /// The network (§12.9, §21.7): TCP connections. Hosts are names or address literals
 /// (`"localhost"`, `"127.0.0.1"`, `"::1"`).
 pub Net :: effect {
-    connect: fn(host: string, port: u16) -> IoError!Socket
-    listen: fn(host: string, port: u16) -> IoError!Listener     // port 0: any free port
-    local_port: fn(l: Listener) -> IoError!u16
-    accept: fn(l: Listener) -> IoError!Socket                     // waits for a connection
-    send: fn(s: Socket, bytes: []const u8) -> IoError!usize       // may send fewer bytes
-    recv: fn(s: Socket, buf: []u8) -> IoError!usize               // 0 once the peer has closed
-    close: fn(s: Socket)
-    close_listener: fn(l: Listener)
-    shutdown: fn(s: Socket, how: Shutdown) -> IoError!()
-    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!()   // null: wait forever
-    peer: fn(s: Socket, buf: []u8) -> IoError!usize                    // `host:port` into buf
+    connect: fn(host: string, port: u16) -> IoError!Socket,
+    listen: fn(host: string, port: u16) -> IoError!Listener,     // port 0: any free port
+    local_port: fn(l: Listener) -> IoError!u16,
+    accept: fn(l: Listener) -> IoError!Socket,                     // waits for a connection
+    send: fn(s: Socket, bytes: []const u8) -> IoError!usize,       // may send fewer bytes
+    recv: fn(s: Socket, buf: []u8) -> IoError!usize,               // 0 once the peer has closed
+    close: fn(s: Socket),
+    close_listener: fn(l: Listener),
+    shutdown: fn(s: Socket, how: Shutdown) -> IoError!(),
+    set_timeouts: fn(s: Socket, recv, send: ?Duration) -> IoError!(),   // null: wait forever
+    peer: fn(s: Socket, buf: []u8) -> IoError!usize,                    // `host:port` into buf
 }
 
 /// A child process that was started with `Proc.spawn` (§21.7).
@@ -166,39 +166,39 @@ pub Child :: struct { pub handle: i64 }
 
 /// What a child's standard stream is connected to: ours (`Inherit`), the null device
 /// (`Null`), or a pipe to this process (`Pipe`).
-pub Stdio :: union { Inherit, Null, Pipe }
+pub Stdio :: enum { Inherit, Null, Pipe }
 
 /// One of a child's output streams.
-pub Stream :: union { Stdout, Stderr }
+pub Stream :: enum { Stdout, Stderr }
 
 /// How `spawn` starts a process. The default runs the program in our working directory
 /// and with our environment, sharing our standard streams.
 pub SpawnOptions :: struct {
-    pub stdin, stdout, stderr: Stdio = .Inherit
-    pub dir: ?string = null                 // the child's working directory; null: ours
-    pub env: []const string = empty_slice(string)   // changes to the environment: `NAME=value` sets, `NAME` removes
-    pub clear_env: bool = false             // start from an empty environment instead of ours
-    pub group: bool = false                 // a process group of its own, which `kill` ends as a whole
-    pub program: ?string = null             // the file to run; null: `argv[0]`, which is then also the name the child sees
+    pub stdin, stdout, stderr: Stdio = .Inherit,
+    pub dir: ?string = null,                 // the child's working directory; null: ours
+    pub env: []const string = empty_slice(string),   // changes to the environment: `NAME=value` sets, `NAME` removes
+    pub clear_env: bool = false,             // start from an empty environment instead of ours
+    pub group: bool = false,                 // a process group of its own, which `kill` ends as a whole
+    pub program: ?string = null,             // the file to run; null: `argv[0]`, which is then also the name the child sees
 }
 
 /// What `Proc.read` reports: which stream the bytes it stored in the buffer came from, and
 /// how many there are.
-pub Chunk :: struct { pub from: Stream; pub len: usize }
+pub Chunk :: struct { pub from: Stream, pub len: usize }
 
 /// How a child ended: its exit code, or (on POSIX systems) the signal that ended it.
-pub ExitStatus :: union { Exited: u32, Signaled: i32 }
+pub ExitStatus :: enum { Exited(u32), Signaled(i32) }
 
 /// Child processes (§12.9, §21.7). The program (`SpawnOptions.program`, else `argv[0]`) is
 /// searched for in the directories of our `PATH` if its name has no path separator.
 pub Proc :: effect {
-    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child   // empty argv: InvalidInput; no such program: NotFound
-    write: fn(c: Child, bytes: []const u8) -> IoError!usize   // to the piped stdin; may write fewer bytes
-    close_in: fn(c: Child)                                        // the child sees the end of its input
-    read: fn(c: Child, buf: []u8) -> IoError!?Chunk           // waits for data on a piped output stream; null once all have ended
-    wait: fn(c: Child) -> IoError!ExitStatus                      // closes our ends of the pipes and waits; releases the child
-    try_wait: fn(c: Child) -> IoError!?ExitStatus                 // null while the child runs; a status releases it as `wait` does
-    kill: fn(c: Child) -> IoError!()                              // forcibly ends the child, which must still be waited for
+    spawn: fn(argv: []const string, opts: SpawnOptions) -> IoError!Child,   // empty argv: InvalidInput; no such program: NotFound
+    write: fn(c: Child, bytes: []const u8) -> IoError!usize,   // to the piped stdin; may write fewer bytes
+    close_in: fn(c: Child),                                        // the child sees the end of its input
+    read: fn(c: Child, buf: []u8) -> IoError!?Chunk,           // waits for data on a piped output stream; null once all have ended
+    wait: fn(c: Child) -> IoError!ExitStatus,                      // closes our ends of the pipes and waits; releases the child
+    try_wait: fn(c: Child) -> IoError!?ExitStatus,                 // null while the child runs; a status releases it as `wait` does
+    kill: fn(c: Child) -> IoError!(),                              // forcibly ends the child, which must still be waited for
 }
 
 /// `n` nanoseconds.
@@ -242,153 +242,153 @@ io_value :: fn(n: i64) -> IoError!i64 {
 io_error :: fn(n: i64) -> IoError {
     if n <= -1000 { return .Other((-1000 - n).to(i32)) }
     e: IoError = match -1 - n {
-        0 => .NotFound
-        1 => .PermissionDenied
-        2 => .AlreadyExists
-        3 => .WouldBlock
-        4 => .Interrupted
-        5 => .BrokenPipe
-        6 => .ConnectionReset
-        7 => .InvalidInput
-        8 => .UnexpectedEof
-        9 => .NoSpace
-        10 => .ConnectionRefused
-        11 => .TimedOut
-        _ => .Unsupported
-    }
+        0 => .NotFound,
+        1 => .PermissionDenied,
+        2 => .AlreadyExists,
+        3 => .WouldBlock,
+        4 => .Interrupted,
+        5 => .BrokenPipe,
+        6 => .ConnectionReset,
+        7 => .InvalidInput,
+        8 => .UnexpectedEof,
+        9 => .NoSpace,
+        10 => .ConnectionRefused,
+        11 => .TimedOut,
+        _ => .Unsupported,
+    };
     return e
 }
 
 handler In for SystemIoHandlers {
-    read(self, buf) => io_result(@sys_read(buf))
-    terminal(self) => system_terminal(0)
+    read(self, buf) => io_result(@sys_read(buf)),
+    terminal(self) => system_terminal(0),
 }
 
 // Whether standard stream `fd` is a terminal, and its size.
 system_terminal :: fn(fd: i32) -> ?TermSize {
-    n := @term_size(fd)
+    n := @term_size(fd);
     if n < 0 { return null }
     return TermSize(columns: (n >> 32).wrap(u32), rows: (n & 0xffff_ffff).wrap(u32))
 }
 
 handler Clock for SystemIoHandlers {
-    now(self) => Instant(ns: @clock_now())
-    wall(self) => @clock_wall()
-    sleep(self, d) => @clock_sleep(d.ns)
+    now(self) => Instant(ns: @clock_now()),
+    wall(self) => @clock_wall(),
+    sleep(self, d) => @clock_sleep(d.ns),
 }
 
 handler Rand for SystemIoHandlers {
-    fill(self, buf) => @rand_fill(buf)
+    fill(self, buf) => @rand_fill(buf),
 }
 
 /// The result of a system call that produces nothing.
 io_unit :: fn(n: i64) -> IoError!() {
-    _ = try io_value(n)
+    _ = try io_value(n);
     return
 }
 
 /// The kind a system call reports (0 file, 1 directory, 2 symbolic link).
 kind_from :: fn(code: i64) -> FileKind {
     return match code {
-        0 => .File
-        1 => .Dir
-        2 => .Symlink
-        _ => .Other
+        0 => .File,
+        1 => .Dir,
+        2 => .Symlink,
+        _ => .Other,
     }
 }
 
 /// A timeout as the system calls take it: nanoseconds, 0 for none.
 timeout_ns :: fn(d: ?Duration) -> u64 {
-    if t := d { return t.ns.max(1) }
+    if t? := d { return t.ns.max(1) }
     return 0
 }
 
 handler Fs for SystemIoHandlers {
     open(self, path, o) => {
-        flags: u32 = 0
+        flags: u32 = 0;
         if o.read { flags |= 1 }
         if o.write { flags |= 2 }
         if o.append { flags |= 4 }
         if o.create { flags |= 8 }
         if o.truncate { flags |= 16 }
         if o.exclusive { flags |= 32 }
-        h := try io_value(@fs_open(path, flags))
+        h := try io_value(@fs_open(path, flags));
         return File(handle: h)
     }
     close(self, f) => { _ = @fs_close(f.handle) }
-    read(self, f, buf) => io_result(@fs_read(f.handle, buf))
-    write(self, f, bytes) => io_result(@fs_write(f.handle, bytes))
+    read(self, f, buf) => io_result(@fs_read(f.handle, buf)),
+    write(self, f, bytes) => io_result(@fs_write(f.handle, bytes)),
     seek(self, f, offset, from) => {
-        n := try io_value(@fs_seek(f.handle, offset, from.tag().to(u32)))
+        n := try io_value(@fs_seek(f.handle, offset, from.tag().to(u32)));
         return n.to(u64)
     }
     stat(self, path) => {
-        out: [4]i64 = ---
-        _ = try io_value(@fs_stat(path, out[..]))
+        out: [4]i64 = ---;
+        _ = try io_value(@fs_stat(path, out[..]));
         return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
     lstat(self, path) => {
-        out: [4]i64 = ---
-        _ = try io_value(@fs_lstat(path, out[..]))
+        out: [4]i64 = ---;
+        _ = try io_value(@fs_lstat(path, out[..]));
         return FileInfo(size: out[0].to(u64), kind: kind_from(out[1]), modified: out[2], mode: out[3].to(u32))
     }
-    remove(self, path) => io_unit(@fs_remove(path))
-    rename(self, from, to) => io_unit(@fs_rename(from, to))
-    make_dir(self, path) => io_unit(@fs_make_dir(path))
-    remove_dir(self, path) => io_unit(@fs_remove_dir(path))
+    remove(self, path) => io_unit(@fs_remove(path)),
+    rename(self, from, to) => io_unit(@fs_rename(from, to)),
+    make_dir(self, path) => io_unit(@fs_make_dir(path)),
+    remove_dir(self, path) => io_unit(@fs_remove_dir(path)),
     open_dir(self, path) => {
-        h := try io_value(@fs_open_dir(path))
+        h := try io_value(@fs_open_dir(path));
         return Dir(handle: h)
     }
     next_entry(self, d, buf) => {
         // The length in the low 32 bits, the kind above them.
-        r := @fs_next_entry(d.handle, buf)
+        r := @fs_next_entry(d.handle, buf);
         if r < 0 { return !io_error(r) }
         if r is 0 { return null }
         return DirEntry(len: (r & 0xffff_ffff).wrap(usize), kind: kind_from(r >> 32))
     }
     close_dir(self, d) => { _ = @fs_close_dir(d.handle) }
-    truncate(self, f, size) => io_unit(@fs_truncate(f.handle, size))
-    sync(self, f) => io_unit(@fs_sync(f.handle))
-    cwd(self, buf) => io_result(@fs_cwd(buf))
-    canonical(self, path, buf) => io_result(@fs_canonical(path, buf))
-    read_link(self, path, buf) => io_result(@fs_read_link(path, buf))
-    symlink(self, target, path) => io_unit(@fs_symlink(target, path))
-    set_mode(self, path, mode) => io_unit(@fs_set_mode(path, mode))
-    set_modified(self, path, ns) => io_unit(@fs_set_modified(path, ns))
+    truncate(self, f, size) => io_unit(@fs_truncate(f.handle, size)),
+    sync(self, f) => io_unit(@fs_sync(f.handle)),
+    cwd(self, buf) => io_result(@fs_cwd(buf)),
+    canonical(self, path, buf) => io_result(@fs_canonical(path, buf)),
+    read_link(self, path, buf) => io_result(@fs_read_link(path, buf)),
+    symlink(self, target, path) => io_unit(@fs_symlink(target, path)),
+    set_mode(self, path, mode) => io_unit(@fs_set_mode(path, mode)),
+    set_modified(self, path, ns) => io_unit(@fs_set_modified(path, ns)),
 }
 
 handler Net for SystemIoHandlers {
     connect(self, host, port) => {
-        h := try io_value(@net_connect(host, port))
+        h := try io_value(@net_connect(host, port));
         return Socket(handle: h)
     }
     listen(self, host, port) => {
-        h := try io_value(@net_listen(host, port))
+        h := try io_value(@net_listen(host, port));
         return Listener(handle: h)
     }
     local_port(self, l) => {
-        p := try io_result(@net_local_port(l.handle))
+        p := try io_result(@net_local_port(l.handle));
         return p.to(u16)
     }
     accept(self, l) => {
-        h := try io_value(@net_accept(l.handle))
+        h := try io_value(@net_accept(l.handle));
         return Socket(handle: h)
     }
-    send(self, s, bytes) => io_result(@net_send(s.handle, bytes))
-    recv(self, s, buf) => io_result(@net_recv(s.handle, buf))
+    send(self, s, bytes) => io_result(@net_send(s.handle, bytes)),
+    recv(self, s, buf) => io_result(@net_recv(s.handle, buf)),
     close(self, s) => { _ = @net_close(s.handle) }
     close_listener(self, l) => { _ = @net_close(l.handle) }
-    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().to(u32)))
-    set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send)))
-    peer(self, s, buf) => io_result(@net_peer(s.handle, buf))
+    shutdown(self, s, how) => io_unit(@net_shutdown(s.handle, how.tag().to(u32))),
+    set_timeouts(self, s, recv, send) => io_unit(@net_set_timeouts(s.handle, timeout_ns(recv), timeout_ns(send))),
+    peer(self, s, buf) => io_result(@net_peer(s.handle, buf)),
 }
 
 /// The flags of `@proc_spawn` for the options: two bits per standard stream (stdin from bit 0,
 /// stdout from bit 2, stderr from bit 4: 0 inherit, 1 null, 2 pipe), 64 if the environment
 /// starts empty, 128 for a process group and 256 if `program` names the file to run.
 stdio_flags :: fn(o: SpawnOptions) -> u32 {
-    flags := o.stdin.tag().wrap(u32) | (o.stdout.tag().wrap(u32) << 2) | (o.stderr.tag().wrap(u32) << 4)
+    flags := o.stdin.tag().wrap(u32) | (o.stdout.tag().wrap(u32) << 2) | (o.stderr.tag().wrap(u32) << 4);
     if o.clear_env { flags |= 64 }
     if o.group { flags |= 128 }
     if o.program is not null { flags |= 256 }
@@ -398,31 +398,31 @@ stdio_flags :: fn(o: SpawnOptions) -> u32 {
 handler Proc for SystemIoHandlers {
     spawn(self, argv, o) => {
         if argv.len is 0 { return !.InvalidInput }
-        dir := o.dir else ""
-        program := o.program else ""
-        h := try io_value(@proc_launch(argv, o.env, dir, program, stdio_flags(o)))
+        dir := o.dir or "";
+        program := o.program or "";
+        h := try io_value(@proc_launch(argv, o.env, dir, program, stdio_flags(o)));
         return Child(handle: h)
     }
-    write(self, c, bytes) => io_result(@proc_write_in(c.handle, bytes))
+    write(self, c, bytes) => io_result(@proc_write_in(c.handle, bytes)),
     close_in(self, c) => { _ = @proc_close_in(c.handle) }
     read(self, c, buf) => {
-        n := try io_value(@proc_read_out(c.handle, buf))
+        n := try io_value(@proc_read_out(c.handle, buf));
         if n is 0 { return null }
-        from: Stream = if (n >> 32) is 0 { .Stdout } else { .Stderr }
+        from: Stream = if (n >> 32) is 0 { .Stdout } else { .Stderr };
         return Chunk(from: from, len: (n & 0xffff_ffff).to(usize))
     }
     wait(self, c) => {
-        n := try io_value(@proc_wait(c.handle))
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
+        n := try io_value(@proc_wait(c.handle));
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
         return status
     }
     try_wait(self, c) => {
-        n := try io_value(@proc_try_wait(c.handle))
+        n := try io_value(@proc_try_wait(c.handle));
         if (n >> 33) is not 0 { return null }
-        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) }
+        status: ExitStatus = if (n >> 32) is 0 { .Exited((n & 0xffff_ffff).wrap(u32)) } else { .Signaled((n & 0xffff_ffff).wrap(i32)) };
         return status
     }
-    kill(self, c) => io_unit(@proc_kill(c.handle))
+    kill(self, c) => io_unit(@proc_kill(c.handle)),
 }
 
 /// The effects whose default handlers `system_io()` gives: `with SystemIo: system_io()`.
@@ -436,13 +436,13 @@ pub system_io :: fn() -> SystemIoHandlers => SystemIoHandlers()
 SystemOutput :: struct {}
 
 handler Out for SystemOutput {
-    write(self, bytes) => @sys_write(1, bytes)
-    terminal(self) => system_terminal(1)
+    write(self, bytes) => @sys_write(1, bytes),
+    terminal(self) => system_terminal(1),
 }
 
 handler Err for SystemOutput {
-    write(self, bytes) => @sys_write(2, bytes)
-    terminal(self) => system_terminal(2)
+    write(self, bytes) => @sys_write(2, bytes),
+    terminal(self) => system_terminal(2),
 }
 
 /// The default handlers of `Out` and `Err`: standard output and standard error.
@@ -452,9 +452,9 @@ pub system_output :: fn() -> SystemOutput => SystemOutput()
 
 /// The integers `lo, lo + 1, …, hi - 1`.
 pub range :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
-    i := lo
+    i := lo;
     while i < hi {
-        yield(i)
+        yield(i);
         i += 1
     }
 }
@@ -462,9 +462,9 @@ pub range :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
 /// The integers `lo, …, hi`, without overflowing at `hi`; nothing if `lo > hi`.
 pub range_incl :: fn(T: type, lo, hi: T) needs Yield(T) where Int(T) {
     if lo > hi { return }
-    i := lo
+    i := lo;
     while true {
-        yield(i)
+        yield(i);
         if i is hi { return }
         i += 1
     }
@@ -477,51 +477,51 @@ pub each :: fn(T: type, xs: []const T) needs Yield(T) {
 
 /// Pointers to the elements of `xs`, for modifying them in place.
 pub each_ptr :: fn(T: type, xs: []T) needs Yield(^T) {
-    i: usize = 0
+    i: usize = 0;
     while i < xs.len {
-        yield(&xs[i])
+        yield(&xs[i]);
         i += 1
     }
 }
 
 /// Each element with its index.
 pub enumerate :: fn(T: type, xs: []const T) needs Yield((i: usize, x: T)) {
-    i: usize = 0
+    i: usize = 0;
     for x in xs {
-        yield((i: i, x: x))
+        yield((i: i, x: x));
         i += 1
     }
 }
 
 /// The elements of `xs`, last to first.
 pub reversed :: fn(T: type, xs: []const T) needs Yield(T) {
-    i := xs.len
+    i := xs.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         yield(xs[i])
     }
 }
 
 /// Pairs of the elements of `xs` and `ys` at the same index, up to the shorter length.
 pub zip :: fn(A, B: type, xs: []const A, ys: []const B) needs Yield((A, B)) {
-    n := if xs.len < ys.len { xs.len } else { ys.len }
-    i: usize = 0
+    n := if xs.len < ys.len { xs.len } else { ys.len };
+    i: usize = 0;
     while i < n {
-        yield((xs[i], ys[i]))
+        yield((xs[i], ys[i]));
         i += 1
     }
 }
 
 /// The values the iterator `it` yields, in a new list: `words := collect(str.fields(line))`.
 pub collect :: fn(T: type, it: fn() needs Yield(T)) -> List(T) needs Alloc {
-    l := list(T)
+    l := list(T);
     for x in it() { l.push(x) }
     return l
 }
 
 /// The number of values the iterator `it` yields.
 pub count :: fn(T: type, it: fn() needs Yield(T)) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for _ in it() { n += 1 }
     return n
 }
@@ -529,7 +529,7 @@ pub count :: fn(T: type, it: fn() needs Yield(T)) -> usize {
 /// The value the iterator `it` yields at index `n` (counting from 0), or `null` if it
 /// yields fewer; the iterator is stopped there.
 pub nth :: fn(T: type, it: fn() needs Yield(T), n: usize) -> ?T {
-    i: usize = 0
+    i: usize = 0;
     for x in it() {
         if i is n { return x }
         i += 1
@@ -548,45 +548,45 @@ pub rune :: u32
 /// The code points of the UTF-8 text `s`. Each maximal ill-formed subsequence
 /// becomes one U+FFFD REPLACEMENT CHARACTER, as in the Unicode Standard (section 3.9, "Unicode Encoding Forms").
 pub runes :: fn(s: string) needs Yield(rune) {
-    i: usize = 0
+    i: usize = 0;
     while i < s.len {
-        b := s[i]
+        b := s[i];
         if b < 0x80 {
-            yield(rune(b))
-            i += 1
+            yield(rune(b));
+            i += 1;
             continue
         }
         // The number of continuation bytes, and the range of the first of them.
-        n: usize = 0
-        lo: u8 = 0x80
-        hi: u8 = 0xbf
-        c: rune = 0
+        n: usize = 0;
+        lo: u8 = 0x80;
+        hi: u8 = 0xbf;
+        c: rune = 0;
         if b >= 0xc2 and b <= 0xdf {
-            n = 1
+            n = 1;
             c = rune(b & 0x1f)
         } else if b >= 0xe0 and b <= 0xef {
-            n = 2
-            c = rune(b & 0x0f)
+            n = 2;
+            c = rune(b & 0x0f);
             if b is 0xe0 { lo = 0xa0 }
             if b is 0xed { hi = 0x9f }
         } else if b >= 0xf0 and b <= 0xf4 {
-            n = 3
-            c = rune(b & 0x07)
+            n = 3;
+            c = rune(b & 0x07);
             if b is 0xf0 { lo = 0x90 }
             if b is 0xf4 { hi = 0x8f }
         } else {
-            yield(0xfffd)
-            i += 1
+            yield(0xfffd);
+            i += 1;
             continue
         }
-        k: usize = 1
+        k: usize = 1;
         while k <= n {
             if i + k >= s.len { break }
-            d := s[i + k]
+            d := s[i + k];
             if d < lo or d > hi { break }
-            c = (c << 6) | rune(d & 0x3f)
-            lo = 0x80
-            hi = 0xbf
+            c = (c << 6) | rune(d & 0x3f);
+            lo = 0x80;
+            hi = 0xbf;
             k += 1
         }
         if k > n {
@@ -605,32 +605,32 @@ pub runes :: fn(s: string) needs Yield(rune) {
 /// one of a new size with the same contents if it can do that more cheaply than a new
 /// block and a copy, and gives null otherwise, leaving the block as it was.
 pub AllocVtable :: struct {
-    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8
-    pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool
-    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize)
-    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null
+    pub alloc:  ^fn(data: rawptr, size, align: usize) -> ?[^]u8,
+    pub resize: ^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool,
+    pub free:   ^fn(data: rawptr, p: [^]u8, size, align: usize),
+    pub remap:  ?^fn(data: rawptr, p: [^]u8, old, new, align: usize) -> ?[^]u8 = null,
 }
 
 /// A first-class handle to an allocator.
 pub Allocator :: struct {
-    pub data: rawptr
-    pub vt:   ^const AllocVtable
+    pub data: rawptr,
+    pub vt:   ^const AllocVtable,
 }
 
 /// The current allocator, and what happens when memory runs out (§15.2).
 pub Alloc :: effect {
-    current: fn() -> Allocator
+    current: fn() -> Allocator,
     /// Performed when an allocation of `size` bytes aligned to `align` fails. The handler
     /// decides: an `Allocator` traps, and a handler literal may `break` out of its `with`.
-    exhausted: esc(size: usize, align: usize) -> never
+    exhausted: esc(size: usize, align: usize) -> never,
 }
 
 /// An `Allocator` value is a handler for `Alloc`: `with arena.allocator() { … }` changes
 /// where memory comes from. What running out means stays with the `Alloc` handler outside
 /// the `with`.
 handler Alloc for Allocator needs Alloc {
-    current(self) => self
-    exhausted(self, size, align) => Alloc.exhausted(size, align)
+    current(self) => self,
+    exhausted(self, size, align) => Alloc.exhausted(size, align),
 }
 
 /// An allocator that traps when it runs out, for code with no `Alloc` handler outside it,
@@ -638,8 +638,8 @@ handler Alloc for Allocator needs Alloc {
 pub Trapping :: struct { a: Allocator }
 
 handler Alloc for Trapping {
-    current(self) => self.a
-    exhausted(self, size, align) => trap("out of memory")
+    current(self) => self.a,
+    exhausted(self, size, align) => trap("out of memory"),
 }
 
 /// `a`, trapping when it runs out: `with trapping(fb.allocator()) { … }`.
@@ -653,8 +653,8 @@ default_alloc :: fn() -> Trapping => Trapping(a: heap_allocator())
 CleanupAlloc :: struct { a: Allocator }
 
 handler Alloc for CleanupAlloc {
-    current(self) => self.a
-    exhausted(self, size, align) => trap("out of memory in a deferred statement")
+    current(self) => self.a,
+    exhausted(self, size, align) => trap("out of memory in a deferred statement"),
 }
 
 cleanup_alloc :: fn() -> CleanupAlloc needs Alloc => CleanupAlloc(a: Alloc.current())
@@ -667,10 +667,10 @@ too_large :: fn(align: usize) -> never needs Alloc => Alloc.exhausted(@max_value
 /// instead of trapping; `f` gets the current allocator.
 pub out_of_memory :: fn(f: fn() needs Alloc) -> bool needs Alloc {
     return with (handler Alloc {
-        current() => Alloc.current()
-        exhausted(size, align) => break true
+        current() => Alloc.current(),
+        exhausted(size, align) => break true,
     }) {
-        f()
+        f();
         false
     }
 }
@@ -694,28 +694,28 @@ pub heap_allocator :: fn() -> Allocator => Allocator(data: &HEAP, vt: &HEAP)
 
 /// An empty slice: a non-null, suitably aligned pointer that must not be dereferenced (§5.7).
 pub empty_slice :: fn(T: type) -> []T {
-    p := @align_of(T).to_ptr([^]T)!
+    p := @align_of(T).to_ptr([^]T)?;
     return p[0..0]
 }
 
 // Debug builds record which allocator made each block from `new` and `make`, and where,
 // so that freeing it through another allocator traps reporting both sites (§18.3).
 tag :: fn(raw: [^]u8, a: Allocator, site: SourceLocation) {
-    @alloc_tag(raw, a.data, a.vt.cast(rawptr), site.file, site.line, site.column)
+    @alloc_tag(raw, a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     // The test allocator remembers where each block came from, to report leaks.
     if a.vt.cast(rawptr) is (&TRACKING).cast(rawptr) {
-        t := a.data.cast(^TestTracker)
-        if b := t.blocks.get_ptr(raw.addr()) { b.site = site }
+        t := a.data.cast(^TestTracker);
+        if b? := t.blocks.get_ptr(raw.addr()) { b.site = site }
     }
 }
 
 /// A new object holding `init`.
 pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T needs Alloc {
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) else Alloc.exhausted(@size_of(T), @align_of(T))
-    tag(raw, a, site)
-    p := raw.cast(^T)
-    p^ = init
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T), @align_of(T)) or Alloc.exhausted(@size_of(T), @align_of(T));
+    tag(raw, a, site);
+    p := raw.cast(^T);
+    p^ = init;
     return p
 }
 
@@ -723,9 +723,9 @@ pub new :: fn(T: type, init: T, site: SourceLocation = @caller_location()) -> ^T
 pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
     if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else Alloc.exhausted(@size_of(T) * n, @align_of(T))
-    tag(raw, a, site)
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) or Alloc.exhausted(@size_of(T) * n, @align_of(T));
+    tag(raw, a, site);
     return raw.cast([^]T)[0..n]
 }
 
@@ -734,9 +734,9 @@ pub make :: fn(T: type, n: usize, site: SourceLocation = @caller_location()) -> 
 pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @caller_location()) -> []T needs Alloc where Plain(T) {
     if n is 0 { return empty_slice(T) }
     if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) else Alloc.exhausted(@size_of(T) * n, align.max(@align_of(T)))
-    tag(raw, a, site)
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * n, align.max(@align_of(T))) or Alloc.exhausted(@size_of(T) * n, align.max(@align_of(T)));
+    tag(raw, a, site);
     return raw.cast([^]T)[0..n]
 }
 
@@ -744,10 +744,10 @@ pub make_aligned :: fn(T: type, n: usize, align: usize, site: SourceLocation = @
 pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     if n is 0 { return empty_slice(T) }
     if @size_of(T) > 0 and n > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) else Alloc.exhausted(@size_of(T) * n, @align_of(T))
-    tag(raw, a, site)
-    s := raw.cast([^]T)[0..n]
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * n, @align_of(T)) or Alloc.exhausted(@size_of(T) * n, @align_of(T));
+    tag(raw, a, site);
+    s := raw.cast([^]T)[0..n];
     for i in 0..n { s[i] = x }
     return s
 }
@@ -756,11 +756,11 @@ pub make_fill :: fn(T: type, n: usize, x: T, site: SourceLocation = @caller_loca
 pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) -> []T needs Alloc {
     if s.len is 0 { return empty_slice(T) }
     if @size_of(T) > 0 and s.len > @max_value(usize) / @size_of(T) { too_large(@align_of(T)) }
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * s.len, @align_of(T)) else Alloc.exhausted(@size_of(T) * s.len, @align_of(T))
-    tag(raw, a, site)
-    d := raw.cast([^]T)[0..s.len]
-    @copy_elems(d, s)
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * s.len, @align_of(T)) or Alloc.exhausted(@size_of(T) * s.len, @align_of(T));
+    tag(raw, a, site);
+    d := raw.cast([^]T)[0..s.len];
+    @copy_elems(d, s);
     return d
 }
 
@@ -768,8 +768,8 @@ pub dupe :: fn(T: type, s: []const T, site: SourceLocation = @caller_location())
 /// Memory from `make_aligned` is released with `free_aligned`.
 pub free :: fn(T: type, s: []const T, site: SourceLocation = @caller_location()) needs Alloc {
     if s.len is 0 { return }
-    a := Alloc.current()
-    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column)
+    a := Alloc.current();
+    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     a.vt.free(a.data, s.ptr.cast([^]u8), @size_of(T) * s.len, @align_of(T))
 }
 
@@ -777,26 +777,26 @@ pub free :: fn(T: type, s: []const T, site: SourceLocation = @caller_location())
 /// allocator; `align` must be the alignment it was requested with.
 pub free_aligned :: fn(T: type, s: []const T, align: usize, site: SourceLocation = @caller_location()) needs Alloc {
     if s.len is 0 { return }
-    a := Alloc.current()
-    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column)
+    a := Alloc.current();
+    @alloc_check(s.ptr.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     a.vt.free(a.data, s.ptr.cast([^]u8), @size_of(T) * s.len, align.max(@align_of(T)))
 }
 
 /// Releases an object obtained from `new` under the current allocator.
 pub destroy :: fn(T: type, p: ^const T, site: SourceLocation = @caller_location()) needs Alloc {
-    a := Alloc.current()
-    @alloc_check(p.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column)
+    a := Alloc.current();
+    @alloc_check(p.cast([^]u8), a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     a.vt.free(a.data, p.cast([^]u8), @size_of(T), @align_of(T))
 }
 
 /// The value of `lo..hi`: from `lo` up to, not including, `hi` (§5.16).
 pub Range :: struct(T: type) {
-    pub lo, hi: T
+    pub lo, hi: T,
 }
 
 /// The value of `lo..=hi`: from `lo` up to and including `hi` (§5.16).
 pub RangeIncl :: struct(T: type) {
-    pub lo, hi: T
+    pub lo, hi: T,
 }
 
 // `r.len()` of a range (§21.3): the number of values in `lo..hi`, 0 when `hi <= lo`.
@@ -815,19 +815,19 @@ range_incl_len :: fn(T: type, r: RangeIncl(T)) -> usize where Int(T) {
 
 /// Where a piece of source code is (§21.7): the result of `@location()`.
 pub SourceLocation :: struct {
-    pub file: string
-    pub line, column: u32
-    pub function: string
+    pub file: string,
+    pub line, column: u32,
+    pub function: string,
 }
 
 /// What a test or benchmark can ask of the code that runs it (§3.8). Its body may perform
 /// it, and so may any function that lists it, such as a helper that checks a result.
 pub Test :: effect {
     /// Writes part of a failure report; `fail` ends the report.
-    note: fn(bytes: []const u8)
+    note: fn(bytes: []const u8),
     /// Fails the current test, reporting `msg` and the location `loc`. The test's frames
     /// are unwound, running their `defer`s.
-    fail: esc(msg: string, loc: SourceLocation) -> never
+    fail: esc(msg: string, loc: SourceLocation) -> never,
 }
 
 /// Fails the current test unless `cond` holds, reporting `msg` and where `expect` was
@@ -841,8 +841,8 @@ pub expect :: fn(cond: bool, msg: string = "expectation failed", loc: SourceLoca
 /// The success value of `x`. If `x` is an error, fails the current test, reporting the
 /// error and where `ok` was called (§21.6).
 pub ok :: fn(E, T: type, x: E!T, loc: SourceLocation = @caller_location()) -> T needs Test {
-    return x else e => {
-        @write(fn(b) => Test.note(b), "error: {}", e)
+    return x or e => {
+        @write(fn(b) => Test.note(b), "error: {}", e);
         Test.fail("", loc)
     }
 }
@@ -854,25 +854,25 @@ pub ok :: fn(E, T: type, x: E!T, loc: SourceLocation = @caller_location()) -> T 
 /// A block the test allocator handed out: its size and, when `new`, `make`, `make_fill`
 /// or `dupe` allocated it, where they were called.
 LiveBlock :: struct {
-    size: usize
-    site: ?SourceLocation = null
+    size: usize,
+    site: ?SourceLocation = null,
 }
 
 TestTracker :: struct {
-    live: usize
-    inner: Allocator
-    blocks: map.HashMap(usize, LiveBlock)   // by address, in memory from `inner`
+    live: usize,
+    inner: Allocator,
+    blocks: map.HashMap(usize, LiveBlock),   // by address, in memory from `inner`
 }
 
 test_tracker :: fn() -> TestTracker {
-    heap := heap_allocator()
+    heap := heap_allocator();
     return TestTracker(live: 0, inner: heap, blocks: with trapping(heap) { map.hash_map(usize, LiveBlock) })
 }
 
 track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
-    t := data.cast(^TestTracker)
-    p := t.inner.vt.alloc(t.inner.data, size, align) else return null
-    t.live += size
+    t := data.cast(^TestTracker);
+    p := t.inner.vt.alloc(t.inner.data, size, align) or return null;
+    t.live += size;
     with trapping(t.inner) { t.blocks.put(p.addr(), LiveBlock(size: size)) }
     return p
 }
@@ -880,9 +880,9 @@ track_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
 track_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
 
 track_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
-    t := data.cast(^TestTracker)
-    t.live -= size
-    _ = t.blocks.remove(p.addr())
+    t := data.cast(^TestTracker);
+    t.live -= size;
+    _ = t.blocks.remove(p.addr());
     t.inner.vt.free(t.inner.data, p, size, align)
 }
 
@@ -890,21 +890,21 @@ TRACKING :: AllocVtable(alloc: track_alloc, resize: track_resize, free: track_fr
 
 /// Reports the blocks still allocated, with their sites, and frees the bookkeeping.
 leaked :: fn(t: ^TestTracker) -> u8 needs Err {
-    defer t.blocks.deinit()
+    defer t.blocks.deinit();
     if t.live is 0 { return 0 }
-    eprint("leaked {} bytes\n", t.live)
+    eprint("leaked {} bytes\n", t.live);
     // Sorted by site, so the report does not depend on addresses.
-    sites := with trapping(t.inner) { list((file: string, line: u32, column: u32, size: usize)) }
-    defer sites.deinit()
+    sites := with trapping(t.inner) { list((file: string, line: u32, column: u32, size: usize)) };
+    defer sites.deinit();
     for b in t.blocks.values() {
-        s := b.site else SourceLocation(file: "", line: 0, column: 0, function: "")
+        s := b.site or SourceLocation(file: "", line: 0, column: 0, function: "");
         with trapping(t.inner) { sites.push((file: s.file, line: s.line, column: s.column, size: b.size)) }
     }
-    sites.items.sort()
-    shown: usize = 0
+    sites.items.sort();
+    shown: usize = 0;
     for s in sites.items {
         if shown is 10 {
-            eprint("  and {} more blocks\n", sites.items.len - shown)
+            eprint("  and {} more blocks\n", sites.items.len - shown);
             break
         }
         if s.line is 0 {
@@ -921,29 +921,29 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
 // `sleep` advances, and a generator with a fixed seed.
 
 TestIo :: struct {
-    clock: u64
-    seed: u64
-    fs: MemFs
-    net: MemNet
+    clock: u64,
+    seed: u64,
+    fs: MemFs,
+    net: MemNet,
 }
 
 /// The test handler's wall-clock time, in Unix nanoseconds.
 test_wall :: fn(io: ^TestIo) -> i64 => 1_700_000_000_000_000_000 + io.clock.to(i64)
 
 handler In for ^TestIo {
-    read(self, buf) => 0
+    read(self, buf) => 0,
 }
 
 // Tests see no arguments and no environment variables; `exit` still ends the test.
 handler Env for ^TestIo needs Env {
-    args(self) => empty_slice(string)
-    var(self, name) => null
-    exit(self, code) => Env.exit(code)
+    args(self) => empty_slice(string),
+    var(self, name) => null,
+    exit(self, code) => Env.exit(code),
 }
 
 handler Clock for ^TestIo {
-    now(self) => Instant(ns: self.clock)
-    wall(self) => test_wall(self)
+    now(self) => Instant(ns: self.clock),
+    wall(self) => test_wall(self),
     sleep(self, d) => { self.clock += d.ns }
 }
 
@@ -951,10 +951,10 @@ handler Rand for ^TestIo {
     fill(self, buf) => {
         // splitmix64
         for i in 0..buf.len {
-            self.seed +%= 0x9e3779b97f4a7c15
-            z := self.seed
-            z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9
-            z = (z ~ (z >> 27)) *% 0x94d049bb133111eb
+            self.seed +%= 0x9e3779b97f4a7c15;
+            z := self.seed;
+            z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+            z = (z ~ (z >> 27)) *% 0x94d049bb133111eb;
             buf[i] = (z ~ (z >> 31)).wrap(u8)
         }
     }
@@ -985,35 +985,35 @@ handler Rand for ^TestIo {
 // directory that has entries.
 
 MemNode :: struct {
-    used: bool              // the slot holds a node
-    linked: bool            // reachable by path
-    is_dir: bool
-    parent: usize           // the root is its own parent
-    opens: usize            // open handles
-    modified: i64
-    mode: u32               // the permission bits
-    name: List(u8)
-    data: List(u8)          // the contents of a file
+    used: bool,              // the slot holds a node
+    linked: bool,            // reachable by path
+    is_dir: bool,
+    parent: usize,           // the root is its own parent
+    opens: usize,            // open handles
+    modified: i64,
+    mode: u32,               // the permission bits
+    name: List(u8),
+    data: List(u8),          // the contents of a file
 }
 
 MemOpen :: struct {
-    open: bool
-    node: usize
-    pos: u64
-    can_read, can_write, append: bool
+    open: bool,
+    node: usize,
+    pos: u64,
+    can_read, can_write, append: bool,
 }
 
 MemDir :: struct {
-    open: bool
-    node: usize
-    next: usize             // the next node slot to look at
+    open: bool,
+    node: usize,
+    next: usize,             // the next node slot to look at
 }
 
 MemFs :: struct {
-    alloc: Allocator
-    nodes: List(MemNode)    // node 0 is the root
-    files: List(MemOpen)
-    dirs: List(MemDir)
+    alloc: Allocator,
+    nodes: List(MemNode),    // node 0 is the root
+    files: List(MemOpen),
+    dirs: List(MemDir),
 }
 
 /// The largest file, so that a wild `seek` and `write` cannot exhaust the memory.
@@ -1021,11 +1021,11 @@ MEM_FILE_MAX :: 1 << 30
 
 /// An empty file system, holding just the root directory.
 mem_fs :: fn() -> MemFs {
-    a := heap_allocator()
+    a := heap_allocator();
     m := with trapping(a) {
         MemFs(alloc: a, nodes: list(MemNode), files: list(MemOpen), dirs: list(MemDir))
-    }
-    _ = new_node(&m, true, 0, "", 0)
+    };
+    _ = new_node(&m, true, 0, "", 0);
     return m
 }
 
@@ -1034,33 +1034,33 @@ mem_fs_free :: fn(m: ^MemFs) {
     for i in 0..m.nodes.items.len {
         if m.nodes.items[i].used { release(m, i) }
     }
-    m.nodes.deinit()
-    m.files.deinit()
+    m.nodes.deinit();
+    m.files.deinit();
     m.dirs.deinit()
 }
 
 /// Adds a node named `name` in `parent`; its id.
 new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -> IoError!usize {
-    a := m.alloc
+    a := m.alloc;
     node := with trapping(a) {
         MemNode(used: true, linked: true, is_dir: is_dir, parent: parent, opens: 0, modified: now,
                 mode: if is_dir { 0o755 } else { 0o644 }, name: list(u8), data: list(u8))
-    }
+    };
     if not fill_name(&node.name, name) { return !.NoSpace }
-    i: usize = 0
+    i: usize = 0;
     while i < m.nodes.items.len {
         if not m.nodes.items[i].used { break }
         i += 1
     }
     if i < m.nodes.items.len {
-        m.nodes.items[i] = node
+        m.nodes.items[i] = node;
         return i
     }
     with (handler Alloc {
-        current() => m.alloc
+        current() => m.alloc,
         exhausted(_, _) => {
-            node.name.deinit()
-            node.data.deinit()
+            node.name.deinit();
+            node.data.deinit();
             return !.NoSpace
         }
     }) {
@@ -1073,9 +1073,9 @@ new_node :: fn(m: ^MemFs, is_dir: bool, parent: usize, name: string, now: i64) -
 fill_name :: fn(l: ^List(u8), name: string) -> bool {
     for b in name {
         with (handler Alloc {
-            current() => l.allocator()
+            current() => l.allocator(),
             exhausted(_, _) => {
-                l.deinit()
+                l.deinit();
                 return false
             }
         }) {
@@ -1087,17 +1087,17 @@ fill_name :: fn(l: ^List(u8), name: string) -> bool {
 
 /// Frees a node's storage and its slot.
 release :: fn(m: ^MemFs, id: usize) {
-    n := &m.nodes.items[id]
-    n.name.deinit()
-    n.data.deinit()
-    n.used = false
+    n := &m.nodes.items[id];
+    n.name.deinit();
+    n.data.deinit();
+    n.used = false;
     n.linked = false
 }
 
 /// Removes a node from its directory; it is freed once no handle refers to it.
 unlink :: fn(m: ^MemFs, id: usize) {
-    n := &m.nodes.items[id]
-    n.linked = false
+    n := &m.nodes.items[id];
+    n.linked = false;
     if n.opens is 0 { release(m, id) }
 }
 
@@ -1112,7 +1112,7 @@ same_bytes :: fn(a, b: []const u8) -> bool {
 /// The linked child of directory `dir` called `name`.
 find_child :: fn(m: ^MemFs, dir: usize, name: string) -> ?usize {
     for i in 1..m.nodes.items.len {
-        n := &m.nodes.items[i]
+        n := &m.nodes.items[i];
         if n.used and n.linked and n.parent is dir and same_bytes(n.name.items, name) { return i }
     }
     return null
@@ -1120,7 +1120,7 @@ find_child :: fn(m: ^MemFs, dir: usize, name: string) -> ?usize {
 
 has_children :: fn(m: ^MemFs, dir: usize) -> bool {
     for i in 1..m.nodes.items.len {
-        n := &m.nodes.items[i]
+        n := &m.nodes.items[i];
         if n.used and n.linked and n.parent is dir { return true }
     }
     return false
@@ -1128,17 +1128,17 @@ has_children :: fn(m: ^MemFs, dir: usize) -> bool {
 
 /// The next component of `path` at or after `pos`, skipping empty ones and `.`.
 next_component :: fn(path: string, pos: ^usize) -> ?string {
-    i := pos^
+    i := pos^;
     while i < path.len {
         while i < path.len and path[i] is '/' { i += 1 }
-        start := i
+        start := i;
         while i < path.len and path[i] is not '/' { i += 1 }
-        c := path[start..i]
+        c := path[start..i];
         if c.len is 0 or (c.len is 1 and c[0] is '.') { continue }
-        pos^ = i
+        pos^ = i;
         return c
     }
-    pos^ = i
+    pos^ = i;
     return null
 }
 
@@ -1146,13 +1146,13 @@ is_dot_dot :: fn(c: string) -> bool => c.len is 2 and c[0] is '.' and c[1] is '.
 
 /// The node a path names.
 resolve :: fn(m: ^MemFs, path: string) -> IoError!usize {
-    cur: usize = 0
-    pos: usize = 0
+    cur: usize = 0;
+    pos: usize = 0;
     while true {
-        c := next_component(path, &pos) else break
+        c := next_component(path, &pos) or break;
         if is_dot_dot(c) { return !.InvalidInput }
         if not m.nodes.items[cur].is_dir { return !.Other(20) }
-        cur = find_child(m, cur, c) else return !.NotFound
+        cur = find_child(m, cur, c) or return !.NotFound
     }
     return cur
 }
@@ -1160,25 +1160,25 @@ resolve :: fn(m: ^MemFs, path: string) -> IoError!usize {
 /// Where a path would be: the directory that holds it and its name there. The root has
 /// neither (`root` is true).
 MemPath :: struct {
-    parent: usize
-    name: string
-    root: bool
+    parent: usize,
+    name: string,
+    root: bool,
 }
 
 resolve_parent :: fn(m: ^MemFs, path: string) -> IoError!MemPath {
-    cur: usize = 0
-    pos: usize = 0
-    pending: ?string = null
+    cur: usize = 0;
+    pos: usize = 0;
+    pending: ?string = null;
     while true {
-        c := next_component(path, &pos) else break
+        c := next_component(path, &pos) or break;
         if is_dot_dot(c) { return !.InvalidInput }
-        if p := pending {
+        if p? := pending {
             if not m.nodes.items[cur].is_dir { return !.Other(20) }
-            cur = find_child(m, cur, p) else return !.NotFound
+            cur = find_child(m, cur, p) or return !.NotFound
         }
         pending = c
     }
-    name := pending else return MemPath(parent: 0, name: "", root: true)
+    name := pending or return MemPath(parent: 0, name: "", root: true);
     if not m.nodes.items[cur].is_dir { return !.Other(20) }
     return MemPath(parent: cur, name: name, root: false)
 }
@@ -1190,93 +1190,93 @@ touch :: fn(m: ^MemFs, id: usize, now: i64) {
 /// `open`. A directory can be opened for reading only; reading it then fails with
 /// EISDIR. Like POSIX, an access mode with neither `write` nor `append` is read-only.
 mem_open :: fn(m: ^MemFs, path: string, o: OpenOptions, now: i64) -> IoError!File {
-    p := try resolve_parent(m, path)
-    id: usize = 0
+    p := try resolve_parent(m, path);
+    id: usize = 0;
     if not p.root {
-        if existing := find_child(m, p.parent, p.name) {
+        if existing? := find_child(m, p.parent, p.name) {
             if o.exclusive { return !.AlreadyExists }
             id = existing
         } else {
             if not (o.create or o.exclusive) { return !.NotFound }
-            id = try new_node(m, false, p.parent, p.name, now)
+            id = try new_node(m, false, p.parent, p.name, now);
             touch(m, p.parent, now)
         }
     } else if o.exclusive {
         return !.AlreadyExists
     }
-    wr := o.write or o.append
-    node := &m.nodes.items[id]
+    wr := o.write or o.append;
+    node := &m.nodes.items[id];
     if node.is_dir and (wr or o.truncate) { return !.Other(21) }
     if o.truncate {
-        node.data.clear()
+        node.data.clear();
         node.modified = now
     }
-    h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append)
+    h := MemOpen(open: true, node: id, pos: 0, can_read: o.read or not wr, can_write: wr, append: o.append);
     with (handler Alloc {
-        current() => m.alloc
-        exhausted(_, _) => return !.NoSpace
+        current() => m.alloc,
+        exhausted(_, _) => return !.NoSpace,
     }) {
         m.files.push(h)
     }
-    node.opens += 1
+    node.opens += 1;
     return File(handle: m.files.items.len.to(i64))
 }
 
 mem_close :: fn(m: ^MemFs, f: File) {
-    p := get_open(m, f) else return
-    p.open = false
-    n := &m.nodes.items[p.node]
-    n.opens -= 1
+    p := get_open(m, f) or return;
+    p.open = false;
+    n := &m.nodes.items[p.node];
+    n.opens -= 1;
     if not n.linked and n.opens is 0 { release(m, p.node) }
 }
 
 get_open :: fn(m: ^MemFs, f: File) -> IoError!^MemOpen {
     if f.handle < 1 or f.handle > m.files.items.len.to(i64) { return !.Other(9) }
-    p := &m.files.items[(f.handle - 1).wrap(usize)]
+    p := &m.files.items[(f.handle - 1).wrap(usize)];
     if not p.open { return !.Other(9) }
     return p
 }
 
 mem_read :: fn(m: ^MemFs, f: File, buf: []u8) -> IoError!usize {
-    p := try get_open(m, f)
+    p := try get_open(m, f);
     if not p.can_read { return !.Other(9) }
-    n := &m.nodes.items[p.node]
+    n := &m.nodes.items[p.node];
     if n.is_dir { return !.Other(21) }
-    size := n.data.items.len
+    size := n.data.items.len;
     if p.pos >= size.to(u64) { return 0 }
-    start := p.pos.to(usize)
-    count := buf.len.min(size - start)
-    buf[0..count].copy_from(n.data.items[start..start + count])
-    p.pos += count.to(u64)
+    start := p.pos.to(usize);
+    count := buf.len.min(size - start);
+    buf[0..count].copy_from(n.data.items[start..start + count]);
+    p.pos += count.to(u64);
     return count
 }
 
 mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usize {
-    p := try get_open(m, f)
+    p := try get_open(m, f);
     if not p.can_write { return !.Other(9) }
-    n := &m.nodes.items[p.node]
+    n := &m.nodes.items[p.node];
     if p.append { p.pos = n.data.items.len.to(u64) }
     if bytes.len is 0 { return 0 }
     if p.pos > MEM_FILE_MAX or bytes.len > MEM_FILE_MAX - p.pos.to(usize) { return !.NoSpace }
-    start := p.pos.to(usize)
+    start := p.pos.to(usize);
     // Seeking past the end and writing leaves a gap of zeros.
     while n.data.items.len < start {
         with (handler Alloc {
-            current() => m.alloc
-            exhausted(_, _) => return !.NoSpace
+            current() => m.alloc,
+            exhausted(_, _) => return !.NoSpace,
         }) {
             n.data.push(0)
         }
     }
-    written: usize = 0
+    written: usize = 0;
     copy: while written < bytes.len {
-        at := start + written
+        at := start + written;
         if at < n.data.items.len {
             n.data.items[at] = bytes[written]
         } else {
             with (handler Alloc {
-                current() => m.alloc
-                exhausted(_, _) => break copy
+                current() => m.alloc,
+                exhausted(_, _) => break copy,
             }) {
                 n.data.push(bytes[written])
             }
@@ -1284,145 +1284,145 @@ mem_write :: fn(m: ^MemFs, f: File, bytes: []const u8, now: i64) -> IoError!usiz
         written += 1
     }
     if written is 0 { return !.NoSpace }
-    p.pos += written.to(u64)
-    n.modified = now
+    p.pos += written.to(u64);
+    n.modified = now;
     return written
 }
 
 mem_seek :: fn(m: ^MemFs, f: File, offset: i64, from: SeekFrom) -> IoError!u64 {
-    p := try get_open(m, f)
+    p := try get_open(m, f);
     base: i64 = match from {
-        .Start => 0
-        .Current => p.pos.to(i64)
-        .End => m.nodes.items[p.node].data.items.len.to(i64)
-    }
-    target := base +? offset else return !.InvalidInput
+        .Start => 0,
+        .Current => p.pos.to(i64),
+        .End => m.nodes.items[p.node].data.items.len.to(i64),
+    };
+    target := base +? offset or return !.InvalidInput;
     if target < 0 { return !.InvalidInput }
-    p.pos = target.to(u64)
+    p.pos = target.to(u64);
     return p.pos
 }
 
 mem_stat :: fn(m: ^MemFs, path: string) -> IoError!FileInfo {
-    n := &m.nodes.items[try resolve(m, path)]
-    kind: FileKind = if n.is_dir { .Dir } else { .File }
+    n := &m.nodes.items[try resolve(m, path)];
+    kind: FileKind = if n.is_dir { .Dir } else { .File };
     return FileInfo(size: n.data.items.len.to(u64), kind: kind, modified: n.modified, mode: n.mode)
 }
 
 /// `canonical`: the absolute path of the node, from the root `/`. There are no links to
 /// resolve and `..` is not accepted in paths, so it is the path in normal form.
 mem_canonical :: fn(m: ^MemFs, path: string, buf: []u8) -> IoError!usize {
-    id := try resolve(m, path)
-    len: usize = 0
-    a := id
+    id := try resolve(m, path);
+    len: usize = 0;
+    a := id;
     while a is not 0 {
-        len += 1 + m.nodes.items[a].name.items.len
+        len += 1 + m.nodes.items[a].name.items.len;
         a = m.nodes.items[a].parent
     }
     if len is 0 {
         if buf.len is 0 { return !.InvalidInput }
-        buf[0] = '/'
+        buf[0] = '/';
         return 1
     }
     if len > buf.len { return !.InvalidInput }
-    end := len
-    a = id
+    end := len;
+    a = id;
     while a is not 0 {
-        name := m.nodes.items[a].name.items
-        end -= name.len
-        buf[end..end + name.len].copy_from(name)
-        end -= 1
-        buf[end] = '/'
+        name := m.nodes.items[a].name.items;
+        end -= name.len;
+        buf[end..end + name.len].copy_from(name);
+        end -= 1;
+        buf[end] = '/';
         a = m.nodes.items[a].parent
     }
     return len
 }
 
 mem_set_mode :: fn(m: ^MemFs, path: string, mode: u32) -> IoError!() {
-    id := try resolve(m, path)
-    m.nodes.items[id].mode = mode & 0o7777
+    id := try resolve(m, path);
+    m.nodes.items[id].mode = mode & 0o7777;
     return
 }
 
 mem_set_modified :: fn(m: ^MemFs, path: string, ns: i64) -> IoError!() {
-    id := try resolve(m, path)
-    m.nodes.items[id].modified = ns
+    id := try resolve(m, path);
+    m.nodes.items[id].modified = ns;
     return
 }
 
 mem_truncate :: fn(m: ^MemFs, f: File, size: u64, now: i64) -> IoError!() {
-    p := try get_open(m, f)
+    p := try get_open(m, f);
     if not p.can_write { return !.Other(9) }
     if size > MEM_FILE_MAX.to(u64) { return !.NoSpace }
-    n := &m.nodes.items[p.node]
-    want := size.to(usize)
+    n := &m.nodes.items[p.node];
+    want := size.to(usize);
     while n.data.items.len > want { _ = n.data.pop() }
     while n.data.items.len < want {
         with (handler Alloc {
-            current() => m.alloc
-            exhausted(_, _) => return !.NoSpace
+            current() => m.alloc,
+            exhausted(_, _) => return !.NoSpace,
         }) {
             n.data.push(0)
         }
     }
-    n.modified = now
+    n.modified = now;
     return
 }
 
 mem_sync :: fn(m: ^MemFs, f: File) -> IoError!() {
-    _ = try get_open(m, f)
+    _ = try get_open(m, f);
     return
 }
 
 /// The working directory of the in-memory file system is its root, `/`.
 mem_cwd :: fn(buf: []u8) -> IoError!usize {
     if buf.len is 0 { return !.InvalidInput }
-    buf[0] = '/'
+    buf[0] = '/';
     return 1
 }
 
 mem_remove :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
-    id := try resolve(m, path)
+    id := try resolve(m, path);
     if m.nodes.items[id].is_dir { return !.Other(21) }
-    touch(m, m.nodes.items[id].parent, now)
-    unlink(m, id)
+    touch(m, m.nodes.items[id].parent, now);
+    unlink(m, id);
     return
 }
 
 mem_make_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
-    p := try resolve_parent(m, path)
+    p := try resolve_parent(m, path);
     if p.root { return !.AlreadyExists }
     if find_child(m, p.parent, p.name) is not null { return !.AlreadyExists }
-    _ = try new_node(m, true, p.parent, p.name, now)
-    touch(m, p.parent, now)
+    _ = try new_node(m, true, p.parent, p.name, now);
+    touch(m, p.parent, now);
     return
 }
 
 mem_remove_dir :: fn(m: ^MemFs, path: string, now: i64) -> IoError!() {
-    id := try resolve(m, path)
+    id := try resolve(m, path);
     if id is 0 { return !.Other(16) }
     if not m.nodes.items[id].is_dir { return !.Other(20) }
     if has_children(m, id) { return !.Other(39) }
-    touch(m, m.nodes.items[id].parent, now)
-    unlink(m, id)
+    touch(m, m.nodes.items[id].parent, now);
+    unlink(m, id);
     return
 }
 
 mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
-    id := try resolve(m, from)
-    dest := try resolve_parent(m, to)
+    id := try resolve(m, from);
+    dest := try resolve_parent(m, to);
     if id is 0 or dest.root { return !.Other(16) }
-    is_dir := m.nodes.items[id].is_dir
+    is_dir := m.nodes.items[id].is_dir;
     // A directory cannot move into itself.
     if is_dir {
-        a := dest.parent
+        a := dest.parent;
         while true {
             if a is id { return !.InvalidInput }
             if a is 0 { break }
             a = m.nodes.items[a].parent
         }
     }
-    existing := find_child(m, dest.parent, dest.name)
-    if e := existing {
+    existing := find_child(m, dest.parent, dest.name);
+    if e? := existing {
         if e is id { return }
         if m.nodes.items[e].is_dir {
             if not is_dir { return !.Other(21) }
@@ -1432,35 +1432,35 @@ mem_rename :: fn(m: ^MemFs, from, to: string, now: i64) -> IoError!() {
         }
     }
     // Build the new name before changing anything.
-    a := m.alloc
-    name := with trapping(a) { list(u8) }
+    a := m.alloc;
+    name := with trapping(a) { list(u8) };
     if not fill_name(&name, dest.name) { return !.NoSpace }
-    if e := existing { unlink(m, e) }
-    n := &m.nodes.items[id]
-    n.name.deinit()
-    n.name = name
-    touch(m, n.parent, now)
-    touch(m, dest.parent, now)
-    n.parent = dest.parent
+    if e? := existing { unlink(m, e) }
+    n := &m.nodes.items[id];
+    n.name.deinit();
+    n.name = name;
+    touch(m, n.parent, now);
+    touch(m, dest.parent, now);
+    n.parent = dest.parent;
     return
 }
 
 mem_open_dir :: fn(m: ^MemFs, path: string) -> IoError!Dir {
-    id := try resolve(m, path)
+    id := try resolve(m, path);
     if not m.nodes.items[id].is_dir { return !.Other(20) }
     with (handler Alloc {
-        current() => m.alloc
-        exhausted(_, _) => return !.NoSpace
+        current() => m.alloc,
+        exhausted(_, _) => return !.NoSpace,
     }) {
         m.dirs.push(MemDir(open: true, node: id, next: 1))
     }
-    m.nodes.items[id].opens += 1
+    m.nodes.items[id].opens += 1;
     return Dir(handle: m.dirs.items.len.to(i64))
 }
 
 get_dir :: fn(m: ^MemFs, d: Dir) -> IoError!^MemDir {
     if d.handle < 1 or d.handle > m.dirs.items.len.to(i64) { return !.Other(9) }
-    p := &m.dirs.items[(d.handle - 1).wrap(usize)]
+    p := &m.dirs.items[(d.handle - 1).wrap(usize)];
     if not p.open { return !.Other(9) }
     return p
 }
@@ -1468,15 +1468,15 @@ get_dir :: fn(m: ^MemFs, d: Dir) -> IoError!^MemDir {
 /// The next entry, in the order of the node table. A name longer than `buf` is
 /// `InvalidInput`, and a later call with a larger buffer returns it.
 mem_next_entry :: fn(m: ^MemFs, d: Dir, buf: []u8) -> IoError!?DirEntry {
-    p := try get_dir(m, d)
+    p := try get_dir(m, d);
     while p.next < m.nodes.items.len {
-        n := &m.nodes.items[p.next]
+        n := &m.nodes.items[p.next];
         if n.used and n.linked and n.parent is p.node {
-            len := n.name.items.len
+            len := n.name.items.len;
             if len > buf.len { return !.InvalidInput }
-            buf[0..len].copy_from(n.name.items)
-            p.next += 1
-            kind: FileKind = if n.is_dir { .Dir } else { .File }
+            buf[0..len].copy_from(n.name.items);
+            p.next += 1;
+            kind: FileKind = if n.is_dir { .Dir } else { .File };
             return DirEntry(len: len, kind: kind)
         }
         p.next += 1
@@ -1485,36 +1485,36 @@ mem_next_entry :: fn(m: ^MemFs, d: Dir, buf: []u8) -> IoError!?DirEntry {
 }
 
 mem_close_dir :: fn(m: ^MemFs, d: Dir) {
-    p := get_dir(m, d) else return
-    p.open = false
-    n := &m.nodes.items[p.node]
-    n.opens -= 1
+    p := get_dir(m, d) or return;
+    p.open = false;
+    n := &m.nodes.items[p.node];
+    n.opens -= 1;
     if not n.linked and n.opens is 0 { release(m, p.node) }
 }
 
 handler Fs for ^TestIo {
-    open(self, path, o) => mem_open(&self.fs, path, o, test_wall(self))
+    open(self, path, o) => mem_open(&self.fs, path, o, test_wall(self)),
     close(self, f) => { mem_close(&self.fs, f) }
-    read(self, f, buf) => mem_read(&self.fs, f, buf)
-    write(self, f, bytes) => mem_write(&self.fs, f, bytes, test_wall(self))
-    seek(self, f, offset, from) => mem_seek(&self.fs, f, offset, from)
-    stat(self, path) => mem_stat(&self.fs, path)
-    remove(self, path) => mem_remove(&self.fs, path, test_wall(self))
-    rename(self, from, to) => mem_rename(&self.fs, from, to, test_wall(self))
-    make_dir(self, path) => mem_make_dir(&self.fs, path, test_wall(self))
-    remove_dir(self, path) => mem_remove_dir(&self.fs, path, test_wall(self))
-    open_dir(self, path) => mem_open_dir(&self.fs, path)
-    next_entry(self, d, buf) => mem_next_entry(&self.fs, d, buf)
+    read(self, f, buf) => mem_read(&self.fs, f, buf),
+    write(self, f, bytes) => mem_write(&self.fs, f, bytes, test_wall(self)),
+    seek(self, f, offset, from) => mem_seek(&self.fs, f, offset, from),
+    stat(self, path) => mem_stat(&self.fs, path),
+    remove(self, path) => mem_remove(&self.fs, path, test_wall(self)),
+    rename(self, from, to) => mem_rename(&self.fs, from, to, test_wall(self)),
+    make_dir(self, path) => mem_make_dir(&self.fs, path, test_wall(self)),
+    remove_dir(self, path) => mem_remove_dir(&self.fs, path, test_wall(self)),
+    open_dir(self, path) => mem_open_dir(&self.fs, path),
+    next_entry(self, d, buf) => mem_next_entry(&self.fs, d, buf),
     close_dir(self, d) => { mem_close_dir(&self.fs, d) }
-    lstat(self, path) => mem_stat(&self.fs, path)
-    truncate(self, f, size) => mem_truncate(&self.fs, f, size, test_wall(self))
-    sync(self, f) => mem_sync(&self.fs, f)
-    cwd(self, buf) => mem_cwd(buf)
-    canonical(self, path, buf) => mem_canonical(&self.fs, path, buf)
-    read_link(self, path, buf) => !.Unsupported
-    symlink(self, target, path) => !.Unsupported
-    set_mode(self, path, mode) => mem_set_mode(&self.fs, path, mode)
-    set_modified(self, path, ns) => mem_set_modified(&self.fs, path, ns)
+    lstat(self, path) => mem_stat(&self.fs, path),
+    truncate(self, f, size) => mem_truncate(&self.fs, f, size, test_wall(self)),
+    sync(self, f) => mem_sync(&self.fs, f),
+    cwd(self, buf) => mem_cwd(buf),
+    canonical(self, path, buf) => mem_canonical(&self.fs, path, buf),
+    read_link(self, path, buf) => !.Unsupported,
+    symlink(self, target, path) => !.Unsupported,
+    set_mode(self, path, mode) => mem_set_mode(&self.fs, path, mode),
+    set_modified(self, path, ns) => mem_set_modified(&self.fs, path, ns),
 }
 
 // The test handler of `Net` (§12.9): a loopback fake. Every test starts with an empty
@@ -1535,28 +1535,28 @@ handler Fs for ^TestIo {
 // tracking allocator, so it does not count as a leak.
 
 MemSock :: struct {
-    open: bool
-    peer: usize             // the other end of the connection
-    inbox: List(u8)         // bytes the peer has sent; those before `head` have been read
-    head: usize
-    read_shut: bool         // `shutdown` stopped reading here: `recv` gives 0
-    write_shut: bool        // `shutdown` stopped writing here: `send` fails, and the peer sees the end
-    peer_port: u16          // the port of the other end, as `peer` reports it
+    open: bool,
+    peer: usize,             // the other end of the connection
+    inbox: List(u8),         // bytes the peer has sent; those before `head` have been read
+    head: usize,
+    read_shut: bool,         // `shutdown` stopped reading here: `recv` gives 0
+    write_shut: bool,        // `shutdown` stopped writing here: `send` fails, and the peer sees the end
+    peer_port: u16,          // the port of the other end, as `peer` reports it
 }
 
 MemListener :: struct {
-    open: bool
-    port: u16
-    backlog: List(usize)    // server ends not yet accepted; those before `head` have been
-    head: usize
+    open: bool,
+    port: u16,
+    backlog: List(usize),    // server ends not yet accepted; those before `head` have been
+    head: usize,
 }
 
 MemNet :: struct {
-    alloc: Allocator
-    socks: List(MemSock)
-    listeners: List(MemListener)
-    next_port: u16          // where the search for a free port starts
-    next_client: u16        // the port the next client end reports as its own
+    alloc: Allocator,
+    socks: List(MemSock),
+    listeners: List(MemListener),
+    next_port: u16,          // where the search for a free port starts
+    next_client: u16,        // the port the next client end reports as its own
 }
 
 MEM_PORT_FIRST :: 49152
@@ -1564,7 +1564,7 @@ MEM_CLIENT_FIRST :: 32768
 
 /// An empty network.
 mem_net :: fn() -> MemNet {
-    a := heap_allocator()
+    a := heap_allocator();
     return with trapping(a) {
         MemNet(alloc: a, socks: list(MemSock), listeners: list(MemListener), next_port: MEM_PORT_FIRST, next_client: MEM_CLIENT_FIRST)
     }
@@ -1574,7 +1574,7 @@ mem_net :: fn() -> MemNet {
 mem_net_free :: fn(n: ^MemNet) {
     for i in 0..n.socks.items.len { n.socks.items[i].inbox.deinit() }
     for i in 0..n.listeners.items.len { n.listeners.items[i].backlog.deinit() }
-    n.socks.deinit()
+    n.socks.deinit();
     n.listeners.deinit()
 }
 
@@ -1584,7 +1584,7 @@ is_loopback :: fn(host: string) -> bool =>
 /// The open listener on `port`.
 find_listener :: fn(n: ^MemNet, port: u16) -> ?usize {
     for i in 0..n.listeners.items.len {
-        l := &n.listeners.items[i]
+        l := &n.listeners.items[i];
         if l.open and l.port is port { return i }
     }
     return null
@@ -1592,10 +1592,10 @@ find_listener :: fn(n: ^MemNet, port: u16) -> ?usize {
 
 /// The first unused port at or after `next_port`, wrapping from 65535 to 49152.
 free_port :: fn(n: ^MemNet) -> IoError!u16 {
-    tries: u32 = 0
+    tries: u32 = 0;
     while tries < 16384 {
-        p := n.next_port
-        n.next_port = if p is 65535 { MEM_PORT_FIRST } else { p + 1 }
+        p := n.next_port;
+        n.next_port = if p is 65535 { MEM_PORT_FIRST } else { p + 1 };
         if find_listener(n, p) is null { return p }
         tries += 1
     }
@@ -1604,33 +1604,33 @@ free_port :: fn(n: ^MemNet) -> IoError!u16 {
 
 get_sock :: fn(n: ^MemNet, s: Socket) -> IoError!^MemSock {
     if s.handle < 1 or s.handle > n.socks.items.len.to(i64) { return !.Other(9) }
-    p := &n.socks.items[(s.handle - 1).wrap(usize)]
+    p := &n.socks.items[(s.handle - 1).wrap(usize)];
     if not p.open { return !.Other(9) }
     return p
 }
 
 get_listener :: fn(n: ^MemNet, l: Listener) -> IoError!^MemListener {
     if l.handle < 1 or l.handle > n.listeners.items.len.to(i64) { return !.Other(9) }
-    p := &n.listeners.items[(l.handle - 1).wrap(usize)]
+    p := &n.listeners.items[(l.handle - 1).wrap(usize)];
     if not p.open { return !.Other(9) }
     return p
 }
 
 mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
     if not is_loopback(host) { return !.Other(0) }
-    p := port
+    p := port;
     if port is 0 {
         p = try free_port(n)
     } else if find_listener(n, port) is not null {
         return !.Other(98)
     }
-    a := n.alloc
+    a := n.alloc;
     l := with trapping(a) {
         MemListener(open: true, port: p, backlog: list(usize), head: 0)
-    }
+    };
     with (handler Alloc {
-        current() => n.alloc
-        exhausted(_, _) => return !.NoSpace
+        current() => n.alloc,
+        exhausted(_, _) => return !.NoSpace,
     }) {
         n.listeners.push(l)
     }
@@ -1638,61 +1638,61 @@ mem_listen :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Listener {
 }
 
 mem_local_port :: fn(n: ^MemNet, l: Listener) -> IoError!u16 {
-    p := try get_listener(n, l)
+    p := try get_listener(n, l);
     return p.port
 }
 
 mem_connect :: fn(n: ^MemNet, host: string, port: u16) -> IoError!Socket {
     if not is_loopback(host) { return !.Other(0) }
-    li := find_listener(n, port) else return !.ConnectionRefused
-    client := n.socks.items.len
-    cport := n.next_client
-    n.next_client = if cport is 49151 { MEM_CLIENT_FIRST } else { cport + 1 }
-    a := n.alloc
-    c := with trapping(a) { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) }
-    s := with trapping(a) { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) }
+    li := find_listener(n, port) or return !.ConnectionRefused;
+    client := n.socks.items.len;
+    cport := n.next_client;
+    n.next_client = if cport is 49151 { MEM_CLIENT_FIRST } else { cport + 1 };
+    a := n.alloc;
+    c := with trapping(a) { MemSock(open: true, peer: client + 1, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: port) };
+    s := with trapping(a) { MemSock(open: true, peer: client, inbox: list(u8), head: 0, read_shut: false, write_shut: false, peer_port: cport) };
     // Running out undoes what was added, so the table holds both ends or neither.
-    pushed := 0
+    pushed := 0;
     with (handler Alloc {
-        current() => n.alloc
+        current() => n.alloc,
         exhausted(_, _) => {
             while pushed > 0 {
-                _ = n.socks.pop()
+                _ = n.socks.pop();
                 pushed -= 1
             }
             return !.NoSpace
         }
     }) {
-        n.socks.push(c)
-        pushed += 1
-        n.socks.push(s)
-        pushed += 1
+        n.socks.push(c);
+        pushed += 1;
+        n.socks.push(s);
+        pushed += 1;
         n.listeners.items[li].backlog.push(client + 1)
     }
     return Socket(handle: (client + 1).to(i64))
 }
 
 mem_accept :: fn(n: ^MemNet, l: Listener) -> IoError!Socket {
-    p := try get_listener(n, l)
+    p := try get_listener(n, l);
     if p.head >= p.backlog.items.len { return !.WouldBlock }
-    i := p.backlog.items[p.head]
-    p.head += 1
+    i := p.backlog.items[p.head];
+    p.head += 1;
     if p.head is p.backlog.items.len {
-        p.backlog.clear()
+        p.backlog.clear();
         p.head = 0
     }
     return Socket(handle: (i + 1).to(i64))
 }
 
 mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
-    p := try get_sock(n, s)
-    peer := &n.socks.items[p.peer]
+    p := try get_sock(n, s);
+    peer := &n.socks.items[p.peer];
     if not peer.open or p.write_shut { return !.BrokenPipe }
-    sent: usize = 0
+    sent: usize = 0;
     copy: while sent < bytes.len {
         with (handler Alloc {
-            current() => n.alloc
-            exhausted(_, _) => break copy
+            current() => n.alloc,
+            exhausted(_, _) => break copy,
         }) {
             peer.inbox.push(bytes[sent])
         }
@@ -1703,19 +1703,19 @@ mem_send :: fn(n: ^MemNet, s: Socket, bytes: []const u8) -> IoError!usize {
 }
 
 mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
-    p := try get_sock(n, s)
+    p := try get_sock(n, s);
     if buf.len is 0 or p.read_shut { return 0 }
-    avail := p.inbox.items.len - p.head
+    avail := p.inbox.items.len - p.head;
     if avail is 0 {
-        peer := &n.socks.items[p.peer]
+        peer := &n.socks.items[p.peer];
         if peer.open and not peer.write_shut { return !.WouldBlock }
         return 0
     }
-    count := buf.len.min(avail)
-    buf[0..count].copy_from(p.inbox.items[p.head..p.head + count])
-    p.head += count
+    count := buf.len.min(avail);
+    buf[0..count].copy_from(p.inbox.items[p.head..p.head + count]);
+    p.head += count;
     if p.head is p.inbox.items.len {
-        p.inbox.clear()
+        p.inbox.clear();
         p.head = 0
     }
     return count
@@ -1723,23 +1723,23 @@ mem_recv :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
 
 /// Closes one end of a connection and drops what was waiting to be read there.
 close_end :: fn(p: ^MemSock) {
-    p.open = false
-    p.inbox.deinit()
+    p.open = false;
+    p.inbox.deinit();
     p.head = 0
 }
 
 mem_close_socket :: fn(n: ^MemNet, s: Socket) {
-    p := get_sock(n, s) else return
+    p := get_sock(n, s) or return;
     close_end(p)
 }
 
 mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
-    p := try get_sock(n, s)
+    p := try get_sock(n, s);
     match how {
         .Read => { p.read_shut = true }
         .Write => { p.write_shut = true }
         .Both => {
-            p.read_shut = true
+            p.read_shut = true;
             p.write_shut = true
         }
     }
@@ -1747,61 +1747,61 @@ mem_shutdown :: fn(n: ^MemNet, s: Socket, how: Shutdown) -> IoError!() {
 }
 
 mem_set_timeouts :: fn(n: ^MemNet, s: Socket) -> IoError!() {
-    _ = try get_sock(n, s)
+    _ = try get_sock(n, s);
     return
 }
 
 mem_peer :: fn(n: ^MemNet, s: Socket, buf: []u8) -> IoError!usize {
-    p := try get_sock(n, s)
-    prefix := "127.0.0.1:"
-    digits: [5]u8 = ---
-    count: usize = 0
-    v := p.peer_port
+    p := try get_sock(n, s);
+    prefix := "127.0.0.1:";
+    digits: [5]u8 = ---;
+    count: usize = 0;
+    v := p.peer_port;
     while true {
-        digits[count] = '0' + (v % 10).to(u8)
-        count += 1
-        v /= 10
+        digits[count] = '0' + (v % 10).to(u8);
+        count += 1;
+        v /= 10;
         if v is 0 { break }
     }
     if prefix.len + count > buf.len { return !.InvalidInput }
-    buf[0..prefix.len].copy_from(prefix)
+    buf[0..prefix.len].copy_from(prefix);
     for i in 0..count { buf[prefix.len + i] = digits[count - 1 - i] }
     return prefix.len + count
 }
 
 mem_close_listener :: fn(n: ^MemNet, l: Listener) {
-    p := get_listener(n, l) else return
+    p := get_listener(n, l) or return;
     for i in p.head..p.backlog.items.len {
         close_end(&n.socks.items[p.backlog.items[i]])
     }
-    p.open = false
-    p.backlog.deinit()
+    p.open = false;
+    p.backlog.deinit();
     p.head = 0
 }
 
 handler Net for ^TestIo {
-    connect(self, host, port) => mem_connect(&self.net, host, port)
-    listen(self, host, port) => mem_listen(&self.net, host, port)
-    local_port(self, l) => mem_local_port(&self.net, l)
-    accept(self, l) => mem_accept(&self.net, l)
-    send(self, s, bytes) => mem_send(&self.net, s, bytes)
-    recv(self, s, buf) => mem_recv(&self.net, s, buf)
+    connect(self, host, port) => mem_connect(&self.net, host, port),
+    listen(self, host, port) => mem_listen(&self.net, host, port),
+    local_port(self, l) => mem_local_port(&self.net, l),
+    accept(self, l) => mem_accept(&self.net, l),
+    send(self, s, bytes) => mem_send(&self.net, s, bytes),
+    recv(self, s, buf) => mem_recv(&self.net, s, buf),
     close(self, s) => { mem_close_socket(&self.net, s) }
     close_listener(self, l) => { mem_close_listener(&self.net, l) }
-    shutdown(self, s, how) => mem_shutdown(&self.net, s, how)
-    set_timeouts(self, s, recv, send) => mem_set_timeouts(&self.net, s)
-    peer(self, s, buf) => mem_peer(&self.net, s, buf)
+    shutdown(self, s, how) => mem_shutdown(&self.net, s, how),
+    set_timeouts(self, s, recv, send) => mem_set_timeouts(&self.net, s),
+    peer(self, s, buf) => mem_peer(&self.net, s, buf),
 }
 
 // The test handler of `Proc` (§12.9): tests start no processes.
 handler Proc for ^TestIo {
-    spawn(self, argv, o) => !.PermissionDenied
-    write(self, c, bytes) => !.InvalidInput
+    spawn(self, argv, o) => !.PermissionDenied,
+    write(self, c, bytes) => !.InvalidInput,
     close_in(self, c) => {}
-    read(self, c, buf) => !.InvalidInput
-    wait(self, c) => !.InvalidInput
-    try_wait(self, c) => !.InvalidInput
-    kill(self, c) => !.InvalidInput
+    read(self, c, buf) => !.InvalidInput,
+    wait(self, c) => !.InvalidInput,
+    try_wait(self, c) => !.InvalidInput,
+    kill(self, c) => !.InvalidInput,
 }
 
 // What `main` may perform (§12.9), and a test or benchmark body besides `Test` (§3.8).
@@ -1814,23 +1814,23 @@ report_failure :: fn(msg: string, loc: SourceLocation) needs Err {
 
 /// Runs a test: 0 if it passed, 1 if it failed.
 run_test :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Out + Err + Env {
-    t := test_tracker()
-    io := TestIo(clock: 0, seed: 0, fs: mem_fs(), net: mem_net())
+    t := test_tracker();
+    io := TestIo(clock: 0, seed: 0, fs: mem_fs(), net: mem_net());
     checks :: handler Test {
-        note(bytes) => Err.write(bytes)
+        note(bytes) => Err.write(bytes),
         fail(msg, loc) => {
-            report_failure(msg, loc)
+            report_failure(msg, loc);
             break true
         }
-    }
+    };
     failed := with trapping(Allocator(data: &t, vt: &TRACKING)), SystemIo + Env: &io, checks {
-        body()
+        body();
         false
-    }
-    mem_fs_free(&io.fs)
-    mem_net_free(&io.net)
+    };
+    mem_fs_free(&io.fs);
+    mem_net_free(&io.net);
     if failed {
-        t.blocks.deinit()
+        t.blocks.deinit();
         return 1
     }
     return leaked(&t)
@@ -1850,7 +1850,7 @@ BENCH_SAMPLE_NS :: 10_000_000
 /// what a sample of `BENCH_SAMPLE_NS` needs, and always more than `iters`.
 bench_next_iters :: fn(iters: u64, elapsed: u64) -> u64 {
     if elapsed is 0 { return iters * 100 }
-    next := iters * (BENCH_SAMPLE_NS + BENCH_SAMPLE_NS / 5) / elapsed + 1
+    next := iters * (BENCH_SAMPLE_NS + BENCH_SAMPLE_NS / 5) / elapsed + 1;
     if next <= iters { return iters + 1 }
     return next
 }
@@ -1858,41 +1858,41 @@ bench_next_iters :: fn(iters: u64, elapsed: u64) -> u64 {
 /// Runs a benchmark: 0 if it completed, 1 if it failed.
 run_bench :: fn(body: ^fn() needs Ambient + Test) -> u8 needs Ambient {
     checks :: handler Test {
-        note(bytes) => Err.write(bytes)
+        note(bytes) => Err.write(bytes),
         fail(msg, loc) => {
-            report_failure(msg, loc)
+            report_failure(msg, loc);
             break 1u8
         }
-    }
+    };
     return with checks {
-        iters: u64 = 1
+        iters: u64 = 1;
         while true {
-            t0 := Clock.now()
-            i: u64 = 0
+            t0 := Clock.now();
+            i: u64 = 0;
             while i < iters {
-                body()
+                body();
                 i += 1
             }
-            elapsed := since(Clock.now(), t0).ns
+            elapsed := since(Clock.now(), t0).ns;
             if elapsed >= BENCH_SAMPLE_NS or iters >= 1 << 32 { break }
             iters = bench_next_iters(iters, elapsed)
         }
-        print("gamma-bench: {}", iters)
-        s: u64 = 0
+        print("gamma-bench: {}", iters);
+        s: u64 = 0;
         while s < BENCH_SAMPLES {
-            t0 := Clock.now()
-            i: u64 = 0
+            t0 := Clock.now();
+            i: u64 = 0;
             while i < iters {
-                body()
+                body();
                 i += 1
             }
-            print(" {}", since(Clock.now(), t0).ns)
+            print(" {}", since(Clock.now(), t0).ns);
             s += 1
         }
-        print("\n")
+        print("\n");
         0u8
     }
 }
 
 /// The memory order of an atomic operation (§19.6), as in C11.
-pub MemoryOrder :: union { Relaxed, Acquire, Release, AcqRel, SeqCst }
+pub MemoryOrder :: enum { Relaxed, Acquire, Release, AcqRel, SeqCst }

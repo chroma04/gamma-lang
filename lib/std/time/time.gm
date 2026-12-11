@@ -18,35 +18,35 @@
 //!     expect_eq(time.add_months(d, 12), time.Date(year: 2025, month: 2, day: 28))
 //! }
 //! ```
-
+// syntax: revised
 // ---------------------------------------------------------------------------------
 // Calendar
 // ---------------------------------------------------------------------------------
 
 /// A day of the week.
-pub Weekday :: union { Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday }
+pub Weekday :: enum { Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday }
 
 /// A calendar date. Functions that take a `Date` expect a valid one (see `is_valid`)
 /// unless they say otherwise.
 pub Date :: struct {
-    pub year: i32
+    pub year: i32,
     /// 1 to 12.
-    pub month: u8
+    pub month: u8,
     /// 1 to 31, and at most the length of the month.
-    pub day: u8
+    pub day: u8,
 }
 
 /// A date with a time of day in UTC.
 pub DateTime :: struct {
-    pub date: Date
+    pub date: Date,
     /// 0 to 23.
-    pub hour: u8
+    pub hour: u8,
     /// 0 to 59.
-    pub minute: u8
+    pub minute: u8,
     /// 0 to 59.
-    pub second: u8
+    pub second: u8,
     /// 0 to 999_999_999.
-    pub nanosecond: u32
+    pub nanosecond: u32,
 }
 
 NS_PER_SEC :: i64(1_000_000_000)
@@ -54,13 +54,13 @@ NS_PER_DAY :: i64(86_400_000_000_000)
 
 // Division and remainder that round toward negative infinity (`b` > 0).
 floor_div :: fn(a, b: i64) -> i64 {
-    q := a / b
+    q := a / b;
     if a % b < 0 { q -= 1 }
     return q
 }
 
 floor_mod :: fn(a, b: i64) -> i64 {
-    r := a % b
+    r := a % b;
     if r < 0 { r += b }
     return r
 }
@@ -74,7 +74,7 @@ pub is_leap_year :: fn(year: i32) -> bool {
 
 /// The number of days in `month` (1 to 12) of `year`.
 pub days_in_month :: fn(year: i32, month: u8) -> u8 {
-    assert(month >= 1 and month <= 12, "time.days_in_month: month out of range")
+    assert(month >= 1 and month <= 12, "time.days_in_month: month out of range");
     if month is 2 { return if is_leap_year(year) { 29 } else { 28 } }
     if month is 4 or month is 6 or month is 9 or month is 11 { return 30 }
     return 31
@@ -89,36 +89,36 @@ pub is_valid :: fn(d: Date) -> bool {
 /// The number of days from 1970-01-01 to `d`, negative before it (Howard Hinnant's
 /// `days_from_civil`).
 pub days_from_civil :: fn(d: Date) -> i64 {
-    m := i64(d.month)
-    y := i64(d.year)
+    m := i64(d.month);
+    y := i64(d.year);
     if m <= 2 { y -= 1 }
-    era := floor_div(y, 400)
-    yoe := y - era * 400                                        // [0, 399]
-    mp := if m > 2 { m - 3 } else { m + 9 }                     // March is 0
-    doy := (153 * mp + 2) / 5 + i64(d.day) - 1                  // [0, 365]
-    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy                // [0, 146096]
+    era := floor_div(y, 400);
+    yoe := y - era * 400;                                        // [0, 399]
+    mp := if m > 2 { m - 3 } else { m + 9 };                     // March is 0
+    doy := (153 * mp + 2) / 5 + i64(d.day) - 1;                  // [0, 365]
+    doe := yoe * 365 + yoe / 4 - yoe / 100 + doy;                // [0, 146096]
     return era * 146097 + doe - 719468
 }
 
 /// The date `days` days after 1970-01-01 (before it when negative); the inverse of
 /// `days_from_civil`.
 pub civil_from_days :: fn(days: i64) -> Date {
-    z := days + 719468
-    era := floor_div(z, 146097)
-    doe := z - era * 146097                                     // [0, 146096]
-    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365    // [0, 399]
-    doy := doe - (365 * yoe + yoe / 4 - yoe / 100)              // [0, 365]
-    mp := (5 * doy + 2) / 153                                   // [0, 11]
-    day := doy - (153 * mp + 2) / 5 + 1
-    month := if mp < 10 { mp + 3 } else { mp - 9 }
-    year := yoe + era * 400 + (if month <= 2 { 1 } else { 0 })
-    y := year.checked(i32) else trap("time.civil_from_days: year out of range")
+    z := days + 719468;
+    era := floor_div(z, 146097);
+    doe := z - era * 146097;                                     // [0, 146096]
+    yoe := (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;    // [0, 399]
+    doy := doe - (365 * yoe + yoe / 4 - yoe / 100);              // [0, 365]
+    mp := (5 * doy + 2) / 153;                                   // [0, 11]
+    day := doy - (153 * mp + 2) / 5 + 1;
+    month := if mp < 10 { mp + 3 } else { mp - 9 };
+    year := yoe + era * 400 + (if month <= 2 { 1 } else { 0 });
+    y := year.checked(i32) or trap("time.civil_from_days: year out of range");
     return Date(year: y, month: month.to(u8), day: day.to(u8))
 }
 
 /// The day of the week of `d`.
 pub weekday :: fn(d: Date) -> Weekday {
-    names := [_]Weekday(.Monday, .Tuesday, .Wednesday, .Thursday, .Friday, .Saturday, .Sunday)
+    names := [_]Weekday(.Monday, .Tuesday, .Wednesday, .Thursday, .Friday, .Saturday, .Sunday);
     // 1970-01-01 was a Thursday, index 3 counting from Monday.
     return names[floor_mod(days_from_civil(d) + 3, 7).to(usize)]
 }
@@ -130,29 +130,29 @@ pub add_days :: fn(d: Date, n: i64) -> Date => civil_from_days(days_from_civil(d
 /// month is shorter, when it becomes the last day of that month: January 31 plus one
 /// month is February 28 or 29.
 pub add_months :: fn(d: Date, n: i32) -> Date {
-    total := i64(d.year) * 12 + i64(d.month) - 1 + i64(n)
-    y := floor_div(total, 12).checked(i32) else trap("time.add_months: year out of range")
-    m := (floor_mod(total, 12) + 1).to(u8)
+    total := i64(d.year) * 12 + i64(d.month) - 1 + i64(n);
+    y := floor_div(total, 12).checked(i32) or trap("time.add_months: year out of range");
+    m := (floor_mod(total, 12) + 1).to(u8);
     return Date(year: y, month: m, day: d.day.min(days_in_month(y, m)))
 }
 
 // The position of a weekday counting from Monday = 0.
 weekday_index :: fn(w: Weekday) -> i64 {
     return match w {
-        .Monday => 0
-        .Tuesday => 1
-        .Wednesday => 2
-        .Thursday => 3
-        .Friday => 4
-        .Saturday => 5
-        .Sunday => 6
+        .Monday => 0,
+        .Tuesday => 1,
+        .Wednesday => 2,
+        .Thursday => 3,
+        .Friday => 4,
+        .Saturday => 5,
+        .Sunday => 6,
     }
 }
 
 // The day number of the Monday that starts ISO week 1 of `year`: the week with the
 // year's first Thursday, which is also the week of January 4.
 iso_year_start :: fn(year: i32) -> i64 {
-    jan4 := days_from_civil(Date(year: year, month: 1, day: 4))
+    jan4 := days_from_civil(Date(year: year, month: 1, day: 4));
     return jan4 - floor_mod(jan4 + 3, 7)
 }
 
@@ -163,14 +163,14 @@ iso_weeks_in_year :: fn(year: i32) -> u8 {
 
 /// The day of the year of `d`: 1 for January 1, 365 or 366 for December 31.
 pub day_of_year :: fn(d: Date) -> u16 {
-    jan1 := days_from_civil(Date(year: d.year, month: 1, day: 1))
+    jan1 := days_from_civil(Date(year: d.year, month: 1, day: 1));
     return (days_from_civil(d) - jan1 + 1).to(u16)
 }
 
 /// The date that is day `day` (1 to 365, or 366 in a leap year) of `year`, or `null` if
 /// the year has no such day.
 pub from_ordinal :: fn(year: i32, day: u16) -> ?Date {
-    len: u16 = if is_leap_year(year) { 366 } else { 365 }
+    len: u16 = if is_leap_year(year) { 366 } else { 365 };
     if day < 1 or day > len { return null }
     return add_days(Date(year: year, month: 1, day: 1), i64(day) - 1)
 }
@@ -180,11 +180,11 @@ pub from_ordinal :: fn(year: i32, day: u16) -> ?Date {
 /// of January can belong to week 52 or 53 of the previous year, and the last days of
 /// December to week 1 of the next: 2005-01-01 is in week 53 of 2004. `week` is 1 to 53.
 pub iso_week :: fn(d: Date) -> (year: i32, week: u8) {
-    days := days_from_civil(d)
+    days := days_from_civil(d);
     // The Thursday of d's week names the year.
-    thursday := days - floor_mod(days + 3, 7) + 3
-    year := civil_from_days(thursday).year
-    jan1 := days_from_civil(Date(year: year, month: 1, day: 1))
+    thursday := days - floor_mod(days + 3, 7) + 3;
+    year := civil_from_days(thursday).year;
+    jan1 := days_from_civil(Date(year: year, month: 1, day: 1));
     return (year: year, week: ((thursday - jan1) / 7 + 1).to(u8))
 }
 
@@ -203,9 +203,9 @@ pub from_iso_week :: fn(year: i32, week: u8, day: Weekday) -> ?Date {
 /// The date and time `ns` nanoseconds after 1970-01-01T00:00:00Z. Negative values round
 /// toward the past: -1 is 1969-12-31T23:59:59.999999999.
 pub from_unix :: fn(ns: i64) -> DateTime {
-    days := floor_div(ns, NS_PER_DAY)
-    rem := floor_mod(ns, NS_PER_DAY)                            // [0, NS_PER_DAY)
-    secs := rem / NS_PER_SEC
+    days := floor_div(ns, NS_PER_DAY);
+    rem := floor_mod(ns, NS_PER_DAY);                            // [0, NS_PER_DAY)
+    secs := rem / NS_PER_SEC;
     return DateTime(
         date: civil_from_days(days),
         hour: (secs / 3600).to(u8),
@@ -218,9 +218,9 @@ pub from_unix :: fn(ns: i64) -> DateTime {
 /// The nanoseconds from 1970-01-01T00:00:00Z to `t`; the inverse of `from_unix`. Traps
 /// if the result does not fit an `i64` (roughly the years 1678 to 2262).
 pub to_unix :: fn(t: DateTime) -> i64 {
-    secs := i64(t.hour) * 3600 + i64(t.minute) * 60 + i64(t.second)
+    secs := i64(t.hour) * 3600 + i64(t.minute) * 60 + i64(t.second);
     // The days alone can exceed an `i64` of nanoseconds while the sum fits (at the minimum).
-    total := i128(days_from_civil(t.date)) * i128(NS_PER_DAY) + i128(secs) * i128(NS_PER_SEC) + i128(t.nanosecond)
+    total := i128(days_from_civil(t.date)) * i128(NS_PER_DAY) + i128(secs) * i128(NS_PER_SEC) + i128(t.nanosecond);
     if total < i128(@min_value(i64)) or total > i128(@max_value(i64)) { trap("time: the date and time do not fit an i64 of nanoseconds") }
     return total.to(i64)
 }
@@ -235,19 +235,19 @@ pub now :: fn() -> DateTime needs Clock => from_unix(Clock.wall())
 // Writes `v` in decimal at `buf[pos..]` with at least `min` digits (zero padded) and
 // returns the position after it.
 put_uint :: fn(buf: []u8, pos: usize, v: u64, min: usize) -> usize {
-    n: usize = 1
-    rest := v / 10
+    n: usize = 1;
+    rest := v / 10;
     while rest > 0 {
-        n += 1
+        n += 1;
         rest /= 10
     }
     if n < min { n = min }
     if pos + n > buf.len { trap("time: buffer too small for the formatted text") }
-    x := v
-    i := n
+    x := v;
+    i := n;
     while i > 0 {
-        i -= 1
-        buf[pos + i] = '0' + (x % 10).to(u8)
+        i -= 1;
+        buf[pos + i] = '0' + (x % 10).to(u8);
         x /= 10
     }
     return pos + n
@@ -255,18 +255,18 @@ put_uint :: fn(buf: []u8, pos: usize, v: u64, min: usize) -> usize {
 
 put_byte :: fn(buf: []u8, pos: usize, c: u8) -> usize {
     if pos >= buf.len { trap("time: buffer too small for the formatted text") }
-    buf[pos] = c
+    buf[pos] = c;
     return pos + 1
 }
 
 // Writes `YYYY-MM-DD` and returns the position after it.
 put_date :: fn(buf: []u8, pos: usize, d: Date) -> usize {
-    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999")
-    assert(is_valid(d), "time: invalid date")
-    p := put_uint(buf, pos, d.year.to(u64), 4)
-    p = put_byte(buf, p, '-')
-    p = put_uint(buf, p, u64(d.month), 2)
-    p = put_byte(buf, p, '-')
+    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999");
+    assert(is_valid(d), "time: invalid date");
+    p := put_uint(buf, pos, d.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_uint(buf, p, u64(d.month), 2);
+    p = put_byte(buf, p, '-');
     return put_uint(buf, p, u64(d.day), 2)
 }
 
@@ -274,16 +274,16 @@ put_date :: fn(buf: []u8, pos: usize, d: Date) -> usize {
 // shortest form of it when `trim` is set: trailing zeros are dropped and nothing at all
 // is written for zero.
 put_fraction :: fn(buf: []u8, pos: usize, frac: u64, digits: usize, trim: bool) -> usize {
-    f := frac
-    n := digits
+    f := frac;
+    n := digits;
     if trim {
         if f is 0 { return pos }
         while f % 10 is 0 {
-            f /= 10
+            f /= 10;
             n -= 1
         }
     }
-    p := put_byte(buf, pos, '.')
+    p := put_byte(buf, pos, '.');
     return put_uint(buf, p, f, n)
 }
 
@@ -297,15 +297,15 @@ pub RFC3339_LEN :: 30
 /// in 0 to 9999 and the fields valid. Traps if `buf` is too small (`RFC3339_LEN` bytes
 /// always suffice).
 pub format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string {
-    assert(t.hour < 24 and t.minute < 60 and t.second < 60 and t.nanosecond < 1_000_000_000, "time: invalid time of day")
-    p := put_date(buf, 0, t.date)
-    p = put_byte(buf, p, 'T')
-    p = put_uint(buf, p, u64(t.hour), 2)
-    p = put_byte(buf, p, ':')
-    p = put_uint(buf, p, u64(t.minute), 2)
-    p = put_byte(buf, p, ':')
-    p = put_uint(buf, p, u64(t.second), 2)
-    ns := u64(t.nanosecond)
+    assert(t.hour < 24 and t.minute < 60 and t.second < 60 and t.nanosecond < 1_000_000_000, "time: invalid time of day");
+    p := put_date(buf, 0, t.date);
+    p = put_byte(buf, p, 'T');
+    p = put_uint(buf, p, u64(t.hour), 2);
+    p = put_byte(buf, p, ':');
+    p = put_uint(buf, p, u64(t.minute), 2);
+    p = put_byte(buf, p, ':');
+    p = put_uint(buf, p, u64(t.second), 2);
+    ns := u64(t.nanosecond);
     if ns % 1_000_000 is 0 {
         if ns is not 0 { p = put_fraction(buf, p, ns / 1_000_000, 3, false) }
     } else if ns % 1_000 is 0 {
@@ -313,7 +313,7 @@ pub format_rfc3339 :: fn(t: DateTime, buf: []u8) -> string {
     } else {
         p = put_fraction(buf, p, ns, 9, false)
     }
-    p = put_byte(buf, p, 'Z')
+    p = put_byte(buf, p, 'Z');
     return buf[0..p]
 }
 
@@ -323,14 +323,14 @@ pub format_date :: fn(d: Date, buf: []u8) -> string => buf[0..put_date(buf, 0, d
 
 // Writes `YYYY-Www-D` for the ISO week date of `d` and returns the position after it.
 put_iso_week :: fn(buf: []u8, pos: usize, d: Date) -> usize {
-    assert(is_valid(d), "time: invalid date")
-    w := iso_week(d)
-    assert(w.year >= 0 and w.year <= 9999, "time: week-numbering year outside 0..=9999")
-    p := put_uint(buf, pos, w.year.to(u64), 4)
-    p = put_byte(buf, p, '-')
-    p = put_byte(buf, p, 'W')
-    p = put_uint(buf, p, u64(w.week), 2)
-    p = put_byte(buf, p, '-')
+    assert(is_valid(d), "time: invalid date");
+    w := iso_week(d);
+    assert(w.year >= 0 and w.year <= 9999, "time: week-numbering year outside 0..=9999");
+    p := put_uint(buf, pos, w.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_byte(buf, p, 'W');
+    p = put_uint(buf, p, u64(w.week), 2);
+    p = put_byte(buf, p, '-');
     return put_uint(buf, p, floor_mod(days_from_civil(d) + 3, 7).to(u64) + 1, 1)
 }
 
@@ -350,11 +350,11 @@ pub ORDINAL_LEN :: 8
 /// into `buf` and returns the bytes written. The year must be in 0 to 9999. Traps if
 /// `buf` is too small (`ORDINAL_LEN` bytes always suffice).
 pub format_ordinal :: fn(d: Date, buf: []u8) -> string {
-    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999")
-    assert(is_valid(d), "time: invalid date")
-    p := put_uint(buf, 0, d.year.to(u64), 4)
-    p = put_byte(buf, p, '-')
-    p = put_uint(buf, p, u64(day_of_year(d)), 3)
+    assert(d.year >= 0 and d.year <= 9999, "time: year outside 0..=9999");
+    assert(is_valid(d), "time: invalid date");
+    p := put_uint(buf, 0, d.year.to(u64), 4);
+    p = put_byte(buf, p, '-');
+    p = put_uint(buf, p, u64(day_of_year(d)), 3);
     return buf[0..p]
 }
 
@@ -363,22 +363,22 @@ pub format_ordinal :: fn(d: Date, buf: []u8) -> string {
 // ---------------------------------------------------------------------------------
 
 /// Why parsing a date or time failed.
-pub ParseError :: union {
+pub ParseError :: enum {
     /// The text does not have the expected shape; the byte index of the first byte that
     /// does not fit, or the length of the text if it ended too early.
-    Syntax: usize
+    Syntax(usize),
     /// The shape is right but a field is out of range (month 13, hour 24, February 30);
     /// the byte index where that field starts. A text with a syntax error reports it
     /// before any range error.
-    Range: usize
+    Range(usize),
 }
 
 // The value of the `n` decimal digits at `s[at..]`, or the syntax error.
 read_digits :: fn(s: string, at, n: usize) -> ParseError!u32 {
-    v: u32 = 0
+    v: u32 = 0;
     for i in 0..n {
         if at + i >= s.len { return !.Syntax(s.len) }
-        c := s[at + i]
+        c := s[at + i];
         if c < '0' or c > '9' { return !.Syntax(at + i) }
         v = v * 10 + u32(c - '0')
     }
@@ -397,18 +397,18 @@ Fields :: struct { year: u32, month: u32, day: u32 }
 
 // Reads `YYYY-MM-DD` at `s[at..]`.
 date_fields :: fn(s: string, at: usize) -> ParseError!Fields {
-    year := try read_digits(s, at, 4)
-    try want(s, at + 4, '-')
-    month := try read_digits(s, at + 5, 2)
-    try want(s, at + 7, '-')
-    day := try read_digits(s, at + 8, 2)
+    year := try read_digits(s, at, 4);
+    try want(s, at + 4, '-');
+    month := try read_digits(s, at + 5, 2);
+    try want(s, at + 7, '-');
+    day := try read_digits(s, at + 8, 2);
     return Fields(year: year, month: month, day: day)
 }
 
 // The `Date` for fields read at `s[at..]`, or the range error.
 checked_date :: fn(f: Fields, at: usize) -> ParseError!Date {
     if f.month < 1 or f.month > 12 { return !.Range(at + 5) }
-    d := Date(year: f.year.to(i32), month: f.month.to(u8), day: f.day.to(u8))
+    d := Date(year: f.year.to(i32), month: f.month.to(u8), day: f.day.to(u8));
     if f.day < 1 or f.day > u32(days_in_month(d.year, d.month)) { return !.Range(at + 8) }
     return d
 }
@@ -419,7 +419,7 @@ checked_date :: fn(f: Fields, at: usize) -> ParseError!Date {
 /// byte; a month outside 1 to 12 is `Range(5)` and a day that the month does not have
 /// is `Range(8)`.
 pub parse_date :: fn(s: string) -> ParseError!Date {
-    f := try date_fields(s, 0)
+    f := try date_fields(s, 0);
     if s.len > 10 { return !.Syntax(10) }
     return try checked_date(f, 0)
 }
@@ -432,14 +432,14 @@ pub parse_date :: fn(s: string) -> ParseError!Date {
 /// day of 0, 8 or 9 is `Range(9)`. The date of `9999-W52-6` and `9999-W52-7` is in the
 /// year 10000, which `format_date` cannot write.
 pub parse_iso_week :: fn(s: string) -> ParseError!Date {
-    year := try read_digits(s, 0, 4)
-    try want(s, 4, '-')
-    try want(s, 5, 'W')
-    week := try read_digits(s, 6, 2)
-    try want(s, 8, '-')
-    day := try read_digits(s, 9, 1)
+    year := try read_digits(s, 0, 4);
+    try want(s, 4, '-');
+    try want(s, 5, 'W');
+    week := try read_digits(s, 6, 2);
+    try want(s, 8, '-');
+    day := try read_digits(s, 9, 1);
     if s.len > 10 { return !.Syntax(10) }
-    y := year.to(i32)
+    y := year.to(i32);
     if week < 1 or week > u32(iso_weeks_in_year(y)) { return !.Range(6) }
     if day < 1 or day > 7 { return !.Range(9) }
     return civil_from_days(iso_year_start(y) + i64(week - 1) * 7 + i64(day - 1))
@@ -451,11 +451,11 @@ pub parse_iso_week :: fn(s: string) -> ParseError!Date {
 /// A text that is not of that shape is `Syntax` with the position of the first wrong
 /// byte; a day the year does not have is `Range(5)`.
 pub parse_ordinal :: fn(s: string) -> ParseError!Date {
-    year := try read_digits(s, 0, 4)
-    try want(s, 4, '-')
-    day := try read_digits(s, 5, 3)
+    year := try read_digits(s, 0, 4);
+    try want(s, 4, '-');
+    day := try read_digits(s, 5, 3);
     if s.len > 8 { return !.Syntax(8) }
-    return from_ordinal(year.to(i32), day.to(u16)) else !.Range(5)
+    return from_ordinal(year.to(i32), day.to(u16)) or !.Range(5)
 }
 
 /// Parses an RFC 3339 timestamp and gives it in UTC.
@@ -471,57 +471,57 @@ pub parse_ordinal :: fn(s: string) -> ParseError!Date {
 /// range: month (5), day (8), hour (11), minute (14), second (17), or the offset's hour or
 /// minute; `Range(0)` if the offset moves the moment out of the years 0 to 9999.
 pub parse_rfc3339 :: fn(s: string) -> ParseError!DateTime {
-    f := try date_fields(s, 0)
+    f := try date_fields(s, 0);
     if 10 >= s.len { return !.Syntax(s.len) }
     if s[10] is not 'T' and s[10] is not 't' and s[10] is not ' ' { return !.Syntax(10) }
-    hour := try read_digits(s, 11, 2)
-    try want(s, 13, ':')
-    minute := try read_digits(s, 14, 2)
-    try want(s, 16, ':')
-    second := try read_digits(s, 17, 2)
-    pos: usize = 19
-    nanos: u32 = 0
+    hour := try read_digits(s, 11, 2);
+    try want(s, 13, ':');
+    minute := try read_digits(s, 14, 2);
+    try want(s, 16, ':');
+    second := try read_digits(s, 17, 2);
+    pos: usize = 19;
+    nanos: u32 = 0;
     if pos < s.len and s[pos] is '.' {
-        pos += 1
-        start := pos
+        pos += 1;
+        start := pos;
         while pos < s.len and s[pos] >= '0' and s[pos] <= '9' {
             if pos - start < 9 { nanos = nanos * 10 + u32(s[pos] - '0') }
             pos += 1
         }
-        n := pos - start
+        n := pos - start;
         if n is 0 { return !.Syntax(pos) }
         if n > 9 { return !.Syntax(start + 9) }
         for _ in n..9 { nanos *= 10 }
     }
     // The offset, in minutes east of UTC.
-    off_minutes: i64 = 0
-    off_hour: u32 = 0
-    off_min: u32 = 0
+    off_minutes: i64 = 0;
+    off_hour: u32 = 0;
+    off_min: u32 = 0;
     if pos >= s.len { return !.Syntax(s.len) }
     if s[pos] is 'Z' or s[pos] is 'z' {
         pos += 1
     } else if s[pos] is '+' or s[pos] is '-' {
-        off_hour = try read_digits(s, pos + 1, 2)
-        try want(s, pos + 3, ':')
-        off_min = try read_digits(s, pos + 4, 2)
-        sign: i64 = if s[pos] is '-' { -1 } else { 1 }
-        off_minutes = sign * (i64(off_hour) * 60 + i64(off_min))
+        off_hour = try read_digits(s, pos + 1, 2);
+        try want(s, pos + 3, ':');
+        off_min = try read_digits(s, pos + 4, 2);
+        sign: i64 = if s[pos] is '-' { -1 } else { 1 };
+        off_minutes = sign * (i64(off_hour) * 60 + i64(off_min));
         pos += 6
     } else {
         return !.Syntax(pos)
     }
     if pos < s.len { return !.Syntax(pos) }
-    date := try checked_date(f, 0)
+    date := try checked_date(f, 0);
     if hour > 23 { return !.Range(11) }
     if minute > 59 { return !.Range(14) }
     if second > 59 { return !.Range(17) }
     if off_hour > 23 { return !.Range(s.len - 5) }
     if off_min > 59 { return !.Range(s.len - 2) }
-    local := DateTime(date: date, hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos)
+    local := DateTime(date: date, hour: hour.to(u8), minute: minute.to(u8), second: second.to(u8), nanosecond: nanos);
     if off_minutes is 0 { return local }
     // Apply the offset in whole days and seconds, so dates far from 1970 do not overflow.
-    secs := i64(hour) * 3600 + i64(minute) * 60 + i64(second) - off_minutes * 60
-    shifted := add_days(date, floor_div(secs, 86400))
+    secs := i64(hour) * 3600 + i64(minute) * 60 + i64(second) - off_minutes * 60;
+    shifted := add_days(date, floor_div(secs, 86400));
     // A moment that the offset moves out of the years 0 to 9999 cannot be represented.
     if shifted.year < 0 or shifted.year > 9999 { return !.Range(0) }
     return DateTime(date: shifted, hour: (floor_mod(secs, 86400) / 3600).to(u8), minute: (floor_mod(secs, 3600) / 60).to(u8), second: floor_mod(secs, 60).to(u8), nanosecond: nanos)
@@ -550,41 +550,41 @@ pub DURATION_LEN :: 32
 /// are zero (and the minutes when both are). Fractions have no trailing zeros. Traps if
 /// `buf` is too small (`DURATION_LEN` bytes always suffice).
 pub format_duration :: fn(d: Duration, buf: []u8) -> string {
-    ns := d.ns
+    ns := d.ns;
     if ns is 0 { return buf[0..put_text(buf, 0, "0s")] }
-    p: usize = 0
+    p: usize = 0;
     if ns < 1_000_000_000 {
-        unit: u64 = 1
-        name := "ns"
-        digits_after: usize = 0
+        unit: u64 = 1;
+        name := "ns";
+        digits_after: usize = 0;
         if ns >= 1_000_000 {
-            unit = 1_000_000
-            name = "ms"
+            unit = 1_000_000;
+            name = "ms";
             digits_after = 6
         } else if ns >= 1_000 {
-            unit = 1_000
-            name = "us"
+            unit = 1_000;
+            name = "us";
             digits_after = 3
         }
-        p = put_uint(buf, p, ns / unit, 1)
+        p = put_uint(buf, p, ns / unit, 1);
         if digits_after > 0 { p = put_fraction(buf, p, ns % unit, digits_after, true) }
-        p = put_text(buf, p, name)
+        p = put_text(buf, p, name);
         return buf[0..p]
     }
-    secs := ns / 1_000_000_000
-    hours := secs / 3600
-    mins := secs / 60 % 60
+    secs := ns / 1_000_000_000;
+    hours := secs / 3600;
+    mins := secs / 60 % 60;
     if hours > 0 {
-        p = put_uint(buf, p, hours, 1)
+        p = put_uint(buf, p, hours, 1);
         p = put_byte(buf, p, 'h')
     }
     if hours > 0 or mins > 0 {
-        p = put_uint(buf, p, mins, 1)
+        p = put_uint(buf, p, mins, 1);
         p = put_byte(buf, p, 'm')
     }
-    p = put_uint(buf, p, secs % 60, 1)
-    p = put_fraction(buf, p, ns % 1_000_000_000, 9, true)
-    p = put_byte(buf, p, 's')
+    p = put_uint(buf, p, secs % 60, 1);
+    p = put_fraction(buf, p, ns % 1_000_000_000, 9, true);
+    p = put_byte(buf, p, 's');
     return buf[0..p]
 }
 
@@ -595,8 +595,8 @@ Unit :: struct { rank: usize, len: usize, ns: u64 }
 // The unit that starts at `s[at..]`, or `null`.
 read_unit :: fn(s: string, at: usize) -> ?Unit {
     if at >= s.len { return null }
-    c := s[at]
-    next: u8 = if at + 1 < s.len { s[at + 1] } else { 0 }
+    c := s[at];
+    next: u8 = if at + 1 < s.len { s[at + 1] } else { 0 };
     if c is 'h' { return Unit(rank: 0, len: 1, ns: 3_600_000_000_000) }
     if c is 'm' {
         if next is 's' { return Unit(rank: 3, len: 2, ns: 1_000_000) }
@@ -633,26 +633,26 @@ read_unit :: fn(s: string, at: usize) -> ?Unit {
 pub parse_duration :: fn(s: string) -> ParseError!Duration {
     if s.len is 0 { return !.Syntax(0) }
     if s.len is 1 and s[0] is '0' { return Duration(ns: 0) }
-    max: u128 = 0xFFFF_FFFF_FFFF_FFFF
-    total: u128 = 0
-    overflow := false
-    overflow_at: usize = 0
+    max: u128 = 0xFFFF_FFFF_FFFF_FFFF;
+    total: u128 = 0;
+    overflow := false;
+    overflow_at: usize = 0;
     // The lowest rank the next unit may have.
-    next_rank: usize = 0
-    pos: usize = 0
+    next_rank: usize = 0;
+    pos: usize = 0;
     while pos < s.len {
-        start := pos
-        whole: u128 = 0
+        start := pos;
+        whole: u128 = 0;
         while pos < s.len and s[pos] >= '0' and s[pos] <= '9' {
             // Beyond the largest u64 the exact value no longer matters: it overflows.
             if whole <= max { whole = whole * 10 + u128(s[pos] - '0') }
             pos += 1
         }
         if pos is start { return !.Syntax(pos) }
-        frac: u128 = 0
+        frac: u128 = 0;
         if pos < s.len and s[pos] is '.' {
-            pos += 1
-            fstart := pos
+            pos += 1;
+            fstart := pos;
             while pos < s.len and s[pos] >= '0' and s[pos] <= '9' {
                 if pos - fstart < 24 { frac = frac * 10 + u128(s[pos] - '0') }
                 pos += 1
@@ -660,15 +660,15 @@ pub parse_duration :: fn(s: string) -> ParseError!Duration {
             if pos is fstart { return !.Syntax(pos) }
             for _ in (pos - fstart).min(24)..24 { frac *= 10 }
         }
-        unit := read_unit(s, pos) else return !.Syntax(pos)
+        unit := read_unit(s, pos) or return !.Syntax(pos);
         if unit.rank < next_rank { return !.Syntax(pos) }
-        next_rank = unit.rank + 1
-        pos += unit.len
+        next_rank = unit.rank + 1;
+        pos += unit.len;
         if not overflow {
             // `frac` is a value below 10^24, so the product is below 4 * 10^36.
-            total += whole * u128(unit.ns) + frac * u128(unit.ns) / 1_000_000_000_000_000_000_000_000
+            total += whole * u128(unit.ns) + frac * u128(unit.ns) / 1_000_000_000_000_000_000_000_000;
             if total > max {
-                overflow = true
+                overflow = true;
                 overflow_at = start
             }
         }
@@ -679,6 +679,6 @@ pub parse_duration :: fn(s: string) -> ParseError!Duration {
 
 put_text :: fn(buf: []u8, pos: usize, text: string) -> usize {
     if pos + text.len > buf.len { trap("time: buffer too small for the formatted text") }
-    buf[pos..pos + text.len].copy_from(text)
+    buf[pos..pos + text.len].copy_from(text);
     return pos + text.len
 }

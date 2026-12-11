@@ -1,6 +1,6 @@
 //! Facts read off the typed IR after checking: the type of every expression, the function
 //! each call resolves to, and what each local is.
-
+// syntax: revised
 hash_map :: import "std/collections/hash_map"
 sema :: import "../sema"
 source :: import "../source"
@@ -10,29 +10,29 @@ types :: import "../types"
 Ty :: types.Ty
 
 pub TypeFact :: struct {
-    ty: Ty
+    ty: Ty,
     /// Worth showing on hover (not a block or a control-flow construct).
-    hover: bool
+    hover: bool,
 }
 
 /// A declared local: its name, type and whether it is mutable.
 pub LocalFact :: struct {
-    name: string
-    ty: Ty
-    mutable: bool
+    name: string,
+    ty: Ty,
+    mutable: bool,
 }
 
 pub Facts :: struct {
-    types: hash_map.HashMap(Span, TypeFact)
+    types: hash_map.HashMap(Span, TypeFact),
     /// The types of all expressions at a span, innermost first: a variant payload built
     /// from a call's arguments has the span of the call that builds the variant.
-    all_types: hash_map.HashMap(Span, List(Ty))
+    all_types: hash_map.HashMap(Span, List(Ty)),
     /// The function a call at a span resolves to (a generic's definition, not an instance).
-    calls: hash_map.HashMap(Span, u32)
+    calls: hash_map.HashMap(Span, u32),
     /// Declared locals by the span of their name.
-    locals: hash_map.HashMap(Span, LocalFact)
+    locals: hash_map.HashMap(Span, LocalFact),
     /// References from uses of locals to their declarations.
-    refs: List(Ref)
+    refs: List(Ref),
 }
 
 /// The facts of the program's functions, except those of the embedded core library, which
@@ -44,48 +44,48 @@ collect_facts :: fn(s: ^const sema.Sema) -> Facts needs Alloc {
         calls: hash_map.hash_map(Span, u32),
         locals: hash_map.hash_map(Span, LocalFact),
         refs: list(Ref),
-    )
+    );
     for i in 0..s.defs.len {
-        f := i.to(u32)
+        f := i.to(u32);
         // Instances repeat the generic definition's spans with concrete types.
         if s.fns[i].instance is not null or is_core_file(s, s.fns[i].span) { continue }
-        def := &s.defs[i]
+        def := &s.defs[i];
         for l in def.locals {
             if l.span is not source.DUMMY and not l.name.starts_with("<") {
                 if facts.locals.contains(l.span) { continue }
                 facts.locals.put(l.span, LocalFact(name: l.name, ty: l.ty, mutable: l.mutable))
             }
         }
-        if body := def.body { visit_fact(s, f, body, &facts) }
+        if body? := def.body { visit_fact(s, f, body, &facts) }
     }
     for c in s.consts {
-        if init := c.init { visit_fact(s, sema.NO_FN, init, &facts) }
+        if init? := c.init { visit_fact(s, sema.NO_FN, init, &facts) }
     }
     return facts
 }
 
 visit_fact :: fn(s: ^const sema.Sema, f: u32, e: ^tir.Expr, facts: ^Facts) needs Alloc {
     // Children are visited first, so the innermost expression of a span wins.
-    tir.for_each_child(e, fn(c: ^tir.Expr) { visit_fact(s, f, c, facts) })
+    tir.for_each_child(e, fn(c: ^tir.Expr) { visit_fact(s, f, c, facts) });
     if e.span is source.DUMMY { return }
     // An expression whose type could not be found has no type to show.
     hover := not s.tys.is_error(e.ty) and match e.kind {
-        .Block(_), .If(_), .Match(_), .Loop(_), .With(_), .Coerce(_), .Return(_), .Break(_), .Continue(_) => false
-        _ => true
-    }
+        .Block(_) => .If(_) => .Match(_) => .Loop(_) => .With(_) => .Coerce(_) => .Return(_) => .Break(_) => .Continue(_) => false,
+        _ => true,
+    };
     if not facts.types.contains(e.span) { facts.types.put(e.span, TypeFact(ty: e.ty, hover: hover)) }
-    all := facts.all_types.entry(e.span, list(Ty))
+    all := facts.all_types.entry(e.span, list(Ty));
     if e.ty not in all.value { all.value.push(e.ty) }
     match e.kind {
         .Local(id) => {
             if usize(f) < s.defs.len {
-                locals := s.defs[f].locals
+                locals := s.defs[f].locals;
                 if usize(id) < locals.len { local_ref(e.span, locals[id], facts) }
             }
         }
         .Upvar(levels, local) => {
-            if owner := sema.frame_up(s, f, levels) {
-                locals := s.defs[owner].locals
+            if owner? := sema.frame_up(s, f, levels) {
+                locals := s.defs[owner].locals;
                 if usize(local) < locals.len { local_ref(e.span, locals[local], facts) }
             }
         }

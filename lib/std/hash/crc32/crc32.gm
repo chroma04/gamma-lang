@@ -15,19 +15,19 @@
 //! ```
 //!
 //! A checksum detects accidental changes; it says nothing about deliberate ones.
-
+// syntax: revised
 /// The running state of a checksum over the bytes given to `update` so far.
 pub Crc32 :: struct {
-    state: u32
+    state: u32,
 }
 
 // The checksum of each byte value, computed when the program is compiled.
 TABLE :: build_table()
 
 build_table :: fn() -> [256]u32 {
-    t: [256]u32 = ---
+    t: [256]u32 = ---;
     for n in 0..256 {
-        c: u32 = n.wrap(u32)
+        c: u32 = n.wrap(u32);
         for _ in 0..8 {
             c = if c & 1 is 1 { 0xEDB88320 ~ (c >> 1) } else { c >> 1 }
         }
@@ -41,7 +41,7 @@ pub init :: fn() -> Crc32 => Crc32(state: 0xFFFFFFFF)
 
 /// Adds `data` to the checksum.
 pub update :: fn(c: ^Crc32, data: []const u8) {
-    s := c.state
+    s := c.state;
     for b in data {
         s = TABLE[((s ~ b.wrap(u32)) & 255).wrap(usize)] ~ (s >> 8)
     }
@@ -54,7 +54,7 @@ pub final :: fn(c: ^const Crc32) -> u32 => c.state ~ 0xFFFFFFFF
 
 /// The checksum of `data`.
 pub checksum :: fn(data: []const u8) -> u32 {
-    c := init()
-    c.update(data)
+    c := init();
+    c.update(data);
     return c.final()
 }

@@ -5,9 +5,10 @@
 release :: fn(xs: []u8) needs Alloc { free(xs) }
 
 main :: fn() needs Out + Alloc {
-    xs := make(u8, 16)
-    release(xs)
-    print("freed once\n")
-    release(xs)
+    xs := make(u8, 16);
+    release(xs);
+    print("freed once\n");
+    release(xs);
     print("not reached\n")
 }
+// syntax: revised

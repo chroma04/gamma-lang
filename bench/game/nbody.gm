@@ -1,7 +1,7 @@
 //! n-body: models the orbits of the Jovian planets with a simple symplectic integrator.
 //!
 //!     gamma build --mode=fast nbody.gm && ./nbody 50000000
-
+// syntax: revised
 str :: import "std/str"
 math :: import "std/math"
 
@@ -12,9 +12,9 @@ SOLAR_MASS :: 4.0 * PI * PI
 DAYS_PER_YEAR :: 365.24
 
 Body :: struct {
-    pos: Vec3
-    vel: Vec3
-    mass: f64
+    pos: Vec3,
+    vel: Vec3,
+    mass: f64,
 }
 
 planet :: fn(pos, vel: Vec3, mass: f64) -> Body => Body(pos: pos, vel: vel * DAYS_PER_YEAR, mass: mass * SOLAR_MASS)
@@ -22,10 +22,10 @@ planet :: fn(pos, vel: Vec3, mass: f64) -> Body => Body(pos: pos, vel: vel * DAY
 advance :: fn(bodies: []Body, dt: f64) {
     for i in 0..bodies.len {
         for j in i + 1..bodies.len {
-            d := bodies[i].pos - bodies[j].pos
-            d2 := d.dot(d)
-            mag := dt / (d2 * math.sqrt(d2))
-            bodies[i].vel -= d * (bodies[j].mass * mag)
+            d := bodies[i].pos - bodies[j].pos;
+            d2 := d.dot(d);
+            mag := dt / (d2 * math.sqrt(d2));
+            bodies[i].vel -= d * (bodies[j].mass * mag);
             bodies[j].vel += d * (bodies[i].mass * mag)
         }
     }
@@ -33,10 +33,10 @@ advance :: fn(bodies: []Body, dt: f64) {
 }
 
 energy :: fn(bodies: []const Body) -> f64 {
-    e := 0.0
+    e := 0.0;
     for i in 0..bodies.len {
-        b := bodies[i]
-        e += 0.5 * b.mass * b.vel.dot(b.vel)
+        b := bodies[i];
+        e += 0.5 * b.mass * b.vel.dot(b.vel);
         for j in i + 1..bodies.len {
             e -= b.mass * bodies[j].mass / (b.pos - bodies[j].pos).norm()
         }
@@ -45,13 +45,13 @@ energy :: fn(bodies: []const Body) -> f64 {
 }
 
 offset_momentum :: fn(bodies: []Body) {
-    p := Vec3(fill: 0)
+    p := Vec3(fill: 0);
     for b in bodies { p += b.vel * b.mass }
     bodies[0].vel = p * (-1.0 / SOLAR_MASS)
 }
 
 main :: fn() needs Out + Env {
-    n := str.parse_int(u32, Env.args().get(1) else "1000") else 1000
+    n := str.parse_int(u32, Env.args().get(1) or "1000") or 1000;
     bodies := [5]Body(
         Body(pos: Vec3(fill: 0), vel: Vec3(fill: 0), mass: SOLAR_MASS),
         planet(  // Jupiter
@@ -74,9 +74,9 @@ main :: fn() needs Out + Env {
             Vec3(2.68067772490389322e-03, 1.62824170038242295e-03, -9.51592254519715870e-05),
             5.15138902046611451e-05,
         ),
-    )
-    offset_momentum(&bodies)
-    print("{:.9}\n", energy(&bodies))
+    );
+    offset_momentum(&bodies);
+    print("{:.9}\n", energy(&bodies));
     for _ in 0..n { advance(&bodies, 0.01) }
     print("{:.9}\n", energy(&bodies))
 }

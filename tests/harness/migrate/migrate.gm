@@ -1,13 +1,13 @@
 //! Tests of `gamma migrate`, which rewrites programs from the earlier syntax into the
 //! revised one.
-
+// syntax: revised
 kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "migrate_rewrites_a_program_and_keeps_its_meaning", run: migrate_rewrites_a_program))
-    out.push(kit.Test(name: "migrate_rewrites_only_the_files_under_its_input", run: migrate_only_files_under_input))
-    out.push(kit.Test(name: "migrate_leaves_optional_chains_for_a_hand_translation", run: migrate_leaves_optional_chains))
+    out.push(kit.Test(name: "migrate_rewrites_a_program_and_keeps_its_meaning", run: migrate_rewrites_a_program));
+    out.push(kit.Test(name: "migrate_rewrites_only_the_files_under_its_input", run: migrate_only_files_under_input));
+    out.push(kit.Test(name: "migrate_leaves_optional_chains_for_a_hand_translation", run: migrate_leaves_optional_chains));
     out.push(kit.Test(name: "migrate_refuses_a_program_with_errors", run: migrate_refuses_errors))
 }
 
@@ -165,57 +165,57 @@ main :: fn() needs Out {
 `
 
 migrate_rewrites_a_program :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    d := try t.scratch(t.name)
-    main_gm := kit.join(d, "main.gm")
-    try t.write(main_gm, EARLIER)
-    before := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"))
-    try t.check(before.success(), "{}", before.err)
-    out := try run_in(t, d, [_]string("migrate", "main.gm"))
-    try t.check(out.success(), "{}", out.err)
-    try t.expect_text("stderr", "gamma: migrated 1 file\n", out.err)
-    try t.expect_text("the migrated program", REVISED, try t.read(main_gm))
+    d := try t.scratch(t.name);
+    main_gm := kit.join(d, "main.gm");
+    try t.write(main_gm, EARLIER);
+    before := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"));
+    try t.check(before.success(), "{}", before.err);
+    out := try run_in(t, d, [_]string("migrate", "main.gm"));
+    try t.check(out.success(), "{}", out.err);
+    try t.expect_text("stderr", "gamma: migrated 1 file\n", out.err);
+    try t.expect_text("the migrated program", REVISED, try t.read(main_gm));
     // It prints what it printed before.
-    after := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"))
-    try t.check(after.success(), "{}", after.err)
-    try t.expect_text("the output", before.out, after.out)
+    after := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"));
+    try t.check(after.success(), "{}", after.err);
+    try t.expect_text("the output", before.out, after.out);
     // A migrated file is left alone.
-    again := try run_in(t, d, [_]string("migrate", "main.gm"))
-    try t.check(again.success(), "{}", again.err)
-    try t.expect_text("stderr", "gamma: migrated 0 files\n", again.err)
+    again := try run_in(t, d, [_]string("migrate", "main.gm"));
+    try t.check(again.success(), "{}", again.err);
+    try t.expect_text("stderr", "gamma: migrated 0 files\n", again.err);
     return
 }
 
 migrate_only_files_under_input :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    d := try t.scratch(t.name)
-    try t.write(kit.join(d, "main.gm"), "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2)\n    print(\"{}\\n\", x)\n}\n")
-    util := "pub twice :: fn(n: i32) -> i32 {\n    m := n\n    return m * 2\n}\n"
-    try t.write(kit.join(d, "util/util.gm"), util)
-    out := try run_in(t, d, [_]string("migrate", "main.gm"))
-    try t.check(out.success(), "{}", out.err)
-    try t.expect_text("the migrated file", "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2);\n    print(\"{}\\n\", x)\n}\n// syntax: revised\n", try t.read(kit.join(d, "main.gm")))
-    try t.expect_text("the imported module", util, try t.read(kit.join(d, "util/util.gm")))
+    d := try t.scratch(t.name);
+    try t.write(kit.join(d, "main.gm"), "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2)\n    print(\"{}\\n\", x)\n}\n");
+    util := "pub twice :: fn(n: i32) -> i32 {\n    m := n\n    return m * 2\n}\n";
+    try t.write(kit.join(d, "util/util.gm"), util);
+    out := try run_in(t, d, [_]string("migrate", "main.gm"));
+    try t.check(out.success(), "{}", out.err);
+    try t.expect_text("the migrated file", "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2);\n    print(\"{}\\n\", x)\n}\n// syntax: revised\n", try t.read(kit.join(d, "main.gm")));
+    try t.expect_text("the imported module", util, try t.read(kit.join(d, "util/util.gm")));
     return
 }
 
 migrate_leaves_optional_chains :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    d := try t.scratch(t.name)
-    main_gm := kit.join(d, "main.gm")
-    try t.write(main_gm, "P :: struct { n: i32 }\n\nget :: fn(p: ?P) -> ?i32 => p?.n\n\nmain :: fn() needs Out { print(\"{}\\n\", get(null) else 0) }\n")
-    out := try run_in(t, d, [_]string("migrate", "main.gm"))
-    try t.check(not out.success(), "migrating an optional chain succeeded")
-    try t.check(str.contains(out.err, "left as it is: an optional chain"), "{}", out.err)
-    try t.check(str.contains(out.err, "with 1 construct to translate by hand"), "{}", out.err)
+    d := try t.scratch(t.name);
+    main_gm := kit.join(d, "main.gm");
+    try t.write(main_gm, "P :: struct { n: i32 }\n\nget :: fn(p: ?P) -> ?i32 => p?.n\n\nmain :: fn() needs Out { print(\"{}\\n\", get(null) else 0) }\n");
+    out := try run_in(t, d, [_]string("migrate", "main.gm"));
+    try t.check(not out.success(), "migrating an optional chain succeeded");
+    try t.check(str.contains(out.err, "left as it is: an optional chain"), "{}", out.err);
+    try t.check(str.contains(out.err, "with 1 construct to translate by hand"), "{}", out.err);
     return
 }
 
 migrate_refuses_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    d := try t.scratch(t.name)
-    main_gm := kit.join(d, "main.gm")
-    text := "main :: fn() {\n    x: i32 = \"no\"\n}\n"
-    try t.write(main_gm, text)
-    out := try run_in(t, d, [_]string("migrate", "main.gm"))
-    try t.check(not out.success(), "migrating a program with errors succeeded")
-    try t.check(str.contains(out.err, "does not check; migrate a program without errors"), "{}", out.err)
-    try t.expect_text("the file", text, try t.read(main_gm))
+    d := try t.scratch(t.name);
+    main_gm := kit.join(d, "main.gm");
+    text := "main :: fn() {\n    x: i32 = \"no\"\n}\n";
+    try t.write(main_gm, text);
+    out := try run_in(t, d, [_]string("migrate", "main.gm"));
+    try t.check(not out.success(), "migrating a program with errors succeeded");
+    try t.check(str.contains(out.err, "does not check; migrate a program without errors"), "{}", out.err);
+    try t.expect_text("the file", text, try t.read(main_gm));
     return
 }

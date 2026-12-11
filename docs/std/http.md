@@ -155,12 +155,12 @@ Fields:
 ### `Error`
 
 ```gamma
-Error :: union {
-    Io: IoError
-    Url: url.ParseError
+Error :: enum {
+    Io(IoError)
+    Url(url.ParseError)
     UnsupportedUrl
-    BadMessage: string
-    Unsupported: string
+    BadMessage(string)
+    Unsupported(string)
     TooLarge
 }
 ```

@@ -14,7 +14,7 @@ upto :: fn(n: u32) needs Yield(u32) {
 }
 
 below :: fn(limit: u32) -> u32 {
-    n: u32 = 0
+    n: u32 = 0;
     outer: for _ in 0..2 {
         for i in upto(10) {
             if i >= limit { break outer }
@@ -25,11 +25,12 @@ below :: fn(limit: u32) -> u32 {
 }
 
 checks :: fn(xs: [4]u8, f: Flags) -> u128 {
-    assert(xs[0] < 200, "small")
-    g := f
-    g.n = 5
-    k: u128 = 1 << 100
+    assert(xs[0] < 200, "small");
+    g := f;
+    g.n = 5;
+    k: u128 = 1 << 100;
     if 3 in xs and g.a { return k }
-    v := xs.get(9) else 0
-    return u128(v) + u128((xs.first() else 0))
+    v := xs.get(9) or 0;
+    return u128(v) + u128((xs.first() or 0))
 }
+// syntax: revised

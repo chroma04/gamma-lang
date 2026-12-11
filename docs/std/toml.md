@@ -143,14 +143,14 @@ A line and a column, counting from 1; the column counts bytes.
 ### `Value`
 
 ```gamma
-Value :: union {
-    String: string
-    Integer: i64
-    Float: f64
-    Bool: bool
-    Datetime: Datetime
-    Array: []Value
-    Table: []Entry
+Value :: enum {
+    String(string)
+    Integer(i64)
+    Float(f64)
+    Bool(bool)
+    Datetime(Datetime)
+    Array([]Value)
+    Table([]Entry)
 }
 ```
 
@@ -159,9 +159,9 @@ A TOML value.
 ### `Error`
 
 ```gamma
-Error :: union {
-    Invalid: (at: usize, what: string)
-    TooDeep: usize
+Error :: enum {
+    Invalid(at: usize, what: string)
+    TooDeep(usize)
 }
 ```
 

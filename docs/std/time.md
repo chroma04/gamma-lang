@@ -69,7 +69,7 @@ Fields:
 ### `Weekday`
 
 ```gamma
-Weekday :: union {
+Weekday :: enum {
     Monday
     Tuesday
     Wednesday
@@ -85,9 +85,9 @@ A day of the week.
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    Syntax: usize
-    Range: usize
+ParseError :: enum {
+    Syntax(usize)
+    Range(usize)
 }
 ```
 

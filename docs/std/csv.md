@@ -95,10 +95,10 @@ Writes records, field by field or a whole record at a time, appending to a list.
 ### `Error`
 
 ```gamma
-Error :: union {
-    QuoteInField: Position
-    AfterQuote: Position
-    UnterminatedQuote: Position
+Error :: enum {
+    QuoteInField(Position)
+    AfterQuote(Position)
+    UnterminatedQuote(Position)
 }
 ```
 

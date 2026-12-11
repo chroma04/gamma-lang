@@ -109,49 +109,49 @@
 //! producer cancelled
 //! 4
 //! ```
-
+// syntax: revised
 /// The state of a generator's producer.
-GenState :: union {
-    NotStarted
-    Suspended: cont(())
-    Finished
-    Closed
+GenState :: enum {
+    NotStarted,
+    Suspended(cont(())),
+    Finished,
+    Closed,
 }
 
 /// A producer of `T`s that the consumer pulls values from with `next`. `E` is what the producer
 /// may perform besides `Yield(T)`. Create one with `generator`.
 pub Generator :: struct(T: type, E: effects) {
     // The producer's function and its argument, with the argument's type erased.
-    f: ^fn(arg: rawptr) needs Yield(T) + E
-    arg: rawptr
-    stack: []u8
-    state: GenState
+    f: ^fn(arg: rawptr) needs Yield(T) + E,
+    arg: rawptr,
+    stack: []u8,
+    state: GenState,
     // The scope that started the producer, and the list of the started, unfinished
     // generators of that scope.
-    owner: ?^Driver(T, E)
-    prev: ?^Generator(T, E)
-    succ: ?^Generator(T, E)
+    owner: ?^Driver(T, E),
+    prev: ?^Generator(T, E),
+    succ: ?^Generator(T, E),
 }
 
 /// The scope of a `pull`: the handler of `Pull(T, E)`. Use `pull`, or `driver` with `with`.
 pub Driver :: struct(T: type, E: effects) {
     // The consumer, suspended while a producer runs.
-    consumer: ?cont(?T)
+    consumer: ?cont(?T),
     // The started generators whose producers have not returned, newest first.
-    head: ?^Generator(T, E)
+    head: ?^Generator(T, E),
 }
 
 /// What generators ask of their scope. The operations are internal: `next` and `finish` are
 /// the ones to call.
 pub Pull :: effect(T: type, E: effects) {
     /// The consumer wants the next value of `g`: starts or resumes its producer.
-    next_raw: ctl(g: ^Generator(T, E)) -> ?T
+    next_raw: ctl(g: ^Generator(T, E)) -> ?T,
     /// The producer of `g` yields `x`.
-    give: ctl(g: ^Generator(T, E), x: T)
+    give: ctl(g: ^Generator(T, E), x: T),
     /// The producer of `g` has returned.
-    done: ctl(g: ^Generator(T, E)) -> never
+    done: ctl(g: ^Generator(T, E)) -> never,
     /// Cancels every producer still suspended in this scope.
-    finish: ctl()
+    finish: ctl(),
 }
 
 /// A generator that runs `f(arg)` as its producer on `stack`. Nothing starts until the first
@@ -183,9 +183,9 @@ pub driver :: fn(T: type, E: effects) -> Driver(T, E) {
 /// Marks the generators of the scope whose producers have not returned as closed: using one
 /// later traps. Call it after the `with` that installed `d` (`pull` does).
 pub close :: fn(T: type, E: effects, d: ^Driver(T, E)) {
-    while g := d.head {
-        unlink(d, g)
-        g.state = .Closed
+    while g? := d.head {
+        unlink(d, g);
+        g.state = .Closed;
         g.owner = null
     }
 }
@@ -194,33 +194,33 @@ pub close :: fn(T: type, E: effects, d: ^Driver(T, E)) {
 /// `next` can be called on any generator. When `body` returns, the producers still
 /// suspended are cancelled. Returns the value of `body`.
 pub pull :: fn(T: type, E: effects, R: type, stack: []u8, body: fn() -> R needs Pull(T, E)) -> R needs E {
-    d := driver(T, E)
-    defer d.close()
+    d := driver(T, E);
+    defer d.close();
     return with &d on stack {
-        r := body()
-        Pull.finish()
+        r := body();
+        Pull.finish();
         r
     }
 }
 
 // Adds `g` to the front of the scope's list.
 link :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
-    g.owner = d
-    g.prev = null
-    g.succ = d.head
-    if h := d.head { h.prev = g }
+    g.owner = d;
+    g.prev = null;
+    g.succ = d.head;
+    if h? := d.head { h.prev = g }
     d.head = g
 }
 
 // Takes `g` out of the scope's list.
 unlink :: fn(T: type, E: effects, d: ^Driver(T, E), g: ^Generator(T, E)) {
-    if p := g.prev {
+    if p? := g.prev {
         p.succ = g.succ
     } else {
         d.head = g.succ
     }
-    if s := g.succ { s.prev = g.prev }
-    g.prev = null
+    if s? := g.succ { s.prev = g.prev }
+    g.prev = null;
     g.succ = null
 }
 
@@ -233,52 +233,52 @@ entry :: fn(T: type, E: effects, g: ^Generator(T, E)) -> never needs Pull(T, E) 
 handler(T: type, E: effects) Pull(T, E) for ^Driver(T, E) needs E {
     next_raw(self, g, k) => {
         match g.state {
-            .Closed => trap("a generator is used after the pull scope that started it has ended")
+            .Closed => trap("a generator is used after the pull scope that started it has ended"),
             _ => {}
         }
-        if o := g.owner {
+        if o? := g.owner {
             if not (o is self) { trap("a generator is used in a different pull scope than the one that started it") }
         }
         match g.state {
-            .Closed => trap("a generator is used after the pull scope that started it has ended")
-            .Finished => resume k, null
+            .Closed => trap("a generator is used after the pull scope that started it has ended"),
+            .Finished => resume(k, null),
             .Suspended(pk) => {
-                self.consumer = k
-                resume pk
+                self.consumer = k;
+                resume(pk)
             }
             .NotStarted => {
-                link(self, g)
-                pk := @fiber(entry(T: T, E: E), g, g.stack)
-                self.consumer = k
-                resume pk
+                link(self, g);
+                pk := @fiber(entry(T: T, E: E), g, g.stack);
+                self.consumer = k;
+                resume(pk)
             }
         }
     }
     give(self, g, x, pk) => {
-        g.state = .Suspended(pk)
-        c := self.consumer else trap("a producer yielded with no consumer waiting")
-        self.consumer = null
-        resume c, x
+        g.state = .Suspended(pk);
+        c := self.consumer or trap("a producer yielded with no consumer waiting");
+        self.consumer = null;
+        resume(c, x)
     }
     done(self, g, k) => {
-        k.cancel()
-        unlink(self, g)
-        g.state = .Finished
-        c := self.consumer else trap("a producer returned with no consumer waiting")
-        self.consumer = null
-        resume c, null
+        k.cancel();
+        unlink(self, g);
+        g.state = .Finished;
+        c := self.consumer or trap("a producer returned with no consumer waiting");
+        self.consumer = null;
+        resume(c, null)
     }
     finish(self, k) => {
-        while g := self.head {
-            unlink(self, g)
-            suspended := g.state
-            g.state = .Closed
-            g.owner = null
+        while g? := self.head {
+            unlink(self, g);
+            suspended := g.state;
+            g.state = .Closed;
+            g.owner = null;
             match suspended {
                 .Suspended(pk) => { pk.cancel() }
                 _ => {}
             }
         }
-        resume k
+        resume(k)
     }
 }

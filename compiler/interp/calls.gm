@@ -1,9 +1,9 @@
 // Calls of functions and function values, performing operations, and the default handlers
 // of the ambient effects.
-
+// syntax: revised
 /// The trap of a call of `f`, which has no body.
 call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Alloc {
-    def := m.func(f)
+    def := m.func(f);
     if def.kind is .Foreign(_) { return !m.unsupported(span, str.format("calls to foreign functions (`{}`)", def.name)) }
     return !m.trap(span, str.format("internal error: `{}` has no body", def.name))
 }
@@ -12,79 +12,79 @@ call_missing :: fn(m: ^Machine, span: source.Span, f: u32) -> Flow!() needs Allo
 /// pointer) from context `cx`.
 call_value :: fn(m: ^Machine, cx: u32, span: source.Span, cv: []const u8, cty: Ty, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     if .Fn(sig) := m.kind(cty) {
-        f := m.fn_from_addr(m.word(cv, 0)) else return !m.trap(span, "internal error: a function value without code")
-        env := m.frame_of(m.word(cv, 1))
-        ctx := m.word(cv, 2).to(u32)
+        f := m.fn_from_addr(m.word(cv, 0)) or return !m.trap(span, "internal error: a function value without code");
+        env := m.frame_of(m.word(cv, 1));
+        ctx := m.word(cv, 2).to(u32);
         // Effects listed in the function type are handled where it is called (§11.6).
-        base := ctx
+        base := ctx;
         for eff in sig.effects.effects {
-            k := m.find_ctx(cx, &eff)
+            k := m.find_ctx(cx, &eff);
             if k is 0 { continue }
-            node := m.ctxs[us(k)]
+            node := m.ctxs[us(k)];
             ctx = m.push_ctx(ctx, node.effect_, node.installed, node.with_frame, node.with_label, node.with_fr)
         }
-        r := m.call_function(span, f, args, env, ctx, null, false, dst)
-        m.pop_ctx(ctx, base)
+        r := m.call_function(span, f, args, env, ctx, null, false, dst);
+        m.pop_ctx(ctx, base);
         return r
     }
-    addr := m.ptr_of(cv)
+    addr := m.ptr_of(cv);
     if addr is 0 { return !m.trap(span, "call through a null function pointer") }
-    f := m.fn_from_addr(addr) else return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr))
+    f := m.fn_from_addr(addr) or return !m.trap(span, str.format("call through an invalid function pointer {:#x}", addr));
     return m.call_function(span, f, args, null, cx, null, false, dst)
 }
 
 /// Calls function `f` with the argument values `args`; its result goes to `dst`.
 call_function :: fn(m: ^Machine, span: source.Span, f: u32, args: []const []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
-    info := m.fn_info(f)
+    info := m.fn_info(f);
     if info.vm is null { return m.call_missing(span, f) }
     if args.len is not info.params.len { return !m.trap(span, str.format("internal error: `{}` called with {} arguments, expected {}", m.func(f).name, args.len, info.params.len)) }
     if info.cost > sema.MAX_FRAME { return !m.trap(span, str.format("stack overflow: `{}` needs a frame of {} bytes", m.func(f).name, info.cost)) }
-    mk := m.mark()
-    store := m.tmp(info.frame_size)
-    i: usize = 0
+    mk := m.mark();
+    store := m.tmp(info.frame_size);
+    i: usize = 0;
     while i < args.len {
-        x := args[i]
-        off := us(info.offsets[us(info.params[i])])
-        store[off..off + x.len].copy_from(x)
+        x := args[i];
+        off := us(info.offsets[us(info.params[i])]);
+        store[off..off + x.len].copy_from(x);
         i += 1
     }
-    r := m.enter(span, f, info, store, env, cx, installing, is_clause_lit, dst)
-    m.release(mk)
+    r := m.enter(span, f, info, store, env, cx, installing, is_clause_lit, dst);
+    m.release(mk);
     return r
 }
 
 /// Runs the body of function `f` in a new frame whose storage `store` holds the arguments.
 enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, env: ?^Frame, cx: u32, installing: ?(frame: ^Frame, label: u32), is_clause_lit: bool, dst: []u8) -> Flow!() needs Run {
-    marker: u8 = 0
+    marker: u8 = 0;
     if m.depth >= MAX_DEPTH or (&marker).addr() < m.stack_floor { return !m.trap(span, "stack overflow") }
     if m.threads.list.len > 1 { try m.tick(span) }
-    on_fiber := m.fiber_stack is not ~u64(0)
+    on_fiber := m.fiber_stack is not ~u64(0);
     if on_fiber and info.cost > m.fiber_stack and not m.fast() { return !m.trap(span, "stack overflow on a fiber stack") }
-    fr := m.new_frame(f, info, dst, env, store)
-    fr.installing = installing
-    fr.is_clause_lit = is_clause_lit
+    fr := m.new_frame(f, info, dst, env, store);
+    fr.installing = installing;
+    fr.is_clause_lit = is_clause_lit;
     // Parameters whose address is taken move to memory of their own.
     // (Without a frame, the body gives them memory itself: `Code.hidden`.)
-    frameless := if c := info.vm { c.frameless } else { false }
+    frameless := if c? := info.vm { c.frameless } else { false };
     if info.addressed_params and not frameless {
         for p in info.params {
             if info.addressed[us(p)] {
-                _ = m.local_addr(span, fr, p) else fl => {
-                    m.end_frame(fr)
+                _ = m.local_addr(span, fr, p) or fl => {
+                    m.end_frame(fr);
                     return !fl
                 }
             }
         }
     }
     if on_fiber { m.fiber_stack -= info.cost }
-    m.depth += 1
-    code := info.vm else @unreachable()
-    r := m.vm_run(Act(fr: fr, cx: cx), code, dst)
-    m.depth -= 1
+    m.depth += 1;
+    code := info.vm or @unreachable();
+    r := m.vm_run(Act(fr: fr, cx: cx), code, dst);
+    m.depth -= 1;
     if on_fiber { m.fiber_stack += info.cost }
-    id := fr.id
-    m.end_frame(fr)
-    r else fl => {
+    id := fr.id;
+    m.end_frame(fr);
+    r or fl => {
         if .Return(frame, _) := fl and frame is id { return }
         if .Trap(t) := fl and m.mode is .Debug { t.trace.push(TraceCall(fn_id: f, span: span)) }
         return !fl
@@ -98,7 +98,7 @@ enter :: fn(m: ^Machine, span: source.Span, f: u32, info: ^FnInfo, store: []u8, 
 // ---------------------------------------------------------------------------------
 
 perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.EffectRef, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    n := m.find_ctx(cx, effect_)
+    n := m.find_ctx(cx, effect_);
     if n is 0 { return !m.trap(span, str.format("no handler installed for effect `{}`", m.s.tys.effect_name(effect_.eff))) }
     if m.p.is_ctl(effect_.eff, op) { return m.ctl_perform(span, n, op, args, dst) }
     return m.call_clause(span, n, op, args, dst)
@@ -106,42 +106,42 @@ perform :: fn(m: ^Machine, cx: u32, span: source.Span, effect_: ^const types.Eff
 
 /// Calls the clause for operation `op` of the handler installed at context `n`.
 call_clause :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
-    node := m.ctxs[us(n)]
-    installing: ?(frame: ^Frame, label: u32) = null
-    if fr := node.with_fr { installing = (frame: fr, label: node.with_label) }
+    node := m.ctxs[us(n)];
+    installing: ?(frame: ^Frame, label: u32) = null;
+    if fr? := node.with_fr { installing = (frame: fr, label: node.with_label) }
     match node.installed {
-        .Lit(h, ?env, cx) => {
-            clause := m.p.handler_lit(h).clauses[us(op)]
+        .Lit(h, env, cx) => {
+            clause := m.p.handler_lit(h).clauses[us(op)];
             return m.call_function(span, clause, args, env, cx, installing, true, dst)
         }
         .Decl(decls, value, outer) => {
             // The handler declaration of this effect among those installed together.
             for d in decls {
-                info := m.p.handler_decl(d)
+                info := m.p.handler_decl(d);
                 if info.effect_.eff is not node.effect_.eff or types.cmp_ref(&info.effect_, &node.effect_) is not 0 { continue }
-                clause := info.clauses[us(op)]
-                all := list([]u8)
-                defer all.deinit()
-                all.push(value)
-                all.extend(args)
+                clause := info.clauses[us(op)];
+                all := list([]u8);
+                defer all.deinit();
+                all.push(value);
+                all.extend(args);
                 return m.call_function(span, clause, all.items, null, outer, installing, false, dst)
             }
             return !m.trap(span, "internal error: no handler declaration for the effect")
         }
-        .Native(kind) => return m.perform_native(span, kind, op, args, dst)
+        .Native(kind) => return m.perform_native(span, kind, op, args, dst),
     }
 }
 
 /// `terminal()` of the native `Out` or `Err` handler: the host's answer for its own stream,
 /// written to `dst` as a `?TermSize`.
 native_terminal :: fn(m: ^Machine, kind: NativeKind, dst: []u8) needs Run {
-    dst.fill(0)
-    eff := (if kind is .Out { m.p.ambient.out } else { m.p.ambient.err }) else return
-    t := m.s.effects[us(eff)].ops[1].ret
-    size := m.host_terminal(kind is .Err) else return
-    offs := m.offsets(m.opt_inner(t))
-    m.put_uint(dst[us(offs[0])..us(offs[0]) + 4], u128(size.columns))
-    m.put_uint(dst[us(offs[1])..us(offs[1]) + 4], u128(size.rows))
+    dst.fill(0);
+    eff := (if kind is .Out { m.p.ambient.out } else { m.p.ambient.err }) or return;
+    t := m.s.effects[us(eff)].ops[1].ret;
+    size := m.host_terminal(kind is .Err) or return;
+    offs := m.offsets(m.opt_inner(t));
+    m.put_uint(dst[us(offs[0])..us(offs[0]) + 4], u128(size.columns));
+    m.put_uint(dst[us(offs[1])..us(offs[1]) + 4], u128(size.rows));
     dst[us(m.offsets(t)[1])] = 1
 }
 
@@ -151,48 +151,48 @@ host_terminal :: fn(m: ^Machine, err: bool) -> ?TermSize needs Run => if err { E
 
 perform_native :: fn(m: ^Machine, span: source.Span, kind: NativeKind, op: u32, args: []const []u8, dst: []u8) -> Flow!() needs Run {
     match kind {
-        .Out, .Err if op is 1 => m.native_terminal(kind, dst)
-        .Out, .Err => {
-            data := try m.read_string(span, args[0])
-            m.host_write(if kind is .Out { .Out } else { .Err }, data)
+        .Out => .Err where op is 1 => m.native_terminal(kind, dst),
+        .Out => .Err => {
+            data := try m.read_string(span, args[0]);
+            m.host_write(if kind is .Out { .Out } else { .Err }, data);
             free(data)
         }
         .Env => match op {
             0 => {
-                if t := m.env_args {
-                    dst.copy_from(t)
+                if t? := m.env_args {
+                    dst.copy_from(t);
                     return
                 }
-                ps := us(m.ptr_bytes)
-                table := m.tmp(u64(m.args.len * 2 * ps))
+                ps := us(m.ptr_bytes);
+                table := m.tmp(u64(m.args.len * 2 * ps));
                 for i, s in enumerate(m.args) {
-                    addr := try m.alloc_mem(span, u64(s.len), 1, .Static, false)
-                    _ = m.mem.init(addr, s)
+                    addr := try m.alloc_mem(span, u64(s.len), 1, .Static, false);
+                    _ = m.mem.init(addr, s);
                     m.put_slice(table[i * 2 * ps..(i + 1) * 2 * ps], addr, u64(s.len))
                 }
-                taddr := try m.alloc_mem(span, u64(table.len), 16, .Heap, false)
-                _ = m.mem.init(taddr, table)
-                m.put_slice(dst, taddr, u64(m.args.len))
-                saved := make(u8, dst.len)
-                saved.copy_from(dst)
+                taddr := try m.alloc_mem(span, u64(table.len), 16, .Heap, false);
+                _ = m.mem.init(taddr, table);
+                m.put_slice(dst, taddr, u64(m.args.len));
+                saved := make(u8, dst.len);
+                saved.copy_from(dst);
                 m.env_args = saved
             }
             1 => {
-                name := try m.read_string(span, args[0])
-                v := Env.var(name) else {
-                    dst.fill(0)
+                name := try m.read_string(span, args[0]);
+                v := Env.var(name) or {
+                    dst.fill(0);
                     return
-                }
-                addr := try m.alloc_mem(span, u64(v.len), 1, .Static, false)
-                _ = m.mem.init(addr, v)
-                sl: [16]u8 = ---
-                s := sl[0..us(2 * m.ptr_bytes)]
-                m.put_slice(s, addr, u64(v.len))
-                st := m.s.tys.string_ty()
+                };
+                addr := try m.alloc_mem(span, u64(v.len), 1, .Static, false);
+                _ = m.mem.init(addr, v);
+                sl: [16]u8 = ---;
+                s := sl[0..us(2 * m.ptr_bytes)];
+                m.put_slice(s, addr, u64(v.len));
+                st := m.s.tys.string_ty();
                 m.make_some(m.s.tys.optional(st), dst, s)
             }
-            2 => return !.Exit(if args[0].len > 0 { args[0][0] } else { 0 })
-            _ => return !m.trap(span, str.format("internal error: native operation {} of `Env`", op))
+            2 => return !.Exit(if args[0].len > 0 { args[0][0] } else { 0 }),
+            _ => return !m.trap(span, str.format("internal error: native operation {} of `Env`", op)),
         }
     }
 }

@@ -1,49 +1,49 @@
 // Calls (§11.3), conversions `T(x)` (§6.5) and the builtin functions.
-
+// syntax: revised
 call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     // `T(5)` with a type parameter `T`: the untyped constant is typed at `T`, as `x: T =
     // 5` would, and checked against each instantiation (§16.1).
     if .Ident(id) := callee.kind and cx.lookup_local(id.name) is null and args.len is 1 and .Positional(a) := args[0].kind {
-        if t := cx.s.type_param(id.name) {
-            if r := cx.try_untyped(&a) {
-                .Ok(v) := r else return error_expr(cx.s, span)
+        if t? := cx.s.type_param(id.name) {
+            if r? := cx.try_untyped(&a) {
+                .Ok(v) := r else return error_expr(cx.s, span);
                 if v is .Bool(_) {
-                    cx.error(a.span, str.format("a boolean constant cannot be converted to `{}`", id.name))
+                    cx.error(a.span, str.format("a boolean constant cannot be converted to `{}`", id.name));
                     return error_expr(cx.s, span)
                 }
-                c := cx.coerce(cx.untyped_literal(&v, a.span), t)
-                c.span = span
+                c := cx.coerce(cx.untyped_literal(&v, a.span), t);
+                c.span = span;
                 return c
             }
         }
     }
     if .Field(base, name) := callee.kind {
         // `E.op(args)`: an operation named through its effect (§12.1).
-        if named := cx.effect_named(base) { return cx.perform_named(named, name, args, span) }
+        if named? := cx.effect_named(base) { return cx.perform_named(named, name, args, span) }
         if cx.module_of(base) is null { return cx.method_call(base, name, args, span) }
     }
     match callee.kind {
         .DotIdent(name) => {
-            t := expect else {
-                cx.error(callee.span, str.format("cannot infer the union type of `.{}` here", name.name))
+            t := expect or {
+                cx.error(callee.span, str.format("cannot infer the union type of `.{}` here", name.name));
                 return error_expr(cx.s, span)
-            }
+            };
             return cx.construct_variant(cx.strip_wrappers(cx.infer.resolve(cx.s, t)), name, args, span)
         }
         .Field(base, name) => {
-            if m := cx.module_of(base) {
-                d := cx.s.module_member(m, name, cx.module) else return error_expr(cx.s, span)
+            if m? := cx.module_of(base) {
+                d := cx.s.module_member(m, name, cx.module) or return error_expr(cx.s, span);
                 return cx.call_decl(d, name.name, callee, args, span)
             }
-            if t := cx.type_of_name(base) { return cx.construct_variant(t, name, args, span) }
+            if t? := cx.type_of_name(base) { return cx.construct_variant(t, name, args, span) }
             return cx.unsupported(span, "calls of fields")
         }
         .Ident(id) => {
-            if b := cx.lookup_local(id.name) {
+            if b? := cx.lookup_local(id.name) {
                 // A nested named function is called directly.
                 if .NestedFn(f) := b {
                     if f in cx.open_fns {
-                        cx.recursive_without_ret(id.name, id.span)
+                        cx.recursive_without_ret(id.name, id.span);
                         return error_expr(cx.s, span)
                     }
                     return cx.call_fn(f, args, span)
@@ -54,35 +54,35 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
                     return cx.conversion(t, args, span)
                 }
                 if b is .Label {
-                    cx.error(callee.span, str.format("`{}` is a label", id.name))
+                    cx.error(callee.span, str.format("`{}` is a label", id.name));
                     return error_expr(cx.s, span)
                 }
                 return cx.call_value(cx.expr(callee, null), args, span)
             }
             if cx.s.type_param(id.name) is not null {
-                n := id.name
-                cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n))
+                n := id.name;
+                cx.error(callee.span, str.format("`{}(x)` would be a conversion to a type parameter, which is not lossless for every type; use `x.trunc({})`, `x.sat({})` or `x.checked({})`", n, n, n, n));
                 return error_expr(cx.s, span)
             }
-            if d := cx.s.lookup_module_name(cx.module, id.name) {
-                cx.s.check_deprecated(d, id.span)
+            if d? := cx.s.lookup_module_name(cx.module, id.name) {
+                cx.s.check_deprecated(d, id.span);
                 return cx.call_decl(d, id.name, callee, args, span)
             }
             match id.name {
-                "print" => return cx.print(true, args, span)
-                "eprint" => return cx.print(false, args, span)
-                "trap" => return cx.trap(args, span)
-                "assert" => return cx.assert_(args, span)
-                "expect_eq" => return cx.expect_eq(args, span)
+                "print" => return cx.print(true, args, span),
+                "eprint" => return cx.print(false, args, span),
+                "trap" => return cx.trap(args, span),
+                "assert" => return cx.assert_(args, span),
+                "expect_eq" => return cx.expect_eq(args, span),
                 _ => {}
             }
-            if t := cx.s.builtin_type(id.name) { return cx.conversion(t, args, span) }
+            if t? := cx.s.builtin_type(id.name) { return cx.conversion(t, args, span) }
             // `yield(x)`, the one operation in scope without its effect (§13.1).
-            if id.name is "yield" and y := cx.s.yield_effect { return cx.perform_op(y, 0, args, span) }
+            if id.name is "yield" and y? := cx.s.yield_effect { return cx.perform_op(y, 0, args, span) }
             return cx.call_value(cx.expr(callee, null), args, span)
         }
         .Call(_) => {
-            if t := cx.type_of_name(callee) { return cx.conversion(t, args, span) }
+            if t? := cx.type_of_name(callee) { return cx.conversion(t, args, span) }
             // `Heap(T, N)(…)` with a wrong type application: the application's error is
             // the only one.
             if cx.s.looks_like_type(cx.module, callee) and cx.s.tys.is_error(cx.resolve_ty(callee)) { return error_expr(cx.s, span) }
@@ -91,34 +91,34 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
         .Tuple(es) => {
             // `(i32, string)(…)` constructs a tuple (§7.11).
             if es.len > 0 and cx.s.looks_like_type(cx.module, callee) {
-                t := cx.resolve_ty(callee)
+                t := cx.resolve_ty(callee);
                 if cx.s.tys.is_error(t) { return error_expr(cx.s, span) }
                 return cx.conversion(t, args, span)
             }
             return cx.call_value(cx.expr(callee, null), args, span)
         }
-        _ => return cx.call_value(cx.expr(callee, null), args, span)
+        _ => return cx.call_value(cx.expr(callee, null), args, span),
     }
 }
 
 /// A call of the function value `v`: a function pointer or a second-class function.
 call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    t := cx.infer.resolve(cx.s, v.ty)
+    t := cx.infer.resolve(cx.s, v.ty);
     sig := match cx.s.tys.kind(t) {
-        .FnPtr(f), .Fn(f) => f
+        .FnPtr(f) => .Fn(f) => f,
         _ => {
             if not cx.s.tys.is_error(t) { cx.error(v.span, str.format("cannot call a value of type `{}`", cx.show(t))) }
             return error_expr(cx.s, span)
         }
-    }
-    params := list(sema.ParamInfo)
+    };
+    params := list(sema.ParamInfo);
     for p in sig.params { params.push(sema.ParamInfo(name: "_", ty: p, span: span, default: null, generic: null, rest: false)) }
-    bound := cx.bind_args(params.items, cx.module, args, span, "function") else return error_expr(cx.s, span)
-    cx.record_effects(&sig.effects, span)
-    callee := v
-    stmts := list(tir.Stmt)
+    bound := cx.bind_args(params.items, cx.module, args, span, "function") or return error_expr(cx.s, span);
+    cx.record_effects(&sig.effects, span);
+    callee := v;
+    stmts := list(tir.Stmt);
     if bound.pre.len > 0 { callee = cx.bind_temp(v, &stmts) }
-    call := tir.mk(sig.ret, .Call(.Indirect(callee), bound.args), span)
+    call := tir.mk(sig.ret, .Call(.Indirect(callee), bound.args), span);
     if bound.pre.len is 0 { return call }
     for st in bound.pre { stmts.push(st) }
     return block_typed(call.ty, stmts.items, call, span)
@@ -127,13 +127,13 @@ call_value :: fn(cx: ^FnCx, v: ^Expr, args: []const ast.Arg, span: source.Span) 
 /// A call of the declaration `d`, written as `callee`.
 call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     match cx.s.resolve_decl(d) {
-        .Fn(f) => return cx.call_fn(f, args, span)
-        .Type(t) => return cx.conversion(t, args, span)
-        .Error => return error_expr(cx.s, span)
-        .Op(eff, op) => return cx.perform_op(eff, op, args, span)
-        .Const(_) => return cx.call_value(cx.expr(callee, null), args, span)
+        .Fn(f) => return cx.call_fn(f, args, span),
+        .Type(t) => return cx.conversion(t, args, span),
+        .Error => return error_expr(cx.s, span),
+        .Op(eff, op) => return cx.perform_op(eff, op, args, span),
+        .Const(_) => return cx.call_value(cx.expr(callee, null), args, span),
         _ => {
-            cx.error(callee.span, str.format("`{}` cannot be called", name))
+            cx.error(callee.span, str.format("`{}` cannot be called", name));
             return error_expr(cx.s, span)
         }
     }
@@ -141,29 +141,29 @@ call_decl :: fn(cx: ^FnCx, d: usize, name: string, callee: ^const ast.Expr, args
 
 /// A direct call of function `f`.
 call_fn :: fn(cx: ^FnCx, f: u32, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    sig := cx.s.fns[f]
+    sig := cx.s.fns[f];
     if sig.generics.len > 0 { return cx.generic_call(f, null, args, span) }
-    n := sig.params.len
-    variadic := f in cx.s.variadic_fns and args.len > n
-    fixed := if variadic { args[..n] } else { args }
-    bound := cx.bind_args(sig.params, sig.module, fixed, span, "function") else return error_expr(cx.s, span)
-    all := bound.args
+    n := sig.params.len;
+    variadic := f in cx.s.variadic_fns and args.len > n;
+    fixed := if variadic { args[..n] } else { args };
+    bound := cx.bind_args(sig.params, sig.module, fixed, span, "function") or return error_expr(cx.s, span);
+    all := bound.args;
     if variadic {
-        vals := list(Expr)
-        vals.extend(bound.args)
+        vals := list(Expr);
+        vals.extend(bound.args);
         for a in args[n..] { vals.push(cx.variadic_arg(&a)^) }
         all = vals.items
     }
-    cx.record_effects(&sig.effects, span)
-    call := tir.mk(sig.ret, .Call(.Fn(f), all), span)
+    cx.record_effects(&sig.effects, span);
+    call := tir.mk(sig.ret, .Call(.Fn(f), all), span);
     if bound.pre.len is 0 { return call }
     return block_typed(call.ty, bound.pre, call, span)
 }
 
 /// Bound arguments in parameter order, and the statements that evaluate them first.
 Bound :: struct {
-    args: []Expr
-    pre: []tir.Stmt
+    args: []Expr,
+    pre: []tir.Stmt,
 }
 
 /// The index of the parameter named `name`.
@@ -176,19 +176,19 @@ param_index :: fn(params: []const sema.ParamInfo, name: string) -> ?usize {
 
 /// What `bind_args` has bound so far.
 ArgBinder :: struct {
-    params: []const sema.ParamInfo
-    what: string
+    params: []const sema.ParamInfo,
+    what: string,
     /// Whether each parameter can be given positionally.
-    positional: []const bool
+    positional: []const bool,
     /// The number of those.
-    max: usize
-    bound: List(?^Expr)
+    max: usize,
+    bound: List(?^Expr),
     /// Whether each parameter was named explicitly.
-    explicit: List(bool)
+    explicit: List(bool),
     /// The parameter the next positional argument is for.
-    next: usize
-    seen_named: bool
-    spread_failed: bool
+    next: usize,
+    seen_named: bool,
+    spread_failed: bool,
 }
 
 /// The parameter for the next positional argument, if any are left.
@@ -202,75 +202,75 @@ next_positional :: fn(b: ^ArgBinder) -> ?usize {
 /// arguments (§11.4), every argument is evaluated into a temporary, in the order written,
 /// by the returned statements, which must run before the call.
 bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize, args0: []const ast.Arg, span: source.Span, what: string) -> ?Bound needs Load {
-    named_here := list(string)
+    named_here := list(string);
     for a in args0 {
         if .Named(n, _) := a.kind { named_here.push(n.name) }
     }
-    positional := list(bool)
-    max: usize = 0
+    positional := list(bool);
+    max: usize = 0;
     for p in params {
-        ok := not sema.is_site(&p) and p.name not in named_here
-        positional.push(ok)
+        ok := not sema.is_site(&p) and p.name not in named_here;
+        positional.push(ok);
         if ok { max += 1 }
     }
-    args := args0
-    if packed := pack_rest_args(params, positional.items, args0, span) {
+    args := args0;
+    if packed? := pack_rest_args(params, positional.items, args0, span) {
         match packed {
             .Args(a) => { args = a }
             .Error(sp, msg) => {
-                cx.error(sp, msg)
-                out := list(Expr)
+                cx.error(sp, msg);
+                out := list(Expr);
                 for _ in params { out.push(error_expr(cx.s, span)^) }
                 return Bound(args: out.items, pre: empty_slice(tir.Stmt))
             }
         }
     }
-    order := argument_order(params, args)
-    has_spread := order.has_spread
-    spreading := order.spreading
-    b := ArgBinder(params: params, what: what, positional: positional.items, max: max, bound: list(?^Expr), explicit: list(bool), next: 0, seen_named: false, spread_failed: false)
+    order := argument_order(params, args);
+    has_spread := order.has_spread;
+    spreading := order.spreading;
+    b := ArgBinder(params: params, what: what, positional: positional.items, max: max, bound: list(?^Expr), explicit: list(bool), next: 0, seen_named: false, spread_failed: false);
     for _ in params {
-        b.bound.push(null)
+        b.bound.push(null);
         b.explicit.push(false)
     }
-    stmts := list(tir.Stmt)
-    written := list(usize)
+    stmts := list(tir.Stmt);
+    written := list(usize);
     for a in args {
         match a.kind {
             .Positional(e) => {
                 if b.seen_named { cx.error(a.span, "positional arguments must come before a spread that supplies names") }
-                i := next_positional(&b) else {
-                    cx.error(a.span, str.format("too many arguments: the {} takes {}", what, max))
-                    _ = cx.expr(&e, null)
+                i := next_positional(&b) or {
+                    cx.error(a.span, str.format("too many arguments: the {} takes {}", what, max));
+                    _ = cx.expr(&e, null);
                     continue
-                }
-                v := cx.arg_value(&e, params[i].ty)
+                };
+                v := cx.arg_value(&e, params[i].ty);
                 if spreading { v = cx.bind_temp(v, &stmts) }
-                cx.place_iter_pre(&b.bound, &written, i, &stmts)
-                b.bound[i] = v
+                cx.place_iter_pre(&b.bound, &written, i, &stmts);
+                b.bound[i] = v;
                 b.next += 1
             }
             .Named(n, e) => {
-                i := param_index(params, n.name) else {
-                    cx.error(n.span, str.format("the {} has no parameter named `{}`", what, n.name))
-                    _ = cx.expr(&e, null)
+                i := param_index(params, n.name) or {
+                    cx.error(n.span, str.format("the {} has no parameter named `{}`", what, n.name));
+                    _ = cx.expr(&e, null);
                     continue
-                }
+                };
                 if b.explicit[i] or (b.bound[i] is not null and not has_spread) {
                     cx.error(n.span, str.format("parameter `{}` is given more than once", n.name))
                 }
-                b.explicit[i] = true
+                b.explicit[i] = true;
                 // A later explicit named argument overrides one supplied by a spread.
-                v := cx.arg_value(&e, params[i].ty)
+                v := cx.arg_value(&e, params[i].ty);
                 if spreading { v = cx.bind_temp(v, &stmts) }
-                cx.place_iter_pre(&b.bound, &written, i, &stmts)
+                cx.place_iter_pre(&b.bound, &written, i, &stmts);
                 b.bound[i] = v
             }
             .Spread(e) => {
-                parts := cx.spread_parts(&e, &stmts) else {
-                    b.spread_failed = true
+                parts := cx.spread_parts(&e, &stmts) or {
+                    b.spread_failed = true;
                     continue
-                }
+                };
                 cx.bind_spread_parts(&b, parts, e.span)
             }
         }
@@ -282,18 +282,18 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
 /// into temporaries in the order written: that is so with a spread, or when they are
 /// written out of parameter order.
 argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (has_spread: bool, spreading: bool) needs Alloc {
-    has_spread := false
-    order := list(usize)
+    has_spread := false;
+    order := list(usize);
     for a in args {
         match a.kind {
-            .Positional(_) => order.push(order.len)
+            .Positional(_) => order.push(order.len),
             .Named(n, _) => {
-                if i := param_index(params, n.name) { order.push(i) }
+                if i? := param_index(params, n.name) { order.push(i) }
             }
             .Spread(_) => { has_spread = true }
         }
     }
-    spreading := has_spread
+    spreading := has_spread;
     for k in 1..order.len.max(1) {
         if order[k - 1] > order[k] { spreading = true }
     }
@@ -304,33 +304,33 @@ argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (
 /// parameter ends it.
 bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at: source.Span) needs Load {
     for part in parts {
-        i: usize = 0
-        if n := part.name {
-            b.seen_named = true
-            j := param_index(b.params, n) else {
-                cx.error(at, str.format("the {} has no parameter named `{}` (supplied by this spread)", b.what, n))
-                b.spread_failed = true
+        i: usize = 0;
+        if n? := part.name {
+            b.seen_named = true;
+            j := param_index(b.params, n) or {
+                cx.error(at, str.format("the {} has no parameter named `{}` (supplied by this spread)", b.what, n));
+                b.spread_failed = true;
                 break
-            }
+            };
             if b.explicit[j] or b.bound[j] is not null {
-                cx.error(at, str.format("parameter `{}` is given more than once", n))
-                b.spread_failed = true
+                cx.error(at, str.format("parameter `{}` is given more than once", n));
+                b.spread_failed = true;
                 break
             }
             i = j
         } else {
             // An unnamed tuple's elements are positional arguments.
             if b.seen_named {
-                cx.error(at, "positional arguments must come before a spread that supplies names")
-                b.spread_failed = true
+                cx.error(at, "positional arguments must come before a spread that supplies names");
+                b.spread_failed = true;
                 break
             }
-            j := next_positional(b) else {
-                cx.error(at, str.format("too many arguments: the {} takes {}", b.what, b.max))
-                b.spread_failed = true
+            j := next_positional(b) or {
+                cx.error(at, str.format("too many arguments: the {} takes {}", b.what, b.max));
+                b.spread_failed = true;
                 break
-            }
-            i = j
+            };
+            i = j;
             b.next += 1
         }
         b.bound[i] = cx.coerce(part.value, b.params[i].ty)
@@ -340,16 +340,16 @@ bind_spread_parts :: fn(cx: ^FnCx, b: ^ArgBinder, parts: []const SpreadPart, at:
 /// The bound arguments, with each parameter that has none given its default, or reported
 /// missing.
 fill_defaults :: fn(cx: ^FnCx, b: ^ArgBinder, callee_module: usize, pre: []tir.Stmt, span: source.Span) -> Bound needs Load {
-    params := b.params
-    out := list(Expr)
+    params := b.params;
+    out := list(Expr);
     for i, slot in enumerate(b.bound.items) {
-        if v := slot {
-            out.push(v^)
+        if v? := slot {
+            out.push(v^);
             continue
         }
-        p := &params[i]
-        if d := p.default {
-            out.push(cx.param_default(p, callee_module, d, p.ty, span)^)
+        p := &params[i];
+        if d? := p.default {
+            out.push(cx.param_default(p, callee_module, d, p.ty, span)^);
             continue
         }
         if not b.spread_failed {
@@ -366,33 +366,33 @@ fill_defaults :: fn(cx: ^FnCx, b: ^ArgBinder, callee_module: usize, pre: []tir.S
 
 /// An argument for a parameter of type `ty`.
 arg_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
-    if lit := cx.iterator_arg(e, ty) {
+    if lit? := cx.iterator_arg(e, ty) {
         // Checking the literal's own call must not place the statements made above.
-        pre := cx.iter_pre
-        cx.iter_pre = list(tir.Stmt)
-        v := cx.arg_value(&lit, ty)
-        cx.iter_pre = pre
+        pre := cx.iter_pre;
+        cx.iter_pre = list(tir.Stmt);
+        v := cx.arg_value(&lit, ty);
+        cx.iter_pre = pre;
         return v
     }
     if e.kind is .Uninit {
         if not cx.is_plain_data(ty) { cx.error(e.span, uninit_message(cx.s, ty)) }
         return tir.mk(ty, .Uninit, e.span)
     }
-    cx.temp_ref_arg = is_const_ref_arg(cx.s, e, ty)
-    v := cx.expr(e, ty)
-    cx.temp_ref_arg = false
+    cx.temp_ref_arg = is_const_ref_arg(cx.s, e, ty);
+    v := cx.expr(e, ty);
+    cx.temp_ref_arg = false;
     if cx.iterator_call_as_value(e, v, ty) { return error_expr(cx.s, e.span) }
-    v = cx.array_as_slice(v, ty)
+    v = cx.array_as_slice(v, ty);
     return cx.coerce(v, ty)
 }
 
 /// True if argument `e` is `&x` for a parameter of type `^const T`: `x` may be a
 /// temporary (§7.2).
 is_const_ref_arg :: fn(s: ^Sema, e: ^const ast.Expr, ty: Ty) -> bool needs Alloc {
-    x := e
+    x := e;
     while .Paren(inner) := x.kind { x = inner }
     // `[_]T(…)[..]` is parsed with the array type outermost.
-    if h := sema.hoist_prefix(x) { x = h }
+    if h? := sema.hoist_prefix(x) { x = h }
     if .Unary(.AddrOf, _) := x.kind {
         if .Ptr(c, _) := s.tys.kind(ty) { return c }
     }
@@ -401,119 +401,119 @@ is_const_ref_arg :: fn(s: ^Sema, e: ^const ast.Expr, ty: Ty) -> bool needs Alloc
 
 /// `T(x)`: a lossless conversion (§6.5), or the construction of a struct.
 conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    tys := &cx.s.tys
+    tys := &cx.s.tys;
     if .Adt(id, _) := tys.kind(t) {
         match cx.s.adts[id].kind {
             .Struct(def) => {
                 // `Mode(u)`: a `#bits` struct from its underlying integer (§5.10.5).
-                one_positional := args.len is 1 and args[0].kind is .Positional(_)
+                one_positional := args.len is 1 and args[0].kind is .Positional(_);
                 if not (one_positional and def.bits is not null) { return cx.construct_struct(t, args, span) }
             }
             // A `#c_union` is built from exactly one of its fields (§5.11.1).
             .CUnion(fields) => {
                 if args.len is not 1 or args[0].kind is not .Named(_) {
-                    cx.error(span, str.format("`{}(field: value)` names exactly one field of the union", cx.show(t)))
+                    cx.error(span, str.format("`{}(field: value)` names exactly one field of the union", cx.show(t)));
                     return error_expr(cx.s, span)
                 }
-                .Named(n, x) := args[0].kind else return error_expr(cx.s, span)
-                found: ?sema.FieldDef = null
+                .Named(n, x) := args[0].kind else return error_expr(cx.s, span);
+                found: ?sema.FieldDef = null;
                 for f in fields {
                     if found is null and f.name is n.name { found = f }
                 }
-                f := found else {
-                    cx.error(n.span, str.format("`{}` has no field `{}`", cx.show(t), n.name))
+                f := found or {
+                    cx.error(n.span, str.format("`{}` has no field `{}`", cx.show(t), n.name));
                     return error_expr(cx.s, span)
-                }
-                v := cx.coerce(cx.expr(&x, f.ty), f.ty)
-                one := list(Expr)
-                one.push(v^)
+                };
+                v := cx.coerce(cx.expr(&x, f.ty), f.ty);
+                one := list(Expr);
+                one.push(v^);
                 return tir.mk(t, .Aggregate(one.items), span)
             }
             _ => {}
         }
     }
     match tys.kind(t) {
-        .Tuple(elems, names) => return cx.construct_tuple(t, elems, names, args, span)
+        .Tuple(elems, names) => return cx.construct_tuple(t, elems, names, args, span),
         .Array(len, elem, kind) => {
             if .Enum(index) := kind { return cx.construct_enum_array(t, index, elem, args, span) }
             return cx.construct_array(t, len, elem, args, span)
         }
-        .Optional(inner) => return cx.construct_optional(t, inner, args, span)
-        .ParamArray(_, elem) => return cx.construct_param_array(t, elem, args, span)
+        .Optional(inner) => return cx.construct_optional(t, inner, args, span),
+        .ParamArray(_, elem) => return cx.construct_param_array(t, elem, args, span),
         _ => {}
     }
     if args.len is not 1 or args[0].kind is not .Positional(_) {
-        cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t)))
+        cx.error(span, str.format("construction of `{}` is not supported yet; a conversion takes one argument", cx.show(t)));
         return error_expr(cx.s, span)
     }
-    .Positional(x) := args[0].kind else return error_expr(cx.s, span)
+    .Positional(x) := args[0].kind else return error_expr(cx.s, span);
     // `Mode(u)`: the integer is of the underlying type, so a literal takes it.
-    if u := cx.s.bits_struct_ty(t) {
-        v := cx.expr(&x, u)
+    if u? := cx.s.bits_struct_ty(t) {
+        v := cx.expr(&x, u);
         if cx.infer.var_kind(tys, v.ty) is not null { v = cx.coerce(v, u) }
         // Only a plain bit struct converts from its integer, a literal included.
-        cx.obligations.push(.Conversion(v.ty, t, span))
+        cx.obligations.push(.Conversion(v.ty, t, span));
         return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
     }
     // Arithmetic on literals is an untyped constant expression, evaluated exactly and then
     // given the target type, as `x: T = e` would (§6.2): `f64(1 << 60)`.
     if is_literal_tree(&x) and not (x.kind is .Int(_) or x.kind is .Float(_)) and (tys.is_integer(t) or tys.kind(t) is .Float(_)) {
-        if r := cx.try_untyped(&x) and .Ok(u) := r and u is not .Bool(_) {
-            c := cx.coerce(cx.untyped_literal(&u, x.span), t)
-            c.span = span
+        if r? := cx.try_untyped(&x) and .Ok(u) := r and u is not .Bool(_) {
+            c := cx.coerce(cx.untyped_literal(&u, x.span), t);
+            c.span = span;
             return c
         }
     }
     // Only an untyped literal (or arithmetic on literals) takes its type from the target.
-    v := cx.expr(&x, if is_literal_tree(&x) { t } else { null })
+    v := cx.expr(&x, if is_literal_tree(&x) { t } else { null });
     if cx.infer.var_kind(tys, v.ty) is not null and (tys.is_integer(t) or (tys.kind(t) is .Float(_) and tir_literal(v))) {
         if cx.infer.unify(tys, v.ty, t) is not !_ {
             if not tir_literal(v) { cx.infer.note_fixed_by(tys, v.ty, span) }
             return v
         }
         if not tir_literal(v) or cx.infer.var_kind(tys, v.ty) is not .Float {
-            cx.obligations.push(.Conversion(v.ty, t, span))
+            cx.obligations.push(.Conversion(v.ty, t, span));
             return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
         }
-        cx.error(x.span, str.format("a float literal cannot have the integer type `{}`", cx.show(t)))
+        cx.error(x.span, str.format("a float literal cannot have the integer type `{}`", cx.show(t)));
         return v
     }
     // A value that coerces to `T` implicitly converts by that coercion.
-    vt := cx.infer.resolve(cx.s, v.ty)
+    vt := cx.infer.resolve(cx.s, v.ty);
     if not tys.has_infer(vt) and vt is not t and cx.coercion_steps(vt, t) is not null { return cx.coerce(v, t) }
     // `T(x)` of a `T` is a copy of the value (not a place).
     if not tys.has_infer(vt) and vt is t and not tys.is_error(vt) { return tir.mk(t, .Coerce(.TupleRename, v), span) }
-    cx.obligations.push(.Conversion(v.ty, t, span))
+    cx.obligations.push(.Conversion(v.ty, t, span));
     return tir.mk(t, .Builtin(.Convert, one_expr(v)), span)
 }
 
 /// `?T(x)` holds `x`; `?T(null)` is the absent value (§7.11).
 construct_optional :: fn(cx: ^FnCx, t: Ty, inner: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     if args.len is not 1 or args[0].kind is not .Positional(_) {
-        cx.error(span, str.format("`{}(…)` takes exactly one value", cx.show(t)))
+        cx.error(span, str.format("`{}(…)` takes exactly one value", cx.show(t)));
         return error_expr(cx.s, span)
     }
-    .Positional(x) := args[0].kind else return error_expr(cx.s, span)
+    .Positional(x) := args[0].kind else return error_expr(cx.s, span);
     if x.kind is .Null { return tir.mk(t, .Null, span) }
-    v := cx.coerce(cx.expr(&x, inner), inner)
+    v := cx.coerce(cx.expr(&x, inner), inner);
     return tir.mk(t, .Coerce(.WrapOptional, v), span)
 }
 
 /// True if the syntax tree `e` is built from literals, parentheses and operators only.
 is_literal_tree :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Int(_), .Float(_) => true
-    .Paren(inner) => is_literal_tree(inner)
-    .Unary(_, operand) => is_literal_tree(operand)
-    .Binary(_, lhs, rhs) => is_literal_tree(lhs) and is_literal_tree(rhs)
-    _ => false
+    .Int(_) => .Float(_) => true,
+    .Paren(inner) => is_literal_tree(inner),
+    .Unary(_, operand) => is_literal_tree(operand),
+    .Binary(_, lhs, rhs) => is_literal_tree(lhs) and is_literal_tree(rhs),
+    _ => false,
 }
 
 /// True if `e` is built from literals only.
 tir_literal :: fn(e: ^Expr) -> bool => match e.kind {
-    .Int(_), .Float(_), .UntypedFloat(_) => true
-    .Unary(_, operand) => tir_literal(operand)
-    .Binary(_, lhs, rhs) => tir_literal(lhs) and tir_literal(rhs)
-    _ => false
+    .Int(_) => .Float(_) => .UntypedFloat(_) => true,
+    .Unary(_, operand) => tir_literal(operand),
+    .Binary(_, lhs, rhs) => tir_literal(lhs) and tir_literal(rhs),
+    _ => false,
 }
 
 /// `trap(msg)`.
@@ -521,12 +521,12 @@ trap :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs L
     msg := if args.len is 0 {
         tir.mk(cx.s.tys.string_ty(), .Str("trap"), span)
     } else if args.len is 1 and args[0].kind is .Positional(_) {
-        .Positional(m) := args[0].kind else return error_expr(cx.s, span)
+        .Positional(m) := args[0].kind else return error_expr(cx.s, span);
         cx.coerce(cx.expr(&m, cx.s.tys.string_ty()), cx.s.tys.string_ty())
     } else {
-        cx.error(span, "`trap` takes one optional message argument")
+        cx.error(span, "`trap` takes one optional message argument");
         return error_expr(cx.s, span)
-    }
+    };
     return tir.mk(cx.s.tys.never_ty(), .Trap(msg), span)
 }
 
@@ -534,26 +534,26 @@ trap :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs L
 assert_ :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     for a in args {
         if a.kind is not .Positional(_) or args.len > 2 or args.len is 0 {
-            cx.error(span, "`assert` takes a condition and an optional message")
+            cx.error(span, "`assert` takes a condition and an optional message");
             return error_expr(cx.s, span)
         }
     }
     if args.len is 0 {
-        cx.error(span, "`assert` takes a condition and an optional message")
+        cx.error(span, "`assert` takes a condition and an optional message");
         return error_expr(cx.s, span)
     }
-    .Positional(c) := args[0].kind else return error_expr(cx.s, span)
-    cond := cx.expr(&c, cx.s.tys.bool_ty())
-    cond = cx.expect_bool(cond)
+    .Positional(c) := args[0].kind else return error_expr(cx.s, span);
+    cond := cx.expr(&c, cx.s.tys.bool_ty());
+    cond = cx.expect_bool(cond);
     m := if args.len is 2 {
-        .Positional(x) := args[1].kind else return error_expr(cx.s, span)
+        .Positional(x) := args[1].kind else return error_expr(cx.s, span);
         cx.coerce(cx.expr(&x, cx.s.tys.string_ty()), cx.s.tys.string_ty())
     } else {
         tir.mk(cx.s.tys.string_ty(), .Str("assertion failed"), span)
-    }
-    both := list(Expr)
-    both.push(cond^)
-    both.push(m^)
+    };
+    both := list(Expr);
+    both.push(cond^);
+    both.push(m^);
     return tir.mk(cx.s.tys.unit(), .Builtin(.Assert, both.items), span)
 }
 
@@ -561,75 +561,75 @@ assert_ :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr need
 /// values into the failure report and fails the current test, performing `Test`.
 expect_eq :: fn(cx: ^FnCx, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     if args.len is not 2 or args[0].kind is not .Positional(_) or args[1].kind is not .Positional(_) {
-        cx.error(span, "`expect_eq` takes the actual value and the expected one")
+        cx.error(span, "`expect_eq` takes the actual value and the expected one");
         return error_expr(cx.s, span)
     }
-    .Positional(a) := args[0].kind else return error_expr(cx.s, span)
-    .Positional(b) := args[1].kind else return error_expr(cx.s, span)
-    eref := cx.s.prelude_effect("Test") else return error_expr(cx.s, span)
-    tys := &cx.s.tys
-    l0 := cx.expr(&a, null)
-    r0 := cx.expr(&b, l0.ty)
-    eq := cx.equalize(l0, r0, span)
-    lt := cx.settle(eq.l.ty, a.span)
-    rt := cx.settle(eq.r.ty, b.span)
-    x := cx.temp(lt, a.span)
-    y := cx.temp(rt, b.span)
-    differ := tir.mk(tys.bool_ty(), .Eq(tir.mk(lt, .Local(x), span), tir.mk(rt, .Local(y), span), true), span)
-    one := list(EffectRef)
-    one.push(eref)
-    set := types.effect_set(one.items)
-    cx.record_effects(&set, span)
+    .Positional(a) := args[0].kind else return error_expr(cx.s, span);
+    .Positional(b) := args[1].kind else return error_expr(cx.s, span);
+    eref := cx.s.prelude_effect("Test") or return error_expr(cx.s, span);
+    tys := &cx.s.tys;
+    l0 := cx.expr(&a, null);
+    r0 := cx.expr(&b, l0.ty);
+    eq := cx.equalize(l0, r0, span);
+    lt := cx.settle(eq.l.ty, a.span);
+    rt := cx.settle(eq.r.ty, b.span);
+    x := cx.temp(lt, a.span);
+    y := cx.temp(rt, b.span);
+    differ := tir.mk(tys.bool_ty(), .Eq(tir.mk(lt, .Local(x), span), tir.mk(rt, .Local(y), span), true), span);
+    one := list(EffectRef);
+    one.push(eref);
+    set := types.effect_set(one.items);
+    cx.record_effects(&set, span);
     // `Test.note` (operation 0) takes the report; `Test.fail` (operation 1) ends it.
-    pieces := list([]const u8)
-    pieces.push("expected: ")
-    pieces.push("\nactual:   ")
-    pieces.push("\n")
-    specs := list(tir.FmtSpec)
-    specs.push(tir.default_spec())
-    specs.push(tir.default_spec())
-    vals := list(Expr)
-    vals.push(tir.mk(rt, .Local(y), span)^)
-    vals.push(tir.mk(lt, .Local(x), span)^)
-    write := tir.mk(tys.unit(), .Write(new(tir.WriteExpr(sink: .Perform(eref, 0), pieces: pieces.items, specs: specs.items, args: vals.items))), span)
-    msg := tir.mk(tys.string_ty(), .Str("expectation failed: the values differ"), span)
-    loc := cx.source_location(span)
-    stop_args := list(Expr)
-    stop_args.push(msg^)
-    stop_args.push(loc^)
-    stop := tir.mk(tys.never_ty(), .Call(.Perform(eref, 1), stop_args.items), span)
-    fail_stmts := list(tir.Stmt)
-    fail_stmts.push(.Expr(write))
-    fail := block_typed(tys.never_ty(), fail_stmts.items, stop, span)
-    cond := list(tir.CondPart)
-    cond.push(.Bool(differ))
-    check := tir.mk(tys.unit(), .If(tir.IfExpr(cond: cond.items, then: fail, else_: null)), span)
-    stmts := list(tir.Stmt)
-    stmts.push(.Let(x, eq.l))
-    stmts.push(.Let(y, eq.r))
-    stmts.push(.Expr(check))
+    pieces := list([]const u8);
+    pieces.push("expected: ");
+    pieces.push("\nactual:   ");
+    pieces.push("\n");
+    specs := list(tir.FmtSpec);
+    specs.push(tir.default_spec());
+    specs.push(tir.default_spec());
+    vals := list(Expr);
+    vals.push(tir.mk(rt, .Local(y), span)^);
+    vals.push(tir.mk(lt, .Local(x), span)^);
+    write := tir.mk(tys.unit(), .Write(new(tir.WriteExpr(sink: .Perform(eref, 0), pieces: pieces.items, specs: specs.items, args: vals.items))), span);
+    msg := tir.mk(tys.string_ty(), .Str("expectation failed: the values differ"), span);
+    loc := cx.source_location(span);
+    stop_args := list(Expr);
+    stop_args.push(msg^);
+    stop_args.push(loc^);
+    stop := tir.mk(tys.never_ty(), .Call(.Perform(eref, 1), stop_args.items), span);
+    fail_stmts := list(tir.Stmt);
+    fail_stmts.push(.Expr(write));
+    fail := block_typed(tys.never_ty(), fail_stmts.items, stop, span);
+    cond := list(tir.CondPart);
+    cond.push(.Bool(differ));
+    check := tir.mk(tys.unit(), .If(tir.IfExpr(cond: cond.items, then: fail, else_: null)), span);
+    stmts := list(tir.Stmt);
+    stmts.push(.Let(x, eq.l));
+    stmts.push(.Let(y, eq.r));
+    stmts.push(.Expr(check));
     return block_of(cx.s, stmts.items, span)
 }
 
 /// `print(template, args…)` (§21.6, §21.6.1).
 print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     if args.len is 0 or args[0].kind is not .Positional(_) {
-        cx.error(span, "`print` takes a template string and the values for its placeholders")
+        cx.error(span, "`print` takes a template string and the values for its placeholders");
         return error_expr(cx.s, span)
     }
     for a in args {
         if a.kind is .Named(_) {
-            cx.error(span, "`print` takes a template string and the values for its placeholders")
+            cx.error(span, "`print` takes a template string and the values for its placeholders");
             return error_expr(cx.s, span)
         }
     }
-    .Positional(template) := args[0].kind else return error_expr(cx.s, span)
-    effect_name := if to_out { "Out" } else { "Err" }
-    eref := cx.s.prelude_effect(effect_name) else return error_expr(cx.s, span)
-    one := list(EffectRef)
-    one.push(eref)
-    set := types.effect_set(one.items)
-    cx.record_effects(&set, span)
+    .Positional(template) := args[0].kind else return error_expr(cx.s, span);
+    effect_name := if to_out { "Out" } else { "Err" };
+    eref := cx.s.prelude_effect(effect_name) or return error_expr(cx.s, span);
+    one := list(EffectRef);
+    one.push(eref);
+    set := types.effect_set(one.items);
+    cx.record_effects(&set, span);
     return cx.build_write(.Perform(eref, 0), &template, args[1..], span)
 }
 
@@ -637,18 +637,18 @@ print :: fn(cx: ^FnCx, to_out: bool, args: []const ast.Arg, span: source.Span) -
 /// at least as wide as C `int` (integers) or `f64` (floats).
 variadic_arg :: fn(cx: ^FnCx, a: ^const ast.Arg) -> ^Expr needs Load {
     .Positional(e) := a.kind else {
-        cx.error(a.span, "variadic arguments are written positionally")
+        cx.error(a.span, "variadic arguments are written positionally");
         return error_expr(cx.s, a.span)
-    }
-    v := cx.expr(&e, null)
-    t := cx.infer.resolve(cx.s, v.ty)
+    };
+    v := cx.expr(&e, null);
+    t := cx.infer.resolve(cx.s, v.ty);
     ok := match cx.s.tys.kind(t) {
-        .Int(_, bits) => bits in (32, 64)
-        .Usize, .Isize, .Rawptr, .Ptr(_), .ManyPtr(_), .Infer(_), .Error => true
-        .Float(bits) => bits is 64
-        .Optional(inner) => cx.s.is_nullable_pointer(inner)
-        _ => false
-    }
+        .Int(_, bits) => bits in (32, 64),
+        .Usize => .Isize => .Rawptr => .Ptr(_) => .ManyPtr(_) => .Infer(_) => .Error => true,
+        .Float(bits) => bits is 64,
+        .Optional(inner) => cx.s.is_nullable_pointer(inner),
+        _ => false,
+    };
     if not ok { cx.error(e.span, str.format("`{}` cannot be passed to a variadic parameter: use a C-compatible scalar of at least C `int` width or `f64`, converting explicitly (§19.2)", cx.show(t))) }
     return v
 }

@@ -1,5 +1,5 @@
 // `--backend=interp`: runs the program, or one of its tests, in the interpreter (`interp/`).
-
+// syntax: revised
 hash_map :: import "std/collections/hash_map"
 interp :: import "../interp"
 tir :: import "../tir"
@@ -7,26 +7,26 @@ tir :: import "../tir"
 /// Runs the program rooted at module `root` (from the file or directory `input`) in the
 /// interpreter; returns its exit status (134 after a trap, as for an aborted process).
 pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    d := s.l.lookup(root, "main") else {
-        eprint("gamma: the program has no `main` function\n")
+    d := s.l.lookup(root, "main") or {
+        eprint("gamma: the program has no `main` function\n");
         return 1
-    }
-    .Fn(main) := s.resolve_decl(d) else return 1
-    entry := check.entry_point(s, main)
-    roots := [1]u32(entry)
+    };
+    .Fn(main) := s.resolve_decl(d) else return 1;
+    entry := check.entry_point(s, main);
+    roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }
-    p := cgen.prog(s)
+    p := cgen.prog(s);
     // The interpreter cannot call foreign code or run assembly: such programs run
     // natively.
     if needs_native(&p, entry) {
         if opts.native_fallback { return run(s, root, input, opts) }
-        eprint("gamma: cannot run this program here: foreign code and assembly are not available on this host\n")
+        eprint("gamma: cannot run this program here: foreign code and assembly are not available on this host\n");
         return 1
     }
     // The program sees the source path as its name.
-    args := list(string)
-    args.push(input)
-    args.extend(opts.program_args)
+    args := list(string);
+    args.push(input);
+    args.extend(opts.program_args);
     return interpret(&p, entry, opts, args.items)
 }
 
@@ -35,29 +35,29 @@ pub run_interp :: fn(s: ^sema.Sema, root: usize, input: string, opts: Options) -
 /// returns its exit status as `run_interp` does. A function that reaches foreign code or
 /// assembly is refused (`gamma test` runs such tests natively).
 pub run_interp_entry :: fn(s: ^sema.Sema, entry: u32, input: string, opts: Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    roots := [1]u32(entry)
+    roots := [1]u32(entry);
     if not check.prepare_codegen(s, roots[..]) { return 1 }
-    p := cgen.prog(s)
+    p := cgen.prog(s);
     if needs_native(&p, entry) {
-        eprint("gamma: the interpreter cannot run this: it reaches foreign code or assembly (use `--backend=c`)\n")
+        eprint("gamma: the interpreter cannot run this: it reaches foreign code or assembly (use `--backend=c`)\n");
         return 1
     }
-    args := [1]string(input)
+    args := [1]string(input);
     return interpret(&p, entry, opts, args[..])
 }
 
 /// Runs `entry` of `p` in the interpreter in `opts.mode`, with the program arguments `args`.
 interpret :: fn(p: ^cgen.Prog, entry: u32, opts: Options, args: []const string) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     mode: interp.Mode = match opts.mode {
-        .Debug => .Debug
-        .Checked => .Checked
-        .Safe => .Safe
-        .Fast => .Fast
-    }
+        .Debug => .Debug,
+        .Checked => .Checked,
+        .Safe => .Safe,
+        .Fast => .Fast,
+    };
     match interp.run_entry(p, entry, mode, args, null) {
-        .Exit(code) => return code
+        .Exit(code) => return code,
         .Trap(t) => {
-            eprint("trap: {}", interp.trap_report(p, t))
+            eprint("trap: {}", interp.trap_report(p, t));
             // The status of a process terminated by `abort` (SIGABRT).
             return 134
         }
@@ -66,33 +66,33 @@ interpret :: fn(p: ^cgen.Prog, entry: u32, opts: Options, args: []const string) 
 
 /// Whether the program from `entry` reaches a foreign function or variable, or `@asm`.
 pub needs_native :: fn(p: ^cgen.Prog, entry: u32) -> bool needs Alloc {
-    seen := hash_map.hash_map(u32, bool)
-    sc := NativeScan(p: p, work: list(u32), found: false)
-    sc.work.push(entry)
-    while f := sc.work.pop() {
+    seen := hash_map.hash_map(u32, bool);
+    sc := NativeScan(p: p, work: list(u32), found: false);
+    sc.work.push(entry);
+    while f? := sc.work.pop() {
         if sc.found { return true }
         if seen.get(f) is not null { continue }
-        seen.put(f, true)
-        def := p.func(f)
+        seen.put(f, true);
+        def := p.func(f);
         if def.kind is .Foreign(_) { return true }
-        if b := def.body { scan_native(&sc, b) }
+        if b? := def.body { scan_native(&sc, b) }
     }
     return sc.found
 }
 
 /// The functions left to look at, and whether something needs a native run.
 NativeScan :: struct {
-    p: ^cgen.Prog
-    work: List(u32)
-    found: bool
+    p: ^cgen.Prog,
+    work: List(u32),
+    found: bool,
 }
 
 scan_native :: fn(sc: ^NativeScan, e: ^tir.Expr) needs Alloc {
-    p := sc.p
+    p := sc.p;
     match e.kind {
-        .Call(.Fn(f), _), .FnRef(f), .Closure(f) => sc.work.push(f)
+        .Call(.Fn(f), _) => .FnRef(f) => .Closure(f) => sc.work.push(f),
         .Builtin(.Asm(_), _) => { sc.found = true }
-        .Global(_, decl) => if i := p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
+        .Global(_, decl) => if i? := p.global_index(decl) and p.s.globals[i].link_name is not null { sc.found = true }
         .HandlerRef(h) => for c in p.handler_lit(h).clauses { sc.work.push(c) }
         .With(w) => for hv in w.handlers {
             if .Decl(decls, _) := hv {

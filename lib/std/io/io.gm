@@ -32,12 +32,12 @@ fs :: import "std/fs"
 /// Reads from `In` through a buffer, a line at a time. `reader` reads through a buffer
 /// of 4096 bytes kept inside the `Reader`; `reader_with` reads through a buffer you supply.
 pub Reader :: struct {
-    store: [4096]u8
-    buf: []u8
-    start: usize
-    end: usize
-    eof: bool
-    skipping: bool
+    store: [4096]u8,
+    buf: []u8,
+    start: usize,
+    end: usize,
+    eof: bool,
+    skipping: bool,
 }
 
 /// A reader with an empty 4096-byte buffer of its own.
@@ -49,9 +49,9 @@ pub reader :: fn() -> Reader {
 /// `next_line`). Use it for input with long lines. `buf` must not be empty and must stay
 /// valid while the reader is used.
 pub reader_with :: fn(buf: []u8) -> Reader {
-    assert(buf.len > 0, "io.reader_with: empty buffer")
-    r := reader()
-    r.buf = buf
+    assert(buf.len > 0, "io.reader_with: empty buffer");
+    r := reader();
+    r.buf = buf;
     return r
 }
 
@@ -64,48 +64,48 @@ pub reader_with :: fn(buf: []u8) -> Reader {
 /// only wants to report the problem can simply continue. Use `reader_with` to read
 /// longer lines.
 pub next_line :: fn(r: ^Reader) -> IoError!?string needs In {
-    buf := if r.buf.len > 0 { r.buf } else { r.store[..] }
+    buf := if r.buf.len > 0 { r.buf } else { r.store[..] };
     while true {
         if r.skipping {
             // Drop the rest of a line that was too long.
-            if i := buf[r.start..r.end].index_of('\n') {
-                r.start += i + 1
-                r.skipping = false
+            if i? := buf[r.start..r.end].index_of('\n') {
+                r.start += i + 1;
+                r.skipping = false;
                 continue
             }
-            r.start = 0
-            r.end = 0
+            r.start = 0;
+            r.end = 0;
             if r.eof {
-                r.skipping = false
+                r.skipping = false;
                 return null
             }
         } else {
             // A complete line in the buffer?
-            if i := buf[r.start..r.end].index_of('\n') {
-                line_end := r.start + i
-                line := buf[r.start..line_end]
-                r.start = line_end + 1
+            if i? := buf[r.start..r.end].index_of('\n') {
+                line_end := r.start + i;
+                line := buf[r.start..line_end];
+                r.start = line_end + 1;
                 return trim_cr(line)
             }
             if r.eof {
                 if r.start is r.end { return null }
-                line := buf[r.start..r.end]
-                r.start = r.end
+                line := buf[r.start..r.end];
+                r.start = r.end;
                 return trim_cr(line)
             }
             // Make room: move the partial line to the front, or give up on a full buffer.
             if r.start > 0 {
-                n := r.end - r.start
-                buf[0..n].copy_from(buf[r.start..r.end])
-                r.start = 0
+                n := r.end - r.start;
+                buf[0..n].copy_from(buf[r.start..r.end]);
+                r.start = 0;
                 r.end = n
             } else if r.end is buf.len {
-                r.skipping = true
-                r.end = 0
+                r.skipping = true;
+                r.end = 0;
                 return !.InvalidInput
             }
         }
-        n := try In.read(buf[r.end..buf.len])
+        n := try In.read(buf[r.end..buf.len]);
         if n is 0 { r.eof = true }
         r.end += n
     }
@@ -122,9 +122,9 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
         // Straight into the list's spare room, asking for as much as the list holds
         // (64 KiB at least), so that a large input takes few reads and the list grows
         // by doubling.
-        room := out.len.max(65536)
-        out.reserve(room)
-        n := try In.read(out.ptr[out.len..out.len + room])
+        room := out.len.max(65536);
+        out.reserve(room);
+        n := try In.read(out.ptr[out.len..out.len + room]);
         if n is 0 { return }
         out.items = out.ptr[0..out.len + n]
     }
@@ -132,29 +132,29 @@ pub read_to_list :: fn(out: ^List(u8)) -> IoError!() needs In + Alloc {
 
 /// All of `In`, in memory from the current allocator; release it with `free(data)`.
 pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
-    cap: usize = 4096
-    data := make(u8, cap)
-    len: usize = 0
+    cap: usize = 4096;
+    data := make(u8, cap);
+    len: usize = 0;
     while true {
         if len is cap {
-            bigger := make(u8, cap * 2)
-            bigger[0..len].copy_from(data)
-            free(data)
-            data = bigger
+            bigger := make(u8, cap * 2);
+            bigger[0..len].copy_from(data);
+            free(data);
+            data = bigger;
             cap *= 2
         }
-        n := In.read(data[len..cap]) else e => {
-            free(data)
+        n := In.read(data[len..cap]) or e => {
+            free(data);
             return !e
-        }
+        };
         if n is 0 { break }
         len += n
     }
     if len is cap { return data }
     // Return exactly `len` bytes: copy into storage of the right size.
-    exact := make(u8, len)
-    exact.copy_from(data[0..len])
-    free(data)
+    exact := make(u8, len);
+    exact.copy_from(data[0..len]);
+    free(data);
     return exact
 }
 
@@ -162,7 +162,7 @@ pub read_all :: fn() -> IoError![]u8 needs In + Alloc {
 pub FileIn :: struct { pub f: fs.File }
 
 handler In for FileIn needs Fs {
-    read(self, buf) => self.f.read(buf)
+    read(self, buf) => self.f.read(buf),
 }
 
 /// A handler for `Out` (and `Err`) that writes to the file `f`, through a buffer of 4096
@@ -188,10 +188,10 @@ handler In for FileIn needs Fs {
 /// }
 /// ```
 pub FileOut :: struct {
-    pub f: fs.File
-    pub err: ?IoError = null
-    buf: [4096]u8 = [4096]u8(fill: 0)
-    len: usize = 0
+    pub f: fs.File,
+    pub err: ?IoError = null,
+    buf: [4096]u8 = [4096]u8(fill: 0),
+    len: usize = 0,
 }
 
 /// A buffered output handler for the file `f`, with nothing buffered yet.
@@ -199,14 +199,14 @@ pub file_out :: fn(f: fs.File) -> FileOut => FileOut(f: f)
 
 // Writes all of `bytes` to the file, keeping the first error.
 write_through :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
-    done: usize = 0
+    done: usize = 0;
     while done < bytes.len {
-        n := o.f.write(bytes[done..bytes.len]) else e => {
-            o.err = e
+        n := o.f.write(bytes[done..bytes.len]) or e => {
+            o.err = e;
             return
-        }
+        };
         if n is 0 {
-            o.err = .Other(0)
+            o.err = .Other(0);
             return
         }
         done += n
@@ -222,45 +222,45 @@ flush_buffer :: fn(o: ^FileOut) needs Fs {
 /// Writes out the buffered output. Returns the first error that has happened on the file,
 /// in this call or earlier; it stays in `err`.
 pub flush :: fn(o: ^FileOut) -> IoError!() needs Fs {
-    flush_buffer(o)
-    if e := o.err { return !e }
+    flush_buffer(o);
+    if e? := o.err { return !e }
     return
 }
 
 write_file_out :: fn(o: ^FileOut, bytes: []const u8) needs Fs {
     if o.err is not null { return }
     if bytes.len > o.buf.len - o.len {
-        flush_buffer(o)
+        flush_buffer(o);
         if o.err is not null { return }
         // Too big to buffer at all: write it directly.
         if bytes.len > o.buf.len {
-            write_through(o, bytes)
+            write_through(o, bytes);
             return
         }
     }
-    o.buf[o.len..o.len + bytes.len].copy_from(bytes)
+    o.buf[o.len..o.len + bytes.len].copy_from(bytes);
     o.len += bytes.len
 }
 
 handler Out for ^FileOut needs Fs {
-    write(self, bytes) => write_file_out(self, bytes)
+    write(self, bytes) => write_file_out(self, bytes),
 }
 
 handler Err for ^FileOut needs Fs {
-    write(self, bytes) => write_file_out(self, bytes)
+    write(self, bytes) => write_file_out(self, bytes),
 }
 
 /// A handler for `In` that reads the string `data`.
 pub StringIn :: struct {
-    pub data: string
-    pub pos: usize = 0
+    pub data: string,
+    pub pos: usize = 0,
 }
 
 handler In for ^StringIn {
     read(self, buf) => {
-        n := (self.data.len - self.pos).min(buf.len)
-        buf[0..n].copy_from(self.data[self.pos..self.pos + n])
-        self.pos += n
+        n := (self.data.len - self.pos).min(buf.len);
+        buf[0..n].copy_from(self.data[self.pos..self.pos + n]);
+        self.pos += n;
         return n
     }
 }
@@ -268,14 +268,14 @@ handler In for ^StringIn {
 /// A handler for `Out` that keeps output in the buffer `buf` (up to its length; the
 /// rest is dropped). `text()` gives what was written.
 pub Capture :: struct {
-    pub buf: []u8
-    pub len: usize = 0
+    pub buf: []u8,
+    pub len: usize = 0,
 }
 
 handler Out for ^Capture {
     write(self, bytes) => {
-        n := (self.buf.len - self.len).min(bytes.len)
-        self.buf[self.len..self.len + n].copy_from(bytes[0..n])
+        n := (self.buf.len - self.len).min(bytes.len);
+        self.buf[self.len..self.len + n].copy_from(bytes[0..n]);
         self.len += n
     }
 }
@@ -287,33 +287,34 @@ pub text :: fn(c: ^const Capture) -> string => c.buf[0..c.len]
 /// prints can build a growable string. The list grows with the `Alloc` handler of the
 /// `with` that installs it.
 pub ListOut :: struct {
-    pub list: ^List(u8)
+    pub list: ^List(u8),
 }
 
 handler Out for ^ListOut needs Alloc {
-    write(self, bytes) => self.list.extend(bytes)
+    write(self, bytes) => self.list.extend(bytes),
 }
 
 handler Err for ^ListOut needs Alloc {
-    write(self, bytes) => self.list.extend(bytes)
+    write(self, bytes) => self.list.extend(bytes),
 }
 
 /// A short, lower-case description of `e`, for messages such as `error: {}`.
 pub describe :: fn(e: IoError) -> string {
     return match e {
-        .NotFound => "file or directory not found"
-        .PermissionDenied => "permission denied"
-        .AlreadyExists => "already exists"
-        .WouldBlock => "operation would block"
-        .Interrupted => "interrupted"
-        .BrokenPipe => "broken pipe"
-        .ConnectionReset => "connection reset by peer"
-        .InvalidInput => "invalid input"
-        .UnexpectedEof => "unexpected end of input"
-        .NoSpace => "no space left"
-        .ConnectionRefused => "connection refused"
-        .TimedOut => "timed out"
-        .Unsupported => "not supported on this system"
-        .Other(_) => "operating-system error"
+        .NotFound => "file or directory not found",
+        .PermissionDenied => "permission denied",
+        .AlreadyExists => "already exists",
+        .WouldBlock => "operation would block",
+        .Interrupted => "interrupted",
+        .BrokenPipe => "broken pipe",
+        .ConnectionReset => "connection reset by peer",
+        .InvalidInput => "invalid input",
+        .UnexpectedEof => "unexpected end of input",
+        .NoSpace => "no space left",
+        .ConnectionRefused => "connection refused",
+        .TimedOut => "timed out",
+        .Unsupported => "not supported on this system",
+        .Other(_) => "operating-system error",
     }
 }
+// syntax: revised

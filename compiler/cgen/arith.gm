@@ -4,7 +4,7 @@
 // normalized (zero- or sign-extended from `bits`), so comparisons and bitwise operations
 // work directly; arithmetic detects overflow of the Gamma type, which may be narrower
 // than its C type.
-
+// syntax: revised
 ast :: import "../ast"
 bigint :: import "../bigint"
 str :: import "std/str"
@@ -13,9 +13,9 @@ types :: import "../types"
 
 /// Facts about an integer type.
 pub IntInfo :: struct {
-    pub signed: bool
-    pub bits: u32
-    pub storage: u64
+    pub signed: bool,
+    pub bits: u32,
+    pub storage: u64,
 }
 
 /// Whether the type fills its C type.
@@ -39,22 +39,22 @@ ii_max :: fn(ii: IntInfo) -> bigint.Int needs Alloc {
 
 /// The flavor of an operator that has one.
 arith_flavor :: fn(op: tir.BinOp) -> ?ast.Flavor => match op {
-    .Add(f) => f
-    .Sub(f) => f
-    .Mul(f) => f
-    .Shl(f) => f
-    _ => null
+    .Add(f) => f,
+    .Sub(f) => f,
+    .Mul(f) => f,
+    .Shl(f) => f,
+    _ => null,
 }
 
 int_info :: fn(fg: ^FnGen, t: Ty) -> ?IntInfo needs Alloc {
-    .Int(signed, bits, storage) := fg.g.ty.repr(t) else return null
+    .Int(signed, bits, storage) := fg.g.ty.repr(t) else return null;
     return IntInfo(signed: signed, bits: bits, storage: storage)
 }
 
 /// `v` reduced to `bits` bits (two's complement wrap), as a C expression.
 pub normalize :: fn(ii: IntInfo, v: string) -> string needs Alloc {
     if ii_exact(ii) { return v }
-    shift := ii.storage * 8 - u64(ii.bits)
+    shift := ii.storage * 8 - u64(ii.bits);
     if ii.signed {
         return str.format("(({})((({}){}) << {}) >> {})", ii_cty(ii), ii_ucty(ii), v, shift, shift)
     }
@@ -64,25 +64,25 @@ pub normalize :: fn(ii: IntInfo, v: string) -> string needs Alloc {
 /// The unary operator `op` on `v` of type `xt`, a value of type `t`; traps report `span`.
 unary_value :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.UnOp, xt: Ty, v: string) -> Unsup!string needs sema.Load {
     match op {
-        .Not => return fg.tmp(t, str.format("(uint8_t)!{}", v))
+        .Not => return fg.tmp(t, str.format("(uint8_t)!{}", v)),
         .Neg => match fg.g.ty.repr(xt) {
-            .Float(_) => return fg.tmp(t, str.format("-{}", v))
+            .Float(_) => return fg.tmp(t, str.format("-{}", v)),
             .Int(_, _, _) => {
-                ii := fg.int_info(xt)!
-                min := fg.int_lit(xt, ii_min(ii))
+                ii := fg.int_info(xt)?;
+                min := fg.int_lit(xt, ii_min(ii));
                 if fg.g.opts.checks {
-                    loc := fg.g.src_loc(span)
+                    loc := fg.g.src_loc(span);
                     fg.linef("if ({} == {}) gm_trap(\"integer overflow in `-`\", {});", v, min, loc)
                 }
-                r := str.format("({})(({})0 - ({}){})", ii_cty(ii), ii_ucty(ii), ii_ucty(ii), v)
-                r2 := normalize(ii, r)
+                r := str.format("({})(({})0 - ({}){})", ii_cty(ii), ii_ucty(ii), ii_ucty(ii), v);
+                r2 := normalize(ii, r);
                 return fg.tmp(t, r2)
             }
-            _ => return !unsupported(span, str.format("negating `{}`", fg.g.ty.show(xt)))
+            _ => return !unsupported(span, str.format("negating `{}`", fg.g.ty.show(xt))),
         }
         .BitNot => {
-            ii := fg.int_info(xt) else return !unsupported(span, str.format("`~` on `{}`", fg.g.ty.show(xt)))
-            r := normalize(ii, str.format("({})~{}", ii_cty(ii), v))
+            ii := fg.int_info(xt) or return !unsupported(span, str.format("`~` on `{}`", fg.g.ty.show(xt)));
+            r := normalize(ii, str.format("({})~{}", ii_cty(ii), v));
             return fg.tmp(t, r)
         }
     }
@@ -98,18 +98,18 @@ float_from :: fn(fg: ^FnGen, t: Ty, v: string) -> string needs Alloc {
 /// The integer operator `op` on `a` and `b` of type `lt`, a value of type `t`; traps report
 /// `span`.
 int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a: string, b: string) -> Unsup!string needs sema.Load {
-    ii := fg.int_info(lt)!
-    c := ii_cty(ii)
-    loc := fg.g.src_loc(span)
+    ii := fg.int_info(lt)?;
+    c := ii_cty(ii);
+    loc := fg.g.src_loc(span);
     match op {
-        .Add(fl), .Sub(fl), .Mul(fl) => {
+        .Add(fl) => .Sub(fl) => .Mul(fl) => {
             name: string = match op {
-                .Add(_) => "add"
-                .Sub(_) => "sub"
-                _ => "mul"
-            }
-            r := str.format("r{}", fg.fresh())
-            o := str.format("o{}", fg.fresh())
+                .Add(_) => "add",
+                .Sub(_) => "sub",
+                _ => "mul",
+            };
+            r := str.format("r{}", fg.fresh());
+            o := str.format("o{}", fg.fresh());
             if name is "mul" and ii.signed and c is "__int128" {
                 // Not `__builtin_mul_overflow`: Clang calls compiler-rt for it (`gm_rt.h`).
                 fg.linef("{} {}; bool {} = gm_mul_ovf_i128({}, {}, &{});", c, r, o, a, b, r)
@@ -117,11 +117,11 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
                 fg.linef("{} {}; bool {} = __builtin_{}_overflow({}, {}, &{});", c, r, o, name, a, b, r)
             }
             if not ii_exact(ii) {
-                min := fg.int_lit(lt, ii_min(ii))
-                max := fg.int_lit(lt, ii_max(ii))
+                min := fg.int_lit(lt, ii_min(ii));
+                max := fg.int_lit(lt, ii_max(ii));
                 fg.linef("{} = {} || {} < {} || {} > {};", o, o, r, min, r, max)
             }
-            sat: string = "1"
+            sat: string = "1";
             if ii.signed {
                 match op {
                     .Add(_) => { sat = str.format("({} > 0)", b) }
@@ -133,44 +133,44 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
             }
             return try fg.finish_int(fl, ii, lt, t, r, o, sat, loc, tir.binop_symbol(op))
         }
-        .Shl(_), .Shr => {
-            fl: ast.Flavor = arith_flavor(op) else .Checked
-            n := str.format("n{}", fg.fresh())
-            fg.linef("unsigned __int128 {} = (unsigned __int128){};", n, b)
+        .Shl(_) => .Shr => {
+            fl: ast.Flavor = arith_flavor(op) or .Checked;
+            n := str.format("n{}", fg.fresh());
+            fg.linef("unsigned __int128 {} = (unsigned __int128){};", n, b);
             if fg.g.opts.checks {
                 fg.linef("if ({} >= {}) gm_trap_shift((uint64_t){}, \"{}\", {});", n, ii.bits, n, fg.g.ty.show(lt), loc)
             } else {
                 fg.linef("{} %= {};", n, ii.bits)
             }
             if op is .Shr { return fg.tmp(t, str.format("({})({} >> (int){})", c, a, n)) }
-            r := str.format("r{}", fg.fresh())
-            raw := str.format("({})(({}){} << (int){})", c, ii_ucty(ii), a, n)
-            norm := normalize(ii, raw)
-            fg.linef("{} {} = {};", c, r, norm)
-            o := str.format("o{}", fg.fresh())
-            fg.linef("bool {} = ({})({} >> (int){}) != {};", o, c, r, n, a)
-            sat := str.format("({} > 0)", a)
+            r := str.format("r{}", fg.fresh());
+            raw := str.format("({})(({}){} << (int){})", c, ii_ucty(ii), a, n);
+            norm := normalize(ii, raw);
+            fg.linef("{} {} = {};", c, r, norm);
+            o := str.format("o{}", fg.fresh());
+            fg.linef("bool {} = ({})({} >> (int){}) != {};", o, c, r, n, a);
+            sat := str.format("({} > 0)", a);
             return try fg.finish_int(fl, ii, lt, t, r, o, sat, loc, "<<")
         }
-        .Div, .Rem => {
-            sym := tir.binop_symbol(op)
-            fg.linef("if ({} == 0) gm_trap(\"division by zero\", {});", b, loc)
+        .Div => .Rem => {
+            sym := tir.binop_symbol(op);
+            fg.linef("if ({} == 0) gm_trap(\"division by zero\", {});", b, loc);
             if ii.signed {
-                min := fg.int_lit(lt, ii_min(ii))
+                min := fg.int_lit(lt, ii_min(ii));
                 fg.linef("if ({} == {} && {} == ({})-1) gm_trap(\"integer overflow in `{}`\", {});", a, min, b, c, sym, loc)
             }
-            r: string = if op is .Div { str.format("({} / {})", a, b) } else { str.format("({} % {})", a, b) }
+            r: string = if op is .Div { str.format("({} / {})", a, b) } else { str.format("({} % {})", a, b) };
             return fg.tmp(t, str.format("({}){}", c, r))
         }
-        .BitAnd, .BitOr, .BitXor => {
+        .BitAnd => .BitOr => .BitXor => {
             s: string = match op {
-                .BitAnd => "&"
-                .BitOr => "|"
-                _ => "^"
-            }
+                .BitAnd => "&",
+                .BitOr => "|",
+                _ => "^",
+            };
             return fg.tmp(t, str.format("({})({} {} {})", c, a, s, b))
         }
-        _ => @unreachable()
+        _ => @unreachable(),
     }
 }
 
@@ -178,7 +178,7 @@ int_binary :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.BinOp, lt: Ty, a:
 /// `o`, according to the flavor (§7.4.2). `sat_up` says which way a saturating result
 /// goes.
 finish_int :: fn(fg: ^FnGen, fl: ast.Flavor, ii: IntInfo, lt: Ty, t: Ty, r: string, o: string, sat_up: string, loc: string, sym: string) -> Unsup!string needs sema.Load {
-    wrapped := normalize(ii, r)
+    wrapped := normalize(ii, r);
     match fl {
         .Checked => {
             if fg.g.opts.checks {
@@ -186,22 +186,22 @@ finish_int :: fn(fg: ^FnGen, fl: ast.Flavor, ii: IntInfo, lt: Ty, t: Ty, r: stri
             }
             return fg.tmp(t, wrapped)
         }
-        .Wrap => return fg.tmp(t, wrapped)
+        .Wrap => return fg.tmp(t, wrapped),
         .Sat => {
-            min := fg.int_lit(lt, ii_min(ii))
-            max := fg.int_lit(lt, ii_max(ii))
+            min := fg.int_lit(lt, ii_min(ii));
+            max := fg.int_lit(lt, ii_max(ii));
             return fg.tmp(t, str.format("{} ? ({} ? {} : {}) : {}", o, sat_up, max, min, wrapped))
         }
         .Opt => {
-            res := fg.tmp_uninit(t)
-            fg.linef("if ({}) {{", o)
-            none := fg.make_none(t)
-            fg.linef("    {} = {};", res, none)
-            fg.line("} else {")
-            w := fg.tmp(lt, wrapped)
-            some := fg.make_some(t, w)
-            fg.linef("    {} = {};", res, some)
-            fg.line("}")
+            res := fg.tmp_uninit(t);
+            fg.linef("if ({}) {{", o);
+            none := fg.make_none(t);
+            fg.linef("    {} = {};", res, none);
+            fg.line("} else {");
+            w := fg.tmp(lt, wrapped);
+            some := fg.make_some(t, w);
+            fg.linef("    {} = {};", res, some);
+            fg.line("}");
             return res
         }
     }
@@ -209,11 +209,11 @@ finish_int :: fn(fg: ^FnGen, fl: ast.Flavor, ii: IntInfo, lt: Ty, t: Ty, r: stri
 
 /// A C condition: the integer `v` (signed if `signed`) fits the type `ii`.
 arith_fits :: fn(ii: IntInfo, v: string, signed: bool) -> string needs Alloc {
-    max := split_u128(ii_max(ii))
-    max_lit := str.format("(((unsigned __int128){}ULL << 64) | {}ULL)", max.1.wrap(u64), max.0.wrap(u64))
+    max := split_u128(ii_max(ii));
+    max_lit := str.format("(((unsigned __int128){}ULL << 64) | {}ULL)", max.1.wrap(u64), max.0.wrap(u64));
     if signed {
-        min := split_u128(ii_min(ii))
-        min_lit := str.format("((__int128)(((unsigned __int128){}ULL << 64) | {}ULL))", min.1.wrap(u64), min.0.wrap(u64))
+        min := split_u128(ii_min(ii));
+        min_lit := str.format("((__int128)(((unsigned __int128){}ULL << 64) | {}ULL))", min.1.wrap(u64), min.0.wrap(u64));
         return str.format("((__int128)({}) >= {} && ((__int128)({}) < 0 || (unsigned __int128)({}) <= {}))", v, min_lit, v, v, max_lit)
     }
     return str.format("((unsigned __int128)({}) <= {})", v, max_lit)
@@ -221,21 +221,21 @@ arith_fits :: fn(ii: IntInfo, v: string, signed: bool) -> string needs Alloc {
 
 arith_pointee_align :: fn(fg: ^FnGen, t: Ty) -> u64 needs Alloc {
     match fg.g.ty.kind(t) {
-        .Ptr(_, p), .ManyPtr(_, p) => {
+        .Ptr(_, p) => .ManyPtr(_, p) => {
             if fg.g.ty.size(p) is 0 { return 1 }
             return fg.g.ty.align(p)
         }
-        .Optional(x) => return arith_pointee_align(fg, x)
-        _ => return 1
+        .Optional(x) => return arith_pointee_align(fg, x),
+        _ => return 1,
     }
 }
 
 /// The nearest `f64` to the integer `v`.
 arith_int_to_f64 :: fn(v: bigint.Int) -> f64 {
-    acc: f64 = 0.0
-    i := v.mag.len
+    acc: f64 = 0.0;
+    i := v.mag.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         acc = acc * 4294967296.0 + f64(v.mag[i])
     }
     return if v.negative { -acc } else { acc }

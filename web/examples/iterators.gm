@@ -1,19 +1,19 @@
 //! Iteration is an effect too: an iterator is a function that performs `yield`, and `for`
 //! handles it. Breaking out of the loop stops the iterator and runs its `defer`s.
-
+// syntax: revised
 fibonacci :: fn() needs Yield(u64) {
-    a: u64 = 0
-    b: u64 = 1
+    a: u64 = 0;
+    b: u64 = 1;
     while true {
-        yield(a)
-        next := a + b
-        a = b
+        yield(a);
+        next := a + b;
+        a = b;
         b = next
     }
 }
 
 words :: fn(s: string) needs Yield(string) {
-    start := 0
+    start := 0;
     for i in 0..s.len {
         if s[i] is ' ' {
             if i > start { yield(s[start..i]) }
@@ -24,7 +24,7 @@ words :: fn(s: string) needs Yield(string) {
 }
 
 numbered :: fn(n: u32) needs Yield(u32) + Out {
-    defer print("(iterator cleaned up)\n")
+    defer print("(iterator cleaned up)\n");
     for i in 1..=n { yield(i) }
 }
 
@@ -33,9 +33,9 @@ main :: fn() needs Out {
         if f > 1000 { break }
         print("{} ", f)
     }
-    print("\n")
+    print("\n");
     for w in words("the quick  brown fox") { print("[{}]", w) }
-    print("\n")
+    print("\n");
     for i in numbered(10) {
         if i > 3 { break }
         print("{}\n", i)

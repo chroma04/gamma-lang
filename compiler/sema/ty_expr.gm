@@ -1,9 +1,9 @@
 // Evaluating type expressions to types (§5, §A.2).
-
+// syntax: revised
 /// Integer type names `u1` to `u128` and `i1` to `i128`: the signedness and the width.
 int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
     if name.len < 2 or name[0] not in ('u', 'i') or name[1] is '0' or name.len > 4 { return null }
-    bits: u32 = 0
+    bits: u32 = 0;
     for c in name[1..] {
         if c not in '0'..='9' { return null }
         bits = bits * 10 + u32(c - '0')
@@ -19,7 +19,7 @@ is_oversized_int_name :: fn(name: string) -> bool {
         if c not in '0'..='9' { return false }
     }
     if name.len > 4 { return true }
-    bits: u32 = 0
+    bits: u32 = 0;
     for c in name[1..] { bits = bits * 10 + u32(c - '0') }
     return bits > 128
 }
@@ -27,21 +27,21 @@ is_oversized_int_name :: fn(name: string) -> bool {
 /// A predeclared type name: the reserved names and the aliases `string`, `cstring` and
 /// `rune`.
 pub(package) builtin_type :: fn(s: ^Sema, name: string) -> ?Ty needs Alloc {
-    if i := int_type_name(name) { return s.tys.int(i.signed, i.bits) }
+    if i? := int_type_name(name) { return s.tys.int(i.signed, i.bits) }
     return match name {
-        "usize" => s.tys.usize_ty()
-        "isize" => s.tys.intern(.Isize)
-        "f16" => s.tys.intern(.Float(16))
-        "f32" => s.tys.intern(.Float(32))
-        "f64" => s.tys.intern(.Float(64))
-        "bool" => s.tys.bool_ty()
-        "never" => s.tys.never_ty()
-        "type" => s.tys.type_ty()
-        "rawptr" => s.tys.intern(.Rawptr)
-        "string" => s.tys.string_ty()
-        "cstring" => s.tys.many_ptr(true, s.tys.u8_ty())
-        "rune" => s.tys.int(false, 32)
-        _ => null
+        "usize" => s.tys.usize_ty(),
+        "isize" => s.tys.intern(.Isize),
+        "f16" => s.tys.intern(.Float(16)),
+        "f32" => s.tys.intern(.Float(32)),
+        "f64" => s.tys.intern(.Float(64)),
+        "bool" => s.tys.bool_ty(),
+        "never" => s.tys.never_ty(),
+        "type" => s.tys.type_ty(),
+        "rawptr" => s.tys.intern(.Rawptr),
+        "string" => s.tys.string_ty(),
+        "cstring" => s.tys.many_ptr(true, s.tys.u8_ty()),
+        "rune" => s.tys.int(false, 32),
+        _ => null,
     }
 }
 
@@ -50,9 +50,9 @@ pub is_builtin_type_name :: fn(name: string) -> bool {
 }
 
 pub type_param :: fn(s: ^const Sema, name: string) -> ?Ty {
-    i := s.type_params.len
+    i := s.type_params.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         if s.type_params[i].name is name { return s.type_params[i].ty }
     }
     return null
@@ -76,37 +76,37 @@ pub scope_mark :: fn(s: ^const Sema) -> ScopeMark => (
 
 /// Takes the names added since `mark` out of scope.
 pub restore_scope :: fn(s: ^Sema, mark: ScopeMark) {
-    s.type_params.truncate(mark.types)
-    s.value_scope.truncate(mark.values)
-    s.local_fns.truncate(mark.fns)
+    s.type_params.truncate(mark.types);
+    s.value_scope.truncate(mark.values);
+    s.local_fns.truncate(mark.fns);
     s.local_consts.truncate(mark.consts)
 }
 
 /// The locals and nested functions of a body, set aside while something that is not part
 /// of it is checked (another body).
 pub BodyLocals :: struct {
-    consts: List(LocalConst)
-    fns: List(LocalFn)
+    consts: List(LocalConst),
+    fns: List(LocalFn),
 }
 
 /// Hides the names of the body being checked; `leave_module_scope` brings them back.
 pub enter_module_scope :: fn(s: ^Sema) -> BodyLocals needs Alloc {
-    saved := BodyLocals(consts: s.local_consts, fns: s.local_fns)
-    s.local_consts = list(LocalConst)
-    s.local_fns = list(LocalFn)
+    saved := BodyLocals(consts: s.local_consts, fns: s.local_fns);
+    s.local_consts = list(LocalConst);
+    s.local_fns = list(LocalFn);
     return saved
 }
 
 pub leave_module_scope :: fn(s: ^Sema, saved: BodyLocals) {
-    s.local_consts = saved.consts
+    s.local_consts = saved.consts;
     s.local_fns = saved.fns
 }
 
 /// The innermost local of the body being checked named `name`.
 pub local_const :: fn(s: ^const Sema, name: string) -> ?LocalConst {
-    i := s.local_consts.len
+    i := s.local_consts.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         if s.local_consts[i].name is name { return s.local_consts[i] }
     }
     return null
@@ -114,18 +114,18 @@ pub local_const :: fn(s: ^const Sema, name: string) -> ?LocalConst {
 
 /// The innermost nested function of the body being checked named `name`.
 pub local_fn :: fn(s: ^const Sema, name: string) -> ?u32 {
-    i := s.local_fns.len
+    i := s.local_fns.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         if s.local_fns[i].name is name { return s.local_fns[i].fn_id }
     }
     return null
 }
 
 pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
-    i := s.value_scope.len
+    i := s.value_scope.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         if s.value_scope[i].name is name { return s.value_scope[i].param }
     }
     return null
@@ -136,15 +136,15 @@ pub value_param :: fn(s: ^const Sema, name: string) -> ?u32 {
 /// not resolved yet, so that it never starts an evaluation.
 pub(package) names_type :: fn(s: ^Sema, module: usize, name: string) -> bool needs Load {
     if s.type_param(name) is not null { return true }
-    if d := s.lookup_module_name(module, name) { return s.decl_is_type(d, 0) }
+    if d? := s.lookup_module_name(module, name) { return s.decl_is_type(d, 0) }
     return is_builtin_type_name(name)
 }
 
 decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
     if .Done(v) := s.state(d) { return v in (.Type(_), .GenericType(_)) }
     if depth > 16 { return false }
-    decl := &s.l.decls[d]
-    .Binding(b) := decl.item.kind else return false
+    decl := &s.l.decls[d];
+    .Binding(b) := decl.item.kind else return false;
     if b.ty is not null or b.names.len is not 1 { return false }
     return s.syntax_is_type(decl.module, b.init, depth)
 }
@@ -152,29 +152,29 @@ decl_is_type :: fn(s: ^Sema, d: usize, depth: u32) -> bool needs Load {
 syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> bool needs Load {
     match e.kind {
         .Ident(id) => {
-            if d := s.lookup_module_name(module, id.name) { return s.decl_is_type(d, depth + 1) }
+            if d? := s.lookup_module_name(module, id.name) { return s.decl_is_type(d, depth + 1) }
             return is_builtin_type_name(id.name)
         }
-        .Paren(inner) => return s.syntax_is_type(module, inner, depth)
-        .Attributed(_, inner) => return s.syntax_is_type(module, inner, depth)
-        .Struct(_), .Union(_), .PtrType(_), .SliceType(_), .ManyPtrType(_), .ErrorUnionType(_), .FnType(_), .ContType(_) => return true
-        .OptionalType(_), .ArrayType(_) => return not hoists(e)
+        .Paren(inner) => return s.syntax_is_type(module, inner, depth),
+        .Attributed(_, inner) => return s.syntax_is_type(module, inner, depth),
+        .Struct(_) => .Union(_) => .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => return true,
+        .OptionalType(_) => .ArrayType(_) => return not hoists(e),
         .Call(callee, _, _) => match callee.kind {
             .Ident(id) => {
-                d := s.lookup_module_name(module, id.name) else return false
+                d := s.lookup_module_name(module, id.name) or return false;
                 return s.decl_is_type(d, depth + 1)
             }
-            .Field(_) => return s.syntax_is_type(module, callee, depth)
-            _ => return false
+            .Field(_) => return s.syntax_is_type(module, callee, depth),
+            _ => return false,
         }
         // `T :: m.U`: a public declaration of another module.
         .Field(base, name) => {
-            m := s.syntax_module(module, base, depth) else return false
-            d := s.l.lookup(m, name.name) else return false
+            m := s.syntax_module(module, base, depth) or return false;
+            d := s.l.lookup(m, name.name) or return false;
             if not s.decl_visible(d, module) { return false }
             return s.decl_is_type(d, depth + 1)
         }
-        _ => return false
+        _ => return false,
     }
 }
 
@@ -182,35 +182,35 @@ syntax_is_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) ->
 /// imports, which evaluate nothing.
 syntax_module :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> ?usize needs Load {
     if depth > 16 { return null }
-    d: usize = 0
+    d: usize = 0;
     match e.kind {
-        .Ident(id) => { d = s.lookup_module_name(module, id.name) else return null }
+        .Ident(id) => { d = s.lookup_module_name(module, id.name) or return null }
         .Field(base, name) => {
-            m := s.syntax_module(module, base, depth + 1) else return null
-            d = s.l.lookup(m, name.name) else return null
+            m := s.syntax_module(module, base, depth + 1) or return null;
+            d = s.l.lookup(m, name.name) or return null;
             if not s.decl_visible(d, module) { return null }
         }
-        _ => return null
+        _ => return null,
     }
     match s.state(d) {
         .Done(v) => {
-            .Module(m) := v else return null
+            .Module(m) := v else return null;
             return m
         }
         _ => {}
     }
-    decl := &s.l.decls[d]
-    dm := decl.module
-    .Binding(b) := decl.item.kind else return null
+    decl := &s.l.decls[d];
+    dm := decl.module;
+    .Binding(b) := decl.item.kind else return null;
     if b.ty is not null or b.names.len is not 1 { return null }
     match b.init.kind {
         .Import(_) => {
-            .Module(m) := s.resolve_decl(d) else return null
+            .Module(m) := s.resolve_decl(d) else return null;
             return m
         }
         // `sub :: m.sub`: a module re-exported by name.
-        .Ident(_), .Field(_) => return s.syntax_module(dm, b.init, depth + 1)
-        _ => return null
+        .Ident(_) => .Field(_) => return s.syntax_module(dm, b.init, depth + 1),
+        _ => return null,
     }
 }
 
@@ -218,10 +218,10 @@ syntax_module :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, depth: u32) -> 
 pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load {
     match e.kind {
         .Ident(id) => {
-            if d := s.lookup_module_name(module, id.name) { return s.resolve_decl(d) is .Type(_) }
+            if d? := s.lookup_module_name(module, id.name) { return s.resolve_decl(d) is .Type(_) }
             return is_builtin_type_name(id.name)
         }
-        .Paren(inner) => return s.looks_like_type(module, inner)
+        .Paren(inner) => return s.looks_like_type(module, inner),
         .ArrayType(a) => {
             // `[2]P(…)[1]` indexes a constructed value (§A.7 rule 12).
             if hoists(e) { return false }
@@ -241,14 +241,14 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
             }
             return true
         }
-        .PtrType(_), .SliceType(_), .ManyPtrType(_), .ErrorUnionType(_), .FnType(_), .ContType(_), .Struct(_), .Union(_) => return true
-        .Bang(lhs, _) => return s.looks_like_type(module, lhs)
+        .PtrType(_) => .SliceType(_) => .ManyPtrType(_) => .ErrorUnionType(_) => .FnType(_) => .ContType(_) => .Struct(_) => .Union(_) => return true,
+        .Bang(lhs, _) => return s.looks_like_type(module, lhs),
         .Call(callee, _, _) => {
-            g := s.generic_decl(module, callee, false) else return false
+            g := s.generic_decl(module, callee, false) or return false;
             return s.resolve_decl(g.decl) is .GenericType(_)
         }
-        .Attributed(_, inner) => return s.looks_like_type(module, inner)
-        _ => return false
+        .Attributed(_, inner) => return s.looks_like_type(module, inner),
+        _ => return false,
     }
 }
 
@@ -257,57 +257,57 @@ pub looks_like_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool n
 pub construction_call :: fn(e: ^const ast.Expr) -> ?^const ast.Expr {
     match e.kind {
         // `xs.first()` and `xs[0](…)` call something on a value: not a construction.
-        .Call(callee, _, _) => return if calls_on_value(callee) { null } else { e }
-        .ArrayType(a) => return construction_call(a.elem)
-        .OptionalType(inner) => return construction_call(inner)
-        .PtrType(_, inner), .SliceType(_, inner), .ManyPtrType(_, inner) => return construction_call(inner)
-        _ => return null
+        .Call(callee, _, _) => return if calls_on_value(callee) { null } else { e },
+        .ArrayType(a) => return construction_call(a.elem),
+        .OptionalType(inner) => return construction_call(inner),
+        .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => return construction_call(inner),
+        _ => return null,
     }
 }
 
 /// True if `callee` is a method or a function pointer reached from a value (`v.f`, `v[i]`
 /// where `v` is more than a name path such as `m.T`), so calling it constructs nothing.
 calls_on_value :: fn(callee: ^const ast.Expr) -> bool => match callee.kind {
-    .Field(base, _) => not is_path(base)
-    .Index(_) => true
-    _ => false
+    .Field(base, _) => not is_path(base),
+    .Index(_) => true,
+    _ => false,
 }
 
 is_path :: fn(e: ^const ast.Expr) -> bool => match e.kind {
-    .Ident(_) => true
-    .Field(base, _) => is_path(base)
-    _ => false
+    .Ident(_) => true,
+    .Field(base, _) => is_path(base),
+    _ => false,
 }
 
 /// Whether a prefix type operator `e` applies to a postfix expression that is not a type
 /// (`?x.f`, `[2]P(…)[1]`), which the operator really applies to (§A.7 rule 12).
 hoists :: fn(e: ^const ast.Expr) -> bool {
     inner := match e.kind {
-        .ArrayType(a) => a.elem
-        .OptionalType(x) => x
-        _ => return false
-    }
+        .ArrayType(a) => a.elem,
+        .OptionalType(x) => x,
+        _ => return false,
+    };
     if construction_call(inner) is not null { return false }
     return pushes_down(prefix_operand(e))
 }
 
 /// The operand of the innermost prefix: `[2]?u8(1, null)[0]` stacks two of them.
 prefix_operand :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
-    .ArrayType(a) => prefix_operand(a.elem)
-    .OptionalType(inner) => prefix_operand(inner)
-    .PtrType(_, inner), .SliceType(_, inner), .ManyPtrType(_, inner) => prefix_operand(inner)
-    _ => e
+    .ArrayType(a) => prefix_operand(a.elem),
+    .OptionalType(inner) => prefix_operand(inner),
+    .PtrType(_, inner) => .SliceType(_, inner) => .ManyPtrType(_, inner) => prefix_operand(inner),
+    _ => e,
 }
 
 pushes_down :: fn(e: ^const ast.Expr) -> bool {
     next := match e.kind {
-        .Index(base, _), .Field(base, _), .OptLink(base), .Unwrap(base), .Deref(base) => base
-        .TupleField(base, _, _) => base
-        .Slice(x) => x.base
+        .Index(base, _) => .Field(base, _) => .OptLink(base) => .Unwrap(base) => .Deref(base) => base,
+        .TupleField(base, _, _) => base,
+        .Slice(x) => x.base,
         // A method call on the constructed value.
         .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return false }
-        _ => return false
-    }
+        _ => return false,
+    };
     if .Call(callee, _, _) := next.kind and not calls_on_value(callee) { return true }
     return pushes_down(next)
 }
@@ -315,12 +315,12 @@ pushes_down :: fn(e: ^const ast.Expr) -> bool {
 /// Resolves a type expression, reporting an error (and returning the error type) if it
 /// does not denote a type.
 pub resolve_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
-    ty := s.resolve_type_unchecked(module, e)
+    ty := s.resolve_type_unchecked(module, e);
     // The size of a type being defined is checked when its definition is complete.
     sized := match s.tys.kind(ty) {
-        .Array(_), .Tuple(_), .Optional(_), .Result(_) => true
-        _ => false
-    }
+        .Array(_) => .Tuple(_) => .Optional(_) => .Result(_) => true,
+        _ => false,
+    };
     if sized and s.adts_in_progress.len is 0 and s.adt_inst_depth is 0 and not s.type_size_ok(ty, e.span) {
         return s.tys.error()
     }
@@ -328,112 +328,112 @@ pub resolve_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs 
 }
 
 resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
-    tys := &s.tys
+    tys := &s.tys;
     match e.kind {
         .Ident(id) => {
-            if t := s.type_param(id.name) {
+            if t? := s.type_param(id.name) {
                 if .Param(p) := tys.kind(t) and s.params[p].kind is .Effects {
-                    s.error(e.span, str.format("`{}` is an effect set, not a type; use it after `needs` (§16.6)", id.name))
+                    s.error(e.span, str.format("`{}` is an effect set, not a type; use it after `needs` (§16.6)", id.name));
                     return tys.error()
                 }
                 return t
             }
-            if d := s.lookup_module_name(module, id.name) {
-                s.check_deprecated(d, id.span)
+            if d? := s.lookup_module_name(module, id.name) {
+                s.check_deprecated(d, id.span);
                 match s.resolve_decl(d) {
-                    .Type(t) => return t
-                    .Error => return tys.error()
+                    .Type(t) => return t,
+                    .Error => return tys.error(),
                     _ => {
-                        s.error(e.span, str.format("`{}` is not a type", id.name))
+                        s.error(e.span, str.format("`{}` is not a type", id.name));
                         return tys.error()
                     }
                 }
             }
-            if t := s.builtin_type(id.name) { return t }
-            s.unknown_type(module, id.name, e.span)
+            if t? := s.builtin_type(id.name) { return t }
+            s.unknown_type(module, id.name, e.span);
             return tys.error()
         }
-        .Paren(inner) => return s.resolve_type(module, inner)
+        .Paren(inner) => return s.resolve_type(module, inner),
         .Tuple(elems) => {
             if ast.has_spread(elems) {
-                s.error(e.span, "a tuple type cannot contain a spread")
+                s.error(e.span, "a tuple type cannot contain a spread");
                 return tys.error()
             }
-            named := elems.len > 0 and elems[0].name is not null
-            ts := list(Ty)
+            named := elems.len > 0 and elems[0].name is not null;
+            ts := list(Ty);
             for el in elems { ts.push(s.component_type(module, &el.value)) }
-            names := list(string)
+            names := list(string);
             if named {
                 for el in elems {
-                    n := el.name else {
-                        s.error(e.span, "a tuple type must be either fully named or fully unnamed")
+                    n := el.name or {
+                        s.error(e.span, "a tuple type must be either fully named or fully unnamed");
                         return tys.error()
-                    }
+                    };
                     names.push(n.name)
                 }
                 for i, n in enumerate(names.items) {
                     if n in names[0..i] {
-                        s.error(e.span, str.format("duplicate tuple element name `{}`", n))
+                        s.error(e.span, str.format("duplicate tuple element name `{}`", n));
                         return tys.error()
                     }
                 }
             }
             return tys.intern(.Tuple(ts.items, names.items))
         }
-        .OptionalType(inner) => return tys.optional(s.component_type(module, inner))
+        .OptionalType(inner) => return tys.optional(s.component_type(module, inner)),
         .PtrType(is_const, inner) => {
             if .FnType(sig) := inner.kind {
                 if is_const { s.error(e.span, "`^const fn` is not a type; function pointers are written `^fn(…)`") }
-                f := s.resolve_fn_sig(module, sig, false, empty_slice(ast.Constraint)) else return tys.error()
+                f := s.resolve_fn_sig(module, sig, false, empty_slice(ast.Constraint)) or return tys.error();
                 return tys.intern(.FnPtr(s.fn_ty(&f)))
             }
             return tys.ptr(is_const, s.component_type(module, inner))
         }
-        .SliceType(is_const, inner) => return tys.slice(is_const, s.component_type(module, inner))
-        .ManyPtrType(is_const, inner) => return tys.many_ptr(is_const, s.component_type(module, inner))
+        .SliceType(is_const, inner) => return tys.slice(is_const, s.component_type(module, inner)),
+        .ManyPtrType(is_const, inner) => return tys.many_ptr(is_const, s.component_type(module, inner)),
         .ArrayType(a) => {
-            elem := s.component_type(module, a.elem)
-            len := a.len else {
-                s.error(e.span, "`[_]` is allowed only in array constructors")
+            elem := s.component_type(module, a.elem);
+            len := a.len or {
+                s.error(e.span, "`[_]` is allowed only in array constructors");
                 return tys.error()
-            }
+            };
             if s.length_is_type(module, len) {
-                index := s.component_type(module, len)
+                index := s.component_type(module, len);
                 return s.enum_array_type(index, elem, len.span)
             }
             match s.array_len(module, len) {
-                .Known(n) => return tys.array(n, elem)
-                .Param(l) => return tys.intern(.ParamArray(l, elem))
-                .Failed => return tys.error()
+                .Known(n) => return tys.array(n, elem),
+                .Param(l) => return tys.intern(.ParamArray(l, elem)),
+                .Failed => return tys.error(),
             }
         }
-        .ErrorUnionType(err, ok), .Bang(err, ok) => {
-            et := s.component_type(module, err)
-            ot := s.component_type(module, ok)
+        .ErrorUnionType(err, ok) => .Bang(err, ok) => {
+            et := s.component_type(module, err);
+            ot := s.component_type(module, ok);
             return tys.result(et, ot)
         }
         .FnType(sig) => {
-            f := s.resolve_fn_sig(module, sig, false, empty_slice(ast.Constraint)) else return tys.error()
+            f := s.resolve_fn_sig(module, sig, false, empty_slice(ast.Constraint)) or return tys.error();
             return tys.intern(.Fn(s.fn_ty(&f)))
         }
-        .ContType(inner) => return tys.intern(.Cont(s.resolve_type(module, inner)))
+        .ContType(inner) => return tys.intern(.Cont(s.resolve_type(module, inner))),
         // `G(args)`: an instantiation of a generic type (§16.4).
         .Call(callee, args, _) => {
             if .Field(base, _) := callee.kind and s.names_error(module, base) { return tys.error() }
-            template: ?u32 = null
-            if g := s.generic_decl(module, callee, true) {
+            template: ?u32 = null;
+            if g? := s.generic_decl(module, callee, true) {
                 match s.resolve_decl(g.decl) {
                     .GenericType(t) => {
-                        s.check_deprecated(g.decl, g.span)
+                        s.check_deprecated(g.decl, g.span);
                         template = t
                     }
-                    .Error => return tys.error()
+                    .Error => return tys.error(),
                     _ => {}
                 }
             } else if callee.kind is .Field(_) {
                 return tys.error()
             }
-            t := template else {
+            t := template or {
                 // `G(args)` with a `G` that nothing declares.
                 if .Ident(id) := callee.kind and s.lookup_module_name(module, id.name) is null and s.builtin_type(id.name) is null {
                     s.unknown_type(module, id.name, callee.span)
@@ -441,12 +441,12 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                     s.error(e.span, "expected a type")
                 }
                 return tys.error()
-            }
-            targs := s.generic_type_args(module, t, args, e.span) else return tys.error()
-            params := s.adts[t].params
+            };
+            targs := s.generic_type_args(module, t, args, e.span) or return tys.error();
+            params := s.adts[t].params;
             for i, pid in enumerate(params) {
                 if i >= targs.len { break }
-                a := targs[i]
+                a := targs[i];
                 for c in s.params[pid].constraints {
                     if not s.satisfies(a, c) {
                         // In a signature or a generic type, the `where` clause that follows
@@ -460,10 +460,10 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
                 }
             }
             for a in targs {
-                if part := s.second_class_part(a) { s.error(e.span, s.not_first_class(a, part)) }
+                if part? := s.second_class_part(a) { s.error(e.span, s.not_first_class(a, part)) }
             }
-            inst := s.instantiate_adt(t, targs)
-            s.report_soa_errors(e.span)
+            inst := s.instantiate_adt(t, targs);
+            s.report_soa_errors(e.span);
             return inst
         }
         .Attributed(attrs, inner) => {
@@ -473,7 +473,7 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             for a in attrs {
                 if a.name.name is "soa" and inner.kind in (.ArrayType(_), .SliceType(_)) {
                     if attrs.len > 1 or attrs[0].args is not null {
-                        s.error(e.span, "`#soa` takes no arguments and is written once: `#soa [N]S` or `#soa []S`")
+                        s.error(e.span, "`#soa` takes no arguments and is written once: `#soa [N]S` or `#soa []S`");
                         return tys.error()
                     }
                     return s.soa_type_expr(module, inner, e.span)
@@ -481,36 +481,36 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             }
             if inner.kind is .ArrayType(_) { return s.vector_type(module, attrs, inner, e.span) }
             if inner.kind not in (.Struct(_), .Union(_)) {
-                s.error(e.span, "attributes here must precede a `struct`, a `union`, an array type or a `^fn` type")
+                s.error(e.span, "attributes here must precede a `struct`, a `union`, an array type or a `^fn` type");
                 return tys.error()
             }
-            name := if inner.kind is .Union(_) { "union" } else { "struct" }
+            name := if inner.kind is .Union(_) { "union" } else { "struct" };
             return s.declare_adt(module, null, name, e)
         }
-        .Struct(_) => return s.declare_adt(module, null, "struct", e)
-        .Union(_) => return s.declare_adt(module, null, "union", e)
+        .Struct(_) => return s.declare_adt(module, null, "struct", e),
+        .Union(_) => return s.declare_adt(module, null, "union", e),
         .Intrinsic(i) => {
             if i.name.name is "type_of" {
-                if args := i.args and args.len is 1 and .Positional(x) := args[0].kind {
-                    hook := s.type_of_hook else {
-                        s.unsupported(e.span, "`@type_of`")
+                if args? := i.args and args.len is 1 and .Positional(x) := args[0].kind {
+                    hook := s.type_of_hook or {
+                        s.unsupported(e.span, "`@type_of`");
                         return tys.error()
-                    }
+                    };
                     return hook(s, module, &x)
                 }
-                s.error(e.span, "`@type_of(e)` takes one expression")
+                s.error(e.span, "`@type_of(e)` takes one expression");
                 return tys.error()
             }
         }
         // `m.T`: a type declared in another module.
         .Field(base, name) => {
-            if m := s.module_named(module, base) {
-                d := s.module_member(m, name, module) else return tys.error()
+            if m? := s.module_named(module, base) {
+                d := s.module_member(m, name, module) or return tys.error();
                 match s.resolve_decl(d) {
-                    .Type(t) => return t
-                    .Error => return tys.error()
+                    .Type(t) => return t,
+                    .Error => return tys.error(),
                     _ => {
-                        s.error(e.span, str.format("`{}` is not a type", name.name))
+                        s.error(e.span, str.format("`{}` is not a type", name.name));
                         return tys.error()
                     }
                 }
@@ -520,13 +520,13 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
         }
         _ => {}
     }
-    s.error(e.span, "expected a type")
+    s.error(e.span, "expected a type");
     return tys.error()
 }
 
 /// The function type of a signature.
 pub fn_ty :: fn(s: ^const Sema, f: ^const FnSig) -> types.FnTy needs Alloc {
-    params := list(Ty)
+    params := list(Ty);
     for p in f.params { params.push(p.ty) }
     return types.FnTy(params: params.items, ret: f.ret, effects: f.effects, win64: f.win64)
 }
@@ -534,9 +534,9 @@ pub fn_ty :: fn(s: ^const Sema, f: ^const FnSig) -> types.FnTy needs Alloc {
 /// Resolves a type that is part of a larger type (an element, a pointee, a payload): a
 /// second-class `fn(…)` type cannot be one (§11.6).
 component_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Load {
-    t := s.resolve_type(module, e)
+    t := s.resolve_type(module, e);
     if s.tys.kind(t) is .Fn(_) {
-        text := s.show(t)
+        text := s.show(t);
         s.error(e.span, str.format("the second-class type `{}` cannot be part of another type; use a function pointer `^{}` (§11.6)", text, text))
     }
     return t
@@ -544,8 +544,8 @@ component_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Lo
 
 /// A declaration and the span of the name that names it.
 pub NamedDecl :: struct {
-    pub decl: usize
-    pub span: source.Span
+    pub decl: usize,
+    pub span: source.Span,
 }
 
 /// The declaration that `callee` of a type instantiation `G(args)` names: `G` or `m.G`.
@@ -553,28 +553,28 @@ pub NamedDecl :: struct {
 generic_decl :: fn(s: ^Sema, module: usize, callee: ^const ast.Expr, report: bool) -> ?NamedDecl needs Load {
     match callee.kind {
         .Ident(id) => {
-            d := s.lookup_module_name(module, id.name) else return null
+            d := s.lookup_module_name(module, id.name) or return null;
             return NamedDecl(decl: d, span: id.span)
         }
         .Field(base, name) => {
-            m := s.module_named(module, base) else return null
+            m := s.module_named(module, base) or return null;
             if report {
-                d := s.module_member(m, name, module) else return null
+                d := s.module_member(m, name, module) or return null;
                 return NamedDecl(decl: d, span: name.span)
             }
-            d := s.l.lookup(m, name.name) else return null
+            d := s.l.lookup(m, name.name) or return null;
             if not s.decl_visible(d, module) { return null }
-            s.note_use_from(d, module)
+            s.note_use_from(d, module);
             return NamedDecl(decl: d, span: name.span)
         }
-        _ => return null
+        _ => return null,
     }
 }
 
 /// True if `e` is a name whose declaration has errors (already reported).
 names_error :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Load {
-    .Ident(id) := e.kind else return false
-    d := s.lookup_module_name(module, id.name) else return false
+    .Ident(id) := e.kind else return false;
+    d := s.lookup_module_name(module, id.name) or return false;
     return s.resolve_decl(d) is .Error
 }
 
@@ -582,27 +582,27 @@ names_error :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> bool needs Loa
 /// array `[E]T` (§5.6). A compile-time value parameter is a length.
 pub length_is_type :: fn(s: ^Sema, module: usize, len: ^const ast.Expr) -> bool needs Load {
     match len.kind {
-        .Ident(id) => return s.value_param(id.name) is null and s.names_type(module, id.name)
-        .Field(_) => return s.syntax_is_type(module, len, 0)
-        _ => return false
+        .Ident(id) => return s.value_param(id.name) is null and s.names_type(module, id.name),
+        .Field(_) => return s.syntax_is_type(module, len, 0),
+        _ => return false,
     }
 }
 
 /// `[E]T` for the type `index` written as the length (§5.6): `E` must be an enum.
 enum_array_type :: fn(s: ^Sema, index, elem: Ty, span: source.Span) -> Ty needs Alloc {
-    tys := &s.tys
+    tys := &s.tys;
     if tys.is_error(index) or tys.is_error(elem) { return tys.error() }
     if tys.kind(index) is .Param(_) {
-        s.error(span, str.format("an array indexed by a type needs a concrete enum type, not the type parameter `{}`", s.show(index)))
+        s.error(span, str.format("an array indexed by a type needs a concrete enum type, not the type parameter `{}`", s.show(index)));
         return tys.error()
     }
-    u := s.union_variants(index) else {
-        s.error(span, str.format("an array length is a constant `usize` or an enum type (`[E]T`), and `{}` is not an enum", s.show(index)))
+    u := s.union_variants(index) or {
+        s.error(span, str.format("an array length is a constant `usize` or an enum type (`[E]T`), and `{}` is not an enum", s.show(index)));
         return tys.error()
-    }
+    };
     for v in u.variants {
         if v.payload is not null {
-            s.error(span, str.format("an array can be indexed only by an enum, and `{}` has a variant with a payload (`{}`)", s.show(index), v.name))
+            s.error(span, str.format("an array can be indexed only by an enum, and `{}` has a variant with a payload (`{}`)", s.show(index), v.name));
             return tys.error()
         }
     }
@@ -610,22 +610,22 @@ enum_array_type :: fn(s: ^Sema, index, elem: Ty, span: source.Span) -> Ty needs 
 }
 
 /// The length of an array type.
-pub ArrayLen :: union {
-    Known: u64
+pub ArrayLen :: enum {
+    Known(u64),
     /// Depends on compile-time value parameters: a `Param` or a `LenExpr` (§16.5).
-    Param: Ty
+    Param(Ty),
     /// An error was reported.
-    Failed
+    Failed,
 }
 
 /// Evaluates the length of an array type `[len]T`.
 pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen needs Load {
     // `[N]T` with `N` a compile-time value parameter (§16.5).
     if .Ident(id) := e.kind {
-        if pid := s.value_param(id.name) {
-            .Value(t) := s.params[pid].kind else return .Failed
+        if pid? := s.value_param(id.name) {
+            .Value(t) := s.params[pid].kind else return .Failed;
             if not s.tys.is_integer(t) {
-                s.error(e.span, str.format("`{}` is not an integer, so it cannot be an array length", id.name))
+                s.error(e.span, str.format("`{}` is not an integer, so it cannot be an array length", id.name));
                 return .Failed
             }
             return .Param(s.tys.param(pid))
@@ -634,20 +634,20 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
     match s.try_untyped(module, e) {
         .Ok(v) => {
             if .Int(i) := v {
-                if n := i.to_u64() { return .Known(n) }
-                s.error(e.span, str.format("array length {} is out of range", i.to_decimal()))
+                if n? := i.to_u64() { return .Known(n) }
+                s.error(e.span, str.format("array length {} is out of range", i.to_decimal()));
                 return .Failed
             }
-            s.error(e.span, str.format("expected an integer array length, found a {}", describe(&v)))
+            s.error(e.span, str.format("expected an integer array length, found a {}", describe(&v)));
             return .Failed
         }
-        .Failed => return .Failed
+        .Failed => return .Failed,
         null => {
             // A typed constant expression, evaluated now (§7.15).
-            hook := s.length_hook else {
-                s.unsupported(e.span, "array lengths that are typed constant expressions")
+            hook := s.length_hook or {
+                s.unsupported(e.span, "array lengths that are typed constant expressions");
                 return .Failed
-            }
+            };
             return hook(s, module, e)
         }
     }
@@ -657,12 +657,12 @@ pub array_len :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> ArrayLen nee
 /// these arguments (§16.5), such as `[N - 1]T` with `N` = 0.
 pub check_len_exprs :: fn(s: ^Sema, map: []const Subst, at: ?source.Span) needs Load {
     for i in 0..s.len_exprs.len {
-        le := s.len_exprs[i]
+        le := s.len_exprs[i];
         if not s.len_params_bound(le.t, map) or not s.tys.is_error(s.subst(le.t, map)) { continue }
-        names := list(string)
-        s.len_param_names(le.t, map, &names)
-        d := diag.error(le.span, str.format("the array length `{}` overflows or divides by zero with {} (§16.5)", s.show(le.t), str.join(names.items, ", ")))
-        if a := at { d.add_label(a, "instantiated here") }
+        names := list(string);
+        s.len_param_names(le.t, map, &names);
+        d := diag.error(le.span, str.format("the array length `{}` overflows or divides by zero with {} (§16.5)", s.show(le.t), str.join(names.items, ", ")));
+        if a? := at { d.add_label(a, "instantiated here") }
         s.emit(d)
     }
 }
@@ -679,8 +679,8 @@ len_params_bound :: fn(s: ^Sema, t: Ty, map: []const Subst) -> bool {
             }
             return false
         }
-        .LenExpr(_, a, b) => return s.len_params_bound(a, map) and s.len_params_bound(b, map)
-        _ => return true
+        .LenExpr(_, a, b) => return s.len_params_bound(a, map) and s.len_params_bound(b, map),
+        _ => return true,
     }
 }
 
@@ -689,12 +689,12 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
     match s.tys.kind(t) {
         .Param(p) => for m in map {
             if m.param is p {
-                n: string = str.format("`{}` = {}", s.tys.param_name(p), s.show(m.ty))
+                n: string = str.format("`{}` = {}", s.tys.param_name(p), s.show(m.ty));
                 if n not in out { out.push(n) }
             }
         }
         .LenExpr(_, a, b) => {
-            s.len_param_names(a, map, out)
+            s.len_param_names(a, map, out);
             s.len_param_names(b, map, out)
         }
         _ => {}
@@ -704,80 +704,80 @@ len_param_names :: fn(s: ^Sema, t: Ty, map: []const Subst, out: ^List(string)) n
 /// The arguments of `G(args)`, in parameter order: positional, then named, then defaults
 /// (§16.4).
 generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const ast.Arg, span: source.Span) -> ?[]Ty needs Load {
-    info := s.adts[template]
-    params := info.params
-    name := info.name
+    info := s.adts[template];
+    params := info.params;
+    name := info.name;
     // The argument expressions, copied: a pattern binds a copy of a payload.
-    given := list(?ast.Expr)
+    given := list(?ast.Expr);
     for _ in params { given.push(null) }
-    next: usize = 0
+    next: usize = 0;
     for a in args {
-        i: usize = 0
-        ep: ?ast.Expr = null
+        i: usize = 0;
+        ep: ?ast.Expr = null;
         match a.kind {
             .Positional(x) => {
-                i = next
-                next += 1
+                i = next;
+                next += 1;
                 ep = x
             }
             .Named(n, x) => {
-                found: ?usize = null
+                found: ?usize = null;
                 for j, p in enumerate(params) {
                     if s.tys.param_name(p) is n.name {
-                        found = j
+                        found = j;
                         break
                     }
                 }
-                i = found else {
-                    s.error(n.span, str.format("`{}` has no parameter named `{}`", name, n.name))
+                i = found or {
+                    s.error(n.span, str.format("`{}` has no parameter named `{}`", name, n.name));
                     return null
-                }
+                };
                 ep = x
             }
             .Spread(_) => {
-                s.error(a.span, "a spread argument cannot instantiate a generic type")
+                s.error(a.span, "a spread argument cannot instantiate a generic type");
                 return null
             }
         }
         if i >= params.len {
-            s.error(span, str.format("`{}` takes {} argument(s)", name, params.len))
+            s.error(span, str.format("`{}` takes {} argument(s)", name, params.len));
             return null
         }
         if given[i] is not null {
-            s.error(a.span, str.format("the parameter `{}` is given twice", s.tys.param_name(params[i])))
+            s.error(a.span, str.format("the parameter `{}` is given twice", s.tys.param_name(params[i])));
             return null
         }
         given[i] = ep
     }
-    out := list(Ty)
+    out := list(Ty);
     for i, pid in enumerate(params) {
-        ep: ?ast.Expr = null
-        m := module
-        if g := given[i] {
+        ep: ?ast.Expr = null;
+        m := module;
+        if g? := given[i] {
             ep = g
-        } else if d := info.param_defaults[i] {
+        } else if d? := info.param_defaults[i] {
             // A default is written in the module that declares the type.
-            ep = d^
+            ep = d^;
             m = info.module
         } else if s.params[pid].kind is .Effects {
             // An effect-set parameter left out is empty (§16.6).
-            out.push(s.tys.intern(.Effects(types.empty_effects())))
+            out.push(s.tys.intern(.Effects(types.empty_effects())));
             continue
         } else {
-            s.error(span, str.format("missing argument for the parameter `{}` of `{}`", s.tys.param_name(pid), name))
+            s.error(span, str.format("missing argument for the parameter `{}` of `{}`", s.tys.param_name(pid), name));
             return null
         }
-        ex := ep else return null
-        e := &ex
+        ex := ep or return null;
+        e := &ex;
         t := match s.params[pid].kind {
             .Value(vt) => {
-                map := list(Subst)
+                map := list(Subst);
                 for j, q in enumerate(params[0..out.len]) { map.push(Subst(param: q, ty: out[j])) }
-                s.comptime_value(m, s.subst(vt, map.items), e) else return null
+                s.comptime_value(m, s.subst(vt, map.items), e) or return null
             }
-            .Effects => s.resolve_effect_arg(m, e)
-            .Type => s.resolve_type(m, e)
-        }
+            .Effects => s.resolve_effect_arg(m, e),
+            .Type => s.resolve_type(m, e),
+        };
         if s.tys.is_error(t) { return null }
         out.push(t)
     }
@@ -788,23 +788,23 @@ generic_type_args :: fn(s: ^Sema, module: usize, template: u32, args: []const as
 /// type-level value. A compile-time parameter in scope is passed on as it is.
 pub comptime_value :: fn(s: ^Sema, module: usize, ty: Ty, e: ^const ast.Expr) -> ?Ty needs Load {
     if .Ident(id) := e.kind {
-        if pid := s.value_param(id.name) {
-            .Value(have) := s.params[pid].kind else return null
+        if pid? := s.value_param(id.name) {
+            .Value(have) := s.params[pid].kind else return null;
             if have is not ty and ty is not s.tys.optional(have) {
-                s.error(e.span, str.format("expected a compile-time `{}`, found `{}` of type `{}`", s.show(ty), id.name, s.show(have)))
+                s.error(e.span, str.format("expected a compile-time `{}`, found `{}` of type `{}`", s.show(ty), id.name, s.show(have)));
                 return null
             }
             return s.tys.param(pid)
         }
     }
-    if key := s.const_key_of(module, e, ty) { return s.tys.intern(.Value(key)) }
-    if hook := s.eval_hook and not s.tys.has_param(ty) {
-        id := hook(s, module, e, ty, "<argument>", e.span) else return null
-        cell := s.consts[id].cell else return null
-        key := s.value_key(cell.v, ty, e.span) else return null
+    if key? := s.const_key_of(module, e, ty) { return s.tys.intern(.Value(key)) }
+    if hook? := s.eval_hook and not s.tys.has_param(ty) {
+        id := hook(s, module, e, ty, "<argument>", e.span) or return null;
+        cell := s.consts[id].cell or return null;
+        key := s.value_key(cell.v, ty, e.span) or return null;
         return s.tys.intern(.Value(key))
     }
-    s.unsupported(e.span, "this compile-time argument")
+    s.unsupported(e.span, "this compile-time argument");
     return null
 }
 
@@ -815,14 +815,14 @@ const_key_of :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?type
         if .Optional(inner) := s.tys.kind(ty) and s.is_nullable_pointer(inner) { return .Null }
         return null
     }
-    if f := s.fn_ref(module, e, ty) { return .Fn(f, s.fns[f].name) }
+    if f? := s.fn_ref(module, e, ty) { return .Fn(f, s.fns[f].name) }
     if s.tys.has_param(ty) { return null }
     // A string literal is keyed by its contents.
-    x := e
+    x := e;
     while .Paren(inner) := x.kind { x = inner }
     if .Str(lit) := x.kind and lit.kind is not .C and ty is s.tys.string_ty() { return .Str(lit.bytes) }
-    r := s.untyped_if_plain(module, e) else return null
-    .Ok(v) := r else return null
+    r := s.untyped_if_plain(module, e) or return null;
+    .Ok(v) := r else return null;
     match v {
         .Int(i) => {
             if not s.tys.is_integer(ty) or not s.int_fits(i, ty) { return null }
@@ -830,44 +830,44 @@ const_key_of :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?type
         }
         .Bool(b) => {
             if s.tys.kind(ty) is not .Bool { return null }
-            bytes := list(u8)
-            bytes.push(if b { 1 } else { 0 })
+            bytes := list(u8);
+            bytes.push(if b { 1 } else { 0 });
             return .Bytes(ty, bytes.items)
         }
-        _ => return null
+        _ => return null,
     }
 }
 
 /// The function that `e` names, if it is one whose function pointer type is `ty` (or the
 /// pointer type an optional `ty` holds).
 fn_ref :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, ty: Ty) -> ?u32 needs Load {
-    want := ty
+    want := ty;
     if .Optional(inner) := s.tys.kind(ty) { want = inner }
-    .FnPtr(sig) := s.tys.kind(want) else return null
-    d: usize = 0
-    f: u32 = 0
+    .FnPtr(sig) := s.tys.kind(want) else return null;
+    d: usize = 0;
+    f: u32 = 0;
     match e.kind {
         .Ident(id) => {
-            if g := s.local_fn(id.name) {
+            if g? := s.local_fn(id.name) {
                 f = g
             } else {
-                d = s.lookup_module_name(module, id.name) else return null
-                .Fn(g) := s.resolve_decl(d) else return null
+                d = s.lookup_module_name(module, id.name) or return null;
+                .Fn(g) := s.resolve_decl(d) else return null;
                 f = g
             }
         }
         .Field(base, name) => {
-            m := s.module_named(module, base) else return null
-            d = s.l.lookup(m, name.name) else return null
+            m := s.module_named(module, base) or return null;
+            d = s.l.lookup(m, name.name) or return null;
             if not s.decl_visible(d, module) { return null }
-            .Fn(g) := s.resolve_decl(d) else return null
+            .Fn(g) := s.resolve_decl(d) else return null;
             f = g
         }
-        _ => return null
+        _ => return null,
     }
-    info := &s.fns[f]
+    info := &s.fns[f];
     if info.generics.len > 0 { return null }
-    have := s.fn_ty(info)
+    have := s.fn_ty(info);
     if s.tys.intern(.FnPtr(have)) is not s.tys.intern(.FnPtr(sig)) { return null }
     return f
 }
@@ -884,44 +884,44 @@ pub hoist_prefix :: fn(e: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
 /// its start.
 push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
     base := match inner.kind {
-        .Index(b, _), .Field(b, _), .OptLink(b), .Unwrap(b), .Deref(b) => b
-        .TupleField(b, _, _) => b
-        .Slice(x) => x.base
+        .Index(b, _) => .Field(b, _) => .OptLink(b) => .Unwrap(b) => .Deref(b) => b,
+        .TupleField(b, _, _) => b,
+        .Slice(x) => x.base,
         .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return null }
-        _ => return null
-    }
-    next: ^ast.Expr = new(base^)
+        _ => return null,
+    };
+    next: ^ast.Expr = new(base^);
     if .Call(callee, _, _) := base.kind and not calls_on_value(callee) {
-        next = with_operand(prefix, base)
+        next = with_operand(prefix, base);
         next.span = prefix.span.to(base.span)
     } else {
-        down := push_down(prefix, base) else return null
+        down := push_down(prefix, base) or return null;
         next = new(down^)
     }
     kind: ast.ExprKind = match inner.kind {
-        .Index(_, i) => .Index(next, i)
-        .Field(_, name) => .Field(next, name)
-        .OptLink(_) => .OptLink(next)
-        .Unwrap(_) => .Unwrap(next)
-        .Deref(_) => .Deref(next)
-        .TupleField(_, i, at) => .TupleField(next, i, at)
-        .Slice(x) => .Slice(ast.SliceExpr(base: next, lo: x.lo, hi: x.hi, inclusive: x.inclusive))
-        .Call(_, args, trailing) => .Call(next, args, trailing)
-        _ => return null
-    }
+        .Index(_, i) => .Index(next, i),
+        .Field(_, name) => .Field(next, name),
+        .OptLink(_) => .OptLink(next),
+        .Unwrap(_) => .Unwrap(next),
+        .Deref(_) => .Deref(next),
+        .TupleField(_, i, at) => .TupleField(next, i, at),
+        .Slice(x) => .Slice(ast.SliceExpr(base: next, lo: x.lo, hi: x.hi, inclusive: x.inclusive)),
+        .Call(_, args, trailing) => .Call(next, args, trailing),
+        _ => return null,
+    };
     return new(ast.Expr(id: inner.id, kind: kind, span: inner.span))
 }
 
 /// The prefix chain `prefix` with its innermost operand replaced by `operand`.
 with_operand :: fn(prefix: ^const ast.Expr, operand: ^const ast.Expr) -> ^ast.Expr needs Alloc {
     kind: ast.ExprKind = match prefix.kind {
-        .ArrayType(a) => .ArrayType(ast.ArrayTypeExpr(len: a.len, elem: with_operand(a.elem, operand)))
-        .OptionalType(inner) => .OptionalType(with_operand(inner, operand))
-        .PtrType(c, inner) => .PtrType(c, with_operand(inner, operand))
-        .SliceType(c, inner) => .SliceType(c, with_operand(inner, operand))
-        .ManyPtrType(c, inner) => .ManyPtrType(c, with_operand(inner, operand))
-        _ => return new(operand^)
-    }
+        .ArrayType(a) => .ArrayType(ast.ArrayTypeExpr(len: a.len, elem: with_operand(a.elem, operand))),
+        .OptionalType(inner) => .OptionalType(with_operand(inner, operand)),
+        .PtrType(c, inner) => .PtrType(c, with_operand(inner, operand)),
+        .SliceType(c, inner) => .SliceType(c, with_operand(inner, operand)),
+        .ManyPtrType(c, inner) => .ManyPtrType(c, with_operand(inner, operand)),
+        _ => return new(operand^),
+    };
     return new(ast.Expr(id: prefix.id, kind: kind, span: prefix.span))
 }
 
@@ -932,12 +932,12 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
         str.format("unknown type `{}`: integer types are at most 128 bits wide (§5.2)", name)
     } else {
         str.format("unknown type `{}`", name)
-    }
-    d := diag.error(span, msg)
-    if hint := s.universe_hint(name) {
-        d.add_note(hint)
-        if edits := s.import_fix(module, name, span) {
-            last := edits[edits.len - 1].text
+    };
+    d := diag.error(span, msg);
+    if hint? := s.universe_hint(name) {
+        d.add_note(hint);
+        if edits? := s.import_fix(module, name, span) {
+            last := edits[edits.len - 1].text;
             d.add_fix_edits(str.format("write `{}`", last), edits.items)
         }
     }

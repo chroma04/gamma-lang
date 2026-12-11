@@ -48,26 +48,26 @@
 //!
 //! A channel keeps the allocator it was created with and performs no `Alloc` afterwards; it
 //! reserves its whole capacity at creation, so it never grows.
-
+// syntax: revised
 fiber :: import "std/fiber"
 queue :: import "std/collections/deque"
 
 /// A bounded first-in first-out queue of values between tasks. Once closed, sends fail
 /// and receives drain what is left.
 pub Channel :: struct(T: type) {
-    items: queue.Deque(T)
-    capacity: usize
-    closed: bool
-    receivers: fiber.Waiters
-    senders: fiber.Waiters
+    items: queue.Deque(T),
+    capacity: usize,
+    closed: bool,
+    receivers: fiber.Waiters,
+    senders: fiber.Waiters,
 }
 
 /// An open channel holding up to `capacity` (at least 1) values, using the current
 /// allocator.
 pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
-    assert(capacity >= 1, "a channel needs room for at least one value")
-    items := queue.deque(T)
-    items.reserve(capacity)
+    assert(capacity >= 1, "a channel needs room for at least one value");
+    items := queue.deque(T);
+    items.reserve(capacity);
     return Channel(T)(
         items: items, capacity: capacity, closed: false, receivers: fiber.waiters(), senders: fiber.waiters())
 }
@@ -75,8 +75,8 @@ pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
 /// Frees the channel. No task may be waiting on it.
 #invalidates(c)
 pub deinit :: fn(T: type, c: ^Channel(T)) {
-    c.receivers.deinit()
-    c.senders.deinit()
+    c.receivers.deinit();
+    c.senders.deinit();
     c.items.deinit()
 }
 
@@ -86,7 +86,7 @@ pub send :: fn(T: type, E: effects, c: ^Channel(T), x: T) -> bool needs fiber.Sc
     if c.closed { return false }
     // The buffer was reserved at full capacity, so this never allocates.
     with trapping(c.items.allocator()) { c.items.push_back(x) }
-    _ = c.receivers.wake()
+    _ = c.receivers.wake();
     return true
 }
 
@@ -94,8 +94,8 @@ pub send :: fn(T: type, E: effects, c: ^Channel(T), x: T) -> bool needs fiber.Sc
 /// channel is closed and drained.
 pub recv :: fn(T: type, E: effects, c: ^Channel(T)) -> ?T needs fiber.Sched(E) {
     while c.items.is_empty() and not c.closed { fiber.Sched.park(&c.receivers) }
-    x := c.items.pop_front() else return null
-    _ = c.senders.wake()
+    x := c.items.pop_front() or return null;
+    _ = c.senders.wake();
     return x
 }
 
@@ -104,21 +104,21 @@ pub try_send :: fn(T: type, c: ^Channel(T), x: T) -> bool {
     if c.closed or c.items.len() is c.capacity { return false }
     // The buffer was reserved at full capacity, so this never allocates.
     with trapping(c.items.allocator()) { c.items.push_back(x) }
-    _ = c.receivers.wake()
+    _ = c.receivers.wake();
     return true
 }
 
 /// Receives a value if one is waiting right now.
 pub try_recv :: fn(T: type, c: ^Channel(T)) -> ?T {
-    x := c.items.pop_front() else return null
-    _ = c.senders.wake()
+    x := c.items.pop_front() or return null;
+    _ = c.senders.wake();
     return x
 }
 
 /// Closes the channel and wakes every task waiting on it: senders then fail, and
 /// receivers get the values still in it, then `null`. Closing twice is allowed.
 pub close :: fn(T: type, c: ^Channel(T)) {
-    c.closed = true
+    c.closed = true;
     while c.receivers.wake() {}
     while c.senders.wake() {}
 }

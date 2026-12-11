@@ -13,169 +13,169 @@
 // The operations that read the bytes of the frame or of memory as words assume a
 // little-endian target and host (`Machine.word_locals`); elsewhere they are left to
 // `vm_free`.
-
+// syntax: revised
 /// The operation of a `Bc`. Registers are named by the fields `a`, `b` and `c`.
-BcOp :: union {
+BcOp :: enum {
     /// Run from the `Ins`: by `vm_free`, or by `vm_framed` if it needs the frame.
-    Free
-    Framed
+    Free,
+    Framed,
     /// `a = b`; `a = b | c << 32` (a constant).
-    Mov
-    K
+    Mov,
+    K,
     /// `a = b op c` on 64-bit integers: checked signed, checked unsigned, wrapping.
-    AddI
-    SubI
-    MulI
-    AddU
-    SubU
-    MulU
-    AddW
-    SubW
-    MulW
+    AddI,
+    SubI,
+    MulI,
+    AddU,
+    SubU,
+    MulU,
+    AddW,
+    SubW,
+    MulW,
     /// The same on integers of `w` bits (at most 32): checked signed, checked unsigned,
     /// wrapping.
-    AddS
-    SubS
-    MulS
-    AddN
-    SubN
-    MulN
-    AddM
-    SubM
-    MulM
+    AddS,
+    SubS,
+    MulS,
+    AddN,
+    SubN,
+    MulN,
+    AddM,
+    SubM,
+    MulM,
     /// `a = b op c` on `f64`s.
-    AddF
-    SubF
-    MulF
-    DivF
-    And
-    Or
-    Xor
+    AddF,
+    SubF,
+    MulF,
+    DivF,
+    And,
+    Or,
+    Xor,
     /// `a += b | c << 32`.
-    AddK
+    AddK,
     /// `a = (b is 0)`.
-    Not
+    Not,
     /// `a = b` truncated to `w` bits; `a = b` sign-extended from `f` bits, truncated to `w`.
-    Mask
-    Sext
+    Mask,
+    Sext,
     /// `a = (b < c)` and `a = (b <= c)`: unsigned, signed 64-bit, signed of `w` bits, `f64`.
-    LtU
-    LeU
-    LtI
-    LeI
-    LtS
-    LeS
-    LtF
-    LeF
+    LtU,
+    LeU,
+    LtI,
+    LeI,
+    LtS,
+    LeS,
+    LtF,
+    LeF,
     /// `a = (b is c)`, `a = (b is not c)` on words that are equal when their bits are.
-    Eq
-    Ne
+    Eq,
+    Ne,
     /// Jumps to `c` unless `a < b` (`a <= b`), compared as above.
-    JLtU
-    JLeU
-    JLtI
-    JLeI
-    JLtS
-    JLeS
-    JLtF
-    JLeF
+    JLtU,
+    JLeU,
+    JLtI,
+    JLeI,
+    JLtS,
+    JLeS,
+    JLtF,
+    JLeF,
     /// Jumps to `c` if `a is b` (`JEq`) or if `a is not b` (`JNe`).
-    JEq
-    JNe
+    JEq,
+    JNe,
     /// Jumps to `a`; to `c` if register `a` is zero (`Jz`) or not (`Jnz`); `Loop` jumps
     /// back to `a` where no other thread is waiting to run.
-    Jmp
-    Jz
-    Jnz
-    Loop
+    Jmp,
+    Jz,
+    Jnz,
+    Loop,
     /// `a` = the word of 1, 2, 4 or 8 bytes at offset `b` of the frame's storage.
-    Fr1
-    Fr2
-    Fr4
-    Fr8
+    Fr1,
+    Fr2,
+    Fr4,
+    Fr8,
     /// Writes register `b` to the 1, 2, 4 or 8 bytes at offset `a` of the frame's storage.
-    FrSet1
-    FrSet2
-    FrSet4
-    FrSet8
+    FrSet1,
+    FrSet2,
+    FrSet4,
+    FrSet8,
     /// `a` = the word of `f` bytes at offset `b` plus register `c` of the frame's storage;
     /// writes register `c` to the `f` bytes at offset `a` plus register `b`.
-    FrD
-    FrSetD
+    FrD,
+    FrSetD,
     /// `a` = the word of 1, 2, 4 or 8 bytes at the address in `b` plus `c`, aligned to `w`.
-    Ld1
-    Ld2
-    Ld4
-    Ld8
+    Ld1,
+    Ld2,
+    Ld4,
+    Ld8,
     /// Writes register `b` to the 1, 2, 4 or 8 bytes at the address in `a` plus `c`.
-    St1
-    St2
-    St4
-    St8
+    St1,
+    St2,
+    St4,
+    St8,
     /// `a` = element `c` (of `f` bytes, `w` apart) of the slice whose pointer is in `b`
     /// and whose length is in the register after it; `SliceSt` writes register `b` to
     /// element `c` of the slice in `a` and the register after it.
-    SliceLd
-    SliceSt
+    SliceLd,
+    SliceSt,
     /// `a` = element `c` (of `f` bytes, `w` apart) of the sequence the pointer in `b`
     /// starts, unchecked; `StepSt` writes register `b` to element `c` of the one in `a`.
-    StepLd
-    StepSt
+    StepLd,
+    StepSt,
     /// The address of element `b`, `c` bytes apart, of the many-pointer in `a`, unchecked.
-    PtrIdx
+    PtrIdx,
     /// `a = b >> c` on unsigned (`ShrU`) or signed (`ShrS`) integers of `w` bits, and
     /// `a = b << c` wrapping (`ShlM`) or checked unsigned (`ShlN`), where `c` is below `w`.
-    ShrU
-    ShrS
-    ShlM
-    ShlN
+    ShrU,
+    ShrS,
+    ShlM,
+    ShlN,
     /// `a = b / c` and `a = b % c` on unsigned integers, or on signed integers of `w` bits.
-    DivU
-    RemU
-    DivS
-    RemS
+    DivU,
+    RemU,
+    DivS,
+    RemS,
     /// `a` = the word of `f` bytes at offset `c` of local `b` of the captured frame
     /// (`Code.env_reg`), where it is in that frame's storage; `UpSet` writes register `b`
     /// to the `f` bytes at offset `c` of its local `a`.
-    Up
-    UpSet
+    Up,
+    UpSet,
     /// `a` = the address of an addressed local, kept in register `c` once it has memory
     /// (`Code.hidden`).
-    LocalAddrH
+    LocalAddrH,
     /// Writes to offset `a` of the frame's storage the slice from the register in the low
     /// half of `c` to the one in its high half (inclusive if `f` has bit 2) of the elements
     /// `w` bytes apart at the address in `b`; with bit 1 of `f`, the register after `b`
     /// holds the length the bounds are checked against.
-    SliceMake
+    SliceMake,
     /// Leaves the loop (to trap) if register `a` has any of the bits `b`.
-    AlignChk
+    AlignChk,
     /// Leaves the loop (to trap) unless `a < b`: a bounds check. `Rng`: unless `a <= b`
     /// (`a <= b + 1` if `f & 2`) and, if `f & 1`, `b <= c`: the bounds of a slicing.
-    Bnd
-    Rng
+    Bnd,
+    Rng,
     /// Copies the `w` bytes aligned to 2 to the power `f` at the address in `b` plus `c` to
     /// offset `a` of the frame's storage; `MemPut` copies those at offset `b` to the
     /// address in `a` plus `c`.
-    MemGet
-    MemPut
+    MemGet,
+    MemPut,
     /// Copies `c` bytes of the frame's storage from offset `b` to offset `a`; zeroes `b`
     /// bytes at offset `a`.
-    CopySlot
-    ZeroSlot
+    CopySlot,
+    ZeroSlot,
     /// The call of the `Ins`: made in the loop if the callee needs no frame.
-    Call
-    RetW
-    Ret
-    RetSlot
+    Call,
+    RetW,
+    Ret,
+    RetSlot,
 }
 
 Bc :: struct {
-    op: BcOp
-    f: u8
-    w: u16
-    a: u32
-    b: u32
-    c: u32
+    op: BcOp,
+    f: u8,
+    w: u16,
+    a: u32,
+    b: u32,
+    c: u32,
 }
 
 /// A body running in the machine's loop: the one the loop was entered for, or the callee
@@ -183,27 +183,27 @@ Bc :: struct {
 /// its storage and is released with it.
 CallRec :: struct {
     /// The record of its caller (`null` for the body the loop was entered for).
-    prev: ?^CallRec
-    code: ^Code
-    regs: [^]u64
+    prev: ?^CallRec,
+    code: ^Code,
+    regs: [^]u64,
     /// Where its result goes.
-    dst: []u8
+    dst: []u8,
     /// Its frame (`null` for a body without one) and its handler context, now and when it
     /// started.
-    fr: ?^Frame
-    cx: u32
-    base_cx: u32
+    fr: ?^Frame,
+    cx: u32,
+    base_cx: u32,
     /// While it calls: the index of the call; when it resumes: of its next instruction.
-    pc: usize
+    pc: usize,
     /// As a callee: its function, the caller's register its result goes to from `buf`
     /// (`NO_REG`: none) and the scratch memory before the call.
-    f: u32
-    ret_reg: u32
-    buf: [8]u8
-    mark: Mark
+    f: u32,
+    ret_reg: u32,
+    buf: [8]u8,
+    mark: Mark,
     /// For a sub-code (`Code.sub`): the height of the frame's deferred statements when it
     /// started.
-    dbase: usize = 0
+    dbase: usize = 0,
 }
 
 /// What the call of an instruction needs, worked out when it first runs (`vm_site`), for
@@ -214,29 +214,29 @@ CallSite :: struct {
     /// `vm_push_rec` makes; 3: a perform, whose handler is worked out for each context it
     /// runs in (`vm_perform_site`): the common call while `callee` is not `null`; 4: a
     /// call of a function value, worked out for each function it calls (`vm_value_site`).
-    state: u8
+    state: u8,
     /// Where the result goes: 0 the record's buffer (then to register `ret_reg`, if any),
     /// 1 the caller's slot at `out_at`, 2 the caller's own result.
-    out_kind: u8
-    f: u32
-    ret_reg: u32
-    out_at: u32
-    out_size: u32
-    callee: ?^Code
-    frame_size: usize
-    moves: []Move
+    out_kind: u8,
+    f: u32,
+    ret_reg: u32,
+    out_at: u32,
+    out_size: u32,
+    callee: ?^Code,
+    frame_size: usize,
+    moves: []Move,
     /// For a perform: the context the handler was worked out for (`cx`, with its `gen`),
     /// the frame its clause captures, the context the clause runs in and the value of a
     /// handler declaration, which goes to the parameter at offset `self_off`.
-    cx: u32 = 0
-    gen: u64 = 0
-    env: ?^Frame = null
-    callee_cx: u32 = 0
-    self_: ?[]u8 = null
-    self_off: u32 = 0
+    cx: u32 = 0,
+    gen: u64 = 0,
+    env: ?^Frame = null,
+    callee_cx: u32 = 0,
+    self_: ?[]u8 = null,
+    self_off: u32 = 0,
     /// For a call of a function value: the site as worked out for the function called
     /// before this one.
-    alt: ?^CallSite = null
+    alt: ?^CallSite = null,
 }
 
 /// How an argument reaches the callee's storage: `kind` 0 copies the caller's register
@@ -244,10 +244,10 @@ CallSite :: struct {
 /// caller's storage to offset `dst` of the callee's; 2 writes the caller's register `src`
 /// to the `size` bytes at offset `dst`.
 Move :: struct {
-    kind: u8
-    src: u32
-    dst: u32
-    size: u32
+    kind: u8,
+    src: u32,
+    dst: u32,
+    size: u32,
 }
 
 /// The `CallRec.ret_reg` of a call whose result goes elsewhere than to a register.
@@ -271,27 +271,27 @@ st1 :: fn(p: [^]u8, v: u64) { p[0] = v.to(u8) }
 
 #inline
 st2 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.wrap(u8)
+    p[0] = v.wrap(u8);
     p[1] = (v >> 8).wrap(u8)
 }
 
 #inline
 st4 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.wrap(u8)
-    p[1] = (v >> 8).wrap(u8)
-    p[2] = (v >> 16).wrap(u8)
+    p[0] = v.wrap(u8);
+    p[1] = (v >> 8).wrap(u8);
+    p[2] = (v >> 16).wrap(u8);
     p[3] = (v >> 24).wrap(u8)
 }
 
 #inline
 st8 :: fn(p: [^]u8, v: u64) {
-    p[0] = v.wrap(u8)
-    p[1] = (v >> 8).wrap(u8)
-    p[2] = (v >> 16).wrap(u8)
-    p[3] = (v >> 24).wrap(u8)
-    p[4] = (v >> 32).wrap(u8)
-    p[5] = (v >> 40).wrap(u8)
-    p[6] = (v >> 48).wrap(u8)
+    p[0] = v.wrap(u8);
+    p[1] = (v >> 8).wrap(u8);
+    p[2] = (v >> 16).wrap(u8);
+    p[3] = (v >> 24).wrap(u8);
+    p[4] = (v >> 32).wrap(u8);
+    p[5] = (v >> 40).wrap(u8);
+    p[6] = (v >> 48).wrap(u8);
     p[7] = (v >> 56).wrap(u8)
 }
 
@@ -315,7 +315,7 @@ vm_view :: fn(m: ^const Machine, addr: u64, size: u64, align: u64, write: bool) 
 
 /// The exponent of the power of two `v`.
 log2 :: fn(v: u32) -> u8 {
-    k: u8 = 0
+    k: u8 = 0;
     while (u32(1) << u32(k)) < v { k += 1 }
     return k
 }
@@ -341,10 +341,10 @@ bc_align :: fn(v: u32) -> bool => v > 0 and v <= 0x8000 and v & (v - 1) is 0
 /// the operands. `r` is the third operand (the result's register or the jump's target),
 /// which the jumps have last and the others first.
 bc_cmp :: fn(op: tir.BinOp, lt: BcOp, le: BcOp, jump: bool, a: u32, b: u32, r: u32, w: u16) -> Bc {
-    swap := op is .Gt or op is .Ge
-    which := if op is .Lt or op is .Gt { lt } else { le }
-    x := if swap { b } else { a }
-    y := if swap { a } else { b }
+    swap := op is .Gt or op is .Ge;
+    which := if op is .Lt or op is .Gt { lt } else { le };
+    x := if swap { b } else { a };
+    y := if swap { a } else { b };
     if jump { return Bc(op: which, f: 0, w: w, a: x, b: y, c: r) }
     return Bc(op: which, f: 0, w: w, a: r, b: x, c: y)
 }
@@ -353,65 +353,65 @@ bc_cmp :: fn(op: tir.BinOp, lt: BcOp, le: BcOp, jump: bool, a: u32, b: u32, r: u
 /// as little-endian words.
 bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
     match i^ {
-        .Const(r, v) => return bc3(.K, r, (v & 0xFFFF_FFFF).wrap(u32), (v >> 32).wrap(u32))
-        .Mov(r, x) => return bc3(.Mov, r, x, 0)
+        .Const(r, v) => return bc3(.K, r, (v & 0xFFFF_FFFF).wrap(u32), (v >> 32).wrap(u32)),
+        .Mov(r, x) => return bc3(.Mov, r, x, 0),
         .Arith64(x) => {
-            op := if x.wrap { pick(x.op, .AddW, .SubW, .MulW) } else if x.signed { pick(x.op, .AddI, .SubI, .MulI) } else { pick(x.op, .AddU, .SubU, .MulU) }
+            op := if x.wrap { pick(x.op, .AddW, .SubW, .MulW) } else if x.signed { pick(x.op, .AddI, .SubI, .MulI) } else { pick(x.op, .AddU, .SubU, .MulU) };
             return bc3(op, x.r, x.a, x.b)
         }
         .Arith32(x) => {
-            op := if x.wrap { pick(x.op, .AddM, .SubM, .MulM) } else if x.signed { pick(x.op, .AddS, .SubS, .MulS) } else { pick(x.op, .AddN, .SubN, .MulN) }
+            op := if x.wrap { pick(x.op, .AddM, .SubM, .MulM) } else if x.signed { pick(x.op, .AddS, .SubS, .MulS) } else { pick(x.op, .AddN, .SubN, .MulN) };
             return Bc(op: op, f: 0, w: x.bits.to(u16), a: x.r, b: x.a, c: x.b)
         }
         .FloatOp(x) => {
             if not x.wide { return bc_free() }
             op: BcOp = match x.op {
-                .Add(_) => .AddF
-                .Sub(_) => .SubF
-                .Mul(_) => .MulF
-                _ => .DivF
-            }
+                .Add(_) => .AddF,
+                .Sub(_) => .SubF,
+                .Mul(_) => .MulF,
+                _ => .DivF,
+            };
             return bc3(op, x.r, x.a, x.b)
         }
-        .Bit(op, r, a, b) => return bc3(if op is 0 { BcOp.And } else if op is 1 { .Or } else { .Xor }, r, a, b)
-        .AddK(r, k) => return bc3(.AddK, r, (k & 0xFFFF_FFFF).wrap(u32), (k >> 32).wrap(u32))
-        .Not(r, x) => return bc3(.Not, r, x, 0)
+        .Bit(op, r, a, b) => return bc3(if op is 0 { BcOp.And } else if op is 1 { .Or } else { .Xor }, r, a, b),
+        .AddK(r, k) => return bc3(.AddK, r, (k & 0xFFFF_FFFF).wrap(u32), (k >> 32).wrap(u32)),
+        .Not(r, x) => return bc3(.Not, r, x, 0),
         .IntConv(x) => {
             if x.op is .Sat { return bc_free() }
             if x.from.signed { return Bc(op: .Sext, f: x.from.bits.to(u8), w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0) }
             return Bc(op: .Mask, f: 0, w: x.to.bits.to(u16), a: x.r, b: x.a, c: 0)
         }
         .Cmp(x) => match x.how {
-            .Unsigned => return bc_cmp(x.op, .LtU, .LeU, false, x.a, x.b, x.r, 0)
+            .Unsigned => return bc_cmp(x.op, .LtU, .LeU, false, x.a, x.b, x.r, 0),
             .Signed(bits) => {
                 if bits is 64 { return bc_cmp(x.op, .LtI, .LeI, false, x.a, x.b, x.r, 0) }
                 return bc_cmp(x.op, .LtS, .LeS, false, x.a, x.b, x.r, bits.to(u16))
             }
-            .F64 => return bc_cmp(x.op, .LtF, .LeF, false, x.a, x.b, x.r, 0)
-            _ => return bc_free()
+            .F64 => return bc_cmp(x.op, .LtF, .LeF, false, x.a, x.b, x.r, 0),
+            _ => return bc_free(),
         }
         .JCmp(x) => match x.how {
-            .Unsigned => return bc_cmp(x.op, .JLtU, .JLeU, true, x.a, x.b, x.to, 0)
+            .Unsigned => return bc_cmp(x.op, .JLtU, .JLeU, true, x.a, x.b, x.to, 0),
             .Signed(bits) => {
                 if bits is 64 { return bc_cmp(x.op, .JLtI, .JLeI, true, x.a, x.b, x.to, 0) }
                 return bc_cmp(x.op, .JLtS, .JLeS, true, x.a, x.b, x.to, bits.to(u16))
             }
-            .F64 => return bc_cmp(x.op, .JLtF, .JLeF, true, x.a, x.b, x.to, 0)
-            _ => return bc_free()
+            .F64 => return bc_cmp(x.op, .JLtF, .JLeF, true, x.a, x.b, x.to, 0),
+            _ => return bc_free(),
         }
         .EqW(x) => match x.how {
-            .Unsigned, .Signed(_) => return bc3(if x.negated { BcOp.Ne } else { .Eq }, x.r, x.a, x.b)
-            _ => return bc_free()
+            .Unsigned => .Signed(_) => return bc3(if x.negated { BcOp.Ne } else { .Eq }, x.r, x.a, x.b),
+            _ => return bc_free(),
         }
         // It jumps if the words' equality is `negated`.
         .JEq(x) => match x.how {
-            .Unsigned, .Signed(_) => return bc3(if x.negated { BcOp.JEq } else { .JNe }, x.a, x.b, x.to)
-            _ => return bc_free()
+            .Unsigned => .Signed(_) => return bc3(if x.negated { BcOp.JEq } else { .JNe }, x.a, x.b, x.to),
+            _ => return bc_free(),
         }
-        .Jmp(to) => return bc3(.Jmp, to, 0, 0)
-        .Jz(r, to) => return bc3(.Jz, r, 0, to)
-        .Jnz(r, to) => return bc3(.Jnz, r, 0, to)
-        .Loop(to) => return bc3(.Loop, to, 0, 0)
+        .Jmp(to) => return bc3(.Jmp, to, 0, 0),
+        .Jz(r, to) => return bc3(.Jz, r, 0, to),
+        .Jnz(r, to) => return bc3(.Jnz, r, 0, to),
+        .Loop(to) => return bc3(.Loop, to, 0, 0),
         .LocalAt(r, at, size) => {
             if not words or not word_size(u64(size)) { return bc_free() }
             return bc3(if size is 8 { BcOp.Fr8 } else if size is 4 { .Fr4 } else if size is 1 { .Fr1 } else { .Fr2 }, r, at, 0)
@@ -464,7 +464,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             if not fits32(x.esz) { return bc_free() }
             return bc3(.PtrIdx, x.p, x.i, x.esz.to(u32))
         }
-        .Shr(x) => return Bc(op: if x.t.signed { BcOp.ShrS } else { .ShrU }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b)
+        .Shr(x) => return Bc(op: if x.t.signed { BcOp.ShrS } else { .ShrU }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b),
         .Shl(x) => {
             if not x.wrap and x.t.signed { return bc_free() }
             return Bc(op: if x.wrap { BcOp.ShlM } else { .ShlN }, f: 0, w: x.t.bits.to(u16), a: x.r, b: x.a, c: x.b)
@@ -476,11 +476,11 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
         }
         .SliceMake(x) => {
             if not words or not fits16(u64(x.lo)) or not fits16(u64(x.hi)) or not fits16(x.esz) or (x.has_len and x.len is not x.p + 1) { return bc_free() }
-            flags: u8 = (if x.has_len { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 })
+            flags: u8 = (if x.has_len { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 });
             return Bc(op: .SliceMake, f: flags, w: x.esz.wrap(u16), a: x.at, b: x.p, c: x.lo | (x.hi << 16))
         }
-        .Bounds(ri, len, _) => return bc3(.Bnd, ri, len, 0)
-        .RangeChk(x) => return Bc(op: .Rng, f: (if x.len is not NO_REG { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 }), w: 0, a: x.lo, b: x.hi, c: if x.len is NO_REG { 0 } else { x.len })
+        .Bounds(ri, len, _) => return bc3(.Bnd, ri, len, 0),
+        .RangeChk(x) => return Bc(op: .Rng, f: (if x.len is not NO_REG { 1 } else { 0 }) | (if x.inclusive { 2 } else { 0 }), w: 0, a: x.lo, b: x.hi, c: if x.len is NO_REG { 0 } else { x.len }),
         .AlignCheck(r, align, _) => {
             if align is 0 or align & (align - 1) is not 0 or not fits32(align) { return bc_free() }
             return bc3(.AlignChk, r, (align - 1).to(u32), 0)
@@ -493,9 +493,9 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             if not fits16(u64(x.size)) or not bc_align(x.align) { return bc_free() }
             return Bc(op: .MemPut, f: log2(x.align), w: x.size.to(u16), a: x.base, b: x.at, c: x.off)
         }
-        .CopySlot(d, src, size) => return bc3(.CopySlot, d, src, size)
-        .ZeroSlot(at, size) => return bc3(.ZeroSlot, at, size, 0)
-        .Call(_), .Perform(_), .CallValue(_) => return bc3(.Call, NO_REG, 0, 0)
+        .CopySlot(d, src, size) => return bc3(.CopySlot, d, src, size),
+        .ZeroSlot(at, size) => return bc3(.ZeroSlot, at, size, 0),
+        .Call(_) => .Perform(_) => .CallValue(_) => return bc3(.Call, NO_REG, 0, 0),
         .UpvarAt(x) => {
             if not words or x.levels is not 1 or not word_size(u64(x.size)) { return bc_free() }
             return Bc(op: .Up, f: x.size.to(u8), w: 0, a: x.r, b: x.local, c: x.rel)
@@ -504,13 +504,13 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
             if not words or x.levels is not 1 or not word_size(u64(x.size)) { return bc_free() }
             return Bc(op: .UpSet, f: x.size.to(u8), w: 0, a: x.local, b: x.v, c: x.rel)
         }
-        .RetW(r) => return bc3(.RetW, r, 0, 0)
-        .Ret => return bc3(.Ret, 0, 0, 0)
-        .RetSlot(at, size) => return bc3(.RetSlot, at, size, 0)
+        .RetW(r) => return bc3(.RetW, r, 0, 0),
+        .Ret => return bc3(.Ret, 0, 0, 0),
+        .RetSlot(at, size) => return bc3(.RetSlot, at, size, 0),
         // These need the frame: its locals in memory, its deferred statements, the frames
         // it captures or its handler context.
-        .Local(_), .SetLocal(_), .LocalAddr(_), .DeferHeight(_), .Unwind(_), .CxSave(_), .CxRestore(_), .WithLit(_), .WithDecl(_), .ClosureSlot(_), .GenF(_), .Exit(_), .WithOn(_), .DeferCode(_) => return Bc(op: .Framed, f: 0, w: 0, a: 0, b: 0, c: 0)
-        _ => return bc_free()
+        .Local(_) => .SetLocal(_) => .LocalAddr(_) => .DeferHeight(_) => .Unwind(_) => .CxSave(_) => .CxRestore(_) => .WithLit(_) => .WithDecl(_) => .ClosureSlot(_) => .GenF(_) => .Exit(_) => .WithOn(_) => .DeferCode(_) => return Bc(op: .Framed, f: 0, w: 0, a: 0, b: 0, c: 0),
+        _ => return bc_free(),
     }
 }
 
@@ -518,7 +518,7 @@ bc_of :: fn(i: ^const Ins, words: bool) -> Bc {
 reads_upvars :: fn(code: ^const Code) -> bool {
     for k in 0..code.ins.len {
         match code.ins[k] {
-            .UpvarAt(_), .SetUpvarAt(_), .UpvarGet(_), .UpvarPut(_), .UpvarAddr(_) => return true
+            .UpvarAt(_) => .SetUpvarAt(_) => .UpvarGet(_) => .UpvarPut(_) => .UpvarAddr(_) => return true,
             _ => {}
         }
     }
@@ -530,8 +530,8 @@ reads_upvars :: fn(code: ^const Code) -> bool {
 
 /// Whether instruction `i` reaches a local that has memory of its own.
 in_memory :: fn(i: ^const Ins) -> bool => match i^ {
-    .Local(_), .SetLocal(_), .LocalAddr(_) => true
-    _ => false
+    .Local(_) => .SetLocal(_) => .LocalAddr(_) => true,
+    _ => false,
 }
 
 /// Assembles the instructions of `code` (`Code.bc`) and tells whether its body runs
@@ -539,48 +539,48 @@ in_memory :: fn(i: ^const Ins) -> bool => match i^ {
 /// is taken then keep the address of their memory in a register of their own after the
 /// others (`Code.hidden`), which extends the storage; with a frame it is in `Frame.mem`.
 vm_assemble :: fn(m: ^const Machine, info: ^const FnInfo, code: ^Code) needs Alloc {
-    out := make_fill(code.ins.len, bc_free())
-    frameless := true
+    out := make_fill(code.ins.len, bc_free());
+    frameless := true;
     for k in 0..code.ins.len {
-        out[k] = bc_of(&code.ins[k], m.word_locals)
+        out[k] = bc_of(&code.ins[k], m.word_locals);
         if out[k].op is .Framed and not in_memory(&code.ins[k]) { frameless = false }
     }
     // Each call and each perform has a site (`Bc.a` is its index).
-    nsites: u32 = 0
+    nsites: u32 = 0;
     for k in 0..code.ins.len {
         if code.ins[k] is .Call(_) or code.ins[k] is .Perform(_) or code.ins[k] is .CallValue(_) {
-            out[k].a = nsites
+            out[k].a = nsites;
             nsites += 1
         }
     }
-    code.sites = make_fill(usize(nsites), CallSite(state: 0, out_kind: 0, f: 0, ret_reg: NO_REG, out_at: 0, out_size: 0, callee: null, frame_size: 0, moves: empty_slice(Move)))
-    code.bc = out
+    code.sites = make_fill(usize(nsites), CallSite(state: 0, out_kind: 0, f: 0, ret_reg: NO_REG, out_at: 0, out_size: 0, callee: null, frame_size: 0, moves: empty_slice(Move)));
+    code.bc = out;
     if code.sub or code.subs.len > 0 { frameless = false }
-    code.frameless = frameless
+    code.frameless = frameless;
     // The frame a body captures is reached through a register after the others.
     if reads_upvars(code) {
-        code.env_reg = (code.size / 8).to(u32)
+        code.env_reg = (code.size / 8).to(u32);
         code.size += 8
     }
     if not frameless { return }
-    hidden := make_fill(info.addressed.len, NO_REG)
-    n: u64 = 0
+    hidden := make_fill(info.addressed.len, NO_REG);
+    n: u64 = 0;
     for l in 0..info.addressed.len {
         if info.addressed[l] {
-            hidden[l] = (code.size / 8 + n).to(u32)
+            hidden[l] = (code.size / 8 + n).to(u32);
             n += 1
         }
     }
     if n is 0 {
-        free(hidden)
+        free(hidden);
         return
     }
-    code.hidden = hidden
-    code.size += 8 * n
+    code.hidden = hidden;
+    code.size += 8 * n;
     for k in 0..code.ins.len {
         match code.ins[k] {
             .LocalAddr(r, local, _) => { out[k] = bc3(.LocalAddrH, r, local, hidden[local]) }
-            .Local(_), .SetLocal(_) => { out[k] = bc_free() }
+            .Local(_) => .SetLocal(_) => { out[k] = bc_free() }
             _ => {}
         }
     }

@@ -1,5 +1,5 @@
 // Removing the bounds checks that the comparisons before them prove (`elide_checks`).
-
+// syntax: revised
 /// Removes from `f` each `Check(.Bounds(i, len))` whose index is known to be below the
 /// length where it runs (spec D.7): a branch on an unsigned `i < len` (or `i < x` with
 /// `x <= len`, or a constant `i < c <= len`) leads to it, and neither side has changed
@@ -17,65 +17,65 @@
 /// whose address is taken or that nested functions reach are not followed.
 #allow("needless-pub")
 pub elide_checks :: fn(s: ^Sema, f: ^Func) -> u32 needs Alloc {
-    e := Elider(s: s, f: f, val: make_fill(f.temps.len, Sym.None), cmps: list(TempCmp), gen: make_fill(f.locals.len, u32(0)), copy: make_fill(f.locals.len, Sym.None), facts: list(Fact), log: list(u32), next_gen: 1)
-    f.body = e.walk(f.body)
-    free(e.val)
-    free(e.gen)
-    free(e.copy)
-    e.cmps.deinit()
-    e.facts.deinit()
-    e.log.deinit()
+    e := Elider(s: s, f: f, val: make_fill(f.temps.len, Sym.None), cmps: list(TempCmp), gen: make_fill(f.locals.len, u32(0)), copy: make_fill(f.locals.len, Sym.None), facts: list(Fact), log: list(u32), next_gen: 1);
+    f.body = e.walk(f.body);
+    free(e.val);
+    free(e.gen);
+    free(e.copy);
+    e.cmps.deinit();
+    e.facts.deinit();
+    e.log.deinit();
     return e.removed
 }
 
 /// What the analysis knows a value to be.
-Sym :: union {
-    None
+Sym :: enum {
+    None,
     /// An integer constant's bits.
-    Const: u64
+    Const(u64),
     /// The value of type `ty` at byte `off` of local `local`, in generation `gen` of it.
-    Part: (local: u32, gen: u32, off: u64, ty: Ty)
+    Part(local: u32, gen: u32, off: u64, ty: Ty),
 }
 
 /// `a < b` (`strict`) or `a <= b`, unsigned.
 Fact :: struct {
-    a: Sym
-    b: Sym
-    strict: bool
+    a: Sym,
+    b: Sym,
+    strict: bool,
 }
 
 /// The comparison a temporary holds the result of, as a fact that holds if it is true.
 Cmp :: struct {
-    a: Sym
-    b: Sym
-    strict: bool
+    a: Sym,
+    b: Sym,
+    strict: bool,
 }
 
 TempCmp :: struct {
-    temp: u32
-    cmp: Cmp
+    temp: u32,
+    cmp: Cmp,
 }
 
 Elider :: struct {
-    s: ^Sema
-    f: ^Func
+    s: ^Sema,
+    f: ^Func,
     /// What each temporary holds, and the temporaries that hold comparisons.
-    val: []Sym
-    cmps: List(TempCmp)
+    val: []Sym,
+    cmps: List(TempCmp),
     /// The generation of each local, and what it holds as a whole if that is known.
-    gen: []u32
-    copy: []Sym
+    gen: []u32,
+    copy: []Sym,
     /// What holds at the instruction being looked at.
-    facts: List(Fact)
+    facts: List(Fact),
     /// The locals stored to, in order (a block leaves new generations of those stored in
     /// it).
-    log: List(u32)
-    next_gen: u32
-    removed: u32 = 0
+    log: List(u32),
+    next_gen: u32,
+    removed: u32 = 0,
 }
 
 same :: fn(a, b: Sym) -> bool => match a {
-    .None => false
+    .None => false,
     .Const(x) => if .Const(y) := b { x is y } else { false }
     .Part(l, g, o, t) => if .Part(l2, g2, o2, t2) := b { l is l2 and g is g2 and o is o2 and t is t2 } else { false }
 }
@@ -83,15 +83,15 @@ same :: fn(a, b: Sym) -> bool => match a {
 /// Whether local `l` is followed: its value changes only by `Store`s in this body.
 followed :: fn(e: ^Elider, l: u32) -> bool {
     if usize(l) >= e.f.locals.len { return false }
-    x := &e.f.locals[l]
+    x := &e.f.locals[l];
     return not x.addressed and not x.captured
 }
 
 /// Starts a new generation of local `l`, holding something not known.
 havoc :: fn(e: ^Elider, l: u32) {
     if usize(l) >= e.gen.len { return }
-    e.gen[l] = e.next_gen
-    e.next_gen += 1
+    e.gen[l] = e.next_gen;
+    e.next_gen += 1;
     e.copy[l] = .None
 }
 
@@ -101,23 +101,23 @@ havoc_all :: fn(e: ^Elider) {
 
 sym_of :: fn(e: ^Elider, v: Value) -> Sym => match v {
     .Temp(t) => if usize(t) < e.val.len { e.val[t] } else { .None }
-    .Word(_, bits) => .Const(bits)
-    _ => .None
+    .Word(_, bits) => .Const(bits),
+    _ => .None,
 }
 
 /// What loading `p` as a value of type `ty` gives.
 load_sym :: fn(e: ^Elider, p: ^const Place, ty: Ty) -> Sym {
-    .Local(l) := p.base else return .None
+    .Local(l) := p.base else return .None;
     if not e.followed(l) { return .None }
-    off: u64 = 0
+    off: u64 = 0;
     for x in p.proj {
-        .Field(_, o) := x else return .None
+        .Field(_, o) := x else return .None;
         off += o
     }
     match e.copy[l] {
-        .Const(c) => return if p.proj.len is 0 { .Const(c) } else { .None }
-        .Part(l2, g2, o2, _) => return .Part(l2, g2, o2 + off, ty)
-        .None => return .Part(l, e.gen[l], off, ty)
+        .Const(c) => return if p.proj.len is 0 { .Const(c) } else { .None },
+        .Part(l2, g2, o2, _) => return .Part(l2, g2, o2 + off, ty),
+        .None => return .Part(l, e.gen[l], off, ty),
     }
 }
 
@@ -125,18 +125,18 @@ is_unsigned :: fn(e: ^Elider, t: Ty) -> bool => e.s.tys.is_integer(t) and not e.
 
 /// The fact the comparison `op` of `a` and `b` gives when it is true.
 comparison :: fn(op: tir.BinOp, a, b: Sym) -> ?Cmp => match op {
-    .Lt => Cmp(a: a, b: b, strict: true)
-    .Le => Cmp(a: a, b: b, strict: false)
-    .Gt => Cmp(a: b, b: a, strict: true)
-    .Ge => Cmp(a: b, b: a, strict: false)
-    _ => null
+    .Lt => Cmp(a: a, b: b, strict: true),
+    .Le => Cmp(a: a, b: b, strict: false),
+    .Gt => Cmp(a: b, b: a, strict: true),
+    .Ge => Cmp(a: b, b: a, strict: false),
+    _ => null,
 }
 
 /// The comparison temporary `t` holds the result of, if it does.
 cmp_of :: fn(e: ^Elider, t: u32) -> ?Cmp {
-    i := e.cmps.len
+    i := e.cmps.len;
     while i > 0 {
-        i -= 1
+        i -= 1;
         if e.cmps[i].temp is t { return e.cmps[i].cmp }
     }
     return null
@@ -144,10 +144,10 @@ cmp_of :: fn(e: ^Elider, t: u32) -> ?Cmp {
 
 /// Learns that the comparison in temporary `cond` is `truth`.
 learn :: fn(e: ^Elider, cond: Value, truth: bool) needs Alloc {
-    .Temp(t) := cond else return
-    c := e.cmp_of(t) else return
+    .Temp(t) := cond else return;
+    c := e.cmp_of(t) or return;
     // Not (a < b) is b <= a; not (a <= b) is b < a.
-    fact := if truth { Fact(a: c.a, b: c.b, strict: c.strict) } else { Fact(a: c.b, b: c.a, strict: not c.strict) }
+    fact := if truth { Fact(a: c.a, b: c.b, strict: c.strict) } else { Fact(a: c.b, b: c.a, strict: not c.strict) };
     e.facts.push(fact)
 }
 
@@ -165,7 +165,7 @@ holds :: fn(e: ^Elider, a, b: Sym, strict: bool) -> bool {
     if plain(a, b, strict) { return true }
     for f in e.facts {
         if not same(f.a, a) { continue }
-        rest := strict and not f.strict
+        rest := strict and not f.strict;
         if plain(f.b, b, rest) { return true }
         for g in e.facts {
             if same(g.a, f.b) and plain(g.b, b, rest and not g.strict) { return true }
@@ -177,8 +177,8 @@ holds :: fn(e: ^Elider, a, b: Sym, strict: bool) -> bool {
 /// Whether the bounds check of `index` against `len` always passes here.
 proven :: fn(e: ^Elider, index, len: Value) -> bool {
     if not e.is_unsigned(value_type(e.f, index)) { return false }
-    i := e.sym_of(index)
-    n := e.sym_of(len)
+    i := e.sym_of(index);
+    n := e.sym_of(len);
     if i is .None or n is .None { return false }
     return e.holds(i, n, true)
 }
@@ -188,17 +188,17 @@ proven :: fn(e: ^Elider, index, len: Value) -> bool {
 /// `hi <= len` (`hi < len` if `inclusive`).
 range_proven :: fn(e: ^Elider, lo, hi: Value, len: ?Value, inclusive: bool) -> bool {
     if not e.is_unsigned(value_type(e.f, lo)) or not e.is_unsigned(value_type(e.f, hi)) { return false }
-    a := e.sym_of(lo)
-    b := e.sym_of(hi)
+    a := e.sym_of(lo);
+    b := e.sym_of(hi);
     if a is .None or b is .None or not e.holds(a, b, false) { return false }
-    n := len else return true
+    n := len or return true;
     return e.holds(b, e.sym_of(n), inclusive)
 }
 
 /// Walks the list `insts`, removing the checks it proves; returns what is left of it.
 walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
-    mark := e.facts.len
-    n: usize = 0
+    mark := e.facts.len;
+    n: usize = 0;
     for i in 0..insts.len {
         if e.step(&insts[i]) {
             if n is not i { insts[n] = insts[i] }
@@ -207,19 +207,19 @@ walk :: fn(e: ^Elider, insts: []Inst) -> []Inst needs Alloc {
             e.removed += 1
         }
     }
-    e.facts.truncate(mark)
+    e.facts.truncate(mark);
     return insts[0..n]
 }
 
 /// Walks a list nested in an instruction, with the fact `cond` (if any) learnt first;
 /// afterwards the locals stored in it are no longer known.
 nested :: fn(e: ^Elider, insts: []Inst, cond: ?Value, truth: bool) -> []Inst needs Alloc {
-    mark := e.facts.len
-    log := e.log.len
-    if c := cond { e.learn(c, truth) }
-    out := e.walk(insts)
-    e.facts.truncate(mark)
-    e.forget_since(log)
+    mark := e.facts.len;
+    log := e.log.len;
+    if c? := cond { e.learn(c, truth) }
+    out := e.walk(insts);
+    e.facts.truncate(mark);
+    e.forget_since(log);
     return out
 }
 
@@ -231,7 +231,7 @@ forget_since :: fn(e: ^Elider, log: usize) {
 /// Records a store to local `l` holding `v` as a whole (or, `whole` false, in part).
 stored :: fn(e: ^Elider, l: u32, v: Sym, whole: bool) needs Alloc {
     if not e.followed(l) { return }
-    e.havoc(l)
+    e.havoc(l);
     if whole { e.copy[l] = v }
     e.log.push(l)
 }
@@ -239,12 +239,12 @@ stored :: fn(e: ^Elider, l: u32, v: Sym, whole: bool) needs Alloc {
 /// Adds the locals stored in `insts` (at any depth) to the log, starting new generations
 /// of them; true if the list has a `Tir` instruction, which may store any.
 note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
-    any := false
+    any := false;
     for i in insts {
         match i.op {
             .Store(p, _) => if .Local(l) := p.base { e.stored(l, .None, false) }
             .Tir(_) => { any = true }
-            .Block(_, body), .Loop(_, body), .Defer(_, body), .DebugOnly(body) => if e.note_stores(body) { any = true }
+            .Block(_, body) => .Loop(_, body) => .Defer(_, body) => .DebugOnly(body) => if e.note_stores(body) { any = true }
             .If(_, a, b) => {
                 if e.note_stores(a) { any = true }
                 if e.note_stores(b) { any = true }
@@ -263,8 +263,8 @@ note_stores :: fn(e: ^Elider, insts: []const Inst) -> bool needs Alloc {
 leaves :: fn(insts: []const Inst) -> bool {
     if insts.len is 0 { return false }
     return match insts[insts.len - 1].op {
-        .Return(_), .Br(_), .Exit(_), .Trap(_), .Assert(_), .NoArm, .Unreachable => true
-        _ => false
+        .Return(_) => .Br(_) => .Exit(_) => .Trap(_) => .Assert(_) => .NoArm => .Unreachable => true,
+        _ => false,
     }
 }
 
@@ -273,46 +273,46 @@ step :: fn(e: ^Elider, inst: ^Inst) -> bool needs Alloc {
     match inst.op {
         .Check(c) => {
             if .Bounds(i, n) := c and e.proven(i, n) { return false }
-            if .Range(lo, hi, len, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
+            if .Range(lo, hi, len?, inclusive) := c and e.range_proven(lo, hi, len, inclusive) { return false }
         }
         .Move(d, v) => { e.val[d] = e.sym_of(v) }
         .Load(d, p) => { e.val[d] = e.load_sym(&p, e.f.temps[d]) }
         .Bin(d, op, a, b) => if e.is_unsigned(value_type(e.f, a)) {
-            x := e.sym_of(a)
-            y := e.sym_of(b)
+            x := e.sym_of(a);
+            y := e.sym_of(b);
             if x is not .None and y is not .None {
-                if c := comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c)) }
+                if c? := comparison(op, x, y) { e.cmps.push(TempCmp(temp: d, cmp: c)) }
             }
         }
         .Store(p, v) => if .Local(l) := p.base { e.stored(l, e.sym_of(v), p.proj.len is 0) }
-        .BrIf(c, negated, _) => e.learn(c, negated)
+        .BrIf(c, negated, _) => e.learn(c, negated),
         .If(c, then, else_) => {
-            a := e.nested(then, c, true)
-            b := e.nested(else_, c, false)
-            inst.op = .If(c, a, b)
+            a := e.nested(then, c, true);
+            b := e.nested(else_, c, false);
+            inst.op = .If(c, a, b);
             // Past an `if` one of whose branches always leaves, the other was taken.
             if leaves(a) and not leaves(b) { e.learn(c, false) }
             if leaves(b) and not leaves(a) { e.learn(c, true) }
         }
         .Block(l, body) => { inst.op = .Block(l, e.nested(body, null, false)) }
         .Loop(l, body) => {
-            log := e.log.len
+            log := e.log.len;
             if e.note_stores(body) { e.havoc_all() }
-            inst.op = .Loop(l, e.nested(body, null, false))
+            inst.op = .Loop(l, e.nested(body, null, false));
             e.forget_since(log)
         }
         .DebugOnly(body) => { inst.op = .DebugOnly(e.nested(body, null, false)) }
-        .With(l, tl, install, on, body) => {
-            log := e.log.len
-            a := e.nested(install, null, false)
-            b := e.nested(body, null, false)
-            inst.op = .With(l, tl, a, on, b)
+        .With(l, tl, install, on?, body) => {
+            log := e.log.len;
+            a := e.nested(install, null, false);
+            b := e.nested(body, null, false);
+            inst.op = .With(l, tl, a, on, b);
             e.forget_since(log)
         }
         // A deferred body runs when its block is left: not where it is written, so it is
         // not looked into, but what it stores is not known after the block.
         .Defer(_, body) => if e.note_stores(body) { e.havoc_all() }
-        .Tir(_) => e.havoc_all()
+        .Tir(_) => e.havoc_all(),
         _ => {}
     }
     return true

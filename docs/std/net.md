@@ -72,9 +72,9 @@ Fields:
 ### `IpAddr`
 
 ```gamma
-IpAddr :: union {
-    V4: Ipv4
-    V6: Ipv6
+IpAddr :: enum {
+    V4(Ipv4)
+    V6(Ipv6)
 }
 ```
 
@@ -83,9 +83,9 @@ An address of either family.
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    Syntax: usize
-    Range: usize
+ParseError :: enum {
+    Syntax(usize)
+    Range(usize)
 }
 ```
 

@@ -6,7 +6,7 @@
 // `math.gcd(a, b)`. Where a result does not fit `T`, the function overflows like the
 // plain arithmetic operators: it traps in Debug and Checked builds, and the result is
 // unspecified in Fast builds.
-
+// syntax: revised
 // Whether `T` is a signed integer type.
 is_signed :: fn(T: type) -> bool where Int(T) => (T(0) -% 1) < 0
 
@@ -16,10 +16,10 @@ magnitude :: fn(T: type, x: T) -> u128 where Int(T) => x.unsigned_abs().wrap(u12
 // A `u128` magnitude `m` as a non-negative `T`, overflowing (checked) when it does not
 // fit. `who` is the trap message.
 from_magnitude :: fn(T: type, m: u128, who: string) -> T where Int(T) {
-    r := m.checked(T) else {
-        assert(false, who)
+    r := m.checked(T) or {
+        assert(false, who);
         return m.wrap(T)
-    }
+    };
     return r
 }
 
@@ -27,14 +27,14 @@ from_magnitude :: fn(T: type, m: u128, who: string) -> T where Int(T) {
 gcd_wide :: fn(a, b: u128) -> u128 {
     if a is 0 { return b }
     if b is 0 { return a }
-    shift := @ctz(a | b)
-    x := a >> @ctz(a)
-    y := b
+    shift := @ctz(a | b);
+    x := a >> @ctz(a);
+    y := b;
     while y is not 0 {
-        y >>= @ctz(y)
+        y >>= @ctz(y);
         if x > y {
-            t := x
-            x = y
+            t := x;
+            x = y;
             y = t
         }
         y -= x
@@ -54,9 +54,9 @@ pub gcd :: fn(T: type, a, b: T) -> T where Int(T) =>
 /// signed type and neither operand is 0.
 pub lcm :: fn(T: type, a, b: T) -> T where Int(T) {
     if a is 0 or b is 0 { return 0 }
-    x := magnitude(a)
-    y := magnitude(b)
-    q := from_magnitude(T: T, x / gcd_wide(x, y), "integer overflow in `lcm`")
+    x := magnitude(a);
+    y := magnitude(b);
+    q := from_magnitude(T: T, x / gcd_wide(x, y), "integer overflow in `lcm`");
     return q * from_magnitude(T: T, y, "integer overflow in `lcm`")
 }
 
@@ -64,14 +64,14 @@ pub lcm :: fn(T: type, a, b: T) -> T where Int(T) {
 /// value of every width. `n` must not be negative; otherwise it traps (Debug and
 /// Checked builds).
 pub isqrt :: fn(T: type, n: T) -> T where Int(T) {
-    assert(n >= 0, "math.isqrt: n must not be negative")
-    v := n.wrap(u128)
+    assert(n >= 0, "math.isqrt: n must not be negative");
+    v := n.wrap(u128);
     if v < 2 { return n }
     // Newton's iteration from a starting point that is at least the root; it decreases
     // strictly until it reaches the floor of the root.
-    x: u128 = 1 << ((127 - @clz(v)) / 2 + 1)
+    x: u128 = 1 << ((127 - @clz(v)) / 2 + 1);
     while true {
-        y := (x + v / x) >> 1
+        y := (x + v / x) >> 1;
         if y >= x { break }
         x = y
     }
@@ -81,18 +81,18 @@ pub isqrt :: fn(T: type, n: T) -> T where Int(T) {
 /// The floor of the base-2 logarithm of `n`, that is the index of its highest set bit.
 /// `n` must be greater than 0; otherwise it traps (Debug and Checked builds).
 pub ilog2 :: fn(T: type, n: T) -> u32 where Int(T) {
-    assert(n > 0, "math.ilog2: n must be greater than 0")
+    assert(n > 0, "math.ilog2: n must be greater than 0");
     return 127 - @clz(n.wrap(u128))
 }
 
 /// The floor of the base-10 logarithm of `n`: the number of decimal digits of `n` minus
 /// one. `n` must be greater than 0; otherwise it traps (Debug and Checked builds).
 pub ilog10 :: fn(T: type, n: T) -> u32 where Int(T) {
-    assert(n > 0, "math.ilog10: n must be greater than 0")
-    v := n.wrap(u128)
-    bits := 127 - @clz(v)
+    assert(n > 0, "math.ilog10: n must be greater than 0");
+    v := n.wrap(u128);
+    bits := 127 - @clz(v);
     // 1233 / 4096 approximates log10(2) from below, so `t` is the answer or one less.
-    t := (bits * 1233) >> 12
+    t := (bits * 1233) >> 12;
     if t < 38 and v >= (10).pow(t + 1) { return t + 1 }
     return t
 }
@@ -100,9 +100,9 @@ pub ilog10 :: fn(T: type, n: T) -> u32 where Int(T) {
 /// `a / b` rounded toward negative infinity. Division by zero traps like `/`, and so
 /// does `div_floor(MIN, -1)` of a signed type. For unsigned types it is `a / b`.
 pub div_floor :: fn(T: type, a, b: T) -> T where Int(T) {
-    q := a / b
+    q := a / b;
     if is_signed(T: T) {
-        r := a % b
+        r := a % b;
         if r is not 0 and ((r < 0) is not (b < 0)) { return q - 1 }
     }
     return q
@@ -113,7 +113,7 @@ pub div_floor :: fn(T: type, a, b: T) -> T where Int(T) {
 /// `%`, and so does `mod_floor(MIN, -1)` of a signed type. For unsigned types it is
 /// `a % b`.
 pub mod_floor :: fn(T: type, a, b: T) -> T where Int(T) {
-    r := a % b
+    r := a % b;
     if is_signed(T: T) {
         if r is not 0 and ((r < 0) is not (b < 0)) { return r + b }
     }

@@ -1,22 +1,22 @@
 // Handler contexts: the persistent list of installed handlers.
-
+// syntax: revised
 push_ctx :: fn(m: ^Machine, parent: u32, effect_: types.EffectRef, installed: Installed, with_frame: u64, with_label: u32, with_fr: ?^Frame) -> u32 needs Alloc {
-    m.ctx_gen +%= 1
-    node := CtxNode(parent: parent, effect_: effect_, installed: installed, with_frame: with_frame, with_label: with_label, with_fr: with_fr, gen: m.ctx_gen)
-    if h := m.free_ctxs.pop() {
-        m.ctxs[us(h)] = node
+    m.ctx_gen +%= 1;
+    node := CtxNode(parent: parent, effect_: effect_, installed: installed, with_frame: with_frame, with_label: with_label, with_fr: with_fr, gen: m.ctx_gen);
+    if h? := m.free_ctxs.pop() {
+        m.ctxs[us(h)] = node;
         return h
     }
-    m.ctxs.push(node)
+    m.ctxs.push(node);
     return (m.ctxs.len - 1).to(u32)
 }
 
 /// Frees the contexts `from` and its parents up to (not including) `until`.
 pop_ctx :: fn(m: ^Machine, from: u32, until: u32) needs Alloc {
-    c := from
+    c := from;
     while c is not until and c is not 0 {
-        next := m.ctxs[us(c)].parent
-        m.free_ctxs.push(c)
+        next := m.ctxs[us(c)].parent;
+        m.free_ctxs.push(c);
         c = next
     }
 }
@@ -31,9 +31,9 @@ same_ref :: fn(a, b: ^const types.EffectRef) -> bool {
 
 /// The innermost handler of `effect_` in context `cx` (0: none).
 find_ctx :: fn(m: ^const Machine, cx: u32, effect_: ^const types.EffectRef) -> u32 {
-    c := cx
+    c := cx;
     while c is not 0 {
-        n := &m.ctxs[us(c)]
+        n := &m.ctxs[us(c)];
         if same_ref(&n.effect_, effect_) { return c }
         c = n.parent
     }

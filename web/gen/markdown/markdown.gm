@@ -4,7 +4,7 @@
 //! what the repository's documents use. Character references are limited to numeric ones
 //! and a list of common names, and "letter" and "lower case" outside ASCII cover the Latin,
 //! Greek and Cyrillic alphabets (enough for heading ids).
-
+// syntax: revised
 arena :: import "std/arena"
 highlight :: import "../highlight"
 links :: import "../links"
@@ -13,20 +13,20 @@ text :: import "std/text"
 
 /// Renders a Markdown document to the HTML of an `<article class="prose">` body.
 pub render :: fn(markdown: string, cx: Context) -> Rendered needs Alloc + Fs {
-    parsed := parse_blocks(markdown)
-    parse_inlines(&parsed.tree, parsed.refs.items)
+    parsed := parse_blocks(markdown);
+    parse_inlines(&parsed.tree, parsed.refs.items);
     return render_tree(&parsed.tree, parsed.doc, cx)
 }
 
 /// The GitHub-compatible base slug of heading text: lowercase, punctuation removed except
 /// `-` and `_`, spaces to `-`.
 slug :: fn(s: string) -> string needs Alloc {
-    out := list(u8)
-    i: usize = 0
+    out := list(u8);
+    i: usize = 0;
     while i < s.len {
-        c := s[i]
-        len := utf8_len(c)
-        cp := char_at(s, i)
+        c := s[i];
+        len := utf8_len(c);
+        cp := char_at(s, i);
         if is_alphanumeric_cp(cp) {
             text.append_rune(&out, to_lower_cp(cp))
         } else if c is '-' or c is '_' {
@@ -59,12 +59,12 @@ to_lower_cp :: fn(cp: u32) -> u32 {
 
 /// Standard base64url without padding, as the playground's `#code=` fragment expects.
 base64url :: fn(data: []const u8) -> string needs Alloc {
-    alphabet :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-    out := list(u8)
-    i: usize = 0
+    alphabet :: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    out := list(u8);
+    i: usize = 0;
     while i < data.len {
-        chunk := if data.len - i >= 3 { 3 } else { data.len - i }
-        n: u32 = 0
+        chunk := if data.len - i >= 3 { 3 } else { data.len - i };
+        n: u32 = 0;
         for k in 0..chunk { n |= u32(data[i + k]) << (16 - 8 * k.wrap(u32)) }
         for k in 0..=chunk { out.push(alphabet[(n >> (18 - 6 * k.wrap(u32))) & 63]) }
         i += chunk
@@ -74,22 +74,22 @@ base64url :: fn(data: []const u8) -> string needs Alloc {
 
 /// The HTML for a fenced (or indented) code block with the given info string.
 code_block :: fn(info, code, cur_out: string) -> string needs Alloc {
-    first_word: string = ""
-    second_word: string = ""
-    n: usize = 0
+    first_word: string = "";
+    second_word: string = "";
+    n: usize = 0;
     for w in str.fields(info) {
         if n is 0 { first_word = w }
         if n is 1 { second_word = w }
         n += 1
     }
-    body := code
+    body := code;
     if body.ends_with("\n") { body = body[0..body.len - 1] }
     match first_word {
         "gamma" => {
-            extra := if second_word is "error" { " error" } else { "" }
-            pre := str.format("<pre class=\"code gamma{}\"><code>{}</code></pre>\n", extra, highlight.highlight(body))
+            extra := if second_word is "error" { " error" } else { "" };
+            pre := str.format("<pre class=\"code gamma{}\"><code>{}</code></pre>\n", extra, highlight.highlight(body));
             if info is "gamma" and has_main_line(body) {
-                href := str.format("{}playground.html#code={}", links.root_prefix(cur_out), base64url(body))
+                href := str.format("{}playground.html#code={}", links.root_prefix(cur_out), base64url(body));
                 return str.format(
                     "<div class=\"runnable\">{}<a class=\"try\" href=\"{}\">Run in the playground</a></div>\n",
                     pre,
@@ -98,10 +98,10 @@ code_block :: fn(info, code, cur_out: string) -> string needs Alloc {
             }
             return pre
         }
-        "output" => return str.format("<pre class=\"code output\"><code>{}</code></pre>\n", highlight.escape(body))
-        "" => return str.format("<pre class=\"code\"><code>{}</code></pre>\n", highlight.escape(body))
+        "output" => return str.format("<pre class=\"code output\"><code>{}</code></pre>\n", highlight.escape(body)),
+        "" => return str.format("<pre class=\"code\"><code>{}</code></pre>\n", highlight.escape(body)),
         _ => {
-            safe := list(u8)
+            safe := list(u8);
             for c in first_word {
                 if is_ascii_alnum(c) or c is '-' or c is '_' { safe.push(c) }
             }
@@ -124,30 +124,30 @@ has_main_line :: fn(code: string) -> bool {
 
 /// Truncates text to about `max` characters at a word boundary, adding an ellipsis.
 pub truncate :: fn(s: string, max: usize) -> string needs Alloc {
-    words := list(string)
-    defer words.deinit()
+    words := list(string);
+    defer words.deinit();
     for w in str.fields(s) { words.push(w) }
-    joined: string = str.join(words.items, " ")
+    joined: string = str.join(words.items, " ");
     // Count characters, remembering where the first `max` end.
-    count: usize = 0
-    cut_at := joined.len
-    i: usize = 0
+    count: usize = 0;
+    cut_at := joined.len;
+    i: usize = 0;
     while i < joined.len {
         if count is max { cut_at = i }
-        count += 1
+        count += 1;
         i += utf8_len(joined[i])
     }
     if count <= max { return joined }
-    cut := joined[0..cut_at]
-    if sp := str.rfind(cut, " ") { cut = cut[0..sp] }
-    end := cut.len
+    cut := joined[0..cut_at];
+    if sp? := str.rfind(cut, " ") { cut = cut[0..sp] }
+    end := cut.len;
     while end > 0 and is_ascii_punct(cut[end - 1]) { end -= 1 }
     return str.format("{}…", cut[0..end])
 }
 
 with_arena :: fn(body: fn() needs Alloc + Fs) needs Alloc + Fs {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() { body() }
 }
 
@@ -155,38 +155,38 @@ render_str :: fn(md: string) -> Rendered needs Alloc + Fs => render(md, Context(
 
 test "slugs" {
     with_arena(fn() {
-        expect_eq(slug("17.3 Compile-time `if`"), "173-compile-time-if")
-        expect_eq(slug("A_b: c & d?"), "a_b-c--d")
+        expect_eq(slug("17.3 Compile-time `if`"), "173-compile-time-if");
+        expect_eq(slug("A_b: c & d?"), "a_b-c--d");
         expect_eq(slug("Éclair"), "éclair")
     })
 }
 
 test "duplicate ids" {
     with_arena(fn() {
-        ids := id_allocator()
-        expect_eq(unique(&ids, "x"), "x")
-        expect_eq(unique(&ids, "x"), "x-1")
-        expect_eq(unique(&ids, "x"), "x-2")
+        ids := id_allocator();
+        expect_eq(unique(&ids, "x"), "x");
+        expect_eq(unique(&ids, "x"), "x-1");
+        expect_eq(unique(&ids, "x"), "x-2");
         expect_eq(unique(&ids, "x-1"), "x-1-1")
     })
 }
 
 test "base64" {
     with_arena(fn() {
-        expect_eq(base64url("a"), "YQ")
-        expect_eq(base64url("ab"), "YWI")
-        expect_eq(base64url("abc"), "YWJj")
-        bytes :: [2]u8(0xfb, 0xff)
+        expect_eq(base64url("a"), "YQ");
+        expect_eq(base64url("ab"), "YWI");
+        expect_eq(base64url("abc"), "YWJj");
+        bytes :: [2]u8(0xfb, 0xff);
         expect_eq(base64url(bytes), "-_8")
     })
 }
 
 test "headings and anchors" {
     with_arena(fn() {
-        r := render_str("# T\n\n## One `x`\n\n## One `x`\n\n##### Deep\n")
-        expect(str.contains(r.html, "<h2 id=\"one-x\">One <code>x</code><a class=\"anchor\" href=\"#one-x\">#</a></h2>"))
-        expect(str.contains(r.html, "id=\"one-x-1\""))
-        expect(str.contains(r.html, "<h5 id=\"deep\">Deep</h5>"))
+        r := render_str("# T\n\n## One `x`\n\n## One `x`\n\n##### Deep\n");
+        expect(str.contains(r.html, "<h2 id=\"one-x\">One <code>x</code><a class=\"anchor\" href=\"#one-x\">#</a></h2>"));
+        expect(str.contains(r.html, "id=\"one-x-1\""));
+        expect(str.contains(r.html, "<h5 id=\"deep\">Deep</h5>"));
         expect_eq(r.headings.items.len, 4)
     })
 }
@@ -195,37 +195,37 @@ test "code blocks" {
     with_arena(fn() {
         r := render_str(
             "```gamma\nmain :: fn() {}\n```\n\n```output\n<hi>\n```\n\n```sh\nls\n```\n\n```gamma error\nx\n```\n",
-        )
-        expect(str.contains(r.html, "<div class=\"runnable\"><pre class=\"code gamma\">"))
-        expect(str.contains(r.html, "href=\"../playground.html#code=bWFpbiA6OiBmbigpIHt9\""))
-        expect(str.contains(r.html, "&lt;hi&gt;"))
-        expect(str.contains(r.html, "<pre class=\"code lang-sh\">"))
-        expect(str.contains(r.html, "<pre class=\"code gamma error\">"))
+        );
+        expect(str.contains(r.html, "<div class=\"runnable\"><pre class=\"code gamma\">"));
+        expect(str.contains(r.html, "href=\"../playground.html#code=bWFpbiA6OiBmbigpIHt9\""));
+        expect(str.contains(r.html, "&lt;hi&gt;"));
+        expect(str.contains(r.html, "<pre class=\"code lang-sh\">"));
+        expect(str.contains(r.html, "<pre class=\"code gamma error\">"));
         expect_eq(str.count(r.html, "class=\"try\""), 1)
     })
 }
 
 test "tables and links" {
     with_arena(fn() {
-        r := render_str("First *para* with `code`.\n\n| a | b |\n|---|---|\n| [x](b.md#s) | 1 |\n")
-        expect(str.contains(r.html, "<div class=\"table\"><table>"))
-        expect(str.contains(r.html, "href=\"b.html#s\""))
-        expect_eq(r.first_paragraph, "First para with code.")
-        expect_eq(r.link_targets.items.len, 1)
+        r := render_str("First *para* with `code`.\n\n| a | b |\n|---|---|\n| [x](b.md#s) | 1 |\n");
+        expect(str.contains(r.html, "<div class=\"table\"><table>"));
+        expect(str.contains(r.html, "href=\"b.html#s\""));
+        expect_eq(r.first_paragraph, "First para with code.");
+        expect_eq(r.link_targets.items.len, 1);
         expect_eq(r.link_targets.items[0], "docs/guide/b.md")
     })
 }
 
 test "truncation" {
     with_arena(fn() {
-        expect_eq(truncate("short text", 200), "short text")
+        expect_eq(truncate("short text", 200), "short text");
         expect_eq(truncate("alpha beta gamma delta", 12), "alpha beta…")
     })
 }
 
 test "inline markup" {
     with_arena(fn() {
-        r := render_str("a *b* **c** `d` [e](#f \"t\") <https://x.org> ~~g~~ h\\*i &amp; \"q\"\n")
+        r := render_str("a *b* **c** `d` [e](#f \"t\") <https://x.org> ~~g~~ h\\*i &amp; \"q\"\n");
         expect_eq(
             r.html,
             "<p>a <em>b</em> <strong>c</strong> <code>d</code> <a href=\"#f\" title=\"t\">e</a> <a href=\"https://x.org\">https://x.org</a> <del>g</del> h*i &amp; \"q\"</p>\n",
@@ -235,7 +235,7 @@ test "inline markup" {
 
 test "lists" {
     with_arena(fn() {
-        r := render_str("- a\n- b\n  - c\n\n1. x\n2. y\n\n3. z\n")
+        r := render_str("- a\n- b\n  - c\n\n1. x\n2. y\n\n3. z\n");
         expect_eq(
             r.html,
             "<ul>\n<li>a</li>\n<li>b\n<ul>\n<li>c</li>\n</ul>\n</li>\n</ul>\n<ol>\n<li>\n<p>x</p>\n</li>\n<li>\n<p>y</p>\n</li>\n<li>\n<p>z</p>\n</li>\n</ol>\n",
@@ -245,14 +245,14 @@ test "lists" {
 
 test "block quotes and rules" {
     with_arena(fn() {
-        r := render_str("> q\n> r\n\n---\n\ntext\ncontinued\n")
+        r := render_str("> q\n> r\n\n---\n\ntext\ncontinued\n");
         expect_eq(r.html, "<blockquote>\n<p>q\nr</p>\n</blockquote>\n<hr />\n<p>text\ncontinued</p>\n")
     })
 }
 
 test "reference links" {
     with_arena(fn() {
-        r := render_str("see [spec][s] and [s]\n\n[s]: ../../gamma-spec.md#x\n")
+        r := render_str("see [spec][s] and [s]\n\n[s]: ../../gamma-spec.md#x\n");
         expect(str.contains(r.html, "<a href=\"../spec.html#x\">spec</a> and <a href=\"../spec.html#x\">s</a>"))
     })
 }

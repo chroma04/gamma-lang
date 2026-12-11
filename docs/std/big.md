@@ -56,8 +56,8 @@ An integer of any size. Make one with `new`, `from_i64` (and its siblings) or
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    Syntax: usize
+ParseError :: enum {
+    Syntax(usize)
 }
 ```
 

@@ -2,12 +2,12 @@
 //! exit: 134
 // In a Safe build an address is not a pointer: `to_ptr` of a valid pointer's address
 // gives a pointer that grants no access (§6.6, §18.7).
-
+// syntax: revised
 main :: fn() needs Out + Alloc {
-    p := new(T: u32, 5)
-    defer destroy(p)
-    n := p.addr()
-    q := n.to_ptr(^u32)!
-    print("same address {}\n", q.addr() is n)
+    p := new(T: u32, 5);
+    defer destroy(p);
+    n := p.addr();
+    q := n.to_ptr(^u32)?;
+    print("same address {}\n", q.addr() is n);
     print("read {}\n", q^)
 }

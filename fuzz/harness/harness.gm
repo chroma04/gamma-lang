@@ -7,7 +7,7 @@
 //! the ambient effects, so memory does not grow from one input to the next. A trap ends
 //! the process with status 134, which libFuzzer records as a crash (it intercepts `exit`
 //! while it runs a target).
-
+// syntax: revised
 c :: import "std/c"
 arena :: import "std/arena"
 fiber :: import "std/fiber"
@@ -33,9 +33,9 @@ libfuzzer :: foreign "c" {
 /// The environment variables the compiler reads, as the process had them at the start:
 /// the callback runs without the ambient handlers.
 Settings :: struct {
-    std: string
-    core: ?string
-    runtime: ?string
+    std: string,
+    core: ?string,
+    runtime: ?string,
 }
 
 #global settings: Settings = Settings(std: "", core: null, runtime: null)
@@ -44,26 +44,26 @@ Settings :: struct {
 FuzzEnv :: struct {}
 
 handler Env for FuzzEnv needs Sys {
-    args(self) => empty_slice(string)
+    args(self) => empty_slice(string),
     var(self, name) => {
-        s := &settings
+        s := &settings;
         if name is "GAMMA_STD" { return s.std }
         if name is "GAMMA_CORE" { return s.core }
         if name is "GAMMA_RUNTIME" { return s.runtime }
         return null
     }
-    exit(self, code) => libc.exit(c.c_int(code))
+    exit(self, code) => libc.exit(c.c_int(code)),
 }
 
 /// Starts the fuzzer with `entry` as the target function. Returns the exit status of
 /// the fuzzer, which is also the status of the process.
 pub run :: fn(entry: ^fn(data: [^]const u8, size: usize) -> c.c_int needs Sys) needs Alloc + Env + Sys {
     settings = Settings(
-        std: Env.var("GAMMA_STD") else "",
+        std: Env.var("GAMMA_STD") or "",
         core: Env.var("GAMMA_CORE"),
         runtime: Env.var("GAMMA_RUNTIME"),
-    )
-    status := libfuzzer.gm_fuzz_run(entry)
+    );
+    status := libfuzzer.gm_fuzz_run(entry);
     Env.exit(status.wrap(u8))
 }
 
@@ -84,8 +84,8 @@ pub exec :: fn(
     body: fn(input: string) needs Alloc + Env + Out + Err + In + Clock + Rand + Fs + Proc,
 ) -> c.c_int needs Sys {
     with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), FuzzEnv() {
-        a := arena.new()
-        defer a.deinit()
+        a := arena.new();
+        defer a.deinit();
         with a.allocator() { body(data[0..size]) }
     }
     return 0
@@ -98,15 +98,15 @@ pub exec_compiler :: fn(
     body: fn(input: string) needs Alloc + Env + Out + Err + In + Clock + Rand + Fs + Proc,
 ) -> c.c_int needs Sys {
     if compiler_stack is null { compiler_stack = libc.calloc(1, COMPILER_STACK) }
-    p := compiler_stack else return exec(data, size, body)
+    p := compiler_stack or return exec(data, size, body);
     with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), FuzzEnv() {
-        a := arena.new()
-        defer a.deinit()
+        a := arena.new();
+        defer a.deinit();
         with a.allocator() {
-            sched := fiber.scheduler()
-            defer sched.deinit()
+            sched := fiber.scheduler();
+            defer sched.deinit();
             with &sched on p[0..COMPILER_STACK] {
-                body(data[0..size])
+                body(data[0..size]);
                 fiber.Sched.join()
             }
         }
