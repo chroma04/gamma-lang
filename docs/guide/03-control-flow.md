@@ -395,5 +395,5 @@ Next, [chapter 4](04-types.md) tours the type system.
 
 For the full rules, see [§8 Statements and control flow][s8] and [§9 Patterns][s9] of the specification.
 
-[s8]: ../../gamma-spec.md#8-statements-and-control-flow
+[s8]: ../../gamma-spec.md#8-sequences-and-control-flow
 [s9]: ../../gamma-spec.md#9-patterns
