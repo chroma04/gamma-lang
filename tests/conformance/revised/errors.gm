@@ -6,6 +6,11 @@ opt :: fn() -> ?i32 => 3
 
 res :: fn() -> bool!i32 => 4
 
+other :: fn() -> string!i32 => 5
+
+// In the revised syntax the messages write a fallback with `or`.
+absent :: fn() -> bool!i32 => try opt()  //~ ERROR give the absent value an error: `try (x or !.Missing)`
+
 main :: fn() {
     if x := opt() { _ = x }       //~ ERROR a bare name matches the whole value
     a := opt()!;                  //~ ERROR `x!` unwraps a result
@@ -14,6 +19,7 @@ main :: fn() {
     if z? := res() { _ = z }      //~ ERROR `p?` matches a present optional
     c := opt() and true;          //~ ERROR not a `bool`
     d := opt() and v => res();    //~ ERROR cannot chain an optional with a result
+    f := res() and v => other();  //~ ERROR `bool` and `string` are error types neither of which lifts into the other
     e := 5 or 6;                  //~ ERROR expected `bool` //~ ERROR expected `bool`
-    _ = (a, b, c, d, e)
+    _ = (a, b, c, d, e, f)
 }

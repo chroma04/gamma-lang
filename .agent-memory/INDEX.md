@@ -32,12 +32,12 @@
   examples, tools, bench, fuzz, web, harness, run-type tests; seed reads revised.
   s108 check/lint/parse conformance migrated (`migrate --allow-errors`); 4 revised-parser
   /checker gaps fixed (see history.md). s109 editors read the revised syntax.
-  s110 anonymous structs (089 gap 2), in phases around a seed refresh; type functions.
+  s110 089 gap 2 finished (anonymous structs around a seed refresh, type functions,
+  `and` lifting, capture mixing, `or` wording); next is the flip.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: the syntax migration, roadmap/next.md §S (088, 089): 089 gap 2 (step 4), then
-  the flip (step 5). Check the s110 PR (anonymous structs) is merged first.
+- FIRST: the syntax migration, roadmap/next.md §S (088, 089): the flip (step 5). Check the s110 PR (anonymous structs) is merged first.
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154

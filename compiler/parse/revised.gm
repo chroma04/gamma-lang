@@ -345,8 +345,9 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
 /// blocks `x or { arms }` (§7.3, §10.4). `a or b` is a `Binary`; the checker reads it as
 /// a fallback when `a` is not a `bool`.
 parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
+    chain := p.capture_chain;
+    p.capture_chain = null;
     lhs := try p.parse_not();
-    chain: ?ast.BinOp = null;
     while true {
         op: ast.BinOp = .And;
         if p.at_kw(.Or) {
@@ -369,7 +370,10 @@ parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
             name := try p.parse_name("a name");
             _ = p.bump();
+            // A body that is not a block continues the chain (§10.4).
+            if not p.at(.LBrace) { p.capture_chain = op }
             body := try p.parse_body();
+            p.capture_chain = null;
             whole := lhs.span.to(body.span);
             lhs = p.mk_expr(.Else(ast.ElseExpr(lhs: box(lhs), capture: name, rhs: box(body), chain: op is .And)), whole);
             continue

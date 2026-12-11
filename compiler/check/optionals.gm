@@ -217,12 +217,18 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
         ty := tys.result(e, rt);
         value := r;
         match tys.kind(rt) {
-            .Result(f, _) => {
+            .Result(f, ok) => {
+                // The result fails with whichever error type the other lifts into (§10.6).
+                ty = rt;
                 if f is not e {
-                    cx.error(rhs.span, str.format("both sides of `and` must fail the same way: `{}` and `{}` are different error types", cx.show(e), cx.show(f)));
-                    return error_expr(cx.s, span)
+                    if cx.lifts_into(f, e) {
+                        ty = tys.result(e, ok);
+                        value = cx.coerce(r, ty)
+                    } else if not cx.lifts_into(e, f) {
+                        cx.error(rhs.span, str.format("both sides of `and` must fail the same way: `{}` and `{}` are error types neither of which lifts into the other (§10.6)", cx.show(e), cx.show(f)));
+                        return error_expr(cx.s, span)
+                    }
                 }
-                ty = rt
             }
             .Optional(_) => {
                 cx.error(rhs.span, str.format("`and` cannot chain a result with an optional; convert it first: `x or !e` (§10.4); this is `{}`", cx.show(rt)));
@@ -231,7 +237,9 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
             _ => { value = cx.coerce(r, ty) }
         }
         eid := cx.new_local("<error>", e, false, span);
-        failure := tir.mk(ty, .MakeErr(tir.mk(e, .Local(eid), span)), span);
+        .Result(_, ty_ok) := tys.kind(ty) else return error_expr(cx.s, span);
+        failure := tir.mk(tys.result(e, ty_ok), .MakeErr(tir.mk(e, .Local(eid), span)), span);
+        if failure.ty is not ty { failure = cx.coerce(failure, ty) }
         arms.push(tir.Arm(pat: tir.mk_pat(lt, .Ok(inner), span), guard: null, body: value));
         arms.push(tir.Arm(pat: tir.mk_pat(lt, .Err(tir.mk_pat(e, .Bind(eid), span)), span), guard: null, body: failure));
         return tir.mk(ty, .Match(l, arms.items), span)
@@ -247,6 +255,12 @@ and_expr :: fn(cx: ^FnCx, l: ^Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, s
     arms.push(tir.Arm(pat: tir.mk_pat(lt, .Some(inner), span), guard: null, body: value));
     arms.push(tir.Arm(pat: tir.mk_pat(lt, .Null, span), guard: null, body: absent));
     return tir.mk(ty, .Match(l, arms.items), span)
+}
+
+/// Whether a result failing with `e` converts to one failing with `f` (§10.6).
+lifts_into :: fn(cx: ^FnCx, e, f: Ty) -> bool needs Load {
+    tys := &cx.s.tys;
+    return cx.coercion_steps(tys.result(e, tys.unit()), tys.result(f, tys.unit())) is not null
 }
 
 /// When the fallback's type `rt` does not coerce to the present type `present` of the
@@ -298,6 +312,13 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
                     .Ok(i) => { lift = i }
                     // A spread union takes the error variant by variant: convert the result.
                     .Spread => { v = tir.mk(tys.result(f, ok), .Coerce(.SpreadErr, v), v.span) }
+                    .NotUnion => {
+                        // In the revised syntax a tagged union is an `enum`, and a
+                        // fallback is `or`.
+                        (kind, fallback) := ("a union", "else");
+                        if cx.revised(span) { (kind, fallback) = ("an enum", "or") }
+                        cx.error(span, str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only {} error type lifts (§10.6); convert it with `{} e => return !…`", cx.show(err), cx.show(f), kind, fallback))
+                    }
                     .Err(msg) => cx.error(span, msg),
                 }
             }
@@ -311,7 +332,8 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
         }
     }
     if tys.kind(ret) in (.Optional(_), .Result(_)) {
-        cx.error(span, "`try` does not convert between optionals and results; give the absent value an error: `try (x else !.Missing)`")
+        fallback := if cx.revised(span) { "or" } else { "else" };
+        cx.error(span, str.format("`try` does not convert between optionals and results; give the absent value an error: `try (x {} !.Missing)`", fallback))
     } else if cx.s.in_test and usize(levels) is cx.outer.len {
         d := diag.error(span, "a test returns no value, so `try` cannot propagate from it; write `ok(x)` to fail the test on an error (§3.8)");
         // `try x` becomes `ok(x)` (only `ok` of a result is defined).
@@ -333,11 +355,13 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
 LiftResult :: enum {
     Ok(u32),
     Spread,
+    /// The target error type has no variants to lift into.
+    NotUnion,
     Err(string),
 }
 
 lift_variant :: fn(cx: ^FnCx, e: Ty, f: Ty) -> LiftResult needs Alloc {
-    uv := cx.s.union_variants(f) or return .Err(str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only a union error type lifts (§10.6); convert it with `else e => return !…`", cx.show(e), cx.show(f)));
+    uv := cx.s.union_variants(f) or return .NotUnion;
     found: ?u32 = null;
     count := 0;
     for i, v in enumerate(uv.variants) {
@@ -368,7 +392,7 @@ make_err_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, expect: ?Ty, span: sour
                 match cx.lift_variant(vt, err) {
                     .Ok(i) => { v = tir.mk(err, .Variant(tir.VariantExpr(variant: i, payload: v)), span) }
                     .Spread => { v = tir.mk(err, .Coerce(.Spread, v), span) }
-                    .Err(_) => { v = cx.coerce(v, err) }
+                    .NotUnion => .Err(_) => { v = cx.coerce(v, err) }
                 }
             } else {
                 v = cx.coerce(v, err)

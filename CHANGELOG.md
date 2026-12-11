@@ -98,6 +98,12 @@ Versions and what each kind of change means are described in
   `Grid :: fn(T: type, W, H: usize) -> type => [H][W]T`, `Opt :: fn(T: type) -> type =>
   ?T`, so a parameter `x: Opt(T)` infers `T` from a `?u8`. Parameters may have defaults;
   `const`, `needs` and `where` are errors.
+- **`and` chains results whose error types differ (§7.8):** `one(n) and v => two(v)` with
+  `Small!i32` and `Big!i32`, where `Small` lifts into `Big`, is a `Big!i32`, whichever
+  side the lifting error is on; two error types neither of which lifts into the other
+  are an error. A capture's body continues the chain of its `and` or `or`, so the other
+  word in it is mixing, which is an error: `x or e => (a and b)`. In the revised syntax
+  messages write fallbacks with `or` and tagged unions as `enum`.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with

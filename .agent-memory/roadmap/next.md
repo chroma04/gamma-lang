@@ -34,8 +34,9 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    only where the diff was bind→bind-whole/paren (review before `BLESS=1`).
    Editors: DONE s109 (tree-sitter grammar, queries, Emacs, Zed, vscode read the revised
    syntax; parse-corpus skips unmarked files; CI migrates difftest programs first).
-4. NEXT: rest of 089 gap 2: `and` lifting, mixing check in captures, `else`→`or`
-   wording in revised diagnostics, `enumerate` names. Done s110: type functions.
+4. Rest of 089 gap 2: only `enumerate` names (unclear, 088) remains. Done s110: type
+   functions, `and` lifting, mixing check in captures, `else`→`or` wording. NEXT: the
+   flip (step 5).
    Done s109: integer members, fills and bits spreads (and their translations).
    Done s110: anonymous structs (types, coercion, literal construction, `(a: T)` type
    error + fix + migrate; 089).

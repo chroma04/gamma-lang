@@ -165,4 +165,5 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   tuple) + coercion to a matching named struct + literal construction; seed refreshed;
   then named tuple types `(a: T)` became an error (§5.9) with a fix, applied repo-wide
   (132 files), and `gamma migrate` translates them. Type functions / generic aliases
-  (§16.4).
+  (§16.4); `and` lifting; mixing check in capture bodies; `or` wording. 089 gap 2 done
+  except `enumerate` names.

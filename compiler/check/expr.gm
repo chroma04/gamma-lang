@@ -149,7 +149,7 @@ prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 /// What a construct gamma cannot check yet is called in its message.
 expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
     .Elements(_) => "element lists",
-    .Else(_) => "`else` on optionals and results",
+    .Else(_) => "fallbacks and chains on optionals and results",
     .OptLink(_) => .OptChain(_) => "`?.`",
     .Unwrap(_) => "`!`",
     .Bang(_) => "`!` on values",

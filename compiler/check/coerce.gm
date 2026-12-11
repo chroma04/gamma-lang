@@ -138,7 +138,7 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
                 out.push(Step(kind: .SpreadErr, ty: target));
                 return true
             }
-            .Err(_) => {}
+            .NotUnion => .Err(_) => {}
         }
     }
     match tys.kind(target) {

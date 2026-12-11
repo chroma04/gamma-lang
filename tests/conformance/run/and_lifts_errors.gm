@@ -1,0 +1,20 @@
+// `x and y` on results with different error types fails with whichever of the two the
+// other lifts into (§7.8, §10.6).
+Small :: enum { A }
+Big :: enum { ..Small, B }
+
+one :: fn(n: i32) -> Small!i32 => if n > 0 { n } else { !.A }
+two :: fn(n: i32) -> Big!i32 => if n > 1 { n * 10 } else { !.B }
+
+main :: fn() needs Out {
+    // The left side's error lifts into the right side's.
+    a: Big!i32 = one(2) and v => two(v);
+    b: Big!i32 = one(0) and v => two(v);
+    c: Big!i32 = one(1) and v => two(v);
+    print("{} {} {}\n", a, b, c);
+    // The right side's error lifts into the left side's.
+    d: Big!i32 = two(2) and v => one(v);
+    e: Big!i32 = two(5) and v => one(-v);
+    print("{} {}\n", d, e)
+}
+// syntax: revised

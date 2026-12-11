@@ -66,9 +66,8 @@ sources move gradually (module by module, the test suite as oracle at each step)
    elsewhere is missed (found one: std/arena `when @target.mode is .Safe`, fixed by hand).
    The only tree difference: `a else b else c` → `(a or b) or c`. `x!.f` on optionals
    becomes `x?.f` (unwrap then field; no optional chain).
-2. Missing revised semantics: `and` chaining of results with different error types
-   (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
-   sequence (now: to the block, same in practice),
+2. Missing revised semantics: `defer` scoped to its sequence (now: to the block, same
+   in practice),
    `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node
    (node id reused: watch for issues).
    DONE s110, ANONYMOUS STRUCTS (3 commits around a seed refresh): revised-file
@@ -86,6 +85,11 @@ sources move gradually (module by module, the test suite as oracle at each step)
    (`X :: (a: T)`) yields a NOMINAL struct (2 cases: ScopeMark, a test's NamedTup) —
    accepted. Positional tuple spread into an anonymous struct `struct{a,b: T}(..t)` still
    works (named-tuple heritage; tests rely on it). Guide still old-syntax (step 6).
+   DONE s110: `and` on results lifts (`check/optionals.gm and_expr`, `lifts_into` =
+   coercion E!() → F!() exists; G is the side the other lifts into). Mixing in capture
+   bodies: `Parser.capture_chain` set before a non-block capture body, taken by the next
+   `parse_logic_revised` as its chain. Revised wording: `try (x or !.Missing)`, lift
+   error says "an enum … `or e => return`" (`LiftResult.NotUnion`, worded in try_expr).
    DONE s110, TYPE FUNCTIONS (§16.4): nominal body → the revised parser rewrites the
    binding to `struct(params) {…}`/`union(…)` (`parse/revised.gm
    generic_type_function`, called from `stmt.gm parse_binding` for `::` without type);
@@ -104,5 +108,6 @@ sources move gradually (module by module, the test suite as oracle at each step)
    `u8.max` (fixed-width only), `Mode(u)` → `Mode(..u)`, `fill: x` → `..x`,
    `union(u8)` → `enum u8`. Bootstrap lesson: the `fill:` error needed two steps (accept
    `..x`, refresh seed, then rewrite compiler/lib and add the error).
-3. Diagnostics wording in revised files still says `else` in places (`try x else`).
+3. Diagnostics wording: the known `else`→`or` places are fixed (s110); other messages
+   may still say `union` for enums (not swept).
 4. Editors/LSP/tree-sitter, guide, primer, CHANGELOG "Breaking" when the default flips.
