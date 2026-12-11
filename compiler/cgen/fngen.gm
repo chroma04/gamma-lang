@@ -1,5 +1,5 @@
 // The state of generating one C function.
-// syntax: revised
+
 /// The C labels of a loop scope.
 pub LoopLabels :: struct {
     /// The label of the loop, as `break` and `continue` name it.

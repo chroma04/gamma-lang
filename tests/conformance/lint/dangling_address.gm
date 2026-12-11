@@ -2,7 +2,7 @@
 // a pattern binding is a copy whose storage is reused or gone after its scope. Where it
 // certainly outlives it, it is a compile error (see check/dangling_address.gm).
 //! stage: lint
-// syntax: revised
+
 Node :: struct { v: i32 }
 Holder :: struct { p: ?^const Node }
 

@@ -25,4 +25,3 @@ main :: fn() {
     _ = d[.Q]; //~ ERROR has no variant `Q`
     h := [Dir]u8(N: 1, E: 2, S: 3, W: 4, fill: 0) //~ ERROR has no variant `fill` (a fill `..x` is the only argument)
 }
-// syntax: revised

@@ -25,7 +25,7 @@
 //!
 //! It traps where the compiled program would, with the same messages, and reports
 //! what it cannot run yet as an internal error.
-// syntax: revised
+
 bigint :: import "../bigint"
 cgen :: import "../cgen"
 hash_map :: import "std/collections/hash_map"

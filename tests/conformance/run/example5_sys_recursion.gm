@@ -131,4 +131,3 @@ main :: fn() needs Out {
     print("rot {} {} {} {}\n", t.v[0], t.v[1], t.v[5], t.v[6]);
     print("rot ring {}\n", rot(rot(rot(rot(rot(rot(q)))))).v[0])
 }
-// syntax: revised

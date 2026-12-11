@@ -1,5 +1,5 @@
 // Format-preserving edits of `gamma.toml` for `gamma add` and `gamma remove`.
-// syntax: revised
+
 arena :: import "std/arena"
 load :: import "../load"
 str :: import "std/str"

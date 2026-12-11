@@ -16,17 +16,17 @@ zone :: import "std/time/zone"
 time :: import "std/time"
 
 main :: fn() needs Fs + Env + Alloc + Out {
-    paris := zone.load("Europe/Paris") else {
-        print("no time zone database here\n")
+    paris := zone.load("Europe/Paris") or {
+        print("no time zone database here\n");
         return
-    }
-    defer zone.deinit(&paris)
-    local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000))
-    buf: [zone.RFC3339_LOCAL_LEN]u8 = ---
-    print("{}\n", zone.format_rfc3339_local(local, buf[..]))   // 2024-05-17T11:30:00+02:00
+    };
+    defer zone.deinit(&paris);
+    local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000));
+    buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
+    print("{}\n", zone.format_rfc3339_local(local, buf[..]));  // 2024-05-17T11:30:00+02:00
     match zone.from_local(&paris, local.time) {
-        .Unique(secs) => print("{}\n", secs)
-        _ => print("ambiguous or missing\n")
+        .Unique(secs) => print("{}\n", secs),
+        _ => print("ambiguous or missing\n"),
     }
 }
 ```
@@ -52,9 +52,9 @@ empty.
 
 ```gamma
 Offset :: struct {
-    pub seconds: i32
-    pub is_dst: bool
-    pub abbreviation: string
+    pub seconds: i32,
+    pub is_dst: bool,
+    pub abbreviation: string,
 }
 ```
 
@@ -72,8 +72,8 @@ Fields:
 
 ```gamma
 LocalTime :: struct {
-    pub time: time.DateTime
-    pub offset: Offset
+    pub time: time.DateTime,
+    pub offset: Offset,
 }
 ```
 
@@ -96,8 +96,8 @@ The rules of a time zone. Make one with `load`, `local`, `parse`, `from_tz_strin
 
 ```gamma
 ZoneError :: enum {
-    Io(IoError)
-    Invalid(usize)
+    Io(IoError),
+    Invalid(usize),
 }
 ```
 
@@ -113,9 +113,9 @@ Variants:
 
 ```gamma
 Resolved :: enum {
-    Unique(i64)
-    Ambiguous(earlier: i64, later: i64)
-    Missing(before: i64, after: i64)
+    Unique(i64),
+    Ambiguous(earlier: i64, later: i64),
+    Missing(before: i64, after: i64),
 }
 ```
 

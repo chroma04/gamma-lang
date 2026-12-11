@@ -1,7 +1,7 @@
 // `with` and handler literals (§12.5, §12.7): each clause is checked as a nested
 // function of the enclosing one, and `resume` and
 // `cancel` in `ctl` clauses (§14).
-// syntax: revised
+
 /// `[label:] with h1, h2, … { body }` (§12.7). With `value`, the `with`'s value is used,
 /// and `expect` is the type expected of it.
 with_expr :: fn(cx: ^FnCx, w: ^const ast.WithExpr, value: bool, expect: ?Ty) -> ^Expr needs Load {

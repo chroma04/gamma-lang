@@ -7,4 +7,3 @@ f :: fn() -> u8 {
     return s.a
 }
 main :: fn() { _ = f() }
-// syntax: revised

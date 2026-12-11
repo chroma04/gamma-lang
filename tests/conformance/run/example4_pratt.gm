@@ -512,4 +512,3 @@ main :: fn() needs Out + Alloc {
         print("globals: {}, functions: {}\n", it.globals.len(), it.funcs.len())
     }
 }
-// syntax: revised

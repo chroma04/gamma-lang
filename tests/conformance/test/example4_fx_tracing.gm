@@ -318,4 +318,3 @@ test "the same application feeds a ring buffer" {
     expect(ring.items[1].nfields is 2);
     expect(counter.by_level[3] is 1)
 }
-// syntax: revised

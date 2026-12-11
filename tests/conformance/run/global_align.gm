@@ -5,4 +5,3 @@ main :: fn() needs Out + Sys {
     print("{} {}\n", (&big).addr() % 64, (&small).addr() % 32);
     print("{} {}\n", big, small)
 }
-// syntax: revised

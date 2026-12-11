@@ -1,6 +1,6 @@
 //! Formats text the parser accepts and checks that formatting never fails and is
 //! idempotent.
-// syntax: revised
+
 c :: import "std/c"
 ast :: import "gammac/ast"
 diag :: import "gammac/diag"

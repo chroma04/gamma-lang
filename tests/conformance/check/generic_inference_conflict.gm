@@ -7,4 +7,3 @@ main :: fn() {
     y: u16 = 2;
     z := larger(x, y) //~ ERROR `T` is inferred as both `u8` and `u16`
 }
-// syntax: revised

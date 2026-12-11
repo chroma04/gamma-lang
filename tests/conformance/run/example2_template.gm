@@ -183,4 +183,3 @@ main :: fn() needs Out + Alloc {
     try_render("{{#bogus a}}", &g);
     try_render("oops {{title", &g)
 }
-// syntax: revised

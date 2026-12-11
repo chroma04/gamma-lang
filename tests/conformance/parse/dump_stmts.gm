@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // A.4 statements and A.7 rule 1.
-// syntax: revised
+
 f :: fn() {
     a :: 1;
     b := 2;

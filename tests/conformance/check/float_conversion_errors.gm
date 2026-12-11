@@ -8,4 +8,3 @@ main :: fn() {
     _ = 2.5.round(i32);
     _ = n.to(f64)
 }
-// syntax: revised

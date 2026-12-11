@@ -496,4 +496,3 @@ test "other effects still work next to the file system" {
     l.push(7);
     expect(l.items.len is 1)
 }
-// syntax: revised

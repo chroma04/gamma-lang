@@ -45,4 +45,3 @@ main :: fn() {
     four: ?^Shifted(4) = null;
     _ = four
 }
-// syntax: revised

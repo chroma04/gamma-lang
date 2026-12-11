@@ -4,7 +4,7 @@
 //! The index is built by `build` (`build.gm`) and holds no references into the compiler:
 //! positions are spans (byte offsets) and everything else is plain text. Queries are
 //! linear scans, which is fast enough for the size of one module.
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 source :: import "../source"
 

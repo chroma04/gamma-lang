@@ -135,7 +135,7 @@ what it checks, what it needs and when it skips itself.
 | `conformance` | every file of `tests/conformance/` (below) |
 | `examples`, `doc_examples` | the programs in `examples/`; the code blocks of the primer, the guides and the doc comments of `lib/` (below) |
 | `cli`, `testing_cli`, `repl`, `lsp` | the command line (with `gamma primer`, `gamma spec`, and a check that every `§N.M` citation in `compiler/`, `lib/` and the documentation names a section of the specification), `gamma test` and `gamma bench`, `gamma repl`, the language server |
-| `fmt`, `lint`, `fix`, `migrate`, `doc` | the formatter, `gamma lint`, `gamma fix`, `gamma migrate` (a program rewritten into the revised syntax prints what it printed before) and the documentation generator (the checked-in `docs/std/` must be current) |
+| `fmt`, `lint`, `fix`, `doc` | the formatter, `gamma lint`, `gamma fix` and the documentation generator (the checked-in `docs/std/` must be current) |
 | `lir` | the lowered form of function bodies: golden dumps of `tests/lir/*.gm` (`BLESS=1` rewrites them), and every conformance program and example lowers with no fault the verifier finds |
 | `pkg`, `build_profiles` | the package manager (needs `git`), build settings in `gamma.toml` |
 | `native_build`, `debug_info`, `runtime` | how native builds link the runtime, debug information, the C runtime (`runtime/rt_test.c`) |
@@ -202,8 +202,8 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 
 every_command_takes_help :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     for cmd in ([_]string("check", "run", "fmt")) {
-        out := try t.run(t.gamma([_]string(cmd, "--help")))
-        try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err)
+        out := try t.run(t.gamma([_]string(cmd, "--help")));
+        try t.check(out.success(), "`gamma {} --help` failed:\n{}", cmd, out.err);
         try t.expect_contains("the help", out.out, "usage: gamma")
     }
     return
@@ -230,7 +230,7 @@ for which tests run where are documented in the header comment of
 //! dump
 
 main :: fn() {
-    x := 1 + 2 * 3
+    x := 1 + 2 * 3;
     y := a & b | c          //~ ERROR cannot mix
 }
 ```

@@ -26,4 +26,3 @@ main :: fn() needs Out {
     print("{}\n", @rotl(u8(0x81), 9));
     print("{}\n", @rotl(i8(-127), 1))
 }
-// syntax: revised

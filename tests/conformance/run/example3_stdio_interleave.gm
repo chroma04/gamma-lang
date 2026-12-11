@@ -43,4 +43,3 @@ main :: fn() needs Out + Sys {
     r := greet(21);
     print("r {}\n", r)
 }
-// syntax: revised

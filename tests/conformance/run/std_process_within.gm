@@ -67,4 +67,3 @@ main :: fn() needs Out + Proc + Alloc + Clock + Sys {
     print("ended: {}\n", quick.wait() or e => process.ExitStatus.Exited(99));
     print("fired: {}\n", w2.disarm())
 }
-// syntax: revised

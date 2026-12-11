@@ -10,13 +10,13 @@ A parameter of type `type` is a type parameter:
 
 ```gamma
 swap_values :: fn(T: type, a, b: ^T) {
-    t := a^
-    a^ = b^
+    t := a^;
+    a^ = b^;
     b^ = t
 }
 
 largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := xs.first() else return null
+    best := xs.first() or return null;
     for x in xs {
         if x > best { best = x }
     }
@@ -38,11 +38,11 @@ Calls usually omit the type arguments, because they can be **inferred** from the
 
 ```gamma
 generic_demo :: fn(scores: []const i32) -> i32 {
-    p: i32 = 1
-    q: i32 = 2
-    swap_values(&p, &q)                    // T = i32, inferred from ^i32
-    swap_values(T: i32, &p, &q)            // or written, by name
-    return largest(scores) else 0          // T = i32, from the slice
+    p: i32 = 1;
+    q: i32 = 2;
+    swap_values(&p, &q);                   // T = i32, inferred from ^i32
+    swap_values(T: i32, &p, &q);           // or written, by name
+    return largest(scores) or 0          // T = i32, from the slice
 }
 ```
 
@@ -61,9 +61,9 @@ The rules are short and strict (§16.2, §11.3):
 pair_max :: fn(T: type, a, b: T) -> T where Ord(T) => if a > b { a } else { b }
 
 mistakes :: fn(x: u8, y: u16) {
-    _ = pair_max(x, y)             // error: T would be both u8 and u16
-    _ = pair_max(x, 4)             // fine: T = u8, and the literal takes that type
-    _ = pair_max(3, 4)             // fine: nothing else determines T, so it is i32
+    _ = pair_max(x, y);            // error: T would be both u8 and u16
+    _ = pair_max(x, 4);            // fine: T = u8, and the literal takes that type
+    _ = pair_max(3, 4);            // fine: nothing else determines T, so it is i32
     _ = pair_max(T: u16, x, y)     // fine: T is written, so x and y widen to u16
 }
 ```
@@ -90,13 +90,13 @@ Several constraints are separated by commas: `where Num(T), Plain(T)`.
 
 ```gamma
 sum_all :: fn(T: type, xs: []const T) -> T where Num(T) {
-    total: T = 0                   // an untyped literal at T: granted by Num
+    total: T = 0;                  // an untyped literal at T: granted by Num
     for x in xs { total += x }
     return total
 }
 
 first_or :: fn(T: type, xs: []const T, fallback: T) -> T {
-    return xs.first() else fallback    // needs no constraint: it only copies
+    return xs.first() or fallback    // needs no constraint: it only copies
 }
 ```
 
@@ -108,7 +108,7 @@ Operations that constraints do not cover come in as function parameters. A secon
 
 ```gamma
 count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
-    n := 0
+    n := 0;
     for x in xs {
         if pred(x) { n += 1 }
     }
@@ -124,9 +124,9 @@ The built-in slice methods are the same idea. `sort_by` takes a comparison, and 
 
 ```gamma
 Person :: struct {
-    first: string
-    last: string
-    age: u32
+    first: string,
+    last: string,
+    age: u32,
 }
 
 sort_people :: fn(people: []Person) {
@@ -144,8 +144,8 @@ The parameters of a `struct`, `union` or `effect` are always compile-time values
 
 ```gamma
 Stack :: struct(T: type, N: usize) {
-    items: [N]T
-    len: usize = 0
+    items: [N]T,
+    len: usize = 0,
 }
 
 stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
@@ -154,22 +154,22 @@ stack :: fn(T: type, const N: usize) -> Stack(T, N) where Plain(T) {
 
 push :: fn(T: type, const N: usize, s: ^Stack(T, N), x: T) -> bool {
     if s.len is N { return false }
-    s.items[s.len] = x
-    s.len += 1
+    s.items[s.len] = x;
+    s.len += 1;
     return true
 }
 
 pop :: fn(T: type, const N: usize, s: ^Stack(T, N)) -> ?T {
     if s.len is 0 { return null }
-    s.len -= 1
+    s.len -= 1;
     return s.items[s.len]
 }
 
 stack_demo :: fn() needs Out {
-    st := stack(i32, 4)
-    _ = st.push(10)                // method syntax: push(&st, 10)
-    _ = st.push(20)
-    while v := st.pop() {
+    st := stack(i32, 4);
+    _ = st.push(10);               // method syntax: push(&st, 10)
+    _ = st.push(20);
+    while v? := st.pop() {
         print("{}\n", v)           // 20, then 10
     }
 }
@@ -195,14 +195,14 @@ concat :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> [A + B]u8 {
 Generic unions work the same way, with named parameters in parentheses:
 
 ```gamma
-Either :: union(L, R: type) {
-    Left: L
-    Right: R
+Either :: enum(L, R: type) {
+    Left(L),
+    Right(R),
 }
 
 describe :: fn(e: Either(i32, string)) -> string => match e {
     .Left(n)  => if n < 0 { "negative" } else { "number" }
-    .Right(s) => s
+    .Right(s) => s,
 }
 ```
 
@@ -214,7 +214,7 @@ hm :: import "std/collections/hash_map"
 lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
-    h := seed
+    h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
     return h
 }
@@ -228,9 +228,9 @@ fold_eq :: fn(a, b: ^const string) -> bool {
 }
 
 case_insensitive_demo :: fn() needs Alloc {
-    names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq)
-    defer names.deinit()
-    names.put("Ada", 1)
+    names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq);
+    defer names.deinit();
+    names.put("Ada", 1);
     return
 }
 ```
@@ -255,7 +255,7 @@ Because generic bodies are checked once, which handler a `yield` reaches must no
 
 ```gamma
 bad_sum :: fn(T: type, xs: []const T) -> u32 needs Yield(T) {
-    total := 0u32
+    total := 0u32;
     with (handler Yield(u32) { yield(v) => { total += v } }) {
         for x in xs { yield(x) }     // error: the `with` handles Yield(u32), and T might be u32
     }
@@ -289,12 +289,12 @@ A helper that tasks call, and that performs `Sched(E)` itself, takes `E` from it
 fiber :: import "std/fiber"
 
 pause_twice :: fn(E: effects) needs fiber.Sched(E) {
-    fiber.Sched.yield_now()
+    fiber.Sched.yield_now();
     fiber.Sched.yield_now()
 }
 
 task :: fn(n: ^u32) needs fiber.Sched(Out) + Out {
-    pause_twice()                      // E = Out, from this function's `Sched(Out)`
+    pause_twice();                     // E = Out, from this function's `Sched(Out)`
     print("{}\n", n^)
 }
 ```
@@ -347,8 +347,8 @@ The "constant struct of operations" idiom deserves an example, since it is the c
 
 ```gamma
 Ring :: struct(T: type) {
-    zero: T
-    add, mul: ^fn(a, b: T) -> T
+    zero: T,
+    add, mul: ^fn(a, b: T) -> T,
 }
 
 add_sat :: fn(a, b: i32) -> i32 => a +| b
@@ -357,7 +357,7 @@ mul_sat :: fn(a, b: i32) -> i32 => a *| b
 SAT_RING :: Ring(i32)(zero: 0, add: add_sat, mul: mul_sat)
 
 dot :: fn(T: type, ring: Ring(T), xs, ys: []const T) -> T {
-    acc := ring.zero
+    acc := ring.zero;
     for i in 0..xs.len {
         acc = ring.add(acc, ring.mul(xs[i], ys[i]))
     }

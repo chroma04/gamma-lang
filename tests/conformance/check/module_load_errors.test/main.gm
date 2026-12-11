@@ -3,4 +3,3 @@
 empty :: import "./empty" //~ ERROR has no `.gm` files
 
 main :: fn() {}
-// syntax: revised

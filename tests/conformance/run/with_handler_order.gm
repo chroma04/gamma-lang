@@ -22,4 +22,3 @@ main :: fn() needs Out {
     with &ind, &dry { print("{}\n", Work.run(1)) }
     with (handler Log { note(m) => print("lit {}\n", m) }), &dry { print("{}\n", Work.run(2)) }
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 12.1-12.3: effect declarations, operation kinds, effect sets.
-// syntax: revised
+
 Log :: effect {
     log: fn(level: Level, msg: string),
 }

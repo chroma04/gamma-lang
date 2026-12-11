@@ -29,4 +29,3 @@ main :: fn() needs Out {
     print("{} {} {}\n", m, m.tag(), u8(Mode.Halt));
     print("{} {}\n", Mode.from_tag(7), Mode.from_tag(3))
 }
-// syntax: revised

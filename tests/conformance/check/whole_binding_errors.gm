@@ -1,7 +1,7 @@
 //! stage: check
 // A bare name binds a value as it is (§9.3): it always matches, so a condition made of
 // it always succeeds, and an arm after it can never be chosen.
-// syntax: revised
+
 g :: fn(r: ?i32) -> bool {
     if x := r { return x is null } //~ ERROR this condition always succeeds
     return false

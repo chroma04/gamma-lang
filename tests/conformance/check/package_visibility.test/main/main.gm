@@ -17,4 +17,3 @@ main :: fn() {
     _ = geom.LIMIT;                               //~ ERROR `LIMIT` is visible only in the package of the module `geom`
     _ = geom.Point(x: 1, y: 2)                   //~ ERROR `Point` cannot be constructed outside its package: its field `y` is private
 }
-// syntax: revised

@@ -33,4 +33,3 @@ run_fibers :: fn() -> i32 needs Sys {
     hw.put(total.to(i32));
     return total.to(i32) * 2
 }
-// syntax: revised

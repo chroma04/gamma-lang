@@ -84,4 +84,3 @@ main :: fn() needs Out {
     print("{}\n", s);
     mode_demo()
 }
-// syntax: revised

@@ -21,4 +21,3 @@ main :: fn() needs Out {
     print("{}\n", deep(b, 1));
     print("{}\n", down(100_000_000))
 }
-// syntax: revised

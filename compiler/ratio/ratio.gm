@@ -5,7 +5,7 @@
 //! Every function returns a new value and leaves its arguments alone. Memory comes from
 //! the current allocator and is never released one value at a time, so run a compilation
 //! inside an arena. Division by zero traps.
-// syntax: revised
+
 bigint :: import "../bigint"
 
 /// A rational number `num / den` in lowest terms, with `den` positive. Zero is `0/1`.

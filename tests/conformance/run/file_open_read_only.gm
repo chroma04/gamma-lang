@@ -44,4 +44,3 @@ join :: fn(buf: []u8, a: string, b: string) -> string {
     buf[a.len + 1..a.len + 1 + b.len].copy_from(b);
     return buf[0..a.len + 1 + b.len]
 }
-// syntax: revised

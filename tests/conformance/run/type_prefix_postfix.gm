@@ -14,4 +14,3 @@ main :: fn() needs Out {
     print("{}\n", [2]?u8(7, null)[0]?);
     print("{}\n", [2][2]u8([2]u8(1, 2), [2]u8(3, 4))[1][0])
 }
-// syntax: revised

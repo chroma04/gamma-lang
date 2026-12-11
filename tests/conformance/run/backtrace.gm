@@ -17,4 +17,3 @@ main :: fn() needs Out {
     r := apply(fn(x: i32) -> i32 => x + top(&empty), 1);
     print("{}\n", r)
 }
-// syntax: revised

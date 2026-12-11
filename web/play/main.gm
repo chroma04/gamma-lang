@@ -18,7 +18,7 @@
 //! the module's memory after it and starts each later run in a copy of that memory skips
 //! the work (`run` finds `prepared` set). Nothing else may differ between the two, so
 //! `prepare` depends on nothing but the files.
-// syntax: revised
+
 ast :: import "gammac/ast"
 check :: import "gammac/check"
 diag :: import "gammac/diag"

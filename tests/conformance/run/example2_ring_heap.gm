@@ -118,4 +118,3 @@ main :: fn() needs Out {
     for v in drain(&mx) { print("{} ", v) }
     print("\n")
 }
-// syntax: revised

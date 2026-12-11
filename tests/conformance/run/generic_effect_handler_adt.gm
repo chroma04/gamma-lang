@@ -14,4 +14,3 @@ main :: fn() needs Out {
     h := H(i32)(n: 1);
     with &h { use_it(i32) }
 }
-// syntax: revised

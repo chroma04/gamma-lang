@@ -215,4 +215,3 @@ test "unreachable places and bad lines" {
     expect(parse_map("a b 1\na b\n") is !2);
     expect(parse_map("a b 0\n") is !1)
 }
-// syntax: revised

@@ -6,7 +6,7 @@
 // `math.gcd(a, b)`. Where a result does not fit `T`, the function overflows like the
 // plain arithmetic operators: it traps in Debug and Checked builds, and the result is
 // unspecified in Fast builds.
-// syntax: revised
+
 // Whether `T` is a signed integer type.
 is_signed :: fn(T: type) -> bool where Int(T) => (T(0) -% 1) < 0
 

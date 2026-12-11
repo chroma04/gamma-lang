@@ -14,4 +14,3 @@ main :: fn() {
     };
     _ = r
 }
-// syntax: revised

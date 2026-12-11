@@ -59,4 +59,3 @@ main :: fn() needs Out {
     print("{} {}\n", halves([5]i32(10, 20, 30, 40, 50)), halves([4]i32(1, 2, 3, 4)));
     print("{}\n", bits(3).len)
 }
-// syntax: revised

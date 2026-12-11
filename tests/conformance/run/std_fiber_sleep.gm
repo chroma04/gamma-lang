@@ -67,4 +67,3 @@ main :: fn() needs Out + Alloc + Clock {
     }
     print("the spinner ran while the napper slept: {}\n", shared.rounds > 0)
 }
-// syntax: revised

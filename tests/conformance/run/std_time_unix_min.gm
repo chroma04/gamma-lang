@@ -8,4 +8,3 @@ main :: fn() needs Out {
     print("{}\n", time.to_unix(time.from_unix(hi)) is hi);
     print("{}\n", time.to_unix(time.from_unix(-1)))
 }
-// syntax: revised

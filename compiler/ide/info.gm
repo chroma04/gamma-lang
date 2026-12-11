@@ -1,5 +1,5 @@
 //! Describing declarations for editors: hover text, outline kinds and completion items.
-// syntax: revised
+
 ast :: import "../ast"
 sema :: import "../sema"
 source :: import "../source"

@@ -14,7 +14,7 @@
 //! Each test runs on a thread of its own with an arena that is freed when it ends, so tests
 //! allocate freely. `Env.var` sees the variables the harness started with (those named in
 //! `VARS`); a test changes the environment of the programs it runs, never its own.
-// syntax: revised
+
 diag :: import "gammac/diag"
 fs :: import "std/fs"
 json :: import "std/json"

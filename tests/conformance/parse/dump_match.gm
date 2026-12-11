@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // 8.6 and 9.1: match arms.
-// syntax: revised
+
 f :: fn() {
     match v {
         _ => a,

@@ -5,7 +5,7 @@
 // `Err`) and, for `In` and `Net`, through the default handlers `thread.defaults` installs,
 // and maps their results back to the raw conventions of the intrinsics: a count or handle,
 // or a negative error code. The thread and futex operations are in threads.gm.
-// syntax: revised
+
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
 net :: import "std/net"

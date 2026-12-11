@@ -21,4 +21,3 @@ main :: fn() needs Out + Alloc {
         fiber.Sched.join()
     }
 }
-// syntax: revised

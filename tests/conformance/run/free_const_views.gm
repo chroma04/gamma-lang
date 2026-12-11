@@ -8,4 +8,3 @@ main :: fn() needs Alloc + Out {
     destroy(q);
     print("ok\n")
 }
-// syntax: revised

@@ -98,4 +98,3 @@ main :: fn() needs Out {
         print("round {} -> {}\n", round, t)
     }
 }
-// syntax: revised

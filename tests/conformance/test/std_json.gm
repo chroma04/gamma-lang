@@ -736,4 +736,3 @@ test "random documents survive writing and parsing" {
         expect(back.items is compact.items)
     }
 }
-// syntax: revised

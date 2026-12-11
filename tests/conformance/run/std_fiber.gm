@@ -125,4 +125,3 @@ main :: fn() needs Out + Alloc {
     sums();
     idle()
 }
-// syntax: revised

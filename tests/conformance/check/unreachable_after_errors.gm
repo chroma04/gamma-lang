@@ -14,4 +14,3 @@ main :: fn() needs Alloc + Out {
         print("after\n")
     }
 }
-// syntax: revised

@@ -10,4 +10,3 @@ main :: fn() {
     _ = b;
     _ = d
 }
-// syntax: revised

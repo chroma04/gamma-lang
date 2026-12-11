@@ -9,8 +9,8 @@ and strings, so code written against the ambient effects works on any of them.
 io :: import "std/io"
 
 count_lines :: fn() -> IoError!usize needs In {
-    r := io.reader()
-    n: usize = 0
+    r := io.reader();
+    n: usize = 0;
     while (try r.next_line()) is not null { n += 1 }
     return n
 }
@@ -18,11 +18,11 @@ count_lines :: fn() -> IoError!usize needs In {
 report :: fn(n: usize) needs Out { print("{} lines\n", n) }
 
 main :: fn() -> IoError!() needs Alloc + Out {
-    src := io.StringIn(data: "a\nb\n")
-    n := with &src { try count_lines() }   // `In` reads a string
-    text := list(u8)
-    defer text.deinit()
-    lo := io.ListOut(list: &text)          // `print` appends to a list
+    src := io.StringIn(data: "a\nb\n");
+    n := with &src { try count_lines() };  // `In` reads a string
+    text := list(u8);
+    defer text.deinit();
+    lo := io.ListOut(list: &text);         // `print` appends to a list
     with Out + Err: &lo { report(n) }
     print("{}", text.items)
 }
@@ -49,7 +49,7 @@ of 4096 bytes kept inside the `Reader`; `reader_with` reads through a buffer you
 
 ```gamma
 FileIn :: struct {
-    pub f: fs.File
+    pub f: fs.File,
 }
 ```
 
@@ -59,8 +59,8 @@ A handler for `In` that reads the file `f`.
 
 ```gamma
 FileOut :: struct {
-    pub f: fs.File
-    pub err: ?IoError = null
+    pub f: fs.File,
+    pub err: ?IoError = null,
     // private fields omitted
 }
 ```
@@ -80,9 +80,9 @@ io :: import "std/io"
 report :: fn() needs Out { print("written through a buffer\n") }
 
 main :: fn() -> IoError!() needs Fs {
-    f := try Fs.open("/dev/null", fs.OpenOptions(write: true))
-    defer Fs.close(f)
-    out := io.file_out(f)
+    f := try Fs.open("/dev/null", fs.OpenOptions(write: true));
+    defer Fs.close(f);
+    out := io.file_out(f);
     with Out + Err: &out { report() }
     try out.flush()                     // before the file is closed
 }
@@ -92,8 +92,8 @@ main :: fn() -> IoError!() needs Fs {
 
 ```gamma
 StringIn :: struct {
-    pub data: string
-    pub pos: usize = 0
+    pub data: string,
+    pub pos: usize = 0,
 }
 ```
 
@@ -103,8 +103,8 @@ A handler for `In` that reads the string `data`.
 
 ```gamma
 Capture :: struct {
-    pub buf: []u8
-    pub len: usize = 0
+    pub buf: []u8,
+    pub len: usize = 0,
 }
 ```
 
@@ -115,7 +115,7 @@ rest is dropped). `text()` gives what was written.
 
 ```gamma
 ListOut :: struct {
-    pub list: ^List(u8)
+    pub list: ^List(u8),
 }
 ```
 

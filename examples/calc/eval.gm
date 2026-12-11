@@ -1,6 +1,6 @@
 //! Evaluation: walks the tree, looks variables up in a hash map, and reports errors with the
 //! column of the offending operator or name.
-// syntax: revised
+
 math :: import "std/math"
 arena :: import "std/arena"
 hm :: import "std/collections/hash_map"

@@ -1,6 +1,6 @@
 // Checking expressions (§7): literals, names, operators, calls, construction and
 // control-flow expressions.
-// syntax: revised
+
 /// Checks an expression whose value is used. `expect` is a hint from the context (the
 /// caller still coerces to it where the context is a coercion site).
 expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
@@ -51,17 +51,15 @@ expr :: fn(cx: ^FnCx, e: ^const ast.Expr, expect: ?Ty) -> ^Expr needs Load {
                 return cx.type_is(op is ast.BinOp.IsNot, lhs, rhs, span)
             }
             l := cx.expr(lhs, null);
-            // In the revised syntax `or` and `and` also take optionals and results (§7.8);
-            // after an error on the left, they report nothing more.
-            if op in (.And, .Or) and cx.revised(span) and cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) in (.Optional(_), .Result(_), .Error) {
+            // `or` and `and` also take optionals and results (§7.8); after an error on the
+            // left, they report nothing more.
+            if op in (.And, .Or) and cx.s.tys.kind(cx.infer.resolve(cx.s, l.ty)) in (.Optional(_), .Result(_), .Error) {
                 if op is .Or { return cx.else_checked(l, lhs, null, rhs, expect, span) }
                 return cx.and_expr(l, null, rhs, span)
             }
             return cx.binary_op(op, l, rhs, span)
         }
         .Deref(p) => return cx.deref_expr(p, span),
-        .OptLink(inner) => return cx.opt_link(inner, span),
-        .OptChain(body) => return cx.opt_chain(body, span),
         .Unwrap(inner) => return cx.unwrap(inner, span),
         .Else(x) => {
             if x.chain {
@@ -150,7 +148,6 @@ prefix_on_call :: fn(e: ^const ast.Expr) -> bool => match e.kind {
 expr_kind_text :: fn(k: ^const ast.ExprKind) -> string => match k^ {
     .Elements(_) => "element lists",
     .Else(_) => "fallbacks and chains on optionals and results",
-    .OptLink(_) => .OptChain(_) => "`?.`",
     .Unwrap(_) => "`!`",
     .Bang(_) => "`!` on values",
     .Index(_) => "indexing",
@@ -719,15 +716,11 @@ unify_operands :: fn(cx: ^FnCx, a, b: Ty, span: source.Span, what: string) -> Ty
         ra := cx.infer.resolve(cx.s, a);
         rb := cx.infer.resolve(cx.s, b);
         d := diag.error(span, str.format("{} have different types: `{}` and `{}`", what, cx.show(ra), cx.show(rb)));
-        // `a..b else c` is `(a..b) else c`: `else` binds more loosely than `..`.
+        // `a..b or c` is `(a..b) or c`: `or` binds more loosely than `..`.
         wrapped_a := cx.s.tys.kind(ra) in (.Optional(_), .Result(_));
         wrapped_b := cx.s.tys.kind(rb) in (.Optional(_), .Result(_));
         if what is "range bounds" and wrapped_a is not wrapped_b {
-            if cx.revised(span) {
-                d.add_note("`or` binds more loosely than `..`; parenthesize the bound: `lo..(x or d)` (§7.3)")
-            } else {
-                d.add_note("`else` binds more loosely than `..`; parenthesize the bound: `lo..(x else d)` (§B.1)")
-            }
+            d.add_note("`or` binds more loosely than `..`; parenthesize the bound: `lo..(x or d)` (§7.3)")
         }
         cx.s.emit(d);
         return cx.s.tys.error()
@@ -747,10 +740,10 @@ binary_op :: fn(cx: ^FnCx, op: ast.BinOp, lhs: ^Expr, rhs: ^const ast.Expr, span
     }
     match op {
         .And => .Or => {
-            // In the revised syntax `and` and `or` also take optionals and results (§7.8):
-            // one error says so for any other left operand.
+            // `and` and `or` also take optionals and results (§7.8): one error says so for
+            // any other left operand.
             lk := cx.s.tys.kind(lt);
-            if cx.revised(span) and lk is not .Bool and lk is not .Never and lk is not .Error and not cx.s.tys.is_vector(lt) and lk is not .Infer(_) {
+            if lk is not .Bool and lk is not .Never and lk is not .Error and not cx.s.tys.is_vector(lt) and lk is not .Infer(_) {
                 word := if op is .And { "and" } else { "or" };
                 cx.error(lhs.span, str.format("`{}` needs a `bool`, an optional or a result on its left, but this is `{}` (§7.8)", word, cx.show(lt)));
                 _ = cx.expr(rhs, null);

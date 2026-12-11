@@ -10,8 +10,8 @@ Whole-file operations over the `Fs` effect (§21.7).
 
 ```gamma
 Entry :: struct {
-    pub name: string
-    pub kind: FileKind
+    pub name: string,
+    pub kind: FileKind,
 }
 ```
 
@@ -22,9 +22,9 @@ is.
 
 ```gamma
 WalkEntry :: struct {
-    pub path: string
-    pub kind: FileKind
-    pub depth: u32
+    pub path: string,
+    pub kind: FileKind,
+    pub depth: u32,
 }
 ```
 
@@ -179,9 +179,9 @@ error and ends the iteration.
 fs :: import "std/fs"
 
 main :: fn() -> IoError!() needs Fs + Out {
-    n: usize = 0
+    n: usize = 0;
     for r in fs.entries(".") {
-        e := try r
+        e := try r;
         if e.name.len > 0 { n += 1 }
     }
     print("{}\n", n > 0)
@@ -211,9 +211,9 @@ walk finishes or the loop is left early.
 fs :: import "std/fs"
 
 main :: fn() -> IoError!() needs Fs + Alloc + Out {
-    files: usize = 0
+    files: usize = 0;
     for r in fs.walk(".") {
-        e := try r
+        e := try r;
         if e.kind is .File { files += 1 }   // e.path is "./…"
     }
     print("{}\n", files > 0)

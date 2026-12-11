@@ -7,7 +7,7 @@
 // other initializer of a declared type takes that type, and is checked as an expression
 // with the function bodies (`check/consts.gm`); one without a declared type is reported
 // as unsupported.
-// syntax: revised
+
 /// The type of the constant expression `e`, checked against `expected` if given, or
 /// `null` after reporting an error.
 const_type :: fn(s: ^Sema, module: usize, e: ^const ast.Expr, expected: ?Ty) -> ?Ty needs Load {

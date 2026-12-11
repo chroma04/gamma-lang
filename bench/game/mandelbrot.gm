@@ -3,7 +3,7 @@
 //! are shared out to threads through an atomic counter.
 //!
 //!     gamma build --mode=fast mandelbrot.gm && ./mandelbrot 16000 > out.pbm
-// syntax: revised
+
 str :: import "std/str"
 thread :: import "std/thread"
 

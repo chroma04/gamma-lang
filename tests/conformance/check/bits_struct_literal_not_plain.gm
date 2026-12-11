@@ -10,4 +10,3 @@ main :: fn() {
     _ = W(k: .C, rest: 63);
     _ = F(..0x21)
 }
-// syntax: revised

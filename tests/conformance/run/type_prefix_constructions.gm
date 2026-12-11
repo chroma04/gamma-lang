@@ -20,4 +20,3 @@ main :: fn() needs Out {
     }
     print("{}\n", total)
 }
-// syntax: revised

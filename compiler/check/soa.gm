@@ -5,7 +5,7 @@
 // repeatedly; the functions here check the source forms, bind their operands to
 // temporaries when needed and keep an operation on a `#soa` of a type parameter's
 // elements as `SoaDeferred` for each instance to expand.
-// syntax: revised
+
 /// What the type of `e` stores, if it is a `#soa` type.
 soa_of :: fn(cx: ^FnCx, e: ^Expr) -> ?sema.SoaInfo needs Load {
     t := cx.infer.resolve(cx.s, e.ty);

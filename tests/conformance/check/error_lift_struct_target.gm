@@ -33,4 +33,3 @@ explicit :: fn(at: usize) -> PosError!usize {
 }
 
 main :: fn() {}
-// syntax: revised

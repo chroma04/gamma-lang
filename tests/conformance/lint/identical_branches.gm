@@ -1,6 +1,6 @@
 // An `if` whose branches are all the same.
 //! stage: lint
-// syntax: revised
+
 hello :: fn() needs Out { print("hello\n") }
 bye :: fn() needs Out { print("bye\n") }
 

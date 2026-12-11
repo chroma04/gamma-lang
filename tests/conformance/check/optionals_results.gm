@@ -57,4 +57,3 @@ no_try :: fn() {
 }
 
 main :: fn() {}
-// syntax: revised

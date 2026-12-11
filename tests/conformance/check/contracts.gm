@@ -104,4 +104,3 @@ deferred_deinit :: fn() -> []i32 needs Alloc {
 }
 
 main :: fn() {}
-// syntax: revised

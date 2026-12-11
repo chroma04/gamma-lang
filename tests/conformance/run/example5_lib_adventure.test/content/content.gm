@@ -38,4 +38,3 @@ pub manor :: fn() -> w.World needs Alloc {
     g.here = cellar;
     return g
 }
-// syntax: revised

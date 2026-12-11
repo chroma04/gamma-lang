@@ -408,4 +408,3 @@ test "keys longer than the limit are rejected before they are logged" {
     expect(not fs.exists(WAL));
     expect(db.records is 0)
 }
-// syntax: revised

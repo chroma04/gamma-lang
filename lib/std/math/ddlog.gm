@@ -1,7 +1,7 @@
 // Double-double square root and logarithm, used by the inverse hyperbolic
 // functions and by lgamma. Everything here is private. The results carry a
 // relative error of about 2**-90.
-// syntax: revised
+
 // The square root of a positive double-double.
 dd_sqrt :: fn(a: (f64, f64)) -> (f64, f64) {
     q := sqrt(a.0);

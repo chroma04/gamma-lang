@@ -1,6 +1,6 @@
 //! stage: check
-// A fill is the only argument of an array construction, a spread `..x` (§7.11); the
-// earlier syntax's `fill: x` is reported with its replacement.
+// A fill is the only argument of an array construction, a spread `..x` (§7.11); a
+// named `fill: x` is reported with its replacement.
 Color :: enum { R, G }
 main :: fn() {
     a := [3]i32(..1, 2); //~ ERROR a spread needs a tuple, an array or a struct
@@ -9,4 +9,3 @@ main :: fn() {
     d := [3]i32(1); //~ ERROR needs exactly 3 elements, but 1 is given
     e := [3]i32(1, 2) //~ ERROR needs exactly 3 elements, but 2 are given
 }
-// syntax: revised

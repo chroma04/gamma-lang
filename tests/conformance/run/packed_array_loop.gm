@@ -8,4 +8,3 @@ main :: fn() needs Out {
     for x in a.arr { total += u32(x) }
     print("{} {}\n", total, @size_of(R))
 }
-// syntax: revised

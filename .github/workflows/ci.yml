@@ -485,8 +485,7 @@ jobs:
           cd editors/tree-sitter-gamma && STRICT=1 ./scripts/parse-corpus.sh
       - name: Tree-sitter grammar on generated programs
         # A second parser: the programs difftest generates are valid Gamma, so the grammar
-        # must parse each of them cleanly too. The generator writes the earlier syntax,
-        # which `gamma migrate` translates for the grammar.
+        # must parse each of them cleanly too.
         env:
           GAMMA_STD: ${{ github.workspace }}/lib/std
           GAMMA_RUNTIME: ${{ github.workspace }}/runtime
@@ -496,7 +495,6 @@ jobs:
           start=$(( (GITHUB_RUN_NUMBER % 100) * 300 ))
           for seed in $(seq "$start" $((start + 299))); do
             target/difftest --save "$seed" "$dir/seed$seed.gm"
-            target/bootstrap/gamma migrate "$dir/seed$seed.gm"
           done
           cd editors/tree-sitter-gamma && STRICT=1 ./scripts/parse-corpus.sh "$dir"
       - name: Emacs mode

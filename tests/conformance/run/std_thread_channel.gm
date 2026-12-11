@@ -79,4 +79,3 @@ main :: fn() -> Fail!() needs Out + Sys + Alloc {
     ch.deinit();
     ch2.deinit()
 }
-// syntax: revised

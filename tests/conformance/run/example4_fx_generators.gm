@@ -294,4 +294,3 @@ main :: fn() needs Out {
     adapters();
     lockstep_demo()
 }
-// syntax: revised

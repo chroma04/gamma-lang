@@ -97,4 +97,3 @@ main :: fn() needs Out {
     for (p, q) in pairs(ws[..]) { print("{}{} ", p, q) }
     print("\n")
 }
-// syntax: revised

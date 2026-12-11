@@ -1,6 +1,6 @@
 // Numbers of the interpreter: floats in the target's byte order, rounded to their type, and
 // exact integers of up to 129 bits for the conversions.
-// syntax: revised
+
 bigint :: import "../bigint"
 ratio :: import "../ratio"
 

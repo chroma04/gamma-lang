@@ -3,7 +3,7 @@
 //! 1 and 2 and the counts of five given ones. Each table is filled by a thread of its own.
 //!
 //!     gamma build --mode=fast knucleotide.gm && ./knucleotide < in.fa
-// syntax: revised
+
 io :: import "std/io"
 hm :: import "std/collections/hash_map"
 thread :: import "std/thread"

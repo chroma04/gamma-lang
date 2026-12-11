@@ -6,7 +6,7 @@
 // again: the `initialize` request and the notifications that open, change and close
 // documents or change the configuration, which the supervisor keeps (§ "The language
 // server" in docs/architecture.md).
-// syntax: revised
+
 /// What the supervisor waits for: messages from the client and from the child, and their
 /// ends. `gen` tells the children apart, so that what an earlier one sent is dropped.
 Event :: enum {

@@ -118,4 +118,3 @@ f16_sum :: fn() -> f16 {
     for _ in 0..10 { s += 0.1 }
     return s
 }
-// syntax: revised

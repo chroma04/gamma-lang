@@ -13,4 +13,3 @@ main :: fn() needs Out {
     i: usize = 1 << 33;
     print("{}\n", p[i])
 }
-// syntax: revised

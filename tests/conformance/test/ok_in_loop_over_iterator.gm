@@ -17,4 +17,3 @@ test "ok in a loop over an array" {
     for w in [2]string("x", "y") { got.push(w) }
     expect(got.items.len is 2)
 }
-// syntax: revised

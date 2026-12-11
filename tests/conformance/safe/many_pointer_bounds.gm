@@ -2,7 +2,7 @@
 //! exit: 134
 // Safe builds trap on an access through a many-pointer outside its allocation
 // (§18.7). Pointer arithmetic itself is allowed; only the access is checked.
-// syntax: revised
+
 main :: fn() needs Out + Alloc {
     xs := make(u32, 4);
     defer free(xs);

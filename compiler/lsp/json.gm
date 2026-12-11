@@ -1,6 +1,6 @@
 //! The JSON values of the language server: building them, reading the fields of a request,
 //! and writing them with the members of every object in the order of their keys.
-// syntax: revised
+
 diag :: import "../diag"
 json :: import "std/json"
 

@@ -106,4 +106,3 @@ main :: fn() needs Out + Alloc {
     print("list round trip {} {} {}\n", big, all2.items.len, all2.items is all[..]);
     return ()
 }
-// syntax: revised

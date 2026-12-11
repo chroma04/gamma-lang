@@ -74,4 +74,3 @@ main :: fn() needs Alloc + Out {
     w.end_record();
     print("{:q}\n", out.items)
 }
-// syntax: revised

@@ -21,4 +21,3 @@ main :: fn() needs Out {
         if f? := r { print("{}\n", f(7)) }
     }
 }
-// syntax: revised

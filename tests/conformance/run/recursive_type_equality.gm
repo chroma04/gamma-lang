@@ -39,4 +39,3 @@ main :: fn() needs Out + Alloc {
     n2: Node = .Branch(l2);
     print("{} {}\n", n1 is n2, n1 is .Leaf)
 }
-// syntax: revised

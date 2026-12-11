@@ -1,6 +1,6 @@
 // Constructing values: union variants, tuples and structs from call-style arguments, and
 // field defaults.
-// syntax: revised
+
 /// The type inside optional and result wrappers, where a variant shorthand's union type
 /// is found (`x: ?Shape = .Empty`).
 strip_wrappers :: fn(cx: ^FnCx, t0: Ty) -> Ty {

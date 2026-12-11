@@ -194,4 +194,3 @@ test "put_num handles zero and large values" {
     n = put_num(18446744073709551615, buf[..]);
     expect(buf[0..n] is "18446744073709551615")
 }
-// syntax: revised

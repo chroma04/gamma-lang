@@ -85,4 +85,3 @@ main :: fn() needs Out {
     d := lib.ldiv(-17, 5);
     print("ldiv {} {}\n", d.quot, d.rem)
 }
-// syntax: revised

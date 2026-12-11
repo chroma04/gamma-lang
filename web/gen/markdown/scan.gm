@@ -1,6 +1,6 @@
 //! Character classes and small scanners shared by the block and inline parsers: escapes,
 //! entities, raw HTML tags and the start and end conditions of HTML blocks.
-// syntax: revised
+
 text :: import "std/text"
 
 /// Whether `c` is an ASCII character that a backslash can escape.

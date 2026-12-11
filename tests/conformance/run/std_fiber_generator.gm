@@ -259,4 +259,3 @@ main :: fn() needs Out {
     take_fib();
     early()
 }
-// syntax: revised

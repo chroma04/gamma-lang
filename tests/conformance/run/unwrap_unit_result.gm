@@ -31,4 +31,3 @@ list_of_unit :: fn() -> usize {
     }
     return total
 }
-// syntax: revised

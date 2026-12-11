@@ -149,4 +149,3 @@ main :: fn() needs Out {
         }
     }
 }
-// syntax: revised

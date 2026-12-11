@@ -1,6 +1,6 @@
 //! Tests of the harness's own kit: input and output of commands, the time limit, and the
 //! messages of failed checks.
-// syntax: revised
+
 kit :: import "../kit"
 str :: import "std/str"
 

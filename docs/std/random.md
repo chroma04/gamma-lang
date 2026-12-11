@@ -12,12 +12,12 @@ same code can be made reproducible by installing a seeded generator with `with`.
 random :: import "std/random"
 
 test "a seeded generator repeats itself" {
-    r := random.seeded(42)
-    first := with &r { random.range(u8(1), 7) }         // 1 to 6
-    expect(first in 1..7)
-    again := random.seeded(42)
-    expect_eq(with &again { random.range(u8(1), 7) }, first)    // the same on every run
-    heads := with &r { random.chance(0.5) }
+    r := random.seeded(42);
+    first := with &r { random.range(u8(1), 7) };        // 1 to 6
+    expect(first in 1..7);
+    again := random.seeded(42);
+    expect_eq(with &again { random.range(u8(1), 7) }, first);   // the same on every run
+    heads := with &r { random.chance(0.5) };
     expect(heads or not heads)
 }
 ```

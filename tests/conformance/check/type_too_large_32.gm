@@ -6,4 +6,3 @@ Big :: [2147483648]u8 //~ ERROR the type `[2147483648]u8` is too large: an objec
 Trillion :: [1000000000000]u8 //~ ERROR is too large
 Two :: struct { a: [2147483647]u8, b: u8 } //~ ERROR `Two` is too large
 main :: fn() {}
-// syntax: revised

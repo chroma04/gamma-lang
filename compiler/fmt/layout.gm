@@ -1,5 +1,5 @@
 // The layout pass of the formatter: spacing, indentation and line breaks.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "../diag"
 hash_map :: import "std/collections/hash_map"
@@ -104,7 +104,7 @@ lexes_apart :: fn(a, b: string) -> bool needs Alloc {
         second: string = "";
         count: usize = 0;
         for t in lexed.tokens {
-            if t.kind in (.Newline, .Eof) { continue }
+            if t.kind is .Eof { continue }
             piece := joined[t.span.lo..t.span.hi];
             if count is 0 { first = piece }
             if count is 1 { second = piece }

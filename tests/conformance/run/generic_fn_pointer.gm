@@ -30,4 +30,3 @@ main :: fn() needs Out {
     // Applying the instantiation directly calls the pointer.
     print("{}\n", double(T: u32)(8))
 }
-// syntax: revised

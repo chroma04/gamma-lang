@@ -1,7 +1,7 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-11, s110)
-- `main` = PRs #1–#169 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
+## State (2026-12-11, s111)
+- `main` = PRs #1–#170 merged (#171 = docs examples + the syntax switch, s111). 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -24,20 +24,14 @@
   s98 memory safety §15.6/§15.7 (084) · s99 bug round · s100 Safe C lessons, difftest
   dead-value oracle (085) · s101 agent CLI (079) · s102 Benchmarks Game (086) · s103
   pain-point sweep (087; pain-points.md "Open" is empty).
-  s104 syntax redesign (088, user-designed; PR #165) · s105 dual front end (089):
-  files marked `// syntax: revised` read in the new syntax, mapped onto the old AST.
-  s106 translator `gamma migrate PATH` (compiler/migrate/, 089): validated on compiler,
-  std, examples, conformance (same trees/TIR/output); 6 revised-parser gaps fixed.
-  s107 repo migrated to the revised syntax (PR #166 merged first): compiler, core, std,
-  examples, tools, bench, fuzz, web, harness, run-type tests; seed reads revised.
-  s108 check/lint/parse conformance migrated (`migrate --allow-errors`); 4 revised-parser
-  /checker gaps fixed (see history.md). s109 editors read the revised syntax.
-  s110 089 gap 2 finished (anonymous structs around a seed refresh, type functions,
-  `and` lifting, capture mixing, `or` wording); next is the flip.
+  s104 syntax redesign (088, user-designed; PR #165) · s105-s110 dual front end,
+  translator, repo migrated, editors, missing features (089) · s111 docs examples, then
+  THE SWITCH: one syntax; marker, earlier grammar, newline tokens, `?.` and
+  `gamma migrate` deleted; parser recovery resumes at separators (`parse/seq.gm`).
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: the syntax migration, roadmap/next.md §S (088, 089): the flip (step 5). Check the s110 PR (anonymous structs) is merged first.
+- FIRST: syntax follow-ups, roadmap/next.md §S (guide prose, `union` wording, cleanups). Check PR #171 is merged first.
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
@@ -66,7 +60,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s109
+- history.md      compact project history, s1–s111
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

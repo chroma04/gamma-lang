@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 17: compile-time evaluation, static assertions.
-// syntax: revised
+
 crc_table :: fn(poly: u32) -> [256]u32 {
     table: [256]u32 = ---;
     for i in 0..256 {

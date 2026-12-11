@@ -1,6 +1,6 @@
 // Calls, effects, `with`, `try` and equality (the second half of the expressions of
 // `expr.gm`; conditions and patterns are in `patterns.gm`).
-// syntax: revised
+
 // ---------------------------------------------------------------------------------
 // Calls
 // ---------------------------------------------------------------------------------

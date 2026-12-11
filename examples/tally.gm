@@ -235,4 +235,3 @@ test "lines without a final newline count" {
     expect_eq(count_lines("a\nb\n"), 2);
     expect(count_lines("a\x00") is null)
 }
-// syntax: revised

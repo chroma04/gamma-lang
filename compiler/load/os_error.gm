@@ -1,6 +1,6 @@
 // The texts of operating system errors, as gamma prints them:
 // the system's message and `(os error N)`.
-// syntax: revised
+
 fs :: import "std/fs"
 io :: import "std/io"
 str :: import "std/str"

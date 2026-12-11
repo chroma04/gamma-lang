@@ -3,27 +3,27 @@
 
 f :: fn() {
     outer: for a in xs {
-        continue outer
-        continue nowhere //~ ERROR `nowhere` is not a label
+        continue outer;
+        continue nowhere //~ ERROR `nowhere` is not a label of an enclosing `while`, `for` or `with`
     }
-    continue other //~ ERROR `other` is not a label
-    outer: x //~ ERROR expected `=` or `:` and an initializer after the type
+    continue other; //~ ERROR `other` is not a label of an enclosing `while`, `for` or `with`
+    outer: x; //~ ERROR expected `=` or `:` and an initializer after the type, found `;`
     break
 }
 
 g :: fn() {
     l: while go() {
         h := fn() {
-            continue l //~ ERROR `l` is not a label
+            continue l //~ ERROR `l` is not a label of an enclosing `while`, `for` or `with`
         }
     }
 }
 
 h :: fn() {
-    a[1..=] //~ ERROR an inclusive range needs an upper bound
-    b[..=] //~ ERROR an inclusive range needs an upper bound
-    c := (1..) //~ ERROR expected an expression, found `)`
-    d := a.1.2.x
-    e := a.+ b //~ ERROR expected a field name or tuple index after `.`
+    a[1..=]; //~ ERROR an inclusive range needs an upper bound
+    b[..=]; //~ ERROR an inclusive range needs an upper bound
+    c := (1..); //~ ERROR expected an expression, found `)`
+    d := a.1.2.x;
+    e := a.+ b; //~ ERROR expected a field name or tuple index after `.`, found `+`
     ok := 1
 }

@@ -1,5 +1,5 @@
 // Event sourcing in a generic library: an append-only log, a live projection and replay.
-// syntax: revised
+
 /// Commands report what happened by emitting events of type `E`.
 pub Events :: effect(E: type) {
     emit: fn(e: E),

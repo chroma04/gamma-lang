@@ -156,4 +156,3 @@ test "ListOut appends printed text" {
     with Out + Err: &lo { print(" more") }
     expect(text.items is "1-two! more")
 }
-// syntax: revised

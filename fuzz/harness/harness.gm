@@ -7,7 +7,7 @@
 //! the ambient effects, so memory does not grow from one input to the next. A trap ends
 //! the process with status 134, which libFuzzer records as a crash (it intercepts `exit`
 //! while it runs a target).
-// syntax: revised
+
 c :: import "std/c"
 arena :: import "std/arena"
 fiber :: import "std/fiber"

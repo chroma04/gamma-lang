@@ -1,5 +1,5 @@
 // Handler contexts: the persistent list of installed handlers.
-// syntax: revised
+
 push_ctx :: fn(m: ^Machine, parent: u32, effect_: types.EffectRef, installed: Installed, with_frame: u64, with_label: u32, with_fr: ?^Frame) -> u32 needs Alloc {
     m.ctx_gen +%= 1;
     node := CtxNode(parent: parent, effect_: effect_, installed: installed, with_frame: with_frame, with_label: with_label, with_fr: with_fr, gen: m.ctx_gen);

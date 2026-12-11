@@ -35,4 +35,3 @@ main :: fn() needs Out + Alloc {
     print("{} searches, {} found\n", checked, found);
     print("{} {} {}\n", str.find(s, "xyzzy"), str.find(s, "xyzzyabc"), str.find(s, "cba"))
 }
-// syntax: revised

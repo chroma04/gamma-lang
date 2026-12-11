@@ -22,9 +22,9 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 085 lessons from Safe C (s100): difftest dead-value oracle (model + simulation; found and fixed arena-free false rejection, forget-on-dead wording), constant bounds §7.9, no std handle pool (evidence; guide idiom instead)
 - 087 s103 pain-point sweep: each open pain point redesigned or rejected; `const N: usize` parameters (Breaking)
 - 088 s104 syntax redesign (user-designed): `;` sequences/`,` lists, newlines whitespace, `enum` + untagged `union`, `or`/`and` on optionals/results, `x?`/`x!`, patterns `p?`/`p!`, anonymous structs, type functions, `resume(k, v)`, `@target` (SPEC MERGED #165; implementation = roadmap/next.md "S")
-- 089 s105 dual front end for the syntax move: `// syntax: revised` marker per file,
-  revised grammar mapped onto the OLD AST, checker asks `sm.is_revised(file)`; s106 the
-  translator `gamma migrate` and how it was validated; what is still missing (CURRENT)
+- 089 syntax move: s105 dual front end (per-file marker) and s106 translator, then the
+  s111 switch (one syntax; marker, earlier grammar, `?.`, `gamma migrate` deleted); how
+  the tree is built (`parse/seq.gm`), where the s109-s110 features live, what is open
 - 082 s93 whole-language review: ranked proposals with counts (ACCEPTED in part; done in PRs #153, #154; item 9 and spec split not done by evidence; drops await the user)
 
 ## Compiler architecture

@@ -173,4 +173,3 @@ test "the test heap checks for leaks" {
     expect_eq(names.len, 2);
     expect_eq(p^, 7)
 }
-// syntax: revised

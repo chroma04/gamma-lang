@@ -163,4 +163,3 @@ main :: fn() needs Out {
     });
     print("weighted total {} over {} items\n", total, seen)
 }
-// syntax: revised

@@ -42,4 +42,3 @@ handler Ping for ^Pair(u16, u16) {
 }
 
 main :: fn() {}
-// syntax: revised

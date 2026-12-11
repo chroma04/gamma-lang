@@ -8,12 +8,12 @@ A set of small unsigned integers, one bit each.
 bs :: import "std/collections/bitset"
 
 test "a bitset" {
-    s := bs.bitset(100)              // members are 0..100
-    defer s.deinit()
-    s.insert(3)
-    s.insert(64)
-    got := collect(s.items())
-    defer got.deinit()
+    s := bs.bitset(100);             // members are 0..100
+    defer s.deinit();
+    s.insert(3);
+    s.insert(64);
+    got := collect(s.items());
+    defer got.deinit();
     expect_eq(got.items, [_]usize(3, 64)[..])
 }
 ```

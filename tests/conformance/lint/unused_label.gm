@@ -1,6 +1,6 @@
 // A loop label that no break or continue names is reported.
 //! stage: lint
-// syntax: revised
+
 main :: fn() needs Out {
     outer: for i in 0..3 { //~ WARNING [unused-label]
         print("{}\n", i)

@@ -5,7 +5,7 @@
 //! behavior sanitizer, which stops the program at the first report). Each program must give the expected output and exit
 //! status. CI runs this where the lane's tools are installed; without `GAMMA_TEST_LANE` the
 //! suite has no tests.
-// syntax: revised
+
 conformance :: import "../conformance"
 fs :: import "std/fs"
 kit :: import "../kit"

@@ -9,4 +9,3 @@ main :: fn() {
     _ = u16(1) in narrow; //~ ERROR the element and the members of `in` have different types: `u16` and `u8`
     _ = signed in (u8(1), u8(2)) //~ ERROR the element and the members //~ ERROR the element and the tuple members //~ ERROR the element and the tuple members
 }
-// syntax: revised

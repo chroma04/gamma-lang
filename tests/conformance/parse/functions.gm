@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 11: function declarations, literals, parameters and calls.
-// syntax: revised
+
 add    :: fn(a, b: i32) -> i32 { return a + b }
 square :: fn(x: f32) -> f32 => x * x
 divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)

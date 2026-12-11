@@ -45,4 +45,3 @@ pub index :: fn(T: type, K: type, t: ^const Table(T), key: ^fn(row: ^const T) ->
 pub find :: fn(T: type, K: type, ix: ^const Index(T, K), k: K) -> ?usize => ix.map.get(k)
 
 pub release :: fn(T: type, K: type, ix: ^Index(T, K)) { ix.map.deinit() }
-// syntax: revised

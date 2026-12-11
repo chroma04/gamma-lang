@@ -16,4 +16,3 @@ main :: fn() needs Out {
     print("{}\n", f32(~(if c { a } else { b })));
     print("{}\n", f64(-(match c { true => a, false => b }) +% 1))
 }
-// syntax: revised

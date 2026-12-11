@@ -3,7 +3,7 @@
 //! The lexer drops comments, so the text between two tokens (the "gap") is whitespace and/or
 //! comments; comments in it are wrapped in `<span class="c">`. Highlighting never changes the
 //! text: stripping the tags from the output and unescaping it gives back the input exactly.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "gammac/diag"
 source :: import "gammac/source"
@@ -136,13 +136,14 @@ class :: fn(src: string, tokens: []const syntax.Token, i: usize) -> ?string {
 }
 
 /// True for `needs`, `handler` or `foreign` where it is a keyword (§2.4): `needs` before
-/// an effect (or `not`), `handler` before an effect, `foreign` before a library name.
+/// an effect (or `not`), `handler` before an effect or starting an element (after `{`,
+/// `}` or `;`), `foreign` before a library name.
 is_contextual_keyword :: fn(tokens: []const syntax.Token, i: usize, name: string) -> bool {
     next := tokens.get(i + 1) or return false;
     if i > 0 and tokens[i - 1].kind is .Punct(.Dot) { return false }
     return match name {
         "needs" => next.kind is .Ident(_) or next.kind is .Keyword(.Not),
-        "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind is .Newline)),
+        "handler" => next.kind is .Ident(_) or (next.kind is .Punct(.LParen) and (i is 0 or tokens[i - 1].kind in (.Punct(.RBrace), .Punct(.Semi), .Punct(.LBrace)))),
         "foreign" => next.kind is .Str(_),
         _ => false,
     }

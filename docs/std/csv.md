@@ -10,18 +10,18 @@ quote inside a quoted field written twice.
 csv :: import "std/csv"
 
 test "read and write" {
-    r := csv.reader("name,qty\r\n\"Smith, J\",3\n")
-    defer r.deinit()
-    header := ok(r.header())                    // valid until deinit
-    expect_eq(header, [_]string("name", "qty")[..])
-    row := ok(r.next())!
-    expect_eq(row[0], "Smith, J")
-    expect(ok(r.next()) is null)
+    r := csv.reader("name,qty\r\n\"Smith, J\",3\n");
+    defer r.deinit();
+    header := ok(r.header());                   // valid until deinit
+    expect_eq(header, [_]string("name", "qty")[..]);
+    row := ok(r.next())?;
+    expect_eq(row[0], "Smith, J");
+    expect(ok(r.next()) is null);
 
-    out := list(u8)
-    defer out.deinit()
-    w := csv.writer(&out, csv.Options(crlf: false))
-    w.record([_]string("a b", "say \"hi\"", "x,y"))
+    out := list(u8);
+    defer out.deinit();
+    w := csv.writer(&out, csv.Options(crlf: false));
+    w.record([_]string("a b", "say \"hi\"", "x,y"));
     expect_eq(out.items, "a b,\"say \"\"hi\"\"\",\"x,y\"\n")
 }
 ```
@@ -42,8 +42,8 @@ Fields are bytes as they appear in the file: no trimming, no type conversion (us
 
 ```gamma
 Options :: struct {
-    pub delimiter: u8 = ','
-    pub crlf: bool = true
+    pub delimiter: u8 = ',',
+    pub crlf: bool = true,
 }
 ```
 
@@ -60,9 +60,9 @@ Fields:
 
 ```gamma
 Position :: struct {
-    pub line: usize
-    pub column: usize
-    pub offset: usize
+    pub line: usize,
+    pub column: usize,
+    pub offset: usize,
 }
 ```
 
@@ -96,9 +96,9 @@ Writes records, field by field or a whole record at a time, appending to a list.
 
 ```gamma
 Error :: enum {
-    QuoteInField(Position)
-    AfterQuote(Position)
-    UnterminatedQuote(Position)
+    QuoteInField(Position),
+    AfterQuote(Position),
+    UnterminatedQuote(Position),
 }
 ```
 

@@ -7,4 +7,3 @@ main :: fn() needs Out {
     Y :: twice(2);
     print("{} {}\n", X, Y)
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Calls of generic functions (§16.2): binding type parameters from the arguments, the
 // fallbacks of literal arguments, constraints and instances.
-// syntax: revised
+
 Subst :: sema.Subst
 
 /// An argument and the parameter it binds.

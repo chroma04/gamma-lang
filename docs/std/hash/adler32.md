@@ -10,10 +10,10 @@ of the bytes plus one and the second of the first's running values. The checksum
 adler32 :: import "std/hash/adler32"
 
 test "adler32" {
-    a := adler32.init()
-    a.update("Wiki")
-    a.update("pedia")
-    expect_eq(a.final(), 0x11e60398)
+    a := adler32.init();
+    a.update("Wiki");
+    a.update("pedia");
+    expect_eq(a.final(), 0x11e60398);
     expect_eq(adler32.checksum("Wikipedia"), 0x11e60398)    // the same in one call
 }
 ```

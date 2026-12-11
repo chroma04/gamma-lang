@@ -20,7 +20,7 @@
 //! statement that uses ended memory in some run (or frees a block through the wrong
 //! allocator), so it is correct; it goes into the generated program, where every back end
 //! must run it alike.
-// syntax: revised
+
 rng :: import "../rng"
 str :: import "std/str"
 
@@ -284,21 +284,21 @@ print_stmt :: fn(p: ^Printer, s: ^const Stmt, level: usize) needs Alloc {
     b := local_name(s.b);
     op := if s.decl { ":=" } else { "=" };
     match s.kind {
-        .Make => p.out.write("{}{} {} make_fill(2, i64({}))\n", ind, a, op, s.k),
-        .CopyS => .CopyE => p.out.write("{}{} = {}\n", ind, a, b),
-        .SliceS => p.out.write("{}{} = {}[..1]\n", ind, a, b),
-        .ElemS => p.out.write("{}{} {} &{}[0]\n", ind, a, op, b),
-        .ElemL => p.out.write("{}{} {} &l0[0]\n", ind, a, op),
-        .Free => p.out.write("{}free({})\n", ind, a),
-        .ReadS => p.out.write("{}print(\"{} {{}}\\n\", {}[0])\n", ind, s.id, a),
-        .WriteS => p.out.write("{}{}[0] = {}\n", ind, a, s.k),
-        .LenS => p.out.write("{}print(\"{} {{}}\\n\", {}.len)\n", ind, s.id, a),
-        .ReadE => p.out.write("{}print(\"{} {{}}\\n\", {}^)\n", ind, s.id, a),
-        .WriteE => p.out.write("{}{}^ = {}\n", ind, a, s.k),
-        .Push => p.out.write("{}l0.push({})\n", ind, s.k),
-        .Deinit => p.out.write("{}a0.deinit()\n", ind),
-        .Touch => p.out.write("{}_ = list_len(&l0)\n", ind),
-        .Defer => p.out.write("{}defer free({})\n", ind, a),
+        .Make => p.out.write("{}{} {} make_fill(2, i64({}));\n", ind, a, op, s.k),
+        .CopyS => .CopyE => p.out.write("{}{} = {};\n", ind, a, b),
+        .SliceS => p.out.write("{}{} = {}[..1];\n", ind, a, b),
+        .ElemS => p.out.write("{}{} {} &{}[0];\n", ind, a, op, b),
+        .ElemL => p.out.write("{}{} {} &l0[0];\n", ind, a, op),
+        .Free => p.out.write("{}free({});\n", ind, a),
+        .ReadS => p.out.write("{}print(\"{} {{}}\\n\", {}[0]);\n", ind, s.id, a),
+        .WriteS => p.out.write("{}{}[0] = {};\n", ind, a, s.k),
+        .LenS => p.out.write("{}print(\"{} {{}}\\n\", {}.len);\n", ind, s.id, a),
+        .ReadE => p.out.write("{}print(\"{} {{}}\\n\", {}^);\n", ind, s.id, a),
+        .WriteE => p.out.write("{}{}^ = {};\n", ind, a, s.k),
+        .Push => p.out.write("{}l0.push({});\n", ind, s.k),
+        .Deinit => p.out.write("{}a0.deinit();\n", ind),
+        .Touch => p.out.write("{}_ = list_len(&l0);\n", ind),
+        .Defer => p.out.write("{}defer free({});\n", ind, a),
         .If => {
             p.out.write("{}if {}c{} {{\n", ind, if s.neg { "not " } else { "" }, s.a);
             p.print_block(s.body, level + 1);
@@ -326,7 +326,7 @@ print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []c
     p := Printer(out: list(u8), keep: keep, lines: make_fill(ids, u32(0)));
     p.out.extend(prefix);
     p.out.write("{} :: fn(c0: bool, c1: bool, n: usize) needs Alloc + Out {{\n", name);
-    p.out.extend("    a0 := arena.new()\n    defer a0.deinit()\n    l0 := list(i64)\n    defer l0.deinit()\n    l0.push(0)\n");
+    p.out.extend("    a0 := arena.new();\n    defer a0.deinit();\n    l0 := list(i64);\n    defer l0.deinit();\n    l0.push(0);\n");
     p.print_block(body, 1);
     p.out.extend("}\n");
     return (text: p.out.items, lines: p.lines)
@@ -594,7 +594,7 @@ simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32,
 // ---------------------------------------------------------------------------------
 
 DECLS :: "arena :: import \"std/arena\"\n\nlist_len :: fn(l: ^List(i64)) -> usize => l.len\n"
-ORACLE_PREFIX :: "arena :: import \"std/arena\"\n\nlist_len :: fn(l: ^List(i64)) -> usize => l.len\n\nmain :: fn() needs Alloc + Out {\n    mem_fn(true, false, 1)\n}\n\n"
+ORACLE_PREFIX :: "arena :: import \"std/arena\"\n\nlist_len :: fn(l: ^List(i64)) -> usize => l.len\n\nmain :: fn() needs Alloc + Out {\n    mem_fn(true, false, 1);\n}\n\n"
 
 /// The function of `seed`, its oracle program and its run variant.
 pub generate :: fn(seed: u64) -> Case needs Alloc {

@@ -185,4 +185,3 @@ test "render" {
     defer back.deinit();
     expect(back.pixels is img.pixels)
 }
-// syntax: revised

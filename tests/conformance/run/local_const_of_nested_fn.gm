@@ -6,4 +6,3 @@ main :: fn() needs Out {
     s :: seven();
     print("{} {}\n", z, s)
 }
-// syntax: revised

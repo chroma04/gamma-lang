@@ -1,7 +1,7 @@
 // `--allow=all` silences every rule.
 //! stage: lint
 //! lint: --allow=all
-// syntax: revised
+
 helper :: fn(a: u32) -> u32 => 1
 
 main :: fn() needs Out {

@@ -1,6 +1,6 @@
 // Brief output (`gamma doc --brief`): the signatures of a module's public declarations,
 // each after the first sentence of its doc comment, as a compact listing.
-// syntax: revised
+
 str :: import "std/str"
 
 /// The brief listing of one module: a `//!` line with its name and summary, then each

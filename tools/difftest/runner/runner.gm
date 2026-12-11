@@ -1,5 +1,5 @@
 //! Runs a program with the interpreter and with the C back end, and compares what they do.
-// syntax: revised
+
 path :: import "std/path"
 process :: import "std/process"
 str :: import "std/str"

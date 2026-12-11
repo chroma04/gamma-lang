@@ -44,4 +44,3 @@ main :: fn() needs Out + Alloc {
     for k in m.keys() { free(k) }
     m.deinit()
 }
-// syntax: revised

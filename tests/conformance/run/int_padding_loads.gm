@@ -30,4 +30,3 @@ main :: fn() needs Out {
     v := u.bits(S);
     print("{} {} {}\n", v.a is 127, v.b is -1, v.a >> 1u8)
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 // Conversions, coercions of plain data and the builtin methods and intrinsics that work on
 // values.
-// syntax: revised
+
 ast :: import "../ast"
 
 /// Applies a coercion of plain data to the bytes `b` of a value of type `from`, giving a

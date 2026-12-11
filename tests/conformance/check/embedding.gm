@@ -15,4 +15,3 @@ main :: fn() {
     o := Other(id: 2);
     hurt(&o)                                        //~ ERROR expected `^Entity`, found `^Other`
 }
-// syntax: revised

@@ -38,4 +38,3 @@ main :: fn() needs Out + Alloc {
     if 4 := a { print("four\n") }
     return ()
 }
-// syntax: revised

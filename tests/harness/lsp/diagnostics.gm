@@ -1,6 +1,6 @@
 // Diagnostics of the buffers, their related locations and quick fixes, and how checking
 // carries on past syntax errors.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"
@@ -24,7 +24,7 @@ diagnostics_follow_the_buffer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_int(t, "start character", dig(err, "range.start.character"), 17);
     try expect_int(t, "end character", dig(err, "range.end.character"), 17 + 14);
     // Fixing the buffer clears the diagnostics.
-    try l.change(path, 2, "main :: fn() {\n    x := 1\n    _ = x\n}\n");
+    try l.change(path, 2, "main :: fn() {\n    x := 1;\n    _ = x\n}\n");
     try expect_clean(t, try l.diagnostics(path, 2));
     try l.shutdown();
     return
@@ -83,11 +83,11 @@ fixes_are_offered_as_quick_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_json(t, "start of the edit", dig(edit, "range.start"), "{\"line\": 3, \"character\": 4}");
     try expect_json(t, "end of the edit", dig(edit, "range.end"), "{\"line\": 3, \"character\": 4}");
     // A diagnostic with two fixes offers both, neither preferred.
-    try l.change(path, 2, "g :: fn() -> ?i32 => 1\n\nh :: fn() -> ?i32 {\n    x := try g() else 0\n    return x\n}\n");
+    try l.change(path, 2, "g :: fn() -> ?i32 => 1\n\nh :: fn() -> ?i32 {\n    x := try g() or 0;\n    return x\n}\n");
     d = try l.diagnostics(path, 2);
-    amb := try find_containing(t, d, "message", "ambiguous", "`try x else d`");
+    amb := try find_containing(t, d, "message", "ambiguous", "`try x or y`");
     actions = try l.result("textDocument/codeAction", code_action_params(path, amb, ""));
-    try t.expect_text("the titles of the actions", "write `try (x else d)`,write `(try x) else d`", names_of(elements(actions), "title"));
+    try t.expect_text("the titles of the actions", "write `try (x or y)`,write `(try x) or y`", names_of(elements(actions), "title"));
     for action in elements(actions) {
         try expect_bool(t, "isPreferred", field(action, "isPreferred"), false)
     }
@@ -141,11 +141,11 @@ names_after_a_syntax_error_are_still_resolved :: fn(t: ^kit.T) -> kit.Fail!() ne
     text :: `helper :: fn(n: i32) -> i32 => n + 1
 
 broken :: fn() {
-    x := helper(1)
-    _ = x
+    x := helper(1);
+    _ = x;
 
 later :: fn() -> i32 {
-    y := helper(2)
+    y := helper(2);
     return y
 }
 `;
@@ -170,7 +170,7 @@ later :: fn() -> i32 {
 hover_shows_no_type_for_an_expression_in_error :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-hover_no_error_type");
     text :: `main :: fn() {
-    x := missing(1) + 2
+    x := missing(1) + 2;
     _ = x
 }
 `;

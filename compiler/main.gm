@@ -30,7 +30,7 @@
 //! preceded by a line `==> FILE <==` on both streams. The exit status is 1 if a file has
 //! errors, 2 for a usage error or a file that cannot be read; `run` ends with the
 //! program's status, and `test` and `bench` with 1 if a test fails.
-// syntax: revised
+
 arena :: import "std/arena"
 ast :: import "./ast"
 check :: import "./check"
@@ -39,7 +39,6 @@ doc :: import "./doc"
 driver :: import "./driver"
 fmt :: import "./fmt"
 fix :: import "./fix"
-migrate :: import "./migrate"
 fs :: import "std/fs"
 lint :: import "./lint"
 linting :: import "./linting"
@@ -74,8 +73,6 @@ commands:
   doc     write the API documentation of a module as Markdown or HTML (gamma doc --help)
   lint    check a package with its tests and report the findings of the lint rules
   fix     check a program and apply the fixes its diagnostics suggest
-  migrate rewrite a program's files from the old syntax into the revised one, keeping
-          comments and layout, and mark them so ("// syntax: revised")
   build   compile a program to a native executable via the system C compiler
   run     compile a program via C and run it, or run it in the interpreter (--backend=interp);
           arguments after the file go to the program
@@ -242,7 +239,6 @@ command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err {
         "check" => .Check,
         "lint" => .Lint,
         "fix" => .Fix,
-        "migrate" => .Migrate,
         "build" => .Build,
         "run" => .Run,
         "test" => .Test,
@@ -297,7 +293,6 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         }
         .DiagFormat => { opts.format = driver.format_of(value) }
         .Recover => { opts.recover = true }
-        .AllowErrors => { opts.allow_errors = true }
         .Dump => { opts.dump = true }
         .Target => {
             opts.target_triple = value
@@ -409,13 +404,13 @@ usage_error :: fn(message: string) -> never needs Alloc + Env + Err {
 /// status for the file: 0 if it had no errors.
 process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     opts := in_opts;
-    if opts.command in (.Check, .Build, .Run, .Test, .Bench, .Lint, .Fix, .Migrate) {
+    if opts.command in (.Check, .Build, .Run, .Test, .Bench, .Lint, .Fix) {
         apply_build_settings(path, &opts) or e => {
             eprint("gamma: {}\n", e);
             return 1
         }
     }
-    if opts.command in (.Lint, .Fix, .Migrate) {
+    if opts.command in (.Lint, .Fix) {
         // With `--target`, the program is checked for the machine the toolchain builds for.
         if opts.target_triple is not null { driver.new_session(&opts) }
         return lint_or_fix(path, opts)
@@ -488,9 +483,8 @@ render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag
 lint_or_fix :: fn(path: string, opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
     std := driver.std_root();
     packages := pkg.Options(offline: opts.offline, locked: opts.locked);
-    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target, allow_errors: opts.allow_errors);
+    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
     if opts.command is .Fix { return fix.command(path, setup) }
-    if opts.command is .Migrate { return migrate.command(path, setup) }
     return linting.command(path, &opts.lint, setup)
 }
 

@@ -2,7 +2,7 @@
 // (`vm_lir.gm`): generic operations on values of any size, read as bytes of the frame's
 // storage (`Gen`, `GenF`), jumps to other frames (`Exit`), the fiber of a `with … on`
 // (`WithOn`), the code of deferred statements (`DeferCode`), and the sub-codes those run.
-// syntax: revised
+
 /// A generic instruction: operation `op` on the bytes of `args` (slots, a word's register
 /// seen as one), its value of type `ty` (if it has one) to `dst`.
 GenIns :: struct {

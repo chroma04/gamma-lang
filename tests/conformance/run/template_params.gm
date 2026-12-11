@@ -22,4 +22,3 @@ main :: fn() needs Out {
     format_into(&b, "{}+{}={}", 1, 2, 3);
     print("{}\n", b.str())
 }
-// syntax: revised

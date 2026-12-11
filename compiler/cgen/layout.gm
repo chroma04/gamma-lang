@@ -1,6 +1,6 @@
 // The layouts of types as the back ends use them: `sema/layout.gm` computes them (with
 // field offsets); this file adds the target and what the Fil-C build needs to know.
-// syntax: revised
+
 /// The target the generated code is for.
 pub Target :: loader.Target
 

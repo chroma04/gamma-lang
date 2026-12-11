@@ -36,4 +36,3 @@ main :: fn() needs Out + Alloc {
     }
     print("frees {}\n", r.frees)
 }
-// syntax: revised

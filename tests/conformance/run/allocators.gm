@@ -40,4 +40,3 @@ main :: fn() needs Out + Alloc {
     }
     print("arena total {}\n", total)
 }
-// syntax: revised

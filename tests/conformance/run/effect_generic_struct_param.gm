@@ -43,4 +43,3 @@ main :: fn() needs Out {
     r := with &h on stack[..] { use_it(&b, &p) };
     print("{} {}\n", r, h.last)
 }
-// syntax: revised

@@ -1,5 +1,5 @@
 // A scripted process environment for exercising command-line programs without a real process.
-// syntax: revised
+
 // A constant empty list: a default must point into static data, which `empty_slice` does not.
 NO_VARS :: [0](string, string)()
 

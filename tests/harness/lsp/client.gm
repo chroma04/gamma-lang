@@ -2,7 +2,7 @@
 // pipes, and reads its answers as `std/json` values. Requests wait for their response,
 // keeping the messages that arrive meanwhile; a server that stops answering is killed when
 // the time limit of the tests is up.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 process :: import "std/process"

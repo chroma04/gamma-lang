@@ -6,4 +6,3 @@ main :: fn() needs Out {
     print("{}\n", add(200, 100));
     print("unreachable\n")
 }
-// syntax: revised

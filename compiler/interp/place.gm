@@ -1,5 +1,5 @@
 // Locals of frames, and where a `break` or `continue` goes.
-// syntax: revised
+
 set_local :: fn(m: ^Machine, span: source.Span, fr: ^Frame, l: u32, data: []const u8) -> Flow!() needs Alloc {
     i := us(l);
     if fr.mem[i] is 0 and fr.info.addressed[i] { _ = try m.local_addr(span, fr, l) }

@@ -358,4 +358,3 @@ main :: fn() needs Out {
     }
     for r in 0..ROWS { print("{}\n", canvas[r][..]) }
 }
-// syntax: revised

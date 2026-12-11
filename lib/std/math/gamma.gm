@@ -11,7 +11,7 @@
 // so the result is correctly rounded except in rare near-halfway cases (the
 // worst error measured is 0.4999 ulp); for results in the subnormal range the
 // double rounding costs at most one more half ulp of that range.
-// syntax: revised
+
 GAMMA_HI :: [41]f64(
     0x1.c5bf891b4ef6bp-1, 0x1.08ea88ee561b1p-5,
     0x1.a8c4dba620d57p-2, -0x1.b77ac1ca2eba5p-4,

@@ -59,4 +59,3 @@ main :: fn() needs Out + Sys {
     key = 5;
     print("bsearch miss {}\n", libc.bsearch(&key, &sorted, sorted.len, @size_of(u32), cmp_u32) is null)
 }
-// syntax: revised

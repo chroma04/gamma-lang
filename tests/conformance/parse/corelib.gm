@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 21: core library signatures (with placeholder bodies).
-// syntax: revised
+
 new          :: fn(T: type, init: T) -> ^T needs Alloc { }
 make         :: fn(T: type, n: usize) -> []T needs Alloc where Plain(T) { }
 make_fill    :: fn(T: type, n: usize, x: T) -> []T needs Alloc { }

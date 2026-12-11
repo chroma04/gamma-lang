@@ -18,4 +18,3 @@ main :: fn() needs Out {
     gen.pull(main_stack[..], fn() => print("second: {}\n", g.next()));
     print("never printed\n")
 }
-// syntax: revised

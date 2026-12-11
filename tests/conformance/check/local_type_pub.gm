@@ -4,4 +4,3 @@ main :: fn() {
     pub P :: struct { x: i32 };        //~ ERROR found keyword `pub`
     _ = P(x: 1)
 }
-// syntax: revised

@@ -1,7 +1,7 @@
 // The reordering and order-checking methods of arrays and slices (§21.3): reverse,
 // rotations, dedup, partition, select_nth with many input shapes, is_sorted and
 // upper_bound against binary_search.
-// syntax: revised
+
 // A linear congruential generator over 31 bits.
 Lcg :: struct { state: u64 }
 

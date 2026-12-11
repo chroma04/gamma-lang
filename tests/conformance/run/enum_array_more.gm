@@ -30,4 +30,3 @@ main :: fn() needs Out {
     grid[1][.W] = true;
     print("{}\n", grid)
 }
-// syntax: revised

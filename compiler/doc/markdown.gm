@@ -1,5 +1,5 @@
 // Markdown output.
-// syntax: revised
+
 str :: import "std/str"
 
 /// The page of one module. `index` is the relative link to the index page, if there is one.

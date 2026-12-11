@@ -151,4 +151,3 @@ main :: fn() needs Out {
     scenario_audit(&ledger);
     print("{} writes in total, undo log holds {}\n", ledger.writes, ledger.undo_len)
 }
-// syntax: revised

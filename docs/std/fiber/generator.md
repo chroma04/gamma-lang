@@ -16,9 +16,9 @@ count_to :: fn(limit: ^u32) needs Yield(u32) {
 }
 
 dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
-    total: u32 = 0
-    while x := a.next() {               // null once the iterator has returned
-        y := b.next() else break
+    total: u32 = 0;
+    while x? := a.next() {               // null once the iterator has returned
+        y := b.next() or break;
         total += x * y
     }
     return total
@@ -27,12 +27,12 @@ dot :: fn(a, b: ^gen.Generator(u32)) -> u32 needs gen.Pull(u32) {
 STACK :: 64 * 1024
 
 test "two generators in lockstep" {
-    stacks := make(u8, 3 * STACK)
-    defer free(stacks)
-    n := u32(5)
-    m := u32(7)
-    ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK])      // nothing runs yet
-    gb := gen.generator(count_to, &m, stacks[2 * STACK..])
+    stacks := make(u8, 3 * STACK);
+    defer free(stacks);
+    n := u32(5);
+    m := u32(7);
+    ga := gen.generator(count_to, &n, stacks[STACK..2 * STACK]);     // nothing runs yet
+    gb := gen.generator(count_to, &m, stacks[2 * STACK..]);
     expect_eq(gen.pull(stacks[0..STACK], fn() => dot(&ga, &gb)), 55)
 }
 ```
@@ -82,15 +82,15 @@ install the driver yourself and call `Pull.finish()` at the end of the body:
 gen :: import "std/fiber/generator"
 
 count_to :: fn(limit: ^u32) needs Yield(u32) + Out {
-    defer print("producer cancelled\n")
+    defer print("producer cancelled\n");
     for i in 1..=limit^ { yield(i) }
 }
 
 first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 needs Out {
-    d := gen.driver(u32, Out)
-    defer d.close()
+    d := gen.driver(u32, Out);
+    defer d.close();
     with &d on stack {
-        while x := g.next() {
+        while x? := g.next() {
             if x > min { return x }     // cancels the generators still suspended
         }
         gen.Pull.finish()
@@ -101,11 +101,11 @@ first_over :: fn(g: ^gen.Generator(u32, Out), min: u32, stack: []u8) -> ?u32 nee
 STACK :: 64 * 1024
 
 main :: fn() needs Alloc + Out {
-    stacks := make(u8, 2 * STACK)
-    defer free(stacks)
-    n := u32(10)
-    g := gen.generator(count_to, &n, stacks[STACK..])
-    print("{}\n", first_over(&g, 3, stacks[0..STACK])!)
+    stacks := make(u8, 2 * STACK);
+    defer free(stacks);
+    n := u32(10);
+    g := gen.generator(count_to, &n, stacks[STACK..]);
+    print("{}\n", first_over(&g, 3, stacks[0..STACK])?)
 }
 ```
 
@@ -143,10 +143,10 @@ The scope of a `pull`: the handler of `Pull(T, E)`. Use `pull`, or `driver` with
 
 ```gamma
 Pull :: effect(T: type, E: effects) {
-    next_raw: ctl(g: ^Generator(T, E)) -> ?T
-    give: ctl(g: ^Generator(T, E), x: T)
-    done: ctl(g: ^Generator(T, E)) -> never
-    finish: ctl()
+    next_raw: ctl(g: ^Generator(T, E)) -> ?T,
+    give: ctl(g: ^Generator(T, E), x: T),
+    done: ctl(g: ^Generator(T, E)) -> never,
+    finish: ctl(),
 }
 ```
 

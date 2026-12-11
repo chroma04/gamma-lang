@@ -165,4 +165,3 @@ main :: fn() needs Alloc + Out {
     print("count of -1.0 entries: {}\n", hist.get((-1.0).bits(u64)) or 0);
     print("count of 4.0 entries:  {}\n", hist.get((4.0).bits(u64)) or 0)
 }
-// syntax: revised

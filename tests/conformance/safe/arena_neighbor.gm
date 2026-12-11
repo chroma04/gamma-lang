@@ -16,4 +16,3 @@ main :: fn() needs Out + Alloc {
         print("neighbor {}\n", p[8 + (b.ptr.addr() - a.ptr.addr() - 8)])
     }
 }
-// syntax: revised

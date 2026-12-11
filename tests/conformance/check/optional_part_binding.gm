@@ -2,7 +2,7 @@
 // A name in the position of an optional inside a pattern matches only a present value
 // (§9.3). When that leaves a `match` not exhaustive, the error points at the name and
 // says how to get the optional as it is: `?x`.
-// syntax: revised
+
 Expr :: enum {
     Break(label: ?string, value: ?i32),
     Return(?i32),

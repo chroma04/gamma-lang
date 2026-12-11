@@ -39,4 +39,3 @@ main :: fn() needs Out {
     print("{} {}\n", win_sum(1, 0.5, v), lib.gm_test_cc_sum(1, 0.5, v));
     print("{} {}\n", sysv_sum(1, 0.5, v), lib.gm_test_cc_sysv(1, 0.5, v))
 }
-// syntax: revised

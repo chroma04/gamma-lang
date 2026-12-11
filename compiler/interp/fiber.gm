@@ -13,7 +13,7 @@
 // waits; the driver runs the clause, which ends with `resume` (a `Flow.Resume` naming the
 // fiber to switch to), `cancel` and an exit, or an exit. A fiber whose base frame returns
 // or exits sends `Done`.
-// syntax: revised
+
 /// Switching between the host's coroutines.
 Coro :: effect {
     /// Suspends the running coroutine and runs coroutine `to`; returns when another

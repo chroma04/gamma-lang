@@ -1,7 +1,7 @@
 // The core library (§21): the prelude, whose public names are in every module's scope,
 // the `target` module, and the other core modules, loaded before the program in a fixed
 // order, so that the files are numbered alike.
-// syntax: revised
+
 /// A core module other than the prelude: its name, the names it adds to the prelude's
 /// scope, and whether the prelude binds the module itself under its name.
 CoreModule :: struct {
@@ -11,7 +11,7 @@ CoreModule :: struct {
 }
 
 /// The source files of the core library are named `<core>/NAME.gm` in messages.
-pub(package) CORE_PREFIX :: "<core>/"
+CORE_PREFIX :: "<core>/"
 
 /// Loads the core library from `dir`, the directory of its sources, with the `target`
 /// module for the loader's target in build mode `mode` (a variant of
@@ -66,7 +66,7 @@ add_core_module :: fn(l: ^Loader, name: string, file: ast.File) -> usize needs A
 /// byte order and pointer width, and the build mode.
 load_target_module :: fn(l: ^Loader, prelude: usize, mode: string) needs Alloc {
     text := str.format(
-        "pub Os :: union {{ Linux, MacOS, Windows, FreeBSD, Wasi, Freestanding }}\npub Arch :: union {{ X86_64, Aarch64, Riscv64, S390x, Wasm32, Other }}\npub Endian :: union {{ Little, Big }}\npub Mode :: union {{ Debug, Checked, Safe, Fast }}\npub os :: Os.{}\npub arch :: Arch.{}\npub endian :: Endian.{}\npub ptr_bits :: {}\npub mode :: Mode.{}\n",
+        "pub Os :: enum {{ Linux, MacOS, Windows, FreeBSD, Wasi, Freestanding }}\npub Arch :: enum {{ X86_64, Aarch64, Riscv64, S390x, Wasm32, Other }}\npub Endian :: enum {{ Little, Big }}\npub Mode :: enum {{ Debug, Checked, Safe, Fast }}\npub os :: Os.{}\npub arch :: Arch.{}\npub endian :: Endian.{}\npub ptr_bits :: {}\npub mode :: Mode.{}\n",
         l.target.os,
         l.target.arch,
         if l.target.little_endian { "Little" } else { "Big" },

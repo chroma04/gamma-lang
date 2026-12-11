@@ -14,4 +14,3 @@ main :: fn() needs Out {
     }
     if geo.P(x: 7, y: v) := geo.P(x: 7, y: 8) { print("y = {}\n", v) }
 }
-// syntax: revised

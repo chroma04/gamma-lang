@@ -24,4 +24,3 @@ main :: fn() needs Out {
     blank = Reg(..u16(0));
     print("{}\n", blank.i.b)
 }
-// syntax: revised

@@ -25,4 +25,3 @@ main :: fn() needs Out {
     print("{} {} {}\n", parse_u8("255"), parse_u8("256"), parse_u8("2550"));
     print("{}\n", m *? 3 +? 1 or 0)
 }
-// syntax: revised

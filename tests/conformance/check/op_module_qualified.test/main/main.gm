@@ -11,4 +11,3 @@ bad :: fn() needs logm.Log {
 }
 
 main :: fn() {}
-// syntax: revised

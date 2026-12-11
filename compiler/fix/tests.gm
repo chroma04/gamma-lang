@@ -1,5 +1,5 @@
 // Tests of planning and applying fixes.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "../diag"
 source :: import "../source"

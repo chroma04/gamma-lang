@@ -2,7 +2,7 @@
 //! each option, whether and how it takes a value, the commands it is for and its help line.
 //! `scan` reads an option from the arguments by this table, for `gamma` and `gamma repl`
 //! alike, and `options_help` writes the `options:` part of the usage text from it.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "../diag"
 str :: import "std/str"
@@ -12,7 +12,6 @@ pub OptionId :: enum {
     DiagFormat,
     Quiet,
     Recover,
-    AllowErrors,
     Dump,
     Mode,
     Target,
@@ -96,12 +95,6 @@ OPTIONS :: [_]OptionSpec(
         names: "--recover",
         commands: "lex parse",
         help: "lex with the layout recovery tools use after errors",
-    ),
-    OptionSpec(
-        id: .AllowErrors,
-        names: "--allow-errors",
-        commands: "migrate",
-        help: "translate a program that does not check, such as a test of its diagnostics",
     ),
     OptionSpec(id: .Dump, names: "--dump", commands: "parse", help: "print the syntax tree"),
     OptionSpec(

@@ -513,4 +513,3 @@ main :: fn() needs Out + Alloc {
     }
     print("{} matches\n", count)
 }
-// syntax: revised

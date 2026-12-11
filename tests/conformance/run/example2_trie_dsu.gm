@@ -133,4 +133,3 @@ main :: fn() needs Out + Alloc {
     for i in 0..6 { if root_of(&d, i.wrap(u32)) is i.wrap(u32) { groups += 1 } }
     print("groups {}, size of 0's group {}\n", groups, d.size[usize(root_of(&d, 0))])
 }
-// syntax: revised

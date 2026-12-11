@@ -3,7 +3,7 @@
 // checker, it evaluates the conditions programs use for this: the fields of `target`,
 // `@size_of` of an integer type, `bool` and integer literals, constants of the module
 // bound to such an expression, and `is`, `is not`, the orderings, `and`, `or` and `not`.
-// syntax: revised
+
 /// A compile-time value of a condition.
 Const :: enum {
     Bool(bool),

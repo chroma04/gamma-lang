@@ -1,5 +1,5 @@
 // Statements, functions and `main`.
-// syntax: revised
+
 str :: import "std/str"
 
 ASSIGN_OPS :: [9]string("+%=", "-%=", "*%=", "+|=", "-|=", "*|=", "&=", "|=", "~=")
@@ -34,15 +34,15 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             e := g.expr(ty, d);
             name := g.fresh("v");
             if g.rng.chance(85) or not g.mentions_var(e) {
-                out.write("{}{}: {} = {}\n", ind, name, ty_name(ty), e);
+                out.write("{}{}: {} = {};\n", ind, name, ty_name(ty), e);
                 // A string may point into a buffer that its scope frees, so it is never reassigned.
                 g.push_var(name, ty, ty is not .Str)
             } else if ty in (.Int(_), .Flt(_)) {
                 // An immutable binding takes its type from its value: a conversion gives it one.
-                out.write("{}{} :: {}({})\n", ind, name, ty_name(ty), e);
+                out.write("{}{} :: {}({});\n", ind, name, ty_name(ty), e);
                 g.push_var(name, ty, false)
             } else {
-                out.write("{}{}: {} = {}\n", ind, name, ty_name(ty), e);
+                out.write("{}{}: {} = {};\n", ind, name, ty_name(ty), e);
                 g.push_var(name, ty, false)
             }
         }
@@ -57,7 +57,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                 args.push(g.expr(ty, d));
                 fmts.push("{}")
             }
-            out.write("{}print(\"{}\\n\", {})\n", ind, join(fmts.items, " "), join(args.items, ", "))
+            out.write("{}print(\"{}\\n\", {});\n", ind, join(fmts.items, " "), join(args.items, ", "))
         }
         62..=70 where nested_ok => {
             c := g.bool_expr(3);
@@ -74,9 +74,9 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
         71..=76 where loop_ok => {
             k := 1 + g.rng.below(5);
             counter := g.fresh("w");
-            out.write("{}{}: u8 = 0\n", ind, counter);
+            out.write("{}{}: u8 = 0;\n", ind, counter);
             out.write("{}while {} < {}u8 {{\n", ind, counter, k);
-            out.write("{}    {} += 1\n", ind, counter);
+            out.write("{}    {} += 1;\n", ind, counter);
             g.push_var(counter, .Int(U8), false);
             g.loop_body(out, level + 1, u64(k));
             g.vars.truncate(g.vars.len - 1);
@@ -117,7 +117,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             t := g.any_int();
             o := g.opt_expr(t, 2);
             b := g.fresh("b");
-            out.write("{}if {} := {} {{\n", ind, b, o);
+            out.write("{}if {}? := {} {{\n", ind, b, o);
             g.push_var(b, .Int(t), false);
             n := 1 + g.rng.below(2);
             g.block(out, level + 1, n);
@@ -163,7 +163,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             g.vars.truncate(g.vars.len - 1);
             out.write("{}    }}\n{}    !.Worse => {{\n", ind, ind);
             g.block(out, level + 2, 1);
-            out.write("{}    }}\n{}    {} => {{\n", ind, ind, v);
+            out.write("{}    }}\n{}    {}! => {{\n", ind, ind, v);
             g.push_var(v, .Int(t), false);
             n2 := 1 + g.rng.below(2);
             g.block(out, level + 2, n2);
@@ -181,7 +181,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             e := g.expr(ty, 2);
             g.ev = saved_ev;
             g.co = saved_co;
-            out.write("{}defer print(\"defer {{}}\\n\", {})\n", ind, e)
+            out.write("{}defer print(\"defer {{}}\\n\", {});\n", ind, e)
         }
         99 where nested_ok => {
             x := g.any_int();
@@ -189,7 +189,7 @@ stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             e := g.tup_expr(x, y, 3);
             n1 := g.fresh("d");
             n2 := g.fresh("d");
-            out.write("{}{}, {} := {}\n", ind, n1, n2, e);
+            out.write("{}({}, {}) := {};\n", ind, n1, n2, e);
             g.push_var(n1, .Int(x), true);
             g.push_var(n2, .Int(y), true)
         }
@@ -220,9 +220,9 @@ assign_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
             e := g.int_expr(t, d);
             if g.rng.chance(50) {
                 op := if g.rng.chance(g.trap_bias) { g.rng.pick(TRAP_OPS) } else { g.rng.pick(ASSIGN_OPS) };
-                out.write("{}{} {} {}\n", ind, name, op, e)
+                out.write("{}{} {} {};\n", ind, name, op, e)
             } else {
-                out.write("{}{} = {}\n", ind, name, e)
+                out.write("{}{} = {};\n", ind, name, e)
             }
         }
         .Tup(a, b) where g.rng.chance(50) => {
@@ -233,49 +233,49 @@ assign_stmt :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                 t = a
             }
             e := g.int_expr(t, d);
-            out.write("{}{}.{} = {}\n", ind, name, k, e)
+            out.write("{}{}.{} = {};\n", ind, name, k, e)
         }
         .Pt where g.rng.chance(50) => {
             k := g.rng.below(3);
             e := g.int_expr(g.p_fields[k], d);
             op := if g.rng.chance(g.trap_bias.min(40)) { "+=" } else { "=" };
-            out.write("{}{}.{} {} {}\n", ind, name, FIELDS[k], op, e)
+            out.write("{}{}.{} {} {};\n", ind, name, FIELDS[k], op, e)
         }
         .Gp(t) => {
             match g.rng.below(3) {
-                0 => out.write("{}pair_swap(&{})\n", ind, name),
+                0 => out.write("{}pair_swap(&{});\n", ind, name),
                 1 => {
                     e := g.int_expr(t, d);
-                    out.write("{}{}.a = {}\n", ind, name, e)
+                    out.write("{}{}.a = {};\n", ind, name, e)
                 }
                 _ => {
                     e := g.expr(.Gp(t), d);
-                    out.write("{}{} = {}\n", ind, name, e)
+                    out.write("{}{} = {};\n", ind, name, e)
                 }
             }
         }
         .Arr(t, n) => {
             match g.rng.below(5) {
-                0 => out.write("{}{}[..].sort()\n", ind, name),
+                0 => out.write("{}{}[..].sort();\n", ind, name),
                 1 => {
                     i := g.rng.below(n);
                     j := g.rng.below(n);
-                    out.write("{}{}.swap({}, {})\n", ind, name, i, j)
+                    out.write("{}{}.swap({}, {});\n", ind, name, i, j)
                 }
                 2 => {
                     e := g.int_expr(t, d);
-                    out.write("{}{}.fill({})\n", ind, name, e)
+                    out.write("{}{}.fill({});\n", ind, name, e)
                 }
                 _ => {
                     e := g.int_expr(t, d);
                     i := g.int_expr(U8, 1);
-                    out.write("{}{}[({} % {}u8)] = {}\n", ind, name, i, n, e)
+                    out.write("{}{}[({} % {}u8)] = {};\n", ind, name, i, n, e)
                 }
             }
         }
         ty => {
             e := g.expr(ty, d);
-            out.write("{}{} = {}\n", ind, name, e)
+            out.write("{}{} = {};\n", ind, name, e)
         }
     }
 }
@@ -299,7 +299,7 @@ early_exit :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                 u := g.any_int();
                 o := g.opt_expr(u, 2);
                 tgt := g.fresh("o");
-                out.write("{}{}: {} = try {}\n", ind, tgt, u.it_name(), o);
+                out.write("{}{}: {} = try {};\n", ind, tgt, u.it_name(), o);
                 g.push_var(tgt, .Int(u), true)
             }
         }
@@ -314,7 +314,7 @@ early_exit :: fn(g: ^Gen, out: ^List(u8), level: usize) needs Alloc {
                     u := g.any_int();
                     r := g.res_expr(u, 2);
                     tgt := g.fresh("o");
-                    out.write("{}{}: {} = try {}\n", ind, tgt, u.it_name(), r);
+                    out.write("{}{}: {} = try {};\n", ind, tgt, u.it_name(), r);
                     g.push_var(tgt, .Int(u), true)
                 }
             }
@@ -390,17 +390,17 @@ function :: fn(g: ^Gen, index: usize) -> string needs Alloc {
                 args.push("d - 1");
                 for pi in 1..params.len { args.push(g.expr(params[pi], 3)) }
                 r := g.fresh("rec");
-                text.write("    {}: {} = {}({})\n", r, t.it_name(), name, join(args.items, ", "));
+                text.write("    {}: {} = {}({});\n", r, t.it_name(), name, join(args.items, ", "));
                 acc.push(r)
             }
             combined := g.int_expr(t, 2);
             for r in acc { combined = format("({} +% {})", combined, r) }
-            text.write("    return {}\n", combined);
+            text.write("    return {};\n", combined);
             return finish_function(g, &text, name, params, ret, recursive, ev, co)
         }
     }
     e := g.expr(ret, 4);
-    text.write("    return {}\n", e);
+    text.write("    return {};\n", e);
     return finish_function(g, &text, name, params, ret, recursive, ev, co)
 }
 
@@ -419,7 +419,7 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
     text := list(u8);
     text.write("main :: fn() needs {} {{\n", eff);
     // First, so that a trap in the rest of `main` does not keep it from running.
-    if g.feat.memory { text.write("    {}\n", g.mem_call) }
+    if g.feat.memory { text.write("    {};\n", g.mem_call) }
     count := 3 + g.rng.below(6);
     for _ in 0..count { g.stmt(&text, 1) }
     g.fiber_blocks(&text);
@@ -442,7 +442,7 @@ main_fn :: fn(g: ^Gen) -> string needs Alloc {
         g.ev = false;
         g.co = false;
         call_text := w.wrap(format("{}({})", f.name, join(args.items, ", ")));
-        text.write("    print(\"{}: {{}}\\n\", {})\n", f.name, call_text)
+        text.write("    print(\"{}: {{}}\\n\", {});\n", f.name, call_text)
     }
     text.extend("}\n");
     return text.items

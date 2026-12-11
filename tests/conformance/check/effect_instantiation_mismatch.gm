@@ -28,4 +28,3 @@ handled :: fn() {
 }
 
 main :: fn() {}
-// syntax: revised

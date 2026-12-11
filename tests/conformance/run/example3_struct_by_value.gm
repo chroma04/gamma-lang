@@ -26,4 +26,3 @@ main :: fn() needs Out + Sys {
     print("{} {}\n", p.x, p.y);
     print("sizes {} {}\n", @size_of(Big), @size_of(Pair))
 }
-// syntax: revised

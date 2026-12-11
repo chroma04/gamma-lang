@@ -77,4 +77,3 @@ test "a list frees through the allocator it was created with" {
     }
     expect(l.len() is 20)
 }
-// syntax: revised

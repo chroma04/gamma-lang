@@ -27,4 +27,3 @@ main :: fn() {
     _ = count(10);
     _ = cleanup(true)
 }
-// syntax: revised

@@ -22,4 +22,3 @@ main :: fn() {
     i := @variant_name(Color); //~ ERROR
     j := @variant_name() //~ ERROR takes one union value
 }
-// syntax: revised

@@ -8,7 +8,7 @@
 //! * The command-line tests run the `gamma` executable.
 //! * `std_reference_is_current` fails when the checked-in standard library reference in
 //!   `docs/std/` no longer matches `lib/std`.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"
@@ -277,7 +277,7 @@ html_output_never_contains_active_content :: fn(t: ^kit.T) -> kit.Fail!() needs 
     n: usize = 0;
     for text in HOSTILE {
         src := str.format(
-            "{}\n{}pub f :: fn() {{}}\n\n/// Variants.\npub E :: union {{\n{}    A: i64\n}}\n",
+            "{}\n{}pub f :: fn() {{}}\n\n/// Variants.\npub E :: enum {{\n{}    A(i64),\n}}\n",
             comment_lines("//! ", text),
             comment_lines("/// ", text),
             comment_lines("    /// ", text),

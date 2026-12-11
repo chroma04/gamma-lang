@@ -14,4 +14,3 @@ main :: fn() needs Out {
     print("{}\n", a[i + 1]);
     print("{}\n", first_past_end(a[..]))
 }
-// syntax: revised

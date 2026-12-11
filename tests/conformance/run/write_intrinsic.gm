@@ -1,6 +1,6 @@
 // `@write(sink, template, args)` (§21.6.1): structural formatting into any sink, and
 // second-class literals that perform effects of their own (§11.6).
-// syntax: revised
+
 Line :: struct {
     buf: [64]u8,
     len: usize,

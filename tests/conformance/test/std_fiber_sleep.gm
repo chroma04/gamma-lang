@@ -298,4 +298,3 @@ test "sleepers keep their order across checks that find them not yet due" {
     // before they are due; they still wake in the order they went to sleep.
     same(&log, [_]u32(1, 2, 3, 11, 12, 13, 1000)[..])
 }
-// syntax: revised

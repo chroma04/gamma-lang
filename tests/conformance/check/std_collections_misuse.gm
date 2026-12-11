@@ -32,4 +32,3 @@ misuse :: fn() needs Alloc {
 }
 
 main :: fn() {}
-// syntax: revised

@@ -13,10 +13,10 @@ buffer the caller supplied).
 path :: import "std/path"
 
 test "paths" {
-    expect_eq(path.base_name("/usr/lib/libc.so.6"), "libc.so.6")
-    expect_eq(path.dir_name("/usr/lib/libc.so.6"), "/usr/lib")
-    expect_eq(path.extension("libc.so.6"), "6")
-    buf: [64]u8 = ---
+    expect_eq(path.base_name("/usr/lib/libc.so.6"), "libc.so.6");
+    expect_eq(path.dir_name("/usr/lib/libc.so.6"), "/usr/lib");
+    expect_eq(path.extension("libc.so.6"), "6");
+    buf: [64]u8 = ---;
     expect_eq(path.clean("a//b/./c/../d", buf[..]), "a/b/d")
 }
 ```

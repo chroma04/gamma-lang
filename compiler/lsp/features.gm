@@ -1,5 +1,5 @@
 //! The answers to language requests, as LSP JSON, computed from an `Analysis`.
-// syntax: revised
+
 /// What a request needs to build its answer.
 pub Ctx :: struct {
     a: ^Analysis,

@@ -19,4 +19,3 @@ pub sum :: exec.sum
 pub group_by :: exec.group_by
 pub join :: exec.join
 pub mask :: exec.mask
-// syntax: revised

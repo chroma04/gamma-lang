@@ -1,6 +1,6 @@
 // Bringing a package's git and archive dependencies up to date (the entry points of
 // the package manager).
-// syntax: revised
+
 fs :: import "std/fs"
 load :: import "../load"
 str :: import "std/str"

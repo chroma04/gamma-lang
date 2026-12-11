@@ -4,8 +4,8 @@
 //! process :: import "std/process"
 //!
 //! main :: fn() -> IoError!() needs Proc + Alloc + Out {
-//!     out := try process.output([_]string("echo", "hello"))
-//!     defer out.deinit()
+//!     out := try process.output([_]string("echo", "hello"));
+//!     defer out.deinit();
 //!     if process.success(out.status) { print("{}", string(out.out.items)) }
 //! }
 //! ```
@@ -26,7 +26,7 @@
 //! A program that may not finish is run with `output_within`, which kills it (with everything
 //! it started, if `SpawnOptions.group` is set) once a time limit is up; `watch` puts the same
 //! limit on a child that the caller drives itself.
-// syntax: revised
+
 thread :: import "std/thread"
 
 /// A started child process (§21.7).

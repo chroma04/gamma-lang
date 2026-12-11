@@ -15,10 +15,10 @@ An **effect** is an interface whose implementation is supplied by the caller's c
 An effect is a list of **operations**, each with a name, a kind, parameters and a result type:
 
 ```gamma
-Level :: union { Debug, Info, Warn, Error }
+Level :: enum { Debug, Info, Warn, Error }
 
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
 ```
 
@@ -26,12 +26,12 @@ Each operation lives in its effect's namespace: `Log.log` is a function with the
 
 ```gamma
 connect :: fn(host: string) -> bool needs Log {
-    Log.log(.Info, "connecting")
+    Log.log(.Info, "connecting");
     if host.len is 0 {
-        Log.log(.Error, "empty host name")
+        Log.log(.Error, "empty host name");
         return false
     }
-    Log.log(.Debug, "connected")
+    Log.log(.Debug, "connected");
     return true
 }
 ```
@@ -57,9 +57,9 @@ A **handler literal** supplies one *clause* for each operation. A `with` express
 ```gamma
 main :: fn() needs Out {
     printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg)
-    }
-    ok := with printer { connect("example.org") }
+        log(level, msg) => print("[{}] {}\n", level, msg),
+    };
+    ok := with printer { connect("example.org") };
     print("ok = {}\n", ok)
 }
 ```
@@ -85,7 +85,7 @@ A second handler for the same effect gives different behavior to the same code. 
 quiet_connect :: fn(host: string) -> bool {
     silent :: handler Log {
         log(l, m) => {}
-    }
+    };
     return with silent { connect(host) }
 }
 ```
@@ -114,20 +114,20 @@ The kind says what a handler clause is allowed to do, and therefore what the cal
 
 ```gamma
 Ids :: effect {
-    next_id: fn() -> u32
+    next_id: fn() -> u32,
 }
 
 ids_demo :: fn() needs Out {
-    counter := 100u32
+    counter := 100u32;
     ids :: handler Ids {
         next_id() => {
-            counter += 1
+            counter += 1;
             counter
         }
-    }
+    };
     with ids {
-        a := Ids.next_id()
-        b := Ids.next_id()
+        a := Ids.next_id();
+        b := Ids.next_id();
         print("{} {}\n", a, b)           // 101 102
     }
 }
@@ -139,19 +139,19 @@ A `fn` operation may also declare a **default result**, a constant after `=`. A 
 
 ```gamma
 Screen :: effect {
-    draw: fn(text: string)
-    width: fn() -> ?u32 = null              // most screens do not know
+    draw: fn(text: string),
+    width: fn() -> ?u32 = null,              // most screens do not know
 }
 
 banner :: fn() needs Screen {
-    w := Screen.width() else 40
+    w := Screen.width() or 40;
     for _ in 0..w { Screen.draw("=") }
 }
 
 screen_demo :: fn() needs Out {
     plain :: handler Screen {
-        draw(t) => print("{}", t)           // no `width` clause: it gives null
-    }
+        draw(t) => print("{}", t),           // no `width` clause: it gives null
+    };
     with plain { banner() }
 }
 ```
@@ -164,7 +164,7 @@ An `esc` clause can `break` out of the `with` that installed the handler. This i
 
 ```gamma
 Fail :: effect {
-    fail: esc(msg: string) -> never
+    fail: esc(msg: string) -> never,
 }
 
 digit :: fn(c: u8) -> u32 needs Fail {
@@ -173,14 +173,14 @@ digit :: fn(c: u8) -> u32 needs Fail {
 }
 
 sum_digits :: fn(s: string) -> ?u32 {
-    total := 0u32
-    ok := true
+    total := 0u32;
+    ok := true;
     stop :: handler Fail {
         fail(msg) => {
-            ok = false
+            ok = false;
             break                          // exit the `with` below
         }
-    }
+    };
     with stop {
         for c in bytes(s) { total += digit(c) }
     }
@@ -189,7 +189,7 @@ sum_digits :: fn(s: string) -> ?u32 {
 }
 
 fail_demo :: fn() needs Out {
-    print("{}\n", sum_digits("1234"))      // 10
+    print("{}\n", sum_digits("1234"));     // 10
     print("{}\n", sum_digits("12x4"))      // null
 }
 ```
@@ -216,8 +216,8 @@ A handler literal is convenient but anonymous and local. When a *type* naturally
 
 ```gamma
 CountingLog :: struct {
-    warnings: u32 = 0
-    errors: u32 = 0
+    warnings: u32 = 0,
+    errors: u32 = 0,
 }
 
 handler Log for ^CountingLog {
@@ -229,13 +229,13 @@ handler Log for ^CountingLog {
 }
 
 work :: fn() needs Log {
-    Log.log(.Info, "starting")
-    Log.log(.Warn, "disk almost full")
+    Log.log(.Info, "starting");
+    Log.log(.Warn, "disk almost full");
     Log.log(.Error, "write failed")
 }
 
 stats_demo :: fn() needs Out {
-    stats := CountingLog()
+    stats := CountingLog();
     with &stats { work() }
     print("{} warnings, {} errors\n", stats.warnings, stats.errors)
 }
@@ -253,7 +253,7 @@ handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
 }
 
 collect_demo :: fn() needs Out {
-    c := Collector(u32, 4)(items: [4]u32(fill: 0))
+    c := Collector(u32, 4)(items: [4]u32(..0));
     with &c { for i in 0..10 { yield(u32(i)) } }      // keeps 0, 1, 2 and 3
     print("{}\n", c.len)                              // 4
 }
@@ -297,16 +297,16 @@ Here is a function that runs a callback and counts the bytes it would print, by 
 
 ```gamma
 count_output :: fn(body: fn() needs Out) -> usize {
-    total := 0
+    total := 0;
     counter :: handler Out {
         write(chunk) => { total += chunk.len }
-    }
+    };
     with counter { body() }
     return total
 }
 
 measure_demo :: fn() needs Out {
-    n := count_output(fn() { print("hello\n") })
+    n := count_output(fn() { print("hello\n") });
     print("{} bytes\n", n)                 // 6 bytes
 }
 ```

@@ -90,4 +90,3 @@ main :: fn() needs Out {
     print("{}\n", answer());
     run_outer(100)
 }
-// syntax: revised

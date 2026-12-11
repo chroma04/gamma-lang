@@ -58,4 +58,3 @@ run :: fn(stack: []u8) {
 }
 
 main :: fn() {}
-// syntax: revised

@@ -1,5 +1,5 @@
 // Checking a whole program: its entry point and every function body.
-// syntax: revised
+
 /// Checks the bodies of the functions of the program whose root module is `root`, after
 /// its declarations are resolved. With `tests`, its tests are checked as for running
 /// them, and `main` is not required; otherwise the root must declare `main`.

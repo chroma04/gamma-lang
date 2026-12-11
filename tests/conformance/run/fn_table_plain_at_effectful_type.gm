@@ -20,4 +20,3 @@ main :: fn() needs Out {
     p();
     print("{}\n", TABLE[0].run is p)
 }
-// syntax: revised

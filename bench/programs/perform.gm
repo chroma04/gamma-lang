@@ -24,4 +24,3 @@ main :: fn() needs Out {
     r := with &acc { work(200000) };
     print("{}\n", r)
 }
-// syntax: revised

@@ -177,4 +177,3 @@ test "the input can end early" {
     defer out.deinit();
     expect(not transcript("1000\n4\n", &out))
 }
-// syntax: revised

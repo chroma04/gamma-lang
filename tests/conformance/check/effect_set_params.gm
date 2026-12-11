@@ -35,4 +35,3 @@ leaks :: fn() -> i32 {
 }
 
 main :: fn() {}
-// syntax: revised

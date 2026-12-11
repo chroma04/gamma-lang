@@ -39,4 +39,3 @@ main :: fn() needs Out {
     print("{} {}\n", @stack_size(worker) >= @min_stack, @min_stack >= 16384);
     @static_assert(@size_of(Point) is 8, "Point is 8 bytes")
 }
-// syntax: revised

@@ -4,7 +4,7 @@
 //! middle; otherwise each builds a part of the output beside the input.
 //!
 //!     gamma build --mode=fast revcomp.gm && ./revcomp < in.fa > out.fa
-// syntax: revised
+
 thread :: import "std/thread"
 str :: import "std/str"
 

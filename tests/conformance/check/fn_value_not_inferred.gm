@@ -27,4 +27,3 @@ fine :: fn() needs Alloc + Out {
 }
 
 main :: fn() {}
-// syntax: revised

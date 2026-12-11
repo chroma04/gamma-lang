@@ -87,4 +87,3 @@ main :: fn() needs Alloc + Out {
     for r in abnormal { resolve(base, r) }
     resolve(url.parse("http://a")!, "b")
 }
-// syntax: revised

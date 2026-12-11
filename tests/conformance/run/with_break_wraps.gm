@@ -36,4 +36,3 @@ main :: fn() needs Out {
     print("{} {} {}\n", run(1), run(5), run(-1));
     print("{} {} {} {}\n", guarded(1), guarded(5), guarded(-1), guarded(0))
 }
-// syntax: revised

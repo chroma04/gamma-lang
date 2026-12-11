@@ -12,4 +12,3 @@ test "uses both modules" {
 test "same name" {
     expect(util.double(1) is 2)
 }
-// syntax: revised

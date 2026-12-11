@@ -75,4 +75,3 @@ main :: fn() needs Out + Alloc {
     print("played {} commands, {} lines of narration, {} moves, score {}\n", played, console.lines, g.moves, g.score);
     return ()
 }
-// syntax: revised

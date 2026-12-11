@@ -7,4 +7,3 @@ main :: fn() needs Out {
     print("{}\n", add2(Num2(f32)(a: 1.5, b: 2)));
     print("{} {} {}\n", count(N: 3, T: i8, [3]i8(1, 2, 3)), count(N: 3, T: i8, a: [3]i8(1, 2, 3)), count(T: i8, N: 3, a: [3]i8(1, 2, 3)))
 }
-// syntax: revised

@@ -33,4 +33,3 @@ checks :: fn(xs: [4]u8, f: Flags) -> u128 {
     v := xs.get(9) or 0;
     return u128(v) + u128((xs.first() or 0))
 }
-// syntax: revised

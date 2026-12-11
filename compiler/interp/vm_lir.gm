@@ -20,7 +20,7 @@
 // `Code.sub`) that runs in the same frame with the same registers: the deferred body when
 // its block is left, the `with`'s body on a fiber. Its registers are those free where it is
 // written, which no temporary live where it runs can hold.
-// syntax: revised
+
 /// The state of compiling one function's LIR.
 Lc :: struct {
     m: ^Machine,

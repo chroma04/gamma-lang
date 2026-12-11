@@ -34,4 +34,3 @@ main :: fn() needs Out {
     y := [3]i32(o("a", 0), o("b", 1), o("c", 2))[o("d", 1).to(usize)];
     print("\n{} {} {}\n", m.v, arr, y)
 }
-// syntax: revised

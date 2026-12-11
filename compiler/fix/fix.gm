@@ -4,7 +4,7 @@
 //! choice to the programmer. Fixes are applied whole: a fix that has an edit in a file that
 //! may not be changed, or an edit that overlaps one already planned, is skipped, and a later
 //! round (after checking the changed program again) can pick it up.
-// syntax: revised
+
 /// The edits planned for one file, sorted by position and not overlapping.
 pub FileEdits :: struct {
     pub file: source.FileId,
@@ -118,8 +118,6 @@ pub Setup :: struct {
     pub profile: ?string,
     /// The machine the program is checked for (`--target`; else the host).
     pub target: load.Target,
-    /// `gamma migrate --allow-errors`: translate a program that does not check.
-    pub allow_errors: bool = false,
 }
 
 /// The directory of the files that `gamma fix` may change and `gamma lint` reports on:

@@ -31,7 +31,7 @@
 //! Set `BLESS=1` to rewrite the `.stdout` files from the interpreter's output, and
 //! `GAMMA_TEST_FILTER=substring` to run only the cases whose name contains it. There
 //! is one test per case, named `examples_run/<case>`.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"

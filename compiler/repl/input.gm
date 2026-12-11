@@ -1,6 +1,6 @@
 //! Classifying what was typed: top-level declarations, statements, or an unfinished
 //! input that needs more lines.
-// syntax: revised
+
 arena :: import "std/arena"
 ast :: import "../ast"
 diag :: import "../diag"
@@ -102,7 +102,7 @@ is_blank :: fn(text: string) -> bool needs Alloc {
         s := scan(text);
         blank := not s.errors;
         for t in s.tokens {
-            if t.kind is not .Newline and t.kind is not .Eof { blank = false }
+            if t.kind is not .Eof { blank = false }
         }
         blank
     }

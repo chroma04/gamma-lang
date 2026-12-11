@@ -36,4 +36,3 @@ main :: fn() needs Out + Alloc {
     destroy(b);
     return ()
 }
-// syntax: revised

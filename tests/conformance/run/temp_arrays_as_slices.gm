@@ -47,4 +47,3 @@ main :: fn() needs Out {
     f := fn(n: i64) -> i64 => total([_]i64(n, n, n));
     print("{}\n", f(5))
 }
-// syntax: revised

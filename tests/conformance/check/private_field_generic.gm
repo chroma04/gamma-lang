@@ -14,4 +14,3 @@ main :: fn() needs Alloc {
     _ = cap_of(c);
     _ = cap_of(a)
 }
-// syntax: revised

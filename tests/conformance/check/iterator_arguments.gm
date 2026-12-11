@@ -15,4 +15,3 @@ main :: fn() needs Alloc {
     c := count(pairs());             //~ ERROR so the type it is passed at cannot be inferred
     d := nth(str.fields("a b"), -1) //~ ERROR does not fit in `usize`
 }
-// syntax: revised

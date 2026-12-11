@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 19.2-19.4: foreign blocks, globals, exported functions.
-// syntax: revised
+
 libc :: foreign "c" {
     puts   :: fn(s: cstring) -> c_int
     qsort  :: fn(base: rawptr, n, size: usize, cmp: ^fn(a, b: rawptr) -> c_int)

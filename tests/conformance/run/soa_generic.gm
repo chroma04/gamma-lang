@@ -88,4 +88,3 @@ main :: fn() needs Alloc + Out {
     each_copy(ps[..2], fn(ys: #soa []P) { print("{}\n", ys.x) });
     return ()
 }
-// syntax: revised

@@ -13,7 +13,7 @@
 // A clean removes the trees unused for the given time, the mirrors that no checkout is left
 // for, the builds unused for that time and any half-written temporary file older than a day;
 // with `all` it removes all of them, and lld's cache.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 str :: import "std/str"

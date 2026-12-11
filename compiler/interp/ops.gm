@@ -1,5 +1,5 @@
 // Operators, comparisons, structural equality and membership, on values as bytes.
-// syntax: revised
+
 ast :: import "../ast"
 
 // ---------------------------------------------------------------------------------

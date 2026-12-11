@@ -1,6 +1,6 @@
 //! Link checking of the written site: relative `href`s must point to existing files, and
 //! `#fragment`s into generated pages to existing ids.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 str :: import "std/str"

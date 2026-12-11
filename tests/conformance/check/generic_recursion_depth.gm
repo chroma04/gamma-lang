@@ -7,4 +7,3 @@ nest :: fn(T: type, n: u32, x: T) -> u32 {
 main :: fn() {
     _ = nest(T: u8, 3, 1) //~ ERROR generic instantiations nest more than 256 deep
 }
-// syntax: revised

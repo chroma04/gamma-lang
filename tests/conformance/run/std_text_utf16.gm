@@ -100,4 +100,3 @@ main :: fn() needs Out + Alloc {
     round_trip("é€😀\u{10ffff}\u{10000}z");
     round_trip("bad\xffbytes\xe2\x82")
 }
-// syntax: revised

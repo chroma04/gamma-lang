@@ -1,7 +1,7 @@
 // Source archives as dependencies: download with the `curl` command-line tool (which
 // honours proxy settings and the system's certificate authorities, as `git` does for git
 // dependencies) and unpack `.tar.gz` / `.tgz` files into the package store with `tar`.
-// syntax: revised
+
 /// The largest archive file downloaded, and the most entries one may unpack to: a package
 /// is source code, and a compressed archive must not fill the disk.
 MAX_ARCHIVE_BYTES :: 1 << 30

@@ -23,4 +23,3 @@ main :: fn() {
     b: [1 << 63]u8 = ---; //~ ERROR is too large
     _ = sized(18446744073709551615) //~ ERROR is too large
 }
-// syntax: revised

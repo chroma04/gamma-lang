@@ -7,4 +7,3 @@ main :: fn() needs Alloc {
     m := List(u8)(items: l.items, cap: 0, alloc: current());   //~ ERROR cannot be constructed outside its module
     _ = m
 }
-// syntax: revised

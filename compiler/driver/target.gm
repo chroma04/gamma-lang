@@ -1,5 +1,5 @@
 //! The target of a compilation and the C toolchain that builds for it.
-// syntax: revised
+
 load :: import "../load"
 pkg :: import "../pkg"
 str :: import "std/str"

@@ -327,4 +327,3 @@ test "command lines" {
     expect((with Out + Err: &err { parse_args(c[..]) }) is null);
     expect_eq(string(errors.items), "csvtool: unknown command `frobnicate` (`csvtool --help` lists them)\n")
 }
-// syntax: revised

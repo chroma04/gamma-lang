@@ -247,4 +247,3 @@ main :: fn() -> IoError!() needs Out + In + Alloc {
     print("processed {} lines\n", n);
     return ()
 }
-// syntax: revised

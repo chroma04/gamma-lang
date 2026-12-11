@@ -4,12 +4,12 @@
 //! bs :: import "std/collections/bitset"
 //!
 //! test "a bitset" {
-//!     s := bs.bitset(100)              // members are 0..100
-//!     defer s.deinit()
-//!     s.insert(3)
-//!     s.insert(64)
-//!     got := collect(s.items())
-//!     defer got.deinit()
+//!     s := bs.bitset(100);             // members are 0..100
+//!     defer s.deinit();
+//!     s.insert(3);
+//!     s.insert(64);
+//!     got := collect(s.items());
+//!     defer got.deinit();
 //!     expect_eq(got.items, [_]usize(3, 64)[..])
 //! }
 //! ```
@@ -19,7 +19,7 @@
 //! allocator that was current at creation, so no operation after construction allocates
 //! and none can fail for lack of memory. Bits at positions `n` and above are never set,
 //! which keeps the whole-word operations (`count`, `union_with`, …) exact.
-// syntax: revised
+
 /// A set of the integers below its capacity, stored one bit each.
 pub BitSet :: struct {
     words: []u64,

@@ -22,4 +22,3 @@ main :: fn() needs Out {
     y := if v! := parse(0) { v } else e => return;
     print("{}\n", y)
 }
-// syntax: revised

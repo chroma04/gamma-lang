@@ -71,4 +71,3 @@ main :: fn() needs Out {
     n = collect(small, out[..]);
     print("{} squares below {}: {}\n", n, limit, out[0..n])
 }
-// syntax: revised

@@ -11,7 +11,7 @@
 //! When any of them is set, the target is asked of the compiler itself (`target`), so a
 //! cross compiler yields layouts for the machine it compiles for rather than the one gamma
 //! runs on.
-// syntax: revised
+
 arena :: import "std/arena"
 hash_map :: import "std/collections/hash_map"
 load :: import "../load"

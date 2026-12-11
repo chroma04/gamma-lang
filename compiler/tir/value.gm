@@ -1,6 +1,6 @@
 // Compile-time values (§17): what evaluating a checked expression gives. A value keeps
 // its structure, and a pointer is a place in that structure.
-// syntax: revised
+
 /// A value computed at compile time. Its type is the type of the expression that gave
 /// it, which says how to read it.
 pub Value :: enum {

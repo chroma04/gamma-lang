@@ -260,4 +260,3 @@ main :: fn() needs Out {
     pipeline();
     deadlocked()
 }
-// syntax: revised

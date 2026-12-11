@@ -1,67 +1,12 @@
-// Optionals and results as values (§10): `x else d`, `try x`, `!e`, `x!` and `x?.f`.
-// syntax: revised
-/// A link `x?` of an optional chain (§10.3): the present value, bound by the test that
-/// `opt_chain` puts around the rest of the chain.
-opt_link :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
-    v := cx.expr(inner, null);
-    t := cx.infer.resolve(cx.s, v.ty);
-    match cx.s.tys.kind(t) {
-        .Optional(x) => {
-            local := cx.new_local("<chain>", x, false, span);
-            cx.chain_links.push(ChainLink(local: local, value: v));
-            return tir.mk(x, .Local(local), span)
-        }
-        .Error => return error_expr(cx.s, span),
-        .Result(_) => {
-            cx.error(span, str.format("`?.` needs an optional, but this is the result `{}`; `(x else null)?.` discards the error", cx.show(t)));
-            return error_expr(cx.s, span)
-        }
-        _ => {
-            cx.error(span, str.format("`?.` needs an optional, but this is `{}`", cx.show(t)));
-            return error_expr(cx.s, span)
-        }
-    }
-}
+// Optionals and results as values (§10): `x or d`, `x and v => …`, `try x`, `!e`, `x?`
+// and `x!`.
 
-/// A link of an optional chain: the local bound to the present value, and the optional.
-ChainLink :: struct {
-    local: u32,
-    value: ^Expr,
-}
-
-/// An optional chain `x?.f…` (§10.3): `null` if a link is, else the value of the chain as
-/// an optional (an optional or `()` as it is).
-opt_chain :: fn(cx: ^FnCx, body: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
-    tys := &cx.s.tys;
-    first := cx.chain_links.len;
-    b := cx.expr(body, null);
-    links := list(ChainLink);
-    while cx.chain_links.len > first { links.push(cx.chain_links.pop()?) }
-    bt := cx.infer.resolve(cx.s, b.ty);
-    if tys.is_error(bt) { return b }
-    plain := tys.is_unit(bt) or tys.kind(bt) is .Never;
-    ty := if plain { tys.unit() } else if tys.kind(bt) is .Optional(_) { bt } else { tys.optional(bt) };
-    value := if plain { b } else { cx.coerce(b, ty) };
-    // `links` holds the links last evaluated first; each test encloses those after it in
-    // the chain, so the first link's test is outermost.
-    for l in links {
-        x := cx.s.tys.kind(cx.infer.resolve(cx.s, l.value.ty));
-        .Optional(inner) := x else continue;
-        pat := tir.mk_pat(l.value.ty, .Some(tir.mk_pat(inner, .Bind(l.local), span)), span);
-        cond := list(tir.CondPart);
-        cond.push(.Match(pat, l.value));
-        absent := if plain { unit(cx.s, span) } else { tir.mk(ty, .Null, span) };
-        value = tir.mk(ty, .If(tir.IfExpr(cond: cond.items, then: value, else_: absent)), span)
-    }
-    return value
-}
-
-/// `x!`: the value of a present optional or a successful result.
+/// `x?` and `x!`: the value of a present optional or a successful result.
 unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     v := cx.expr(inner, null);
     t := cx.infer.resolve(cx.s, v.ty);
-    // In the revised syntax `x?` unwraps an optional and `x!` a result (§10.3).
-    if cx.revised(span) and span.hi > span.lo {
+    // `x?` unwraps an optional and `x!` a result (§10.3).
+    if span.hi > span.lo {
         sigil := cx.s.l.sm.file(span.file).text[span.hi - 1];
         wrong := match cx.s.tys.kind(t) {
             .Optional(_) => sigil is '!',
@@ -77,10 +22,7 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
     }
     match cx.s.tys.kind(t) {
         .Result(_, ok) => return tir.mk(ok, .Unwrap(v, true), span),
-        .Optional(x) => {
-            if span.hi > span.lo { cx.migrate(source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), "?") }
-            return tir.mk(x, .Unwrap(v, false), span)
-        }
+        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span),
         .Error => return error_expr(cx.s, span),
         _ => {
             d := diag.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t)));
@@ -97,12 +39,10 @@ else_expr :: fn(cx: ^FnCx, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^cons
     return cx.else_checked(cx.expr(lhs, null), lhs, capture, rhs, expect, span)
 }
 
-/// `else_expr` given the checked left side `l` of `lhs`; also the fallback `x or d` of
-/// the revised syntax.
+/// The fallback `x or d` given the checked left side `l` of `lhs`.
 else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ident, rhs: ^const ast.Expr, expect: ?Ty, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     l := l0;
-    word := if cx.revised(span) { "or" } else { "else" };
     lt := cx.infer.resolve(cx.s, l.ty);
     present: Ty = lt;
     err: ?Ty = null;
@@ -118,8 +58,8 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
         }
         _ => {
             if not tys.mentions_error(lt) {
-                d := diag.error(lhs.span, str.format("`{}` needs an optional or a result on its left, but this is `{}`", word, cx.show(lt)));
-                d.add_fix(str.format("remove the `{}` branch, which cannot run", word), source.Span(file: span.file, lo: lhs.span.hi, hi: span.hi), "");
+                d := diag.error(lhs.span, str.format("`or` needs an optional or a result on its left, but this is `{}`", cx.show(lt)));
+                d.add_fix("remove the `or` branch, which cannot run", source.Span(file: span.file, lo: lhs.span.hi, hi: span.hi), "");
                 cx.s.emit(d);
                 cx.else_after_error(capture, rhs);
                 // The value is what was meant, unless it does not fit where it goes either:
@@ -140,7 +80,7 @@ else_checked :: fn(cx: ^FnCx, l0: ^Expr, lhs: ^const ast.Expr, capture: ?ast.Ide
             cx.declare(c.name, .Var(id), c.span);
             cap = id
         } else {
-            cx.error(c.span, str.format("an optional has no error value to capture; use `x {} d`", word))
+            cx.error(c.span, "an optional has no error value to capture; use `x or d`")
         }
     }
     // An error value on the right gets its error type from the context (§10.4).
@@ -313,11 +253,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
                     // A spread union takes the error variant by variant: convert the result.
                     .Spread => { v = tir.mk(tys.result(f, ok), .Coerce(.SpreadErr, v), v.span) }
                     .NotUnion => {
-                        // In the revised syntax a tagged union is an `enum`, and a
-                        // fallback is `or`.
-                        (kind, fallback) := ("a union", "else");
-                        if cx.revised(span) { (kind, fallback) = ("an enum", "or") }
-                        cx.error(span, str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only {} error type lifts (§10.6); convert it with `{} e => return !…`", cx.show(err), cx.show(f), kind, fallback))
+                        cx.error(span, str.format("cannot propagate an error of type `{}` from a function whose error type is `{}`: only an enum error type lifts (§10.6); convert it with `or e => return !…`", cx.show(err), cx.show(f)))
                     }
                     .Err(msg) => cx.error(span, msg),
                 }
@@ -332,8 +268,7 @@ try_expr :: fn(cx: ^FnCx, operand: ^const ast.Expr, span: source.Span) -> ^Expr 
         }
     }
     if tys.kind(ret) in (.Optional(_), .Result(_)) {
-        fallback := if cx.revised(span) { "or" } else { "else" };
-        cx.error(span, str.format("`try` does not convert between optionals and results; give the absent value an error: `try (x {} !.Missing)`", fallback))
+        cx.error(span, "`try` does not convert between optionals and results; give the absent value an error: `try (x or !.Missing)`")
     } else if cx.s.in_test and usize(levels) is cx.outer.len {
         d := diag.error(span, "a test returns no value, so `try` cannot propagate from it; write `ok(x)` to fail the test on an error (§3.8)");
         // `try x` becomes `ok(x)` (only `ok` of a result is defined).

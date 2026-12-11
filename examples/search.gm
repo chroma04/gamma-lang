@@ -190,4 +190,3 @@ test "counting" {
     expect_eq(n, 2);
     expect_eq(cap.text(), "2\n")
 }
-// syntax: revised

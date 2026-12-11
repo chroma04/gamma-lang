@@ -1,6 +1,6 @@
 // Integer arithmetic on bytes, for integers of up to 128 bits, and the overflow rules that the
 // word arithmetic (`word.gm`) shares: the bounds, saturation, the traps and the shift amounts.
-// syntax: revised
+
 /// The smallest value of the signed integer type of `bits` bits.
 int_lo :: fn(bits: u32) -> i128 {
     if bits >= 128 { return (u128(1) << 127).bits(i128) }

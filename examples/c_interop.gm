@@ -8,7 +8,7 @@
 //!
 //! Only functions that exist on every platform are used. Run from the examples/
 //! directory:  gamma run c_interop.gm      (or: gamma run --backend=c c_interop.gm)
-// syntax: revised
+
 c :: import "std/c"
 
 /// C's `div_t`: a struct of C-compatible fields has C's layout and can cross the boundary.

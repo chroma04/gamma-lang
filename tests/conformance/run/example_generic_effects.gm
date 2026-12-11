@@ -47,4 +47,3 @@ main :: fn() needs Out {
     f := with h { generic_user(f64, 6) };
     print("{}\n", f)
 }
-// syntax: revised

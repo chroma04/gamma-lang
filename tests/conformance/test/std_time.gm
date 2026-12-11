@@ -34,4 +34,3 @@ test "an offset far from 1970 is applied by days" {
     if v! := time.parse_rfc3339("0000-01-01T00:00:00+01:00") { _ = v } else { before = true }
     expect(before, "before year 0")
 }
-// syntax: revised

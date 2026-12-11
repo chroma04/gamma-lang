@@ -1,6 +1,6 @@
 // Bounds checks that a comparison before them proves are removed (spec D.7); the others
 // stay.
-// syntax: revised
+
 // No checks: the loop's range, the loop's condition, and constants prove the indices.
 range :: fn(xs: []const i64) -> i64 {
     t: i64 = 0;

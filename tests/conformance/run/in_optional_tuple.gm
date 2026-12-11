@@ -9,4 +9,3 @@ main :: fn() needs Out {
     r: u8!u32 = 7;
     print("{}\n", r in (1, 7))
 }
-// syntax: revised

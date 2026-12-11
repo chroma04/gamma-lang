@@ -11,4 +11,3 @@ main :: fn() needs Out + Alloc {
     p := h.vt.alloc(h.data, 8, 16) or trap("a small allocation fails");
     h.vt.free(h.data, p, 8, 16)
 }
-// syntax: revised

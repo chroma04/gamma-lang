@@ -44,4 +44,3 @@ main :: fn() needs Out {
     }
     print("{} {} {} {}\n", h8, h7, h32, h64)
 }
-// syntax: revised

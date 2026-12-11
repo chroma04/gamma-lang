@@ -1,6 +1,6 @@
 //! stage: parse
 // A spread is an element of a tuple expression, never of a tuple type (§11.4).
-// syntax: revised
+
 f :: fn(t: (i32, i32)) {
     _ = (..t);
     _ = (0, ..t, 3);

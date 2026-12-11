@@ -12,4 +12,3 @@ test "the conveniences report the refusal" {
     r := process.output([_]string("true"));
     expect(r is !.PermissionDenied)
 }
-// syntax: revised

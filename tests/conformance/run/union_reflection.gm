@@ -29,4 +29,3 @@ main :: fn() needs Out {
     print("{}\n", n);
     print("{} {}\n", name_of(T: i32, Opt(i32).Some(3)), name_of(T: string, Opt(string).None))
 }
-// syntax: revised

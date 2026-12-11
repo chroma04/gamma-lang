@@ -18,4 +18,3 @@ main :: fn() {
 
 redundant :: fn(const T: type) {}              //~ ERROR compile-time already
 redundant_effects :: fn(const E: effects) {}   //~ ERROR compile-time already
-// syntax: revised

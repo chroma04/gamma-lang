@@ -12,7 +12,7 @@ f :: fn() {
     if Point(x, y: 0) := p { }
     if (a, b) := pair() { }
     if m.MAX := n { }
-    if v := t else 0 and w { }
+    if v := (t or 0) and w { }
     while line := reader.next() { }
     while x and not y { }
     if (struct { a: i32 }) is T { }

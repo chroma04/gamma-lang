@@ -120,4 +120,3 @@ main :: fn() needs Out {
     print("clamp/abs/min/max: {} {} {} {}\n", i32(150).clamp(0, 100), i32(-7).abs(), u16(3).min(9), i16(-3).max(-9));
     print("division: {} {} {} {}\n", i32(-7) / 2, i32(-7) % 2, i32(7) / -2, i32(7) % -2)
 }
-// syntax: revised

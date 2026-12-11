@@ -67,4 +67,3 @@ run :: fn(root: string) -> IoError!() needs Out + Fs + Alloc {
     print("modified: {}\n", got / 1_000_000_000);
     print("set_modified missing: {}\n", Fs.set_modified(none, 0) is !.NotFound)
 }
-// syntax: revised

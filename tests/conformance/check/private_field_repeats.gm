@@ -14,4 +14,3 @@ main :: fn() needs Alloc {
     g :: fn(x: List(u8)) -> usize { return x.cap + x.cap };   //~ ERROR the field `cap` of `List(u8)` is private //~ ERROR the field `cap` of `List(u8)` is private
     _ = g(l)
 }
-// syntax: revised

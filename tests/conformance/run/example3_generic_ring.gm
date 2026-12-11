@@ -47,4 +47,3 @@ main :: fn() needs Out {
     print("{}\n", @size_of(Matrix(f32, 3, 4)));
     print("{}\n", @type_name(Ring(u16, 3)))
 }
-// syntax: revised

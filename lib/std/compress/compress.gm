@@ -5,16 +5,16 @@
 //! compress :: import "std/compress"
 //!
 //! test "a round trip through gzip" {
-//!     text := "to be or not to be, that is the question; to be or not to be"
-//!     packed := list(u8)
-//!     defer packed.deinit()
-//!     compress.gzip_compress(text, &packed)
-//!     expect(packed.len < text.len)
+//!     text := "to be or not to be, that is the question; to be or not to be";
+//!     packed := list(u8);
+//!     defer packed.deinit();
+//!     compress.gzip_compress(text, &packed);
+//!     expect(packed.len < text.len);
 //!
-//!     back := list(u8)
-//!     defer back.deinit()
-//!     ok(compress.gzip_decompress(packed.items, &back))
-//!     expect_eq(back.items, text)
+//!     back := list(u8);
+//!     defer back.deinit();
+//!     ok(compress.gzip_decompress(packed.items, &back));
+//!     expect_eq(back.items, text);
 //!     expect(compress.gzip_decompress("not gzip", &back) is !.BadHeader(0))
 //! }
 //! ```
@@ -37,7 +37,7 @@
 //! Left out: streaming over data that does not fit in memory, preset dictionaries (a zlib
 //! stream that needs one is a `BadHeader`), and the names, comments and times of gzip
 //! headers, which decompression skips and compression leaves empty.
-// syntax: revised
+
 adler32 :: import "std/hash/adler32"
 crc32 :: import "std/hash/crc32"
 

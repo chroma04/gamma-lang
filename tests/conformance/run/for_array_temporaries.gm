@@ -5,4 +5,3 @@ main :: fn() needs Out {
     for x in squares() { print("{} ", x) }
     print("\n")
 }
-// syntax: revised

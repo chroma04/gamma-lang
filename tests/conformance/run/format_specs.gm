@@ -1,6 +1,6 @@
 // Format specs in templates (§21.6.1): width, fill, alignment, sign, zero padding,
 // integer bases, float precision and scientific notation.
-// syntax: revised
+
 Point :: struct { x: i32, y: i32 }
 Suit :: enum { Hearts, Spades }
 

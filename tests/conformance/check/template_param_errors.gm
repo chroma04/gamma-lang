@@ -7,4 +7,3 @@ main :: fn() needs Out {
     log("x{\n", 1);                    //~ ERROR invalid template (in an instantiation used here)
     log("{}\n", "fine")
 }
-// syntax: revised

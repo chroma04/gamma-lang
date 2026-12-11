@@ -18,4 +18,3 @@ test "optional" {
     v: ?i32 = null;
     expect_eq(v, 3)
 }
-// syntax: revised

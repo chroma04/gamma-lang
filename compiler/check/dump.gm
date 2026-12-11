@@ -1,5 +1,5 @@
 // The checked program as `gamma tir` prints it.
-// syntax: revised
+
 syntax :: import "../syntax"
 
 /// Every function whose body is written outside the core library, in source order, each

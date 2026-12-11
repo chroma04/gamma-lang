@@ -70,4 +70,3 @@ order :: fn() -> u32 {
     y := with &b, &a { Job.job(2) };         //~ ERROR performs the effect `Note`
     return x + y
 }
-// syntax: revised

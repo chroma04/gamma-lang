@@ -111,4 +111,3 @@ main :: fn() needs Out {
     test_acosh();
     test_atanh()
 }
-// syntax: revised

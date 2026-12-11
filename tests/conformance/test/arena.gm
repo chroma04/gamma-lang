@@ -32,4 +32,3 @@ test "a fixed buffer allocates nothing from the parent" {
         expect(l.items[19] is 19)
     }
 }
-// syntax: revised

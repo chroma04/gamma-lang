@@ -8,8 +8,8 @@ Running other programs over the `Proc` effect (§21.7).
 process :: import "std/process"
 
 main :: fn() -> IoError!() needs Proc + Alloc + Out {
-    out := try process.output([_]string("echo", "hello"))
-    defer out.deinit()
+    out := try process.output([_]string("echo", "hello"));
+    defer out.deinit();
     if process.success(out.status) { print("{}", string(out.out.items)) }
 }
 ```
@@ -37,10 +37,10 @@ limit on a child that the caller drives itself.
 
 ```gamma
 Output :: struct {
-    pub status: ExitStatus
-    pub out: List(u8)
-    pub err: List(u8)
-    pub timed_out: bool = false
+    pub status: ExitStatus,
+    pub out: List(u8),
+    pub err: List(u8),
+    pub timed_out: bool = false,
 }
 ```
 

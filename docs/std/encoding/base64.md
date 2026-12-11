@@ -9,10 +9,10 @@ or the URL and filename safe one (section 5), with or without `=` padding.
 base64 :: import "std/encoding/base64"
 
 test "base64" {
-    buf: [64]u8 = ---
-    text := base64.encode("foobar", buf[..], base64.Options())
-    expect_eq(text, "Zm9vYmFy")
-    raw: [48]u8 = ---
+    buf: [64]u8 = ---;
+    text := base64.encode("foobar", buf[..], base64.Options());
+    expect_eq(text, "Zm9vYmFy");
+    raw: [48]u8 = ---;
     expect_eq(string(ok(base64.decode(text, raw[..], base64.Options()))), "foobar")
 }
 ```
@@ -27,8 +27,8 @@ effects. `encoded_len` and `decoded_len_max` give the buffer sizes that always s
 
 ```gamma
 Options :: struct {
-    pub alphabet: Alphabet = .Standard
-    pub pad: bool = true
+    pub alphabet: Alphabet = .Standard,
+    pub pad: bool = true,
 }
 ```
 
@@ -45,8 +45,8 @@ Fields:
 
 ```gamma
 Alphabet :: enum {
-    Standard
-    Url
+    Standard,
+    Url,
 }
 ```
 
@@ -57,9 +57,9 @@ Which 64 characters stand for the values: the standard alphabet uses `+` and `/`
 
 ```gamma
 DecodeError :: enum {
-    InvalidByte(usize)
-    InvalidLength
-    InvalidPadding(usize)
+    InvalidByte(usize),
+    InvalidLength,
+    InvalidPadding(usize),
 }
 ```
 
@@ -78,7 +78,7 @@ Variants:
 
 ```gamma
 AppendError :: enum {
-    Decode(DecodeError)
+    Decode(DecodeError),
 }
 ```
 

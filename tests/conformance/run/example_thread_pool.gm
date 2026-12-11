@@ -113,4 +113,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     print("no negative balance: {}\n", bank.balance[0] >= 0 and bank.balance[1] >= 0 and bank.balance[2] >= 0 and bank.balance[3] >= 0);
     print("some transfers happened: {}\n", bank.transfers > 1000)
 }
-// syntax: revised

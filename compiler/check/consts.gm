@@ -1,7 +1,7 @@
 // Constants and defaults evaluated at compile time (§17.2): typed top-level constants,
 // default values of fields and parameters, array lengths and compile-time arguments
 // given by typed expressions, and `@static_assert`.
-// syntax: revised
+
 eval :: import "../eval"
 
 Value :: tir.Value

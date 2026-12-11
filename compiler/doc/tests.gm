@@ -1,6 +1,6 @@
 // Tests of the documentation generator. They cover the renderers and the reading of a
 // module from text; the doc suite (`tests/harness/doc/`) covers the whole command.
-// syntax: revised
+
 arena :: import "std/arena"
 load :: import "../load"
 str :: import "std/str"
@@ -151,15 +151,15 @@ SHAPES :: `//! Shapes. Second sentence.
 /// A point.
 pub Point :: struct {
     /// The abscissa.
-    pub x, y: i32
-    secret: i32
+    pub x, y: i32,
+    secret: i32,
 }
 
 /// Variants.
-pub Kind :: union {
+pub Kind :: enum {
     /// A circle.
-    Circle: i32
-    Square
+    Circle(i32),
+    Square,
 }
 
 /// Draws.
@@ -178,7 +178,7 @@ pub Names :: []string
 
 Events :: effect {
     /// Ping.
-    ping: fn()
+    ping: fn(),
 }
 
 Hidden :: struct {}
@@ -192,7 +192,7 @@ handler Events for Hidden {
     ping(self) => {}
 }
 
-when target.os is .Linux {
+when @target.os is .Linux {
     /// Only here.
     pub linux_only :: fn() {}
 }
@@ -218,19 +218,19 @@ test "signatures and members" {
     with a.allocator() {
         m := read_text(SHAPES);
         point := find_decl(&m, "Point")?;
-        expect_eq(point.sig, "Point :: struct {\n    pub x, y: i32\n    // private fields omitted\n}");
+        expect_eq(point.sig, "Point :: struct {\n    pub x, y: i32,\n    // private fields omitted\n}");
         expect_eq(point.member_label, "Fields");
         expect_eq(point.members.len, 1);
         expect_eq(point.members[0].name, "x, y");
         expect_eq(point.members[0].doc, "The abscissa.");
         kind := find_decl(&m, "Kind")?;
-        expect_eq(kind.sig, "Kind :: union {\n    Circle: i32\n    Square\n}");
+        expect_eq(kind.sig, "Kind :: enum {\n    Circle(i32),\n    Square,\n}");
         expect_eq(kind.members.len, 1);
         expect_eq(find_decl(&m, "draw")?.sig, "#inline\ndraw :: fn(p: Point) -> i32");
         expect_eq(find_decl(&m, "twice")?.sig, "twice :: fn(x: i32) -> i32");
         expect_eq(find_decl(&m, "MAX")?.sig, "MAX :: i32(10)");
         expect_eq(find_decl(&m, "LONG")?.sig, "LONG :: ...");
-        expect_eq(find_decl(&m, "linux_only")?.sig, "// when target.os is .Linux\nlinux_only :: fn()");
+        expect_eq(find_decl(&m, "linux_only")?.sig, "// when @target.os is .Linux\nlinux_only :: fn()");
         expect(find_decl(&m, "MAX")?.kind is .Const);
         expect(find_decl(&m, "Names")?.kind is .TypeAlias);
         expect(find_decl(&m, "Point")?.location is "m.gm:8")
@@ -317,7 +317,7 @@ test "brief output" {
     defer a.deinit();
     with a.allocator() {
         m := read_text("//! Text. More.\n\n/// Doubles. Long story.\npub twice :: fn(x: i32) -> i32 => x * 2\n\npub Raw :: struct {\n    pub x: i32\n}\n");
-        expect_eq(brief_module(&m), "//! m: Text.\nRaw :: struct {\n    pub x: i32\n}\n/// Doubles.\ntwice :: fn(x: i32) -> i32\n");
+        expect_eq(brief_module(&m), "//! m: Text.\nRaw :: struct {\n    pub x: i32,\n}\n/// Doubles.\ntwice :: fn(x: i32) -> i32\n");
         bare := read_text("pub f :: fn() {}\n");
         expect_eq(brief_modules([_]Module(bare, bare)[..]), "//! m\nf :: fn()\n\n//! m\nf :: fn()\n")
     }

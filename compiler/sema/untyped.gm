@@ -1,5 +1,5 @@
 // Untyped constants (§6.2): exact arithmetic on integers and rationals.
-// syntax: revised
+
 ratio :: import "../ratio"
 
 Int :: bigint.Int

@@ -7,7 +7,7 @@
 // the multi-precision Payne-Hanek-like algorithm of `kernel_rem_pio2`, which
 // multiplies the 53-bit significand with a 1200-bit table of 2/pi, so the
 // results are accurate for every finite argument.
-// syntax: revised
+
 SIN_S1 :: -1.66666666666666324348e-01
 SIN_S2 :: 8.33333333332248946124e-03
 SIN_S3 :: -1.98412698298579493134e-04

@@ -1,6 +1,6 @@
 // `if` and `while` on a literal condition; `while true` is the loop idiom.
 //! stage: lint
-// syntax: revised
+
 main :: fn() needs Out {
     if true { print("a\n") } //~ WARNING [constant-condition]
     if false { print("b\n") } //~ WARNING [constant-condition]

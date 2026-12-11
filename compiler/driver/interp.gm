@@ -1,5 +1,5 @@
 // `--backend=interp`: runs the program, or one of its tests, in the interpreter (`interp/`).
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 interp :: import "../interp"
 tir :: import "../tir"

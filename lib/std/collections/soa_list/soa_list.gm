@@ -3,14 +3,14 @@
 //! ```gamma test
 //! sl :: import "std/collections/soa_list"
 //!
-//! Particle :: struct { pos, vel: #vec [2]f32; alive: bool }
+//! Particle :: struct { pos, vel: #vec [2]f32, alive: bool }
 //!
 //! test "a list stored by columns" {
-//!     ps := sl.soa_list(Particle)          // captures the current allocator
-//!     defer ps.deinit()
-//!     ps.push(Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true))
+//!     ps := sl.soa_list(Particle);         // captures the current allocator
+//!     defer ps.deinit();
+//!     ps.push(Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true));
 //!     for i in 0..ps.len() { ps.items[i].pos += ps.items[i].vel }
-//!     xs: [] #vec [2]f32 = ps.items.pos     // a whole column, contiguous
+//!     xs: [] #vec [2]f32 = ps.items.pos;    // a whole column, contiguous
 //!     expect_eq(xs[0][0], 1)
 //! }
 //! ```
@@ -23,7 +23,7 @@
 //! elements (growing, `insert`, `remove`) copies whole columns. All the
 //! columns live in one block of `capacity()` elements, which growing replaces, so a
 //! slice of `items` or of one of its columns is valid only until the list next grows.
-// syntax: revised
+
 /// A growable list of `S` values stored by field, which keeps the allocator it was
 /// created with. `S` is a struct that `#soa` can store (§5.6.4).
 pub SoaList :: struct(S: type) {

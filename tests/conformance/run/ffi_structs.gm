@@ -133,4 +133,3 @@ main :: fn() needs Out {
     s := apply(swap_parts, z);
     print("apply {} {}\n", s.re, s.im)
 }
-// syntax: revised

@@ -24,4 +24,3 @@ main :: fn() {
     c: i64 = with Quit() { 5 };
     with Quit() { _ = step(1) }
 }
-// syntax: revised

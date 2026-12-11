@@ -7,7 +7,7 @@
 //! a macro for `(*gm_Fp)`, so the body's code is the same as if it were inline. Its
 //! ladder ends at the fiber's base with the exit still in progress; the driver loop then
 //! runs the ladder of the `with` itself.
-// syntax: revised
+
 sema :: import "../sema"
 source :: import "../source"
 str :: import "std/str"

@@ -5,10 +5,10 @@
 //! term :: import "std/term"
 //!
 //! main :: fn() needs Env + Err + Out {
-//!     p := term.painter()                         // colors only on a terminal
-//!     p.print(term.Style(fg: .Green, bold: true), "ok")
-//!     print(" 3 tests passed\n")
-//!     e := term.error_painter()                   // standard error may go elsewhere
+//!     p := term.painter();                        // colors only on a terminal
+//!     p.print(term.Style(fg: .Green, bold: true), "ok");
+//!     print(" 3 tests passed\n");
+//!     e := term.error_painter();                  // standard error may go elsewhere
 //!     e.eprint(term.Style(fg: .Yellow), "warning: {} skipped\n", 1)
 //! }
 //! ```
@@ -21,7 +21,7 @@
 //! sequences. The lower-level functions (`write_sgr`, `sgr`, `RESET`, `move_to`, …) give the
 //! sequences themselves for output of your own; `Out.terminal()` gives the size of the
 //! terminal, for output that fits it.
-// syntax: revised
+
 str :: import "std/str"
 
 /// A color. The first sixteen are the terminal's palette, which users configure, so they

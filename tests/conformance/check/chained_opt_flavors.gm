@@ -7,4 +7,3 @@ f :: fn(m: u8, o: ?u8) {
 }
 
 main :: fn() {}
-// syntax: revised

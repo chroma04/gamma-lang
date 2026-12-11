@@ -1,7 +1,7 @@
 // Compile-time values in static storage. The checker keeps a value's structure, with
 // pointers as places in cells (`tir/value.gm`); the generated program gets the value's
 // bytes in the target layout, initialized at startup with pointers patched in.
-// syntax: revised
+
 /// A cell whose value the program has in static storage, with the type of that value and
 /// the name of the storage (`gm_c` and a hash of the constant's module and name, or of the
 /// place of the pointer that reaches it).

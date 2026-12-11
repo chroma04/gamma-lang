@@ -9,18 +9,18 @@ and circles, conversion to grayscale and scaling, and the PNG and Netpbm file fo
 image :: import "std/image"
 
 test "draw, save and load" {
-    img := ok(image.new(40, 30, image.WHITE))
-    defer img.deinit()
-    img.fill_rect(5, 5, 10, 10, image.rgb(200, 30, 30))
-    img.line(0, 29, 39, 0, image.BLACK)
-    img.circle(25, 15, 8, image.rgb(0, 0, 255))
-    expect_eq(img.get(7, 7), image.rgb(200, 30, 30))
+    img := ok(image.new(40, 30, image.WHITE));
+    defer img.deinit();
+    img.fill_rect(5, 5, 10, 10, image.rgb(200, 30, 30));
+    img.line(0, 29, 39, 0, image.BLACK);
+    img.circle(25, 15, 8, image.rgb(0, 0, 255));
+    expect_eq(img.get(7, 7), image.rgb(200, 30, 30));
 
-    png := list(u8)
-    defer png.deinit()
-    img.write_png(&png)                     // bytes of a .png file
-    back := ok(image.read(png.items))           // PNG or Netpbm, by its signature
-    defer back.deinit()
+    png := list(u8);
+    defer png.deinit();
+    img.write_png(&png);                    // bytes of a .png file
+    back := ok(image.read(png.items));          // PNG or Netpbm, by its signature
+    defer back.deinit();
     expect(back.pixels is img.pixels)
 }
 ```
@@ -48,10 +48,10 @@ other formats (JPEG, GIF, WebP).
 
 ```gamma
 Color :: struct {
-    pub r: u8
-    pub g: u8
-    pub b: u8
-    pub a: u8 = 255
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8 = 255,
 }
 ```
 
@@ -61,9 +61,9 @@ One pixel: red, green, blue and alpha, from 0 to 255.
 
 ```gamma
 Image :: struct {
-    pub width: usize
-    pub height: usize
-    pub pixels: []Color
+    pub width: usize,
+    pub height: usize,
+    pub pixels: []Color,
     // private fields omitted
 }
 ```
@@ -81,11 +81,11 @@ Fields:
 
 ```gamma
 Error :: enum {
-    UnknownFormat
-    Malformed(usize)
-    Unsupported(usize)
-    Compressed(compress.Error)
-    TooLarge
+    UnknownFormat,
+    Malformed(usize),
+    Unsupported(usize),
+    Compressed(compress.Error),
+    TooLarge,
 }
 ```
 
@@ -106,9 +106,9 @@ Variants:
 
 ```gamma
 Format :: enum {
-    Png
-    Ppm
-    Pgm
+    Png,
+    Ppm,
+    Pgm,
 }
 ```
 

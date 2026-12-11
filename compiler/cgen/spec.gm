@@ -6,7 +6,7 @@
 // for that handler instead: its performs of the effect at its own level call the clause
 // directly, so the C compiler can inline it. An iterator adapter's loop body then yields
 // straight into the loop body of its consumer.
-// syntax: revised
+
 /// What a specialization stands for: a number names the clones (`gm_fN_sK`).
 pub SpecKey :: struct {
     /// The handler literal.

@@ -21,4 +21,3 @@ main :: fn() {
     add :: fn(k: i32) { n += k };
     add(sum(arr[..]))
 }
-// syntax: revised

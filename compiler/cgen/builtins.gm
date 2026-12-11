@@ -1,5 +1,5 @@
 // The builtins (`@name(…)`), system operations, atomics and conversions between scalar types.
-// syntax: revised
+
 /// Builtin `op`, of type `t`, of the values `vals` of types `tys`: the builtins whose
 /// arguments are plain values.
 builtin_values :: fn(fg: ^FnGen, span: source.Span, t: Ty, op: tir.Builtin, tys: []const Ty, vals: []const string) -> Unsup!string needs sema.Load {

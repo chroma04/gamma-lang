@@ -38,4 +38,3 @@ main :: fn() needs Out + Alloc {
     area := Shape.area;
     print("{} {}\n", area(.Square(3)), UNIT_AREA)
 }
-// syntax: revised

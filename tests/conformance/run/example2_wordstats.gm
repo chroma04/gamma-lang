@@ -130,4 +130,3 @@ main :: fn() needs Out + Alloc {
     print("longest: {}\n", best.word);
     return ()
 }
-// syntax: revised

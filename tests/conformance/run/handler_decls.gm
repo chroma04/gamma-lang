@@ -33,4 +33,3 @@ main :: fn() needs Out {
     b := with &c, Bail(code: -1) { step(3) };
     print("b = {}, seen {}\n", b, c.seen)
 }
-// syntax: revised

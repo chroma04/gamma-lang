@@ -25,7 +25,7 @@
 // `#invalidates(p)` kills what is owned at or below the argument's place, and the result of
 // one declared `#tied(p)` is owned there. Allocations directly inside `with E`, for an
 // allocator `E`, are owned where `E` is.
-// syntax: revised
+
 /// The storage of local `l`.
 dv_local :: fn(l: u32) -> u64 => u64(l) << 3
 /// The value produced by the expression at address `site` (plus a component index).

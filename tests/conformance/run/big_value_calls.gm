@@ -96,4 +96,3 @@ main :: fn() needs Out {
     tup := (arr, b, 7);
     print("tuple {} {}\n", tup.0[15], total(tup.1))
 }
-// syntax: revised

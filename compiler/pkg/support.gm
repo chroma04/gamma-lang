@@ -6,7 +6,7 @@
 //! directory of every dependency of every package in the graph. Path dependencies need
 //! no resolution; git and archive (`url = …`) dependencies are fetched into the package
 //! store and locked in `gamma.lock`, next to the root package's manifest.
-// syntax: revised
+
 fs :: import "std/fs"
 load :: import "../load"
 process :: import "std/process"

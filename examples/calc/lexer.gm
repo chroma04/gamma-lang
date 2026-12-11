@@ -1,5 +1,5 @@
 //! Turns one line of calculator input into tokens.
-// syntax: revised
+
 str :: import "std/str"
 
 /// A token. Payloads carry the data; the other variants are punctuation.

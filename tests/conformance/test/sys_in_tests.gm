@@ -12,4 +12,3 @@ test "globals and volatile access" {
     expect(@volatile_load(&x) is 6);
     expect(counter is 2)
 }
-// syntax: revised

@@ -14,4 +14,3 @@ main :: fn() needs Out {
     s: Oops!^i16 = &c;
     print("{} {} {}\n", p?^, r?^, s!^)
 }
-// syntax: revised

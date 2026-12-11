@@ -1,6 +1,6 @@
 // Tests of the commands that make packages (`new`, `init`), the checks of manifests and
 // package names, path dependencies, and the usage of the package commands.
-// syntax: revised
+
 kit :: import "../kit"
 fs :: import "std/fs"
 str :: import "std/str"

@@ -97,4 +97,3 @@ main :: fn() needs Alloc + Out {
     print("{}\n", refreshed_after_push(&l));
     print("{}\n", other_arena_block())
 }
-// syntax: revised

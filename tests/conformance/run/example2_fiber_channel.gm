@@ -136,4 +136,3 @@ main :: fn() needs Out {
     }
     print("switches {}, left in channel {}\n", rt.switches, chan.len)
 }
-// syntax: revised

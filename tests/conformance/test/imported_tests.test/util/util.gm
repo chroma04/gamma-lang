@@ -13,4 +13,3 @@ test "a failing test reports its module" {
     print("half of 7 is {}\n", half(7));
     expect(half(7) is 4)
 }
-// syntax: revised

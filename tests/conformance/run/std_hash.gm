@@ -81,4 +81,3 @@ main :: fn() needs Out {
     for i in 0..1000 { m.update(chunk[..]) }
     show(m.final())
 }
-// syntax: revised

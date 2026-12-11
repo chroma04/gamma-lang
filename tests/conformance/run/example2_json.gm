@@ -257,4 +257,3 @@ main :: fn() needs Out + Alloc {
         }
     }
 }
-// syntax: revised

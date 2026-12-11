@@ -1,5 +1,5 @@
 //! The walk over declarations: functions, type literals, handlers and the outline.
-// syntax: revised
+
 ast :: import "../ast"
 load :: import "../load"
 sema :: import "../sema"

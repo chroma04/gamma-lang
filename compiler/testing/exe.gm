@@ -1,5 +1,5 @@
 // Running the test executable on one test.
-// syntax: revised
+
 /// The standard error of a failed native test as the interpreter reports it: a trap's
 /// message and location are in it, without the `trap: ` prefix.
 native_stderr :: fn(raw: string) -> string needs Alloc {

@@ -30,10 +30,10 @@ greet  :: fn(name: string) needs Out => print("hi {}\n", name)
 Several results are returned as a tuple and destructured by the caller. A named tuple documents what each element is:
 
 ```gamma
-divmod :: fn(n, d: u32) -> (q: u32, r: u32) => (n / d, n % d)
+divmod :: fn(n, d: u32) -> struct { q: u32, r: u32 } => (n / d, n % d)
 
 split_demo :: fn() -> u32 {
-    q, r := divmod(17, 5)
+    (q, r) := divmod(17, 5);
     return q * 10 + r
 }
 ```
@@ -72,9 +72,9 @@ At a call, **named** arguments (`name: value`) bind by name, wherever they are w
 
 ```gamma
 call_demo :: fn() -> i32 {
-    x := clamp_add(5, 7)                   // lo and hi use their defaults
-    y := clamp_add(5, 7, hi: 10)           // skip lo, set hi
-    z := clamp_add(hi: 50, b: 3, a: 1)     // all by name, in any order
+    x := clamp_add(5, 7);                  // lo and hi use their defaults
+    y := clamp_add(5, 7, hi: 10);          // skip lo, set hi
+    z := clamp_add(hi: 50, b: 3, a: 1);    // all by name, in any order
     return x + y + z
 }
 ```
@@ -85,11 +85,11 @@ Arguments are evaluated left to right in the order written, each coerced to its 
 
 ```gamma
 spread_demo :: fn() -> i32 {
-    args := (5, 7)
-    opts := (lo: 0, hi: 10)
-    p := clamp_add(..args)                 // clamp_add(5, 7)
-    q := clamp_add(1, 2, ..opts)           // clamp_add(1, 2, lo: 0, hi: 10)
-    r := clamp_add(1, 2, ..opts, hi: 3)    // hi overridden
+    args := (5, 7);
+    opts := (lo: 0, hi: 10);
+    p := clamp_add(..args);                // clamp_add(5, 7)
+    q := clamp_add(1, 2, ..opts);          // clamp_add(1, 2, lo: 0, hi: 10)
+    r := clamp_add(1, 2, ..opts, hi: 3);   // hi overridden
     return p + q + r
 }
 ```
@@ -104,7 +104,7 @@ A parameter's default may also be `@caller_location()`, which is evaluated at ea
 require :: fn(ok: bool, msg: string = "requirement failed",
               loc: SourceLocation = @caller_location()) needs Err {
     if not ok {
-        eprint("{} (line {})\n", msg, loc.line)
+        eprint("{} (line {})\n", msg, loc.line);
         trap(msg)
     }
 }
@@ -122,7 +122,7 @@ show :: fn(A: type, label: string, values: ..A) needs Out {
 }
 
 rest_demo :: fn() needs Out {
-    show("nothing")                 // values is ()
+    show("nothing");                // values is ()
     show("pair", 1, "one")          // values is (1, "one")
 }
 ```
@@ -131,7 +131,7 @@ rest_demo :: fn() needs Out {
 
 ```gamma
 log_line :: fn(A: type, const template: string, values: ..A) needs Out {
-    print("[log] ")
+    print("[log] ");
     print(template, ..values)
 }
 ```
@@ -148,18 +148,18 @@ So a method is an ordinary function whose first run-time parameter is the type (
 
 ```gamma
 Counter :: struct {
-    count: u32 = 0
-    step: u32 = 1
+    count: u32 = 0,
+    step: u32 = 1,
 }
 
 bump  :: fn(c: ^Counter) { c.count += c.step }
 total :: fn(c: ^const Counter) -> u32 => c.count
 
 method_demo :: fn() needs Out {
-    c := Counter(step: 5)
-    c.bump()                               // means bump(&c)
-    c.bump()
-    print("{}\n", c.total())               // total(&c): prints 10
+    c := Counter(step: 5);
+    c.bump();                              // means bump(&c)
+    c.bump();
+    print("{}\n", c.total());              // total(&c): prints 10
     print("{}\n", Counter(step: 2).total())    // a temporary is fine for ^const
 }
 ```
@@ -172,8 +172,8 @@ The **receiver rules** adapt `e` to the first parameter in exactly these ways an
 
 ```gamma
 mutability_demo :: fn() {
-    frozen :: Counter()
-    frozen.bump()          // error: bump needs a mutable place, `frozen` is immutable
+    frozen :: Counter();
+    frozen.bump();         // error: bump needs a mutable place, `frozen` is immutable
     Counter().bump()       // error: mutating a temporary would lose the change
 }
 ```
@@ -192,10 +192,10 @@ Timer.reset :: fn(t: ^Timer) { t.ticks = 0 }
 Timer.started :: fn(at: u32) -> Timer => Timer(ticks: at)
 
 namespace_demo :: fn() {
-    c := Counter()
-    t := Timer.started(7)
-    c.reset()                              // Counter.reset(&c)
-    t.reset()                              // Timer.reset(&t)
+    c := Counter();
+    t := Timer.started(7);
+    c.reset();                             // Counter.reset(&c)
+    t.reset();                             // Timer.reset(&t)
     Timer.reset(&t)                        // the same, by its full name
 }
 ```
@@ -210,7 +210,7 @@ A function literal that mentions a local variable of an enclosing function **cap
 apply_twice :: fn(f: fn(i32) -> i32, x: i32) -> i32 => f(f(x))
 
 closure_demo :: fn() -> i32 {
-    offset := 10
+    offset := 10;
     return apply_twice(fn(v) => v + offset, 1)     // 21; `offset` captured
 }
 ```
@@ -221,7 +221,7 @@ What second-class functions cannot do follows from "must not outlive the frame".
 
 ```gamma
 Button :: struct {
-    on_click: fn()          // error: a second-class function type cannot be a field
+    on_click: fn(),          // error: a second-class function type cannot be a field
 }
 ```
 
@@ -236,8 +236,8 @@ double :: fn(x: i32) -> i32 => x * 2
 negate :: fn(x: i32) -> i32 => -x
 
 Op :: struct {
-    name: string
-    apply: ^fn(x: i32) -> i32
+    name: string,
+    apply: ^fn(x: i32) -> i32,
 }
 
 table_demo :: fn() needs Out {
@@ -245,7 +245,7 @@ table_demo :: fn() needs Out {
         Op(name: "double", apply: double),
         Op(name: "negate", apply: negate),
         Op(name: "inc", apply: fn(x: i32) -> i32 => x + 1),   // captures nothing, so it converts
-    )
+    );
     for op in ops {
         print("{}: {}\n", op.name, op.apply(10))
     }
@@ -267,8 +267,8 @@ A `name :: fn(...)` binding written inside a function body is a **nested functio
 
 ```gamma
 sum_squares :: fn(xs: []const i32) -> i32 {
-    sq :: fn(v: i32) -> i32 => v * v      // nested; captures nothing
-    total := 0
+    sq :: fn(v: i32) -> i32 => v * v;     // nested; captures nothing
+    total := 0;
     for x in xs { total += sq(x) }
     return total
 }

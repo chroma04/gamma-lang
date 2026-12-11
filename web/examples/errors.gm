@@ -1,6 +1,6 @@
 //! Failures are values: `?T` may be absent, `E!T` may be an error of type `E`. `try`
 //! passes an error up, widening it into the caller's error type; `else` supplies a default.
-// syntax: revised
+
 ParseError :: enum { Empty, BadDigit(usize), TooLarge }
 
 parse_port :: fn(s: string) -> ParseError!u16 {

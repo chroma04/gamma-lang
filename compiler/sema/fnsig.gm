@@ -1,5 +1,5 @@
 // Function signatures (§11.1), effect declarations (§12.1) and effect sets (§12.3, §16.6).
-// syntax: revised
+
 /// Resolves the signature of a top-level function.
 pub declare_fn :: fn(s: ^Sema, module: usize, name: ast.Ident, lit: ^const ast.FnLit) -> DeclValue needs Load {
     sig := s.resolve_fn_sig(module, &lit.sig, true, lit.where_) or return .Error;

@@ -30,4 +30,3 @@ reversed :: fn(xs: []const u8) -> usize {
 }
 
 main :: fn() {}
-// syntax: revised

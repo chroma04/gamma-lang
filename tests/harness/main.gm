@@ -14,7 +14,7 @@
 //! The suites are listed in `suites`; each is a module with a function adding its tests
 //! (see `kit`). `docs/contributing.md` describes the environment variables that select
 //! lanes and tools.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 kit :: import "./kit"
@@ -41,7 +41,6 @@ lir :: import "./lir"
 long_expressions :: import "./long_expressions"
 long_functions :: import "./long_functions"
 lsp :: import "./lsp"
-migrate :: import "./migrate"
 native_build :: import "./native_build"
 pkg :: import "./pkg"
 repl :: import "./repl"
@@ -62,7 +61,7 @@ Suite :: struct {
 /// What adding tests may use.
 Setup :: Alloc + Env + Err + Fs + Proc
 
-suites :: fn() -> [26]Suite => [_]Suite(
+suites :: fn() -> [25]Suite => [_]Suite(
     Suite(name: "cli", add: cli.tests),
     Suite(name: "conformance", add: conformance.tests),
     Suite(name: "examples", add: examples.tests),
@@ -71,7 +70,6 @@ suites :: fn() -> [26]Suite => [_]Suite(
     Suite(name: "lir", add: lir.tests),
     Suite(name: "lint", add: lint.tests),
     Suite(name: "fix", add: fix.tests),
-    Suite(name: "migrate", add: migrate.tests),
     Suite(name: "doc", add: doc.tests),
     Suite(name: "pkg", add: pkg.tests),
     Suite(name: "build_profiles", add: build_profiles.tests),

@@ -10,4 +10,3 @@ main :: fn() {
     y: T = 2;                          //~ ERROR unknown type `T`
     _ = y
 }
-// syntax: revised

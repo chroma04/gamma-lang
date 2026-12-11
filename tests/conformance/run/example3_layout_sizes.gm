@@ -36,4 +36,3 @@ main :: fn() needs Out {
     print("{} {}\n", @size_of(bool), @size_of(f32));
     print("{} {}\n", @size_of(Allocator), @size_of(AllocVtable))
 }
-// syntax: revised

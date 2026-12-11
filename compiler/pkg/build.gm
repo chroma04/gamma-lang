@@ -4,7 +4,7 @@
 // compiler and the C toolchain; `root_settings` reads them before the program is analyzed.
 // The settings that add C code to a native build (`c-sources`, `include-dirs`, `libs`,
 // `lib-dirs`) are collected from the root package and every dependency by `collect`.
-// syntax: revised
+
 load :: import "../load"
 str :: import "std/str"
 

@@ -7,7 +7,7 @@
 //! gamma checks declarations so far: what each top-level binding denotes (a type, an
 //! effect, a function signature, a constant, …), as `gamma decls` shows it. Where it meets
 //! a construct it cannot check yet it reports so (`unsupported`).
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 diag :: import "../diag"
@@ -452,9 +452,6 @@ pub Sema :: struct {
     pub variadic_fns: List(u32),
     /// The library and symbol of each foreign function.
     pub foreign_fns: List(ForeignFn),
-    /// While `gamma migrate` checks a program: the edits to the files in the old syntax
-    /// that only types decide (a bare binding that unwraps becomes `x?` or `x!`).
-    pub migration: ?^List(diag.Edit) = null,
     /// The `#global` and foreign variables.
     pub globals: List(GlobalInfo),
     type_params: List(Scoped),

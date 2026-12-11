@@ -1,6 +1,6 @@
 // The lockfile, `gamma.lock`: the exact revision and content hash of every git package and
 // the content hash of every archive package in a dependency graph.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 load :: import "../load"

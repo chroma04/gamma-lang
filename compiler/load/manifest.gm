@@ -3,7 +3,7 @@
 // One parser serves the loader (to find import roots) and the package manager (to resolve
 // git and archive dependencies, and to read the build settings). Errors carry the line
 // they refer to, and the caller prints them as `gamma.toml:LINE: message`.
-// syntax: revised
+
 /// A manifest error: a message and the 1-based line it refers to.
 arena :: import "std/arena"
 ascii :: import "std/ascii"

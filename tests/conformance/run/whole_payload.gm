@@ -21,4 +21,3 @@ main :: fn() needs Out {
     .Cat(whole) := n else return;
     print("{}\n", whole.b)
 }
-// syntax: revised

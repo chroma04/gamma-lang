@@ -8,4 +8,3 @@ test "not compiled here" {
 main :: fn() {
     expect(true)              //~ ERROR performs the effect `Test`
 }
-// syntax: revised

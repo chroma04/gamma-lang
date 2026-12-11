@@ -8,7 +8,7 @@
 //! (`spec.gm`), parameters read in place (`borrow.gm`), long lists of instructions in C
 //! blocks and helpers (`lirc.gm`, `outline.gm`) and constant arguments in static storage
 //! (`constarg.gm`).
-// syntax: revised
+
 ast :: import "../ast"
 bigint :: import "../bigint"
 hash_map :: import "std/collections/hash_map"

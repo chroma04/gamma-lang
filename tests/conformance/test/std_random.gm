@@ -51,4 +51,3 @@ test "wide integer ranges use every bit" {
         assert(random.below(T: u128, 1) is 0, "one value")
     }
 }
-// syntax: revised

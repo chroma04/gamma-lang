@@ -9,7 +9,7 @@
 //! advances time instead of waiting.
 //!
 //! Run from the examples/ directory:  gamma run fibers.gm      (or: gamma test fibers.gm)
-// syntax: revised
+
 time :: import "std/time"
 fiber :: import "std/fiber"
 chan :: import "std/fiber/channel"

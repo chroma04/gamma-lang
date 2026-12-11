@@ -1,5 +1,5 @@
 // Checking that a function's LIR is well formed (`verify`).
-// syntax: revised
+
 /// What is wrong with `f`, one message per fault (empty if it is well formed):
 ///
 /// - each temporary is written by exactly one instruction, and read only after it, in the

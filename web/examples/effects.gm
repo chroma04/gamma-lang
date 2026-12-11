@@ -1,7 +1,7 @@
 //! Effects: a function says what context it needs, and the caller decides what that means.
 //! `connect` logs, but does not know where the messages go. `main` handles `Log` twice:
 //! once by printing, once by counting.
-// syntax: revised
+
 Level :: enum { Debug, Info, Warn, Error }
 
 Log :: effect {

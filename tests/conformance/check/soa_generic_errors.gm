@@ -30,4 +30,3 @@ main :: fn() {
     _ = first(T: Q, ---); //~ ERROR its field `len` would hide the length, `a.len` (in an instantiation used here)
     _ = P(x: 1, y: 2)
 }
-// syntax: revised

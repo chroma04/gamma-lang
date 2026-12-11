@@ -1,6 +1,6 @@
 //! Page assembly: the layout template, hand-written fragments and the navigation of
 //! Markdown pages.
-// syntax: revised
+
 arena :: import "std/arena"
 highlight :: import "../highlight"
 links :: import "../links"

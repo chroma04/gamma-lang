@@ -17,4 +17,3 @@ main :: fn() needs Out {
     e: Big!i32 = two(5) and v => one(-v);
     print("{} {}\n", d, e)
 }
-// syntax: revised

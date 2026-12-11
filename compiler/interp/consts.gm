@@ -1,7 +1,7 @@
 // Constants and `#global` variables: their compile-time values (structured, see
 // `tir/value.gm`) laid out in the interpreter's memory, with pointers into other cells
 // resolved to the addresses of those cells' allocations.
-// syntax: revised
+
 /// The address of the constant declared at `span` with type `t`, used at `at`.
 const_addr :: fn(m: ^Machine, span: source.Span, t: Ty, at: source.Span) -> Flow!u64 needs Run {
     id := m.s.const_id(span, t) or return !m.unsupported(at, "a constant that was not evaluated");

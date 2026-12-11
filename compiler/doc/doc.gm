@@ -11,7 +11,7 @@
 //! * `markdown_module`, `html_module` and the `*_index` functions render a `Module` and
 //!   the index of a set of modules; `brief_modules` renders the signatures alone;
 //! * `command` is the command-line driver.
-// syntax: revised
+
 arena :: import "std/arena"
 driver :: import "../driver"
 fs :: import "std/fs"

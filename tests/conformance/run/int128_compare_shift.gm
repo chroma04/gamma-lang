@@ -36,4 +36,3 @@ main :: fn() needs Out {
     neg := -(i128(1) << 80) - 12345;
     print("{} {} {} {}\n", neg.wrap(i8), neg.wrap(i16), neg.wrap(i32), neg.wrap(i64))
 }
-// syntax: revised

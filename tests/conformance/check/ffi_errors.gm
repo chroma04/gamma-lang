@@ -29,4 +29,3 @@ main :: fn() needs Sys {
     count += 1;
     _ = lib.errno_like
 }
-// syntax: revised

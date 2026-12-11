@@ -1,5 +1,5 @@
 // Top-level declarations (Appendix A.1, spec §3.4).
-// syntax: revised
+
 /// One top-level declaration: `[attrs] [pub] binding`, `when`, `handler … for …`,
 /// `test "name" { … }`, `bench "name" { … }` or `@static_assert(…)`.
 parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
@@ -27,7 +27,7 @@ parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
         .Ident(_) => .Underscore => .Keyword(_) where p.binding_ahead() => .Binding(try p.parse_binding()),
         .Ident(_) where p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member()),
         // `(a, b) :: e`, which the loader reports: destructuring is not allowed at top level.
-        .Punct(.LParen) where p.revised and p.pattern_binds_ahead() => .Binding(try p.parse_top_destructuring()),
+        .Punct(.LParen) where p.pattern_binds_ahead() => .Binding(try p.parse_top_destructuring()),
         _ => return !p.expected("a declaration"),
     };
     return ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
@@ -187,6 +187,5 @@ starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
         }
     }
     if lo is 0 { return true }
-    if p.revised { return p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi, d.span.lo) }
-    return p.toks[lo - 1].kind in (.Newline, .Punct(.LBrace))
+    return p.toks[lo - 1].kind is .Punct(.LBrace) or p.line_break_in(p.toks[lo - 1].span.hi, d.span.lo)
 }

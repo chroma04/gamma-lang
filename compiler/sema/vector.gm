@@ -1,5 +1,5 @@
 // Vector types `#simd [N]T` (§5.6.2) and math vectors `#vec [N]T` (§5.6.3): forming them.
-// syntax: revised
+
 /// The largest vector, in bytes (§5.6.2).
 MAX_VECTOR_BYTES :: 64
 

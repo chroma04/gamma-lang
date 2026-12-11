@@ -1,5 +1,5 @@
 // Spread arguments `..e` (§11.4) in calls, methods, operations and constructions.
-// syntax: revised
+
 Window :: struct {
     title: string,
     w: i32 = 640,

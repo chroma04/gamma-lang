@@ -25,4 +25,3 @@ wrong :: fn(n: N) -> u32 => match n {
     .Leaf(x) => x,
 }
 main :: fn() {}
-// syntax: revised

@@ -249,4 +249,3 @@ main :: fn() needs Out {
     if v! := s3 { print("limbs: {} {} {} len {}\n", v.limbs[0], v.limbs[1], v.limbs[2], v.len) }
     print("digits of 100!: {}\n", to_dec(N: N, &f100, buf[..]).len)
 }
-// syntax: revised

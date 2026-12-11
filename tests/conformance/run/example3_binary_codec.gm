@@ -139,4 +139,3 @@ main :: fn() needs Out + Sys {
     @volatile_store(&regs.status, @volatile_load(&regs.data) + 1);
     print("regs {} {}\n", @volatile_load(&regs.status), @volatile_load(&regs.data))
 }
-// syntax: revised

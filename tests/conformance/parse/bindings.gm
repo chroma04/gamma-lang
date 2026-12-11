@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 4.1-4.7: binding forms, uninitialized storage, destructuring, assignment.
-// syntax: revised
+
 f :: fn() {
     a :: 1;
     b :: u8(2);

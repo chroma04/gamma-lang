@@ -1,6 +1,6 @@
 // Function literals and nested functions (§11.6, §11.8), checked as nested frames of the
 // enclosing function.
-// syntax: revised
+
 /// A function literal `fn(…) … => e` or `fn(…) { … }`, or the function of a binding
 /// `name :: fn …` when `name` is given.
 fn_literal :: fn(cx: ^FnCx, lit: ^const ast.FnLit, expect: ?Ty, name: ?ast.Ident, span: source.Span) -> ^Expr needs Load {

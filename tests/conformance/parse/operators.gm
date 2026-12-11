@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 7.3-7.9: operator levels and their associativity.
-// syntax: revised
+
 f :: fn() {
     // levels 3 and 4
     a := b + c * d - e / f % g;

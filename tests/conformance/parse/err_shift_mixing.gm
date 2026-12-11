@@ -1,6 +1,6 @@
 //! stage: parse
 // 7.4.3: shifts do not mix with arithmetic or with each other.
-// syntax: revised
+
 f :: fn() {
     a := 1 << n - 1; //~ ERROR arithmetic operand of a shift must be parenthesized
     b := x + y << 1; //~ ERROR arithmetic operand of a shift must be parenthesized

@@ -41,8 +41,8 @@ follow `s_csinh.c` and `s_ccosh.c`.
 
 ```gamma
 Complex :: struct(T: type) where Float(T) {
-    pub re: T
-    pub im: T
+    pub re: T,
+    pub im: T,
 }
 ```
 

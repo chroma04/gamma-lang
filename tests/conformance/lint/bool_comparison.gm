@@ -1,6 +1,6 @@
 // Comparing a bool with `true` or `false`.
 //! stage: lint
-// syntax: revised
+
 check :: fn(x: bool, opt: ?bool) needs Out {
     if x is true { print("a\n") } //~ WARNING [bool-comparison]
     if x is false { print("b\n") } //~ WARNING [bool-comparison]

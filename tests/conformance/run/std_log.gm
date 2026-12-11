@@ -54,4 +54,3 @@ main :: fn() needs Out + Alloc {
     with &l { log.info("plain"); log.warn("") }
     print("{}", out.items)
 }
-// syntax: revised

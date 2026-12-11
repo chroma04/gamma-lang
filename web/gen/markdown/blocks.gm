@@ -2,7 +2,7 @@
 //! tables and paragraphs. The parser reads the text one line at a time, keeping a chain of
 //! open blocks; a line either continues the open blocks, starts new ones, or is added to
 //! the innermost one (CommonMark's own algorithm, plus pipe tables).
-// syntax: revised
+
 str :: import "std/str"
 
 /// A link reference definition `[label]: dest "title"`.

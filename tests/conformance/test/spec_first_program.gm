@@ -31,4 +31,3 @@ test "counts TODO lines" {                   // tests run on an in-memory file s
     ok(fs.write_all("plan.txt", "TODO: parse\ndone: lex\nTODO: check\n"));
     expect_eq(ok(count_todos("plan.txt")), 2)
 }
-// syntax: revised

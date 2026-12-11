@@ -1,6 +1,6 @@
 // `return` alone is `return ()` (§8.7).
 //! stage: lint
-// syntax: revised
+
 Fail :: enum { Bad }
 
 check :: fn(n: u32) -> Fail!() {

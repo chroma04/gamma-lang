@@ -337,4 +337,3 @@ main :: fn() -> IoError!() needs Out + In {
     }
     print("{} games, {} lines of output\n", games, wrap.lines)
 }
-// syntax: revised

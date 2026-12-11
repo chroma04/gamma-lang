@@ -69,4 +69,3 @@ main :: fn() needs Alloc + Out {
     print("{} {} {}\n", spread(ints.items, 10), spread(names.items, 10), spread(pairs.items, 10));
     print("{} {} {}\n", spread(ints.items, 4), spread(names.items, 4), spread(pairs.items, 4))
 }
-// syntax: revised

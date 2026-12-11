@@ -6,4 +6,3 @@ main :: fn() {
     ok := time.ms(5);
     bad := ms(5) //~ ERROR unknown name `ms`
 }
-// syntax: revised

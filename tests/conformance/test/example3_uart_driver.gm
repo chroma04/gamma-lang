@@ -166,4 +166,3 @@ test "env and rand are test doubles" {
     Rand.fill(b[..]);
     expect(a is not b, "the generator advances")
 }
-// syntax: revised

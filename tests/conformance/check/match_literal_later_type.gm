@@ -28,4 +28,3 @@ f :: fn() {
 }
 
 main :: fn() {}
-// syntax: revised

@@ -2,7 +2,7 @@
 //! rows of each product split across threads and four columns at a time in a vector.
 //!
 //!     gamma build --mode=fast spectralnorm.gm && ./spectralnorm 5500
-// syntax: revised
+
 str :: import "std/str"
 math :: import "std/math"
 thread :: import "std/thread"

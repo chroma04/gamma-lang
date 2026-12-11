@@ -1,7 +1,7 @@
 // What a native build links besides the generated program: the C compiler's command and
 // flags (`CC`, `CFLAGS`, `LDFLAGS` and the manifest's `cflags` and `ldflags`), the packages'
 // C sources compiled to objects, and their libraries.
-// syntax: revised
+
 fs :: import "std/fs"
 arena :: import "std/arena"
 str :: import "std/str"

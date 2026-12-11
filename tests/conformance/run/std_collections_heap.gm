@@ -132,4 +132,3 @@ main :: fn() needs Out + Alloc {
     print("interleaved: len {} sum {}\n", mix.len(), sum);
     return ()
 }
-// syntax: revised

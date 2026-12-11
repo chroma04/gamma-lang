@@ -20,4 +20,3 @@ main :: fn() {
 }
 g :: fn() -> i32 => 2
 each :: fn(fs: []fn() -> i32) {} //~ ERROR cannot be part of another type
-// syntax: revised

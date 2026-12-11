@@ -31,4 +31,3 @@ stepped :: fn() needs Out {
     p -= 1;
     print("{}\n", p[0])
 }
-// syntax: revised

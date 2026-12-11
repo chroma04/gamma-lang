@@ -28,4 +28,3 @@ main :: fn() {
     _ = classify(5);
     _ = first(null, 3)
 }
-// syntax: revised

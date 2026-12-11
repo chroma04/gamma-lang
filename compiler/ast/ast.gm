@@ -9,7 +9,7 @@
 //! one compilation, so that later passes can attach information in side tables keyed by
 //! id. Children are pointers (`^Expr`) or slices; all of it lives in the compilation's
 //! arena.
-// syntax: revised
+
 source :: import "../source"
 syntax :: import "../syntax"
 
@@ -218,14 +218,10 @@ pub ExprKind :: enum {
     // Operators.
     Unary(op: UnOp, operand: ^Expr),
     Binary(op: BinOp, lhs: ^Expr, rhs: ^Expr),
-    /// `e else d` or `e else x => d` (§10.4).
+    /// `e or x => d`, `e and x => d` and a case block after `or` or `and` (§10.4).
     Else(ElseExpr),
 
     // Postfix operators.
-    /// The `e?` of `e?.name`, a link of the optional chain that encloses it (§10.3).
-    OptLink(^Expr),
-    /// An optional chain: a postfix expression with at least one `OptLink` (§10.3).
-    OptChain(^Expr),
     /// `e!` with nothing type-like after it (§10.3).
     Unwrap(^Expr),
     /// `lhs!rhs` where `rhs` parsed as a type: the error-union type `E!T`, or an unwrap
@@ -705,10 +701,9 @@ pub Pattern :: struct {
 pub PatternKind :: enum {
     /// `_`
     Wildcard,
-    /// A bare identifier: always a binding (§9.2).
+    /// A name the checker binds where it reads an expression as a pattern (§9.2).
     Bind(Ident),
-    /// `?x`: binds an optional or a result as it is, without unwrapping it (§9.3). In the
-    /// revised syntax, every bare identifier, which binds any value as it is.
+    /// A bare identifier in a written pattern, which binds any value as it is (§9.3).
     Whole(Ident),
     /// An integer, character, string or bool literal, optionally negated: `Int`, `Str`,
     /// `Bool`, or a `Unary` `Neg` of an `Int` or `Float`.
@@ -758,7 +753,7 @@ pub PatArg :: struct {
 /// tracks scopes handles those itself.
 pub for_each_child :: fn(e: ^const Expr, f: fn(c: ^const Expr)) {
     match e.kind {
-        .Paren(x) => .Elements(x) => .OptLink(x) => .OptChain(x) => .Unwrap(x) => .Deref(x) => .OptionalType(x) => .ContType(x) => f(x),
+        .Paren(x) => .Elements(x) => .Unwrap(x) => .Deref(x) => .OptionalType(x) => .ContType(x) => f(x),
         .PtrType(_, x) => .SliceType(_, x) => .ManyPtrType(_, x) => .Attributed(_, x) => f(x),
         .Unary(_, x) => f(x),
         .Tuple(elems) => for i in 0..elems.len { f(&elems[i].value) }

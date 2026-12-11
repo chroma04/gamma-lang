@@ -64,4 +64,3 @@ main :: fn() needs Out + Alloc {
     print("union is the odd primes: {}\n", one.count() + 1 is primes.count());
     return ()
 }
-// syntax: revised

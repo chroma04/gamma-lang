@@ -53,4 +53,3 @@ main :: fn() needs Out {
     none :: handler Ask(i64) {};
     with none { ask() }
 }
-// syntax: revised

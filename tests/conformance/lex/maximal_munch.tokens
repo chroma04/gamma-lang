@@ -2,7 +2,6 @@
 4:2 punct <<?
 4:5 punct =
 4:6 ident b
-4:7 newline
 5:1 ident a
 5:2 punct <<%=
 5:6 ident b
@@ -18,7 +17,6 @@
 5:26 ident a
 5:27 punct >=
 5:29 ident b
-5:30 newline
 6:1 ident a
 6:2 punct +%
 6:4 ident b
@@ -31,7 +29,6 @@
 6:16 ident a
 6:17 punct -?
 6:19 ident b
-6:20 newline
 7:1 ident a
 7:2 punct +
 7:3 punct -
@@ -44,7 +41,6 @@
 7:12 punct -
 7:13 punct ->
 7:15 ident b
-7:16 newline
 8:1 ident a
 8:2 keyword is
 8:4 ident b
@@ -53,11 +49,9 @@
 8:9 punct !
 8:10 punct !
 8:11 ident a
-8:56 newline
 9:1 ident a
 9:2 punct is not
 9:4 ident b
-9:56 newline
 10:1 ident a
 10:3 punct =
 10:5 punct =
@@ -66,7 +60,6 @@
 10:9 punct !
 10:11 punct =
 10:12 ident b
-10:57 newline
 11:1 ident x
 11:2 punct ..
 11:4 ident y
@@ -80,7 +73,6 @@
 11:19 punct ...
 11:22 punct .
 11:23 ident y
-11:24 newline
 12:1 ident a
 12:2 punct ::
 12:4 ident b
@@ -94,7 +86,6 @@
 12:16 punct :
 12:18 punct =
 12:19 ident b
-12:20 newline
 13:1 ident a
 13:2 punct =>
 13:4 ident b
@@ -105,7 +96,6 @@
 13:12 punct -=
 13:14 punct >
 13:15 ident b
-13:16 newline
 14:1 ident a
 14:2 punct *?
 14:4 ident b
@@ -115,7 +105,6 @@
 14:12 ident a
 14:13 punct *|
 14:15 ident b
-14:16 newline
 15:1 punct [
 15:2 punct ^
 15:3 punct ]
@@ -132,5 +121,4 @@
 15:29 punct ]
 15:30 punct ?
 15:31 ident u8
-15:33 newline
 16:1 eof

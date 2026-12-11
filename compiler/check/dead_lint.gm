@@ -7,7 +7,7 @@
 // summary of a function it calls grows, so the last walk of each body sees the final
 // summaries of its callees, and its findings are the lint's. The summaries also give the
 // contracts a function could declare (`missing-invalidates`, `missing-tied`).
-// syntax: revised
+
 /// A place below a pointer parameter whose owned memory a function may free or move:
 /// the parameter, as the index of its argument in a call, and the field path from what it
 /// points to.

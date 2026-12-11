@@ -9,7 +9,7 @@
 // The functions counted are those the program contains: the lines of a generic function
 // are counted by its instances, and show as not run if nothing instantiates it. The
 // bodies of tests and benchmarks, and the functions written in them, are left out.
-// syntax: revised
+
 /// The files that coverage counts: those under the package root, but not the standard
 /// library.
 Scope :: struct {

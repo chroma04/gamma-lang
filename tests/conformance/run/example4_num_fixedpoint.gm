@@ -161,4 +161,3 @@ main :: fn() needs Out {
     print("0.1 * 10 in Q16.16: raw {} (65536 would be exact), {}\n", acc.raw, show(F: 16, acc, 6, b1[..]));
     print("sizes: {} {}\n", @size_of(Q16), @size_of(Q8))
 }
-// syntax: revised

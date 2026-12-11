@@ -172,4 +172,3 @@ main :: fn() needs Out + Alloc {
     print("random graph: {} nodes differ, total distance {}, farthest {}\n", differ, total, far);
     return ()
 }
-// syntax: revised

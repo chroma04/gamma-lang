@@ -14,4 +14,3 @@ Inner :: struct { v: i32 }
 // A declaration may not mention a type less visible than itself (§3.3).
 pub make :: fn() -> Circle => unit()                    //~ ERROR the `pub` declaration `make` mentions the `pub(package)` type `Circle`
 pub(package) peek :: fn() -> Inner => Inner(v: 1)       //~ ERROR the `pub(package)` declaration `peek` mentions the private type `Inner`
-// syntax: revised

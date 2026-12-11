@@ -1,5 +1,5 @@
 // Logarithms: log, log2, log10, log1p (fdlibm / FreeBSD msun).
-// syntax: revised
+
 TWO54 :: 1.80143985094819840000e+16
 
 // log(1+f) = f - s*(f - R) with s = f/(2+f); the polynomial R is shared by

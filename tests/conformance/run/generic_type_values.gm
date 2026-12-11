@@ -28,4 +28,3 @@ main :: fn() needs Out {
     b := Keyed(u32, key: ident)(k: 4);
     print("{} {}\n", hash_of(a), hash_of(b))
 }
-// syntax: revised

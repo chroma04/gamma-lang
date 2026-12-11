@@ -3,7 +3,7 @@
 // and so moved the items: a call of a function declared `#invalidates` on some path, or of
 // one whose body may grow the list, directly or through the functions it calls. A use after a call declared `#invalidates` on every path is a
 // compile error instead (§15.7; `tests/conformance/check/contracts.gm`).
-// syntax: revised
+
 Node :: struct {
     count: u32,
     next: u32,

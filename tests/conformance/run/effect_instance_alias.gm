@@ -23,4 +23,3 @@ main :: fn() needs Out {
     }
     for x in gen() { print("{}\n", x) }
 }
-// syntax: revised

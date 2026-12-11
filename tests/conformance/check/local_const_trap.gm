@@ -6,4 +6,3 @@ f :: fn() -> u8 {
     return a
 }
 main :: fn() {}
-// syntax: revised

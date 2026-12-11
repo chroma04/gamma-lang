@@ -18,7 +18,7 @@
 //!
 //! The module also has integer functions, generic over every integer type: `gcd`,
 //! `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor`.
-// syntax: revised
+
 SIGN_MASK :: u64(0x8000_0000_0000_0000)
 ABS_MASK :: u64(0x7fff_ffff_ffff_ffff)
 FRAC_MASK :: u64(0x000f_ffff_ffff_ffff)

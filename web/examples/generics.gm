@@ -1,6 +1,6 @@
 //! Generics are functions of types: type parameters come first, are usually inferred,
 //! and a `where` clause says what the body may do with them.
-// syntax: revised
+
 largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     best := xs.first() or return null;
     for x in xs {

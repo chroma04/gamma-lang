@@ -38,4 +38,3 @@ main :: fn() needs Out {
     print("{}\n", mode_name());
     print("{}\n", @size_of(Stats))
 }
-// syntax: revised

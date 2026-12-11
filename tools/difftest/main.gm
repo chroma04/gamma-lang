@@ -4,7 +4,7 @@
 //! interpreter (`gamma run --backend=interp`) and with the C back end compiled by gcc and by clang
 //! (`gamma run --backend=c` with `CC` set). The three runs must agree on standard output,
 //! standard error and exit status. See `docs/contributing.md`.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 path :: import "std/path"

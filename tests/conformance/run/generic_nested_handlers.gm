@@ -22,4 +22,3 @@ main :: fn() needs Out {
     print("{}\n", total(i8, fn() => count_to(4)));
     print("{}\n", tally(xs[..]))
 }
-// syntax: revised

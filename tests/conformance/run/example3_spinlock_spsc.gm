@@ -119,4 +119,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     print("sub {} min {} and {}\n", @atomic_sub(&x, 5, .Relaxed), @atomic_min(&x, 7, .Relaxed), @atomic_and(&x, 0b110, .Relaxed));
     print("final {}\n", x)
 }
-// syntax: revised

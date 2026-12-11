@@ -9,4 +9,3 @@ main :: fn() needs Out {
         print("{} -> error: {}\n", e, io.describe(e))
     }
 }
-// syntax: revised

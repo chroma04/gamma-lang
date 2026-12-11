@@ -11,7 +11,7 @@
 //!
 //! A path is `.` (the whole document) or steps: `.name` selects an object member and `[3]`
 //! an array element, so `.store.books[1].tags[0]` is a valid path.
-// syntax: revised
+
 cli :: import "std/cli"
 fs :: import "std/fs"
 io :: import "std/io"

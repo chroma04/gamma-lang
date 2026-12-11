@@ -14,4 +14,3 @@ main :: fn() needs Out {
     print("{} {}\n", cached("x", 7), cached("x", null));
     if v? := p("17") or null { print("got {}\n", v) }
 }
-// syntax: revised

@@ -290,4 +290,3 @@ pub step :: fn(g: ^w.World, c: Command) needs Narrate + Dice + Halt + Alloc {
     }
     return ()
 }
-// syntax: revised

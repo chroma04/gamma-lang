@@ -1,3 +1,2 @@
 lib :: import "../lib"
 main :: fn() {}
-// syntax: revised

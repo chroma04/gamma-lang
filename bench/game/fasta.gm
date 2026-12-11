@@ -2,7 +2,7 @@
 //! from weighted alphabets, in FASTA format with lines of 60 bases.
 //!
 //!     gamma build --mode=fast fasta.gm && ./fasta 25000000 > out.fa
-// syntax: revised
+
 str :: import "std/str"
 thread :: import "std/thread"
 

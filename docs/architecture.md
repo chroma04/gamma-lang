@@ -9,7 +9,7 @@ program passes through, where each stage lives, and the invariants that connect 
 
 ```
 source text
-  │  syntax/                 tokens with significant newlines (spec §2)
+  │  syntax/                 tokens (spec §2)
   ▼
 tokens
   │  parse/                  abstract syntax tree (spec Appendix A; ast/)
@@ -90,7 +90,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/diag/` | diagnostics, their fixes, and their `human`, `short` and `json` renderings |
 | `compiler/syntax/` | tokens, the lexer, the exact values of literals, the token dump of `gamma lex` |
 | `compiler/ast/` | the syntax tree and its stable text dump (`gamma parse --dump`) |
-| `compiler/parse/` | the parser: `parser.gm` (state and error recovery), `expr.gm`, `stmt.gm` (blocks, statements, control flow), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals), `revised.gm` (the revised syntax, below) |
+| `compiler/parse/` | the parser: `parser.gm` (state and helpers), `seq.gm` (separators, error recovery, sequences and elements, `or`/`and`, match arms, conditions, `if`, `while`, `enum`, `union`), `expr.gm`, `stmt.gm` (blocks, `when`, loops, `match`), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
 | `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
@@ -110,7 +110,6 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lint/` | the lint rules and their levels |
 | `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
-| `compiler/migrate/` | `gamma migrate`, which rewrites files from the earlier syntax into the revised one: the edits found by walking the syntax tree (`walk.gm`) and the command (`migrate.gm`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
 | `compiler/lsp/` | the language server behind `gamma lsp` |
@@ -135,13 +134,10 @@ Outside `compiler/`:
 
 ### Lexer
 
-The lexer (`compiler/syntax/lexer.gm`) turns UTF-8 source into tokens and decides which
-newlines are significant (spec §2.8), so the parser sees a `Newline` token exactly where a
-statement or declaration may end. It keeps a stack of open brackets: inside `( )` and `[ ]`
-newlines are dropped; inside `{ }` and at top level they are kept unless the previous token
-is a binary operator (or another token that cannot end an expression) or the next line
-begins with `else`, `and`, `or` or `.name`. A `{ }` that is the body of a `match` is tracked
-separately, because there every line starts a new arm.
+The lexer (`compiler/syntax/lexer.gm`) turns UTF-8 source into tokens. Newlines are
+whitespace (spec §2.8): `;` and `,` separate, so the lexer only records where each line
+ends (`joined_lines`), which the parser's few layout-sensitive diagnostics and `gamma fmt`
+use. It keeps a stack of open brackets to report unmatched and unclosed ones.
 
 The lexer also forms the two-word operators `is not` and `not in`, records `///`
 documentation comments, and computes the exact values of literals (`literal.gm`): integers
@@ -172,50 +168,17 @@ is recognized because the parser tracks the labels of the enclosing loops.
 Every node carries a `NodeId`, unique within a compilation, so later stages can attach types
 and other facts in side tables instead of mutating the tree.
 
-### The revised syntax
+### How the syntax maps onto the tree
 
-The spec describes a revised syntax (newlines are whitespace, `;` sequences, `,` lists,
-`or`/`and` on optionals and results, `x?` and the shape patterns `p?` and `p!`, `enum`),
-and the sources are moving to it. Until they all have, the compiler reads both: a file
-whose leading comments include the line `// syntax: revised` (`syntax.SYNTAX_MARKER`), or
-whose last line it is, is read in the revised syntax, every other file in the earlier one.
+The tree is shaped by what later stages need, not by the surface syntax, so some forms
+are lowered as they are parsed (spec Appendix A.7 gives the grammar):
 
-- The lexer, in a revised file, emits no `Newline` tokens, lexes `;` as the token `Semi`
-  and `enum` as a keyword, and records every line break in `joined_lines`.
-- The parser branches on `Parser.revised` where the grammars differ; what only the revised
-  grammar has is in `parse/revised.gm`. It builds the tree of the earlier syntax: the
-  elements of a sequence are the statements of a block, a branch `=> e` is a block holding
-  `e`, a condition sequence `if (s; c)` is a block around the `if` (and `while (s; c) body`
-  is `while true { s; if c body else break }`), `enum` is the tagged `union`, an untagged
-  `union` is a `#c_union` one, captures and case blocks after `or`/`and` are `Else` nodes
-  (`chain` for `and`), and a bare name in a pattern is the `Whole` binding.
-- The checker asks `SourceMap.is_revised` of a node's file for the rules that differ: a
-  bare name binds any value as it is, `x?` and `x!` unwrap only optionals and only results,
-  `a or b` and `a and b` on optionals and results are a fallback and a chain
-  (`check/optionals.gm`), and a function's block body returns its last value.
-- `gamma fmt` formats both, since it works on tokens and keeps line breaks.
-- `gamma migrate PATH` (`compiler/migrate/`) moves a program over. It checks the program
-  in the earlier syntax with `Sema.migration` set, so that the checker records the edits
-  only types decide: a bare binding that unwraps an optional or a result becomes `x?` or
-  `x!`, and `x!` on an optional becomes `x?`. It then parses each file under `PATH` again
-  and walks its tree for the rest: separators, `or` for the fallback `else`, `enum` with
-  `V(T)` payloads, the untagged `union`, stacked alternatives and `where` guards,
-  `resume(k, v)`, `@target`, parentheses around destructuring and around a block-like left
-  operand, and `x` for `?x`. The edits replace spans, so comments and layout stay, and the
-  marker takes the blank line after the leading comments, or else the last line, so that
-  no line moves. Optional chains `?.` are left for a hand translation and reported.
-  `a else b else c` becomes `a or b or c`, which groups the other way and means the same.
-  The program is checked for one target and build mode, so a binding inside a `when`
-  branch taken only elsewhere is not translated by type; checking the result for each
-  target and mode (`gamma check --target=… --mode=…`) finds one. Given the core library's
-  directory, it checks the core library as a program of its own, with every declaration
-  resolved (`check.check_core_library`), and maps its `<core>/` file names back to files.
-  `--allow-errors` translates a program that does not check (a test of diagnostics);
-  what the checker could not type keeps its bindings as written.
-- The compiler, the core and standard libraries, the examples, the tools and most tests
-  are in the revised syntax. Tests of rules only the earlier syntax has (its error
-  recovery, `?.`, the fallback `else`, newline tokens), the lexer's tests, and the data
-  and fixtures read as text, stay in the earlier one.
+- The elements of a sequence are the statements of a block, and a branch `=> e` is a
+  block holding `e`. A condition sequence `if (s; c)` is a block around the `if`, and
+  `while (s; c) body` is `while true { s; if c body else break }`.
+- `enum` is the tagged union, and an untagged `union` carries the attribute `#c_union`.
+- The captures and case blocks after `or` and `and` are `Else` nodes (`chain` for `and`),
+  and a bare name in a pattern is the `Whole` binding.
 
 ## Diagnostics
 
@@ -1628,7 +1591,9 @@ used in its own module (the usual case for the `pub` names of a library) can sti
 about. `print` and the other builtin functions are not declared in any source, so they have no
 location.
 
-**Syntax errors.** The parser recovers at statements, match arms, fields and declarations, so
+**Syntax errors.** The parser recovers at separators: after an error it skips to the next
+`;`, or the next `,` of the list it is in, passing over balanced brackets and stopping
+before a closing bracket that matches none it passed (`recover_from` in `parse/seq.gm`), so
 a statement that does not parse becomes an error expression and the rest of the function is
 checked. What it cannot do is notice that a block is unclosed: a missing `}` or `)` makes
 every later declaration part of the open construct. In the editor path a file whose lexing had

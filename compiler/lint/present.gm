@@ -4,7 +4,7 @@
 // arm takes it instead. `.Return(v) => …` followed by `_ => …` sends `.Return(null)` to
 // the catch-all, which is rarely what was meant. A catch-all arm with an empty body
 // (`_ => {}`) ignores the rest on purpose, and is not reported.
-// syntax: revised
+
 /// One step from a pattern's top to a position below it.
 Step :: enum {
     Variant(u32),

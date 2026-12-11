@@ -1,7 +1,7 @@
 //! Per-type C functions for structural equality (§7.6), ordering (§7.5) and hashing
 //! (§16.8), generated on demand. They take the addresses of the values and agree exactly
 //! with the interpreter (the hash too, so that hash maps iterate in the same order).
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 str :: import "std/str"
 

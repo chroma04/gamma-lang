@@ -95,4 +95,3 @@ main :: fn() needs Out + Alloc {
     print("{}\n", eval(&p));
     return ()
 }
-// syntax: revised

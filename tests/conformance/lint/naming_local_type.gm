@@ -9,4 +9,3 @@ main :: fn() needs Out {
     g := Good(id: 2);
     print("{} {}\n", r.myField, g.id)
 }
-// syntax: revised

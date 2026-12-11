@@ -7,7 +7,7 @@
 //! of radius 2.
 //!
 //!     gamma run julia.gm
-// syntax: revised
+
 complex :: import "std/complex"
 
 C64 :: complex.Complex(f64)

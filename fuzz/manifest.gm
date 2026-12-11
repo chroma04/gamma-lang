@@ -2,7 +2,7 @@
 //! (`gamma.lock`): both come from other people's repositories. Errors are fine; traps are
 //! bugs, and so is a lock entry accepted with a value that could name a path outside the
 //! package store.
-// syntax: revised
+
 c :: import "std/c"
 load :: import "gammac/load"
 pkg :: import "gammac/pkg"

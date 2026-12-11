@@ -141,4 +141,3 @@ main :: fn() needs Out {
     test_trig();
     test_roundtrip()
 }
-// syntax: revised

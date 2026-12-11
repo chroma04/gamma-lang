@@ -1,5 +1,5 @@
 // Bit-level helpers shared by the files of std/math. Everything here is private.
-// syntax: revised
+
 // Negative zero (the literal -0.0 would be an exact constant and lose its sign).
 NEG_ZERO :: (0x8000_0000_0000_0000u64).bits(f64)
 

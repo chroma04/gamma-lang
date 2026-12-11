@@ -9,4 +9,3 @@ down :: fn(n: u32) -> u32 {
 main :: fn() needs Out {
     print("{}\n", down(30))
 }
-// syntax: revised

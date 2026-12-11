@@ -1,6 +1,6 @@
 // pow (fdlibm / FreeBSD msun): x**y = 2**(y * log2(x)), with log2(x) carried
 // as a high and a low part so that the product keeps about 70 bits.
-// syntax: revised
+
 TWO53 :: 9007199254740992.0
 POW_L1 :: 5.99999999999994648725e-01
 POW_L2 :: 4.28571428578550184252e-01

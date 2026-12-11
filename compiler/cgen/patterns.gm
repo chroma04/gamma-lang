@@ -1,5 +1,5 @@
 // Conditions, patterns, `match` and `in`: the matching half of the expressions of `expr.gm`.
-// syntax: revised
+
 calls_in_scan :: fn(fg: ^FnGen, et: Ty, n: string, p: string, x: string, r: string) needs sema.Load {
     esz := fg.g.ty.size(et);
     xa := fg.addr_of(et, x);

@@ -10,7 +10,7 @@
 //!
 //!     gamma run life.gm
 //!     gamma run life.gm 6 data/life-pattern.txt
-// syntax: revised
+
 fs :: import "std/fs"
 str :: import "std/str"
 

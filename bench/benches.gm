@@ -91,4 +91,3 @@ bench "1000 hm.HashMap inserts and lookups" {
     }
     _ = @black_box(total)
 }
-// syntax: revised

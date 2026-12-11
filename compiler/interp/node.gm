@@ -1,6 +1,6 @@
 // What the register machine's instructions know of the values they work on (`Node`), the
 // kinds of words they compute with, and the deferred statements of a frame.
-// syntax: revised
+
 /// What an instruction knows of the value it works on: its type, size and place in the
 /// source (for its traps), and for some instructions the operation (`Op`).
 Node :: struct {

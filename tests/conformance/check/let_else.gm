@@ -6,4 +6,3 @@ f :: fn(v: V) -> i32 {
     return n
 }
 main :: fn() {}
-// syntax: revised

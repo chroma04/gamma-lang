@@ -37,4 +37,3 @@ main :: fn() needs Out + Alloc {
     print("{}\n", l.items.len);
     print("{}\n", l.items[0..40])
 }
-// syntax: revised

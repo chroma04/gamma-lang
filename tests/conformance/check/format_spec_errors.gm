@@ -29,4 +29,3 @@ main :: fn() needs Out {
     mixed("s");
     print("{:>8} {:.1}\n", "fine", 1)
 }
-// syntax: revised

@@ -46,4 +46,3 @@ main :: fn() needs Out + Alloc {
 }
 
 reversed_slice :: fn(xs: []const u32) -> []const u32 => xs
-// syntax: revised

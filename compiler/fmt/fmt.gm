@@ -7,7 +7,7 @@
 //! consecutive tokens (the "gap") holds exactly the whitespace, comments and
 //! semicolons, and is re-read from the source. Before returning, the result is
 //! lexed again and must give the same tokens as the input.
-// syntax: revised
+
 diag :: import "../diag"
 source :: import "../source"
 str :: import "std/str"
@@ -75,8 +75,7 @@ kind_code :: fn(k: TokenKind) -> u32 => match k {
     .Intrinsic(_) => 6,
     .Attribute(_) => 7,
     .Punct(_) => 8,
-    .Newline => 9,
-    .Eof => 10,
+    .Eof => 9,
 }
 
 punct_of :: fn(k: TokenKind) -> ?Punct => match k {
@@ -86,8 +85,7 @@ punct_of :: fn(k: TokenKind) -> ?Punct => match k {
 
 /// The index of the first token at which the streams differ in kind or text.
 first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []const Token) -> ?usize {
-    // The end of the text and a line break right before it are not compared: the output
-    // always ends in a line break, the source may not.
+    // The end of the text is not compared.
     a_len := trimmed_len(a);
     b_len := trimmed_len(b);
     n := if a_len > b_len { a_len } else { b_len };
@@ -101,7 +99,7 @@ first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []cons
             // `is not` and `not in` are the same wherever they are written.
             if px in (.IsNot, .NotIn) { continue }
         }
-        if x.kind in (.Newline, .Eof) { continue }
+        if x.kind is .Eof { continue }
         if token_text(a_src, x) is not token_text(b_src, y) { return i }
     }
     return null
@@ -110,7 +108,6 @@ first_difference :: fn(a_src: string, a: []const Token, b_src: string, b: []cons
 trimmed_len :: fn(t: []const Token) -> usize {
     n := t.len;
     if n > 0 and t[n - 1].kind is .Eof { n -= 1 }
-    if n > 0 and t[n - 1].kind is .Newline { n -= 1 }
     return n
 }
 

@@ -33,4 +33,3 @@ main :: fn() needs Out {
     seven: u8 = @black_box(7);
     print("{} {}\n", seven.pow_wrap(n), seven.pow_checked(3))
 }
-// syntax: revised

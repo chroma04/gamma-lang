@@ -5,7 +5,7 @@
 //! for); the end-to-end tests also need a cross gcc (`aarch64-linux-gnu-gcc`,
 //! `s390x-linux-gnu-gcc`) and a way to run its executables (qemu-user, with binfmt or
 //! through `GAMMA_RUNNER`). Each test is skipped, saying why, when what it needs is missing.
-// syntax: revised
+
 driver :: import "gammac/driver"
 kit :: import "../kit"
 str :: import "std/str"
@@ -26,16 +26,16 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
 PROGRAM :: `S :: struct { a: u8, p: rawptr, c: u16 }
 
 main :: fn() needs Out {
-    when target.arch is .Aarch64 {
+    when @target.arch is .Aarch64 {
         print("aarch64\n")
-    } else when target.arch is .X86_64 {
+    } else when @target.arch is .X86_64 {
         print("x86_64\n")
-    } else when target.arch is .S390x {
+    } else when @target.arch is .S390x {
         print("s390x\n")
     } else {
         print("other\n")
     }
-    when target.endian is .Big {
+    when @target.endian is .Big {
         print("big\n")
     } else {
         print("little\n")
@@ -236,8 +236,8 @@ target_flag_checks_the_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 LINT_TARGET :: `main :: fn() needs Out {
-    big := @black_box(true)
-    when target.arch is .S390x {
+    big := @black_box(true);
+    when @target.arch is .S390x {
         if big is true { print("big\n") }
     }
 }

@@ -5,7 +5,7 @@
 //!     fuzz/run.sh selftest -timeout=3 FILE
 //!
 //! Each must end with an error of libFuzzer's, and fuzzing without a file must find them.
-// syntax: revised
+
 c :: import "std/c"
 harness :: import "./harness"
 

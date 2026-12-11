@@ -1,5 +1,5 @@
 // Running programs: commands, their output, and the time limit.
-// syntax: revised
+
 process :: import "std/process"
 str :: import "std/str"
 

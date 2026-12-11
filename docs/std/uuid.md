@@ -10,8 +10,8 @@ uuid :: import "std/uuid"
 
 test "format and parse" {
     // uuid.v7() needs Clock + Rand; uuid.v4() needs Rand.
-    id := ok(uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F"))
-    buf: [uuid.LEN]u8 = ---
+    id := ok(uuid.parse("017F22E2-79B0-7CC3-98C4-DC0C0C07398F"));
+    buf: [uuid.LEN]u8 = ---;
     expect_eq(uuid.format(id, buf[..]), "017f22e2-79b0-7cc3-98c4-dc0c0c07398f")
 }
 ```
@@ -28,7 +28,7 @@ and allocates nothing.
 
 ```gamma
 Uuid :: struct {
-    pub bytes: [16]u8
+    pub bytes: [16]u8,
 }
 ```
 
@@ -41,7 +41,7 @@ two with `is` compares all 128 bits.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
+    Syntax(usize),
 }
 ```
 

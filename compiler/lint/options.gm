@@ -1,5 +1,5 @@
 // The options of `gamma lint`.
-// syntax: revised
+
 /// A level given on the command line for a rule, or for `all`.
 pub Setting :: struct {
     pub name: string,

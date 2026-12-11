@@ -1,7 +1,7 @@
 // `@stack_size` against the frames the C compiler reports: GCC's `-fcallgraph-info=su`
 // gives each function's frame size and its direct calls, so the deepest chain of real
 // frames from a function can be added up and compared with the compiler's bound.
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 
 /// The bytes of a fiber stack that `@stack_size` sets aside for the run time and its own
@@ -11,21 +11,21 @@ RESERVED :: u64(8192 + 1024)
 
 STACK_PROGRAM :: `
 leaf :: fn(x: u64) -> u64 {
-    buf: [512]u64 = ---
+    buf: [512]u64 = ---;
     for i in 0..512 { buf[i] = x +% u64(i) }
-    s: u64 = 0
+    s: u64 = 0;
     for v in buf { s +%= v }
     return s
 }
 
 middle :: fn(x: u64) -> u64 {
-    a: [256]u64 = ---
+    a: [256]u64 = ---;
     for i in 0..256 { a[i] = leaf(x +% u64(i)) }
     return a[3] +% a[7]
 }
 
 outer :: fn(x: u64) -> u64 {
-    a: [1024]u64 = ---
+    a: [1024]u64 = ---;
     for i in 0..1024 { a[i] = middle(x +% u64(i)) }
     return a[3] +% a[1000]
 }

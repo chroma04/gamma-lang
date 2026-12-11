@@ -16,4 +16,3 @@ main :: fn() needs Out + Sys {
     _ = pick(0);
     print("not reached\n")
 }
-// syntax: revised

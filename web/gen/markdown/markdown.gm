@@ -4,7 +4,7 @@
 //! what the repository's documents use. Character references are limited to numeric ones
 //! and a list of common names, and "letter" and "lower case" outside ASCII cover the Latin,
 //! Greek and Cyrillic alphabets (enough for heading ids).
-// syntax: revised
+
 arena :: import "std/arena"
 highlight :: import "../highlight"
 links :: import "../links"

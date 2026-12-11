@@ -1,5 +1,5 @@
 // Reading a module: its public declarations, signatures and documentation.
-// syntax: revised
+
 ast :: import "../ast"
 diag :: import "../diag"
 fs :: import "std/fs"
@@ -297,7 +297,12 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             sig = cx.braced(name_lo, s.span.lo, body.items, hidden)
         }
         .Union(u) => {
-            label = "Variants";
+            // An untagged union (`union { … }`) has fields; an enum has variants.
+            untagged := false;
+            if .Attributed(attrs, _) := b.init.kind {
+                for a in attrs { untagged = untagged or a.name.name is "c_union" }
+            }
+            label = if untagged { "Fields" } else { "Variants" };
             body := list(string);
             cx.variants(u.members, &body, &members);
             kind = .Union;
@@ -319,7 +324,7 @@ binding :: fn(cx: ^const Cx, item: ^const ast.Item, b: ^const ast.Binding, cond:
             open := find_open_brace(cx.src, usize(init.span.lo));
             head := trim_end(cx.src[name_lo..open]);
             kind = .Foreign;
-            sig = join_braced(head, body.items, false)
+            sig = join_braced(head, body.items, "", false)
         }
         .Import(_) => {
             kind = .Import;
@@ -392,7 +397,7 @@ init_text_is_primitive :: fn(cx: ^const Cx, init: ^const ast.Expr) -> bool => cx
 braced :: fn(cx: ^const Cx, name_lo: usize, lit_lo: u32, body: []const string, hidden: bool) -> string needs Alloc {
     open := find_open_brace(cx.src, usize(lit_lo));
     head := trim_end(cx.src[name_lo..open]);
-    return join_braced(head, body, hidden)
+    return join_braced(head, body, ",", hidden)
 }
 
 fields :: fn(cx: ^const Cx, ms: []const ast.StructMember, body: ^List(string), docs: ^List(Member), hidden: ^bool) needs Alloc {
@@ -467,9 +472,9 @@ with_attrs :: fn(cx: ^const Cx, item: ^const ast.Item, cond: ?string, sig: strin
     return out.items
 }
 
-/// `head {`, the lines of `body` indented, and `}`. `hidden` adds a line saying that
-/// private members were left out.
-join_braced :: fn(head: string, body: []const string, hidden: bool) -> string needs Alloc {
+/// `head {`, the lines of `body` indented, each entry followed by `sep`, and `}`. `hidden`
+/// adds a line saying that private members were left out.
+join_braced :: fn(head: string, body: []const string, sep: string, hidden: bool) -> string needs Alloc {
     out := list(u8);
     if body.len is 0 and not hidden {
         out.write("{} {{}}", head);
@@ -477,13 +482,14 @@ join_braced :: fn(head: string, body: []const string, hidden: bool) -> string ne
     }
     out.write("{} {{\n", head);
     for b in body {
-        for i, line in enumerate(lines_of(b)) {
+        lines := lines_of(b);
+        for i, line in enumerate(lines) {
             // Continuation lines keep their indentation relative to the declaration.
             l := if i is 0 { trim_start(line) } else { line };
             if trim(l).len is 0 {
                 out.push('\n')
             } else {
-                out.write("    {}\n", trim_end(l))
+                out.write("    {}{}\n", trim_end(l), if i + 1 is lines.len { sep } else { "" })
             }
         }
     }

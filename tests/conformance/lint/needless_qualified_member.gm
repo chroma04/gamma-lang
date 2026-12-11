@@ -1,6 +1,6 @@
 // A member of an inline `in` tuple takes the element's type (§7.7), so `T.V` there may be `.V`.
 //! stage: lint
-// syntax: revised
+
 Dir :: enum { N, E, S, W }
 
 Box :: enum {

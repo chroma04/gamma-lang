@@ -1,6 +1,6 @@
 // Decomposing and stepping floating-point numbers: frexp, ldexp, nextafter.
 // All three work on the bit pattern, so they are exact.
-// syntax: revised
+
 /// Splits `x` into a fraction and a power of two: `x = frac * 2**exp` with
 /// `|frac|` in [0.5, 1) and the sign of `x`. Zeros, infinities and NaNs are
 /// returned unchanged as `frac`, with `exp` 0. Subnormal numbers are

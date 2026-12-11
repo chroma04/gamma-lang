@@ -82,4 +82,3 @@ main :: fn() needs Out {
     e: Either(u8, ?string) = .Right(null);
     print("{}\n", e)
 }
-// syntax: revised

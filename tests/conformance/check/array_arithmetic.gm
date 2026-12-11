@@ -1,6 +1,6 @@
 //! stage: check
 // Arithmetic does not apply to arrays, enum-indexed arrays included; vectors and loops do.
-// syntax: revised
+
 Color :: enum { Red, Green }
 
 f :: fn(a: [3]i32, b: [3]bool, c: [2]i32, d: [Color]f64) {

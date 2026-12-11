@@ -127,4 +127,3 @@ main :: fn() needs Out + Alloc {
     print("fewest walls to break: {}\n", cost[goal.y * W + goal.x] / 2);
     return ()
 }
-// syntax: revised

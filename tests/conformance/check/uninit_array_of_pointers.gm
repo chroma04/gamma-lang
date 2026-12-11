@@ -1,7 +1,7 @@
 //! stage: check
 // `---` needs plain data (§4.4); for an array of non-plain elements the error
 // suggests filling it instead.
-// syntax: revised
+
 Job :: struct { name: string, path: string }
 
 main :: fn() {

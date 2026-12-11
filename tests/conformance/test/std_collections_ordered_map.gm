@@ -307,4 +307,3 @@ test "running out of memory leaves the map intact" {
         expect(m.get(1) is 7)
     }
 }
-// syntax: revised

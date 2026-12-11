@@ -1,5 +1,5 @@
 // Indexing and slicing (§7.9).
-// syntax: revised
+
 /// `base[index]`.
 index :: fn(cx: ^FnCx, base: ^const ast.Expr, i: ^const ast.Expr, span: source.Span) -> ^Expr needs Load {
     b := cx.expr(base, null);

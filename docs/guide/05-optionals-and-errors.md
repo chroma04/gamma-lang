@@ -42,13 +42,13 @@ use_optional :: fn(xs: []const i32) needs Out {
     }
 
     // 2. Supply a fallback.
-    n := first_even(xs) else -1
+    n := first_even(xs) or -1;
 
     // 3. Leave the function if absent (the fallback has type `never`).
-    w := first_even(xs) else return
+    w := first_even(xs) or return;
 
     // 4. Assert that it cannot be absent. Traps if it is.
-    z := first_even(xs)?
+    z := first_even(xs)?;
 
     print("{} {} {}\n", n, w, z)
 }
@@ -58,10 +58,10 @@ use_optional :: fn(xs: []const i32) needs Out {
 
 ```gamma
 first_or_report :: fn(xs: []const i32) -> i32 needs Out {
-    n := first_even(xs) else {
-        print("no even number\n")
+    n := first_even(xs) or {
+        print("no even number\n");
         return -1
-    }
+    };
     return n
 }
 ```
@@ -70,24 +70,24 @@ first_or_report :: fn(xs: []const i32) -> i32 needs Out {
 
 `x!` is a **checked operation**: if `x` is `null`, the program traps in Debug and Checked builds and produces an unspecified value in Fast builds. It says "this cannot fail here", so reserve it for places where that is actually true; to *handle* absence use `if`, `else`, `try` or a chain. (`!` means the same on a result, below. A bare postfix `x?` is an error: it would read as Rust's propagation.)
 
-### Reaching into an optional with `?.`
+### Reaching into an optional with `and`
 
-`x?.name` is `null` when `x` is, and otherwise goes on with the present value. The chain runs to the end of the postfix expression, so nothing after a `null` link is evaluated, and a chain through functions that return optionals stays one level deep:
+`x and v => d` goes on with the present value of `x`, bound to `v`, and is `null` when `x` is. Nothing in `d` is evaluated after a `null`, and a chain through functions that return optionals stays one level deep:
 
 ```gamma
 Server :: struct { port: ?u16 }
 
 port_of :: fn(servers: []const Server, i: usize) -> u16 {
-    return servers.get(i)?.port else 8080
+    return (servers.get(i) and s => s.port) or 8080
 }
 
 main :: fn() needs Out {
-    servers := [2]Server(Server(port: 80), Server(port: null))
+    servers := [2]Server(Server(port: 80), Server(port: null));
     print("{} {} {}\n", port_of(servers[..], 0), port_of(servers[..], 1), port_of(servers[..], 5))
 }
 ```
 
-`servers.get(i)` is a `?Server` and `.port` a `?u16`, so the chain is a `?u16`, not a `??u16`, and one `else` handles both kinds of absence. A chain whose last call gives `()` is a statement: `log?.flush()`.
+`servers.get(i)` is a `?Server` and `s.port` a `?u16`, so the chain is a `?u16`, not a `??u16`, and one `or` handles both kinds of absence. The parentheses are needed: `and` and `or` do not mix without them. A chain whose body gives `()` is a statement: `log and l => l.flush()`.
 
 Absent values compare as you would hope: `x is null` and `x is not null` work, and two optionals are `is`-equal if both are `null` or both hold equal values. An optional also compares with a plain value, which an absent value simply does not equal, so a lookup needs no unwrapping to be tested: `if s.get(i) is 'x' { … }`, and `if s.get(i) in (' ', '\t') { … }` for one of several. The binding form loops as well: `while c := lx.peek() { … }`.
 
@@ -97,8 +97,8 @@ In a function that itself returns an optional, `try x` unwraps a present value a
 
 ```gamma
 sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
-    x := try first_even(a)
-    y := try first_even(b)
+    x := try first_even(a);
+    y := try first_even(b);
     return x + y
 }
 ```
@@ -114,8 +114,8 @@ Several operations produce an optional so that "did it work" is a value rather t
 
 ```gamma
 scaled :: fn(xs: []const u16, i: usize, k: u16) -> u16 {
-    x := xs.get(i) else return 0
-    return x *? k else 65535         // saturate to the maximum on overflow
+    x := xs.get(i) or return 0;
+    return x *? k or 65535         // saturate to the maximum on overflow
 }
 ```
 
@@ -128,14 +128,14 @@ Wrapping is one level at a time. `??i32` has two distinct absent values: the out
 A result type is written `E!T`: success holds a `T`, failure holds an `E`. `!` binds looser than the prefix type operators, so `E!?T` is a result holding an optional; an optional *result* is written `?(E!T)`, and plain `?E!T` is an error that asks for the parentheses. The error type can be anything, but the convention is a union with one variant per kind of failure, so callers can `match` on it exhaustively:
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_u16 :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
-    n: u16 = 0
+    n: u16 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }    // `i` says where
-        n = n *? 10 +? u16(c - '0') else return !.TooBig
+        n = n *? 10 +? u16(c - '0') or return !.TooBig
     }
     return n                                              // wraps as a success
 }
@@ -163,16 +163,16 @@ handle_results :: fn(text: string) needs Out {
     }
 
     // Supply a fallback, ignoring the error.
-    a := parse_u16(text) else 8080
+    a := parse_u16(text) or 8080;
 
     // Supply a fallback that depends on the error.
-    b := parse_u16(text) else e => match e {
-        .TooBig => 65535
-        _       => 8080
-    }
+    b := parse_u16(text) or e => match e {
+        .TooBig => 65535,
+        _       => 8080,
+    };
 
     // Assert success. Traps (reporting the error value) if it failed.
-    c := parse_u16("443")!
+    c := parse_u16("443")!;
 
     print("{} {} {}\n", a, b, c)
 }
@@ -183,10 +183,10 @@ A `match` can handle every case at once. `!p` matches an error, and any other pa
 ```gamma
 report :: fn(text: string) needs Out {
     match parse_u16(text) {
-        !.Empty        => print("empty input\n")
-        !.BadDigit(at) => print("bad digit at {}\n", at)
-        !.TooBig       => print("too big\n")
-        port           => print("port {}\n", port)
+        !.Empty        => print("empty input\n"),
+        !.BadDigit(at) => print("bad digit at {}\n", at),
+        !.TooBig       => print("too big\n"),
+        port           => print("port {}\n", port),
     }
 }
 ```
@@ -200,16 +200,16 @@ To test without binding, use `is`: `r is !_` is true for any error and `r is not
 `try x` evaluates `x`; if it holds a success, the value is the result, and otherwise the *enclosing function returns the error immediately*, running its `defer` and `errdefer` statements on the way out. It is Gamma's replacement for the `if (rc != 0) return rc;` ladder.
 
 ```gamma
-ConfigError :: union { Parse: ParseError, Missing }
+ConfigError :: enum { Parse(ParseError), Missing }
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
-    s := text else return !.Missing
+    s := text or return !.Missing;
     return try parse_u16(s)             // a ParseError becomes ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
-    port := try port_from("8080")
-    print("port {}\n", port)
+    port := try port_from("8080");
+    print("port {}\n", port);
     return
 }
 ```
@@ -217,10 +217,10 @@ main :: fn() -> ConfigError!() needs Out {
 Notice that `port_from` returns `ConfigError`, but `parse_u16` fails with `ParseError`. That is allowed because of **error lifting**: if the target error type is a union with *exactly one* variant whose payload type is the source error type, the error is wrapped into that variant automatically. The same lifting applies to `return !e` and to any other place an `E!T` is converted to an `F!T`. Lifting goes one level only, and it requires exactly one match. If two variants carried a `ParseError`, the lift would be ambiguous and a compile error, and you would write the choice yourself:
 
 ```gamma
-Both :: union { First: ParseError, Second: ParseError }
+Both :: enum { First(ParseError), Second(ParseError) }
 
 pick_first :: fn(s: string) -> Both!u16 {
-    value := parse_u16(s) else e => return !.First(e)
+    value := parse_u16(s) or e => return !.First(e);
     return value
 }
 ```
@@ -228,8 +228,8 @@ pick_first :: fn(s: string) -> Both!u16 {
 Nesting keeps the step that failed: `.Parse(.BadDigit(2))` says the parse failed, not the read. When the extra level only gets in the way, a union can instead **include** the variants of another with `..E`. The included variants become variants of the new union, after the ones written before them, and an `E` lifts into it variant by variant, so `try` needs no wrapping at all:
 
 ```gamma
-ReadError :: union { NotFound: string, Denied }
-LoadError :: union { ..ReadError, ..ParseError, Missing }
+ReadError :: enum { NotFound(string), Denied }
+LoadError :: enum { ..ReadError, ..ParseError, Missing }
 
 read :: fn(name: string) -> ReadError!string {
     if name.len is 0 { return !.NotFound(name) }
@@ -237,7 +237,7 @@ read :: fn(name: string) -> ReadError!string {
 }
 
 load :: fn(name: string) -> LoadError!u16 {
-    text := try read(name)              // ReadError.NotFound becomes LoadError.NotFound
+    text := try read(name);             // ReadError.NotFound becomes LoadError.NotFound
     return try parse_u16(text)          // ParseError.Empty becomes LoadError.Empty
 }
 ```
@@ -280,28 +280,28 @@ A parser reports a syntax error once and then unwinds to a point where it can re
 Abort :: struct {}
 
 Parser :: struct {
-    text: string
-    pos: usize = 0
-    errors: u32 = 0
+    text: string,
+    pos: usize = 0,
+    errors: u32 = 0,
 }
 
 fail :: fn(p: ^Parser, message: string) -> Abort needs Out {
-    print("error at {}: {}\n", p.pos, message)
-    p.errors += 1
+    print("error at {}: {}\n", p.pos, message);
+    p.errors += 1;
     return Abort()
 }
 
 digit :: fn(p: ^Parser) -> Abort!u32 needs Out {
-    c := p.text.get(p.pos) else return !p.fail("expected a digit, found the end")
+    c := p.text.get(p.pos) or return !p.fail("expected a digit, found the end");
     if c not in '0'..='9' { return !p.fail("expected a digit") }
-    p.pos += 1
+    p.pos += 1;
     return u32(c - '0')
 }
 
 sum :: fn(p: ^Parser) -> Abort!u32 needs Out {
-    total := try p.digit()
+    total := try p.digit();
     while p.text.get(p.pos) is '+' {
-        p.pos += 1
+        p.pos += 1;
         total += try p.digit()
     }
     return total
@@ -312,9 +312,9 @@ State that must be restored on every way out, such as a nesting depth or a mode 
 
 ```gamma
 parse_head_expr :: fn(p: ^Parser) -> Abort!Expr needs Alloc {
-    old := p.restr
-    p.restr = Restr(no_brace: true)
-    defer p.restr = old
+    old := p.restr;
+    p.restr = Restr(no_brace: true);
+    defer p.restr = old;
     return p.parse_expr()
 }
 ```

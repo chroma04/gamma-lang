@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 8.2-8.4: if, while, for.
-// syntax: revised
+
 f :: fn() {
     if x { a() }
     if x { a() } else { b() }

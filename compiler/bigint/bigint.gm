@@ -6,7 +6,7 @@
 //! Every function returns a new value and leaves its arguments alone. Memory comes from
 //! the current allocator and is never released one value at a time, so run a compilation
 //! inside an arena. Division by zero traps.
-// syntax: revised
+
 /// An integer as a sign and a magnitude. The magnitude is in base-2^32 limbs, least
 /// significant first, with no zero limb at the top, so zero has no limbs. Zero is never
 /// negative. Build values with the functions of this module, which keep these rules.

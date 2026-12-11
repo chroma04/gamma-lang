@@ -13,7 +13,6 @@
 5:27 ident foreign
 5:35 ident handler
 5:43 keyword if
-5:45 newline
 6:1 keyword import
 6:8 keyword in
 6:11 keyword is
@@ -22,7 +21,6 @@
 6:24 keyword null
 6:29 keyword or
 6:32 keyword pub
-6:35 newline
 7:1 keyword resume
 7:8 keyword return
 7:15 keyword struct
@@ -31,10 +29,8 @@
 7:31 keyword union
 7:37 keyword using
 7:43 keyword when
-7:47 newline
 8:1 keyword while
 8:7 keyword with
-8:11 newline
 9:1 ident const
 9:7 ident on
 9:10 ident where
@@ -42,7 +38,6 @@
 9:21 ident type
 9:26 ident cont
 9:31 ident cancel
-9:37 newline
 10:1 ident foo
 10:5 ident Foo
 10:9 ident _foo
@@ -54,12 +49,10 @@
 10:33 ident c
 10:35 ident cc
 10:38 ident ca
-10:40 newline
 11:1 ident fns
 11:5 ident fn_
 11:9 ident iff
 11:13 ident matches
 11:21 ident notin
 11:27 ident isnot
-11:32 newline
 12:1 eof

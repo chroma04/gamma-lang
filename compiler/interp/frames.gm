@@ -1,5 +1,5 @@
 // Functions and frames: per-function information, frame allocation and handles.
-// syntax: revised
+
 func :: fn(m: ^Machine, f: u32) -> ^const cgen.Func needs Alloc => m.p.func(f)
 
 fn_addr :: fn(m: ^const Machine, f: u32) -> u64 => CODE_BASE + 16 * u64(f)

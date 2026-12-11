@@ -6,12 +6,12 @@ f :: fn() {
 } //~ ERROR expected an expression, found `}`
 
 g :: fn() {
-    b := (1 + ) //~ ERROR expected an expression, found `)`
-    c := 5
-    d := not //~ ERROR expected an expression
-}
+    b := (1 + ); //~ ERROR expected an expression, found `)`
+    c := 5;
+    d := not
+} //~ ERROR expected an expression, found `}`
 
 h :: fn() {
-    e := foo(1, 2 3) //~ ERROR expected `)` to close the argument list, found integer literal
+    e := foo(1, 2 3); //~ ERROR expected `)` to close the argument list, found integer literal
     ok := 1
 }

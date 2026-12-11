@@ -16,4 +16,3 @@ main :: fn() needs Out + Alloc {
     print("unreachable\n");
     return ()
 }
-// syntax: revised

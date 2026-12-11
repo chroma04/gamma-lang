@@ -27,4 +27,3 @@ main :: fn() needs Io + Clock + Rand {
     s := fiber.scheduler(Io);
     s.deinit()
 }
-// syntax: revised

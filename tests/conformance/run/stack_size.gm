@@ -1,6 +1,6 @@
 // `@stack_size(f)` bounds the stack a call of `f` needs (§14.8), so it can size a
 // fiber stack.
-// syntax: revised
+
 Gen :: effect {
     emit: ctl(x: i32),
 }

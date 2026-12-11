@@ -113,4 +113,3 @@ main :: fn() needs Out {
     print("countdown {}\n", n);
     print("chain {}\n", chain(3).val)
 }
-// syntax: revised

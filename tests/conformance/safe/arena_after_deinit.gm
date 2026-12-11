@@ -18,4 +18,3 @@ main :: fn() needs Out + Alloc {
     ar.deinit();
     print("released {}\n", p^)
 }
-// syntax: revised

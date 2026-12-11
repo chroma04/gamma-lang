@@ -126,4 +126,3 @@ main :: fn() needs Out + Alloc {
     print("hits {} misses {} len {}\n", c.hits, c.misses, c.index.len());
     return ()
 }
-// syntax: revised

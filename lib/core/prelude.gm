@@ -1,7 +1,7 @@
 // The core prelude: declarations of the core library (spec §21) that are
 // written in Gamma. Its public names are visible in every module without an
 // import, as part of the universe scope (§21.1).
-// syntax: revised
+
 /// Standard output (§12.9, §21.7). `terminal` gives the size of the terminal the output
 /// goes to, or `null` when it goes anywhere else: a file, a pipe, a buffer.
 pub Out :: effect {

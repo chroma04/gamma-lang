@@ -1,6 +1,6 @@
 //! Requests about all uses of a declaration, across the modules of a package: find
 //! references and rename.
-// syntax: revised
+
 /// What a request needs: the analysis of the module with the document, the cache of the
 /// other modules, and the open buffers.
 pub Request :: struct {

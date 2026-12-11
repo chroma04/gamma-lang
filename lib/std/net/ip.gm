@@ -1,6 +1,6 @@
 // IP addresses: values, text parsing and formatting. Part of the `std/net` module; the
 // module documentation is in `net.gm`.
-// syntax: revised
+
 /// Maximum length of an IPv4 address in text: `255.255.255.255`.
 pub IPV4_LEN :: 15
 

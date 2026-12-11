@@ -5,4 +5,3 @@ main :: fn() {
     if x == 3 { }                     //~ ERROR `==` is not an operator; compare with `is`
     if x != 3 { }                     //~ ERROR `!=` is not an operator; compare with `is not`
 }
-// syntax: revised

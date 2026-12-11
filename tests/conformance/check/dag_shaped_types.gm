@@ -50,4 +50,3 @@ main :: fn() {
     _ = z;
     w: T39 = 5 //~ ERROR expected
 }
-// syntax: revised

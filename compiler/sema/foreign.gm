@@ -1,6 +1,6 @@
 // Interoperability (§19): `#global` variables, `foreign` blocks and the C-compatibility
 // of types.
-// syntax: revised
+
 ascii :: import "std/ascii"
 text :: import "std/text"
 

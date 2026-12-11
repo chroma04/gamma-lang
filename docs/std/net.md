@@ -8,11 +8,11 @@ Helpers over the `Net` effect (§21.7) for TCP connections.
 net :: import "std/net"
 
 ping :: fn(host: string, port: u16) -> IoError!bool needs Net {
-    s := try Net.connect(host, port)
-    defer Net.close(s)
-    try net.send_all(s, "ping\n")
-    reply: [5]u8 = ---
-    try net.recv_exact(s, reply[..])
+    s := try Net.connect(host, port);
+    defer Net.close(s);
+    try net.send_all(s, "ping\n");
+    reply: [5]u8 = ---;
+    try net.recv_exact(s, reply[..]);
     return reply[..] is "pong\n"
 }
 
@@ -29,8 +29,8 @@ brackets):
 net :: import "std/net"
 
 connect_v6 :: fn(port: u16) -> IoError!net.Socket needs Net {
-    addr := net.parse_ip("2001:db8::1") else return !.InvalidInput
-    buf: [net.IPV6_LEN]u8 = ---
+    addr := net.parse_ip("2001:db8::1") or return !.InvalidInput;
+    buf: [net.IPV6_LEN]u8 = ---;
     return Net.connect(net.format_ip(addr, buf[..]), port)
 }
 
@@ -43,7 +43,7 @@ main :: fn() {}                                 // `connect_v6` is checked, not 
 
 ```gamma
 Ipv4 :: struct {
-    pub octets: [4]u8
+    pub octets: [4]u8,
 }
 ```
 
@@ -57,7 +57,7 @@ Fields:
 
 ```gamma
 Ipv6 :: struct {
-    pub octets: [16]u8
+    pub octets: [16]u8,
 }
 ```
 
@@ -73,8 +73,8 @@ Fields:
 
 ```gamma
 IpAddr :: enum {
-    V4(Ipv4)
-    V6(Ipv6)
+    V4(Ipv4),
+    V6(Ipv6),
 }
 ```
 
@@ -84,8 +84,8 @@ An address of either family.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
-    Range(usize)
+    Syntax(usize),
+    Range(usize),
 }
 ```
 

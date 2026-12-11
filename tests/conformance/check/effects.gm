@@ -14,4 +14,3 @@ Sized :: effect(N: usize) {                  //~ ERROR effect parameters are typ
 main :: fn() needs Out {
     greet2()
 }
-// syntax: revised

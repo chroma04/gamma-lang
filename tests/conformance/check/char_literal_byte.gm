@@ -18,4 +18,3 @@ main :: fn() {
     s: i8 = 'ÿ';                     //~ ERROR the literal 255 does not fit in `i8`
     _ = (ok, wide, c, bad, euro, s)
 }
-// syntax: revised

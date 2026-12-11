@@ -13,4 +13,3 @@ main :: fn() needs Out {
     print("{} {} {} {}\n", x, h.b, h.c, p.c);
     print("{}\n", h)
 }
-// syntax: revised

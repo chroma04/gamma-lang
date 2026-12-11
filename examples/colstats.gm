@@ -88,4 +88,3 @@ test "a column's values" {
     expect(column("a\n1\n", "b", &values) is !.NoColumn);
     expect(column("a\n1\nlots\n", "a", &values) is !.NotNumber(3))
 }
-// syntax: revised

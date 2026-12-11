@@ -32,4 +32,3 @@ h :: fn() needs Out {
     t := "{}\n";
     print(t, 1) //~ ERROR `t` is a variable, so its value is not known at compile time //~ NOTE declare it with `::`
 }
-// syntax: revised

@@ -1,6 +1,6 @@
 //! stage: parse
 // 7.8 and A.5: `and` and `or` cannot be mixed without parentheses.
-// syntax: revised
+
 f :: fn() {
     a := x and y or z; //~ ERROR cannot mix `and` and `or`
     b := x or y and z; //~ ERROR cannot mix `and` and `or`

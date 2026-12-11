@@ -1,5 +1,5 @@
 // The text form of LIR that `gamma lir` prints.
-// syntax: revised
+
 /// `fn` as text: a header with its locals and return type, then its instructions, one per
 /// line, nested lists indented by two spaces:
 ///

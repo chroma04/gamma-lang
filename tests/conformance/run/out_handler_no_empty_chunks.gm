@@ -1,6 +1,6 @@
 // A formatted argument that comes out empty is not passed to the `Out` handler: every
 // `write` chunk has at least one byte, on both back ends.
-// syntax: revised
+
 Recorder :: struct {
     lens: [16]usize,
     n: usize,

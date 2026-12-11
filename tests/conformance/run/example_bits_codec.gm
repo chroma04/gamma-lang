@@ -196,4 +196,3 @@ main :: fn() needs Out {
     y: u8 = 200;
     print("{} {} {}\n", y +% 100, y +| 100, y +? 100)
 }
-// syntax: revised

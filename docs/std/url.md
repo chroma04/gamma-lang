@@ -9,14 +9,14 @@ strings, and resolving a relative reference against a base.
 url :: import "std/url"
 
 test "parse a URL" {
-    u := ok(url.parse("http://example.com:8080/a%20b/c?q=1&lang=en#top"))
-    expect_eq(u.scheme, "http")
-    expect_eq(u.host, "example.com")
-    expect_eq(u.port, 8080)
-    expect_eq(u.path, "/a%20b/c")
-    buf: [16]u8 = ---
-    expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c")
-    for key, value in url.query_pairs(u.query!) {
+    u := ok(url.parse("http://example.com:8080/a%20b/c?q=1&lang=en#top"));
+    expect_eq(u.scheme, "http");
+    expect_eq(u.host, "example.com");
+    expect_eq(u.port, 8080);
+    expect_eq(u.path, "/a%20b/c");
+    buf: [16]u8 = ---;
+    expect_eq(ok(url.decode(u.path, buf[..])), "/a b/c");
+    for key, value in url.query_pairs(u.query?) {
         if key is "lang" { expect_eq(value, "en") }
     }
 }
@@ -39,13 +39,13 @@ names are taken as they are written.
 
 ```gamma
 Url :: struct {
-    pub scheme: ?string = null
-    pub user: ?string = null
-    pub host: ?string = null
-    pub port: ?u16 = null
-    pub path: string = ""
-    pub query: ?string = null
-    pub fragment: ?string = null
+    pub scheme: ?string = null,
+    pub user: ?string = null,
+    pub host: ?string = null,
+    pub port: ?u16 = null,
+    pub path: string = "",
+    pub query: ?string = null,
+    pub fragment: ?string = null,
 }
 ```
 
@@ -69,11 +69,11 @@ Fields:
 
 ```gamma
 ParseError :: enum {
-    BadChar(usize)
-    BadPercent(usize)
-    BadScheme(usize)
-    BadPort(usize)
-    BadHost(usize)
+    BadChar(usize),
+    BadPercent(usize),
+    BadScheme(usize),
+    BadPort(usize),
+    BadHost(usize),
 }
 ```
 
@@ -93,7 +93,7 @@ Variants:
 
 ```gamma
 DecodeError :: enum {
-    BadPercent(usize)
+    BadPercent(usize),
 }
 ```
 
@@ -103,9 +103,9 @@ Why decoding failed: a `%` at this offset not followed by two hexadecimal digits
 
 ```gamma
 Encoding :: enum {
-    Component
-    Path
-    Form
+    Component,
+    Path,
+    Form,
 }
 ```
 

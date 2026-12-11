@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 5: pointers, arrays, slices, tuples, optionals, results, function types.
-// syntax: revised
+
 Bytes    :: []u8
 Str      :: []const u8
 Many     :: [^]u8

@@ -1,5 +1,5 @@
 //! Output of the REPL: diagnostics relative to the input and trap reports.
-// syntax: revised
+
 arena :: import "std/arena"
 diag :: import "../diag"
 interp :: import "../interp"

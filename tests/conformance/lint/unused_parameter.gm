@@ -1,6 +1,6 @@
 // Unused parameters of named functions are reported; exempt cases are not.
 //! stage: lint
-// syntax: revised
+
 pub add :: fn(a: u32, b: u32) -> u32 { //~ WARNING [unused-parameter]
     return a
 }

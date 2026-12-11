@@ -8,19 +8,19 @@ JSON as in RFC 8259 (and ECMA-404): a parser into a value tree, and a writer.
 json :: import "std/json"
 
 test "parse and write JSON" {
-    doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"))
-    defer doc.deinit()
-    expect_eq(doc.root.get("name")!, json.Value.String("gamma"))
-    out := list(u8)
-    defer out.deinit()
-    ok(json.write(&out, doc.root))                  // the tree again; 2 would indent it
-    expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}")
-    out.clear()
-    w := json.writer(&out)                          // or build output directly
-    ok(w.begin_object())
-    ok(w.key("id"))
-    ok(w.write_int(7))
-    ok(w.end_object())
+    doc := ok(json.parse("{\"name\": \"gamma\", \"tags\": [1, 2.5]}"));
+    defer doc.deinit();
+    expect_eq(doc.root.get("name")?, json.Value.String("gamma"));
+    out := list(u8);
+    defer out.deinit();
+    ok(json.write(&out, doc.root));                 // the tree again; 2 would indent it
+    expect_eq(string(out.items), "{\"name\":\"gamma\",\"tags\":[1,2.5]}");
+    out.clear();
+    w := json.writer(&out);                         // or build output directly
+    ok(w.begin_object());
+    ok(w.key("id"));
+    ok(w.write_int(7));
+    ok(w.end_object());
     expect_eq(string(out.items), "{\"id\":7}")
 }
 ```
@@ -57,7 +57,7 @@ column for messages.
 
 ```gamma
 Number :: struct {
-    pub text: string
+    pub text: string,
 }
 ```
 
@@ -67,8 +67,8 @@ A JSON number, kept as its literal text (which the grammar has been checked for)
 
 ```gamma
 Member :: struct {
-    pub key: string
-    pub value: Value
+    pub key: string,
+    pub value: Value,
 }
 ```
 
@@ -78,7 +78,7 @@ One member of an object.
 
 ```gamma
 Document :: struct {
-    pub root: Value
+    pub root: Value,
     // private fields omitted
 }
 ```
@@ -89,8 +89,8 @@ A parsed text: the root value and the memory behind it.
 
 ```gamma
 Position :: struct {
-    pub line: usize
-    pub column: usize
+    pub line: usize,
+    pub column: usize,
 }
 ```
 
@@ -116,12 +116,12 @@ closed by its `end_`. Calls that break these rules, or nest deeper than
 
 ```gamma
 Value :: enum {
-    Null
-    Bool(bool)
-    Number(Number)
-    String(string)
-    Array([]Value)
-    Object([]Member)
+    Null,
+    Bool(bool),
+    Number(Number),
+    String(string),
+    Array([]Value),
+    Object([]Member),
 }
 ```
 
@@ -131,15 +131,15 @@ A JSON value.
 
 ```gamma
 ParseError :: enum {
-    UnexpectedEnd(usize)
-    UnexpectedByte(usize)
-    InvalidNumber(usize)
-    InvalidEscape(usize)
-    InvalidSurrogate(usize)
-    ControlCharacter(usize)
-    InvalidUtf8(usize)
-    TrailingData(usize)
-    TooDeep(usize)
+    UnexpectedEnd(usize),
+    UnexpectedByte(usize),
+    InvalidNumber(usize),
+    InvalidEscape(usize),
+    InvalidSurrogate(usize),
+    ControlCharacter(usize),
+    InvalidUtf8(usize),
+    TrailingData(usize),
+    TooDeep(usize),
 }
 ```
 
@@ -162,8 +162,8 @@ Variants:
 
 ```gamma
 WriteError :: enum {
-    NonFinite
-    InvalidUtf8
+    NonFinite,
+    InvalidUtf8,
 }
 ```
 

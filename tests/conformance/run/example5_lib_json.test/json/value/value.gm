@@ -85,4 +85,3 @@ pub kind :: fn(v: ^const Value) -> string => match v^ {
     .Arr(_) => "array",
     .Obj(_) => "object",
 }
-// syntax: revised

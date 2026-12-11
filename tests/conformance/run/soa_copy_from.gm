@@ -28,4 +28,3 @@ main :: fn() needs Alloc + Out {
     s.copy_from(t);
     return ()
 }
-// syntax: revised

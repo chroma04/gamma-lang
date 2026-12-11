@@ -1,6 +1,6 @@
 // Assigning a place to itself.
 //! stage: lint
-// syntax: revised
+
 P :: struct { x: u32 }
 
 main :: fn() needs Out {

@@ -10,4 +10,3 @@ main :: fn() needs Out + Alloc {
     print("{} {}\n", s.len, s.ptr.addr() % 64);
     free_aligned(s, 64)
 }
-// syntax: revised

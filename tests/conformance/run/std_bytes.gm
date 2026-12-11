@@ -130,4 +130,3 @@ main :: fn() needs Out + Alloc {
     print("empty: {} {} {} {}\n", r3.byte() is null, r3.take(0) is not null, r3.skip(0), r3.rest().len);
     return ()
 }
-// syntax: revised

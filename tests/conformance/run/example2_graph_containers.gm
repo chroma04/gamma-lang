@@ -85,4 +85,3 @@ main :: fn() needs Out + Alloc {
     a := names.get("a")?;
     print("{} {}\n", a.items, names.len())
 }
-// syntax: revised

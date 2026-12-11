@@ -101,4 +101,3 @@ main :: fn() needs Out {
     }
     print("opt null {}\n", o is null)
 }
-// syntax: revised

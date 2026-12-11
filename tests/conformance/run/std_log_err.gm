@@ -37,4 +37,3 @@ main :: fn() needs Out + Err + Clock {
     with &clock, &stamped { work() }
     print("done\n")
 }
-// syntax: revised

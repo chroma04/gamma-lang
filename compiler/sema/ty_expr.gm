@@ -1,5 +1,5 @@
 // Evaluating type expressions to types (§5, §A.2).
-// syntax: revised
+
 /// Integer type names `u1` to `u128` and `i1` to `i128`: the signedness and the width.
 int_type_name :: fn(name: string) -> ?struct { signed: bool, bits: u16 } {
     if name.len < 2 or name[0] not in ('u', 'i') or name[1] is '0' or name.len > 4 { return null }
@@ -301,7 +301,7 @@ prefix_operand :: fn(e: ^const ast.Expr) -> ^const ast.Expr => match e.kind {
 
 pushes_down :: fn(e: ^const ast.Expr) -> bool {
     next := match e.kind {
-        .Index(base, _) => .Field(base, _) => .OptLink(base) => .Unwrap(base) => .Deref(base) => base,
+        .Index(base, _) => .Field(base, _) => .Unwrap(base) => .Deref(base) => base,
         .TupleField(base, _, _) => base,
         .Slice(x) => x.base,
         // A method call on the constructed value.
@@ -495,10 +495,9 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             return s.declare_adt(module, null, name, e)
         }
         .Struct(lit) => {
-            // In the revised syntax a `struct` that is not the whole initializer of a
-            // binding is anonymous and structural (§5.10.1).
-            if s.l.sm.is_revised(e.span.file) { return s.anonymous_struct(module, lit, e.span) }
-            return s.declare_adt(module, null, "struct", e)
+            // A `struct` that is not the whole initializer of a binding is anonymous and
+            // structural (§5.10.1).
+            return s.anonymous_struct(module, lit, e.span)
         }
         .Union(_) => return s.declare_adt(module, null, "union", e),
         .Intrinsic(i) => {
@@ -910,7 +909,7 @@ pub hoist_prefix :: fn(e: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
 /// its start.
 push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.Expr needs Alloc {
     base := match inner.kind {
-        .Index(b, _) => .Field(b, _) => .OptLink(b) => .Unwrap(b) => .Deref(b) => b,
+        .Index(b, _) => .Field(b, _) => .Unwrap(b) => .Deref(b) => b,
         .TupleField(b, _, _) => b,
         .Slice(x) => x.base,
         .Call(callee, _, _) => if calls_on_value(callee) { callee } else { return null }
@@ -927,7 +926,6 @@ push_down :: fn(prefix: ^const ast.Expr, inner: ^const ast.Expr) -> ?^const ast.
     kind: ast.ExprKind = match inner.kind {
         .Index(_, i) => .Index(next, i),
         .Field(_, name) => .Field(next, name),
-        .OptLink(_) => .OptLink(next),
         .Unwrap(_) => .Unwrap(next),
         .Deref(_) => .Deref(next),
         .TupleField(_, i, at) => .TupleField(next, i, at),
@@ -1008,23 +1006,13 @@ anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span:
 }
 
 /// `(a: T, b: U)` written as a type: a tuple has no names, and the type of its named
-/// counterpart is spelled `struct { a: T, b: U }` (§5.9). In the revised syntax this is
-/// an error whose fix rewrites the parentheses; in the old syntax, the edit for `gamma
-/// migrate`. The edits touch only the parentheses, so nested ones apply together.
+/// counterpart is spelled `struct { a: T, b: U }` (§5.9): an error whose fix rewrites the
+/// parentheses. The edits touch only the parentheses, so nested ones apply together.
 named_tuple_type :: fn(s: ^Sema, span: source.Span) needs Alloc {
     text := s.l.sm.file(span.file).text;
     if span.hi <= span.lo or text[span.lo] is not '(' or text[span.hi - 1] is not ')' { return }
     open := diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: span.lo + 1), text: "struct { ");
     close := diag.Edit(span: source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), text: " }");
-    if not s.l.sm.is_revised(span.file) {
-        edits := s.migration or return;
-        for e in edits {
-            if e.span is open.span { return }
-        }
-        edits.push(open);
-        edits.push(close);
-        return
-    }
     d := diag.error(span, "a tuple has no names: write the anonymous struct `struct { … }` (§5.9)");
     d.add_fix_edits("write `struct { … }`", [_]diag.Edit(open, close));
     s.emit(d)

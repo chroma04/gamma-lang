@@ -14,4 +14,3 @@ main :: fn() {
     (h, k) = (true, 2);                        //~ ERROR found `(bool, {integer})`
     _ = (a, b, c, d, e, g)
 }
-// syntax: revised

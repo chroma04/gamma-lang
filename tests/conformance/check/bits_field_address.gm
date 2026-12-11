@@ -11,4 +11,3 @@ main :: fn() {
     q := &m;
     q.a = 5
 }
-// syntax: revised

@@ -27,34 +27,33 @@ pub TABLE :: [25]u32(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000
 /// Coordinates are in meters. The `<` and `&` characters stay text: a < b && c > d.
 pub Point :: struct {
     /// Distance to the right of the origin.
-    pub x: f64 = 0.0
+    pub x: f64 = 0.0,
     /// Distance above the origin.
-    pub y: f64 = 0.0
-    id: u32
+    pub y: f64 = 0.0,
+    id: u32,
 }
 
 /// A pair of values of one type.
 pub Pair :: struct(T: type) where Eq(T) {
-    pub first, second: T
+    pub first, second: T,
 }
 
 /// Where a value is stored.
-#c_union
 pub Slot :: union {
     /// Nothing at all.
-    Empty
+    empty: (),
     /// A whole number.
-    Int: i64
-    Float: f64
+    int: i64,
+    float: f64,
 }
 
 /// A shape. Each variant holds its size.
 ///
 /// - `Circle(radius)` is round;
 /// - `Square(side)` has four equal sides.
-pub Shape :: union(u8) {
-    Circle: f64
-    Square: f64
+pub Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
 }
 
 /// A pointer to a point.
@@ -69,30 +68,30 @@ pub Points :: List(Point)
 /// Reports what happens to shapes.
 pub Events :: effect {
     /// A shape was created.
-    created: fn(s: ^const Shape)
+    created: fn(s: ^const Shape),
     /// Aborts the current computation.
-    abort: esc(reason: string) -> never
+    abort: esc(reason: string) -> never,
     /// Asks for a name.
-    name: ctl(s: ^const Shape) -> string
+    name: ctl(s: ^const Shape) -> string,
 }
 
 /// Counts the shapes it hears about.
 pub Counter :: struct {
-    pub n: u32 = 0
+    pub n: u32 = 0,
 }
 
 /// Counts creations.
 handler Events for ^Counter {
     created(self, s) => { self.n += 1 }
     abort(self, reason) => {}
-    name(self, s) => ""
+    name(self, s) => "",
 }
 
 /// A handler for a type that is not public.
 handler Events for Hidden {
     created(self, s) => {}
     abort(self, reason) => {}
-    name(self, s) => ""
+    name(self, s) => "",
 }
 
 Hidden :: struct {}
@@ -113,8 +112,8 @@ pub circle :: fn(radius: f64) -> Shape => .Circle(radius)
 /// ```
 pub area :: fn(s: ^const Shape) -> f64 {
     return match s^ {
-        .Circle(r) => PI_APPROX * r * r
-        .Square(w) => w * w
+        .Circle(r) => PI_APPROX * r * r,
+        .Square(w) => w * w,
     }
 }
 
@@ -136,7 +135,7 @@ pub undocumented :: fn() {}
 sides_of :: fn(s: Shape) -> u8 => 0
 
 /// The platform's preferred unit.
-when target.os is .Windows {
+when @target.os is .Windows {
     pub UNIT :: "inch"
 } else {
     /// Meters, except on Windows.

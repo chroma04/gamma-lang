@@ -7,7 +7,7 @@
 //! through `gamma fmt -` and compare the result with the expected one, and check the
 //! same two properties on it. The tokens of a text are those `gamma lex` prints, without
 //! their positions.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"
@@ -289,14 +289,14 @@ braces :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 types :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x : ? T\n", "x: ?T\n");
-    try expect_format(t, "x : ^ T\ny: [ ] u8\nz:[ 4 ]u8\n", "x: ^T\ny: []u8\nz: [4]u8\n");
-    try expect_format(t, "p : [ ^ ] u8\nq : [] const u8\nr : ^ const T\n", "p: [^]u8\nq: []const u8\nr: ^const T\n");
-    try expect_format(t, "p : ? [ ^ ] u8\nq : [] ? u8\n", "p: ?[^]u8\nq: []?u8\n");
-    try expect_format(t, "r : IoError ! usize\ns : E ! ? ^ T\n", "r: IoError!usize\ns: E!?^T\n");
+    try expect_format(t, "x : ^ T;\ny: [ ] u8;\nz:[ 4 ]u8\n", "x: ^T;\ny: []u8;\nz: [4]u8\n");
+    try expect_format(t, "p : [ ^ ] u8;\nq : [] const u8;\nr : ^ const T\n", "p: [^]u8;\nq: []const u8;\nr: ^const T\n");
+    try expect_format(t, "p : ? [ ^ ] u8;\nq : [] ? u8\n", "p: ?[^]u8;\nq: []?u8\n");
+    try expect_format(t, "r : IoError ! usize;\ns : E ! ? ^ T\n", "r: IoError!usize;\ns: E!?^T\n");
     try expect_format(t, "f :: fn ( ) -> IoError ! ( ) { }\n", "f :: fn() -> IoError!() {}\n");
     try expect_format(t, "g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n");
     try expect_format(t, "h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n");
-    try expect_format(t, "x = f ( ) !\ny = z ^ . w\n", "x = f()!\ny = z^.w\n");
+    try expect_format(t, "x = f ( ) !;\ny = z ^ . w\n", "x = f()!;\ny = z^.w\n");
     return
 }
 

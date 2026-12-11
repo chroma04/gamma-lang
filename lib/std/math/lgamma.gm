@@ -18,7 +18,7 @@
 // at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy,
 // modify, and distribute this software is freely granted, provided that this
 // notice is preserved.
-// syntax: revised
+
 LGM_A0 :: 7.72156649015328655494e-02
 LGM_A1 :: 3.22467033424113591611e-01
 LGM_A2 :: 6.73523010531292681824e-02

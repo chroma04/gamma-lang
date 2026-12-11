@@ -83,4 +83,3 @@ main :: fn() needs Alloc + Out {
     _ = block_value(true);
     free_of_a_local()
 }
-// syntax: revised

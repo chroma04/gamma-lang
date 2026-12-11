@@ -33,8 +33,8 @@ Struct layout is C's: fields in declaration order, each aligned to its own align
 
 ```gamma
 DivT :: struct {
-    quot: c.c_int
-    rem: c.c_int
+    quot: c.c_int,
+    rem: c.c_int,
 }
 
 libc :: foreign "c" {
@@ -42,7 +42,7 @@ libc :: foreign "c" {
 }
 
 div_demo :: fn() -> c.c_int {
-    d := libc.div(17, 5)      // d.quot is 3, d.rem is 2
+    d := libc.div(17, 5);     // d.quot is 3, d.rem is 2
     return d.quot + d.rem
 }
 ```
@@ -68,8 +68,8 @@ libc :: foreign "c" {
 
 ```gamma
 main :: fn() needs Sys {
-    _ = libc.puts(c"hello from C")          // the result must be dealt with: here, discarded
-    n: c.c_int = 42
+    _ = libc.puts(c"hello from C");         // the result must be dealt with: here, discarded
+    n: c.c_int = 42;
     _ = libc.printf(c"%d\n", n)
 }
 ```
@@ -80,7 +80,7 @@ Narrowing at the boundary is never implicit. A Gamma `usize` length does not bec
 
 ```gamma
 c_len :: fn(n: usize) -> c.c_uint {
-    return n.checked(c.c_uint) else trap("length does not fit")
+    return n.checked(c.c_uint) or trap("length does not fit")
 }
 ```
 
@@ -92,15 +92,15 @@ A function pointer can be passed to C when its signature is C-compatible and its
 
 ```gamma
 cmp_i32 :: fn(a, b: rawptr) -> c.c_int {
-    x := a.cast(^const i32)^                // rawptr -> ^const i32, then dereference
-    y := b.cast(^const i32)^
+    x := a.cast(^const i32)^;               // rawptr -> ^const i32, then dereference
+    y := b.cast(^const i32)^;
     if x < y { return -1 }
     if x > y { return 1 }
     return 0
 }
 
 sort_with_c :: fn() needs Sys {
-    nums := [_]i32(5, 3, 9, 1)
+    nums := [_]i32(5, 3, 9, 1);
     libc.qsort(&nums, nums.len, @size_of(i32), cmp_i32)
 }
 ```
@@ -124,7 +124,7 @@ The result shares memory with the C string; nothing is copied. `print` shows a `
 ```gamma
 #export("gm_checksum")
 checksum :: fn(data: [^]const u8, len: usize) -> u32 {
-    sum: u32 = 0
+    sum: u32 = 0;
     for i in 0..len {
         sum = sum +% u32(data[i])       // unchecked many-pointer indexing: C vouches for len
     }
@@ -171,12 +171,12 @@ Attributes adjust struct layout. They are written directly before the `struct` k
 
 ```gamma
 WireHeader :: #packed struct {          // no padding, alignment 1
-    tag: u8
-    length: u32
+    tag: u8,
+    length: u32,
 }
 
 Page :: #align(4096) struct {           // raise the alignment
-    bytes: [4096]u8
+    bytes: [4096]u8,
 }
 
 @static_assert(@size_of(WireHeader) is 5, "the wire header is five bytes")
@@ -193,13 +193,13 @@ C bit-fields have implementation-defined layout. Gamma's `#bits(U)` struct packs
 
 ```gamma
 Mode :: #bits(u16) struct {
-    read, write, exec: bool             // 1 bit each
-    kind: u4
-    _: u9                               // explicit padding (zero when constructed)
+    read, write, exec: bool,             // 1 bit each
+    kind: u4,
+    _: u9,                               // explicit padding (zero when constructed)
 }
 
 mode_demo :: fn() -> u16 {
-    m := Mode(read: true, write: true, exec: false, kind: 3)
+    m := Mode(read: true, write: true, exec: false, kind: 3);
     return u16(m)                       // 27: bits 0 and 1, and 3 in bits 3 to 6
 }
 ```
@@ -211,13 +211,13 @@ The field widths must add up to the width of `U`. The struct has the size and al
 `#c_union union { ... }` is C's `union`: all fields at offset 0, no tag, and no `match`. It is built with exactly one named field, and reading another field reinterprets the bytes:
 
 ```gamma
-Word :: #c_union union {
-    as_u32: u32
-    as_f32: f32
+Word :: union {
+    as_u32: u32,
+    as_f32: f32,
 }
 
 float_bits :: fn(x: f32) -> u32 {
-    w := Word(as_f32: x)
+    w := Word(as_f32: x);
     return w.as_u32
 }
 ```
@@ -232,7 +232,7 @@ Top-level bindings are immutable. Mutable static storage exists only through `#g
 #global request_count: u32 = 0
 
 next_request :: fn() -> u32 needs Sys {
-    request_count += 1
+    request_count += 1;
     return request_count
 }
 ```
@@ -282,12 +282,12 @@ Memory-mapped I/O needs loads and stores that the compiler may not elide, merge 
 UART_BASE :: usize(0x1000_0000)
 
 uart_ready :: fn() -> bool needs Sys {
-    status := UART_BASE.to_ptr(^const u32) else return false
+    status := UART_BASE.to_ptr(^const u32) or return false;
     return @volatile_load(status) & 1 is 1
 }
 
 uart_write :: fn(byte: u8) needs Sys {
-    data := (UART_BASE + 4).to_ptr(^u32) else return
+    data := (UART_BASE + 4).to_ptr(^u32) or return;
     @volatile_store(data, u32(byte))
 }
 ```
@@ -296,8 +296,8 @@ uart_write :: fn(byte: u8) needs Sys {
 
 ```gamma
 add :: fn(a, b: u32) -> u32 needs Sys {
-    r := a
-    @asm("addl %1, %0", ("+r", &r), ("r", b), "cc")   // x86-64
+    r := a;
+    @asm("addl %1, %0", ("+r", &r), ("r", b), "cc");  // x86-64
     return r
 }
 
@@ -330,12 +330,12 @@ kernel_main :: fn() needs Sys + Alloc {
         write(bytes) => {
             for b in bytes { hw.uart_putc(b) }
         }
-    }
-    store: [4096]u8 = ---
-    fb := fixed_buffer.over(store[..])
+    };
+    store: [4096]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
     with uart, fb.allocator() {
-        names := list(string)
-        _ = names.push("boot")
+        names := list(string);
+        _ = names.push("boot");
         print("hello from {} ({} entries)\n", "the kernel", names.len)
     }
 }

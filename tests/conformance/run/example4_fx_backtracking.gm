@@ -230,4 +230,3 @@ main :: fn() needs Out {
     sudoku_demo();
     misc_demo()
 }
-// syntax: revised

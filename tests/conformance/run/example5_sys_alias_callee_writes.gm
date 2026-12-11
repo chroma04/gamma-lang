@@ -108,4 +108,3 @@ main :: fn() needs Out + Sys {
     dr := defer_ret();
     print("defer2 {}\n", dr.a[0])
 }
-// syntax: revised

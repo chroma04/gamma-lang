@@ -8,4 +8,3 @@ main :: fn() needs Out {
     print("{}\n", name_of(Box(i64)));
     print("{}\n", @type_name(Box(u8)))
 }
-// syntax: revised

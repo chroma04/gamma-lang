@@ -70,4 +70,3 @@ main :: fn() needs Out {
     }
     print("{}\n", y)
 }
-// syntax: revised

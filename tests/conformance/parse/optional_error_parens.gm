@@ -7,4 +7,3 @@ g :: fn() -> ?(E!u8) { return null }
 h :: fn() -> (?E)!u8 { return 1 }
 k :: fn() -> E!?u8 { return null }
 X :: ?E!u8                          //~ ERROR an optional error type needs parentheses
-// syntax: revised

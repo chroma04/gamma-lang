@@ -1,6 +1,6 @@
 // Type literals (`struct`, `union`, `effect`), handler literals and foreign blocks: the
 // constructs whose bodies are written between braces.
-// syntax: revised
+
 /// `(` params `)` after `struct`, `union` or `effect`: every parameter is compile-time and
 /// written with `:`.
 parse_decl_params :: fn(p: ^Parser) -> Abort![]ast.Param needs Alloc {
@@ -22,14 +22,15 @@ members :: fn(p: ^Parser, what: string, body: fn() -> Abort!() needs Alloc) need
     old := p.set_restr(Restr());
     defer p.restr = old;
     while true {
-        p.skip_newlines();
         if p.eat(.RBrace) { break }
         if p.at_eof() {
             _ = p.expected(str.format("`}}` to close the {}", what));
             break
         }
         before := p.pos;
-        if body() is !_ { p.recover_to_stmt_end() }
+        if body() is !_ {
+            p.recover_from(before, true)
+        }
         if p.pos is before { _ = p.bump() }
     }
 }
@@ -56,12 +57,8 @@ parse_struct_members :: fn(p: ^Parser) -> []ast.StructMember needs Alloc {
     p.members("struct body", fn() -> Abort!() needs Alloc {
         m := try p.parse_struct_member();
         out.push(m);
-        if p.revised {
-            // A `when` member is block-like (§2.8).
-            p.end_member(.Comma, m is .When(_), "the field")
-        } else if not p.eat(.Comma) {
-            p.expect_terminator("the field")
-        }
+        // A `when` member is block-like (§2.8).
+        p.end_member(.Comma, m is .When(_), "the field");
         return
     });
     return out.items
@@ -121,72 +118,6 @@ paren_is_param_list :: fn(p: ^const Parser) -> bool {
         k += 1
     }
     return k > 1 and p.nth(k) in (.Punct(.Colon), .Punct(.ColonColon))
-}
-
-parse_union_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
-    try p.deny_in_head("a union literal");
-    start := p.lo();
-    _ = p.bump();
-    tag_type: ?^ast.Expr = null;
-    params: ?[]ast.Param = null;
-    if p.at(.LParen) {
-        if p.paren_is_param_list() {
-            params = try p.parse_decl_params()
-        } else {
-            _ = p.bump();
-            tag_type = box(try p.parse_type_in(Restr()));
-            _ = try p.expect(.RParen, "to close the tag type")
-        }
-    }
-    where_ := try p.parse_where_opt();
-    _ = try p.expect(.LBrace, "to begin the union body");
-    ms := p.parse_union_members();
-    whole := p.span_from(start);
-    return p.mk_expr(.Union(new(ast.UnionLit(tag_type: tag_type, params: params, where_: where_, members: ms, span: whole))), whole)
-}
-
-/// The variants after `{`, through the closing `}`, separated by commas or newlines.
-parse_union_members :: fn(p: ^Parser) -> []ast.UnionMember needs Alloc {
-    out := list(ast.UnionMember);
-    p.members("union body", fn() -> Abort!() needs Alloc {
-        out.push(try p.parse_union_member());
-        sep := p.eat(.Comma);
-        while p.at_newline() {
-            _ = p.bump();
-            sep = true
-        }
-        if not sep and not p.at(.RBrace) and not p.at_eof() {
-            _ = p.expected("`,` or a newline after the variant");
-            p.recover_to_stmt_end()
-        }
-        return
-    });
-    return out.items
-}
-
-parse_union_member :: fn(p: ^Parser) -> Abort!ast.UnionMember needs Alloc {
-    start := p.lo();
-    if p.eat_kw(.When) {
-        cond := box(try p.parse_head_expr());
-        _ = try p.expect(.LBrace, "to begin the `when` block");
-        then := p.parse_union_members();
-        else_: ?[]ast.UnionMember = null;
-        if p.eat_kw(.Else) {
-            _ = try p.expect(.LBrace, "after `else`");
-            else_ = p.parse_union_members()
-        }
-        return ast.UnionMember.When(ast.MemberWhen(ast.UnionMember)(cond: cond, then: then, else_: else_, span: p.span_from(start)))
-    }
-    if p.eat(.DotDot) {
-        ty := box(try p.parse_type());
-        return ast.UnionMember.Spread(ast.Spread(ty: ty, span: p.span_from(start)))
-    }
-    name := try p.parse_decl_ident("a variant name");
-    payload: ?^ast.Expr = null;
-    if p.eat(.Colon) { payload = box(try p.parse_type()) }
-    value: ?^ast.Expr = null;
-    if p.eat(.Assign) { value = box(try p.parse_expr()) }
-    return ast.UnionMember.Variant(ast.Variant(name: name, payload: payload, value: value, span: p.span_from(start)))
 }
 
 // ----- effect -----
@@ -277,7 +208,7 @@ parse_clause :: fn(p: ^Parser) -> Abort!ast.Clause needs Alloc {
     _ = try p.expect(.RParen, "to close the clause parameters");
     _ = try p.expect(.FatArrow, "after the clause parameters");
     p.item_block_like = p.starts_block_like();
-    body := try (if p.revised { p.parse_seq_expr() } else if p.at(.LBrace) { p.parse_block_expr() } else { p.parse_expr() });
+    body := try p.parse_seq_expr();
     return ast.Clause(name: name, params: params.items, body: box(body), span: p.span_from(start))
 }
 

@@ -50,4 +50,3 @@ main :: fn() needs Out {
     small: [three()]u8 = [3]u8(..9);
     print("{} {}\n", buf.len, small)
 }
-// syntax: revised

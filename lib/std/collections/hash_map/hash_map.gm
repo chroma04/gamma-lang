@@ -4,13 +4,13 @@
 //! hm :: import "std/collections/hash_map"
 //!
 //! test "a hash map" {
-//!     ages := hm.hash_map(string, u32)            // captures the current allocator
-//!     defer ages.deinit()
-//!     ages.put("ada", 36)
-//!     expect_eq(ages.get("ada"), 36)
-//!     e := ages.entry("bob", 0)               // stores 0 if "bob" is absent
-//!     e.value^ += 1
-//!     total: u32 = 0
+//!     ages := hm.hash_map(string, u32);           // captures the current allocator
+//!     defer ages.deinit();
+//!     ages.put("ada", 36);
+//!     expect_eq(ages.get("ada"), 36);
+//!     e := ages.entry("bob", 0);              // stores 0 if "bob" is absent
+//!     e.value^ += 1;
+//!     total: u32 = 0;
 //!     for kv in ages.entries() { total += kv.value }  // in no particular order
 //!     expect_eq(total, 37)
 //! }
@@ -52,7 +52,7 @@
 //! Each map stores a seed chosen at construction without performing effects; copies of the
 //! map keep it. The table uses open addressing with linear probing; lookups, insertions
 //! and removals take expected constant time.
-// syntax: revised
+
 /// A map from `K` to `V`. `hash` and `eq` default to `@hash` and `is` (`null`).
 pub HashMap :: core.map.HashMap
 

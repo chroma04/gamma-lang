@@ -10,11 +10,11 @@ A call is evaluated at compile time if the callee is a Gamma function with an **
 
 ```gamma
 crc_table :: fn(poly: u32) -> [256]u32 {
-    table: [256]u32 = ---
-    n: u32 = 0
+    table: [256]u32 = ---;
+    n: u32 = 0;
     while n < 256 {
-        c := n
-        k: u32 = 0
+        c := n;
+        k: u32 = 0;
         while k < 8 {
             if c & 1 is 1 {
                 c = (c >> 1) ~ poly
@@ -23,7 +23,7 @@ crc_table :: fn(poly: u32) -> [256]u32 {
             }
             k += 1
         }
-        table[n] = c
+        table[n] = c;
         n += 1
     }
     return table
@@ -32,9 +32,9 @@ crc_table :: fn(poly: u32) -> [256]u32 {
 CRC_TABLE :: crc_table(0xEDB88320)
 
 crc32 :: fn(data: []const u8) -> u32 {
-    crc: u32 = 0xFFFFFFFF
+    crc: u32 = 0xFFFFFFFF;
     for b in data {
-        idx := (crc ~ u32(b)) & 0xFF
+        idx := (crc ~ u32(b)) & 0xFF;
         crc = (crc >> 8) ~ CRC_TABLE[idx]
     }
     return crc ~ 0xFFFFFFFF
@@ -66,9 +66,9 @@ It is *opportunistic* for an immutable local `x :: e` whose initializer is a con
 LINE_MAX :: 256                          // an untyped constant, used as an array length
 
 lookup_demo :: fn() -> u32 {
-    buf: [LINE_MAX]u8 = ---              // array length: required at compile time
-    table :: crc_table(0x82F63B78)       // opportunistic: computed now if it fits the budget
-    buf[0] = 1
+    buf: [LINE_MAX]u8 = ---;             // array length: required at compile time
+    table :: crc_table(0x82F63B78);      // opportunistic: computed now if it fits the budget
+    buf[0] = 1;
     return table[1] +% u32(buf[0])
 }
 ```
@@ -79,13 +79,13 @@ Such a local constant is not second-rate: wherever a compile-time value is neede
 square :: fn(x: usize) -> usize => x * x
 
 local_demo :: fn() -> usize {
-    K :: 4
-    S :: square(3)
-    Row :: [K]u16                        // a local type alias built from a local constant
-    @static_assert(K is 4, "K is four")
-    grid := [S]bool(fill: true)          // array length from a computed constant
-    row: Row = Row(fill: 2)
-    total := grid.len + row.len          // 9 + 4
+    K :: 4;
+    S :: square(3);
+    Row :: [K]u16;                       // a local type alias built from a local constant
+    @static_assert(K is 4, "K is four");
+    grid := [S]bool(..true);         // array length from a computed constant
+    row: Row = Row(..2);
+    total := grid.len + row.len;         // 9 + 4
     when K is 4 { total += 1 }
     return total                         // 14
 }
@@ -133,15 +133,15 @@ Values of type `type`, effect types, modules and untyped constants exist only at
 At the top level, `when` does not introduce a scope. The declarations in the taken branch are declared in the surrounding module as if you had written them there:
 
 ```gamma
-when target.os is .Windows {
+when @target.os is .Windows {
     PATH_SEP :: '\\'
 } else {
     PATH_SEP :: '/'
 }
 
-when target.ptr_bits is 64 {
+when @target.ptr_bits is 64 {
     Word :: u64
-} else when target.ptr_bits is 32 {
+} else when @target.ptr_bits is 32 {
     Word :: u32
 } else {
     @compile_error("unsupported pointer width")
@@ -152,14 +152,14 @@ when target.ptr_bits is 64 {
 
 ```gamma
 Stats :: struct {
-    hits: u32 = 0
-    when target.mode is .Debug {
-        trace: u32 = 0               // this field exists only in Debug builds
+    hits: u32 = 0,
+    when @target.mode is .Debug {
+        trace: u32 = 0,               // this field exists only in Debug builds
     }
 }
 
 mode_demo :: fn() needs Out {
-    when target.mode is .Fast {
+    when @target.mode is .Fast {
         print("checks are off\n")
     } else {
         print("checks are on\n")
@@ -185,10 +185,10 @@ A `when` condition may not depend on a type parameter or compile-time value para
 
 ```gamma
 Header :: struct {
-    magic: u32
-    version: u16
-    flags: u16
-    length: u64
+    magic: u32,
+    version: u16,
+    flags: u16,
+    length: u64,
 }
 
 @static_assert(@size_of(Header) is 16, "Header must match the on-disk format")

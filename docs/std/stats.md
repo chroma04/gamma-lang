@@ -10,13 +10,13 @@ distribution's CDF and quantile function for confidence intervals.
 stats :: import "std/stats"
 
 test "summary and quantiles" {
-    xs := [_]f64(4, 1, 3, 2, 5)
-    s := stats.summarize(xs[..])
-    expect_eq(s.count, 5)
-    expect_eq(s.mean(), 3.0)
-    expect_eq(s.variance(), 2.5)                 // the sample variance, n - 1
-    xs[..].sort()
-    expect_eq(stats.median(xs[..]), 3.0)
+    xs := [_]f64(4, 1, 3, 2, 5);
+    s := stats.summarize(xs[..]);
+    expect_eq(s.count, 5);
+    expect_eq(s.mean(), 3.0);
+    expect_eq(s.variance(), 2.5);                // the sample variance, n - 1
+    xs[..].sort();
+    expect_eq(stats.median(xs[..]), 3.0);
     expect_eq(stats.quantile(xs[..], 0.25), 2.0)
 }
 ```
@@ -34,9 +34,9 @@ rather than NaN; a NaN in the data gives NaN results.
 
 ```gamma
 Summary :: struct {
-    pub count: u64 = 0
-    pub min: f64 = 0
-    pub max: f64 = 0
+    pub count: u64 = 0,
+    pub min: f64 = 0,
+    pub max: f64 = 0,
     // private fields omitted
 }
 ```
@@ -52,8 +52,8 @@ Fields:
 
 ```gamma
 Line :: struct {
-    pub slope: f64
-    pub intercept: f64
+    pub slope: f64,
+    pub intercept: f64,
 }
 ```
 

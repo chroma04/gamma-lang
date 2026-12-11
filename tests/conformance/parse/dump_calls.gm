@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // 11.3-11.4, A.7 rule 7: arguments, spreads, indexing and slicing.
-// syntax: revised
+
 c1 :: f()
 c2 :: f(a)
 c3 :: f(a,)

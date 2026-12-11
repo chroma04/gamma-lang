@@ -16,4 +16,3 @@ main :: fn() {
     ctl := add(1, 2);                       //~ ERROR `ctl` is a keyword and cannot be used as a name
     _ = ctl
 }
-// syntax: revised

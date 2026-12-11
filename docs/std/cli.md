@@ -15,16 +15,16 @@ main :: fn() needs Out {
     opts := [_]cli.Opt(
         cli.Opt(short: 'v', long: "verbose", help: "print more"),
         cli.Opt(short: 'o', long: "output", value: "file", help: "where to write"),
-    )
+    );
     // A program reads `Env.args()[1..]`; this one parses a fixed command line.
-    args := [_]string("-v", "--output=a.txt", "in.txt", "-q", "-o")
+    args := [_]string("-v", "--output=a.txt", "in.txt", "-q", "-o");
     for a in cli.parse(args[..], opts[..]) {
         match a {
-            .Opt(o) => print("option {}={}\n", opts[o.index].long, o.value)
-            .Pos(p) => print("file {}\n", p)
-            .Unknown(u) => print("unknown {}\n", u)
-            .MissingValue(i) => print("{} needs a value\n", opts[i].long)
-            .UnexpectedValue(i) => print("{} takes no value\n", opts[i].long)
+            .Opt(o) => print("option {}={}\n", opts[o.index].long, o.value),
+            .Pos(p) => print("file {}\n", p),
+            .Unknown(u) => print("unknown {}\n", u),
+            .MissingValue(i) => print("{} needs a value\n", opts[i].long),
+            .UnexpectedValue(i) => print("{} takes no value\n", opts[i].long),
         }
     }
 }
@@ -50,10 +50,10 @@ bundle (`-ofile`) or else the next argument (`-o file`).
 
 ```gamma
 Opt :: struct {
-    pub short: u8 = 0
-    pub long: string = ""
-    pub value: string = ""
-    pub help: string = ""
+    pub short: u8 = 0,
+    pub long: string = "",
+    pub value: string = "",
+    pub help: string = "",
 }
 ```
 
@@ -71,8 +71,8 @@ Fields:
 
 ```gamma
 Command :: struct {
-    pub name: string
-    pub help: string = ""
+    pub name: string,
+    pub help: string = "",
 }
 ```
 
@@ -87,11 +87,11 @@ option table.
 
 ```gamma
 Arg :: enum {
-    Opt(index: usize, value: string)
-    Pos(string)
-    Unknown(string)
-    MissingValue(usize)
-    UnexpectedValue(usize)
+    Opt(index: usize, value: string),
+    Pos(string),
+    Unknown(string),
+    MissingValue(usize),
+    UnexpectedValue(usize),
 }
 ```
 

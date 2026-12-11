@@ -1,5 +1,5 @@
 // Roots and norms: cbrt and hypot (fdlibm / FreeBSD msun).
-// syntax: revised
+
 CBRT_B1 :: u32(715094163)
 CBRT_B2 :: u32(696219795)
 CBRT_P0 :: 1.87595182427177009643

@@ -15,4 +15,3 @@ main :: fn() needs Out {
     print("{}\n", v.x);
     print("{}\n", pick(fl))
 }
-// syntax: revised

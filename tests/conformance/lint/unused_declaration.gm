@@ -1,6 +1,6 @@
 // Private top-level declarations nothing refers to are reported.
 //! stage: lint
-// syntax: revised
+
 helper :: fn() -> u32 => 1 //~ WARNING [unused-declaration]
 LIMIT :: 10 //~ WARNING [unused-declaration]
 Thing :: struct { a: u32 } //~ WARNING [unused-declaration]

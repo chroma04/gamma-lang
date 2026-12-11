@@ -8,7 +8,7 @@
 //! order of the files, then of the declarations, with the branches of `when`s after the
 //! rest). It decides the order of the source files, and with it the order of the
 //! diagnostics.
-// syntax: revised
+
 ast :: import "../ast"
 diag :: import "../diag"
 fs :: import "std/fs"
@@ -343,7 +343,6 @@ parse_text :: fn(l: ^Loader, name, text: string) -> ast.File needs Alloc {
     id := l.sm.add(name, text);
     lexed := if l.recover { syntax.lex_recovering(id, text, l.diags) } else { syntax.lex(id, text, l.diags) };
     tree := parse.parse_file(id, &lexed, l.ids, l.diags);
-    l.sm.files[id].revised = lexed.revised;
     if keep? := l.parsed { keep.push(Parsed(file: id, tokens: lexed.tokens.items, tree: tree)) }
     return tree
 }

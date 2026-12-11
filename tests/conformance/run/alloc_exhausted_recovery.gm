@@ -51,4 +51,3 @@ main :: fn() needs Alloc + Out {
     print("large scratch ran out: {}\n", out_of_memory(fn() { _ = scratch(&log, 100) }));
     for line in log.lines[..log.n] { print("{}\n", line) }
 }
-// syntax: revised

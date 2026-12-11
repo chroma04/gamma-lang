@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 11.6: second-class functions and effect polymorphism.
-// syntax: revised
+
 retry :: fn(times: u32, op: fn() -> IoError!()) -> IoError!() {
     for _ in 1..times { if op() is not !_ { return () } }
     return op()                         // last attempt: its error is ours

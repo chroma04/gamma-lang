@@ -28,4 +28,3 @@ WHOLE :: [_]i64(1, 2)
 KEPT :: [_]i64(1, 2)[..]   //~ ERROR does not outlive compile-time evaluation
 SLICED :: WHOLE[..]
 main :: fn() { _ = SLICED }
-// syntax: revised

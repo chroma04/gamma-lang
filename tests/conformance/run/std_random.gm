@@ -158,4 +158,3 @@ main :: fn() needs Out + Rand {
     t := random.from_rand();
     print("from_rand differ: {}\n", random.next(&s) is not random.next(&t))
 }
-// syntax: revised

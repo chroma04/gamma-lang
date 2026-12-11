@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 16: generic functions, constraints, generic types, compile-time value parameters.
-// syntax: revised
+
 max :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
     best := try xs.get(0);
     for x in xs { if x > best { best = x } }

@@ -1,0 +1,60 @@
+// Declarations: enums with payloads (§5.11), untagged unions
+// (§5.11.1), comma-separated fields, operations and clauses, typed constants (§4.1),
+// stacked match alternatives and `where` guards (§8.6), `resume(k, v)` and `@target`.
+
+Shape :: enum {
+    Circle(f64),
+    Rect(w: f64, h: f64),
+    Line(f64, f64),
+    Empty,
+}
+
+Day :: enum u8 { Mon, Tue = 4, Sat, Sun }
+
+Word :: union { u: u32, f: f32 }
+
+Point :: struct {
+    x, y: i32,
+    z: i32 = 7,
+}
+
+LIMIT: u32 : 10
+
+Ask :: effect {
+    ask: ctl(q: i32) -> i32,
+    note: fn(msg: string),
+}
+
+area :: fn(s: Shape) -> f64 => match s {
+    .Circle(r) => 3.0 * r * r,
+    .Rect(w, h) where w is h => w * w,
+    .Rect(w, h) => w * h,
+    .Line(a, b) => a + b,
+    .Empty => 0.0,
+}
+
+kind :: fn(d: Day) -> string => match d {
+    .Sat => .Sun => "weekend",
+    _ => "weekday",
+}
+
+work :: fn() -> i32 needs Ask {
+    Ask.note("asking");
+    Ask.ask(1) + Ask.ask(2)
+}
+
+main :: fn() needs Out + Alloc {
+    print("{} {} {} {}\n", area(.Circle(1.0)), area(.Rect(w: 2.0, h: 3.0)), area(.Line(1.0, 2.0)), area(.Empty));
+    print("{} {} {}\n", kind(.Sat), kind(.Mon), u8(Day.Sat));
+    w := Word(u: 0x3f80_0000);
+    p := Point(x: 1, y: 2);
+    print("{} {} {} {} {}\n", w.f, LIMIT, p.x, p.y, p.z);
+    stack: [65536]u8 = ---;
+    h :: handler Ask {
+        ask(q, k) => resume(k, q * 10),
+        note(m) => print("note: {}\n", m),
+    };
+    r := with h on stack[..] { work() };
+    print("r {}\n", r);
+    print("{}\n", @target.ptr_bits >= 32)
+}

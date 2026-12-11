@@ -15,10 +15,10 @@ slice written; each kind of output has a constant giving a size that always suff
 time :: import "std/time"
 
 test "dates and times" {
-    t := time.from_unix(1_715_938_200 * 1_000_000_000)     // time.now() needs Clock
-    buf: [time.RFC3339_LEN]u8 = ---
-    expect_eq(time.format_rfc3339(t, buf[..]), "2024-05-17T09:30:00Z")
-    d := ok(time.parse_date("2024-02-29"))
+    t := time.from_unix(1_715_938_200 * 1_000_000_000);    // time.now() needs Clock
+    buf: [time.RFC3339_LEN]u8 = ---;
+    expect_eq(time.format_rfc3339(t, buf[..]), "2024-05-17T09:30:00Z");
+    d := ok(time.parse_date("2024-02-29"));
     expect_eq(time.add_months(d, 12), time.Date(year: 2025, month: 2, day: 28))
 }
 ```
@@ -29,9 +29,9 @@ test "dates and times" {
 
 ```gamma
 Date :: struct {
-    pub year: i32
-    pub month: u8
-    pub day: u8
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
 }
 ```
 
@@ -47,11 +47,11 @@ Fields:
 
 ```gamma
 DateTime :: struct {
-    pub date: Date
-    pub hour: u8
-    pub minute: u8
-    pub second: u8
-    pub nanosecond: u32
+    pub date: Date,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub nanosecond: u32,
 }
 ```
 
@@ -70,13 +70,13 @@ Fields:
 
 ```gamma
 Weekday :: enum {
-    Monday
-    Tuesday
-    Wednesday
-    Thursday
-    Friday
-    Saturday
-    Sunday
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
 }
 ```
 
@@ -86,8 +86,8 @@ A day of the week.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
-    Range(usize)
+    Syntax(usize),
+    Range(usize),
 }
 ```
 

@@ -8,7 +8,7 @@
 //! network, with no threads and no real sockets.
 //!
 //! Run from the examples/ directory:  gamma run echo.gm      (or: gamma test echo.gm)
-// syntax: revised
+
 net :: import "std/net"
 thread :: import "std/thread"
 ascii :: import "std/ascii"

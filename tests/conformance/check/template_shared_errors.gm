@@ -23,4 +23,3 @@ main :: fn() needs Out + Alloc {
     note("{}\n", 6);
     note("{} {}\n", 7)            //~ ERROR the template has 2 placeholders, but 1 value is given (in an instantiation used here)
 }
-// syntax: revised

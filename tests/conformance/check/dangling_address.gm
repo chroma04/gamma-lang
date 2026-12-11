@@ -44,4 +44,3 @@ main :: fn() needs Out + Sys {
     _ = wrapped(nodes[0]);
     print("{} {} {}\n", first.v, last is null, h.p is null)
 }
-// syntax: revised

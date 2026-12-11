@@ -6,16 +6,16 @@
 //! crc32 :: import "std/hash/crc32"
 //!
 //! test "crc32" {
-//!     c := crc32.init()
-//!     c.update("1234")
-//!     c.update("56789")
-//!     expect_eq(c.final(), 0xcbf43926)
+//!     c := crc32.init();
+//!     c.update("1234");
+//!     c.update("56789");
+//!     expect_eq(c.final(), 0xcbf43926);
 //!     expect_eq(crc32.checksum("123456789"), 0xcbf43926)     // the same in one call
 //! }
 //! ```
 //!
 //! A checksum detects accidental changes; it says nothing about deliberate ones.
-// syntax: revised
+
 /// The running state of a checksum over the bytes given to `update` so far.
 pub Crc32 :: struct {
     state: u32,

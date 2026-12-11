@@ -8,18 +8,18 @@ A map that keeps its keys in order, as a B-tree.
 om :: import "std/collections/ordered_map"
 
 test "an ordered map" {
-    m := om.ordered_map(string, u32)              // keys ordered by `<`
-    defer m.deinit()
-    m.put("pear", 3)
-    m.put("apple", 5)
-    m.put("fig", 1)
-    keys := list(string)
-    defer keys.deinit()
+    m := om.ordered_map(string, u32);             // keys ordered by `<`
+    defer m.deinit();
+    m.put("pear", 3);
+    m.put("apple", 5);
+    m.put("fig", 1);
+    keys := list(string);
+    defer keys.deinit();
     for e in m.entries() { keys.push(e.key) }    // apple, fig, pear
-    expect_eq(keys.items, [_]string("apple", "fig", "pear")[..])
-    n: usize = 0
+    expect_eq(keys.items, [_]string("apple", "fig", "pear")[..]);
+    n: usize = 0;
     for e in m.range("b", null) { n += 1 }        // keys from "b" on
-    expect_eq(n, 2)
+    expect_eq(n, 2);
     expect_eq(m.first()?.value, 5)                // (key: "apple", value: 5)
 }
 ```

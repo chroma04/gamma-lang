@@ -23,7 +23,7 @@
 //! Lowering is total: an expression it cannot lower (one left over from generic checking)
 //! becomes `Tir`, which both back ends report as an internal error. `Func.escapes` counts
 //! them.
-// syntax: revised
+
 arena :: import "std/arena"
 bigint :: import "../bigint"
 ratio :: import "../ratio"

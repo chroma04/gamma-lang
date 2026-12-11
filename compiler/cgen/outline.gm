@@ -18,7 +18,7 @@
 // end, the function's return): the helper returns a number for that label instead, and
 // the caller jumps there. Only `jump` emits such jumps, so it decides which ones leave the
 // helper.
-// syntax: revised
+
 /// The size of a function body, in expression nodes, above which its long blocks are split
 /// into helpers. The largest functions of ordinary programs stay below it.
 LONG_BODY :: u32(1500)

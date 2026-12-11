@@ -11,7 +11,7 @@
 //!
 //! Concurrent builds may compile the same object at once: each writes a file of its own and
 //! renames it into place, so a reader never sees a partial object.
-// syntax: revised
+
 arena :: import "std/arena"
 cgen :: import "../cgen"
 fs :: import "std/fs"

@@ -1,6 +1,6 @@
 //! The path of the running executable, which is where an installed gamma finds its
 //! libraries.
-// syntax: revised
+
 /// The path of the running executable. The system is asked first, so that the answer is
 /// the real file whatever the working directory is and however the program was started
 /// (through `PATH`, through a link); if it cannot say, this is the first argument, looked

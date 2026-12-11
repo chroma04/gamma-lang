@@ -9,4 +9,3 @@ u129 :: 6
 u0 :: 7
 
 main :: fn() {}
-// syntax: revised

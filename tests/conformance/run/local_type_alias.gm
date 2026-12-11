@@ -23,4 +23,3 @@ main :: fn() needs Out {
     xs := [3]u8(1, 2, 3);
     print("{} {} {} {} {} {}\n", y, b, q.x, w, @type_name(T), sum(xs[..]))
 }
-// syntax: revised

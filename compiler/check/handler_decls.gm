@@ -1,7 +1,7 @@
 // Handler declarations `handler E for T needs A { … }` (§12.6): declared before the
 // function bodies are checked, so that `with` finds them, and their clauses checked
 // after. A declaration for a generic type is a template, instantiated per type.
-// syntax: revised
+
 /// Declares the handler declarations of the program and of the libraries it uses.
 declare_handlers :: fn(s: ^Sema) needs Load {
     // A compile-time evaluation may need them before the bodies are checked.
@@ -413,9 +413,18 @@ missing_decl_clause :: fn(s: ^Sema, h: ^const ast.HandlerDecl, eref: ^const type
         eff := s.effects[eref.eff].name;
         clause := str.format("{}({}) => {}.{}({})", o.name, params, eff, o.name, args);
         d.add_note("this handler needs the effect itself, so the clause can pass the operation on to the handler outside");
-        // Before the closing `}` of the declaration.
+        // Before the closing `}` of the declaration, after a `,` ending the last clause.
         end := source.Span(file: h.span.file, lo: h.span.hi - 1, hi: h.span.hi - 1);
-        d.add_fix(str.format("pass it on: `{}`", clause), end, str.format("    {}\n", clause))
+        edits := list(diag.Edit);
+        text := s.l.sm.files[h.span.file].text;
+        last := usize(end.lo);
+        while last > 0 and text[last - 1] in (' ', '\t', '\n', '\r') { last -= 1 }
+        if last > 0 and text[last - 1] not in (',', '{') {
+            at := last.to(u32);
+            edits.push(diag.Edit(span: source.Span(file: h.span.file, lo: at, hi: at), text: ","))
+        }
+        edits.push(diag.Edit(span: end, text: str.format("    {},\n", clause)));
+        d.add_fix_edits(str.format("pass it on: `{}`", clause), edits.items)
     }
     s.emit(d)
 }

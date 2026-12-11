@@ -58,4 +58,3 @@ main :: fn() needs Out {
     print("{} {}\n", math.div_floor(u128(0xffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff), 1000), math.mod_floor(usize(17), 5));
     print("{} {}\n", math.div_floor(i32(-2147483647) - 1, 1), math.mod_floor(i32(-2147483647) - 1, 2147483647))
 }
-// syntax: revised

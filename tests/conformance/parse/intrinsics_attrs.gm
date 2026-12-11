@@ -1,6 +1,6 @@
 //! stage: parse
 // Spec 19.5-19.6, 20: intrinsics and attributes.
-// syntax: revised
+
 f :: fn(p: ^u32, q: ^const u32) {
     x := @volatile_load(q);
     @volatile_store(p, 5);

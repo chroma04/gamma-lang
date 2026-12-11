@@ -1,5 +1,5 @@
 // The token dump of `gamma lex`: one line per token, `line:col kind [payload]`.
-// syntax: revised
+
 /// Appends the dump of `tokens`, which belong to file `f`, to `out`.
 pub dump_tokens :: fn(f: ^const source.SourceFile, tokens: []const Token, out: ^List(u8)) needs Alloc {
     for t in tokens {
@@ -32,7 +32,6 @@ pub dump_tokens :: fn(f: ^const source.SourceFile, tokens: []const Token, out: ^
             .Intrinsic(s) => out.write("intrinsic @{}\n", s),
             .Attribute(s) => out.write("attribute #{}\n", s),
             .Punct(p) => out.write("punct {}\n", punct_text(p)),
-            .Newline => out.extend("newline\n"),
             .Eof => out.extend("eof\n"),
         }
     }

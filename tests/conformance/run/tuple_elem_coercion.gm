@@ -21,4 +21,3 @@ main :: fn() needs Out {
     t: (f64, ?i64) = (1, 2);
     print("{}\n", t)
 }
-// syntax: revised

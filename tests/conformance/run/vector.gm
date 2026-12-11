@@ -46,4 +46,3 @@ main :: fn() needs Out {
     print("{}\n", out);
     print("{}\n", (I4(1, 2, 3, 4) +% I4(..2147483647)))
 }
-// syntax: revised

@@ -10,4 +10,3 @@ main :: fn() needs Out + Fs {
         print("{}: opened\n", path.len)
     }
 }
-// syntax: revised

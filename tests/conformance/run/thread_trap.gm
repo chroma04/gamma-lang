@@ -14,4 +14,3 @@ main :: fn() -> IoError!() needs Out + Sys {
     t.join();
     print("unreachable\n")
 }
-// syntax: revised

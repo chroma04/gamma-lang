@@ -149,4 +149,3 @@ test "summarize" {
     expect_eq(duration_ms("t INFO GET / 200 12ms"), 12);
     expect_eq(duration_ms("t INFO started"), null)
 }
-// syntax: revised

@@ -49,4 +49,3 @@ main :: fn() needs Out + Alloc {
     count := 3;
     print("{}\n", count)
 }
-// syntax: revised

@@ -28,15 +28,15 @@ Four conventions hold across the library, so that learning one module teaches th
 Point :: struct { x, y: f64 }
 
 main :: fn() needs Out {
-    print("{} scored {}\n", "Ada", 1200)
-    print("{}\n", Point(x: 1.5, y: -2))
-    print("{} {} {}\n", [_]u8(1, 2, 3), Maybe.Some(4), "text")
-    print("{:<8}|{:>6}|{:^7}|\n", "left", 42, "mid")
-    print("{:08.3} {:+} {:#06x} {:b} {:.2e}\n", -3.14159, 5, 255, 5, 1234.5)
+    print("{} scored {}\n", "Ada", 1200);
+    print("{}\n", Point(x: 1.5, y: -2));
+    print("{} {} {}\n", [_]u8(1, 2, 3), Maybe.Some(4), "text");
+    print("{:<8}|{:>6}|{:^7}|\n", "left", 42, "mid");
+    print("{:08.3} {:+} {:#06x} {:b} {:.2e}\n", -3.14159, 5, 255, 5, 1234.5);
     print("{{braces}} and a tab:\t.\n")
 }
 
-Maybe :: union { None, Some: u32 }
+Maybe :: enum { None, Some(u32) }
 ```
 
 ```
@@ -58,12 +58,12 @@ Standard output is buffered, and there is no flush to call: what was printed is 
 
 ```gamma
 main :: fn() needs Out {
-    total: usize = 0
-    @write(fn(b) { total += b.len }, "{} items at {:.2}\n", 3, 9.5)
-    print("that text is {} bytes\n", total)
+    total: usize = 0;
+    @write(fn(b) { total += b.len }, "{} items at {:.2}\n", 3, 9.5);
+    print("that text is {} bytes\n", total);
 
     // Pieces go to the sink as they are produced.
-    @write(fn(b) { print("[{}]", b) }, "{}-{}", 12, "x")
+    @write(fn(b) { print("[{}]", b) }, "{}-{}", 12, "x");
     print("\n")
 }
 ```
@@ -77,8 +77,8 @@ A function that forwards to `print` or `@write` takes the values as a rest param
 
 ```gamma
 shout :: fn(A: type, const template: string, args: ..A) needs Out {
-    print("!! ")
-    print(template, ..args)
+    print("!! ");
+    print(template, ..args);
     print("\n")
 }
 
@@ -93,14 +93,14 @@ To keep text rather than print it, append to a list, or format into a new alloca
 str :: import "std/str"
 
 main :: fn() needs Out + Alloc {
-    line := list(u8)
-    defer line.deinit()
-    line.write("{:>5}|{:<5}|", 42, "ab")
-    line.write("{}", true)
-    print("{}\n", line.items)
+    line := list(u8);
+    defer line.deinit();
+    line.write("{:>5}|{:<5}|", 42, "ab");
+    line.write("{}", true);
+    print("{}\n", line.items);
 
-    s := str.format("{} + {} = {}", 2, 3, 5)
-    defer free(s)
+    s := str.format("{} + {} = {}", 2, 3, 5);
+    defer free(s);
     print("{}\n", s)
 }
 ```
@@ -115,12 +115,12 @@ The templates leave out a few presentations that programs ask for: other bases, 
 fmt :: import "std/fmt"
 
 main :: fn() needs Out {
-    buf: [fmt.INT_BUF]u8 = ---
-    print("{}\n", fmt.grouped(u32(1234567), ',', buf[..]))
-    print("{}\n", fmt.radix(u32(255), 36, buf[..]))
-    print("{}\n", fmt.pad_left("7", 4, '0', buf[..]))
-    fb: [400]u8 = ---
-    print("{}\n", fmt.fixed(2.675, 2, fb[..]))
+    buf: [fmt.INT_BUF]u8 = ---;
+    print("{}\n", fmt.grouped(u32(1234567), ',', buf[..]));
+    print("{}\n", fmt.radix(u32(255), 36, buf[..]));
+    print("{}\n", fmt.pad_left("7", 4, '0', buf[..]));
+    fb: [400]u8 = ---;
+    print("{}\n", fmt.fixed(2.675, 2, fb[..]));
     print("{}\n", fmt.general(0.000012345, 4, fb[..]))
 }
 ```
@@ -142,35 +142,35 @@ Numbers, arrays, slices, strings and pointers have methods built into the langua
 ```gamma
 main :: fn() needs Out {
     // Integers: conversions say what they do on overflow.
-    big: i32 = 300
-    print("{} {} {}\n", big.wrap(u8), big.checked(u8), big.sat(u8))
-    print("{} {} {}\n", big.min(7), big.clamp(0, 255), (-5).abs())
-    print("{}\n", big.to(f64) / 7)
+    big: i32 = 300;
+    print("{} {} {}\n", big.wrap(u8), big.checked(u8), big.sat(u8));
+    print("{} {} {}\n", big.min(7), big.clamp(0, 255), (-5).abs());
+    print("{}\n", big.to(f64) / 7);
 
     // Floats.
-    print("{} {} {}\n", 2.7.round(i32), 2.7.floor(i32), 9.0.sqrt())
+    print("{} {} {}\n", 2.7.round(i32), 2.7.floor(i32), 9.0.sqrt());
 
     // Slices and arrays.
-    xs := [_]i32(5, -3, 9, 0, 7)
-    xs[..].sort()
-    print("{}\n", xs)
-    print("{} {} {}\n", xs.first(), xs.last(), xs.get(10))
-    print("{} {}\n", xs[..].min(), xs[..].max())
-    print("{}\n", xs[..].binary_search(7))
-    print("{}\n", xs[..].index_of(9))
+    xs := [_]i32(5, -3, 9, 0, 7);
+    xs[..].sort();
+    print("{}\n", xs);
+    print("{} {} {}\n", xs.first(), xs.last(), xs.get(10));
+    print("{} {}\n", xs[..].min(), xs[..].max());
+    print("{}\n", xs[..].binary_search(7));
+    print("{}\n", xs[..].index_of(9));
 
-    words := [_]string("pear", "fig", "banana")
-    words[..].sort_by(fn(a, b: ^const string) -> bool => a^.len < b^.len)
-    print("{}\n", words)
+    words := [_]string("pear", "fig", "banana");
+    words[..].sort_by(fn(a, b: ^const string) -> bool => a^.len < b^.len);
+    print("{}\n", words);
 
-    buf: [6]u8 = ---
-    buf[..].fill('.')
-    buf[0..3].copy_from("abc")
-    print("{}\n", buf[..])
+    buf: [6]u8 = ---;
+    buf[..].fill('.');
+    buf[0..3].copy_from("abc");
+    print("{}\n", buf[..]);
 
     // Strings are byte slices, so these work on them too.
-    path := "src/main.gm"
-    print("{} {} {}\n", path.starts_with("src/"), path.ends_with(".gm"), path.index_of('/'))
+    path := "src/main.gm";
+    print("{} {} {}\n", path.starts_with("src/"), path.ends_with(".gm"), path.index_of('/'));
     print("{} {}\n", path.utf8_valid(), path < "tests")
 }
 ```
@@ -185,29 +185,29 @@ main :: fn() needs Out {
 hm :: import "std/collections/hash_map"
 
 main :: fn() needs Out + Alloc {
-    names := list(string)
-    defer names.deinit()
-    names.push("ada")
-    names.extend([_]string("grace", "alan"))
-    names.sort()
-    print("{} {}\n", names.len, names.items)
+    names := list(string);
+    defer names.deinit();
+    names.push("ada");
+    names.extend([_]string("grace", "alan"));
+    names.sort();
+    print("{} {}\n", names.len, names.items);
 
-    last := names.pop()
-    print("{} {}\n", last, names.remove(0))
+    last := names.pop();
+    print("{} {}\n", last, names.remove(0));
 
     // Word counts: `entry` stores 0 for a new key and points at the value.
-    counts := hm.hash_map(string, u32)
-    defer counts.deinit()
+    counts := hm.hash_map(string, u32);
+    defer counts.deinit();
     for w in [_]string("a", "b", "a", "c", "a", "b") {
-        e := counts.entry(w, 0)
+        e := counts.entry(w, 0);
         e.value^ += 1
     }
-    print("a={} b={} z={}\n", counts.get("a"), counts.get("b"), counts.get("z"))
+    print("a={} b={} z={}\n", counts.get("a"), counts.get("b"), counts.get("z"));
 
     // Maps are unordered; sort the keys when the order matters.
-    keys := collect(fn() => counts.keys())
-    defer keys.deinit()
-    keys.sort()
+    keys := collect(fn() => counts.keys());
+    defer keys.deinit();
+    keys.sort();
     print("{}\n", keys.items)
 }
 ```
@@ -219,20 +219,20 @@ arena :: import "std/arena"
 fixed_buffer :: import "std/fixed_buffer"
 
 main :: fn() needs Out + Alloc {
-    a := arena.new()                       // chunks come from the current allocator
-    defer a.deinit()                       // releases every chunk at once
+    a := arena.new();                      // chunks come from the current allocator
+    defer a.deinit();                      // releases every chunk at once
     with a.allocator() {
-        words := list(u32)                 // no deinit needed: the arena owns the memory
+        words := list(u32);                // no deinit needed: the arena owns the memory
         for i in 0..1000 { words.push(i) }
         print("{}\n", words.len)
     }
 
-    store: [256]u8 = ---
-    fb := fixed_buffer.over(store[..])
+    store: [256]u8 = ---;
+    fb := fixed_buffer.over(store[..]);
     with fb.allocator() {
-        small := list(u8)
+        small := list(u8);
         for i in 0..100 { small.push(i.to(u8)) }
-        print("{} of {} bytes used\n", fb.bytes_used() > 100, store.len)
+        print("{} of {} bytes used\n", fb.bytes_used() > 100, store.len);
         print("a 1000-byte block runs out: {}\n", out_of_memory(fn() { _ = make(u8, 1000) }))
     }
 }
@@ -253,16 +253,16 @@ str :: import "std/str"
 
 main :: fn() needs Out + Alloc {
     for i, name in enumerate([_]string("ada", "grace")) { print("{}:{} ", i, name) }
-    print("\n")
+    print("\n");
 
     for a, b in zip([_]u32(1, 2, 3), [_]string("one", "two")) { print("{}={} ", a, b) }
-    print("\n")
+    print("\n");
 
-    text := "alpha beta  gamma\ndelta"
-    fields := collect(str.fields(text))         // an iterator is passed as a call
-    defer fields.deinit()
-    print("{} fields, the third is {}\n", fields.len, fields[2])
-    print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1))
+    text := "alpha beta  gamma\ndelta";
+    fields := collect(str.fields(text));        // an iterator is passed as a call
+    defer fields.deinit();
+    print("{} fields, the third is {}\n", fields.len, fields[2]);
+    print("{} lines, second {}\n", count(str.lines(text)), nth(str.lines(text), 1));
 
     // Early exit: the iterator stops and runs its cleanup.
     for w in str.split("a,b,c,d", ",") {
@@ -281,25 +281,25 @@ main :: fn() needs Out + Alloc {
 str :: import "std/str"
 
 main :: fn() needs Out + Alloc {
-    s := "  key = value  "
-    print("[{}]\n", str.trim(s))
-    if kv := str.split_once(str.trim(s), "=") {
+    s := "  key = value  ";
+    print("[{}]\n", str.trim(s));
+    if kv? := str.split_once(str.trim(s), "=") {
         print("[{}] [{}]\n", str.trim(kv.before), str.trim(kv.after))
     }
-    print("{} {} {}\n", str.find("hello", "ll"), str.contains("hello", "z"), str.count("banana", "an"))
-    print("{} {}\n", str.strip_prefix("--verbose", "--"), str.strip_suffix("a.txt", ".md"))
-    print("{}\n", str.eq_ignore_case("Gamma", "gAMMA"))
+    print("{} {} {}\n", str.find("hello", "ll"), str.contains("hello", "z"), str.count("banana", "an"));
+    print("{} {}\n", str.strip_prefix("--verbose", "--"), str.strip_suffix("a.txt", ".md"));
+    print("{}\n", str.eq_ignore_case("Gamma", "gAMMA"));
 
-    buf: [16]u8 = ---
-    print("{}\n", str.to_upper("shout", buf[..]))
+    buf: [16]u8 = ---;
+    print("{}\n", str.to_upper("shout", buf[..]));
 
-    out := list(u8)
-    defer out.deinit()
-    str.replace(&out, "a-b-c", "-", "+")
-    print("{}\n", out.items)
+    out := list(u8);
+    defer out.deinit();
+    str.replace(&out, "a-b-c", "-", "+");
+    print("{}\n", out.items);
 
-    joined := str.join([_]string("x", "y", "z"), ", ")
-    defer free(joined)
+    joined := str.join([_]string("x", "y", "z"), ", ");
+    defer free(joined);
     print("{}\n", joined)
 }
 ```
@@ -310,20 +310,20 @@ Parsing numbers is exact. `parse_int` takes any integer type; `parse_float` roun
 str :: import "std/str"
 
 main :: fn() needs Out {
-    print("{}\n", str.parse_int(u8, "200"))
-    print("{}\n", str.parse_int(u8, "256"))
-    print("{}\n", str.parse_int(i32, "-0x1F"))
-    print("{}\n", str.parse_int(i32, "12a"))
-    print("{}\n", str.parse_float(f64, "6.02e23"))
-    print("{}\n", str.parse_float(f64, "1.5x"))
-    port := str.parse_int(u16, "oops") else 8080         // a default on any error
-    print("{}\n", port)
+    print("{}\n", str.parse_int(u8, "200"));
+    print("{}\n", str.parse_int(u8, "256"));
+    print("{}\n", str.parse_int(i32, "-0x1F"));
+    print("{}\n", str.parse_int(i32, "12a"));
+    print("{}\n", str.parse_float(f64, "6.02e23"));
+    print("{}\n", str.parse_float(f64, "1.5x"));
+    port := str.parse_int(u16, "oops") or 8080;        // a default on any error
+    print("{}\n", port);
 
     // A Builder formats into a buffer you own.
-    buf: [32]u8 = ---
-    b := str.builder(buf[..])
-    b.write("{}/{}", 3, 4)
-    b.push_byte('!')
+    buf: [32]u8 = ---;
+    b := str.builder(buf[..]);
+    b.write("{}/{}", 3, 4);
+    b.push_byte('!');
     print("{}\n", b.str())
 }
 ```
@@ -345,12 +345,12 @@ main :: fn() needs Out {
 text :: import "std/text"
 
 main :: fn() needs Out {
-    s := "e\u{301}🇫🇷👨\u{200d}👩\u{200d}👧!"
-    n: usize = 0
+    s := "e\u{301}🇫🇷👨\u{200d}👩\u{200d}👧!";
+    n: usize = 0;
     for g in text.graphemes(s) { n += 1 }
-    print("{} bytes, {} scalar values, {} characters as a reader sees them\n", s.len, count(runes(s)), n)
-    if r := text.decode_rune("€5") { print("U+{:X} takes {} bytes\n", r.rune, r.len) }
-    buf: [4]u8 = ---
+    print("{} bytes, {} scalar values, {} characters as a reader sees them\n", s.len, count(runes(s)), n);
+    if r? := text.decode_rune("€5") { print("U+{:X} takes {} bytes\n", r.rune, r.len) }
+    buf: [4]u8 = ---;
     print("{}\n", text.encode_rune(0x1F600, buf[..]))
 }
 ```
@@ -367,18 +367,18 @@ For Windows APIs, JavaScript and JSON `\u` escapes, `std/text` also speaks UTF-1
 regex :: import "std/regex"
 
 main :: fn() -> regex.Error!() needs Alloc + Out {
-    re := try regex.compile("(?P<user>[a-z]+)@(?P<host>[a-z]+\\.org)")
-    defer re.deinit()
-    text := "write to ada@lovelace.org or alan@turing.org"
+    re := try regex.compile("(?P<user>[a-z]+)@(?P<host>[a-z]+\\.org)");
+    defer re.deinit();
+    text := "write to ada@lovelace.org or alan@turing.org";
     for m in re.matches(text) { print("{} at {}\n", m.text(text), m.start) }
 
-    groups: [3]?regex.Match = [3]?regex.Match(fill: null)
-    if re.captures(text, groups[..]) { print("user {}\n", groups[1]!.text(text)) }
+    groups: [3]?regex.Match = [3]?regex.Match(..null);
+    if re.captures(text, groups[..]) { print("user {}\n", groups[1]?.text(text)) }
 
-    out := list(u8)
-    defer out.deinit()
-    re.replace_all(text, "${user} (at ${host})", &out)
-    print("{}\n", out.items)
+    out := list(u8);
+    defer out.deinit();
+    re.replace_all(text, "${user} (at ${host})", &out);
+    print("{}\n", out.items);
 
     if !e := regex.compile("[0-9") { print("{}\n", e) }
 }
@@ -404,38 +404,38 @@ io :: import "std/io"
 path :: import "std/path"
 
 main :: fn() -> IoError!() needs Out + Fs + Rand + Alloc {
-    dir := "/tmp/gamma-tour-16"
-    try fs.make_dir_all(dir)
-    file := "/tmp/gamma-tour-16/notes.txt"
+    dir := "/tmp/gamma-tour-16";
+    try fs.make_dir_all(dir);
+    file := "/tmp/gamma-tour-16/notes.txt";
 
-    try fs.write_all(file, "first\nsecond\n")
-    try fs.append(file, "third\n")
-    data := try fs.read_all(file)
-    defer free(data)
-    print("{} bytes, {} lines\n", data.len, count(lines_of(data)))
+    try fs.write_all(file, "first\nsecond\n");
+    try fs.append(file, "third\n");
+    data := try fs.read_all(file);
+    defer free(data);
+    print("{} bytes, {} lines\n", data.len, count(lines_of(data)));
 
-    info := try Fs.stat(file)
-    print("size {} kind {}\n", info.size, info.kind)
+    info := try Fs.stat(file);
+    print("size {} kind {}\n", info.size, info.kind);
 
     // write_atomic: readers see the old file or the new one, never half of it.
-    try fs.write_atomic(file, "replaced\n")
+    try fs.write_atomic(file, "replaced\n");
 
     for r in fs.entries(dir) {
-        e := try r
+        e := try r;
         print("entry {} ({})\n", e.name, path.extension(e.name))
     }
 
     if !e := fs.read_all("/tmp/gamma-tour-16/missing") { print("error: {}\n", e) }
 
-    try Fs.remove(file)
+    try Fs.remove(file);
     try Fs.remove_dir(dir)
 }
 
 lines_of :: fn(data: []const u8) needs Yield(string) {
-    start: usize = 0
+    start: usize = 0;
     for i in 0..data.len {
         if data[i] is '\n' {
-            yield(data[start..i])
+            yield(data[start..i]);
             start = i + 1
         }
     }
@@ -448,12 +448,12 @@ lines_of :: fn(data: []const u8) needs Yield(string) {
 path :: import "std/path"
 
 main :: fn() needs Out + Alloc {
-    p := "/usr/lib/libc.so.6"
-    print("{} {} {} {}\n", path.base_name(p), path.dir_name(p), path.extension(p), path.stem(p))
-    buf: [64]u8 = ---
-    print("{}\n", path.clean("a//b/./c/../d", buf[..]))
-    joined := path.join_alloc([_]string("data", "2026", "report.txt"))
-    defer free(joined)
+    p := "/usr/lib/libc.so.6";
+    print("{} {} {} {}\n", path.base_name(p), path.dir_name(p), path.extension(p), path.stem(p));
+    buf: [64]u8 = ---;
+    print("{}\n", path.clean("a//b/./c/../d", buf[..]));
+    joined := path.join_alloc([_]string("data", "2026", "report.txt"));
+    defer free(joined);
     print("{} {}\n", joined, path.relative_to("/srv/www/css", "/srv/www"))
 }
 ```
@@ -464,16 +464,16 @@ Standard input is the `In` effect. `io.reader()` reads it a line at a time; `io.
 io :: import "std/io"
 
 shout_lines :: fn() -> IoError!() needs In + Out {
-    r := io.reader()
-    while line := try r.next_line() {
+    r := io.reader();
+    while line? := try r.next_line() {
         print("{}!\n", line)
     }
 }
 
 main :: fn() needs Out {
-    input := io.StringIn(data: "one\ntwo\nthree")
+    input := io.StringIn(data: "one\ntwo\nthree");
     with &input {
-        shout_lines() else e => print("failed: {}\n", io.describe(e))
+        shout_lines() or e => print("failed: {}\n", io.describe(e))
     }
 }
 ```
@@ -492,27 +492,27 @@ glob :: import "std/glob"
 path :: import "std/path"
 
 main :: fn() -> IoError!() needs Fs + Alloc + Rand + Env + Out {
-    print("{} {}\n", glob.matches("src/**/*.gm", "src/net/http.gm"), glob.matches("*.{png,jpg}", "photo.gif"))
-    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc"))   // as in shells
+    print("{} {}\n", glob.matches("src/**/*.gm", "src/net/http.gm"), glob.matches("*.{png,jpg}", "photo.gif"));
+    print("{} {}\n", glob.matches("*", ".bashrc"), glob.matches(".*", ".bashrc"));  // as in shells
 
     // A small tree in a temporary directory, then the files that match.
-    buf: [512]u8 = ---
-    root := try fs.make_temp_dir(fs.temp_dir(), "guide-", buf[..])
-    defer fs.remove_all(root) else {}
+    buf: [512]u8 = ---;
+    root := try fs.make_temp_dir(fs.temp_dir(), "guide-", buf[..]);
+    defer fs.remove_all(root) or {};
     for name in [_]string("src/main.gm", "src/net/http.gm", "src/net/notes.md", "README.md") {
-        file := path.join_alloc([_]string(root, name))
-        defer free(file)
-        try fs.make_dir_all(path.dir_name(file))
+        file := path.join_alloc([_]string(root, name));
+        defer free(file);
+        try fs.make_dir_all(path.dir_name(file));
         try fs.write_all(file, name)
     }
-    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}"))
-    defer free(pattern)
-    total: u64 = 0
+    pattern := path.join_alloc([_]string(root, "**/*.{gm,md}"));
+    defer free(pattern);
+    total: u64 = 0;
     for r in glob.glob(pattern) {
-        e := try r
-        size := (try Fs.stat(e.path)).size
-        total += size
-        print("{:>3}  {}\n", size, path.relative_to(e.path, root) else e.path)
+        e := try r;
+        size := (try Fs.stat(e.path)).size;
+        total += size;
+        print("{:>3}  {}\n", size, path.relative_to(e.path, root) or e.path)
     }
     print("{:>3}  in all\n", total)
 }
@@ -538,16 +538,16 @@ Child processes are the `Proc` effect, like files are `Fs`. `process.output` run
 process :: import "std/process"
 
 main :: fn() -> IoError!() needs Out + Proc + Alloc {
-    out := try process.output([_]string("sh", "-c", "echo hello; echo oops >&2; exit 3"))
-    defer out.deinit()
+    out := try process.output([_]string("sh", "-c", "echo hello; echo oops >&2; exit 3"));
+    defer out.deinit();
     print("{} {} [{}] [{}]\n", out.status, process.success(out.status),
-          string(out.out.items), string(out.err.items))
+          string(out.out.items), string(out.err.items));
 
     // The same program, in another directory and with its own environment.
-    env := [_]string("GREETING=hi")
-    opts := process.SpawnOptions(dir: "/", env: env[..])
-    out2 := try process.output([_]string("sh", "-c", "echo $GREETING from $(pwd)"), opts)
-    defer out2.deinit()
+    env := [_]string("GREETING=hi");
+    opts := process.SpawnOptions(dir: "/", env: env[..]);
+    out2 := try process.output([_]string("sh", "-c", "echo $GREETING from $(pwd)"), opts);
+    defer out2.deinit();
     print("{}", string(out2.out.items))
 }
 ```
@@ -564,21 +564,21 @@ Durations and instants are core, and `std/time` builds them (`time.ms(10)`); `Cl
 time :: import "std/time"
 
 main :: fn() -> time.ParseError!() needs Out + Clock {
-    started := Clock.now()
-    Clock.sleep(time.ms(5))
-    took := Clock.now().since(started)
-    print("slept at least 5 ms: {}\n", took.to_ms() >= 5)
+    started := Clock.now();
+    Clock.sleep(time.ms(5));
+    took := Clock.now().since(started);
+    print("slept at least 5 ms: {}\n", took.to_ms() >= 5);
 
-    t := time.from_unix(1_700_000_000 * 1_000_000_000)
-    buf: [time.RFC3339_LEN]u8 = ---
-    print("{} {}\n", time.format_rfc3339(t, buf[..]), time.weekday(t.date))
+    t := time.from_unix(1_700_000_000 * 1_000_000_000);
+    buf: [time.RFC3339_LEN]u8 = ---;
+    print("{} {}\n", time.format_rfc3339(t, buf[..]), time.weekday(t.date));
 
-    d := try time.parse_date("2024-01-31")
-    db: [10]u8 = ---
-    print("{}\n", time.format_date(time.add_months(d, 1), db[..]))   // clamps to the month's end
-    dur: [time.DURATION_LEN]u8 = ---
-    print("{}\n", time.format_duration(time.secs(3725) .plus(time.ms(500)), dur[..]))
-    r := try time.parse_rfc3339("2024-05-17T11:30:00+02:00")          // converted to UTC
+    d := try time.parse_date("2024-01-31");
+    db: [10]u8 = ---;
+    print("{}\n", time.format_date(time.add_months(d, 1), db[..]));  // clamps to the month's end
+    dur: [time.DURATION_LEN]u8 = ---;
+    print("{}\n", time.format_duration(time.secs(3725) .plus(time.ms(500)), dur[..]));
+    r := try time.parse_rfc3339("2024-05-17T11:30:00+02:00");         // converted to UTC
     print("{}\n", time.format_rfc3339(r, buf[..]))
 }
 ```
@@ -590,16 +590,16 @@ time :: import "std/time"
 zone :: import "std/time/zone"
 
 main :: fn() -> zone.ZoneError!() needs Out + Alloc + Fs + Env {
-    paris := try zone.load("Europe/Paris")              // $TZDIR/Europe/Paris, or /usr/share/zoneinfo
-    defer zone.deinit(&paris)
-    t := time.parse_rfc3339("2024-10-27T00:30:00Z") else trap("bad time")
-    local := zone.to_local(&paris, t)
-    buf: [zone.RFC3339_LOCAL_LEN]u8 = ---
-    print("{}\n", zone.format_rfc3339_local(local, buf[..]))      // 2024-10-27T02:30:00+02:00
+    paris := try zone.load("Europe/Paris");             // $TZDIR/Europe/Paris, or /usr/share/zoneinfo
+    defer zone.deinit(&paris);
+    t := time.parse_rfc3339("2024-10-27T00:30:00Z") or trap("bad time");
+    local := zone.to_local(&paris, t);
+    buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
+    print("{}\n", zone.format_rfc3339_local(local, buf[..]));     // 2024-10-27T02:30:00+02:00
     match zone.from_local(&paris, local.time) {                  // the clocks went back at 03:00
-        .Unique(secs) => print("once: {}\n", secs)
-        .Ambiguous(a) => print("twice: {} and {}\n", a.earlier, a.later)
-        .Missing(m) => print("never: {} {}\n", m.before, m.after)
+        .Unique(secs) => print("once: {}\n", secs),
+        .Ambiguous(a) => print("twice: {} and {}\n", a.earlier, a.later),
+        .Missing(m) => print("never: {} {}\n", m.before, m.after),
     }
 }
 ```
@@ -614,12 +614,12 @@ Randomness is the `Rand` effect, filled from the operating system by default and
 random :: import "std/random"
 
 main :: fn() needs Out {
-    r := random.seeded(42)
+    r := random.seeded(42);
     with &r {
-        print("{} {}\n", random.range(T: u8, 1, 7), random.below(T: u32, 100))
-        xs := [_]u32(1, 2, 3, 4, 5, 6)
-        random.shuffle(T: u32, xs[..])
-        print("{}\n", xs)
+        print("{} {}\n", random.range(T: u8, 1, 7), random.below(T: u32, 100));
+        xs := [_]u32(1, 2, 3, 4, 5, 6);
+        random.shuffle(T: u32, xs[..]);
+        print("{}\n", xs);
         print("{}\n", random.choice(T: string, [_]string("rock", "paper", "scissors")))
     }
 }
@@ -635,19 +635,19 @@ The same seed gives the same sequence on every run and every platform.
 log :: import "std/log"
 
 work :: fn() needs log.Log {
-    log.debug("not shown at the default level")
-    log.info("starting {}", "up")
+    log.debug("not shown at the default level");
+    log.info("starting {}", "up");
     log.warn("{} of {} retries used", 2, 3)
 }
 
 main :: fn() needs Out + Err + Alloc {
-    plain := log.ErrLog()                       // lines on standard error
+    plain := log.ErrLog();                      // lines on standard error
     with &plain { work() }
 
     // Collect the records instead: handy in a test.
-    text := list(u8)
-    defer text.deinit()
-    sink := log.ListLog(list: &text, min: .Debug)
+    text := list(u8);
+    defer text.deinit();
+    sink := log.ListLog(list: &text, min: .Debug);
     with &sink { work() }
     print("{}", text.items)
 }
@@ -663,51 +663,51 @@ main :: fn() needs Out + Err + Alloc {
 thread :: import "std/thread"
 
 Job :: struct {
-    results: thread.Channel(u64)
-    pending: thread.WaitGroup
-    base: u64
+    results: thread.Channel(u64),
+    pending: thread.WaitGroup,
+    base: u64,
 }
 
 worker :: fn(j: ^Job) needs Sys {
-    sum: u64 = 0
+    sum: u64 = 0;
     for i in 0..1000 { sum += i * j.base }
-    _ = j.results.send(sum)
+    _ = j.results.send(sum);
     j.pending.done()
 }
 
 main :: fn() -> IoError!() needs Out + Sys + Alloc {
-    j := Job(results: thread.channel(u64, 8), pending: thread.wait_group(), base: 1)
-    defer j.results.deinit()
+    j := Job(results: thread.channel(u64, 8), pending: thread.wait_group(), base: 1);
+    defer j.results.deinit();
 
-    j.pending.add(3)
+    j.pending.add(3);
     for _ in 0..3 {
-        t := try thread.spawn(worker, &j)
+        t := try thread.spawn(worker, &j);
         t.detach()                          // never joined; `pending` says when it is done
     }
-    j.pending.wait()                        // all three have sent
-    j.results.close()
+    j.pending.wait();                       // all three have sent
+    j.results.close();
 
-    total: u64 = 0
-    while v := j.results.recv() { total += v }
-    print("total {}\n", total)
+    total: u64 = 0;
+    while v? := j.results.recv() { total += v }
+    print("total {}\n", total);
 
     // A mutex-protected counter, with joined threads.
-    c := Counter(n: 0, m: thread.mutex())
-    ts: [4]thread.Thread = ---
+    c := Counter(n: 0, m: thread.mutex());
+    ts: [4]thread.Thread = ---;
     for i in 0..4 { ts[i] = try thread.spawn(count_up, &c) }
     for i in 0..4 { ts[i].join() }
     print("counter {}\n", c.n)
 }
 
 Counter :: struct {
-    n: u64
-    m: thread.Mutex
+    n: u64,
+    m: thread.Mutex,
 }
 
 count_up :: fn(c: ^Counter) needs Sys {
     for _ in 0..1000 {
-        c.m.lock()
-        c.n += 1
+        c.m.lock();
+        c.n += 1;
         c.m.unlock()
     }
 }
@@ -727,12 +727,12 @@ fiber :: import "std/fiber"
 chan :: import "std/fiber/channel"
 
 produce :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) {
-    defer c.close()                    // receivers then drain the channel and get null
+    defer c.close();                   // receivers then drain the channel and get null
     for i in 1..6 { _ = c.send(i * i) }
 }
 
 consume :: fn(c: ^chan.Channel(u32)) needs fiber.Sched(Out) + Out {
-    while x := c.recv() { print("{} ", x) }
+    while x? := c.recv() { print("{} ", x) }
     print("\n")
 }
 ```
@@ -750,47 +750,47 @@ bs :: import "std/collections/bitset"
 om :: import "std/collections/ordered_map"
 
 Job :: struct {
-    name: string
-    cost: u32
+    name: string,
+    cost: u32,
 }
 
 main :: fn() needs Out + Alloc {
     // A double-ended queue: constant time at both ends.
-    d := dq.deque(u32)
-    defer d.deinit()
-    d.push_back(2)
-    d.push_back(3)
-    d.push_front(1)
-    print("{} {} {}\n", d.pop_front(), d.pop_back(), d.len())
+    d := dq.deque(u32);
+    defer d.deinit();
+    d.push_back(2);
+    d.push_back(3);
+    d.push_front(1);
+    print("{} {} {}\n", d.pop_front(), d.pop_back(), d.len());
 
     // A priority queue: the cheapest job first.
-    h := hp.heap_by(fn(a, b: ^const Job) -> bool => a.cost < b.cost)
-    defer h.deinit()
-    h.push(Job(name: "compile", cost: 30))
-    h.push(Job(name: "lint", cost: 5))
-    h.push(Job(name: "test", cost: 20))
-    while j := h.pop() { print("{} ", j.name) }
-    print("\n")
+    h := hp.heap_by(fn(a, b: ^const Job) -> bool => a.cost < b.cost);
+    defer h.deinit();
+    h.push(Job(name: "compile", cost: 30));
+    h.push(Job(name: "lint", cost: 5));
+    h.push(Job(name: "test", cost: 20));
+    while j? := h.pop() { print("{} ", j.name) }
+    print("\n");
 
     // A set of small integers, one bit each.
-    seen := bs.bitset(100)
-    defer seen.deinit()
-    seen.insert(42)
-    seen.insert(7)
-    print("{} {} {}\n", seen.contains(42), seen.contains(8), seen.count())
+    seen := bs.bitset(100);
+    defer seen.deinit();
+    seen.insert(42);
+    seen.insert(7);
+    print("{} {} {}\n", seen.contains(42), seen.contains(8), seen.count());
     for i in seen.items() { print("{} ", i) }
-    print("\n")
+    print("\n");
 
     // A map that keeps its keys in order, with range queries.
-    m := om.ordered_map(u32, string)
-    defer m.deinit()
-    m.put(30, "thirty")
-    m.put(10, "ten")
-    m.put(20, "twenty")
-    m.put(40, "forty")
-    print("{} {}\n", m.first(), m.last())
+    m := om.ordered_map(u32, string);
+    defer m.deinit();
+    m.put(30, "thirty");
+    m.put(10, "ten");
+    m.put(20, "twenty");
+    m.put(40, "forty");
+    print("{} {}\n", m.first(), m.last());
     for e in m.range(15, 40) { print("{}={} ", e.key, e.value) }   // 15 <= key < 40
-    print("\n")
+    print("\n");
     for e in m.entries() { print("{} ", e.key) }
     print("\n")
 }
@@ -804,16 +804,16 @@ main :: fn() needs Out + Alloc {
 sl :: import "std/collections/soa_list"
 
 Body :: struct {
-    mass: f64
-    x, v: f64
+    mass: f64,
+    x, v: f64,
 }
 
 main :: fn() needs Out + Alloc {
-    bodies := sl.soa_list(Body)
-    defer bodies.deinit()
+    bodies := sl.soa_list(Body);
+    defer bodies.deinit();
     for i in 0..4 { bodies.push(Body(mass: i.to(f64) + 1, x: 0, v: i.to(f64))) }
     for i in 0..bodies.len() { bodies.items[i].x += bodies.items[i].v * 0.5 }
-    total: f64 = 0
+    total: f64 = 0;
     for m in bodies.items.mass { total += m }      // one column: []f64
     print("{} {} {}\n", total, bodies.items.x, bodies.pop())
 }
@@ -829,30 +829,30 @@ hex :: import "std/encoding/hex"
 base64 :: import "std/encoding/base64"
 
 main :: fn() needs Out + Alloc {
-    packet := list(u8)
-    defer packet.deinit()
-    bytes.append_int(T: u16, &packet, 0xCAFE, .Big)
-    bytes.append_int(T: u32, &packet, 7, .Little)
-    packet.extend("hi")
+    packet := list(u8);
+    defer packet.deinit();
+    bytes.append_int(T: u16, &packet, 0xCAFE, .Big);
+    bytes.append_int(T: u32, &packet, 7, .Little);
+    packet.extend("hi");
 
-    hexbuf: [32]u8 = ---
-    print("{}\n", hex.encode(packet.items, hexbuf[..], false))     // cafe070000006869
+    hexbuf: [32]u8 = ---;
+    print("{}\n", hex.encode(packet.items, hexbuf[..], false));    // cafe070000006869
 
-    r := bytes.Reader(data: packet.items)
-    magic := r.int(u16, .Big) else return
-    len := r.int(u32, .Little) else return
-    body := r.take(2) else return
-    print("{:x} {} {}\n", magic, len, body)
-    print("{}\n", r.take(5))                                       // too few bytes left: null
+    r := bytes.Reader(data: packet.items);
+    magic := r.int(u16, .Big) or return;
+    len := r.int(u32, .Little) or return;
+    body := r.take(2) or return;
+    print("{:x} {} {}\n", magic, len, body);
+    print("{}\n", r.take(5));                                      // too few bytes left: null
 
-    b64: [32]u8 = ---
-    text := base64.encode("foobar", b64[..], base64.Options())
-    print("{}\n", text)
-    raw: [24]u8 = ---
-    print("{}\n", base64.decode(text, raw[..], base64.Options()))
-    print("{}\n", base64.decode("Zm9v!", raw[..], base64.Options()))
+    b64: [32]u8 = ---;
+    text := base64.encode("foobar", b64[..], base64.Options());
+    print("{}\n", text);
+    raw: [24]u8 = ---;
+    print("{}\n", base64.decode(text, raw[..], base64.Options()));
+    print("{}\n", base64.decode("Zm9v!", raw[..], base64.Options()));
 
-    short: [4]u8 = ---
+    short: [4]u8 = ---;
     print("{}\n", hex.decode("4g", short[..]))
 }
 ```
@@ -866,13 +866,13 @@ hash :: import "std/hash"
 hex :: import "std/encoding/hex"
 
 main :: fn() needs Out {
-    print("{:08x}\n", hash.crc32.checksum("123456789"))
+    print("{:08x}\n", hash.crc32.checksum("123456789"));
 
-    d := hash.sha256.sum("abc")
-    out: [64]u8 = ---
-    print("{}\n", hex.encode(d[..], out[..], false))
+    d := hash.sha256.sum("abc");
+    out: [64]u8 = ---;
+    print("{}\n", hex.encode(d[..], out[..], false));
 
-    s := hash.sha256.init()
+    s := hash.sha256.init();
     for piece in [_]string("a", "", "b", "c") { s.update(piece) }
     print("{}\n", s.final() is d)
 }
@@ -894,30 +894,30 @@ These are for detecting corruption and identifying content. Ciphers, keyed MACs,
 json :: import "std/json"
 
 main :: fn() -> json.WriteError!() needs Out + Alloc {
-    text := "{\"name\": \"gamma\", \"tags\": [1, 2.5, \"x\\u00e9\"], \"n\": 12}"
-    doc := json.parse(text) else e => {
-        print("bad json: {}\n", e)
+    text := "{\"name\": \"gamma\", \"tags\": [1, 2.5, \"x\\u00e9\"], \"n\": 12}";
+    doc := json.parse(text) or e => {
+        print("bad json: {}\n", e);
         return
-    }
-    defer doc.deinit()
+    };
+    defer doc.deinit();
 
-    if name := doc.root.get("name") {
+    if name? := doc.root.get("name") {
         match name {
-            .String(s) => print("name = {}\n", s)
-            _ => print("name is not a string\n")
+            .String(s) => print("name = {}\n", s),
+            _ => print("name is not a string\n"),
         }
     }
-    if v := doc.root.get("n") {
+    if v? := doc.root.get("n") {
         match v {
-            .Number(n) => print("n = {}\n", n.to_i64())             // null unless it is an integer
+            .Number(n) => print("n = {}\n", n.to_i64()),             // null unless it is an integer
             _ => {}
         }
     }
-    tags := doc.root.get("tags") else return
-    if t := tags.at(1) {
+    tags := doc.root.get("tags") or return;
+    if t? := tags.at(1) {
         match t {
             .Number(n) => {
-                f := n.to_f64()
+                f := n.to_f64();
                 print("{} exact={}\n", f.value, f.exact)
             }
             _ => {}
@@ -925,16 +925,16 @@ main :: fn() -> json.WriteError!() needs Out + Alloc {
     }
 
     // Errors say where.
-    bad := "[1, 2,]"
+    bad := "[1, 2,]";
     if !e := json.parse(bad) {
-        p := json.position(bad, 6)
+        p := json.position(bad, 6);
         print("{} at line {} column {}\n", e, p.line, p.column)
     }
 
     // Write the tree back (the last argument is the indent; 0 is compact).
-    out := list(u8)
-    defer out.deinit()
-    try json.write(&out, doc.root, 0)
+    out := list(u8);
+    defer out.deinit();
+    try json.write(&out, doc.root, 0);
     print("{}\n", out.items)
 }
 ```
@@ -945,19 +945,19 @@ Output can also be produced without building a tree, with a `Writer` that keeps 
 json :: import "std/json"
 
 main :: fn() -> json.WriteError!() needs Out + Alloc {
-    out := list(u8)
-    defer out.deinit()
-    w := json.writer(&out, 2)               // indent by two spaces; 0 for compact
-    try w.begin_object()
-    try w.key("name")
-    try w.write_string("Ada \"the first\"")
-    try w.key("scores")
-    try w.begin_array()
+    out := list(u8);
+    defer out.deinit();
+    w := json.writer(&out, 2);              // indent by two spaces; 0 for compact
+    try w.begin_object();
+    try w.key("name");
+    try w.write_string("Ada \"the first\"");
+    try w.key("scores");
+    try w.begin_array();
     for s in [_]i32(90, 85, 100) { try w.write_int(s) }
-    try w.end_array()
-    try w.key("ratio")
-    try w.write_float(0.1 + 0.2)
-    try w.end_object()
+    try w.end_array();
+    try w.key("ratio");
+    try w.write_float(0.1 + 0.2);
+    try w.end_object();
     print("{}\n", out.items)
 }
 ```
@@ -983,32 +983,32 @@ keep = 7
 `
 
 main :: fn() needs Alloc + Out {
-    doc := toml.parse(CONFIG) else e => {
+    doc := toml.parse(CONFIG) or e => {
         if .Invalid(at, what) := e {
-            p := toml.position(CONFIG, at)
+            p := toml.position(CONFIG, at);
             print("line {}, column {}: {}\n", p.line, p.column, what)
         }
         return
-    }
-    defer doc.deinit()
-    cfg := doc.root
+    };
+    defer doc.deinit();
+    cfg := doc.root;
 
     // Settings with defaults: missing or of the wrong kind gives the default.
-    port := cfg.get_int("server.port") else 8080
-    timeout := cfg.get_float("server.timeout") else 2.5
-    print("{} on port {}, timeout {} s\n", cfg.get_string("name") else "?", port, timeout)
-    for h in cfg.get_array("server.hosts") else empty_slice(toml.Value) { print("host {}\n", h.as_string() else "?") }
-    for b in cfg.get_array("backup") else empty_slice(toml.Value) {
-        print("backup {} keeping {}\n", b.get_string("path") else "?", b.get_int("keep") else 1)
+    port := cfg.get_int("server.port") or 8080;
+    timeout := cfg.get_float("server.timeout") or 2.5;
+    print("{} on port {}, timeout {} s\n", cfg.get_string("name") or "?", port, timeout);
+    for h in cfg.get_array("server.hosts") or empty_slice(toml.Value) { print("host {}\n", h.as_string() or "?") }
+    for b in cfg.get_array("backup") or empty_slice(toml.Value) {
+        print("backup {} keeping {}\n", b.get_string("path") or "?", b.get_int("keep") or 1)
     }
 
     // Write a tree back as TOML.
-    out := list(u8)
-    defer out.deinit()
-    toml.write(&out, cfg.get_table("server") else empty_slice(toml.Entry))
-    print("{}", out.items)
+    out := list(u8);
+    defer out.deinit();
+    toml.write(&out, cfg.get_table("server") or empty_slice(toml.Entry));
+    print("{}", out.items);
 
-    bad := "port = 80\nport = 81\n"
+    bad := "port = 80\nport = 81\n";
     if !e := toml.parse(bad) { print("{}\n", e) }
     return
 }
@@ -1036,25 +1036,25 @@ stats :: import "std/stats"
 str :: import "std/str"
 
 main :: fn() -> csv.Error!() needs Alloc + Out {
-    text := "name,score\nada,91\n\"grace, h\",78\nalan,85\n"
-    r := csv.reader(text)
-    defer r.deinit()
-    header := try r.header()
-    col := header.index_of("score")?
-    scores := list(f64)
-    defer scores.deinit()
-    while row := try r.next() { scores.push(str.parse_float(f64, row[col])!) }
-    s := stats.summarize(scores.items)
-    scores.sort()
-    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()!, s.stddev()!, stats.median(scores.items)!)
+    text := "name,score\nada,91\n\"grace, h\",78\nalan,85\n";
+    r := csv.reader(text);
+    defer r.deinit();
+    header := try r.header();
+    col := header.index_of("score")?;
+    scores := list(f64);
+    defer scores.deinit();
+    while row? := try r.next() { scores.push(str.parse_float(f64, row[col])!) }
+    s := stats.summarize(scores.items);
+    scores.sort();
+    print("n={} mean={:.1} sd={:.1} median={}\n", s.count, s.mean()?, s.stddev()?, stats.median(scores.items)?);
 
-    out := list(u8)
-    defer out.deinit()
-    w := csv.writer(&out, csv.Options(crlf: false))
-    try w.record([_]string("name", "note")[..])
-    try w.field("grace, h")
-    try w.formatted("{:.1}%", 78.0)
-    try w.end_record()
+    out := list(u8);
+    defer out.deinit();
+    w := csv.writer(&out, csv.Options(crlf: false));
+    w.record([_]string("name", "note")[..]);
+    w.field("grace, h");
+    w.formatted("{:.1}%", 78.0);
+    w.end_record();
     print("{}", out.items)
 }
 ```
@@ -1074,23 +1074,23 @@ big :: import "std/big"
 
 main :: fn() -> big.ParseError!() needs Alloc + Out {
     // 2^200, built in place: the operations change their receiver, as `*=` does.
-    x := big.from_i64(2)
-    defer x.deinit()
-    x.pow(200)
-    s := x.to_string()
-    defer free(s)
-    print("2^200 = {}\n", s)
+    x := big.from_i64(2);
+    defer x.deinit();
+    x.pow(200);
+    s := x.to_string();
+    defer free(s);
+    print("2^200 = {}\n", s);
 
     // Numbers too large for any integer type, from text, in any base.
-    y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16)
-    defer y.deinit()
-    q := x.clone()                      // keep x: copy it first
-    defer q.deinit()
-    r := big.new()
-    defer r.deinit()
-    q.div_rem(y, &r)                    // q = x / y, r = x % y
-    print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len())
-    print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64())
+    y := try big.parse("ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff_ffff", 16);
+    defer y.deinit();
+    q := x.clone();                     // keep x: copy it first
+    defer q.deinit();
+    r := big.new();
+    defer r.deinit();
+    q.div_rem(y, &r);                   // q = x / y, r = x % y
+    print("quotient {}, remainder has {} bits\n", q.to_i64(), r.bit_len());
+    print("x > y: {}, x as f64: {}\n", x.compare(y) > 0, x.to_f64());
     if !e := big.parse("12x4") { print("{}\n", e) }
     return
 }
@@ -1115,22 +1115,22 @@ http :: import "std/http"
 term :: import "std/term"
 
 hello :: fn(req: http.Request, res: ^http.Response) needs Alloc {
-    res.body.write("hello, {}\n", req.query else "world")
+    res.body.write("hello, {}\n", req.query or "world");
     return
 }
 
 serve :: fn() -> IoError!() needs Alloc + Net {
-    l := try Net.listen("127.0.0.1", 8080)
+    l := try Net.listen("127.0.0.1", 8080);
     return http.serve(l, hello)                 // checked, not run here
 }
 
 main :: fn() needs Alloc + Env + Out {
-    u := url.parse("http://example.com:8080/a%20b?lang=en#top")!
-    print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query!)
+    u := url.parse("http://example.com:8080/a%20b?lang=en#top")!;
+    print("{} {} {} {:q}\n", u.host, u.port, u.path, u.query?);
     for key, value in url.query_pairs("q=gamma+lang&page=2") { print("{}={} ", key, value) }
-    buf: [32]u8 = ---
-    print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!)
-    p := term.painter()                         // plain here: the output is captured
+    buf: [32]u8 = ---;
+    print("\n{}\n", url.decode("gamma+lang", buf[..], form: true)!);
+    p := term.painter();                        // plain here: the output is captured
     p.print(term.Style(fg: .Green, bold: true), "ok\n")
 }
 ```
@@ -1152,18 +1152,18 @@ The examples [`csv_to_json.gm`](../../examples/csv_to_json.gm), [`colstats.gm`](
 compress :: import "std/compress"
 
 main :: fn() -> compress.Error!() needs Alloc + Out {
-    text := "how much wood would a woodchuck chuck if a woodchuck could chuck wood"
-    packed := list(u8)
-    defer packed.deinit()
-    compress.gzip_compress(text, &packed, 9)
-    print("{} -> {} bytes\n", text.len, packed.len)
+    text := "how much wood would a woodchuck chuck if a woodchuck could chuck wood";
+    packed := list(u8);
+    defer packed.deinit();
+    compress.gzip_compress(text, &packed, 9);
+    print("{} -> {} bytes\n", text.len, packed.len);
 
-    back := list(u8)
-    defer back.deinit()
-    try compress.gzip_decompress(packed.items, &back)
-    print("{}\n", back.items is text)
+    back := list(u8);
+    defer back.deinit();
+    try compress.gzip_decompress(packed.items, &back);
+    print("{}\n", back.items is text);
 
-    packed[10] ~= 0xff                        // damage the first block's header
+    packed[10] ~= 0xff;                       // damage the first block's header
     if !e := compress.gzip_decompress(packed.items, &back) { print("{}\n", e) }
 }
 ```
@@ -1184,25 +1184,25 @@ Everything happens in memory: read a file with `fs.read_all` and decompress the 
 image :: import "std/image"
 
 main :: fn() -> image.Error!() needs Alloc + Out {
-    img := try image.new(8, 5, image.WHITE)
-    defer img.deinit()
-    img.rect(0, 0, 8, 5, image.BLACK)
-    img.line(1, 3, 6, 1, image.rgb(200, 0, 0))
-    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128))   // blended over what is there
+    img := try image.new(8, 5, image.WHITE);
+    defer img.deinit();
+    img.rect(0, 0, 8, 5, image.BLACK);
+    img.line(1, 3, 6, 1, image.rgb(200, 0, 0));
+    img.fill_circle(5, 3, 1, image.rgba(0, 0, 255, 128));  // blended over what is there
 
-    png := list(u8)
-    defer png.deinit()
-    img.write(&png, image.format_of("chart.png")!)     // the bytes of a .png file
-    back := try image.read(png.items)
-    defer back.deinit()
-    print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels)
+    png := list(u8);
+    defer png.deinit();
+    img.write(&png, image.format_of("chart.png")?);    // the bytes of a .png file
+    back := try image.read(png.items);
+    defer back.deinit();
+    print("{} bytes, same pixels: {}\n", png.len, back.pixels is img.pixels);
 
-    small := try img.scale(4, 3)
-    defer small.deinit()
-    small.grayscale()
-    text := list(u8)
-    defer text.deinit()
-    small.write_pgm(&text, plain: true)
+    small := try img.scale(4, 3);
+    defer small.deinit();
+    small.grayscale();
+    text := list(u8);
+    defer text.deinit();
+    small.write_pgm(&text, plain: true);
     print("{}", string(text.items))
 }
 ```
@@ -1242,15 +1242,15 @@ main :: fn() needs Out {
     opts := [_]cli.Opt(
         cli.Opt(short: 'v', long: "verbose", help: "print more"),
         cli.Opt(short: 'o', long: "output", value: "file", help: "where to write"),
-    )
-    given := [_]string("-vo", "out.txt", "input.gm", "--colour")
+    );
+    given := [_]string("-vo", "out.txt", "input.gm", "--colour");
     for a in cli.parse(given[..], opts[..]) {
         match a {
-            .Opt(o) => print("option {} value '{}'\n", opts[o.index].long, o.value)
-            .Pos(p) => print("file {}\n", p)
-            .Unknown(u) => print("unknown {}\n", u)
-            .MissingValue(i) => print("--{} needs a value\n", opts[i].long)
-            .UnexpectedValue(i) => print("--{} takes no value\n", opts[i].long)
+            .Opt(o) => print("option {} value '{}'\n", opts[o.index].long, o.value),
+            .Pos(p) => print("file {}\n", p),
+            .Unknown(u) => print("unknown {}\n", u),
+            .MissingValue(i) => print("--{} needs a value\n", opts[i].long),
+            .UnexpectedValue(i) => print("--{} takes no value\n", opts[i].long),
         }
     }
     print("{:.4} {:.4} {}\n", math.sin(1.0), math.exp(1.0), math.pow(2.0, 10.0))

@@ -57,14 +57,14 @@ fn main() {
 And in Gamma:
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_u8 :: fn(s: string) -> ParseError!u8 {
     if s.len is 0 { return !.Empty }
-    n: u8 = 0
+    n: u8 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
-        n = n *? 10 +? (c - '0') else return !.TooBig
+        n = n *? 10 +? (c - '0') or return !.TooBig
     }
     return n
 }
@@ -72,10 +72,10 @@ parse_u8 :: fn(s: string) -> ParseError!u8 {
 main :: fn() needs Out {
     for text in ("42", "", "4x", "300") {
         match parse_u8(text) {
-            !.Empty => print("empty\n")
-            !.BadDigit(at) => print("bad digit at {}\n", at)
-            !.TooBig => print("too big\n")
-            n => print("{}\n", n)
+            !.Empty => print("empty\n"),
+            !.BadDigit(at) => print("bad digit at {}\n", at),
+            !.TooBig => print("too big\n"),
+            n! => print("{}\n", n),
         }
     }
 }
@@ -175,11 +175,11 @@ Rust binds with `let` and marks mutability on the binding. Gamma's forms are `::
 
 ```gamma
 main :: fn() needs Out {
-    greeting :: "hello"       // let greeting = "hello";
-    count := 0                // let mut count = ...;
-    ratio: f32 = 0.5          // let mut ratio: f32 = 0.5;
-    LIMIT :: usize(4096)      // let limit: usize = 4096;
-    count += 1
+    greeting :: "hello";      // let greeting = "hello";
+    count := 0;               // let mut count = ...;
+    ratio: f32 = 0.5;         // let mut ratio: f32 = 0.5;
+    LIMIT :: usize(4096);     // let limit: usize = 4096;
+    count += 1;
     print("{} {} {} {}\n", greeting, count, ratio, LIMIT)
 }
 ```
@@ -194,7 +194,7 @@ The same `::` that binds a local also introduces functions, types, imports and c
 
 ```gamma error
 parse :: fn(text: string) -> usize {
-    text := text.len          // error: `text` is already a parameter
+    text := text.len;         // error: `text` is already a parameter
     return text
 }
 ```
@@ -235,9 +235,9 @@ Rust's `as` does several jobs at once: widening, truncation, float-to-int satura
 
 ```gamma
 main :: fn() needs Out {
-    big: u32 = 300
-    print("{} {} {} {}\n", u64(big), big.wrap(u8), big.checked(u8), big.sat(u8))
-    f: f64 = 3.7
+    big: u32 = 300;
+    print("{} {} {} {}\n", u64(big), big.wrap(u8), big.checked(u8), big.sat(u8));
+    f: f64 = 3.7;
     print("{} {} {}\n", f.trunc(i32), f.round(i32), f.to(f32))
 }
 ```
@@ -264,10 +264,10 @@ The same four flavors exist for `-`, `*` and `<<`, and as compound assignments (
 
 ```gamma
 main :: fn() needs Out {
-    x: u8 = 250
-    print("{} {} {}\n", x +% 10, x +| 10, x +? 10)
-    print("{}\n", x +? 10 else 255)
-    print("{}\n", @max_value(u8))
+    x: u8 = 250;
+    print("{} {} {}\n", x +% 10, x +| 10, x +? 10);
+    print("{}\n", x +? 10 or 255);
+    print("{}\n", u8.max)
 }
 ```
 
@@ -304,18 +304,18 @@ first_even :: fn(xs: []const i32) -> ?i32 {
 }
 
 sum_of_first_evens :: fn(a, b: []const i32) -> ?i32 {
-    x := try first_even(a)
-    y := try first_even(b)
+    x := try first_even(a);
+    y := try first_even(b);
     return x + y
 }
 
 main :: fn() needs Out {
-    odds :: [_]i32(1, 3, 5)
-    evens :: [_]i32(2, 4)
-    if total := sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) {
+    odds :: [_]i32(1, 3, 5);
+    evens :: [_]i32(2, 4);
+    if total? := sum_of_first_evens(evens[..], [_]i32(7, 6)[..]) {
         print("total {}\n", total)
     }
-    n := first_even(odds[..]) else -1
+    n := first_even(odds[..]) or -1;
     print("{} {}\n", n, sum_of_first_evens(odds[..], evens[..]))
 }
 ```
@@ -334,12 +334,12 @@ A few differences are worth knowing before you write real code:
 - **`main` can return `E!()`.** An error prints its type and variant to stderr and exits with status 1, like returning `Err` from Rust's `main`.
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize }
-ConfigError :: union { Parse: ParseError, Missing }
+ParseError :: enum { Empty, BadDigit(usize) }
+ConfigError :: enum { Parse(ParseError), Missing }
 
 parse_port :: fn(s: string) -> ParseError!u16 {
     if s.len is 0 { return !.Empty }
-    n: u16 = 0
+    n: u16 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n *% 10 +% u16(c - '0')
@@ -348,15 +348,15 @@ parse_port :: fn(s: string) -> ParseError!u16 {
 }
 
 port_from :: fn(text: ?string) -> ConfigError!u16 {
-    s := text else return !.Missing
+    s := text or return !.Missing;
     return try parse_port(s)          // ParseError is lifted into ConfigError.Parse
 }
 
 main :: fn() -> ConfigError!() needs Out {
-    port := try port_from("8080")
-    print("port {}\n", port)
-    print("{}\n", port_from(null))
-    print("{}\n", port_from("80x"))
+    port := try port_from("8080");
+    print("port {}\n", port);
+    print("{}\n", port_from(null));
+    print("{}\n", port_from("80x"));
     return
 }
 ```
@@ -378,21 +378,21 @@ port 8080
 A Gamma `union` is a tagged union: Rust's `enum`. Variants are constructed with `.Name(payload)` when the type is known from context, or `Type.Name(payload)` otherwise.
 
 ```gamma
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
 
 area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r) => 3.14159 * r * r
-    .Rect(w, h) if w is h => w * w
-    .Rect(w, h) => w * h
-    .Empty => 0
+    .Circle(r) => 3.14159 * r * r,
+    .Rect(w, h) where w is h => w * w,
+    .Rect(w, h) => w * h,
+    .Empty => 0,
 }
 
 main :: fn() needs Out {
-    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Rect(w: 2, h: 2), .Empty)
+    shapes := [_]Shape(.Circle(1.0), .Rect(w: 2, h: 3), .Rect(w: 2, h: 2), .Empty);
     for s in shapes {
         print("{} has area {}\n", s, area(s))
     }
@@ -416,11 +416,11 @@ Points where it differs from Rust:
 - **`@variants(E)` is a constant array of the variants** of an enum, and an array indexed by an enum, `[E]T`, is built by naming every variant. This replaces the `strum`-style crates and the `match`-to-array dance.
 
 ```gamma
-Dir :: union { N, E, S, W }
+Dir :: enum { N, E, S, W }
 
 main :: fn() needs Out {
-    visits := [Dir]u32(fill: 0)
-    visits[.E] += 2
+    visits := [Dir]u32(..0);
+    visits[.E] += 2;
     for d in @variants(Dir) {
         print("{} {}\n", @variant_name(d), visits[d])
     }
@@ -462,19 +462,19 @@ impl Counter {
 
 ```gamma
 Counter :: struct {
-    count: u32 = 0
-    step: u32 = 1
+    count: u32 = 0,
+    step: u32 = 1,
 }
 
 bump :: fn(c: ^Counter) { c.count += c.step }
 total :: fn(c: ^const Counter) -> u32 => c.count
 
 main :: fn() needs Out {
-    c := Counter(step: 5)
-    c.bump()                  // means bump(&c)
-    c.bump()
-    print("{}\n", c.total())
-    d := Counter(..c, step: 100)
+    c := Counter(step: 5);
+    c.bump();                 // means bump(&c)
+    c.bump();
+    print("{}\n", c.total());
+    d := Counter(..c, step: 100);
     print("{} {}\n", d.count, d.step)
 }
 ```
@@ -492,7 +492,7 @@ Counter :: struct { count: u32 = 0 }
 bump :: fn(c: ^Counter) { c.count += 1 }
 
 main :: fn() {
-    frozen :: Counter()
+    frozen :: Counter();
     frozen.bump()             // error: `frozen` is immutable
 }
 ```
@@ -519,16 +519,16 @@ Point :: struct { x, y: i32 }
 Handle :: struct { hits: ^u32 }
 
 main :: fn() needs Out {
-    a := Point(x: 1, y: 2)
-    b := a
-    b.x = 10
-    print("{} {}\n", a.x, b.x)
+    a := Point(x: 1, y: 2);
+    b := a;
+    b.x = 10;
+    print("{} {}\n", a.x, b.x);
 
-    n: u32 = 0
-    h := Handle(hits: &n)
-    h2 := h                   // copies the pointer, not the counter
-    h2.hits^ += 1
-    h.hits^ += 1
+    n: u32 = 0;
+    h := Handle(hits: &n);
+    h2 := h;                  // copies the pointer, not the counter
+    h2.hits^ += 1;
+    h.hits^ += 1;
     print("{}\n", n)
 }
 ```
@@ -550,21 +550,21 @@ hm :: import "std/collections/hash_map"
 Point :: struct { x, y: i32 }
 
 main :: fn() needs Alloc + Out {
-    p := new(Point(x: 1, y: 2))       // Box::new
-    defer destroy(p)
-    p.x += 10
+    p := new(Point(x: 1, y: 2));      // Box::new
+    defer destroy(p);
+    p.x += 10;
 
-    names := list(string)                 // Vec::new
-    defer names.deinit()
-    names.push("ada")
-    names.push("grace")
+    names := list(string);                // Vec::new
+    defer names.deinit();
+    names.push("ada");
+    names.push("grace");
 
-    ages := hm.hash_map(string, u32)      // HashMap::new
-    defer ages.deinit()
-    ages.put("ada", 36)
+    ages := hm.hash_map(string, u32);     // HashMap::new
+    defer ages.deinit();
+    ages.put("ada", 36);
 
     for name in names {
-        age := ages.get(name) else 0
+        age := ages.get(name) or 0;
         print("{} is {}, p.x = {}\n", name, age, p.x)
     }
     return
@@ -592,17 +592,17 @@ Because `Alloc` is an ordinary effect, arenas and fixed buffers are not special:
 arena :: import "std/arena"
 
 main :: fn() needs Alloc + Out {
-    a := arena.new()
-    defer a.deinit()                      // frees everything at once
-    total: usize = 0
+    a := arena.new();
+    defer a.deinit();                     // frees everything at once
+    total: usize = 0;
     with a.allocator() {
         for i in 0..4 {
-            buf := make(u8, 64 * (i + 1))   // from the arena; no individual free
-            buf.fill(0)
+            buf := make(u8, 64 * (i + 1));  // from the arena; no individual free
+            buf.fill(0);
             total += buf.len
         }
     }
-    print("{}\n", total)
+    print("{}\n", total);
     return
 }
 ```
@@ -619,8 +619,8 @@ Two details keep this safe enough in practice. A container (`List`, a hash map) 
 
 ```gamma
 main :: fn() needs Out {
-    defer print("third\n")
-    defer print("second\n")
+    defer print("third\n");
+    defer print("second\n");
     print("first\n")
 }
 ```
@@ -659,7 +659,7 @@ Generic functions take a **type as an ordinary parameter**. The parameter is a c
 
 ```gamma
 largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := xs.first() else return null
+    best := xs.first() or return null;
     for x in xs {
         if x > best { best = x }
     }
@@ -667,9 +667,9 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 }
 
 main :: fn() needs Out {
-    scores :: [_]i32(3, 9, 4)
-    names :: [_]string("ada", "grace", "edsger")
-    print("{} {}\n", largest(scores[..]), largest(names[..]))
+    scores :: [_]i32(3, 9, 4);
+    names :: [_]string("ada", "grace", "edsger");
+    print("{} {}\n", largest(scores[..]), largest(names[..]));
     print("{}\n", largest(T: i32, scores[0..0]))
 }
 ```
@@ -718,7 +718,7 @@ hm :: import "std/collections/hash_map"
 lower :: fn(c: u8) -> u8 => if c in 'A'..='Z' { c + 32 } else { c }
 
 fold_hash :: fn(key: ^const string, seed: u64) -> u64 {
-    h := seed
+    h := seed;
     for b in bytes(key^) { h = (h ~ u64(lower(b))) *% 1099511628211 }
     return h
 }
@@ -732,10 +732,10 @@ fold_eq :: fn(a, b: ^const string) -> bool {
 }
 
 main :: fn() needs Alloc + Out {
-    names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq)
-    defer names.deinit()
-    names.put("Ada", 1)
-    print("{} {}\n", names.get("ADA"), names.get("grace"))
+    names := hm.hash_map_with(K: string, u32, hash: fold_hash, eq: fold_eq);
+    defer names.deinit();
+    names.put("Ada", 1);
+    print("{} {}\n", names.get("ADA"), names.get("grace"));
     return
 }
 ```
@@ -752,9 +752,9 @@ For an *open* set of implementations (plugins, drivers), you write the vtable yo
 
 ```gamma
 Animal :: struct {
-    self: rawptr
-    name: ^fn(self: rawptr) -> string
-    noise: ^fn(self: rawptr) needs Out
+    self: rawptr,
+    name: ^fn(self: rawptr) -> string,
+    noise: ^fn(self: rawptr) needs Out,
 }
 
 Dog :: struct { barks: u32 }
@@ -762,19 +762,19 @@ Dog :: struct { barks: u32 }
 dog_name :: fn(self: rawptr) -> string => "dog"
 
 dog_noise :: fn(self: rawptr) needs Out {
-    d := self.cast(^const Dog)
+    d := self.cast(^const Dog);
     for _ in 0..d.barks { print("woof\n") }
 }
 
 dog_animal :: fn(d: ^Dog) -> Animal => Animal(self: d, name: dog_name, noise: dog_noise)
 
 introduce :: fn(a: Animal) needs Out {
-    print("a {} says:\n", a.name(a.self))
+    print("a {} says:\n", a.name(a.self));
     a.noise(a.self)
 }
 
 main :: fn() needs Out {
-    d := Dog(barks: 2)
+    d := Dog(barks: 2);
     introduce(dog_animal(&d))
 }
 ```
@@ -806,7 +806,7 @@ A `fn` value is **second-class**: it can be passed down the call stack and calle
 apply_twice :: fn(f: fn(i32) -> i32, x: i32) -> i32 => f(f(x))
 
 count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
-    n := 0
+    n := 0;
     for x in xs {
         if pred(x) { n += 1 }
     }
@@ -814,11 +814,11 @@ count_if :: fn(T: type, xs: []const T, pred: fn(T) -> bool) -> usize {
 }
 
 main :: fn() needs Out {
-    offset := 10
-    print("{}\n", apply_twice(fn(v) => v + offset, 1))
+    offset := 10;
+    print("{}\n", apply_twice(fn(v) => v + offset, 1));
 
-    scores :: [_]u32(55, 80, 91, 62)
-    cutoff: u32 = 60
+    scores :: [_]u32(55, 80, 91, 62);
+    cutoff: u32 = 60;
     print("{}\n", count_if(scores[..], fn(s) => s >= cutoff))
 }
 ```
@@ -850,7 +850,7 @@ Rust's `Iterator` is a trait with a `next` method, and adapters (`map`, `filter`
 
 ```gamma
 words :: fn(s: string) needs Yield(string) {
-    start := 0
+    start := 0;
     for i in 0..s.len {
         if s[i] is ' ' {
             if i > start { yield(s[start..i]) }
@@ -861,7 +861,7 @@ words :: fn(s: string) needs Yield(string) {
 }
 
 index_of_word :: fn(text, target: string) -> ?usize {
-    i := 0
+    i := 0;
     for w in words(text) {
         if w is target { return i }
         i += 1
@@ -940,8 +940,8 @@ squares :: fn(src: fn() needs Yield(i32)) needs Yield(i32) {
 }
 
 main :: fn() needs Out {
-    data :: [_]i32(1, 2, 3, 4, 5, 6)
-    total := 0
+    data :: [_]i32(1, 2, 3, 4, 5, 6);
+    total := 0;
     for x in squares(evens(data[..])) {
         total += x
     }
@@ -962,16 +962,16 @@ Nothing in Rust corresponds directly to effects, so this section starts from the
 In Gamma, an **effect** is an interface whose implementation is supplied by the caller's context instead of by an argument. A function lists the effects it uses after `needs`, joined with `+`. A **handler** supplies the implementation, and `with` installs it around a block. Effect operations are called through their effect (`Log.log(...)`), so every use of the context is visible where it is written.
 
 ```gamma
-Level :: union { Debug, Info, Warn, Error }
+Level :: enum { Debug, Info, Warn, Error }
 
 Log :: effect {
-    log: fn(level: Level, msg: string)
+    log: fn(level: Level, msg: string),
 }
 
 connect :: fn(host: string) -> bool needs Log {
-    Log.log(.Info, "connecting")
+    Log.log(.Info, "connecting");
     if host.len is 0 {
-        Log.log(.Error, "empty host name")
+        Log.log(.Error, "empty host name");
         return false
     }
     return true
@@ -979,10 +979,10 @@ connect :: fn(host: string) -> bool needs Log {
 
 main :: fn() needs Out {
     printer :: handler Log {
-        log(level, msg) => print("[{}] {}\n", level, msg)
-    }
-    ok := with printer { connect("example.org") }
-    print("ok = {}\n", ok)
+        log(level, msg) => print("[{}] {}\n", level, msg),
+    };
+    ok := with printer { connect("example.org") };
+    print("ok = {}\n", ok);
     with printer { _ = connect("") }
 }
 ```
@@ -1002,25 +1002,25 @@ Because the file system, the clock, randomness, the environment and the allocato
 
 ```gamma test
 Store :: effect {
-    load: fn(key: string) -> ?u32
-    save: fn(key: string, v: u32)
+    load: fn(key: string) -> ?u32,
+    save: fn(key: string, v: u32),
 }
 
 bump :: fn(key: string) -> u32 needs Store {
-    n := (Store.load(key) else 0) + 1
-    Store.save(key, n)
+    n := (Store.load(key) or 0) + 1;
+    Store.save(key, n);
     return n
 }
 
 test "bump counts up" {
-    stored: ?u32 = null
+    stored: ?u32 = null;
     fake :: handler Store {
-        load(key) => stored
+        load(key) => stored,
         save(key, v) => { stored = v }
-    }
-    first := with fake { bump("hits") }
-    second := with fake { bump("hits") }
-    expect_eq(first, 1)
+    };
+    first := with fake { bump("hits") };
+    second := with fake { bump("hits") };
+    expect_eq(first, 1);
     expect_eq(second, 2)
 }
 ```
@@ -1041,7 +1041,7 @@ Each operation has a kind, and the kind says what the handler is allowed to do, 
 
 ```gamma
 Fail :: effect {
-    fail: esc(msg: string) -> never
+    fail: esc(msg: string) -> never,
 }
 
 digit :: fn(c: u8) -> u32 needs Fail {
@@ -1050,14 +1050,14 @@ digit :: fn(c: u8) -> u32 needs Fail {
 }
 
 sum_digits :: fn(s: string) -> ?u32 {
-    total := 0u32
-    ok := true
+    total := 0u32;
+    ok := true;
     stop :: handler Fail {
         fail(msg) => {
-            ok = false
+            ok = false;
             break
         }
-    }
+    };
     with stop {
         for c in bytes(s) { total += digit(c) }
     }
@@ -1093,12 +1093,12 @@ Rust's `async fn` returns a state machine (a `Future`) that something polls. The
 
 ```gamma
 Ask :: effect {
-    ask: ctl(question: string) -> u32
+    ask: ctl(question: string) -> u32,
 }
 
 quiz :: fn() -> u32 needs Ask {
-    a := Ask.ask("first number?")
-    b := Ask.ask("second number?")
+    a := Ask.ask("first number?");
+    b := Ask.ask("second number?");
     return a + b
 }
 
@@ -1106,17 +1106,17 @@ STACK_SIZE :: 16384
 @static_assert(STACK_SIZE >= @min_stack, "fiber stack too small")
 
 main :: fn() needs Out {
-    stack: [STACK_SIZE]u8 = ---
-    n := 0u32
+    stack: [STACK_SIZE]u8 = ---;
+    n := 0u32;
     answerer :: handler Ask {
         ask(question, k) => {
-            n += 1
-            resume k, n * 10
+            n += 1;
+            resume(k, n * 10)
         }
-    }
+    };
     total := with answerer on stack[..] {
         quiz()
-    }
+    };
     print("{}\n", total)
 }
 ```
@@ -1148,7 +1148,7 @@ Rust has `const fn` (a restricted subset of the language), `macro_rules!` and pr
 
 ```gamma
 squares :: fn() -> [8]u32 {
-    table: [8]u32 = ---
+    table: [8]u32 = ---;
     for i in 0..8 {
         table[i] = u32(i * i)
     }
@@ -1157,7 +1157,7 @@ squares :: fn() -> [8]u32 {
 
 SQUARES :: squares()
 
-when target.os is .Windows {
+when @target.os is .Windows {
     SEP :: '\\'
 } else {
     SEP :: '/'
@@ -1312,17 +1312,17 @@ check_sorted :: fn(xs: []const i32) needs Test {
 }
 
 test "sorting" {
-    xs := [_]i32(3, 1, 2)
-    xs[..].sort()
-    check_sorted(xs[..])
-    n := ok(str.parse_int(i32, "42"))
+    xs := [_]i32(3, 1, 2);
+    xs[..].sort();
+    check_sorted(xs[..]);
+    n := ok(str.parse_int(i32, "42"));
     expect_eq(n, 42)
 }
 
 test "no leaks" {
-    names := list(string)
-    defer names.deinit()
-    names.push("ada")
+    names := list(string);
+    defer names.deinit();
+    names.push("ada");
     expect_eq(names.len, 1)
 }
 ```
@@ -1347,7 +1347,7 @@ check :: fn(x: i32) -> bool {
 
 ```gamma error
 narrow :: fn(x: u32) -> u8 {
-    a := x as u8              // error: there is no `as`
+    a := x; as u8              // error: there is no `as`
     return a
 }
 ```

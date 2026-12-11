@@ -8,4 +8,3 @@ main :: fn() {
     for x in (1, 2) { x = 3 }      //~ ERROR cannot assign
     for (a, b) in (1, 2) { }       //~ ERROR a tuple pattern needs
 }
-// syntax: revised

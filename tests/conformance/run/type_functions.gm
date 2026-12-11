@@ -32,4 +32,3 @@ main :: fn() needs Out {
     b := Tree(i32).Leaf(3);
     print("{}\n", total(&Tree(i32).Node(l: &a, r: &b)))
 }
-// syntax: revised

@@ -27,4 +27,3 @@ main :: fn() needs Out {
     t :: (1, "two");
     print("{} {}\n", t.0, t.1)
 }
-// syntax: revised

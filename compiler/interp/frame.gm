@@ -1,5 +1,5 @@
 // What the interpreter computes once per function: which locals need an address.
-// syntax: revised
+
 /// Marks in `addressed` the locals whose address the body `e` takes: they get an
 /// allocation of their own.
 mark_addressed :: fn(m: ^Machine, e: ^Expr, addressed: []bool) {

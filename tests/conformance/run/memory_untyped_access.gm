@@ -35,4 +35,3 @@ main :: fn() needs Out {
     cell: u32 = 0;
     print("{:x}\n", bump(&cell, (&cell).cast(^f32)))
 }
-// syntax: revised

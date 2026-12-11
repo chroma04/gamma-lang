@@ -2,7 +2,7 @@
 // the bodies of everything it can reach, including the core library's and the instances
 // of generic functions that checking leaves unproduced (it follows only the calls a
 // program's own code makes).
-// syntax: revised
+
 hash_map :: import "std/collections/hash_map"
 
 /// The function the runtime calls for `main`: `main` itself, or `<entry>`, which wraps

@@ -9,4 +9,3 @@ lib :: foreign "c" {
 }
 
 main :: fn() {}
-// syntax: revised

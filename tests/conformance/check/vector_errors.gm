@@ -54,4 +54,3 @@ main :: fn() {
     _ = a << 1; //~ ERROR shifts integer lanes
     _ = -a.lanes_lt(a) //~ ERROR does not apply to the lanes
 }
-// syntax: revised

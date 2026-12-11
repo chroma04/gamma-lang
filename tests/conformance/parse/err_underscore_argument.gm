@@ -5,4 +5,3 @@ f :: fn() {
     g(_: 1); //~ ERROR `_` cannot name an argument
     g(a: 1, _: 2) //~ ERROR `_` cannot name an argument
 }
-// syntax: revised

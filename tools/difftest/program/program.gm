@@ -6,7 +6,7 @@
 //! recursion is bounded by a depth argument. A running cost estimate keeps nested loops
 //! and calls from multiplying into long runs. Checked operations may trap; the point of the
 //! test is that every back end traps in the same way.
-// syntax: revised
+
 memory :: import "../memory"
 rng :: import "../rng"
 str :: import "std/str"
@@ -52,8 +52,8 @@ pub program :: fn(seed: u64) -> string needs Alloc {
     out := list(u8);
     out.write("// difftest seed {}\n", seed);
     out.write("P :: struct {{ a: {}, b: {}, c: {} }}\n", p0.it_name(), p1.it_name(), p2.it_name());
-    out.write("Sh :: union {{ Circle: {}, Rect: (w: {}, h: {}), Empty }}\n", sh_circle.it_name(), sh0.it_name(), sh1.it_name());
-    out.write("Er :: union {{ Bad: {}, Worse }}\n", er_bad.it_name());
+    out.write("Sh :: enum {{ Circle({}), Rect(w: {}, h: {}), Empty }}\n", sh_circle.it_name(), sh0.it_name(), sh1.it_name());
+    out.write("Er :: enum {{ Bad({}), Worse }}\n", er_bad.it_name());
     out.extend(g.extra_decls());
     mem: ?memory.Case = null;
     if feat.memory {
@@ -68,12 +68,12 @@ pub program :: fn(seed: u64) -> string needs Alloc {
         t := if i < 8 { INTS[i] } else { WIDE[i - 8] };
         bad := g.conv(U8, er_bad, "k");
         n := t.it_name();
-        out.write("mk_{} :: fn(k: u8, v: {}) -> Er!{} {{\n    if k % 4 is 0 {{ return !.Worse }}\n    if k % 4 is 1 {{ return !.Bad({}) }}\n    return v\n}}\n", n, n, n, bad)
+        out.write("mk_{} :: fn(k: u8, v: {}) -> Er!{} {{\n    if k % 4 is 0 {{ return !.Worse }}\n    if k % 4 is 1 {{ return !.Bad({}) }}\n    return v;\n}}\n", n, n, n, bad)
     }
     for i in 0..10 {
         t := if i < 8 { INTS[i] } else { WIDE[i - 8] };
         n := t.it_name();
-        out.write("sum_{} :: fn(xs: []const {}) -> {} {{\n    total: {} = 0\n    for x in xs {{ total +%= x }}\n    return total\n}}\n", n, n, n, n)
+        out.write("sum_{} :: fn(xs: []const {}) -> {} {{\n    total: {} = 0;\n    for x in xs {{ total +%= x }}\n    return total;\n}}\n", n, n, n, n)
     }
     out.extend("\n");
     nfuncs := 2 + g.rng.below(6);

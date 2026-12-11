@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // A.7 rule 12: type prefixes apply to the following postfix expression, calls included.
-// syntax: revised
+
 t1 :: ?List(u8)
 t2 :: ?i32(5)
 t3 :: [3]u8(1, 2, 3)

@@ -16,4 +16,3 @@ main :: fn() {
     a: ?^A = null;
     w := a.foo //~ ERROR
 }
-// syntax: revised

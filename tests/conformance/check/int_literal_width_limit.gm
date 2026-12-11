@@ -3,4 +3,3 @@
 main :: fn() {
     x := 1u200 //~ ERROR widths are 1 to 128
 }
-// syntax: revised

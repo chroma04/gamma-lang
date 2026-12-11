@@ -4,7 +4,7 @@
 //! substitutions.
 //!
 //!     gamma build --mode=fast regexredux.gm && ./regexredux < in.fa
-// syntax: revised
+
 io :: import "std/io"
 regex :: import "std/regex"
 thread :: import "std/thread"

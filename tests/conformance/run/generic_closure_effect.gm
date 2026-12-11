@@ -21,4 +21,3 @@ main :: fn() needs Out {
     with &s { emit(5) }
     print("{}\n", s.n)
 }
-// syntax: revised

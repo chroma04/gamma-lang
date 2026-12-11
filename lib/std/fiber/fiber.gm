@@ -9,23 +9,23 @@
 //! Counter :: struct { ticks: u32 }
 //!
 //! worker :: fn(c: ^Counter) needs fiber.Sched {
-//!     c.ticks += 1
-//!     fiber.Sched.yield_now()               // let the other tasks run
+//!     c.ticks += 1;
+//!     fiber.Sched.yield_now();              // let the other tasks run
 //!     c.ticks += 1
 //! }
 //!
 //! STACK :: 64 * 1024
 //!
 //! test "two tasks take turns" {
-//!     stacks := make(u8, 3 * STACK)
-//!     defer free(stacks)
-//!     a := Counter(ticks: 0)
-//!     b := Counter(ticks: 0)
-//!     s := fiber.scheduler()
-//!     defer s.deinit()
+//!     stacks := make(u8, 3 * STACK);
+//!     defer free(stacks);
+//!     a := Counter(ticks: 0);
+//!     b := Counter(ticks: 0);
+//!     s := fiber.scheduler();
+//!     defer s.deinit();
 //!     with &s on stacks[0..STACK] {         // the code under `with` needs a stack too
-//!         fiber.spawn(worker, &a, stacks[STACK..2 * STACK])
-//!         fiber.spawn(worker, &b, stacks[2 * STACK..])
+//!         fiber.spawn(worker, &a, stacks[STACK..2 * STACK]);
+//!         fiber.spawn(worker, &b, stacks[2 * STACK..]);
 //!         fiber.Sched.join()                // returns once both tasks have exited
 //!     }
 //!     expect_eq(a.ticks + b.ticks, 4)
@@ -63,20 +63,20 @@
 //! Job :: struct { done: bool }
 //!
 //! napper :: fn(j: ^Job) needs fiber.Sched(Clock) + Clock {
-//!     fiber.sleep(time.ms(10))            // `E` comes from the caller's `Sched(Clock)`
+//!     fiber.sleep(time.ms(10));           // `E` comes from the caller's `Sched(Clock)`
 //!     j.done = true
 //! }
 //!
 //! STACK :: 64 * 1024
 //!
 //! main :: fn() needs Alloc + Clock + Out {
-//!     stacks := make(u8, 2 * STACK)
-//!     defer free(stacks)
-//!     job := Job(done: false)
-//!     s := fiber.scheduler(Clock)         // tasks that sleep need `Clock` in `E`
-//!     defer s.deinit()
+//!     stacks := make(u8, 2 * STACK);
+//!     defer free(stacks);
+//!     job := Job(done: false);
+//!     s := fiber.scheduler(Clock);        // tasks that sleep need `Clock` in `E`
+//!     defer s.deinit();
 //!     with &s on stacks[0..STACK] {
-//!         fiber.spawn(napper, &job, stacks[STACK..])
+//!         fiber.spawn(napper, &job, stacks[STACK..]);
 //!         fiber.Sched.join()
 //!     }
 //!     print("{}\n", job.done)
@@ -101,7 +101,7 @@
 //!   check costs one clock read and two task switches per round, and wakes the earliest
 //!   sleeper only; if several are due, they wake in deadline order, one per round. A
 //!   sleeper that is not yet due goes back to its place in the heap.
-// syntax: revised
+
 queue :: import "std/collections/deque"
 hp :: import "std/collections/heap"
 

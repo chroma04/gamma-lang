@@ -15,4 +15,3 @@ main :: fn() needs Out {
     z ~= x;
     print("{}\n", z)
 }
-// syntax: revised

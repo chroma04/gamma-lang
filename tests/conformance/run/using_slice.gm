@@ -56,4 +56,3 @@ main :: fn() needs Out + Alloc {
     c := Counted(items: "abc", len: 9);
     print("{} {}\n", c.len, c.items.len)
 }
-// syntax: revised

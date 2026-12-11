@@ -31,4 +31,3 @@ main :: fn() needs Out {
     for x in (c, c * 2) { print("{} ", x) }
     print("\n")
 }
-// syntax: revised

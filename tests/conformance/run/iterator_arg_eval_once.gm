@@ -56,4 +56,3 @@ main :: fn() needs Out {
     // An iterator passed through an adapter: the inner call's arguments are evaluated once too.
     print("{}\n", twice(doubled(upto(next(&c)))))
 }
-// syntax: revised

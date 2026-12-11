@@ -22,4 +22,3 @@ main :: fn() {
     with Tally: quiet {} //~ ERROR this handler literal handles `Note` and nothing else
     with Note: quiet {}
 }
-// syntax: revised

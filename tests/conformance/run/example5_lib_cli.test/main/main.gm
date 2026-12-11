@@ -141,4 +141,3 @@ main :: fn() needs Out + Alloc {
     scenario(CMD14[..]);
     scenario(CMD15[..])
 }
-// syntax: revised

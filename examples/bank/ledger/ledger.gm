@@ -2,7 +2,7 @@
 //!
 //! Accounts are opened by their first deposit. Every operation reports what went wrong
 //! as a `LedgerError`, and an operation that fails changes nothing.
-// syntax: revised
+
 /// Why an operation was refused.
 pub LedgerError :: enum {
     UnknownAccount(string),

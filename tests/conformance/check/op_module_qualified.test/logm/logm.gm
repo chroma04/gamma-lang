@@ -1,2 +1,1 @@
 pub Log :: effect { log: fn(msg: string) }
-// syntax: revised

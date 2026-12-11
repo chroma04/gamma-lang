@@ -7,4 +7,3 @@ main :: fn() {
     _ = show(ok());
     _ = show(big()) //~ ERROR points outside its data
 }
-// syntax: revised

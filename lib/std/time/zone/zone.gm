@@ -12,17 +12,17 @@
 //! time :: import "std/time"
 //!
 //! main :: fn() needs Fs + Env + Alloc + Out {
-//!     paris := zone.load("Europe/Paris") else {
-//!         print("no time zone database here\n")
+//!     paris := zone.load("Europe/Paris") or {
+//!         print("no time zone database here\n");
 //!         return
-//!     }
-//!     defer zone.deinit(&paris)
-//!     local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000))
-//!     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---
-//!     print("{}\n", zone.format_rfc3339_local(local, buf[..]))   // 2024-05-17T11:30:00+02:00
+//!     };
+//!     defer zone.deinit(&paris);
+//!     local := zone.to_local(&paris, time.from_unix(1_715_938_200 * 1_000_000_000));
+//!     buf: [zone.RFC3339_LOCAL_LEN]u8 = ---;
+//!     print("{}\n", zone.format_rfc3339_local(local, buf[..]));  // 2024-05-17T11:30:00+02:00
 //!     match zone.from_local(&paris, local.time) {
-//!         .Unique(secs) => print("{}\n", secs)
-//!         _ => print("ambiguous or missing\n")
+//!         .Unique(secs) => print("{}\n", secs),
+//!         _ => print("ambiguous or missing\n"),
 //!     }
 //! }
 //! ```
@@ -41,7 +41,7 @@
 //! instants: before the first recorded transition the first local time type is in force,
 //! after the last one the footer rule, or the last transition's type if the footer is
 //! empty.
-// syntax: revised
+
 time :: import "std/time"
 fs :: import "std/fs"
 

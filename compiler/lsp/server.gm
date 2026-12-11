@@ -1,5 +1,5 @@
 //! The server loop: documents, scheduling of analyses, and request dispatch.
-// syntax: revised
+
 /// The effects of serving: the compiler's, and the messages out.
 Fx :: Alloc + Clock + Env + Err + Fs + Out + Proc + Rand
 

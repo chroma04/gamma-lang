@@ -128,4 +128,3 @@ try_join_alloc :: fn(parts: []const string) -> []u8 needs Alloc {
 }
 
 try_components :: fn(p: string, buf: []u8) -> string needs Alloc => components_of(p, buf)
-// syntax: revised

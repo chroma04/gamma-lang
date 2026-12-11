@@ -168,4 +168,3 @@ main :: fn() needs Out {
     print("crc32(\"hello world\") = {}\n", crc32("hello world"));
     print("crc32(\"\") = {}\n", crc32(""))
 }
-// syntax: revised

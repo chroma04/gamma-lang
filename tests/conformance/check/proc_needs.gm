@@ -14,4 +14,3 @@ main :: fn() needs Proc {
     launch();
     declared()
 }
-// syntax: revised

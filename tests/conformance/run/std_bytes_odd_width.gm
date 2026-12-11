@@ -15,4 +15,3 @@ main :: fn() needs Out {
     print("{} {}\n", b[0], b[1]);
     print("{}\n", bytes.read_int(i16, b[..], .Big))
 }
-// syntax: revised

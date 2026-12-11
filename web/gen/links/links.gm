@@ -1,5 +1,5 @@
 //! Mapping between source files and output pages, and relative link computation.
-// syntax: revised
+
 arena :: import "std/arena"
 fs :: import "std/fs"
 str :: import "std/str"

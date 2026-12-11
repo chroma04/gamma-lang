@@ -1,7 +1,7 @@
 //! stage: parse
 //! dump
 // The three visibilities of declarations and fields (§3.3).
-// syntax: revised
+
 pub Shape :: struct {
     pub w: f64,
     pub(package) cache: f64,

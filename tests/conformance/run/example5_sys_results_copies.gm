@@ -118,4 +118,3 @@ main :: fn() needs Out {
     v3 := wide_res(500) or e => sum(e).to(u128);
     print("wide else {}\n", v3)
 }
-// syntax: revised

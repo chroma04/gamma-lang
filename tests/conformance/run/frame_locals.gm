@@ -58,4 +58,3 @@ main :: fn() needs Out {
     for k in pairs(4) { total += mixed(k + 3) }
     print("total={}\n", total)
 }
-// syntax: revised

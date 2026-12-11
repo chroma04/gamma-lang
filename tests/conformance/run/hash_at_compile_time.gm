@@ -1,6 +1,6 @@
 // `@hash` is a constant expression (§16.8, §20.3): a hash computed at compile time is the
 // one the program computes when it runs.
-// syntax: revised
+
 S :: struct { a: u8, b: i64, name: string }
 
 U :: enum {

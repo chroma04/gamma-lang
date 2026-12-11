@@ -86,4 +86,3 @@ test "a local type in a test body" {
     xs := [2]Item(Item(k: 1, v: 2), Item(k: 3, v: 4));
     expect(xs[1].v is 4)
 }
-// syntax: revised

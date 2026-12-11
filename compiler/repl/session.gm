@@ -1,6 +1,6 @@
 //! Checking the program synthesized for one input and running it, each in its own
 //! arena so that memory does not grow over a session.
-// syntax: revised
+
 arena :: import "std/arena"
 ast :: import "../ast"
 cgen :: import "../cgen"

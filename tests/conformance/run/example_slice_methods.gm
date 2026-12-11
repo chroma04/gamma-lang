@@ -36,4 +36,3 @@ main :: fn() needs Out {
     if x? := pp { x^ = 100 }
     print("{}\n", a)
 }
-// syntax: revised

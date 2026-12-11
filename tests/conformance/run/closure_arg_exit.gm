@@ -57,4 +57,3 @@ main :: fn() needs Out {
     print("{}\n", run(2, relayed));
     print("{}\n", run(3, pointer))
 }
-// syntax: revised

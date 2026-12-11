@@ -30,21 +30,21 @@ fn parseU8(s: []const u8) ParseError!u8 {
 And in Gamma:
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize, TooBig }
+ParseError :: enum { Empty, BadDigit(usize), TooBig }
 
 parse_u8 :: fn(s: string) -> ParseError!u8 {
     if s.len is 0 { return !.Empty }
-    n: u8 = 0
+    n: u8 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
-        n = n *? 10 +? (c - '0') else return !.TooBig
+        n = n *? 10 +? (c - '0') or return !.TooBig
     }
     return n
 }
 
 main :: fn() needs Out {
     for s in [_]string("42", "", "4x2", "300") {
-        if n := parse_u8(s) {
+        if n! := parse_u8(s) {
             print("{} -> {}\n", s, n)
         } else e => {
             print("{:q} -> {}\n", s, e)
@@ -120,10 +120,10 @@ In Gamma the same function says `needs Alloc`, and the allocator is whichever on
 arena :: import "std/arena"
 
 join_words :: fn(words: []const string) -> []u8 needs Alloc {
-    out := list(u8)
-    errdefer out.deinit()
+    out := list(u8);
+    errdefer out.deinit();
     for w in words {
-        out.extend(w)
+        out.extend(w);
         out.push(' ')
     }
     return out.into_slice()             // toOwnedSlice
@@ -131,14 +131,14 @@ join_words :: fn(words: []const string) -> []u8 needs Alloc {
 
 main :: fn() needs Alloc + Out {
     // The default allocator: the program's heap.
-    a := join_words([_]string("on", "the", "heap"))
-    defer free(a)
-    print("{}\n", string(a))
+    a := join_words([_]string("on", "the", "heap"));
+    defer free(a);
+    print("{}\n", string(a));
     // An arena for a region of code: everything inside allocates from it.
-    ar := arena.new()
-    defer ar.deinit()
+    ar := arena.new();
+    defer ar.deinit();
     with ar.allocator() {
-        b := join_words([_]string("in", "an", "arena"))
+        b := join_words([_]string("in", "an", "arena"));
         print("{}\n", string(b))
     }
     return
@@ -164,9 +164,9 @@ What does not: there is no unmanaged/managed split, because a container always c
 A Zig error set is a set of names, global to the program, and errors carry no payload; data travels in an out-parameter or a diagnostics struct. A Gamma error is a value of any type. Most error types are unions, and a function's error type is written in its signature: there is no inferred error set. Composition is by **lifting**: if the function's error type is a union with exactly one variant whose payload is the callee's error type, `try` wraps the callee's error in that variant.
 
 ```gamma
-ParseError :: union { Empty, BadDigit: usize }
-IoError :: union { NotFound, Denied }
-LoadError :: union { Parse: ParseError, Io: IoError, Missing }
+ParseError :: enum { Empty, BadDigit(usize) }
+IoError :: enum { NotFound, Denied }
+LoadError :: enum { Parse(ParseError), Io(IoError), Missing }
 
 read :: fn(name: string) -> IoError!string {
     if name is "secret" { return !.Denied }
@@ -175,7 +175,7 @@ read :: fn(name: string) -> IoError!string {
 
 parse :: fn(s: string) -> ParseError!u32 {
     if s.len is 0 { return !.Empty }
-    n: u32 = 0
+    n: u32 = 0;
     for i, c in enumerate(s) {
         if c not in '0'..='9' { return !.BadDigit(i) }
         n = n * 10 + u32(c - '0')
@@ -184,12 +184,12 @@ parse :: fn(s: string) -> ParseError!u32 {
 }
 
 load :: fn(name: string) -> LoadError!u32 {
-    text := try read(name)          // IoError lifts into .Io
+    text := try read(name);         // IoError lifts into .Io
     return try parse(text)          // ParseError lifts into .Parse
 }
 
 main :: fn() needs Out {
-    print("{}\n", load("config") is !.Parse(.BadDigit(2)))
+    print("{}\n", load("config") is !.Parse(.BadDigit(2)));
     print("{}\n", load("secret") is !.Io(.Denied))
 }
 ```
@@ -223,7 +223,7 @@ Generic code takes types as parameters, written in the same list as the others a
 
 ```gamma
 largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
-    best := xs.first() else return null
+    best := xs.first() or return null;
     for x in xs {
         if x > best { best = x }
     }
@@ -231,13 +231,13 @@ largest :: fn(T: type, xs: []const T) -> ?T where Ord(T) {
 }
 
 Pair :: struct(A, B: type) {
-    first: A
-    second: B
+    first: A,
+    second: B,
 }
 
 main :: fn() needs Out {
-    print("{}\n", largest([_]i32(3, 9, 4)) else 0)
-    p := Pair(i32, string)(first: 1, second: "one")
+    print("{}\n", largest([_]i32(3, 9, 4)) or 0);
+    p := Pair(i32, string)(first: 1, second: "one");
     print("{} {}\n", p.first, p.second)
 }
 ```
@@ -260,23 +260,23 @@ The Zig pattern for runtime polymorphism, a struct holding a context pointer and
 
 ```gamma
 Log :: effect {
-    log: fn(msg: string)
+    log: fn(msg: string),
 }
 
 work :: fn(n: u32) -> u32 needs Log {
-    Log.log("working")
+    Log.log("working");
     return n * 2
 }
 
 main :: fn() needs Out {
-    count: u32 = 0
+    count: u32 = 0;
     logger :: handler Log {
         log(msg) => {
-            count += 1
+            count += 1;
             print("log: {}\n", msg)
         }
-    }
-    r := with logger { work(21) }
+    };
+    r := with logger { work(21) };
     print("{} after {} message\n", r, count)
 }
 ```

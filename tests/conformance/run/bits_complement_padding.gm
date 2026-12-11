@@ -7,4 +7,3 @@ main :: fn() needs Out {
     q := ~p;
     print("{} {} {} {} {}\n", u8(p), u8(q), q.x, q.owner, u8(~q))
 }
-// syntax: revised

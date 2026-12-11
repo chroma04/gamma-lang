@@ -29,4 +29,3 @@ main :: fn() needs Out {
     for x in [_]i32(1, 2) { print("{}\n", rd(&mk()) + x) }
     print("{}\n", rd(&mk()) + rd(&mk()))
 }
-// syntax: revised

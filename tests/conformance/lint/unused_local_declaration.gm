@@ -1,7 +1,7 @@
 // Local types, aliases and nested functions that the rest of their block never names
 // are reported (§3.5).
 //! stage: lint
-// syntax: revised
+
 main :: fn() needs Out {
     Pair :: struct { a, b: u32 }; //~ WARNING [unused-declaration] the local type `Pair`
     Shape :: enum { Dot, Line(u32) }; //~ WARNING [unused-declaration] the local type `Shape`

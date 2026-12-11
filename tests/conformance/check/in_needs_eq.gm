@@ -8,4 +8,3 @@ main :: fn() {
     _ = CU(a: 1) in a; //~ ERROR `in` compares with `is`, which is not defined for `CU`
     _ = has_eq(T: i32, 1, [_]i32(1, 2)[..])
 }
-// syntax: revised

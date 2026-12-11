@@ -27,4 +27,3 @@ main :: fn() needs Out {
     print("{} {}\n", nums.pop(), nums.pop());
     print("{}\n", nums.pop())
 }
-// syntax: revised

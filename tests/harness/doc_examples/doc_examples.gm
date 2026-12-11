@@ -27,7 +27,7 @@
 //! There is one test per checked block, named `<document>:<line>` after
 //! the document and the line of the block's opening fence (so `GAMMA_TEST_FILTER` selects
 //! blocks), and one that checks that every document is well formed.
-// syntax: revised
+
 fs :: import "std/fs"
 kit :: import "../kit"
 str :: import "std/str"

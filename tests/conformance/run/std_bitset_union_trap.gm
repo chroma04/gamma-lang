@@ -15,4 +15,3 @@ main :: fn() needs Out + Alloc {
     print("not reached\n");
     return ()
 }
-// syntax: revised

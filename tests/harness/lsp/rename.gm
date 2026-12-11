@@ -1,6 +1,6 @@
 // Rename and prepareRename: the files that change, local names, and the names and places
 // that are refused.
-// syntax: revised
+
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"
@@ -179,7 +179,7 @@ rename_types_fields_variants_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs
     try files.expect_in(t, "util/util.gm", "pub px: i32");
     // A variant, from its declaration: constructions and patterns.
     files = try renamed(&l, dir, p.util, 1, 5, "Disc");
-    try files.expect_in(t, "util/util.gm", "    Disc: i32");
+    try files.expect_in(t, "util/util.gm", "    Disc(i32),");
     try files.expect_in(t, "util/util.gm", ".Disc(r) => r * big");
     try files.expect_in(t, "main.gm", "util.Shape.Disc(3)");
     // A constant, from a use in another module.
@@ -200,7 +200,7 @@ rename_locals_and_parameters :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try l.open_file(p.util);
     try l.open_file(p.main);
     // A parameter, from its use.
-    files := try renamed(&l, dir, p.util, 15, 25, "factor");
+    files := try renamed(&l, dir, p.util, 15, 22, "factor");
     try t.expect_text("the changed files", "util/util.gm", files.names());
     try files.expect_in(t, "util/util.gm", "fn(s: Shape, factor: i32)");
     try files.expect_in(t, "util/util.gm", "LIMIT * factor");
@@ -281,7 +281,7 @@ rename_refuses_names_outside_the_package :: fn(t: ^kit.T) -> kit.Fail!() needs k
     msg := try error_message(&l, "textDocument/prepareRename", at(core, 1, 11));
     try t.expect_contains("the error of prepareRename", msg, "core library");
     // The standard library.
-    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \")\n    _ = n\n}\n";
+    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
     user := try put(t, dir, "user/main.gm", text);
     try l.open(user, text);
     try expect_rename_error(&l, user, 3, 15, "cut", "standard library");
