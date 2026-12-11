@@ -665,8 +665,8 @@ other than x86-64, Clang compiles a checked multiplication of `i128`s to a call 
 `__muloti4`, which only its own support library has, and Linux links libgcc: the runtime
 defines a weak `__muloti4` there (`gm_muloti4`), which gives way to compiler-rt's.
 The
-compilation target is decided before semantic analysis, because layouts and the `target`
-module depend on it: the default compiler (`cc`, or the `clang` chosen this way) means the host, and any other toolchain is asked
+compilation target is decided before semantic analysis, because layouts and `@target`
+depend on it: the default compiler (`cc`, or the `clang` chosen this way) means the host, and any other toolchain is asked
 for its predefined macros (`$CC $CFLAGS -dM -E`). `--target=<triple>` chooses the compiler for
 a triple (`<triple>-gcc`, else `clang --target=<triple>`, or `$CC` with the option added if it
 is clang or `zig cc`) and then checks the probed target against the triple (architecture,
@@ -942,8 +942,8 @@ compile-time values are laid out for the target (`store_int` in
 target), and the interpreter's memory is in target order, so constants emitted into
 C are exactly what the generated code would store. Hashes mix the value of every
 scalar, and bytes as little-endian words, so they agree across targets, and printed output is the same
-everywhere except where a program looks at its own memory (`bits`, `#c_union`,
-`target.endian`). Fibers switch stacks in assembly for x86-64, AArch64 and s390x;
+everywhere except where a program looks at its own memory (`bits`, untagged `union`s,
+`@target.endian`). Fibers switch stacks in assembly for x86-64, AArch64 and s390x;
 other architectures trap on the first fiber switch. `f16` is C's `_Float16`; where
 the C compiler has none (`load.Target`), a program that uses `f16` is rejected
 with an error naming the limitation.
@@ -1176,7 +1176,7 @@ interpreter cannot run (inline assembly, and foreign code it cannot call, see
 
 Blobs do not cross the C ABI as C structs do: a struct of two `double`s goes in
 floating-point registers, a 16-byte blob in integer registers. So a struct,
-`#c_union` or `#bits` struct whose fields are all C-compatible also gets a
+untagged `union` or `#bits` struct whose fields are all C-compatible also gets a
 *mirror* C type with the same fields (`mirror` in `cgen/types.gm`), with static assertions
 that the C compiler lays it out exactly as Gamma does. Plain-convention
 signatures (foreign functions, exports, functions with at most `Sys`, and
@@ -1309,7 +1309,7 @@ linked `-static`):
 
 ### WASI
 
-For `wasm32-wasi` (`__wasi__`, `target.os` `.Wasi`) the runtime keeps its POSIX
+For `wasm32-wasi` (`__wasi__`, `@target.os` `.Wasi`) the runtime keeps its POSIX
 layer, as wasi-libc provides it, and replaces what WASI lacks (`GM_WASI` in
 `runtime/gm_rt.h`):
 

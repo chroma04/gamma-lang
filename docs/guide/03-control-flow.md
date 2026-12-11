@@ -20,7 +20,7 @@ describe :: fn(n: i32) needs Out {
 }
 ```
 
-`else` may also start the next line (a line beginning with `else` continues the `if`), but the `} else {` style is conventional.
+Line breaks do not matter, so `else` may also start a line of its own, but the `} else {` style is conventional.
 
 ### `if` is an expression
 
@@ -75,14 +75,14 @@ Several conditions can be joined with `and`. They are evaluated left to right, s
 
 ```gamma
 long_name :: fn(id: u32) -> bool {
-    if name := lookup(id) and name.len > 3 {
+    if name? := lookup(id) and name.len > 3 {
         return true
     }
     return false
 }
 ```
 
-Binding conditions cannot be combined with `or` or `not`, and a binding that would always succeed (a plain name against a non-optional) is an error ("condition always succeeds").
+Binding conditions cannot be combined with `or` or `not`, and a binding that would always succeed (a bare name, which matches every value) is an error ("condition always succeeds").
 
 When the binding is on a result, the final `else` can capture the error with `else e => ...`:
 
@@ -114,7 +114,7 @@ area :: fn(s: Shape) -> ?f64 {
 }
 ```
 
-It means `if .Circle(r) := s { rest of the block } else { return null }`. A line that starts with `.Name(...)` and contains `:=` is such a binding, not a continuation of the previous line.
+It means `if .Circle(r) := s { rest of the block } else { return null }`.
 
 > **Common mistake.** There is no way to write the C typo `if (x = 0)`. Assignment is a statement and equality is `is`, so `if x = 0 { ... }` is simply a syntax error. Likewise, `if (n)` on an integer is an error; write `if n is not 0`.
 
@@ -221,7 +221,7 @@ first_pair :: fn(xs: []const i32, target: i32) -> i32 {
 
 ## `match`
 
-`match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by newlines; an arm's body is an expression or a block.
+`match` selects the first arm whose pattern matches, and it must be **exhaustive**. Arms are separated by commas; an arm's body is an expression or a block, and the comma after a block body may be left out.
 
 ```gamma
 PI :: 3.14159265358979323846
@@ -267,7 +267,7 @@ classify :: fn(c: u8) -> Class => match c {
 
 String patterns make the usual way to map an enum to text and back a pair of `match` functions, `keyword_text(k) -> string` and `keyword_from(s) -> ?Keyword`: both are exhaustive over what they must be, so a new variant cannot be forgotten in one of them.
 
-Patterns take apart tuples, structs and unions and bind names inside them:
+Patterns take apart tuples, structs and enums and bind names inside them:
 
 ```gamma
 Point :: struct { x, y: i32 }
@@ -323,16 +323,14 @@ The elements of a tuple payload are written directly (`.Rect(w, h)`); a single n
 > LIMIT :: 100
 >
 > check :: fn(n: u32) -> bool => match n {
->     LIMIT => true            // error: `LIMIT` names a constant; bare names bind
->     _     => false
+>     LIMIT => true,           // error: `LIMIT` names a constant; bare names bind
+>     _     => false,
 > }
 > ```
 >
-> Use a guard, `v if v is LIMIT => true`, or a qualified pattern for a constant from another module (`limits.MAX => ...`).
+> Use a guard, `v where v is LIMIT => true`, or a qualified pattern for a constant from another module (`limits.MAX => ...`).
 
-> **Common mistake: a method chain across arms.** Each line of a `match` body starts a new arm, even if the line begins with `.`. If an arm's expression needs to continue on the next line, wrap it in `( )` or `{ }`.
->
-> Elsewhere it is the other way round: a line that *starts* with `.Name` continues the previous line, so a variant that begins a line, such as the value at the end of a block arm, is written with its type: `ast.ItemKind.When(…)`.
+> **Common mistake: a missing comma between arms.** Line breaks do not separate arms, so an arm whose body is not a block needs its `,`. Without it, `.A => x` followed by `.B => y` on the next line reads as `.A => x.B => y`: one arm with the two patterns `.A` and `x.B` (an arm may list several patterns, each followed by `=>`).
 
 ## `defer` and `errdefer`
 

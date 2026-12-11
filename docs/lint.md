@@ -140,6 +140,6 @@ UpperCamelCase (`TokenKind`, `.EndOfInput`); functions, operations, fields, para
 variables in snake_case (`read_line`). Top-level and local `::` constants may also be
 SCREAMING_SNAKE_CASE (`MAX_DEPTH`), and a local `::` binding may name a type
 (`Row :: [3]u16`). Type parameters (`T: type`), compile-time value parameters (`N ::
-usize`), the members of `#c_union`s (which mirror a C union's) and the functions of
+usize`), the fields of untagged `union`s (which mirror a C union's) and the functions of
 `foreign` blocks are left alone. The warning suggests the name in the expected case; the
 language server's rename changes every use.

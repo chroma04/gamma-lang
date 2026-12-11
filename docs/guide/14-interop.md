@@ -19,11 +19,11 @@ A type can appear in a foreign signature or an exported function only if it is *
 | `^fn(...) -> R` with C-compatible parts, effect set empty or `Sys` | function pointer |
 | `[N]T` as a struct field | `T[N]` |
 | `struct` of C-compatible fields (including `#packed`, `#align`) | `struct` with the same layout |
-| `#c_union` of C-compatible fields | `union` |
+| `union` of C-compatible fields | `union` |
 | `#bits(U)` struct | `U` |
 | `()` as a return type | `void` |
 
-Not C-compatible: tagged unions, optionals of non-pointers, results, slices, tuples, arrays as parameters, second-class functions and continuations. Their layouts are Gamma's business, and putting them in a foreign signature would make a promise to C that Gamma does not keep. C's platform-dependent types (`int`, `long`, `size_t`, ...) are provided as aliases by the module `std/c`: `c_int`, `c_uint`, `c_long`, `c_char`, and so on. This chapter imports it as `c`:
+Not C-compatible: enums with payloads, optionals of non-pointers, results, slices, tuples, arrays as parameters, second-class functions and continuations. Their layouts are Gamma's business, and putting them in a foreign signature would make a promise to C that Gamma does not keep. C's platform-dependent types (`int`, `long`, `size_t`, ...) are provided as aliases by the module `std/c`: `c_int`, `c_uint`, `c_long`, `c_char`, and so on. This chapter imports it as `c`:
 
 ```gamma
 c :: import "std/c"
@@ -139,7 +139,7 @@ On the C side this is `uint32_t gm_checksum(const uint8_t *data, size_t len);`. 
 Every function uses the target's C ABI unless told otherwise. `#callconv(.X)` picks a different convention:
 
 - `.C` is the target's C ABI. It is the default, so writing it only documents the intent.
-- `.SysV` and `.Win64` name the System V and Microsoft x64 ABIs. They exist only on x86-64 (`target.arch is .X86_64`); on any other architecture they are errors. The C ABI of the supported x86-64 targets is System V, so `.SysV` means the same as `.C` there, and `.Win64` is the one that differs.
+- `.SysV` and `.Win64` name the System V and Microsoft x64 ABIs. They exist only on x86-64 (`@target.arch is .X86_64`); on any other architecture they are errors. The C ABI of the supported x86-64 targets is System V, so `.SysV` means the same as `.C` there, and `.Win64` is the one that differs.
 
 The attribute goes on a top-level function, on a foreign member, or on a `^fn` type:
 
@@ -208,7 +208,7 @@ The field widths must add up to the width of `U`. The struct has the size and al
 
 ### Untagged unions and reinterpretation
 
-`#c_union union { ... }` is C's `union`: all fields at offset 0, no tag, and no `match`. It is built with exactly one named field, and reading another field reinterprets the bytes:
+`union { ... }` is C's `union`: all fields at offset 0, no tag, and no `match`. It is built with exactly one named field, and reading another field reinterprets the bytes:
 
 ```gamma
 Word :: union {
@@ -222,7 +222,7 @@ float_bits :: fn(x: f32) -> u32 {
 }
 ```
 
-When you only need to reinterpret a value, the safer spelling is the `bits` method, which requires plain-data types of the same size and can never create an invalid value: `x.bits(u32)`. Reading a `#c_union` field whose type is not plain data is undefined behavior if the bytes are not a valid value of that type.
+When you only need to reinterpret a value, the safer spelling is the `bits` method, which requires plain-data types of the same size and can never create an invalid value: `x.bits(u32)`. Reading a `union` field whose type is not plain data is undefined behavior if the bytes are not a valid value of that type.
 
 ## Global variables
 
@@ -304,11 +304,11 @@ add :: fn(a, b: u32) -> u32 needs Sys {
 barrier :: fn() needs Sys => @asm("", (), (), "memory")
 ```
 
-It needs `Sys`, misusing it is undefined behavior, and it is never evaluated at compile time. The interpreter cannot run assembly, so such a program runs only through C. Use `when target.arch is …` to provide each architecture's version.
+It needs `Sys`, misusing it is undefined behavior, and it is never evaluated at compile time. The interpreter cannot run assembly, so such a program runs only through C. Use `when @target.arch is …` to provide each architecture's version.
 
 ## Freestanding programs
 
-Firmware, kernels and boot code run without an operating system. When the C compiler targets none (`clang --target=x86_64-unknown-none-elf`, or an `arm-none-eabi-gcc`-style cross compiler that defines no `__linux__`, `__APPLE__`, `_WIN32` or `__FreeBSD__`), `target.os` is `.Freestanding` and the program changes shape ([§3.7.1](../../gamma-spec.md)):
+Firmware, kernels and boot code run without an operating system. When the C compiler targets none (`clang --target=x86_64-unknown-none-elf`, or an `arm-none-eabi-gcc`-style cross compiler that defines no `__linux__`, `__APPLE__`, `_WIN32` or `__FreeBSD__`), `@target.os` is `.Freestanding` and the program changes shape ([§3.7.1](../../gamma-spec.md)):
 
 - There is **no `main`** (declaring one is an error). The entry points are `#export`ed functions, called by the startup code, an interrupt table or the host program the object is linked with.
 - There are **no ambient defaults**. An exported function's effect set is empty or `Sys`, so it installs every handler its body needs: an allocator over a static buffer, an `Out` handler that writes to a serial port, a `Clock` handler that reads a timer register. The default handlers `heap_allocator()`, `system_io()` and `system_output()` do not exist; naming one is a compile error.
@@ -375,14 +375,14 @@ Everything in this chapter that crosses into C or bypasses the checks puts a con
 - Only C-compatible types may cross; `std/c` provides `c_int` and friends; `?^T` is a nullable C pointer.
 - `#export` exposes a Gamma function with the C ABI; its effects must be empty or `Sys`.
 - `#callconv(.Win64)` (x86-64 only) selects another ABI for a function, a foreign member or a `^fn` type; it is part of the pointer type.
-- `#packed`, `#align(n)`, `#bits(U)` and `#c_union` control layout; `x.bits(T)` reinterprets plain data.
+- `#packed`, `#align(n)`, `#bits(U)` and untagged `union`s control layout; `x.bits(T)` reinterprets plain data.
 - `#global` is mutable static storage and costs `Sys`; atomics follow C11 and do not.
 - Volatile loads and stores are for hardware registers.
-- A freestanding target (`target.os` is `.Freestanding`) has no `main` and no default handlers; `gamma build` writes an object file of the `#export`ed functions, and `#trap_hook` takes over traps.
+- A freestanding target (`@target.os` is `.Freestanding`) has no `main` and no default handlers; `gamma build` writes an object file of the `#export`ed functions, and `#trap_hook` takes over traps.
 
 You have now seen the whole language. The [specification](../../gamma-spec.md) is the place to look for exact rules, and its Appendix C explains the reasoning behind the design.
 
-For the full rules, see [§19 Interoperability and low-level facilities][s19] and [§5.10-5.11 on layout and unions][s5] in the specification.
+For the full rules, see [§19 Interoperability and low-level facilities][s19] and [§5.10-5.11 on layout, enums and unions][s5] in the specification.
 
 [s5]: ../../gamma-spec.md#5-types
 [s19]: ../../gamma-spec.md#19-interoperability-and-low-level-facilities

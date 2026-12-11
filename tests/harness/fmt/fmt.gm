@@ -319,6 +319,9 @@ continuation_lines :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try expect_format(t, "x := a +\nb\n", "x := a +\n    b\n");
     try expect_format(t, "x := obj\n.a()\n.b()\n", "x := obj\n    .a()\n    .b()\n");
     try expect_format(t, "if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n");
+    try expect_format(t, "x := a\n+ b\n- c;\ny := p\n  is not q;\n", "x := a\n    + b\n    - c;\ny := p\n    is not q;\n");
+    // After an ended element, a leading operator is not a continuation.
+    try expect_format(t, "f(a,\n-1)\n", "f(a,\n    -1)\n");
     return
 }
 

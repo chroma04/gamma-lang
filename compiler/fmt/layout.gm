@@ -149,6 +149,17 @@ continues_with_name :: fn(src: string, info: Info) -> bool {
     return c in 'a'..='z' or c in 'A'..='Z' or c is '_'
 }
 
+/// True for an operator that cannot begin a new element: a line starting with one
+/// continues the element before it, unless that element has ended. (A line starting
+/// with `-` or `&` continues it too: a new element would have needed a `;` first.)
+starts_with_operator :: fn(info: Info) -> bool {
+    if info.open or info.close { return false }
+    t := info.text;
+    if t in ("is", "in", "is not", "not in") { return true }
+    if t in ("!", "?", "^", "@", "#", "...", "---", ".", ",", ";") { return false }
+    return "+-*/%<>&|~=:".index_of(t[0]) is not null
+}
+
 /// True if a line ending in this token, an operator, is continued by the next.
 continues_line :: fn(info: Info) -> bool {
     if info.open or info.close { return false }
@@ -318,7 +329,8 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 starts_cont := false;
                 is_else := false;
                 if h? := head {
-                    starts_cont = infos[h].text in ("and", "or", "else") or (continues_with_name(src, infos[h]) and not item_ended);
+                    starts_cont = infos[h].text in ("and", "or", "else") or
+                        ((continues_with_name(src, infos[h]) or starts_with_operator(infos[h])) and not item_ended);
                     is_else = infos[h].text is "else"
                 }
                 chain_else := after_chain and item is .Tok(_) and is_else;

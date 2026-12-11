@@ -159,6 +159,13 @@ Versions and what each kind of change means are described in
   tag-type hint writes `enum u8 { … }`. `gamma doc` lists enums under "Enums", apart from
   untagged unions. `#c_union` is not an attribute one writes: it is an error that says
   an untagged union is `union { … }`.
+- `gamma decls` shows an enum as `enum u8 Shape` with variants such as `Circle(f64)`, and
+  an untagged union as `union`, as they are declared.
+- The error for a pattern `x.B`, which is what `.A => x` followed by `.B => …` on the next
+  line reads as, notes that a `,` is probably missing after the previous arm.
+- The guide's prose describes the revised syntax: `;` and `,` instead of line rules,
+  `or` and `and` instead of the fallback `else` and `?.`, `x?` on optionals, enums, and
+  `@target`.
 - `index_of` on a slice of a one-byte type (bytes, `bool`, small enums) compares 32
   elements at a time: about 3× faster on long slices.
 - A `break v` that gives a `with` its value is coerced to the `with`'s optional or
@@ -190,7 +197,9 @@ Versions and what each kind of change means are described in
 
 - `gamma fmt` no longer indents a match or case arm that follows an arm whose body is a
   block (with no comma after it) as if it continued that arm, nor a line starting with
-  `.name` after a comment at the start of a block.
+  `.name` after a comment at the start of a block. A line that starts with an infix
+  operator (`+ b`, `and c`, `is not d`) is indented as a continuation of the line before,
+  as one ending in an operator is.
 - Parallel builds sharing the cache on Windows could fail to link with "Permission
   denied": a build put its copy of a cached object over the one another build was
   linking. A cached file named after its contents is now kept when it is there already.

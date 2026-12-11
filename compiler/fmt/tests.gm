@@ -112,7 +112,10 @@ test "indentation follows brackets" {
 test "continuation lines" {
     check("x := a +\nb\n", "x := a +\n    b\n");
     check("x := obj\n.a()\n.b()\n", "x := obj\n    .a()\n    .b()\n");
-    check("if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n")
+    check("if a\nand b {\nc\n}\n", "if a\n    and b {\n    c\n}\n");
+    check("x := a\n+ b\n- c;\ny := p\n  is not q;\n", "x := a\n    + b\n    - c;\ny := p\n    is not q;\n");
+    // After an ended element, a leading operator is not a continuation.
+    check("f(a,\n-1)\n", "f(a,\n    -1)\n")
 }
 
 test "aligned parameters stay aligned" {

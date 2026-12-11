@@ -56,7 +56,7 @@ CC=aarch64-linux-gnu-gcc CFLAGS=-static GAMMA_RUNNER="qemu-aarch64 -L /usr/aarch
 Everything in [chapter 14](14-interop.md) works through C:
 
 - Foreign calls follow the platform's C calling convention, including structs, tuples,
-  arrays and `#c_union`s passed and returned by value, `#win64` functions, and variadic
+  arrays and untagged `union`s passed and returned by value, `#callconv(.Win64)` functions, and variadic
   functions with any mix of integer, pointer and floating-point arguments.
 - `#export` functions can be called from C with the same convention, structs by value
   included.

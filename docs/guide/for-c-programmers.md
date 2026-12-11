@@ -52,14 +52,14 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | `T a[N]` | `[N]T` | a value: it copies and never decays |
 | `(T *p, size_t n)` | `[]T` | a slice; `[]const T` is read-only |
 | `struct` | `struct` | same layout; constructed by field name |
-| `union` (untagged) | `#c_union union` | for interop only |
-| `enum` + `union` tagged by hand | `union` | tag and payload are one type, `match` is exhaustive |
-| `enum { A, B }` | `union { A, B }` | a union with no payloads |
+| `union` (untagged) | `union` | for interop only |
+| `enum` + `union` tagged by hand | `enum` | tag and payload are one type, `match` is exhaustive |
+| `enum { A, B }` | `enum { A, B }` | an enum with no payloads |
 | `NULL` | `null` | only in `?T` |
 | `switch` | `match` | exhaustive, no fallthrough, ranges and destructuring |
 | `cond ? a : b` | `if cond { a } else { b }` | `if` is an expression |
 | `for (int i = 0; i < n; i++)` | `for i in 0..n` | |
-| `while (x = next())` | `while x := next()` | the binding form tests for `null` |
+| `while (x = next())` | `while x? := next()` | `x?` matches a present value |
 | `goto cleanup;` | `defer`, `errdefer` | cleanup runs on every way out |
 | `goto` to leave nested loops | `break outer` | labels on loops |
 | `return -1` / `errno` | `return !.Error` with `E!T` | `try` propagates |
@@ -81,7 +81,7 @@ That reads: it takes a path; it may fail with a `LoadError`; it allocates and to
 | callback + `void *ctx` | a `fn` parameter that captures, or an effect | closures capture by reference and never escape |
 | visitor callback | an iterator that calls `yield` | `for` is the handler |
 | `setjmp` / `longjmp` | an `esc` operation | unwinds, running `defer` |
-| `#ifdef _WIN32` | `when target.os is .Windows { ... }` | the other branch is not even type-checked |
+| `#ifdef _WIN32` | `when @target.os is .Windows { ... }` | the other branch is not even type-checked |
 | `#include "x.h"` | `x :: import "./x"` | no headers: a module's `pub` names are its interface |
 | macros | functions, compile-time evaluation, `when` | there is no macro language |
 | `main(int argc, char **argv)` | `main :: fn() needs Env`, `Env.args()` | `main` can also return `u8` or `E!()` |
@@ -137,7 +137,7 @@ gamma fmt hello.gm                  format in place; there is one style
 
 `gamma build` generates C and calls `cc`, `gcc` or `clang`, so your existing C toolchain, linker, debugger (`gamma build -g` maps the executable to the `.gm` source) and sanitizers all apply. [Chapter 1](01-getting-started.md) has the details.
 
-Statements end at a newline, `;` is optional, and a line continues only when it ends with an operator or an opening bracket, so write the operator at the end of the line, not at the start of the next. `main` can also return a status, which replaces `return 1;`:
+Statements are separated by `;` as in C, but a statement that ends with a block's `}` (an `if`, a loop, a `match`) needs none after it, and line breaks are only whitespace. `main` can also return a status, which replaces `return 1;`:
 
 ```gamma
 main :: fn() -> u8 needs Out + Env {
@@ -183,7 +183,7 @@ main :: fn() needs Out {
 [7, 7, 7, 7, 7, 7, 7, 7] [0, 0, 0, 0]
 ```
 
-`---` is allowed only for integers, floats and arrays, tuples and structs of them. Reading it gives an unspecified value but is never undefined behavior, and Debug builds fill it with `0xAA` so the mistake is easy to see. `bool`, pointers, slices and unions cannot be left uninitialized, so you cannot manufacture an invalid value by forgetting an initializer. See [chapter 2](02-basics.md).
+`---` is allowed only for integers, floats and arrays, tuples and structs of them. Reading it gives an unspecified value but is never undefined behavior, and Debug builds fill it with `0xAA` so the mistake is easy to see. `bool`, pointers, slices and enums cannot be left uninitialized, so you cannot manufacture an invalid value by forgetting an initializer. See [chapter 2](02-basics.md).
 
 ## Integers and conversions
 
@@ -332,7 +332,7 @@ main :: fn() needs Out {
 1 2 0 
 ```
 
-`match` is an expression and must be **exhaustive**, so adding a variant to a union stops every `match` that forgot it from compiling. There is no fallthrough and no `break` to forget. Arms can match ranges, tuples, structs and union payloads, and can have guards (`n if n > 10 => ...`). Because a bare name in a pattern always *binds* (it never compares), the compiler rejects a bare name that names a constant: `case LIMIT:` has no silent equivalent. See [chapter 3](03-control-flow.md).
+`match` is an expression and must be **exhaustive**, so adding a variant to an enum stops every `match` that forgot it from compiling. There is no fallthrough and no `break` to forget. Arms can match ranges, tuples, structs and enum payloads, and can have guards (`n where n > 10 => ...`). Because a bare name in a pattern always *binds* (it never compares), the compiler rejects a bare name that names a constant: `case LIMIT:` has no silent equivalent. See [chapter 3](03-control-flow.md).
 
 ### `if` and `while` bind
 
@@ -363,7 +363,7 @@ found at 2
 0
 ```
 
-`if` is an expression (so there is no `?:`), braces are mandatory, and the condition must be a `bool`. `while x := next()` loops until the producer returns `null`. A pattern binding with `else` flattens the early-return style: `n := lookup(k) else return -1`.
+`if` is an expression (so there is no `?:`), braces are mandatory, and the condition must be a `bool`. `while x? := next()` loops until the producer returns `null`. A fallback that leaves flattens the early-return style: `n := lookup(k) or return -1`.
 
 ### Loops and labels
 
@@ -589,7 +589,7 @@ main :: fn() needs Out {
 
 Text is bytes. `bytes(s)` yields `u8`, `runes(s)` decodes UTF-8 into `rune` values, and `graphemes` in `std/text` yields what a reader sees as one character. For C functions there is `cstring` (a `[^]const u8`) and the literal `c"..."`; a `string` never converts to a `cstring` by accident, and a `cstring` is turned back into a string by slicing, `s[0..s.cstr_len()]`. Assembling text means writing into a buffer you own: a `[N]u8`, an allocator-backed `List(u8)` with `write` (like `snprintf`), or `str.format`. The standard library has no string-builder type. See [chapter 4](04-types.md#strings) and [chapter 16](16-standard-library.md).
 
-## Structs, unions and enums
+## Structs and enums
 
 ### Structs
 
@@ -628,7 +628,7 @@ main :: fn() needs Out {
 
 Positional construction (`Vec2(1.5, -2)`) is an error, and so is leaving out a field that has no default, so there is no zero-initialization by omission. Fields are private to their module unless marked `pub`. A struct whose fields are all C-compatible has exactly the C layout, and `#packed` and `#align(n)` adjust it ([chapter 14](14-interop.md)). There is no inheritance; the first field can be declared `using` to embed another struct, which promotes its fields and lets `^Outer` coerce to `^Inner` for free. See [chapter 4](04-types.md#structs).
 
-### Tagged unions
+### Enums with payloads
 
 The C idiom of an `enum` tag next to a `union` of payloads is one type in Gamma, and the compiler keeps tag and payload together:
 
@@ -671,11 +671,11 @@ main :: fn() needs Out {
 .Empty has area 0
 ```
 
-You cannot read the wrong payload, because the only way in is a pattern that names the variant. A tagged union is laid out as `{ tag, payload }`. For a C-style untagged union (reading one field after writing another, for interop) there is `#c_union union { ... }`, and the safer way to reinterpret plain data is `x.bits(u32)`.
+You cannot read the wrong payload, because the only way in is a pattern that names the variant. An enum is laid out as `{ tag, payload }`. For a C-style untagged union (reading one field after writing another, for interop) there is `union { ... }`, and the safer way to reinterpret plain data is `x.bits(u32)`.
 
-### Enums
+### Simple enums
 
-An enum is a union with no payloads. The tag type and the values can be given, which is what you want for numbers that come from a protocol or from C:
+An enum whose variants have no payloads is C's `enum`. The tag type and the values can be given, which is what you want for numbers that come from a protocol or from C:
 
 ```gamma
 Color :: enum u8 { Red = 1, Green = 2, Blue = 4 }
@@ -704,7 +704,7 @@ Three C habits have a replacement here. `Color.from_tag(n)` turns an integer int
 C reports "no value" with `NULL` or `-1` and "failed" with a return code and `errno`, and nothing makes you look. Gamma has two types:
 
 - `?T` is a `T` that may be absent.
-- `E!T` is a `T` or an error `E`. By convention `E` is a union with one variant per kind of failure.
+- `E!T` is a `T` or an error `E`. By convention `E` is an enum with one variant per kind of failure.
 
 An unhandled result is a compile error: an expression statement must have type `()`, so you cannot drop a return code by accident. To ignore one on purpose write `_ = f()`.
 
@@ -754,7 +754,7 @@ bad digit at 2
 too big
 ```
 
-The success value is returned as a value, not through an out-parameter; `!e` builds an error; the error carries a payload (`BadDigit` says where) that `errno` cannot; and `*?` and `+?` give `null` on overflow, which `else return` turns into an error. `match` on a result is exhaustive like any other.
+The success value is returned as a value, not through an out-parameter; `!e` builds an error; the error carries a payload (`BadDigit` says where) that `errno` cannot; and `*?` and `+?` give `null` on overflow, which `or return` turns into an error. `match` on a result is exhaustive like any other.
 
 ### `try`: the `if (rc) return rc;` ladder
 
@@ -792,7 +792,7 @@ main :: fn() -> ConfigError!() needs Out {
 !.Parse(.BadDigit(2))
 ```
 
-The error type of `count_digits` differs from the callee's, and that is allowed: if the target is a union with *exactly one* variant that carries the source error type, the error is wrapped into it automatically (error *lifting*). `try` is the one place where a failure leaves the function; had `main` written `try count_digits("80x")`, `main` would have returned the error, and the runtime would have written it to standard error and exited with status 1, which is what `return 1;` from `main` did. Fallbacks are `digits(s) else 0`, or `else e => ...` when the fallback depends on the error; `r!` asserts success and traps otherwise, for the places where failure cannot happen.
+The error type of `count_digits` differs from the callee's, and that is allowed: if the target is an enum with *exactly one* variant that carries the source error type, the error is wrapped into it automatically (error *lifting*). `try` is the one place where a failure leaves the function; had `main` written `try count_digits("80x")`, `main` would have returned the error, and the runtime would have written it to standard error and exited with status 1, which is what `return 1;` from `main` did. Fallbacks are `digits(s) or 0`, or `or e => ...` when the fallback depends on the error; `r!` asserts success and traps otherwise, for the places where failure cannot happen.
 
 Allocation failure is not a result. Running out of memory performs `Alloc.exhausted`, which the `Alloc` handler decides about once, for everything under its `with`: the default traps with a report, and a handler of your own can recover, unwinding through every `defer` and `errdefer` on the way ([memory](09-memory.md#running-out-of-memory)). So the `malloc`-returned-`NULL` check is not forgotten at one call site: there is none to forget.
 
@@ -1033,7 +1033,7 @@ main :: fn() needs Out {
 
 You write the loop you want, in the order you want, with its state in local variables; there is no `struct tokenizer`, no `void *`, and no inverted control flow. `break` out of the `for` exits the iterator and *runs its `defer` statements*, because `yield` is an `esc` operation. `for` allocates nothing, and when the iterator's body is visible (the standard ones are) it compiles to the counted loop you would have written by hand. The standard iterators are `range` (`0..n`), `each`, `enumerate`, `reversed`, `zip`, `bytes` and `runes`.
 
-For walking two sequences in lockstep, where a `for` can only drive one, arrays and slices provide cursors with `while x := c.next()`. See [chapter 8](08-iteration.md).
+For walking two sequences in lockstep, where a `for` can only drive one, arrays and slices provide cursors with `while x? := c.next()`. See [chapter 8](08-iteration.md).
 
 ## Compile time: no preprocessor
 
@@ -1043,7 +1043,7 @@ Gamma has no preprocessor, no macros and no separate `constexpr` sublanguage. Th
 | --- | --- |
 | `#define N 64` | `N :: 64`, an untyped constant, re-typed at each use |
 | `#define SQR(x) ((x)*(x))` | a function; `#inline` if you care |
-| `#ifdef __linux__` | `when target.os is .Linux { ... }` |
+| `#ifdef __linux__` | `when @target.os is .Linux { ... }` |
 | `#error "unsupported"` | `@compile_error("unsupported")` |
 | `_Static_assert` | `@static_assert(cond, "message")` |
 | lookup tables generated by a script | a function, called in a top-level initializer |
@@ -1092,7 +1092,7 @@ main :: fn() needs Out {
 cbf43926 8
 ```
 
-`crc_table` is an ordinary function with an ordinary loop. A call runs at compile time when its effect set is empty (no `Out`, no `Alloc`, no `Sys`) and its arguments are constants, so nothing marks it "constexpr", and the same function can be called at run time. The compile-time evaluator is held to the rules of the target: sizes, layout and float behavior are the target's, every check is performed, and a trap or detected undefined behavior is a *compile error*, so a compile-time bug is never a wrong constant. A runaway loop stops at a step budget (`#fuel(n)` raises it). `when` is the replacement for `#ifdef`: the condition is a compile-time `bool`, and the untaken branch is not even type-checked, so it may mention functions that exist only on another platform. `target.os`, `target.arch`, `target.endian`, `target.ptr_bits` and `target.mode` describe the build. See [chapter 11](11-compile-time.md).
+`crc_table` is an ordinary function with an ordinary loop. A call runs at compile time when its effect set is empty (no `Out`, no `Alloc`, no `Sys`) and its arguments are constants, so nothing marks it "constexpr", and the same function can be called at run time. The compile-time evaluator is held to the rules of the target: sizes, layout and float behavior are the target's, every check is performed, and a trap or detected undefined behavior is a *compile error*, so a compile-time bug is never a wrong constant. A runaway loop stops at a step budget (`#fuel(n)` raises it). `when` is the replacement for `#ifdef`: the condition is a compile-time `bool`, and the untaken branch is not even type-checked, so it may mention functions that exist only on another platform. `@target.os`, `@target.arch`, `@target.endian`, `@target.ptr_bits` and `@target.mode` describe the build. See [chapter 11](11-compile-time.md).
 
 ## Safety and build modes
 
@@ -1136,7 +1136,7 @@ See [chapter 13](13-safety.md).
 
 Gamma exists to coexist with C code, and the boundary is deliberately thin. [Chapter 14](14-interop.md) has the full story; this is the working subset.
 
-**C-compatible types** may cross: the sized integers, `usize`/`isize`, `f32`/`f64`, `bool`, `^T`/`[^]T`/`rawptr`/`cstring` and `?` of each (nullable pointers), `^fn` types with C-compatible parts, structs of C-compatible fields (passed by value like C), `#c_union`, `#bits` structs and `()` (void). Not C-compatible: tagged unions, optionals of non-pointers, results, slices, tuples and arrays as parameters. Pass a pointer and a length instead. C's own types come from `std/c`: `c.c_int`, `c.c_uint`, `c.c_long`, `c.c_char`, `c.c_double`, and so on.
+**C-compatible types** may cross: the sized integers, `usize`/`isize`, `f32`/`f64`, `bool`, `^T`/`[^]T`/`rawptr`/`cstring` and `?` of each (nullable pointers), `^fn` types with C-compatible parts, structs of C-compatible fields (passed by value like C), untagged `union`s, `#bits` structs and `()` (void). Not C-compatible: enums with payloads, optionals of non-pointers, results, slices, tuples and arrays as parameters. Pass a pointer and a length instead. C's own types come from `std/c`: `c.c_int`, `c.c_uint`, `c.c_long`, `c.c_char`, `c.c_double`, and so on.
 
 **Calling C.** Declare what you use in a `foreign` block; the result is a namespace. Calling foreign code is outside Gamma's model, so it needs `Sys`, unless you assert (with `needs not`) that the function touches nothing but its arguments:
 

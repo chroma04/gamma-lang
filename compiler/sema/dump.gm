@@ -77,7 +77,7 @@ dump_value :: fn(s: ^Sema, id: usize, v: DeclValue, out: ^List(u8)) needs Alloc 
     }
 }
 
-/// `struct S` or `union(u8) U(T: type)` with its attributes, then its fields or variants.
+/// `struct S` or `enum u8 E(T: type)` with its attributes, then its fields or variants.
 dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
     info := &s.adts[a];
     match info.kind {
@@ -87,8 +87,8 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
             if n? := def.align { out.write(" #align({})", n) }
             if t? := def.bits { out.write(" #bits({})", s.show(t)) }
         }
-        .Union(tag, _) => out.write("union({})", s.show(tag)),
-        .CUnion(_) => out.extend("union #c_union"),
+        .Union(tag, _) => out.write("enum {}", s.show(tag)),
+        .CUnion(_) => out.extend("union"),
     }
     out.write(" {}", info.name);
     s.dump_params(info.params, out);
@@ -98,7 +98,11 @@ dump_adt :: fn(s: ^Sema, a: u32, out: ^List(u8)) needs Alloc {
         .CUnion(fields) => s.dump_fields(fields, info.defaults, out),
         .Union(_, variants) => for v in variants {
             out.write("    {}", v.name);
-            if p? := v.payload { out.write(": {}", s.show(p)) }
+            // A tuple payload's elements are written directly, as in the declaration.
+            if p? := v.payload {
+                shown := s.show(p);
+                out.extend(if shown.len > 0 and shown[0] is '(' { shown } else { str.format("({})", shown) })
+            }
             out.write(" = {}\n", v.tag.to_decimal())
         }
     }

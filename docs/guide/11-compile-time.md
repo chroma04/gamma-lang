@@ -148,7 +148,7 @@ when @target.ptr_bits is 64 {
 }
 ```
 
-`when` may also appear among the fields of a `struct`, the variants of a `union`, and as a statement inside a function (where each branch is a block with its own scope):
+`when` may also appear among the fields of a `struct`, the variants of an `enum`, and as a statement inside a function (where each branch is a block with its own scope):
 
 ```gamma
 Stats :: struct {
@@ -167,15 +167,15 @@ mode_demo :: fn() needs Out {
 }
 ```
 
-The predeclared module `target` (no import needed) provides:
+The intrinsic `@target` is a compile-time constant struct that describes the platform:
 
 | Name | Value |
 | --- | --- |
-| `target.os` | a union: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding` |
-| `target.arch` | `.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, ... |
-| `target.endian` | `.Little` or `.Big` |
-| `target.ptr_bits` | an untyped integer constant |
-| `target.mode` | `.Debug`, `.Checked`, `.Safe` or `.Fast` |
+| `@target.os` | an enum: `.Linux`, `.MacOS`, `.Windows`, `.FreeBSD`, `.Wasi`, `.Freestanding` |
+| `@target.arch` | `.X86_64`, `.Aarch64`, `.Riscv64`, `.S390x`, `.Wasm32`, ... |
+| `@target.endian` | `.Little` or `.Big` |
+| `@target.ptr_bits` | an untyped integer constant |
+| `@target.mode` | `.Debug`, `.Checked`, `.Safe` or `.Fast` |
 
 A `when` condition may not depend on a type parameter or compile-time value parameter of an enclosing generic, because generic bodies are checked once ([chapter 10](10-generics.md)). If different types need different code, write separate functions.
 
@@ -211,11 +211,11 @@ Other compile-time intrinsics are `@size_of(T)`, `@align_of(T)`, `@offset_of(S, 
 - A call runs at compile time if its effect set is empty and its arguments are constants.
 - Top-level initializers, array lengths, `when` conditions and compile-time parameters require it; constant locals get it opportunistically.
 - Constants hold only read-only pointers into static data, so build tables by value.
-- `when` is the conditional-compilation tool, `target` describes the platform, and `@static_assert` pins your assumptions.
+- `when` is the conditional-compilation tool, `@target` describes the platform, and `@static_assert` pins your assumptions.
 
 Next, [chapter 12](12-fibers.md) covers fibers and continuations.
 
-For the full rules, see [§17 Compile-time evaluation][s17] and §3.6 (`when` and `target`) of the specification.
+For the full rules, see [§17 Compile-time evaluation][s17] and §3.6 (`when` and `@target`) of the specification.
 
 [s17]: ../../gamma-spec.md#17-compile-time-evaluation
 [s20]: ../../gamma-spec.md#20-attributes-and-intrinsics
