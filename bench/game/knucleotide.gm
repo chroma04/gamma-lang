@@ -21,7 +21,7 @@ same_key :: fn(a, b: ^const u64) -> bool => a^ is b^
 CODES :: code_table()
 
 code_table :: fn() -> [256]u8 {
-    t := [256]u8(fill: 0);
+    t := [256]u8(..0);
     for i, c in enumerate(BASES) {
         t[c] = i.wrap(u8);
         t[c | 0x20] = i.wrap(u8)
@@ -102,7 +102,7 @@ main :: fn() needs Out + In + Alloc + Sys {
     codes := seq.items;
     for i in 0..codes.len { codes[i] = CODES[codes[i]] }
     lengths := [_]usize(18, 12, 6, 4, 3, 2, 1);
-    jobs := [7]Job(fill: Job(seq: seq.items, k: 1, counts: new_counts()));
+    jobs := [7]Job(..Job(seq: seq.items, k: 1, counts: new_counts()));
     threads: [7]thread.Thread = ---;
     for i in 0..7 {
         jobs[i] = Job(seq: seq.items, k: lengths[i], counts: new_counts());

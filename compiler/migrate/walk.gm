@@ -469,11 +469,24 @@ close_of :: fn(w: ^const Walk, lo, from: u32) -> u32 {
     return lo
 }
 
-/// A tagged `union { … }` becomes `enum { … }` with payloads in parentheses; an untagged
-/// one keeps its fields.
+/// A tagged `union { … }` becomes `enum { … }` with payloads in parentheses, and its tag
+/// type loses its parentheses (`union(u8)` is `enum u8`); an untagged one keeps its fields.
 union_lit :: fn(w: ^Walk, u: ^const ast.UnionLit, untagged: bool) needs Alloc {
     if not untagged and w.text[u.span.lo..].starts_with("union") { w.replace(u.span.lo, u.span.lo + 5, "enum") }
-    if t? := u.tag_type { w.expr(t) }
+    if t? := u.tag_type {
+        // The tag type is the only thing in its parentheses (§5.11).
+        i := w.tok_from(t.span.lo);
+        if i > 0 and w.toks[i - 1].kind is .Punct(.LParen) {
+            open := w.toks[i - 1].span;
+            w.replace(open.lo, open.hi, " ");
+            j := w.tok_from(t.span.hi);
+            if j < w.toks.len and w.toks[j].kind is .Punct(.RParen) {
+                close := w.toks[j].span;
+                w.replace(close.lo, close.hi, "")
+            }
+        }
+        w.expr(t)
+    }
     if ps? := u.params { w.params(ps) }
     w.constraints(u.where_);
     w.union_members(u.members, u.span.hi - 1, untagged)

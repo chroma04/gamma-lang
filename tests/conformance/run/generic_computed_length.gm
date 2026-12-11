@@ -41,14 +41,14 @@ swapped :: fn(const A, B: usize, x: [A]u8, y: [B]u8) -> usize {
 }
 
 halves :: fn(const N: usize, xs: [N]i32) -> [N / 2 + N % 2]i32 {
-    out := [N / 2 + N % 2]i32(fill: 0);
+    out := [N / 2 + N % 2]i32(..0);
     for i in 0..out.len {
         out[i] = xs[2 * i]
     }
     return out
 }
 
-bits :: fn(const K: usize) -> [1 << K]bool => [1 << K]bool(fill: false)
+bits :: fn(const K: usize) -> [1 << K]bool => [1 << K]bool(..false)
 
 main :: fn() needs Out {
     m := Matrix(i32, 2, 3)(d: [6]i32(1, 2, 3, 4, 5, 6));

@@ -1,0 +1,15 @@
+// The limits of fixed-width integer types are their members `min` and `max` (§5.2),
+// constants of the type, also through an alias; they agree with the intrinsics.
+Byte :: u8
+
+LIMIT :: i16.max - 1
+
+main :: fn() needs Out {
+    print("{} {} {} {}\n", u8.max, i8.min, i8.max, Byte.max);
+    print("{} {}\n", u64.max, i128.min);
+    print("{} {}\n", u1.max, LIMIT);
+    print("{}\n", i32.max is @max_value(i32) and u16.min is @min_value(u16));
+    x: u32 = 7;
+    print("{}\n", if x < u32.max { "below" } else { "at" })
+}
+// syntax: revised

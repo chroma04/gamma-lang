@@ -57,7 +57,7 @@ fnv :: fn(seed: u64, s: string) -> u64 {
 // The fake runner: records what it was asked to do and fails on commands containing "bad".
 FakeExec :: struct {
     ran: u32 = 0,
-    log: [8]string = [8]string(fill: ""),
+    log: [8]string = [8]string(..""),
 }
 
 handler Exec for ^FakeExec {
@@ -127,7 +127,7 @@ visit :: fn(graph: []const Task, state: []u8, i: usize) needs Yield(usize) + Cyc
 }
 
 topo :: fn(graph: []const Task, root: string) needs Yield(usize) + Cycle {
-    state: [16]u8 = [16]u8(fill: 0);
+    state: [16]u8 = [16]u8(..0);
     r := find_task(graph, root) or trap("unknown root");
     visit(graph, state[..], r)
 }
@@ -268,7 +268,7 @@ CYCLIC :: [_]Task(
 
 main :: fn() needs Out + Alloc {
     exec := FakeExec();
-    disk := Disk(names: [6]string("util.c", "lib.c", "app.c", "readme.txt", "", ""), versions: [6]u64(fill: 0), n: 4);
+    disk := Disk(names: [6]string("util.c", "lib.c", "app.c", "readme.txt", "", ""), versions: [6]u64(..0), n: 4);
     ind := Indent();
     b := new_build();
     defer drop(&b);

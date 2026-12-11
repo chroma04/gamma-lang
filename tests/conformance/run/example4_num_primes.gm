@@ -11,7 +11,7 @@ is_set :: fn(s: ^const Sieve, i: usize) -> bool => (s.bits[i / 64] >> (i % 64).w
 set_bit :: fn(s: ^Sieve, i: usize) { s.bits[i / 64] |= u64(1) << (i % 64).wrap(u32) }
 
 build_sieve :: fn(s: ^Sieve) {
-    s.bits = [WORDS]u64(fill: 0);
+    s.bits = [WORDS]u64(..0);
     set_bit(s, 0);
     set_bit(s, 1);
     i: usize = 2;
@@ -175,7 +175,7 @@ totient :: fn(n: u32) -> u32 {
 }
 
 main :: fn() needs Out {
-    sv := Sieve(bits: [WORDS]u64(fill: 0));
+    sv := Sieve(bits: [WORDS]u64(..0));
     build_sieve(&sv);
     print("primes up to {}: {}\n", LIMIT, count_primes(&sv));
 

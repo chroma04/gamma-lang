@@ -97,7 +97,7 @@ main :: fn() needs Out + Alloc {
     }
 
     // Histogram of word lengths, weighted by occurrences.
-    hist := [12]u32(fill: 0);
+    hist := [12]u32(..0);
     for e in entries.items {
         slot := e.word.len.min(hist.len - 1);
         hist[slot] += e.count

@@ -125,7 +125,7 @@ fnv1a :: fn(data: string) -> u64 {
     return h
 }
 
-BitSet :: struct { words: [4]u64 = [4]u64(fill: 0) }
+BitSet :: struct { words: [4]u64 = [4]u64(..0) }
 
 set_bit :: fn(s: ^BitSet, i: usize) {
     s.words[i / 64] |= u64(1) << (i % 64).wrap(u32)
@@ -153,7 +153,7 @@ main :: fn() needs Out {
     print("decoded: {}\n", back);
     print("bad magic: {}, short: {}\n", decode(buf[1..n]), decode(buf[0..4]));
     d := back?;
-    print("seq {} len {} flags prio {}\n", d.seq, d.len, Flags(d.flags).prio);
+    print("seq {} len {} flags prio {}\n", d.seq, d.len, Flags(..d.flags).prio);
     print("bswap: {} {}\n", @bswap(u32(0x01020304)), @bswap(u16(0xCAFE)));
     print("checksum of 'hello world!': {}\n", checksum("hello world!"));
     print("checksum of odd length: {}\n", checksum("abc"));

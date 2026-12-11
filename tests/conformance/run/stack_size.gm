@@ -11,14 +11,14 @@ Log :: effect {
 
 // Frames with large locals, a few levels deep.
 leaf :: fn(seed: u8) -> i32 {
-    buf: [8192]u8 = [8192]u8(fill: seed);
+    buf: [8192]u8 = [8192]u8(..seed);
     total := 0;
     for b in buf { total += i32(b) }
     return total
 }
 
 mid :: fn(seed: u8) -> i32 {
-    buf: [4096]u8 = [4096]u8(fill: seed);
+    buf: [4096]u8 = [4096]u8(..seed);
     return leaf(seed) + i32(buf[4095])
 }
 

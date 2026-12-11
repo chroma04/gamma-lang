@@ -248,7 +248,7 @@ soa_coerce :: fn(cx: ^FnCx, e: ^Expr, src: Ty, target: Ty) -> ?^Expr needs Load 
     return sema.soa_block(stmts.items, c, span)
 }
 
-/// `#soa [N]S(e1, …, eN)` and `#soa [N]S(fill: s)` (§5.6.4).
+/// `#soa [N]S(e1, …, eN)` and `#soa [N]S(..s)` (§5.6.4).
 soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     tys := &cx.s.tys;
     n := info.len or {
@@ -262,9 +262,17 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
     stmts := list(tir.Stmt);
     columns := list(Expr);
     fill := false;
-    if args.len is 1 and .Named(a) := args[0].kind {
+    if s? := cx.spread_fill(args, info.elem) {
+        fill = true;
+        x := cx.bind_temp(s, &stmts);
+        for k, f in enumerate(fields) {
+            part := tir.mk(f.ty, .Field(tir.clone_expr(x), k.to(u32)), span);
+            columns.push(tir.mk(tys.array(n, f.ty), .ArrayFill(part), span)^)
+        }
+    } else if args.len is 1 and .Named(a) := args[0].kind {
         if a.name.name is "fill" {
             fill = true;
+            cx.fill_spelling(a.name, &a.value);
             x := cx.field_value(&a.value, info.elem);
             x = cx.bind_temp(x, &stmts);
             for k, f in enumerate(fields) {
@@ -282,7 +290,7 @@ soa_construct :: fn(cx: ^FnCx, t: Ty, info: sema.SoaInfo, args: []const ast.Arg,
                     elems.push(cx.bind_temp(x, &stmts))
                 }
                 _ => {
-                    cx.error(a.span, "the elements of a `#soa` array are written positionally, or as `fill: s`");
+                    cx.error(a.span, "the elements of a `#soa` array are written positionally, or filled: `..s`");
                     return error_expr(cx.s, span)
                 }
             }

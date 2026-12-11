@@ -18,7 +18,7 @@ Key :: struct {
 
 key_of :: fn(s: string) -> KvError!Key {
     if s.len > KEY_MAX { return !.KeyTooLong }
-    k := Key(bytes: [KEY_MAX]u8(fill: 0), len: s.len);
+    k := Key(bytes: [KEY_MAX]u8(..0), len: s.len);
     for i in 0..s.len { k.bytes[i] = s[i] }
     return k
 }
@@ -167,7 +167,7 @@ replay :: fn(mem: ^MemKv, data: string, rep: ^Report) -> KvError!() needs Alloc 
             rep.bad = true;
             break
         }
-        f: [3]string = [3]string(fill: "");
+        f: [3]string = [3]string(.."");
         n: usize = 0;
         for w in str.fields(parts.before) {
             if n < 3 { f[n] = w }

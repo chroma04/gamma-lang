@@ -21,7 +21,7 @@ hash_of :: fn(K: type, const key: ?^fn(x: K) -> u64, x: Keyed(K, key)) -> u64 {
 ident :: fn(x: u32) -> u64 => u64(x) * 10
 
 main :: fn() needs Out {
-    r := Ring(u8, 3)(items: [3]u8(fill: 0));
+    r := Ring(u8, 3)(items: [3]u8(..0));
     for i in 1..=5 { r.push(u8(i)) }
     print("{}\n", r);
     a := Keyed(u32)(k: 4);

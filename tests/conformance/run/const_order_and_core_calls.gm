@@ -4,7 +4,7 @@
 // is the value the same expression has at run time.
 str :: import "std/str"
 
-Dir :: enum(u8) { N = 5, S = 1 }
+Dir :: enum u8 { N = 5, S = 1 }
 
 main :: fn() needs Out {
     p :: "abc".starts_with("ab");

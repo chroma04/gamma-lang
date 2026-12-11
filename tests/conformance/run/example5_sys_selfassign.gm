@@ -8,7 +8,7 @@ Shape :: enum {
 }
 
 mk :: fn(k: i64) -> Pair {
-    p := Pair(a: [5]i64(fill: k), b: [5]i64(fill: k + 100));
+    p := Pair(a: [5]i64(..k), b: [5]i64(..k + 100));
     p.a[4] = 1;
     p.b[0] = 2;
     return p
@@ -27,8 +27,8 @@ total :: fn(s: Shape) -> i64 {
 
 grow :: fn(s: Shape) -> Shape {
     return match s {
-        .Small(v) => .Wide([12]i64(fill: i64(v))),
-        .Wide(w) => .Rect(w: [4]i64(fill: w[1]), h: [4]i64(fill: w[2] + 1)),
+        .Small(v) => .Wide([12]i64(..i64(v))),
+        .Wide(w) => .Rect(w: [4]i64(..w[1]), h: [4]i64(..w[2] + 1)),
         .Rect(w, h) => .Empty,
         .Empty => .Small(7),
     }

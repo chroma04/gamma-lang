@@ -3,45 +3,51 @@
 /* block /* nested */ still comment */
 
 Point :: struct {
-    x, y: f64
+    x, y: f64,
 }
 
-Shape :: union {
-    Circle: f32
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Empty,
+}
+
+Bits :: union {
+    half: f16,
+    real: f32,
 }
 
 Log :: effect {
-    log: fn(msg: string)
-    stop: esc(code: i32) -> never
+    log: fn(msg: string),
+    stop: esc(code: i32) -> never,
 }
 
 #inline
 add :: fn(a: i32, b: i32) -> i32 => a +% b
 
 main :: fn() -> IoError!() needs Out + Err(IoError) {
-    n := 1_000u32
-    h := 0x1p4
-    f := 1f32
-    big := 0xFF_u8
-    t := 3.5e-2f64
-    z := 3 + 4j
-    w := 2.5j32
-    c := 'a'
-    nl := '\n'
-    s := "tab\t{} and {:>8.2} {{lit}}"
-    cs := c"hello"
-    raw := `C:\dir {}`
-    k := @size_of(Point)
-    ^const p := null
+    n := 1_000u32;
+    h := 0x1p4;
+    f := 1f32;
+    big := 0xFF_u8;
+    t := 3.5e-2f64;
+    z := 3 + 4j;
+    w := 2.5j32;
+    c := 'a';
+    nl := '\n';
+    s := "tab\t{} and {:>8.2} {{lit}}";
+    cs := c"hello";
+    raw := `C:\dir {}`;
+    k := @size_of(Point);
+    ^const p := null;
     if n is not 0 and not (n in 1..10) { return }
     outer: for i in 0..n { continue outer }
     match shape {
-        .Circle(r) => print("{}", r)
-        .Empty => {}
+        .Circle(r) where r > 0 => print("{}", r),
+        .Circle(_) => .Empty => {}
     }
-    x +|= 1
-    z := y <<% 2
+    v := parse(s) or e => fail(e);
+    x +|= 1;
+    z := y <<% 2;
     print(s, k)
 }
 
@@ -58,6 +64,6 @@ bench "adds" {
 }
 
 names :: fn(handler: i32, foreign: i32) -> i32 {
-    needs := handler + foreign
+    needs := handler + foreign;
     return needs
 }

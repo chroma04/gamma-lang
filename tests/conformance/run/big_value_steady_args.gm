@@ -29,7 +29,7 @@ poke :: fn(l: Loc, p: ^Loc) needs Note + Out {
 main :: fn() needs Out {
     notes: i64 = 0;
     with (handler Note { note(s) => { notes += 1 } }) {
-        show(Loc(name: "const", line: 1, column: 2, tags: [4]i64(fill: 5)));
+        show(Loc(name: "const", line: 1, column: 2, tags: [4]i64(..5)));
         steady := Loc(name: "steady", line: 3, column: 4, tags: [4]i64(1, 2, 3, 4));
         show(steady);
         relay(steady, 3);

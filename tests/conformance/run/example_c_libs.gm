@@ -38,7 +38,7 @@ main :: fn() needs Out + Sys {
     print("{} {}\n", libc.strtod(c"3.25e2xyz", null), libc.atoi(c"  -42abc"));
     print("{}\n", libc.getenv(c"GAMMA_SURELY_NOT_SET_12345") is null);
     src := [4]u8(1, 2, 3, 4);
-    dst := [4]u8(fill: 0);
+    dst := [4]u8(..0);
     _ = libc.memcpy(&dst, &src, 4);
     print("{}\n", dst);
     t: c.c_long = 86400 * 365;

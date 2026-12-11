@@ -14,7 +14,7 @@ main :: fn() {
     a := Vec3(1, 2, 3);
     b := Vec2(1, 2);
     i := IV3(1, 2, 3);
-    f := Vec3(fill: 1);
+    f := Vec3(..1);
     _ = a + 1.0; //~ ERROR `+` takes two `#vec [3]f32`, not `#vec [3]f32` and an untyped float
     _ = 1.0 + a; //~ ERROR `+` takes two `#vec [3]f32`, not an untyped float and `#vec [3]f32`
     _ = a - 1; //~ ERROR `-` takes two `#vec [3]f32`, not `#vec [3]f32` and an untyped integer

@@ -286,8 +286,8 @@ MAX_LOCALS :: 8
 MAX_DEPTH :: 60
 
 Scope :: struct {
-    names: [MAX_LOCALS]string = [MAX_LOCALS]string(fill: ""),
-    vals: [MAX_LOCALS]i64 = [MAX_LOCALS]i64(fill: 0),
+    names: [MAX_LOCALS]string = [MAX_LOCALS]string(..""),
+    vals: [MAX_LOCALS]i64 = [MAX_LOCALS]i64(..0),
     n: usize = 0,
     in_call: bool = false,
 }

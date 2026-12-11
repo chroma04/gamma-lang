@@ -38,7 +38,7 @@ main :: fn() needs Out {
     print("{} {}\n", swap(p), p.larger());
     q := Pair(string)(a: "x", b: "y");
     print("{}\n", swap(q));
-    s := Stack(u8)(items: [8]u8(fill: 0), len: 0);
+    s := Stack(u8)(items: [8]u8(..0), len: 0);
     _ = s.push(7);
     _ = s.push(9);
     print("{} {} {}\n", s.pop(), s.pop(), s.pop());

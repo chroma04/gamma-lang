@@ -1,5 +1,5 @@
 // A register-style #bits struct with padding and wide fields, field updates in place, round trips through u32, and an enum with an explicit tag type and sparse tags.
-Mode :: enum(u8) { Idle = 0, Run = 1, Halt = 7 }
+Mode :: enum u8 { Idle = 0, Run = 1, Halt = 7 }
 
 Reg :: #bits(u32) struct {
     enable: bool,
@@ -20,7 +20,7 @@ main :: fn() needs Out {
     r.flags = 7;
     r.mode = 7;
     print("{} {} {}\n", r.count, r.flags, u32(r));
-    r2 := Reg(raw);
+    r2 := Reg(..raw);
     print("{} {} {}\n", r2.prio, r2.mode, r2.top);
     r.prio = 15;
     r.count -= 4000;

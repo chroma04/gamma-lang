@@ -154,3 +154,10 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   front end: reported keyword-as-name at element start, top-level `(a, b) :: e` reaches
   the loader's error, `(l: for …)` is a label (spec A.7 rule 1), `or`/`and` on a non-bool
   non-optional is one error, range-bound hint says `or`.
+- s109 ("merge when green, then migrate the editor grammar, then the missing features and
+  switch"): PR #168 merged. Tree-sitter grammar rewritten for the revised syntax (no
+  newline tokens, stateless scanner, `_logic_operand` keeps `and`/`or` chains left-nested
+  and out of binding patterns); queries, Emacs (151 revised files round-trip), Zed, vscode
+  updated. `gamma migrate` writes `enum u8` (not `enum(u8)`); 13 files fixed. Then 089
+  gap 2 part: `u8.max`, `A(..x)` fills, `B(..u)` bits (seed refreshed between accepting
+  `..x` and requiring it in compiler/lib).

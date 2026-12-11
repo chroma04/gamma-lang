@@ -8,7 +8,7 @@ sum :: fn(b: Big) -> i64 {
 }
 
 mk :: fn(k: i64) -> Big {
-    b := Big(a: [6]i64(fill: k), tag: 1);
+    b := Big(a: [6]i64(..k), tag: 1);
     b.a[5] = k * 10;
     return b
 }
@@ -21,7 +21,7 @@ bump :: fn(p: ^Big) -> i64 {
 // A: closure called with a variable; closure writes the variable then reads its parameter
 call_cl :: fn(f: fn(b: Big) -> i64, b: Big) -> i64 => f(b)
 
-#global G: Big = Big(a: [6]i64(fill: 1), tag: 2)
+#global G: Big = Big(a: [6]i64(..1), tag: 2)
 
 read_after_global :: fn(b: Big) -> i64 needs Sys {
     G.a[0] = 5000;
@@ -86,11 +86,11 @@ main :: fn() needs Out + Sys {
     g := G;
     print("D {}\n", read_after_global(G));
     print("D2 {} {}\n", sum(G), sum(g));
-    G = Big(a: [6]i64(fill: 1), tag: 2);
+    G = Big(a: [6]i64(..1), tag: 2);
     print("D3 {}\n", sum(G) - setg() * 0 + sum(G));
     // aggregates: evaluation order of fields
     w := mk(1);
-    pb := PairBig(x: w, y: Big(a: [6]i64(fill: bump(&w)), tag: 0));
+    pb := PairBig(x: w, y: Big(a: [6]i64(..bump(&w)), tag: 0));
     print("agg {} {}\n", pb.x.a[0], pb.y.a[0]);
     w2 := mk(1);
     tup := (w2, bump(&w2), w2);

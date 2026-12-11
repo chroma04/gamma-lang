@@ -1,0 +1,23 @@
+//! stage: check
+// The limits of a fixed-width integer type are its members `min` and `max`; `usize`,
+// `isize` and a type parameter have none, and their limits are `@min_value(T)` and
+// `@max_value(T)` (§5.2). Other spellings are reported with the replacement (§23.4).
+Mode :: enum { MAX, Other }
+
+lo :: fn(T: type) -> T where Int(T) => @min_value(T)
+hi :: fn(T: type) -> T where Int(T) => T.max //~ ERROR a type parameter has no members
+
+main :: fn() {
+    a: i64 = i64.MAX; //~ ERROR the largest `i64` is `i64.max`
+    b := u8.Min; //~ ERROR the smallest `u8` is `u8.min`
+    c := usize.max; //~ ERROR (its limits depend on the target): the largest `usize` is `@max_value(usize)`
+    d := i32.LIMIT; //~ ERROR needs a union type
+    // An enum's variants are unaffected, and the members and intrinsics work.
+    m := Mode.MAX;
+    e: i64 = @max_value(i64);
+    f := lo(i8);
+    g: u8 = u8.max;
+    h := i16.min + 1;
+    _ = (a, b, c, d, m, e, f, g, h)
+}
+// syntax: revised

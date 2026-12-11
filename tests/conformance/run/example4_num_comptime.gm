@@ -39,7 +39,7 @@ IMAGE :: picture()
 // ---- Pascal's triangle with u64 entries ----
 ROWS :: 20
 pascal :: fn() -> [ROWS][ROWS]u64 {
-    t := [ROWS][ROWS]u64(fill: [ROWS]u64(fill: 0));
+    t := [ROWS][ROWS]u64(..[ROWS]u64(..0));
     for n in 0..ROWS {
         t[n][0] = 1;
         for k in 1..=n {
@@ -55,7 +55,7 @@ PASCAL :: pascal()
 // ---- Prime sieve as an array of bool, and a count derived from it ----
 SIEVE_N :: 2000
 sieve :: fn() -> [SIEVE_N]bool {
-    is_p := [SIEVE_N]bool(fill: true);
+    is_p := [SIEVE_N]bool(..true);
     is_p[0] = false;
     is_p[1] = false;
     for i in 2..SIEVE_N {

@@ -1,7 +1,7 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-11, s108)
-- `main` = PRs #1–#166 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
+## State (2026-12-11, s109)
+- `main` = PRs #1–#168 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -31,13 +31,12 @@
   s107 repo migrated to the revised syntax (PR #166 merged first): compiler, core, std,
   examples, tools, bench, fuzz, web, harness, run-type tests; seed reads revised.
   s108 check/lint/parse conformance migrated (`migrate --allow-errors`); 4 revised-parser
-  /checker gaps fixed (see history.md).
+  /checker gaps fixed (see history.md). s109 editors read the revised syntax.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: the syntax migration, roadmap/next.md §S (088, 089): step 3 is mostly done
-  (left: old-grammar tests kept until the flip, docs code blocks, primer); then 089 gap 2
-  and step 4, the flip; editors (step 5). Check the s108 PR is merged first.
+- FIRST: the syntax migration, roadmap/next.md §S (088, 089): 089 gap 2 (step 4), then
+  the flip (step 5). Check the s109 PR (editors) is merged first.
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
@@ -66,7 +65,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s108
+- history.md      compact project history, s1–s109
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

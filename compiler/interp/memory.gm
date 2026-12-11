@@ -110,7 +110,7 @@ pub Memory :: struct {
 memory :: fn(data_base: u64, ptr_bytes: u64) -> Memory needs Alloc {
     limit := if ptr_bytes >= 8 { ~u64(0) } else { u64(1) << (ptr_bytes * 8) };
     base := (data_base + PAGE - 1) / PAGE * PAGE;
-    return Memory(pages: list(Page), base: base, limit: limit, open: [CLASSES]usize(fill: 0), retired: list(usize), retired_head: 0, tombstones: 0)
+    return Memory(pages: list(Page), base: base, limit: limit, open: [CLASSES]usize(..0), retired: list(usize), retired_head: 0, tombstones: 0)
 }
 
 /// The address of the next new page, if the space has `n` more.

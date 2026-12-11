@@ -9,7 +9,7 @@ Entry :: struct {
 }
 
 Store :: struct {
-    entries: [4]Entry = [4]Entry(fill: Entry()),
+    entries: [4]Entry = [4]Entry(..Entry()),
     len: usize = 0,
 }
 

@@ -29,7 +29,7 @@ RAMP :: V(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15)
 /// `f + 1` elements is the swizzle that takes lane `f - j` to lane `j` for `j <= f`.
 flips :: fn(p: V) -> u32 {
     v := p;
-    first := v.swizzle(V(fill: 0));
+    first := v.swizzle(V(..0));
     count: u32 = 0;
     while first[0] is not 0 {
         reverse := first.lanes_ge(RAMP).select(first -% RAMP, RAMP);
@@ -45,8 +45,8 @@ flips :: fn(p: V) -> u32 {
 /// elements left by one in turn, which is the step when the counts below level `k` have
 /// run out.
 shifts :: fn() -> [MAX_N]V {
-    out := [MAX_N]V(fill: RAMP);
-    m := [MAX_N]u8(fill: 0);
+    out := [MAX_N]V(..RAMP);
+    m := [MAX_N]u8(..0);
     for j in 0..MAX_N { m[j] = j.wrap(u8) }
     for k in 1..MAX_N {
         first := m[0];

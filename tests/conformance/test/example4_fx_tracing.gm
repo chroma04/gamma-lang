@@ -138,7 +138,7 @@ Context :: struct {
 
 handler Trace for ^Context needs Trace {
     event(self, level, msg, fields) => {
-        all := [10]Field(fill: Field(key: "", val: .Flag(false)));
+        all := [10]Field(..Field(key: "", val: .Flag(false)));
         n: usize = 0;
         for f in self.extra {
             all[n] = f;
@@ -155,7 +155,7 @@ handler Trace for ^Context needs Trace {
 }
 
 Counter :: struct {
-    by_level: [4]u32 = [4]u32(fill: 0),
+    by_level: [4]u32 = [4]u32(..0),
     spans: u32 = 0,
 }
 
@@ -302,7 +302,7 @@ test "context and filter and counter stack in order" {
 }
 
 test "the same application feeds a ring buffer" {
-    ring := RingSink(items: [4]Entry(fill: Entry(level: .Debug, msg: "", nfields: 0)));
+    ring := RingSink(items: [4]Entry(..Entry(level: .Debug, msg: "", nfields: 0)));
     counter := Counter();
     with &ring {
         with &counter { app() }

@@ -14,7 +14,7 @@ test "find, capture and replace" {
     m := re.find("x a=1 b=22")!
     expect_eq((m.start, m.end), (2, 5))
 
-    groups: [3]?regex.Match = [3]?regex.Match(fill: null)
+    groups: [3]?regex.Match = [3]?regex.Match(..null)
     expect(re.captures("b=22", groups[..]))
     expect_eq(groups[1]?.text("b=22"), "b")
     expect_eq(groups[2]?.text("b=22"), "22")

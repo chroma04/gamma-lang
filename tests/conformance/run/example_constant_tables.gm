@@ -22,7 +22,7 @@ squares :: fn(const N: usize) -> [N]u32 {
     return out
 }
 
-Color :: enum(u8) { Red = 1, Green = 2, Blue = 4 }
+Color :: enum u8 { Red = 1, Green = 2, Blue = 4 }
 
 main :: fn() needs Out {
     for p in PLANETS { print("{} {} {}\n", p.name, p.mass, p.moons) }

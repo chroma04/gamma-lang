@@ -130,9 +130,9 @@ test :: fn() {}
 Top-level when
 ================================================================================
 
-when target.os is .linux {
+when @target.os is .linux {
     impl :: fn() {}
-} else when target.os is .macos {
+} else when @target.os is .macos {
     impl :: fn() {}
 } else {
     impl :: fn() {}
@@ -144,7 +144,8 @@ when target.os is .linux {
   (when_declaration
     (binary_expression
       (field_expression
-        (identifier)
+        (intrinsic_expression
+          (intrinsic_name))
         (identifier))
       (variant_expression
         (identifier)))
@@ -158,7 +159,8 @@ when target.os is .linux {
       (when_declaration
         (binary_expression
           (field_expression
-            (identifier)
+            (intrinsic_expression
+              (intrinsic_name))
             (identifier))
           (variant_expression
             (identifier)))
@@ -227,14 +229,14 @@ Local bindings
 ================================================================================
 
 f :: fn() {
-    a := 1
-    b :: 2
-    c: i32 = 3
-    d :: i32(4)
-    e, g := 1, 2
-    x, y: f64 = 1.0, 2.0
-    buf: [64]u8 = ---
-    p := &a
+    a := 1;
+    b :: 2;
+    c: i32 = 3;
+    d :: i32(4);
+    (e, g) := (1, 2);
+    (x, y): f64 = (1.0, 2.0);
+    buf: [64]u8 = ---;
+    p := &a;
     q: ?^i32 = null
 }
 
@@ -263,16 +265,20 @@ f :: fn() {
             (arguments
               (integer_literal))))
         (short_declaration
-          (identifier)
-          (identifier)
-          (integer_literal)
-          (integer_literal))
+          (tuple_expression
+            (identifier)
+            (identifier))
+          (tuple_expression
+            (integer_literal)
+            (integer_literal)))
         (typed_declaration
+          (tuple_expression
+            (identifier)
+            (identifier))
           (identifier)
-          (identifier)
-          (identifier)
-          (float_literal)
-          (float_literal))
+          (tuple_expression
+            (float_literal)
+            (float_literal)))
         (typed_declaration
           (identifier)
           (array_type
@@ -295,9 +301,9 @@ Destructuring
 ================================================================================
 
 f :: fn() {
-    (a, b) := pair()
-    Point(x: px, y: py) := p
-    .Num(n) := v else return
+    (a, b) := pair();
+    Point(x: px, y: py) := p;
+    .Num(n) := v else return;
     (x: a, y: b) := t
 }
 
@@ -333,9 +339,8 @@ f :: fn() {
               (identifier))
             (arguments
               (identifier)))
-          (else_expression
-            (identifier)
-            (return_expression)))
+          (identifier)
+          (return_expression))
         (short_declaration
           (tuple_expression
             (named_element
@@ -351,28 +356,28 @@ Assignment
 ================================================================================
 
 f :: fn() {
-    x = 1
-    a.b = 2
-    xs[i] = 3
-    p^ = 4
-    a, b = b, a
-    x += 1
-    x -= 1
-    x *= 2
-    x /= 2
-    x %= 3
-    x <<= 1
-    x >>= 1
-    x &= 1
-    x |= 1
-    x ~= 1
-    x +%= 1
-    x -%= 1
-    x *%= 1
-    x <<%= 1
-    x +|= 1
-    x -|= 1
-    x *|= 1
+    x = 1;
+    a.b = 2;
+    xs[i] = 3;
+    p^ = 4;
+    (a, b) = (b, a);
+    x += 1;
+    x -= 1;
+    x *= 2;
+    x /= 2;
+    x %= 3;
+    x <<= 1;
+    x >>= 1;
+    x &= 1;
+    x |= 1;
+    x ~= 1;
+    x +%= 1;
+    x -%= 1;
+    x *%= 1;
+    x <<%= 1;
+    x +|= 1;
+    x -|= 1;
+    x *|= 1;
     x <<|= 1
 }
 
@@ -402,10 +407,12 @@ f :: fn() {
             (identifier))
           (integer_literal))
         (assignment_statement
-          (identifier)
-          (identifier)
-          (identifier)
-          (identifier))
+          (tuple_expression
+            (identifier)
+            (identifier))
+          (tuple_expression
+            (identifier)
+            (identifier)))
         (assignment_statement
           (identifier)
           (integer_literal))
@@ -493,7 +500,7 @@ Package visibility
 pub(package) helper :: fn() {}
 
 S :: struct {
-    pub(package) x: i32
+    pub(package) x: i32,
 }
 
 --------------------------------------------------------------------------------

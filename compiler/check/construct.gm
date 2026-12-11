@@ -186,6 +186,44 @@ field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
     return cx.coerce(v, ty)
 }
 
+/// The fill value of a construction of an array of `elem` whose only argument is a spread
+/// `..x` (§7.11): `x`, coerced to `elem`, unless it is a tuple or an array that is not an
+/// element, which spreads its elements instead (then `null`, and the spread reads the
+/// value checked here).
+spread_fill :: fn(cx: ^FnCx, args: []const ast.Arg, elem: Ty) -> ?^Expr needs Load {
+    if args.len is not 1 { return null }
+    .Spread(x) := args[0].kind else return null;
+    tys := &cx.s.tys;
+    v := cx.expr(&x, elem);
+    vt := cx.infer.resolve(cx.s, v.ty);
+    spreads := match tys.kind(vt) {
+        .Tuple(_) => .Array(_) => .ParamArray(_) => {
+            // A literal's type is not final yet: it is an element if it has the element's
+            // shape, `(1, 2)` for a tuple element.
+            if tys.has_infer(vt) {
+                not same_kind(tys, vt, elem)
+            } else {
+                vt is not elem and cx.coercion_steps(vt, elem) is null
+            }
+        }
+        _ => false,
+    };
+    if spreads {
+        cx.prechecked = Prechecked(id: x.id, span: x.span, value: v);
+        return null
+    }
+    return cx.coerce(v, elem)
+}
+
+/// Whether `a` and `b` are both tuples or both arrays.
+same_kind :: fn(tys: ^types.Types, a, b: Ty) -> bool {
+    return match (tys.kind(a), tys.kind(b)) {
+        (.Tuple(_), .Tuple(_)) => true,
+        (.Array(_), .Array(_)) => (.ParamArray(_), .ParamArray(_)) => (.Array(_), .ParamArray(_)) => (.ParamArray(_), .Array(_)) => true,
+        _ => false,
+    }
+}
+
 /// `S(field: value, …)`.
 construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
     .Adt(id, _) := cx.s.tys.kind(ty) else return error_expr(cx.s, span);
@@ -385,16 +423,32 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     return tir.mk(v.ty, .Local(t), v.span)
 }
 
-/// `T.MAX`, `T.min` and the like for an integer type `T`: integer types have no members,
-/// and the limits are the intrinsics (spec §5.2, a replacement §23.4 names). Reports the
-/// error with the fix and returns the error expression, or null if `name` is not a limit.
+/// `T.min` and `T.max` of a fixed-width integer type `T` (spec §5.2): the type's limits as
+/// constants of `T`. Other spellings of them (`T.MAX`), and the limits of `usize`, `isize`
+/// and a type parameter, which have no members, are reported with the replacement §23.4
+/// names. Returns null if `name` is not a limit.
 integer_limit :: fn(cx: ^FnCx, t: Ty, base: ^const ast.Expr, name: ast.Ident, span: source.Span) -> ?^Expr needs Alloc {
-    if not cx.s.tys.is_integer(t) { return null }
+    kind := cx.s.tys.kind(t);
+    param := kind is .Param(_);
+    if not cx.s.tys.is_integer(t) and not param { return null }
     lower: string = if name.name in ("MAX", "max", "Max") { "max" } else if name.name in ("MIN", "min", "Min") { "min" } else { return null };
+    fixed := kind is .Int(_, _);
+    if fixed and name.name is lower {
+        v := int_limit(cx.s, t, lower is "max") or return error_expr(cx.s, span);
+        return tir.mk(t, .Int(v), span)
+    }
     text := cx.s.l.sm.file(span.file).text[base.span.lo..base.span.hi];
     word := if lower is "max" { "largest" } else { "smallest" };
-    d := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `@{}_value({})` (§5.2)", name.name, word, text, lower, text));
-    d.add_fix(str.format("write `@{}_value({})`", lower, text), span, str.format("@{}_value({})", lower, text));
+    d := if fixed {
+        e := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `{}.{}` (§5.2)", name.name, word, text, text, lower));
+        e.add_fix(str.format("write `{}.{}`", text, lower), span, str.format("{}.{}", text, lower));
+        e
+    } else {
+        why := if param { "a type parameter has no members" } else { "its limits depend on the target" };
+        e := diag.error(span, str.format("`{}` has no member `{}` ({}): the {} `{}` is `@{}_value({})` (§5.2)", text, name.name, why, word, text, lower, text));
+        e.add_fix(str.format("write `@{}_value({})`", lower, text), span, str.format("@{}_value({})", lower, text));
+        e
+    };
     cx.s.emit(d);
     return error_expr(cx.s, span)
 }

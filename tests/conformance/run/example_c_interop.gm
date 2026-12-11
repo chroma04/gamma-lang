@@ -84,8 +84,8 @@ main :: fn() needs Out + Sys {
     print("snprintf wrote {}: {}\n", n, buf[0..n.wrap(usize)]);
 
     // memcmp / memset on Gamma arrays
-    a := [8]u8(fill: 7);
-    b := [8]u8(fill: 7);
+    a := [8]u8(..7);
+    b := [8]u8(..7);
     print("memcmp equal: {}\n", libc.memcmp(&a, &b, 8) is 0);
     b[5] = 9;
     print("memcmp differs: {}\n", libc.memcmp(&a, &b, 8) < 0);

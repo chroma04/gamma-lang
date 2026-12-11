@@ -75,7 +75,7 @@ pub read_netpbm :: fn(data: []const u8) -> Error!Image needs Alloc {
         return img
     }
     for i in 0..img.pixels.len {
-        s: [3]u8 = [3]u8(fill: 0);
+        s: [3]u8 = [3]u8(..0);
         for c in 0..channels {
             v: usize = 0;
             if kind is 1 {

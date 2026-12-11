@@ -40,7 +40,7 @@ amount_of :: fn(s: string) -> ParseError!i64 {
 
 // Splits a line into words with `str.fields`; no allocation is needed for at most four.
 parse :: fn(line: string) -> ParseError!Command {
-    w := [4]string(fill: "");
+    w := [4]string(.."");
     n := 0;
     for f in str.fields(line) {
         if n < w.len { w[n] = f }

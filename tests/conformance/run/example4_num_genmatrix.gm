@@ -4,7 +4,7 @@ Matrix :: struct(T: type, R, C: usize) {
 }
 
 zero :: fn(T: type, const R, C: usize) -> Matrix(T, R, C) where Num(T) {
-    return Matrix(T, R, C)(d: [R][C]T(fill: [C]T(fill: 0)))
+    return Matrix(T, R, C)(d: [R][C]T(..[C]T(..0)))
 }
 
 eye :: fn(T: type, const N: usize) -> Matrix(T, N, N) where Num(T) {

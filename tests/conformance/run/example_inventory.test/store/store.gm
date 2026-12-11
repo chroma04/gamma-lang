@@ -9,7 +9,7 @@ pub Audit :: effect {
 }
 
 pub Journal :: struct {
-    pub events: [8]Event = [8]Event(fill: Event.Rejected(0)),
+    pub events: [8]Event = [8]Event(..Event.Rejected(0)),
     pub count: usize = 0,
     pub dropped: u32 = 0,
 }

@@ -1,0 +1,15 @@
+//! stage: check
+// A lone spread `A(..x)` fills an array with `x` unless `x` is a tuple or an array, which
+// spreads; `B(..u)` makes a plain `#bits(U)` struct from a `U`, which is never converted
+// to (§7.11).
+Mode :: #bits(u8) struct { on: bool, level: u7 }
+
+main :: fn() {
+    a := [_]u8(..0); //~ ERROR cannot infer the length to fill
+    b := [3]u8(..(1, 2)); //~ ERROR needs exactly 3 elements
+    c := [2]u8(..300); //~ ERROR does not fit
+    m := Mode(5); //~ ERROR a struct is constructed, never converted: `Mode(..u)`
+    n := Mode(..true); //~ ERROR expected `u8`, found `bool`
+    _ = (a, b, c, m, n)
+}
+// syntax: revised

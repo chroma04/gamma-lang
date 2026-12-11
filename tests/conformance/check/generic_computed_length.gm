@@ -7,11 +7,11 @@ zeroes :: fn(T: type) -> [@size_of(T)]u8 { //~ ERROR an array length computed fr
 }
 
 wrapping :: fn(const N: usize) -> [N +% 1]u8 { //~ ERROR this array length is not supported in a type
-    return [N +% 1]u8(fill: 0) //~ ERROR this array length is not supported in a type
+    return [N +% 1]u8(..0) //~ ERROR this array length is not supported in a type
 }
 
 narrow :: fn(const N: u8) -> [N * 2]u8 { //~ ERROR this array length is not supported in a type
-    return [N * 2]u8(fill: 0) //~ ERROR this array length is not supported in a type
+    return [N * 2]u8(..0) //~ ERROR this array length is not supported in a type
 }
 
 // A computed length does not make its parameter inferable.
@@ -27,7 +27,7 @@ folded :: fn(const N: usize, a: [N + 2 * 3]u8) -> [N + 6]u8 => a
 xored :: fn(const N: usize, a: [N ~ 5]u8) -> [N ~ 5]u8 => a
 
 drop1 :: fn(const N: usize) -> [N - 1]u8 { //~ ERROR the array length `N - 1` overflows or divides by zero with `N` = 0
-    return [N - 1]u8(fill: 7) //~ ERROR the array length `N - 1` overflows or divides by zero with `N` = 0
+    return [N - 1]u8(..7) //~ ERROR the array length `N - 1` overflows or divides by zero with `N` = 0
 }
 
 Halves :: struct(N: usize) { a: [N / 2]u8 }
@@ -38,8 +38,8 @@ Shifted :: struct(N: usize) {
 }
 
 main :: fn() {
-    _ = grow(3, [4]u8(fill: 0));
-    _ = grow(a: [4]u8(fill: 0)); //~ ERROR missing argument for the compile-time parameter `N`
+    _ = grow(3, [4]u8(..0));
+    _ = grow(a: [4]u8(..0)); //~ ERROR missing argument for the compile-time parameter `N`
     _ = drop1(0);
     _ = drop1(5);
     four: ?^Shifted(4) = null;

@@ -50,7 +50,7 @@ Comments between statements
 
 f :: fn() {
     // before
-    a := 1 // after
+    a := 1; // after
     /* between */
     b := 2
 }
@@ -80,7 +80,7 @@ Comments do not hide a continuation line
 f :: fn() {
     x := get()
         // explain the fallback
-        else 0
+        or 0;
     y := 1
 }
 
@@ -94,7 +94,7 @@ f :: fn() {
       (block
         (short_declaration
           (identifier)
-          (else_expression
+          (or_expression
             (call_expression
               (identifier)
               (arguments))

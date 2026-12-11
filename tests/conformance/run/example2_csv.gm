@@ -140,7 +140,7 @@ main :: fn() -> CsvError!() needs Out + Alloc {
     print("{} records, {} columns\n", body.len, header.len);
 
     cell: [64]u8 = ---;
-    sep := [48]u8(fill: 45);
+    sep := [48]u8(..45);
     rule: string = sep[0..24];
     print("{}\n", fmt.pad_right(header[0], 24, ' ', cell[..]));
     print("{}\n", rule);

@@ -10,7 +10,7 @@ main :: fn() {
     a := [Dir]u8(N: 1, E: 2, S: 3); //~ ERROR missing `W`
     b := [Dir]u8(1, 2, 3, 4); //~ ERROR is constructed by naming each variant of `Dir`
     c := [Dir]u8(N: 1, E: 2, S: 3, W: 4, N: 5); //~ ERROR the element for `N` is given twice
-    d := [Dir]u8(fill: 0);
+    d := [Dir]u8(..0);
     _ = d[0]; //~ ERROR is indexed by `Dir` values, not
     _ = d[1..2]; //~ ERROR it is sliced only whole
     _ = d.get(.N); //~ ERROR has no methods
@@ -23,6 +23,6 @@ main :: fn() {
     s: []u8 = p; //~ ERROR found `^[Dir]u8`
     _ = take(d[..]);
     _ = d[.Q]; //~ ERROR has no variant `Q`
-    h := [Dir]u8(N: 1, E: 2, S: 3, W: 4, fill: 0) //~ ERROR has no variant `fill` (`fill:` must be the only argument)
+    h := [Dir]u8(N: 1, E: 2, S: 3, W: 4, fill: 0) //~ ERROR has no variant `fill` (a fill `..x` is the only argument)
 }
 // syntax: revised

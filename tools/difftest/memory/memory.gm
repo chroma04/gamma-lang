@@ -575,7 +575,7 @@ simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32,
     for mask in 0..4 {
         for n in 0..COUNTS {
             s := Sim(
-                vals: [NV]Val(fill: Val()),
+                vals: [NV]Val(..Val()),
                 blocks: list(Block),
                 c: [_]bool((mask & 1) is not 0, (mask & 2) is not 0),
                 n: n,
@@ -604,7 +604,7 @@ pub generate :: fn(seed: u64) -> Case needs Alloc {
     all := make_fill(ids, true);
 
     m := Model(keep: all, errors: make_fill(ids, false));
-    start := Abs(anchors: [NV]u128(fill: 0), dead: [NV]bool(fill: false));
+    start := Abs(anchors: [NV]u128(..0), dead: [NV]bool(..false));
     _ = m.model_block(body, start, false);
 
     runs := make_fill(ids, u32(0));

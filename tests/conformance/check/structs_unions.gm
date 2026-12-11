@@ -15,7 +15,7 @@ Shape :: enum {
 }
 
 Dir :: enum { N, E, S, W }
-Errno :: enum(i32) { Ok = 0, Perm = 1, NoEnt = 2 }
+Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }
 Bad :: enum { A = 1 }              //~ ERROR explicit tag type
 Node :: struct { value: i32, next: ?^Node }
 Loop :: struct { inner: Loop }      //~ ERROR infinitely large
@@ -33,7 +33,7 @@ f :: fn() {
     d: Dir = .N;
     bad: Dir = .Up;                  //~ ERROR has no variant `Up`
     arr := [3]u8(1, 2, 3);
-    filled := [4]i32(fill: 7);
+    filled := [4]i32(..7);
     inferred := [_]u16(1, 2);
     opt := ?i32(5);
     none := ?i32(null);

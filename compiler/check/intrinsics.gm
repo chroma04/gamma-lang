@@ -123,6 +123,12 @@ limit_intrinsic :: fn(cx: ^FnCx, name: string, args: []const ast.Arg, span: sour
         cx.error(span, str.format("`@{}` takes an integer type, not `{}`", name, cx.show(t)));
         return error_expr(cx.s, span)
     };
+    // A fixed-width type's limits are its members in the revised syntax (§5.2).
+    if tys.kind(t) is .Int(_, _) and args.len is 1 {
+        a := args[0].span;
+        text := cx.s.l.sm.file(a.file).text[a.lo..a.hi];
+        cx.migrate(span, str.format("{}.{}", text, name[..3]))
+    }
     return tir.mk(t, .Int(v), span)
 }
 

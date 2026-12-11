@@ -103,7 +103,7 @@ pub write_png :: fn(img: ^const Image, out: ^List(u8), level: u8 = 6) needs Allo
     compress.zlib_compress(raw, &packed, level);
 
     out.extend(PNG_SIGNATURE[..]);
-    ihdr: [13]u8 = [13]u8(fill: 0);
+    ihdr: [13]u8 = [13]u8(..0);
     for k in 0..4 {
         ihdr[k] = (img.width.wrap(u32) >> (24 - 8 * k.wrap(u32))).wrap(u8);
         ihdr[4 + k] = (img.height.wrap(u32) >> (24 - 8 * k.wrap(u32))).wrap(u8)
@@ -219,7 +219,7 @@ unfilter :: fn(info: ^const PngInfo, data: []u8, w, h: usize, pass: [4]usize, im
 /// Decodes a PNG file.
 pub read_png :: fn(data: []const u8) -> Error!Image needs Alloc {
     if not data.starts_with(PNG_SIGNATURE[..]) { return !.UnknownFormat }
-    info := PngInfo(width: 0, height: 0, depth: 0, color: 0, channels: 0, interlaced: false, palette: [256]Color(fill: BLACK), palette_len: 0, key: null);
+    info := PngInfo(width: 0, height: 0, depth: 0, color: 0, channels: 0, interlaced: false, palette: [256]Color(..BLACK), palette_len: 0, key: null);
     idat := list(u8);
     defer idat.deinit();
     pos: usize = 8;

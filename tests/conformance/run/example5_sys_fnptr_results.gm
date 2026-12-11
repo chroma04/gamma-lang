@@ -3,7 +3,7 @@ Rec :: struct { id: u32, vals: [5]i64, name: [12]u8 }
 Err :: enum { Bad, Worse }
 
 mkrec :: fn(id: u32) -> Rec {
-    r := Rec(id: id, vals: [5]i64(fill: i64(id)), name: [12]u8(fill: 65));
+    r := Rec(id: id, vals: [5]i64(..i64(id)), name: [12]u8(..65));
     r.vals[4] = i64(id) * 100;
     r.name[0] = (66 + id % 20).to(u8);
     return r

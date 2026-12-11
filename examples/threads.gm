@@ -46,7 +46,7 @@ parallel_count :: fn(limit: u32) -> IoError!u32 needs Sys {
     tested: u64 = 0;
     pending := thread.wait_group();
     blank := Slice(lo: 0, hi: 0, tested: &tested, pending: &pending);
-    slices := [WORKERS]Slice(fill: blank);
+    slices := [WORKERS]Slice(..blank);
     threads: [WORKERS]thread.Thread = ---;
     step := limit / WORKERS;
     pending.add(WORKERS);
@@ -100,7 +100,7 @@ Failure :: enum {
 via_channel :: fn(limit: u32) -> Failure!([WORKERS]u32) needs Sys + Alloc {
     shared := Shared(results: thread.channel(Part, WORKERS));
     defer shared.results.deinit();
-    jobs := [WORKERS]Job(fill: Job(shared: &shared, index: 0, lo: 0, hi: 0));
+    jobs := [WORKERS]Job(..Job(shared: &shared, index: 0, lo: 0, hi: 0));
     threads: [WORKERS]thread.Thread = ---;
     step := limit / WORKERS;
     for i in 0..WORKERS {

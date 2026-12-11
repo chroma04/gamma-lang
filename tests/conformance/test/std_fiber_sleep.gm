@@ -62,7 +62,7 @@ test "equal deadlines wake in the order the tasks went to sleep" {
     log := Log(events: ---, n: 0);
     main_stack: [32768]u8 = ---;
     stacks: [4][32768]u8 = ---;
-    jobs := [4]Nap(fill: Nap(log: &log, id: 0, for_ms: 10));
+    jobs := [4]Nap(..Nap(log: &log, id: 0, for_ms: 10));
     for i in 0..4 { jobs[i] = Nap(log: &log, id: u32(i) + 1, for_ms: 10) }
     with &s on main_stack[..] {
         for i in 0..4 { fiber.spawn(nap, &jobs[i], stacks[i][..]) }

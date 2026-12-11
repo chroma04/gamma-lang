@@ -80,8 +80,8 @@ run_variant :: fn(v: usize, s: []u32) {
 // Sorts `src` with every variant; reports whether all give the same sorted
 // permutation of the input, and the checksum of the result.
 check_variants :: fn(name: string, src: []const u32) needs Out {
-    buf := [2048]u32(fill: 0);
-    ref := [2048]u32(fill: 0);
+    buf := [2048]u32(..0);
+    ref := [2048]u32(..0);
     n := src.len;
     ok := true;
     for v in 0..6 {
@@ -103,7 +103,7 @@ check_variants :: fn(name: string, src: []const u32) needs Out {
 sort_shapes :: fn() needs Out {
     patterns := [_]string("sorted", "reverse", "equal", "dups", "random", "organ", "almost");
     sizes := [_]usize(0, 1, 2, 3, 10, 16, 17, 33, 100, 129, 1000, 2000);
-    data := [2048]u32(fill: 0);
+    data := [2048]u32(..0);
     for p in 0..patterns.len {
         for size in sizes {
             s := data[0..size];
@@ -177,7 +177,7 @@ items_ordered :: fn(items: []const Item, stable: bool) -> bool {
 
 // Whether `items` holds every `seq` in 0..n exactly once.
 is_permutation :: fn(items: []const Item) -> bool {
-    seen := [1024]bool(fill: false);
+    seen := [1024]bool(..false);
     for it in items {
         if it.seq >= 1024 or seen[it.seq] { return false }
         seen[it.seq] = true
@@ -186,7 +186,7 @@ is_permutation :: fn(items: []const Item) -> bool {
 }
 
 stability :: fn() needs Out {
-    store := [1000]Item(fill: Item(key: 0, seq: 0));
+    store := [1000]Item(..Item(key: 0, seq: 0));
     ns := [_]usize(2, 15, 40, 300, 1000);
     keysets := [_]u32(2, 5, 50);
     for n in ns {
@@ -222,7 +222,7 @@ stability :: fn() needs Out {
 nan_sorts :: fn() needs Out {
     zero := 0.0;
     nan := zero / zero;
-    buf := [600]f64(fill: 0.0);
+    buf := [600]f64(..0.0);
     ns := [_]usize(1, 2, 5, 20, 100, 600);
     strides := [_]usize(2, 3, 7);
     for n in ns {
@@ -268,7 +268,7 @@ chaotic :: fn() needs Out {
     ns := [_]usize(2, 3, 17, 50, 400, 1000);
     for n in ns {
         for v in 0..5 {
-            data := [1000]u32(fill: 0);
+            data := [1000]u32(..0);
             s := data[0..n];
             for i in 0..n { s[i] = (i * 5 % 997).sat(u32) }
             before := sum_of(s);

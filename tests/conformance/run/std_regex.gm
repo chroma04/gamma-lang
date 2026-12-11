@@ -12,7 +12,7 @@ show :: fn(pattern, text: string) needs Alloc + Out {
         return
     };
     defer re.deinit();
-    groups: [8]?regex.Match = [8]?regex.Match(fill: null);
+    groups: [8]?regex.Match = [8]?regex.Match(..null);
     n := (re.group_count() + 1).min(8);
     if not re.captures(text, groups[0..n]) {
         print("{:q} in {:q}: no match\n", pattern, text);

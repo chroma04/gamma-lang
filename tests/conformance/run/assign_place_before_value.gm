@@ -17,8 +17,8 @@ swap_ptr :: fn(h: ^Holder, to: ^u32) -> u32 {
 }
 
 main :: fn() needs Out {
-    first := [3]u32(fill: 0);
-    second := [3]u32(fill: 0);
+    first := [3]u32(..0);
+    second := [3]u32(..0);
     a: u32 = 0;
     b: u32 = 0;
     h := Holder(xs: first[..], p: &a);

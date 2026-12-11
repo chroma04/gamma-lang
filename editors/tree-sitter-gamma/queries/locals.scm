@@ -7,12 +7,15 @@
   (function_expression)
   (handler_clause)
   (match_arm)
+  (case)
   (for_expression)
-  (while_statement)
+  (while_expression)
   (if_expression)
+  (arrow_if_expression)
   (else_if_clause)
   (else_clause)
-  (else_expression)
+  (or_expression)
+  (and_expression)
 ] @local.scope
 
 ; Definitions
@@ -39,7 +42,10 @@
 (let_condition
   pattern: (identifier) @local.definition.var)
 
-(else_expression
+(or_expression
+  capture: (identifier) @local.definition.var)
+
+(and_expression
   capture: (identifier) @local.definition.var)
 
 (else_clause
@@ -49,6 +55,13 @@
   pattern: (identifier) @local.definition.var)
 
 (match_arm
+  pattern: (call_expression
+    arguments: (arguments (identifier) @local.definition.var)))
+
+(case
+  pattern: (identifier) @local.definition.var)
+
+(case
   pattern: (call_expression
     arguments: (arguments (identifier) @local.definition.var)))
 

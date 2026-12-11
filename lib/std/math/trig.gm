@@ -141,10 +141,10 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
     q0 := e0 - 24 * (jv + 1);
 
     // f[0..=jx+jk] holds the needed chunks of 2/pi.
-    f: [20]f64 = [20]f64(fill: 0.0);
-    q: [20]f64 = [20]f64(fill: 0.0);
-    fq: [20]f64 = [20]f64(fill: 0.0);
-    iq: [20]i32 = [20]i32(fill: 0);
+    f: [20]f64 = [20]f64(..0.0);
+    q: [20]f64 = [20]f64(..0.0);
+    fq: [20]f64 = [20]f64(..0.0);
+    iq: [20]i32 = [20]i32(..0);
     j := jv - jx;
     m := jx + jk;
     i := 0;
@@ -388,7 +388,7 @@ rem_pio2 :: fn(x: f64) -> (i32, f64, f64) {
     // Large argument: split |x| into three 24-bit chunks and multiply with 2/pi.
     e0 := (ix >> 20) - 1046;
     z := from_words(ix - shl(e0, 20), low_word(x));
-    tx: [3]f64 = [3]f64(fill: 0.0);
+    tx: [3]f64 = [3]f64(..0.0);
     for i in 0..2 {
         tx[i] = f64(z.trunc(i32));
         z = (z - tx[i]) * TWO24

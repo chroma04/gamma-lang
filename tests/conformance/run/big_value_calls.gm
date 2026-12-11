@@ -11,7 +11,7 @@ total :: fn(b: Big) -> i64 {
 }
 
 make :: fn(k: i64) -> Big {
-    b := Big(a: [8]i64(fill: k), tag: 1);
+    b := Big(a: [8]i64(..k), tag: 1);
     b.a[7] = 100;
     return b
 }
@@ -88,11 +88,11 @@ main :: fn() needs Out {
         producer()
     };
     print("ctl {} {}\n", got, q);
-    s := Scaler(by: [6]i64(fill: 4));
+    s := Scaler(by: [6]i64(..4));
     with s {
         print("self {}\n", Scale.scale(5))
     }
-    arr: [16]u32 = [16]u32(fill: 9);
+    arr: [16]u32 = [16]u32(..9);
     tup := (arr, b, 7);
     print("tuple {} {}\n", tup.0[15], total(tup.1))
 }

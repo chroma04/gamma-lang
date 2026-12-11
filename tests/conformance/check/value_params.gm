@@ -2,7 +2,7 @@
 // Compile-time value parameters (§16.5).
 sized :: fn(const N: usize, a: [N + 1]u8) {}
 
-listed :: fn(const N: usize) -> [N]u8 => [N]u8(1, 2)   //~ ERROR construct it with `fill:`
+listed :: fn(const N: usize) -> [N]u8 => [N]u8(1, 2)   //~ ERROR fill it: `[N]u8(..x)`
 
 times :: fn(const n: u8) -> u8 => n
 

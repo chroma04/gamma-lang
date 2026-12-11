@@ -24,7 +24,7 @@ main :: fn() needs Out {
     myVar := 1; //~ WARNING [naming]
     K :: 4;
     Row :: [3]u16;
-    r: Row = [3]u16(fill: 0);
+    r: Row = [3]u16(..0);
     g := Good(good_field: 2);
     print("{} {} {} {} {}\n", myVar, K, r[0], g.good_field, generic(SCREAMING_LIMIT) + doThing());
     k: Kind = .lower;

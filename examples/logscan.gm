@@ -28,7 +28,7 @@ str :: import "std/str"
 LEVELS :: [_]string("INFO", "WARN", "ERROR")
 
 Summary :: struct {
-    counts: [3]u32 = [3]u32(fill: 0),
+    counts: [3]u32 = [3]u32(..0),
     other: u32 = 0,
     // The slowest request: its duration and its line.
     slowest_ms: u64 = 0,

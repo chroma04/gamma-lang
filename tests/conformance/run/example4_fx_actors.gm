@@ -51,7 +51,7 @@ shut :: fn(T: type, const N: usize, mb: ^Mailbox(T, N)) needs Sys {
     mb.m.unlock()
 }
 
-mailbox :: fn(T: type, const N: usize, zero: T) -> Mailbox(T, N) => Mailbox(T, N)(m: thread.mutex(), buf: [N]T(fill: zero))
+mailbox :: fn(T: type, const N: usize, zero: T) -> Mailbox(T, N) => Mailbox(T, N)(m: thread.mutex(), buf: [N]T(..zero))
 
 // ---- A Log effect handled separately by every actor --------------------------------
 
@@ -135,9 +135,9 @@ sum_main :: fn(p: ^Pipe) needs Sys {
 
 pipeline :: fn() -> IoError!() needs Out + Sys {
     p := Pipe(a: mailbox(T: i64, 4, 0), b: mailbox(T: i64, 3, 0), count: 0, sum: 0,
-              source_log: ActorLog(storage: [256]u8(fill: 0)),
-              square_log: ActorLog(storage: [256]u8(fill: 0)),
-              sum_log: ActorLog(storage: [256]u8(fill: 0)));
+              source_log: ActorLog(storage: [256]u8(..0)),
+              square_log: ActorLog(storage: [256]u8(..0)),
+              sum_log: ActorLog(storage: [256]u8(..0)));
     t1 := try thread.spawn(sum_main, &p);
     t2 := try thread.spawn(square_main, &p);
     t3 := try thread.spawn(source_main, &p);
@@ -181,7 +181,7 @@ consumer_main :: fn(f: ^FanIn) needs Sys {
 
 fan_in :: fn() -> IoError!() needs Out + Sys {
     f := FanIn(box: mailbox(T: u64, 2, 0), producers_left: 3, total: 0, received: 0);
-    args := [3]ProducerArg(fill: ProducerArg(f: &f, id: 0));
+    args := [3]ProducerArg(..ProducerArg(f: &f, id: 0));
     for i in 0..3 { args[i] = ProducerArg(f: &f, id: u64(i) + 1) }
     c := try thread.spawn(consumer_main, &f);
     ts: [3]thread.Thread = ---;
@@ -248,9 +248,9 @@ await :: fn(reply: ^Reply) -> u64 needs Sys {
 }
 
 request_reply :: fn() -> IoError!() needs Out + Sys {
-    s := Server(inbox: mailbox(T: ?Request, 4, null), served: 0, log: ActorLog(storage: [256]u8(fill: 0)));
+    s := Server(inbox: mailbox(T: ?Request, 4, null), served: 0, log: ActorLog(storage: [256]u8(..0)));
     t := try thread.spawn(server_main, &s);
-    replies := [6]Reply(fill: Reply(ready: 0, value: 0));
+    replies := [6]Reply(..Reply(ready: 0, value: 0));
     ns := [6]u32(10, 20, 30, 50, 70, 90);
     for i in 0..6 { ask(&s, ns[i], &replies[i]) }
     for i in 0..6 { print("fib({}) = {}\n", ns[i], await(&replies[i])) }

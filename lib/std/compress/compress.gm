@@ -86,14 +86,14 @@ CodeProblem :: enum {
 // Builds the code with the given lengths (0 = unused symbol). An incomplete code is still
 // built: whether it is allowed depends on which code it is.
 build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
-    h.count = [16]u16(fill: 0);
+    h.count = [16]u16(..0);
     for l in lengths { h.count[l] += 1 }
     left: i32 = 1;
     for len in 1..16 {
         left = left * 2 - i32(h.count[len]);
         if left < 0 { return .Oversubscribed }
     }
-    offs: [16]u16 = [16]u16(fill: 0);
+    offs: [16]u16 = [16]u16(..0);
     for len in 1..15 { offs[len + 1] = offs[len] + h.count[len] }
     for sym, l in enumerate(lengths) {
         if l is not 0 {
@@ -101,7 +101,7 @@ build :: fn(h: ^Huffman, lengths: []const u8) -> ?CodeProblem {
             offs[l] += 1
         }
     }
-    h.fast = [1024]u16(fill: 0);
+    h.fast = [1024]u16(..0);
     code: u32 = 0;
     index: usize = 0;
     for len in 1..=FAST_BITS {
@@ -254,7 +254,7 @@ fixed_codes :: fn(lit: ^Huffman, dist: ^Huffman) {
     for i in 256..280 { lengths[i] = 7 }
     for i in 280..288 { lengths[i] = 8 }
     _ = build(lit, lengths[..]);
-    d: [30]u8 = [30]u8(fill: 5);
+    d: [30]u8 = [30]u8(..5);
     _ = build(dist, d[..])
 }
 
@@ -265,7 +265,7 @@ dynamic_codes :: fn(z: ^Inflater, lit: ^Huffman, dist: ^Huffman) -> Error!() {
     ndist := usize(try take_bits(z, 5)) + 1;
     ncode := usize(try take_bits(z, 4)) + 4;
     if nlen > 286 or ndist > 30 { return !.Malformed(at) }
-    lengths: [320]u8 = [320]u8(fill: 0);
+    lengths: [320]u8 = [320]u8(..0);
     for i in 0..ncode { lengths[CLEN_ORDER[i]] = (try take_bits(z, 3)).wrap(u8) }
     clen: Huffman = ---;
     if build(&clen, lengths[0..19]) is not null { return !.Malformed(at) }
@@ -464,7 +464,7 @@ Sym :: struct {
 LEN_SYM :: len_sym_table()
 
 len_sym_table :: fn() -> [259]u8 {
-    t: [259]u8 = [259]u8(fill: 0);
+    t: [259]u8 = [259]u8(..0);
     for s in 0..29 {
         top := if s is 28 { 259 } else { usize(LEN_BASE[s]) + (usize(1) << LEN_EXTRA[s]) };
         for l in usize(LEN_BASE[s])..top {
@@ -480,7 +480,7 @@ DIST_SYM_LO :: dist_sym_table(0)
 DIST_SYM_HI :: dist_sym_table(7)
 
 dist_sym_table :: fn(shift: u32) -> [256]u8 {
-    t: [256]u8 = [256]u8(fill: 0);
+    t: [256]u8 = [256]u8(..0);
     for i in 0..256 {
         d := (i << shift) + 1;
         s: usize = 0;
@@ -693,7 +693,7 @@ code_lengths :: fn(freq: []u32, lengths: []u8, max: u32) {
         j -= 1;
         depth[j] = depth[parent[j]] + 1
     }
-    count: [600]u32 = [600]u32(fill: 0);
+    count: [600]u32 = [600]u32(..0);
     for x in 0..m { count[depth[x]] += 1 }
     for l in max + 1..600 {
         count[max] += count[l];
@@ -728,10 +728,10 @@ code_lengths :: fn(freq: []u32, lengths: []u8, max: u32) {
 
 // The canonical codes of `lengths`, bit-reversed for writing.
 canonical :: fn(lengths: []const u8, codes_out: []u16) {
-    count: [16]u32 = [16]u32(fill: 0);
+    count: [16]u32 = [16]u32(..0);
     for l in lengths { count[l] += 1 }
     count[0] = 0;
-    next: [16]u32 = [16]u32(fill: 0);
+    next: [16]u32 = [16]u32(..0);
     code: u32 = 0;
     for len in 1..16 {
         code = (code + count[len - 1]) << 1;
@@ -791,8 +791,8 @@ CLEN_EXTRA :: [19]u32(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 3, 7)
 // Writes the pending symbols (the data from `block_start` to `end`) as one block, in
 // whichever of the three block types is smallest.
 end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
-    lfreq: [286]u32 = [286]u32(fill: 0);
-    dfreq: [30]u32 = [30]u32(fill: 0);
+    lfreq: [286]u32 = [286]u32(..0);
+    dfreq: [30]u32 = [30]u32(..0);
     extra: u64 = 0;
     for s in d.syms {
         if s.len is 0 {
@@ -819,7 +819,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
     all[nlit..nlit + ndist].copy_from(dlen[0..ndist]);
     cbuf: [316]u16 = ---;
     csyms := cbuf[0..rle(all[0..nlit + ndist], cbuf[..])];
-    cfreq: [19]u32 = [19]u32(fill: 0);
+    cfreq: [19]u32 = [19]u32(..0);
     for c in csyms { cfreq[c & 255] += 1 }
     clen: [19]u8 = ---;
     code_lengths(cfreq[..], clen[..], 7);
@@ -853,7 +853,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
         for s in 144..256 { flen[s] = 9 }
         for s in 256..280 { flen[s] = 7 }
         for s in 280..288 { flen[s] = 8 }
-        fd: [30]u8 = [30]u8(fill: 5);
+        fd: [30]u8 = [30]u8(..5);
         // All 288 lengths: the two unused symbols still take part in the canonical codes.
         write_symbols(d, flen[..], fd[..])
     } else {
@@ -863,7 +863,7 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
         put(d, (ndist - 1).wrap(u32), 5);
         put(d, (nclen - 4).wrap(u32), 4);
         for i in 0..nclen { put(d, u32(clen[CLEN_ORDER[i]]), 3) }
-        ccode: [19]u16 = [19]u16(fill: 0);
+        ccode: [19]u16 = [19]u16(..0);
         canonical(clen[..], ccode[..]);
         for c in csyms {
             s := usize(c & 255);
@@ -879,8 +879,8 @@ end_block :: fn(d: ^Deflater, end: usize, last: bool) needs Alloc {
 
 // Writes the pending symbols and the end of the block with the codes of these lengths.
 write_symbols :: fn(d: ^Deflater, llen: []const u8, dlen: []const u8) needs Alloc {
-    lcode: [288]u16 = [288]u16(fill: 0);
-    dcode: [30]u16 = [30]u16(fill: 0);
+    lcode: [288]u16 = [288]u16(..0);
+    dcode: [30]u16 = [30]u16(..0);
     canonical(llen, lcode[0..llen.len]);
     canonical(dlen, dcode[..]);
     for s in d.syms {

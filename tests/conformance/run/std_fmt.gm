@@ -7,7 +7,7 @@ show :: fn(s: string) needs Out {
 }
 
 ints :: fn() needs Out {
-    buf := [fmt.INT_BUF]u8(fill: 0);
+    buf := [fmt.INT_BUF]u8(..0);
     b := buf[..];
 
     // Zero and ordinary values in every named base.
@@ -99,7 +99,7 @@ ints :: fn() needs Out {
 }
 
 padding :: fn() needs Out {
-    buf := [64]u8(fill: 0);
+    buf := [64]u8(..0);
     b := buf[..];
 
     // Widths smaller than, equal to and larger than the text.
@@ -139,7 +139,7 @@ padding :: fn() needs Out {
     show(fmt.zero_pad("", 3, b));
 
     // Combining with the number formatters, in the same buffer and in two.
-    num := [fmt.INT_BUF]u8(fill: 0);
+    num := [fmt.INT_BUF]u8(..0);
     show(fmt.pad_left(fmt.dec(T: i32, -7, num[..]), 6, ' ', b));
     show(fmt.zero_pad(fmt.dec(T: i32, -7, num[..]), 6, b));
     show(fmt.zero_pad(fmt.hex(T: i32, 255, num[..]), 6, b));
@@ -152,7 +152,7 @@ padding :: fn() needs Out {
 }
 
 fixed_cases :: fn() needs Out {
-    buf := [fmt.fixed_buf_len(40)]u8(fill: 0);
+    buf := [fmt.fixed_buf_len(40)]u8(..0);
     b := buf[..];
 
     show(fmt.fixed(0.0, 0, b));
@@ -230,7 +230,7 @@ fixed_cases :: fn() needs Out {
     show(fmt.fixed(f32(16777216.0), 1, b));
     show(fmt.fixed(f32(3.4028235e38), 0, b));
 
-    big := [fmt.fixed_buf_len(5)]u8(fill: 0);
+    big := [fmt.fixed_buf_len(5)]u8(..0);
     show(fmt.fixed(1e300, 0, big[..]));
     show(fmt.fixed(-1.7976931348623157e308, 2, big[..]));
     show(fmt.fixed(1e100, 5, big[..]));
@@ -238,7 +238,7 @@ fixed_cases :: fn() needs Out {
 
     // Digits past the 767 significant ones of the smallest value are exact zeros: the full
     // expansion of 2^-1074 has 1074 decimals, the last being 5.
-    huge := [fmt.fixed_buf_len(1080)]u8(fill: 0);
+    huge := [fmt.fixed_buf_len(1080)]u8(..0);
     s := fmt.fixed(5e-324, 1080, huge[..]);
     print("{} {} {}\n", s.len, s[0..40], s[s.len - 8..]);
     s2 := fmt.fixed(5e-324, 1074, huge[..]);
@@ -257,7 +257,7 @@ fixed_cases :: fn() needs Out {
 }
 
 sci_cases :: fn() needs Out {
-    buf := [fmt.sci_buf_len(30)]u8(fill: 0);
+    buf := [fmt.sci_buf_len(30)]u8(..0);
     b := buf[..];
 
     show(fmt.sci(0.0, 0, b));
@@ -304,7 +304,7 @@ sci_cases :: fn() needs Out {
 }
 
 general_cases :: fn() needs Out {
-    buf := [fmt.general_buf_len(40)]u8(fill: 0);
+    buf := [fmt.general_buf_len(40)]u8(..0);
     b := buf[..];
 
     show(fmt.general(0.0, 6, b));
@@ -340,7 +340,7 @@ general_cases :: fn() needs Out {
 
 // Integers of any width (here 100 and 128 bits) in every base.
 wide_ints :: fn() needs Out {
-    buf := [fmt.max_int_len(i128)]u8(fill: 0);
+    buf := [fmt.max_int_len(i128)]u8(..0);
     big: u100 = 1;
     big = (big << 99) + 12345;
     print("{}\n", fmt.dec(big, buf[..]));
@@ -350,7 +350,7 @@ wide_ints :: fn() needs Out {
     neg = neg << 100;
     print("{}\n", fmt.radix(neg, 36, buf[..]));
     print("{}\n", fmt.bin(i128(-5), buf[..]));
-    g := [fmt.max_grouped_len(u100)]u8(fill: 0);
+    g := [fmt.max_grouped_len(u100)]u8(..0);
     print("{}\n", fmt.grouped(big, ',', g[..]));
     print("{}\n", fmt.grouped(i128(-1234567), '_', g[..]))
 }

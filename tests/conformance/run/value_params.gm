@@ -16,7 +16,7 @@ sum :: fn(const N: usize, a: [N]i64) -> i64 {
 // A compile-time parameter can be passed on, explicitly or by inference.
 twice :: fn(const N: usize, a: [N]i64) -> i64 => sum(a) + sum(N: N, a)
 
-zeros :: fn(const N: usize = 4) -> [N]i32 => [N]i32(fill: 0)
+zeros :: fn(const N: usize = 4) -> [N]i32 => [N]i32(..0)
 
 repeat :: fn(const times: u8, s: string) needs Out {
     for _ in 0..times { print("{}", s) }
@@ -47,7 +47,7 @@ main :: fn() needs Out {
     label("hi", 1);
     label(GREETING, 2);
     buf: [SIZE]u8 = ---;
-    small: [three()]u8 = [3]u8(fill: 9);
+    small: [three()]u8 = [3]u8(..9);
     print("{} {}\n", buf.len, small)
 }
 // syntax: revised

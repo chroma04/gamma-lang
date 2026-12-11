@@ -5,7 +5,7 @@ Outer :: struct { x: u8, in_: Inner, y: u64, z: [3]u16 }
 PInner :: #packed struct { a: u8, b: u16 }
 POuter :: #packed struct { x: u8, in_: PInner, y: u64, z: [3]u16 }
 AP :: #packed #align(4) struct { a: u8, b: u32 }
-Color :: enum(u8) { Red = 1, Green = 5, Blue = 200 }
+Color :: enum u8 { Red = 1, Green = 5, Blue = 200 }
 Tagged :: enum { A(u8), B(u64), C }
 Empty :: struct {}
 Z :: struct { a: u8, e: Empty, b: [0]u32, c: u8 }

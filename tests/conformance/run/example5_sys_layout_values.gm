@@ -15,7 +15,7 @@ Flags :: #bits(u64) struct {
 Gen :: effect { give: ctl(l: Line) -> Line }
 
 line :: fn(k: u64) -> Line {
-    l := Line(data: [6]u64(fill: k), tag: 1);
+    l := Line(data: [6]u64(..k), tag: 1);
     l.data[5] = k * 100;
     return l
 }
@@ -30,7 +30,7 @@ through :: fn(l: Line, p: ^Line) -> u64 {
 page_param :: fn(p: Page) -> u64 => (&p).addr().wrap(u64) % 4096
 
 ret_page :: fn(k: u8) -> Page {
-    p := Page(bytes: [64]u8(fill: k));
+    p := Page(bytes: [64]u8(..k));
     return p
 }
 
@@ -40,7 +40,7 @@ pk_sum :: fn(p: Pk) -> u32 {
     return s
 }
 
-pk_make :: fn(k: u8) -> Pk => Pk(a: k, b: u32(k) * 1000, c: [5]u16(fill: u16(k)), d: k + 1)
+pk_make :: fn(k: u8) -> Pk => Pk(a: k, b: u32(k) * 1000, c: [5]u16(..u16(k)), d: k + 1)
 
 empty_arg :: fn(e: Empty, h: Holder, k: u32) -> usize => usize(h.v) + usize(k) + @size_of(Empty) * 100 + @size_of(Holder) * 1000
 

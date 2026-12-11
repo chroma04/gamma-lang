@@ -113,7 +113,7 @@ main :: fn() needs Out {
     print("negative index: {} {}\n", isin(-32), isin(-1));
     print("table ends: {} {} {}\n", SINE_Q[0], SINE_Q[1], SINE_Q[QUARTER]);
 
-    r := Ring(u16, 4)(items: [4]u16(fill: 0), head: 0, count: 0);
+    r := Ring(u16, 4)(items: [4]u16(..0), head: 0, count: 0);
     for i in 1..8 {
         if old? := r.push(u16(i * 10)) {
             print("evicted {}\n", old)

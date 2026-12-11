@@ -275,7 +275,7 @@ vm_run :: fn(m: ^Machine, a: Act, body: ^Code, ret: []u8) -> Flow!() needs Run {
     // keeps only them and the index of the instruction in variables of its own; the rest
     // of what is running is in its record `cur`: this one for the body, and one in
     // scratch memory for each call made in the loop.
-    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(fill: 0), mark: Mark(cur: 0, top: 0), dbase: if body.sub { a.fr.defers.len } else { 0 });
+    base := CallRec(prev: null, code: body, regs: a.fr.store.ptr.cast([^]u64), dst: ret, fr: a.fr, cx: a.cx, base_cx: a.cx, pc: 0, f: 0, ret_reg: NO_REG, buf: [8]u8(..0), mark: Mark(cur: 0, top: 0), dbase: if body.sub { a.fr.defers.len } else { 0 });
     cur := &base;
     regs := cur.regs;
     bc := body.bc.ptr;
@@ -970,7 +970,7 @@ vm_push_site :: fn(m: ^Machine, cur: ^CallRec, pc: usize, s: ^const CallSite, cx
     n.pc = 0;
     n.f = s.f;
     n.ret_reg = s.ret_reg;
-    n.buf = [8]u8(fill: 0);
+    n.buf = [8]u8(..0);
     n.mark = Mark(cur: sc.cur, top: sc.top);
     n.dst = if s.out_kind is 0 { n.buf[0..s.out_size] } else if s.out_kind is 1 { fat(regs, usize(s.out_at))[0..s.out_size] } else { cur.dst };
     sc.top = top +% head +% s.frame_size;
@@ -1722,7 +1722,7 @@ vm_perform :: fn(m: ^Machine, cx: u32, caller: ^const Code, args: []Arg, dst: De
 vm_builtin :: fn(m: ^Machine, args: []Arg, dst: Dest, n: ^Node, regs: [^]u64, ret: []u8) -> Flow!() needs Run {
     .Builtin(op, xs) := n.op else return !m.trap(n.span, "internal error: not a builtin");
     mk := m.mark();
-    fixed := [MAX_BUILTIN_ARGS][]u8(fill: empty_slice(u8));
+    fixed := [MAX_BUILTIN_ARGS][]u8(..empty_slice(u8));
     // Most builtins have a few arguments; a vector shuffle may have many more.
     many := empty_slice([]u8);
     if args.len > MAX_BUILTIN_ARGS { many = make_fill(args.len, empty_slice(u8)) }

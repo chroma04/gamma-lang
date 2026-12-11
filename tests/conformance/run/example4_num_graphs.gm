@@ -30,7 +30,7 @@ Csr :: struct {
 }
 
 build_csr :: fn() -> Csr {
-    c := Csr(start: [N_NODES + 1]usize(fill: 0), to: [EDGES.len * 2]u32(fill: 0), wt: [EDGES.len * 2]u32(fill: 0));
+    c := Csr(start: [N_NODES + 1]usize(..0), to: [EDGES.len * 2]u32(..0), wt: [EDGES.len * 2]u32(..0));
     for e in EDGES {
         c.start[usize(e.a) + 1] += 1;
         c.start[usize(e.b) + 1] += 1
@@ -95,7 +95,7 @@ Dsu :: struct(N: usize) {
 }
 
 dsu :: fn(const N: usize) -> Dsu(N) {
-    d := Dsu(N)(parent: [N]u32(fill: 0), size: [N]u32(fill: 1), sets: N.to(u32));
+    d := Dsu(N)(parent: [N]u32(..0), size: [N]u32(..1), sets: N.to(u32));
     for i in 0..N { d.parent[i] = i.to(u32) }
     return d
 }
@@ -128,7 +128,7 @@ union_sets :: fn(const N: usize, d: ^Dsu(N), a, b: u32) -> bool {
 }
 
 bfs :: fn(g: ^const Csr, src: u32) -> [N_NODES]i32 {
-    dist := [N_NODES]i32(fill: -1);
+    dist := [N_NODES]i32(..-1);
     queue: [N_NODES]u32 = ---;
     head: usize = 0;
     tail: usize = 0;
@@ -152,7 +152,7 @@ bfs :: fn(g: ^const Csr, src: u32) -> [N_NODES]i32 {
 
 // Iterative DFS preorder using an explicit stack and visiting neighbours in index order.
 dfs_order :: fn(g: ^const Csr, src: u32, out: []u32) -> usize {
-    seen := [N_NODES]bool(fill: false);
+    seen := [N_NODES]bool(..false);
     stack: [N_NODES * 2]u32 = ---;
     sp: usize = 0;
     stack[0] = src;
@@ -181,8 +181,8 @@ dfs_order :: fn(g: ^const Csr, src: u32, out: []u32) -> usize {
 
 dijkstra :: fn(g: ^const Csr, src: u32) -> [N_NODES]u32 {
     inf :: 0xFFFF_FFFF;
-    dist := [N_NODES]u32(fill: inf);
-    pq := Heap((u32, u32), 64)(items: [64](u32, u32)(fill: (0, 0)));
+    dist := [N_NODES]u32(..inf);
+    pq := Heap((u32, u32), 64)(items: [64](u32, u32)(..(0, 0)));
     dist[usize(src)] = 0;
     _ = pq.heap_push((0, src));
     while top? := pq.heap_pop() {
@@ -217,9 +217,9 @@ kruskal :: fn() -> (weight: u32, picked: usize) {
 
 // Topological order of a DAG by Kahn's algorithm; ties broken by smallest index.
 topo :: fn(const N: usize, edges: []const (u32, u32), out: []u32) -> usize {
-    indeg := [N]u32(fill: 0);
+    indeg := [N]u32(..0);
     for e in edges { indeg[usize(e.1)] += 1 }
-    ready := Heap(u32, N)(items: [N]u32(fill: 0));
+    ready := Heap(u32, N)(items: [N]u32(..0));
     for i in 0..N {
         if indeg[i] is 0 { _ = ready.heap_push(i.to(u32)) }
     }
@@ -262,9 +262,9 @@ CELLS :: ROWS * COLS
 // Returns the path length (number of steps) and draws the path into `canvas`, or null if unreachable.
 astar :: fn(canvas: ^[ROWS][COLS]u8, start, goal: usize) -> ?u32 needs Out {
     inf :: 0xFFFF_FFFF;
-    g := [CELLS]u32(fill: inf);
-    from := [CELLS]usize(fill: CELLS);
-    open := Heap((u32, u32), 256)(items: [256](u32, u32)(fill: (0, 0)));
+    g := [CELLS]u32(..inf);
+    from := [CELLS]usize(..CELLS);
+    open := Heap((u32, u32), 256)(items: [256](u32, u32)(..(0, 0)));
     gr := goal / COLS;
     gc := goal % COLS;
     g[start] = 0;

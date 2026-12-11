@@ -80,7 +80,7 @@ parse_checks :: fn(text: string, checks: ^List(Check), words: ^List(string)) -> 
         if content.len is 0 { continue }
         colon := content.index_of(':') or return !number;
         name := str.trim(content[0..colon]);
-        buf: [MAX_WORDS]string = [MAX_WORDS]string(fill: "");
+        buf: [MAX_WORDS]string = [MAX_WORDS]string(.."");
         n := split_words(content[colon + 1..], buf[..]) or return !number;
         if name.len is 0 or n is 0 or n > MAX_WORDS { return !number }
         spans.push((start: words.len, len: n));
@@ -197,7 +197,7 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env + Proc + Clock + Sys {
 }
 
 test "words, with quotes" {
-    words: [4]string = [4]string(fill: "");
+    words: [4]string = [4]string(.."");
     expect_eq(split_words(`  sh -c "echo a  b" x`, words[..]), 4);
     expect_eq((words[0], words[2], words[3]), ("sh", "echo a  b", "x"));
     expect_eq(split_words(`echo ""`, words[..]), 2);

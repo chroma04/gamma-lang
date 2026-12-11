@@ -22,7 +22,7 @@ fib :: fn() needs Yield(u64) {
 
 // The primes below 100: the loop yields each one as soon as it is known.
 primes :: fn() needs Yield(u32) {
-    composite := [100]bool(fill: false);
+    composite := [100]bool(..false);
     for n in 2..100 {
         if composite[n] { continue }
         yield(u32(n));

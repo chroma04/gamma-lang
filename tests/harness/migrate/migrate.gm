@@ -26,6 +26,8 @@ Shape :: union {
 
 Raw :: #c_union union { i: u32, f: f32 }
 
+Tag :: union(u8) { A = 1, B }
+
 Ask :: effect { ask: ctl(n: i32) -> i32 }
 
 Word :: struct {
@@ -87,6 +89,7 @@ main :: fn() needs Out {
     stack: [65536]u8 = ---
     got := with (handler Ask { ask(n, k) => resume k, n * 2 }) on stack[..] { Ask.ask(21) } is 42
     print("{}\n", got)
+    print("{} {} {}\n", @max_value(u8), @min_value(i64), @max_value(usize) > 0)
 }
 `
 
@@ -99,6 +102,8 @@ Shape :: enum {
 }
 
 Raw :: union { i: u32, f: f32 }
+
+Tag :: enum u8 { A = 1, B }
 
 Ask :: effect { ask: ctl(n: i32) -> i32 }
 
@@ -160,7 +165,8 @@ main :: fn() needs Out {
     print("{}\n", w.text);
     stack: [65536]u8 = ---;
     got := (with (handler Ask { ask(n, k) => resume(k, n * 2) }) on stack[..] { Ask.ask(21) }) is 42;
-    print("{}\n", got)
+    print("{}\n", got);
+    print("{} {} {}\n", u8.max, i64.min, @max_value(usize) > 0)
 }
 `
 

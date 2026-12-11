@@ -336,7 +336,7 @@ main :: fn() needs Out {
     }
     text: string = doc[0..n];
 
-    heads := [16]Heading(fill: Heading(level: 0, title: ""));
+    heads := [16]Heading(..Heading(level: 0, title: ""));
     nheads := collect_headings(text, heads[..]);
 
     buf: [4096]u8 = ---;

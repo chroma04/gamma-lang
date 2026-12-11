@@ -39,8 +39,8 @@ pub slot :: fn(d: Dir) -> usize => usize(d.tag())
 pub Room :: struct {
     pub name: string,
     pub desc: string,
-    pub exits: [6]?u16 = [6]?u16(fill: null),
-    pub locked: [6]bool = [6]bool(fill: false),
+    pub exits: [6]?u16 = [6]?u16(..null),
+    pub locked: [6]bool = [6]bool(..false),
     pub items: List(u16),
 }
 

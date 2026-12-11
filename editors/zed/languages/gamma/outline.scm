@@ -3,6 +3,7 @@
   value: [
     (function_expression)
     (struct_type)
+    (enum_type)
     (union_type)
     (effect_type)
     (attributed_type)

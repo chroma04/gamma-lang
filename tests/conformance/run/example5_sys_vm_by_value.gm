@@ -21,7 +21,7 @@ Vm :: struct {
     halted: bool,
 }
 
-fresh :: fn() -> Vm => Vm(regs: [16]i64(fill: 0), pc: 0, steps: 0, out: [6]i64(fill: 0), nout: 0, halted: false)
+fresh :: fn() -> Vm => Vm(regs: [16]i64(..0), pc: 0, steps: 0, out: [6]i64(..0), nout: 0, halted: false)
 
 set :: fn(vm: Vm, r: u8, v: i64) -> Vm {
     n := vm;
@@ -154,10 +154,10 @@ main :: fn() needs Out {
     print("switch: out {} steps {} sum {}\n", a.out[0], a.steps, a.regs[2]);
     b := run_table(fresh(), code);
     print("table: out {} steps {} same {}\n", b.out[0], b.steps, a is b);
-    cfg := Config(limit: [8]u32(fill: 100000), name: [16]u8(fill: 120), scale: 3);
+    cfg := Config(limit: [8]u32(..100000), name: [16]u8(..120), scale: 3);
     c := with cfg { run_effect(fresh(), code) };
     print("effect: out {} steps {} same {}\n", c.out[0], c.steps, a is c);
-    short := Config(limit: [8]u32(1, 2, 3, 150, 5, 6, 7, 8), name: [16]u8(fill: 121), scale: 1);
+    short := Config(limit: [8]u32(1, 2, 3, 150, 5, 6, 7, 8), name: [16]u8(..121), scale: 1);
     d := with short { run_effect(fresh(), code) };
     print("effect cut: steps {} halted {} out {}\n", d.steps, d.halted, d.nout);
     // Snapshot and restore: resume from a copy taken mid-run.

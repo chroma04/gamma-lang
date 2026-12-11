@@ -89,7 +89,7 @@ consumer :: fn(r: ^Ring) needs Sys {
 
 main :: fn() -> IoError!() needs Out + Sys {
     sh := Shared(lk: SpinLock(flag: 0), plain: 0, maxseen: 0, bits: 0, parity: 0);
-    ws := [NT]Worker(fill: Worker(sh: &sh, id: 0));
+    ws := [NT]Worker(..Worker(sh: &sh, id: 0));
     ts: [NT]thread.Thread = ---;
     for i in 0..NT {
         ws[i] = Worker(sh: &sh, id: i.wrap(u32));
@@ -100,7 +100,7 @@ main :: fn() -> IoError!() needs Out + Sys {
     print("max seen {}\n", sh.maxseen);
     print("bits {} parity {}\n", sh.bits, sh.parity);
 
-    ring := Ring(slots: [RING]u32(fill: 0), head: 0, tail: 0, sum: 0, received: 0);
+    ring := Ring(slots: [RING]u32(..0), head: 0, tail: 0, sum: 0, received: 0);
     p := try thread.spawn(producer, &ring);
     c := try thread.spawn(consumer, &ring);
     p.join();

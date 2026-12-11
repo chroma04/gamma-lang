@@ -1310,7 +1310,7 @@ Methods cannot be added to types declared in other modules; write a free functio
 
 Two spreads of one value are not taken apart element by element but have a meaning of their own; each is the only argument of its construction:
 
-- **Fill.** `A(..x)`, where `A` is a fixed-length array type `[N]T`, an enum-indexed array `[E]T`, a vector or math vector (§5.6.2, §5.6.3) or an `#soa` array, and `x` coerces to the element type `T` (and is not itself a tuple or array that would spread), gives every element the value `x`: `[256]u8(..0)`, `[Dir]u32(..0)`, `F4(..1.0)`. `x` is evaluated once and copied; `[_]T(..x)` is an error, since there is no length to fill. A fill reads as "spread `x` over every element".
+- **Fill.** `A(..x)`, where `A` is a fixed-length array type `[N]T`, an enum-indexed array `[E]T`, a vector or math vector (§5.6.2, §5.6.3) or an `#soa` array, and `x` coerces to the element type `T`, gives every element the value `x`: `[256]u8(..0)`, `[Dir]u32(..0)`, `F4(..1.0)`, `[2][9]bool(..[9]bool(..false))`. A tuple or array `x` that is not an element spreads instead, element by element (§11.4): `[2]i32(..(3, 4))`. `x` is evaluated once and copied; `[_]T(..x)` is an error, since there is no length to fill. A fill reads as "spread `x` over every element".
 - **Bits.** `B(..u)`, where `B` is a plain `#bits(U)` struct (§5.10.5) and `u` has type `U`, gives the struct whose bits are `u`; every bit pattern of a plain `#bits` struct is valid. It reads as spreading the bits of `u` over the fields. The other direction is the conversion `U(b)` (§6.5).
 
 Argument binding rules are in §11.3.

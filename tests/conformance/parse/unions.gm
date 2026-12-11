@@ -9,9 +9,9 @@ Shape :: enum {
 
 Dir :: enum { N, E, S, W }
 
-Errno :: enum(i32) { Ok = 0, Perm = 1, NoEnt = 2 }
+Errno :: enum i32 { Ok = 0, Perm = 1, NoEnt = 2 }
 
-Tagged :: enum(u8) {
+Tagged :: enum u8 {
     A = 1,
     B,
     C = 10,

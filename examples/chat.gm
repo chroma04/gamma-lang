@@ -73,7 +73,7 @@ join :: fn(room: ^Room, socket: net.Socket) -> u32 needs Net + Alloc + Sys {
     defer room.lock.unlock();
     id := room.next_id;
     room.next_id += 1;
-    m := Member(id: id, socket: socket, name: [MAX_NAME]u8(fill: 0), name_len: 0);
+    m := Member(id: id, socket: socket, name: [MAX_NAME]u8(..0), name_len: 0);
     digits: [12]u8 = ---;
     for part in ("guest", fmt.dec(id, digits[..])) {
         m.name[m.name_len..m.name_len + part.len].copy_from(part);
@@ -164,7 +164,7 @@ Lines :: struct {
     end: usize = 0,
 }
 
-lines_of :: fn(s: net.Socket) -> Lines => Lines(socket: s, buf: [1024]u8(fill: 0))
+lines_of :: fn(s: net.Socket) -> Lines => Lines(socket: s, buf: [1024]u8(..0))
 
 /// The next line, without its line break, or null once the client has finished. A line
 /// longer than the buffer comes in pieces.

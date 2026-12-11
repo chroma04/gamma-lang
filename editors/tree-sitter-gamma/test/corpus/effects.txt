@@ -4,7 +4,7 @@ Handler literal
 
 f :: fn() {
     printer :: handler Log {
-        log(m) => print("{}\n", m)
+        log(m) => print("{}\n", m),
     }
 }
 
@@ -38,11 +38,11 @@ Handler literal with several clauses and block bodies
 ================================================================================
 
 h :: handler Ids {
-    next() => { n += 1; resume k, n }
+    next() => { n += 1; resume(k, n) }
     fresh(self, k) => {
-        resume k, 1
+        resume(k, 1)
     }
-    stop(code) => break
+    stop(code) => break,
 }
 
 --------------------------------------------------------------------------------
@@ -87,7 +87,7 @@ handler Log for ^CountingLog {
 }
 
 handler(T: type, N: usize) Yield(T) for ^Collector(T, N) needs Alloc {
-    yield(self, x) => push(self, x)
+    yield(self, x) => push(self, x),
 }
 
 handler log.Log for Silent {
@@ -217,7 +217,7 @@ With labels and break
 
 f :: fn() {
     r := done: with catcher {
-        work()
+        work();
         break done 1
     }
 }
@@ -251,8 +251,8 @@ Resume and continuations
 
 f :: fn() {
     with h on fiber {
-        resume k, 1
-        resume k
+        resume(k, 1);
+        resume(k)
     }
 }
 
@@ -292,7 +292,7 @@ Effect performing and passing effect sets
 ================================================================================
 
 f :: fn() needs Log {
-    log("x")
+    log("x");
     g(Out + Err)
 }
 

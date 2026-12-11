@@ -23,9 +23,9 @@ Collide :: effect {
 // Deterministic initial layout: a 6x4 lattice with velocities from a small LCG.
 init :: fn() -> Bodies {
     b := Bodies(
-        x: [COUNT]f32(fill: 0.0), y: [COUNT]f32(fill: 0.0),
-        vx: [COUNT]f32(fill: 0.0), vy: [COUNT]f32(fill: 0.0),
-        mass: [COUNT]f32(fill: 1.0), alive: [COUNT]bool(fill: true),
+        x: [COUNT]f32(..0.0), y: [COUNT]f32(..0.0),
+        vx: [COUNT]f32(..0.0), vy: [COUNT]f32(..0.0),
+        mass: [COUNT]f32(..1.0), alive: [COUNT]bool(..true),
     );
     seed: u32 = 7;
     for i in 0..COUNT {

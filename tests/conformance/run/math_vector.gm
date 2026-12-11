@@ -23,14 +23,14 @@ reflect :: fn(d, n: Vec3) -> Vec3 => d - 2 * d.dot(n) * n
 lerp :: fn(a, b: Vec3, t: f32) -> Vec3 => a + (b - a) * t
 
 bump :: fn(p: ^Vec3) {
-    p^ += Vec3(fill: 1)
+    p^ += Vec3(..1)
 }
 
 main :: fn() needs Out {
     // Construction.
     a := Vec3(1, 2, 3);
-    b := Vec3(fill: 0.5);
-    z := Vec3(fill: 0);
+    b := Vec3(..0.5);
+    z := Vec3(..0);
     u: Vec3 = ---;
     u = Vec3(7, 8, 9);
     print("{} {} {} {}\n", a, b, z, u);
@@ -52,19 +52,19 @@ main :: fn() needs Out {
     print("{} {}\n", i << 2, i >> 1);
     print("{} {} {}\n", ~i, i * 3, 3 * i);
     print("{} {}\n", i / 2, i % IV3(4, 4, 4));
-    print("{} {}\n", i & IV3(fill: 6), i | IV3(fill: 8));
+    print("{} {}\n", i & IV3(..6), i | IV3(..8));
 
     // Wrapping and saturating flavors.
     w := UV4(250, 5, 255, 0);
-    print("{} {}\n", w +% UV4(fill: 10), w -% UV4(fill: 10));
-    print("{} {}\n", w *% UV4(fill: 2), w +| UV4(fill: 10));
-    print("{} {}\n", w -| UV4(fill: 10), w *| UV4(fill: 2));
-    print("{}\n", IV3(fill: 0) -% IV3(-2147483648, 5, 0));
-    print("{} {}\n", IV3(2147483647, 1, -1) +% IV3(fill: 1), IV3(-2147483648, 1, 0) -| IV3(fill: 1));
+    print("{} {}\n", w +% UV4(..10), w -% UV4(..10));
+    print("{} {}\n", w *% UV4(..2), w +| UV4(..10));
+    print("{} {}\n", w -| UV4(..10), w *| UV4(..2));
+    print("{}\n", IV3(..0) -% IV3(-2147483648, 5, 0));
+    print("{} {}\n", IV3(2147483647, 1, -1) +% IV3(..1), IV3(-2147483648, 1, 0) -| IV3(..1));
 
     // Compound assignment: locals, array elements, struct fields and pointers.
     c := Vec3(1, 2, 3);
-    c += Vec3(fill: 1);
+    c += Vec3(..1);
     c *= 3;
     c -= b;
     c /= 2;
@@ -73,10 +73,10 @@ main :: fn() needs Out {
     n %= IV3(3, 7, 8);
     n <<= 2;
     n |= IV3(1, 1, 1);
-    n ~= IV3(fill: 3);
-    n &= IV3(fill: 14);
+    n ~= IV3(..3);
+    n &= IV3(..14);
     n >>= 1;
-    n +%= IV3(fill: 100);
+    n +%= IV3(..100);
     n *= 2;
     print("{}\n", n);
     arr := [2]Vec3(Vec3(1, 1, 1), Vec3(2, 2, 2));
@@ -88,7 +88,7 @@ main :: fn() needs Out {
     p.vel /= 2;
     print("{} {} {}\n", p.pos, p.vel, p.id);
     pp := &p;
-    pp.pos -= Vec3(fill: 1);
+    pp.pos -= Vec3(..1);
     bump(&p.vel);
     print("{} {}\n", p.pos, p.vel);
 

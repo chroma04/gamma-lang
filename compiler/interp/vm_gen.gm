@@ -101,7 +101,7 @@ gen_index :: fn(m: ^Machine, b: []const u8) -> u64 {
 vm_gen :: fn(m: ^Machine, cx: u32, fr: ?^Frame, regs: [^]u64, g: ^const GenIns) -> Flow!() needs Run {
     mk := m.mark();
     // The operands' bytes: most instructions have a few.
-    fixed := [4][]u8(fill: empty_slice(u8));
+    fixed := [4][]u8(..empty_slice(u8));
     many := empty_slice([]u8);
     if g.args.len > 4 { many = make_fill(g.args.len, empty_slice(u8)) }
     defer if many.len > 0 { free(many) };

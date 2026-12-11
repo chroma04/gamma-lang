@@ -8,7 +8,7 @@ main :: fn() needs Out {
         rest := biggest(xs[1..]) or return xs[0];
         return if xs[0] > rest { xs[0] } else { rest }
     };
-    fill :: fn(T: type, const N: usize, x: T) -> [N]T => [N]T(fill: x);
+    fill :: fn(T: type, const N: usize, x: T) -> [N]T => [N]T(..x);
 
     print("{} {}\n", twice(i32(4)), twice("ab"));
     nums := [5]i32(3, 9, 2, 7, 1);

@@ -6,7 +6,7 @@ Mat :: struct(N, M: usize) {
 }
 
 zeros :: fn(const N, M: usize) -> Mat(N, M) {
-    return Mat(N, M)(a: [N][M]f64(fill: [M]f64(fill: 0.0)))
+    return Mat(N, M)(a: [N][M]f64(..[M]f64(..0.0)))
 }
 
 identity :: fn(const N: usize) -> Mat(N, N) {
@@ -47,7 +47,7 @@ Singular :: enum { Singular }
 abs_f :: fn(x: f64) -> f64 => if x < 0.0 { -x } else { x }
 
 lu_decompose :: fn(const N: usize, m: ^const Mat(N, N)) -> Singular!LU(N) {
-    f := LU(N)(lu: m^, perm: [N]usize(fill: 0), sign: 1);
+    f := LU(N)(lu: m^, perm: [N]usize(..0), sign: 1);
     for i in 0..N { f.perm[i] = i }
     for col in 0..N {
         // choose the pivot row
@@ -110,7 +110,7 @@ inverse :: fn(const N: usize, m: ^const Mat(N, N)) -> Singular!Mat(N, N) {
     f := try lu_decompose(N: N, m);
     inv := zeros(N, N);
     for c in 0..N {
-        e := [N]f64(fill: 0.0);
+        e := [N]f64(..0.0);
         e[c] = 1.0;
         col := lu_solve(N: N, &f, e);
         for r in 0..N { inv.a[r][c] = col[r] }

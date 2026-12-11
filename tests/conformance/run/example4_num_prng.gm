@@ -93,7 +93,7 @@ W :: 16
 Grid :: [W][W]u8
 
 life_step :: fn(g: ^const Grid) -> Grid {
-    out := Grid(fill: [W]u8(fill: 0));
+    out := Grid(..[W]u8(..0));
     for y in 0..W {
         for x in 0..W {
             n: u32 = 0;
@@ -142,7 +142,7 @@ main :: fn() needs Out {
     print("pi (xorshift64*) = {}\n", fmt.fixed(pi_b, 5, fb[..]));
 
     // Dice: totals of two dice, 36000 rolls.
-    counts := [13]u32(fill: 0);
+    counts := [13]u32(..0);
     g := pcg_new(7, 11);
     with &g { roll_two_dice(&counts, 36000) }
     print("dice:");
@@ -154,7 +154,7 @@ main :: fn() needs Out {
     print("\ntotal {}\n", total);
 
     // A glider on a 16x16 torus returns to its starting place after 64 generations.
-    grid := Grid(fill: [W]u8(fill: 0));
+    grid := Grid(..[W]u8(..0));
     grid[0][1] = 1;
     grid[1][2] = 1;
     grid[2][0] = 1;
@@ -170,7 +170,7 @@ main :: fn() needs Out {
     print("glider back home after 64 generations: {}\n", grid is start);
 
     // A random soup: population over time.
-    soup := Grid(fill: [W]u8(fill: 0));
+    soup := Grid(..[W]u8(..0));
     r := pcg_new(99, 5);
     with &r {
         for y in 0..W {

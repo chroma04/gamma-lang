@@ -146,7 +146,7 @@ f :: a >= b
         (identifier))))
   (const_declaration
     (identifier)
-    (binary_expression
+    (or_expression
       (binary_expression
         (identifier)
         (identifier))
@@ -534,42 +534,42 @@ c :: .Some(1)
 Else forms
 ================================================================================
 
-a :: x else 0
-b :: x else e => e
-c :: x else _ => 0
-d :: x else y else z
-e :: f() else return 1
+a :: x or 0
+b :: x or e => e
+c :: x or _ => 0
+d :: x or y or z
+e :: f() or return 1
 
 --------------------------------------------------------------------------------
 
 (source_file
   (const_declaration
     (identifier)
-    (else_expression
+    (or_expression
       (identifier)
       (integer_literal)))
   (const_declaration
     (identifier)
-    (else_expression
+    (or_expression
       (identifier)
       (identifier)
       (identifier)))
   (const_declaration
     (identifier)
-    (else_expression
+    (or_expression
       (identifier)
       (discard)
       (integer_literal)))
   (const_declaration
     (identifier)
-    (else_expression
-      (identifier)
-      (else_expression
+    (or_expression
+      (or_expression
         (identifier)
-        (identifier))))
+        (identifier))
+      (identifier)))
   (const_declaration
     (identifier)
-    (else_expression
+    (or_expression
       (call_expression
         (identifier)
         (arguments))

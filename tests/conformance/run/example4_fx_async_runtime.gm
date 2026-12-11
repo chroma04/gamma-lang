@@ -14,7 +14,7 @@ Async :: effect {
 
 Chan :: struct {
     id: u32,
-    buf: [CAP]i32 = [CAP]i32(fill: 0),
+    buf: [CAP]i32 = [CAP]i32(..0),
     head: usize = 0,
     len: usize = 0,
     closed: bool = false,
@@ -31,8 +31,8 @@ Runtime :: struct {
     ready: [16]?cont(()),
     qh: usize = 0,
     qn: usize = 0,
-    parked: [MAX_TASKS + 1]?cont(()) = [MAX_TASKS + 1]?cont(())(fill: null),
-    parked_on: [MAX_TASKS + 1]u32 = [MAX_TASKS + 1]u32(fill: 0),
+    parked: [MAX_TASKS + 1]?cont(()) = [MAX_TASKS + 1]?cont(())(..null),
+    parked_on: [MAX_TASKS + 1]u32 = [MAX_TASKS + 1]u32(..0),
     stacks: [MAX_TASKS][STACK]u8,
     nspawned: usize = 0,
     live: usize = 0,
@@ -227,7 +227,7 @@ stuck :: fn(a: ^TaskArg) -> never needs Async + Out {
 pipeline :: fn() needs Out {
     c1 := Chan(id: 1);
     c2 := Chan(id: 2);
-    rt := Runtime(ready: [16]?cont(())(fill: null), stacks: ---);
+    rt := Runtime(ready: [16]?cont(())(..null), stacks: ---);
     p := TaskArg(name: "producer", a: &c1, b: &c1, n: 5);
     d := TaskArg(name: "doubler", a: &c1, b: &c2);
     s := TaskArg(name: "summer", a: &c2, b: &c2);
@@ -244,7 +244,7 @@ pipeline :: fn() needs Out {
 deadlocked :: fn() needs Out {
     c1 := Chan(id: 1);
     c2 := Chan(id: 2);
-    rt := Runtime(ready: [16]?cont(())(fill: null), stacks: ---);
+    rt := Runtime(ready: [16]?cont(())(..null), stacks: ---);
     a := TaskArg(name: "waiter-a", a: &c1, b: &c1);
     b := TaskArg(name: "waiter-b", a: &c2, b: &c2);
     main_stack: [STACK]u8 = ---;

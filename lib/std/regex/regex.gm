@@ -10,7 +10,7 @@
 //!     m := re.find("x a=1 b=22")!
 //!     expect_eq((m.start, m.end), (2, 5))
 //!
-//!     groups: [3]?regex.Match = [3]?regex.Match(fill: null)
+//!     groups: [3]?regex.Match = [3]?regex.Match(..null)
 //!     expect(re.captures("b=22", groups[..]))
 //!     expect_eq(groups[1]?.text("b=22"), "b")
 //!     expect_eq(groups[2]?.text("b=22"), "22")
@@ -761,7 +761,7 @@ pub compile :: fn(pattern: string) -> Error!Regex needs Alloc {
     errdefer free(source);
     first: ?u8 = null;
     if .Char(ch) := prog[1] and ch < 0x80 { first = ch.wrap(u8) }
-    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(fill: 0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
+    re := Regex(prog: prog, ranges: p.ranges, source: source, names: p.names, ngroups: usize(p.ngroups), a: a, b: b, stack: stack, work: work, slots: slots, first: first, alloc: Alloc.current(), use_dfa: false, rprog: list(Inst), classes: [256]u8(..0), stride: 0, high_gives_up: false, nullable: false, fwd: no_dfa(), rev: no_dfa());
     if not has_assertion(prog.items) {
         rc := Compiler(nodes: p.nodes.items, kids: p.kids.items, prog: &re.rprog, reverse: true);
         // The reversed program is no larger than the program, so this cannot fail.
@@ -985,14 +985,14 @@ Dfa :: struct {
 }
 
 no_dfa :: fn() -> Dfa {
-    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(fill: 0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
+    return Dfa(cut: false, trans: empty_slice(u32), flags: empty_slice(u8), first: empty_slice(u32), count: empty_slice(u32), pool: empty_slice(u32), pool_len: 0, nstates: 0, table: empty_slice(u32), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: empty_slice(u32), sparse: empty_slice(u32), len: 0, stack: empty_slice(u32), resets: 0)
 }
 
 new_dfa :: fn(cut: bool, n, stride: usize) -> Dfa needs Alloc {
     cap := (DFA_TABLE / stride).max(DFA_MIN_STATES).min(DFA_MAX_STATES);
     slots: usize = 1;
     while slots < 2 * cap { slots *= 2 }
-    d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(fill: 0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
+    d := Dfa(cut: cut, trans: make(u32, cap * stride), flags: make(u8, cap), first: make(u32, cap), count: make(u32, cap), pool: make(u32, (cap * 8).max(4 * n)), pool_len: 0, nstates: 0, table: make(u32, slots), start: UNKNOWN, skip_state: UNKNOWN, skip: [256]u8(..0), skip_pays: false, exits: 0, skipped: 0, dense: make(u32, n), sparse: make(u32, n), len: 0, stack: make(u32, 2 * n + 2), resets: 0);
     d.sparse.fill(0);
     dfa_reset(&d, stride);
     return d
@@ -1029,7 +1029,7 @@ consumes :: fn(i: Inst) -> bool {
 
 // Splits the bytes into classes that every instruction treats alike, and sets up the DFAs.
 init_dfas :: fn(re: ^Regex) needs Alloc {
-    edge := [129]bool(fill: false);
+    edge := [129]bool(..false);
     high := false;
     for i in re.prog {
         match i {

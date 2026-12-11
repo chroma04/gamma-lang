@@ -185,7 +185,7 @@ run_line :: fn(store: ^Store, src: string) -> ?i64 needs Alloc + Out {
                 break run null
             }
         }) {
-            buf := [64]Token(fill: Token(kind: .End, pos: 0));
+            buf := [64]Token(..Token(kind: .End, pos: 0));
             n: usize = 0;
             for t in tokens(src) {
                 if n >= buf.len { Report.fail("too many tokens", t.pos) }
