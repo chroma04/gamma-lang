@@ -526,7 +526,7 @@ pub handle_connection :: fn(s: net.Socket, handle: Handler, limits: Limits = Lim
     };
     defer deinit_head(&h);
     // The request line: method SP target SP HTTP/1.x.
-    parts := [3]string(fill: "");
+    parts := [3]string(.."");
     if str.split_into(h.start, " ", parts[..]) is not 3 or parts[0].len is 0 or parts[1].len is 0 {
         _ = send_error(s, 400);
         return !.BadMessage("a malformed request line")

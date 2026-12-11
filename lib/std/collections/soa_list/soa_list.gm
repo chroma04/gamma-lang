@@ -8,7 +8,7 @@
 //! test "a list stored by columns" {
 //!     ps := sl.soa_list(Particle)          // captures the current allocator
 //!     defer ps.deinit()
-//!     ps.push(Particle(pos: #vec [2]f32(fill: 0), vel: #vec [2]f32(1, 0), alive: true))
+//!     ps.push(Particle(pos: #vec [2]f32(..0), vel: #vec [2]f32(1, 0), alive: true))
 //!     for i in 0..ps.len() { ps.items[i].pos += ps.items[i].vel }
 //!     xs: [] #vec [2]f32 = ps.items.pos     // a whole column, contiguous
 //!     expect_eq(xs[0][0], 1)

@@ -479,10 +479,10 @@ encode_utf8 :: fn(cp: u32, buf: []u8, n: usize) -> usize {
 // Sixteen bytes, compared at once. A string literal holds every byte verbatim but
 // control characters (below SPACE), QUOTE and BACKSLASH.
 B16 :: #simd [16]u8
-SPACE :: B16(fill: 0x20)
-QUOTE :: B16(fill: '"')
-BACKSLASH :: B16(fill: '\\')
-NON_ASCII :: B16(fill: 0x80)
+SPACE :: B16(..0x20)
+QUOTE :: B16(..'"')
+BACKSLASH :: B16(..'\\')
+NON_ASCII :: B16(..0x80)
 
 // Reads the string whose opening quote is at `p.pos`, checking it. Returns the offset of
 // the closing quote and the decoded length. When `buf` is not empty the decoded bytes are
@@ -675,7 +675,7 @@ pub Writer :: struct {
 pub writer :: fn(out: ^List(u8), indent: usize = 0) -> Writer {
     return Writer(
         out: out, indent: indent, depth: 0,
-        in_object: [MAX_WRITE_DEPTH]bool(fill: false), has_items: [MAX_WRITE_DEPTH]bool(fill: false), after_key: false)
+        in_object: [MAX_WRITE_DEPTH]bool(..false), has_items: [MAX_WRITE_DEPTH]bool(..false), after_key: false)
 }
 
 // A line break and the indentation for `depth` levels.

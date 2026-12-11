@@ -294,7 +294,7 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
         for ox in 0..ow {
             x0 := ox * sw;
             x1 := x0 + sw;
-            sum: [4]u64 = [4]u64(fill: 0);
+            sum: [4]u64 = [4]u64(..0);
             total: u64 = 0;
             sy := y0 / oh;
             while sy * oh < y1 {

@@ -158,4 +158,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   switch"): PR #168 merged. Tree-sitter grammar rewritten for the revised syntax (no
   newline tokens, stateless scanner, `_logic_operand` keeps `and`/`or` chains left-nested
   and out of binding patterns); queries, Emacs (151 revised files round-trip), Zed, vscode
-  updated. `gamma migrate` writes `enum u8` (not `enum(u8)`); 13 files fixed.
+  updated. `gamma migrate` writes `enum u8` (not `enum(u8)`); 13 files fixed. Then 089
+  gap 2 part: `u8.max`, `A(..x)` fills, `B(..u)` bits (seed refreshed between accepting
+  `..x` and requiring it in compiler/lib).

@@ -259,7 +259,7 @@ fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
     hi := x + ulp / 2.0;
     lo := if cu is 1024 and q > -24 { x - ulp / 4.0 } else { x - ulp / 2.0 };
     incl := cu & 1 is 0;
-    buf := [32]u8(fill: 0);
+    buf := [32]u8(..0);
     for digits in 1..=17 {
         text := fmtlib.sci(x, (digits - 1).to(u32), buf[..]);
         sp := fmt_split_exp(text, dig);
@@ -301,7 +301,7 @@ fmt_float :: fn(out: ^List(u8), x: f64, bits: u16) needs Alloc {
         return
     }
     if x < 0.0 { out.push('-') }
-    dig := [40]u8(fill: 0);
+    dig := [40]u8(..0);
     sh := fmt_shortest(x.abs(), bits, dig[..]);
     n := sh.n;
     exp := sh.exp;
@@ -349,7 +349,7 @@ format_spec :: fn(m: ^Machine, out: ^List(u8), t: Ty, b: []u8, spec: ^const tir.
             info := m.int_info(t) or return;
             neg = info.signed and v.bits(i128) < 0;
             mag := if neg { 0 -% v } else { v };
-            buf := [fmtlib.INT_BUF]u8(fill: 0);
+            buf := [fmtlib.INT_BUF]u8(..0);
             s := match spec.kind {
                 .Hex => fmtlib.radix_with(mag, 16, false, false, buf[..]),
                 .HexUpper => fmtlib.radix_with(mag, 16, true, false, buf[..]),
@@ -416,7 +416,7 @@ fmt_float_spec :: fn(body: ^List(u8), a: f64, bits: u16, spec: ^const tir.FmtSpe
         } else if a is 0.0 {
             body.extend("0e0")
         } else {
-            dig := [40]u8(fill: 0);
+            dig := [40]u8(..0);
             sh := fmt_shortest(a, bits, dig[..]);
             body.push(dig[0]);
             if sh.n > 1 {

@@ -293,7 +293,7 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
     }
     if e >= 0 {
         // An integer below 2^1024: shift m into 32-bit limbs and divide by 10^9 repeatedly.
-        limbs := [40]u32(fill: 0);
+        limbs := [40]u32(..0);
         q := (e / 32).to(usize);
         s := (e % 32).to(u32);
         w0 := (m & 0xffff_ffff) << s;
@@ -342,7 +342,7 @@ expand :: fn(m0: u64, e0: i32, d: []u8) -> Expansion {
     // in the bits at and above position k.
     q := (k / 32).to(usize);
     s := k % 32;
-    limbs := [37]u32(fill: 0);
+    limbs := [37]u32(..0);
     frac := if k >= 64 { m } else { m & ((1 << k) - 1) };
     limbs[0] = (frac & 0xffff_ffff).wrap(u32);
     limbs[1] = (frac >> 32).wrap(u32);
@@ -464,7 +464,7 @@ pub general_buf_len :: fn(precision: u32) -> usize => usize(precision) + 9
 /// bytes always suffice; otherwise this traps when `buf` is too small.
 pub fixed :: fn(x: f64, decimals: u32, buf: []u8) -> string {
     if sp? := special(x, buf) { return sp }
-    d := [DIGITS]u8(fill: 0);
+    d := [DIGITS]u8(..0);
     parts := decompose(x);
     ex := expand(parts.m, parts.e, d[..]);
     n := ex.n;
@@ -542,7 +542,7 @@ sci_digit :: fn(sd: SciDigits, d: []const u8, i: usize) -> u8 {
 /// and `-inf` are written as such. `sci_buf_len(digits)` bytes always suffice.
 pub sci :: fn(x: f64, digits: u32, buf: []u8) -> string {
     if sp? := special(x, buf) { return sp }
-    d := [DIGITS]u8(fill: 0);
+    d := [DIGITS]u8(..0);
     places := usize(digits);
     sd := sci_digits(x, places + 1, d[..]);
     neg := x.sign_bit();
@@ -603,7 +603,7 @@ trim_fraction :: fn(s: []const u8, end: usize) -> usize {
 pub general :: fn(x: f64, precision: u32, buf: []u8) -> string {
     if sp? := special(x, buf) { return sp }
     p := if precision is 0 { 1 } else { usize(precision) };
-    d := [DIGITS]u8(fill: 0);
+    d := [DIGITS]u8(..0);
     sd := sci_digits(x, p, d[..]);
     if sd.exp >= -4 and sd.exp.to(i64) < p.to(i64) {
         places := (p.to(i64) - 1 - sd.exp.to(i64)).to(u32);

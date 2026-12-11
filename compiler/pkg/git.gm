@@ -350,7 +350,7 @@ pub tree_checksum :: fn(root: string) -> string!string needs Alloc + Fs + Proc {
     entries.items.sort_by(fn(a, b: ^const TreeEntry) -> bool => a.rel < b.rel);
     h := sha256.init();
     zero := [1]u8(0);
-    ff := [8]u8(fill: 0xFF);
+    ff := [8]u8(..0xFF);
     for e in entries {
         h.update(e.rel);
         h.update(zero[..]);

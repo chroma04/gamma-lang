@@ -48,7 +48,7 @@ pub init :: fn() -> Sha256 {
     return Sha256(
         h: [_]u32(
             0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19),
-        block: [64]u8(fill: 0), filled: 0, total: 0)
+        block: [64]u8(..0), filled: 0, total: 0)
 }
 
 // Mixes the 64 bytes of `b` into the state.

@@ -274,7 +274,7 @@ pub Filter :: struct {
 
 /// A filter hiding output up to `marker` on both streams if `hide`.
 pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc {
-    return Filter(marker: marker, hiding: [HostStream]bool(fill: hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
+    return Filter(marker: marker, hiding: [HostStream]bool(..hide), pending: [HostStream]List(u8)(Out: list(u8), Err: list(u8)))
 }
 
 /// Writes `data` to the host's standard output or error, through the filter.

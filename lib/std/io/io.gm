@@ -42,7 +42,7 @@ pub Reader :: struct {
 
 /// A reader with an empty 4096-byte buffer of its own.
 pub reader :: fn() -> Reader {
-    return Reader(store: [4096]u8(fill: 0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
+    return Reader(store: [4096]u8(..0), buf: empty_slice(u8), start: 0, end: 0, eof: false, skipping: false)
 }
 
 /// A reader that reads through `buf`, which sets the longest line it can return (see
@@ -190,7 +190,7 @@ handler In for FileIn needs Fs {
 pub FileOut :: struct {
     pub f: fs.File,
     pub err: ?IoError = null,
-    buf: [4096]u8 = [4096]u8(fill: 0),
+    buf: [4096]u8 = [4096]u8(..0),
     len: usize = 0,
 }
 
