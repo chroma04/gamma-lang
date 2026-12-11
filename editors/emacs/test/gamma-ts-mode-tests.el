@@ -61,17 +61,17 @@ Take the match number OCCURRENCE, which defaults to 1."
 /* block
    comment */
 Point :: struct {
-    x: f64
-    y: f64
+    x: f64,
+    y: f64,
 }
 
-Shape :: union {
-    Circle: f64
-    Empty
+Shape :: enum {
+    Circle(f64),
+    Empty,
 }
 
 Log :: effect {
-    write: fn(msg: string)
+    write: fn(msg: string),
 }
 
 MAX_SIZE :: 100
@@ -81,9 +81,9 @@ add :: fn(a: i32, b: i32) -> i32 {
 }
 
 main :: fn() needs Out {
-    n := add(1, 2)
-    p := Point(x: 1.5, y: 2.0)
-    s := \"hi\\n\"
+    n := add(1, 2);
+    p := Point(x: 1.5, y: 2.0);
+    s := \"hi\\n\";
     if n is 3 and true { print(\"{}\", p.x) }
     q := @size_of(Point)
 }
@@ -101,6 +101,7 @@ test \"adds\" {
   (gamma-ts-tests--with-source gamma-ts-tests--sample
     (should (eq (gamma-ts-tests--face-at "return") 'font-lock-keyword-face))
     (should (eq (gamma-ts-tests--face-at "struct") 'font-lock-keyword-face))
+    (should (eq (gamma-ts-tests--face-at "enum") 'font-lock-keyword-face))
     (should (eq (gamma-ts-tests--face-at "effect") 'font-lock-keyword-face))
     (should (eq (gamma-ts-tests--face-at "needs") 'font-lock-keyword-face))
     (should (eq (gamma-ts-tests--face-at "and") 'font-lock-keyword-face))
@@ -174,11 +175,11 @@ test \"adds\" {
 (ert-deftest gamma-ts-mode-indent-basic ()
   (gamma-ts-tests--require-grammar)
   (with-temp-buffer
-    (insert "main :: fn() {\nx := 1\nif x is 1 {\nreturn\n}\n}\n")
+    (insert "main :: fn() {\nx := 1;\nif x is 1 {\nreturn\n}\n}\n")
     (gamma-ts-mode)
     (indent-region (point-min) (point-max))
     (should (equal (buffer-string)
-                   (concat "main :: fn() {\n    x := 1\n    if x is 1 {\n"
+                   (concat "main :: fn() {\n    x := 1;\n    if x is 1 {\n"
                            "        return\n    }\n}\n")))))
 
 ;;; Navigation and imenu
@@ -219,16 +220,16 @@ test \"adds\" {
 
 (defun gamma-ts-tests--revised-p (file)
   "Non-nil if FILE is marked as written in the revised syntax.
-The grammar reads the earlier syntax, so the round trip skips such files."
+The grammar reads only the revised syntax, so the round trip skips other files."
   (with-temp-buffer
     (insert-file-contents (expand-file-name file gamma-ts-tests--root))
     (goto-char (point-min))
     (re-search-forward "^// syntax: revised$" nil t)))
 
 (defun gamma-ts-tests--source-files ()
-  "Return the formatted Gamma sources in the repository, in the earlier syntax."
+  "Return the formatted Gamma sources in the repository, in the revised syntax."
   (let ((default-directory gamma-ts-tests--root))
-    (seq-remove #'gamma-ts-tests--revised-p
+    (seq-filter #'gamma-ts-tests--revised-p
                 (append (directory-files-recursively "examples" "\\.gm\\'")
                         (directory-files-recursively "lib/std" "\\.gm\\'")
                         (directory-files-recursively "tests/conformance/lint" "\\.gm\\'")))))

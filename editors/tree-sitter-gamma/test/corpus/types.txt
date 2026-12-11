@@ -281,18 +281,18 @@ Struct declarations
 ================================================================================
 
 Point :: struct {
-    x, y: f64
+    x, y: f64,
 }
 
 Person :: struct {
-    pub name: string
-    age: u8 = 0
-    using base: Base
+    pub name: string,
+    age: u8 = 0,
+    using base: Base,
 }
 
 Pair :: struct(A: type, B: type) {
-    first: A
-    second: B
+    first: A,
+    second: B,
 }
 
 OneLine :: struct { a: i32, b: i32 }
@@ -363,17 +363,17 @@ Struct with attributes and where clause
 
 #packed
 Header :: struct {
-    tag: u8
-    #align(4) len: u32
+    tag: u8,
+    #align(4) len: u32,
 }
 
 Sorted :: struct(T: type) where Ord(T) {
-    items: []T
+    items: []T,
 }
 
 Flags :: #bits(u8) struct {
-    a: u1
-    b: u3
+    a: u1,
+    b: u3,
 }
 
 --------------------------------------------------------------------------------
@@ -432,10 +432,10 @@ Struct with conditional fields
 ================================================================================
 
 Config :: struct {
-    when target.os is .linux {
-        fd: i32
+    when @target.os is .linux {
+        fd: i32,
     } else {
-        handle: usize
+        handle: usize,
     }
 }
 
@@ -449,7 +449,8 @@ Config :: struct {
         (when_fields
           (binary_expression
             (field_expression
-              (identifier)
+              (intrinsic_expression
+                (intrinsic_name))
               (identifier))
             (variant_expression
               (identifier)))
@@ -463,29 +464,29 @@ Config :: struct {
               (identifier))))))))
 
 ================================================================================
-Union declarations
+Enum and union declarations
 ================================================================================
 
-Shape :: union {
-    Circle: f32
-    Rect: (w: f32, h: f32)
-    Empty
+Shape :: enum {
+    Circle(f32),
+    Rect(w: f32, h: f32),
+    Empty,
 }
 
-Color :: union(u8) {
-    Red = 1
-    Green = 2
-    Blue = 4
+Color :: enum u8 {
+    Red = 1,
+    Green = 2,
+    Blue = 4,
 }
 
-Option :: union(T: type) {
-    Some: T
-    None
+Option :: enum(T: type) {
+    Some(T),
+    None,
 }
 
-CUnion :: #c_union union {
-    i: i32
-    f: f32
+CUnion :: union {
+    i: i32,
+    f: f32,
 }
 
 --------------------------------------------------------------------------------
@@ -493,14 +494,15 @@ CUnion :: #c_union union {
 (source_file
   (const_declaration
     (identifier)
-    (union_type
+    (enum_type
       (variant_list
         (variant
           (identifier)
-          (identifier))
+          (variant_payload
+            (identifier)))
         (variant
           (identifier)
-          (tuple_type
+          (variant_payload
             (named_type
               (identifier)
               (identifier))
@@ -511,10 +513,8 @@ CUnion :: #c_union union {
           (identifier)))))
   (const_declaration
     (identifier)
-    (union_type
-      (parameters
-        (parameter
-          (identifier)))
+    (enum_type
+      (identifier)
       (variant_list
         (variant
           (identifier)
@@ -527,7 +527,7 @@ CUnion :: #c_union union {
           (integer_literal)))))
   (const_declaration
     (identifier)
-    (union_type
+    (enum_type
       (parameters
         (parameter
           (identifier)
@@ -535,31 +535,29 @@ CUnion :: #c_union union {
       (variant_list
         (variant
           (identifier)
-          (identifier))
+          (variant_payload
+            (identifier)))
         (variant
           (identifier)))))
   (const_declaration
     (identifier)
-    (attributed_type
-      (attribute
-        (attribute_name))
-      (union_type
-        (variant_list
-          (variant
-            (identifier)
-            (identifier))
-          (variant
-            (identifier)
-            (identifier)))))))
+    (union_type
+      (field_declaration_list
+        (field_declaration
+          (identifier)
+          (identifier))
+        (field_declaration
+          (identifier)
+          (identifier))))))
 
 ================================================================================
-Union with conditional variants
+Enum with conditional variants
 ================================================================================
 
-Os :: union {
-    Linux
-    when target.arch is .x86_64 {
-        Intel
+Os :: enum {
+    Linux,
+    when @target.arch is .x86_64 {
+        Intel,
     }
 }
 
@@ -568,14 +566,15 @@ Os :: union {
 (source_file
   (const_declaration
     (identifier)
-    (union_type
+    (enum_type
       (variant_list
         (variant
           (identifier))
         (when_variants
           (binary_expression
             (field_expression
-              (identifier)
+              (intrinsic_expression
+                (intrinsic_name))
               (identifier))
             (variant_expression
               (identifier)))
@@ -588,14 +587,14 @@ Effect declarations
 ================================================================================
 
 Log :: effect {
-    log: fn(msg: string)
-    stop: esc(code: i32) -> never
-    next: ctl() -> ?i32
-    size: fn() -> ?u32 = null
+    log: fn(msg: string),
+    stop: esc(code: i32) -> never,
+    next: ctl() -> ?i32,
+    size: fn() -> ?u32 = null,
 }
 
 Yield :: effect(T: type) {
-    yield: fn(x: T)
+    yield: fn(x: T),
 }
 
 --------------------------------------------------------------------------------
@@ -742,10 +741,10 @@ NAMES :: [Dir]string(N: "n")
               (string_content))))))))
 
 ================================================================================
-Union spreads and namespaced functions
+Enum spreads and namespaced functions
 ================================================================================
 
-LoadError :: union { ..ReadError, ..fs.Error, Missing }
+LoadError :: enum { ..ReadError, ..fs.Error, Missing }
 
 Queue.deinit :: fn(q: ^Queue) {}
 
@@ -754,7 +753,7 @@ Queue.deinit :: fn(q: ^Queue) {}
 (source_file
   (const_declaration
     (identifier)
-    (union_type
+    (enum_type
       (variant_list
         (variant_spread
           (identifier))

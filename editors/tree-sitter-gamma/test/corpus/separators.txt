@@ -1,0 +1,383 @@
+================================================================================
+Semicolons separate the elements of a block
+================================================================================
+
+f :: fn() {
+    a := 1;
+    b := 2;
+    g(a, b)
+}
+h :: fn() { a := 1; b := 2; c := 3 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (short_declaration
+          (identifier)
+          (integer_literal))
+        (short_declaration
+          (identifier)
+          (integer_literal))
+        (call_expression
+          (identifier)
+          (arguments
+            (identifier)
+            (identifier))))))
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (short_declaration
+          (identifier)
+          (integer_literal))
+        (short_declaration
+          (identifier)
+          (integer_literal))
+        (short_declaration
+          (identifier)
+          (integer_literal))))))
+
+================================================================================
+A block-like form needs no semicolon
+================================================================================
+
+f :: fn() {
+    if a { b() }
+    while c { d() }
+    for x in xs { e(x) }
+    match x { _ => {} }
+    { inner() }
+    defer { done() }
+    g()
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (if_expression
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments))))
+        (while_expression
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments))))
+        (for_expression
+          (identifier)
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments
+                (identifier)))))
+        (match_expression
+          (identifier)
+          (match_body
+            (match_arm
+              (discard)
+              (block))))
+        (block
+          (call_expression
+            (identifier)
+            (arguments)))
+        (defer_statement
+          (block
+            (call_expression
+              (identifier)
+              (arguments))))
+        (call_expression
+          (identifier)
+          (arguments))))))
+
+================================================================================
+An expression spans lines
+================================================================================
+
+f :: fn() {
+    total := a
+        + b
+        * c;
+    s := items
+        .first()
+        .name;
+    ok := x < y
+        and y < z
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (short_declaration
+          (identifier)
+          (binary_expression
+            (identifier)
+            (binary_expression
+              (identifier)
+              (identifier))))
+        (short_declaration
+          (identifier)
+          (field_expression
+            (call_expression
+              (field_expression
+                (identifier)
+                (identifier))
+              (arguments))
+            (identifier)))
+        (short_declaration
+          (identifier)
+          (and_expression
+            (binary_expression
+              (identifier)
+              (identifier))
+            (binary_expression
+              (identifier)
+              (identifier))))))))
+
+================================================================================
+Else on the next line continues an if
+================================================================================
+
+f :: fn() {
+    if a {
+        b()
+    }
+    else {
+        c()
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (if_expression
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments)))
+          (else_clause
+            (block
+              (call_expression
+                (identifier)
+                (arguments)))))))))
+
+================================================================================
+A block-like form takes no operator after it
+================================================================================
+
+f :: fn() {
+    if a { b() }
+    -c
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (if_expression
+          (identifier)
+          (block
+            (call_expression
+              (identifier)
+              (arguments))))
+        (unary_expression
+          (identifier))))))
+
+================================================================================
+Commas separate list items and may trail
+================================================================================
+
+f :: fn() {
+    g(1, 2,);
+    h(
+        1,
+        2,
+    )
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (call_expression
+          (identifier)
+          (arguments
+            (integer_literal)
+            (integer_literal)))
+        (call_expression
+          (identifier)
+          (arguments
+            (integer_literal)
+            (integer_literal)))))))
+
+================================================================================
+Match arms are separated by commas
+================================================================================
+
+f :: fn() {
+    match x {
+        .A => 1,
+        .B => {
+            two()
+        }
+        .C => 3,
+    }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (match_expression
+          (identifier)
+          (match_body
+            (match_arm
+              (variant_expression
+                (identifier))
+              (integer_literal))
+            (match_arm
+              (variant_expression
+                (identifier))
+              (block
+                (call_expression
+                  (identifier)
+                  (arguments))))
+            (match_arm
+              (variant_expression
+                (identifier))
+              (integer_literal))))))))
+
+================================================================================
+Struct fields are separated by commas
+================================================================================
+
+Point :: struct {
+    x: f32,
+    y: f32 = 0,
+}
+P :: struct { x: f32, y: f32 }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (struct_type
+      (field_declaration_list
+        (field_declaration
+          (identifier)
+          (identifier))
+        (field_declaration
+          (identifier)
+          (identifier)
+          (integer_literal)))))
+  (const_declaration
+    (identifier)
+    (struct_type
+      (field_declaration_list
+        (field_declaration
+          (identifier)
+          (identifier))
+        (field_declaration
+          (identifier)
+          (identifier))))))
+
+================================================================================
+Top-level declarations need no separators
+================================================================================
+
+a :: 1
+b: i32 = 2
+#inline
+f :: fn() -> i32 { a + b }
+main :: fn() { f() }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (integer_literal))
+  (typed_declaration
+    (identifier)
+    (identifier)
+    (integer_literal))
+  (attribute
+    (attribute_name))
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (identifier)
+      (block
+        (binary_expression
+          (identifier)
+          (identifier)))))
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (call_expression
+          (identifier)
+          (arguments))))))
+
+================================================================================
+Return and break before a closing brace
+================================================================================
+
+f :: fn() {
+    while true { break }
+    return
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (const_declaration
+    (identifier)
+    (function_expression
+      (parameters)
+      (block
+        (while_expression
+          (boolean_literal)
+          (block
+            (break_expression)))
+        (return_expression)))))

@@ -5,10 +5,16 @@
  * infix `E!T` operator; expression positions reach the same prefix type forms through
  * the primary expressions.
  *
- * Statement termination (spec 2.8) is implemented by the external scanner in
- * `src/scanner.c`. The scanner emits `_newline` only where the grammar can use it, so
- * newlines inside parentheses and brackets are ordinary whitespace, and it applies the
- * continuation rules for the next line (`else`, `and`, `or`, `.name`).
+ * Newlines are whitespace (spec 2.8). Elements of a sequence end at `;`, items of a list
+ * at `,`, and either may be left out after an element that begins with a block-like form
+ * (`if`, `match`, `while`, `for`, `with`, `when`, a block; Appendix A.7 rule 8). Such a
+ * form takes no operators after it, so binary and postfix operators take a non-block-like
+ * left operand. Top-level declarations follow one another without separators.
+ *
+ * An operand of a binary, prefix or postfix operator, of `and` and `or` on their right,
+ * and a binding condition's pattern is a `_logic_operand`: never an unparenthesized `and`
+ * or `or`. So `a or b or c` nests to the left, and the `and` in `a and x := f()` joins a
+ * `condition_chain` rather than becoming part of the pattern.
  */
 
 /* eslint-disable arrow-parens */
@@ -18,19 +24,18 @@
 // @ts-check
 
 const PREC = {
-  ELSE: 1,
-  AND: 2,
-  LET: 3,
-  OR: 4,
-  NOT: 5,
-  CMP: 6,
-  RANGE: 7,
-  BIT: 8,
-  SHIFT: 9,
-  ADD: 10,
-  MUL: 11,
-  PREFIX: 12,
-  POSTFIX: 13,
+  ARROW: -1,
+  LOGIC: 1,
+  LET: 2,
+  NOT: 3,
+  CMP: 4,
+  RANGE: 5,
+  BIT: 6,
+  SHIFT: 7,
+  ADD: 8,
+  MUL: 9,
+  PREFIX: 10,
+  POSTFIX: 11,
 };
 
 const ASSIGN_OPS = [
@@ -47,22 +52,19 @@ function commaSep1(rule) {
   return seq(rule, repeat(seq(',', rule)));
 }
 
-/**
- * The inside of a brace-delimited list: items separated by one or more separators, with
- * optional separators at both ends.
- * @param {RuleOrLiteral} item
- * @param {RuleOrLiteral} sep
- */
-function listBody(item, sep) {
-  return seq(
-    optional(sep),
-    optional(seq(item, repeat(seq(sep, item)), optional(sep))),
-  );
-}
-
 /** @param {RuleOrLiteral} rule */
 function commaSep(rule) {
   return optional(commaSep1(rule));
+}
+
+/**
+ * The items of a list in braces: `item` separated by `,`, with an optional `,` at the
+ * end. The `,` may be left out after an item for which `ends` holds (A.7 rule 8); the
+ * grammar is permissive and accepts it left out after any item.
+ * @param {RuleOrLiteral} item
+ */
+function commaList(item) {
+  return repeat(seq(item, optional(',')));
 }
 
 module.exports = grammar({
@@ -71,8 +73,6 @@ module.exports = grammar({
   word: $ => $._word,
 
   externals: $ => [
-    $._newline,
-    $._arm_newline,
     $.block_comment,
     $.raw_string_literal,
     $._is_not,
@@ -83,7 +83,7 @@ module.exports = grammar({
   ],
 
   extras: $ => [
-    /[ \t\r\n\f\v\uFEFF]/,
+    /[ \t\r\n\f\v﻿]/,
     $.comment,
     $.doc_comment,
     $.block_comment,
@@ -97,14 +97,27 @@ module.exports = grammar({
   conflicts: $ => [
     [$._primary_expression, $.label],
     [$.label, $.named_element],
-    [$.label, $.named_argument],
     [$.result_unwrap_expression, $.error_union_expression],
-    [$.if_expression],
     [$.foreign_block, $.identifier],
     [$.handler_expression, $.identifier],
     [$.handler_declaration, $.identifier],
     [$._installed_effect, $._primary_expression],
     [$._installed_effect, $.label],
+    [$.block, $.case_block],
+    [$._item, $._primary_expression],
+    [$._block_like, $._block_like_expression],
+    [$.label, $._primary_expression, $.named_element],
+    [$._defer_block, $._block_like_expression],
+    [$.assignment_statement, $._expression],
+    [$.label, $._primary_expression, $.named_argument],
+    [$._sequence_item, $.condition_sequence],
+    [$._primary_expression, $._logic_right],
+    [$._type_path, $.named_type],
+    [$._block_like_expression, $.else_clause],
+    [$._primary_expression, $.else_clause],
+    [$.if_expression, $.else_if_clause],
+    [$.arrow_if_expression, $.else_if_clause],
+    [$._block_like_expression, $._logic_right],
   ],
 
   rules: {
@@ -112,11 +125,7 @@ module.exports = grammar({
     // Files and declarations
     // ------------------------------------------------------------------
 
-    source_file: $ => listBody($._item, $._terminators),
-
-    _terminators: $ => repeat1(choice($._newline, ';')),
-    _arm_terminators: $ => repeat1(choice($._arm_newline, ';')),
-    _separators: $ => repeat1(choice($._newline, ';', ',')),
+    source_file: $ => repeat($._item),
 
     _item: $ => choice(
       $.when_declaration,
@@ -127,15 +136,16 @@ module.exports = grammar({
       seq(
         optional($._attributes),
         optional($.visibility),
-        choice($.const_declaration, $.typed_declaration, $.short_declaration),
+        $._declaration,
       ),
     ),
+
+    _declaration: $ => choice($.const_declaration, $.typed_declaration, $.short_declaration),
 
     // `pub` or `pub(package)` (§3.3).
     visibility: $ => prec.right(seq('pub', optional(seq('(', 'package', ')')))),
 
-    _attribute_line: $ => seq($.attribute, optional($._newline)),
-    _attributes: $ => repeat1($._attribute_line),
+    _attributes: $ => repeat1($.attribute),
 
     attribute: $ => prec.right(seq(
       field('name', $.attribute_name),
@@ -153,7 +163,7 @@ module.exports = grammar({
       'else',
       choice($.when_declaration, $.declaration_block),
     ),
-    declaration_block: $ => seq('{', listBody($._item, $._terminators), '}'),
+    declaration_block: $ => seq('{', repeat($._item), '}'),
 
     handler_declaration: $ => seq(
       'handler',
@@ -177,61 +187,74 @@ module.exports = grammar({
       field('body', $.block),
     ),
 
-    // name :: value      names : T = value      names := value
+    // name :: value      name : T : value      name : T = value      pattern := value
     const_declaration: $ => prec.dynamic(1, seq(
-      field('name', $._lhs_list),
+      field('name', $._operand),
       '::',
-      field('value', $._rhs_list),
+      field('value', $._expression),
     )),
     typed_declaration: $ => seq(
-      field('name', $._lhs_list),
+      field('name', $._operand),
       ':',
       field('type', $._type),
-      '=',
-      field('value', $._rhs_list),
+      choice('=', '::', ':'),
+      field('value', $._expression),
     ),
-    short_declaration: $ => seq(
-      field('name', $._lhs_list),
+    short_declaration: $ => prec.right(seq(
+      field('name', $._operand),
       ':=',
-      field('value', $._rhs_list),
+      field('value', $._expression),
+      optional(seq('else', field('fallback', $._expression))),
+    )),
+
+    // ------------------------------------------------------------------
+    // Sequences
+    // ------------------------------------------------------------------
+
+    block: $ => seq('{', optional($._sequence), '}'),
+
+    // Elements separated by `;`, which may end with one, and may leave it out after an
+    // element that begins with a block-like form.
+    _sequence: $ => choice(
+      seq(repeat1($._sequence_item), optional($._sequence_end)),
+      $._sequence_end,
     ),
+    _sequence_item: $ => choice(
+      seq($._element, ';'),
+      seq($._block_like, optional(';')),
+    ),
+    _sequence_end: $ => $._element,
 
-    _lhs_list: $ => commaSep1($._expression),
-    _rhs_list: $ => commaSep1($._value),
-
-    // A value; a type with attributes in front (`#packed struct { ... }`, `#simd [4]f32`)
-    // is one of the expressions.
-    _value: $ => $._expression,
-
-    // ------------------------------------------------------------------
-    // Statements
-    // ------------------------------------------------------------------
-
-    block: $ => seq('{', listBody($._statement, $._terminators), '}'),
-
-    _statement: $ => choice(
-      seq($._attributes, choice($.const_declaration, $.typed_declaration, $.short_declaration)),
-      $.const_declaration,
-      $.typed_declaration,
-      $.short_declaration,
+    _element: $ => choice(
+      seq($._attributes, $._declaration),
+      $._declaration,
       $.assignment_statement,
       $.defer_statement,
-      $.when_statement,
-      $.while_statement,
-      $.block,
       $._expression,
     ),
 
-    assignment_statement: $ => seq(
-      field('left', $._lhs_list),
-      field('operator', choice(...ASSIGN_OPS)),
-      field('right', $._rhs_list),
+    _block_like: $ => choice(
+      $.block,
+      $.if_expression,
+      $.match_expression,
+      $.while_expression,
+      $.for_expression,
+      $.with_expression,
+      $.when_statement,
+      alias($._defer_block, $.defer_statement),
     ),
 
-    defer_statement: $ => seq(
+    assignment_statement: $ => prec.right(seq(
+      field('left', $._operand),
+      field('operator', choice(...ASSIGN_OPS)),
+      field('right', $._expression),
+    )),
+
+    defer_statement: $ => prec.right(seq(
       choice('defer', 'errdefer'),
-      choice($.block, $.assignment_statement, $._expression),
-    ),
+      choice($.assignment_statement, $._expression),
+    )),
+    _defer_block: $ => seq(choice('defer', 'errdefer'), $.block),
 
     when_statement: $ => seq(
       'when',
@@ -244,48 +267,72 @@ module.exports = grammar({
       choice($.when_statement, $.block),
     ),
 
-    while_statement: $ => seq(
-      optional(seq(field('label', $.label), ':')),
-      'while',
-      field('condition', $._condition),
-      field('body', $.block),
-    ),
-
     label: $ => $.identifier,
 
     // ------------------------------------------------------------------
     // Conditions
     // ------------------------------------------------------------------
 
-    _condition: $ => choice($._expression, $.let_condition, $.condition_chain),
+    _condition: $ => choice($._expression, $.let_condition, $.condition_chain, $.condition_sequence),
 
     // `a and p := e and b`: conditions joined by `and`, at least one of which binds.
-    condition_chain: $ => choice(
-      prec.left(PREC.AND, seq(
-        field('left', choice($._expression, $.let_condition, $.condition_chain)),
+    condition_chain: $ => prec.dynamic(1, choice(
+      prec.left(PREC.LOGIC, seq(
+        field('left', choice($._operand, $.let_condition, $.condition_chain)),
         'and',
         field('right', $.let_condition),
       )),
-      prec.left(PREC.AND, seq(
+      prec.left(PREC.LOGIC, seq(
         field('left', choice($.let_condition, $.condition_chain)),
         'and',
         field('right', $._expression),
       )),
-    ),
-
-    let_condition: $ => prec.left(PREC.LET, seq(
-      field('pattern', $._expression),
-      ':=',
-      field('value', $._expression),
     )),
+
+    // The value stops at an `and`, which joins the parts of a condition (A.7 rule 2). A
+    // head holds no unparenthesized `{` (rule 4), so the value is not block-like.
+    let_condition: $ => prec.left(PREC.LET, seq(
+      field('pattern', $._logic_operand),
+      ':=',
+      field('value', $._operand),
+    )),
+
+    // `(s := f(); s? := g(s))`: elements run before the condition (§8.2).
+    condition_sequence: $ => seq(
+      '(',
+      repeat1(seq($._element, ';')),
+      field('condition', choice($.let_condition, $.condition_chain)),
+      ')',
+    ),
 
     // ------------------------------------------------------------------
     // Expressions
     // ------------------------------------------------------------------
 
     _expression: $ => choice(
-      $.else_expression,
+      $._operand,
+      $._block_like_expression,
+    ),
+
+    // A block-like form as an operand: it takes no operators after it (A.7 rule 8).
+    _block_like_expression: $ => choice(
+      $.block,
+      $.if_expression,
+      $.match_expression,
+      $.while_expression,
+      $.for_expression,
+      $.with_expression,
+    ),
+
+    // An expression that is not a block-like form.
+    _operand: $ => choice(
+      $.or_expression,
       $.and_expression,
+      $._logic_operand,
+    ),
+    // An operand without `or` or `and` at its top: what a binding condition's pattern
+    // can be, so the `and` before it joins the condition instead.
+    _logic_operand: $ => choice(
       $.binary_expression,
       $.not_expression,
       $.unary_expression,
@@ -297,6 +344,7 @@ module.exports = grammar({
       $.index_expression,
       $.slice_expression,
       $.field_expression,
+      $.arrow_if_expression,
       $._primary_expression,
     ),
 
@@ -320,10 +368,6 @@ module.exports = grammar({
       $.handler_expression,
       $.import_expression,
       $.foreign_block,
-      $.if_expression,
-      $.match_expression,
-      $.with_expression,
-      $.for_expression,
       $.return_expression,
       $.break_expression,
       $.continue_expression,
@@ -340,6 +384,7 @@ module.exports = grammar({
       $.many_pointer_type,
       $.function_type,
       $.struct_type,
+      $.enum_type,
       $.union_type,
       $.effect_type,
     ),
@@ -349,12 +394,17 @@ module.exports = grammar({
     uninitialized: _ => '---',
     boolean_literal: _ => choice('true', 'false'),
 
-    parenthesized_expression: $ => seq('(', $._expression, ')'),
+    // `(e)`, or `(a; b)`: a sequence in parentheses.
+    parenthesized_expression: $ => seq('(', $._parenthesized_sequence, ')'),
+    _parenthesized_sequence: $ => choice(
+      $._element,
+      seq(repeat1($._sequence_item), optional($._element)),
+    ),
 
     tuple_expression: $ => choice(
       seq('(', ')'),
-      seq('(', $._expression, ',', optional(seq(commaSep1($._tuple_element), optional(','))), ')'),
-      seq('(', choice($.named_element, $.spread_argument), repeat(seq(',', $._tuple_element)), optional(','), ')'),
+      seq('(', $._tuple_element, ',', optional(seq(commaSep1($._tuple_element), optional(','))), ')'),
+      seq('(', choice($.named_element, $.spread_argument), ')'),
     ),
     _tuple_element: $ => choice($.named_element, $.spread_argument, $._expression),
     named_element: $ => seq(
@@ -365,30 +415,38 @@ module.exports = grammar({
 
     variant_expression: $ => seq('.', field('name', $.identifier)),
 
-    // Logical, comparison and arithmetic operators, loosest first.
-
-    else_expression: $ => prec.right(PREC.ELSE, seq(
-      field('left', $._expression),
-      'else',
-      choice(
-        seq(field('capture', choice($.identifier, $.discard)), '=>', field('right', choice($.block, $._expression))),
-        field('right', $.block),
-        field('right', $._expression),
-      ),
+    // `and` and `or`: on bools, and on optionals and results with a capture (`x or e =>
+    // d`), a case block (`x or { p => d }`) or a block (§7.8, §10.4).
+    or_expression: $ => prec.left(PREC.LOGIC, seq(
+      field('left', $._operand),
+      'or',
+      $._logic_right,
     )),
-
-    and_expression: $ => prec.left(PREC.AND, seq(
-      field('left', $._expression),
+    and_expression: $ => prec.left(PREC.LOGIC, seq(
+      field('left', $._operand),
       'and',
-      field('right', $._expression),
+      $._logic_right,
     )),
+    _logic_right: $ => choice(
+      field('right', choice($._logic_operand, $._block_like_expression)),
+      seq(field('capture', choice($.identifier, $.discard)), '=>', field('right', $._arrow_body)),
+      field('right', choice($.case_block, $.block)),
+    ),
 
-    not_expression: $ => prec(PREC.NOT, seq('not', $._expression)),
+    case_block: $ => seq('{', commaList($.case), '}'),
+    case: $ => seq(
+      field('pattern', $._operand),
+      repeat(seq('=>', field('pattern', $._operand))),
+      optional(seq('where', field('guard', $._expression))),
+      '=>',
+      field('value', $._arm_body),
+    ),
+
+    not_expression: $ => prec(PREC.NOT, seq('not', choice($._logic_operand, $._block_like_expression))),
 
     binary_expression: $ => {
       /** @type {[number, any][]} */
       const table = [
-        [PREC.OR, 'or'],
         [PREC.CMP, 'is'],
         [PREC.CMP, alias($._is_not, 'is not')],
         [PREC.CMP, 'in'],
@@ -401,32 +459,32 @@ module.exports = grammar({
         [PREC.MUL, choice('*', '/', '%', '*%', '*|', '*?')],
       ];
       return choice(...table.map(([precedence, operator]) => prec.left(precedence, seq(
-        field('left', $._expression),
+        field('left', $._logic_operand),
         field('operator', operator),
-        field('right', $._expression),
+        field('right', choice($._logic_operand, $._block_like_expression)),
       ))));
     },
 
     unary_expression: $ => prec(PREC.PREFIX, seq(
       field('operator', choice('-', '~', '&', '!', 'try')),
-      field('operand', $._expression),
+      field('operand', choice($._logic_operand, $._block_like_expression)),
     )),
 
     // Postfix operators.
 
-    optional_unwrap_expression: $ => prec(PREC.POSTFIX, seq($._expression, '?')),
-    result_unwrap_expression: $ => prec(PREC.POSTFIX, seq($._expression, '!')),
-    dereference_expression: $ => prec(PREC.POSTFIX, seq($._expression, '^')),
+    optional_unwrap_expression: $ => prec(PREC.POSTFIX, seq($._logic_operand, '?')),
+    result_unwrap_expression: $ => prec(PREC.POSTFIX, seq($._logic_operand, '!')),
+    dereference_expression: $ => prec(PREC.POSTFIX, seq($._logic_operand, '^')),
 
     // `E!T` in an expression position (A.7 rule 3).
     error_union_expression: $ => prec.dynamic(-1, prec.right(PREC.POSTFIX, seq(
-      field('error', $._expression),
+      field('error', $._logic_operand),
       '!',
       field('ok', $._type),
     ))),
 
     call_expression: $ => prec(PREC.POSTFIX, seq(
-      field('function', $._expression),
+      field('function', $._logic_operand),
       field('arguments', $.arguments),
     )),
 
@@ -439,59 +497,79 @@ module.exports = grammar({
     _argument: $ => choice(
       $.named_argument,
       $.spread_argument,
-      $._expression,
+      $._argument_value,
     ),
+    _argument_value: $ => choice($._expression, alias($._argument_sequence, $.parenthesized_expression)),
+    // `f(a; b)`: an argument that is a sequence.
+    _argument_sequence: $ => seq(repeat1($._sequence_item), $._element),
     named_argument: $ => seq(
-      field('name', choice($.identifier, $.discard)),
+      field('name', $.identifier),
       ':',
       field('value', $._expression),
     ),
     spread_argument: $ => seq('..', $._expression),
 
     index_expression: $ => prec(PREC.POSTFIX, seq(
-      field('value', $._expression),
+      field('value', $._logic_operand),
       '[',
       field('index', $._expression),
       ']',
     )),
 
     slice_expression: $ => prec(PREC.POSTFIX, seq(
-      field('value', $._expression),
+      field('value', $._logic_operand),
       '[',
       choice(
-        seq(field('start', $._expression), choice('..', '..=')),
-        seq(optional(field('start', $._expression)), choice('..', '..='), field('end', $._expression)),
+        seq(field('start', $._slice_bound), choice('..', '..=')),
+        seq(optional(field('start', $._slice_bound)), choice('..', '..='), field('end', choice($._operand, $._block_like_expression))),
         '..',
       ),
       ']',
     )),
 
+    // A bound ends before the slice's own `..`.
+    _slice_bound: $ => prec(PREC.RANGE + 1, choice($._logic_operand, $._block_like_expression)),
+
     field_expression: $ => prec(PREC.POSTFIX, seq(
-      field('value', $._expression),
+      field('value', $._logic_operand),
       '.',
       field('field', choice($.identifier, $.integer_literal)),
     )),
 
+    // The body of a function literal, a capture, an `if` branch after `=>`, `return` and
+    // `break`: an expression or an assignment, up to `;`, `,`, `else` or a closing bracket.
+    _arrow_body: $ => prec(PREC.ARROW, choice($.assignment_statement, $._expression)),
+
     // Control flow.
 
-    if_expression: $ => seq(
+    if_expression: $ => prec.right(seq(
       'if',
       field('condition', $._condition),
       field('consequence', $.block),
       repeat($.else_if_clause),
       optional($.else_clause),
-    ),
-    else_if_clause: $ => prec.dynamic(1, seq(
+    )),
+    // `if c => a else b`: a branch after `=>` (§8.2). It is not block-like.
+    arrow_if_expression: $ => prec.right(seq(
+      'if',
+      field('condition', $._condition),
+      '=>',
+      field('consequence', $._arrow_body),
+      repeat($.else_if_clause),
+      optional($.else_clause),
+    )),
+    else_if_clause: $ => prec.dynamic(2, seq(
       'else',
       'if',
       field('condition', $._condition),
-      field('consequence', $.block),
+      choice(field('consequence', $.block), seq('=>', field('consequence', $._arrow_body))),
     )),
     else_clause: $ => prec.dynamic(1, seq(
       'else',
       choice(
         field('body', $.block),
-        seq(field('capture', choice($.identifier, $.discard)), '=>', field('body', choice($.block, $._expression))),
+        seq(field('capture', choice($.identifier, $.discard)), '=>', field('body', $._arrow_body)),
+        field('body', $._arrow_body),
       ),
     )),
 
@@ -500,12 +578,26 @@ module.exports = grammar({
       field('value', $._expression),
       field('body', $.match_body),
     ),
-    match_body: $ => seq('{', listBody($.match_arm, $._arm_terminators), '}'),
+    match_body: $ => seq('{', commaList($.match_arm), '}'),
+    // `p1 => p2 => body`: stacked alternatives, then an optional `where` guard (§8.6).
     match_arm: $ => seq(
-      field('pattern', commaSep1($._expression)),
-      optional(seq('if', field('guard', $._expression))),
+      field('pattern', $._operand),
+      repeat(seq('=>', field('pattern', $._operand))),
+      optional(seq('where', field('guard', $._expression))),
       '=>',
-      field('value', choice($.block, $._expression)),
+      field('value', $._arm_body),
+    ),
+    // The body of an arm or a case: a sequence up to the `,` or `}`.
+    _arm_body: $ => choice(
+      $._element,
+      alias($._argument_sequence, $.parenthesized_expression),
+    ),
+
+    while_expression: $ => seq(
+      optional(seq(field('label', $.label), ':')),
+      'while',
+      field('condition', $._condition),
+      field('body', $.block),
     ),
 
     with_expression: $ => seq(
@@ -539,14 +631,21 @@ module.exports = grammar({
       $.variant_expression,
     ),
 
-    return_expression: $ => prec.right(seq('return', optional($._expression))),
+    return_expression: $ => prec.right(seq('return', optional($._arrow_body))),
     break_expression: $ => prec.right(seq(
       'break',
       optional(field('label', $.label)),
-      optional($._expression),
+      optional($._arrow_body),
     )),
     continue_expression: $ => prec.right(seq('continue', optional(field('label', $.label)))),
-    resume_expression: $ => prec.right(seq('resume', field('continuation', $._expression), optional(seq(',', field('value', $._expression))))),
+    resume_expression: $ => seq(
+      'resume',
+      '(',
+      field('continuation', $._expression),
+      optional(seq(',', field('value', $._expression))),
+      optional(','),
+      ')',
+    ),
 
     import_expression: $ => seq('import', $._string),
 
@@ -568,7 +667,7 @@ module.exports = grammar({
       optional(field('constraints', $.where_clause)),
       choice(
         field('body', $.block),
-        seq('=>', field('body', $._expression)),
+        seq('=>', field('body', $._arrow_body)),
       ),
     ),
 
@@ -594,11 +693,11 @@ module.exports = grammar({
     ),
     _type_only_parameter: $ => choice(
       $.optional_type, $.pointer_type, $.slice_type, $.array_type, $.many_pointer_type,
-      $.function_type, $.tuple_type, $.struct_type, $.union_type, $.effect_type,
+      $.function_type, $.tuple_type, $.struct_type, $.enum_type, $.union_type, $.effect_type,
       $.scoped_type, $.generic_type, $.attributed_type,
     ),
 
-    where_clause: $ => seq('where', commaSep1($.constraint)),
+    where_clause: $ => prec.right(seq('where', commaSep1($.constraint))),
     constraint: $ => seq(
       field('name', $.identifier),
       '(',
@@ -614,12 +713,12 @@ module.exports = grammar({
       field('effect', $._type_path),
       field('body', $.handler_body),
     ),
-    handler_body: $ => seq('{', listBody($.handler_clause, $._terminators), '}'),
+    handler_body: $ => seq('{', commaList($.handler_clause), '}'),
     handler_clause: $ => seq(
       field('name', $.identifier),
       field('parameters', $.clause_parameters),
       '=>',
-      field('body', choice($.block, $._expression)),
+      field('body', $._arm_body),
     ),
     clause_parameters: $ => seq('(', commaSep($.identifier), optional(','), ')'),
 
@@ -627,7 +726,7 @@ module.exports = grammar({
       'foreign',
       field('library', $._string),
       '{',
-      listBody($.foreign_member, $._terminators),
+      repeat($.foreign_member),
       '}',
     ),
     foreign_member: $ => seq(
@@ -681,12 +780,8 @@ module.exports = grammar({
       seq('(', ')'),
       seq('(', $._type, ')'),
       seq('(', $._type, ',', commaSep($._type), optional(','), ')'),
+      // `(q: u32, r: u32)`: named elements, which the compiler still reads.
       seq('(', commaSep1($.named_type), optional(','), ')'),
-    ),
-    named_type: $ => seq(
-      field('name', $.identifier),
-      ':',
-      field('type', $._type),
     ),
 
     attributed_type: $ => prec(1, seq(
@@ -700,13 +795,15 @@ module.exports = grammar({
       optional(field('constraints', $.where_clause)),
       field('body', $.field_declaration_list),
     ),
-    field_declaration_list: $ => seq('{', listBody($._field_member, $._separators), '}'),
+    field_declaration_list: $ => seq('{', commaList($._field_member), '}'),
     _field_member: $ => choice($.field_declaration, $.when_fields),
+    // `a, b: T`: a group of fields of one type.
     field_declaration: $ => seq(
       optional($._attributes),
       optional($.visibility),
       optional('using'),
-      commaSep1(field('name', $.identifier)),
+      field('name', $.identifier),
+      repeat(seq(',', field('name', $.identifier))),
       ':',
       field('type', $._type),
       optional(seq('=', field('default', $._expression))),
@@ -718,20 +815,45 @@ module.exports = grammar({
       optional(seq('else', field('alternative', $.field_declaration_list))),
     ),
 
+    // The untagged union (§5.11.1).
     union_type: $ => seq(
       'union',
       optional(field('parameters', $.parameters)),
+      field('body', $.field_declaration_list),
+    ),
+
+    // `enum [params] [tag type] [where] { variants }` (§5.11).
+    enum_type: $ => seq(
+      'enum',
+      optional(field('parameters', $.parameters)),
+      optional(field('tag', $._type_path)),
       optional(field('constraints', $.where_clause)),
       field('body', $.variant_list),
     ),
-    variant_list: $ => seq('{', listBody($._variant_member, $._separators), '}'),
+    variant_list: $ => seq('{', commaList($._variant_member), '}'),
     _variant_member: $ => choice($.variant, $.variant_spread, $.when_variants),
-    // `..E`: the variants of union `E` (§5.11).
+    // `..E`: the variants of enum `E` (§5.11).
     variant_spread: $ => seq('..', field('type', $._type)),
     variant: $ => seq(
       field('name', $.identifier),
-      optional(seq(':', field('type', $._type))),
+      optional(field('payload', $.variant_payload)),
       optional(seq('=', field('value', $._expression))),
+    ),
+    // `(T)`, `(T1, T2)`, or `(a, b: T, c: U)`: one type, a tuple of them, or the fields
+    // of an anonymous struct.
+    variant_payload: $ => seq(
+      '(',
+      choice(
+        seq(commaSep1($._type), optional(',')),
+        seq(commaSep1($.named_type), optional(',')),
+      ),
+      ')',
+    ),
+    named_type: $ => seq(
+      field('name', $.identifier),
+      repeat(seq(',', field('name', $.identifier))),
+      ':',
+      field('type', $._type),
     ),
     when_variants: $ => seq(
       'when',
@@ -745,7 +867,7 @@ module.exports = grammar({
       optional(field('parameters', $.parameters)),
       field('body', $.operation_list),
     ),
-    operation_list: $ => seq('{', listBody($.operation, $._terminators), '}'),
+    operation_list: $ => seq('{', commaList($.operation), '}'),
     operation: $ => seq(
       field('name', $.identifier),
       ':',

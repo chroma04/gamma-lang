@@ -1,6 +1,6 @@
 //! stage: check
 // Bitwise operators need a `#bits` struct whose fields are all `bool` or integers (§7.4.1).
-Kind :: enum(u2) { Plain, Fancy, Odd }
+Kind :: enum u2 { Plain, Fancy, Odd }
 
 Mode :: #bits(u8) struct {
     read: bool,

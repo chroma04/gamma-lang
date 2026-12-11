@@ -84,7 +84,7 @@ The list is (URL REVISION SOURCE-DIR).")
 (defconst gamma-ts-mode--keywords
   '("if" "else" "match" "when" "while" "for" "in" "return" "break" "continue"
     "resume" "with" "on" "defer" "errdefer" "try" "fn"
-    "struct" "union" "effect" "where" "test" "bench"
+    "struct" "enum" "union" "effect" "where" "test" "bench"
     "import" "pub" "package" "using" "const" "ctl" "esc" "and" "or" "not" "is")
   "Keywords of Gamma.")
 
@@ -155,7 +155,7 @@ The list is (URL REVISION SOURCE-DIR).")
       value: (function_expression))
      (const_declaration
       name: (identifier) @font-lock-type-face
-      value: [(struct_type) (union_type) (effect_type) (attributed_type)])
+      value: [(struct_type) (enum_type) (union_type) (effect_type) (attributed_type)])
      (const_declaration
       name: (identifier) @font-lock-variable-name-face
       value: [(import_expression) (foreign_block)])
@@ -262,7 +262,7 @@ Used to keep the indentation of lines inside comments and strings."
 
 (defconst gamma-ts-mode--indent-block-regexp
   (rx bos
-      (or "block" "match_body" "handler_body" "field_declaration_list"
+      (or "block" "match_body" "case_block" "handler_body" "field_declaration_list"
           "variant_list" "operation_list" "declaration_block" "foreign_block"
           "arguments" "parameters" "tuple_expression" "tuple_type"
           "clause_parameters" "index_expression" "slice_expression"
@@ -273,7 +273,7 @@ Used to keep the indentation of lines inside comments and strings."
 (defconst gamma-ts-mode--indent-continuation-regexp
   (rx bos
       (or "field_expression" "binary_expression" "and_expression"
-          "else_expression" "not_expression"
+          "or_expression" "not_expression" "case"
           "assignment_statement" "match_arm" "let_condition"
           "condition_chain" "const_declaration" "typed_declaration"
           "short_declaration" "return_expression" "error_union_expression"
@@ -330,9 +330,9 @@ Used to keep the indentation of lines inside comments and strings."
   (gamma-ts-mode--value-type-p node "\\`function_expression\\'"))
 
 (defun gamma-ts-mode--type-p (node)
-  "Return non-nil if NODE declares a struct, union or effect type."
+  "Return non-nil if NODE declares a struct, enum, union or effect type."
   (gamma-ts-mode--value-type-p
-   node "\\`\\(?:struct_type\\|union_type\\|effect_type\\|attributed_type\\)\\'"))
+   node "\\`\\(?:struct_type\\|enum_type\\|union_type\\|effect_type\\|attributed_type\\)\\'"))
 
 (defun gamma-ts-mode--module-p (node)
   "Return non-nil if NODE binds an import or a foreign block."

@@ -1,6 +1,6 @@
 // A vending-machine state machine modelled with ADTs and exhaustive matching, with a
 // logging effect whose handler counts events by severity.
-Coin :: enum(u8) { Nickel = 5, Dime = 10, Quarter = 25 }
+Coin :: enum u8 { Nickel = 5, Dime = 10, Quarter = 25 }
 
 Product :: enum { Chips, Candy, Soda }
 

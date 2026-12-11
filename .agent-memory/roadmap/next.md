@@ -32,11 +32,18 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    the flip delete them or rewrite each for the revised parser's recovery (revised.gm).
    Check/parse tests were moved with `gamma migrate --allow-errors FILE`; dumps re-blessed
    only where the diff was bind→bind-whole/paren (review before `BLESS=1`).
-   Editors' tree-sitter tests now see almost no old-syntax code: step 5 is urgent-ish.
-4. Flip: revised by default, delete the old front end, the marker and the translator;
+   Editors: DONE s109 (tree-sitter grammar, queries, Emacs, Zed, vscode read the revised
+   syntax; parse-corpus skips unmarked files; CI migrates difftest programs first).
+4. NEXT: 089 gap 2 (anonymous structs + coercion, type functions/generic aliases,
+   integer members `u8.max`, `[N]T(..x)` fill, `Mode(..u)`), then teach `gamma migrate`
+   `fill:`, named tuples, `@min/max_value`.
+5. Flip: revised by default, delete the old front end, the marker and the translator;
+   delete/rewrite the old-only tests in step 3; difftest emits the revised syntax (then
+   drop the `gamma migrate` line in ci.yml's "Tree-sitter grammar on generated programs"
+   and the earlier-syntax skip in editors/tree-sitter-gamma/scripts/parse-corpus.sh);
    refresh the seed; CHANGELOG Breaking entry.
-5. Editors (tree-sitter grammar, vscode, emacs, zed), LSP, docs/guide, primer,
-   conformance tests from the new spec text.
+6. Docs/guide code blocks, README, primer, editors' version-independent samples;
+   LSP; conformance tests from the new spec text.
 
 ## 0. Compile-time memory safety (user-approved, decisions/084)
 - Phases 1-2 and phase 3 for `stale-element-pointer` done s98 (§15.6, §15.7,

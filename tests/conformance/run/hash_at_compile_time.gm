@@ -9,7 +9,7 @@ U :: enum {
     C(string),
 }
 
-Color :: enum(u8) {
+Color :: enum u8 {
     Red,
     Green,
     Blue,

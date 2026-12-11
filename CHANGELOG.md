@@ -69,7 +69,14 @@ Versions and what each kind of change means are described in
   that run programs, and the checker's and linter's conformance tests and most of the
   parser's. Tests of rules that only the earlier syntax has, and the lexer's tests, stay
   in it. `gamma migrate --allow-errors` translates a program that does not check, such
-  as a test of diagnostics.
+  as a test of diagnostics. `gamma migrate` writes a tagged union's tag type as
+  `enum u8 { … }`, without parentheses.
+- **The editor support reads the revised syntax.** The tree-sitter grammar and its
+  queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
+  revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with
+  `variant_payload`, the untagged `union_type`, `arrow_if_expression`,
+  `condition_sequence` and `while_expression` (formerly `while_statement`), and no longer
+  has `else_expression`. Files in the earlier syntax no longer parse cleanly.
 - In the revised syntax, `name:` before `while`, `for` or `with` is a label in an item
   of a parenthesized list too, so `(l: for x in xs { … })` is a labeled loop, not a named
   element (Appendix A.7). `and` or `or` with a left operand that is neither a `bool`, an

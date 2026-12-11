@@ -1,7 +1,7 @@
 //! stage: check
 // A `#bits` struct converts from its integer only if every bit pattern is a valid value
 // (§5.10.5), a literal included: here `k` has invalid patterns.
-K :: enum(u2) { A, B, C }
+K :: enum u2 { A, B, C }
 W :: #bits(u8) struct { k: K, rest: u6 }
 F :: #bits(u8) struct { a: u4, b: u4 }
 

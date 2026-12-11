@@ -1,5 +1,5 @@
 // `#bits` structs and `#c_union`s (§5.10.5, §5.11.1).
-Kind :: enum(u2) { Plain, Fancy, Odd }
+Kind :: enum u2 { Plain, Fancy, Odd }
 
 Mode :: #bits(u16) struct {
     read, write, exec: bool,

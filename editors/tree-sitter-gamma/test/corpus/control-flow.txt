@@ -44,8 +44,8 @@ If as an expression
 ================================================================================
 
 f :: fn() {
-    x := if a { 1 } else { 2 }
-    y := if a { 1 } else 2
+    x := if a { 1 } else { 2 };
+    y := (if a { 1 }) or 2
 }
 
 --------------------------------------------------------------------------------
@@ -67,11 +67,12 @@ f :: fn() {
                 (integer_literal)))))
         (short_declaration
           (identifier)
-          (else_expression
-            (if_expression
-              (identifier)
-              (block
-                (integer_literal)))
+          (or_expression
+            (parenthesized_expression
+              (if_expression
+                (identifier)
+                (block
+                  (integer_literal))))
             (integer_literal)))))))
 
 ================================================================================
@@ -153,7 +154,7 @@ f :: fn() {
         (if_expression
           (let_condition
             (identifier)
-            (binary_expression
+            (or_expression
               (call_expression
                 (identifier)
                 (arguments))
@@ -167,7 +168,7 @@ If with error capture
 ================================================================================
 
 f :: fn() {
-    if cond { 1 } else e => handle(e)
+    if cond { 1 } else e => handle(e);
     if cond { 1 } else e => { handle(e) }
 }
 
@@ -221,7 +222,7 @@ f :: fn() {
     (function_expression
       (parameters)
       (block
-        (while_statement
+        (while_expression
           (binary_expression
             (identifier)
             (identifier))
@@ -229,7 +230,7 @@ f :: fn() {
             (assignment_statement
               (identifier)
               (integer_literal))))
-        (while_statement
+        (while_expression
           (let_condition
             (identifier)
             (call_expression
@@ -240,7 +241,7 @@ f :: fn() {
               (identifier)
               (arguments
                 (identifier)))))
-        (while_statement
+        (while_expression
           (label
             (identifier))
           (boolean_literal)
@@ -365,14 +366,14 @@ Break, continue and return
 
 f :: fn() {
     while true {
-        break
-        continue
-        break 5
-        break outer
-        break outer value
+        break;
+        continue;
+        break 5;
+        break outer;
+        break outer value;
         continue outer
     }
-    return
+    return;
     return 1 + 2
 }
 
@@ -384,7 +385,7 @@ f :: fn() {
     (function_expression
       (parameters)
       (block
-        (while_statement
+        (while_expression
           (boolean_literal)
           (block
             (break_expression)
@@ -412,9 +413,9 @@ Match
 
 f :: fn(s: Shape) -> f32 {
     return match s {
-        .Circle(r) => 3.14 * r * r
-        .Rect(w, h) => w * h
-        .Empty => 0.0
+        .Circle(r) => 3.14 * r * r,
+        .Rect(w, h) => w * h,
+        .Empty => 0.0,
     }
 }
 
@@ -466,17 +467,17 @@ Match arms with blocks, guards and several patterns
 
 f :: fn() {
     match x {
-        0 => zero()
-        1, 2, 3 => small()
+        0 => zero(),
+        1 => 2 => 3 => small(),
         4..=9 => {
             medium()
         }
-        n if n < 0 => negative()
-        -5 => minus_five()
-        "a" => letter()
-        null => nothing()
-        !e => failed(e)
-        _ => other()
+        n where n < 0 => negative(),
+        -5 => minus_five(),
+        "a" => letter(),
+        null => nothing(),
+        !e => failed(e),
+        _ => other(),
     }
 }
 
@@ -554,7 +555,7 @@ Match on one line
 ================================================================================
 
 f :: fn() { match x { .A => 1 } }
-g :: fn() { match x { .A => 1; .B => 2 } }
+g :: fn() { match x { .A => 1, .B => 2 } }
 
 --------------------------------------------------------------------------------
 
@@ -594,12 +595,12 @@ Match patterns for structs, tuples and qualified names
 
 f :: fn() {
     match v {
-        Point(x: 0, y) => a(y)
-        (a, b) => c(a, b)
-        Shape.Circle(r) => d(r)
-        m.LIMIT => e()
-        (x: 1, y: _) => f()
-        .Some(.Pair(a, b)) => g(a, b)
+        Point(x: 0, y) => a(y),
+        (a, b) => c(a, b),
+        Shape.Circle(r) => d(r),
+        m.LIMIT => e(),
+        (x: 1, y: _) => f(),
+        .Some(.Pair(a, b)) => g(a, b),
     }
 }
 
@@ -686,9 +687,9 @@ Defer and errdefer
 ================================================================================
 
 f :: fn() {
-    defer free(p)
+    defer free(p);
     errdefer { cleanup() }
-    defer x = 0
+    defer x = 0;
     defer count += 1
 }
 
@@ -724,9 +725,9 @@ Statement-level when
 ================================================================================
 
 f :: fn() {
-    when target.os is .linux {
+    when @target.os is .linux {
         linux()
-    } else when target.os is .macos {
+    } else when @target.os is .macos {
         mac()
     } else {
         other()
@@ -744,7 +745,8 @@ f :: fn() {
         (when_statement
           (binary_expression
             (field_expression
-              (identifier)
+              (intrinsic_expression
+                (intrinsic_name))
               (identifier))
             (variant_expression
               (identifier)))
@@ -756,7 +758,8 @@ f :: fn() {
             (when_statement
               (binary_expression
                 (field_expression
-                  (identifier)
+                  (intrinsic_expression
+                    (intrinsic_name))
                   (identifier))
                 (variant_expression
                   (identifier)))

@@ -216,8 +216,8 @@ Function literals as values
 ================================================================================
 
 f :: fn() {
-    g := fn(x: i32) => x + 1
-    h :: fn(x: i32) -> i32 { return x }
+    g := fn(x: i32) => x + 1;
+    h :: fn(x: i32) -> i32 { return x };
     apply(fn(x: i32) => x * 2, 3)
 }
 
@@ -317,7 +317,7 @@ outer :: fn(n: u32) -> u32 {
     inner :: fn(k: u32) -> u32 {
         if k is 0 { return 0 }
         return inner(k - 1) + 1
-    }
+    };
     return inner(n)
 }
 

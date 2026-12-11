@@ -1,6 +1,7 @@
 [
   (block)
   (match_body)
+  (case_block)
   (handler_body)
   (field_declaration_list)
   (variant_list)

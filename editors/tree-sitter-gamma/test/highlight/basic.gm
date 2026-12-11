@@ -10,31 +10,37 @@ add :: fn(a: i32) -> i32 => a + 1
 Point :: struct {
 // <- type
 //       ^ keyword.type
-    x: f64
+    x: f64,
 //  ^ variable.member
 //     ^ type.builtin
-    #align(8) y: f64
+    #align(8) y: f64,
 //  ^ attribute
 //            ^ variable.member
 }
 
-Shape :: union {
+Shape :: enum {
 //       ^ keyword.type
-    Circle: f32
+    Circle(f32),
 //  ^ constant
+}
+
+Bits :: union {
+//      ^ keyword.type
+    f: f32,
+//  ^ variable.member
 }
 
 main :: fn() needs Out {
 // <- function
 //           ^ keyword
 //                 ^ type
-    n := 0x1p4
+    n := 0x1p4;
 //       ^ number.float
 //    ^ operator
-    s := "a\n{}"
+    s := "a\n{}";
 //       ^ string
 //         ^ string.escape
-    c := 'x'
+    c := 'x';
 //       ^ character
     if n is not 0 and true {
 //  ^ keyword.conditional
@@ -48,10 +54,19 @@ main :: fn() needs Out {
 //  ^ keyword.repeat
 //        ^ keyword.repeat
 //            ^ operator
-    k := @size_of(Point)
+    k := @size_of(Point);
 //       ^ function.builtin
 //                ^ type
-    p.run(k)
+    v := parse(s) or e => fail(e);
+//                ^ keyword.operator
+//                     ^ operator
+    match v {
+        x where x > 0 => {}
+//        ^ keyword.type
+        _ => {}
+//      ^ variable.builtin
+    }
+    p.run(k);
 //    ^ function.method.call
     return .Circle(1.0)
 //  ^ keyword.return

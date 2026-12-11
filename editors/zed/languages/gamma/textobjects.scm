@@ -24,8 +24,13 @@
         "{"
         (_)* @class.inside
         "}"))
-    (union_type
+    (enum_type
       body: (variant_list
+        "{"
+        (_)* @class.inside
+        "}"))
+    (union_type
+      body: (field_declaration_list
         "{"
         (_)* @class.inside
         "}"))

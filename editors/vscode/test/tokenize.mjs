@@ -83,7 +83,9 @@ const expectations = [
   ["Point", "entity.name.type.gamma"],
   ["struct", "storage.type.gamma"],
   ["f64", "support.type.primitive.gamma"],
+  ["enum", "storage.type.gamma"],
   ["union", "storage.type.gamma"],
+  ["Bits", "entity.name.type.gamma"],
   ["Circle", "entity.name.type.gamma", 0],
   ["Log", "entity.name.type.gamma"],
   ["effect", "storage.type.gamma"],
@@ -126,6 +128,8 @@ const expectations = [
   ["if", "keyword.control.gamma"],
   ["is not", "keyword.operator.word.gamma"],
   ["and", "keyword.operator.word.gamma"],
+  ["or", "keyword.operator.word.gamma"],
+  ["where", "keyword.control.where.gamma"],
   ["not", "keyword.operator.word.gamma"],
   ["in", "keyword.operator.word.gamma"],
   ["return", "keyword.control.gamma"],
@@ -164,7 +168,7 @@ for (const [text, scope, nth = 0] of expectations) {
   }
 }
 
-// `.Circle(r)` in a pattern is a variant; the `Circle` in the union declaration is a type name.
+// `.Circle(r)` in a pattern is a variant; the `Circle` in the enum declaration is a type name.
 const variants = tokens.filter((t) => t.text === "Circle");
 if (!variants.some((t) => t.scopes.includes("constant.other.enum-member.gamma"))) {
   fail("`.Circle` is not scoped as an enum member");
