@@ -1,5 +1,5 @@
 //! C's platform-dependent types (§19.1), for declaring foreign functions.
-
+// syntax: revised
 /// C's `signed char`.
 pub c_schar :: i8
 /// C's `unsigned char`.
@@ -32,7 +32,7 @@ pub c_float :: f32
 pub c_double :: f64
 
 // `char` is unsigned on Linux for Arm and RISC-V, and signed elsewhere.
-when target.os is .Linux and (target.arch is .Aarch64 or target.arch is .Riscv64) {
+when @target.os is .Linux and (@target.arch is .Aarch64 or @target.arch is .Riscv64) {
     /// C's `char`, which is unsigned on this target.
     pub c_char :: u8
 } else {
@@ -41,7 +41,7 @@ when target.os is .Linux and (target.arch is .Aarch64 or target.arch is .Riscv64
 }
 
 // `long` is 32 bits on Windows and on 32-bit targets, and pointer-sized elsewhere.
-when target.os is .Windows or target.ptr_bits is 32 {
+when @target.os is .Windows or @target.ptr_bits is 32 {
     /// C's `long`, 32 bits wide on this target.
     pub c_long :: i32
     /// C's `unsigned long`, 32 bits wide on this target.

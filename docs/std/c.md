@@ -129,7 +129,7 @@ C's `double`.
 ### `c_char`
 
 ```gamma
-// when target.os is .Linux and (target.arch is .Aarch64 or target.arch is .Riscv64)
+// when @target.os is .Linux and (@target.arch is .Aarch64 or @target.arch is .Riscv64)
 c_char :: u8
 ```
 
@@ -147,7 +147,7 @@ C's `char`, which is signed on this target.
 ### `c_long`
 
 ```gamma
-// when target.os is .Windows or target.ptr_bits is 32
+// when @target.os is .Windows or @target.ptr_bits is 32
 c_long :: i32
 ```
 
@@ -156,7 +156,7 @@ C's `long`, 32 bits wide on this target.
 ### `c_ulong`
 
 ```gamma
-// when target.os is .Windows or target.ptr_bits is 32
+// when @target.os is .Windows or @target.ptr_bits is 32
 c_ulong :: u32
 ```
 

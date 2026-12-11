@@ -24,8 +24,8 @@ effects.
 ### `DecodeError`
 
 ```gamma
-DecodeError :: union {
-    InvalidByte: usize
+DecodeError :: enum {
+    InvalidByte(usize)
     OddLength
 }
 ```
@@ -40,8 +40,8 @@ Variants:
 ### `AppendError`
 
 ```gamma
-AppendError :: union {
-    Decode: DecodeError
+AppendError :: enum {
+    Decode(DecodeError)
 }
 ```
 

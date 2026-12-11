@@ -73,7 +73,7 @@ A handler that wants no records: nothing is formatted or written.
 ### `Level`
 
 ```gamma
-Level :: union {
+Level :: enum {
     Debug
     Info
     Warn

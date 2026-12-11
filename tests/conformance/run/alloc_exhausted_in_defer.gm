@@ -5,14 +5,15 @@
 main :: fn() needs Alloc + Out {
     recovered := out_of_memory(fn() {
         defer {
-            b := make(u8, 8)
-            free(b)
+            b := make(u8, 8);
+            free(b);
             print("small allocation in a defer: fine\n")
         }
-    })
-    print("recovered: {}\n", recovered)
+    });
+    print("recovered: {}\n", recovered);
     _ = out_of_memory(fn() {
         defer { _ = make(u64, @max_value(usize) / 4) }
-    })
+    });
     print("unreachable\n")
 }
+// syntax: revised

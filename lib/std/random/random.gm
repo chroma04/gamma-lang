@@ -20,7 +20,7 @@
 //!
 //! Every helper obtains its bits by calling `fill` once or more, so any handler of `Rand`
 //! works. The generator is not suitable for cryptography.
-
+// syntax: revised
 math :: import "std/math"
 
 // ---------------------------------------------------------------------------------
@@ -29,23 +29,23 @@ math :: import "std/math"
 
 /// The state of a xoshiro256** generator. It is never all zero.
 pub Rng :: struct {
-    s: [4]u64
+    s: [4]u64,
 }
 
 // One step of splitmix64: advances `state` and returns the next output.
 splitmix :: fn(state: ^u64) -> u64 {
-    state^ +%= 0x9e3779b97f4a7c15
-    z := state^
-    z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9
-    z = (z ~ (z >> 27)) *% 0x94d049bb133111eb
+    state^ +%= 0x9e3779b97f4a7c15;
+    z := state^;
+    z = (z ~ (z >> 30)) *% 0xbf58476d1ce4e5b9;
+    z = (z ~ (z >> 27)) *% 0x94d049bb133111eb;
     return z ~ (z >> 31)
 }
 
 /// A generator whose state is `seed` expanded with splitmix64. The same seed always
 /// gives the same sequence.
 pub seeded :: fn(seed: u64) -> Rng {
-    st := seed
-    r := Rng(s: [_]u64(0, 0, 0, 0))
+    st := seed;
+    r := Rng(s: [_]u64(0, 0, 0, 0));
     for i in 0..4 { r.s[i] = splitmix(&st) }
     return r
 }
@@ -53,12 +53,12 @@ pub seeded :: fn(seed: u64) -> Rng {
 /// A generator seeded from the current `Rand` (the operating system by default).
 pub from_rand :: fn() -> Rng needs Rand {
     while true {
-        buf: [32]u8 = ---
-        Rand.fill(buf[..])
-        r := Rng(s: [_]u64(0, 0, 0, 0))
-        any: u64 = 0
+        buf: [32]u8 = ---;
+        Rand.fill(buf[..]);
+        r := Rng(s: [_]u64(0, 0, 0, 0));
+        any: u64 = 0;
         for i in 0..4 {
-            r.s[i] = load_u64(buf[i * 8..i * 8 + 8])
+            r.s[i] = load_u64(buf[i * 8..i * 8 + 8]);
             any |= r.s[i]
         }
         if any is not 0 { return r }
@@ -67,20 +67,20 @@ pub from_rand :: fn() -> Rng needs Rand {
 
 /// The next output of the generator.
 pub next :: fn(r: ^Rng) -> u64 {
-    result := @rotl(r.s[1] *% 5, 7) *% 9
-    t := r.s[1] <<% 17
-    r.s[2] ~= r.s[0]
-    r.s[3] ~= r.s[1]
-    r.s[1] ~= r.s[2]
-    r.s[0] ~= r.s[3]
-    r.s[2] ~= t
-    r.s[3] = @rotl(r.s[3], 45)
+    result := @rotl(r.s[1] *% 5, 7) *% 9;
+    t := r.s[1] <<% 17;
+    r.s[2] ~= r.s[0];
+    r.s[3] ~= r.s[1];
+    r.s[1] ~= r.s[2];
+    r.s[0] ~= r.s[3];
+    r.s[2] ~= t;
+    r.s[3] = @rotl(r.s[3], 45);
     return result
 }
 
 // The little-endian value of the first eight bytes of `b`.
 load_u64 :: fn(b: []const u8) -> u64 {
-    v: u64 = 0
+    v: u64 = 0;
     for i in 0..8 { v |= b[i].wrap(u64) <<% (i * 8).wrap(u32) }
     return v
 }
@@ -89,13 +89,13 @@ load_u64 :: fn(b: []const u8) -> u64 {
 /// one more output.
 handler Rand for ^Rng {
     fill(self, buf) => {
-        i: usize = 0
+        i: usize = 0;
         while i < buf.len {
-            v := next(self)
-            k: usize = 0
+            v := next(self);
+            k: usize = 0;
             while k < 8 and i < buf.len {
-                buf[i] = (v >> (k * 8).wrap(u32)).wrap(u8)
-                i += 1
+                buf[i] = (v >> (k * 8).wrap(u32)).wrap(u8);
+                i += 1;
                 k += 1
             }
         }
@@ -108,19 +108,19 @@ handler Rand for ^Rng {
 
 /// A uniformly distributed `u64`.
 pub next_u64 :: fn() -> u64 needs Rand {
-    buf: [8]u8 = ---
-    Rand.fill(buf[..])
+    buf: [8]u8 = ---;
+    Rand.fill(buf[..]);
     return load_u64(buf[..])
 }
 
 // A uniform value in [0, n) for `n` > 0 (Lemire's multiply-shift with rejection).
 below64 :: fn(n: u64) -> u64 needs Rand {
-    m := u128(next_u64()) * u128(n)
-    l := m.wrap(u64)
+    m := u128(next_u64()) * u128(n);
+    l := m.wrap(u64);
     if l < n {
-        t := (0 -% n) % n
+        t := (0 -% n) % n;
         while l < t {
-            m = u128(next_u64()) * u128(n)
+            m = u128(next_u64()) * u128(n);
             l = m.wrap(u64)
         }
     }
@@ -129,20 +129,20 @@ below64 :: fn(n: u64) -> u64 needs Rand {
 
 /// A uniform integer in [0, n), without modulo bias. `n` must be greater than 0.
 pub below :: fn(T: type, n: T) -> T needs Rand where Int(T) {
-    assert(n > 0, "random.below: n must be greater than 0")
+    assert(n > 0, "random.below: n must be greater than 0");
     if @size_of(T) <= 8 { return below64(n.wrap(u64)).wrap(T) }
     // Wider than 64 bits: draw masked values until one is below `n`.
-    mask: T = 0
+    mask: T = 0;
     while mask < n - 1 { mask = (mask << 1) | 1 }
     while true {
-        r := wide_bits(T) & mask
+        r := wide_bits(T) & mask;
         if r < n { return r }
     }
 }
 
 // A `T` of uniformly random bits, for integer types wider than 64 bits.
 wide_bits :: fn(T: type) -> T needs Rand where Int(T) {
-    r: T = 0
+    r: T = 0;
     for _ in 0..@size_of(T) / 8 { r = (r <<% 64) | next_u64().wrap(T) }
     return r
 }
@@ -150,17 +150,17 @@ wide_bits :: fn(T: type) -> T needs Rand where Int(T) {
 /// A uniform integer in [lo, hi). `lo` must be less than `hi`; the span may be the whole
 /// range of `T` minus one value.
 pub range :: fn(T: type, lo, hi: T) -> T needs Rand where Int(T) {
-    assert(lo < hi, "random.range: lo must be less than hi")
+    assert(lo < hi, "random.range: lo must be less than hi");
     if @size_of(T) > 8 {
         if hi -% lo > 0 { return lo +% below(T: T, hi -% lo) }
         // The span is more than half the range of a signed `T`: draw until in range.
         while true {
-            r := wide_bits(T)
+            r := wide_bits(T);
             if r >= lo and r < hi { return r }
         }
     }
-    span := (hi -% lo).wrap(u64)
-    bits := @size_of(T) * 8
+    span := (hi -% lo).wrap(u64);
+    bits := @size_of(T) * 8;
     if bits < 64 { span &= (1 << bits.wrap(u32)) - 1 }
     return lo +% below64(span).wrap(T)
 }
@@ -175,18 +175,18 @@ pub chance :: fn(p: f64) -> bool needs Rand => float() < p
 
 /// A normally distributed `f64` with the given mean and standard deviation (Box-Muller).
 pub normal :: fn(mean, stddev: f64) -> f64 needs Rand {
-    r1 := 1.0 - float()                 // in (0, 1], so the logarithm is finite
-    r2 := float()
-    z := math.sqrt(-2.0 * math.log(r1)) * math.cos(math.tau * r2)
+    r1 := 1.0 - float();                 // in (0, 1], so the logarithm is finite
+    r2 := float();
+    z := math.sqrt(-2.0 * math.log(r1)) * math.cos(math.tau * r2);
     return mean + stddev * z
 }
 
 /// Rearranges `items` into a uniformly random order (Fisher-Yates).
 pub shuffle :: fn(T: type, items: []T) needs Rand {
-    i := items.len
+    i := items.len;
     while i > 1 {
-        j := below(i)
-        i -= 1
+        j := below(i);
+        i -= 1;
         items.swap(i, j)
     }
 }
@@ -201,19 +201,19 @@ pub choice :: fn(T: type, items: []const T) -> ?T needs Rand {
 /// if there are no weights or their sum is not greater than 0 (or is infinite). Negative
 /// weights count as 0.
 pub weighted :: fn(weights: []const f64) -> ?usize needs Rand {
-    sum: f64 = 0.0
+    sum: f64 = 0.0;
     for w in weights {
         if w > 0.0 { sum += w }
     }
     if not (sum > 0.0) or sum.is_inf() { return null }
-    x := float() * sum
-    last: ?usize = null
-    acc: f64 = 0.0
+    x := float() * sum;
+    last: ?usize = null;
+    acc: f64 = 0.0;
     for i in 0..weights.len {
-        w := weights[i]
+        w := weights[i];
         if w > 0.0 {
-            acc += w
-            last = i
+            acc += w;
+            last = i;
             if x < acc { return i }
         }
     }

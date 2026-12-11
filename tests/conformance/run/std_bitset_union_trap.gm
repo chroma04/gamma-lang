@@ -3,15 +3,16 @@
 // both capacities lie in the same 64-bit word.
 bs :: import "std/collections/bitset"
 main :: fn() needs Out + Alloc {
-    a := bs.bitset(10)
-    defer a.deinit()
-    b := bs.bitset(60)
-    defer b.deinit()
-    b.insert(5)
-    a.union_with(&b)
-    print("count={}\n", a.count())
-    b.insert(50)
-    a.union_with(&b)
-    print("not reached\n")
+    a := bs.bitset(10);
+    defer a.deinit();
+    b := bs.bitset(60);
+    defer b.deinit();
+    b.insert(5);
+    a.union_with(&b);
+    print("count={}\n", a.count());
+    b.insert(50);
+    a.union_with(&b);
+    print("not reached\n");
     return ()
 }
+// syntax: revised

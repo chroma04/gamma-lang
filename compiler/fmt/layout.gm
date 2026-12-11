@@ -1,5 +1,5 @@
 // The layout pass of the formatter: spacing, indentation and line breaks.
-
+// syntax: revised
 arena :: import "std/arena"
 diag :: import "../diag"
 hash_map :: import "std/collections/hash_map"
@@ -8,57 +8,57 @@ str :: import "std/str"
 syntax :: import "../syntax"
 
 /// A piece of the text of the source, in order: a token or the contents of a gap.
-Item :: union {
+Item :: enum {
     /// The token with this index in the classification.
-    Tok: usize
-    Semi
-    Nl
+    Tok(usize),
+    Semi,
+    Nl,
     /// A `//` comment, and the white space before it on its line.
-    Line: LineItem
+    Line(LineItem),
     /// A `/* … */` comment.
-    Block: string
+    Block(string),
 }
 
 LineItem :: struct {
-    text: string
-    ws: string
+    text: string,
+    ws: string,
 }
 
 /// Splits the whitespace/comment gap between two tokens into items.
 scan_gap :: fn(gap: string, items: ^List(Item)) needs Alloc {
-    i: usize = 0
-    ws_start: usize = 0
+    i: usize = 0;
+    ws_start: usize = 0;
     while i < gap.len {
-        b := gap[i]
+        b := gap[i];
         if b is '\n' {
-            items.push(.Nl)
-            i += 1
+            items.push(.Nl);
+            i += 1;
             ws_start = i
         } else if b is ';' {
-            items.push(.Semi)
-            i += 1
+            items.push(.Semi);
+            i += 1;
             ws_start = i
         } else if b is '/' and gap.get(i + 1) is '/' {
-            end := line_end(gap, i)
-            items.push(.Line(LineItem(text: trim_end(gap[i..end]), ws: gap[ws_start..i])))
-            i = end
+            end := line_end(gap, i);
+            items.push(.Line(LineItem(text: trim_end(gap[i..end]), ws: gap[ws_start..i])));
+            i = end;
             ws_start = i
         } else if b is '/' and gap.get(i + 1) is '*' {
-            depth := 1
-            j := i + 2
+            depth := 1;
+            j := i + 2;
             while depth > 0 and j < gap.len {
                 if gap[j] is '/' and gap.get(j + 1) is '*' {
-                    depth += 1
+                    depth += 1;
                     j += 2
                 } else if gap[j] is '*' and gap.get(j + 1) is '/' {
-                    depth -= 1
+                    depth -= 1;
                     j += 2
                 } else {
                     j += 1
                 }
             }
-            items.push(.Block(gap[i..j]))
-            i = j
+            items.push(.Block(gap[i..j]));
+            i = j;
             ws_start = i
         } else {
             i += 1
@@ -67,10 +67,10 @@ scan_gap :: fn(gap: string, items: ^List(Item)) needs Alloc {
 }
 
 /// What the previous item of the line was.
-Prev :: union {
-    None
-    Tok: usize
-    Other
+Prev :: enum {
+    None,
+    Tok(usize),
+    Other,
 }
 
 /// The answers of `would_merge` for the pairs of token texts seen so far: a file repeats
@@ -80,32 +80,32 @@ MergeCache :: hash_map.HashMap((string, string), bool)
 /// True if writing two tokens next to each other would lex differently.
 would_merge :: fn(a, b: string, cache: ^MergeCache) -> bool needs Alloc {
     if a.len is 0 or b.len is 0 { return false }
-    x := a[a.len - 1]
-    y := b[0]
-    glue :: "()[]{},;\"'`"
+    x := a[a.len - 1];
+    y := b[0];
+    glue :: "()[]{},;\"'`";
     if glue.index_of(x) is not null or glue.index_of(y) is not null { return false }
-    if known := cache.get((a, b)) { return known }
-    merges := lexes_apart(a, b)
-    cache.put((a, b), merges)
+    if known? := cache.get((a, b)) { return known }
+    merges := lexes_apart(a, b);
+    cache.put((a, b), merges);
     return merges
 }
 
 /// True unless `a` and `b`, written next to each other, lex as exactly these two tokens.
 lexes_apart :: fn(a, b: string) -> bool needs Alloc {
-    scratch := arena.new()
-    defer scratch.deinit()
+    scratch := arena.new();
+    defer scratch.deinit();
     with scratch.allocator() {
-        joined := list(u8)
-        joined.extend(a)
-        joined.extend(b)
-        diags := diag.diagnostics()
-        lexed := syntax.lex(0, joined.items, &diags)
-        first: string = ""
-        second: string = ""
-        count: usize = 0
+        joined := list(u8);
+        joined.extend(a);
+        joined.extend(b);
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
+        first: string = "";
+        second: string = "";
+        count: usize = 0;
         for t in lexed.tokens {
             if t.kind in (.Newline, .Eof) { continue }
-            piece := joined[t.span.lo..t.span.hi]
+            piece := joined[t.span.lo..t.span.hi];
             if count is 0 { first = piece }
             if count is 1 { second = piece }
             count += 1
@@ -118,18 +118,18 @@ lexes_apart :: fn(a, b: string) -> bool needs Alloc {
 /// it, beyond the last token: `- -` followed by `-x` must not become `---x`.
 merges_with_tail :: fn(out: []const u8, b: string) -> bool needs Alloc {
     if b.len is 0 or not is_punct_char(b[0]) { return false }
-    start := out.len
+    start := out.len;
     while start > 0 and out.len - start < 3 and is_punct_char(out[start - 1]) { start -= 1 }
-    tail := out[start..out.len]
+    tail := out[start..out.len];
     if tail.len < 2 { return false }
-    scratch := arena.new()
-    defer scratch.deinit()
+    scratch := arena.new();
+    defer scratch.deinit();
     with scratch.allocator() {
-        joined := list(u8)
-        joined.extend(tail)
-        joined.extend(b)
-        diags := diag.diagnostics()
-        lexed := syntax.lex(0, joined.items, &diags)
+        joined := list(u8);
+        joined.extend(tail);
+        joined.extend(b);
+        diags := diag.diagnostics();
+        lexed := syntax.lex(0, joined.items, &diags);
         for t in lexed.tokens {
             if usize(t.span.lo) is tail.len { return false }
             if usize(t.span.lo) < tail.len and usize(t.span.hi) > tail.len { return true }
@@ -145,17 +145,17 @@ is_punct_char :: fn(c: u8) -> bool => c in ('-', '+', '*', '/', '%', '<', '>', '
 /// unless the line is a pattern binding `.V(…) := …` (§2.8).
 continues_with_name :: fn(src: string, info: Info) -> bool {
     if info.text is not "." { return false }
-    c := src.get(info.hi) else return false
+    c := src.get(info.hi) or return false;
     return (c in 'a'..='z' or c in 'A'..='Z' or c is '_') and not syntax.line_binds(src[info.hi..])
 }
 
 /// True if the lexer joins the next line to a line ending in this token (§2.8).
 continues_line :: fn(info: Info) -> bool {
     if info.open or info.close { return false }
-    t := info.text
+    t := info.text;
     match t {
-        "is", "in", "and", "or", "else" => return true
-        ",", ";", "?", "!", "^", "@", "#", "...", "---" => return false
+        "is" => "in" => "and" => "or" => "else" => return true,
+        "," => ";" => "?" => "!" => "^" => "@" => "#" => "..." => "---" => return false,
         _ => {}
     }
     return "+-*/%<>&|~=:.\\".index_of(t[0]) is not null or t is "is not" or t is "not in"
@@ -168,25 +168,25 @@ continues_line :: fn(info: Info) -> bool {
 /// from each line's own indentation, which the formatter rewrites: the
 /// decision is the same for the source and for its formatted output.
 keeps_padding :: fn(src: string, prev: Info, cur: Info) -> bool {
-    op := cur.text in ("::", "=>")
+    op := cur.text in ("::", "=>");
     if not op and prev.text is not ":" { return false }
-    start := line_start(src, cur.lo)
-    end := line_end(src, cur.lo)
-    above: ?string = null
+    start := line_start(src, cur.lo);
+    end := line_end(src, cur.lo);
+    above: ?string = null;
     if start > 0 { above = last_line(src[0..start - 1]) }
-    below: ?string = null
+    below: ?string = null;
     if end < src.len {
-        rest := src[end + 1..]
+        rest := src[end + 1..];
         below = rest[0..line_end(rest, 0)]
     }
-    own := src[start..end]
-    own_indent := indent_of(own)
-    here := column(src, cur.lo)
-    col := if here > own_indent { here - own_indent } else { 0 }
-    if line := above {
+    own := src[start..end];
+    own_indent := indent_of(own);
+    here := column(src, cur.lo);
+    col := if here > own_indent { here - own_indent } else { 0 };
+    if line? := above {
         if aligned_with(line, col, op, cur.text) { return true }
     }
-    if line := below {
+    if line? := below {
         if aligned_with(line, col, op, cur.text) { return true }
     }
     return false
@@ -195,10 +195,10 @@ keeps_padding :: fn(src: string, prev: Info, cur: Info) -> bool {
 /// Whether `line` has the operator `text` (if `op`, else some token) in the column `col`,
 /// counted from its indentation, after a space.
 aligned_with :: fn(line: string, col: usize, op: bool, text: string) -> bool {
-    cut := source.char_offset(line, col + indent_of(line))
-    rest := line[cut..]
-    before := line[0..cut]
-    spaced := before.ends_with(" ") and not all_white(before)
+    cut := source.char_offset(line, col + indent_of(line));
+    rest := line[cut..];
+    before := line[0..cut];
+    spaced := before.ends_with(" ") and not all_white(before);
     if op { return spaced and rest.starts_with(text) }
     return spaced and starts_with_non_white(rest)
 }
@@ -206,23 +206,23 @@ aligned_with :: fn(line: string, col: usize, op: bool, text: string) -> bool {
 /// An open bracket during layout.
 Frame :: struct {
     /// The indentation of the line the bracket was opened on.
-    base: usize
+    base: usize,
     /// A `{` that does not start a `match` body.
-    plain: bool
+    plain: bool,
     /// A `(` or `[`.
-    paren: bool
+    paren: bool,
     /// Where the first token after the bracket on its line is, in the source
     /// and in the output (as columns). Continuation lines that were aligned
     /// to it in the source stay aligned to it.
-    visual: ?Visual
+    visual: ?Visual,
     /// A `{` on a line that starts with `if`, `when` or `else`: an `else` line
     /// right after its `}` continues the chain at the statement's indentation.
-    chain: bool
+    chain: bool,
 }
 
 Visual :: struct {
-    orig: usize
-    col: usize
+    orig: usize,
+    col: usize,
 }
 
 /// The first token among `items[from..]`.
@@ -235,130 +235,130 @@ next_tok :: fn(items: []const Item, from: usize) -> ?usize {
 
 /// Writes `src` out again with the layout rules; `toks` are its tokens.
 layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
-    infos := classify(src, toks)
-    defer infos.deinit()
-    bom := src.starts_with("\u{feff}")
-    base: usize = if bom { 3 } else { 0 }
+    infos := classify(src, toks);
+    defer infos.deinit();
+    bom := src.starts_with("\u{feff}");
+    base: usize = if bom { 3 } else { 0 };
 
-    items := list(Item)
-    defer items.deinit()
-    prev_end := base
+    items := list(Item);
+    defer items.deinit();
+    prev_end := base;
     for k in 0..infos.len {
-        info := infos[k]
-        scan_gap(src[prev_end..info.lo], &items)
-        items.push(.Tok(k))
+        info := infos[k];
+        scan_gap(src[prev_end..info.lo], &items);
+        items.push(.Tok(k));
         prev_end = info.hi
     }
-    scan_gap(src[prev_end..], &items)
+    scan_gap(src[prev_end..], &items);
 
-    merges: MergeCache = hash_map.hash_map((string, string), bool)
-    defer merges.deinit()
-    out := list(u8)
+    merges: MergeCache = hash_map.hash_map((string, string), bool);
+    defer merges.deinit();
+    out := list(u8);
     if bom { out.extend("\u{feff}") }
-    line_open := false
-    nl: usize = 0
-    prev: Prev = .None
+    line_open := false;
+    nl: usize = 0;
+    prev: Prev = .None;
     // For every open bracket, the indentation of the line it was opened on (its
     // "base") and whether it is a `{` that does not start a `match` body.
-    stack := list(Frame)
-    defer stack.deinit()
+    stack := list(Frame);
+    defer stack.deinit();
     // The base for brackets opened on the current line, and the stack depth
     // below which it was last lowered.
-    cur_base: usize = 0
-    min_len: usize = 0
+    cur_base: usize = 0;
+    min_len: usize = 0;
     // The previous line ends in a token after which the lexer joins the next line.
-    cont_next := false
+    cont_next := false;
     // The last token ended an item or element with `,` or `;`: a line starting with `.name`
     // after it is a new item, such as an arm of a case block, not a continuation.
-    item_ended := false
-    after_lbrace := false
+    item_ended := false;
+    after_lbrace := false;
     // The first token of the current line, and whether the previous token was
     // a `}` closing a `chain` block.
-    line_head: ?usize = null
-    after_chain := false
+    line_head: ?usize = null;
+    after_chain := false;
 
     for idx in 0..items.len {
-        item := items[idx]
+        item := items[idx];
         if item is .Nl {
-            nl += 1
+            nl += 1;
             continue
         }
-        close_tok := false
-        close_brace := false
+        close_tok := false;
+        close_brace := false;
         if .Tok(k) := item {
-            close_tok = infos[k].close
+            close_tok = infos[k].close;
             close_brace = close_tok and infos[k].text is "}"
         }
-        trailing := line_open and nl is 0 and item is .Line(_)
+        trailing := line_open and nl is 0 and item is .Line(_);
         if nl > 0 and line_open {
-            out.push('\n')
+            out.push('\n');
             if nl >= 2 and not after_lbrace and not close_brace { out.push('\n') }
             line_open = false
         }
-        nl = 0
-        first := not line_open
+        nl = 0;
+        first := not line_open;
         if first {
-            head := next_tok(items.items, idx)
-            line_head = head
-            indent: usize = 0
+            head := next_tok(items.items, idx);
+            line_head = head;
+            indent: usize = 0;
             if close_tok {
-                f := stack.pop()
-                after_chain = false
-                v: usize = 0
-                if fr := f {
-                    after_chain = fr.chain and close_brace
+                f := stack.pop();
+                after_chain = false;
+                v: usize = 0;
+                if fr? := f {
+                    after_chain = fr.chain and close_brace;
                     v = fr.base
                 }
-                cur_base = v
+                cur_base = v;
                 indent = v * 4
             } else {
-                cur_base = if stack.len > 0 { stack[stack.len - 1].base + 1 } else { 0 }
-                plain_ctx := stack.len is 0 or stack[stack.len - 1].plain
-                starts_cont := false
-                is_else := false
-                if h := head {
-                    starts_cont = infos[h].text in ("and", "or", "else") or (continues_with_name(src, infos[h]) and not item_ended)
+                cur_base = if stack.len > 0 { stack[stack.len - 1].base + 1 } else { 0 };
+                plain_ctx := stack.len is 0 or stack[stack.len - 1].plain;
+                starts_cont := false;
+                is_else := false;
+                if h? := head {
+                    starts_cont = infos[h].text in ("and", "or", "else") or (continues_with_name(src, infos[h]) and not item_ended);
                     is_else = infos[h].text is "else"
                 }
-                chain_else := after_chain and item is .Tok(_) and is_else
+                chain_else := after_chain and item is .Tok(_) and is_else;
                 // The first line of a block continues nothing, even when it starts with
                 // `.Name` (a variant).
-                continues := plain_ctx and not chain_else and not after_lbrace and (cont_next or starts_cont)
-                aligned: ?usize = null
+                continues := plain_ctx and not chain_else and not after_lbrace and (cont_next or starts_cont);
+                aligned: ?usize = null;
                 if stack.len > 0 {
-                    f := stack[stack.len - 1]
+                    f := stack[stack.len - 1];
                     if f.paren {
-                        if v := f.visual {
-                            if h := head {
+                        if v? := f.visual {
+                            if h? := head {
                                 if column(src, infos[h].lo) is v.orig { aligned = v.col }
                             }
                         }
                     }
                 }
-                level := cur_base
+                level := cur_base;
                 if continues { level += 1 }
-                indent = if col := aligned { col } else { level * 4 }
+                indent = if col? := aligned { col } else { level * 4 }
             }
-            min_len = stack.len
-            push_spaces(&out, indent)
-            line_open = true
+            min_len = stack.len;
+            push_spaces(&out, indent);
+            line_open = true;
             prev = .None
         } else if close_tok {
-            if f := stack.pop() {
-                after_chain = f.chain and close_brace
+            if f? := stack.pop() {
+                after_chain = f.chain and close_brace;
                 if stack.len < min_len {
-                    cur_base = f.base
+                    cur_base = f.base;
                     min_len = stack.len
                 }
             }
         }
-        lbrace := false
+        lbrace := false;
         match item {
             .Nl => {}
             .Semi => {
-                out.push(';')
-                prev = .Other
-                cont_next = false
+                out.push(';');
+                prev = .Other;
+                cont_next = false;
                 item_ended = true
             }
             .Line(l) => {
@@ -369,40 +369,40 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         out.push(' ')
                     }
                 }
-                out.extend(l.text)
+                out.extend(l.text);
                 prev = .Other
             }
             .Block(text) => {
-                prev_ta := false
+                prev_ta := false;
                 if .Tok(p) := prev { prev_ta = infos[p].ta }
                 if not first and not prev_ta { out.push(' ') }
                 // The output has LF line ends, also inside the comment.
-                str.replace(&out, text, "\r\n", "\n")
+                str.replace(&out, text, "\r\n", "\n");
                 prev = .Other
             }
             .Tok(k) => {
-                info := infos[k]
-                pad: usize = 1
-                space := false
+                info := infos[k];
+                pad: usize = 1;
+                space := false;
                 match prev {
                     .None => {}
                     .Tok(p) => {
-                        pinfo := infos[p]
-                        tight := pinfo.ta or info.tb
-                        gap := src[pinfo.hi..info.lo]
+                        pinfo := infos[p];
+                        tight := pinfo.ta or info.tb;
+                        gap := src[pinfo.hi..info.lo];
                         // A single space aligns an operator only when its neighbour's
                         // operator is in the same column too (`keeps_padding`).
-                        min_gap: usize = if info.text in ("::", "=>") { 1 } else { 2 }
+                        min_gap: usize = if info.text in ("::", "=>") { 1 } else { 2 };
                         if not tight and gap.len >= min_gap and only_spaces(gap) and keeps_padding(src, pinfo, info) {
                             // Columns of aligned declarations and match arms: the operator
                             // keeps its column, counted from the line's indentation, also
                             // where the text before it changed (`.R(a ,)` → `.R(a,)`).
-                            want := relative_column(src[line_start(src, info.lo)..info.lo])
-                            have := relative_column(last_line(out.items))
+                            want := relative_column(src[line_start(src, info.lo)..info.lo]);
+                            have := relative_column(last_line(out.items));
                             pad = if want > have { want - have } else { 1 }
                         }
                         // Words that touch in the source (`t.1u8`) stay together.
-                        glued := gap.len is 0 and is_word(pinfo.text[pinfo.text.len - 1]) and is_word(info.text[0])
+                        glued := gap.len is 0 and is_word(pinfo.text[pinfo.text.len - 1]) and is_word(info.text[0]);
                         space = not glued and (not tight or would_merge(pinfo.text, info.text, &merges) or merges_with_tail(out.items, info.text))
                     }
                     .Other => { space = not info.tb }
@@ -410,18 +410,18 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                 if space { push_spaces(&out, pad) }
                 if .Tok(p) := prev {
                     if stack.len > 0 {
-                        f := &stack[stack.len - 1]
+                        f := &stack[stack.len - 1];
                         if f.paren and f.visual is null and infos[p].open and not info.close {
                             f.visual = Visual(orig: column(src, info.lo), col: out_column(&out))
                         }
                     }
                 }
-                out.extend(info.text)
+                out.extend(info.text);
                 if info.open {
-                    brace := info.text is "{"
-                    chain := false
+                    brace := info.text is "{";
+                    chain := false;
                     if brace {
-                        if h := line_head { chain = infos[h].text in ("if", "when", "else") }
+                        if h? := line_head { chain = infos[h].text in ("if", "when", "else") }
                     }
                     stack.push(Frame(
                         base: cur_base,
@@ -431,10 +431,10 @@ layout :: fn(src: string, toks: []const Token) -> List(u8) needs Alloc {
                         chain: chain,
                     ))
                 }
-                cont_next = continues_line(info)
-                item_ended = info.text in (",", ";")
+                cont_next = continues_line(info);
+                item_ended = info.text in (",", ";");
                 if not info.close { after_chain = false }
-                lbrace = info.text is "{" and not info.ta
+                lbrace = info.text is "{" and not info.ta;
                 prev = .Tok(k)
             }
         }
@@ -450,7 +450,7 @@ is_word :: fn(c: u8) -> bool => c in 'a'..='z' or c in 'A'..='Z' or c in '0'..='
 
 /// The column after the text of a line, counted from the line's indentation.
 relative_column :: fn(line: string) -> usize {
-    n := source.char_count(line)
-    i := indent_of(line)
+    n := source.char_count(line);
+    i := indent_of(line);
     return if n > i { n - i } else { 0 }
 }

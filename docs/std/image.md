@@ -80,11 +80,11 @@ Fields:
 ### `Error`
 
 ```gamma
-Error :: union {
+Error :: enum {
     UnknownFormat
-    Malformed: usize
-    Unsupported: usize
-    Compressed: compress.Error
+    Malformed(usize)
+    Unsupported(usize)
+    Compressed(compress.Error)
     TooLarge
 }
 ```
@@ -105,7 +105,7 @@ Variants:
 ### `Format`
 
 ```gamma
-Format :: union {
+Format :: enum {
     Png
     Ppm
     Pgm

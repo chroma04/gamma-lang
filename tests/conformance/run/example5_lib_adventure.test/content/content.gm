@@ -3,38 +3,39 @@ w :: import "../world"
 
 /// Builds the haunted manor.
 pub manor :: fn() -> w.World needs Alloc {
-    g := w.world()
-    errdefer w.deinit(&g)
+    g := w.world();
+    errdefer w.deinit(&g);
 
-    cellar := w.add_room(&g, "Cellar", "Damp stone walls. A stair leads up.")
-    hall := w.add_room(&g, "Hall", "A draughty hall with a heavy oak door to the east.")
-    kitchen := w.add_room(&g, "Kitchen", "Copper pots hang over a cold hearth.")
-    garden := w.add_room(&g, "Garden", "Overgrown roses. A rope ladder climbs a tower to the north.")
-    tower := w.add_room(&g, "Tower", "Wind whistles through arrow slits.")
-    library := w.add_room(&g, "Library", "Shelves of mouldering books.")
-    vault := w.add_room(&g, "Vault", "Gold glitters in the dark.")
+    cellar := w.add_room(&g, "Cellar", "Damp stone walls. A stair leads up.");
+    hall := w.add_room(&g, "Hall", "A draughty hall with a heavy oak door to the east.");
+    kitchen := w.add_room(&g, "Kitchen", "Copper pots hang over a cold hearth.");
+    garden := w.add_room(&g, "Garden", "Overgrown roses. A rope ladder climbs a tower to the north.");
+    tower := w.add_room(&g, "Tower", "Wind whistles through arrow slits.");
+    library := w.add_room(&g, "Library", "Shelves of mouldering books.");
+    vault := w.add_room(&g, "Vault", "Gold glitters in the dark.");
 
-    w.link(&g, cellar, .Up, hall)
-    w.link(&g, hall, .W, kitchen)
-    w.link(&g, hall, .N, library)
-    w.link(&g, kitchen, .S, garden)
-    w.link(&g, garden, .Up, tower)
-    w.link(&g, hall, .E, vault)
-    w.lock(&g, hall, .E)
+    w.link(&g, cellar, .Up, hall);
+    w.link(&g, hall, .W, kitchen);
+    w.link(&g, hall, .N, library);
+    w.link(&g, kitchen, .S, garden);
+    w.link(&g, garden, .Up, tower);
+    w.link(&g, hall, .E, vault);
+    w.lock(&g, hall, .E);
 
-    lamp := w.add_item(&g, w.Item(name: "lamp", desc: "A brass oil lamp.", weight: 3))
-    key := w.add_item(&g, w.Item(name: "key", desc: "An iron key.", weight: 1))
-    bread := w.add_item(&g, w.Item(name: "bread", desc: "A stale loaf.", weight: 2))
-    book := w.add_item(&g, w.Item(name: "book", desc: "A leather-bound diary.", weight: 4))
-    anvil := w.add_item(&g, w.Item(name: "anvil", desc: "Far too heavy.", weight: 90, takeable: false))
-    gold := w.add_item(&g, w.Item(name: "gold", desc: "A pile of coins.", weight: 8))
+    lamp := w.add_item(&g, w.Item(name: "lamp", desc: "A brass oil lamp.", weight: 3));
+    key := w.add_item(&g, w.Item(name: "key", desc: "An iron key.", weight: 1));
+    bread := w.add_item(&g, w.Item(name: "bread", desc: "A stale loaf.", weight: 2));
+    book := w.add_item(&g, w.Item(name: "book", desc: "A leather-bound diary.", weight: 4));
+    anvil := w.add_item(&g, w.Item(name: "anvil", desc: "Far too heavy.", weight: 90, takeable: false));
+    gold := w.add_item(&g, w.Item(name: "gold", desc: "A pile of coins.", weight: 8));
 
-    w.place(&g, lamp, cellar)
-    w.place(&g, bread, kitchen)
-    w.place(&g, key, tower)
-    w.place(&g, book, library)
-    w.place(&g, anvil, garden)
-    w.place(&g, gold, vault)
-    g.here = cellar
+    w.place(&g, lamp, cellar);
+    w.place(&g, bread, kitchen);
+    w.place(&g, key, tower);
+    w.place(&g, book, library);
+    w.place(&g, anvil, garden);
+    w.place(&g, gold, vault);
+    g.here = cellar;
     return g
 }
+// syntax: revised

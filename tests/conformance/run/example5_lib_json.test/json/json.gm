@@ -17,3 +17,4 @@ pub kind :: value.kind
 pub buffer :: printer.buffer
 pub compact :: printer.compact
 pub pretty :: printer.pretty
+// syntax: revised

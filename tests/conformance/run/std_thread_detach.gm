@@ -4,8 +4,8 @@
 thread :: import "std/thread"
 
 Job :: struct {
-    wg: thread.WaitGroup
-    sum: u64
+    wg: thread.WaitGroup,
+    sum: u64,
 }
 
 work :: fn(j: ^Job) needs Sys {
@@ -19,35 +19,36 @@ forever :: fn(j: ^Job) needs Sys {
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    j := Job(wg: thread.wait_group(), sum: 0)
-    j.wg.add(8)
+    j := Job(wg: thread.wait_group(), sum: 0);
+    j.wg.add(8);
     for i in 0..8 {
-        t := try thread.spawn(work, &j)
+        t := try thread.spawn(work, &j);
         thread.detach(t)
     }
-    j.wg.wait()
-    print("detached threads added up to {}\n", j.sum)
+    j.wg.wait();
+    print("detached threads added up to {}\n", j.sum);
 
     // Detach right after spawning, as often as a table slot gets reused.
-    k := Job(wg: thread.wait_group(), sum: 0)
+    k := Job(wg: thread.wait_group(), sum: 0);
     for round in 0..50 {
-        k.wg.add(1)
-        thread.detach(try thread.spawn(work, &k))
+        k.wg.add(1);
+        thread.detach(try thread.spawn(work, &k));
         k.wg.wait()
     }
-    print("after 50 rounds: {}\n", k.sum)
+    print("after 50 rounds: {}\n", k.sum);
 
     // Joined and detached threads together.
-    m := Job(wg: thread.wait_group(), sum: 0)
-    m.wg.add(2)
-    a := try thread.spawn(work, &m)
-    b := try thread.spawn(work, &m)
-    thread.detach(a)
-    b.join()
-    m.wg.wait()
-    print("mixed: {}\n", m.sum)
+    m := Job(wg: thread.wait_group(), sum: 0);
+    m.wg.add(2);
+    a := try thread.spawn(work, &m);
+    b := try thread.spawn(work, &m);
+    thread.detach(a);
+    b.join();
+    m.wg.wait();
+    print("mixed: {}\n", m.sum);
 
     // This one is still running when main returns.
-    thread.detach(try thread.spawn(forever, &m))
+    thread.detach(try thread.spawn(forever, &m));
     print("main returns\n")
 }
+// syntax: revised

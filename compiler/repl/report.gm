@@ -1,5 +1,5 @@
 //! Output of the REPL: diagnostics relative to the input and trap reports.
-
+// syntax: revised
 arena :: import "std/arena"
 diag :: import "../diag"
 interp :: import "../interp"
@@ -14,51 +14,51 @@ SENTINEL :: "@@gamma-repl-replay-done@@"
 /// input; errors elsewhere in the source are shown against the whole text; other
 /// warnings are left out.
 render_region :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
-    a := arena.new()
-    defer a.deinit()
-    text := with a.allocator() { region_text(sm, diags, file, lo, input, format) }
+    a := arena.new();
+    defer a.deinit();
+    text := with a.allocator() { region_text(sm, diags, file, lo, input, format) };
     return dupe(text)
 }
 
 region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, file: source.FileId, lo: u32, input: string, format: diag.Format) -> string needs Alloc {
-    hi := lo + input.len.to(u32)
-    view := source.source_map()
-    _ = view.add("<repl>", input)
-    _ = view.add("<session>", sm.file(file).text)
+    hi := lo + input.len.to(u32);
+    view := source.source_map();
+    _ = view.add("<repl>", input);
+    _ = view.add("<session>", sm.file(file).text);
     // Stable order by position.
-    order := list(usize)
+    order := list(usize);
     for i in 0..diags.list.len {
-        k := (diags.list[i].span.file, diags.list[i].span.lo)
-        at := order.len
+        k := (diags.list[i].span.file, diags.list[i].span.lo);
+        at := order.len;
         while at > 0 {
-            p := diags.list[order[at - 1]].span
+            p := diags.list[order[at - 1]].span;
             if (p.file, p.lo) <= k { break }
             at -= 1
         }
         order.insert(at, i)
     }
-    out := list(u8)
+    out := list(u8);
     for i in order {
-        d := &diags.list[i]
+        d := &diags.list[i];
         if d.span is source.DUMMY or d.span.file is not file {
             if d.severity is .Error { diag.render(sm, d, format, &out) }
             continue
         }
-        inside := (d.span.lo >= lo or d.span.hi > lo) and d.span.lo <= hi
+        inside := (d.span.lo >= lo or d.span.hi > lo) and d.span.lo <= hi;
         if not inside and d.severity is not .Error { continue }
-        labels := list(diag.Label)
+        labels := list(diag.Label);
         for l in d.labels {
-            if s := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
+            if s? := remap(l.span, file, lo, hi, input.len, inside) { labels.push(diag.Label(span: s, message: l.message)) }
         }
         nd := diag.Diagnostic(
             severity: d.severity,
             message: d.message,
-            span: remap(d.span, file, lo, hi, input.len, inside) else source.DUMMY,
+            span: remap(d.span, file, lo, hi, input.len, inside) or source.DUMMY,
             labels: labels,
             notes: d.notes,
             fixes: d.fixes,
             code: d.code,
-        )
+        );
         diag.render(&view, &nd, format, &out)
     }
     return out.items
@@ -68,8 +68,8 @@ region_text :: fn(sm: ^const source.SourceMap, diags: ^const diag.Diagnostics, f
 remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, inside: bool) -> ?source.Span {
     if s is source.DUMMY or s.file is not file { return null }
     if inside {
-        a := s.lo.max(lo)
-        b := s.hi.min(hi + 1).max(a)
+        a := s.lo.max(lo);
+        b := s.hi.min(hi + 1).max(a);
         return source.Span(file: 0, lo: a - lo, hi: (b - lo).min(input_len.to(u32)))
     }
     return source.Span(file: 1, lo: s.lo, hi: s.hi)
@@ -77,15 +77,15 @@ remap :: fn(s: source.Span, file: source.FileId, lo, hi: u32, input_len: usize, 
 
 /// The report for a trap that happened at `t.span` while running the program of `c`.
 trap_report :: fn(c: ^const Compiled, t: ^const interp.Trap) -> string needs Alloc {
-    out := list(u8)
-    out.write("trap: {}\n", t.message)
-    span := t.span
+    out := list(u8);
+    out.write("trap: {}\n", t.message);
+    span := t.span;
     if span is source.DUMMY { return out.items }
-    f := c.sm.file(span.file)
-    at := f.line_col(span.lo)
+    f := c.sm.file(span.file);
+    at := f.line_col(span.lo);
     if span.file is c.file and span.lo >= c.lo and span.lo <= c.lo + c.input.len.to(u32) {
-        start := c.sm.file(c.file).line_col(c.lo)
-        col := if at.line is start.line { at.col + 1 - start.col } else { at.col }
+        start := c.sm.file(c.file).line_col(c.lo);
+        col := if at.line is start.line { at.col + 1 - start.col } else { at.col };
         out.write("  at <repl>:{}:{}\n", at.line - start.line + 1, col)
     } else if span.file is not c.file {
         out.write("  at {}:{}:{}\n", f.path, at.line, at.col)

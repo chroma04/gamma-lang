@@ -30,7 +30,7 @@
 //! preceded by a line `==> FILE <==` on both streams. The exit status is 1 if a file has
 //! errors, 2 for a usage error or a file that cannot be read; `run` ends with the
 //! program's status, and `test` and `bench` with 1 if a test fails.
-
+// syntax: revised
 arena :: import "std/arena"
 ast :: import "./ast"
 check :: import "./check"
@@ -101,10 +101,10 @@ options:
 
 /// The usage text: the commands, the options of `driver.OPTIONS` and the environment.
 usage :: fn() -> string needs Alloc {
-    out := list(u8)
-    out.extend(USAGE_HEAD)
-    driver.options_help(&out)
-    out.extend(USAGE_ENVIRONMENT)
+    out := list(u8);
+    out.extend(USAGE_HEAD);
+    driver.options_help(&out);
+    out.extend(USAGE_ENVIRONMENT);
     return out.items
 }
 
@@ -139,38 +139,38 @@ libc :: foreign "c" {
 
 main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
     // Zeroed blocks of this size come from fresh pages: they cost memory only as they are used.
-    p := libc.calloc(1, COMPILER_STACK) else {
-        compiler_main()
+    p := libc.calloc(1, COMPILER_STACK) or {
+        compiler_main();
         return
-    }
-    defer libc.free(p)
-    sched := fiber.scheduler()
-    defer sched.deinit()
+    };
+    defer libc.free(p);
+    sched := fiber.scheduler();
+    defer sched.deinit();
     with &sched on p[0..COMPILER_STACK] {
-        compiler_main()
+        compiler_main();
         fiber.Sched.join()
     }
 }
 
 compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
-    args := Env.args()
-    check_arguments_are_text(args)
+    args := Env.args();
+    check_arguments_are_text(args);
     if run_standalone_command(args) { return }
-    command := args.get(1) else ""
-    opts := driver.Options(command: command_named(command), target: load.host_target(), lint: lint.options())
+    command := args.get(1) or "";
+    opts := driver.Options(command: command_named(command), target: load.host_target(), lint: lint.options());
     // Benchmarks are about speed: compiled without checks, unless asked otherwise.
     if opts.command is .Bench { opts.mode = .Fast }
-    files := list(string)
-    defer files.deinit()
+    files := list(string);
+    defer files.deinit();
     if not read_options(args, &opts, &files) {
-        Out.write(usage())
+        Out.write(usage());
         return
     }
     if opts.command is .Lint and opts.lint.rules {
-        linting.list_rules()
+        linting.list_rules();
         return
     }
-    check_input_files(opts.command, files.items)
+    check_input_files(opts.command, files.items);
     process_files(files.items, opts)
 }
 
@@ -178,14 +178,14 @@ compiler_main :: fn() needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + R
 /// manager, `repl`, help and version) and asks for them. Returns whether it did the work
 /// of the command line, which then needs nothing more.
 run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock + Env + Err + Fs + In + Out + Proc + Rand + Sys {
-    command := args.get(1) else ""
+    command := args.get(1) or "";
     if command is "fmt" { Env.exit(fmt.command(args[2..])) }
-    if topic := help_topic(args) {
+    if topic? := help_topic(args) {
         if pkg.is_package_command(topic) or topic is "packages" {
-            print("{}\n{}", usage(), pkg.USAGE)
+            print("{}\n{}", usage(), pkg.USAGE);
             return true
         }
-        help := [1]string("--help")
+        help := [1]string("--help");
         if topic is "doc" { Env.exit(doc.command(help[..])) }
         if topic is "fmt" { Env.exit(fmt.command(help[..])) }
         if topic is "primer" { Env.exit(manual.primer_command(help[..])) }
@@ -193,11 +193,11 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
     }
     if pkg.is_package_command(command) { Env.exit(pkg.run_command("gamma", command, args[2..])) }
     if command in ("help", "--help", "-h") {
-        Out.write(usage())
+        Out.write(usage());
         return true
     }
     if command in ("version", "--version") {
-        print("gamma {}\n", VERSION)
+        print("gamma {}\n", VERSION);
         return true
     }
     if command is "doc" { Env.exit(doc.command(args[2..])) }
@@ -205,7 +205,7 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
     if command is "spec" { Env.exit(manual.spec_command(args[2..])) }
     if command is "lsp" {
         if args.len > 2 and args[2] in ("--help", "-h") {
-            Out.write(usage())
+            Out.write(usage());
             return true
         }
         // `--worker`: the server itself, which `gamma lsp` runs and restarts after a crash.
@@ -216,13 +216,13 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
     if command is "repl" {
         match repl.parse_options(args[2..]) {
             .Help => {
-                Out.write(usage())
+                Out.write(usage());
                 return true
             }
-            .Bad(message) => usage_error(message)
+            .Bad(message) => usage_error(message),
             .Run(o) => {
-                ro := o
-                ro.version = VERSION
+                ro := o;
+                ro.version = VERSION;
                 Env.exit(repl.command_run(ro))
             }
         }
@@ -233,51 +233,51 @@ run_standalone_command :: fn(args: []const string) -> bool needs Alloc + Clock +
 /// The command that `name` names, or a usage error.
 command_named :: fn(name: string) -> driver.Command needs Alloc + Env + Err {
     return match name {
-        "lex" => .Lex
-        "parse" => .Parse
-        "modules" => .Modules
-        "decls" => .Decls
-        "tir" => .Tir
-        "lir" => .Lir
-        "check" => .Check
-        "lint" => .Lint
-        "fix" => .Fix
-        "migrate" => .Migrate
-        "build" => .Build
-        "run" => .Run
-        "test" => .Test
-        "bench" => .Bench
-        "" => usage_error("missing command")
-        _ => usage_error(str.format("unknown command `{}`", name))
+        "lex" => .Lex,
+        "parse" => .Parse,
+        "modules" => .Modules,
+        "decls" => .Decls,
+        "tir" => .Tir,
+        "lir" => .Lir,
+        "check" => .Check,
+        "lint" => .Lint,
+        "fix" => .Fix,
+        "migrate" => .Migrate,
+        "build" => .Build,
+        "run" => .Run,
+        "test" => .Test,
+        "bench" => .Bench,
+        "" => usage_error("missing command"),
+        _ => usage_error(str.format("unknown command `{}`", name)),
     }
 }
 
 /// Reads the arguments after the command into `opts` and the input files. Returns false
 /// if help was asked for.
 read_options :: fn(args: []const string, opts: ^driver.Options, files: ^List(string)) -> bool needs Alloc + Env + Err + Sys {
-    i: usize = 2
+    i: usize = 2;
     while i < args.len {
-        a := args[i]
+        a := args[i];
         // What follows the file of `gamma run` is the program's.
         if opts.command is .Run and files.len > 0 {
-            opts.program_args = args[i..]
+            opts.program_args = args[i..];
             break
         }
         if a in ("--help", "-h") { return false }
         match driver.scan(args, i, false) {
             .Found(hit) => {
-                apply_option(opts, hit)
-                i = hit.next
+                apply_option(opts, hit);
+                i = hit.next;
                 continue
             }
-            .Bad(message) => usage_error(message)
+            .Bad(message) => usage_error(message),
             .Other => {}
         }
-        i += 1
+        i += 1;
         if opts.command is .Lint {
             match lint.parse_arg(&opts.lint, a) {
-                .Yes => continue
-                .Bad(message) => usage_error(message)
+                .Yes => continue,
+                .Bad(message) => usage_error(message),
                 .No => {}
             }
         }
@@ -289,10 +289,10 @@ read_options :: fn(args: []const string, opts: ^driver.Options, files: ^List(str
 
 /// Sets what the option `hit` stands for.
 apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + Err + Sys {
-    value := hit.value else ""
+    value := hit.value or "";
     match hit.id {
         .Mode => {
-            opts.mode = driver.mode_of(value)
+            opts.mode = driver.mode_of(value);
             opts.mode_given = true
         }
         .DiagFormat => { opts.format = driver.format_of(value) }
@@ -302,7 +302,7 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
             opts.target_triple = value
         }
         .DebugInfo => {
-            opts.debug_info = true
+            opts.debug_info = true;
             opts.debug_info_given = true
         }
         .Out => { opts.out = value }
@@ -315,19 +315,19 @@ apply_option :: fn(opts: ^driver.Options, hit: driver.Hit) needs Alloc + Env + E
         .Timeout => { opts.timeout = parse_timeout(value) }
         .Time => { opts.time = true }
         .Coverage => {
-            opts.coverage = true
-            if file := hit.value { opts.coverage_file = file }
+            opts.coverage = true;
+            if file? := hit.value { opts.coverage_file = file }
         }
         .Backend => {
             if value is "interp" and opts.command not in (.Run, .Test, .Bench) { usage_error("`--backend=interp` is supported by `run`, `test` and `bench` only: the other commands use the C back end") }
             opts.interp = value is "interp"
         }
-        .RunTest => { opts.run_test = str.parse_int(usize, value) else usage_error(str.format("`--run-test` needs a number, not `{}`", value)) }
+        .RunTest => { opts.run_test = str.parse_int(usize, value) or usage_error(str.format("`--run-test` needs a number, not `{}`", value)) }
         .Offline => { opts.offline = true }
         .Locked => { opts.locked = true }
         .Profile => { opts.profile = value }
         // Options of `repl` alone, and of `lint`, which `lint.parse_arg` reads.
-        .Quiet, .Lint => {}
+        .Quiet => .Lint => {}
     }
 }
 
@@ -340,18 +340,18 @@ check_input_files :: fn(command: driver.Command, files: []const string) needs Al
 
 /// Runs the command on each file. The exit status is that of the first file that fails.
 process_files :: fn(files: []const string, opts: driver.Options) needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    status: u8 = 0
+    status: u8 = 0;
     for path in files {
         if files.len > 1 {
-            print("==> {} <==\n", path)
+            print("==> {} <==\n", path);
             eprint("==> {} <==\n", path)
         }
         match process_file(path, opts) {
             !_ => {
-                eprint("gamma: cannot read `{}`\n", path)
+                eprint("gamma: cannot read `{}`\n", path);
                 status = 2
             }
-            code => {
+            code! => {
                 if status is 0 { status = code }
             }
         }
@@ -362,13 +362,13 @@ process_files :: fn(files: []const string, opts: driver.Options) needs Alloc + C
 /// The number of tests to run at once: `--jobs=n`, where 0 means one per processor.
 parse_jobs :: fn(text: string) -> usize needs Alloc + Env + Err + Sys {
     if str.contains(text, "_") { usage_error(str.format("`--jobs` needs a number, not `{}`", text)) }
-    n := str.parse_int(usize, text) else usage_error(str.format("`--jobs` needs a number, not `{}`", text))
+    n := str.parse_int(usize, text) or usage_error(str.format("`--jobs` needs a number, not `{}`", text));
     return if n is 0 { usize(thread.cpu_count()) } else { n }
 }
 
 /// The time limit of a test: `--timeout=seconds`, a positive number.
 parse_timeout :: fn(text: string) -> f64 needs Alloc + Env + Err {
-    seconds := if str.contains(text, "_") { 0.0 } else { str.parse_float(f64, text) else 0.0 }
+    seconds := if str.contains(text, "_") { 0.0 } else { str.parse_float(f64, text) or 0.0 };
     if seconds > 0.0 and seconds < 1e9 { return seconds }
     usage_error(str.format("`--timeout` needs a positive number of seconds, not `{}`", text))
 }
@@ -376,21 +376,21 @@ parse_timeout :: fn(text: string) -> f64 needs Alloc + Env + Err {
 /// Reports a usage error for an argument of gamma itself that is not valid UTF-8. What
 /// follows the file of `gamma run` belongs to the program, which receives it as it is.
 check_arguments_are_text :: fn(args: []const string) needs Alloc + Env + Err {
-    command := args.get(1) else return
-    i: usize = 1
+    command := args.get(1) or return;
+    i: usize = 1;
     while i < args.len {
-        a := args[i]
+        a := args[i];
         if not a.utf8_valid() {
             usage_error(str.format("argument {} is not valid UTF-8", i))
         }
-        i += 1
+        i += 1;
         if command is "run" and i > 2 and not a.starts_with("-") { break }
     }
 }
 
 /// The command whose help `gamma help COMMAND` or `gamma COMMAND --help` asks for.
 help_topic :: fn(args: []const string) -> ?string {
-    command := args.get(1) else return null
+    command := args.get(1) or return null;
     if command is "help" { return args.get(2) }
     for a in args[2..] {
         if a in ("--help", "-h") { return command }
@@ -399,18 +399,18 @@ help_topic :: fn(args: []const string) -> ?string {
 }
 
 usage_error :: fn(message: string) -> never needs Alloc + Env + Err {
-    eprint("gamma: {}\n\n", message)
-    Err.write(usage())
+    eprint("gamma: {}\n\n", message);
+    Err.write(usage());
     Env.exit(2)
 }
 
 /// Runs the command on one file and prints its output and diagnostics. Returns the exit
 /// status for the file: 0 if it had no errors.
 process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    opts := in_opts
+    opts := in_opts;
     if opts.command in (.Check, .Build, .Run, .Test, .Bench, .Lint, .Fix, .Migrate) {
-        apply_build_settings(path, &opts) else e => {
-            eprint("gamma: {}\n", e)
+        apply_build_settings(path, &opts) or e => {
+            eprint("gamma: {}\n", e);
             return 1
         }
     }
@@ -420,25 +420,25 @@ process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Al
         return lint_or_fix(path, opts)
     }
     if opts.command not in (.Lex, .Parse) { return load_program(path, opts) }
-    text := try fs.read_all(path)
-    defer free(text)
-    a := arena.new()
-    defer a.deinit()
+    text := try fs.read_all(path);
+    defer free(text);
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        id := sm.add(path, text)
-        diags := diag.diagnostics()
-        lexed := if opts.recover { syntax.lex_recovering(id, text, &diags) } else { syntax.lex(id, text, &diags) }
-        out := list(u8)
+        sm := source.source_map();
+        id := sm.add(path, text);
+        diags := diag.diagnostics();
+        lexed := if opts.recover { syntax.lex_recovering(id, text, &diags) } else { syntax.lex(id, text, &diags) };
+        out := list(u8);
         if opts.command is .Lex {
             syntax.dump_tokens(sm.file(id), lexed.tokens.items, &out)
         } else {
-            next_id: ast.NodeId = 0
-            tree := parse.parse_file(id, &lexed, &next_id, &diags)
+            next_id: ast.NodeId = 0;
+            tree := parse.parse_file(id, &lexed, &next_id, &diags);
             if opts.dump { ast.dump_file(&tree, &out) }
         }
-        Out.write(out.items)
-        render(&sm, &diags, opts.format)
+        Out.write(out.items);
+        render(&sm, &diags, opts.format);
         return if diags.has_errors() { 1 } else { 0 }
     }
 }
@@ -447,47 +447,47 @@ process_file :: fn(path: string, in_opts: driver.Options) -> IoError!u8 needs Al
 /// its `gamma.toml` and the selected profile) under the command line: an option given
 /// there wins.
 apply_build_settings :: fn(input: string, opts: ^driver.Options) -> string!() needs Alloc + Fs {
-    settings := (try pkg.root_settings(input, opts.profile)) else return
+    settings := (try pkg.root_settings(input, opts.profile)) or return;
     if not opts.mode_given {
-        if m := settings.mode {
+        if m? := settings.mode {
             opts.mode = match m {
-                .Debug => driver.Mode.Debug
-                .Checked => driver.Mode.Checked
-                .Safe => driver.Mode.Safe
-                .Fast => driver.Mode.Fast
+                .Debug => driver.Mode.Debug,
+                .Checked => driver.Mode.Checked,
+                .Safe => driver.Mode.Safe,
+                .Fast => driver.Mode.Fast,
             }
         }
     }
     if not opts.debug_info_given {
-        if d := settings.debug_info { opts.debug_info = d }
+        if d? := settings.debug_info { opts.debug_info = d }
     }
-    opts.manifest_cflags = settings.cflags else empty_slice(string)
-    opts.manifest_ldflags = settings.ldflags else empty_slice(string)
+    opts.manifest_cflags = settings.cflags or empty_slice(string);
+    opts.manifest_ldflags = settings.ldflags or empty_slice(string);
     return
 }
 
 /// Fetches the dependencies of the package that holds `input` and tells the loader where
 /// they are. Returns what the packages add to a native build, or `null` after an error.
 prepare_packages :: fn(input: string, opts: driver.Options, l: ^load.Loader) -> ?pkg.Extras needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    p := pkg.prepare_build(input, pkg.Options(offline: opts.offline, locked: opts.locked), opts.profile) else return null
-    l.resolution = p.resolution
+    p := pkg.prepare_build(input, pkg.Options(offline: opts.offline, locked: opts.locked), opts.profile) or return null;
+    l.resolution = p.resolution;
     return p.extras
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
 render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
-    out := list(u8)
-    diags.sort()
+    out := list(u8);
+    diags.sort();
     for d in diags.list { diag.render(sm, &d, format, &out) }
-    Err.write(out.items)
+    Err.write(out.items);
     diags.list.clear()
 }
 
 /// `lint` and `fix`: they load the program themselves, once for each round of fixes.
 lint_or_fix :: fn(path: string, opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    std := driver.std_root()
-    packages := pkg.Options(offline: opts.offline, locked: opts.locked)
-    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target)
+    std := driver.std_root();
+    packages := pkg.Options(offline: opts.offline, locked: opts.locked);
+    setup := fix.Setup(std: std, core: driver.core_root(std), mode: driver.mode_name(opts.mode), recover: opts.recover, format: opts.format, packages: packages, profile: opts.profile, target: opts.target);
     if opts.command is .Fix { return fix.command(path, setup) }
     if opts.command is .Migrate { return migrate.command(path, setup) }
     return linting.command(path, &opts.lint, setup)
@@ -496,79 +496,79 @@ lint_or_fix :: fn(path: string, opts: driver.Options) -> u8 needs Alloc + Clock 
 /// The commands that load a program: loads the program rooted at `root`, runs the
 /// command on it and prints its output and diagnostics. Returns the exit status.
 load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + Clock + Env + Err + Fs + Out + Proc + Rand + Sys {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source.source_map()
-        diags := diag.diagnostics()
-        next_id: ast.NodeId = 0
-        std := driver.std_root()
-        opts := in_opts
+        sm := source.source_map();
+        diags := diag.diagnostics();
+        next_id: ast.NodeId = 0;
+        std := driver.std_root();
+        opts := in_opts;
         // The C toolchain and the target it compiles for, before anything is loaded.
         if opts.command in (.Check, .Build, .Run, .Test, .Bench) {
-            driver.new_session(&opts)
+            driver.new_session(&opts);
             if opts.command is .Run and driver.refuse_freestanding(&opts, "run") { return 1 }
             if opts.command is .Test and driver.refuse_freestanding(&opts, "test") { return 1 }
             if opts.command is .Bench and driver.refuse_freestanding(&opts, "bench") { return 1 }
             if opts.command is .Build {
-                if e := opts.toolchain_error {
-                    eprint("gamma: {}\n", e)
+                if e? := opts.toolchain_error {
+                    eprint("gamma: {}\n", e);
                     return 1
                 }
             }
         }
-        l := load.loader(&sm, &diags, &next_id, std, opts.recover)
-        l.target = opts.target
-        root := input
+        l := load.loader(&sm, &diags, &next_id, std, opts.recover);
+        l.target = opts.target;
+        root := input;
         if opts.command in (.Check, .Build, .Run, .Test, .Bench) {
-            opts.extras = prepare_packages(input, opts, &l) else return 1
-            if opts.command is .Build and opts.target.os is "Freestanding" and not pkg.is_empty(&(opts.extras else pkg.extras())) {
-                eprint("gamma: a program for a freestanding target builds to an object file only, so the C sources and libraries of its packages are not linked in; link them with the object yourself\n")
+            opts.extras = prepare_packages(input, opts, &l) or return 1;
+            if opts.command is .Build and opts.target.os is "Freestanding" and not pkg.is_empty(&(opts.extras or pkg.extras())) {
+                eprint("gamma: a program for a freestanding target builds to an object file only, so the C sources and libraries of its packages are not linked in; link them with the object yourself\n");
                 return 1
             }
         }
         // `--package=name`: the dependency's root module stands in for the input, and its
         // own dependencies resolve through this package's graph.
-        if name := opts.package {
-            package_root := pkg.find_root(input) else {
-                eprint("gamma: `--package` needs the input to be in a package (a directory with a `gamma.toml`)\n")
+        if name? := opts.package {
+            package_root := pkg.find_root(input) or {
+                eprint("gamma: `--package` needs the input to be in a package (a directory with a `gamma.toml`)\n");
                 return 2
-            }
-            root = pkg.dependency_dir(package_root, l.resolution, name) else e => {
-                eprint("gamma: {}\n", e)
+            };
+            root = pkg.dependency_dir(package_root, l.resolution, name) or e => {
+                eprint("gamma: {}\n", e);
                 return 2
             }
         }
         if opts.command is .Modules {
-            if graph := l.load_modules(root) { Out.write(graph) }
-            render(&sm, &diags, opts.format)
+            if graph? := l.load_modules(root) { Out.write(graph) }
+            render(&sm, &diags, opts.format);
             return if diags.has_errors() { 1 } else { 0 }
         }
-        status: u8 = 0
+        status: u8 = 0;
         if l.load_core(driver.core_root(std), driver.mode_name(opts.mode)) {
-            s := sema.sema(&l)
-            check.install(&s)
-            s.resolve_ambient()
-            if m := l.load_root(root) {
+            s := sema.sema(&l);
+            check.install(&s);
+            s.resolve_ambient();
+            if m? := l.load_root(root) {
                 // Their tests are found even if nothing imports them.
                 if opts.all { load.load_package_modules(&l, m) }
-                s.resolve_declarations()
+                s.resolve_declarations();
                 if opts.command is .Decls {
-                    check.check_consts(&s)
+                    check.check_consts(&s);
                     Out.write(s.decl_dump())
                 } else {
                     // `tir` checks a root without `main` as a library, with its tests, as
                     // `gamma tir` does; `test` and `bench` check the tests.
-                    tests := opts.command in (.Test, .Bench) or (opts.command in (.Tir, .Lir) and l.lookup(m, "main") is null)
-                    check.check_program(&s, m, tests)
-                    errors := diags.has_errors()
+                    tests := opts.command in (.Test, .Bench) or (opts.command in (.Tir, .Lir) and l.lookup(m, "main") is null);
+                    check.check_program(&s, m, tests);
+                    errors := diags.has_errors();
                     // The diagnostics of checking come first, then what the back end says.
-                    render(&sm, &diags, opts.format)
+                    render(&sm, &diags, opts.format);
                     if errors { return 1 }
                     match opts.command {
-                        .Test, .Bench => { status = testing.run(&s, root, opts) }
-                        .Tir => Out.write(check.tir_dump(&s))
-                        .Lir => Out.write(lir.program_dump(&s))
+                        .Test => .Bench => { status = testing.run(&s, root, opts) }
+                        .Tir => Out.write(check.tir_dump(&s)),
+                        .Lir => Out.write(lir.program_dump(&s)),
                         .Build => {
                             if not driver.build(&s, m, root, opts) { status = 1 }
                         }
@@ -579,7 +579,7 @@ load_program :: fn(input: string, in_opts: driver.Options) -> u8 needs Alloc + C
             }
         }
         if diags.has_errors() and status is 0 { status = 1 }
-        render(&sm, &diags, opts.format)
+        render(&sm, &diags, opts.format);
         return status
     }
 }

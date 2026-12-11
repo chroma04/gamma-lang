@@ -7,18 +7,18 @@ Parse :: effect { parse: fn(s: string) -> u8!u32 }
 Wrapper :: struct { lines: u32 = 0 }
 
 countdown :: fn(n: u32) needs Yield(u32) {
-    i := n
+    i := n;
     while i > 0 {
-        yield(i)
+        yield(i);
         i -= 1
     }
 }
 
 handler Say for ^Wrapper {
     say(self, n) => {
-        col: u32 = 0
+        col: u32 = 0;
         for i in countdown(n) { col += i }
-        twice :: fn(x: u32) -> u32 => x * 2 + col
+        twice :: fn(x: u32) -> u32 => x * 2 + col;
         self.lines += twice(1)
     }
 }
@@ -28,7 +28,7 @@ S :: struct { x: u32 = 0 }
 handler Pick for ^S {
     pick(self, n) => {
         if n > 5 { return n }
-        self.x += 1
+        self.x += 1;
         self.x
     }
 }
@@ -42,27 +42,28 @@ Dec :: struct { calls: u32 = 0 }
 
 handler Parse for ^Dec {
     parse(self, s) => {
-        self.calls += 1
-        v: u32 = 0
+        self.calls += 1;
+        v: u32 = 0;
         for c in s { v = v * 10 + try digit(c) }
         return v
     }
 }
 
 main :: fn() needs Out {
-    wrap := Wrapper()
+    wrap := Wrapper();
     with &wrap {
-        Say.say(4)
+        Say.say(4);
         Say.say(2)
     }
-    print("lines {}\n", wrap.lines)
-    s := S()
+    print("lines {}\n", wrap.lines);
+    s := S();
     with &s { print("pick {}\n", Pick.pick(9) + Pick.pick(1) + Pick.pick(2)) }
-    d := Dec()
+    d := Dec();
     with &d {
-        print("{} ", Parse.parse("472") else 0)
-        r := Parse.parse("4x2")
+        print("{} ", Parse.parse("472") or 0);
+        r := Parse.parse("4x2");
         if !e := r { print("error {} ", e) }
         print("calls {}\n", d.calls)
     }
 }
+// syntax: revised

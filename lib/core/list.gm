@@ -1,12 +1,12 @@
 // core/list: the growable list (§21.5). `List` and `list` are re-exported to
 // the universe scope; the other functions are reached as methods.
-
+// syntax: revised
 /// A growable array that keeps the allocator it was created with. It embeds `items`, its
 /// elements (§5.10.3): `l.len` is the length, `l[i]` an element and `for x in l` iterates.
 pub List :: struct(T: type) {
-    pub using items: []T
-    cap: usize
-    alloc: Allocator
+    pub using items: []T,
+    cap: usize,
+    alloc: Allocator,
 }
 
 /// An empty list using the current allocator.
@@ -19,7 +19,7 @@ pub allocator :: fn(T: type, l: ^const List(T)) -> Allocator => l.alloc
 /// Makes room for at least `extra` more elements without further allocation.
 #invalidates(l)
 pub reserve :: fn(T: type, l: ^List(T), extra: usize) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if l.cap - n >= extra { return }
     regrow(l, extra, empty_slice(T))
 }
@@ -35,45 +35,45 @@ regrow :: fn(T: type, l: ^List(T), extra: usize, tail: []const T) needs Alloc {
 // The layout of every `List(T)`, with the elements seen as bytes: `items.len` is still the
 // number of elements.
 RawList :: struct {
-    items: []u8
-    cap: usize
-    alloc: Allocator
+    items: []u8,
+    cap: usize,
+    alloc: Allocator,
 }
 
 // `regrow` for elements of `size` bytes aligned to `align`; `tail` points to `tail_len` of
 // them.
 regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, size: usize, align: usize) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), align) }
-    new_cap := n + extra
+    new_cap := n + extra;
     if l.cap <= @max_value(usize) / 2 and l.cap * 2 > new_cap { new_cap = l.cap * 2 }
     if l.cap is 0 and new_cap < 4 { new_cap = 4 }
     if size > 0 and new_cap > @max_value(usize) / size { Alloc.exhausted(@max_value(usize), align) }
     // An allocator that can grow the block where it is (an arena, for its latest block)
     // saves the copy.
     if l.cap > 0 and l.alloc.vt.resize(l.alloc.data, l.items.ptr, size * l.cap, size * new_cap, align) {
-        @copy_elems(l.items.ptr[n * size..(n + tail_len) * size], tail[0..tail_len * size])
-        l.cap = new_cap
+        @copy_elems(l.items.ptr[n * size..(n + tail_len) * size], tail[0..tail_len * size]);
+        l.cap = new_cap;
         return
     }
     // One that can move it more cheaply than a copy (the heap, through `realloc`) is asked
     // next, unless `tail` lies in the block, which moving would release.
-    in_block := tail.addr() >= l.items.ptr.addr() and tail.addr() < l.items.ptr.addr() + size * l.cap
-    if l.cap > 0 and not in_block and remap := l.alloc.vt.remap {
-        if p := remap(l.alloc.data, l.items.ptr, size * l.cap, size * new_cap, align) {
-            @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size])
-            l.items = p[0..n]
-            l.cap = new_cap
+    in_block := tail.addr() >= l.items.ptr.addr() and tail.addr() < l.items.ptr.addr() + size * l.cap;
+    if l.cap > 0 and not in_block and remap? := l.alloc.vt.remap {
+        if p? := remap(l.alloc.data, l.items.ptr, size * l.cap, size * new_cap, align) {
+            @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size]);
+            l.items = p[0..n];
+            l.cap = new_cap;
             return
         }
     }
-    raw := l.alloc.vt.alloc(l.alloc.data, size * new_cap, align) else Alloc.exhausted(size * new_cap, align)
-    p := raw
-    @copy_elems(p[0..n * size], l.items.ptr[0..n * size])
-    @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size])
+    raw := l.alloc.vt.alloc(l.alloc.data, size * new_cap, align) or Alloc.exhausted(size * new_cap, align);
+    p := raw;
+    @copy_elems(p[0..n * size], l.items.ptr[0..n * size]);
+    @copy_elems(p[n * size..(n + tail_len) * size], tail[0..tail_len * size]);
     if l.cap > 0 { l.alloc.vt.free(l.alloc.data, l.items.ptr, size * l.cap, align) }
-    l.items = p[0..n]
-    l.cap = new_cap
+    l.items = p[0..n];
+    l.cap = new_cap;
     return
 }
 
@@ -81,12 +81,12 @@ regrow_raw :: fn(l: ^RawList, extra: usize, tail: [^]const u8, tail_len: usize, 
 #inline
 #invalidates(l)
 pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if l.cap is n { regrow(l, 1, empty_slice(T)) }
     // Written through the pointer: `n` is below the capacity, and this function is
     // inlined wherever it is called, so it is kept free of checks that cannot fail.
-    l.items.ptr[n] = x
-    l.items = l.items.ptr[0..n +% 1]
+    l.items.ptr[n] = x;
+    l.items = l.items.ptr[0..n +% 1];
     return
 }
 
@@ -94,14 +94,14 @@ pub push :: fn(T: type, l: ^List(T), x: T) needs Alloc {
 #inline
 #invalidates(l)
 pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if l.cap - n < xs.len {
         // `xs` may be part of the list's own storage: it is copied before that is released.
         regrow(l, xs.len, xs)
     } else {
         @copy_elems(l.items.ptr[n..n + xs.len], xs)
     }
-    l.items = l.items.ptr[0..n + xs.len]
+    l.items = l.items.ptr[0..n + xs.len];
     return
 }
 
@@ -110,32 +110,32 @@ pub extend :: fn(T: type, l: ^List(T), xs: []const T) needs Alloc {
 #invalidates(l)
 pub insert :: fn(T: type, l: ^List(T), i: usize, x: T) needs Alloc {
     if i > l.items.len { trap("insert: index out of bounds") }
-    reserve(l, 1)
-    n := l.items.len
-    grown := l.items.ptr[0..n + 1]
-    @copy_elems(grown[i + 1..n + 1], grown[i..n])
-    grown[i] = x
-    l.items = grown
+    reserve(l, 1);
+    n := l.items.len;
+    grown := l.items.ptr[0..n + 1];
+    @copy_elems(grown[i + 1..n + 1], grown[i..n]);
+    grown[i] = x;
+    l.items = grown;
     return
 }
 
 /// Removes and returns the element at index `i`, moving the later elements down. `i` must
 /// be less than the length.
 pub remove :: fn(T: type, l: ^List(T), i: usize) -> T {
-    n := l.items.len
-    x := l.items[i]
-    @copy_elems(l.items[i..n - 1], l.items[i + 1..n])
-    l.items = l.items[0..n - 1]
+    n := l.items.len;
+    x := l.items[i];
+    @copy_elems(l.items[i..n - 1], l.items[i + 1..n]);
+    l.items = l.items[0..n - 1];
     return x
 }
 
 /// Removes and returns the element at index `i`, moving the last element into its place
 /// (constant time, but the order changes). `i` must be less than the length.
 pub swap_remove :: fn(T: type, l: ^List(T), i: usize) -> T {
-    n := l.items.len
-    x := l.items[i]
-    l.items[i] = l.items[n - 1]
-    l.items = l.items[0..n - 1]
+    n := l.items.len;
+    x := l.items[i];
+    l.items[i] = l.items[n - 1];
+    l.items = l.items[0..n - 1];
     return x
 }
 
@@ -147,10 +147,10 @@ pub truncate :: fn(T: type, l: ^List(T), n: usize) {
 /// Removes and returns the last element.
 #inline
 pub pop :: fn(T: type, l: ^List(T)) -> ?T {
-    n := l.items.len
+    n := l.items.len;
     if n is 0 { return null }
-    x := l.items[n - 1]
-    l.items = l.items[0..n - 1]
+    x := l.items[n - 1];
+    l.items = l.items[0..n - 1];
     return x
 }
 
@@ -165,7 +165,7 @@ pub deinit :: fn(T: type, l: ^List(T)) {
     if l.cap > 0 {
         l.alloc.vt.free(l.alloc.data, l.items.ptr.cast([^]u8), @size_of(T) * l.cap, @align_of(T))
     }
-    l.items = empty_slice(T)
+    l.items = empty_slice(T);
     l.cap = 0
 }
 
@@ -173,26 +173,26 @@ pub deinit :: fn(T: type, l: ^List(T)) {
 /// the list's allocator, and leaves the list empty.
 #invalidates(l)
 pub into_slice :: fn(T: type, l: ^List(T)) -> []T needs Alloc {
-    n := l.items.len
+    n := l.items.len;
     if l.cap is 0 { return empty_slice(T) }
     if n is 0 {
-        l.deinit()
+        l.deinit();
         return empty_slice(T)
     }
-    size := @size_of(T)
+    size := @size_of(T);
     if n < l.cap {
-        old := l.items.ptr.cast([^]u8)
+        old := l.items.ptr.cast([^]u8);
         if not l.alloc.vt.resize(l.alloc.data, old, size * l.cap, size * n, @align_of(T)) {
-            raw := l.alloc.vt.alloc(l.alloc.data, size * n, @align_of(T)) else Alloc.exhausted(size * n, @align_of(T))
-            p := raw.cast([^]T)
-            @copy_elems(p[0..n], l.items)
-            l.alloc.vt.free(l.alloc.data, old, size * l.cap, @align_of(T))
+            raw := l.alloc.vt.alloc(l.alloc.data, size * n, @align_of(T)) or Alloc.exhausted(size * n, @align_of(T));
+            p := raw.cast([^]T);
+            @copy_elems(p[0..n], l.items);
+            l.alloc.vt.free(l.alloc.data, old, size * l.cap, @align_of(T));
             l.items = p[0..n]
         }
     }
-    s := l.items.ptr[0..n]
-    l.items = empty_slice(T)
-    l.cap = 0
+    s := l.items.ptr[0..n];
+    l.items = empty_slice(T);
+    l.cap = 0;
     return s
 }
 

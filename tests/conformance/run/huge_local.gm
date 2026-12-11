@@ -3,7 +3,8 @@
 //! ptr_bits: 64
 // A local too large for any stack is a stack overflow trap, not a crash.
 main :: fn() needs Out {
-    x: [1000000000000]u8 = ---
-    x[5] = 1
+    x: [1000000000000]u8 = ---;
+    x[5] = 1;
     print("hi {}\n", x[5])
 }
+// syntax: revised

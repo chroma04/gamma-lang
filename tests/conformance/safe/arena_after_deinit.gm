@@ -12,9 +12,10 @@ boxed :: fn(ar: ^arena.Arena, v: u64) -> ^u64 needs Alloc {
 }
 
 main :: fn() needs Out + Alloc {
-    ar := arena.new()
-    p := boxed(&ar, 42)
-    print("alive {}\n", p^)
-    ar.deinit()
+    ar := arena.new();
+    p := boxed(&ar, 42);
+    print("alive {}\n", p^);
+    ar.deinit();
     print("released {}\n", p^)
 }
+// syntax: revised

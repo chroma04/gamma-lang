@@ -3,23 +3,23 @@ Outer :: effect { outer: ctl(n: u32) -> u32 }
 Inner :: effect { inner: ctl(n: u32) }
 
 leaf :: fn() needs Outer + Inner + Out {
-    defer print("leaf cleanup\n")
+    defer print("leaf cleanup\n");
     for i in 1..=3 {
-        Inner.inner(i)                 // handled by the inner with (this fiber suspends, clause runs on mid's stack)
-        r := Outer.outer(i * 10)       // handled by the outer with: suspends mid's whole fiber, including this one
+        Inner.inner(i);                 // handled by the inner with (this fiber suspends, clause runs on mid's stack)
+        r := Outer.outer(i * 10);       // handled by the outer with: suspends mid's whole fiber, including this one
         print("  leaf got {}\n", r)
     }
 }
 
 mid :: fn() needs Outer + Out {
-    defer print("mid cleanup\n")
-    stack: [65536]u8 = ---
-    seen: u32 = 0
+    defer print("mid cleanup\n");
+    stack: [65536]u8 = ---;
+    seen: u32 = 0;
     with (handler Inner {
         inner(n, k) => {
-            seen += n
-            print("  inner clause {}\n", n)
-            resume k
+            seen += n;
+            print("  inner clause {}\n", n);
+            resume(k)
         }
     }) on stack[..] {
         leaf()
@@ -28,16 +28,17 @@ mid :: fn() needs Outer + Out {
 }
 
 main :: fn() needs Out {
-    stack: [262144]u8 = ---
-    total: u32 = 0
+    stack: [262144]u8 = ---;
+    total: u32 = 0;
     with (handler Outer {
         outer(n, k) => {
-            print("outer clause {}\n", n)
-            total += n
-            resume k, n + 1
+            print("outer clause {}\n", n);
+            total += n;
+            resume(k, n + 1)
         }
     }) on stack[..] {
         mid()
     }
     print("total {}\n", total)
 }
+// syntax: revised

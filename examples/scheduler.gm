@@ -22,12 +22,12 @@ io :: import "std/io"
 str :: import "std/str"
 
 Job :: struct {
-    name: string
-    arrives: u64
-    takes: u64
-    priority: u32
+    name: string,
+    arrives: u64,
+    takes: u64,
+    priority: u32,
     // The position in the file, which breaks the last ties.
-    order: u32
+    order: u32,
 }
 
 /// The job to run first: the most urgent, then the earliest to arrive, then the first
@@ -36,83 +36,83 @@ sooner :: fn(a, b: ^const Job) -> bool => (a.priority, a.arrives, a.order) < (b.
 
 /// When a job ran.
 Run :: struct {
-    job: Job
-    start: u64
-    end: u64
+    job: Job,
+    start: u64,
+    end: u64,
 }
 
 /// Runs `jobs` and appends to `out` what ran when, in the order the jobs ran.
 simulate :: fn(jobs: []const Job, out: ^List(Run)) needs Alloc {
     // Jobs not yet arrived, earliest first; their index breaks ties.
-    pending := hp.heap((arrives: u64, index: u32))
-    defer pending.deinit()
+    pending := hp.heap((arrives: u64, index: u32));
+    defer pending.deinit();
     for i, j in enumerate(jobs) { pending.push((arrives: j.arrives, index: i.to(u32))) }
-    ready := hp.heap_by(sooner)
-    defer ready.deinit()
-    now: u64 = 0
+    ready := hp.heap_by(sooner);
+    defer ready.deinit();
+    now: u64 = 0;
     while not pending.is_empty() or not ready.is_empty() {
         // Everything that has arrived by now is ready.
-        while next := pending.peek() and next.arrives <= now {
-            _ = pending.pop()
+        while next? := pending.peek() and next.arrives <= now {
+            _ = pending.pop();
             ready.push(jobs[next.index])
         }
-        job := ready.pop() else {
+        job := ready.pop() or {
             // Idle until the next arrival.
-            now = pending.peek()!.arrives
+            now = pending.peek()?.arrives;
             continue
-        }
-        out.push(Run(job: job, start: now, end: now + job.takes))
+        };
+        out.push(Run(job: job, start: now, end: now + job.takes));
         now += job.takes
     }
 }
 
 /// Reads the jobs in `text`, or gives the number of a line it cannot read.
 parse_jobs :: fn(text: string, out: ^List(Job)) -> usize!() needs Alloc {
-    number: usize = 0
+    number: usize = 0;
     for line in str.lines(text) {
-        number += 1
-        content := if i := line.index_of('#') { line[0..i] } else { line }
-        fields: [4]string = [_]string("", "", "", "")
-        n: usize = 0
+        number += 1;
+        content := if i? := line.index_of('#') { line[0..i] } else { line };
+        fields: [4]string = [_]string("", "", "", "");
+        n: usize = 0;
         for f in str.fields(content) {
             if n < 4 { fields[n] = f }
             n += 1
         }
         if n is 0 { continue }
         if n is not 4 { return !number }
-        arrives := str.parse_int(u64, fields[1]) else return !number
-        takes := str.parse_int(u64, fields[2]) else return !number
-        priority := str.parse_int(u32, fields[3]) else return !number
+        arrives := str.parse_int(u64, fields[1]) or return !number;
+        takes := str.parse_int(u64, fields[2]) or return !number;
+        priority := str.parse_int(u32, fields[3]) or return !number;
         out.push(Job(name: fields[0], arrives: arrives, takes: takes, priority: priority, order: out.len.to(u32)))
     }
     return
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
-    args := Env.args()
+    args := Env.args();
     if args.len is not 2 {
-        eprint("usage: scheduler JOBS\n")
+        eprint("usage: scheduler JOBS\n");
         return 2
     }
-    text := fs.read_all(args[1]) else e => {
-        eprint("scheduler: {}: {}\n", args[1], io.describe(e))
+    text := fs.read_all(args[1]) or e => {
+        eprint("scheduler: {}: {}\n", args[1], io.describe(e));
         return 2
-    }
-    defer free(text)
-    jobs := list(Job)
-    defer jobs.deinit()
-    parse_jobs(text, &jobs) else line => {
-        eprint("scheduler: {}:{}: expected a name, an arrival time, a duration and a priority\n", args[1], line)
+    };
+    defer free(text);
+    jobs := list(Job);
+    defer jobs.deinit();
+    parse_jobs(text, &jobs) or line => {
+        eprint("scheduler: {}:{}: expected a name, an arrival time, a duration and a priority\n", args[1], line);
         return 2
-    }
-    runs := list(Run)
-    defer runs.deinit()
-    simulate(jobs.items, &runs)
-    print(" start    end  job         priority  waited\n")
-    waited: u64 = 0
+    };
+    runs := list(Run);
+    defer runs.deinit();
+    simulate(jobs.items, &runs);
+    print(" start    end  job         priority  waited\n");
+    waited: u64 = 0;
     for r in runs {
-        wait := r.start - r.job.arrives
-        waited += wait
+        wait := r.start - r.job.arrives;
+        waited += wait;
         print("{:>6} {:>6}  {:<10}  {:>8}  {:>6}\n", r.start, r.end, r.job.name, r.job.priority, wait)
     }
     if runs.len > 0 {
@@ -126,24 +126,25 @@ test "the most urgent ready job runs first" {
         Job(name: "long", arrives: 0, takes: 5, priority: 3, order: 0),
         Job(name: "low", arrives: 1, takes: 1, priority: 9, order: 1),
         Job(name: "urgent", arrives: 2, takes: 1, priority: 1, order: 2),
-    )
-    runs := list(Run)
-    defer runs.deinit()
-    simulate(jobs[..], &runs)
-    expect_eq(runs.len, 3)
-    expect_eq(runs[0].job.name, "long")               // nothing else had arrived
-    expect_eq(runs[1].job.name, "urgent")
+    );
+    runs := list(Run);
+    defer runs.deinit();
+    simulate(jobs[..], &runs);
+    expect_eq(runs.len, 3);
+    expect_eq(runs[0].job.name, "long");               // nothing else had arrived
+    expect_eq(runs[1].job.name, "urgent");
     expect_eq((runs[1].start, runs[2].start), (5, 6))
 }
 
 test "the worker waits for the next arrival" {
-    jobs := [_]Job(Job(name: "a", arrives: 10, takes: 2, priority: 1, order: 0), Job(name: "b", arrives: 3, takes: 1, priority: 1, order: 1))
-    runs := list(Run)
-    defer runs.deinit()
-    simulate(jobs[..], &runs)
-    expect_eq((runs[0].job.name, runs[0].start), ("b", 3))
-    expect_eq((runs[1].job.name, runs[1].start), ("a", 10))
-    parsed := list(Job)
-    defer parsed.deinit()
+    jobs := [_]Job(Job(name: "a", arrives: 10, takes: 2, priority: 1, order: 0), Job(name: "b", arrives: 3, takes: 1, priority: 1, order: 1));
+    runs := list(Run);
+    defer runs.deinit();
+    simulate(jobs[..], &runs);
+    expect_eq((runs[0].job.name, runs[0].start), ("b", 3));
+    expect_eq((runs[1].job.name, runs[1].start), ("a", 10));
+    parsed := list(Job);
+    defer parsed.deinit();
     expect(parse_jobs("a 1 2 3\nb 1 x 3\n", &parsed) is !2)
 }
+// syntax: revised

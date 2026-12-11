@@ -39,33 +39,33 @@
 //! positional argument. A long option is `--name`, `--name=value` or `--name value`; short
 //! options may be bundled (`-abc`), and one that takes a value takes the rest of its
 //! bundle (`-ofile`) or else the next argument (`-o file`).
-
+// syntax: revised
 /// One option of the program.
 pub Opt :: struct {
     /// The letter of the short form (`-v`), or 0 if there is none.
-    pub short: u8 = 0
+    pub short: u8 = 0,
     /// The name of the long form (`--verbose`) without dashes, or "" if there is none.
-    pub long: string = ""
+    pub long: string = "",
     /// The name of the option's value in help text. An empty `value` makes the option a
     /// flag that takes no value.
-    pub value: string = ""
+    pub value: string = "",
     /// A description for `help`.
-    pub help: string = ""
+    pub help: string = "",
 }
 
 /// What `parse` yields for one command-line item.
-pub Arg :: union {
+pub Arg :: enum {
     /// `opts[index]` was given, with its `value` ("" for a flag).
-    Opt: (index: usize, value: string)
+    Opt(index: usize, value: string),
     /// A positional argument.
-    Pos: string
+    Pos(string),
     /// An option that is not in the table, as written: `--colour`, or `-q` for a letter
     /// in a bundle. A long option written `--name=value` is reported whole.
-    Unknown: string
+    Unknown(string),
     /// `opts[index]` takes a value and the arguments ended.
-    MissingValue: usize
+    MissingValue(usize),
     /// The flag `opts[index]` was written `--flag=value`.
-    UnexpectedValue: usize
+    UnexpectedValue(usize),
 }
 
 // `-` followed by each byte value, two bytes apiece, for reporting an unknown short
@@ -73,9 +73,9 @@ pub Arg :: union {
 SHORT_FORMS :: short_forms()
 
 short_forms :: fn() -> [512]u8 {
-    t: [512]u8 = ---
+    t: [512]u8 = ---;
     for i in 0..256 {
-        t[i * 2] = '-'
+        t[i * 2] = '-';
         t[i * 2 + 1] = i.to(u8)
     }
     return t
@@ -107,36 +107,36 @@ find_long :: fn(opts: []const Opt, name: string) -> ?usize {
 /// - A value is taken from the next argument whatever it looks like, even `-x` or `--`.
 /// - An option that needs a value at the end of the arguments is `MissingValue`.
 pub parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg) {
-    i: usize = 0
+    i: usize = 0;
     while i < args.len {
-        a := args[i]
-        i += 1
+        a := args[i];
+        i += 1;
         if a.len < 2 or a[0] is not '-' {
-            yield(Arg.Pos(a))
+            yield(Arg.Pos(a));
             continue
         }
         if a[1] is '-' {
             if a.len is 2 {
                 while i < args.len {
-                    yield(Arg.Pos(args[i]))
+                    yield(Arg.Pos(args[i]));
                     i += 1
                 }
                 return
             }
-            body := a[2..a.len]
-            eq := body.len                          // `body.len` when there is no `=`
+            body := a[2..a.len];
+            eq := body.len;                          // `body.len` when there is no `=`
             for k in 0..body.len {
                 if body[k] is '=' {
-                    eq = k
+                    eq = k;
                     break
                 }
             }
-            has_value := eq < body.len
-            name := body[0..eq]
-            idx := find_long(opts, name) else {
-                yield(Arg.Unknown(a))
+            has_value := eq < body.len;
+            name := body[0..eq];
+            idx := find_long(opts, name) or {
+                yield(Arg.Unknown(a));
                 continue
-            }
+            };
             if opts[idx].value.len is 0 {
                 if not has_value {
                     yield(Arg.Opt(index: idx, value: ""))
@@ -146,29 +146,29 @@ pub parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg) {
             } else if has_value {
                 yield(Arg.Opt(index: idx, value: body[eq + 1..body.len]))
             } else if i < args.len {
-                yield(Arg.Opt(index: idx, value: args[i]))
+                yield(Arg.Opt(index: idx, value: args[i]));
                 i += 1
             } else {
                 yield(Arg.MissingValue(idx))
             }
             continue
         }
-        j: usize = 1
+        j: usize = 1;
         while j < a.len {
-            c := a[j]
-            j += 1
-            idx := find_short(opts, c) else {
-                k := c.to(usize) * 2
-                yield(Arg.Unknown(SHORT_FORMS[k..k + 2]))
+            c := a[j];
+            j += 1;
+            idx := find_short(opts, c) or {
+                k := c.to(usize) * 2;
+                yield(Arg.Unknown(SHORT_FORMS[k..k + 2]));
                 continue
-            }
+            };
             if opts[idx].value.len is 0 {
                 yield(Arg.Opt(index: idx, value: ""))
             } else if j < a.len {
-                yield(Arg.Opt(index: idx, value: a[j..a.len]))
+                yield(Arg.Opt(index: idx, value: a[j..a.len]));
                 break
             } else if i < args.len {
-                yield(Arg.Opt(index: idx, value: args[i]))
+                yield(Arg.Opt(index: idx, value: args[i]));
                 i += 1
             } else {
                 yield(Arg.MissingValue(idx))
@@ -180,7 +180,7 @@ pub parse :: fn(args: []const string, opts: []const Opt) needs Yield(Arg) {
 // The length of the left column of `o`'s help line: the option as written, with the
 // name of its value.
 left_len :: fn(o: Opt) -> usize {
-    n: usize = 0
+    n: usize = 0;
     if o.short is not 0 and o.long.len > 0 {
         n = 4 + 2 + o.long.len
     } else if o.short is not 0 {
@@ -214,35 +214,35 @@ spaces :: fn(out: ^List(u8), n: usize) needs Alloc {
 /// without a help text ends its line after the option; one with neither a short nor a
 /// long form is left out.
 pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) needs Alloc {
-    out.extend("usage: ")
-    out.extend(usage)
-    out.extend("\n\noptions:\n")
-    width: usize = 0
+    out.extend("usage: ");
+    out.extend(usage);
+    out.extend("\n\noptions:\n");
+    width: usize = 0;
     for o in opts {
         if o.short is 0 and o.long.len is 0 { continue }
         width = width.max(left_len(o))
     }
     for o in opts {
         if o.short is 0 and o.long.len is 0 { continue }
-        out.extend("  ")
+        out.extend("  ");
         if o.short is not 0 {
-            out.push('-')
-            out.push(o.short)
+            out.push('-');
+            out.push(o.short);
             if o.long.len > 0 {
-                out.extend(", --")
+                out.extend(", --");
                 out.extend(o.long)
             }
         } else {
-            out.extend("    --")
+            out.extend("    --");
             out.extend(o.long)
         }
         if o.value.len > 0 {
-            out.extend(" <")
-            out.extend(o.value)
+            out.extend(" <");
+            out.extend(o.value);
             out.push('>')
         }
         if o.help.len > 0 {
-            spaces(out, width - left_len(o) + 2)
+            spaces(out, width - left_len(o) + 2);
             out.extend(o.help)
         }
         out.push('\n')
@@ -254,8 +254,8 @@ pub help :: fn(out: ^List(u8), usage: string, opts: []const Opt) needs Alloc {
 /// argument, finds it with `find_command`, and parses the rest with the command's own
 /// option table.
 pub Command :: struct {
-    pub name: string
-    pub help: string = ""
+    pub name: string,
+    pub help: string = "",
 }
 
 /// The index of the command called `name` in `commands`, or null if there is none.
@@ -277,14 +277,14 @@ pub find_command :: fn(commands: []const Command, name: string) -> ?usize {
 ///   list  show the items
 /// ```
 pub commands_help :: fn(out: ^List(u8), commands: []const Command) needs Alloc {
-    out.extend("\ncommands:\n")
-    width: usize = 0
+    out.extend("\ncommands:\n");
+    width: usize = 0;
     for c in commands { width = width.max(c.name.len) }
     for c in commands {
-        out.extend("  ")
-        out.extend(c.name)
+        out.extend("  ");
+        out.extend(c.name);
         if c.help.len > 0 {
-            spaces(out, width - c.name.len + 2)
+            spaces(out, width - c.name.len + 2);
             out.extend(c.help)
         }
         out.push('\n')

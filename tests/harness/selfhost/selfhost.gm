@@ -2,7 +2,7 @@
 //! (`GAMMA_TEST_COMPILER`), compiles its own sources to a fixed point, its unit tests pass,
 //! its sources and those of the harness are formatted, the split C form of the bootstrap
 //! seed builds and its objects are taken by a build, and a packaged release runs from its installed layout.
-
+// syntax: revised
 driver :: import "gammac/driver"
 load :: import "gammac/load"
 pkg :: import "gammac/pkg"
@@ -11,81 +11,81 @@ kit :: import "../kit"
 str :: import "std/str"
 
 pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
-    out.push(kit.Test(name: "usage_errors", run: usage_errors))
-    out.push(kit.Test(name: "unit_tests_pass", run: unit_tests_pass))
-    out.push(kit.Test(name: "sources_are_formatted", run: sources_are_formatted))
-    out.push(kit.Test(name: "architecture_names_every_module", run: architecture_names_every_module))
-    out.push(kit.Test(name: "fuzz_targets_type_check", run: fuzz_targets_type_check))
-    when target.os is not .Windows {
-        out.push(kit.Test(name: "the_compiler_compiles_itself_to_a_fixed_point", run: fixed_point))
-        out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c))
+    out.push(kit.Test(name: "usage_errors", run: usage_errors));
+    out.push(kit.Test(name: "unit_tests_pass", run: unit_tests_pass));
+    out.push(kit.Test(name: "sources_are_formatted", run: sources_are_formatted));
+    out.push(kit.Test(name: "architecture_names_every_module", run: architecture_names_every_module));
+    out.push(kit.Test(name: "fuzz_targets_type_check", run: fuzz_targets_type_check));
+    when @target.os is not .Windows {
+        out.push(kit.Test(name: "the_compiler_compiles_itself_to_a_fixed_point", run: fixed_point));
+        out.push(kit.Test(name: "split_emitted_c_builds_the_program", run: split_emitted_c));
         out.push(kit.Test(name: "packaged_compiler_runs_from_its_installed_layout", run: packaged_compiler))
     }
 }
 
 usage_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    cases := [_][]const string([_]string("check"), [_]string("frobnicate", "x.gm"), [_]string("build", "--mode=slow", "x.gm"))
+    cases := [_][]const string([_]string("check"), [_]string("frobnicate", "x.gm"), [_]string("build", "--mode=slow", "x.gm"));
     for args in cases {
-        got := try t.run(t.gamma(args))
-        try t.check(got.code() is 2, "gamma {}: exit status {}", args, got.status)
+        got := try t.run(t.gamma(args));
+        try t.check(got.code() is 2, "gamma {}: exit status {}", args, got.status);
         try t.expect_contains("stderr", got.err, "\nusage: gamma")
     }
-    got := try t.run(t.gamma([_]string("lex", "no/such/file.gm")))
-    try t.check(got.code() is 2, "exit status {}", got.status)
-    try t.expect_contains("stderr", got.err, "cannot read `no/such/file.gm`")
+    got := try t.run(t.gamma([_]string("lex", "no/such/file.gm")));
+    try t.check(got.code() is 2, "exit status {}", got.status);
+    try t.expect_contains("stderr", got.err, "cannot read `no/such/file.gm`");
     return
 }
 
 unit_tests_pass :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // In Debug mode, which checks the tests for leaks (the package builds in Checked mode).
-    _ = try t.run_ok(t.gamma([_]string("test", "--mode=debug", "compiler")))
+    _ = try t.run_ok(t.gamma([_]string("test", "--mode=debug", "compiler")));
     return
 }
 
 sources_are_formatted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Run `gamma fmt compiler tests/harness tools/difftest fuzz` after editing them.
-    out := try t.run(t.gamma([_]string("fmt", "--check", "compiler", "tests/harness", "tools/difftest", "fuzz")))
-    try t.check(out.success(), "not formatted (run `gamma fmt compiler tests/harness tools/difftest fuzz`):\n{}{}", out.out, out.err)
+    out := try t.run(t.gamma([_]string("fmt", "--check", "compiler", "tests/harness", "tools/difftest", "fuzz")));
+    try t.check(out.success(), "not formatted (run `gamma fmt compiler tests/harness tools/difftest fuzz`):\n{}{}", out.out, out.err);
     return
 }
 
 /// `docs/architecture.md` names every module of the compiler (as `compiler/<dir>/`), so that
 /// its map of the code does not drift as modules are added.
 architecture_names_every_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    doc := try t.read(t.repo("docs/architecture.md"))
-    missing := list(u8)
+    doc := try t.read(t.repo("docs/architecture.md"));
+    missing := list(u8);
     for r in fs.entries(t.repo("compiler")) {
-        e := r else break
+        e := r or break;
         if e.kind is not .Dir { continue }
         if not str.contains(doc, str.format("compiler/{}/", e.name)) { missing.write(" compiler/{}/", e.name) }
     }
-    try t.check(missing.len is 0, "docs/architecture.md does not mention:{}", missing.items)
+    try t.check(missing.len is 0, "docs/architecture.md does not mention:{}", missing.items);
     return
 }
 
 /// Every root module of `fuzz/` type-checks: `fuzz/build.sh` needs clang and libFuzzer, so
 /// the harness would not otherwise notice a target that stopped compiling.
 fuzz_targets_type_check :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    checked: usize = 0
+    checked: usize = 0;
     for r in fs.entries(t.repo("fuzz")) {
-        e := r else break
+        e := r or break;
         if e.kind is not .File or not e.name.ends_with(".gm") { continue }
-        out := try t.run(t.gamma([_]string("check", t.repo(str.format("fuzz/{}", e.name)))))
-        try t.check(out.success(), "fuzz/{} does not type-check:\n{}{}", e.name, out.out, out.err)
+        out := try t.run(t.gamma([_]string("check", t.repo(str.format("fuzz/{}", e.name)))));
+        try t.check(out.success(), "fuzz/{} does not type-check:\n{}{}", e.name, out.out, out.err);
         checked += 1
     }
-    try t.check(checked > 0, "no fuzz targets found")
+    try t.check(checked > 0, "no fuzz targets found");
     return
 }
 
 /// The first line where `actual` differs from `expected`: its number, and the two lines.
 first_difference :: fn(expected, actual: string) -> ?(line: usize, expected: string, actual: string) needs Alloc {
-    e := kit.split_lines(expected)
-    a := kit.split_lines(actual)
-    i: usize = 0
+    e := kit.split_lines(expected);
+    a := kit.split_lines(actual);
+    i: usize = 0;
     while i < e.len or i < a.len {
-        x := e.get(i) else "(end of output)"
-        y := a.get(i) else "(end of output)"
+        x := e.get(i) or "(end of output)";
+        y := a.get(i) or "(end of output)";
         if x is not y or (i >= e.len) is not (i >= a.len) { return (line: i + 1, expected: x, actual: y) }
         i += 1
     }
@@ -94,26 +94,26 @@ first_difference :: fn(expected, actual: string) -> ?(line: usize, expected: str
 
 /// `build --emit-c compiler` with the compiler `exe`: the C it generates for itself.
 self_c :: fn(t: ^kit.T, exe, out: string) -> kit.Fail!string needs kit.Run {
-    c := t.gamma_at(exe, [_]string("build", "--emit-c", "-o", out, "compiler"))
+    c := t.gamma_at(exe, [_]string("build", "--emit-c", "-o", out, "compiler"));
     // One file, whatever the environment asks.
-    c.unset("GAMMA_C_UNITS")
-    built := try t.run(c)
-    try t.check(built.success(), "{} failed to compile itself:\n{}", exe, built.err)
+    c.unset("GAMMA_C_UNITS");
+    built := try t.run(c);
+    try t.check(built.success(), "{} failed to compile itself:\n{}", exe, built.err);
     return t.read(str.format("{}.c", out))
 }
 
 fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    dir := try t.scratch("selfhost-bootstrap")
+    dir := try t.scratch("selfhost-bootstrap");
     // Stage 1 (the compiler under test) builds stage 2.
-    stage2 := kit.join(dir, "gamma2")
-    c := t.gamma([_]string("build", "-o", stage2, "compiler"))
-    c.unset("GAMMA_C_UNITS")
-    built := try t.run(c)
-    try t.check(built.success(), "{} failed to compile itself:\n{}", t.cfg.compiler, built.err)
+    stage2 := kit.join(dir, "gamma2");
+    c := t.gamma([_]string("build", "-o", stage2, "compiler"));
+    c.unset("GAMMA_C_UNITS");
+    built := try t.run(c);
+    try t.check(built.success(), "{} failed to compile itself:\n{}", t.cfg.compiler, built.err);
     // Stage 2 generates the same C for the compiler as stage 1.
-    c1 := try self_c(t, t.cfg.compiler, kit.join(dir, "stage1"))
-    c2 := try self_c(t, stage2, kit.join(dir, "stage2"))
-    if d := first_difference(c1, c2) {
+    c1 := try self_c(t, t.cfg.compiler, kit.join(dir, "stage1"));
+    c2 := try self_c(t, stage2, kit.join(dir, "stage2"));
+    if d? := first_difference(c1, c2) {
         return !t.fail("the C that stage 2 generates differs from stage 1's at line {}:\nstage 1: {}\nstage 2: {}", d.line, d.expected, d.actual)
     }
     return
@@ -125,70 +125,70 @@ fixed_point :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// objects (`GAMMA_UNIT_OBJECTS`, each named after the hash of its unit's text) compiles
 /// nothing again.
 split_emitted_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    dir := try t.scratch("selfhost-split-emit")
-    c := t.gamma([_]string("build", "--emit-c", "-o", kit.join(dir, "life"), "examples/life.gm"))
-    c.set("GAMMA_C_UNITS", "3")
-    emitted := try t.run(c)
-    try t.check(emitted.success(), "gamma build --emit-c failed:\n{}", emitted.err)
-    sources := list(string)
+    dir := try t.scratch("selfhost-split-emit");
+    c := t.gamma([_]string("build", "--emit-c", "-o", kit.join(dir, "life"), "examples/life.gm"));
+    c.set("GAMMA_C_UNITS", "3");
+    emitted := try t.run(c);
+    try t.check(emitted.success(), "gamma build --emit-c failed:\n{}", emitted.err);
+    sources := list(string);
     for r in fs.entries(dir) {
-        e := r else break
+        e := r or break;
         // The entry's name lasts until the next one is read.
         if e.name.ends_with(".c") { sources.push(str.format("{}", e.name)) }
     }
-    try t.check(fs.exists(kit.join(dir, "life.rt.c")), "life.rt.c was not written")
-    try t.check(fs.exists(kit.join(dir, "life.c")), "life.c was not written")
-    try t.check(sources.len >= 4, "expected the runtime and a unit per source file, found {}", sources.items)
-    ahead := kit.join(dir, "ahead")
-    fs.make_dir_all(ahead) else e => return !t.fail("cannot make {}: {}", ahead, e)
-    tc := driver.from_env() else e => return !t.fail("{}", e)
-    objects := list(string)
+    try t.check(fs.exists(kit.join(dir, "life.rt.c")), "life.rt.c was not written");
+    try t.check(fs.exists(kit.join(dir, "life.c")), "life.c was not written");
+    try t.check(sources.len >= 4, "expected the runtime and a unit per source file, found {}", sources.items);
+    ahead := kit.join(dir, "ahead");
+    fs.make_dir_all(ahead) or e => return !t.fail("cannot make {}: {}", ahead, e);
+    tc := driver.from_env() or e => return !t.fail("{}", e);
+    objects := list(string);
     for name in sources {
-        text := try t.read(kit.join(dir, name))
-        object := kit.join(ahead, str.format("{}.o", pkg.sha256_hex(text)[0..16]))
-        cc := cc_command(&tc)
-        cc.args(driver.base_cflags(load.host_target()).items)
-        cc.args([_]string("-O1", "-c", kit.join(dir, name), "-o", object))
-        out := try t.run(cc)
-        try t.check(out.success(), "{} does not compile:\n{}", name, out.err)
+        text := try t.read(kit.join(dir, name));
+        object := kit.join(ahead, str.format("{}.o", pkg.sha256_hex(text)[0..16]));
+        cc := cc_command(&tc);
+        cc.args(driver.base_cflags(load.host_target()).items);
+        cc.args([_]string("-O1", "-c", kit.join(dir, name), "-o", object));
+        out := try t.run(cc);
+        try t.check(out.success(), "{} does not compile:\n{}", name, out.err);
         objects.push(object)
     }
-    program := kit.join(dir, "life")
-    link := cc_command(&tc)
-    link.args([_]string("-pthread", "-o", program))
-    link.args(objects.items)
-    link.arg("-lm")
-    out := try t.run(link)
-    try t.check(out.success(), "the units do not link:\n{}", out.err)
-    expected := try t.read(t.repo("tests/examples/life.stdout"))
-    run := try t.run(kit.command(program))
-    try t.expect_text("the output", expected, run.out)
+    program := kit.join(dir, "life");
+    link := cc_command(&tc);
+    link.args([_]string("-pthread", "-o", program));
+    link.args(objects.items);
+    link.arg("-lm");
+    out := try t.run(link);
+    try t.check(out.success(), "the units do not link:\n{}", out.err);
+    expected := try t.read(t.repo("tests/examples/life.stdout"));
+    run := try t.run(kit.command(program));
+    try t.expect_text("the output", expected, run.out);
     // The same program built with the objects at hand: every one is taken, none compiled
     // (a unit that is compiled leaves its C text in the cache).
-    cache := kit.join(dir, "cache")
-    built := kit.join(dir, "life2")
-    b := t.gamma([_]string("build", "-o", built, "examples/life.gm"))
-    b.set("GAMMA_C_UNITS", "3")
-    b.set("GAMMA_CACHE_DIR", cache)
-    b.set("GAMMA_UNIT_OBJECTS", ahead)
-    _ = try t.run_ok(b)
-    taken: usize = 0
+    cache := kit.join(dir, "cache");
+    built := kit.join(dir, "life2");
+    b := t.gamma([_]string("build", "-o", built, "examples/life.gm"));
+    b.set("GAMMA_C_UNITS", "3");
+    b.set("GAMMA_CACHE_DIR", cache);
+    b.set("GAMMA_UNIT_OBJECTS", ahead);
+    _ = try t.run_ok(b);
+    taken: usize = 0;
     for r in fs.entries(cache) {
-        e := r else break
-        try t.check(not e.name.ends_with(".c"), "the build compiled {} though its object was at hand", e.name)
+        e := r or break;
+        try t.check(not e.name.ends_with(".c"), "the build compiled {} though its object was at hand", e.name);
         if e.name.ends_with(".o") { taken += 1 }
     }
-    try t.check(taken is sources.len, "the build took {} of {} objects", taken, sources.len)
-    again := try t.run(kit.command(built))
-    try t.expect_text("the output of the build", expected, again.out)
+    try t.check(taken is sources.len, "the build took {} of {} objects", taken, sources.len);
+    again := try t.run(kit.command(built));
+    try t.expect_text("the output of the build", expected, again.out);
     return
 }
 
 /// The C compiler of the toolchain with its flags.
 cc_command :: fn(tc: ^const driver.Toolchain) -> kit.Command needs Alloc {
-    c := kit.command(tc.cc[0])
-    c.args(tc.cc[1..])
-    c.args(tc.cflags)
+    c := kit.command(tc.cc[0]);
+    c.args(tc.cc[1..]);
+    c.args(tc.cflags);
     return c
 }
 
@@ -196,24 +196,24 @@ cc_command :: fn(tc: ^const driver.Toolchain) -> kit.Command needs Alloc {
 /// environment variables, started through `PATH` from another directory, it runs a program
 /// on the interpreter, through C and as a built executable (`tools/smoke-release.sh`).
 packaged_compiler :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    dir := try t.scratch("selfhost-package")
-    package := kit.command("sh")
-    package.args([_]string("tools/package-release.sh", "test-asset", t.cfg.compiler, dir))
-    _ = try t.run_ok(package)
-    unpack := kit.command("tar")
-    unpack.args([_]string("-C", dir, "-xzf", kit.join(dir, "gamma-test-asset.tar.gz")))
-    _ = try t.run_ok(unpack)
-    installed: ?string = null
+    dir := try t.scratch("selfhost-package");
+    package := kit.command("sh");
+    package.args([_]string("tools/package-release.sh", "test-asset", t.cfg.compiler, dir));
+    _ = try t.run_ok(package);
+    unpack := kit.command("tar");
+    unpack.args([_]string("-C", dir, "-xzf", kit.join(dir, "gamma-test-asset.tar.gz")));
+    _ = try t.run_ok(unpack);
+    installed: ?string = null;
     for r in fs.entries(dir) {
-        e := r else break
+        e := r or break;
         if e.kind is .Dir and str.strip_prefix(e.name, "gamma-") is not null { installed = kit.join(dir, e.name) }
     }
-    inst := installed else return !t.fail("the archive holds no gamma directory")
+    inst := installed or return !t.fail("the archive holds no gamma directory");
     for part in ("std", "core", "runtime") {
         try t.check(fs.exists(kit.join(kit.join(inst, "lib/gamma"), part)), "the archive has no lib/gamma/{}", part)
     }
-    smoke := kit.command("sh")
-    smoke.args([_]string("tools/smoke-release.sh", kit.join(inst, "bin/gamma")))
-    _ = try t.run_ok(smoke)
+    smoke := kit.command("sh");
+    smoke.args([_]string("tools/smoke-release.sh", kit.join(inst, "bin/gamma")));
+    _ = try t.run_ok(smoke);
     return
 }

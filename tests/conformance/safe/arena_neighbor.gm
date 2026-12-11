@@ -5,14 +5,15 @@
 arena :: import "std/arena"
 
 main :: fn() needs Out + Alloc {
-    ar := arena.new()
-    defer ar.deinit()
+    ar := arena.new();
+    defer ar.deinit();
     with ar.allocator() {
-        a := make(u8, 8)
-        b := make(u8, 8)
-        b.fill(7)
-        p := a.ptr
-        print("in bounds {}\n", p[7] is p[7])
+        a := make(u8, 8);
+        b := make(u8, 8);
+        b.fill(7);
+        p := a.ptr;
+        print("in bounds {}\n", p[7] is p[7]);
         print("neighbor {}\n", p[8 + (b.ptr.addr() - a.ptr.addr() - 8)])
     }
 }
+// syntax: revised

@@ -1,14 +1,14 @@
 //! Source files and locations: the text of each file, byte spans into it, and the
 //! translation of a byte offset into a line and column for messages.
-
+// syntax: revised
 /// A file in a `SourceMap`, by its index.
 pub FileId :: u32
 
 /// A range of bytes `lo..hi` in one file.
 pub Span :: struct {
-    pub file: FileId
-    pub lo: u32
-    pub hi: u32
+    pub file: FileId,
+    pub lo: u32,
+    pub hi: u32,
 }
 
 /// The span of a diagnostic that has no location, such as one about a manifest.
@@ -32,27 +32,27 @@ pub is_empty :: fn(a: Span) -> bool => a.lo is a.hi
 /// A loaded source file.
 pub SourceFile :: struct {
     /// The path as given, used in messages.
-    pub path: string
-    pub text: string
+    pub path: string,
+    pub text: string,
     /// The offset of the first byte of each line; the first is 0.
-    line_starts: List(u32)
+    line_starts: List(u32),
     /// True if every byte is ASCII, so that columns count bytes.
-    ascii: bool
+    ascii: bool,
     /// True if the file is in the revised syntax (`syntax.SYNTAX_MARKER`), which the
     /// checker reads by some rules of its own while the sources move to it.
-    pub revised: bool = false
+    pub revised: bool = false,
 }
 
 /// A line and a column, both counting from 1. The column counts characters (Unicode
 /// scalar values), not bytes.
 pub LineCol :: struct {
-    pub line: u32
-    pub col: u32
+    pub line: u32,
+    pub col: u32,
 }
 
 /// The source files of a compilation.
 pub SourceMap :: struct {
-    pub files: List(SourceFile)
+    pub files: List(SourceFile),
 }
 
 pub source_map :: fn() -> SourceMap needs Alloc => SourceMap(files: list(SourceFile))
@@ -60,24 +60,24 @@ pub source_map :: fn() -> SourceMap needs Alloc => SourceMap(files: list(SourceF
 /// Adds a file with the given path and text and returns its id. On Windows the path is
 /// kept with `/` for `\`, so that file names show as they do everywhere else.
 pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc {
-    path := path_as_given
-    when target.os is .Windows {
-        name := list(u8)
+    path := path_as_given;
+    when @target.os is .Windows {
+        name := list(u8);
         for c in path_as_given { name.push(if c is '\\' { '/' } else { c }) }
         path = name.items
     }
-    starts := list(u32)
+    starts := list(u32);
     // Source lines are rarely shorter than 16 bytes on average.
-    starts.reserve(text.len / 16 + 1)
-    starts.push(0)
+    starts.reserve(text.len / 16 + 1);
+    starts.push(0);
     // The bytes or-ed together: the text is ASCII if the top bit stays clear.
-    bits: u8 = 0
+    bits: u8 = 0;
     for i, c in enumerate(text) {
-        bits |= c
+        bits |= c;
         if c is '\n' { starts.push((i + 1).to(u32)) }
     }
-    ascii := bits < 0x80
-    sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii))
+    ascii := bits < 0x80;
+    sm.files.push(SourceFile(path: path, text: text, line_starts: starts, ascii: ascii));
     return (sm.files.len - 1).to(u32)
 }
 
@@ -90,31 +90,31 @@ pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.fil
 
 /// The line and column of byte `offset` (an offset past the end is the end).
 pub line_col :: fn(f: ^const SourceFile, offset: u32) -> LineCol {
-    starts := f.line_starts.items
+    starts := f.line_starts.items;
     // The last line that starts at or before `offset`.
-    lo: usize = 0
-    hi := starts.len
+    lo: usize = 0;
+    hi := starts.len;
     while hi - lo > 1 {
-        mid := lo + (hi - lo) / 2
+        mid := lo + (hi - lo) / 2;
         if starts[mid] <= offset {
             lo = mid
         } else {
             hi = mid
         }
     }
-    start := usize(starts[lo])
-    end := usize(offset).min(f.text.len)
-    col := end - start
+    start := usize(starts[lo]);
+    end := usize(offset).min(f.text.len);
+    col := end - start;
     if not f.ascii { col = char_count(f.text[start..end]) }
     return LineCol(line: (lo + 1).to(u32), col: (col + 1).to(u32))
 }
 
 /// The text of the 1-based line `line`, without its terminator.
 pub line_text :: fn(f: ^const SourceFile, line: u32) -> string {
-    i := usize(line.max(1) - 1)
-    starts := f.line_starts.items
-    start := usize(starts[i])
-    end := if i + 1 < starts.len { usize(starts[i + 1]) } else { f.text.len }
+    i := usize(line.max(1) - 1);
+    starts := f.line_starts.items;
+    start := usize(starts[i]);
+    end := if i + 1 < starts.len { usize(starts[i + 1]) } else { f.text.len };
     while end > start and f.text[end - 1] in ('\n', '\r') { end -= 1 }
     return f.text[start..end]
 }
@@ -133,7 +133,7 @@ pub is_char_start :: fn(b: u8) -> bool => (b & 0xC0) is not 0x80
 
 /// The number of characters in UTF-8 text: the bytes that do not continue a character.
 pub char_count :: fn(s: string) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for c in s {
         if is_char_start(c) { n += 1 }
     }
@@ -142,10 +142,10 @@ pub char_count :: fn(s: string) -> usize {
 
 /// The byte offset of the `n`-th character of UTF-8 `s` (its length if it has fewer).
 pub char_offset :: fn(s: string, n: usize) -> usize {
-    i: usize = 0
-    k: usize = 0
+    i: usize = 0;
+    k: usize = 0;
     while i < s.len and k < n {
-        i += decode(s, i).len
+        i += decode(s, i).len;
         k += 1
     }
     return i
@@ -153,25 +153,25 @@ pub char_offset :: fn(s: string, n: usize) -> usize {
 
 /// A character decoded from UTF-8: its code point and its length in bytes.
 pub Char :: struct {
-    pub value: u32
-    pub len: usize
+    pub value: u32,
+    pub len: usize,
 }
 
 /// The character starting at byte `i` of `s`, which must be inside it (a malformed
 /// sequence is one byte long).
 pub decode :: fn(s: string, i: usize) -> Char {
-    b := s[i]
+    b := s[i];
     if b < 0x80 { return Char(value: u32(b), len: 1) }
-    len: usize = 1
-    value: u32 = 0
+    len: usize = 1;
+    value: u32 = 0;
     if b >= 0xF0 {
-        len = 4
+        len = 4;
         value = u32(b & 0x07)
     } else if b >= 0xE0 {
-        len = 3
+        len = 3;
         value = u32(b & 0x0F)
     } else if b >= 0xC0 {
-        len = 2
+        len = 2;
         value = u32(b & 0x1F)
     } else {
         return Char(value: u32(b), len: 1)
@@ -182,17 +182,17 @@ pub decode :: fn(s: string, i: usize) -> Char {
 }
 
 test "lines and columns" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        sm := source_map()
-        id := sm.add("x.gm", "ab\ncd\n\né x")
-        f := sm.file(id)
-        expect_eq(f.line_col(0), LineCol(line: 1, col: 1))
-        expect_eq(f.line_col(2), LineCol(line: 1, col: 3))
-        expect_eq(f.line_col(3), LineCol(line: 2, col: 1))
-        expect_eq(f.line_col(7), LineCol(line: 4, col: 1))
-        expect_eq(f.line_col(10), LineCol(line: 4, col: 3))
+        sm := source_map();
+        id := sm.add("x.gm", "ab\ncd\n\né x");
+        f := sm.file(id);
+        expect_eq(f.line_col(0), LineCol(line: 1, col: 1));
+        expect_eq(f.line_col(2), LineCol(line: 1, col: 3));
+        expect_eq(f.line_col(3), LineCol(line: 2, col: 1));
+        expect_eq(f.line_col(7), LineCol(line: 4, col: 1));
+        expect_eq(f.line_col(10), LineCol(line: 4, col: 3));
         expect_eq(f.line_col(99), LineCol(line: 4, col: 4))
     }
 }

@@ -9,3 +9,4 @@ named :: fn() -> (n: usize, point: usize) {
 main :: fn() needs Out {
     print("{} {} {} {}\n", low(u32(300)), widen(i8, 200), fl(f64(2.7)), named())
 }
+// syntax: revised

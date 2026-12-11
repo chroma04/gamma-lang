@@ -3,7 +3,7 @@ argp :: import "../argp"
 str :: import "std/str"
 hm :: import "std/collections/hash_map"
 
-Format :: union { Text, Csv, Json }
+Format :: enum { Text, Csv, Json }
 
 FORMAT_NAMES :: [_]string("text", "csv", "json")
 FORMAT_TABLE :: [_](string, Format)(("text", .Text), ("csv", .Csv), ("json", .Json))
@@ -11,27 +11,27 @@ FORMAT_TABLE :: [_](string, Format)(("text", .Text), ("csv", .Csv), ("json", .Js
 @static_assert(FORMAT_NAMES.len is FORMAT_TABLE.len, "every format has a name")
 
 Entry :: struct {
-    word: string
-    n: u32
+    word: string,
+    n: u32,
 }
 
 build_spec :: fn() -> argp.Spec needs Alloc {
-    s := argp.spec("tally", "Counts how often each word occurs in the arguments.")
-    errdefer s.deinit()
-    s.add(argp.Opt(name: "top", short: 'n', kind: argp.int_kind(u8), help: "Show at most N words", default: "10", metavar: "N"))
-    s.add(argp.Opt(name: "min-len", short: 'm', kind: argp.int_kind(u16), help: "Ignore shorter words", default: "1", metavar: "LEN"))
-    s.add(argp.Opt(name: "format", short: 'f', kind: .Choice(FORMAT_NAMES[..]), help: "Output format", default: "text"))
-    s.add(argp.Opt(name: "sep", kind: .Str, help: "CSV separator", default: ",", metavar: "TEXT"))
-    s.add(argp.Opt(name: "ignore-case", short: 'i', kind: .Flag, help: "Fold upper case"))
-    s.add(argp.Opt(name: "verbose", short: 'v', kind: .Count, help: "Report more (repeatable)"))
-    s.add_positional(argp.Positional(name: "text", help: "Text to scan", many: true))
+    s := argp.spec("tally", "Counts how often each word occurs in the arguments.");
+    errdefer s.deinit();
+    s.add(argp.Opt(name: "top", short: 'n', kind: argp.int_kind(u8), help: "Show at most N words", default: "10", metavar: "N"));
+    s.add(argp.Opt(name: "min-len", short: 'm', kind: argp.int_kind(u16), help: "Ignore shorter words", default: "1", metavar: "LEN"));
+    s.add(argp.Opt(name: "format", short: 'f', kind: .Choice(FORMAT_NAMES[..]), help: "Output format", default: "text"));
+    s.add(argp.Opt(name: "sep", kind: .Str, help: "CSV separator", default: ",", metavar: "TEXT"));
+    s.add(argp.Opt(name: "ignore-case", short: 'i', kind: .Flag, help: "Fold upper case"));
+    s.add(argp.Opt(name: "verbose", short: 'v', kind: .Count, help: "Report more (repeatable)"));
+    s.add_positional(argp.Positional(name: "text", help: "Text to scan", many: true));
     return s
 }
 
 fold :: fn(w: string, owned: ^List([]u8)) -> string needs Alloc {
-    buf := make(u8, w.len)
-    errdefer free(buf)
-    owned.push(buf)
+    buf := make(u8, w.len);
+    errdefer free(buf);
+    owned.push(buf);
     return str.to_lower(w, buf)
 }
 
@@ -44,7 +44,7 @@ emit :: fn(fmt: Format, rows: []const Entry, sep: string) needs Out {
             for r in rows { print("{}{}{}\n", r.word, sep, r.n) }
         }
         .Json => {
-            print("[")
+            print("[");
             for i, r in enumerate(rows) {
                 if i > 0 { print(", ") }
                 print("{{\"{}\": {}}}", r.word, r.n)
@@ -55,57 +55,57 @@ emit :: fn(fmt: Format, rows: []const Entry, sep: string) needs Out {
 }
 
 tally :: fn(m: ^const argp.Matches) needs Alloc + Out {
-    top := m.get(u8, "top") else 10
-    min_len := m.get(u16, "min-len") else 1
-    fmt := m.pick(T: Format, "format", FORMAT_TABLE[..]) else .Text
-    sep := m.text("sep") else ","
-    fold_case := m.flag("ignore-case")
-    verbose := m.count("verbose")
+    top := m.get(u8, "top") or 10;
+    min_len := m.get(u16, "min-len") or 1;
+    fmt := m.pick(T: Format, "format", FORMAT_TABLE[..]) or .Text;
+    sep := m.text("sep") or ",";
+    fold_case := m.flag("ignore-case");
+    verbose := m.count("verbose");
 
-    owned := list([]u8)
+    owned := list([]u8);
     defer {
         for b in owned.items { free(b) }
         owned.deinit()
     }
-    counts := hm.hash_map(string, u32)
-    defer counts.deinit()
-    dropped: u32 = 0
+    counts := hm.hash_map(string, u32);
+    defer counts.deinit();
+    dropped: u32 = 0;
     for arg in m.positionals() {
         for w in str.fields(arg) {
             if w.len < usize(min_len) {
-                dropped += 1
+                dropped += 1;
                 continue
             }
-            key := if fold_case { fold(w, &owned) } else { w }
-            slot := (counts.entry(key, 0)).value
+            key := if fold_case { fold(w, &owned) } else { w };
+            slot := (counts.entry(key, 0)).value;
             slot^ += 1
         }
     }
-    rows := list(Entry)
-    defer rows.deinit()
+    rows := list(Entry);
+    defer rows.deinit();
     for e in counts.entries() { rows.push(Entry(word: e.key, n: e.value)) }
-    rows.items.sort_by_key(fn(r) => (~r.n, r.word))
-    shown := rows.items[0..rows.items.len.min(usize(top))]
-    emit(fmt, shown, sep)
+    rows.items.sort_by_key(fn(r) => (~r.n, r.word));
+    shown := rows.items[0..rows.items.len.min(usize(top))];
+    emit(fmt, shown, sep);
     if verbose >= 1 { print("{} distinct, {} shown\n", rows.items.len, shown.len) }
     if verbose >= 2 { print("{} dropped by --min-len\n", dropped) }
 }
 
 run :: fn() needs Env + Out + Alloc {
-    sp := build_spec()
-    defer sp.deinit()
-    m := argp.parse_or_exit(&sp)
-    defer m.deinit()
+    sp := build_spec();
+    defer sp.deinit();
+    m := argp.parse_or_exit(&sp);
+    defer m.deinit();
     tally(&m)
 }
 
 scenario :: fn(argv: []const string) needs Out + Alloc {
-    print("$ tally")
+    print("$ tally");
     for a in argv { print(" {}", a) }
-    print("\n")
-    env := argp.FakeEnv(argv: argv)
+    print("\n");
+    env := argp.FakeEnv(argv: argv);
     with &env { run() }
-    if code := env.exit_code { print("[exit {}]\n", code) }
+    if code? := env.exit_code { print("[exit {}]\n", code) }
 }
 
 CMD1 :: [_]string("--help")
@@ -125,19 +125,20 @@ CMD14 :: [_]string("--min-len", "-5", "a")
 CMD15 :: [_]string()
 
 main :: fn() needs Out + Alloc {
-    scenario(CMD1[..])
-    scenario(CMD2[..])
-    scenario(CMD3[..])
-    scenario(CMD4[..])
-    scenario(CMD5[..])
-    scenario(CMD6[..])
-    scenario(CMD7[..])
-    scenario(CMD8[..])
-    scenario(CMD9[..])
-    scenario(CMD10[..])
-    scenario(CMD11[..])
-    scenario(CMD12[..])
-    scenario(CMD13[..])
-    scenario(CMD14[..])
+    scenario(CMD1[..]);
+    scenario(CMD2[..]);
+    scenario(CMD3[..]);
+    scenario(CMD4[..]);
+    scenario(CMD5[..]);
+    scenario(CMD6[..]);
+    scenario(CMD7[..]);
+    scenario(CMD8[..]);
+    scenario(CMD9[..]);
+    scenario(CMD10[..]);
+    scenario(CMD11[..]);
+    scenario(CMD12[..]);
+    scenario(CMD13[..]);
+    scenario(CMD14[..]);
     scenario(CMD15[..])
 }
+// syntax: revised

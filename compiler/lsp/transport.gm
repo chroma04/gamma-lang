@@ -1,6 +1,6 @@
 //! JSON-RPC 2.0 messages with `Content-Length` framing (the base protocol of LSP), and the
 //! thread that reads them from standard input.
-
+// syntax: revised
 str :: import "std/str"
 thread :: import "std/thread"
 
@@ -9,50 +9,50 @@ MAX_HEADER_LINE :: 8 * 1024
 MAX_BODY :: 256 * 1024 * 1024
 
 /// A message from the client (the text of its body), or the reason one could not be read.
-pub Incoming :: union {
-    Body: []u8
-    Bad: string
+pub Incoming :: enum {
+    Body([]u8),
+    Bad(string),
 }
 
 /// Messages that the reader thread has read and the server has not yet taken.
 pub Inbox :: struct {
-    lock: thread.Mutex
-    ready: thread.Condvar
-    items: List(Incoming)
-    head: usize
+    lock: thread.Mutex,
+    ready: thread.Condvar,
+    items: List(Incoming),
+    head: usize,
     /// The reader has seen the end of the input.
-    closed: bool
+    closed: bool,
 }
 
 inbox :: fn() -> Inbox needs Alloc => Inbox(lock: thread.mutex(), ready: thread.condvar(), items: list(Incoming), head: 0, closed: false)
 
 /// What taking a message found.
-pub Taken :: union {
-    Got: Incoming
-    Empty
-    Closed
+pub Taken :: enum {
+    Got(Incoming),
+    Empty,
+    Closed,
 }
 
 push :: fn(b: ^Inbox, x: Incoming) needs Sys + Alloc {
-    thread.lock(&b.lock)
-    b.items.push(x)
-    thread.signal(&b.ready)
+    thread.lock(&b.lock);
+    b.items.push(x);
+    thread.signal(&b.ready);
     thread.unlock(&b.lock)
 }
 
 close :: fn(b: ^Inbox) needs Sys {
-    thread.lock(&b.lock)
-    b.closed = true
-    thread.broadcast(&b.ready)
+    thread.lock(&b.lock);
+    b.closed = true;
+    thread.broadcast(&b.ready);
     thread.unlock(&b.lock)
 }
 
 /// Removes the oldest message; the inbox is locked and has one.
 pop_front :: fn(b: ^Inbox) -> Incoming {
-    x := b.items[b.head]
-    b.head += 1
+    x := b.items[b.head];
+    b.head += 1;
     if b.head is b.items.len {
-        b.items.clear()
+        b.items.clear();
         b.head = 0
     }
     return x
@@ -61,101 +61,101 @@ pop_front :: fn(b: ^Inbox) -> Incoming {
 /// The next message, waiting for one; `null` once the input has ended and all messages
 /// are taken.
 take :: fn(b: ^Inbox) -> ?Incoming needs Sys {
-    thread.lock(&b.lock)
+    thread.lock(&b.lock);
     while b.head is b.items.len and not b.closed { thread.wait(&b.ready, &b.lock) }
-    r: ?Incoming = null
+    r: ?Incoming = null;
     if b.head < b.items.len { r = pop_front(b) }
-    thread.unlock(&b.lock)
+    thread.unlock(&b.lock);
     return r
 }
 
 /// The next message if one is waiting.
 try_take :: fn(b: ^Inbox) -> Taken needs Sys {
-    thread.lock(&b.lock)
-    r := Taken.Empty
+    thread.lock(&b.lock);
+    r := Taken.Empty;
     if b.head < b.items.len {
         r = .Got(pop_front(b))
     } else if b.closed {
         r = .Closed
     }
-    thread.unlock(&b.lock)
+    thread.unlock(&b.lock);
     return r
 }
 
 /// Standard input with a buffer.
 pub Input :: struct {
-    buf: [65536]u8
-    pos: usize
-    end: usize
-    eof: bool
+    buf: [65536]u8,
+    pos: usize,
+    end: usize,
+    eof: bool,
 }
 
 /// Reads more input; false at its end.
 fill :: fn(inp: ^Input) -> bool needs In {
     if inp.eof { return false }
-    n := In.read(inp.buf[..]) else {
-        inp.eof = true
+    n := In.read(inp.buf[..]) or {
+        inp.eof = true;
         return false
-    }
+    };
     if n is 0 {
-        inp.eof = true
+        inp.eof = true;
         return false
     }
-    inp.pos = 0
-    inp.end = n
+    inp.pos = 0;
+    inp.end = n;
     return true
 }
 
 /// Why a message could not be read.
-pub ReadError :: union {
+pub ReadError :: enum {
     /// Well-framed text that is not valid: report it and read on.
-    Invalid: string
+    Invalid(string),
     /// The input ended inside a message, or could not be read.
-    Ended
+    Ended,
 }
 
 /// A header line, up to `limit` bytes, including its line feed. `null` at the end of the
 /// input before any byte.
 read_line :: fn(inp: ^Input, limit: usize, line: ^List(u8)) needs Alloc + In {
-    line.clear()
+    line.clear();
     while line.len < limit {
         if inp.pos >= inp.end {
             if not fill(inp) { return }
         }
-        c := inp.buf[inp.pos]
-        inp.pos += 1
-        line.push(c)
+        c := inp.buf[inp.pos];
+        inp.pos += 1;
+        line.push(c);
         if c is '\n' { return }
     }
 }
 
 /// Reads one message. `null` at the end of the input.
 read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
-    length: ?usize = null
+    length: ?usize = null;
     /// A problem with the headers, reported once they have all been read so that the next
     /// message starts at a line boundary.
-    problem: ?string = null
-    seen_header := false
-    line := list(u8)
-    defer line.deinit()
+    problem: ?string = null;
+    seen_header := false;
+    line := list(u8);
+    defer line.deinit();
     while true {
-        read_line(inp, MAX_HEADER_LINE + 1, &line)
+        read_line(inp, MAX_HEADER_LINE + 1, &line);
         if line.len is 0 { return null }
         if line.len > MAX_HEADER_LINE { return !.Invalid("header line is too long") }
-        text := trim_end_newlines(line.items)
+        text := trim_end_newlines(line.items);
         if text.len is 0 {
             if not seen_header {
                 // A stray blank line between messages.
                 continue
             }
-            if m := problem { return !.Invalid(m) }
+            if m? := problem { return !.Invalid(m) }
             if length is null { return !.Invalid("missing Content-Length header") }
             break
         }
-        seen_header = true
-        if split := str.split_once(text, ":") {
+        seen_header = true;
+        if split? := str.split_once(text, ":") {
             if str.eq_ignore_case(str.trim(split.before), "content-length") {
-                if n := parse_length(str.trim(split.after)) {
+                if n? := parse_length(str.trim(split.after)) {
                     length = n
                 } else if problem is null {
                     problem = "bad Content-Length header"
@@ -164,50 +164,50 @@ read_message :: fn(inp: ^Input) -> ReadError!?[]u8 needs Alloc + In {
         }
         // Other headers (`Content-Type`) are ignored.
     }
-    n := length else 0
+    n := length or 0;
     if n > MAX_BODY { return !.Invalid("message body is too large") }
     // Read at most `n` bytes without trusting it for an allocation.
-    body := list(u8)
+    body := list(u8);
     while body.len < n {
         if inp.pos >= inp.end {
             if not fill(inp) { return !.Ended }
         }
-        take := (inp.end - inp.pos).min(n - body.len)
-        body.extend(inp.buf[inp.pos..inp.pos + take])
+        take := (inp.end - inp.pos).min(n - body.len);
+        body.extend(inp.buf[inp.pos..inp.pos + take]);
         inp.pos += take
     }
     return body.items
 }
 
 trim_end_newlines :: fn(s: string) -> string {
-    end := s.len
+    end := s.len;
     while end > 0 and s[end - 1] in ('\r', '\n') { end -= 1 }
     return s[0..end]
 }
 
 /// A length: digits, with an optional leading `+`.
 parse_length :: fn(s: string) -> ?usize {
-    t := if s.starts_with("+") { s[1..] } else { s }
+    t := if s.starts_with("+") { s[1..] } else { s };
     if t.len is 0 { return null }
-    return str.parse_int(usize, t) else null
+    return str.parse_int(usize, t) or null
 }
 
 /// The reader thread: reads messages from standard input into the inbox until the input
 /// ends.
 reader :: fn(b: ^Inbox) needs Sys {
     with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output() {
-        inp := new(Input(buf: ---, pos: 0, end: 0, eof: false))
+        inp := new(Input(buf: ---, pos: 0, end: 0, eof: false));
         while true {
-            msg := read_message(inp) else e => {
+            msg := read_message(inp) or e => {
                 match e {
                     .Invalid(m) => {
-                        b.push(.Bad(dupe(m)))
+                        b.push(.Bad(dupe(m)));
                         continue
                     }
-                    .Ended => break
+                    .Ended => break,
                 }
-            }
-            body := msg else break
+            };
+            body := msg or break;
             b.push(.Body(body))
         }
         b.close()
@@ -217,9 +217,9 @@ reader :: fn(b: ^Inbox) needs Sys {
 /// Writes one message with its header. The output is handed to the system before the
 /// server waits for the next message (§12.9), so the client gets it without a flush.
 write_message :: fn(body: string) needs Alloc + Out {
-    msg := list(u8)
-    defer msg.deinit()
-    msg.write("Content-Length: {}\r\n\r\n", body.len)
-    msg.extend(body)
+    msg := list(u8);
+    defer msg.deinit();
+    msg.write("Content-Length: {}\r\n\r\n", body.len);
+    msg.extend(body);
     Out.write(msg.items)
 }

@@ -4,14 +4,15 @@ W :: struct(f: ^fn(a, b: ^const i32) -> bool) { x: u8 }
 top :: fn(a, b: ^const i32) -> bool => a^ > b^
 pick :: fn(const f: ^fn(a, b: ^const i32) -> bool) -> bool { x: i32 = 1; y: i32 = 2; return f(&x, &y) }
 main :: fn() needs Out {
-    fl :: fn(a, b: ^const i32) -> bool => a^ > b^
-    p: ^fn(a, b: ^const i32) -> bool = fl
-    x: i32 = 3
-    y: i32 = 2
-    print("{}\n", p(&x, &y))
-    w := W(top)(x: 1)
-    print("{}\n", w.x)
-    v := W(fl)(x: 1)
-    print("{}\n", v.x)
+    fl :: fn(a, b: ^const i32) -> bool => a^ > b^;
+    p: ^fn(a, b: ^const i32) -> bool = fl;
+    x: i32 = 3;
+    y: i32 = 2;
+    print("{}\n", p(&x, &y));
+    w := W(top)(x: 1);
+    print("{}\n", w.x);
+    v := W(fl)(x: 1);
+    print("{}\n", v.x);
     print("{}\n", pick(fl))
 }
+// syntax: revised

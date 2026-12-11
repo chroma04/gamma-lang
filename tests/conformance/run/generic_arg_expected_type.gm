@@ -3,9 +3,10 @@
 g :: fn(T: type, x: ?T) -> bool { return x is not null }
 f :: fn(T: type, x: T) -> bool { return g(T: ?T, null) }
 h :: fn(T: type, x: T) -> bool {
-    y: ??T = x
+    y: ??T = x;
     return g(y)
 }
 main :: fn() needs Out {
     print("{} {} {}\n", g(T: u8, null), f(T: u8, 1), h(T: u8, 1))
 }
+// syntax: revised

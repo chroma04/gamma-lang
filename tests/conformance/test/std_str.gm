@@ -3,47 +3,48 @@
 str :: import "std/str"
 
 test "join does not leak" {
-    parts := [_]string("a", "b", "c")
-    j := str.join(parts[..], "-")
-    defer free(j)
-    assert(j.len is 5, "length")
+    parts := [_]string("a", "b", "c");
+    j := str.join(parts[..], "-");
+    defer free(j);
+    assert(j.len is 5, "length");
     assert(j[0] is 'a' and j[1] is '-' and j[4] is 'c', "contents")
 }
 
 test "join of nothing" {
-    parts := [_]string()
-    j := str.join(parts[..], ",")
-    defer free(j)
+    parts := [_]string();
+    j := str.join(parts[..], ",");
+    defer free(j);
     assert(j.len is 0, "empty")
 }
 
 test "split yields all pieces" {
-    n: usize = 0
+    n: usize = 0;
     for _ in str.split("a b c d", " ") { n += 1 }
     assert(n is 4, "pieces")
 }
 
 test "replace_alloc and dupe do not leak" {
-    r := str.replace_alloc("a-b-c", "-", "<->")
-    defer free(r)
-    assert(r is "a<->b<->c", "replaced")
-    d := dupe("copy")
-    defer free(d)
-    assert(d is "copy", "copy")
+    r := str.replace_alloc("a-b-c", "-", "<->");
+    defer free(r);
+    assert(r is "a<->b<->c", "replaced");
+    d := dupe("copy");
+    defer free(d);
+    assert(d is "copy", "copy");
     assert(d.ptr is not "copy".ptr, "a new block")
 }
 
 test "replace and repeat append to a list" {
-    out := list(u8)
-    defer out.deinit()
-    str.replace(&out, "x.y.z", ".", "::")
-    str.repeat(&out, "!", 3)
+    out := list(u8);
+    defer out.deinit();
+    str.replace(&out, "x.y.z", ".", "::");
+    str.repeat(&out, "!", 3);
     assert(out.items is "x::y::z!!!", "contents")
 }
 
 test "builder formats through @write" {
-    store: [32]u8 = ---
-    b := str.builder(store[..])
-    @write(fn(bytes) => b.push(bytes), "{}-{}", 7, "x")
+    store: [32]u8 = ---;
+    b := str.builder(store[..]);
+    @write(fn(bytes) => b.push(bytes), "{}-{}", 7, "x");
     assert(b.str() is "7-x", "text")
 }
+// syntax: revised

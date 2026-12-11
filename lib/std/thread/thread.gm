@@ -32,7 +32,7 @@
 //!
 //! `Mutex`, `Condvar` and `WaitGroup` are plain structs without allocation, usable as
 //! fields; `Channel` is a bounded queue between threads.
-
+// syntax: revised
 /// A running thread, to be joined with `join` or let go with `detach`.
 pub Thread :: struct { handle: i64 }
 
@@ -40,7 +40,7 @@ pub Thread :: struct { handle: i64 }
 /// The thread starts with no handlers (see `defaults`). A failure to start one is `.Other(0)`,
 /// and `.Unsupported` on a system without threads (WASI).
 pub spawn :: fn(T: type, f: ^fn(arg: ^T) needs Sys, arg: ^T) -> IoError!Thread needs Sys {
-    h := @thread_spawn(f, arg.cast(rawptr))
+    h := @thread_spawn(f, arg.cast(rawptr));
     if h is -13 { return !.Unsupported }
     if h < 0 { return !.Other(0) }
     return Thread(handle: h)
@@ -77,15 +77,15 @@ pub cpu_count :: fn() -> u32 needs Sys => @cpu_count()
 /// included, are not unwound.
 pub defaults :: fn(body: fn() needs Out + Err + Alloc + In + Clock + Rand + Fs + Net + Proc + Env) needs Sys {
     environment :: handler Env {
-        args() => @env_args()
-        var(name) => @env_var(name)
-        exit(code) => break code
-    }
+        args() => @env_args(),
+        var(name) => @env_var(name),
+        exit(code) => break code,
+    };
     exit_code: ?u8 = with trapping(heap_allocator()), SystemIo: system_io(), Out + Err: system_output(), environment {
-        body()
+        body();
         null
-    }
-    if code := exit_code { @env_exit(code) }
+    };
+    if code? := exit_code { @env_exit(code) }
 }
 
 // ---------------------------------------------------------------------------------
@@ -129,43 +129,43 @@ pub condvar :: fn() -> Condvar => Condvar(seq: 0)
 /// Unlocks `m`, waits for a signal, and locks `m` again. It may also return without a
 /// signal, so call it in a loop that tests the condition: `while not ready { c.wait(&m) }`.
 pub wait :: fn(c: ^Condvar, m: ^Mutex) needs Sys {
-    seen := @atomic_load(&c.seq, .Acquire)
-    unlock(m)
-    _ = @futex_wait(&c.seq, seen, -1)
+    seen := @atomic_load(&c.seq, .Acquire);
+    unlock(m);
+    _ = @futex_wait(&c.seq, seen, -1);
     lock(m)
 }
 
 /// Like `wait`, but gives up after `d`; returns `false` if it did so without a signal.
 /// `m` is locked again either way.
 pub wait_timeout :: fn(c: ^Condvar, m: ^Mutex, d: Duration) -> bool needs Sys {
-    seen := @atomic_load(&c.seq, .Acquire)
-    unlock(m)
-    deadline := @clock_now() + d.ns
-    signaled := false
+    seen := @atomic_load(&c.seq, .Acquire);
+    unlock(m);
+    deadline := @clock_now() + d.ns;
+    signaled := false;
     while true {
         if @atomic_load(&c.seq, .Acquire) is not seen {
-            signaled = true
+            signaled = true;
             break
         }
-        now := @clock_now()
+        now := @clock_now();
         if now >= deadline { break }
-        left := deadline - now
+        left := deadline - now;
         if left > 1_000_000_000_000 { left = 1_000_000_000_000 }
         _ = @futex_wait(&c.seq, seen, left.sat(i64))
     }
-    lock(m)
+    lock(m);
     return signaled
 }
 
 /// Wakes one thread waiting on `c`, if there is one.
 pub signal :: fn(c: ^Condvar) {
-    _ = @atomic_add(&c.seq, 1, .Release)
+    _ = @atomic_add(&c.seq, 1, .Release);
     _ = @futex_wake(&c.seq, 1)
 }
 
 /// Wakes every thread waiting on `c`.
 pub broadcast :: fn(c: ^Condvar) {
-    _ = @atomic_add(&c.seq, 1, .Release)
+    _ = @atomic_add(&c.seq, 1, .Release);
     _ = @futex_wake(&c.seq, 4294967295)
 }
 
@@ -187,15 +187,15 @@ pub WaitGroup.add :: fn(w: ^WaitGroup, n: u32) {
 
 /// Marks one piece of work as finished. Calling it more often than `add` is a bug and traps.
 pub WaitGroup.done :: fn(w: ^WaitGroup) {
-    old := @atomic_sub(&w.count, 1, .AcqRel)
-    assert(old > 0, "WaitGroup.done called more often than add")
+    old := @atomic_sub(&w.count, 1, .AcqRel);
+    assert(old > 0, "WaitGroup.done called more often than add");
     if old is 1 { _ = @futex_wake(&w.count, 4294967295) }
 }
 
 /// Waits until no work is outstanding.
 pub WaitGroup.wait :: fn(w: ^WaitGroup) needs Sys {
     while true {
-        n := @atomic_load(&w.count, .Acquire)
+        n := @atomic_load(&w.count, .Acquire);
         if n is 0 { return }
         _ = @futex_wait(&w.count, n, -1)
     }
@@ -208,21 +208,21 @@ pub WaitGroup.wait :: fn(w: ^WaitGroup) needs Sys {
 /// A bounded blocking queue for any number of sending and receiving threads. It keeps the
 /// allocator it was created with. Once closed, sends fail and receives drain what is left.
 pub Channel :: struct(T: type) {
-    buf: []T
-    head: usize
-    count: usize
-    closed: bool
-    m: Mutex
-    not_empty: Condvar
-    not_full: Condvar
-    alloc: Allocator
+    buf: []T,
+    head: usize,
+    count: usize,
+    closed: bool,
+    m: Mutex,
+    not_empty: Condvar,
+    not_full: Condvar,
+    alloc: Allocator,
 }
 
 /// A channel holding up to `capacity` (at least 1) values, using the current allocator.
 pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
-    assert(capacity >= 1, "a channel needs room for at least one value")
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) else Alloc.exhausted(@size_of(T) * capacity, @align_of(T))
+    assert(capacity >= 1, "a channel needs room for at least one value");
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, @size_of(T) * capacity, @align_of(T)) or Alloc.exhausted(@size_of(T) * capacity, @align_of(T));
     return Channel(T)(
         buf: raw.cast([^]T)[0..capacity], head: 0, count: 0, closed: false,
         m: mutex(), not_empty: condvar(), not_full: condvar(), alloc: a)
@@ -230,50 +230,50 @@ pub channel :: fn(T: type, capacity: usize) -> Channel(T) needs Alloc {
 
 // Appends `x`; the channel is locked and has room.
 push :: fn(T: type, c: ^Channel(T), x: T) {
-    j := c.head + c.count
+    j := c.head + c.count;
     if j >= c.buf.len { j -= c.buf.len }
-    c.buf[j] = x
-    c.count += 1
+    c.buf[j] = x;
+    c.count += 1;
     signal(&c.not_empty)
 }
 
 // Removes the oldest value; the channel is locked and not empty.
 pop :: fn(T: type, c: ^Channel(T)) -> T {
-    x := c.buf[c.head]
-    c.head += 1
+    x := c.buf[c.head];
+    c.head += 1;
     if c.head is c.buf.len { c.head = 0 }
-    c.count -= 1
-    signal(&c.not_full)
+    c.count -= 1;
+    signal(&c.not_full);
     return x
 }
 
 /// Sends `x`, waiting while the channel is full. Returns `false` if the channel is closed.
 pub send :: fn(T: type, c: ^Channel(T), x: T) -> bool needs Sys {
-    lock(&c.m)
+    lock(&c.m);
     while c.count is c.buf.len and not c.closed { wait(&c.not_full, &c.m) }
-    ok := not c.closed
+    ok := not c.closed;
     if ok { push(c, x) }
-    unlock(&c.m)
+    unlock(&c.m);
     return ok
 }
 
 /// Receives the oldest value, waiting while the channel is empty. Returns `null` once the
 /// channel is closed and drained.
 pub recv :: fn(T: type, c: ^Channel(T)) -> ?T needs Sys {
-    lock(&c.m)
+    lock(&c.m);
     while c.count is 0 and not c.closed { wait(&c.not_empty, &c.m) }
-    r: ?T = null
+    r: ?T = null;
     if c.count > 0 { r = pop(c) }
-    unlock(&c.m)
+    unlock(&c.m);
     return r
 }
 
 /// Sends `x` if there is room right now; returns whether it did.
 pub try_send :: fn(T: type, c: ^Channel(T), x: T) -> bool needs Sys {
-    lock(&c.m)
-    ok := not c.closed and c.count < c.buf.len
+    lock(&c.m);
+    ok := not c.closed and c.count < c.buf.len;
     if ok { push(c, x) }
-    unlock(&c.m)
+    unlock(&c.m);
     return ok
 }
 
@@ -281,28 +281,28 @@ pub try_send :: fn(T: type, c: ^Channel(T), x: T) -> bool needs Sys {
 /// closed and drained; a polling consumer that gets `null` and then finds `drained` true
 /// knows the stream has ended.
 pub try_recv :: fn(T: type, c: ^Channel(T)) -> ?T needs Sys {
-    lock(&c.m)
-    r: ?T = null
+    lock(&c.m);
+    r: ?T = null;
     if c.count > 0 { r = pop(c) }
-    unlock(&c.m)
+    unlock(&c.m);
     return r
 }
 
 /// Whether the channel is closed and holds no values. Once true it stays true, since no
 /// send succeeds after `close`.
 pub drained :: fn(T: type, c: ^Channel(T)) -> bool needs Sys {
-    lock(&c.m)
-    r := c.closed and c.count is 0
-    unlock(&c.m)
+    lock(&c.m);
+    r := c.closed and c.count is 0;
+    unlock(&c.m);
     return r
 }
 
 /// Closes the channel: later sends fail, and blocked senders and receivers wake up.
 pub close :: fn(T: type, c: ^Channel(T)) needs Sys {
-    lock(&c.m)
-    c.closed = true
-    unlock(&c.m)
-    broadcast(&c.not_full)
+    lock(&c.m);
+    c.closed = true;
+    unlock(&c.m);
+    broadcast(&c.not_full);
     broadcast(&c.not_empty)
 }
 
@@ -310,7 +310,7 @@ pub close :: fn(T: type, c: ^Channel(T)) needs Sys {
 /// afterwards.
 #invalidates(c)
 pub deinit :: fn(T: type, c: ^Channel(T)) {
-    c.alloc.vt.free(c.alloc.data, c.buf.ptr.cast([^]u8), @size_of(T) * c.buf.len, @align_of(T))
-    c.buf = empty_slice(T)
+    c.alloc.vt.free(c.alloc.data, c.buf.ptr.cast([^]u8), @size_of(T) * c.buf.len, @align_of(T));
+    c.buf = empty_slice(T);
     c.count = 0
 }

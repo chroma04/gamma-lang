@@ -7,38 +7,38 @@ str :: import "std/str"
 
 // Prints the first match of `pattern` in `text` with its groups.
 show :: fn(pattern, text: string) needs Alloc + Out {
-    re := regex.compile(pattern) else e => {
-        print("{:q}: {}\n", pattern, e)
+    re := regex.compile(pattern) or e => {
+        print("{:q}: {}\n", pattern, e);
         return
-    }
-    defer re.deinit()
-    groups: [8]?regex.Match = [8]?regex.Match(fill: null)
-    n := (re.group_count() + 1).min(8)
+    };
+    defer re.deinit();
+    groups: [8]?regex.Match = [8]?regex.Match(fill: null);
+    n := (re.group_count() + 1).min(8);
     if not re.captures(text, groups[0..n]) {
-        print("{:q} in {:q}: no match\n", pattern, text)
+        print("{:q} in {:q}: no match\n", pattern, text);
         return
     }
-    print("{:q} in {:q}:", pattern, text)
+    print("{:q} in {:q}:", pattern, text);
     for g in groups[0..n] {
-        if m := g { print(" {:q}@{}", m.text(text), m.start) } else { print(" -") }
+        if m? := g { print(" {:q}@{}", m.text(text), m.start) } else { print(" -") }
     }
     print("\n")
 }
 
 all :: fn(pattern, text: string) needs Alloc + Out {
-    re := regex.compile(pattern)!
-    defer re.deinit()
-    print("{:q} all in {:q}:", pattern, text)
+    re := regex.compile(pattern)!;
+    defer re.deinit();
+    print("{:q} all in {:q}:", pattern, text);
     for m in re.matches(text) { print(" {}..{}", m.start, m.end) }
     print("\n")
 }
 
 replace :: fn(pattern, text, template: string) needs Alloc + Out {
-    re := regex.compile(pattern)!
-    defer re.deinit()
-    out := list(u8)
-    defer out.deinit()
-    re.replace_all(text, template, &out)
+    re := regex.compile(pattern)!;
+    defer re.deinit();
+    out := list(u8);
+    defer out.deinit();
+    re.replace_all(text, template, &out);
     print("{:q} -> {:q}\n", template, out.items)
 }
 
@@ -46,7 +46,7 @@ replace :: fn(pattern, text, template: string) needs Alloc + Out {
 // replaced by its first group.
 spans :: fn(re: ^regex.Regex, text: string, out: ^List(usize), replaced: ^List(u8)) needs Alloc {
     for m in re.matches(text) {
-        out.push(m.start)
+        out.push(m.start);
         out.push(m.end)
     }
     re.replace_all(text, "[$1]", replaced)
@@ -55,152 +55,153 @@ spans :: fn(re: ^regex.Regex, text: string, out: ^List(usize), replaced: ^List(u
 // Whether `pattern` finds the same matches and groups in `text` as the same pattern after
 // an assertion that always holds, which keeps a search off the DFA.
 agree :: fn(pattern, text: string) needs Alloc + Out {
-    fast := regex.compile(pattern)!
-    defer fast.deinit()
-    slow := regex.compile(str.format("(?:\\b|\\B)(?:{})", pattern))!
-    defer slow.deinit()
-    a := list(usize)
-    defer a.deinit()
-    b := list(usize)
-    defer b.deinit()
-    ra := list(u8)
-    defer ra.deinit()
-    rb := list(u8)
-    defer rb.deinit()
+    fast := regex.compile(pattern)!;
+    defer fast.deinit();
+    slow := regex.compile(str.format("(?:\\b|\\B)(?:{})", pattern))!;
+    defer slow.deinit();
+    a := list(usize);
+    defer a.deinit();
+    b := list(usize);
+    defer b.deinit();
+    ra := list(u8);
+    defer ra.deinit();
+    rb := list(u8);
+    defer rb.deinit();
     // Twice: the second search starts from the states the first one built.
     for _ in 0..2 {
-        a.clear()
-        ra.clear()
+        a.clear();
+        ra.clear();
         spans(&fast, text, &a, &ra)
     }
-    spans(&slow, text, &b, &rb)
-    same := a.items is b.items and ra.items is rb.items
+    spans(&slow, text, &b, &rb);
+    same := a.items is b.items and ra.items is rb.items;
     print("  {:q}: {} matches, {}\n", pattern, a.len / 2, if same { "same" } else { "DIFFERENT" })
 }
 
 // `n` bytes from `alphabet`, chosen by a fixed pseudo-random sequence.
 text_of :: fn(alphabet: string, n: usize, out: ^List(u8)) needs Alloc {
-    x: u32 = 12345
+    x: u32 = 12345;
     for _ in 0..n {
-        x = x *% 1103515245 +% 12345
+        x = x *% 1103515245 +% 12345;
         out.push(alphabet[usize(x >> 16) % alphabet.len])
     }
 }
 
 main :: fn() needs Alloc + Out {
-    print("literals, classes and escapes\n")
-    show("abc", "xxabcxx")
-    show("a.c", "a\nc abc")
-    show("(?s)a.c", "a\nc")
-    show("[a-c]+", "xxcabz")
-    show("[^a-c ]+", "abc xyz")
-    show("[]a]+", "]a]b")
-    show("[a-]+", "a-a-b")
-    show("\\d+\\s\\w+", "id: 42 apples")
-    show("\\D\\W\\S", "1a !x")
-    show("[[:upper:]][[:digit:]]+", "x A12")
-    show("[\\d.]+", "v 1.25,")
-    show("\\x41\\x{263a}\\t", "A\u{263a}\t")
-    show("a\\.b\\*\\(\\)", "a.b*()")
-    show("\\\\", "a\\b")
-    show("x{2}y{1,}z{0,1}", "xxyyz")
-    show("a{,2}", "a{,2}")
-    show("é+", "café é")
-    show("caf.", "café")
-    show("[à-ÿ]+", "très")
+    print("literals, classes and escapes\n");
+    show("abc", "xxabcxx");
+    show("a.c", "a\nc abc");
+    show("(?s)a.c", "a\nc");
+    show("[a-c]+", "xxcabz");
+    show("[^a-c ]+", "abc xyz");
+    show("[]a]+", "]a]b");
+    show("[a-]+", "a-a-b");
+    show("\\d+\\s\\w+", "id: 42 apples");
+    show("\\D\\W\\S", "1a !x");
+    show("[[:upper:]][[:digit:]]+", "x A12");
+    show("[\\d.]+", "v 1.25,");
+    show("\\x41\\x{263a}\\t", "A\u{263a}\t");
+    show("a\\.b\\*\\(\\)", "a.b*()");
+    show("\\\\", "a\\b");
+    show("x{2}y{1,}z{0,1}", "xxyyz");
+    show("a{,2}", "a{,2}");
+    show("é+", "café é");
+    show("caf.", "café");
+    show("[à-ÿ]+", "très");
 
-    print("anchors and word boundaries\n")
-    show("^ab", "ab ab")
-    show("^ab", "x ab")
-    show("ab$", "ab ab")
-    show("(?m)^b.$", "a1\nb2\nc3")
-    show("\\Aab\\z", "ab")
-    show("\\bcat\\b", "concat cat catalog")
-    show("\\Bcat", "cat concat")
+    print("anchors and word boundaries\n");
+    show("^ab", "ab ab");
+    show("^ab", "x ab");
+    show("ab$", "ab ab");
+    show("(?m)^b.$", "a1\nb2\nc3");
+    show("\\Aab\\z", "ab");
+    show("\\bcat\\b", "concat cat catalog");
+    show("\\Bcat", "cat concat");
 
-    print("groups and alternation\n")
-    show("(a|ab)(c|bcd)(d*)", "abcd")
-    show("(a+)(b)?", "aaa")
-    show("(?:ab)+", "ababab")
-    show("(?P<year>\\d{4})-(?<month>\\d\\d)", "on 2026-12-03")
-    show("a|b|", "c")
-    show("(|a)+", "aa")
+    print("groups and alternation\n");
+    show("(a|ab)(c|bcd)(d*)", "abcd");
+    show("(a+)(b)?", "aaa");
+    show("(?:ab)+", "ababab");
+    show("(?P<year>\\d{4})-(?<month>\\d\\d)", "on 2026-12-03");
+    show("a|b|", "c");
+    show("(|a)+", "aa");
 
-    print("greedy and lazy\n")
-    show("<.+>", "<a><b>")
-    show("<.+?>", "<a><b>")
-    show("a{2,4}?", "aaaaa")
-    show("a??b", "ab")
-    show("(a*)*b", "aab")
+    print("greedy and lazy\n");
+    show("<.+>", "<a><b>");
+    show("<.+?>", "<a><b>");
+    show("a{2,4}?", "aaaaa");
+    show("a??b", "ab");
+    show("(a*)*b", "aab");
 
-    print("flags\n")
-    show("(?i)hello", "Say HeLLo")
-    show("(?i)[a-c]+", "xABCabc")
-    show("a(?i:b)c", "aBc aBC")
-    show("(?i)a(?-i)b", "Ab AB")
-    show("(?im)^X", "a\nx")
+    print("flags\n");
+    show("(?i)hello", "Say HeLLo");
+    show("(?i)[a-c]+", "xABCabc");
+    show("a(?i:b)c", "aBc aBC");
+    show("(?i)a(?-i)b", "Ab AB");
+    show("(?im)^X", "a\nx");
 
-    print("successive matches\n")
-    all("a*", "baaac")
-    all("\\w+", "one two  three")
-    all("", "héllo")
-    all("x*", "")
-    all("\\b", "ab cd")
+    print("successive matches\n");
+    all("a*", "baaac");
+    all("\\w+", "one two  three");
+    all("", "héllo");
+    all("x*", "");
+    all("\\b", "ab cd");
 
-    print("replacement\n")
-    replace("(\\w+)@(\\w+)", "ann@home bob@work", "$2:$1")
-    replace("(?P<k>\\w+)=(?P<v>\\w+)", "a=1, b=2", "${v}=${k}")
-    replace("o", "foo", "$$0")
-    replace("(a)|b", "ab", "[$1]")
-    replace("x*", "abc", "-")
-    replace("\\d+", "a1b22", "<$0>")
-    replace("a", "aaa", "${9}$x$")
+    print("replacement\n");
+    replace("(\\w+)@(\\w+)", "ann@home bob@work", "$2:$1");
+    replace("(?P<k>\\w+)=(?P<v>\\w+)", "a=1, b=2", "${v}=${k}");
+    replace("o", "foo", "$$0");
+    replace("(a)|b", "ab", "[$1]");
+    replace("x*", "abc", "-");
+    replace("\\d+", "a1b22", "<$0>");
+    replace("a", "aaa", "${9}$x$");
 
-    print("group lookup\n")
-    re := regex.compile("(a)(?P<second>b)(c)")!
-    defer re.deinit()
-    print("  {} groups, second is {}, missing is {}\n", re.group_count(), re.group_index("second"), re.group_index("missing"))
-    print("  is_match {} {}\n", re.is_match("xabcx"), re.is_match("ab"))
-    print("  find from 3 {}\n", re.find("abcabc", 3))
+    print("group lookup\n");
+    re := regex.compile("(a)(?P<second>b)(c)")!;
+    defer re.deinit();
+    print("  {} groups, second is {}, missing is {}\n", re.group_count(), re.group_index("second"), re.group_index("missing"));
+    print("  is_match {} {}\n", re.is_match("xabcx"), re.is_match("ab"));
+    print("  find from 3 {}\n", re.find("abcabc", 3));
 
-    print("errors\n")
+    print("errors\n");
     for pattern in [_]string("a(b", "a)b", "*a", "a**", "[a", "[z-a]", "a{3,2}", "a{1001}", "\\", "\\q", "(?P<a-b>x)", "(?P<n>a)(?P<n>b)", "(?=a)", "(?<!a)b", "\\x{110000}", "[[:nope:]]", "(?z)a") {
         if !e := regex.compile(pattern) { print("  {:q}: {}\n", pattern, e) } else { print("  {:q}: compiled\n", pattern) }
     }
     if !e := regex.compile("((a{100}){100}){100}") { print("  {}\n", e) }
 
-    print("linear time\n")
-    long := list(u8)
-    defer long.deinit()
+    print("linear time\n");
+    long := list(u8);
+    defer long.deinit();
     for _ in 0..3000 { long.push('a') }
     for pattern in [_]string("(a*)*b", "(a|aa)*c", "(a?){30}a{30}b") {
-        r := regex.compile(pattern)!
-        defer r.deinit()
+        r := regex.compile(pattern)!;
+        defer r.deinit();
         print("  {:q}: {}\n", pattern, r.find(long.items))
     }
 
-    print("the DFA and the Pike VM agree\n")
-    ab := list(u8)
-    defer ab.deinit()
-    text_of("ab", 3000, &ab)
+    print("the DFA and the Pike VM agree\n");
+    ab := list(u8);
+    defer ab.deinit();
+    text_of("ab", 3000, &ab);
     // More states than the DFA keeps: its cache is emptied and rebuilt.
-    agree("(a|b)*a(a|b){12}", ab.items)
-    agree("a(a|b){9}b", ab.items)
-    agree("(?:ab|ba)+", ab.items)
-    tags := list(u8)
-    defer tags.deinit()
-    text_of("acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt<", 5000, &tags)
+    agree("(a|b)*a(a|b){12}", ab.items);
+    agree("a(a|b){9}b", ab.items);
+    agree("(?:ab|ba)+", ab.items);
+    tags := list(u8);
+    defer tags.deinit();
+    text_of("acgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgtacgt<", 5000, &tags);
     // Bytes that start no match are skipped while no match is under way.
-    agree("<[^>]*>|<(g+)", tags.items)
-    agree("t(ac)+", tags.items)
-    agree("x*", "aaxxbxx")
-    agree("(a|ab)(c|bcd)(d*)", "abcd abcd")
-    mixed := list(u8)
-    defer mixed.deinit()
-    text_of("ab", 300, &mixed)
-    mixed.extend("é ab")
+    agree("<[^>]*>|<(g+)", tags.items);
+    agree("t(ac)+", tags.items);
+    agree("x*", "aaxxbxx");
+    agree("(a|ab)(c|bcd)(d*)", "abcd abcd");
+    mixed := list(u8);
+    defer mixed.deinit();
+    text_of("ab", 300, &mixed);
+    mixed.extend("é ab");
     // A non-ASCII byte where the pattern may match a non-ASCII character: the Pike VM
     // takes over, while patterns that cannot match one go on.
-    agree("[^a]b+", mixed.items)
+    agree("[^a]b+", mixed.items);
     agree("(b+)a", mixed.items)
 }
+// syntax: revised

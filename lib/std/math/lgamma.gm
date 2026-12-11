@@ -18,7 +18,7 @@
 // at SunSoft, a Sun Microsystems, Inc. business. Permission to use, copy,
 // modify, and distribute this software is freely granted, provided that this
 // notice is preserved.
-
+// syntax: revised
 LGM_A0 :: 7.72156649015328655494e-02
 LGM_A1 :: 3.22467033424113591611e-01
 LGM_A2 :: 6.73523010531292681824e-02
@@ -66,24 +66,24 @@ LGM_W6 :: -1.63092934096575273989e-03
 // sin(pi*x) for x > 2**-100; when the sine is zero its sign is arbitrary.
 sin_pi :: fn(x0: f64) -> f64 {
     // x mod 2
-    x := 2.0 * (x0 * 0.5 - floor(x0 * 0.5))
+    x := 2.0 * (x0 * 0.5 - floor(x0 * 0.5));
     // Reduce into [-1/4, 1/4] around a multiple of 1/2.
-    n := (x * 4.0).trunc(i32)
-    n = (n + 1) >> 1
-    x -= f64(n) * 0.5
-    x *= pi
+    n := (x * 4.0).trunc(i32);
+    n = (n + 1) >> 1;
+    x -= f64(n) * 0.5;
+    x *= pi;
     return match n {
-        1 => k_cos(x, 0.0)
-        2 => k_sin(-x, 0.0, 0)
-        3 => -k_cos(x, 0.0)
-        _ => k_sin(x, 0.0, 0)
+        1 => k_cos(x, 0.0),
+        2 => k_sin(-x, 0.0, 0),
+        3 => -k_cos(x, 0.0),
+        _ => k_sin(x, 0.0, 0),
     }
 }
 
 // lgamma(x) for 2**-60 <= x < 8 and x not close to 1 or 2: the logarithm of
 // the double-double gamma(x).
 lgamma_mid :: fn(x: f64) -> f64 {
-    g := gamma_dd(x)
+    g := gamma_dd(x);
     return dd_add(log_dd(g.0), ln2_mul(f64(g.1))).0
 }
 
@@ -91,15 +91,15 @@ lgamma_mid :: fn(x: f64) -> f64 {
 // lgamma(x) = (x - 1/2) (log x - 1) + w(1/x) with fdlibm's polynomial w, the
 // logarithm and the product in double-double.
 lgamma_big :: fn(x: f64) -> (f64, f64) {
-    l1 := dd_sub(log_dd((x, 0.0)), (1.0, 0.0))
+    l1 := dd_sub(log_dd((x, 0.0)), (1.0, 0.0));
     if x >= 0x1.0p58 {
         // w is negligible; scale x so that the product cannot overflow early.
         return (scalbn(dd_mul_d(l1, x * 0x1.0p-100).0, 100), 0.0)
     }
-    z := 1.0 / x
-    y := z * z
-    w := LGM_W0 + z * (LGM_W1 + y * (LGM_W2 + y * (LGM_W3 + y * (LGM_W4 + y * (LGM_W5 + y * LGM_W6)))))
-    r := dd_sub(dd_mul_d(l1, x), dd_mul_d(l1, 0.5))
+    z := 1.0 / x;
+    y := z * z;
+    w := LGM_W0 + z * (LGM_W1 + y * (LGM_W2 + y * (LGM_W3 + y * (LGM_W4 + y * (LGM_W5 + y * LGM_W6)))));
+    r := dd_sub(dd_mul_d(l1, x), dd_mul_d(l1, 0.5));
     return dd_add(r, (w, 0.0))
 }
 
@@ -110,22 +110,22 @@ lgamma_pos :: fn(x: f64) -> f64 {
         if abs(x - 1.0) < 0.01 {
             // fdlibm's rational approximation in y = x - 1, accurate relative
             // to the zero at 1
-            y := x - 1.0
-            p1 := y * (LGM_U0 + y * (LGM_U1 + y * (LGM_U2 + y * (LGM_U3 + y * (LGM_U4 + y * LGM_U5)))))
-            p2 := 1.0 + y * (LGM_V1 + y * (LGM_V2 + y * (LGM_V3 + y * (LGM_V4 + y * LGM_V5))))
+            y := x - 1.0;
+            p1 := y * (LGM_U0 + y * (LGM_U1 + y * (LGM_U2 + y * (LGM_U3 + y * (LGM_U4 + y * LGM_U5)))));
+            p2 := 1.0 + y * (LGM_V1 + y * (LGM_V2 + y * (LGM_V3 + y * (LGM_V4 + y * LGM_V5))));
             return -0.5 * y + p1 / p2
         }
         if x > 1.99 and x < 2.0 {
-            y := 2.0 - x
-            z := y * y
-            p1 := LGM_A0 + z * (LGM_A2 + z * (LGM_A4 + z * (LGM_A6 + z * (LGM_A8 + z * LGM_A10))))
-            p2 := z * (LGM_A1 + z * (LGM_A3 + z * (LGM_A5 + z * (LGM_A7 + z * (LGM_A9 + z * LGM_A11)))))
+            y := 2.0 - x;
+            z := y * y;
+            p1 := LGM_A0 + z * (LGM_A2 + z * (LGM_A4 + z * (LGM_A6 + z * (LGM_A8 + z * LGM_A10))));
+            p2 := z * (LGM_A1 + z * (LGM_A3 + z * (LGM_A5 + z * (LGM_A7 + z * (LGM_A9 + z * LGM_A11)))));
             return (y * p1 + p2) - 0.5 * y
         }
         if x > 2.0 and x < 2.01 {
-            y := x - 2.0
-            p := y * (LGM_S0 + y * (LGM_S1 + y * (LGM_S2 + y * (LGM_S3 + y * (LGM_S4 + y * (LGM_S5 + y * LGM_S6))))))
-            q := 1.0 + y * (LGM_R1 + y * (LGM_R2 + y * (LGM_R3 + y * (LGM_R4 + y * (LGM_R5 + y * LGM_R6)))))
+            y := x - 2.0;
+            p := y * (LGM_S0 + y * (LGM_S1 + y * (LGM_S2 + y * (LGM_S3 + y * (LGM_S4 + y * (LGM_S5 + y * LGM_S6))))));
+            q := 1.0 + y * (LGM_R1 + y * (LGM_R2 + y * (LGM_R3 + y * (LGM_R4 + y * (LGM_R5 + y * LGM_R6)))));
             return 0.5 * y + p / q
         }
         return lgamma_mid(x)
@@ -135,9 +135,9 @@ lgamma_pos :: fn(x: f64) -> f64 {
 
 // lgamma(x) and the sign of gamma(x).
 lgamma_r :: fn(x: f64) -> (f64, i8) {
-    hx := high_word(x)
-    ix := hx & 0x7fffffff
-    sg: i8 = 1
+    hx := high_word(x);
+    ix := hx & 0x7fffffff;
+    sg: i8 = 1;
     if ix >= 0x7ff00000 { return (x * x, sg) }
     if hx < 0 { sg = -1 }
     if ix < 0x3c300000 {
@@ -147,22 +147,22 @@ lgamma_r :: fn(x: f64) -> (f64, i8) {
     }
     if hx >= 0 { return (lgamma_pos(x), 1) }
     // Negative argument.
-    sg = 1
-    ax := -x
+    sg = 1;
+    ax := -x;
     if floor(ax) is ax { return (inf, sg) }
     if x > -184.0 {
         // |gamma(x)| from the double-double gamma, whose sign is that of gamma(x).
-        g := gamma_dd(x)
-        v := g.0
+        g := gamma_dd(x);
+        v := g.0;
         if v.0 < 0.0 {
-            sg = -1
+            sg = -1;
             v = dd_neg(v)
         }
         return (dd_add(log_dd(v), ln2_mul(f64(g.1))).0, sg)
     }
     // x <= -184, where lgamma is large: the reflection formula
     // gamma(x) * gamma(1-x) = pi / sin(pi*x) with fdlibm's reduction.
-    t := sin_pi(ax)
+    t := sin_pi(ax);
     if t > 0.0 {
         sg = -1
     } else {
@@ -185,6 +185,6 @@ pub lgamma :: fn(x: f64) -> f64 => lgamma_r(x).0
 /// integers), and -1 where it is negative: for `x` in (-1, 0), (-3, -2), and
 /// so on. The sign at the pole `-0` is -1, that at `+0` is 1.
 pub lgamma_sign :: fn(x: f64) -> (value: f64, sign: i8) {
-    r := lgamma_r(x)
+    r := lgamma_r(x);
     return (value: r.0, sign: r.1)
 }

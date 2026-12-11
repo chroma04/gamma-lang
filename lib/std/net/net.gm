@@ -32,7 +32,7 @@
 //!
 //! main :: fn() {}                                 // `connect_v6` is checked, not run
 //! ```
-
+// syntax: revised
 /// A TCP connection (§21.7).
 pub Socket :: core.Socket
 
@@ -45,9 +45,9 @@ pub Shutdown :: core.Shutdown
 /// Sends all of `bytes` on `s`, retrying short sends. A send that makes no progress (returns
 /// 0) fails with `.Other(0)`.
 pub send_all :: fn(s: Socket, bytes: []const u8) -> IoError!() needs Net {
-    done: usize = 0
+    done: usize = 0;
     while done < bytes.len {
-        n := try s.send(bytes[done..bytes.len])
+        n := try s.send(bytes[done..bytes.len]);
         if n is 0 { return !.Other(0) }
         done += n
     }
@@ -57,9 +57,9 @@ pub send_all :: fn(s: Socket, bytes: []const u8) -> IoError!() needs Net {
 /// Fills `buf` completely from `s`. `UnexpectedEof` if the peer closes the connection
 /// first.
 pub recv_exact :: fn(s: Socket, buf: []u8) -> IoError!() needs Net {
-    done: usize = 0
+    done: usize = 0;
     while done < buf.len {
-        n := try s.recv(buf[done..buf.len])
+        n := try s.recv(buf[done..buf.len]);
         if n is 0 { return !.UnexpectedEof }
         done += n
     }

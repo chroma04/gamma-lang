@@ -10,6 +10,7 @@ test "same name" {
 half :: fn(x: i32) -> i32 => x / 2
 
 test "a failing test reports its module" {
-    print("half of 7 is {}\n", half(7))
+    print("half of 7 is {}\n", half(7));
     expect(half(7) is 4)
 }
+// syntax: revised

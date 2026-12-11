@@ -5,7 +5,8 @@ note :: fn(A: type, const template: string, args: ..A) needs Out {
 }
 
 main :: fn() needs Out {
-    note("no arguments\n")
-    note("one {}\n", 7)
+    note("no arguments\n");
+    note("one {}\n", 7);
     note("two {} {}\n", "a", 2.5)
 }
+// syntax: revised

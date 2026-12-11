@@ -23,18 +23,19 @@ pub help :: helpm.help
 /// Parses the process arguments. On `--help` prints the help text and exits with 0; on
 /// any other failure prints the problem and the usage line and exits with 2.
 pub parse_or_exit :: fn(sp: ^const Spec) -> Matches needs Env + Alloc + Out {
-    return parse_env(sp) else e => {
+    return parse_env(sp) or e => {
         match e {
             .Help => {
-                help(sp)
+                help(sp);
                 Env.exit(0)
             }
             _ => {
-                print("{}: ", sp.program)
-                parsem.report(e)
-                usage(sp)
+                print("{}: ", sp.program);
+                parsem.report(e);
+                usage(sp);
                 Env.exit(2)
             }
         }
     }
 }
+// syntax: revised

@@ -1,36 +1,37 @@
 // The base of an index is evaluated before the index (§4.7, §7).
 M :: struct { v: [3]i32 }
 o :: fn(t: string, v: i32) -> i32 needs Out {
-    print("{} ", t)
+    print("{} ", t);
     return v
 }
 getm :: fn(m: ^M) -> ^M needs Out {
-    print("base ")
+    print("base ");
     return m
 }
 gets :: fn(s: []i32) -> []i32 needs Out {
-    print("slice ")
+    print("slice ");
     return s
 }
 getp :: fn(p: [^]i32) -> [^]i32 needs Out {
-    print("ptr ")
+    print("ptr ");
     return p
 }
 geta :: fn(p: ^[3]i32) -> ^[3]i32 needs Out {
-    print("array ")
+    print("array ");
     return p
 }
 main :: fn() needs Out {
-    m := M(v: [3]i32(0, 0, 0))
-    getm(&m).v[o("idx", 1).wrap(usize)] = o("rhs", 5)
-    print("\n")
-    arr := [3]i32(0, 0, 0)
-    gets(arr[..])[o("idx", 2).to(usize)] = o("rhs", 7)
-    print("\n")
-    getp(arr[..].ptr)[o("idx", 0).to(usize)] = o("rhs", 9)
-    print("\n")
-    geta(&arr)[o("idx", 1).wrap(usize)] = o("rhs", 8)
-    print("\n")
-    y := [3]i32(o("a", 0), o("b", 1), o("c", 2))[o("d", 1).to(usize)]
+    m := M(v: [3]i32(0, 0, 0));
+    getm(&m).v[o("idx", 1).wrap(usize)] = o("rhs", 5);
+    print("\n");
+    arr := [3]i32(0, 0, 0);
+    gets(arr[..])[o("idx", 2).to(usize)] = o("rhs", 7);
+    print("\n");
+    getp(arr[..].ptr)[o("idx", 0).to(usize)] = o("rhs", 9);
+    print("\n");
+    geta(&arr)[o("idx", 1).wrap(usize)] = o("rhs", 8);
+    print("\n");
+    y := [3]i32(o("a", 0), o("b", 1), o("c", 2))[o("d", 1).to(usize)];
     print("\n{} {} {}\n", m.v, arr, y)
 }
+// syntax: revised

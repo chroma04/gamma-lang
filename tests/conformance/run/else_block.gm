@@ -1,11 +1,12 @@
 // A block as the fallback of `else` (§10.4).
 f :: fn(n: i32) -> ?i32 => if n > 0 { n } else { null }
 g :: fn(n: i32) -> i32 needs Out {
-    x := f(n) else {
-        print("none\n")
+    x := f(n) or {
+        print("none\n");
         return -1
-    }
-    y := f(n - 5) else { 100 }
+    };
+    y := f(n - 5) or { 100 };
     return x + y
 }
 main :: fn() needs Out { print("{} {}\n", g(3), g(-1)) }
+// syntax: revised

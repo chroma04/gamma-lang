@@ -1,31 +1,31 @@
 // `gamma.toml` and `gamma.lock` are read with std/toml. This file turns its byte offsets
 // into the lines and columns that messages show.
-
+// syntax: revised
 toml :: import "std/toml"
 
 /// What went wrong, and where.
 pub(package) TomlError :: struct {
     /// The line of the error, from 1.
-    pub(package) line: usize
+    pub(package) line: usize,
     /// The column of the error on its line, from 1, counting bytes.
-    pub(package) col: usize = 1
-    pub(package) message: string
+    pub(package) col: usize = 1,
+    pub(package) message: string,
 }
 
 /// Parses `text` into the entries of its root table. The tree's memory comes from the
 /// current allocator and is never given back, so its strings live as long as it does.
 pub(package) parse_toml :: fn(text: string) -> TomlError![]toml.Entry needs Alloc {
-    doc := toml.parse(text) else e => {
+    doc := toml.parse(text) or e => {
         return !match e {
-            .Invalid(x) => toml_error(text, x.at, x.what)
-            .TooDeep(at) => toml_error(text, at, "nested too deeply")
+            .Invalid(x) => toml_error(text, x.at, x.what),
+            .TooDeep(at) => toml_error(text, at, "nested too deeply"),
         }
-    }
-    return toml.as_table(doc.root)!
+    };
+    return toml.as_table(doc.root)?
 }
 
 toml_error :: fn(text: string, at: usize, message: string) -> TomlError {
-    p := toml.position(text, at)
+    p := toml.position(text, at);
     return TomlError(line: p.line, col: p.column, message: message)
 }
 
@@ -41,8 +41,8 @@ pub(package) find :: fn(t: []const toml.Entry, key: string) -> ?toml.Entry {
 }
 
 test "toml documents" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
         text := ``[package]
 name = "app"   # the name
@@ -54,20 +54,20 @@ json = { path = "../json" }
 
 [[package.authors]]
 name = 'a'
-``
-        doc := ok(parse_toml(text))
-        pkg := toml.as_table(find(doc, "package")!.value)!
-        expect_eq(toml.as_string(find(pkg, "name")!.value), "app")
-        deps := toml.as_table(find(doc, "dependencies")!.value)!
-        expect_eq(deps.len, 2)
-        expect_eq(deps[1].key, "util")
-        expect_eq(line_of(text, deps[1]), 7)
-        expect(find(deps, "util.git") is null)
-        _ = parse_toml("x = 1\ny = \n") else e => {
-            expect_eq(e.line, 2)
-            expect_eq(e.col, 5)
+``;
+        doc := ok(parse_toml(text));
+        pkg := toml.as_table(find(doc, "package")?.value)?;
+        expect_eq(toml.as_string(find(pkg, "name")?.value), "app");
+        deps := toml.as_table(find(doc, "dependencies")?.value)?;
+        expect_eq(deps.len, 2);
+        expect_eq(deps[1].key, "util");
+        expect_eq(line_of(text, deps[1]), 7);
+        expect(find(deps, "util.git") is null);
+        _ = parse_toml("x = 1\ny = \n") or e => {
+            expect_eq(e.line, 2);
+            expect_eq(e.col, 5);
             return
-        }
+        };
         expect(false)
     }
 }

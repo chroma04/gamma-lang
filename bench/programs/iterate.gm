@@ -6,9 +6,10 @@ count :: fn(n: i64) needs Yield(i64) {
 }
 
 main :: fn() needs Out {
-    s: i64 = 0
+    s: i64 = 0;
     for x in count(200000) {
         s += x
     }
     print("{}\n", s)
 }
+// syntax: revised

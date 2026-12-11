@@ -1,40 +1,41 @@
 // A user-defined allocator: counts bytes, delegating to the heap.
 Counter :: struct {
-    live: usize
-    allocs: u32
-    inner: Allocator
+    live: usize,
+    allocs: u32,
+    inner: Allocator,
 }
 
 count_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
-    c := data.cast(^Counter)
-    c.live += size
-    c.allocs += 1
+    c := data.cast(^Counter);
+    c.live += size;
+    c.allocs += 1;
     return c.inner.vt.alloc(c.inner.data, size, align)
 }
 
 count_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool => false
 
 count_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
-    c := data.cast(^Counter)
-    c.live -= size
+    c := data.cast(^Counter);
+    c.live -= size;
     c.inner.vt.free(c.inner.data, p, size, align)
 }
 
 COUNTING :: AllocVtable(alloc: count_alloc, resize: count_resize, free: count_free)
 
 main :: fn() needs Out + Alloc {
-    c := Counter(live: 0, allocs: 0, inner: Alloc.current())
+    c := Counter(live: 0, allocs: 0, inner: Alloc.current());
     with Allocator(data: &c, vt: &COUNTING) {
-        p := new(T: u64, 1)
-        s := make(i32, 3)
-        print("live {} after {} allocations\n", c.live, c.allocs)
-        free(s)
+        p := new(T: u64, 1);
+        s := make(i32, 3);
+        print("live {} after {} allocations\n", c.live, c.allocs);
+        free(s);
         destroy(p)
     }
-    print("live {} after {} allocations\n", c.live, c.allocs)
-    l := with Allocator(data: &c, vt: &COUNTING) { list(u8) }
+    print("live {} after {} allocations\n", c.live, c.allocs);
+    l := with Allocator(data: &c, vt: &COUNTING) { list(u8) };
     for b in bytes("hello") { l.push(b) }
-    print("live {} after {} allocations\n", c.live, c.allocs)
-    l.deinit()
+    print("live {} after {} allocations\n", c.live, c.allocs);
+    l.deinit();
     print("live {}\n", c.live)
 }
+// syntax: revised

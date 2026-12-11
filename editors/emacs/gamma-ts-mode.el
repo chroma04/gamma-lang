@@ -283,6 +283,24 @@ Used to keep the indentation of lines inside comments and strings."
       eos)
   "Node types whose continuation lines are indented one step.")
 
+(defconst gamma-ts-mode--indent-bracket-regexp
+  (rx bos (or "parenthesized_expression" "arguments" "tuple_expression"
+              "index_expression")
+      eos)
+  "Node types of `(' and `[' lists whose operands have no continuation indent.")
+
+(defun gamma-ts-mode--bracket-operand-p (_node parent &rest _)
+  "Non-nil if PARENT starts its own line directly inside a bracket list.
+`gamma fmt' indents the continuation lines of such an operand like its first."
+  (when-let* ((outer (treesit-node-parent parent)))
+    (and (string-match-p gamma-ts-mode--indent-bracket-regexp (treesit-node-type outer))
+         (string-match-p gamma-ts-mode--indent-continuation-regexp
+                         (treesit-node-type parent))
+         (save-excursion
+           (goto-char (treesit-node-start parent))
+           (skip-chars-backward " \t")
+           (bolp)))))
+
 (defvar gamma-ts-mode--indent-rules
   `((gamma
      ((parent-is "source_file") column-0 0)
@@ -293,6 +311,7 @@ Used to keep the indentation of lines inside comments and strings."
      ((node-is "block_comment") parent-bol gamma-ts-mode-indent-offset)
      ((parent-is ,gamma-ts-mode--indent-block-regexp)
       parent-bol gamma-ts-mode-indent-offset)
+     (gamma-ts-mode--bracket-operand-p parent-bol 0)
      ((parent-is ,gamma-ts-mode--indent-continuation-regexp)
       parent-bol gamma-ts-mode-indent-offset)
      (no-node parent-bol gamma-ts-mode-indent-offset)

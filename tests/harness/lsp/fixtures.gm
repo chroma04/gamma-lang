@@ -1,5 +1,5 @@
 // Programs and helpers that several of the tests share.
-
+// syntax: revised
 json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"
@@ -27,8 +27,8 @@ CORE_PROGRAM :: "main :: fn() needs Alloc {\n    xs := list(i32)\n    _ = xs\n}\
 
 /// Writes the file `name` below `dir` and returns its path.
 put :: fn(t: ^kit.T, dir, name, text: string) -> kit.Fail!string needs kit.Run {
-    p := kit.join(dir, name)
-    try t.write(p, text)
+    p := kit.join(dir, name);
+    try t.write(p, text);
     return p
 }
 
@@ -49,14 +49,14 @@ expect_message :: fn(t: ^kit.T, d: []json.Value, needle: string) -> kit.Fail!() 
 
 /// The values of the member `key` of the elements of `xs`, as the strings joined by commas.
 names_of :: fn(xs: []json.Value, key: string) -> string needs Alloc {
-    names := list(string)
+    names := list(string);
     for x in xs { names.push(string_of(field(x, key))) }
     return str.join(names.items, ",")
 }
 
 /// The line `n` of `text` (counting from 0), or "".
 nth_line :: fn(text: string, n: usize) -> string {
-    i: usize = 0
+    i: usize = 0;
     for line in str.lines(text) {
         if i is n { return line }
         i += 1

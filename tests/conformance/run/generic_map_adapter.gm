@@ -5,9 +5,10 @@ map_it :: fn(A, B: type, src: fn() needs Yield(A), f: fn(a: A) -> B) needs Yield
 }
 nums :: fn() needs Yield(i32) { yield(1); yield(2) }
 main :: fn() needs Out {
-    same()
+    same();
     for s in map_it(A: i32, B: i64, nums, fn(a: i32) -> i64 => i64(a) * 1000000000000) { print("{}\n", s) }
 }
 same :: fn() needs Out {
     for s in map_it(A: i32, B: i32, nums, fn(a: i32) -> i32 => a * 10) { print("{}\n", s) }
 }
+// syntax: revised

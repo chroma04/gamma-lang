@@ -19,13 +19,13 @@
 //! take constant time (amortized when they grow the buffer). The ring is stored in
 //! one block of `cap` elements; the element at logical index `i` lives in slot
 //! `(head + i) mod cap`.
-
+// syntax: revised
 /// A growable double-ended queue that keeps the allocator it was created with.
 pub Deque :: struct(T: type) {
-    buf: []T
-    head: usize
-    count: usize
-    alloc: Allocator
+    buf: []T,
+    head: usize,
+    count: usize,
+    alloc: Allocator,
 }
 
 /// The allocator the deque grows from. Installed with `with d.allocator() { … }`, it lets
@@ -39,7 +39,7 @@ pub deque :: fn(T: type) -> Deque(T) needs Alloc {
 
 // The storage slot of logical index `i` (at most the length).
 slot :: fn(T: type, d: ^const Deque(T), i: usize) -> usize {
-    j := d.head + i
+    j := d.head + i;
     if j >= d.buf.len { j -= d.buf.len }
     return j
 }
@@ -56,59 +56,59 @@ pub capacity :: fn(T: type, d: ^const Deque(T)) -> usize => d.buf.len
 /// Makes room for at least `extra` more elements without further allocation.
 #invalidates(d)
 pub reserve :: fn(T: type, d: ^Deque(T), extra: usize) needs Alloc {
-    n := d.count
-    cap := d.buf.len
+    n := d.count;
+    cap := d.buf.len;
     if cap - n >= extra { return }
     if extra > @max_value(usize) - n { Alloc.exhausted(@max_value(usize), @align_of(T)) }
-    new_cap := n + extra
+    new_cap := n + extra;
     if cap <= @max_value(usize) / 2 and cap * 2 > new_cap { new_cap = cap * 2 }
     if cap is 0 and new_cap < 4 { new_cap = 4 }
     if @size_of(T) > 0 and new_cap > @max_value(usize) / @size_of(T) { Alloc.exhausted(@max_value(usize), @align_of(T)) }
-    raw := d.alloc.vt.alloc(d.alloc.data, @size_of(T) * new_cap, @align_of(T)) else Alloc.exhausted(@size_of(T) * new_cap, @align_of(T))
-    p := raw.cast([^]T)
+    raw := d.alloc.vt.alloc(d.alloc.data, @size_of(T) * new_cap, @align_of(T)) or Alloc.exhausted(@size_of(T) * new_cap, @align_of(T));
+    p := raw.cast([^]T);
     // Unroll the ring: the new block starts with the front element.
     for i in 0..n { p[i] = d.buf[slot(d, i)] }
     if cap > 0 {
         d.alloc.vt.free(d.alloc.data, d.buf.ptr.cast([^]u8), @size_of(T) * cap, @align_of(T))
     }
-    d.buf = p[0..new_cap]
-    d.head = 0
+    d.buf = p[0..new_cap];
+    d.head = 0;
     return
 }
 
 /// Appends `x` at the back.
 #invalidates(d)
 pub push_back :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
-    reserve(d, 1)
-    d.buf[slot(d, d.count)] = x
-    d.count += 1
+    reserve(d, 1);
+    d.buf[slot(d, d.count)] = x;
+    d.count += 1;
     return
 }
 
 /// Prepends `x` at the front.
 #invalidates(d)
 pub push_front :: fn(T: type, d: ^Deque(T), x: T) needs Alloc {
-    reserve(d, 1)
-    d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 }
-    d.buf[d.head] = x
-    d.count += 1
+    reserve(d, 1);
+    d.head = if d.head is 0 { d.buf.len - 1 } else { d.head - 1 };
+    d.buf[d.head] = x;
+    d.count += 1;
     return
 }
 
 /// Removes and returns the last element.
 pub pop_back :: fn(T: type, d: ^Deque(T)) -> ?T {
     if d.count is 0 { return null }
-    d.count -= 1
+    d.count -= 1;
     return d.buf[slot(d, d.count)]
 }
 
 /// Removes and returns the first element.
 pub pop_front :: fn(T: type, d: ^Deque(T)) -> ?T {
     if d.count is 0 { return null }
-    x := d.buf[d.head]
-    d.head += 1
+    x := d.buf[d.head];
+    d.head += 1;
     if d.head is d.buf.len { d.head = 0 }
-    d.count -= 1
+    d.count -= 1;
     return x
 }
 
@@ -140,7 +140,7 @@ pub get_ptr :: fn(T: type, d: ^Deque(T), i: usize) -> ?^T {
 
 /// Removes every element, keeping the storage.
 pub clear :: fn(T: type, d: ^Deque(T)) {
-    d.head = 0
+    d.head = 0;
     d.count = 0
 }
 
@@ -150,8 +150,8 @@ pub deinit :: fn(T: type, d: ^Deque(T)) {
     if d.buf.len > 0 {
         d.alloc.vt.free(d.alloc.data, d.buf.ptr.cast([^]u8), @size_of(T) * d.buf.len, @align_of(T))
     }
-    d.buf = empty_slice(T)
-    d.head = 0
+    d.buf = empty_slice(T);
+    d.head = 0;
     d.count = 0
 }
 
@@ -163,8 +163,8 @@ pub items :: fn(T: type, d: ^const Deque(T)) needs Yield(T) {
 /// A position in a deque, for advancing through several sequences in lockstep (§13.4).
 /// The deque must not change while the cursor is in use.
 pub Cursor :: struct(T: type) {
-    d: ^const Deque(T)
-    pos: usize
+    d: ^const Deque(T),
+    pos: usize,
 }
 
 /// A cursor at the front of `d`.
@@ -172,7 +172,7 @@ pub cursor :: fn(T: type, d: ^const Deque(T)) -> Cursor(T) => Cursor(T)(d: d, po
 
 /// The next element, or `null` after the last.
 pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
-    x := get(c.d, c.pos) else return null
-    c.pos += 1
+    x := get(c.d, c.pos) or return null;
+    c.pos += 1;
     return x
 }

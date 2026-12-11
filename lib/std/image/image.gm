@@ -37,16 +37,16 @@
 //!
 //! Left out (spec §22.2): text, antialiasing, vector graphics, color management and the
 //! other formats (JPEG, GIF, WebP).
-
+// syntax: revised
 compress :: import "std/compress"
 str :: import "std/str"
 
 /// One pixel: red, green, blue and alpha, from 0 to 255.
 pub Color :: struct {
-    pub r: u8
-    pub g: u8
-    pub b: u8
-    pub a: u8 = 255
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8 = 255,
 }
 
 /// An opaque color.
@@ -62,36 +62,36 @@ pub TRANSPARENT :: Color(r: 0, g: 0, b: 0, a: 0)
 /// A rectangle of pixels. It keeps the allocator it was created with, so it must be
 /// released with `deinit`.
 pub Image :: struct {
-    pub width: usize
-    pub height: usize
+    pub width: usize,
+    pub height: usize,
     /// `width * height` pixels, row by row: the pixel at (x, y) is `pixels[y * width + x]`.
-    pub pixels: []Color
-    alloc: Allocator
+    pub pixels: []Color,
+    alloc: Allocator,
 }
 
 /// Why an image could not be created or read. Offsets count bytes from the start of the
 /// file.
-pub Error :: union {
+pub Error :: enum {
     /// The data starts with neither the PNG signature nor a Netpbm magic number.
-    UnknownFormat
+    UnknownFormat,
     /// Malformed data at this offset: a chunk or header that breaks the format's rules, a
     /// checksum that does not match, or data that ends early.
-    Malformed: usize
+    Malformed(usize),
     /// Valid data using something this module does not read, at this offset: a PNG
     /// chunk marked critical that the PNG specification does not define.
-    Unsupported: usize
+    Unsupported(usize),
     /// The compressed pixel data of a PNG file is not valid zlib data.
-    Compressed: compress.Error
+    Compressed(compress.Error),
     /// The image's size, `width * height` pixels, does not fit in memory.
-    TooLarge
+    TooLarge,
 }
 
 /// An image of `width` × `height` pixels of the color `fill`, using the current allocator.
 pub new :: fn(width, height: usize, fill: Color = TRANSPARENT) -> Error!Image needs Alloc {
-    n := width *? height else return !.TooLarge
+    n := width *? height or return !.TooLarge;
     if n > @max_value(usize) / @size_of(Color) { return !.TooLarge }
-    px := make(Color, n)
-    px.fill(fill)
+    px := make(Color, n);
+    px.fill(fill);
     return Image(width: width, height: height, pixels: px, alloc: Alloc.current())
 }
 
@@ -99,28 +99,28 @@ pub new :: fn(width, height: usize, fill: Color = TRANSPARENT) -> Error!Image ne
 #invalidates(img)
 pub deinit :: fn(img: ^Image) {
     with trapping(img.alloc) { free(img.pixels) }
-    img.pixels = empty_slice(Color)
-    img.width = 0
+    img.pixels = empty_slice(Color);
+    img.width = 0;
     img.height = 0
 }
 
 /// A copy of the image, using the current allocator.
 pub clone :: fn(img: ^const Image) -> Error!Image needs Alloc {
-    out := try new(img.width, img.height)
-    out.pixels.copy_from(img.pixels)
+    out := try new(img.width, img.height);
+    out.pixels.copy_from(img.pixels);
     return out
 }
 
 /// The pixel at (`x`, `y`), which must be inside the image.
 pub get :: fn(img: ^const Image, x, y: usize) -> Color {
-    assert(x < img.width and y < img.height, "image: pixel outside the image")
+    assert(x < img.width and y < img.height, "image: pixel outside the image");
     return img.pixels[y * img.width + x]
 }
 
 /// Sets the pixel at (`x`, `y`), which must be inside the image, to `c` exactly (no
 /// blending).
 pub set :: fn(img: ^Image, x, y: usize, c: Color) {
-    assert(x < img.width and y < img.height, "image: pixel outside the image")
+    assert(x < img.width and y < img.height, "image: pixel outside the image");
     img.pixels[y * img.width + x] = c
 }
 
@@ -131,9 +131,9 @@ pub fill :: fn(img: ^Image, c: Color) => img.pixels.fill(c)
 blend :: fn(under, over: Color) -> Color {
     if over.a is 255 { return over }
     if over.a is 0 { return under }
-    sa := u32(over.a)
-    da := u32(under.a) * (255 - sa) / 255
-    oa := sa + da
+    sa := u32(over.a);
+    da := u32(under.a) * (255 - sa) / 255;
+    oa := sa + da;
     if oa is 0 { return TRANSPARENT }
     return Color(r: mix(over.r, under.r, sa, da), g: mix(over.g, under.g, sa, da), b: mix(over.b, under.b, sa, da), a: oa.wrap(u8))
 }
@@ -144,21 +144,21 @@ mix :: fn(s, d: u8, sa, da: u32) -> u8 => ((u32(s) * sa + u32(d) * da + (sa + da
 /// Draws `c` at (`x`, `y`) if that is inside the image, blending it over the pixel there.
 pub plot :: fn(img: ^Image, x, y: i64, c: Color) {
     if x < 0 or y < 0 { return }
-    ux := x.to(usize)
-    uy := y.to(usize)
+    ux := x.to(usize);
+    uy := y.to(usize);
     if ux >= img.width or uy >= img.height { return }
-    i := uy * img.width + ux
+    i := uy * img.width + ux;
     img.pixels[i] = blend(img.pixels[i], c)
 }
 
 // Draws the pixels x0..=x1 of row y.
 span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
     if y < 0 or y >= i64(img.height.sat(i64)) { return }
-    lo := if x0 < 0 { 0 } else { x0 }
-    w := i64(img.width.sat(i64))
-    hi := if x1 >= w { w - 1 } else { x1 }
+    lo := if x0 < 0 { 0 } else { x0 };
+    w := i64(img.width.sat(i64));
+    hi := if x1 >= w { w - 1 } else { x1 };
     if lo > hi { return }
-    row := y.to(usize) * img.width
+    row := y.to(usize) * img.width;
     for x in lo.to(usize)..=hi.to(usize) {
         img.pixels[row + x] = blend(img.pixels[row + x], c)
     }
@@ -167,23 +167,23 @@ span :: fn(img: ^Image, x0, x1, y: i64, c: Color) {
 /// Draws a straight line from (`x0`, `y0`) to (`x1`, `y1`), both ends included, one pixel
 /// wide (Bresenham's algorithm).
 pub line :: fn(img: ^Image, x0, y0, x1, y1: i64, c: Color) {
-    dx := if x1 > x0 { x1 - x0 } else { x0 - x1 }
-    dy := if y1 > y0 { y0 - y1 } else { y1 - y0 }
-    sx: i64 = if x0 < x1 { 1 } else { -1 }
-    sy: i64 = if y0 < y1 { 1 } else { -1 }
-    err := dx + dy
-    x := x0
-    y := y0
+    dx := if x1 > x0 { x1 - x0 } else { x0 - x1 };
+    dy := if y1 > y0 { y0 - y1 } else { y1 - y0 };
+    sx: i64 = if x0 < x1 { 1 } else { -1 };
+    sy: i64 = if y0 < y1 { 1 } else { -1 };
+    err := dx + dy;
+    x := x0;
+    y := y0;
     while true {
-        plot(img, x, y, c)
+        plot(img, x, y, c);
         if x is x1 and y is y1 { break }
-        e2 := 2 * err
+        e2 := 2 * err;
         if e2 >= dy {
-            err += dy
+            err += dy;
             x += sx
         }
         if e2 <= dx {
-            err += dx
+            err += dx;
             y += sy
         }
     }
@@ -193,10 +193,10 @@ pub line :: fn(img: ^Image, x0, y0, x1, y1: i64, c: Color) {
 /// and `h` high.
 pub rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
     if w <= 0 or h <= 0 { return }
-    span(img, x, x + w - 1, y, c)
+    span(img, x, x + w - 1, y, c);
     if h > 1 { span(img, x, x + w - 1, y + h - 1, c) }
     for yy in y + 1..y + h - 1 {
-        plot(img, x, yy, c)
+        plot(img, x, yy, c);
         if w > 1 { plot(img, x + w - 1, yy, c) }
     }
 }
@@ -204,8 +204,8 @@ pub rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
 /// Fills the rectangle with top left corner (`x`, `y`), `w` pixels wide and `h` high.
 pub fill_rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
     if w <= 0 or h <= 0 { return }
-    top := if y < 0 { 0 } else { y }
-    bottom := if y + h > i64(img.height.sat(i64)) { i64(img.height.sat(i64)) } else { y + h }
+    top := if y < 0 { 0 } else { y };
+    bottom := if y + h > i64(img.height.sat(i64)) { i64(img.height.sat(i64)) } else { y + h };
     for yy in top..bottom { span(img, x, x + w - 1, yy, c) }
 }
 
@@ -215,33 +215,33 @@ pub fill_rect :: fn(img: ^Image, x, y, w, h: i64, c: Color) {
 pub circle :: fn(img: ^Image, cx, cy, r: i64, c: Color) {
     if r < 0 { return }
     if r is 0 {
-        plot(img, cx, cy, c)
+        plot(img, cx, cy, c);
         return
     }
-    x := r
-    y: i64 = 0
-    err := 1 - r
+    x := r;
+    y: i64 = 0;
+    err := 1 - r;
     while x >= y {
         // The eight symmetric points, skipping those that coincide.
-        plot(img, cx + x, cy + y, c)
-        plot(img, cx - x, cy - y, c)
+        plot(img, cx + x, cy + y, c);
+        plot(img, cx - x, cy - y, c);
         if y > 0 {
-            plot(img, cx + x, cy - y, c)
+            plot(img, cx + x, cy - y, c);
             plot(img, cx - x, cy + y, c)
         }
         if x is not y {
-            plot(img, cx + y, cy + x, c)
-            plot(img, cx - y, cy - x, c)
+            plot(img, cx + y, cy + x, c);
+            plot(img, cx - y, cy - x, c);
             if y > 0 {
-                plot(img, cx - y, cy + x, c)
+                plot(img, cx - y, cy + x, c);
                 plot(img, cx + y, cy - x, c)
             }
         }
-        y += 1
+        y += 1;
         if err < 0 {
             err += 2 * y + 1
         } else {
-            x -= 1
+            x -= 1;
             err += 2 * (y - x) + 1
         }
     }
@@ -251,8 +251,8 @@ pub circle :: fn(img: ^Image, cx, cy, r: i64, c: Color) {
 /// most `r` from it.
 pub fill_circle :: fn(img: ^Image, cx, cy, r: i64, c: Color) {
     if r < 0 { return }
-    rr := r * r + r
-    dx := r
+    rr := r * r + r;
+    dx := r;
     for dy in -r..=r {
         while dx >= 0 and dx * dx + dy * dy > rr { dx -= 1 }
         // `dx` shrinks as `dy` moves away from 0 and grows back after it.
@@ -269,8 +269,8 @@ pub luma :: fn(c: Color) -> u8 {
 /// Turns every pixel gray: its red, green and blue all become its `luma`; alpha is kept.
 pub grayscale :: fn(img: ^Image) {
     for i in 0..img.pixels.len {
-        p := img.pixels[i]
-        y := luma(p)
+        p := img.pixels[i];
+        y := luma(p);
         img.pixels[i] = Color(r: y, g: y, b: y, a: p.a)
     }
 }
@@ -279,43 +279,43 @@ pub grayscale :: fn(img: ^Image) {
 /// allocator. Each new pixel averages the source pixels its area covers, so shrinking
 /// does not alias; enlarging repeats pixels.
 pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Alloc {
-    assert(width > 0 and height > 0, "image: scale to an empty size")
-    out := try new(width, height)
+    assert(width > 0 and height > 0, "image: scale to an empty size");
+    out := try new(width, height);
     if img.width is 0 or img.height is 0 { return out }
     // Each output pixel covers source x in [x * sw / width, (x + 1) * sw / width), in
     // units of 1 / (width * height) source pixels so that all sums are exact integers.
-    sw := u64(img.width.sat(u64))
-    sh := u64(img.height.sat(u64))
-    ow := u64(width.sat(u64))
-    oh := u64(height.sat(u64))
+    sw := u64(img.width.sat(u64));
+    sh := u64(img.height.sat(u64));
+    ow := u64(width.sat(u64));
+    oh := u64(height.sat(u64));
     for oy in 0..oh {
-        y0 := oy * sh
-        y1 := y0 + sh
+        y0 := oy * sh;
+        y1 := y0 + sh;
         for ox in 0..ow {
-            x0 := ox * sw
-            x1 := x0 + sw
-            sum: [4]u64 = [4]u64(fill: 0)
-            total: u64 = 0
-            sy := y0 / oh
+            x0 := ox * sw;
+            x1 := x0 + sw;
+            sum: [4]u64 = [4]u64(fill: 0);
+            total: u64 = 0;
+            sy := y0 / oh;
             while sy * oh < y1 {
-                wy := y1.min((sy + 1) * oh) - y0.max(sy * oh)
-                sx := x0 / ow
+                wy := y1.min((sy + 1) * oh) - y0.max(sy * oh);
+                sx := x0 / ow;
                 while sx * ow < x1 {
-                    wx := x1.min((sx + 1) * ow) - x0.max(sx * ow)
-                    wgt := wx * wy
-                    p := img.pixels[sy.to(usize) * img.width + sx.to(usize)]
+                    wx := x1.min((sx + 1) * ow) - x0.max(sx * ow);
+                    wgt := wx * wy;
+                    p := img.pixels[sy.to(usize) * img.width + sx.to(usize)];
                     // Colors are weighted by alpha, so transparent pixels add no color.
-                    wa := wgt * u64(p.a)
-                    sum[0] += wa * u64(p.r)
-                    sum[1] += wa * u64(p.g)
-                    sum[2] += wa * u64(p.b)
-                    sum[3] += wa
-                    total += wgt
+                    wa := wgt * u64(p.a);
+                    sum[0] += wa * u64(p.r);
+                    sum[1] += wa * u64(p.g);
+                    sum[2] += wa * u64(p.b);
+                    sum[3] += wa;
+                    total += wgt;
                     sx += 1
                 }
                 sy += 1
             }
-            c := TRANSPARENT
+            c := TRANSPARENT;
             if sum[3] > 0 {
                 c = Color(r: ((sum[0] + sum[3] / 2) / sum[3]).to(u8), g: ((sum[1] + sum[3] / 2) / sum[3]).to(u8), b: ((sum[2] + sum[3] / 2) / sum[3]).to(u8), a: ((sum[3] + total / 2) / total).to(u8))
             }
@@ -326,13 +326,13 @@ pub scale :: fn(img: ^const Image, width, height: usize) -> Error!Image needs Al
 }
 
 /// A file format `write` can produce.
-pub Format :: union { Png, Ppm, Pgm }
+pub Format :: enum { Png, Ppm, Pgm }
 
 /// The format the extension of the file name `path` names (`.png`, `.ppm` or `.pgm`, in
 /// any case), or null for any other.
 pub format_of :: fn(path: string) -> ?Format {
     if path.len < 4 { return null }
-    ext := path[path.len - 4..]
+    ext := path[path.len - 4..];
     if str.eq_ignore_case(ext, ".png") { return .Png }
     if str.eq_ignore_case(ext, ".ppm") { return .Ppm }
     if str.eq_ignore_case(ext, ".pgm") { return .Pgm }
@@ -343,9 +343,9 @@ pub format_of :: fn(path: string) -> ?Format {
 /// `write_png`, `write_ppm` and `write_pgm`.
 pub write :: fn(img: ^const Image, out: ^List(u8), f: Format) needs Alloc {
     return match f {
-        .Png => write_png(img, out)
-        .Ppm => write_ppm(img, out)
-        .Pgm => write_pgm(img, out)
+        .Png => write_png(img, out),
+        .Ppm => write_ppm(img, out),
+        .Pgm => write_pgm(img, out),
     }
 }
 

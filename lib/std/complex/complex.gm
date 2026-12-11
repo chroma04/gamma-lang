@@ -30,13 +30,13 @@
 //! nor lose accuracy close to the branch cuts or the points +-1 and +-i.
 //! `tanh` is Kahan's formula as in FreeBSD's `s_ctanh.c`, `sinh` and `cosh`
 //! follow `s_csinh.c` and `s_ccosh.c`.
-
+// syntax: revised
 math :: import "std/math"
 
 /// A complex number `re + im·i` with parts of the float type `T`.
 pub Complex :: struct(T: type) where Float(T) {
-    pub re: T
-    pub im: T
+    pub re: T,
+    pub im: T,
 }
 
 /// The sum `a + b`.
@@ -61,12 +61,12 @@ pub scale :: fn(T: type, a: Complex(T), x: T) -> Complex(T) where Float(T) =>
 /// The quotient `a / b`, by Smith's algorithm, which avoids most intermediate overflow.
 pub div :: fn(T: type, a, b: Complex(T)) -> Complex(T) where Float(T) {
     if b.re.abs() >= b.im.abs() {
-        t := b.im / b.re
-        d := b.re + b.im * t
+        t := b.im / b.re;
+        d := b.re + b.im * t;
         return Complex(T)(re: (a.re + a.im * t) / d, im: (a.im - a.re * t) / d)
     }
-    t := b.re / b.im
-    d := b.re * t + b.im
+    t := b.re / b.im;
+    d := b.re * t + b.im;
     return Complex(T)(re: (a.re * t + a.im) / d, im: (a.im * t - a.re) / d)
 }
 
@@ -76,15 +76,15 @@ pub conj :: fn(T: type, z: Complex(T)) -> Complex(T) where Float(T) => Complex(T
 /// The magnitude √(re² + im²), without overflow or underflow in intermediate steps:
 /// infinite if either part is, else NaN if either part is.
 pub abs :: fn(T: type, z: Complex(T)) -> T where Float(T) {
-    a := z.re.abs()
-    b := z.im.abs()
+    a := z.re.abs();
+    b := z.im.abs();
     if a.is_inf() { return a }
     if b.is_inf() { return b }
     if a.is_nan() or b.is_nan() { return a + b }
-    big := a.max(b)
-    small := a.min(b)
+    big := a.max(b);
+    small := a.min(b);
     if big is 0 { return big }
-    r := small / big
+    r := small / big;
     return big * (1 + r * r).sqrt()
 }
 
@@ -104,8 +104,8 @@ pub from_polar :: fn(r, theta: f64) -> Complex(f64) =>
 /// imaginary part of `z`), and a part whose true value is finite is not lost to
 /// an intermediate overflow of `e^x`.
 pub exp :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if y is 0.0 { return mk(math.exp(x), y) }
     if x.is_nan() { return mk(x, math.nan) }
     if x.is_inf() {
@@ -117,14 +117,14 @@ pub exp :: fn(z: Complex(f64)) -> Complex(f64) {
         return mk(math.copysign(0.0, math.cos(y)), math.copysign(0.0, math.sin(y)))
     }
     if y.is_inf() or y.is_nan() { return mk(math.nan, math.nan) }
-    c := math.cos(y)
-    s := math.sin(y)
+    c := math.cos(y);
+    s := math.sin(y);
     if x > 709.0 {
         // e^x alone would overflow: apply it in two halves.
-        t := math.exp(x * 0.5)
+        t := math.exp(x * 0.5);
         return mk((t * c) * t, (t * s) * t)
     }
-    e := math.exp(x)
+    e := math.exp(x);
     return mk(e * c, e * s)
 }
 
@@ -132,9 +132,9 @@ pub exp :: fn(z: Complex(f64)) -> Complex(f64) {
 /// real part `-inf`. Near `|z| = 1` the real part is computed with `log1p`,
 /// so it keeps its relative accuracy there.
 pub log :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
-    m := math.hypot(x, y)
+    x := z.re;
+    y := z.im;
+    m := math.hypot(x, y);
     if m > 0.5 and m < 2.0 {
         return mk(0.5 * math.log1p((x - 1.0) * (x + 1.0) + y * y), arg(z))
     }
@@ -144,8 +144,8 @@ pub log :: fn(z: Complex(f64)) -> Complex(f64) {
 /// The principal square root, with `re >= 0`. It uses the stable formulas that
 /// avoid cancellation, and it does not overflow for large parts.
 pub sqrt :: fn(z: Complex(f64)) -> Complex(f64) {
-    a := z.re
-    b := z.im
+    a := z.re;
+    b := z.im;
     if a is 0.0 and b is 0.0 { return mk(0.0, b) }
     if b.is_inf() { return mk(math.inf, b) }
     if a.is_nan() { return mk(a, math.nan) }
@@ -153,21 +153,21 @@ pub sqrt :: fn(z: Complex(f64)) -> Complex(f64) {
         if a < 0.0 { return mk(0.0, math.copysign(a, b)) }
         return mk(a, math.copysign(0.0, b))
     }
-    scaled := false
+    scaled := false;
     if math.abs(a) >= 7.4e307 or math.abs(b) >= 7.4e307 {
-        a = a * 0.25
-        b = b * 0.25
+        a = a * 0.25;
+        b = b * 0.25;
         scaled = true
     }
-    re := 0.0
-    im := 0.0
+    re := 0.0;
+    im := 0.0;
     if a >= 0.0 {
-        t := math.sqrt((a + math.hypot(a, b)) * 0.5)
-        re = t
+        t := math.sqrt((a + math.hypot(a, b)) * 0.5);
+        re = t;
         im = b / (2.0 * t)
     } else {
-        t := math.sqrt((-a + math.hypot(a, b)) * 0.5)
-        re = math.abs(b) / (2.0 * t)
+        t := math.sqrt((-a + math.hypot(a, b)) * 0.5);
+        re = math.abs(b) / (2.0 * t);
         im = math.copysign(t, b)
     }
     if scaled { return mk(re * 2.0, im * 2.0) }
@@ -195,7 +195,7 @@ pub pow :: fn(z, w: Complex(f64)) -> Complex(f64) {
 /// `sin(x + yi)` for an infinite `y` is `inf*sin(x) + y*cos(x)*i` for a finite
 /// non-zero `x` and `NaN + y*i` for an infinite or NaN `x`.
 pub sin :: fn(z: Complex(f64)) -> Complex(f64) {
-    w := sinh(mk(-z.im, z.re))
+    w := sinh(mk(-z.im, z.re));
     return mk(w.im, -w.re)
 }
 
@@ -232,10 +232,10 @@ pow2 :: fn(n: u64) -> f64 => ((1023 + n) << 52).bits(f64)
 
 // `v * 2**n` for a non-negative `n`, with every power of two representable.
 scale_up :: fn(v: f64, n: u64) -> f64 {
-    r := v
-    k := n
+    r := v;
+    k := n;
     while k > 1000 {
-        r = r * 0x1p1000
+        r = r * 0x1p1000;
         k = k - 1000
     }
     return r * pow2(k)
@@ -247,16 +247,16 @@ scale_up :: fn(v: f64, n: u64) -> f64 {
 // scaling. Results which overflow are infinite.
 half_exp_scaled :: fn(x, c, s: f64) -> Complex(f64) {
     if x < 709.0 {
-        h := math.exp(x) * 0.5
+        h := math.exp(x) * 0.5;
         return mk(h * c, h * s)
     }
-    xc := if x > 1600.0 { 1600.0 } else { x }
-    k := math.floor(xc * INV_LN2 + 0.5)
-    r := (xc - k * LN2_HI) - k * LN2_LO
-    m := math.exp(r)
-    n := k.trunc(u64) - 1
-    a := if n > 1000 { 1000 } else { n }
-    big := m * pow2(a)
+    xc := if x > 1600.0 { 1600.0 } else { x };
+    k := math.floor(xc * INV_LN2 + 0.5);
+    r := (xc - k * LN2_HI) - k * LN2_LO;
+    m := math.exp(r);
+    n := k.trunc(u64) - 1;
+    a := if n > 1000 { 1000 } else { n };
+    big := m * pow2(a);
     return mk(scale_up(c * big, n - a), scale_up(s * big, n - a))
 }
 
@@ -269,33 +269,33 @@ sum_squares :: fn(x, y: f64) -> f64 {
 // The real part of `1/(x + y*i)`, `x/(x*x + y*y)`, without overflow or
 // underflow of the intermediate sum.
 real_part_reciprocal :: fn(x, y: f64) -> f64 {
-    ex := (x.bits(u64) >> 52) & 0x7ff
-    ey := (y.bits(u64) >> 52) & 0x7ff
+    ex := (x.bits(u64) >> 52) & 0x7ff;
+    ey := (y.bits(u64) >> 52) & 0x7ff;
     if ex >= ey + 27 or x.is_inf() { return 1.0 / x }
     if ey >= ex + 27 { return x / y / y }
     if ex <= 1508 { return x / (x * x + y * y) }
     // ex > 1508: scale down by 2**-600 so that the squares cannot overflow.
-    scale := 0x1p-600
-    xs := x * scale
-    ys := y * scale
+    scale := 0x1p-600;
+    xs := x * scale;
+    ys := y * scale;
     return xs / (xs * xs + ys * ys) * scale
 }
 
 // `log(z)` for a `z` with a part above `2**52`, avoiding overflow in the
 // magnitude.
 log_large :: fn(x, y: f64) -> Complex(f64) {
-    ax := math.abs(x)
-    ay := math.abs(y)
+    ax := math.abs(x);
+    ay := math.abs(y);
     if ax < ay {
-        t := ax
-        ax = ay
+        t := ax;
+        ax = ay;
         ay = t
     }
-    theta := math.atan2(y, x)
+    theta := math.atan2(y, x);
     // Divide by e (> sqrt 2) so that hypot cannot overflow, and add 1 back.
     if ax > HALF_MAX { return mk(math.log(math.hypot(x / math.e, y / math.e)) + 1.0, theta) }
     if ax > QUARTER_SQRT_MAX or ay < SQRT_MIN { return mk(math.log(math.hypot(x, y)), theta) }
-    t := ay / ax
+    t := ay / ax;
     return mk(math.log(ax) + math.log1p(t * t) / 2.0, theta)
 }
 
@@ -314,24 +314,24 @@ f_term :: fn(a, b, h: f64) -> f64 {
 // and Im(asinh) = asin(B); otherwise Im(asinh) = atan2(ny, sq) where
 // sq = sqrt(A*A - y*y) (rescaled together with `ny` if it could underflow).
 Hard :: struct {
-    rx: f64
-    usable: bool
-    b: f64
-    sq: f64
-    ny: f64
+    rx: f64,
+    usable: bool,
+    b: f64,
+    sq: f64,
+    ny: f64,
 }
 
 hard_work :: fn(x, y: f64) -> Hard {
-    r := math.hypot(x, y + 1.0)
-    s := math.hypot(x, y - 1.0)
-    a := (r + s) / 2.0
+    r := math.hypot(x, y + 1.0);
+    s := math.hypot(x, y - 1.0);
+    a := (r + s) / 2.0;
     if a < 1.0 { a = 1.0 }
-    rx := 0.0
+    rx := 0.0;
     if y < A_CROSSOVER {
         if y is 1.0 and x < EPS * EPS / 128.0 {
             rx = math.sqrt(x)
         } else if x >= EPS * math.abs(y - 1.0) {
-            am1 := f_term(x, 1.0 + y, r) + f_term(x, 1.0 - y, s)
+            am1 := f_term(x, 1.0 + y, r) + f_term(x, 1.0 - y, s);
             rx = math.log1p(am1 + math.sqrt(am1 * (a + 1.0)))
         } else if y < 1.0 {
             rx = x / math.sqrt((1.0 - y) * (1.0 + y))
@@ -345,19 +345,19 @@ hard_work :: fn(x, y: f64) -> Hard {
         // y/A could underflow (legitimate for asinh, not for acos): use atan2.
         return Hard(rx: rx, usable: false, b: 0.0, sq: a * (2.0 / EPS), ny: y * (2.0 / EPS))
     }
-    b := y / a
+    b := y / a;
     if b <= B_CROSSOVER { return Hard(rx: rx, usable: true, b: b, sq: 0.0, ny: y) }
     // B is too close to 1 for asin: use atan2(y, sqrt(A*A - y*y)) with
     // A*A - y*y = (A - y)(A + y) and A - y = f(x, y+1) + f(x, y-1).
-    sq := 0.0
-    ny := y
+    sq := 0.0;
+    ny := y;
     if y is 1.0 and x < EPS / 128.0 {
         sq = math.sqrt(x) * math.sqrt((a + y) / 2.0)
     } else if x >= EPS * math.abs(y - 1.0) {
-        amy := f_term(x, y + 1.0, r) + f_term(x, y - 1.0, s)
+        amy := f_term(x, y + 1.0, r) + f_term(x, y - 1.0, s);
         sq = math.sqrt(amy * (a + y))
     } else if y > 1.0 {
-        sq = x * (4.0 / EPS / EPS) * y / math.sqrt((y + 1.0) * (y - 1.0))
+        sq = x * (4.0 / EPS / EPS) * y / math.sqrt((y + 1.0) * (y - 1.0));
         ny = y * (4.0 / EPS / EPS)
     } else {
         sq = math.sqrt((1.0 - y) * (1.0 + y))
@@ -376,12 +376,12 @@ hard_work :: fn(x, y: f64) -> Hard {
 /// `+-inf*cos(y) + inf*sin(y)*i` for a finite `y` and `+-inf + NaN*i` for an
 /// infinite or NaN `y`; `sinh(NaN + 0i)` is `NaN + 0i`.
 pub sinh :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if x.is_finite() and y.is_finite() {
         if y is 0.0 { return mk(math.sinh(x), y) }
         if math.abs(x) < 22.0 { return mk(math.sinh(x) * math.cos(y), math.cosh(x) * math.sin(y)) }
-        w := half_exp_scaled(math.abs(x), math.cos(y), math.sin(y))
+        w := half_exp_scaled(math.abs(x), math.cos(y), math.sin(y));
         return mk(math.copysign(1.0, x) * w.re, w.im)
     }
     if x is 0.0 { return mk(x, math.nan) }
@@ -401,12 +401,12 @@ pub sinh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// finite `y` and `inf + NaN*i` for an infinite or NaN `y`; `cosh(NaN + 0i)` is
 /// `NaN + 0i`.
 pub cosh :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if x.is_finite() and y.is_finite() {
         if y is 0.0 { return mk(math.cosh(x), x * y) }
         if math.abs(x) < 22.0 { return mk(math.cosh(x) * math.cos(y), math.sinh(x) * math.sin(y)) }
-        w := half_exp_scaled(math.abs(x), math.cos(y), math.sin(y))
+        w := half_exp_scaled(math.abs(x), math.cos(y), math.sin(y));
         return mk(w.re, math.copysign(1.0, x) * w.im)
     }
     if x is 0.0 { return mk(math.nan, x) }
@@ -431,8 +431,8 @@ pub cosh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `NaN + NaN*i`; `tanh(NaN + 0i)` is `NaN + 0i` and `tanh(NaN + yi)` for
 /// other `y` is `NaN + NaN*i`.
 pub tanh :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if x.is_nan() { return mk(x, if y is 0.0 { y } else { math.nan }) }
     if x.is_inf() {
         if y.is_inf() or y.is_nan() { return mk(math.copysign(1.0, x), 0.0) }
@@ -444,14 +444,14 @@ pub tanh :: fn(z: Complex(f64)) -> Complex(f64) {
     }
     if math.abs(x) >= 22.0 {
         // sinh^2(x) ~ exp(2|x|)/4 for large x: tanh = +-1 + 4 sin(y)cos(y) exp(-2|x|) i.
-        e := math.exp(-math.abs(x))
+        e := math.exp(-math.abs(x));
         return mk(math.copysign(1.0, x), 4.0 * math.sin(y) * math.cos(y) * e * e)
     }
-    t := math.tan(y)
-    beta := 1.0 + t * t
-    s := math.sinh(x)
-    rho := math.sqrt(1.0 + s * s)
-    denom := 1.0 + beta * s * s
+    t := math.tan(y);
+    beta := 1.0 + t * t;
+    s := math.sinh(x);
+    rho := math.sqrt(1.0 + s * s);
+    denom := 1.0 + beta * s * s;
     return mk((beta * rho * s) / denom, t / denom)
 }
 
@@ -463,7 +463,7 @@ pub tanh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// NaN `x`). `tan(+-0 + NaN*i)` is `+-0 + NaN*i` and `tan(NaN + 0i)` is
 /// `NaN + 0i`.
 pub tan :: fn(z: Complex(f64)) -> Complex(f64) {
-    w := tanh(mk(-z.im, z.re))
+    w := tanh(mk(-z.im, z.re));
     return mk(w.im, -w.re)
 }
 
@@ -482,24 +482,24 @@ pub tan :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `asinh(NaN + 0i)` is `NaN + 0i` and `asinh(NaN + inf*i)` is `inf + NaN*i`.
 /// Huge arguments do not overflow.
 pub asinh :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if x.is_nan() or y.is_nan() {
         if x.is_inf() { return mk(x, y + y) }
         if y.is_inf() { return mk(y, x + x) }
         if y is 0.0 { return mk(x + x, y) }
         return mk(math.nan, math.nan)
     }
-    ax := math.abs(x)
-    ay := math.abs(y)
+    ax := math.abs(x);
+    ay := math.abs(y);
     if ax > RECIP_EPS or ay > RECIP_EPS {
-        w := if x.sign_bit() { log_large(-x, -y) } else { log_large(x, y) }
+        w := if x.sign_bit() { log_large(-x, -y) } else { log_large(x, y) };
         return mk(math.copysign(w.re + LN2, x), math.copysign(w.im, y))
     }
     if x is 0.0 and y is 0.0 { return z }
     if ax < SQRT_6_EPS_4 and ay < SQRT_6_EPS_4 { return z }
-    h := hard_work(ax, ay)
-    ry := if h.usable { math.asin(h.b) } else { math.atan2(h.ny, h.sq) }
+    h := hard_work(ax, ay);
+    ry := if h.usable { math.asin(h.b) } else { math.atan2(h.ny, h.sq) };
     return mk(math.copysign(h.rx, x), math.copysign(ry, y))
 }
 
@@ -510,7 +510,7 @@ pub asinh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `x` with `|x| <= 1`, `asin(x + 0i)` is real (with the sign of the zero kept).
 /// It is accurate close to the cuts, and huge arguments do not overflow.
 pub asin :: fn(z: Complex(f64)) -> Complex(f64) {
-    w := asinh(mk(-z.im, z.re))
+    w := asinh(mk(-z.im, z.re));
     return mk(w.im, -w.re)
 }
 
@@ -523,27 +523,27 @@ pub asin :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `pi/2 - inf*i`, `acos(+-inf + NaN*i)` is `NaN +- inf*i` and
 /// `acos(NaN + inf*i)` is `NaN - inf*i`.
 pub acos :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
+    x := z.re;
+    y := z.im;
     if x.is_nan() or y.is_nan() {
         if x.is_inf() { return mk(y + y, -math.inf) }
         if y.is_inf() { return mk(x + x, -y) }
         if x is 0.0 { return mk(PIO2 + PIO2_LO, y + y) }
         return mk(math.nan, math.nan)
     }
-    sx := x.sign_bit()
-    sy := y.sign_bit()
-    ax := math.abs(x)
-    ay := math.abs(y)
+    sx := x.sign_bit();
+    sy := y.sign_bit();
+    ax := math.abs(x);
+    ay := math.abs(y);
     if ax > RECIP_EPS or ay > RECIP_EPS {
-        w := log_large(x, y)
-        ry := w.re + LN2
+        w := log_large(x, y);
+        ry := w.re + LN2;
         return mk(math.abs(w.im), if sy { ry } else { -ry })
     }
     if x is 1.0 and y is 0.0 { return mk(0.0, -y) }
     if ax < SQRT_6_EPS_4 and ay < SQRT_6_EPS_4 { return mk(PIO2 - (x - PIO2_LO), -y) }
-    h := hard_work(ay, ax)
-    rx := 0.0
+    h := hard_work(ay, ax);
+    rx := 0.0;
     if h.usable {
         rx = if sx { math.acos(-h.b) } else { math.acos(h.b) }
     } else {
@@ -561,9 +561,9 @@ pub acos :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `inf + pi*i` for finite positive `y`, and `acosh(+-inf + NaN*i)` and
 /// `acosh(NaN +- inf*i)` are `inf + NaN*i`.
 pub acosh :: fn(z: Complex(f64)) -> Complex(f64) {
-    w := acos(z)
-    rx := w.re
-    ry := w.im
+    w := acos(z);
+    rx := w.re;
+    ry := w.im;
     if rx.is_nan() and ry.is_nan() { return mk(math.nan, math.nan) }
     if rx.is_nan() { return mk(math.abs(ry), math.nan) }
     if ry.is_nan() { return mk(math.nan, math.nan) }
@@ -579,10 +579,10 @@ pub acosh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// `atanh(+-inf + NaN*i)` is `+-0 + NaN*i`, `atanh(NaN + inf*i)` is
 /// `0 +- pi/2*i` and `atanh(+-0 + NaN*i)` is `+-0 + NaN*i`.
 pub atanh :: fn(z: Complex(f64)) -> Complex(f64) {
-    x := z.re
-    y := z.im
-    ax := math.abs(x)
-    ay := math.abs(y)
+    x := z.re;
+    y := z.im;
+    ax := math.abs(x);
+    ay := math.abs(y);
     if y is 0.0 and ax <= 1.0 { return mk(math.atanh(x), y) }
     if x is 0.0 { return mk(x, math.atan(y)) }
     if x.is_nan() or y.is_nan() {
@@ -594,13 +594,13 @@ pub atanh :: fn(z: Complex(f64)) -> Complex(f64) {
         return mk(real_part_reciprocal(x, y), math.copysign(PIO2, y))
     }
     if ax < SQRT_3_EPS / 2.0 and ay < SQRT_3_EPS / 2.0 { return z }
-    rx := 0.0
+    rx := 0.0;
     if ax is 1.0 and ay < EPS {
         rx = (LN2 - math.log(ay)) / 2.0
     } else {
         rx = math.log1p(4.0 * ax / sum_squares(ax - 1.0, ay)) / 4.0
     }
-    ry := 0.0
+    ry := 0.0;
     if ax is 1.0 {
         ry = math.atan2(2.0, -ay) / 2.0
     } else if ay < EPS {
@@ -618,6 +618,6 @@ pub atanh :: fn(z: Complex(f64)) -> Complex(f64) {
 /// The points `+-i` are poles. It is accurate close to them and for huge
 /// arguments.
 pub atan :: fn(z: Complex(f64)) -> Complex(f64) {
-    w := atanh(mk(-z.im, z.re))
+    w := atanh(mk(-z.im, z.re));
     return mk(w.im, -w.re)
 }

@@ -26,7 +26,7 @@
 //! A program that may not finish is run with `output_within`, which kills it (with everything
 //! it started, if `SpawnOptions.group` is set) once a time limit is up; `watch` puts the same
 //! limit on a child that the caller drives itself.
-
+// syntax: revised
 thread :: import "std/thread"
 
 /// A started child process (§21.7).
@@ -50,37 +50,37 @@ pub ExitStatus :: core.ExitStatus
 
 /// A finished program: its status and everything it wrote to its standard output and error.
 pub Output :: struct {
-    pub status: ExitStatus
-    pub out: List(u8)
-    pub err: List(u8)
+    pub status: ExitStatus,
+    pub out: List(u8),
+    pub err: List(u8),
     /// The program was killed because it outlived the limit of `output_within`.
-    pub timed_out: bool = false
+    pub timed_out: bool = false,
 }
 
 /// Frees the output.
 #invalidates(o)
 pub deinit :: fn(o: ^Output) {
-    o.out.deinit()
+    o.out.deinit();
     o.err.deinit()
 }
 
 /// True if the program ended with exit code 0.
 pub success :: fn(s: ExitStatus) -> bool {
     return match s {
-        .Exited(code) => code is 0
-        .Signaled(_) => false
+        .Exited(code) => code is 0,
+        .Signaled(_) => false,
     }
 }
 
 /// Reads both output streams of `c` to their ends into `out` and `err`.
 drain :: fn(c: Child, out, err: ^List(u8)) -> IoError!() needs Proc + Alloc {
-    buf: [4096]u8 = ---
+    buf: [4096]u8 = ---;
     while true {
-        chunk := (try c.read(buf[..])) else break
+        chunk := (try c.read(buf[..])) or break;
         dst := match chunk.from {
-            .Stdout => out
-            .Stderr => err
-        }
+            .Stdout => out,
+            .Stderr => err,
+        };
         dst.extend(buf[0..chunk.len])
     }
     return
@@ -91,30 +91,30 @@ drain :: fn(c: Child, out, err: ^List(u8)) -> IoError!() needs Proc + Alloc {
 /// given). Release the result with `deinit`. If collecting fails, the child is killed and
 /// waited for.
 pub output :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!Output needs Proc + Alloc {
-    o := opts
-    o.stdout = .Pipe
-    o.stderr = .Pipe
-    c := try Proc.spawn(argv, o)
-    out := list(u8)
-    err := list(u8)
-    drain(c, &out, &err) else e => {
-        _ = c.kill()
-        _ = c.wait()
-        out.deinit()
-        err.deinit()
+    o := opts;
+    o.stdout = .Pipe;
+    o.stderr = .Pipe;
+    c := try Proc.spawn(argv, o);
+    out := list(u8);
+    err := list(u8);
+    drain(c, &out, &err) or e => {
+        _ = c.kill();
+        _ = c.wait();
+        out.deinit();
+        err.deinit();
         return !e
-    }
-    status := c.wait() else e => {
-        out.deinit()
-        err.deinit()
+    };
+    status := c.wait() or e => {
+        out.deinit();
+        err.deinit();
         return !e
-    }
+    };
     return Output(status: status, out: out, err: err)
 }
 
 /// Runs the program to completion, with `opts` as given, and returns how it ended.
 pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> IoError!ExitStatus needs Proc {
-    c := try Proc.spawn(argv, opts)
+    c := try Proc.spawn(argv, opts);
     return c.wait()
 }
 
@@ -126,40 +126,40 @@ pub status :: fn(argv: []const string, opts: SpawnOptions = SpawnOptions()) -> I
 /// so a program that writes much before it reads all its input does not block. Release the
 /// result with `deinit`. Needs `Sys` for the threads.
 pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOptions = SpawnOptions(), input: ?[]const u8 = null) -> IoError!Output needs Proc + Alloc + Clock + Sys {
-    o := opts
-    o.stdout = .Pipe
-    o.stderr = .Pipe
+    o := opts;
+    o.stdout = .Pipe;
+    o.stderr = .Pipe;
     if input is null {} else { o.stdin = .Pipe }
-    c := try Proc.spawn(argv, o)
-    w := try watch(c, limit)
-    feed := Feed(child: c, bytes: empty_slice(u8))
-    feeder: ?thread.Thread = null
-    if bytes := input {
-        feed.bytes = bytes
-        if f := thread.spawn(feed_input, &feed) { feeder = f } else { _ = c.kill() }
+    c := try Proc.spawn(argv, o);
+    w := try watch(c, limit);
+    feed := Feed(child: c, bytes: empty_slice(u8));
+    feeder: ?thread.Thread = null;
+    if bytes? := input {
+        feed.bytes = bytes;
+        if f! := thread.spawn(feed_input, &feed) { feeder = f } else { _ = c.kill() }
     }
-    out := list(u8)
-    err := list(u8)
-    failed: ?IoError = null
-    drain(c, &out, &err) else e => {
-        failed = e
+    out := list(u8);
+    err := list(u8);
+    failed: ?IoError = null;
+    drain(c, &out, &err) or e => {
+        failed = e;
         _ = c.kill()
-    }
+    };
     // The other threads are done with the child before `wait` releases its handle, which a
     // later child may get.
-    if f := feeder { thread.join(f) }
-    fired := w.disarm()
-    status := c.wait()
-    if f := failed {
-        out.deinit()
-        err.deinit()
+    if f? := feeder { thread.join(f) }
+    fired := w.disarm();
+    status := c.wait();
+    if f? := failed {
+        out.deinit();
+        err.deinit();
         return !f
     }
-    s := status else e => {
-        out.deinit()
-        err.deinit()
+    s := status or e => {
+        out.deinit();
+        err.deinit();
         return !e
-    }
+    };
     return Output(status: s, out: out, err: err, timed_out: fired)
 }
 
@@ -167,22 +167,22 @@ pub output_within :: fn(argv: []const string, limit: Duration, opts: SpawnOption
 /// process group if it was started with `group`) once the limit is up, unless it is disarmed
 /// first.
 pub Watchdog :: struct {
-    state: ^Watch
-    thread: thread.Thread
-    alloc: Allocator
+    state: ^Watch,
+    thread: thread.Thread,
+    alloc: Allocator,
 }
 
 /// Starts a watchdog that kills `child` after `limit`. If it cannot be started, the child is
 /// killed and waited for, and the error is returned.
 pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc + Proc + Sys {
-    a := Alloc.current()
-    state := new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()))
-    th := thread.spawn(watch_main, state) else e => {
-        _ = child.kill()
-        _ = child.wait()
-        a.vt.free(a.data, state.cast([^]u8), @size_of(Watch), @align_of(Watch))
+    a := Alloc.current();
+    state := new(Watch(child: child, limit: limit, m: thread.mutex(), cv: thread.condvar()));
+    th := thread.spawn(watch_main, state) or e => {
+        _ = child.kill();
+        _ = child.wait();
+        a.vt.free(a.data, state.cast([^]u8), @size_of(Watch), @align_of(Watch));
         return !e
-    }
+    };
     return Watchdog(state: state, thread: th, alloc: a)
 }
 
@@ -190,35 +190,35 @@ pub watch :: fn(child: Child, limit: Duration) -> IoError!Watchdog needs Alloc +
 /// child is waited for (`wait` releases the child's handle, which a later child may get), and
 /// do not use the watchdog afterwards.
 pub disarm :: fn(w: ^Watchdog) -> bool needs Sys {
-    s := w.state
-    s.m.lock()
-    s.done = true
-    s.m.unlock()
-    s.cv.signal()
-    thread.join(w.thread)
-    fired := s.fired
-    w.alloc.vt.free(w.alloc.data, s.cast([^]u8), @size_of(Watch), @align_of(Watch))
+    s := w.state;
+    s.m.lock();
+    s.done = true;
+    s.m.unlock();
+    s.cv.signal();
+    thread.join(w.thread);
+    fired := s.fired;
+    w.alloc.vt.free(w.alloc.data, s.cast([^]u8), @size_of(Watch), @align_of(Watch));
     return fired
 }
 
 Watch :: struct {
-    child: Child
-    limit: Duration
-    m: thread.Mutex
-    cv: thread.Condvar
-    done: bool = false
-    fired: bool = false
+    child: Child,
+    limit: Duration,
+    m: thread.Mutex,
+    cv: thread.Condvar,
+    done: bool = false,
+    fired: bool = false,
 }
 
 watch_main :: fn(w: ^Watch) needs Sys {
     thread.defaults(fn() needs Clock + Proc {
-        start := Clock.now()
-        w.m.lock()
+        start := Clock.now();
+        w.m.lock();
         while not w.done {
-            spent := Clock.now().since(start)
+            spent := Clock.now().since(start);
             if spent.ns >= w.limit.ns {
-                w.fired = true
-                _ = w.child.kill()
+                w.fired = true;
+                _ = w.child.kill();
                 break
             }
             _ = w.cv.wait_timeout(&w.m, w.limit.minus(spent))
@@ -230,15 +230,15 @@ watch_main :: fn(w: ^Watch) needs Sys {
 // The writer of a program's input, on a thread of its own so that the program's output is
 // read while it reads its input.
 Feed :: struct {
-    child: Child
-    bytes: []const u8
+    child: Child,
+    bytes: []const u8,
 }
 
 feed_input :: fn(f: ^Feed) needs Sys {
     thread.defaults(fn() needs Proc {
-        rest := f.bytes
+        rest := f.bytes;
         while rest.len > 0 {
-            n := f.child.write(rest) else break
+            n := f.child.write(rest) or break;
             rest = rest[n..]
         }
         f.child.close_in()

@@ -8,28 +8,29 @@ step :: fn(n: i32) -> u8 needs Fail {
     return 7
 }
 noisy :: fn(n: i32) -> u8 needs Fail + Log {
-    Log.log("step")
+    Log.log("step");
     return step(n)
 }
-Color :: union { Red, Green, Blue }
+Color :: enum { Red, Green, Blue }
 main :: fn() needs Out {
-    count := 0
-    lg :: handler Log { log(m) => { count += 1 } }
+    count := 0;
+    lg :: handler Log { log(m) => { count += 1 } };
     with lg {
-        h :: handler Fail { fail(why) => { Log.log(why); break .Red } }
-        c: Color = with h { _ = step(5); .Blue }
-        print("{}\n", c)
+        h :: handler Fail { fail(why) => { Log.log(why); break .Red } };
+        c: Color = with h { _ = step(5); .Blue };
+        print("{}\n", c);
         // The clause's `log` goes to `lg`, in scope where `h` was written, not to the
         // handler of the inner `with`.
         with (handler Log { log(m) => print("inner {}\n", m) }) {
-            d: Color = with h { _ = noisy(9); .Green }
+            d: Color = with h { _ = noisy(9); .Green };
             print("{}\n", d)
         }
     }
-    print("{}\n", count)
+    print("{}\n", count);
     for i in 0..3 {
-        k :: handler Fail { fail(why) => if i > 1 { break null } else { break 1 } }
-        v: ?u8 = with k { step(i * 3) }
+        k :: handler Fail { fail(why) => if i > 1 { break null } else { break 1 } };
+        v: ?u8 = with k { step(i * 3) };
         print("{}\n", v)
     }
 }
+// syntax: revised

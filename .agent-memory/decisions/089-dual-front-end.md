@@ -54,10 +54,18 @@ sources move gradually (module by module, the test suite as oracle at each step)
   `when` members block-like in enum/struct bodies, `needs not` before a declaration.
 
 ## Not done yet (next chunks, in this order)
-1. Migrate the repo with `gamma migrate`, module by module, tests green after each
-   (examples, tests/conformance, lib, compiler, bench, docs code blocks, primer). Hand-fix
-   `?.` first. Expected-output files with line numbers need no change (no line moves).
-   Run `gamma fmt` after; check `gamma fmt --check` still passes on migrated files.
+1. Repo migration: done except the check/lint/parse/lex conformance tests, text
+   fixtures, editor samples and docs code blocks (roadmap §S step 3). How it was done:
+   `gamma migrate DIR` per program root (`--target=x86_64-freestanding` for
+   tests/freestanding/firmware.gm); `gamma migrate lib/core` checks core as its own
+   program (`check.check_core_library` resolves every core decl: core decls and bodies
+   are otherwise lazy) and maps `<core>/X.gm` back to files, skipping the synthesized
+   `<core>/target.gm`. Validate: same normalized `gamma parse --dump` before/after, then
+   `gamma check --mode=M --target=T` over std/compiler for all modes and several targets:
+   the migration checks one target+mode, so a bare bind in a `when` branch taken only
+   elsewhere is missed (found one: std/arena `when @target.mode is .Safe`, fixed by hand).
+   The only tree difference: `a else b else c` → `(a or b) or c`. `x!.f` on optionals
+   becomes `x?.f` (unwrap then field; no optional chain).
 2. Missing revised semantics: `and` chaining of results with different error types
    (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
    sequence (now: to the block, same in practice), anonymous `struct {…}` types and

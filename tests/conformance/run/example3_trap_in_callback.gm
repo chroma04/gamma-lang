@@ -9,14 +9,15 @@ libc :: foreign "c" {
 table :: [3]i32(1, 2, 3)
 
 cmp :: fn(a, b: rawptr) -> c.c_int {
-    x := a.cast(^const i32)^
-    idx := (x * 0 + 5).to(usize)
+    x := a.cast(^const i32)^;
+    idx := (x * 0 + 5).to(usize);
     return table[idx]
 }
 
 main :: fn() needs Out {
-    nums := [_]i32(3, 1, 2)
-    print("before\n")
-    libc.qsort(&nums, 3, 4, cmp)
+    nums := [_]i32(3, 1, 2);
+    print("before\n");
+    libc.qsort(&nums, 3, 4, cmp);
     print("after\n")
 }
+// syntax: revised

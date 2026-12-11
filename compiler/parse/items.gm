@@ -1,49 +1,49 @@
 // Top-level declarations (Appendix A.1, spec §3.4).
-
+// syntax: revised
 /// One top-level declaration: `[attrs] [pub] binding`, `when`, `handler … for …`,
 /// `test "name" { … }`, `bench "name" { … }` or `@static_assert(…)`.
 parse_item :: fn(p: ^Parser) -> Abort!ast.Item needs Alloc {
-    start := p.lo()
-    doc := p.doc_before(start)
-    attrs := try p.parse_attrs()
-    pub_span := p.span()
-    vis := try p.parse_visibility()
-    is_pub := vis is not .Private
+    start := p.lo();
+    doc := p.doc_before(start);
+    attrs := try p.parse_attrs();
+    pub_span := p.span();
+    vis := try p.parse_visibility();
+    is_pub := vis is not .Private;
     k: ast.ItemKind = match p.kind() {
         .Keyword(.When) => {
-            p.deny_pub(is_pub, pub_span, "a `when` block")
+            p.deny_pub(is_pub, pub_span, "a `when` block");
             ast.ItemKind.When(try p.parse_when_items())
         }
-        .Ident("handler") if p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) => .Handler(new(try p.parse_handler_decl()))
-        .Ident(name) if name in ("test", "bench") and p.nth(1) is .Str(_) => {
-            bench := name is "bench"
-            p.deny_pub(is_pub, pub_span, if bench { "a benchmark" } else { "a test" })
+        .Ident("handler") where p.nth(1) is .Ident(_) or p.nth_is(1, .LParen) => .Handler(new(try p.parse_handler_decl())),
+        .Ident(name) where name in ("test", "bench") and p.nth(1) is .Str(_) => {
+            bench := name is "bench";
+            p.deny_pub(is_pub, pub_span, if bench { "a benchmark" } else { "a test" });
             try p.parse_test(bench)
         }
         .Intrinsic(_) => {
-            p.deny_pub(is_pub, pub_span, "an intrinsic call")
+            p.deny_pub(is_pub, pub_span, "an intrinsic call");
             ast.ItemKind.Intrinsic(box(try p.parse_expr()))
         }
-        .Ident(_), .Underscore, .Keyword(_) if p.binding_ahead() => .Binding(try p.parse_binding())
-        .Ident(_) if p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member())
-        _ => return !p.expected("a declaration")
-    }
+        .Ident(_) => .Underscore => .Keyword(_) where p.binding_ahead() => .Binding(try p.parse_binding()),
+        .Ident(_) where p.nth_is(1, .Dot) and p.nth_is_name(2) and p.nth(3) is .Punct(.ColonColon) => .Binding(try p.parse_type_member()),
+        _ => return !p.expected("a declaration"),
+    };
     return ast.Item(id: p.next_id(), span: p.span_from(start), doc: doc, attrs: attrs, vis: vis, kind: k)
 }
 
 /// `T.f :: fn(…)`, a function in the namespace of type `T` (§7.10). Its name is `T.f`, a
 /// name no other declaration can have.
 parse_type_member :: fn(p: ^Parser) -> Abort!ast.Binding needs Alloc {
-    start := p.lo()
-    owner := try p.parse_name("a type name")
-    _ = p.eat(.Dot)
-    member := try p.parse_name("a name")
-    name := ast.Ident(name: str.format("{}.{}", owner.name, member.name), span: owner.span.to(member.span))
+    start := p.lo();
+    owner := try p.parse_name("a type name");
+    _ = p.eat(.Dot);
+    member := try p.parse_name("a name");
+    name := ast.Ident(name: str.format("{}.{}", owner.name, member.name), span: owner.span.to(member.span));
     if not p.eat(.ColonColon) { return !p.expected("`::`") }
-    init := box(try p.parse_expr())
+    init := box(try p.parse_expr());
     if init.kind is not .Fn(_) { p.report(init.span, str.format("a declaration in the namespace of a type is a function: `{} :: fn(…)` (§7.10)", name.name)) }
-    names := list(ast.Ident)
-    names.push(name)
+    names := list(ast.Ident);
+    names.push(name);
     return ast.Binding(id: p.next_id(), names: names.items, ty: null, kind: .Const, init: init, span: p.span_from(start))
 }
 
@@ -52,8 +52,8 @@ parse_visibility :: fn(p: ^Parser) -> Abort!ast.Visibility needs Alloc {
     if not p.eat_kw(.Pub) { return .Private }
     if not p.eat(.LParen) { return .Public }
     if p.kind() is not .Ident("package") { return !p.expected("`package` in `pub(…)`") }
-    _ = p.bump()
-    _ = try p.expect(.RParen, "to close `pub(package`")
+    _ = p.bump();
+    _ = try p.expect(.RParen, "to close `pub(package`");
     return .Package
 }
 
@@ -63,33 +63,33 @@ deny_pub :: fn(p: ^Parser, is_pub: bool, at: source.Span, what: string) needs Al
 
 /// `test "name" { … }` or `bench "name" { … }`.
 parse_test :: fn(p: ^Parser, bench: bool) -> Abort!ast.ItemKind needs Alloc {
-    _ = p.bump()
-    name_span := p.span()
-    .Str(name) := p.kind() else return !p.expected("the name of the test as a string literal")
-    _ = p.bump()
+    _ = p.bump();
+    name_span := p.span();
+    .Str(name) := p.kind() else return !p.expected("the name of the test as a string literal");
+    _ = p.bump();
     // A test body is a function body: no label outside it is in scope.
-    saved := p.labels
-    p.labels = list(string)
-    body := p.parse_block()
-    p.labels = saved
+    saved := p.labels;
+    p.labels = list(string);
+    body := p.parse_block();
+    p.labels = saved;
     return ast.ItemKind.Test(ast.TestDecl(name: name, name_span: name_span, body: try body, bench: bench))
 }
 
 /// `handler E for T [needs effects] { clauses }`.
 parse_handler_decl :: fn(p: ^Parser) -> Abort!ast.HandlerDecl needs Alloc {
-    start := p.lo()
-    _ = p.bump()
-    params: ?[]ast.Param = null
+    start := p.lo();
+    _ = p.bump();
+    params: ?[]ast.Param = null;
     if p.at(.LParen) { params = try p.parse_decl_params() }
-    effect_ := box(try p.parse_effect_ref())
-    _ = try p.expect_kw(.For, "after the effect of a handler declaration")
-    for_type := box(try p.parse_type_in(Restr(no_brace: true)))
-    effects := try p.parse_needs_opt(false)
-    _ = try p.expect(.LBrace, "to begin the handler body")
-    saved := p.labels
-    p.labels = list(string)
-    clauses := p.parse_clauses()
-    p.labels = saved
+    effect_ := box(try p.parse_effect_ref());
+    _ = try p.expect_kw(.For, "after the effect of a handler declaration");
+    for_type := box(try p.parse_type_in(Restr(no_brace: true)));
+    effects := try p.parse_needs_opt(false);
+    _ = try p.expect(.LBrace, "to begin the handler body");
+    saved := p.labels;
+    p.labels = list(string);
+    clauses := p.parse_clauses();
+    p.labels = saved;
     return ast.HandlerDecl(
         params: params,
         effect_: effect_,
@@ -102,16 +102,16 @@ parse_handler_decl :: fn(p: ^Parser) -> Abort!ast.HandlerDecl needs Alloc {
 
 /// `when cond { items } [else when … | else { items }]`.
 parse_when_items :: fn(p: ^Parser) -> Abort!ast.WhenItems needs Alloc {
-    start := p.lo()
-    _ = p.bump()
-    cond := box(try p.parse_head_expr())
-    then := try p.parse_top_block()
-    else_: ?[]ast.Item = null
+    start := p.lo();
+    _ = p.bump();
+    cond := box(try p.parse_head_expr());
+    then := try p.parse_top_block();
+    else_: ?[]ast.Item = null;
     if p.eat_kw(.Else) {
         if p.at_kw(.When) {
-            nested_start := p.lo()
-            nested := try p.parse_when_items()
-            items := list(ast.Item)
+            nested_start := p.lo();
+            nested := try p.parse_when_items();
+            items := list(ast.Item);
             items.push(ast.Item(
                 id: p.next_id(),
                 span: p.span_from(nested_start),
@@ -119,7 +119,7 @@ parse_when_items :: fn(p: ^Parser) -> Abort!ast.WhenItems needs Alloc {
                 attrs: empty_slice(ast.Attribute),
                 vis: .Private,
                 kind: .When(nested),
-            ))
+            ));
             else_ = items.items
         } else {
             else_ = try p.parse_top_block()
@@ -130,15 +130,15 @@ parse_when_items :: fn(p: ^Parser) -> Abort!ast.WhenItems needs Alloc {
 
 /// `{ items }` of a top-level `when`. Errors are recovered item by item.
 parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
-    _ = try p.expect(.LBrace, "to begin the block")
-    try p.enter()
-    defer p.leave()
-    items := list(ast.Item)
+    _ = try p.expect(.LBrace, "to begin the block");
+    try p.enter();
+    defer p.leave();
+    items := list(ast.Item);
     p.members("block", fn() -> Abort!() needs Alloc {
-        items.push(try p.parse_item())
-        p.end_member(null, false, "the declaration")
+        items.push(try p.parse_item());
+        p.end_member(null, false, "the declaration");
         return
-    })
+    });
     return items.items
 }
 
@@ -152,18 +152,18 @@ parse_top_block :: fn(p: ^Parser) -> Abort![]ast.Item needs Alloc {
 /// own line.
 doc_before :: fn(p: ^const Parser, item_lo: u32) -> ?string needs Alloc {
     // The comments that end at or before `item_lo`.
-    idx: usize = 0
+    idx: usize = 0;
     while idx < p.docs.len and p.docs[idx].span.hi <= item_lo { idx += 1 }
-    next_lo := item_lo
-    first := idx
+    next_lo := item_lo;
+    first := idx;
     while first > 0 {
-        d := p.docs[first - 1]
+        d := p.docs[first - 1];
         if d.next_lo is not next_lo or not p.starts_line(&d) { break }
-        next_lo = d.span.lo
+        next_lo = d.span.lo;
         first -= 1
     }
     if first is idx { return null }
-    out := list(u8)
+    out := list(u8);
     for i in first..idx {
         if i > first { out.push('\n') }
         out.extend(p.docs[i].text)
@@ -174,10 +174,10 @@ doc_before :: fn(p: ^const Parser, item_lo: u32) -> ?string needs Alloc {
 /// True if no code precedes the comment on its line.
 starts_line :: fn(p: ^const Parser, d: ^const syntax.DocComment) -> bool {
     // The last token that starts before the comment.
-    lo: usize = 0
-    hi := p.toks.len
+    lo: usize = 0;
+    hi := p.toks.len;
     while lo < hi {
-        mid := lo + (hi - lo) / 2
+        mid := lo + (hi - lo) / 2;
         if p.toks[mid].span.lo < d.span.lo {
             lo = mid + 1
         } else {

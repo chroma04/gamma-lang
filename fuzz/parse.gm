@@ -1,6 +1,6 @@
 //! Lexes and parses arbitrary text, with and without error recovery. Diagnostics are
 //! fine; traps and hangs are bugs.
-
+// syntax: revised
 c :: import "std/c"
 ast :: import "gammac/ast"
 diag :: import "gammac/diag"
@@ -10,14 +10,14 @@ harness :: import "./harness"
 
 body :: fn(input: string) needs Alloc {
     if not input.utf8_valid() { return }
-    diags := diag.diagnostics()
-    lexed := syntax.lex(0, input, &diags)
-    next_id: ast.NodeId = 0
-    _ = parse.parse_file(0, &lexed, &next_id, &diags)
+    diags := diag.diagnostics();
+    lexed := syntax.lex(0, input, &diags);
+    next_id: ast.NodeId = 0;
+    _ = parse.parse_file(0, &lexed, &next_id, &diags);
 
-    diags = diag.diagnostics()
-    lexed = syntax.lex_recovering(0, input, &diags)
-    next_id = 0
+    diags = diag.diagnostics();
+    lexed = syntax.lex_recovering(0, input, &diags);
+    next_id = 0;
     _ = parse.parse_file(0, &lexed, &next_id, &diags)
 }
 

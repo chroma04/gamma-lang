@@ -143,3 +143,8 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   tree walk adds the syntactic ones; validated on compiler/std/examples/conformance.
   Fixed 6 revised-parser gaps it found; marker may be the last line (no line moves).
   CI fixes on PR #166: tree-sitter corpus skips marked files; guide link to spec §8.
+- s107 ("merge when green, then continue"): PR #166 merged; migrated the repo with
+  `gamma migrate` (examples, run/test/safe conformance, lir, freestanding, lib/core +
+  lib/std, compiler, harness, tools, bench, fuzz, web); seed refreshed first so the
+  seed reads the revised syntax. `gamma migrate` learned the core library
+  (check.check_core_library). Cross-mode/target checks found one missed bind (std/arena).

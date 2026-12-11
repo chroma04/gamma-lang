@@ -72,17 +72,17 @@ specials :: fn() -> [49]cx.Complex(f64) =>
 )
 
 all_funcs :: fn(z: cx.Complex(f64)) needs Out {
-    show("sin", z, cx.sin(z))
-    show("cos", z, cx.cos(z))
-    show("tan", z, cx.tan(z))
-    show("sinh", z, cx.sinh(z))
-    show("cosh", z, cx.cosh(z))
-    show("tanh", z, cx.tanh(z))
-    show("asin", z, cx.asin(z))
-    show("acos", z, cx.acos(z))
-    show("atan", z, cx.atan(z))
-    show("asinh", z, cx.asinh(z))
-    show("acosh", z, cx.acosh(z))
+    show("sin", z, cx.sin(z));
+    show("cos", z, cx.cos(z));
+    show("tan", z, cx.tan(z));
+    show("sinh", z, cx.sinh(z));
+    show("cosh", z, cx.cosh(z));
+    show("tanh", z, cx.tanh(z));
+    show("asin", z, cx.asin(z));
+    show("acos", z, cx.acos(z));
+    show("atan", z, cx.atan(z));
+    show("asinh", z, cx.asinh(z));
+    show("acosh", z, cx.acosh(z));
     show("atanh", z, cx.atanh(z))
 }
 
@@ -115,14 +115,14 @@ test_overflow_edge :: fn() needs Out {
         c(760.0, 1.5707963267948966), c(-760.0, 1.5707963267948966), c(1000.0, 1e-300), c(1400.0, 1e-300),
         c(1450.0, 5e-324), c(1500.0, 5e-324), c(1500.0, 1.0), c(-1500.0, -1.0), c(1e300, 1.0),
         c(30.0, 1.0), c(-30.0, 2.0), c(21.0, 1.0), c(23.0, -1.0), c(1.0, 710.0), c(1.0, 1e5),
-    )
+    );
     for z in zs {
-        show("sinh", z, cx.sinh(z))
-        show("cosh", z, cx.cosh(z))
-        show("tanh", z, cx.tanh(z))
-        show("tan", z, cx.tan(z))
-        rot := c(-z.im, z.re)
-        show("sin", rot, cx.sin(rot))
+        show("sinh", z, cx.sinh(z));
+        show("cosh", z, cx.cosh(z));
+        show("tanh", z, cx.tanh(z));
+        show("tan", z, cx.tan(z));
+        rot := c(-z.im, z.re);
+        show("sin", rot, cx.sin(rot));
         show("cos", rot, cx.cos(rot))
     }
 }
@@ -131,33 +131,34 @@ test_overflow_edge :: fn() needs Out {
 test_identities :: fn() needs Out {
     for z in [_]cx.Complex(f64)(c(0.3, 0.7), c(-1.2, 2.0), c(2.5, -0.4), c(-0.1, -3.0)) {
         // sin(asin z) = z, cos(acos z) = z, tan(atan z) = z
-        a := cx.sin(cx.asin(z))
-        b := cx.cos(cx.acos(z))
-        d := cx.tan(cx.atan(z))
-        print("sin(asin({} {}i)) = {} {}i\n", z.re, z.im, a.re, a.im)
-        print("cos(acos({} {}i)) = {} {}i\n", z.re, z.im, b.re, b.im)
-        print("tan(atan({} {}i)) = {} {}i\n", z.re, z.im, d.re, d.im)
+        a := cx.sin(cx.asin(z));
+        b := cx.cos(cx.acos(z));
+        d := cx.tan(cx.atan(z));
+        print("sin(asin({} {}i)) = {} {}i\n", z.re, z.im, a.re, a.im);
+        print("cos(acos({} {}i)) = {} {}i\n", z.re, z.im, b.re, b.im);
+        print("tan(atan({} {}i)) = {} {}i\n", z.re, z.im, d.re, d.im);
         // sinh(asinh z) = z, cosh(acosh z) = z, tanh(atanh z) = z
-        e := cx.sinh(cx.asinh(z))
-        f := cx.cosh(cx.acosh(z))
-        g := cx.tanh(cx.atanh(z))
-        print("sinh(asinh({} {}i)) = {} {}i\n", z.re, z.im, e.re, e.im)
-        print("cosh(acosh({} {}i)) = {} {}i\n", z.re, z.im, f.re, f.im)
-        print("tanh(atanh({} {}i)) = {} {}i\n", z.re, z.im, g.re, g.im)
+        e := cx.sinh(cx.asinh(z));
+        f := cx.cosh(cx.acosh(z));
+        g := cx.tanh(cx.atanh(z));
+        print("sinh(asinh({} {}i)) = {} {}i\n", z.re, z.im, e.re, e.im);
+        print("cosh(acosh({} {}i)) = {} {}i\n", z.re, z.im, f.re, f.im);
+        print("tanh(atanh({} {}i)) = {} {}i\n", z.re, z.im, g.re, g.im);
         // cosh^2 - sinh^2 = 1
-        s := cx.sinh(z)
-        k := cx.cosh(z)
-        t := k.mul(k).sub(s.mul(s))
+        s := cx.sinh(z);
+        k := cx.cosh(z);
+        t := k.mul(k).sub(s.mul(s));
         print("cosh^2-sinh^2({} {}i) = {} {}i\n", z.re, z.im, t.re, t.im)
     }
 }
 
 main :: fn() needs Out {
-    test_ordinary()
-    test_axes()
-    test_near()
-    test_big()
-    test_specials()
-    test_overflow_edge()
+    test_ordinary();
+    test_axes();
+    test_near();
+    test_big();
+    test_specials();
+    test_overflow_edge();
     test_identities()
 }
+// syntax: revised

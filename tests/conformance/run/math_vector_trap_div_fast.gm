@@ -6,7 +6,8 @@
 IV3 :: #vec [3]i32
 
 main :: fn() needs Out {
-    v := IV3(10, 20, 30)
-    d := IV3(5, 5, 0)
+    v := IV3(10, 20, 30);
+    d := IV3(5, 5, 0);
     print("{}\n", v % d)
 }
+// syntax: revised

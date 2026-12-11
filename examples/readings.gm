@@ -32,23 +32,23 @@ Index :: om.OrderedMap(i64, f64)
 
 /// A moment given as an RFC 3339 time or a date, as Unix nanoseconds.
 moment :: fn(s: string) -> ?i64 {
-    if t := time.parse_rfc3339(s) { return time.to_unix(t) }
-    d := time.parse_date(s) else return null
+    if t! := time.parse_rfc3339(s) { return time.to_unix(t) }
+    d := time.parse_date(s) or return null;
     return time.to_unix(time.DateTime(date: d, hour: 0, minute: 0, second: 0, nanosecond: 0))
 }
 
 /// Adds the readings of the CSV `text` to `index`, or gives the number of a row it
 /// cannot read.
 load :: fn(text: string, index: ^Index) -> usize!() needs Alloc {
-    r := csv.reader(text)
-    defer r.deinit()
-    _ = r.header() else return !1
-    row: usize = 1
-    while fields := r.next() else return !(row + 1) {
-        row += 1
+    r := csv.reader(text);
+    defer r.deinit();
+    _ = r.header() or return !1;
+    row: usize = 1;
+    while fields? := r.next() or return !(row + 1) {
+        row += 1;
         if fields.len is not 2 { return !row }
-        at := moment(fields[0]) else return !row
-        value := str.parse_float(f64, fields[1]) else return !row
+        at := moment(fields[0]) or return !row;
+        value := str.parse_float(f64, fields[1]) or return !row;
         index.put(at, value)
     }
     return
@@ -60,13 +60,13 @@ show_time :: fn(ns: i64, buf: []u8) -> string => time.format_rfc3339(time.from_u
 /// Prints the readings with `lo <= time < hi` (`null` leaves a side open) and their
 /// summary; returns how many there were.
 report :: fn(index: ^const Index, lo, hi: ?i64) -> usize needs Out {
-    s := stats.summary()
-    buf: [time.RFC3339_LEN]u8 = ---
+    s := stats.summary();
+    buf: [time.RFC3339_LEN]u8 = ---;
     for e in index.range(lo, hi) {
-        print("{}  {:>5.1}\n", show_time(e.key, buf[..]), e.value)
+        print("{}  {:>5.1}\n", show_time(e.key, buf[..]), e.value);
         s.add(e.value)
     }
-    if mean := s.mean() {
+    if mean? := s.mean() {
         print("{} readings, mean {:.2}, min {:.1}, max {:.1}\n", s.count, mean, s.min, s.max)
     } else {
         print("no readings\n")
@@ -75,52 +75,53 @@ report :: fn(index: ^const Index, lo, hi: ?i64) -> usize needs Out {
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
-    args := Env.args()
+    args := Env.args();
     if args.len < 2 or args.len > 4 {
-        eprint("usage: readings FILE [FROM [TO]]\n")
+        eprint("usage: readings FILE [FROM [TO]]\n");
         return 2
     }
-    bounds: [2]?i64 = [_]?i64(null, null)
+    bounds: [2]?i64 = [_]?i64(null, null);
     for i in 2..args.len {
-        bounds[i - 2] = moment(args[i]) else {
-            eprint("readings: {}: not an RFC 3339 time or a date\n", args[i])
+        bounds[i - 2] = moment(args[i]) or {
+            eprint("readings: {}: not an RFC 3339 time or a date\n", args[i]);
             return 2
         }
     }
-    text := fs.read_all(args[1]) else e => {
-        eprint("readings: {}: {}\n", args[1], io.describe(e))
+    text := fs.read_all(args[1]) or e => {
+        eprint("readings: {}: {}\n", args[1], io.describe(e));
         return 2
-    }
-    defer free(text)
-    index := om.ordered_map(i64, f64)
-    defer index.deinit()
-    load(text, &index) else row => {
-        eprint("readings: {}: row {}: expected a time and a number\n", args[1], row)
+    };
+    defer free(text);
+    index := om.ordered_map(i64, f64);
+    defer index.deinit();
+    load(text, &index) or row => {
+        eprint("readings: {}: row {}: expected a time and a number\n", args[1], row);
         return 2
-    }
-    buf: [time.RFC3339_LEN]u8 = ---
-    if first := index.first() { print("first reading {}\n", show_time(first.key, buf[..])) }
-    if last := index.last() { print("last reading  {}\n", show_time(last.key, buf[..])) }
-    _ = report(&index, bounds[0], bounds[1])
+    };
+    buf: [time.RFC3339_LEN]u8 = ---;
+    if first? := index.first() { print("first reading {}\n", show_time(first.key, buf[..])) }
+    if last? := index.last() { print("last reading  {}\n", show_time(last.key, buf[..])) }
+    _ = report(&index, bounds[0], bounds[1]);
     return 0
 }
 
 test "a range comes out in order" {
-    index := om.ordered_map(i64, f64)
-    defer index.deinit()
-    ok(load("time,celsius\n2026-01-01T03:00:00Z,3\n2026-01-01T01:00:00Z,1\n2026-01-01T02:00:00Z,2\n", &index))
-    out: [256]u8 = ---
-    cap := io.Capture(buf: out[..])
-    n := with &cap { report(&index, moment("2026-01-01T01:30:00Z"), moment("2026-01-01T03:00:00Z")) }
-    expect_eq(n, 1)
-    expect_eq(cap.text(), "2026-01-01T02:00:00Z    2.0\n1 readings, mean 2.00, min 2.0, max 2.0\n")
-    expect_eq(index.first()!.value, 1.0)
+    index := om.ordered_map(i64, f64);
+    defer index.deinit();
+    ok(load("time,celsius\n2026-01-01T03:00:00Z,3\n2026-01-01T01:00:00Z,1\n2026-01-01T02:00:00Z,2\n", &index));
+    out: [256]u8 = ---;
+    cap := io.Capture(buf: out[..]);
+    n := with &cap { report(&index, moment("2026-01-01T01:30:00Z"), moment("2026-01-01T03:00:00Z")) };
+    expect_eq(n, 1);
+    expect_eq(cap.text(), "2026-01-01T02:00:00Z    2.0\n1 readings, mean 2.00, min 2.0, max 2.0\n");
+    expect_eq(index.first()?.value, 1.0)
 }
 
 test "moments and bad rows" {
-    expect_eq(moment("1970-01-02"), 86400 * 1_000_000_000)
-    expect(moment("yesterday") is null)
-    index := om.ordered_map(i64, f64)
-    defer index.deinit()
+    expect_eq(moment("1970-01-02"), 86400 * 1_000_000_000);
+    expect(moment("yesterday") is null);
+    index := om.ordered_map(i64, f64);
+    defer index.deinit();
     expect(load("time,celsius\n2026-01-01,1\nnot a time,2\n", &index) is !3)
 }
+// syntax: revised

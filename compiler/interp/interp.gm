@@ -25,7 +25,7 @@
 //!
 //! It traps where the compiled program would, with the same messages, and reports
 //! what it cannot run yet as an internal error.
-
+// syntax: revised
 bigint :: import "../bigint"
 cgen :: import "../cgen"
 hash_map :: import "std/collections/hash_map"
@@ -51,138 +51,138 @@ Run :: Host + Coro
 
 /// The build mode (§1.4): checked operations trap except in `Fast` mode. The interpreter
 /// checks every memory access in every mode, so `Safe` runs exactly as `Checked`.
-pub Mode :: union { Debug, Checked, Safe, Fast }
+pub Mode :: enum { Debug, Checked, Safe, Fast }
 
 /// A trap: its message, where it happened and, in Debug builds, the calls it left,
 /// innermost first (each called function and the location of its call).
 pub Trap :: struct {
-    pub message: string
-    pub span: source.Span
-    pub trace: List(TraceCall)
+    pub message: string,
+    pub span: source.Span,
+    pub trace: List(TraceCall),
 }
 
 pub TraceCall :: struct {
-    pub fn_id: u32
-    pub span: source.Span
+    pub fn_id: u32,
+    pub span: source.Span,
 }
 
 /// How evaluation leaves an expression other than with its value. Frames are named by
 /// their ids.
-Flow :: union {
+Flow :: enum {
     /// A `break` to a loop or `with`; its value is already in the target's destination.
-    Break: (frame: u64, label: u32)
-    Continue: (frame: u64, label: u32)
+    Break(frame: u64, label: u32),
+    Continue(frame: u64, label: u32),
     /// A `return`; its value is already in the function's destination.
-    Return: (frame: u64, is_err: bool)
+    Return(frame: u64, is_err: bool),
     /// `Env.exit`: unwinds every frame.
-    Exit: u8
-    Trap: ^Trap
+    Exit(u8),
+    Trap(^Trap),
     /// `resume k, v` ends a `ctl` clause; the driver switches to the fiber.
-    Resume: u32
+    Resume(u32),
     /// Unwinds a discarded fiber to its base (§14.5).
-    Cancel
+    Cancel,
 }
 
 /// The activation code runs in: its frame and its handler context.
 Act :: struct {
-    fr: ^Frame
-    cx: u32
+    fr: ^Frame,
+    cx: u32,
 }
 
 /// One activation of a function body, or the root of the evaluation of a constant.
 Frame :: struct {
-    id: u64
+    id: u64,
     /// Its index in `Machine.frames`, which function values refer to it by.
-    handle: u32
-    fn_id: u32
-    info: ^FnInfo
+    handle: u32,
+    fn_id: u32,
+    info: ^FnInfo,
     /// Where its result goes.
-    ret: []u8
+    ret: []u8,
     /// The frame of the enclosing function, for upvars.
-    env: ?^Frame
+    env: ?^Frame,
     /// The locals kept in scratch memory, at `FnInfo.offsets`.
-    store: []u8
+    store: []u8,
     /// The address of the allocation of each local that has one (0: none yet).
-    mem: []u64
+    mem: []u64,
     /// The storage of `mem`, kept when the frame is reused.
-    mem_buf: []u64
+    mem_buf: []u64,
     /// Allocations that die with the frame.
-    allocs: List(u64)
+    allocs: List(u64),
     /// The deferred statements of its running blocks, innermost last.
-    defers: List(Deferred)
+    defers: List(Deferred),
     /// For a handler clause: the frame and label of the `with` that installed it.
-    installing: ?(frame: ^Frame, label: u32)
+    installing: ?(frame: ^Frame, label: u32),
     /// True for the clauses of handler literals, which lexically belong to `env`'s
     /// function.
-    is_clause_lit: bool
+    is_clause_lit: bool,
     /// The next finished frame kept for reuse (`Machine.frame_pool`).
-    next_free: ?^Frame
+    next_free: ?^Frame,
 }
 
 /// What the interpreter needs to know about a function: its lowered body, parameters and
 /// locals.
 FnInfo :: struct {
     /// The body (`null` for a function without one, such as a foreign function).
-    body: ?^Node = null
+    body: ?^Node = null,
     /// The locals that are its parameters.
-    params: []const u32 = empty_slice(u32)
+    params: []const u32 = empty_slice(u32),
     /// Whether some parameter needs an address.
-    addressed_params: bool = false
+    addressed_params: bool = false,
     /// For a function returning a result: the offset of the byte telling an error.
-    err_flag: ?u64 = null
+    err_flag: ?u64 = null,
     /// The function's result type (`null` for what is not a function's body).
-    ret_ty: ?Ty = null
+    ret_ty: ?Ty = null,
     /// The body compiled for the register machine (`vm.gm`).
-    vm: ?^Code = null
+    vm: ?^Code = null,
     /// The size of the frame's storage: the locals, then the machine's slots and registers.
-    frame_size: u64 = 0
-    offsets: []u64
-    sizes: []u64
-    aligns: []u64
+    frame_size: u64 = 0,
+    offsets: []u64,
+    sizes: []u64,
+    aligns: []u64,
     /// Whether each local needs an address (an allocation of its own).
-    addressed: []bool
-    store_size: u64
+    addressed: []bool,
+    store_size: u64,
     /// The stack bytes a call is charged on a fiber stack (`sema.frame_cost`).
-    cost: u64
+    cost: u64,
 }
 
 /// A handler in a context.
 CtxNode :: struct {
-    parent: u32
-    effect_: types.EffectRef
-    installed: Installed
+    parent: u32,
+    effect_: types.EffectRef,
+    installed: Installed,
     /// The `with` that installed it: its frame's id and label (0 for the defaults).
-    with_frame: u64
-    with_label: u32
+    with_frame: u64,
+    with_label: u32,
     /// The frame of that `with`, for `break`s from its clauses.
-    with_fr: ?^Frame
+    with_fr: ?^Frame,
     /// Different for every context made, so that an index with its `gen` names one
     /// context even after the index is reused (`CallSite`).
-    gen: u64 = 0
+    gen: u64 = 0,
 }
 
-Installed :: union {
+Installed :: enum {
     /// A handler literal: its clauses run in the frame and context where it was written.
-    Lit: (id: u32, env: ?^Frame, cx: u32)
+    Lit(id: u32, env: ?^Frame, cx: u32),
     /// Handler declarations with the value they were installed for and the context
     /// outside the `with`.
-    Decl: (decls: []const u32, value: []u8, outer: u32)
-    Native: NativeKind
+    Decl(decls: []const u32, value: []u8, outer: u32),
+    Native(NativeKind),
 }
 
-NativeKind :: union { Out, Err, Env }
+NativeKind :: enum { Out, Err, Env }
 
 /// Scratch memory, used as a stack: chunks that are never moved, so that buffers stay
 /// valid while they are in use.
 Scratch :: struct {
-    chunks: List([]u8)
-    cur: usize
-    top: usize
+    chunks: List([]u8),
+    cur: usize,
+    top: usize,
 }
 
 Mark :: struct {
-    cur: usize
-    top: usize
+    cur: usize,
+    top: usize,
 }
 
 CHUNK :: usize(1 << 20)
@@ -194,82 +194,82 @@ CODE_BASE :: u64(0x1000)
 MAX_DEPTH :: u32(200_000)
 
 pub Machine :: struct {
-    p: ^Prog
-    s: ^Sema
-    lay: cgen.Layouts
-    mode: Mode
-    little: bool
+    p: ^Prog,
+    s: ^Sema,
+    lay: cgen.Layouts,
+    mode: Mode,
+    little: bool,
     /// Whether the register machine keeps word locals in its registers: when the host
     /// reads a `u64` in the target's byte order, little-endian (`make_info`).
-    word_locals: bool
+    word_locals: bool,
     /// The functions nested in each function, as lists: the first (plus one; 0 for none)
     /// by function, and the next by function (`nested_head`).
-    first_nested: List(u32)
-    next_nested: List(u32)
-    ptr_bytes: u64
-    mem: Memory
-    scratch: Scratch
-    frames: List(?^Frame)
+    first_nested: List(u32),
+    next_nested: List(u32),
+    ptr_bytes: u64,
+    mem: Memory,
+    scratch: Scratch,
+    frames: List(?^Frame),
     /// The sizes of types by id (`~0`: not known yet).
-    sizes: List(u64)
+    sizes: List(u64),
     /// Finished frames, kept to be reused (a list through `Frame.next_free`), and how many.
-    frame_pool: ?^Frame
-    pooled: u32
+    frame_pool: ?^Frame,
+    pooled: u32,
     /// The argument values of the calls being made.
-    argv: List([]u8)
-    free_frames: List(u32)
+    argv: List([]u8),
+    free_frames: List(u32),
     /// The handler contexts, by handle (0: the empty context).
-    ctxs: List(CtxNode)
-    free_ctxs: List(u32)
+    ctxs: List(CtxNode),
+    free_ctxs: List(u32),
     /// The `CtxNode.gen` of the last context made.
-    ctx_gen: u64 = 0
-    infos: List(?^FnInfo)
+    ctx_gen: u64 = 0,
+    infos: List(?^FnInfo),
     /// The context of lowering bodies to LIR (`vm_lir.gm`), made for a program of
     /// `lir_defs` functions.
-    lir_cx: ?^lir.Ctx = null
-    lir_defs: usize = 0
-    next_frame: u64
-    depth: u32
+    lir_cx: ?^lir.Ctx = null,
+    lir_defs: usize = 0,
+    next_frame: u64,
+    depth: u32,
     /// The lowest address of the host stack the evaluation may use.
-    stack_floor: usize
+    stack_floor: usize,
     /// The allocations of string literals, by the address of their bytes.
-    strings: hash_map.HashMap(usize, u64)
-    cstrings: hash_map.HashMap(usize, u64)
+    strings: hash_map.HashMap(usize, u64),
+    cstrings: hash_map.HashMap(usize, u64),
     /// The allocations of constants, by the address of their cell.
-    cells: hash_map.HashMap(usize, (addr: u64, ty: Ty))
+    cells: hash_map.HashMap(usize, (addr: u64, ty: Ty)),
     /// The allocations of `#global`s, by index (0: not yet made).
-    globals: List(u64)
+    globals: List(u64),
     /// The instances of `#thread_local` variables, by index and thread.
-    thread_globals: hash_map.HashMap((usize, u32), u64)
-    args: []const string
+    thread_globals: hash_map.HashMap((usize, u32), u64),
+    args: []const string,
     /// The slice `Env.args` returns, made on the first call.
-    env_args: ?[]u8
+    env_args: ?[]u8,
     /// The fiber state (`fiber.gm`).
-    fib: Fibers
+    fib: Fibers,
     /// The bytes left on the running fiber's stack (`~0` off fibers).
-    fiber_stack: u64
+    fiber_stack: u64,
     /// Debug builds: the allocator `(owner, vt)` and site of each block from `new`/`make`.
-    alloc_tags: hash_map.HashMap(u64, AllocTag)
+    alloc_tags: hash_map.HashMap(u64, AllocTag),
     /// The templates given to bodies that write them (`Op.Write` with a table), numbered
     /// from 1.
-    templates: List(^const tir.TemplateTable)
+    templates: List(^const tir.TemplateTable),
     /// The state of the system services (`sys.gm`).
-    sys: SysState
+    sys: SysState,
     /// The program's threads (`threads.gm`).
-    threads: Threads
+    threads: Threads,
     /// What the program writes to its standard output and error goes through it, if set.
-    filter: ?^Filter
+    filter: ?^Filter,
 }
 
 /// The host's standard output or error, where an interpreted program's output goes.
-pub HostStream :: union { Out, Err }
+pub HostStream :: enum { Out, Err }
 
 /// Hides what a program writes to its standard output and error up to the first
 /// occurrence of a marker in each (the REPL replays statements this way).
 pub Filter :: struct {
-    marker: string
-    hiding: [HostStream]bool
-    pending: [HostStream]List(u8)
+    marker: string,
+    hiding: [HostStream]bool,
+    pending: [HostStream]List(u8),
 }
 
 /// A filter hiding output up to `marker` on both streams if `hide`.
@@ -279,46 +279,46 @@ pub filter :: fn(marker: string, hide: bool) -> Filter needs Alloc {
 
 /// Writes `data` to the host's standard output or error, through the filter.
 host_write :: fn(m: ^Machine, to: HostStream, data: []const u8) needs Alloc + Err + Out {
-    shown := data
-    if f := m.filter {
+    shown := data;
+    if f? := m.filter {
         if f.hiding[to] {
-            p := &f.pending[to]
-            p.extend(data)
-            at := str.find(p.items, f.marker) else {
+            p := &f.pending[to];
+            p.extend(data);
+            at := str.find(p.items, f.marker) or {
                 // Only the end can still be part of the marker.
                 if p.len > f.marker.len {
-                    keep := p.len - f.marker.len
-                    tail := p[keep..p.len]
+                    keep := p.len - f.marker.len;
+                    tail := p[keep..p.len];
                     for k in 0..tail.len { p[k] = tail[k] }
                     p.truncate(f.marker.len)
                 }
                 return
-            }
-            f.hiding[to] = false
+            };
+            f.hiding[to] = false;
             shown = p[at + f.marker.len..p.len]
         }
     }
     if shown.len is 0 { return }
     match to {
-        .Out => Out.write(shown)
-        .Err => Err.write(shown)
+        .Out => Out.write(shown),
+        .Err => Err.write(shown),
     }
 }
 
 /// The allocator of a live heap block in a Debug run, and the call site that allocated
 /// it: the file name stays in the program's memory (a string literal) until a trap shows it.
 AllocTag :: struct {
-    owner: u64
-    vt: u64
-    file: (ptr: u64, len: u64)
-    line: u64
-    column: u64
+    owner: u64,
+    vt: u64,
+    file: (ptr: u64, len: u64),
+    line: u64,
+    column: u64,
 }
 
 machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc {
-    s := p.s
-    code_end := CODE_BASE + 16 * (u64(s.fns.len) + 1)
-    data_base := (code_end + 0x10000 + 0xFFFF) / 0x10000 * 0x10000
+    s := p.s;
+    code_end := CODE_BASE + 16 * (u64(s.fns.len) + 1);
+    data_base := (code_end + 0x10000 + 0xFFFF) / 0x10000 * 0x10000;
     m := Machine(
         p: p,
         s: s,
@@ -357,10 +357,10 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
         sys: sys_state(),
         filter: null,
         threads: threads(),
-    )
-    m.scratch.chunks.push(make_fill(CHUNK, u8(0)))
+    );
+    m.scratch.chunks.push(make_fill(CHUNK, u8(0)));
     // Handle 0 is the empty context.
-    m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null))
+    m.ctxs.push(CtxNode(parent: 0, effect_: types.EffectRef(eff: 0, args: empty_slice(types.GenericArg)), installed: .Native(.Out), with_frame: 0, with_label: 0, with_fr: null));
     for _ in s.globals { m.globals.push(0) }
     return m
 }
@@ -369,7 +369,7 @@ fast :: fn(m: ^const Machine) -> bool => m.mode is .Fast
 
 /// Whether the host stores the low byte of a word first.
 host_little :: fn() -> bool {
-    x: u64 = 1
+    x: u64 = 1;
     return (&x).cast([^]u8)[0] is 1
 }
 
@@ -382,7 +382,7 @@ mark :: fn(m: ^const Machine) -> Mark => Mark(cur: m.scratch.cur, top: m.scratch
 
 #inline
 release :: fn(m: ^Machine, mk: Mark) {
-    m.scratch.cur = mk.cur
+    m.scratch.cur = mk.cur;
     m.scratch.top = mk.top
 }
 
@@ -390,17 +390,17 @@ release :: fn(m: ^Machine, mk: Mark) {
 /// mark taken before.
 #inline
 tmp :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
-    sc := &m.scratch
-    chunk := sc.chunks[sc.cur]
+    sc := &m.scratch;
+    chunk := sc.chunks[sc.cur];
     // Buffers are 8-byte aligned in memory (a chunk itself may be aligned to 4 only, on
     // 32-bit hosts): the register machine reads its registers as `u64`s.
-    base := chunk.ptr.addr()
-    top := ((base + sc.top + 7) & ~us(7)) - base
-    size := us(n)
+    base := chunk.ptr.addr();
+    top := ((base + sc.top + 7) & ~us(7)) - base;
+    size := us(n);
     if n is 0 or top + size > chunk.len { return m.tmp_next(n) }
-    b := chunk[top..top + size]
-    sc.top = top + size
-    b.fill(0)
+    b := chunk[top..top + size];
+    sc.top = top + size;
+    b.fill(0);
     return b
 }
 
@@ -408,28 +408,28 @@ tmp :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
 #noinline
 tmp_next :: fn(m: ^Machine, n: u64) -> []u8 needs Alloc {
     if n is 0 { return empty_slice(u8) }
-    sc := &m.scratch
-    size := us(n)
-    top := sc.top
+    sc := &m.scratch;
+    size := us(n);
+    top := sc.top;
     while true {
-        chunk := sc.chunks[sc.cur]
+        chunk := sc.chunks[sc.cur];
         // Buffers are 8-byte aligned in memory (a chunk itself may be aligned to 4 only,
         // on 32-bit hosts): the register machine reads its registers as `u64`s.
-        base := chunk.ptr.addr()
-        top = ((base + top + 7) & ~us(7)) - base
+        base := chunk.ptr.addr();
+        top = ((base + top + 7) & ~us(7)) - base;
         if top + size <= chunk.len {
-            b := chunk[top..top + size]
-            sc.top = top + size
-            b.fill(0)
+            b := chunk[top..top + size];
+            sc.top = top + size;
+            b.fill(0);
             return b
         }
-        sc.cur += 1
-        top = 0
+        sc.cur += 1;
+        top = 0;
         if sc.cur is sc.chunks.len {
             sc.chunks.push(make_fill(size.max(CHUNK) + 8, u8(0)))
         } else if sc.chunks[sc.cur].len < size {
             // A chunk too small for this buffer is replaced.
-            free(sc.chunks[sc.cur])
+            free(sc.chunks[sc.cur]);
             sc.chunks[sc.cur] = make_fill(size.max(CHUNK) + 8, u8(0))
         }
     }
@@ -451,9 +451,9 @@ mem_trap :: fn(m: ^const Machine, span: source.Span, e: MemError) -> Flow needs 
 // ---------------------------------------------------------------------------------
 
 /// How a run ended.
-pub Outcome :: union {
-    Exit: u8
-    Trap: ^Trap
+pub Outcome :: enum {
+    Exit(u8),
+    Trap(^Trap),
 }
 
 /// Runs `entry` (the program's `main` or the function wrapping it), with its output
@@ -463,60 +463,60 @@ pub Outcome :: union {
 /// if it returns an error, which is first written to standard error as `error: …`).
 pub run_entry :: fn(p: ^Prog, entry: u32, mode: Mode, args: []const string, filter: ?^Filter) -> Outcome needs Host {
     return with heap_allocator() {
-        m := machine(p, mode, args)
-        m.filter = filter
-        mp := &m
+        m := machine(p, mode, args);
+        m.filter = filter;
+        mp := &m;
         run :: fn() -> Outcome needs Run {
-            cx: u32 = 0
-            a := p.ambient
-            if e := a.out { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Out), 0, 0, null) }
-            if e := a.err { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Err), 0, 0, null) }
-            if e := a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
-            ret_ty := mp.func(entry).ret
-            ret := mp.tmp(mp.size(ret_ty))
+            cx: u32 = 0;
+            a := p.ambient;
+            if e? := a.out { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Out), 0, 0, null) }
+            if e? := a.err { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Err), 0, 0, null) }
+            if e? := a.env { cx = mp.push_ctx(cx, types.EffectRef(eff: e, args: empty_slice(types.GenericArg)), .Native(.Env), 0, 0, null) }
+            ret_ty := mp.func(entry).ret;
+            ret := mp.tmp(mp.size(ret_ty));
             return match mp.call_function(source.DUMMY, entry, empty_slice([]u8), null, cx, null, false, ret) {
-                !.Exit(code) => .Exit(code)
-                !.Trap(t) => .Trap(t)
-                !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall))))
-                _ => .Exit(mp.exit_status(ret_ty, ret))
+                !.Exit(code) => .Exit(code),
+                !.Trap(t) => .Trap(t),
+                !_ => .Trap(new(Trap(message: "internal error: control flow escaped `main`", span: source.DUMMY, trace: list(TraceCall)))),
+                _ => .Exit(mp.exit_status(ret_ty, ret)),
             }
-        }
-        outcome := mp.run_coroutines(run)
-        mp.deinit()
+        };
+        outcome := mp.run_coroutines(run);
+        mp.deinit();
         outcome
     }
 }
 
 /// Frees what the machine holds (the trap of an outcome is kept).
 deinit :: fn(m: ^Machine) needs Alloc {
-    m.mem.mem_deinit()
+    m.mem.mem_deinit();
     for c in m.scratch.chunks { free(c) }
-    m.scratch.chunks.deinit()
-    m.infos.deinit()
-    while fr := m.frame_pool {
-        m.frame_pool = fr.next_free
-        fr.allocs.deinit()
-        fr.defers.deinit()
+    m.scratch.chunks.deinit();
+    m.infos.deinit();
+    while fr? := m.frame_pool {
+        m.frame_pool = fr.next_free;
+        fr.allocs.deinit();
+        fr.defers.deinit();
         if fr.mem_buf.len > 0 { free(fr.mem_buf) }
         destroy(fr)
     }
-    m.argv.deinit()
-    if t := m.env_args { free(t) }
-    m.sizes.deinit()
-    m.frames.deinit()
-    m.free_frames.deinit()
-    m.ctxs.deinit()
-    m.free_ctxs.deinit()
-    m.globals.deinit()
-    m.thread_globals.deinit()
-    m.strings.deinit()
-    m.cstrings.deinit()
-    m.cells.deinit()
-    m.alloc_tags.deinit()
-    m.templates.deinit()
+    m.argv.deinit();
+    if t? := m.env_args { free(t) }
+    m.sizes.deinit();
+    m.frames.deinit();
+    m.free_frames.deinit();
+    m.ctxs.deinit();
+    m.free_ctxs.deinit();
+    m.globals.deinit();
+    m.thread_globals.deinit();
+    m.strings.deinit();
+    m.cstrings.deinit();
+    m.cells.deinit();
+    m.alloc_tags.deinit();
+    m.templates.deinit();
     for s in m.fib.free_stacks { libc.free(s.ptr) }
-    m.fib.free_stacks.deinit()
-    m.fib.coros.deinit()
+    m.fib.free_stacks.deinit();
+    m.fib.coros.deinit();
     m.fib.withs.deinit()
 }
 
@@ -525,45 +525,45 @@ exit_status :: fn(m: ^Machine, t: Ty, b: []u8) -> u8 needs Alloc + Err {
     int_status :: fn(ty: Ty, v: []const u8) -> u8 {
         if m.int_info(ty) is null { return 0 }
         return m.get_uint(v).to(u8)
-    }
-    .Result(err, ok) := m.kind(t) else return int_status(t, b)
-    payload := m.res_payload(t, b)
+    };
+    .Result(err, ok) := m.kind(t) else return int_status(t, b);
+    payload := m.res_payload(t, b);
     if not m.res_is_err(t, b) { return int_status(ok, payload) }
-    out := list(u8)
-    out.extend("error: ")
+    out := list(u8);
+    out.extend("error: ");
     // A union's value is named with its type: `E.NotFound` (§3.7).
     if m.union_def(err) is not null { out.extend(m.s.tys.show(err)) }
-    m.format_value(&out, err, payload, true) else { out.extend("<unprintable error>") }
-    out.push('\n')
-    Err.write(out.items)
+    m.format_value(&out, err, payload, true) or { out.extend("<unprintable error>") };
+    out.push('\n');
+    Err.write(out.items);
     return 1
 }
 
 /// A trap's message and where it happened: its location and, in Debug builds, the
 /// calls leading to it (the report the C runtime prints), after `trap: `.
 pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
-    out := list(u8)
-    out.write("{}\n", t.message)
+    out := list(u8);
+    out.write("{}\n", t.message);
     name :: fn(i: usize) -> ?string {
-        c := t.trace.items.get(i) else return null
+        c := t.trace.items.get(i) or return null;
         return p.backtrace_name(c.fn_id)
-    }
-    if at := location(p, t.span) {
-        out.write("  at {}", at)
-        if n := name(0) { out.write(" in {}", n) }
+    };
+    if at? := location(p, t.span) {
+        out.write("  at {}", at);
+        if n? := name(0) { out.write(" in {}", n) }
         out.push('\n')
     }
     // Each call site lies in the function that the next (outer) entry called.
-    callers := list(string)
+    callers := list(string);
     for i in 0..t.trace.len {
-        at := location(p, t.trace[i].span) else continue
-        n := name(i + 1) else continue
+        at := location(p, t.trace[i].span) or continue;
+        n := name(i + 1) or continue;
         callers.push(str.format("  called from {} in {}\n", at, n))
     }
     // Past 20 callers, only the first and last 10, with a line that does not count the
     // calls in between (a stack overflow reaches different depths on different back ends).
-    max: usize = 20
-    n := callers.len
+    max: usize = 20;
+    n := callers.len;
     for i, line in enumerate(callers.items) {
         if n <= max or i < max / 2 or i >= n - max / 2 {
             out.extend(line)
@@ -577,8 +577,8 @@ pub trap_report :: fn(p: ^Prog, t: ^const Trap) -> string needs Alloc {
 /// `file:line:col` of `span`, if it has a location.
 location :: fn(p: ^Prog, span: source.Span) -> ?string needs Alloc {
     if span is source.DUMMY { return null }
-    f := p.s.l.sm.file(span.file)
-    lc := f.line_col(span.lo)
+    f := p.s.l.sm.file(span.file);
+    lc := f.line_col(span.lo);
     return str.format("{}:{}:{}", f.path, lc.line, lc.col)
 }
 

@@ -20,7 +20,7 @@
 //! statement that uses ended memory in some run (or frees a block through the wrong
 //! allocator), so it is correct; it goes into the generated program, where every back end
 //! must run it alike.
-
+// syntax: revised
 rng :: import "../rng"
 str :: import "std/str"
 
@@ -36,80 +36,80 @@ OWN_ARENA :: u128(1) << 121
 /// Loop counts the simulation runs with.
 COUNTS :: 3
 
-Kind :: union {
+Kind :: enum {
     /// `sA = make_fill(2, i64(k))`
-    Make
+    Make,
     /// `sA = sB`
-    CopyS
+    CopyS,
     /// `sA = sB[..1]`
-    SliceS
+    SliceS,
     /// `eA = &sB[0]`
-    ElemS
+    ElemS,
     /// `eA = &l0[0]`
-    ElemL
+    ElemL,
     /// `eA = eB`
-    CopyE
+    CopyE,
     /// `free(sA)`
-    Free
+    Free,
     /// `print(.., sA[0])`
-    ReadS
+    ReadS,
     /// `sA[0] = k`
-    WriteS
+    WriteS,
     /// `print(.., sA.len)`, which may read a dead slice.
-    LenS
+    LenS,
     /// `print(.., eA^)`
-    ReadE
+    ReadE,
     /// `eA^ = k`
-    WriteE
+    WriteE,
     /// `l0.push(k)`
-    Push
+    Push,
     /// `a0.deinit()`
-    Deinit
+    Deinit,
     /// `_ = list_len(&l0)`, a call without a contract given a pointer to the list
-    Touch
+    Touch,
     /// `if cA` (`if not cA` with `neg`) with `body` and `els`
-    If
+    If,
     /// `for _ in 0..n` with `body`
-    For
+    For,
     /// `with a0.allocator()` with `body`
-    With
+    With,
     /// `defer free(sA)`
-    Defer
+    Defer,
 }
 
 Stmt :: struct {
-    kind: Kind
-    id: usize
+    kind: Kind,
+    id: usize,
     /// The local assigned or used, or the condition.
-    a: usize
+    a: usize,
     /// The local copied from.
-    b: usize
+    b: usize,
     /// The value written.
-    k: i64
-    neg: bool
+    k: i64,
+    neg: bool,
     /// A declaration (`:=`) at the top of the function.
-    decl: bool
-    body: []Stmt
-    els: []Stmt
+    decl: bool,
+    body: []Stmt,
+    els: []Stmt,
 }
 
 /// The function of a seed, with what the oracle needs.
 pub Case :: struct {
     /// A whole program around the function, for `gamma check`.
-    pub oracle: string
+    pub oracle: string,
     /// The line of each statement in `oracle`, by id (0 for none).
-    lines: []u32
+    lines: []u32,
     /// The statements the model of §15.6 rejects, by id.
-    expected: []bool
+    expected: []bool,
     /// In all runs of the oracle's function: how often each statement ran, and how often
     /// it used ended memory.
-    runs: []u32
-    dead: []u32
+    runs: []u32,
+    dead: []u32,
     /// What the run variant adds to a program: an import, the function, and a call of it
     /// for `main`.
-    pub decls: string
-    pub func: string
-    pub call: string
+    pub decls: string,
+    pub func: string,
+    pub call: string,
 }
 
 // ---------------------------------------------------------------------------------
@@ -117,13 +117,13 @@ pub Case :: struct {
 // ---------------------------------------------------------------------------------
 
 Gen :: struct {
-    rng: rng.Rng
-    ids: usize = 0
+    rng: rng.Rng,
+    ids: usize = 0,
 }
 
 new_stmt :: fn(g: ^Gen, kind: Kind) -> Stmt {
-    id := g.ids
-    g.ids += 1
+    id := g.ids;
+    g.ids += 1;
     return Stmt(kind: kind, id: id, a: 0, b: 0, k: 0, neg: false, decl: false, body: empty_slice(Stmt), els: empty_slice(Stmt))
 }
 
@@ -142,39 +142,39 @@ LEAF_WEIGHTS :: [_]usize(12, 7, 5, 8, 6, 4, 12, 10, 5, 3, 8, 4, 6, 3, 2)
 /// A statement without a body. In the body of a `with` it is one that allocation under
 /// the arena matters to.
 leaf :: fn(g: ^Gen, in_with: bool) -> Stmt {
-    kind: Kind = .Make
+    kind: Kind = .Make;
     if in_with {
         kind = g.rng.pick([_]Kind(.Make, .Make, .Make, .Free, .ReadS, .CopyS))
     } else {
-        total: usize = 0
+        total: usize = 0;
         for w in LEAF_WEIGHTS { total += w }
-        r := g.rng.below(total)
+        r := g.rng.below(total);
         for i, w in enumerate(LEAF_WEIGHTS) {
             if r < w {
-                kind = LEAVES[i]
+                kind = LEAVES[i];
                 break
             }
             r -= w
         }
     }
-    s := g.new_stmt(kind)
-    s.k = g.rng.below(90).to(i64) + 10
+    s := g.new_stmt(kind);
+    s.k = g.rng.below(90).to(i64) + 10;
     match kind {
         .ElemS => {
-            s.a = g.elem_local()
+            s.a = g.elem_local();
             s.b = g.slice_local()
         }
-        .ElemL, .ReadE, .WriteE => { s.a = g.elem_local() }
+        .ElemL => .ReadE => .WriteE => { s.a = g.elem_local() }
         .CopyE => {
-            s.a = g.elem_local()
+            s.a = g.elem_local();
             s.b = g.other(s.a)
         }
         .CopyS => {
-            s.a = g.slice_local()
+            s.a = g.slice_local();
             s.b = g.other(s.a)
         }
         .SliceS => {
-            s.a = g.slice_local()
+            s.a = g.slice_local();
             s.b = g.slice_local()
         }
         _ => { s.a = g.slice_local() }
@@ -185,30 +185,30 @@ leaf :: fn(g: ^Gen, in_with: bool) -> Stmt {
 /// `count` statements at nesting `depth`; `defers` allows `defer` (not in the function's
 /// own block, whose deferred frees would run when nothing is left to use).
 block :: fn(g: ^Gen, depth: usize, count: usize, defers: bool) -> []Stmt needs Alloc {
-    out := list(Stmt)
+    out := list(Stmt);
     for _ in 0..count {
         if g.ids + 8 >= MAX_IDS { break }
-        r := g.rng.below(100)
+        r := g.rng.below(100);
         if depth < 2 and r < 10 {
-            s := g.new_stmt(.If)
-            s.a = g.rng.below(2)
-            s.neg = g.rng.chance(30)
-            s.body = g.block(depth + 1, 1 + g.rng.below(4), true)
+            s := g.new_stmt(.If);
+            s.a = g.rng.below(2);
+            s.neg = g.rng.chance(30);
+            s.body = g.block(depth + 1, 1 + g.rng.below(4), true);
             if g.rng.chance(50) { s.els = g.block(depth + 1, 1 + g.rng.below(3), true) }
             out.push(s)
         } else if depth < 2 and r < 17 {
-            s := g.new_stmt(.For)
-            s.body = g.block(depth + 1, 1 + g.rng.below(4), true)
+            s := g.new_stmt(.For);
+            s.body = g.block(depth + 1, 1 + g.rng.below(4), true);
             out.push(s)
         } else if r < 23 {
-            s := g.new_stmt(.With)
-            body := list(Stmt)
+            s := g.new_stmt(.With);
+            body := list(Stmt);
             for _ in 0..(1 + g.rng.below(3)) { body.push(g.leaf(true)) }
-            s.body = body.items
+            s.body = body.items;
             out.push(s)
         } else if defers and r < 28 {
-            s := g.new_stmt(.Defer)
-            s.a = g.slice_local()
+            s := g.new_stmt(.Defer);
+            s.a = g.slice_local();
             out.push(s)
         } else {
             out.push(g.leaf(false))
@@ -219,24 +219,24 @@ block :: fn(g: ^Gen, depth: usize, count: usize, defers: bool) -> []Stmt needs A
 
 /// The function's statements: the declarations of the locals, then random code.
 function :: fn(g: ^Gen) -> []Stmt needs Alloc {
-    out := list(Stmt)
+    out := list(Stmt);
     for i in 0..NS {
-        s := g.new_stmt(.Make)
-        s.a = i
-        s.k = i.to(i64) + 1
-        s.decl = true
+        s := g.new_stmt(.Make);
+        s.a = i;
+        s.k = i.to(i64) + 1;
+        s.decl = true;
         out.push(s)
     }
-    e0 := g.new_stmt(.ElemS)
-    e0.a = NS
-    e0.b = 0
-    e0.decl = true
-    out.push(e0)
-    e1 := g.new_stmt(.ElemL)
-    e1.a = NS + 1
-    e1.decl = true
-    out.push(e1)
-    out.extend(g.block(0, 8 + g.rng.below(18), false))
+    e0 := g.new_stmt(.ElemS);
+    e0.a = NS;
+    e0.b = 0;
+    e0.decl = true;
+    out.push(e0);
+    e1 := g.new_stmt(.ElemL);
+    e1.a = NS + 1;
+    e1.decl = true;
+    out.push(e1);
+    out.extend(g.block(0, 8 + g.rng.below(18), false));
     return out.items
 }
 
@@ -254,13 +254,13 @@ local_name :: fn(x: usize) -> string needs Alloc {
 }
 
 Printer :: struct {
-    out: List(u8)
+    out: List(u8),
     /// Statements to print, by id.
-    keep: []const bool
+    keep: []const bool,
     /// The line of each statement printed, by id.
-    lines: []u32
-    line: u32 = 1
-    seen: usize = 0
+    lines: []u32,
+    line: u32 = 1,
+    seen: usize = 0,
 }
 
 /// The line that the next text starts.
@@ -278,44 +278,44 @@ print_block :: fn(p: ^Printer, body: []const Stmt, level: usize) needs Alloc {
 
 print_stmt :: fn(p: ^Printer, s: ^const Stmt, level: usize) needs Alloc {
     if not p.keep[s.id] { return }
-    p.lines[s.id] = p.here()
-    ind := indent(level)
-    a := local_name(s.a)
-    b := local_name(s.b)
-    op := if s.decl { ":=" } else { "=" }
+    p.lines[s.id] = p.here();
+    ind := indent(level);
+    a := local_name(s.a);
+    b := local_name(s.b);
+    op := if s.decl { ":=" } else { "=" };
     match s.kind {
-        .Make => p.out.write("{}{} {} make_fill(2, i64({}))\n", ind, a, op, s.k)
-        .CopyS, .CopyE => p.out.write("{}{} = {}\n", ind, a, b)
-        .SliceS => p.out.write("{}{} = {}[..1]\n", ind, a, b)
-        .ElemS => p.out.write("{}{} {} &{}[0]\n", ind, a, op, b)
-        .ElemL => p.out.write("{}{} {} &l0[0]\n", ind, a, op)
-        .Free => p.out.write("{}free({})\n", ind, a)
-        .ReadS => p.out.write("{}print(\"{} {{}}\\n\", {}[0])\n", ind, s.id, a)
-        .WriteS => p.out.write("{}{}[0] = {}\n", ind, a, s.k)
-        .LenS => p.out.write("{}print(\"{} {{}}\\n\", {}.len)\n", ind, s.id, a)
-        .ReadE => p.out.write("{}print(\"{} {{}}\\n\", {}^)\n", ind, s.id, a)
-        .WriteE => p.out.write("{}{}^ = {}\n", ind, a, s.k)
-        .Push => p.out.write("{}l0.push({})\n", ind, s.k)
-        .Deinit => p.out.write("{}a0.deinit()\n", ind)
-        .Touch => p.out.write("{}_ = list_len(&l0)\n", ind)
-        .Defer => p.out.write("{}defer free({})\n", ind, a)
+        .Make => p.out.write("{}{} {} make_fill(2, i64({}))\n", ind, a, op, s.k),
+        .CopyS => .CopyE => p.out.write("{}{} = {}\n", ind, a, b),
+        .SliceS => p.out.write("{}{} = {}[..1]\n", ind, a, b),
+        .ElemS => p.out.write("{}{} {} &{}[0]\n", ind, a, op, b),
+        .ElemL => p.out.write("{}{} {} &l0[0]\n", ind, a, op),
+        .Free => p.out.write("{}free({})\n", ind, a),
+        .ReadS => p.out.write("{}print(\"{} {{}}\\n\", {}[0])\n", ind, s.id, a),
+        .WriteS => p.out.write("{}{}[0] = {}\n", ind, a, s.k),
+        .LenS => p.out.write("{}print(\"{} {{}}\\n\", {}.len)\n", ind, s.id, a),
+        .ReadE => p.out.write("{}print(\"{} {{}}\\n\", {}^)\n", ind, s.id, a),
+        .WriteE => p.out.write("{}{}^ = {}\n", ind, a, s.k),
+        .Push => p.out.write("{}l0.push({})\n", ind, s.k),
+        .Deinit => p.out.write("{}a0.deinit()\n", ind),
+        .Touch => p.out.write("{}_ = list_len(&l0)\n", ind),
+        .Defer => p.out.write("{}defer free({})\n", ind, a),
         .If => {
-            p.out.write("{}if {}c{} {{\n", ind, if s.neg { "not " } else { "" }, s.a)
-            p.print_block(s.body, level + 1)
+            p.out.write("{}if {}c{} {{\n", ind, if s.neg { "not " } else { "" }, s.a);
+            p.print_block(s.body, level + 1);
             if s.els.len > 0 {
-                p.out.write("{}}} else {{\n", ind)
+                p.out.write("{}}} else {{\n", ind);
                 p.print_block(s.els, level + 1)
             }
             p.out.write("{}}}\n", ind)
         }
         .For => {
-            p.out.write("{}for _ in 0..n {{\n", ind)
-            p.print_block(s.body, level + 1)
+            p.out.write("{}for _ in 0..n {{\n", ind);
+            p.print_block(s.body, level + 1);
             p.out.write("{}}}\n", ind)
         }
         .With => {
-            p.out.write("{}with a0.allocator() {{\n", ind)
-            p.print_block(s.body, level + 1)
+            p.out.write("{}with a0.allocator() {{\n", ind);
+            p.print_block(s.body, level + 1);
             p.out.write("{}}}\n", ind)
         }
     }
@@ -323,12 +323,12 @@ print_stmt :: fn(p: ^Printer, s: ^const Stmt, level: usize) needs Alloc {
 
 /// The function `name`, after `prefix` (whose lines count).
 print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []const bool, ids: usize) -> (text: string, lines: []u32) needs Alloc {
-    p := Printer(out: list(u8), keep: keep, lines: make_fill(ids, u32(0)))
-    p.out.extend(prefix)
-    p.out.write("{} :: fn(c0: bool, c1: bool, n: usize) needs Alloc + Out {{\n", name)
-    p.out.extend("    a0 := arena.new()\n    defer a0.deinit()\n    l0 := list(i64)\n    defer l0.deinit()\n    l0.push(0)\n")
-    p.print_block(body, 1)
-    p.out.extend("}\n")
+    p := Printer(out: list(u8), keep: keep, lines: make_fill(ids, u32(0)));
+    p.out.extend(prefix);
+    p.out.write("{} :: fn(c0: bool, c1: bool, n: usize) needs Alloc + Out {{\n", name);
+    p.out.extend("    a0 := arena.new()\n    defer a0.deinit()\n    l0 := list(i64)\n    defer l0.deinit()\n    l0.push(0)\n");
+    p.print_block(body, 1);
+    p.out.extend("}\n");
     return (text: p.out.items, lines: p.lines)
 }
 
@@ -339,25 +339,25 @@ print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []c
 /// What the rules know at a point: each local's anchors (one bit per statement that made
 /// a value, and the memory owned by `l0` and by `a0`), and whether it is dead.
 Abs :: struct {
-    anchors: [NV]u128
-    dead: [NV]bool
+    anchors: [NV]u128,
+    dead: [NV]bool,
 }
 
 Model :: struct {
     /// The statements followed, by id.
-    keep: []const bool
+    keep: []const bool,
     /// The statements rejected, by id.
-    errors: []bool
+    errors: []bool,
     /// Whether uses are being recorded (not while a loop is followed to its fixpoint).
-    record: bool = true
+    record: bool = true,
 }
 
 token :: fn(id: usize) -> u128 => u128(1) << id
 
 join :: fn(x: Abs, y: Abs) -> Abs {
-    r := x
+    r := x;
     for i in 0..NV {
-        r.anchors[i] = x.anchors[i] & y.anchors[i]
+        r.anchors[i] = x.anchors[i] & y.anchors[i];
         r.dead[i] = x.dead[i] and y.dead[i]
     }
     return r
@@ -378,15 +378,15 @@ use :: fn(m: ^Model, st: ^const Abs, x: usize, id: usize) {
 anchors_of :: fn(st: ^const Abs, x: usize, id: usize) -> u128 => if st.anchors[x] is 0 { token(id) } else { st.anchors[x] }
 
 assign :: fn(st: ^Abs, x: usize, anchors: u128) {
-    st.anchors[x] = anchors
+    st.anchors[x] = anchors;
     st.dead[x] = false
 }
 
 model_block :: fn(m: ^Model, body: []const Stmt, entry: Abs, arena: bool) -> Abs needs Alloc {
-    st := entry
-    defers := list(usize)
+    st := entry;
+    defers := list(usize);
     for i in 0..body.len {
-        s := &body[i]
+        s := &body[i];
         if not m.keep[s.id] { continue }
         if s.kind is .Defer {
             defers.push(i)
@@ -396,30 +396,30 @@ model_block :: fn(m: ^Model, body: []const Stmt, entry: Abs, arena: bool) -> Abs
     }
     // Deferred frees run at the end of the block, the last registered first.
     for j in 0..defers.len {
-        s := &body[defers[defers.len - 1 - j]]
-        m.use(&st, s.a, s.id)
+        s := &body[defers[defers.len - 1 - j]];
+        m.use(&st, s.a, s.id);
         kill(&st, st.anchors[s.a] & ~OWN_ARENA)
     }
     return st
 }
 
 model_stmt :: fn(m: ^Model, s: ^const Stmt, entry: Abs, arena: bool) -> Abs needs Alloc {
-    st := entry
+    st := entry;
     match s.kind {
-        .Make => st.assign(s.a, token(s.id) | if arena { OWN_ARENA } else { 0 })
-        .CopyS, .SliceS, .ElemS, .CopyE => {
-            m.use(&st, s.b, s.id)
+        .Make => st.assign(s.a, token(s.id) | if arena { OWN_ARENA } else { 0 }),
+        .CopyS => .SliceS => .ElemS => .CopyE => {
+            m.use(&st, s.b, s.id);
             st.assign(s.a, anchors_of(&st, s.b, s.id))
         }
-        .ElemL => st.assign(s.a, token(s.id) | OWN_LIST)
+        .ElemL => st.assign(s.a, token(s.id) | OWN_LIST),
         .Free => {
-            m.use(&st, s.a, s.id)
+            m.use(&st, s.a, s.id);
             kill(&st, st.anchors[s.a] & ~OWN_ARENA)
         }
-        .ReadS, .WriteS, .ReadE, .WriteE => m.use(&st, s.a, s.id)
-        .LenS, .Defer => {}
-        .Push => kill(&st, OWN_LIST)
-        .Deinit => kill(&st, OWN_ARENA)
+        .ReadS => .WriteS => .ReadE => .WriteE => m.use(&st, s.a, s.id),
+        .LenS => .Defer => {}
+        .Push => kill(&st, OWN_LIST),
+        .Deinit => kill(&st, OWN_ARENA),
         // The call may replace the list's storage without freeing it: the live pointers
         // into it lose that anchor, and stay alive.
         .Touch => {
@@ -428,23 +428,23 @@ model_stmt :: fn(m: ^Model, s: ^const Stmt, entry: Abs, arena: bool) -> Abs need
             }
         }
         .If => {
-            t := m.model_block(s.body, st, arena)
-            e := m.model_block(s.els, st, arena)
+            t := m.model_block(s.body, st, arena);
+            e := m.model_block(s.els, st, arena);
             st = join(t, e)
         }
         .For => {
             // Follow the loop until the state at the start of an iteration stops
             // changing, then record the uses of the iteration from that state.
-            saved := m.record
-            m.record = false
-            head := st
+            saved := m.record;
+            m.record = false;
+            head := st;
             while true {
-                next := join(st, m.model_block(s.body, head, arena))
+                next := join(st, m.model_block(s.body, head, arena));
                 if next is head { break }
                 head = next
             }
-            m.record = saved
-            _ = m.model_block(s.body, head, arena)
+            m.record = saved;
+            _ = m.model_block(s.body, head, arena);
             st = head
         }
         .With => { st = m.model_block(s.body, st, true) }
@@ -459,30 +459,30 @@ model_stmt :: fn(m: ^Model, s: ^const Stmt, entry: Abs, arena: bool) -> Abs need
 /// A value of a local at run time: a pointer into a block, or into the list's storage as
 /// of a number of pushes.
 Val :: struct {
-    block: usize = 0
-    in_list: bool = false
-    epoch: u32 = 0
+    block: usize = 0,
+    in_list: bool = false,
+    epoch: u32 = 0,
     /// The value is a whole block, as allocated (so it may be freed).
-    whole: bool = false
+    whole: bool = false,
 }
 
 Block :: struct {
-    alive: bool
+    alive: bool,
     /// Allocated from the arena (else from the heap).
-    arena: bool
+    arena: bool,
 }
 
 Sim :: struct {
-    vals: [NV]Val
-    blocks: List(Block)
-    pushes: u32 = 0
-    c: [2]bool
-    n: usize
-    keep: []const bool
-    runs: []u32
-    dead: []u32
+    vals: [NV]Val,
+    blocks: List(Block),
+    pushes: u32 = 0,
+    c: [2]bool,
+    n: usize,
+    keep: []const bool,
+    runs: []u32,
+    dead: []u32,
     /// Statements that free a block that is not whole, or through another allocator.
-    bad_free: []bool
+    bad_free: []bool,
 }
 
 ended :: fn(s: ^const Sim, v: Val) -> bool {
@@ -492,22 +492,22 @@ ended :: fn(s: ^const Sim, v: Val) -> bool {
 
 /// Statement `id` runs and uses local `x`.
 sim_use :: fn(s: ^Sim, x: usize, id: usize) {
-    s.runs[id] += 1
+    s.runs[id] += 1;
     if s.ended(s.vals[x]) { s.dead[id] += 1 }
 }
 
 sim_free :: fn(s: ^Sim, x: usize, id: usize, arena: bool) {
-    s.sim_use(x, id)
-    v := s.vals[x]
+    s.sim_use(x, id);
+    v := s.vals[x];
     if s.ended(v) { return }
     if not v.whole or s.blocks[v.block].arena is not arena { s.bad_free[id] = true }
     s.blocks[v.block].alive = false
 }
 
 sim_block :: fn(s: ^Sim, body: []const Stmt, arena: bool) needs Alloc {
-    defers := list(usize)
+    defers := list(usize);
     for i in 0..body.len {
-        st := &body[i]
+        st := &body[i];
         if not s.keep[st.id] { continue }
         if st.kind is .Defer {
             defers.push(i)
@@ -516,7 +516,7 @@ sim_block :: fn(s: ^Sim, body: []const Stmt, arena: bool) needs Alloc {
         }
     }
     for j in 0..defers.len {
-        st := &body[defers[defers.len - 1 - j]]
+        st := &body[defers[defers.len - 1 - j]];
         s.sim_free(st.a, st.id, arena)
     }
 }
@@ -524,33 +524,33 @@ sim_block :: fn(s: ^Sim, body: []const Stmt, arena: bool) needs Alloc {
 sim_stmt :: fn(s: ^Sim, st: ^const Stmt, arena: bool) needs Alloc {
     match st.kind {
         .Make => {
-            s.runs[st.id] += 1
-            s.blocks.push(Block(alive: true, arena: arena))
+            s.runs[st.id] += 1;
+            s.blocks.push(Block(alive: true, arena: arena));
             s.vals[st.a] = Val(block: s.blocks.len - 1, whole: true)
         }
-        .CopyS, .CopyE => {
-            s.sim_use(st.b, st.id)
+        .CopyS => .CopyE => {
+            s.sim_use(st.b, st.id);
             s.vals[st.a] = s.vals[st.b]
         }
-        .SliceS, .ElemS => {
-            s.sim_use(st.b, st.id)
-            v := s.vals[st.b]
-            v.whole = false
+        .SliceS => .ElemS => {
+            s.sim_use(st.b, st.id);
+            v := s.vals[st.b];
+            v.whole = false;
             s.vals[st.a] = v
         }
         .ElemL => {
-            s.runs[st.id] += 1
+            s.runs[st.id] += 1;
             s.vals[st.a] = Val(in_list: true, epoch: s.pushes)
         }
-        .Free => s.sim_free(st.a, st.id, arena)
-        .ReadS, .WriteS, .ReadE, .WriteE => s.sim_use(st.a, st.id)
-        .LenS, .Touch => { s.runs[st.id] += 1 }
+        .Free => s.sim_free(st.a, st.id, arena),
+        .ReadS => .WriteS => .ReadE => .WriteE => s.sim_use(st.a, st.id),
+        .LenS => .Touch => { s.runs[st.id] += 1 }
         .Push => {
-            s.runs[st.id] += 1
+            s.runs[st.id] += 1;
             s.pushes += 1
         }
         .Deinit => {
-            s.runs[st.id] += 1
+            s.runs[st.id] += 1;
             for i in 0..s.blocks.len {
                 if s.blocks[i].arena { s.blocks[i].alive = false }
             }
@@ -562,16 +562,16 @@ sim_stmt :: fn(s: ^Sim, st: ^const Stmt, arena: bool) needs Alloc {
         .For => {
             for _ in 0..s.n { s.sim_block(st.body, arena) }
         }
-        .With => s.sim_block(st.body, true)
+        .With => s.sim_block(st.body, true),
     }
 }
 
 /// Runs the statements `keep` selects for every value of the parameters, counting into
 /// `runs`, `dead` and `bad_free`.
 simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32, bad_free: []bool) needs Alloc {
-    runs.fill(0)
-    dead.fill(0)
-    bad_free.fill(false)
+    runs.fill(0);
+    dead.fill(0);
+    bad_free.fill(false);
     for mask in 0..4 {
         for n in 0..COUNTS {
             s := Sim(
@@ -583,7 +583,7 @@ simulate :: fn(body: []const Stmt, keep: []const bool, runs: []u32, dead: []u32,
                 runs: runs,
                 dead: dead,
                 bad_free: bad_free,
-            )
+            );
             s.sim_block(body, false)
         }
     }
@@ -598,42 +598,42 @@ ORACLE_PREFIX :: "arena :: import \"std/arena\"\n\nlist_len :: fn(l: ^List(i64))
 
 /// The function of `seed`, its oracle program and its run variant.
 pub generate :: fn(seed: u64) -> Case needs Alloc {
-    g := Gen(rng: rng.new(seed ~ 0x6D65_6D6F_7279_0001))
-    body := g.function()
-    ids := g.ids
-    all := make_fill(ids, true)
+    g := Gen(rng: rng.new(seed ~ 0x6D65_6D6F_7279_0001));
+    body := g.function();
+    ids := g.ids;
+    all := make_fill(ids, true);
 
-    m := Model(keep: all, errors: make_fill(ids, false))
-    start := Abs(anchors: [NV]u128(fill: 0), dead: [NV]bool(fill: false))
-    _ = m.model_block(body, start, false)
+    m := Model(keep: all, errors: make_fill(ids, false));
+    start := Abs(anchors: [NV]u128(fill: 0), dead: [NV]bool(fill: false));
+    _ = m.model_block(body, start, false);
 
-    runs := make_fill(ids, u32(0))
-    dead := make_fill(ids, u32(0))
-    bad := make_fill(ids, false)
-    simulate(body, all, runs, dead, bad)
-    oracle := print_function(ORACLE_PREFIX, "mem_fn", body, all, ids)
+    runs := make_fill(ids, u32(0));
+    dead := make_fill(ids, u32(0));
+    bad := make_fill(ids, false);
+    simulate(body, all, runs, dead, bad);
+    oracle := print_function(ORACLE_PREFIX, "mem_fn", body, all, ids);
 
     // The run variant: leave out what uses ended memory in some run, and what the rules
     // reject (which may be in code that no run reaches), until nothing is left to leave
     // out (leaving out a statement can change what later ones use).
-    keep := make_fill(ids, true)
-    r2 := make_fill(ids, u32(0))
-    d2 := make_fill(ids, u32(0))
+    keep := make_fill(ids, true);
+    r2 := make_fill(ids, u32(0));
+    d2 := make_fill(ids, u32(0));
     while true {
-        simulate(body, keep, r2, d2, bad)
-        mk := Model(keep: keep, errors: make_fill(ids, false))
-        _ = mk.model_block(body, start, false)
-        changed := false
+        simulate(body, keep, r2, d2, bad);
+        mk := Model(keep: keep, errors: make_fill(ids, false));
+        _ = mk.model_block(body, start, false);
+        changed := false;
         for i in 0..ids {
             if keep[i] and (d2[i] > 0 or bad[i] or mk.errors[i]) {
-                keep[i] = false
+                keep[i] = false;
                 changed = true
             }
         }
         if not changed { break }
     }
-    run := print_function("", "mem_fn", body, keep, ids)
-    call := str.format("mem_fn({}, {}, {})", g.rng.chance(50), g.rng.chance(50), g.rng.below(COUNTS))
+    run := print_function("", "mem_fn", body, keep, ids);
+    call := str.format("mem_fn({}, {}, {})", g.rng.chance(50), g.rng.chance(50), g.rng.below(COUNTS));
     return Case(
         oracle: oracle.text,
         lines: oracle.lines,
@@ -649,16 +649,16 @@ pub generate :: fn(seed: u64) -> Case needs Alloc {
 /// What is wrong with the lines `gamma check` reported as errors for the oracle program
 /// (`reported`), or null if nothing is.
 pub verdict :: fn(c: ^const Case, reported: []const u32) -> ?string needs Alloc {
-    out := list(u8)
+    out := list(u8);
     for line in reported {
         if line not in c.lines { out.write("line {}: an error where no statement uses a local\n", line) }
     }
     for id in 0..c.lines.len {
-        line := c.lines[id]
+        line := c.lines[id];
         if line is 0 { continue }
-        rep := line in reported
-        exp := c.expected[id]
-        live := c.runs[id] - c.dead[id]
+        rep := line in reported;
+        exp := c.expected[id];
+        live := c.runs[id] - c.dead[id];
         if rep and not exp { out.write("line {}: rejected, but the rules of §15.6 do not reject it\n", line) }
         if exp and not rep { out.write("line {}: not rejected, but the rules of §15.6 reject it\n", line) }
         if rep and live > 0 { out.write("line {}: rejected, but {} of its {} runs use live memory\n", line, live, c.runs[id]) }

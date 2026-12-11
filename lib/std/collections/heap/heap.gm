@@ -18,11 +18,11 @@
 //! heap (it is a plain function pointer: it cannot capture variables, so keep any
 //! context in the elements themselves). Like `List`, a heap keeps the allocator it was
 //! created with and grows from it; running out of memory performs `Alloc.exhausted`.
-
+// syntax: revised
 /// A priority queue: a binary heap in a growable array.
 pub Heap :: struct(T: type) {
-    data: List(T)
-    less: ^fn(a, b: ^const T) -> bool
+    data: List(T),
+    less: ^fn(a, b: ^const T) -> bool,
 }
 
 /// The allocator the heap grows from. Installed with `with h.allocator() { … }`, it lets
@@ -43,24 +43,24 @@ pub heap_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool) -> Heap(T) needs A
 
 /// A heap holding a copy of `xs`, built in O(n) time, that yields the smallest element first.
 pub heap_from :: fn(T: type, xs: []const T) -> Heap(T) needs Alloc where Ord(T) {
-    h := heap(T)
-    fill(&h, xs)
+    h := heap(T);
+    fill(&h, xs);
     return h
 }
 
 /// Like `heap_from`, ordered by `less` as for `heap_by`.
 pub heap_from_by :: fn(T: type, less: ^fn(a, b: ^const T) -> bool, xs: []const T) -> Heap(T) needs Alloc {
-    h := heap_by(less)
-    fill(&h, xs)
+    h := heap_by(less);
+    fill(&h, xs);
     return h
 }
 
 // Copies `xs` into the empty heap `h` and restores the heap order (Floyd's method).
 fill :: fn(T: type, h: ^Heap(T), xs: []const T) needs Alloc {
-    h.data.extend(xs)
-    i := xs.len / 2
+    h.data.extend(xs);
+    i := xs.len / 2;
     while i > 0 {
-        i -= 1
+        i -= 1;
         sift_down(h, i)
     }
     return
@@ -68,13 +68,13 @@ fill :: fn(T: type, h: ^Heap(T), xs: []const T) needs Alloc {
 
 // Moves the element at `i` up until its parent comes out no later than it.
 sift_up :: fn(T: type, h: ^Heap(T), start: usize) {
-    items := h.data.items
-    x := items[start]
-    i := start
+    items := h.data.items;
+    x := items[start];
+    i := start;
     while i > 0 {
-        parent := (i - 1) / 2
+        parent := (i - 1) / 2;
         if not h.less(&x, &items[parent]) { break }
-        items[i] = items[parent]
+        items[i] = items[parent];
         i = parent
     }
     items[i] = x
@@ -82,16 +82,16 @@ sift_up :: fn(T: type, h: ^Heap(T), start: usize) {
 
 // Moves the element at `start` down until neither child comes out before it.
 sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
-    items := h.data.items
-    n := items.len
-    x := items[start]
-    i := start
+    items := h.data.items;
+    n := items.len;
+    x := items[start];
+    i := start;
     while true {
-        child := 2 * i + 1
+        child := 2 * i + 1;
         if child >= n { break }
         if child + 1 < n and h.less(&items[child + 1], &items[child]) { child += 1 }
         if not h.less(&items[child], &x) { break }
-        items[i] = items[child]
+        items[i] = items[child];
         i = child
     }
     items[i] = x
@@ -100,18 +100,18 @@ sift_down :: fn(T: type, h: ^Heap(T), start: usize) {
 /// Adds `x`.
 #invalidates(h)
 pub push :: fn(T: type, h: ^Heap(T), x: T) needs Alloc {
-    h.data.push(x)
-    sift_up(h, h.data.len - 1)
+    h.data.push(x);
+    sift_up(h, h.data.len - 1);
     return
 }
 
 /// Removes and returns the element that comes first, or `null` if the heap is empty.
 pub pop :: fn(T: type, h: ^Heap(T)) -> ?T {
-    last := h.data.pop() else return null
+    last := h.data.pop() or return null;
     if h.data.len is 0 { return last }
-    top := h.data[0]
-    h.data[0] = last
-    sift_down(h, 0)
+    top := h.data[0];
+    h.data[0] = last;
+    sift_down(h, 0);
     return top
 }
 

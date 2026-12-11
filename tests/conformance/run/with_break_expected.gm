@@ -6,10 +6,11 @@ maybe :: fn(n: i32) -> i32 needs Fail {
     return n * 2
 }
 main :: fn() needs Out {
-    o: ?i32 = with (handler Fail { fail(w) => break null }) { maybe(-1) }
-    print("{}\n", o)
-    o2: ?i32 = with (handler Fail { fail(w) => break null }) { maybe(5) }
-    print("{}\n", o2)
-    w: u8 = with (handler Fail { fail(_) => break 200 }) { 7 }
+    o: ?i32 = with (handler Fail { fail(w) => break null }) { maybe(-1) };
+    print("{}\n", o);
+    o2: ?i32 = with (handler Fail { fail(w) => break null }) { maybe(5) };
+    print("{}\n", o2);
+    w: u8 = with (handler Fail { fail(_) => break 200 }) { 7 };
     print("{}\n", w)
 }
+// syntax: revised

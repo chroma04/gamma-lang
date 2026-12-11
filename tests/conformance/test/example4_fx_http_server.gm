@@ -7,102 +7,102 @@ net :: import "std/net"
 STACK :: 65536
 
 Sched :: effect {
-    yield_now: ctl()
-    spawn: ctl(entry: ^fn(a: ^Ctx) -> never needs Sched + Net + Out, a: ^Ctx)
-    exit: ctl() -> never
-    join: ctl()
+    yield_now: ctl(),
+    spawn: ctl(entry: ^fn(a: ^Ctx) -> never needs Sched + Net + Out, a: ^Ctx),
+    exit: ctl() -> never,
+    join: ctl(),
 }
 
 // Shared state of the whole scenario; tasks reach it through a pointer.
 Ctx :: struct {
-    listener: net.Listener
-    port: u16
-    name: string
-    served: u32 = 0
-    limit: u32
-    hits: u32 = 0
-    switches: u32 = 0
+    listener: net.Listener,
+    port: u16,
+    name: string,
+    served: u32 = 0,
+    limit: u32,
+    hits: u32 = 0,
+    switches: u32 = 0,
 }
 
 Runtime :: struct {
-    ready: [8]?cont(())
-    qh: usize = 0
-    qn: usize = 0
-    stacks: [3][STACK]u8
-    nspawned: usize = 0
-    live: usize = 0
-    joiner: ?cont(())
+    ready: [8]?cont(()),
+    qh: usize = 0,
+    qn: usize = 0,
+    stacks: [3][STACK]u8,
+    nspawned: usize = 0,
+    live: usize = 0,
+    joiner: ?cont(()),
 }
 
 enqueue :: fn(rt: ^Runtime, k: cont(())) {
-    rt.ready[(rt.qh + rt.qn) % 8] = k
+    rt.ready[(rt.qh + rt.qn) % 8] = k;
     rt.qn += 1
 }
 
 dequeue :: fn(rt: ^Runtime) -> cont(()) {
-    k := rt.ready[rt.qh]!
-    rt.ready[rt.qh] = null
-    rt.qh = (rt.qh + 1) % 8
-    rt.qn -= 1
+    k := rt.ready[rt.qh]?;
+    rt.ready[rt.qh] = null;
+    rt.qh = (rt.qh + 1) % 8;
+    rt.qn -= 1;
     return k
 }
 
 handler Sched for ^Runtime needs Net + Out {
     yield_now(self, k) => {
-        enqueue(self, k)
-        r := dequeue(self)
-        resume r
+        enqueue(self, k);
+        r := dequeue(self);
+        resume(r)
     }
     spawn(self, entry, a, k) => {
-        mem := self.stacks[self.nspawned][..]
-        self.nspawned += 1
-        self.live += 1
-        enqueue(self, @fiber(entry, a, mem))
-        resume k
+        mem := self.stacks[self.nspawned][..];
+        self.nspawned += 1;
+        self.live += 1;
+        enqueue(self, @fiber(entry, a, mem));
+        resume(k)
     }
     exit(self, k) => {
-        k.cancel()
-        self.live -= 1
+        k.cancel();
+        self.live -= 1;
         if self.live is 0 {
-            if j := self.joiner {
-                self.joiner = null
-                resume j
+            if j? := self.joiner {
+                self.joiner = null;
+                resume(j)
             }
         }
-        r := dequeue(self)
-        resume r
+        r := dequeue(self);
+        resume(r)
     }
     join(self, k) => {
-        if self.live is 0 { resume k }
-        self.joiner = k
-        r := dequeue(self)
-        resume r
+        if self.live is 0 { resume(k) }
+        self.joiner = k;
+        r := dequeue(self);
+        resume(r)
     }
 }
 
 // ---- Wire helpers ---------------------------------------------------------------
 
 send_all :: fn(s: net.Socket, bytes: string) -> IoError!() needs Net + Sched {
-    done: usize = 0
+    done: usize = 0;
     while done < bytes.len {
         match s.send(bytes[done..bytes.len]) {
-            !.WouldBlock => Sched.yield_now()
-            !e => return !e
-            n => { done += n }
+            !.WouldBlock => Sched.yield_now(),
+            !e => return !e,
+            n! => { done += n }
         }
     }
 }
 
 // Reads until `buf` holds a complete message (headers plus Content-Length bytes) or the peer closes.
 read_message :: fn(s: net.Socket, buf: []u8) -> IoError!string needs Net + Sched {
-    have: usize = 0
+    have: usize = 0;
     while have < buf.len {
         match s.recv(buf[have..]) {
-            !.WouldBlock => Sched.yield_now()
-            !e => return !e
-            0 => break
-            n => {
-                have += n
+            !.WouldBlock => Sched.yield_now(),
+            !e => return !e,
+            0 => break,
+            n! => {
+                have += n;
                 if complete(buf[0..have]) { break }
             }
         }
@@ -112,9 +112,9 @@ read_message :: fn(s: net.Socket, buf: []u8) -> IoError!string needs Net + Sched
 
 content_length :: fn(head: string) -> usize {
     for line in str.lines(head) {
-        if kv := str.split_once(line, ":") {
+        if kv? := str.split_once(line, ":") {
             if str.eq_ignore_case(kv.before, "content-length") {
-                return str.parse_int(usize, str.trim(kv.after)) else 0
+                return str.parse_int(usize, str.trim(kv.after)) or 0
             }
         }
     }
@@ -122,38 +122,38 @@ content_length :: fn(head: string) -> usize {
 }
 
 complete :: fn(msg: string) -> bool {
-    parts := str.split_once(msg, "\r\n\r\n") else return false
+    parts := str.split_once(msg, "\r\n\r\n") or return false;
     return parts.after.len >= content_length(parts.before)
 }
 
 // ---- Requests and responses -----------------------------------------------------
 
 Request :: struct {
-    method: string
-    path: string
-    query: string
-    body: string
+    method: string,
+    path: string,
+    query: string,
+    body: string,
 }
 
 parse_request :: fn(raw: string) -> ?Request {
-    parts := str.split_once(raw, "\r\n\r\n")!
-    first := ""
+    parts := str.split_once(raw, "\r\n\r\n")?;
+    first := "";
     for line in str.lines(parts.before) {
-        first = line
+        first = line;
         break
     }
-    method := ""
-    target := ""
-    n := 0
+    method := "";
+    target := "";
+    n := 0;
     for f in str.fields(first) {
         if n is 0 { method = f }
         if n is 1 { target = f }
         n += 1
     }
     if n is not 3 { return null }
-    req := Request(method: method, path: target, query: "", body: parts.after)
-    if q := str.split_once(target, "?") {
-        req.path = q.before
+    req := Request(method: method, path: target, query: "", body: parts.after);
+    if q? := str.split_once(target, "?") {
+        req.path = q.before;
         req.query = q.after
     }
     return req
@@ -161,9 +161,9 @@ parse_request :: fn(raw: string) -> ?Request {
 
 query_int :: fn(query: string, key: string) -> ?i64 {
     for pair in str.split(query, "&") {
-        kv := str.split_once(pair, "=") else continue
+        kv := str.split_once(pair, "=") or continue;
         if kv.before is key {
-            if v := str.parse_int(i64, kv.after) { return v }
+            if v! := str.parse_int(i64, kv.after) { return v }
             return null
         }
     }
@@ -171,39 +171,39 @@ query_int :: fn(query: string, key: string) -> ?i64 {
 }
 
 reason :: fn(code: u32) -> string => match code {
-    200 => "OK"
-    400 => "Bad Request"
-    404 => "Not Found"
-    405 => "Method Not Allowed"
-    _ => "Unknown"
+    200 => "OK",
+    400 => "Bad Request",
+    404 => "Not Found",
+    405 => "Method Not Allowed",
+    _ => "Unknown",
 }
 
 respond :: fn(s: net.Socket, code: u32, body: string) -> IoError!() needs Net + Sched {
-    buf: [512]u8 = ---
-    b := str.builder(buf[..])
-    b.write("HTTP/1.1 {} {}\r\nContent-Length: {}\r\n\r\n", code, reason(code), body.len)
-    b.push(body)
+    buf: [512]u8 = ---;
+    b := str.builder(buf[..]);
+    b.write("HTTP/1.1 {} {}\r\nContent-Length: {}\r\n\r\n", code, reason(code), body.len);
+    b.push(body);
     try send_all(s, b.str())
 }
 
 route :: fn(ctx: ^Ctx, req: Request, s: net.Socket) -> IoError!() needs Net + Sched {
-    body: [128]u8 = ---
-    b := str.builder(body[..])
+    body: [128]u8 = ---;
+    b := str.builder(body[..]);
     if req.path is "/hello" {
         if req.method is not "GET" { return respond(s, 405, "GET only") }
         return respond(s, 200, "hello, world")
     }
     if req.path is "/count" {
-        ctx.hits += 1
-        b.write("hits={}", ctx.hits)
+        ctx.hits += 1;
+        b.write("hits={}", ctx.hits);
         return respond(s, 200, b.str())
     }
     if req.path is "/sum" {
-        a := query_int(req.query, "a")
-        c := query_int(req.query, "b")
-        if x := a {
-            if y := c {
-                b.write("{}", x + y)
+        a := query_int(req.query, "a");
+        c := query_int(req.query, "b");
+        if x? := a {
+            if y? := c {
+                b.write("{}", x + y);
                 return respond(s, 200, b.str())
             }
         }
@@ -211,7 +211,7 @@ route :: fn(ctx: ^Ctx, req: Request, s: net.Socket) -> IoError!() needs Net + Sc
     }
     if req.path is "/echo" {
         if req.method is not "POST" { return respond(s, 405, "POST only") }
-        loud: [128]u8 = ---
+        loud: [128]u8 = ---;
         return respond(s, 200, str.to_upper(req.body, loud[0..req.body.len]))
     }
     return respond(s, 404, "no such route")
@@ -220,27 +220,27 @@ route :: fn(ctx: ^Ctx, req: Request, s: net.Socket) -> IoError!() needs Net + Sc
 // ---- Tasks ----------------------------------------------------------------------
 
 server :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
-    defer print("server: stopped after {} connections\n", ctx.served)
+    defer print("server: stopped after {} connections\n", ctx.served);
     while ctx.served < ctx.limit {
         conn := match ctx.listener.accept() {
             !.WouldBlock => {
-                Sched.yield_now()
+                Sched.yield_now();
                 continue
             }
             !e => {
-                print("server: accept failed {}\n", e)
+                print("server: accept failed {}\n", e);
                 break
             }
-            s => s
-        }
-        buf: [512]u8 = ---
-        raw := read_message(conn, buf[..]) else ""
-        ctx.served += 1
-        if req := parse_request(raw) {
-            print("server: {} {}\n", req.method, req.path)
+            s! => s,
+        };
+        buf: [512]u8 = ---;
+        raw := read_message(conn, buf[..]) or "";
+        ctx.served += 1;
+        if req? := parse_request(raw) {
+            print("server: {} {}\n", req.method, req.path);
             _ = route(ctx, req, conn)
         } else {
-            print("server: malformed request\n")
+            print("server: malformed request\n");
             _ = respond(conn, 400, "malformed")
         }
         conn.close()
@@ -250,41 +250,41 @@ server :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
 
 // One request on a fresh connection; prints the status line and body.
 fetch :: fn(ctx: ^Ctx, request: string) -> IoError!() needs Net + Sched + Out {
-    conn := try Net.connect("localhost", ctx.port)
-    defer conn.close()
-    try send_all(conn, request)
-    buf: [512]u8 = ---
-    raw := try read_message(conn, buf[..])
-    parts := str.split_once(raw, "\r\n\r\n") else return !.InvalidInput
-    status := ""
+    conn := try Net.connect("localhost", ctx.port);
+    defer conn.close();
+    try send_all(conn, request);
+    buf: [512]u8 = ---;
+    raw := try read_message(conn, buf[..]);
+    parts := str.split_once(raw, "\r\n\r\n") or return !.InvalidInput;
+    status := "";
     for line in str.lines(parts.before) {
-        status = line
+        status = line;
         break
     }
     print("{}: [{}] {}\n", ctx.name, status, parts.after)
 }
 
 get :: fn(ctx: ^Ctx, target: string) -> IoError!() needs Net + Sched + Out {
-    buf: [128]u8 = ---
-    b := str.builder(buf[..])
-    b.write("GET {} HTTP/1.1\r\nHost: localhost\r\n\r\n", target)
+    buf: [128]u8 = ---;
+    b := str.builder(buf[..]);
+    b.write("GET {} HTTP/1.1\r\nHost: localhost\r\n\r\n", target);
     try fetch(ctx, b.str())
 }
 
 alice :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
-    _ = get(ctx, "/hello")
-    _ = get(ctx, "/count")
-    _ = get(ctx, "/sum?a=40&b=2")
-    _ = fetch(ctx, "POST /echo HTTP/1.1\r\nContent-Length: 10\r\n\r\nshout this")
+    _ = get(ctx, "/hello");
+    _ = get(ctx, "/count");
+    _ = get(ctx, "/sum?a=40&b=2");
+    _ = fetch(ctx, "POST /echo HTTP/1.1\r\nContent-Length: 10\r\n\r\nshout this");
     Sched.exit()
 }
 
 bob :: fn(ctx: ^Ctx) -> never needs Sched + Net + Out {
-    _ = get(ctx, "/count")
-    _ = get(ctx, "/nope")
-    _ = fetch(ctx, "DELETE /hello HTTP/1.1\r\n\r\n")
-    _ = get(ctx, "/sum?a=1")
-    _ = fetch(ctx, "garbage\r\n\r\n")
+    _ = get(ctx, "/count");
+    _ = get(ctx, "/nope");
+    _ = fetch(ctx, "DELETE /hello HTTP/1.1\r\n\r\n");
+    _ = get(ctx, "/sum?a=1");
+    _ = fetch(ctx, "garbage\r\n\r\n");
     Sched.exit()
 }
 
@@ -311,40 +311,41 @@ bob: [HTTP/1.1 400 Bad Request] malformed
 `
 
 test "two clients talk to one server" {
-    l := ok(Net.listen("127.0.0.1", 0))
-    port := ok(l.local_port())
-    expect(port is 49152)
-    alice_ctx := Ctx(listener: l, port: port, name: "alice", limit: 9)
-    bob_ctx := Ctx(listener: l, port: port, name: "bob", limit: 9)
-    srv_ctx := Ctx(listener: l, port: port, name: "server", limit: 9)
-    rt := Runtime(ready: [8]?cont(())(fill: null), stacks: ---, joiner: null)
-    main_stack: [STACK]u8 = ---
+    l := ok(Net.listen("127.0.0.1", 0));
+    port := ok(l.local_port());
+    expect(port is 49152);
+    alice_ctx := Ctx(listener: l, port: port, name: "alice", limit: 9);
+    bob_ctx := Ctx(listener: l, port: port, name: "bob", limit: 9);
+    srv_ctx := Ctx(listener: l, port: port, name: "server", limit: 9);
+    rt := Runtime(ready: [8]?cont(())(fill: null), stacks: ---, joiner: null);
+    main_stack: [STACK]u8 = ---;
     // Everything the tasks print is captured, so the whole conversation can be checked at once.
-    store: [2048]u8 = ---
-    cap := io.Capture(buf: store[..])
+    store: [2048]u8 = ---;
+    cap := io.Capture(buf: store[..]);
     with &cap {
         with &rt on main_stack[..] {
-            Sched.spawn(server, &srv_ctx)
-            Sched.spawn(alice, &alice_ctx)
-            Sched.spawn(bob, &bob_ctx)
+            Sched.spawn(server, &srv_ctx);
+            Sched.spawn(alice, &alice_ctx);
+            Sched.spawn(bob, &bob_ctx);
             Sched.join()
         }
     }
-    expect(cap.text() is TRANSCRIPT, cap.text())
-    expect(srv_ctx.served is 9)
-    expect(srv_ctx.hits is 2)
+    expect(cap.text() is TRANSCRIPT, cap.text());
+    expect(srv_ctx.served is 9);
+    expect(srv_ctx.hits is 2);
     expect(rt.live is 0)
 }
 
 test "a lone client sees a refused connection when nobody listens" {
-    expect(Net.connect("localhost", 9) is !.ConnectionRefused)
-    l := ok(Net.listen("localhost", 9000))
-    c := ok(Net.connect("localhost", 9000))
+    expect(Net.connect("localhost", 9) is !.ConnectionRefused);
+    l := ok(Net.listen("localhost", 9000));
+    c := ok(Net.connect("localhost", 9000));
     // Nobody accepted yet: the listener has a pending connection, and the client reads nothing.
-    buf: [8]u8 = ---
-    expect(c.recv(buf[..]) is !.WouldBlock)
-    s := ok(l.accept())
-    expect(s.recv(buf[..]) is !.WouldBlock)
-    c.close()
+    buf: [8]u8 = ---;
+    expect(c.recv(buf[..]) is !.WouldBlock);
+    s := ok(l.accept());
+    expect(s.recv(buf[..]) is !.WouldBlock);
+    c.close();
     expect(ok(s.recv(buf[..])) is 0)
 }
+// syntax: revised

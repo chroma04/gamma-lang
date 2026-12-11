@@ -2,7 +2,7 @@
 // foreign member or an export of such a name would clash with the runtime. They are the
 // identifiers of `runtime/gm_rt.h` and `runtime/gm_rt.c`; a name that ends in a digit
 // is reserved for generated code and not listed.
-
+// syntax: revised
 /// The runtime's `gm_` identifiers that do not end in a digit, sorted.
 RUNTIME_NAMES :: [306]string(
     "gm_alloc_check", "gm_alloc_tag", "gm_altstack_free", "gm_altstack_init", "gm_altstack_key",
@@ -67,7 +67,7 @@ RUNTIME_NAMES :: [306]string(
 /// uses (`gm_` and a kind and number).
 is_runtime_symbol :: fn(sym: string) -> bool {
     if not sym.starts_with("gm_") { return false }
-    last := sym[sym.len - 1]
+    last := sym[sym.len - 1];
     if last >= '0' and last <= '9' { return true }
     return sym in RUNTIME_NAMES[..]
 }

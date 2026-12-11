@@ -4,9 +4,10 @@
 P :: struct { x: i32, y: f32 }
 
 main :: fn() needs Out {
-    a := #soa [2]P(fill: P(x: 0, y: 0))
-    s: #soa []P = &a
-    i: usize = 2
-    print("{}\n", s[0].y)
+    a := #soa [2]P(fill: P(x: 0, y: 0));
+    s: #soa []P = &a;
+    i: usize = 2;
+    print("{}\n", s[0].y);
     s[i].x = 1
 }
+// syntax: revised

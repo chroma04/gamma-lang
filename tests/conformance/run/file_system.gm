@@ -6,44 +6,44 @@ hex :: fn(b: u8) -> u8 => if b < 10 { '0' + b } else { 'a' + b - 10 }
 
 main :: fn() -> IoError!() needs Out + Fs + Rand {
     // A unique directory name: target/gamma-fs-<random hex>.
-    r: [6]u8 = ---
-    Rand.fill(r[..])
+    r: [6]u8 = ---;
+    Rand.fill(r[..]);
     name := [_]u8('t', 'a', 'r', 'g', 'e', 't', '/', 'g', 'a', 'm', 'm', 'a', '-', 'f', 's', '-',
-                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+                  0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     for i in 0..6 {
-        name[16 + 2 * i] = hex(r[i] >> 4)
+        name[16 + 2 * i] = hex(r[i] >> 4);
         name[17 + 2 * i] = hex(r[i] & 15)
     }
-    dir := name[..]
-    try Fs.make_dir(dir)
-    print("made the directory: {}\n", (try Fs.stat(dir)).kind is .Dir)
+    dir := name[..];
+    try Fs.make_dir(dir);
+    print("made the directory: {}\n", (try Fs.stat(dir)).kind is .Dir);
 
-    path_buf: [64]u8 = ---
-    path := join(path_buf[..], dir, "notes.txt")
+    path_buf: [64]u8 = ---;
+    path := join(path_buf[..], dir, "notes.txt");
 
     // Write, then append.
-    f := try Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, truncate: true))
-    print("wrote {} bytes\n", try f.write("hello, "))
-    Fs.close(f)
-    g := try Fs.open(path, fs.OpenOptions(read: false, append: true))
-    _ = try g.write("file system\n")
-    Fs.close(g)
-    print("size {}\n", (try Fs.stat(path)).size)
+    f := try Fs.open(path, fs.OpenOptions(read: false, write: true, create: true, truncate: true));
+    print("wrote {} bytes\n", try f.write("hello, "));
+    Fs.close(f);
+    g := try Fs.open(path, fs.OpenOptions(read: false, append: true));
+    _ = try g.write("file system\n");
+    Fs.close(g);
+    print("size {}\n", (try Fs.stat(path)).size);
 
     // Read it back in small pieces, then seek and read again.
-    h := try Fs.open(path, fs.OpenOptions())
-    buf: [5]u8 = ---
-    print("read:")
+    h := try Fs.open(path, fs.OpenOptions());
+    buf: [5]u8 = ---;
+    print("read:");
     while true {
-        n := try h.read(buf[..])
+        n := try h.read(buf[..]);
         if n is 0 { break }
         print(" [{}]", buf[0..n])
     }
-    print("\n")
-    print("seek to {}\n", try h.seek(-5, .End))
-    n := try h.read(buf[..])
-    print("tail: {}", buf[0..n])
-    Fs.close(h)
+    print("\n");
+    print("seek to {}\n", try h.seek(-5, .End));
+    n := try h.read(buf[..]);
+    print("tail: {}", buf[0..n]);
+    Fs.close(h);
 
     // Errors.
     if !e := Fs.open("target/no/such/file", fs.OpenOptions()) { print("missing: {}\n", e) }
@@ -52,25 +52,26 @@ main :: fn() -> IoError!() needs Out + Fs + Rand {
     if !e := Fs.remove_dir(dir) { print("not empty: {}\n", e.tag() > 0) }
 
     // List, rename and remove.
-    other_buf: [64]u8 = ---
-    other := join(other_buf[..], dir, "renamed.txt")
-    try Fs.rename(path, other)
-    d := try Fs.open_dir(dir)
-    entry: [64]u8 = ---
+    other_buf: [64]u8 = ---;
+    other := join(other_buf[..], dir, "renamed.txt");
+    try Fs.rename(path, other);
+    d := try Fs.open_dir(dir);
+    entry: [64]u8 = ---;
     while true {
-        e := (try d.next_entry(entry[..])) else break
+        e := (try d.next_entry(entry[..])) or break;
         print("entry: {}\n", entry[0..e.len])
     }
-    Fs.close_dir(d)
-    try Fs.remove(other)
-    try Fs.remove_dir(dir)
+    Fs.close_dir(d);
+    try Fs.remove(other);
+    try Fs.remove_dir(dir);
     if !e := Fs.stat(dir) { print("gone: {}\n", e) }
 }
 
 /// `a/b` in `buf`.
 join :: fn(buf: []u8, a: string, b: string) -> string {
-    buf[0..a.len].copy_from(a)
-    buf[a.len] = '/'
-    buf[a.len + 1..a.len + 1 + b.len].copy_from(b)
+    buf[0..a.len].copy_from(a);
+    buf[a.len] = '/';
+    buf[a.len + 1..a.len + 1 + b.len].copy_from(b);
     return buf[0..a.len + 1 + b.len]
 }
+// syntax: revised

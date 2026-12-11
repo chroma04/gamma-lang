@@ -5,7 +5,7 @@ Collector :: struct(T: type, N: usize) { items: [N]T, len: usize = 0, dropped: u
 handler(T: type, N: usize) Yield(T) for ^Collector(T, N) {
     yield(self, x) => {
         if self.len < N {
-            self.items[self.len] = x
+            self.items[self.len] = x;
             self.len += 1
         } else {
             self.dropped += 1
@@ -27,13 +27,14 @@ collect_into :: fn(T: type, c: ^Collector(T, 3), src: fn() needs Yield(T)) {
 }
 
 main :: fn() needs Out {
-    c := Collector(u32, 4)(items: [4]u32(fill: 0))
+    c := Collector(u32, 4)(items: [4]u32(fill: 0));
     with &c { squares(6) }
-    print("{} {} {} {}\n", c.len, c.items[3], c.dropped, c.items[0])
-    w := Collector(string, 3)(items: [3]string(fill: ""))
-    collect_into(&w, words)
-    print("{} {}\n", w.items[2], w.len)
-    t := Tally(i64)()
+    print("{} {} {} {}\n", c.len, c.items[3], c.dropped, c.items[0]);
+    w := Collector(string, 3)(items: [3]string(fill: ""));
+    collect_into(&w, words);
+    print("{} {}\n", w.items[2], w.len);
+    t := Tally(i64)();
     with &t { Log.log(i64(5)); Log.log(i64(7)) }
     print("{} {}\n", t.n, t.last)
 }
+// syntax: revised

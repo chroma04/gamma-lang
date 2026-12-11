@@ -2,9 +2,9 @@
 hm :: import "std/collections/hash_map"
 
 Node :: struct {
-    kids: hm.HashMap(u8, ^Node)
-    end: bool = false
-    hits: u32 = 0
+    kids: hm.HashMap(u8, ^Node),
+    end: bool = false,
+    hits: u32 = 0,
 }
 
 new_node :: fn() -> ^Node needs Alloc {
@@ -12,77 +12,78 @@ new_node :: fn() -> ^Node needs Alloc {
 }
 
 insert :: fn(root: ^Node, word: string) needs Alloc {
-    cur := root
+    cur := root;
     for c in bytes(word) {
-        next := cur.kids.get(c) else {
-            n := new_node()
-            errdefer destroy(n)
-            cur.kids.put(c, n)
+        next := cur.kids.get(c) or {
+            n := new_node();
+            errdefer destroy(n);
+            cur.kids.put(c, n);
             n
-        }
+        };
         cur = next
     }
-    cur.end = true
-    cur.hits += 1
+    cur.end = true;
+    cur.hits += 1;
     return ()
 }
 
 free_trie :: fn(n: ^Node) needs Alloc {
     for e in n.kids.entries() { free_trie(e.value) }
-    n.kids.deinit()
+    n.kids.deinit();
     destroy(n)
 }
 
 // Yields all words below `n`, in unspecified child order; `buf[0..depth]` is the path so far.
 walk :: fn(n: ^const Node, buf: []u8, depth: usize) needs Yield(string) {
     if n.end {
-        s: string = buf[0..depth]
+        s: string = buf[0..depth];
         yield(s)
     }
     for e in n.kids.entries() {
-        buf[depth] = e.key
+        buf[depth] = e.key;
         walk(e.value, buf, depth + 1)
     }
 }
 
 find_prefix :: fn(root: ^const Node, prefix: string) -> ?^const Node {
-    cur := root
+    cur := root;
     for c in bytes(prefix) {
-        cur = cur.kids.get(c) else return null
+        cur = cur.kids.get(c) or return null
     }
     return cur
 }
 
 complete :: fn(root: ^const Node, prefix: string, buf: []u8) needs Yield(string) {
-    start := find_prefix(root, prefix) else return
-    buf[0..prefix.len].copy_from(prefix)
+    start := find_prefix(root, prefix) or return;
+    buf[0..prefix.len].copy_from(prefix);
     walk(start, buf, prefix.len)
 }
 
 main :: fn() needs Out + Alloc {
-    root := new_node()
-    defer free_trie(root)
-    words := [_]string("tea", "ten", "inn", "in", "i", "team", "tea", "teapot", "to", "tent")
+    root := new_node();
+    defer free_trie(root);
+    words := [_]string("tea", "ten", "inn", "in", "i", "team", "tea", "teapot", "to", "tent");
     for w in words { insert(root, w) }
-    buf: [32]u8 = ---
-    all := list(string)
-    defer all.deinit()
+    buf: [32]u8 = ---;
+    all := list(string);
+    defer all.deinit();
     for w in walk(root, buf[..], 0) {
         // copy out of the shared buffer
-        m := make(u8, w.len)
-        m.copy_from(w)
-        s: string = m
+        m := make(u8, w.len);
+        m.copy_from(w);
+        s: string = m;
         all.push(s)
     }
-    all.items.sort()
+    all.items.sort();
     for w in all.items { print("{} ", w) }
-    print("\n")
-    n := 0
+    print("\n");
+    n := 0;
     for w in all.items { free(T: u8, w.ptr.cast([^]u8)[0..w.len]); n += 1 }
-    print("{} words\n", n)
-    cnt: u32 = 0
+    print("{} words\n", n);
+    cnt: u32 = 0;
     for w in complete(root, "te", buf[..]) { cnt += 1; _ = w }
-    print("te*: {}\n", cnt)
-    print("{}\n", (find_prefix(root, "tea")!).hits)
+    print("te*: {}\n", cnt);
+    print("{}\n", (find_prefix(root, "tea")?).hits);
     return ()
 }
+// syntax: revised

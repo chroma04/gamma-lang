@@ -23,19 +23,19 @@
 //! are compensated (Neumaier), so adding many values of different sizes loses nothing to
 //! rounding order. Statistics of no data, and those that need two values, are `null`
 //! rather than NaN; a NaN in the data gives NaN results.
-
+// syntax: revised
 math :: import "std/math"
 
 /// Count, mean, spread and extremes of the values added so far. Start one with
 /// `summary()` and `add` values, or make one from a slice with `summarize`.
 pub Summary :: struct {
-    pub count: u64 = 0
+    pub count: u64 = 0,
     /// The smallest and largest values; meaningless while `count` is 0.
-    pub min: f64 = 0
-    pub max: f64 = 0
+    pub min: f64 = 0,
+    pub max: f64 = 0,
     // The running mean and the sum of squared deviations from it (Welford).
-    avg: f64 = 0
-    m2: f64 = 0
+    avg: f64 = 0,
+    m2: f64 = 0,
 }
 
 /// A summary of no values.
@@ -44,15 +44,15 @@ pub summary :: fn() -> Summary => Summary()
 /// Adds the value `x` to `s`.
 pub add :: fn(s: ^Summary, x: f64) {
     if s.count is 0 {
-        s.min = x
+        s.min = x;
         s.max = x
     } else {
         if x < s.min { s.min = x }
         if x > s.max { s.max = x }
     }
-    s.count += 1
-    delta := x - s.avg
-    s.avg += delta / s.count.to(f64)
+    s.count += 1;
+    delta := x - s.avg;
+    s.avg += delta / s.count.to(f64);
     s.m2 += delta * (x - s.avg)
 }
 
@@ -61,21 +61,21 @@ pub add :: fn(s: ^Summary, x: f64) {
 pub merge :: fn(s: ^Summary, other: Summary) {
     if other.count is 0 { return }
     if s.count is 0 {
-        s^ = other
+        s^ = other;
         return
     }
-    n := (s.count + other.count).to(f64)
-    delta := other.avg - s.avg
-    s.m2 += other.m2 + delta * delta * (s.count.to(f64) * other.count.to(f64) / n)
-    s.avg += delta * (other.count.to(f64) / n)
-    s.count += other.count
+    n := (s.count + other.count).to(f64);
+    delta := other.avg - s.avg;
+    s.m2 += other.m2 + delta * delta * (s.count.to(f64) * other.count.to(f64) / n);
+    s.avg += delta * (other.count.to(f64) / n);
+    s.count += other.count;
     if other.min < s.min { s.min = other.min }
     if other.max > s.max { s.max = other.max }
 }
 
 /// The summary of the values of `xs`.
 pub summarize :: fn(xs: []const f64) -> Summary {
-    s := summary()
+    s := summary();
     for x in xs { s.add(x) }
     return s
 }
@@ -102,14 +102,14 @@ pub population_variance :: fn(s: Summary) -> ?f64 {
 
 /// The sample standard deviation, the square root of `variance`.
 pub stddev :: fn(s: Summary) -> ?f64 {
-    v := variance(s) else return null
+    v := variance(s) or return null;
     return v.sqrt()
 }
 
 /// The standard error of the mean, `stddev / sqrt(count)`: how far the mean is likely to be
 /// from the population's.
 pub std_error :: fn(s: Summary) -> ?f64 {
-    sd := stddev(s) else return null
+    sd := stddev(s) or return null;
     return sd / s.count.to(f64).sqrt()
 }
 
@@ -119,19 +119,19 @@ pub std_error :: fn(s: Summary) -> ?f64 {
 /// or the values are normally distributed with a known spread. `level` must be strictly
 /// between 0 and 1.
 pub confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?(lo: f64, hi: f64) {
-    assert(level > 0 and level < 1, "stats.confidence_interval: level must be in (0, 1)")
-    se := std_error(s) else return null
-    z := normal_quantile((1 + level) / 2)
+    assert(level > 0 and level < 1, "stats.confidence_interval: level must be in (0, 1)");
+    se := std_error(s) or return null;
+    z := normal_quantile((1 + level) / 2);
     return (lo: s.avg - z * se, hi: s.avg + z * se)
 }
 
 /// The sum of `xs`, compensated (Neumaier) so that the result is as if computed with
 /// twice the precision and rounded once, whatever the order of the values.
 pub sum :: fn(xs: []const f64) -> f64 {
-    total := 0.0
-    c := 0.0
+    total := 0.0;
+    c := 0.0;
     for x in xs {
-        t := total + x
+        t := total + x;
         if math.abs(total) >= math.abs(x) {
             c += (total - t) + x
         } else {
@@ -148,12 +148,12 @@ pub sum :: fn(xs: []const f64) -> f64 {
 /// the definition used by R's default and NumPy's. `p` is from 0 (the minimum) to 1 (the
 /// maximum); `0.9` is the 90th percentile.
 pub quantile :: fn(sorted: []const f64, p: f64) -> ?f64 {
-    assert(p >= 0 and p <= 1, "stats.quantile: p must be in [0, 1]")
+    assert(p >= 0 and p <= 1, "stats.quantile: p must be in [0, 1]");
     if sorted.len is 0 { return null }
-    pos := p * (sorted.len - 1).to(f64)
-    i := math.floor(pos).trunc(usize)
+    pos := p * (sorted.len - 1).to(f64);
+    i := math.floor(pos).trunc(usize);
     if i + 1 >= sorted.len { return sorted[sorted.len - 1] }
-    frac := pos - i.to(f64)
+    frac := pos - i.to(f64);
     return sorted[i] + frac * (sorted[i + 1] - sorted[i])
 }
 
@@ -166,18 +166,18 @@ pub median :: fn(sorted: []const f64) -> ?f64 => quantile(sorted, 0.5)
 /// first. Values outside the range, and NaNs, are not binned; their numbers are returned.
 /// `lo` must be below `hi`, and `counts` not empty.
 pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> (below: u64, above: u64) {
-    assert(lo < hi and counts.len > 0, "stats.histogram: empty range or no bins")
-    counts.fill(0)
-    below: u64 = 0
-    above: u64 = 0
-    width := (hi - lo) / counts.len.to(f64)
+    assert(lo < hi and counts.len > 0, "stats.histogram: empty range or no bins");
+    counts.fill(0);
+    below: u64 = 0;
+    above: u64 = 0;
+    width := (hi - lo) / counts.len.to(f64);
     for x in xs {
         if x < lo {
             below += 1
         } else if x >= hi or x.is_nan() {
             above += 1
         } else {
-            b := math.floor((x - lo) / width).trunc(usize)
+            b := math.floor((x - lo) / width).trunc(usize);
             counts[if b < counts.len { b } else { counts.len - 1 }] += 1
         }
     }
@@ -186,22 +186,22 @@ pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> (below: u64,
 
 // Means and sums of products of deviations of two samples, by Welford's method.
 Moments :: struct {
-    n: f64
-    mx, my: f64
-    sxx, syy, sxy: f64
+    n: f64,
+    mx, my: f64,
+    sxx, syy, sxy: f64,
 }
 
 moments :: fn(xs, ys: []const f64) -> Moments {
-    assert(xs.len is ys.len, "stats: samples of different lengths")
-    m := Moments(n: 0, mx: 0, my: 0, sxx: 0, syy: 0, sxy: 0)
+    assert(xs.len is ys.len, "stats: samples of different lengths");
+    m := Moments(n: 0, mx: 0, my: 0, sxx: 0, syy: 0, sxy: 0);
     for i in 0..xs.len {
-        m.n += 1
-        dx := xs[i] - m.mx
-        dy := ys[i] - m.my
-        m.mx += dx / m.n
-        m.my += dy / m.n
-        m.sxx += dx * (xs[i] - m.mx)
-        m.syy += dy * (ys[i] - m.my)
+        m.n += 1;
+        dx := xs[i] - m.mx;
+        dy := ys[i] - m.my;
+        m.mx += dx / m.n;
+        m.my += dy / m.n;
+        m.sxx += dx * (xs[i] - m.mx);
+        m.syy += dy * (ys[i] - m.my);
         m.sxy += dx * (ys[i] - m.my)
     }
     return m
@@ -211,15 +211,15 @@ moments :: fn(xs, ys: []const f64) -> Moments {
 /// if there are fewer than two pairs or either sample is constant. The samples must have
 /// the same length.
 pub correlation :: fn(xs, ys: []const f64) -> ?f64 {
-    m := moments(xs, ys)
+    m := moments(xs, ys);
     if m.n < 2 or m.sxx is 0 or m.syy is 0 { return null }
     return m.sxy / (m.sxx * m.syy).sqrt()
 }
 
 /// A straight line `y = slope · x + intercept`.
 pub Line :: struct {
-    pub slope: f64
-    pub intercept: f64
+    pub slope: f64,
+    pub intercept: f64,
 }
 
 /// The value of the line at `x`.
@@ -229,9 +229,9 @@ pub at :: fn(l: Line, x: f64) -> f64 => l.slope * x + l.intercept
 /// sum of squared vertical distances. `null` if there are fewer than two points or every
 /// `x` is the same. The samples must have the same length.
 pub fit_line :: fn(xs, ys: []const f64) -> ?Line {
-    m := moments(xs, ys)
+    m := moments(xs, ys);
     if m.n < 2 or m.sxx is 0 { return null }
-    slope := m.sxy / m.sxx
+    slope := m.sxy / m.sxx;
     return Line(slope: slope, intercept: m.my - slope * m.mx)
 }
 
@@ -248,24 +248,24 @@ QD :: [4]f64(7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e+00
 /// `normal_cdf`: the `x` with `normal_cdf(x) = p`, for `p` strictly between 0 and 1
 /// (`normal_quantile(0.975)` is 1.95996…). Accurate to a few units in the last place.
 pub normal_quantile :: fn(p: f64) -> f64 {
-    assert(p > 0 and p < 1, "stats.normal_quantile: p must be in (0, 1)")
+    assert(p > 0 and p < 1, "stats.normal_quantile: p must be in (0, 1)");
     // Acklam's approximation (relative error 1.15e-9), then one step of Halley's method
     // on normal_cdf(x) - p, which brings it to full precision.
-    low :: 0.02425
-    x := 0.0
+    low :: 0.02425;
+    x := 0.0;
     if p < low or p > 1 - low {
-        q := (-2 * math.log(if p < low { p } else { 1 - p })).sqrt()
+        q := (-2 * math.log(if p < low { p } else { 1 - p })).sqrt();
         x = ((((((QC[0] * q + QC[1]) * q + QC[2]) * q + QC[3]) * q + QC[4]) * q + QC[5]) /
-            ((((QD[0] * q + QD[1]) * q + QD[2]) * q + QD[3]) * q + 1))
+            ((((QD[0] * q + QD[1]) * q + QD[2]) * q + QD[3]) * q + 1));
         if p > low { x = -x }
     } else {
-        q := p - 0.5
-        r := q * q
+        q := p - 0.5;
+        r := q * q;
         x = ((((((QA[0] * r + QA[1]) * r + QA[2]) * r + QA[3]) * r + QA[4]) * r + QA[5]) * q /
             (((((QB[0] * r + QB[1]) * r + QB[2]) * r + QB[3]) * r + QB[4]) * r + 1))
     }
     // normal_cdf(x) - p; in the upper tail from the complements, which keep their digits.
-    e := if p > 0.5 { (1 - p) - 0.5 * math.erfc(x / math.sqrt2) } else { normal_cdf(x) - p }
-    u := e * (2 * math.pi).sqrt() * math.exp(x * x / 2)
+    e := if p > 0.5 { (1 - p) - 0.5 * math.erfc(x / math.sqrt2) } else { normal_cdf(x) - p };
+    u := e * (2 * math.pi).sqrt() * math.exp(x * x / 2);
     return x - u / (1 + x * u / 2)
 }

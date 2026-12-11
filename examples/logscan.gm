@@ -28,19 +28,19 @@ str :: import "std/str"
 LEVELS :: [_]string("INFO", "WARN", "ERROR")
 
 Summary :: struct {
-    counts: [3]u32 = [3]u32(fill: 0)
-    other: u32 = 0
+    counts: [3]u32 = [3]u32(fill: 0),
+    other: u32 = 0,
     // The slowest request: its duration and its line.
-    slowest_ms: u64 = 0
-    slowest: string = ""
+    slowest_ms: u64 = 0,
+    slowest: string = "",
 }
 
 // The duration of a request line, from its last field ending in "ms" (`18ms`).
 duration_ms :: fn(line: string) -> ?u64 {
-    found: ?u64 = null
+    found: ?u64 = null;
     for f in str.fields(line) {
         if f.ends_with("ms") {
-            if n := str.parse_int(u64, f[0..f.len - 2]) { found = n }
+            if n! := str.parse_int(u64, f[0..f.len - 2]) { found = n }
         }
     }
     return found
@@ -48,18 +48,18 @@ duration_ms :: fn(line: string) -> ?u64 {
 
 /// Counts the levels of the lines of `text`, printing those of level `show`.
 summarize :: fn(text: string, show: string) -> Summary needs Out {
-    s := Summary()
+    s := Summary();
     for line in str.lines(text) {
-        level := nth(str.fields(line), 1) else ""
-        if i := LEVELS[..].index_of(level) {
+        level := nth(str.fields(line), 1) or "";
+        if i? := LEVELS[..].index_of(level) {
             s.counts[i] += 1
         } else {
             s.other += 1
         }
         if level is show and show.len > 0 { print("  {}\n", line) }
-        if ms := duration_ms(line) {
+        if ms? := duration_ms(line) {
             if ms > s.slowest_ms {
-                s.slowest_ms = ms
+                s.slowest_ms = ms;
                 s.slowest = line
             }
         }
@@ -70,57 +70,57 @@ summarize :: fn(text: string, show: string) -> Summary needs Out {
 /// The text of a log file's contents: `data` itself, or its decompression into `out`.
 text_of :: fn(data: []const u8, out: ^List(u8)) -> compress.Error!string needs Alloc {
     if not data.starts_with([_]u8(0x1f, 0x8b)) { return string(data) }
-    try compress.gzip_decompress(data, out)
+    try compress.gzip_decompress(data, out);
     return string(out.items)
 }
 
 scan :: fn(name, show: string) -> bool needs Alloc + Fs + Out + Err {
-    data := fs.read_all(name) else e => {
-        eprint("logscan: {}: {}\n", name, io.describe(e))
+    data := fs.read_all(name) or e => {
+        eprint("logscan: {}: {}\n", name, io.describe(e));
         return false
-    }
-    defer free(data)
-    unpacked := list(u8)
-    defer unpacked.deinit()
-    print("{}\n", name)
-    text := text_of(data, &unpacked) else e => {
+    };
+    defer free(data);
+    unpacked := list(u8);
+    defer unpacked.deinit();
+    print("{}\n", name);
+    text := text_of(data, &unpacked) or e => {
         match e {
-            .Truncated => eprint("logscan: {}: the compressed data ends early\n", name)
-            .Malformed(at) => eprint("logscan: {}: corrupt compressed data at byte {}\n", name, at)
-            .BadHeader(at) => eprint("logscan: {}: not a gzip file (byte {})\n", name, at)
-            .Checksum => eprint("logscan: {}: checksum mismatch\n", name)
-            _ => eprint("logscan: {}: out of memory\n", name)
+            .Truncated => eprint("logscan: {}: the compressed data ends early\n", name),
+            .Malformed(at) => eprint("logscan: {}: corrupt compressed data at byte {}\n", name, at),
+            .BadHeader(at) => eprint("logscan: {}: not a gzip file (byte {})\n", name, at),
+            .Checksum => eprint("logscan: {}: checksum mismatch\n", name),
+            _ => eprint("logscan: {}: out of memory\n", name),
         }
         return false
-    }
-    s := summarize(text, show)
-    print("  {} lines: {} info, {} warn, {} error", s.counts[0] + s.counts[1] + s.counts[2] + s.other, s.counts[0], s.counts[1], s.counts[2])
+    };
+    s := summarize(text, show);
+    print("  {} lines: {} info, {} warn, {} error", s.counts[0] + s.counts[1] + s.counts[2] + s.other, s.counts[0], s.counts[1], s.counts[2]);
     if s.other > 0 { print(", {} other", s.other) }
-    print("\n")
+    print("\n");
     if s.slowest_ms > 0 { print("  slowest: {}\n", s.slowest) }
     return true
 }
 
 main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
-    opts := [_]cli.Opt(cli.Opt(long: "show", value: "LEVEL", help: "print the lines of this level"))
-    show := ""
-    files := list(string)
-    defer files.deinit()
+    opts := [_]cli.Opt(cli.Opt(long: "show", value: "LEVEL", help: "print the lines of this level"));
+    show := "";
+    files := list(string);
+    defer files.deinit();
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(o) => { show = o.value }
-            .Pos(p) => files.push(p)
+            .Pos(p) => files.push(p),
             _ => {
-                eprint("usage: logscan [--show LEVEL] FILE...\n")
+                eprint("usage: logscan [--show LEVEL] FILE...\n");
                 return 2
             }
         }
     }
     if files.len is 0 {
-        eprint("usage: logscan [--show LEVEL] FILE...\n")
+        eprint("usage: logscan [--show LEVEL] FILE...\n");
         return 2
     }
-    status: u8 = 0
+    status: u8 = 0;
     for name in files {
         if not scan(name, show) { status = 1 }
     }
@@ -130,22 +130,23 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
 LOG :: "t1 INFO  GET / 200 3ms\nt2 ERROR GET /x 500 950ms boom\nt3 WARN  slow disk\nnot a log line\n"
 
 test "plain and compressed logs read the same" {
-    packed := list(u8)
-    defer packed.deinit()
-    compress.gzip_compress(LOG, &packed)
-    out := list(u8)
-    defer out.deinit()
-    expect_eq(ok(text_of(packed.items, &out)), LOG)
-    expect_eq(ok(text_of(LOG, &out)), LOG)
-    packed[packed.len - 8] ~= 1                  // damage the checksum
+    packed := list(u8);
+    defer packed.deinit();
+    compress.gzip_compress(LOG, &packed);
+    out := list(u8);
+    defer out.deinit();
+    expect_eq(ok(text_of(packed.items, &out)), LOG);
+    expect_eq(ok(text_of(LOG, &out)), LOG);
+    packed[packed.len - 8] ~= 1;                  // damage the checksum
     expect(text_of(packed.items, &out) is !.Checksum)
 }
 
 test "summarize" {
-    s := summarize(LOG, "")
-    expect_eq(s.counts, [_]u32(1, 1, 1))
-    expect_eq(s.other, 1)
-    expect_eq(s.slowest_ms, 950)
-    expect_eq(duration_ms("t INFO GET / 200 12ms"), 12)
+    s := summarize(LOG, "");
+    expect_eq(s.counts, [_]u32(1, 1, 1));
+    expect_eq(s.other, 1);
+    expect_eq(s.slowest_ms, 950);
+    expect_eq(duration_ms("t INFO GET / 200 12ms"), 12);
     expect_eq(duration_ms("t INFO started"), null)
 }
+// syntax: revised

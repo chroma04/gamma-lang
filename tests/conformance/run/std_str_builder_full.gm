@@ -3,10 +3,11 @@
 str :: import "std/str"
 
 main :: fn() needs Out {
-    store: [4]u8 = ---
-    b := str.builder(store[..])
-    b.push("abcd")
-    print("full: {}\n", b.str())
-    b.push_byte('e')
+    store: [4]u8 = ---;
+    b := str.builder(store[..]);
+    b.push("abcd");
+    print("full: {}\n", b.str());
+    b.push_byte('e');
     print("not reached\n")
 }
+// syntax: revised

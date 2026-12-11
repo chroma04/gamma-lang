@@ -4,43 +4,43 @@
 //! choice to the programmer. Fixes are applied whole: a fix that has an edit in a file that
 //! may not be changed, or an edit that overlaps one already planned, is skipped, and a later
 //! round (after checking the changed program again) can pick it up.
-
+// syntax: revised
 /// The edits planned for one file, sorted by position and not overlapping.
 pub FileEdits :: struct {
-    pub file: source.FileId
-    pub edits: List(diag.Edit)
+    pub file: source.FileId,
+    pub edits: List(diag.Edit),
 }
 
 /// The edits to make, by file in the order of the files, and how many fixes they come from.
 pub Plan :: struct {
-    pub files: List(FileEdits)
-    pub count: usize
+    pub files: List(FileEdits),
+    pub count: usize,
 }
 
 /// The edits to make for `diags`, by file, sorted by position and not overlapping, and
 /// how many fixes they come from. `editable` says which files may be changed.
 pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.FileId) -> bool) -> Plan needs Alloc {
-    p := Plan(files: list(FileEdits), count: 0)
+    p := Plan(files: list(FileEdits), count: 0);
     for d in diags {
         if d.fixes.len is not 1 { continue }
-        fix := &d.fixes[0]
+        fix := &d.fixes[0];
         if fix.edits.len is 0 { continue }
-        movable := true
+        movable := true;
         for e in fix.edits {
             if e.span is source.DUMMY or not editable(e.span.file) { movable = false }
         }
         if not movable { continue }
         // A fix planned already (by the same diagnostic of another instantiation of
         // generic code, say) is not applied twice.
-        again := true
+        again := true;
         for e in fix.edits {
             if not p.planned(e) { again = false }
         }
         if again { continue }
         if not p.fits(fix) { continue }
         for e in fix.edits {
-            edits := p.edits_of(e.span.file)
-            at: usize = 0
+            edits := p.edits_of(e.span.file);
+            at: usize = 0;
             while at < edits.len and (edits[at].span.lo, edits[at].span.hi) <= (e.span.lo, e.span.hi) { at += 1 }
             edits.insert(at, e)
         }
@@ -51,10 +51,10 @@ pub plan :: fn(diags: []const ^const diag.Diagnostic, editable: fn(f: source.Fil
 
 /// The edits of `file`, added to the plan if it has none yet.
 edits_of :: fn(p: ^Plan, file: source.FileId) -> ^List(diag.Edit) needs Alloc {
-    mut_at: usize = 0
+    mut_at: usize = 0;
     while mut_at < p.files.len and p.files[mut_at].file < file { mut_at += 1 }
     if mut_at < p.files.len and p.files[mut_at].file is file { return &p.files[mut_at].edits }
-    p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)))
+    p.files.insert(mut_at, FileEdits(file: file, edits: list(diag.Edit)));
     return &p.files[mut_at].edits
 }
 
@@ -95,97 +95,97 @@ overlap :: fn(a, b: diag.Edit) -> bool =>
 
 /// `text` with `edits` (sorted by position, not overlapping) made.
 pub apply :: fn(text: string, edits: []const diag.Edit) -> string needs Alloc {
-    out := list(u8)
-    at: usize = 0
+    out := list(u8);
+    at: usize = 0;
     for e in edits {
-        out.extend(text[at..e.span.lo])
-        out.extend(e.text)
+        out.extend(text[at..e.span.lo]);
+        out.extend(e.text);
         at = usize(e.span.hi)
     }
-    out.extend(text[at..])
+    out.extend(text[at..]);
     return out.items
 }
 
 /// Where the libraries are and how a program is loaded.
 pub Setup :: struct {
-    pub std: string
-    pub core: string
-    pub mode: string
-    pub recover: bool
-    pub format: diag.Format
+    pub std: string,
+    pub core: string,
+    pub mode: string,
+    pub recover: bool,
+    pub format: diag.Format,
     /// How the dependencies of the input's package are fetched, and the build profile.
-    pub packages: pkg.Options
-    pub profile: ?string
+    pub packages: pkg.Options,
+    pub profile: ?string,
     /// The machine the program is checked for (`--target`; else the host).
-    pub target: load.Target
+    pub target: load.Target,
 }
 
 /// The directory of the files that `gamma fix` may change and `gamma lint` reports on:
 /// the input's package, or outside a package, the input's directory; never the standard
 /// library or other packages. Gives the message if the input cannot be read.
 pub own_files :: fn(path: string) -> string!string needs Alloc + Fs {
-    if root := lint.find_root(path) { return root }
-    abs := lint.canonical(path)
+    if root? := lint.find_root(path) { return root }
+    abs := lint.canonical(path);
     if not (load.is_dir(abs) or load.is_file(abs)) { return !str.format("cannot read `{}`: No such file or directory (os error 2)", path) }
     if load.is_dir(abs) { return abs }
-    return load.parent(abs) else abs
+    return load.parent(abs) or abs
 }
 
 /// Prints the diagnostics to standard error, in order, and empties the list.
 pub render :: fn(sm: ^const source.SourceMap, diags: ^diag.Diagnostics, format: diag.Format) needs Alloc + Err {
-    out := list(u8)
-    diags.sort()
+    out := list(u8);
+    diags.sort();
     for d in diags.list { diag.render(sm, &d, format, &out) }
-    Err.write(out.items)
+    Err.write(out.items);
     diags.list.clear()
 }
 
 /// `gamma fix`: checks the program and applies the fixes of its diagnostics, again until
 /// none is left to apply (a fix can let checking go further), then reports what is left.
 pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    outer := Alloc.current()
-    dir := own_files(path) else e => {
-        eprint("gamma: {}\n", e)
+    outer := Alloc.current();
+    dir := own_files(path) or e => {
+        eprint("gamma: {}\n", e);
         return 1
-    }
-    scope := lint.scope(dir, lint.canonical(setup.std), false)
-    fixes: usize = 0
-    files := list(string)
+    };
+    scope := lint.scope(dir, lint.canonical(setup.std), false);
+    fixes: usize = 0;
+    files := list(string);
     // Each round applies fixes that do not overlap; ten rounds are plenty for real code.
-    round: usize = 0
+    round: usize = 0;
     while true {
-        a := arena.new()
-        defer a.deinit()
+        a := arena.new();
+        defer a.deinit();
         with a.allocator() {
-            sm := source.source_map()
-            diags := diag.diagnostics()
-            next_id: ast.NodeId = 0
-            l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover)
-            l.target = setup.target
-            prepared := pkg.prepare_build(path, setup.packages, setup.profile) else return 1
-            l.resolution = prepared.resolution
+            sm := source.source_map();
+            diags := diag.diagnostics();
+            next_id: ast.NodeId = 0;
+            l := load.loader(&sm, &diags, &next_id, setup.std, setup.recover);
+            l.target = setup.target;
+            prepared := pkg.prepare_build(path, setup.packages, setup.profile) or return 1;
+            l.resolution = prepared.resolution;
             if l.load_core(setup.core, setup.mode) {
-                s := sema.sema(&l)
-                check.install(&s)
-                s.resolve_ambient()
-                if m := l.load_root(path) {
-                    s.resolve_declarations()
+                s := sema.sema(&l);
+                check.install(&s);
+                s.resolve_ambient();
+                if m? := l.load_root(path) {
+                    s.resolve_declarations();
                     check.check_program(&s, m, false)
                 }
             }
-            ok := not diags.has_errors()
-            n: usize = 0
+            ok := not diags.has_errors();
+            n: usize = 0;
             if round < 10 {
-                todo := list(^const diag.Diagnostic)
+                todo := list(^const diag.Diagnostic);
                 for i in 0..diags.list.len { todo.push(&diags.list[i]) }
-                p := plan(todo.items, fn(f: source.FileId) -> bool => editable(&scope, sm.file(f).path))
-                n = p.count
+                p := plan(todo.items, fn(f: source.FileId) -> bool => editable(&scope, sm.file(f).path));
+                n = p.count;
                 if n > 0 {
                     for fe in p.files {
-                        file := sm.file(fe.file)
-                        text := apply(file.text, fe.edits.items)
+                        file := sm.file(fe.file);
+                        text := apply(file.text, fe.edits.items);
                         if not write_file(file.path, text) {
-                            eprint("gamma: cannot write `{}`\n", file.path)
+                            eprint("gamma: cannot write `{}`\n", file.path);
                             return 1
                         }
                         if not contains_path(files.items, file.path) {
@@ -196,7 +196,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
                 }
             }
             if n is 0 {
-                render(&sm, &diags, setup.format)
+                render(&sm, &diags, setup.format);
                 if fixes > 0 and setup.format is not .Json {
                     eprint("gamma: applied {} fix{} in {} file{}\n", fixes, plural_es(fixes), files.len, plural_s(files.len))
                 }
@@ -210,7 +210,7 @@ pub command :: fn(path: string, setup: Setup) -> u8 needs Alloc + Clock + Env + 
 /// Whether the file at `path` is one that may be changed: in the package, not in the
 /// standard library.
 editable :: fn(sc: ^lint.Scope, path: string) -> bool needs Alloc + Fs {
-    p := lint.canonical(path)
+    p := lint.canonical(path);
     return load.starts_with(p, sc.dir) and not load.starts_with(p, sc.std_root)
 }
 
@@ -228,8 +228,8 @@ pub plural_es :: fn(n: usize) -> string => if n is 1 { "" } else { "es" }
 /// Writes `text` to the file at `path`; false if it cannot be written.
 pub write_file :: fn(path, text: string) -> bool needs Fs {
     return match fs.write_all(path, text) {
-        !_ => false
-        _ => true
+        !_ => false,
+        _ => true,
     }
 }
 

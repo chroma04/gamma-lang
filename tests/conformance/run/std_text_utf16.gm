@@ -8,45 +8,45 @@ show_units :: fn(units: []const u16) needs Out {
 
 // Encodes `s` three ways (counted, into a buffer, appended) and checks they agree.
 show_encode :: fn(s: string) needs Out + Alloc {
-    n := text.utf16_len(s)
-    print("len {} ->", n)
-    buf := make(u16, n + 2)
-    defer free(buf)
-    got := text.encode_utf16(s, buf)
-    assert(got.len is n, "encode_utf16 length")
-    show_units(got)
-    out := list(u16)
-    defer out.deinit()
-    text.append_utf16(&out, s)
-    assert(out.items.len is n, "append_utf16 length")
+    n := text.utf16_len(s);
+    print("len {} ->", n);
+    buf := make(u16, n + 2);
+    defer free(buf);
+    got := text.encode_utf16(s, buf);
+    assert(got.len is n, "encode_utf16 length");
+    show_units(got);
+    out := list(u16);
+    defer out.deinit();
+    text.append_utf16(&out, s);
+    assert(out.items.len is n, "append_utf16 length");
     for i in 0..n { assert(out.items[i] is got[i], "append_utf16 content") }
 }
 
 show_decode :: fn(units: []const u16) needs Out + Alloc {
-    print("decode")
-    out := list(u8)
-    defer out.deinit()
+    print("decode");
+    out := list(u8);
+    defer out.deinit();
     for r in text.decode_utf16(units) {
-        print(" {:x}", r)
+        print(" {:x}", r);
         text.append_rune(&out, r)
     }
-    print(" | utf8")
+    print(" | utf8");
     for b in out.items { print(" {:x}", b) }
     print("\n")
 }
 
 // UTF-8 -> UTF-16 -> UTF-8 gives the string `runes` sees.
 round_trip :: fn(s: string) needs Out + Alloc {
-    buf := make(u16, text.utf16_len(s))
-    defer free(buf)
-    units := text.encode_utf16(s, buf)
-    out := list(u8)
-    defer out.deinit()
+    buf := make(u16, text.utf16_len(s));
+    defer free(buf);
+    units := text.encode_utf16(s, buf);
+    out := list(u8);
+    defer out.deinit();
     for r in text.decode_utf16(units) { text.append_rune(&out, r) }
-    want := list(u8)
-    defer want.deinit()
+    want := list(u8);
+    defer want.deinit();
     for r in runes(s) { text.append_rune(&want, r) }
-    same := out.items.len is want.items.len
+    same := out.items.len is want.items.len;
     if same {
         for i in 0..out.items.len {
             if out.items[i] is not want.items[i] { same = false }
@@ -57,46 +57,47 @@ round_trip :: fn(s: string) needs Out + Alloc {
 
 main :: fn() needs Out + Alloc {
     // Encoding: ASCII, BMP, astral, empty.
-    show_encode("")
-    show_encode("hello")
-    show_encode("é€\u{ffff}\u{e000}\u{d7ff}")
-    show_encode("😀")
-    show_encode("\u{10000}")
-    show_encode("\u{10ffff}")
-    show_encode("a😀b\u{10000}c")
+    show_encode("");
+    show_encode("hello");
+    show_encode("é€\u{ffff}\u{e000}\u{d7ff}");
+    show_encode("😀");
+    show_encode("\u{10000}");
+    show_encode("\u{10ffff}");
+    show_encode("a😀b\u{10000}c");
 
     // Ill-formed UTF-8 becomes one U+FFFD per maximal subsequence, like `runes`.
-    show_encode("a\x80b")
-    show_encode("\xff\xfe")
-    show_encode("\xe2\x82")
-    show_encode("\xed\xa0\x80")
-    show_encode("\xf0\x9f\x98")
-    show_encode("x\xf4\x90\x80\x80")
+    show_encode("a\x80b");
+    show_encode("\xff\xfe");
+    show_encode("\xe2\x82");
+    show_encode("\xed\xa0\x80");
+    show_encode("\xf0\x9f\x98");
+    show_encode("x\xf4\x90\x80\x80");
 
     // Decoding well-formed input.
-    show_decode(empty_slice(u16))
-    show_decode(([_]u16(0x68, 0x69))[..])
-    show_decode(([_]u16(0x20ac, 0xe9))[..])
-    show_decode(([_]u16(0xd83d, 0xde00))[..])
-    show_decode(([_]u16(0xd800, 0xdc00))[..])
-    show_decode(([_]u16(0xdbff, 0xdfff))[..])
-    show_decode(([_]u16(0x61, 0xd83d, 0xde00, 0x62))[..])
+    show_decode(empty_slice(u16));
+    show_decode(([_]u16(0x68, 0x69))[..]);
+    show_decode(([_]u16(0x20ac, 0xe9))[..]);
+    show_decode(([_]u16(0xd83d, 0xde00))[..]);
+    show_decode(([_]u16(0xd800, 0xdc00))[..]);
+    show_decode(([_]u16(0xdbff, 0xdfff))[..]);
+    show_decode(([_]u16(0x61, 0xd83d, 0xde00, 0x62))[..]);
 
     // Unpaired surrogates: alone, at the start, middle and end, and reversed pairs.
-    show_decode(([_]u16(0xd800))[..])
-    show_decode(([_]u16(0xdc00))[..])
-    show_decode(([_]u16(0xdfff, 0x61))[..])
-    show_decode(([_]u16(0xd83d, 0x61))[..])
-    show_decode(([_]u16(0x61, 0xdc00, 0x62))[..])
-    show_decode(([_]u16(0x61, 0xd800))[..])
-    show_decode(([_]u16(0x61, 0xdc00))[..])
-    show_decode(([_]u16(0xde00, 0xd83d))[..])
-    show_decode(([_]u16(0xd83d, 0xd83d, 0xde00))[..])
-    show_decode(([_]u16(0xd83d, 0xde00, 0xde00))[..])
-    show_decode(([_]u16(0xd800, 0xd800))[..])
+    show_decode(([_]u16(0xd800))[..]);
+    show_decode(([_]u16(0xdc00))[..]);
+    show_decode(([_]u16(0xdfff, 0x61))[..]);
+    show_decode(([_]u16(0xd83d, 0x61))[..]);
+    show_decode(([_]u16(0x61, 0xdc00, 0x62))[..]);
+    show_decode(([_]u16(0x61, 0xd800))[..]);
+    show_decode(([_]u16(0x61, 0xdc00))[..]);
+    show_decode(([_]u16(0xde00, 0xd83d))[..]);
+    show_decode(([_]u16(0xd83d, 0xd83d, 0xde00))[..]);
+    show_decode(([_]u16(0xd83d, 0xde00, 0xde00))[..]);
+    show_decode(([_]u16(0xd800, 0xd800))[..]);
 
-    round_trip("")
-    round_trip("plain")
-    round_trip("é€😀\u{10ffff}\u{10000}z")
+    round_trip("");
+    round_trip("plain");
+    round_trip("é€😀\u{10ffff}\u{10000}z");
     round_trip("bad\xffbytes\xe2\x82")
 }
+// syntax: revised

@@ -101,7 +101,7 @@
 //!   check costs one clock read and two task switches per round, and wakes the earliest
 //!   sleeper only; if several are due, they wake in deadline order, one per round. A
 //!   sleeper that is not yet due goes back to its place in the heap.
-
+// syntax: revised
 queue :: import "std/collections/deque"
 hp :: import "std/collections/heap"
 
@@ -109,24 +109,24 @@ hp :: import "std/collections/heap"
 /// way to start a task; `spawn_raw` is the operation underneath.
 /// `E` is what tasks may perform besides `Sched`; `Sched` alone is `Sched` of the empty set.
 pub Sched :: effect(E: effects) {
-    yield_now: ctl()
-    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8)
-    exit: ctl() -> never
-    join: ctl()
+    yield_now: ctl(),
+    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8),
+    exit: ctl() -> never,
+    join: ctl(),
     /// Suspends the current task at the back of `w` until `wake` takes it out.
-    park: ctl(w: ^Waiters)
+    park: ctl(w: ^Waiters),
     /// The operation underneath `sleep_until`: suspends the task until the scheduler picks it
     /// again. The answer says why: `true` if no other task could run (the task should block
     /// until `deadline`), `false` if it should check whether `deadline` has passed.
-    sleep_raw: ctl(deadline: Instant) -> bool
+    sleep_raw: ctl(deadline: Instant) -> bool,
 }
 
 /// Tasks waiting for something, in the order they started to wait (see `park` and
 /// `wake`). It keeps the allocator it was created with.
 pub Waiters :: struct {
-    tasks: queue.Deque(cont(()))
+    tasks: queue.Deque(cont(())),
     // The ready queue of the scheduler of the tasks (set by `park`).
-    ready: ?^queue.Deque(cont(()))
+    ready: ?^queue.Deque(cont(())),
 }
 
 /// An empty queue of waiting tasks, using the current allocator.
@@ -146,8 +146,8 @@ pub Waiters.is_empty :: fn(w: ^const Waiters) -> bool => w.tasks.is_empty()
 /// Makes the task at the front ready to run once the current task gives way; false if
 /// no task waits. It needs no effect, so a `defer` may wake tasks.
 pub Waiters.wake :: fn(w: ^Waiters) -> bool {
-    k := w.tasks.pop_front() else return false
-    ready := w.ready else trap("a waiting task without a scheduler")
+    k := w.tasks.pop_front() or return false;
+    ready := w.ready or trap("a waiting task without a scheduler");
     // The queue grows from its own allocator, which traps if memory runs out.
     with trapping(ready.allocator()) { ready.push_back(k) }
     return true
@@ -156,15 +156,15 @@ pub Waiters.wake :: fn(w: ^Waiters) -> bool {
 // Adds suspended task `k` at the back; `ready` is its scheduler's queue of ready tasks.
 // This is the scheduler's side of `park`.
 Waiters.add :: fn(w: ^Waiters, k: cont(()), ready: ^queue.Deque(cont(()))) {
-    w.ready = ready
+    w.ready = ready;
     with trapping(w.tasks.allocator()) { w.tasks.push_back(k) }
 }
 
 // A sleeping task: it wakes at `deadline`; `seq` orders equal deadlines by arrival.
 Sleeper :: struct {
-    deadline: Instant
-    seq: u64
-    k: cont(bool)
+    deadline: Instant,
+    seq: u64,
+    k: cont(bool),
 }
 
 sleeper_before :: fn(a, b: ^const Sleeper) -> bool {
@@ -174,30 +174,30 @@ sleeper_before :: fn(a, b: ^const Sleeper) -> bool {
 
 // A sleeper that is woken, and what it is told.
 WakeUp :: struct {
-    k: cont(bool)
-    idle: bool
+    k: cont(bool),
+    idle: bool,
 }
 
 // What the scheduler runs next.
-Pick :: union {
-    Task: cont(())
-    Wake: WakeUp
+Pick :: enum {
+    Task(cont(())),
+    Wake(WakeUp),
 }
 
 /// A round-robin scheduler: the ready tasks in a queue, in the order they will run, and the
 /// sleeping tasks in a heap by deadline (see `sleep`). Its tasks may perform the effects `E`.
 pub Scheduler :: struct(E: effects) {
-    ready: queue.Deque(cont(()))
-    sleepers: hp.Heap(Sleeper)
+    ready: queue.Deque(cont(())),
+    sleepers: hp.Heap(Sleeper),
     // Dispatches left before the earliest sleeper is next asked to check its deadline.
-    credit: usize
+    credit: usize,
     // The next arrival number for `Sleeper.seq`.
-    seq: u64
+    seq: u64,
     // The sleeper that was just woken, as (deadline, seq): if it goes back to sleep for the
     // same deadline it keeps its place among equal deadlines.
-    woken: ?(u64, u64)
-    joiner: ?cont(())
-    live: usize
+    woken: ?(u64, u64),
+    joiner: ?cont(()),
+    live: usize,
 }
 
 /// A scheduler with no tasks, using the current allocator for its queues. Its tasks may
@@ -216,14 +216,14 @@ pub scheduler :: fn(E: effects) -> Scheduler(E) needs Alloc {
 /// Frees the scheduler's queues. All tasks must have ended.
 #invalidates(s)
 pub deinit :: fn(E: effects, s: ^Scheduler(E)) {
-    s.ready.deinit()
+    s.ready.deinit();
     s.sleepers.deinit()
 }
 
 // Takes the earliest sleeper out of the heap to wake it.
 wake_sleeper :: fn(E: effects, s: ^Scheduler(E), idle: bool) -> Pick {
-    sl := s.sleepers.pop() else trap("deadlock: no task is ready to run")
-    s.woken = (sl.deadline.ns, sl.seq)
+    sl := s.sleepers.pop() or trap("deadlock: no task is ready to run");
+    s.woken = (sl.deadline.ns, sl.seq);
     return .Wake(WakeUp(k: sl.k, idle: idle))
 }
 
@@ -231,32 +231,32 @@ wake_sleeper :: fn(E: effects, s: ^Scheduler(E), idle: bool) -> Pick {
 // earliest sleeper if no task is ready (told to block until its deadline), or once the
 // round is over (told to check the clock).
 next :: fn(E: effects, s: ^Scheduler(E)) -> Pick {
-    s.woken = null
+    s.woken = null;
     if s.ready.is_empty() {
-        s.credit = 0
+        s.credit = 0;
         return wake_sleeper(s, true)
     }
     if s.credit is 0 and not s.sleepers.is_empty() {
-        s.credit = s.ready.len()
+        s.credit = s.ready.len();
         return wake_sleeper(s, false)
     }
     if s.credit > 0 { s.credit -= 1 }
-    return .Task(s.ready.pop_front() else trap("deadlock: no task is ready to run"))
+    return .Task(s.ready.pop_front() or trap("deadlock: no task is ready to run"))
 }
 
 // Adds a sleeping task. A sleeper that was just woken and sleeps again for the same deadline
 // keeps its arrival number. A new sleeper starts a round.
 sleep_in :: fn(E: effects, s: ^Scheduler(E), deadline: Instant, k: cont(bool)) {
-    seq := s.seq
-    fresh := true
-    if w := s.woken {
+    seq := s.seq;
+    fresh := true;
+    if w? := s.woken {
         if w.0 is deadline.ns {
-            seq = w.1
+            seq = w.1;
             fresh = false
         }
     }
     if fresh { s.seq += 1 }
-    s.woken = null
+    s.woken = null;
     with trapping(s.sleepers.allocator()) { s.sleepers.push(Sleeper(deadline: deadline, seq: seq, k: k)) }
     if s.credit is 0 { s.credit = s.ready.len() }
 }
@@ -268,66 +268,66 @@ push :: fn(E: effects, s: ^Scheduler(E), k: cont(())) {
 
 handler(E: effects) Sched(E) for ^Scheduler(E) needs E {
     yield_now(self, k) => {
-        push(self, k)
+        push(self, k);
         match next(self) {
-            .Task(r) => resume r
-            .Wake(w) => resume w.k, w.idle
+            .Task(r) => resume(r),
+            .Wake(w) => resume(w.k, w.idle),
         }
     }
     spawn_raw(self, entry, arg, stack, k) => {
-        push(self, @fiber(entry, arg, stack))
-        self.live += 1
-        resume k
+        push(self, @fiber(entry, arg, stack));
+        self.live += 1;
+        resume(k)
     }
     exit(self, k) => {
-        k.cancel()
-        self.live -= 1
+        k.cancel();
+        self.live -= 1;
         if self.live is 0 {
-            if j := self.joiner {
-                self.joiner = null
-                resume j
+            if j? := self.joiner {
+                self.joiner = null;
+                resume(j)
             }
         }
         match next(self) {
-            .Task(r) => resume r
-            .Wake(w) => resume w.k, w.idle
+            .Task(r) => resume(r),
+            .Wake(w) => resume(w.k, w.idle),
         }
     }
     join(self, k) => {
-        if self.live is 0 { resume k }
-        self.joiner = k
+        if self.live is 0 { resume(k) }
+        self.joiner = k;
         match next(self) {
-            .Task(r) => resume r
-            .Wake(w) => resume w.k, w.idle
+            .Task(r) => resume(r),
+            .Wake(w) => resume(w.k, w.idle),
         }
     }
     park(self, w, k) => {
-        w.add(k, &self.ready)
+        w.add(k, &self.ready);
         match next(self) {
-            .Task(r) => resume r
-            .Wake(u) => resume u.k, u.idle
+            .Task(r) => resume(r),
+            .Wake(u) => resume(u.k, u.idle),
         }
     }
     sleep_raw(self, deadline, k) => {
-        sleep_in(self, deadline, k)
+        sleep_in(self, deadline, k);
         match next(self) {
-            .Task(r) => resume r
-            .Wake(w) => resume w.k, w.idle
+            .Task(r) => resume(r),
+            .Wake(w) => resume(w.k, w.idle),
         }
     }
 }
 
 // What a new task starts from. It lives at the bottom of the task's stack.
 Start :: struct(E: effects) {
-    f: ^fn(arg: rawptr) needs Sched(E) + E
-    arg: rawptr
+    f: ^fn(arg: rawptr) needs Sched(E) + E,
+    arg: rawptr,
 }
 
 // A task function is a one-pointer-argument function, called here without its argument
 // type, which the representation does not depend on.
 entry :: fn(E: effects, p: rawptr) -> never needs Sched(E) + E {
-    start := p.cast(^Start(E))
-    start.f(start.arg)
+    start := p.cast(^Start(E));
+    start.f(start.arg);
     Sched.exit()
 }
 
@@ -335,9 +335,9 @@ entry :: fn(E: effects, p: rawptr) -> never needs Sched(E) + E {
 /// task ends when `f` returns. A little of `stack` (up to 48 bytes) holds the task's
 /// start-up data, so the stack should be a bit larger than the task needs.
 pub spawn :: fn(T: type, E: effects, f: ^fn(arg: ^T) needs Sched(E) + E, arg: ^T, stack: []u8) needs Sched(E) {
-    off := (16 - stack.ptr.addr() % 16) % 16
-    start := stack[off..off + 32].ptr.cast(^Start(E))
-    start^ = Start(E)(f: f.cast(^fn(arg: rawptr) needs Sched(E) + E), arg: arg.cast(rawptr))
+    off := (16 - stack.ptr.addr() % 16) % 16;
+    start := stack[off..off + 32].ptr.cast(^Start(E));
+    start^ = Start(E)(f: f.cast(^fn(arg: rawptr) needs Sched(E) + E), arg: arg.cast(rawptr));
     Sched.spawn_raw(entry(E: E), start.cast(rawptr), stack[off + 32..stack.len])
 }
 
@@ -347,12 +347,12 @@ pub spawn :: fn(T: type, E: effects, f: ^fn(arg: ^T) needs Sched(E) + E, arg: ^T
 /// caller's `Sched(E)`.
 pub sleep_until :: fn(E: effects, deadline: Instant) needs Sched(E) + Clock {
     while true {
-        idle := Sched.sleep_raw(deadline)
-        now := Clock.now()
+        idle := Sched.sleep_raw(deadline);
+        now := Clock.now();
         if now.ns >= deadline.ns { return }
         if idle {
             // Nothing else can run: wait out the rest here.
-            Clock.sleep(deadline.since(now))
+            Clock.sleep(deadline.since(now));
             if Clock.now().ns >= deadline.ns { return }
         }
     }

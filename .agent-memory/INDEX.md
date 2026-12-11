@@ -1,7 +1,7 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-11, s106)
-- `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
+## State (2026-12-11, s107)
+- `main` = PRs #1–#166 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
   version strings live in compiler/gamma.toml, compiler/main.gm, compiler/lsp/lsp.gm,
@@ -21,27 +21,22 @@
 - Last sessions (details: history.md, decisions/README.md by topic): s77-s85 perf + LIR
   (072-077) · s88 Fil-C (078) · s89/s101 agent CLI (079) · s90-s91 std domains (080) ·
   s93 design review (082) · s96 `#simd`/`[E]T` (083) · s97 0.5.0 prep.
-  s98 compile-time memory safety (084): §15.6 dead values (check/dead.gm), §15.7 contracts
-  `#tied`/`#invalidates`, lint stale-element-pointer on the engine (PRs #157, #158).
-  s99 bug round (history.md): `target/bootstrap/gamma` now runs without GAMMA_STD/RUNTIME.
-  s100 Safe C lessons (085): difftest dead-value oracle (tools/difftest/memory; found 2
-  spec/checker issues, fixed), constant bounds §7.9, no std handle pool (guide idiom).
-  s101 agent CLI follow-ups (079): JSON diagnostics' `spec` field, `gamma doc --brief`.
-  s102 Benchmarks Game (086): bench/game/, regex lazy DFA, std/big 64-bit limbs, allocator
-  `remap` (+`@heap_remap`, seed refreshed), `v.swizzle`; all within 2× of C with ivybridge.
-  s103 pain-point sweep (087): `const N: usize` params (Breaking; `N :: T` = error+fix),
-  field-path contracts `#tied(r.f)`, mask `first()`, core byte `index_of` 3×, `break v`
-  wraps into the `with`'s type; seed refreshed twice. pain-points.md "Open" is empty.
+  s98 memory safety §15.6/§15.7 (084) · s99 bug round · s100 Safe C lessons, difftest
+  dead-value oracle (085) · s101 agent CLI (079) · s102 Benchmarks Game (086) · s103
+  pain-point sweep (087; pain-points.md "Open" is empty).
   s104 syntax redesign (088, user-designed): spec revised, merged (PR #165).
   s105 dual front end (089): files marked `// syntax: revised` are read in the new syntax
-  (lexer/parser mapped onto the old AST + checker rules); all sources still old syntax.
+  (lexer/parser mapped onto the old AST + checker rules).
   s106 translator `gamma migrate PATH` (compiler/migrate/, 089): validated on compiler,
   std, examples, conformance (same trees/TIR/output); 6 revised-parser gaps fixed.
+  s107 repo migrated to the revised syntax (PR #166 merged first): compiler, core, std,
+  examples, tools, bench, fuzz, web, harness, run-type tests; seed reads revised.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: the syntax migration, roadmap/next.md §S (088, 089): next is step 3, migrating
-  the repo with `gamma migrate`, module by module. Check PR #166 (s105+s106) first.
+- FIRST: the syntax migration, roadmap/next.md §S (088, 089): step 3 is mostly done
+  (left: check/lint/parse/lex conformance tests, docs code blocks, primer); then 089 gap 2
+  and step 4, the flip. Check the s107 PR (migration) is merged first.
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
@@ -70,7 +65,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s106
+- history.md      compact project history, s1–s107
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

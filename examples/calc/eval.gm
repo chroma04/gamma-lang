@@ -1,6 +1,6 @@
 //! Evaluation: walks the tree, looks variables up in a hash map, and reports errors with the
 //! column of the offending operator or name.
-
+// syntax: revised
 math :: import "std/math"
 arena :: import "std/arena"
 hm :: import "std/collections/hash_map"
@@ -10,18 +10,18 @@ Vars :: hm.HashMap(string, f64)
 
 /// A map preloaded with `pi`.
 new_vars :: fn() -> Vars needs Alloc {
-    vars := hm.hash_map(string, f64)
-    errdefer free_vars(&vars)
-    store(&vars, "pi", math.pi)
+    vars := hm.hash_map(string, f64);
+    errdefer free_vars(&vars);
+    store(&vars, "pi", math.pi);
     return vars
 }
 
 /// Sets a variable. The first time a name is seen the map keeps its own copy of it,
 /// because `name` usually points into a line buffer that is about to be reused.
 store :: fn(vars: ^Vars, name: string, value: f64) needs Alloc {
-    e := vars.entry(name, 0)
+    e := vars.entry(name, 0);
     if not e.found { e.key^ = dupe(name) }
-    e.value^ = value
+    e.value^ = value;
     return
 }
 
@@ -32,25 +32,25 @@ free_vars :: fn(vars: ^Vars) needs Alloc {
 
 eval :: fn(e: ^const Expr, vars: ^const Vars) -> CalcError!f64 {
     return match e^ {
-        .Num(v) => v
-        .Var(name, pos) => vars.get(name) else return !CalcError(kind: .UnknownVariable(name), pos: pos)
-        .Neg(operand, _) => -(try eval(operand, vars))
+        .Num(v) => v,
+        .Var(name, pos) => vars.get(name) or return !CalcError(kind: .UnknownVariable(name), pos: pos),
+        .Neg(operand, _) => -(try eval(operand, vars)),
         .Bin(op, lhs, rhs, pos) => {
-            a := try eval(lhs, vars)
-            b := try eval(rhs, vars)
+            a := try eval(lhs, vars);
+            b := try eval(rhs, vars);
             match op {
-                .Add => a + b
-                .Sub => a - b
-                .Mul => a * b
+                .Add => a + b,
+                .Sub => a - b,
+                .Mul => a * b,
                 .Div => {
                     if b is 0 { return !CalcError(kind: .DivisionByZero, pos: pos) }
                     a / b
                 }
-                .Pow => math.pow(a, b)
+                .Pow => math.pow(a, b),
             }
         }
         .Call(name, arg, pos) => {
-            x := try eval(arg, vars)
+            x := try eval(arg, vars);
             if name is "sqrt" {
                 if x < 0 { return !CalcError(kind: .Domain, pos: pos) }
                 math.sqrt(x)
@@ -64,25 +64,25 @@ eval :: fn(e: ^const Expr, vars: ^const Vars) -> CalcError!f64 {
 }
 
 Outcome :: struct {
-    target: ?string
-    value: f64
+    target: ?string,
+    value: f64,
 }
 
 evaluate :: fn(line: string, vars: ^const Vars) -> CalcError!Outcome needs Alloc {
-    toks := list(Spanned)
-    try tokenize(line, &toks)
-    stmt := try parse(toks.items, line.len)
+    toks := list(Spanned);
+    try tokenize(line, &toks);
+    stmt := try parse(toks.items, line.len);
     return Outcome(target: stmt.target, value: try eval(stmt.value, vars))
 }
 
 /// Lexes, parses and evaluates `line`, storing the value in the assignment target (if any)
 /// and in `ans`. Tokens and tree live in an arena that is dropped before returning.
 run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
-    a := arena.new()
-    defer a.deinit()
-    outcome := try with a.allocator() { evaluate(line, vars) }
-    store(vars, "ans", outcome.value)
-    if name := outcome.target {
+    a := arena.new();
+    defer a.deinit();
+    outcome := try with a.allocator() { evaluate(line, vars) };
+    store(vars, "ans", outcome.value);
+    if name? := outcome.target {
         store(vars, name, outcome.value)
     }
     return outcome.value
@@ -90,55 +90,55 @@ run_line :: fn(line: string, vars: ^Vars) -> CalcError!f64 needs Alloc {
 
 /// Runs one line in a fresh variable map and returns the value, for the tests.
 calc :: fn(line: string) -> CalcError!f64 needs Alloc {
-    vars := new_vars()
-    defer free_vars(&vars)
+    vars := new_vars();
+    defer free_vars(&vars);
     return run_line(line, &vars)
 }
 
 test "arithmetic and precedence" {
-    expect_eq(ok(calc("1 + 2 * 3")), 7.0)
-    expect_eq(ok(calc("(1 + 2) * 3")), 9.0)
-    expect_eq(ok(calc("10 - 4 - 3")), 3.0)
-    expect_eq(ok(calc("2 ^ 3 ^ 2")), 512.0)
-    expect_eq(ok(calc("-2 ^ 2")), -4.0)
-    expect_eq(ok(calc("8 / 4 / 2")), 1.0)
+    expect_eq(ok(calc("1 + 2 * 3")), 7.0);
+    expect_eq(ok(calc("(1 + 2) * 3")), 9.0);
+    expect_eq(ok(calc("10 - 4 - 3")), 3.0);
+    expect_eq(ok(calc("2 ^ 3 ^ 2")), 512.0);
+    expect_eq(ok(calc("-2 ^ 2")), -4.0);
+    expect_eq(ok(calc("8 / 4 / 2")), 1.0);
     expect_eq(ok(calc("sqrt(16) + abs(-3)")), 7.0)
 }
 
 test "variables" {
-    vars := new_vars()
-    defer free_vars(&vars)
-    expect_eq(ok(run_line("x = 3 * (2 + 1)", &vars)), 9.0)
-    expect_eq(ok(run_line("x + 1", &vars)), 10.0)
-    expect_eq(ok(run_line("ans * 2", &vars)), 20.0)
-    expect_eq(vars.get("x") else 0.0, 9.0)
+    vars := new_vars();
+    defer free_vars(&vars);
+    expect_eq(ok(run_line("x = 3 * (2 + 1)", &vars)), 9.0);
+    expect_eq(ok(run_line("x + 1", &vars)), 10.0);
+    expect_eq(ok(run_line("ans * 2", &vars)), 20.0);
+    expect_eq(vars.get("x") or 0.0, 9.0);
     expect_eq(vars.len(), 3)         // pi, ans, x
 }
 
 test "errors carry positions" {
     match calc("1 + 4 / (2 - 2)") {
         !e => {
-            expect(e.kind is .DivisionByZero)
+            expect(e.kind is .DivisionByZero);
             expect_eq(e.pos, 6)
         }
-        _ => expect(false)
+        _ => expect(false),
     }
     match calc("2 * y") {
         !e => {
-            expect(e.kind is .UnknownVariable("y"))
+            expect(e.kind is .UnknownVariable("y"));
             expect_eq(e.pos, 4)
         }
-        _ => expect(false)
+        _ => expect(false),
     }
     match calc("(1 + 2") {
         !e => {
-            expect(e.kind is .UnexpectedEnd)
+            expect(e.kind is .UnexpectedEnd);
             expect_eq(e.pos, 6)
         }
-        _ => expect(false)
+        _ => expect(false),
     }
     match calc("3 = 4") {
-        !e => expect(e.kind is .NotAssignable)
-        _ => expect(false)
+        !e => expect(e.kind is .NotAssignable),
+        _ => expect(false),
     }
 }

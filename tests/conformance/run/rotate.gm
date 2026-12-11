@@ -1,46 +1,47 @@
 // `@rotl` and `@rotr` rotate an integer's bits (§20.3), for any width and signedness;
 // `@bswap` reverses the bytes of any whole-byte width.
 main :: fn() needs Out {
-    a: u8 = 0b1000_0001
-    print("{} {} {} {}\n", @rotl(a, 1), @rotr(a, 1), @rotl(a, 8), @rotl(a, 9))
-    b: u32 = 0x1234_5678
-    print("{} {}\n", @rotl(b, 8), @rotr(b, 4))
-    c: i16 = -2
-    print("{} {}\n", @rotl(c, 1), @rotr(c, 1))
-    d: u5 = 0b10011
-    print("{} {}\n", @rotl(d, 2), @rotr(d, 2))
-    e: u64 = 1
-    print("{}\n", @rotr(e, 1))
-    f: u128 = 3
-    print("{}\n", @rotr(f, 1))
-    g: u100 = 1
-    print("{} {}\n", @rotr(g, 1), @rotl(@rotr(g, 3), 3))
-    h: i100 = -1
-    print("{}\n", @rotl(h, 77))
-    neg: i5 = -3
-    wide_neg: i12 = -1000
-    print("{} {} {} {}\n", @rotl(neg, 1), @rotr(neg, 2), @rotl(wide_neg, 5), @rotr(wide_neg, 7))
-    w24: u24 = 0x123456
-    s24: i24 = -2
-    w48: u48 = 0x0102_0304_0506
-    print("{} {} {}\n", @bswap(w24), @bswap(s24), @bswap(w48))
-    n: u32 = 13
-    print("{}\n", @rotl(b, n) is @rotr(b, 32 - n))
+    a: u8 = 0b1000_0001;
+    print("{} {} {} {}\n", @rotl(a, 1), @rotr(a, 1), @rotl(a, 8), @rotl(a, 9));
+    b: u32 = 0x1234_5678;
+    print("{} {}\n", @rotl(b, 8), @rotr(b, 4));
+    c: i16 = -2;
+    print("{} {}\n", @rotl(c, 1), @rotr(c, 1));
+    d: u5 = 0b10011;
+    print("{} {}\n", @rotl(d, 2), @rotr(d, 2));
+    e: u64 = 1;
+    print("{}\n", @rotr(e, 1));
+    f: u128 = 3;
+    print("{}\n", @rotr(f, 1));
+    g: u100 = 1;
+    print("{} {}\n", @rotr(g, 1), @rotl(@rotr(g, 3), 3));
+    h: i100 = -1;
+    print("{}\n", @rotl(h, 77));
+    neg: i5 = -3;
+    wide_neg: i12 = -1000;
+    print("{} {} {} {}\n", @rotl(neg, 1), @rotr(neg, 2), @rotl(wide_neg, 5), @rotr(wide_neg, 7));
+    w24: u24 = 0x123456;
+    s24: i24 = -2;
+    w48: u48 = 0x0102_0304_0506;
+    print("{} {} {}\n", @bswap(w24), @bswap(s24), @bswap(w48));
+    n: u32 = 13;
+    print("{}\n", @rotl(b, n) is @rotr(b, 32 - n));
     // Every amount up to past twice the width, with amounts of other types.
-    x8: i8 = -77
-    x7: u7 = 0b101_1001
-    x32: i32 = -0x1234_5679
-    x64: u64 = 0xdead_beef_0bad_f00d
-    h8: i64 = 0
-    h7: u64 = 0
-    h32: i64 = 0
-    h64: u64 = 0
+    x8: i8 = -77;
+    x7: u7 = 0b101_1001;
+    x32: i32 = -0x1234_5679;
+    x64: u64 = 0xdead_beef_0bad_f00d;
+    h8: i64 = 0;
+    h7: u64 = 0;
+    h32: i64 = 0;
+    h64: u64 = 0;
     for k in 0..140 {
-        s: u8 = k.to(u8)
-        h8 = h8 *% 31 +% i64(@rotl(x8, s)) +% i64(@rotr(x8, k))
-        h7 = h7 *% 31 +% u64(@rotl(x7, k)) +% u64(@rotr(x7, s))
-        h32 = h32 *% 31 +% i64(@rotl(x32, k)) +% i64(@rotr(x32, s))
+        s: u8 = k.to(u8);
+        h8 = h8 *% 31 +% i64(@rotl(x8, s)) +% i64(@rotr(x8, k));
+        h7 = h7 *% 31 +% u64(@rotl(x7, k)) +% u64(@rotr(x7, s));
+        h32 = h32 *% 31 +% i64(@rotl(x32, k)) +% i64(@rotr(x32, s));
         h64 = h64 *% 31 +% @rotl(x64, s) +% @rotr(x64, k)
     }
     print("{} {} {} {}\n", h8, h7, h32, h64)
 }
+// syntax: revised

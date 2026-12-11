@@ -1,16 +1,17 @@
 // The address of a literal-typed local converts to an optional pointer, or a result of one,
 // and the literal takes the pointee type (§6.1, §6.4): directly, through a copy, by
 // assignment.
-Oops :: union { Bad }
+Oops :: enum { Bad }
 
 main :: fn() needs Out {
-    a := 5
-    p: ?^i32 = &a
-    b := 6
-    q := &b
-    r: ?^u8 = null
-    r = q
-    c := 9
-    s: Oops!^i16 = &c
-    print("{} {} {}\n", p!^, r!^, s!^)
+    a := 5;
+    p: ?^i32 = &a;
+    b := 6;
+    q := &b;
+    r: ?^u8 = null;
+    r = q;
+    c := 9;
+    s: Oops!^i16 = &c;
+    print("{} {} {}\n", p?^, r?^, s!^)
 }
+// syntax: revised

@@ -2,26 +2,26 @@
 //!
 //! Accounts are opened by their first deposit. Every operation reports what went wrong
 //! as a `LedgerError`, and an operation that fails changes nothing.
-
+// syntax: revised
 /// Why an operation was refused.
-pub LedgerError :: union {
-    UnknownAccount: string
-    InsufficientFunds: (account: string, balance: i64, needed: i64)
-    InvalidAmount
-    SameAccount
+pub LedgerError :: enum {
+    UnknownAccount(string),
+    InsufficientFunds(account: string, balance: i64, needed: i64),
+    InvalidAmount,
+    SameAccount,
 }
 
 pub Account :: struct {
-    pub name: string
-    pub balance: i64
+    pub name: string,
+    pub balance: i64,
 }
 
 /// Owns the accounts and a copy of each account name. Call `deinit` when done.
 /// It keeps the allocator it was created with, like `List` does, and uses that one
 /// for the names however it is called later.
 pub Ledger :: struct {
-    accounts: List(Account)
-    alloc: Allocator
+    accounts: List(Account),
+    alloc: Allocator,
 }
 
 /// An empty ledger that allocates from the current allocator.
@@ -43,7 +43,7 @@ find :: fn(l: ^const Ledger, name: string) -> ?usize {
 
 /// The balance of `name`, if the account exists.
 pub balance :: fn(l: ^const Ledger, name: string) -> ?i64 {
-    i := find(l, name) else return null
+    i := find(l, name) or return null;
     return l.accounts[i].balance
 }
 
@@ -58,25 +58,25 @@ pub each :: fn(l: ^const Ledger) needs Yield(Account) {
 /// Adds `amount` cents to `name`, opening the account if it is new.
 pub deposit :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() needs Alloc {
     if amount <= 0 { return !.InvalidAmount }
-    if i := find(l, name) {
-        l.accounts[i].balance += amount
+    if i? := find(l, name) {
+        l.accounts[i].balance += amount;
         return
     }
-    copy := with l.alloc { dupe(name) }
-    errdefer with l.alloc { free(copy) } // released if the push fails
-    l.accounts.push(Account(name: copy, balance: amount))
+    copy := with l.alloc { dupe(name) };
+    errdefer with l.alloc { free(copy) }; // released if the push fails
+    l.accounts.push(Account(name: copy, balance: amount));
     return
 }
 
 /// Takes `amount` cents out of `name`.
 pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
     if amount <= 0 { return !.InvalidAmount }
-    i := find(l, name) else return !.UnknownAccount(name)
-    acct := &l.accounts[i]
+    i := find(l, name) or return !.UnknownAccount(name);
+    acct := &l.accounts[i];
     if acct.balance < amount {
         return !.InsufficientFunds(account: name, balance: acct.balance, needed: amount)
     }
-    acct.balance -= amount
+    acct.balance -= amount;
     return
 }
 
@@ -84,65 +84,65 @@ pub withdraw :: fn(l: ^Ledger, name: string, amount: i64) -> LedgerError!() {
 pub transfer :: fn(l: ^Ledger, from, to: string, amount: i64) -> LedgerError!() needs Alloc {
     if from is to { return !.SameAccount }
     if find(l, to) is null { return !.UnknownAccount(to) }
-    try withdraw(l, from, amount)
-    try deposit(l, to, amount) // cannot fail now: the account exists and amount > 0
+    try withdraw(l, from, amount);
+    try deposit(l, to, amount); // cannot fail now: the account exists and amount > 0
     return
 }
 
 test "deposit opens an account and adds up" {
-    l := new()
-    defer l.deinit()
-    ok(deposit(&l, "alice", 100))
-    ok(deposit(&l, "alice", 50))
-    expect_eq(balance(&l, "alice"), 150)
-    expect_eq(balance(&l, "bob"), null)
+    l := new();
+    defer l.deinit();
+    ok(deposit(&l, "alice", 100));
+    ok(deposit(&l, "alice", 50));
+    expect_eq(balance(&l, "alice"), 150);
+    expect_eq(balance(&l, "bob"), null);
     expect_eq(count(&l), 1)
 }
 
 test "withdraw refuses to overdraw" {
-    l := new()
-    defer l.deinit()
-    ok(deposit(&l, "bob", 40))
-    r := withdraw(&l, "bob", 41)
-    expect(r is !.InsufficientFunds(_))
+    l := new();
+    defer l.deinit();
+    ok(deposit(&l, "bob", 40));
+    r := withdraw(&l, "bob", 41);
+    expect(r is !.InsufficientFunds(_));
     match r {
         !.InsufficientFunds(e) => {
-            expect_eq(e.balance, 40)
+            expect_eq(e.balance, 40);
             expect_eq(e.needed, 41)
         }
-        _ => expect(false)
+        _ => expect(false),
     }
-    expect_eq(balance(&l, "bob"), 40)
-    ok(withdraw(&l, "bob", 40))
+    expect_eq(balance(&l, "bob"), 40);
+    ok(withdraw(&l, "bob", 40));
     expect_eq(balance(&l, "bob"), 0)
 }
 
 test "transfer is all or nothing" {
-    l := new()
-    defer l.deinit()
-    ok(deposit(&l, "alice", 100))
-    ok(deposit(&l, "bob", 5))
-    ok(transfer(&l, "alice", "bob", 30))
-    expect_eq(balance(&l, "alice"), 70)
-    expect_eq(balance(&l, "bob"), 35)
-    expect(transfer(&l, "alice", "carol", 1) is !.UnknownAccount(_))
-    expect(transfer(&l, "alice", "bob", 71) is !.InsufficientFunds(_))
-    expect(transfer(&l, "alice", "alice", 1) is !.SameAccount)
-    expect(transfer(&l, "alice", "bob", 0) is !.InvalidAmount)
-    expect_eq(balance(&l, "alice"), 70)
+    l := new();
+    defer l.deinit();
+    ok(deposit(&l, "alice", 100));
+    ok(deposit(&l, "bob", 5));
+    ok(transfer(&l, "alice", "bob", 30));
+    expect_eq(balance(&l, "alice"), 70);
+    expect_eq(balance(&l, "bob"), 35);
+    expect(transfer(&l, "alice", "carol", 1) is !.UnknownAccount(_));
+    expect(transfer(&l, "alice", "bob", 71) is !.InsufficientFunds(_));
+    expect(transfer(&l, "alice", "alice", 1) is !.SameAccount);
+    expect(transfer(&l, "alice", "bob", 0) is !.InvalidAmount);
+    expect_eq(balance(&l, "alice"), 70);
     expect_eq(balance(&l, "bob"), 35)
 }
 
 test "accounts come in opening order" {
-    l := new()
-    defer l.deinit()
-    ok(deposit(&l, "zed", 1))
-    ok(deposit(&l, "amy", 2))
-    names := list(string)
-    defer names.deinit()
-    names.collect(fn() => each_name(&l))
-    expect_eq(names.len, 2)
-    expect(names[0] is "zed")
+    l := new();
+    defer l.deinit();
+    ok(deposit(&l, "zed", 1));
+    ok(deposit(&l, "amy", 2));
+    names := list(string);
+    defer names.deinit();
+    names.collect(fn() => each_name(&l));
+    expect_eq(names.len, 2);
+    expect(names[0] is "zed");
     expect(names[1] is "amy")
 }
 

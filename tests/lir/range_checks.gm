@@ -1,8 +1,8 @@
 // Slicing checks that comparisons before them prove are removed (spec D.7); the others
 // stay.
-
+// syntax: revised
 sum :: fn(xs: []const u32) -> u32 {
-    t: u32 = 0
+    t: u32 = 0;
     for x in xs { t +%= x }
     return t
 }
@@ -26,7 +26,7 @@ middle :: fn(xs: []const u32, i, j: usize) -> u32 {
 whole :: fn(xs: []const u32) -> u32 => sum(xs[..]) + sum(xs[0..xs.len])
 
 array :: fn() -> u32 {
-    a := [4]u32(1, 2, 3, 4)
+    a := [4]u32(1, 2, 3, 4);
     return sum(a[1..3]) + sum(a[0..=3])
 }
 
@@ -48,6 +48,6 @@ inclusive :: fn(xs: []const u32, n: usize) -> u32 {
 }
 
 main :: fn() {
-    xs := [3]u32(1, 2, 3)
+    xs := [3]u32(1, 2, 3);
     _ = tail(xs[..], 1) + head(xs[..], 2) + middle(xs[..], 0, 2) + whole(xs[..]) + array() + unknown(xs[..], 1) + unordered(xs[..], 0, 1) + inclusive(xs[..], 1)
 }

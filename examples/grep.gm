@@ -22,10 +22,10 @@ io :: import "std/io"
 str :: import "std/str"
 
 Options :: struct {
-    ignore_case: bool = false
-    numbers: bool = false
-    count_only: bool = false
-    prefix_names: bool = false
+    ignore_case: bool = false,
+    numbers: bool = false,
+    count_only: bool = false,
+    prefix_names: bool = false,
 }
 
 matches :: fn(line, pattern: string, ignore_case: bool) -> bool {
@@ -36,15 +36,15 @@ matches :: fn(line, pattern: string, ignore_case: bool) -> bool {
 // Searches one file and prints what the options ask for. Returns the number of
 // matching lines. The whole file is read into memory and released on every path.
 search :: fn(file, pattern: string, opts: Options) -> IoError!u32 needs Fs + Alloc + Out {
-    data := try fs.read_all(file)
-    defer free(data)
+    data := try fs.read_all(file);
+    defer free(data);
 
-    found: u32 = 0
-    lineno: u32 = 0
+    found: u32 = 0;
+    lineno: u32 = 0;
     for line in str.lines(data) {
-        lineno += 1
+        lineno += 1;
         if not matches(line, pattern, opts.ignore_case) { continue }
-        found += 1
+        found += 1;
         if opts.count_only { continue }
         if opts.prefix_names { print("{}:", file) }
         if opts.numbers { print("{}:", lineno) }
@@ -66,11 +66,11 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
         cli.Opt(short: 'i', long: "ignore-case"),
         cli.Opt(short: 'n', long: "line-number"),
         cli.Opt(short: 'c', long: "count"),
-    )
-    opts := Options()
-    pattern: ?string = null
-    files := list(string)
-    defer files.deinit()
+    );
+    opts := Options();
+    pattern: ?string = null;
+    files := list(string);
+    defer files.deinit();
 
     for a in cli.parse(Env.args()[1..], flags[..]) {
         match a {
@@ -87,34 +87,34 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
                 }
             }
             .Unknown(u) => {
-                eprint("grep: unknown option {}\n", u)
-                usage()
+                eprint("grep: unknown option {}\n", u);
+                usage();
                 Env.exit(2)
             }
             _ => {
-                usage()
+                usage();
                 Env.exit(2)
             }
         }
     }
-    pat := pattern else {
-        usage()
+    pat := pattern or {
+        usage();
         Env.exit(2)
-    }
+    };
     if files.len is 0 {
-        usage()
+        usage();
         Env.exit(2)
     }
-    opts.prefix_names = files.len > 1
+    opts.prefix_names = files.len > 1;
 
-    total: u32 = 0
-    failed := false
+    total: u32 = 0;
+    failed := false;
     for file in files {
-        n := search(file, pat, opts) else e => {
-            eprint("grep: {}: {}\n", file, io.describe(e))
-            failed = true
+        n := search(file, pat, opts) or e => {
+            eprint("grep: {}: {}\n", file, io.describe(e));
+            failed = true;
             continue
-        }
+        };
         total += n
     }
     if failed { Env.exit(2) }
@@ -123,7 +123,7 @@ main :: fn() needs Alloc + Env + Err + Fs + Out {
 
 // Runs `search` on `file` with the program's output captured, and returns what it printed.
 run :: fn(buf: []u8, file, pattern: string, opts: Options) -> string needs Fs + Alloc + Test {
-    cap := io.Capture(buf: buf)
+    cap := io.Capture(buf: buf);
     with &cap {
         _ = ok(search(file, pattern, opts))
     }
@@ -131,24 +131,24 @@ run :: fn(buf: []u8, file, pattern: string, opts: Options) -> string needs Fs + 
 }
 
 test "prints matching lines with numbers" {
-    ok(fs.write_all("/t.txt", "one\ntwo\nthree\ntwo again\n"))
-    buf: [128]u8 = ---
-    out := run(buf[..], "/t.txt", "two", Options(numbers: true))
+    ok(fs.write_all("/t.txt", "one\ntwo\nthree\ntwo again\n"));
+    buf: [128]u8 = ---;
+    out := run(buf[..], "/t.txt", "two", Options(numbers: true));
     expect_eq(out, "2:two\n4:two again\n")
 }
 
 test "ignore case and several files" {
-    ok(fs.write_all("/a", "Hello\nworld\n"))
-    buf: [128]u8 = ---
-    expect_eq(run(buf[..], "/a", "hello", Options(prefix_names: true)), "")
-    out := run(buf[..], "/a", "hello", Options(ignore_case: true, prefix_names: true))
+    ok(fs.write_all("/a", "Hello\nworld\n"));
+    buf: [128]u8 = ---;
+    expect_eq(run(buf[..], "/a", "hello", Options(prefix_names: true)), "");
+    out := run(buf[..], "/a", "hello", Options(ignore_case: true, prefix_names: true));
     expect_eq(out, "/a:Hello\n")
 }
 
 test "count only" {
-    ok(fs.write_all("/c", "x\nxx\ny\n"))
-    buf: [64]u8 = ---
-    expect_eq(run(buf[..], "/c", "x", Options(count_only: true)), "2\n")
+    ok(fs.write_all("/c", "x\nxx\ny\n"));
+    buf: [64]u8 = ---;
+    expect_eq(run(buf[..], "/c", "x", Options(count_only: true)), "2\n");
     expect_eq(run(buf[..], "/c", "q", Options(count_only: true)), "0\n")
 }
 
@@ -161,7 +161,8 @@ test "a missing file is an error that names the cause" {
 }
 
 test "a file without a final newline still matches its last line" {
-    ok(fs.write_all("/n", "a\nb"))
-    buf: [64]u8 = ---
+    ok(fs.write_all("/n", "a\nb"));
+    buf: [64]u8 = ---;
     expect_eq(run(buf[..], "/n", "b", Options()), "b\n")
 }
+// syntax: revised

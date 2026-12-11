@@ -20,18 +20,18 @@ io :: import "std/io"
 json :: import "std/json"
 str :: import "std/str"
 
-Error :: union {
-    Csv: csv.Error
-    Json: json.WriteError
+Error :: enum {
+    Csv(csv.Error),
+    Json(json.WriteError),
     /// A record whose number of fields differs from the header's, on this line.
-    Ragged: usize
+    Ragged(usize),
 }
 
 // Writes one field as the JSON value it looks like.
 write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() needs Alloc {
     if field.len is 0 { return w.write_null() }
-    if n := str.parse_int(i64, field) { return w.write_int(n) }
-    if x := str.parse_float(f64, field) {
+    if n! := str.parse_int(i64, field) { return w.write_int(n) }
+    if x! := str.parse_float(f64, field) {
         if not x.is_nan() and not x.is_inf() { return w.write_float(x) }
     }
     return w.write_string(field)
@@ -39,71 +39,72 @@ write_field :: fn(w: ^json.Writer, field: string) -> json.WriteError!() needs Al
 
 /// Appends the JSON form of the CSV `text` to `out`.
 convert :: fn(text: string, out: ^List(u8), indent: usize) -> Error!() needs Alloc {
-    r := csv.reader(text)
-    defer r.deinit()
-    names := try r.header()
-    w := json.writer(out, indent)
-    try w.begin_array()
-    line: usize = 2
-    while row := try r.next() {
+    r := csv.reader(text);
+    defer r.deinit();
+    names := try r.header();
+    w := json.writer(out, indent);
+    try w.begin_array();
+    line: usize = 2;
+    while row? := try r.next() {
         if row.len is not names.len { return !.Ragged(line) }
-        try w.begin_object()
+        try w.begin_object();
         for i, name in enumerate(names) {
-            try w.key(name)
+            try w.key(name);
             try write_field(&w, row[i])
         }
-        try w.end_object()
+        try w.end_object();
         line += 1
     }
-    try w.end_array()
-    out.push('\n')
+    try w.end_array();
+    out.push('\n');
     return
 }
 
 main :: fn() -> u8 needs In + Alloc + Out + Err + Env {
-    pretty := false
-    opts := [_]cli.Opt(cli.Opt(long: "pretty", help: "indent the output"))
+    pretty := false;
+    opts := [_]cli.Opt(cli.Opt(long: "pretty", help: "indent the output"));
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(_) => { pretty = true }
             _ => {
-                eprint("usage: csv_to_json [--pretty] < input.csv\n")
+                eprint("usage: csv_to_json [--pretty] < input.csv\n");
                 return 2
             }
         }
     }
-    text := io.read_all() else {
-        eprint("csv_to_json: cannot read standard input\n")
+    text := io.read_all() or {
+        eprint("csv_to_json: cannot read standard input\n");
         return 1
-    }
-    defer free(text)
-    out := list(u8)
-    defer out.deinit()
+    };
+    defer free(text);
+    out := list(u8);
+    defer out.deinit();
     match convert(text, &out, if pretty { 2 } else { 0 }) {
         !.Csv(e) => {
-            eprint("csv_to_json: malformed CSV: {}\n", e)
+            eprint("csv_to_json: malformed CSV: {}\n", e);
             return 1
         }
         !.Ragged(line) => {
-            eprint("csv_to_json: line {}: the record does not match the header\n", line)
+            eprint("csv_to_json: line {}: the record does not match the header\n", line);
             return 1
         }
         !_ => {
-            eprint("csv_to_json: out of memory\n")
+            eprint("csv_to_json: out of memory\n");
             return 1
         }
         _ => {}
     }
-    Out.write(out.items)
+    Out.write(out.items);
     return 0
 }
 
 test "convert" {
-    out := list(u8)
-    defer out.deinit()
-    ok(convert("name,n,x\r\n\"a, b\",1,\n\"q\"\"\",2.5,yes\n", &out, 0))
-    expect_eq(string(out.items), "[{\"name\":\"a, b\",\"n\":1,\"x\":null},{\"name\":\"q\\\"\",\"n\":2.5,\"x\":\"yes\"}]\n")
-    out.clear()
-    expect(convert("a,b\n1\n", &out, 0) is !.Ragged(2))
+    out := list(u8);
+    defer out.deinit();
+    ok(convert("name,n,x\r\n\"a, b\",1,\n\"q\"\"\",2.5,yes\n", &out, 0));
+    expect_eq(string(out.items), "[{\"name\":\"a, b\",\"n\":1,\"x\":null},{\"name\":\"q\\\"\",\"n\":2.5,\"x\":\"yes\"}]\n");
+    out.clear();
+    expect(convert("a,b\n1\n", &out, 0) is !.Ragged(2));
     expect(convert("a\n\"open\n", &out, 0) is !.Csv(_))
 }
+// syntax: revised

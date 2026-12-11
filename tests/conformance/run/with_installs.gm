@@ -14,28 +14,29 @@ handler Tally for ^Book {
 }
 
 work :: fn() needs Note + Tally {
-    Note.note("one")
-    Tally.add(5)
+    Note.note("one");
+    Tally.add(5);
     Tally.add(7)
 }
 
 main :: fn() needs Out + Alloc {
-    b := Book()
+    b := Book();
     with Note + Tally: &b { work() }
-    print("notes {} total {}\n", b.notes, b.total)
-    outer := Book()
-    inner := Book()
+    print("notes {} total {}\n", b.notes, b.total);
+    outer := Book();
+    inner := Book();
     with Tally: &outer {
         with Note + Tally: &inner {
             with Note: &b { work() }      // Note goes to `b`, Tally to `inner`
         }
     }
-    print("b {} {}, inner {} {}, outer {} {}\n", b.notes, b.total, inner.notes, inner.total, outer.notes, outer.total)
-    lines := list(u8)
-    defer lines.deinit()
-    lo := io.ListOut(list: &lines)
+    print("b {} {}, inner {} {}, outer {} {}\n", b.notes, b.total, inner.notes, inner.total, outer.notes, outer.total);
+    lines := list(u8);
+    defer lines.deinit();
+    lo := io.ListOut(list: &lines);
     with Out: &lo { print("captured") }
     print("[{}]\n", string(lines[..]))
 }
 
 io :: import "std/io"
+// syntax: revised

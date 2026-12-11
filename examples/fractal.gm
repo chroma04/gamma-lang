@@ -24,13 +24,13 @@ math :: import "std/math"
 str :: import "std/str"
 
 View :: struct {
-    width: usize = 640
-    height: usize = 480
-    iterations: u32 = 200
-    cx: f64 = -0.6
-    cy: f64 = 0.0
+    width: usize = 640,
+    height: usize = 480,
+    iterations: u32 = 200,
+    cx: f64 = -0.6,
+    cy: f64 = 0.0,
     // How many times closer than the default view, which is 3.2 units wide.
-    zoom: f64 = 1.0
+    zoom: f64 = 1.0,
 }
 
 // The palette the escape speed runs through, from slow to fast and around again.
@@ -40,26 +40,26 @@ lerp :: fn(a, b: u8, t: f64) -> u8 => (a.to(f64) + (b.to(f64) - a.to(f64)) * t).
 
 // The color of a point that escaped after the smoothed iteration count `mu`.
 shade :: fn(mu: f64) -> image.Color {
-    pos := mu * 0.12
-    i := pos.floor(usize)
-    t := pos - i.to(f64)
-    a := PALETTE[i % PALETTE.len]
-    b := PALETTE[(i + 1) % PALETTE.len]
+    pos := mu * 0.12;
+    i := pos.floor(usize);
+    t := pos - i.to(f64);
+    a := PALETTE[i % PALETTE.len];
+    b := PALETTE[(i + 1) % PALETTE.len];
     return image.rgb(lerp(a.r, b.r, t), lerp(a.g, b.g, t), lerp(a.b, b.b, t))
 }
 
 /// The smoothed escape count of the point c = (x, y), or null if it stays bounded.
 escape :: fn(x, y: f64, limit: u32) -> ?f64 {
-    zr := 0.0
-    zi := 0.0
+    zr := 0.0;
+    zi := 0.0;
     for n in 0..limit {
-        zr2 := zr * zr
-        zi2 := zi * zi
+        zr2 := zr * zr;
+        zi2 := zi * zi;
         if zr2 + zi2 > 256.0 {
             // The fraction of a step since the escape, from how far past it |z| is.
             return n.to(f64) + 1.0 - math.log2(math.log2(zr2 + zi2) / 2.0)
         }
-        zi = 2.0 * zr * zi + y
+        zi = 2.0 * zr * zi + y;
         zr = zr2 - zi2 + x
     }
     return null
@@ -67,13 +67,13 @@ escape :: fn(x, y: f64, limit: u32) -> ?f64 {
 
 /// Renders the view into a new image.
 render :: fn(v: View) -> image.Error!image.Image needs Alloc {
-    img := try image.new(v.width, v.height, image.BLACK)
-    scale := 3.2 / v.zoom / v.width.to(f64)
+    img := try image.new(v.width, v.height, image.BLACK);
+    scale := 3.2 / v.zoom / v.width.to(f64);
     for py in 0..v.height {
-        y := v.cy + (py.to(f64) - v.height.to(f64) / 2.0) * scale
+        y := v.cy + (py.to(f64) - v.height.to(f64) / 2.0) * scale;
         for px in 0..v.width {
-            x := v.cx + (px.to(f64) - v.width.to(f64) / 2.0) * scale
-            if mu := escape(x, y, v.iterations) { img.set(px, py, shade(mu)) }
+            x := v.cx + (px.to(f64) - v.width.to(f64) / 2.0) * scale;
+            if mu? := escape(x, y, v.iterations) { img.set(px, py, shade(mu)) }
         }
     }
     return img
@@ -81,23 +81,23 @@ render :: fn(v: View) -> image.Error!image.Image needs Alloc {
 
 /// Appends the image's file to `out`, in format `f`, or as plain PPM text if `f` is null.
 encode :: fn(img: ^const image.Image, f: ?image.Format, out: ^List(u8)) needs Alloc {
-    format := f else return img.write_ppm(out, plain: true)
+    format := f or return img.write_ppm(out, plain: true);
     return img.write(out, format)
 }
 
 // Applies the option `index` with value `value` to the view; false if the value is bad.
 set_option :: fn(v: ^View, index: usize, value: string) -> bool {
     if index is 3 {
-        parts := str.split_once(value, ",") else return false
-        v.cx = str.parse_float(f64, parts.before) else return false
-        v.cy = str.parse_float(f64, parts.after) else return false
+        parts := str.split_once(value, ",") or return false;
+        v.cx = str.parse_float(f64, parts.before) or return false;
+        v.cy = str.parse_float(f64, parts.after) or return false;
         return true
     }
     if index is 4 {
-        v.zoom = str.parse_float(f64, value) else return false
+        v.zoom = str.parse_float(f64, value) or return false;
         return v.zoom > 0.0
     }
-    n := str.parse_int(u32, value) else return false
+    n := str.parse_int(u32, value) or return false;
     match index {
         0 => { v.width = usize(n) }
         1 => { v.height = usize(n) }
@@ -115,73 +115,74 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         cli.Opt(long: "iterations", value: "N", help: "iterations before a point counts as inside"),
         cli.Opt(long: "center", value: "X,Y", help: "the point at the center"),
         cli.Opt(long: "zoom", value: "Z", help: "magnification"),
-    )
-    v := View()
-    output: ?string = null
+    );
+    v := View();
+    output: ?string = null;
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
-            .Opt(o) => set_option(&v, o.index, o.value)
+            .Opt(o) => set_option(&v, o.index, o.value),
             .Pos(p) => {
-                taken := output is null
-                output = p
+                taken := output is null;
+                output = p;
                 taken
             }
-            _ => false
-        }
+            _ => false,
+        };
         if not good {
-            usage()
+            usage();
             return 2
         }
     }
-    name := output else {
-        usage()
+    name := output or {
+        usage();
         return 2
-    }
+    };
     // `-` is standard output, as plain PPM.
-    format: ?image.Format = null
+    format: ?image.Format = null;
     if name is not "-" {
-        format = image.format_of(name) else {
-            eprint("fractal: {}: unknown extension (use .png, .ppm or .pgm)\n", name)
+        format = image.format_of(name) or {
+            eprint("fractal: {}: unknown extension (use .png, .ppm or .pgm)\n", name);
             return 2
         }
     }
-    img := render(v) else {
-        eprint("fractal: out of memory\n")
+    img := render(v) or {
+        eprint("fractal: out of memory\n");
         return 1
-    }
-    defer img.deinit()
-    file := list(u8)
-    defer file.deinit()
-    encode(&img, format, &file)
+    };
+    defer img.deinit();
+    file := list(u8);
+    defer file.deinit();
+    encode(&img, format, &file);
     if format is null {
-        Out.write(file.items)
+        Out.write(file.items);
         return 0
     }
-    fs.write_all(name, file.items) else e => {
-        eprint("fractal: {}: cannot write: {}\n", name, e)
+    fs.write_all(name, file.items) or e => {
+        eprint("fractal: {}: cannot write: {}\n", name, e);
         return 1
-    }
+    };
     return 0
 }
 
 test "points in and out of the set" {
-    expect(escape(0.0, 0.0, 100) is null)                   // the origin is inside
-    expect(escape(-1.0, 0.0, 100) is null)                  // a period-2 point
-    expect(escape(1.0, 1.0, 100) is not null)               // escapes at once
-    slow := escape(-0.75, 0.1, 1000)!
-    fast := escape(0.5, 0.5, 1000)!
+    expect(escape(0.0, 0.0, 100) is null);                   // the origin is inside
+    expect(escape(-1.0, 0.0, 100) is null);                  // a period-2 point
+    expect(escape(1.0, 1.0, 100) is not null);               // escapes at once
+    slow := escape(-0.75, 0.1, 1000)?;
+    fast := escape(0.5, 0.5, 1000)?;
     expect(slow > fast)                                     // near the edge takes longer
 }
 
 test "render" {
-    img := ok(render(View(width: 32, height: 24, iterations: 50)))
-    defer img.deinit()
-    expect_eq(img.get(16, 12), image.BLACK)                 // the center is in the set
-    expect(img.get(0, 0) is not image.BLACK)                // a corner is not
-    png := list(u8)
-    defer png.deinit()
-    encode(&img, .Png, &png)
-    back := ok(image.read(png.items))
-    defer back.deinit()
+    img := ok(render(View(width: 32, height: 24, iterations: 50)));
+    defer img.deinit();
+    expect_eq(img.get(16, 12), image.BLACK);                 // the center is in the set
+    expect(img.get(0, 0) is not image.BLACK);                // a corner is not
+    png := list(u8);
+    defer png.deinit();
+    encode(&img, .Png, &png);
+    back := ok(image.read(png.items));
+    defer back.deinit();
     expect(back.pixels is img.pixels)
 }
+// syntax: revised

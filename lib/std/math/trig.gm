@@ -7,7 +7,7 @@
 // the multi-precision Payne-Hanek-like algorithm of `kernel_rem_pio2`, which
 // multiplies the 53-bit significand with a 1200-bit table of 2/pi, so the
 // results are accurate for every finite argument.
-
+// syntax: revised
 SIN_S1 :: -1.66666666666666324348e-01
 SIN_S2 :: 8.33333333332248946124e-03
 SIN_S3 :: -1.98412698298579493134e-04
@@ -50,59 +50,59 @@ TWON24 :: 5.96046447753906250000e-08
 
 // sin(x + y) for |x| <= pi/4 (y is the tail of x; iy is 0 when y is zero).
 k_sin :: fn(x: f64, y: f64, iy: i32) -> f64 {
-    z := x * x
-    w := z * z
-    r := SIN_S2 + z * (SIN_S3 + z * SIN_S4) + z * w * (SIN_S5 + z * SIN_S6)
-    v := z * x
+    z := x * x;
+    w := z * z;
+    r := SIN_S2 + z * (SIN_S3 + z * SIN_S4) + z * w * (SIN_S5 + z * SIN_S6);
+    v := z * x;
     if iy is 0 { return x + v * (SIN_S1 + z * r) }
     return x - ((z * (0.5 * y - v * r) - y) - v * SIN_S1)
 }
 
 // cos(x + y) for |x| <= pi/4.
 k_cos :: fn(x: f64, y: f64) -> f64 {
-    z := x * x
-    w := z * z
-    r := z * (COS_C1 + z * (COS_C2 + z * COS_C3)) + w * w * (COS_C4 + z * (COS_C5 + z * COS_C6))
-    hz := 0.5 * z
-    v := 1.0 - hz
+    z := x * x;
+    w := z * z;
+    r := z * (COS_C1 + z * (COS_C2 + z * COS_C3)) + w * w * (COS_C4 + z * (COS_C5 + z * COS_C6));
+    hz := 0.5 * z;
+    v := 1.0 - hz;
     return v + (((1.0 - v) - hz) + (z * r - x * y))
 }
 
 // tan(x + y) for |x| <= pi/4 when iy is 1, and -1/tan(x + y) when iy is -1.
 k_tan :: fn(x0: f64, y0: f64, iy: i32) -> f64 {
-    x := x0
-    y := y0
-    hx := high_word(x)
-    ix := hx & 0x7fffffff
-    big := ix >= 0x3FE59428
+    x := x0;
+    y := y0;
+    hx := high_word(x);
+    ix := hx & 0x7fffffff;
+    big := ix >= 0x3FE59428;
     if big {
         if hx < 0 {
-            x = -x
+            x = -x;
             y = -y
         }
-        x = (PIO4 - x) + (PIO4LO - y)
+        x = (PIO4 - x) + (PIO4LO - y);
         y = 0.0
     }
-    z := x * x
-    w := z * z
-    r := TAN_T1 + w * (TAN_T3 + w * (TAN_T5 + w * (TAN_T7 + w * (TAN_T9 + w * TAN_T11))))
-    v := z * (TAN_T2 + w * (TAN_T4 + w * (TAN_T6 + w * (TAN_T8 + w * (TAN_T10 + w * TAN_T12)))))
-    s := z * x
-    r = y + z * (s * (r + v) + y)
-    r += TAN_T0 * s
-    w = x + r
+    z := x * x;
+    w := z * z;
+    r := TAN_T1 + w * (TAN_T3 + w * (TAN_T5 + w * (TAN_T7 + w * (TAN_T9 + w * TAN_T11))));
+    v := z * (TAN_T2 + w * (TAN_T4 + w * (TAN_T6 + w * (TAN_T8 + w * (TAN_T10 + w * TAN_T12)))));
+    s := z * x;
+    r = y + z * (s * (r + v) + y);
+    r += TAN_T0 * s;
+    w = x + r;
     if big {
-        v = f64(iy)
-        sgn := f64(1 - ((hx >> 30) & 2))
+        v = f64(iy);
+        sgn := f64(1 - ((hx >> 30) & 2));
         return sgn * (v - 2.0 * (x - (w * w / (w + v) - r)))
     }
     if iy is 1 { return w }
     // -1/(x + r), computed accurately.
-    zz := clear_low(w)
-    vv := r - (zz - x)
-    a := -1.0 / w
-    t := clear_low(a)
-    ss := 1.0 + t * zz
+    zz := clear_low(w);
+    vv := r - (zz - x);
+    a := -1.0 / w;
+    t := clear_low(a);
+    ss := 1.0 + t * zz;
     return t + a * (ss + t * vv)
 }
 
@@ -133,65 +133,65 @@ usz :: fn(i: i32) -> usize => i.wrap(usize)
 // Reduces the 24-bit-chunked significand x[0..nx] * 2**e0 modulo pi/2.
 // Returns the quadrant (mod 8) and the reduced value as a head and a tail.
 kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
-    jk: i32 = 4
-    jp := jk
-    jx := nx - 1
-    jv := (e0 - 3) / 24
+    jk: i32 = 4;
+    jp := jk;
+    jx := nx - 1;
+    jv := (e0 - 3) / 24;
     if jv < 0 { jv = 0 }
-    q0 := e0 - 24 * (jv + 1)
+    q0 := e0 - 24 * (jv + 1);
 
     // f[0..=jx+jk] holds the needed chunks of 2/pi.
-    f: [20]f64 = [20]f64(fill: 0.0)
-    q: [20]f64 = [20]f64(fill: 0.0)
-    fq: [20]f64 = [20]f64(fill: 0.0)
-    iq: [20]i32 = [20]i32(fill: 0)
-    j := jv - jx
-    m := jx + jk
-    i := 0
+    f: [20]f64 = [20]f64(fill: 0.0);
+    q: [20]f64 = [20]f64(fill: 0.0);
+    fq: [20]f64 = [20]f64(fill: 0.0);
+    iq: [20]i32 = [20]i32(fill: 0);
+    j := jv - jx;
+    m := jx + jk;
+    i := 0;
     while i <= m {
-        f[usz(i)] = if j < 0 { 0.0 } else { f64(IPIO2[usz(j)]) }
-        i += 1
+        f[usz(i)] = if j < 0 { 0.0 } else { f64(IPIO2[usz(j)]) };
+        i += 1;
         j += 1
     }
     // q[i] = sum of x[j] * f[jx + i - j].
-    i = 0
+    i = 0;
     while i <= jk {
-        fw := 0.0
-        j = 0
+        fw := 0.0;
+        j = 0;
         while j <= jx {
-            fw += x[usz(j)] * f[usz(jx + i - j)]
+            fw += x[usz(j)] * f[usz(jx + i - j)];
             j += 1
         }
-        q[usz(i)] = fw
+        q[usz(i)] = fw;
         i += 1
     }
 
-    jz := jk
-    ih: i32 = 0
-    n: i32 = 0
-    z := 0.0
+    jz := jk;
+    ih: i32 = 0;
+    n: i32 = 0;
+    z := 0.0;
     while true {
         // Distill q[] into 24-bit integers iq[], most significant last.
-        i = 0
-        j = jz
-        z = q[usz(jz)]
+        i = 0;
+        j = jz;
+        z = q[usz(jz)];
         while j > 0 {
-            fw := f64((TWON24 * z).trunc(i32))
-            iq[usz(i)] = (z - TWO24 * fw).trunc(i32)
-            z = q[usz(j - 1)] + fw
-            i += 1
+            fw := f64((TWON24 * z).trunc(i32));
+            iq[usz(i)] = (z - TWO24 * fw).trunc(i32);
+            z = q[usz(j - 1)] + fw;
+            i += 1;
             j -= 1
         }
         // The integer part (mod 8) of the product gives the quadrant n.
-        z = scalbn(z, q0)
-        z -= 8.0 * floor(z * 0.125)
-        n = z.trunc(i32)
-        z -= f64(n)
-        ih = 0
+        z = scalbn(z, q0);
+        z -= 8.0 * floor(z * 0.125);
+        n = z.trunc(i32);
+        z -= f64(n);
+        ih = 0;
         if q0 > 0 {
-            i = shr(iq[usz(jz - 1)], 24 - q0)
-            n += i
-            iq[usz(jz - 1)] -= shl(i, 24 - q0)
+            i = shr(iq[usz(jz - 1)], 24 - q0);
+            n += i;
+            iq[usz(jz - 1)] -= shl(i, 24 - q0);
             ih = shr(iq[usz(jz - 1)], 23 - q0)
         } else if q0 is 0 {
             ih = shr(iq[usz(jz - 1)], 23)
@@ -200,14 +200,14 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
         }
         if ih > 0 {
             // The fraction is above 1/2: use 1 - fraction instead.
-            n += 1
-            carry: i32 = 0
-            i = 0
+            n += 1;
+            carry: i32 = 0;
+            i = 0;
             while i < jz {
-                j = iq[usz(i)]
+                j = iq[usz(i)];
                 if carry is 0 {
                     if j is not 0 {
-                        carry = 1
+                        carry = 1;
                         iq[usz(i)] = 0x1000000 - j
                     }
                 } else {
@@ -221,34 +221,34 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
                 iq[usz(jz - 1)] &= 0x3fffff
             }
             if ih is 2 {
-                z = 1.0 - z
+                z = 1.0 - z;
                 if carry is not 0 { z -= scalbn(1.0, q0) }
             }
         }
         // Too much cancellation: compute more terms and start over.
         if z is 0.0 {
-            j = 0
-            i = jz - 1
+            j = 0;
+            i = jz - 1;
             while i >= jk {
-                j |= iq[usz(i)]
+                j |= iq[usz(i)];
                 i -= 1
             }
             if j is 0 {
-                k: i32 = 1
+                k: i32 = 1;
                 while iq[usz(jk - k)] is 0 { k += 1 }
-                i = jz + 1
+                i = jz + 1;
                 while i <= jz + k {
-                    f[usz(jx + i)] = f64(IPIO2[usz(jv + i)])
-                    fw := 0.0
-                    j = 0
+                    f[usz(jx + i)] = f64(IPIO2[usz(jv + i)]);
+                    fw := 0.0;
+                    j = 0;
                     while j <= jx {
-                        fw += x[usz(j)] * f[usz(jx + i - j)]
+                        fw += x[usz(j)] * f[usz(jx + i - j)];
                         j += 1
                     }
-                    q[usz(i)] = fw
+                    q[usz(i)] = fw;
                     i += 1
                 }
-                jz += k
+                jz += k;
                 continue
             }
         }
@@ -257,19 +257,19 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
 
     // Chop off zero terms.
     if z is 0.0 {
-        jz -= 1
-        q0 -= 24
+        jz -= 1;
+        q0 -= 24;
         while iq[usz(jz)] is 0 {
-            jz -= 1
+            jz -= 1;
             q0 -= 24
         }
     } else {
-        z = scalbn(z, -q0)
+        z = scalbn(z, -q0);
         if z >= TWO24 {
-            fw := f64((TWON24 * z).trunc(i32))
-            iq[usz(jz)] = (z - TWO24 * fw).trunc(i32)
-            jz += 1
-            q0 += 24
+            fw := f64((TWON24 * z).trunc(i32));
+            iq[usz(jz)] = (z - TWO24 * fw).trunc(i32);
+            jz += 1;
+            q0 += 24;
             iq[usz(jz)] = fw.trunc(i32)
         } else {
             iq[usz(jz)] = z.trunc(i32)
@@ -277,96 +277,96 @@ kernel_rem_pio2 :: fn(x: [3]f64, e0: i32, nx: i32) -> (i32, f64, f64) {
     }
 
     // Convert the integer chunks back to floating point.
-    scale := scalbn(1.0, q0)
-    i = jz
+    scale := scalbn(1.0, q0);
+    i = jz;
     while i >= 0 {
-        q[usz(i)] = scale * f64(iq[usz(i)])
-        scale *= TWON24
+        q[usz(i)] = scale * f64(iq[usz(i)]);
+        scale *= TWON24;
         i -= 1
     }
 
     // fq[jz - i] = sum of PIO2_TABLE[k] * q[i + k].
-    i = jz
+    i = jz;
     while i >= 0 {
-        fw := 0.0
-        k := 0
+        fw := 0.0;
+        k := 0;
         while k <= jp and k <= jz - i {
-            fw += PIO2_TABLE[usz(k)] * q[usz(i + k)]
+            fw += PIO2_TABLE[usz(k)] * q[usz(i + k)];
             k += 1
         }
-        fq[usz(jz - i)] = fw
+        fq[usz(jz - i)] = fw;
         i -= 1
     }
 
     // Compress fq[] into a head and a tail.
-    sum := 0.0
-    i = jz
+    sum := 0.0;
+    i = jz;
     while i >= 0 {
-        sum += fq[usz(i)]
+        sum += fq[usz(i)];
         i -= 1
     }
-    y0 := if ih is 0 { sum } else { -sum }
-    tail := fq[0] - sum
-    i = 1
+    y0 := if ih is 0 { sum } else { -sum };
+    tail := fq[0] - sum;
+    i = 1;
     while i <= jz {
-        tail += fq[usz(i)]
+        tail += fq[usz(i)];
         i += 1
     }
-    y1 := if ih is 0 { tail } else { -tail }
+    y1 := if ih is 0 { tail } else { -tail };
     return (n & 7, y0, y1)
 }
 
 // Reduction for |x| between pi/4 and 2**20 * pi/2 (and near multiples of pi/2,
 // where cancellation requires the longer expansions).
 rem_pio2_medium :: fn(x: f64, ix: i32) -> (i32, f64, f64) {
-    fnn := (x * INVPIO2 + 0x1.8p52) - 0x1.8p52
-    n := fnn.trunc(i32)
-    r := x - fnn * PIO2_1
-    w := fnn * PIO2_1T
-    j := ix >> 20
-    y0 := r - w
-    i := j - ((high_word(y0) >> 20) & 0x7ff)
+    fnn := (x * INVPIO2 + 0x1.8p52) - 0x1.8p52;
+    n := fnn.trunc(i32);
+    r := x - fnn * PIO2_1;
+    w := fnn * PIO2_1T;
+    j := ix >> 20;
+    y0 := r - w;
+    i := j - ((high_word(y0) >> 20) & 0x7ff);
     if i > 16 {
         // Second iteration, good to 118 bits.
-        t := r
-        w = fnn * PIO2_2
-        r = t - w
-        w = fnn * PIO2_2T - ((t - r) - w)
-        y0 = r - w
-        i = j - ((high_word(y0) >> 20) & 0x7ff)
+        t := r;
+        w = fnn * PIO2_2;
+        r = t - w;
+        w = fnn * PIO2_2T - ((t - r) - w);
+        y0 = r - w;
+        i = j - ((high_word(y0) >> 20) & 0x7ff);
         if i > 49 {
             // Third iteration, good to 151 bits.
-            t = r
-            w = fnn * PIO2_3
-            r = t - w
-            w = fnn * PIO2_3T - ((t - r) - w)
+            t = r;
+            w = fnn * PIO2_3;
+            r = t - w;
+            w = fnn * PIO2_3T - ((t - r) - w);
             y0 = r - w
         }
     }
-    y1 := (r - y0) - w
+    y1 := (r - y0) - w;
     return (n, y0, y1)
 }
 
 // x - m*pi/2 for m = 1..4, to about 85 bits.
 rem_pio2_small :: fn(x: f64, hx: i32, m: i32) -> (i32, f64, f64) {
-    t := f64(m)
-    c1 := t * PIO2_1
-    c2 := t * PIO2_1T
+    t := f64(m);
+    c1 := t * PIO2_1;
+    c2 := t * PIO2_1T;
     if hx > 0 {
-        z := x - c1
-        y0 := z - c2
+        z := x - c1;
+        y0 := z - c2;
         return (m, y0, (z - y0) - c2)
     }
-    z := x + c1
-    y0 := z + c2
+    z := x + c1;
+    y0 := z + c2;
     return (-m, y0, (z - y0) + c2)
 }
 
 // Writes x = n*pi/2 + (y0 + y1) with |y0 + y1| <= pi/4 (roughly), returning
 // (n, y0, y1). The caller has handled |x| <= pi/4.
 rem_pio2 :: fn(x: f64) -> (i32, f64, f64) {
-    hx := high_word(x)
-    ix := hx & 0x7fffffff
+    hx := high_word(x);
+    ix := hx & 0x7fffffff;
     if ix <= 0x400f6a7a {
         if (ix & 0xfffff) is 0x921fb { return rem_pio2_medium(x, ix) }
         if ix <= 0x4002d97c { return rem_pio2_small(x, hx, 1) }
@@ -382,21 +382,21 @@ rem_pio2 :: fn(x: f64) -> (i32, f64, f64) {
     }
     if ix < 0x413921fb { return rem_pio2_medium(x, ix) }
     if ix >= 0x7ff00000 {
-        v := x - x
+        v := x - x;
         return (0, v, v)
     }
     // Large argument: split |x| into three 24-bit chunks and multiply with 2/pi.
-    e0 := (ix >> 20) - 1046
-    z := from_words(ix - shl(e0, 20), low_word(x))
-    tx: [3]f64 = [3]f64(fill: 0.0)
+    e0 := (ix >> 20) - 1046;
+    z := from_words(ix - shl(e0, 20), low_word(x));
+    tx: [3]f64 = [3]f64(fill: 0.0);
     for i in 0..2 {
-        tx[i] = f64(z.trunc(i32))
+        tx[i] = f64(z.trunc(i32));
         z = (z - tx[i]) * TWO24
     }
-    tx[2] = z
-    nx: i32 = 3
+    tx[2] = z;
+    nx: i32 = 3;
     while tx[usz(nx - 1)] is 0.0 { nx -= 1 }
-    r := kernel_rem_pio2(tx, e0, nx)
+    r := kernel_rem_pio2(tx, e0, nx);
     if hx < 0 { return (-r.0, -r.1, -r.2) }
     return r
 }
@@ -404,48 +404,48 @@ rem_pio2 :: fn(x: f64) -> (i32, f64, f64) {
 /// The sine of `x` (in radians). It is NaN for infinite `x`; the sign of zero
 /// is preserved. Accurate for every finite argument, however large.
 pub sin :: fn(x: f64) -> f64 {
-    ix := high_word(x) & 0x7fffffff
+    ix := high_word(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
         if ix < 0x3e500000 { return x }
         return k_sin(x, 0.0, 0)
     }
     if ix >= 0x7ff00000 { return x - x }
-    r := rem_pio2(x)
+    r := rem_pio2(x);
     return match r.0 & 3 {
-        0 => k_sin(r.1, r.2, 1)
-        1 => k_cos(r.1, r.2)
-        2 => -k_sin(r.1, r.2, 1)
-        _ => -k_cos(r.1, r.2)
+        0 => k_sin(r.1, r.2, 1),
+        1 => k_cos(r.1, r.2),
+        2 => -k_sin(r.1, r.2, 1),
+        _ => -k_cos(r.1, r.2),
     }
 }
 
 /// The cosine of `x` (in radians). It is NaN for infinite `x`. Accurate for
 /// every finite argument, however large.
 pub cos :: fn(x: f64) -> f64 {
-    ix := high_word(x) & 0x7fffffff
+    ix := high_word(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
         if ix < 0x3e46a09e { return 1.0 }
         return k_cos(x, 0.0)
     }
     if ix >= 0x7ff00000 { return x - x }
-    r := rem_pio2(x)
+    r := rem_pio2(x);
     return match r.0 & 3 {
-        0 => k_cos(r.1, r.2)
-        1 => -k_sin(r.1, r.2, 1)
-        2 => -k_cos(r.1, r.2)
-        _ => k_sin(r.1, r.2, 1)
+        0 => k_cos(r.1, r.2),
+        1 => -k_sin(r.1, r.2, 1),
+        2 => -k_cos(r.1, r.2),
+        _ => k_sin(r.1, r.2, 1),
     }
 }
 
 /// The tangent of `x` (in radians). It is NaN for infinite `x`; the sign of
 /// zero is preserved. Accurate for every finite argument, however large.
 pub tan :: fn(x: f64) -> f64 {
-    ix := high_word(x) & 0x7fffffff
+    ix := high_word(x) & 0x7fffffff;
     if ix <= 0x3fe921fb {
         if ix < 0x3e400000 { return x }
         return k_tan(x, 0.0, 1)
     }
     if ix >= 0x7ff00000 { return x - x }
-    r := rem_pio2(x)
+    r := rem_pio2(x);
     return k_tan(r.1, r.2, 1 - ((r.0 & 1) << 1))
 }

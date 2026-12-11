@@ -11,7 +11,7 @@
 //!
 //! Concurrent builds may compile the same object at once: each writes a file of its own and
 //! renames it into place, so a reader never sees a partial object.
-
+// syntax: revised
 arena :: import "std/arena"
 cgen :: import "../cgen"
 fs :: import "std/fs"
@@ -27,8 +27,8 @@ NS_PER_SECOND :: 1_000_000_000
 
 /// A 16-digit key for `parts`: the start of their SHA-256, each part preceded by its length.
 cache_key :: fn(parts: []const string) -> string needs Alloc {
-    buf := list(u8)
-    defer buf.deinit()
+    buf := list(u8);
+    defer buf.deinit();
     for p in parts { buf.write("{}:{}", p.len, p) }
     return pkg.sha256_hex(buf.items)[0..16]
 }
@@ -36,10 +36,10 @@ cache_key :: fn(parts: []const string) -> string needs Alloc {
 /// The first line of the output of `<compiler> --version` (all of its standard output), or
 /// `null` if the compiler cannot be run.
 compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
-    argv := list(string)
-    argv.extend(tc.cc)
-    argv.push("--version")
-    r := pkg.run(argv.items)
+    argv := list(string);
+    argv.extend(tc.cc);
+    argv.push("--version");
+    r := pkg.run(argv.items);
     if not r.ok { return null }
     return r.out
 }
@@ -49,41 +49,41 @@ compiler_version :: fn(tc: ^const pkg.Toolchain) -> ?string needs Alloc + Proc {
 /// compiler's `compiler_version`. `null` if there is no cache, no version, or the object
 /// cannot be made.
 runtime_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, source: string, prefix: string, compiler: ?string) -> ?string needs Alloc + Env + Fs + Proc + Rand {
-    dir := pkg.cache_dir() else return null
-    version := compiler else return null
-    key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..])
-    stem := str.format("{}-{}", prefix, key)
-    obj := load.join(dir, str.format("{}.o", stem))
+    dir := pkg.cache_dir() or return null;
+    version := compiler or return null;
+    key := cache_key([6]string("gammac", source, str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
+    stem := str.format("{}-{}", prefix, key);
+    obj := load.join(dir, str.format("{}.o", stem));
     if load.is_file(obj) {
         // Mark it as recently used, so the cache cleaner keeps it.
-        touch(obj)
+        touch(obj);
         return obj
     }
-    pkg.make_cache_dirs(dir) else return null
+    pkg.make_cache_dirs(dir) or return null;
     if adopt_object(source, dir, stem) { return obj }
     // The source stays next to the object (a debugger reads it); writing it is idempotent
     // but goes through a private file too, so a concurrent build never compiles a partial one.
-    c_file := load.join(dir, str.format("{}.c", stem))
+    c_file := load.join(dir, str.format("{}.c", stem));
     if not load.is_file(c_file) {
-        tmp := private_name(dir, stem, "c")
-        fs.write_all(tmp, source) else return null
-        keep_or_rename(tmp, c_file) else return null
+        tmp := private_name(dir, stem, "c");
+        fs.write_all(tmp, source) or return null;
+        keep_or_rename(tmp, c_file) or return null
     }
-    tmp := private_name(dir, stem, "o")
-    tail := [4]string("-c", "-o", tmp, c_file)
-    argv := pkg.command(tc, flags, tail[..])
+    tmp := private_name(dir, stem, "o");
+    tail := [4]string("-c", "-o", tmp, c_file);
+    argv := pkg.command(tc, flags, tail[..]);
     if not pkg.run(argv.items).ok {
-        _ = Fs.remove(tmp)
+        _ = Fs.remove(tmp);
         return null
     }
-    keep_or_rename(tmp, obj) else return null
+    keep_or_rename(tmp, obj) or return null;
     return obj
 }
 
 /// A file name in `dir` no other process or thread uses.
 private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
-    r: [8]u8 = ---
-    Rand.fill(r[..])
+    r: [8]u8 = ---;
+    Rand.fill(r[..]);
     return load.join(dir, str.format("{}.tmp-{}.{}", stem, pkg.hex(r[..]), ext))
 }
 
@@ -94,7 +94,7 @@ private_name :: fn(dir, stem, ext: string) -> string needs Alloc + Rand {
 /// replace one that is open, such as an object being linked).
 keep_or_rename :: fn(from, to: string) -> ?() needs Fs {
     if load.is_file(to) {
-        _ = Fs.remove(from)
+        _ = Fs.remove(from);
         return
     }
     return rename_or_remove(from, to)
@@ -105,11 +105,11 @@ keep_or_rename :: fn(from, to: string) -> ?() needs Fs {
 /// Windows cannot replace a file that another process has open. `null` if there is no
 /// `to`.
 rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
-    Fs.rename(from, to) else {
-        _ = Fs.remove(from)
+    Fs.rename(from, to) or {
+        _ = Fs.remove(from);
         if load.is_file(to) { return }
         return null
-    }
+    };
     return
 }
 
@@ -120,43 +120,43 @@ rename_or_remove :: fn(from, to: string) -> ?() needs Fs {
 /// the build that will look for it (`bootstrap/build.sh` does, with the seed); like the
 /// cache, it is used without any check.
 adopt_object :: fn(source, dir, stem: string) -> bool needs Alloc + Env + Fs + Rand {
-    ahead := Env.var("GAMMA_UNIT_OBJECTS") else return false
+    ahead := Env.var("GAMMA_UNIT_OBJECTS") or return false;
     if ahead.len is 0 { return false }
-    from := load.join(ahead, str.format("{}.o", pkg.sha256_hex(source)[0..16]))
+    from := load.join(ahead, str.format("{}.o", pkg.sha256_hex(source)[0..16]));
     if not load.is_file(from) { return false }
-    tmp := private_name(dir, stem, "o")
-    fs.copy(from, tmp) else {
-        _ = Fs.remove(tmp)
+    tmp := private_name(dir, stem, "o");
+    fs.copy(from, tmp) or {
+        _ = Fs.remove(tmp);
         return false
-    }
+    };
     return keep_or_rename(tmp, load.join(dir, str.format("{}.o", stem))) is not null
 }
 
 /// Sets the modification time of the cached file `p` to now, so the cache cleaner keeps it.
 /// (The standard library has no call for it, so the `touch` program does it.)
 touch :: fn(p: string) needs Alloc + Proc {
-    argv := [3]string("touch", "-c", p)
+    argv := [3]string("touch", "-c", p);
     _ = pkg.run(argv[..])
 }
 
 /// An executable in the cache of programs, with the time it was last used.
 CachedProgram :: struct {
-    modified: i64
-    path: string
+    modified: i64,
+    path: string,
 }
 
 /// Removes all but the most recently used `KEPT_PROGRAMS` executables in `dir`, sparing any
 /// used in the last ten minutes (another process may be about to run it), and the leftovers
 /// of builds that died, which are over an hour old.
 prune :: fn(dir: string) needs Alloc + Clock + Fs {
-    now := Clock.wall()
-    stale := now - 3600 * NS_PER_SECOND
-    progs := list(CachedProgram)
+    now := Clock.wall();
+    stale := now - 3600 * NS_PER_SECOND;
+    progs := list(CachedProgram);
     for r in fs.entries(dir) {
-        e := r else break
+        e := r or break;
         if not e.name.starts_with("prog-") { continue }
-        p := load.join(dir, e.name)
-        info := Fs.lstat(p) else continue
+        p := load.join(dir, e.name);
+        info := Fs.lstat(p) or continue;
         if str.contains(e.name, ".tmp-") {
             if info.modified < stale { _ = Fs.remove(p) }
             continue
@@ -165,17 +165,17 @@ prune :: fn(dir: string) needs Alloc + Clock + Fs {
     }
     if progs.len <= KEPT_PROGRAMS { return }
     // Oldest first, by time and then name.
-    n := progs.len
+    n := progs.len;
     for i in 1..n {
-        j := i
+        j := i;
         while j > 0 and (progs[j - 1].modified > progs[j].modified or (progs[j - 1].modified is progs[j].modified and progs[j - 1].path > progs[j].path)) {
-            tmp := progs[j - 1]
-            progs[j - 1] = progs[j]
-            progs[j] = tmp
+            tmp := progs[j - 1];
+            progs[j - 1] = progs[j];
+            progs[j] = tmp;
             j -= 1
         }
     }
-    recent := now - 600 * NS_PER_SECOND
+    recent := now - 600 * NS_PER_SECOND;
     for i in 0..(n - KEPT_PROGRAMS) {
         if progs[i].modified < recent { _ = Fs.remove(progs[i].path) }
     }
@@ -194,39 +194,39 @@ KEPT_UNITS :: 4000
 /// is no cache or no compiler version; `.Failed` (reported) if a unit does not compile.
 /// An object made ahead (`adopt_object`) is taken instead of compiling its unit.
 unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []const string, compiler: ?string, jobs: usize, line_paths: bool) -> UnitObjects needs Alloc + Clock + Env + Err + Fs + Proc + Rand + Sys {
-    dir := pkg.cache_dir() else return .NoCache
-    version := compiler else return .NoCache
-    pkg.make_cache_dirs(dir) else return .NoCache
-    cc := str.join(tc.cc, "\0")
-    cflags := str.join(tc.cflags, "\0")
-    fl := str.join(flags, "\0")
-    objects := list(string)
-    todo_c := list(string)
-    todo_c_final := list(string)
-    todo_tmp := list(string)
-    todo_obj := list(string)
-    day := Clock.wall() - 86400 * NS_PER_SECOND
+    dir := pkg.cache_dir() or return .NoCache;
+    version := compiler or return .NoCache;
+    pkg.make_cache_dirs(dir) or return .NoCache;
+    cc := str.join(tc.cc, "\0");
+    cflags := str.join(tc.cflags, "\0");
+    fl := str.join(flags, "\0");
+    objects := list(string);
+    todo_c := list(string);
+    todo_c_final := list(string);
+    todo_tmp := list(string);
+    todo_obj := list(string);
+    day := Clock.wall() - 86400 * NS_PER_SECOND;
     for src in sources {
-        key := cache_key([6]string("unit", src, cc, cflags, fl, version)[..])
-        stem := load.join(dir, str.format("unit-{}", key))
-        obj := str.format("{}.o", stem)
-        objects.push(obj)
-        if info := Fs.stat(obj) {
+        key := cache_key([6]string("unit", src, cc, cflags, fl, version)[..]);
+        stem := load.join(dir, str.format("unit-{}", key));
+        obj := str.format("{}.o", stem);
+        objects.push(obj);
+        if info! := Fs.stat(obj) {
             // Mark it as used now and then, so the pruning keeps it.
             if info.modified < day { touch(obj) }
             continue
         }
         // With `line_paths` the text compiled names its place in the cache: never made ahead.
         if not line_paths and adopt_object(src, dir, str.format("unit-{}", key)) { continue }
-        c_file := str.format("{}.c", stem)
-        text: string = if line_paths { cgen.resolve_lines(src, c_file) } else { src }
+        c_file := str.format("{}.c", stem);
+        text: string = if line_paths { cgen.resolve_lines(src, c_file) } else { src };
         // The compiler reads a private copy: a concurrent build of the same unit may be
         // replacing the cache's `.c` file, which Windows refuses while it is open.
-        tmp_c := private_name(dir, str.format("unit-{}", key), "c")
-        fs.write_all(tmp_c, text) else return .NoCache
-        todo_c.push(tmp_c)
-        todo_c_final.push(c_file)
-        todo_tmp.push(private_name(dir, str.format("unit-{}", key), "o"))
+        tmp_c := private_name(dir, str.format("unit-{}", key), "c");
+        fs.write_all(tmp_c, text) or return .NoCache;
+        todo_c.push(tmp_c);
+        todo_c_final.push(c_file);
+        todo_tmp.push(private_name(dir, str.format("unit-{}", key), "o"));
         todo_obj.push(obj)
     }
     if todo_c.len > 0 {
@@ -237,9 +237,9 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
         }
         for i, tmp in enumerate(todo_tmp.items) {
             // The source stays next to its object, for `#line` directives and debuggers.
-            _ = keep_or_rename(todo_c[i], todo_c_final[i])
-            keep_or_rename(tmp, todo_obj[i]) else {
-                eprint("gamma: cannot put {} in the cache\n", todo_obj[i])
+            _ = keep_or_rename(todo_c[i], todo_c_final[i]);
+            keep_or_rename(tmp, todo_obj[i]) or {
+                eprint("gamma: cannot put {} in the cache\n", todo_obj[i]);
                 return .Failed
             }
         }
@@ -249,23 +249,23 @@ unit_objects :: fn(tc: ^const pkg.Toolchain, flags: []const string, sources: []c
 }
 
 /// What `unit_objects` found.
-UnitObjects :: union {
-    Objects: []const string
-    NoCache
-    Failed
+UnitObjects :: enum {
+    Objects([]const string),
+    NoCache,
+    Failed,
 }
 
 /// Removes all but the most recently used `KEPT_UNITS` unit objects of `dir`, with their
 /// sources, and the leftovers of builds that died, which are over an hour old.
 prune_units :: fn(dir: string) needs Alloc + Clock + Fs {
-    now := Clock.wall()
-    stale := now - 3600 * NS_PER_SECOND
-    objs := list(CachedProgram)
+    now := Clock.wall();
+    stale := now - 3600 * NS_PER_SECOND;
+    objs := list(CachedProgram);
     for r in fs.entries(dir) {
-        e := r else break
+        e := r or break;
         if not e.name.starts_with("unit-") { continue }
-        p := load.join(dir, e.name)
-        info := Fs.lstat(p) else continue
+        p := load.join(dir, e.name);
+        info := Fs.lstat(p) or continue;
         if str.contains(e.name, ".tmp-") {
             if info.modified < stale { _ = Fs.remove(p) }
             continue
@@ -273,7 +273,7 @@ prune_units :: fn(dir: string) needs Alloc + Clock + Fs {
         if e.name.ends_with(".o") { objs.push(CachedProgram(modified: info.modified, path: p)) }
     }
     for o in units_to_prune(objs.items, now) {
-        _ = Fs.remove(o)
+        _ = Fs.remove(o);
         _ = Fs.remove(str.format("{}.c", o[0..o.len - 2]))
     }
 }
@@ -284,10 +284,10 @@ prune_units :: fn(dir: string) needs Alloc + Clock + Fs {
 /// found there (a build marks an object it uses when the object is older than a day, see
 /// `unit_objects`).
 units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Alloc {
-    out := list(string)
+    out := list(string);
     if objs.len <= KEPT_UNITS { return out.items }
-    objs.sort_by(fn(a, b: ^const CachedProgram) -> bool => a.modified < b.modified or (a.modified is b.modified and a.path < b.path))
-    recent := now - 86400 * NS_PER_SECOND
+    objs.sort_by(fn(a, b: ^const CachedProgram) -> bool => a.modified < b.modified or (a.modified is b.modified and a.path < b.path));
+    recent := now - 86400 * NS_PER_SECOND;
     for i in 0..(objs.len - KEPT_UNITS) {
         if objs[i].modified >= recent { break }
         out.push(objs[i].path)
@@ -296,17 +296,17 @@ units_to_prune :: fn(objs: []CachedProgram, now: i64) -> []const string needs Al
 }
 
 test "unit objects used in the last day are kept" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        now: i64 = 10 * 86400 * NS_PER_SECOND
-        objs := list(CachedProgram)
+        now: i64 = 10 * 86400 * NS_PER_SECOND;
+        objs := list(CachedProgram);
         // Two objects more than are kept: an old one, and the rest used just now.
-        objs.push(CachedProgram(modified: 0, path: "old.o"))
+        objs.push(CachedProgram(modified: 0, path: "old.o"));
         for i in 0..(KEPT_UNITS + 1) { objs.push(CachedProgram(modified: now - i64(i), path: "new.o")) }
-        pruned := units_to_prune(objs.items, now)
-        expect_eq(pruned.len, 1)
-        expect_eq(pruned[0], "old.o")
+        pruned := units_to_prune(objs.items, now);
+        expect_eq(pruned.len, 1);
+        expect_eq(pruned[0], "old.o");
         expect_eq(units_to_prune(objs[0..KEPT_UNITS], now).len, 0)
     }
 }
@@ -314,54 +314,54 @@ test "unit objects used in the last day are kept" {
 test "a cached file that cannot be replaced but is there is used" {
     // A rename that fails stands for Windows refusing to replace a file another process has
     // open: what a concurrent build put there is used.
-    ok(fs.write_all("/unit-1.o", "object"))
-    expect(rename_or_remove("/missing.tmp", "/unit-1.o") is not null)
-    expect(rename_or_remove("/missing.tmp", "/unit-2.o") is null)
+    ok(fs.write_all("/unit-1.o", "object"));
+    expect(rename_or_remove("/missing.tmp", "/unit-1.o") is not null);
+    expect(rename_or_remove("/missing.tmp", "/unit-2.o") is null);
     // A rename that works replaces the file.
-    ok(fs.write_all("/unit-1.o.tmp", "new"))
-    expect(rename_or_remove("/unit-1.o.tmp", "/unit-1.o") is not null)
+    ok(fs.write_all("/unit-1.o.tmp", "new"));
+    expect(rename_or_remove("/unit-1.o.tmp", "/unit-1.o") is not null);
     expect(not load.is_file("/unit-1.o.tmp"))
 }
 
 test "a file named after its contents that is there already is kept" {
-    ok(fs.write_all("/unit-4.o", "object"))
-    ok(fs.write_all("/unit-4.o.tmp", "copy"))
-    expect(keep_or_rename("/unit-4.o.tmp", "/unit-4.o") is not null)
-    expect(not load.is_file("/unit-4.o.tmp"))
-    kept := ok(fs.read_all("/unit-4.o"))
-    defer free(kept)
-    expect_eq(string(kept), "object")
+    ok(fs.write_all("/unit-4.o", "object"));
+    ok(fs.write_all("/unit-4.o.tmp", "copy"));
+    expect(keep_or_rename("/unit-4.o.tmp", "/unit-4.o") is not null);
+    expect(not load.is_file("/unit-4.o.tmp"));
+    kept := ok(fs.read_all("/unit-4.o"));
+    defer free(kept);
+    expect_eq(string(kept), "object");
     // A new one is renamed into place.
-    ok(fs.write_all("/unit-5.o.tmp", "fifth"))
-    expect(keep_or_rename("/unit-5.o.tmp", "/unit-5.o") is not null)
-    expect(not load.is_file("/unit-5.o.tmp"))
-    fifth := ok(fs.read_all("/unit-5.o"))
-    defer free(fifth)
+    ok(fs.write_all("/unit-5.o.tmp", "fifth"));
+    expect(keep_or_rename("/unit-5.o.tmp", "/unit-5.o") is not null);
+    expect(not load.is_file("/unit-5.o.tmp"));
+    fifth := ok(fs.read_all("/unit-5.o"));
+    defer free(fifth);
     expect_eq(string(fifth), "fifth")
 }
 
 /// Whether `version`, a compiler's `compiler_version`, is that of gcc (which clang's is
 /// not, though clang accepts most of gcc's options).
 is_gcc :: fn(version: ?string) -> bool {
-    v := version else return false
+    v := version or return false;
     return str.contains(v, "Free Software Foundation") and not str.contains(v, "clang")
 }
 
 /// Whether the compiler whose `compiler_version` is `version` is Clang (Apple's included).
 is_clang :: fn(version: ?string) -> bool {
-    v := version else return false
+    v := version or return false;
     return str.contains(v, "clang version")
 }
 
 test "gcc and Clang are told apart by their versions" {
-    expect(is_gcc("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"))
-    expect(is_gcc("x86_64-w64-mingw32-gcc (GCC) 12-win32\nCopyright (C) 2022 Free Software Foundation, Inc.\n"))
-    expect(not is_gcc("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"))
-    expect(not is_gcc("Apple clang version 15.0.0 (clang-1500.3.9.4)\n"))
-    expect(not is_gcc(null))
-    expect(is_clang("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"))
-    expect(is_clang("Apple clang version 15.0.0 (clang-1500.3.9.4)\n"))
-    expect(not is_clang("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"))
+    expect(is_gcc("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"));
+    expect(is_gcc("x86_64-w64-mingw32-gcc (GCC) 12-win32\nCopyright (C) 2022 Free Software Foundation, Inc.\n"));
+    expect(not is_gcc("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"));
+    expect(not is_gcc("Apple clang version 15.0.0 (clang-1500.3.9.4)\n"));
+    expect(not is_gcc(null));
+    expect(is_clang("Ubuntu clang version 18.1.3 (1ubuntu1)\nTarget: x86_64-pc-linux-gnu\n"));
+    expect(is_clang("Apple clang version 15.0.0 (clang-1500.3.9.4)\n"));
+    expect(not is_clang("cc (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0\nCopyright (C) 2023 Free Software Foundation, Inc.\n"));
     expect(not is_clang(null))
 }
 
@@ -371,22 +371,22 @@ test "gcc and Clang are told apart by their versions" {
 /// the build links: each object from the cache (see `package_object`), or, without one,
 /// compiled next to `exe` for this build alone (`pkg.remove_objects` removes those).
 package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: string, debug, debug_info: bool) -> string!pkg.Link needs Alloc + Clock + Env + Fs + Proc + Rand {
-    link := pkg.no_link()
-    link.libs = extras.libs.items
-    link.lib_dirs = extras.lib_dirs.items
-    version: ?string = if extras.sources.len > 0 { compiler_version(tc) } else { null }
+    link := pkg.no_link();
+    link.libs = extras.libs.items;
+    link.lib_dirs = extras.lib_dirs.items;
+    version: ?string = if extras.sources.len > 0 { compiler_version(tc) } else { null };
     for i, src in enumerate(extras.sources.items) {
-        flags := pkg.object_flags(debug, debug_info, &src)
-        if obj := package_object(tc, flags.items, &src, version) {
-            link.objects.push(obj)
+        flags := pkg.object_flags(debug, debug_info, &src);
+        if obj? := package_object(tc, flags.items, &src, version) {
+            link.objects.push(obj);
             continue
         }
-        obj := pkg.temporary_object(exe, i)
-        pkg.compile_source(tc, &src, obj, flags.items) else e => {
-            pkg.remove_objects(&link)
+        obj := pkg.temporary_object(exe, i);
+        pkg.compile_source(tc, &src, obj, flags.items) or e => {
+            pkg.remove_objects(&link);
             return !e
-        }
-        link.objects.push(obj)
+        };
+        link.objects.push(obj);
         link.temporary.push(obj)
     }
     return link
@@ -400,53 +400,53 @@ package_link :: fn(extras: ^const pkg.Extras, tc: ^const pkg.Toolchain, exe: str
 /// read (the headers too, from the compiler's `-MD` output) with a hash of its text, and the
 /// object is used only while they all still have that text.
 package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^const pkg.CSource, compiler: ?string) -> ?string needs Alloc + Clock + Env + Fs + Proc + Rand {
-    base := pkg.cache_dir() else return null
-    version := compiler else return null
-    text := fs.read_all(src.path) else return null
-    dir := load.join(base, "native")
-    key := cache_key([7]string("package", src.path, string(text), str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..])
-    stem := str.format("obj-{}", key)
-    obj := load.join(dir, str.format("{}.o", stem))
-    deps := load.join(dir, str.format("{}.deps", stem))
-    if info := Fs.stat(obj) {
+    base := pkg.cache_dir() or return null;
+    version := compiler or return null;
+    text := fs.read_all(src.path) or return null;
+    dir := load.join(base, "native");
+    key := cache_key([7]string("package", src.path, string(text), str.join(tc.cc, "\0"), str.join(tc.cflags, "\0"), str.join(flags, "\0"), version)[..]);
+    stem := str.format("obj-{}", key);
+    obj := load.join(dir, str.format("{}.o", stem));
+    deps := load.join(dir, str.format("{}.deps", stem));
+    if info! := Fs.stat(obj) {
         if deps_current(deps) {
             // Mark it as used now and then, so the cache cleaner keeps it.
             if info.modified < Clock.wall() - 86400 * NS_PER_SECOND {
-                touch(obj)
+                touch(obj);
                 touch(deps)
             }
             return obj
         }
     }
-    pkg.make_cache_dirs(dir) else return null
-    tmp_o := private_name(dir, stem, "o")
-    tmp_d := private_name(dir, stem, "d")
-    defer _ = Fs.remove(tmp_d)
-    tail := [7]string("-MD", "-MF", tmp_d, "-c", "-o", tmp_o, src.path)
+    pkg.make_cache_dirs(dir) or return null;
+    tmp_o := private_name(dir, stem, "o");
+    tmp_d := private_name(dir, stem, "d");
+    defer _ = Fs.remove(tmp_d);
+    tail := [7]string("-MD", "-MF", tmp_d, "-c", "-o", tmp_o, src.path);
     if not pkg.run(pkg.command(tc, flags, tail[..]).items).ok {
-        _ = Fs.remove(tmp_o)
+        _ = Fs.remove(tmp_o);
         return null
     }
-    manifest := (fs.read_all(tmp_d) else null) else {
-        _ = Fs.remove(tmp_o)
+    manifest := (fs.read_all(tmp_d) or null) or {
+        _ = Fs.remove(tmp_o);
         return null
-    }
-    listing := deps_listing(string(manifest)) else {
-        _ = Fs.remove(tmp_o)
+    };
+    listing := deps_listing(string(manifest)) or {
+        _ = Fs.remove(tmp_o);
         return null
-    }
-    tmp_m := private_name(dir, stem, "deps")
-    fs.write_all(tmp_m, listing) else {
-        _ = Fs.remove(tmp_o)
-        _ = Fs.remove(tmp_m)
+    };
+    tmp_m := private_name(dir, stem, "deps");
+    fs.write_all(tmp_m, listing) or {
+        _ = Fs.remove(tmp_o);
+        _ = Fs.remove(tmp_m);
         return null
-    }
+    };
     // The object first: an object without its listing is never used.
-    rename_or_remove(tmp_o, obj) else {
-        _ = Fs.remove(tmp_m)
+    rename_or_remove(tmp_o, obj) or {
+        _ = Fs.remove(tmp_m);
         return null
-    }
-    rename_or_remove(tmp_m, deps) else return null
+    };
+    rename_or_remove(tmp_m, deps) or return null;
     return obj
 }
 
@@ -454,9 +454,9 @@ package_object :: fn(tc: ^const pkg.Toolchain, flags: []const string, src: ^cons
 /// line per prerequisite, the hash of its text and its path. `null` if a file cannot be
 /// read.
 deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
-    out := list(u8)
+    out := list(u8);
     for p in make_prerequisites(rule) {
-        text := fs.read_all(p) else return null
+        text := fs.read_all(p) or return null;
         out.write("{} {}\n", pkg.sha256_hex(text)[0..16], p)
     }
     return out.items
@@ -464,11 +464,11 @@ deps_listing :: fn(rule: string) -> ?[]u8 needs Alloc + Fs {
 
 /// Whether every file of the listing `path` still has the text it had.
 deps_current :: fn(path: string) -> bool needs Alloc + Fs {
-    listing := fs.read_all(path) else return false
+    listing := fs.read_all(path) or return false;
     for line in str.lines(string(listing)) {
         if line.len is 0 { continue }
-        split := str.split_once(line, " ") else return false
-        text := fs.read_all(split.after) else return false
+        split := str.split_once(line, " ") or return false;
+        text := fs.read_all(split.after) or return false;
         if pkg.sha256_hex(text)[0..16] is not split.before { return false }
     }
     return true
@@ -478,32 +478,32 @@ deps_current :: fn(path: string) -> bool needs Alloc + Fs {
 /// one that ends with `:` (the target), where a backslash before a line break continues the
 /// line, and before a space or `#` makes it part of the word; `$$` is `$`.
 make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
-    words := list(string)
-    word := list(u8)
-    in_target := true
-    i: usize = 0
+    words := list(string);
+    word := list(u8);
+    in_target := true;
+    i: usize = 0;
     while i <= rule.len {
-        c: u8 = if i < rule.len { rule[i] } else { ' ' }
-        i += 1
+        c: u8 = if i < rule.len { rule[i] } else { ' ' };
+        i += 1;
         if c is '\\' and i < rule.len {
-            n := rule[i]
+            n := rule[i];
             if n is '\n' or (n is '\r' and i + 1 < rule.len and rule[i + 1] is '\n') {
-                i += if n is '\r' { 2 } else { 1 }
+                i += if n is '\r' { 2 } else { 1 };
                 c = ' '
             } else if n in (' ', '#', '\\') {
-                word.push(n)
-                i += 1
+                word.push(n);
+                i += 1;
                 continue
             }
         } else if c is '$' and i < rule.len and rule[i] is '$' {
-            word.push('$')
-            i += 1
+            word.push('$');
+            i += 1;
             continue
         }
         if c in (' ', '\t', '\n', '\r') {
             if word.len > 0 {
-                w := dupe(word.items)
-                word.clear()
+                w := dupe(word.items);
+                word.clear();
                 if in_target {
                     if w.ends_with(":") { in_target = false }
                 } else {
@@ -518,17 +518,17 @@ make_prerequisites :: fn(rule: string) -> List(string) needs Alloc {
 }
 
 test "make prerequisites" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        words := make_prerequisites("x.o: a.c inc/a.h \\\n  b\\ c.h $$d.h\n")
-        expect_eq(words.len, 4)
-        expect_eq(words[0], "a.c")
-        expect_eq(words[1], "inc/a.h")
-        expect_eq(words[2], "b c.h")
-        expect_eq(words[3], "$d.h")
-        win := make_prerequisites("C:/t/x.o: C:/src/a.c \\\r\n C:/inc/a.h\r\n")
-        expect_eq(win.len, 2)
+        words := make_prerequisites("x.o: a.c inc/a.h \\\n  b\\ c.h $$d.h\n");
+        expect_eq(words.len, 4);
+        expect_eq(words[0], "a.c");
+        expect_eq(words[1], "inc/a.h");
+        expect_eq(words[2], "b c.h");
+        expect_eq(words[3], "$d.h");
+        win := make_prerequisites("C:/t/x.o: C:/src/a.c \\\r\n C:/inc/a.h\r\n");
+        expect_eq(win.len, 2);
         expect_eq(win[1], "C:/inc/a.h")
     }
 }

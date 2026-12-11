@@ -61,7 +61,7 @@ Prints styled text, or plain text when disabled.
 ### `Color`
 
 ```gamma
-Color :: union {
+Color :: enum {
     Black
     Red
     Green
@@ -78,8 +78,8 @@ Color :: union {
     BrightMagenta
     BrightCyan
     BrightWhite
-    Index: u8
-    Rgb: (r: u8, g: u8, b: u8)
+    Index(u8)
+    Rgb(r: u8, g: u8, b: u8)
 }
 ```
 

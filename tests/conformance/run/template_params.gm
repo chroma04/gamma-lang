@@ -3,8 +3,8 @@ str :: import "std/str"
 GREETING :: "hello, {}!\n"
 
 log :: fn(A: type, level: string, const template: string, args: ..A) needs Out {
-    print("[{}] ", level)
-    print(template, ..args)
+    print("[{}] ", level);
+    print(template, ..args);
     print("\n")
 }
 
@@ -13,12 +13,13 @@ format_into :: fn(A: type, b: ^str.Builder, const template: string, args: ..A) {
 }
 
 main :: fn() needs Out {
-    log("info", "started")
-    log("warn", "disk {}% full", 93)
-    log("error", "{} failed after {} tries", "upload", 3)
-    print(GREETING, "world")
-    buf: [64]u8 = ---
-    b := str.builder(buf[..])
-    format_into(&b, "{}+{}={}", 1, 2, 3)
+    log("info", "started");
+    log("warn", "disk {}% full", 93);
+    log("error", "{} failed after {} tries", "upload", 3);
+    print(GREETING, "world");
+    buf: [64]u8 = ---;
+    b := str.builder(buf[..]);
+    format_into(&b, "{}+{}={}", 1, 2, 3);
     print("{}\n", b.str())
 }
+// syntax: revised

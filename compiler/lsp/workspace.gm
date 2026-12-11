@@ -6,42 +6,42 @@
 //! analyzed too, and what is kept of each analysis is a `ModuleFacts`: plain data keyed by
 //! file path. A module's facts are reused while the files its analysis read (and the lists
 //! of files of their directories) are unchanged.
-
+// syntax: revised
 /// A place in a file, by path and byte offsets.
 pub Loc :: struct {
-    path: string
-    lo: u32
-    hi: u32
+    path: string,
+    lo: u32,
+    hi: u32,
 }
 
 /// The order of paths: name by name, as `Path` compares components.
 path_less :: fn(a, b: string) -> bool {
-    i: usize = 0
-    j: usize = 0
+    i: usize = 0;
+    j: usize = 0;
     while true {
         // The next name of each, skipping empty names and `.`.
-        ai := next_name(a, &i)
-        bj := next_name(b, &j)
+        ai := next_name(a, &i);
+        bj := next_name(b, &j);
         if ai is null { return bj is not null }
         if bj is null { return false }
-        x := ai else ""
-        y := bj else ""
+        x := ai or "";
+        y := bj or "";
         if x is not y { return x < y }
     }
 }
 
 next_name :: fn(p: string, at: ^usize) -> ?string {
     while at^ < p.len {
-        start := at^
+        start := at^;
         // A leading `/` is the root: it sorts before every name.
         if start is 0 and p[0] is '/' {
-            at^ = 1
+            at^ = 1;
             return "/"
         }
-        end := start
+        end := start;
         while end < p.len and p[end] is not '/' { end += 1 }
-        at^ = end + 1
-        name := p[start..end]
+        at^ = end + 1;
+        name := p[start..end];
         if name.len > 0 and name is not "." { return name }
     }
     return null
@@ -59,46 +59,46 @@ loc_key :: fn(l: Loc) -> string needs Alloc => str.format("{}:{}:{}", l.path, l.
 
 /// A local name and the offsets where it is visible.
 pub LocalName :: struct {
-    label: string
-    def: Loc
-    from: u32
-    to: u32
+    label: string,
+    def: Loc,
+    from: u32,
+    to: u32,
 }
 
 pub RefPair :: struct {
-    from: Loc
-    to: Loc
+    from: Loc,
+    to: Loc,
 }
 
 pub TextEntry :: struct {
-    path: string
-    text: string
+    path: string,
+    text: string,
 }
 
 /// What requests need to know of one analyzed module.
 pub ModuleFacts :: struct {
-    arena: ^arena.Arena
-    dir: string
+    arena: ^arena.Arena,
+    dir: string,
     /// Uses (in the module's own files) of declarations anywhere.
-    refs: List(RefPair)
+    refs: List(RefPair),
     /// The text of each of the module's files.
-    texts: List(TextEntry)
-    locals: List(LocalName)
+    texts: List(TextEntry),
+    locals: List(LocalName),
     /// For each declared name (a top-level declaration, field, variant, …), the names
     /// declared in the same place.
-    siblings: hash_map.HashMap(string, []string)
+    siblings: hash_map.HashMap(string, []string),
     /// The names declared at the top level of the module.
-    top_level: hash_map.HashMap(string, bool)
+    top_level: hash_map.HashMap(string, bool),
 }
 
 loc_of :: fn(a: ^Analysis, span: source.Span) -> ?Loc needs Alloc + Fs {
-    p := a.real_path(span.file) else return null
+    p := a.real_path(span.file) or return null;
     return Loc(path: p, lo: span.lo, hi: span.hi)
 }
 
 /// What is kept of the analysis of module directory `dir`.
 facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
-    ar := new(arena.new())
+    ar := new(arena.new());
     with ar.allocator() {
         facts := new(ModuleFacts(
             arena: ar,
@@ -108,30 +108,30 @@ facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
             locals: list(LocalName),
             siblings: hash_map.hash_map(string, []string),
             top_level: hash_map.hash_map(string, bool),
-        ))
+        ));
         for kv in a.files.entries() {
             if dir_of(kv.key) is dir {
                 facts.texts.push(TextEntry(path: dupe(kv.key), text: dupe(a.source_text(kv.value))))
             }
         }
         for r in a.index.refs {
-            from := loc_of(a, r.from) else continue
-            to := loc_of(a, r.to) else continue
+            from := loc_of(a, r.from) or continue;
+            to := loc_of(a, r.to) or continue;
             if dir_of(from.path) is dir { facts.refs.push(RefPair(from: from, to: to)) }
         }
         for s in a.index.scopes {
-            def := loc_of(a, s.def) else continue
+            def := loc_of(a, s.def) or continue;
             if dir_of(def.path) is dir {
                 facts.locals.push(LocalName(label: dupe(s.item.label), def: def, from: s.from, to: s.to))
             }
         }
-        top := list(string)
+        top := list(string);
         for o in a.index.outlines {
             for i in 0..o.symbols.len { top.push(dupe(o.symbols[i].name)) }
         }
         for n in top { facts.top_level.put(n, true) }
         for o in a.index.outlines {
-            path := a.real_path(o.file) else continue
+            path := a.real_path(o.file) or continue;
             facts.add_siblings(path, o.symbols, top.items)
         }
         return facts
@@ -140,10 +140,10 @@ facts_of :: fn(a: ^Analysis, dir: string) -> ^ModuleFacts needs Alloc + Fs {
 
 add_siblings :: fn(f: ^ModuleFacts, path: string, syms: []const ide.DocSymbol, group: []string) needs Alloc {
     for i in 0..syms.len {
-        s := &syms[i]
-        loc := Loc(path: path, lo: s.name_span.lo, hi: s.name_span.hi)
-        f.siblings.put(loc_key(loc), group)
-        names := list(string)
+        s := &syms[i];
+        loc := Loc(path: path, lo: s.name_span.lo, hi: s.name_span.hi);
+        f.siblings.put(loc_key(loc), group);
+        names := list(string);
         for j in 0..s.children.len { names.push(dupe(s.children[j].name)) }
         f.add_siblings(path, s.children, names.items)
     }
@@ -159,15 +159,15 @@ text_in :: fn(f: ^const ModuleFacts, path: string) -> ?string {
 
 /// Releases the memory of the facts.
 release_facts :: fn(f: ^ModuleFacts) needs Alloc {
-    ar := f.arena
-    ar.deinit()
+    ar := f.arena;
+    ar.deinit();
     destroy(ar)
 }
 
 // --- hashing the files a module read ---
 
 fnv :: fn(h_in: u64, bytes: []const u8) -> u64 {
-    h := h_in
+    h := h_in;
     for b in bytes { h = (h ~ u64(b)) *% 0x100000001b3 }
     return h
 }
@@ -175,16 +175,16 @@ fnv :: fn(h_in: u64, bytes: []const u8) -> u64 {
 /// A hash of the files of the module directories `dirs` (their lists of files and
 /// contents, the buffers standing in for the files on disk).
 stamp :: fn(dirs: []const string, overlays: []const load.Overlay) -> u64 needs Alloc + Fs {
-    h: u64 = 0xcbf29ce484222325
+    h: u64 = 0xcbf29ce484222325;
     for dir in dirs {
-        h = fnv(h, dir)
-        names := module_files_in(dir, overlays)
-        names.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
+        h = fnv(h, dir);
+        names := module_files_in(dir, overlays);
+        names.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
         for f in names {
-            h = fnv(h, f)
-            if t := load.overlay_text(overlays, f) {
+            h = fnv(h, f);
+            if t? := load.overlay_text(overlays, f) {
                 h = fnv(h, t)
-            } else if bytes := fs.read_all(f) {
+            } else if bytes! := fs.read_all(f) {
                 h = fnv(h, bytes)
             }
         }
@@ -193,14 +193,14 @@ stamp :: fn(dirs: []const string, overlays: []const load.Overlay) -> u64 needs A
 }
 
 Entry :: struct {
-    facts: ^ModuleFacts
+    facts: ^ModuleFacts,
     /// The directories whose files the analysis read, and their stamp.
-    dirs: []string
-    stamp: u64
+    dirs: []string,
+    stamp: u64,
 }
 
 pub Workspace :: struct {
-    cache: hash_map.HashMap(string, Entry)
+    cache: hash_map.HashMap(string, Entry),
 }
 
 workspace :: fn() -> Workspace needs Alloc => Workspace(cache: hash_map.hash_map(string, Entry))
@@ -208,20 +208,20 @@ workspace :: fn() -> Workspace needs Alloc => Workspace(cache: hash_map.hash_map
 /// The `.gm` files of module directory `dir`, counting the open buffers (`overlays`) that
 /// stand in a file of that directory.
 module_files_in :: fn(dir: string, overlays: []const load.Overlay) -> List(string) needs Alloc + Fs {
-    return load.module_files_with(dir, overlays) else list(string)
+    return load.module_files_with(dir, overlays) or list(string)
 }
 
 /// The most module directories looked at; larger trees are not searched further.
 MAX_DIRS :: 4000
 
 find_module_dirs :: fn(root: string, out: ^List(string)) needs Alloc + Fs {
-    has_gm := false
-    subdirs := list(string)
+    has_gm := false;
+    subdirs := list(string);
     for r in fs.entries(root) {
-        e := r else break
-        p := load.join(root, e.name)
-        is_directory := false
-        if info := Fs.stat(p) { is_directory = info.kind is .Dir }
+        e := r or break;
+        p := load.join(root, e.name);
+        is_directory := false;
+        if info! := Fs.stat(p) { is_directory = info.kind is .Dir }
         if is_directory {
             if not load.skipped_dir(e.name) { subdirs.push(p) }
         } else if e.name.len > 3 and e.name.ends_with(".gm") {
@@ -229,7 +229,7 @@ find_module_dirs :: fn(root: string, out: ^List(string)) needs Alloc + Fs {
         }
     }
     if has_gm { out.push(load.canonical_path(root)) }
-    subdirs.items.sort_by(fn(x, y: ^const string) -> bool => x^ < y^)
+    subdirs.items.sort_by(fn(x, y: ^const string) -> bool => x^ < y^);
     for d in subdirs {
         if out.len >= MAX_DIRS { return }
         find_module_dirs(d, out)
@@ -238,17 +238,17 @@ find_module_dirs :: fn(root: string, out: ^List(string)) needs Alloc + Fs {
 
 /// The root directory of the package that contains module directory `dir`: the nearest
 /// directory with a `gamma.toml`, or `dir` itself.
-package_root :: fn(dir: string) -> string needs Alloc + Fs => load.find_package_root(dir) else dir
+package_root :: fn(dir: string) -> string needs Alloc + Fs => load.find_package_root(dir) or dir
 
 /// The roots of the packages that a package at `root` depends on by path, transitively.
 path_dependencies :: fn(root: string, seen: ^List(string)) needs Alloc + Fs {
-    body := fs.read_all(load.join(root, "gamma.toml")) else return
-    manifest := load.parse_manifest(body) else return
+    body := fs.read_all(load.join(root, "gamma.toml")) or return;
+    manifest := load.parse_manifest(body) or return;
     for dep in manifest.deps {
         if .Path(p) := dep.source {
-            d := load.canonical_path(load.join(root, p))
+            d := load.canonical_path(load.join(root, p));
             if d not in seen {
-                seen.push(d)
+                seen.push(d);
                 path_dependencies(d, seen)
             }
         }
@@ -258,43 +258,43 @@ path_dependencies :: fn(root: string, seen: ^List(string)) needs Alloc + Fs {
 /// The roots of the package containing `dir` and of its path dependencies; the package's
 /// own root is first.
 package_roots :: fn(dir: string) -> List(string) needs Alloc + Fs {
-    root := load.canonical_path(package_root(dir))
-    roots := list(string)
-    roots.push(root)
-    path_dependencies(root, &roots)
+    root := load.canonical_path(package_root(dir));
+    roots := list(string);
+    roots.push(root);
+    path_dependencies(root, &roots);
     return roots
 }
 
 /// The module directories of the packages rooted at `roots`, including directories that
 /// so far exist only as unsaved buffers.
 module_dirs :: fn(roots: []const string, overlays: []const load.Overlay) -> List(string) needs Alloc + Fs {
-    dirs := list(string)
+    dirs := list(string);
     for r in roots { find_module_dirs(r, &dirs) }
     for o in overlays {
-        d := load.parent(o.path) else continue
-        under := false
+        d := load.parent(o.path) or continue;
+        under := false;
         for r in roots {
             if load.starts_with(d, r) { under = true }
         }
         if not under { continue }
-        skip := false
+        skip := false;
         for name in load.split(d).names {
             if load.skipped_dir(name) { skip = true }
         }
         if skip or d in dirs { continue }
         dirs.push(d)
     }
-    dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
-    dirs.truncate(dirs.items.dedup())
+    dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
+    dirs.truncate(dirs.items.dedup());
     return dirs
 }
 
 /// Whether some file of module directory `dir` mentions `name`.
 mentions :: fn(dir: string, name: string, overlays: []const load.Overlay) -> bool needs Alloc + Fs {
     for f in module_files_in(dir, overlays) {
-        if t := load.overlay_text(overlays, f) {
+        if t? := load.overlay_text(overlays, f) {
             if str.contains(t, name) { return true }
-        } else if bytes := fs.read_all(f) {
+        } else if bytes! := fs.read_all(f) {
             if str.contains(bytes, name) { return true }
         }
     }
@@ -303,64 +303,64 @@ mentions :: fn(dir: string, name: string, overlays: []const load.Overlay) -> boo
 
 /// The facts of the module in `dir`, analyzed now unless the cached ones are still valid.
 facts :: fn(ws: ^Workspace, dir: string, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
-    if e := ws.cache.get(dir) {
+    if e? := ws.cache.get(dir) {
         if stamp(e.dirs, overlays) is e.stamp { return e.facts }
     }
-    primary: ?string = null
+    primary: ?string = null;
     for f in module_files_in(dir, overlays) {
-        if p := primary {
+        if p? := primary {
             if path_less(f, p) { primary = f }
         } else {
             primary = f
         }
     }
-    main := load.join(dir, "main.gm")
-    a := check_module(dir, overlays, load.canonical_path(primary else main))
-    result := ws.store(dir, a, overlays)
-    release(a)
+    main := load.join(dir, "main.gm");
+    a := check_module(dir, overlays, load.canonical_path(primary or main));
+    result := ws.store(dir, a, overlays);
+    release(a);
     return result
 }
 
 /// Keeps the facts of an analysis of the module in `dir` that is current.
 store :: fn(ws: ^Workspace, dir: string, a: ^Analysis, overlays: []const load.Overlay) -> ^ModuleFacts needs Alloc + Env + Fs {
-    f := facts_of(a, dir)
+    f := facts_of(a, dir);
     // The standard library is taken to stay as it is.
-    std := load.canonical_path(driver.std_root())
-    dirs := list(string)
+    std := load.canonical_path(driver.std_root());
+    dirs := list(string);
     for kv in a.files.entries() {
-        d := dir_of(kv.key)
+        d := dir_of(kv.key);
         if d not in dirs { dirs.push(dupe(d)) }
     }
     if dir not in dirs { dirs.push(dir) }
-    kept := list(string)
+    kept := list(string);
     for d in dirs {
         if not load.starts_with(d, std) { kept.push(d) }
     }
-    s := stamp(kept.items, overlays)
-    if old := ws.cache.get(dir) { release_facts(old.facts) }
-    ws.cache.put(dupe(dir), Entry(facts: f, dirs: kept.items, stamp: s))
+    s := stamp(kept.items, overlays);
+    if old? := ws.cache.get(dir) { release_facts(old.facts) }
+    ws.cache.put(dupe(dir), Entry(facts: f, dirs: kept.items, stamp: s));
     return f
 }
 
 /// The uses of a declaration, and the modules they were found in.
 pub Found :: struct {
-    uses: List(Loc)
-    modules: List(^ModuleFacts)
+    uses: List(Loc),
+    modules: List(^ModuleFacts),
 }
 
 /// The text of a file of one of the modules found.
 found_text :: fn(f: ^const Found, path: string) -> ?string {
     for m in f.modules {
-        if t := text_in(m, path) { return t }
+        if t? := text_in(m, path) { return t }
     }
     return null
 }
 
 test "paths order by component" {
-    expect(path_less("/a/b", "/a-b"))
-    expect(not path_less("/a-b", "/a/b"))
-    expect(path_less("/a/b", "/a/b/c"))
-    expect(not path_less("/a/./b", "/a/b"))
+    expect(path_less("/a/b", "/a-b"));
+    expect(not path_less("/a-b", "/a/b"));
+    expect(path_less("/a/b", "/a/b/c"));
+    expect(not path_less("/a/./b", "/a/b"));
     expect(path_less("/a/b", "/a/c"))
 }
 

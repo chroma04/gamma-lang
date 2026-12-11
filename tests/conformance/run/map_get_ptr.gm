@@ -7,72 +7,73 @@ hash_len :: fn(k: ^const string, seed: u64) -> u64 => k.len.wrap(u64) +% seed
 eq_str :: fn(a, b: ^const string) -> bool => a^ is b^
 
 main :: fn() needs Out + Alloc {
-    m := hm.hash_map(u32, u64)
-    defer m.deinit()
+    m := hm.hash_map(u32, u64);
+    defer m.deinit();
 
     // Absent in an empty map.
-    print("empty: {}\n", m.get_ptr(1) is null)
+    print("empty: {}\n", m.get_ptr(1) is null);
 
-    _ = m.put(1, 10)
-    _ = m.put(2, 20)
-    p := m.get_ptr(1) else return
-    p^ += 5
-    print("after add: {}\n", m.get(1))
-    print("other untouched: {}\n", m.get(2))
-    print("missing: {}\n", m.get_ptr(3) is null)
+    _ = m.put(1, 10);
+    _ = m.put(2, 20);
+    p := m.get_ptr(1) or return;
+    p^ += 5;
+    print("after add: {}\n", m.get(1));
+    print("other untouched: {}\n", m.get(2));
+    print("missing: {}\n", m.get_ptr(3) is null);
 
     // Counting with entry.
-    counts := hm.hash_map(u32, u32)
-    defer counts.deinit()
-    data := [_]u32(3, 1, 3, 3, 2, 1, 7)
+    counts := hm.hash_map(u32, u32);
+    defer counts.deinit();
+    data := [_]u32(3, 1, 3, 3, 2, 1, 7);
     for x in data {
-        c := (counts.entry(x, 0)).value
+        c := (counts.entry(x, 0)).value;
         c^ += 1
     }
-    print("len: {}\n", counts.len())
-    print("3: {}, 1: {}, 2: {}, 7: {}\n", counts.get(3), counts.get(1), counts.get(2), counts.get(7))
+    print("len: {}\n", counts.len());
+    print("3: {}, 1: {}, 2: {}, 7: {}\n", counts.get(3), counts.get(1), counts.get(2), counts.get(7));
 
     // An existing value is not replaced by the default.
-    q := (counts.entry(3, 100)).value
-    print("existing: {}\n", q^)
-    print("len still: {}\n", counts.len())
+    q := (counts.entry(3, 100)).value;
+    print("existing: {}\n", q^);
+    print("len still: {}\n", counts.len());
 
     // Growth: many insertions through entry keep every value reachable.
-    big := hm.hash_map(u32, u32)
-    defer big.deinit()
+    big := hm.hash_map(u32, u32);
+    defer big.deinit();
     for i in 0..1000 {
-        v := (big.entry(i, i * 2)).value
+        v := (big.entry(i, i * 2)).value;
         v^ += 1
     }
-    ok := true
+    ok := true;
     for i in 0..1000 {
-        r := big.get_ptr(i) else return
+        r := big.get_ptr(i) or return;
         if r^ is not i * 2 + 1 { ok = false }
     }
-    print("big: {} {}\n", big.len(), ok)
+    print("big: {} {}\n", big.len(), ok);
 
     // After remove, the key is absent and entry re-adds it.
-    _ = big.remove(5)
-    print("removed: {}\n", big.get_ptr(5) is null)
-    w := (big.entry(5, 77)).value
-    print("re-added: {}\n", w^)
+    _ = big.remove(5);
+    print("removed: {}\n", big.get_ptr(5) is null);
+    w := (big.entry(5, 77)).value;
+    print("re-added: {}\n", w^);
 
     // Struct values are updated through the pointer.
-    pts := hm.hash_map(u32, Point)
-    defer pts.deinit()
-    _ = pts.put(9, Point(x: 1, y: 2))
-    pp := pts.get_ptr(9) else return
-    pp.x = 40
-    pp.y += 2
-    print("point: {}\n", pts.get(9))
+    pts := hm.hash_map(u32, Point);
+    defer pts.deinit();
+    _ = pts.put(9, Point(x: 1, y: 2));
+    pp := pts.get_ptr(9) or return;
+    pp.x = 40;
+    pp.y += 2;
+    print("point: {}\n", pts.get(9));
 
     // Custom hash and equality.
-    sm := hm.hash_map_with(K: string, i32, hash_len, eq_str)
-    defer sm.deinit()
-    sv := (sm.entry("abc", 1)).value
-    sv^ += 1
-    sv2 := (sm.entry("abc", 50)).value
-    sv2^ += 1
-    sv3 := (sm.entry("xyz", 9)).value
+    sm := hm.hash_map_with(K: string, i32, hash_len, eq_str);
+    defer sm.deinit();
+    sv := (sm.entry("abc", 1)).value;
+    sv^ += 1;
+    sv2 := (sm.entry("abc", 50)).value;
+    sv2^ += 1;
+    sv3 := (sm.entry("xyz", 9)).value;
     print("custom: {} {} {}\n", sm.get("abc"), sm.get("xyz"), sv3^)
 }
+// syntax: revised

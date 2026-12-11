@@ -6,8 +6,9 @@
 id :: fn(x: usize) -> usize { return x }
 
 main :: fn() needs Out {
-    a := [3]u8(1, 2, 3)
-    s := a[0..]
-    print("{}\n", s[0..=id(2)].len)
+    a := [3]u8(1, 2, 3);
+    s := a[0..];
+    print("{}\n", s[0..=id(2)].len);
     print("{}\n", s[1..=id(18446744073709551615)].len)
 }
+// syntax: revised

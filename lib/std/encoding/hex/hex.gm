@@ -14,18 +14,18 @@
 //! Encoding and decoding write into a buffer you supply and return the part of it that was
 //! written, or append to a `List(u8)`. Nothing else allocates, and nothing performs
 //! effects.
-
+// syntax: revised
 /// Why decoding failed.
-pub DecodeError :: union {
+pub DecodeError :: enum {
     /// A byte that is not a hexadecimal digit, at this offset in the input.
-    InvalidByte: usize
+    InvalidByte(usize),
     /// The input has an odd number of digits.
-    OddLength
+    OddLength,
 }
 
 /// The error of `decode_append`: the input was invalid, or the list could not grow.
-pub AppendError :: union {
-    Decode: DecodeError
+pub AppendError :: enum {
+    Decode(DecodeError),
 }
 
 // The digit for the value `d` (0 to 15).
@@ -45,9 +45,9 @@ value :: fn(c: u8) -> u8 {
 /// Encodes `src` into `dst`, which must hold `2 * src.len` bytes (a trap otherwise), with
 /// capital digits if `upper` is set, and returns the part of `dst` written.
 pub encode :: fn(src: []const u8, dst: []u8, upper: bool) -> string {
-    assert(dst.len >= 2 * src.len, "hex.encode: buffer too small")
+    assert(dst.len >= 2 * src.len, "hex.encode: buffer too small");
     for i in 0..src.len {
-        dst[2 * i] = digit(src[i] >> 4, upper)
+        dst[2 * i] = digit(src[i] >> 4, upper);
         dst[2 * i + 1] = digit(src[i] & 15, upper)
     }
     return dst[0..2 * src.len]
@@ -55,9 +55,9 @@ pub encode :: fn(src: []const u8, dst: []u8, upper: bool) -> string {
 
 /// Appends the encoding of `src` to `out`.
 pub encode_append :: fn(out: ^List(u8), src: []const u8, upper: bool) needs Alloc {
-    out.reserve(2 * src.len)
+    out.reserve(2 * src.len);
     for b in src {
-        out.push(digit(b >> 4, upper))
+        out.push(digit(b >> 4, upper));
         out.push(digit(b & 15, upper))
     }
     return
@@ -76,9 +76,9 @@ check :: fn(src: string) -> DecodeError!() {
 /// (a trap otherwise), and returns the part of `dst` written. An invalid digit is
 /// reported before an odd length.
 pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
-    assert(dst.len >= src.len / 2, "hex.decode: buffer too small")
-    try check(src)
-    n := src.len / 2
+    assert(dst.len >= src.len / 2, "hex.decode: buffer too small");
+    try check(src);
+    n := src.len / 2;
     for i in 0..n {
         dst[i] = (value(src[2 * i]) << 4) | value(src[2 * i + 1])
     }
@@ -88,8 +88,8 @@ pub decode :: fn(src: string, dst: []u8) -> DecodeError![]u8 {
 /// Appends the decoding of `src` to `out`, with the rules of `decode`. If `src` is
 /// invalid nothing is appended.
 pub decode_append :: fn(out: ^List(u8), src: string) -> AppendError!() needs Alloc {
-    try check(src)
-    out.reserve(src.len / 2)
+    try check(src);
+    out.reserve(src.len / 2);
     for i in 0..src.len / 2 {
         out.push((value(src[2 * i]) << 4) | value(src[2 * i + 1]))
     }

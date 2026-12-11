@@ -49,9 +49,9 @@ To format into a builder, use it as the sink of `@write` (§21.6.1):
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
+ParseError :: enum {
     Empty
-    InvalidDigit: (at: usize)
+    InvalidDigit(at: usize)
     Overflow
 }
 ```

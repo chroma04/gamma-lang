@@ -2,3 +2,4 @@
 main :: fn() needs Out {
     print("{}\n", 0)
 }
+// syntax: revised

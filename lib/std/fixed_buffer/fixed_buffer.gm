@@ -13,7 +13,7 @@
 //!     expect(fb.bytes_used() >= 40)
 //! }
 //! ```
-
+// syntax: revised
 /// The address `p` rounded up to a multiple of `align` (a power of two).
 align_up :: fn(p: usize, align: usize) -> usize => (p + (align - 1)) & ~(align - 1)
 
@@ -21,9 +21,9 @@ align_up :: fn(p: usize, align: usize) -> usize => (p + (align - 1)) & ~(align -
 /// only for the most recent allocation (others are kept until `reset`); when the
 /// buffer is full, allocation fails (`Alloc.exhausted`).
 pub FixedBuffer :: struct {
-    buf: []u8
-    used: usize
-    last: usize              // where the most recent allocation starts
+    buf: []u8,
+    used: usize,
+    last: usize,              // where the most recent allocation starts
 }
 
 /// A fixed-buffer allocator over `buf`.
@@ -34,7 +34,7 @@ pub allocator :: fn(fb: ^FixedBuffer) -> Allocator => Allocator(data: fb.cast(ra
 
 /// Forgets every allocation: the whole buffer is free again.
 pub reset :: fn(fb: ^FixedBuffer) {
-    fb.used = 0
+    fb.used = 0;
     fb.last = 0
 }
 
@@ -42,27 +42,27 @@ pub reset :: fn(fb: ^FixedBuffer) {
 pub bytes_used :: fn(fb: ^const FixedBuffer) -> usize => fb.used
 
 fixed_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
-    fb := data.cast(^FixedBuffer)
-    base := fb.buf.ptr.addr()
-    start := align_up(base + fb.used, align) - base
+    fb := data.cast(^FixedBuffer);
+    base := fb.buf.ptr.addr();
+    start := align_up(base + fb.used, align) - base;
     if start > fb.buf.len or size > fb.buf.len - start { return null }
-    fb.last = start
-    fb.used = start + size
+    fb.last = start;
+    fb.used = start + size;
     return fb.buf.ptr[start..fb.buf.len].ptr
 }
 
 fixed_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
-    fb := data.cast(^FixedBuffer)
-    start := p.addr() - fb.buf.ptr.addr()
+    fb := data.cast(^FixedBuffer);
+    start := p.addr() - fb.buf.ptr.addr();
     if start is not fb.last or start + old is not fb.used { return new <= old }
     if new > fb.buf.len - start { return false }
-    fb.used = start + new
+    fb.used = start + new;
     return true
 }
 
 fixed_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
-    fb := data.cast(^FixedBuffer)
-    start := p.addr() - fb.buf.ptr.addr()
+    fb := data.cast(^FixedBuffer);
+    start := p.addr() - fb.buf.ptr.addr();
     if start is fb.last and start + size is fb.used { fb.used = start }
 }
 

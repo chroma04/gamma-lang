@@ -3,17 +3,18 @@
 limits :: import "./limits"
 
 classify :: fn(x: u8) -> string => match x {
-    limits.MAX => "max"
-    0..limits.MIN => "small"
-    limits.MIN..=limits.MAX => "medium"
-    _ => "large"
+    limits.MAX => "max",
+    0..limits.MIN => "small",
+    limits.MIN..=limits.MAX => "medium",
+    _ => "large",
 }
 
 main :: fn() needs Out {
-    xs := [5]u8(200, 3, 10, 150, 255)
+    xs := [5]u8(200, 3, 10, 150, 255);
     for x in xs { print("{} ", classify(x)) }
-    print("\n")
-    name := "gamma"
+    print("\n");
+    name := "gamma";
     if limits.NAME := name { print("named\n") }
-    print("{}\n", match true { limits.ON => "on"; _ => "off" })
+    print("{}\n", match true { limits.ON => "on", _ => "off" })
 }
+// syntax: revised

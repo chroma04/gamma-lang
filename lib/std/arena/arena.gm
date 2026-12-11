@@ -14,7 +14,7 @@
 //!     }
 //! }
 //! ```
-
+// syntax: revised
 /// The address `p` rounded up to a multiple of `align` (a power of two).
 align_up :: fn(p: usize, align: usize) -> usize => (p + (align - 1)) & ~(align - 1)
 
@@ -23,17 +23,17 @@ align_up :: fn(p: usize, align: usize) -> usize => (p + (align - 1)) & ~(align -
 /// 4096 bytes, and large enough for the request). `free` and `resize` work only for the
 /// most recent allocation (other blocks stay until `deinit`; shrinking is always allowed).
 pub Arena :: struct {
-    parent: Allocator
-    chunk: ?[^]u8            // the current chunk; its first bytes link to the previous one
-    size: usize              // the current chunk's size
-    used: usize
-    last: usize
+    parent: Allocator,
+    chunk: ?[^]u8,            // the current chunk; its first bytes link to the previous one
+    size: usize,              // the current chunk's size
+    used: usize,
+    last: usize,
 }
 
 /// The header at the start of every chunk.
 Chunk :: struct {
-    prev: ?[^]u8
-    size: usize
+    prev: ?[^]u8,
+    size: usize,
 }
 
 /// In Safe builds every allocation is a block of its own from the parent allocator, so
@@ -41,10 +41,10 @@ Chunk :: struct {
 /// allocated apart from the block, links it into the arena's list, which `chunk` then
 /// starts.
 Block :: struct {
-    prev: ?[^]u8
-    data: [^]u8
-    size: usize
-    align: usize
+    prev: ?[^]u8,
+    data: [^]u8,
+    size: usize,
+    align: usize,
 }
 
 /// An empty arena whose chunks come from the current allocator.
@@ -57,24 +57,24 @@ pub allocator :: fn(a: ^Arena) -> Allocator => Allocator(data: a.cast(rawptr), v
 /// Releases every chunk; the arena is empty again and can be reused.
 #invalidates(a)
 pub deinit :: fn(a: ^Arena) {
-    when target.mode is .Safe {
-        while c := a.chunk {
-            b := c.cast(^Block)
-            prev := b.prev
-            a.parent.vt.free(a.parent.data, b.data, b.size, b.align)
-            a.parent.vt.free(a.parent.data, c, @size_of(Block), @align_of(Block))
+    when @target.mode is .Safe {
+        while c? := a.chunk {
+            b := c.cast(^Block);
+            prev := b.prev;
+            a.parent.vt.free(a.parent.data, b.data, b.size, b.align);
+            a.parent.vt.free(a.parent.data, c, @size_of(Block), @align_of(Block));
             a.chunk = prev
         }
     } else {
-        while c := a.chunk {
-            h := c.cast(^Chunk)
-            prev := h.prev
-            a.parent.vt.free(a.parent.data, c, h.size, 16)
+        while c? := a.chunk {
+            h := c.cast(^Chunk);
+            prev := h.prev;
+            a.parent.vt.free(a.parent.data, c, h.size, 16);
             a.chunk = prev
         }
     }
-    a.size = 0
-    a.used = 0
+    a.size = 0;
+    a.used = 0;
     a.last = 0
 }
 
@@ -84,25 +84,25 @@ pub deinit :: fn(a: ^Arena) {
 /// before the reset are dead (§15.6). `deinit` still releases the kept chunk.
 #invalidates(a)
 pub reset :: fn(a: ^Arena) {
-    when target.mode is .Safe {
+    when @target.mode is .Safe {
         // Every allocation is a block of its own (see `Block`): there is no chunk to keep.
         deinit(a)
     } else {
-        c := a.chunk else return
-        h := c.cast(^Chunk)
-        while p := h.prev {
-            older := p.cast(^Chunk)
-            h.prev = older.prev
+        c := a.chunk or return;
+        h := c.cast(^Chunk);
+        while p? := h.prev {
+            older := p.cast(^Chunk);
+            h.prev = older.prev;
             a.parent.vt.free(a.parent.data, p, older.size, 16)
         }
-        a.used = align_up(@size_of(Chunk), 16)
+        a.used = align_up(@size_of(Chunk), 16);
         a.last = a.used
     }
 }
 
 arena_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
-    a := data.cast(^Arena)
-    when target.mode is .Safe {
+    a := data.cast(^Arena);
+    when @target.mode is .Safe {
         return block_alloc(a, size, align)
     } else {
         return chunk_alloc(a, size, align)
@@ -112,15 +112,15 @@ arena_alloc :: fn(data: rawptr, size, align: usize) -> ?[^]u8 {
 /// An allocation from the current chunk, or from a new one.
 #inline
 chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
-    if c := a.chunk {
+    if c? := a.chunk {
         // The fast path, in wrapping arithmetic: an address and an offset within a chunk
         // do not overflow, and the comparisons reject what would not fit.
-        base := c.addr()
-        mask := align -% 1
-        start := ((base +% a.used +% mask) & ~mask) -% base
+        base := c.addr();
+        mask := align -% 1;
+        start := ((base +% a.used +% mask) & ~mask) -% base;
         if start <= a.size and size <= a.size -% start {
-            a.last = start
-            a.used = start +% size
+            a.last = start;
+            a.used = start +% size;
             return c[start..a.size].ptr
         }
     }
@@ -130,40 +130,40 @@ chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
 /// An allocation from a new chunk: twice the previous one, and big enough for this
 /// request. Apart from `chunk_alloc`, which then stays small.
 new_chunk_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
-    header := align_up(@size_of(Chunk), 16)
+    header := align_up(@size_of(Chunk), 16);
     if size > @max_value(usize) - header - align { return null }
-    need := header + size + align
-    doubled := if a.size > @max_value(usize) / 2 { a.size } else { a.size * 2 }
-    n := doubled.max(4096).max(need)
-    c := a.parent.vt.alloc(a.parent.data, n, 16) else return null
-    h := c.cast(^Chunk)
-    h.prev = a.chunk
-    h.size = n
-    a.chunk = c
-    a.size = n
+    need := header + size + align;
+    doubled := if a.size > @max_value(usize) / 2 { a.size } else { a.size * 2 };
+    n := doubled.max(4096).max(need);
+    c := a.parent.vt.alloc(a.parent.data, n, 16) or return null;
+    h := c.cast(^Chunk);
+    h.prev = a.chunk;
+    h.size = n;
+    a.chunk = c;
+    a.size = n;
     // `need` leaves room to align the allocation after the header.
-    base := c.addr()
-    start := align_up(base + header, align) - base
-    a.last = start
-    a.used = start + size
+    base := c.addr();
+    start := align_up(base + header, align) - base;
+    a.last = start;
+    a.used = start + size;
     return c[start..n].ptr
 }
 
 /// A block of its own for an allocation (Safe builds).
 block_alloc :: fn(a: ^Arena, size, align: usize) -> ?[^]u8 {
-    r := a.parent.vt.alloc(a.parent.data, @size_of(Block), @align_of(Block)) else return null
-    p := a.parent.vt.alloc(a.parent.data, size, align) else {
-        a.parent.vt.free(a.parent.data, r, @size_of(Block), @align_of(Block))
+    r := a.parent.vt.alloc(a.parent.data, @size_of(Block), @align_of(Block)) or return null;
+    p := a.parent.vt.alloc(a.parent.data, size, align) or {
+        a.parent.vt.free(a.parent.data, r, @size_of(Block), @align_of(Block));
         return null
-    }
-    r.cast(^Block)^ = Block(prev: a.chunk, data: p, size: size, align: align)
-    a.chunk = r
+    };
+    r.cast(^Block)^ = Block(prev: a.chunk, data: p, size: size, align: align);
+    a.chunk = r;
     return p
 }
 
 arena_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
-    a := data.cast(^Arena)
-    when target.mode is .Safe {
+    a := data.cast(^Arena);
+    when @target.mode is .Safe {
         // A block keeps its size: it can only shrink, in place.
         return new <= old
     } else {
@@ -172,25 +172,25 @@ arena_resize :: fn(data: rawptr, p: [^]u8, old, new, align: usize) -> bool {
 }
 
 chunk_resize :: fn(a: ^Arena, p: [^]u8, old, new: usize) -> bool {
-    c := a.chunk else return new <= old
+    c := a.chunk or return new <= old;
     // A block in an older chunk is not the most recent allocation.
     if p.addr() < c.addr() or p.addr() - c.addr() > a.size { return new <= old }
-    start := p.addr() - c.addr()
+    start := p.addr() - c.addr();
     if start is not a.last or start + old is not a.used { return new <= old }
     if new > a.size - start { return false }
-    a.used = start + new
+    a.used = start + new;
     return true
 }
 
 arena_free :: fn(data: rawptr, p: [^]u8, size, align: usize) {
-    a := data.cast(^Arena)
-    c := a.chunk else return
-    when target.mode is .Safe {
+    a := data.cast(^Arena);
+    c := a.chunk or return;
+    when @target.mode is .Safe {
         // The most recent block is released at once.
-        b := c.cast(^Block)
+        b := c.cast(^Block);
         if b.data is p {
-            a.chunk = b.prev
-            a.parent.vt.free(a.parent.data, p, b.size, b.align)
+            a.chunk = b.prev;
+            a.parent.vt.free(a.parent.data, p, b.size, b.align);
             a.parent.vt.free(a.parent.data, c, @size_of(Block), @align_of(Block))
         }
     } else {

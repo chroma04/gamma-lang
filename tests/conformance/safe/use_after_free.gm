@@ -5,8 +5,9 @@
 release :: fn(p: ^u64) needs Alloc { destroy(p) }
 
 main :: fn() needs Out + Alloc {
-    p := new(T: u64, 7)
-    print("before {}\n", p^)
-    release(p)
+    p := new(T: u64, 7);
+    print("before {}\n", p^);
+    release(p);
     print("after {}\n", p^)
 }
+// syntax: revised

@@ -3,12 +3,13 @@
 process :: import "std/process"
 
 test "spawn is refused in tests" {
-    r := Proc.spawn([_]string("echo", "hi"), process.SpawnOptions())
+    r := Proc.spawn([_]string("echo", "hi"), process.SpawnOptions());
     expect(r is !.PermissionDenied)
 }
 
 test "the conveniences report the refusal" {
-    expect(process.status([_]string("true")) is !.PermissionDenied)
-    r := process.output([_]string("true"))
+    expect(process.status([_]string("true")) is !.PermissionDenied);
+    r := process.output([_]string("true"));
     expect(r is !.PermissionDenied)
 }
+// syntax: revised

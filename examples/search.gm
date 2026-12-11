@@ -26,11 +26,11 @@ str :: import "std/str"
 term :: import "std/term"
 
 Options :: struct {
-    numbers: bool = false
-    count: bool = false
-    only: bool = false
+    numbers: bool = false,
+    count: bool = false,
+    only: bool = false,
     // Printed before each line when several files are searched.
-    prefix: string = ""
+    prefix: string = "",
 }
 
 MATCH :: term.Style(fg: .Red, bold: true)
@@ -41,29 +41,29 @@ NUMBER :: term.Style(fg: .Green)
 show_line :: fn(re: ^regex.Regex, line: string, number: usize, opts: Options, p: term.Painter) needs Out {
     lead :: fn() {
         if opts.prefix.len > 0 {
-            p.print(NAME, "{}", opts.prefix)
+            p.print(NAME, "{}", opts.prefix);
             print(":")
         }
         if opts.numbers {
-            p.print(NUMBER, "{}", number)
+            p.print(NUMBER, "{}", number);
             print(":")
         }
-    }
+    };
     if opts.only {
         for m in re.matches(line) {
             if m.end > m.start {
-                lead()
-                p.print(MATCH, "{}", m.text(line))
+                lead();
+                p.print(MATCH, "{}", m.text(line));
                 print("\n")
             }
         }
         return
     }
-    lead()
-    last: usize = 0
+    lead();
+    last: usize = 0;
     for m in re.matches(line) {
-        print("{}", line[last..m.start])
-        p.print(MATCH, "{}", m.text(line))
+        print("{}", line[last..m.start]);
+        p.print(MATCH, "{}", m.text(line));
         last = m.end
     }
     print("{}\n", line[last..])
@@ -71,17 +71,17 @@ show_line :: fn(re: ^regex.Regex, line: string, number: usize, opts: Options, p:
 
 /// Searches `text`; returns the number of matching lines.
 search :: fn(re: ^regex.Regex, text: string, opts: Options, p: term.Painter) -> usize needs Out {
-    found: usize = 0
-    number: usize = 0
+    found: usize = 0;
+    number: usize = 0;
     for line in str.lines(text) {
-        number += 1
+        number += 1;
         if not re.is_match(line) { continue }
-        found += 1
+        found += 1;
         if not opts.count { show_line(re, line, number, opts, p) }
     }
     if opts.count {
         if opts.prefix.len > 0 {
-            p.print(NAME, "{}", opts.prefix)
+            p.print(NAME, "{}", opts.prefix);
             print(":")
         }
         print("{}\n", found)
@@ -98,12 +98,12 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
         cli.Opt(short: 'c', help: "count the matching lines"),
         cli.Opt(short: 'o', help: "print only the matches"),
         cli.Opt(long: "color", value: "WHEN", help: "auto, always or never"),
-    )
-    o := Options()
-    fold := false
-    color := "auto"
-    args := list(string)
-    defer args.deinit()
+    );
+    o := Options();
+    fold := false;
+    color := "auto";
+    args := list(string);
+    defer args.deinit();
     for a in cli.parse(Env.args()[1..], opts[..]) {
         match a {
             .Opt(x) => match x.index {
@@ -113,55 +113,55 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
                 3 => { o.only = true }
                 _ => { color = x.value }
             }
-            .Pos(s) => args.push(s)
+            .Pos(s) => args.push(s),
             _ => {
-                usage()
+                usage();
                 return 2
             }
         }
     }
     if args.len is 0 or (color is not "auto" and color is not "always" and color is not "never") {
-        usage()
+        usage();
         return 2
     }
     // The painter decides whether there is color: `term.painter()` turns it off for
     // pipes, files and NO_COLOR.
-    p := if color is "auto" { term.painter() } else { term.Painter(enabled: color is "always") }
-    pattern := args[0]
-    full := if fold { str.format("(?i){}", pattern) } else { str.format("{}", pattern) }
-    defer free(full)
-    re := regex.compile(full) else e => {
+    p := if color is "auto" { term.painter() } else { term.Painter(enabled: color is "always") };
+    pattern := args[0];
+    full := if fold { str.format("(?i){}", pattern) } else { str.format("{}", pattern) };
+    defer free(full);
+    re := regex.compile(full) or e => {
         match e {
             .Syntax(at, what) => {
                 // Offsets in `full` are 4 past those in `pattern` after "(?i)".
-                col := if fold { at - at.min(4) } else { at }
-                eprint("search: bad pattern: {} at offset {}\n  {}\n  ", what, col, pattern)
+                col := if fold { at - at.min(4) } else { at };
+                eprint("search: bad pattern: {} at offset {}\n  {}\n  ", what, col, pattern);
                 for _ in 0..col { eprint(" ") }
                 eprint("^\n")
             }
-            .TooBig => eprint("search: the pattern is too large\n")
+            .TooBig => eprint("search: the pattern is too large\n"),
         }
         return 2
-    }
-    defer re.deinit()
-    files := args[1..]
-    found: usize = 0
-    failed := false
+    };
+    defer re.deinit();
+    files := args[1..];
+    found: usize = 0;
+    failed := false;
     if files.len is 0 {
-        text := io.read_all() else {
-            eprint("search: cannot read standard input\n")
+        text := io.read_all() or {
+            eprint("search: cannot read standard input\n");
             return 2
-        }
-        defer free(text)
+        };
+        defer free(text);
         found = search(&re, text, o, p)
     }
     for name in files {
-        text := fs.read_all(name) else e => {
-            eprint("search: {}: {}\n", name, io.describe(e))
-            failed = true
+        text := fs.read_all(name) or e => {
+            eprint("search: {}: {}\n", name, io.describe(e));
+            failed = true;
             continue
-        }
-        defer free(text)
+        };
+        defer free(text);
         if files.len > 1 { o.prefix = name }
         found += search(&re, text, o, p)
     }
@@ -170,23 +170,24 @@ main :: fn() -> u8 needs In + Alloc + Fs + Out + Err + Env {
 }
 
 test "highlighting" {
-    re := ok(regex.compile("o+"))
-    defer re.deinit()
-    out: [200]u8 = ---
-    cap := io.Capture(buf: out[..])
+    re := ok(regex.compile("o+"));
+    defer re.deinit();
+    out: [200]u8 = ---;
+    cap := io.Capture(buf: out[..]);
     with &cap { show_line(&re, "foo boo", 3, Options(numbers: true), term.Painter(enabled: true)) }
-    expect_eq(cap.text(), "\x1b[0;32m3\x1b[0m:f\x1b[0;1;31moo\x1b[0m b\x1b[0;1;31moo\x1b[0m\n")
-    plain := io.Capture(buf: out[..])
+    expect_eq(cap.text(), "\x1b[0;32m3\x1b[0m:f\x1b[0;1;31moo\x1b[0m b\x1b[0;1;31moo\x1b[0m\n");
+    plain := io.Capture(buf: out[..]);
     with &plain { show_line(&re, "foo boo", 3, Options(only: true), term.Painter(enabled: false)) }
     expect_eq(plain.text(), "oo\noo\n")
 }
 
 test "counting" {
-    re := ok(regex.compile("^\\d"))
-    defer re.deinit()
-    out: [64]u8 = ---
-    cap := io.Capture(buf: out[..])
-    n := with &cap { search(&re, "1 a\nb\n2 c\n", Options(count: true), term.Painter(enabled: false)) }
-    expect_eq(n, 2)
+    re := ok(regex.compile("^\\d"));
+    defer re.deinit();
+    out: [64]u8 = ---;
+    cap := io.Capture(buf: out[..]);
+    n := with &cap { search(&re, "1 a\nb\n2 c\n", Options(count: true), term.Painter(enabled: false)) };
+    expect_eq(n, 2);
     expect_eq(cap.text(), "2\n")
 }
+// syntax: revised

@@ -1,6 +1,6 @@
 Sink :: effect {
-    begin: fn() -> bool
-    put: fn(bytes: []const u8)
+    begin: fn() -> bool,
+    put: fn(bytes: []const u8),
 }
 
 emit :: fn(A: type, x: A) needs Sink {
@@ -12,12 +12,13 @@ emit :: fn(A: type, x: A) needs Sink {
 S :: struct { n: u32 }
 
 handler Sink for ^S {
-    begin(self) => true
+    begin(self) => true,
     put(self, bytes) => { self.n += bytes.len.to(u32) }
 }
 
 main :: fn() needs Out {
-    s := S(n: 0)
+    s := S(n: 0);
     with &s { emit(5) }
     print("{}\n", s.n)
 }
+// syntax: revised

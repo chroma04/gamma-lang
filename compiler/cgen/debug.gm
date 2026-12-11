@@ -14,7 +14,7 @@
 // The Gamma names only appear in declarations the generated code never refers to. A name
 // can still be a macro of a system header (`linux`, `stdout`, `st_mtime`…), so `guard`
 // suspends any such macro around those declarations.
-
+// syntax: revised
 arena :: import "std/arena"
 fs :: import "std/fs"
 hash_map :: import "std/collections/hash_map"
@@ -34,28 +34,28 @@ LLDB_FORMATTERS_FILE :: "gamma_lldb.py"
 /// `LINE_RESET` line becomes a directive giving the next line its true position in the C
 /// file.
 pub resolve_lines :: fn(code: string, c_file: string) -> string needs Alloc {
-    out := list(u8)
-    n: usize = 0 // lines written so far
-    active: ?string = null
-    last := ""
+    out := list(u8);
+    n: usize = 0; // lines written so far
+    active: ?string = null;
+    last := "";
     for line in str.lines(code) {
         if line is LINE_RESET {
-            active = null
+            active = null;
             // `#line N` numbers the line after the directive.
             last = str.format("#line {} {}", n + 2, c_string(c_file))
         } else if line.starts_with("#line ") {
-            active = line
+            active = line;
             last = line
         } else {
-            if d := active {
+            if d? := active {
                 if last is not d {
-                    out.write("{}\n", d)
+                    out.write("{}\n", d);
                     n += 1
                 }
             }
             last = line
         }
-        out.write("{}\n", last)
+        out.write("{}\n", last);
         n += 1
     }
     return out.items
@@ -65,18 +65,18 @@ pub resolve_lines :: fn(code: string, c_file: string) -> string needs Alloc {
 /// executable's `.debug_gdb_scripts` section (an inline Python script), which gdb loads
 /// with the executable where its auto-load safe path allows. ELF targets only.
 gdb_script_section :: fn(script: string) -> string needs Alloc {
-    asm := list(u8)
-    asm.extend(".pushsection \".debug_gdb_scripts\", \"MS\",%progbits,1\n.byte 4\n")
-    asm.extend(".ascii \"gdb.inlined-script.gamma\\n\"\n")
+    asm := list(u8);
+    asm.extend(".pushsection \".debug_gdb_scripts\", \"MS\",%progbits,1\n.byte 4\n");
+    asm.extend(".ascii \"gdb.inlined-script.gamma\\n\"\n");
     for line in str.lines(script) {
-        asm.extend(".ascii \"")
+        asm.extend(".ascii \"");
         for c in line {
             if c is '\\' or c is '"' { asm.push('\\') }
             asm.push(c)
         }
         asm.extend("\\n\"\n")
     }
-    asm.extend(".byte 0\n.popsection\n")
+    asm.extend(".byte 0\n.popsection\n");
     return str.format("__asm__({});\n", c_string(asm.items))
 }
 
@@ -85,7 +85,7 @@ gdb_script_section :: fn(script: string) -> string needs Alloc {
 member_name :: fn(name: string) -> ?string needs Alloc {
     if name.len is 0 { return null }
     for i, c in enumerate(name) {
-        alpha := c in 'a'..='z' or c in 'A'..='Z' or c is '_'
+        alpha := c in 'a'..='z' or c in 'A'..='Z' or c is '_';
         if not (alpha or (i > 0 and c in '0'..='9')) { return null }
     }
     // Reserved identifiers, and the back end's and runtime's own prefixes.
@@ -95,7 +95,7 @@ member_name :: fn(name: string) -> ?string needs Alloc {
     // relies on inside the guarded declarations.
     for p in [5]u8('l', 'w', 'f', 'a', 'b') {
         if name[0] is p and name.len > 1 {
-            numbered := true
+            numbered := true;
             for c in name[1..name.len] {
                 if c not in '0'..='9' { numbered = false }
             }
@@ -130,24 +130,24 @@ unique_members :: fn(names: []const string, taken: ^hash_map.HashMap(string, boo
 unique_view_members :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool)) -> []?string needs Alloc => unique_with(names, taken, true)
 
 unique_with :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool), view: bool) -> []?string needs Alloc {
-    count := hash_map.hash_map(string, u32)
+    count := hash_map.hash_map(string, u32);
     for n in names {
-        c := count.get(n) else 0
+        c := count.get(n) or 0;
         count.put(n, c + 1)
     }
-    out := list(?string)
+    out := list(?string);
     for n in names {
-        m: ?string = null
+        m: ?string = null;
         if view and (n is "h" or n is "ret") { m = n } else { m = member_name(n) }
-        name := m else {
-            out.push(null)
+        name := m or {
+            out.push(null);
+            continue
+        };
+        if (count.get(n) or 0) > 1 or taken.get(name) is not null {
+            out.push(null);
             continue
         }
-        if (count.get(n) else 0) > 1 or taken.get(name) is not null {
-            out.push(null)
-            continue
-        }
-        taken.put(name, true)
+        taken.put(name, true);
         out.push(name)
     }
     return out.items
@@ -157,11 +157,11 @@ unique_with :: fn(names: []const string, taken: ^hash_map.HashMap(string, bool),
 /// an operator of the preprocessor, never a macro.
 guard :: fn(names: []const string, decls: string) -> string needs Alloc {
     if names.len is 0 or decls.len is 0 { return decls }
-    out := list(u8)
+    out := list(u8);
     for n in names {
         if n is not "defined" { out.write("#pragma push_macro(\"{}\")\n#undef {}\n", n, n) }
     }
-    out.extend(decls)
+    out.extend(decls);
     for n in names {
         if n is not "defined" { out.write("#pragma pop_macro(\"{}\")\n", n) }
     }
@@ -171,14 +171,14 @@ guard :: fn(names: []const string, decls: string) -> string needs Alloc {
 /// `p` made absolute (relative to the working directory) and without `.` and `..` names,
 /// without looking at the file system. The debugger finds source files by this name.
 pub absolute :: fn(p: string) -> string needs Alloc + Fs {
-    buf: [4096]u8 = ---
-    n := Fs.cwd(buf[..]) else return p
+    buf: [4096]u8 = ---;
+    n := Fs.cwd(buf[..]) or return p;
     return loader.normalize(loader.join(buf[0..n], p))
 }
 
 /// The directory part of the executable `exe`, `.` if it has none.
 parent_dir :: fn(exe: string) -> string needs Alloc {
-    p := loader.parent(exe) else return "."
+    p := loader.parent(exe) or return ".";
     return if p.len is 0 { "." } else { p }
 }
 
@@ -186,44 +186,44 @@ parent_dir :: fn(exe: string) -> string needs Alloc {
 /// `exe`, replacing any earlier copy (every program gets the same file, so executables in
 /// one directory share it). Load it in lldb with `command script import`.
 pub write_lldb_formatters :: fn(exe: string, formatters: string) -> bool needs Alloc + Err + Fs {
-    path := loader.join(parent_dir(exe), LLDB_FORMATTERS_FILE)
-    fs.write_all(path, formatters) else {
-        eprint("cannot write {}\n", path)
+    path := loader.join(parent_dir(exe), LLDB_FORMATTERS_FILE);
+    fs.write_all(path, formatters) or {
+        eprint("cannot write {}\n", path);
         return false
-    }
+    };
     return true
 }
 
 test "member names" {
-    expect_eq(member_name("count") else "", "count")
-    expect_eq(member_name("st_mtime") else "", "st_mtime")
+    expect_eq(member_name("count") or "", "count");
+    expect_eq(member_name("st_mtime") or "", "st_mtime");
     for bad in [14]string("", "1x", "héllo", "int", "l3", "w0", "ret", "h", "__x", "_Foo", "gm_x", "GM_LD", "<tmp>", "NULL") {
         expect(member_name(bad) is null)
     }
-    expect_eq(member_name("l") else "", "l")
-    expect_eq(member_name("l_2") else "", "l_2")
+    expect_eq(member_name("l") or "", "l");
+    expect_eq(member_name("l_2") or "", "l_2")
 }
 
 test "duplicates get no name" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        taken := hash_map.hash_map(string, bool)
-        m := unique_members([4]string("x", "y", "x", "int")[..], &taken)
-        expect_eq(m.len, 4)
-        expect(m[0] is null)
-        expect_eq(m[1] else "", "y")
-        expect(m[2] is null)
-        expect(m[3] is null)
+        taken := hash_map.hash_map(string, bool);
+        m := unique_members([4]string("x", "y", "x", "int")[..], &taken);
+        expect_eq(m.len, 4);
+        expect(m[0] is null);
+        expect_eq(m[1] or "", "y");
+        expect(m[2] is null);
+        expect(m[3] is null);
         expect(taken.get("y") is not null)
     }
 }
 
 test "every mapped line keeps its source line" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        code := str.format("a\n#line 3 \"x.gm\"\nb\nc\n{}\nd\n", LINE_RESET)
+        code := str.format("a\n#line 3 \"x.gm\"\nb\nc\n{}\nd\n", LINE_RESET);
         expect_eq(resolve_lines(code, "out.c"), "a\n#line 3 \"x.gm\"\nb\n#line 3 \"x.gm\"\nc\n#line 7 \"out.c\"\nd\n")
     }
 }

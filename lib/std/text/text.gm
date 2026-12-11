@@ -17,7 +17,7 @@
 //!
 //! Grapheme clusters are the extended grapheme clusters of Unicode Standard Annex #29,
 //! "Unicode Text Segmentation", for the Unicode version in `UNICODE_VERSION`.
-
+// syntax: revised
 // The grapheme class of a code point (`CLASS_RUNS`, generated in tables.gm). The rules
 // of UAX #29 use the Grapheme_Cluster_Break, Extended_Pictographic and
 // Indic_Conjunct_Break properties; each class is one combination of them.
@@ -44,14 +44,14 @@ CLASS_CONSONANT :: 17 // Indic_Conjunct_Break=Consonant
 // The grapheme class of `r`.
 class_of :: fn(r: rune) -> u8 {
     // The last run that starts at or before `r`.
-    key := (r << 8) | 0xff
-    lo: usize = 0
-    hi := CLASS_RUNS.len
+    key := (r << 8) | 0xff;
+    lo: usize = 0;
+    hi := CLASS_RUNS.len;
     while hi - lo > 1 {
-        mid := lo + (hi - lo) / 2
+        mid := lo + (hi - lo) / 2;
         if CLASS_RUNS[mid] <= key { lo = mid } else { hi = mid }
     }
-    c := CLASS_RUNS[lo].wrap(u8)
+    c := CLASS_RUNS[lo].wrap(u8);
     // The table gives every Hangul syllable as LVT; one in 28 is LV.
     if c is CLASS_LVT and (r - 0xac00) % 28 is 0 { return CLASS_LV }
     return c
@@ -60,37 +60,37 @@ class_of :: fn(r: rune) -> u8 {
 // The code point at byte `i` of `s` (with `i < s.len`) and the number of bytes it
 // takes. A maximal ill-formed subsequence is U+FFFD and takes its own length.
 decode :: fn(s: string, i: usize) -> (r: rune, len: usize) {
-    b := s[i]
+    b := s[i];
     if b < 0x80 { return (r: rune(b), len: 1) }
     // The number of continuation bytes, and the range of the first of them.
-    n: usize = 0
-    lo: u8 = 0x80
-    hi: u8 = 0xbf
-    c: rune = 0
+    n: usize = 0;
+    lo: u8 = 0x80;
+    hi: u8 = 0xbf;
+    c: rune = 0;
     if b >= 0xc2 and b <= 0xdf {
-        n = 1
+        n = 1;
         c = rune(b & 0x1f)
     } else if b >= 0xe0 and b <= 0xef {
-        n = 2
-        c = rune(b & 0x0f)
+        n = 2;
+        c = rune(b & 0x0f);
         if b is 0xe0 { lo = 0xa0 }
         if b is 0xed { hi = 0x9f }
     } else if b >= 0xf0 and b <= 0xf4 {
-        n = 3
-        c = rune(b & 0x07)
+        n = 3;
+        c = rune(b & 0x07);
         if b is 0xf0 { lo = 0x90 }
         if b is 0xf4 { hi = 0x8f }
     } else {
         return (r: 0xfffd, len: 1)
     }
-    k: usize = 1
+    k: usize = 1;
     while k <= n {
         if i + k >= s.len { break }
-        d := s[i + k]
+        d := s[i + k];
         if d < lo or d > hi { break }
-        c = (c << 6) | rune(d & 0x3f)
-        lo = 0x80
-        hi = 0xbf
+        c = (c << 6) | rune(d & 0x3f);
+        lo = 0x80;
+        hi = 0xbf;
         k += 1
     }
     if k > n { return (r: c, len: k) }
@@ -105,24 +105,24 @@ is_extend :: fn(c: u8) -> bool => c is CLASS_EXTEND or c is CLASS_EXTEND_INCB or
 /// least 1 otherwise. `s[0..grapheme_len(s)]` is the cluster.
 pub grapheme_len :: fn(s: string) -> usize {
     if s.len is 0 { return 0 }
-    first := decode(s, 0)
-    i := first.len
-    prev := class_of(first.r)
+    first := decode(s, 0);
+    i := first.len;
+    prev := class_of(first.r);
     // What the cluster so far ends with, for the rules that look further back than
     // `prev`. `ri`: the number of regional indicators in a row (GB12, GB13).
     // `emoji`: 1 after an Extended_Pictographic and Extends, 2 after those and a ZWJ
     // (GB11). `incb`: 1 after an Indic_Conjunct_Break consonant and extenders, 2 if a
     // linker is among those extenders (GB9c).
-    ri: usize = 0
-    emoji: u8 = 0
-    incb: u8 = 0
+    ri: usize = 0;
+    emoji: u8 = 0;
+    incb: u8 = 0;
     if prev is CLASS_RI { ri = 1 }
     if prev is CLASS_PICTOGRAPHIC { emoji = 1 }
     if prev is CLASS_CONSONANT { incb = 1 }
     while i < s.len {
-        d := decode(s, i)
-        next := class_of(d.r)
-        join := false
+        d := decode(s, i);
+        next := class_of(d.r);
+        join := false;
         if prev is CLASS_CR and next is CLASS_LF {
             join = true // GB3
         } else if is_control(prev) or is_control(next) {
@@ -167,7 +167,7 @@ pub grapheme_len :: fn(s: string) -> usize {
         } else {
             incb = 0
         }
-        prev = next
+        prev = next;
         i += d.len
     }
     return i
@@ -177,10 +177,10 @@ pub grapheme_len :: fn(s: string) -> usize {
 /// as `e` with a combining accent, a flag, or an emoji sequence joined with ZWJs. `\r\n`
 /// is one cluster. Every byte of `s` is in exactly one cluster.
 pub graphemes :: fn(s: string) needs Yield(string) {
-    rest := s
+    rest := s;
     while rest.len > 0 {
-        n := grapheme_len(rest)
-        yield(rest[0..n])
+        n := grapheme_len(rest);
+        yield(rest[0..n]);
         rest = rest[n..rest.len]
     }
 }
@@ -202,9 +202,9 @@ pub is_space :: fn(r: rune) -> bool {
 /// removes ASCII whitespace only, this also removes U+00A0, U+3000 and the rest. Ill-formed
 /// bytes are not whitespace and stay.
 pub trim_start :: fn(s: string) -> string {
-    i: usize = 0
+    i: usize = 0;
     while i < s.len {
-        d := decode(s, i)
+        d := decode(s, i);
         if not is_space(d.r) { break }
         i += d.len
     }
@@ -213,11 +213,11 @@ pub trim_start :: fn(s: string) -> string {
 
 /// `s` without trailing Unicode whitespace; see `trim_start`.
 pub trim_end :: fn(s: string) -> string {
-    i: usize = 0
-    end: usize = 0
+    i: usize = 0;
+    end: usize = 0;
     while i < s.len {
-        d := decode(s, i)
-        i += d.len
+        d := decode(s, i);
+        i += d.len;
         if not is_space(d.r) { end = i }
     }
     return s[0..end]
@@ -230,17 +230,17 @@ pub trim :: fn(s: string) -> string => trim_end(trim_start(s))
 /// `str.fields`, which splits at ASCII whitespace only, this also splits at U+00A0, U+3000
 /// and the rest. Ill-formed bytes are not whitespace and belong to the fields.
 pub fields :: fn(s: string) needs Yield(string) {
-    i: usize = 0
+    i: usize = 0;
     while true {
         while i < s.len {
-            d := decode(s, i)
+            d := decode(s, i);
             if not is_space(d.r) { break }
             i += d.len
         }
         if i >= s.len { return }
-        start := i
+        start := i;
         while i < s.len {
-            d := decode(s, i)
+            d := decode(s, i);
             if is_space(d.r) { break }
             i += d.len
         }
@@ -261,7 +261,7 @@ pub fields :: fn(s: string) needs Yield(string) {
 /// U+10FFFF). Unlike `runes`, ill-formed input is reported, not replaced.
 pub decode_rune :: fn(s: string) -> ?(rune: u32, len: usize) {
     if s.len is 0 { return null }
-    d := decode(s, 0)
+    d := decode(s, 0);
     // `decode` gives U+FFFD for ill-formed input, always with fewer than 3 bytes unless
     // the sequence is a genuine U+FFFD (EF BF BD).
     if d.r is 0xfffd and not (d.len is 3 and s[0] is 0xef) { return null }
@@ -272,36 +272,36 @@ pub decode_rune :: fn(s: string) -> ?(rune: u32, len: usize) {
 /// a slice of `buf`; `null` if `cp` is a surrogate (U+D800 to U+DFFF) or above U+10FFFF.
 /// Traps if `buf` is shorter than 4 bytes.
 pub encode_rune :: fn(cp: u32, buf: []u8) -> ?string {
-    assert(buf.len >= 4, "text: encode_rune needs a buffer of at least 4 bytes")
+    assert(buf.len >= 4, "text: encode_rune needs a buffer of at least 4 bytes");
     if cp >= 0xd800 and cp <= 0xdfff { return null }
     if cp < 0x80 {
-        buf[0] = cp.to(u8)
+        buf[0] = cp.to(u8);
         return buf[0..1]
     }
     if cp < 0x800 {
-        buf[0] = (0xc0 | (cp >> 6)).wrap(u8)
-        buf[1] = (0x80 | (cp & 0x3f)).wrap(u8)
+        buf[0] = (0xc0 | (cp >> 6)).wrap(u8);
+        buf[1] = (0x80 | (cp & 0x3f)).wrap(u8);
         return buf[0..2]
     }
     if cp < 0x10000 {
-        buf[0] = (0xe0 | (cp >> 12)).wrap(u8)
-        buf[1] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8)
-        buf[2] = (0x80 | (cp & 0x3f)).wrap(u8)
+        buf[0] = (0xe0 | (cp >> 12)).wrap(u8);
+        buf[1] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8);
+        buf[2] = (0x80 | (cp & 0x3f)).wrap(u8);
         return buf[0..3]
     }
     if cp > 0x10ffff { return null }
-    buf[0] = (0xf0 | (cp >> 18)).wrap(u8)
-    buf[1] = (0x80 | ((cp >> 12) & 0x3f)).wrap(u8)
-    buf[2] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8)
-    buf[3] = (0x80 | (cp & 0x3f)).wrap(u8)
+    buf[0] = (0xf0 | (cp >> 18)).wrap(u8);
+    buf[1] = (0x80 | ((cp >> 12) & 0x3f)).wrap(u8);
+    buf[2] = (0x80 | ((cp >> 6) & 0x3f)).wrap(u8);
+    buf[3] = (0x80 | (cp & 0x3f)).wrap(u8);
     return buf[0..4]
 }
 
 /// Appends the UTF-8 encoding of `cp` to `out`. Traps if `cp` is a surrogate or above
 /// U+10FFFF.
 pub append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc {
-    tmp: [4]u8 = ---
-    enc := encode_rune(cp, tmp[..]) else trap("text: append_rune of a value that is not a scalar value")
+    tmp: [4]u8 = ---;
+    enc := encode_rune(cp, tmp[..]) or trap("text: append_rune of a value that is not a scalar value");
     out.extend(enc)
 }
 
@@ -317,7 +317,7 @@ pub append_rune :: fn(out: ^List(u8), cp: u32) needs Alloc {
 /// U+10000 and 2 for each above. `s` is read like `runes` reads it, so each ill-formed
 /// subsequence counts as U+FFFD, one unit.
 pub utf16_len :: fn(s: string) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for r in runes(s) {
         n += if r >= 0x10000 { 2 } else { 1 }
     }
@@ -328,16 +328,16 @@ pub utf16_len :: fn(s: string) -> usize {
 /// become U+FFFD) at the start of `buf` and returns the code units written, a slice of
 /// `buf`. Traps if `buf.len` is less than `utf16_len(s)`.
 pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
-    assert(buf.len >= utf16_len(s), "text: encode_utf16 needs a buffer of at least utf16_len(s) units")
-    n: usize = 0
+    assert(buf.len >= utf16_len(s), "text: encode_utf16 needs a buffer of at least utf16_len(s) units");
+    n: usize = 0;
     for r in runes(s) {
         if r >= 0x10000 {
-            v := r - 0x10000
-            buf[n] = (0xd800 | (v >> 10)).wrap(u16)
-            buf[n + 1] = (0xdc00 | (v & 0x3ff)).wrap(u16)
+            v := r - 0x10000;
+            buf[n] = (0xd800 | (v >> 10)).wrap(u16);
+            buf[n + 1] = (0xdc00 | (v & 0x3ff)).wrap(u16);
             n += 2
         } else {
-            buf[n] = r.to(u16)
+            buf[n] = r.to(u16);
             n += 1
         }
     }
@@ -348,8 +348,8 @@ pub encode_utf16 :: fn(s: string, buf: []u16) -> []u16 {
 pub append_utf16 :: fn(out: ^List(u16), s: string) needs Alloc {
     for r in runes(s) {
         if r >= 0x10000 {
-            v := r - 0x10000
-            out.push((0xd800 | (v >> 10)).wrap(u16))
+            v := r - 0x10000;
+            out.push((0xd800 | (v >> 10)).wrap(u16));
             out.push((0xdc00 | (v & 0x3ff)).wrap(u16))
         } else {
             out.push(r.to(u16))
@@ -374,15 +374,15 @@ pub append_utf16 :: fn(out: ^List(u16), s: string) needs Alloc {
 /// }
 /// ```
 pub decode_utf16 :: fn(units: []const u16) needs Yield(rune) {
-    i: usize = 0
+    i: usize = 0;
     while i < units.len {
-        u := u32(units[i])
-        i += 1
+        u := u32(units[i]);
+        i += 1;
         if u < 0xd800 or u > 0xdfff {
             yield(rune(u))
         } else if u < 0xdc00 and i < units.len and units[i] >= 0xdc00 and units[i] <= 0xdfff {
-            lo := u32(units[i])
-            i += 1
+            lo := u32(units[i]);
+            i += 1;
             yield(rune(0x10000 + ((u - 0xd800) << 10) + (lo - 0xdc00)))
         } else {
             yield(0xfffd)

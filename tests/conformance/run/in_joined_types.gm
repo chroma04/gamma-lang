@@ -3,15 +3,16 @@
 str :: import "std/str"
 
 main :: fn() needs Alloc + Out {
-    method := str.format("{}", "put")
-    names := [_]string("get", "put")
-    print("{} {}\n", method in ("get", "put"), method not in ("head", "post"))
-    print("{} {}\n", method in names, method in names[..1])
-    small := u8(7)
-    print("{} {}\n", small in (u16(7), u16(300)), u16(300) in (small, 300))
-    found: ?u8 = 'b'
-    print("{}\n", found in ('a', 'b'))
+    method := str.format("{}", "put");
+    names := [_]string("get", "put");
+    print("{} {}\n", method in ("get", "put"), method not in ("head", "post"));
+    print("{} {}\n", method in names, method in names[..1]);
+    small := u8(7);
+    print("{} {}\n", small in (u16(7), u16(300)), u16(300) in (small, 300));
+    found: ?u8 = 'b';
+    print("{}\n", found in ('a', 'b'));
     // A tuple value's elements are converted to their join too, here `i64`.
-    wide := (300i64, u8(1))
+    wide := (300i64, u8(1));
     print("{} {} {}\n", 1 in wide, 300 in wide, 2 in wide)
 }
+// syntax: revised

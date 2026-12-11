@@ -1,11 +1,11 @@
 // core/slice: the builtin methods of arrays and slices that are written in Gamma
 // (§21.3). `a.sort()` calls `sort(a[..])` here; nothing is re-exported to the
 // universe scope. All sorts are in place and allocate nothing.
-
+// syntax: revised
 /// Exchanges the elements at `i` and `j`.
 pub swap :: fn(T: type, s: []T, i, j: usize) {
-    t := s[i]
-    s[i] = s[j]
+    t := s[i];
+    s[i] = s[j];
     s[j] = t
 }
 
@@ -14,14 +14,14 @@ pub swap :: fn(T: type, s: []T, i, j: usize) {
 pub fill :: fn(T: type, s: []T, x: T) {
     // Through the pointer: the indices are in bounds, and a loop without checks is one the
     // C compiler can turn into `memset`.
-    p := s.ptr
+    p := s.ptr;
     for i in 0..s.len { p[i] = x }
 }
 
 /// Copies `src` into `s`, which must have the same length (checked); they may overlap.
 #inline
 pub copy_from :: fn(T: type, s: []T, src: []const T) {
-    assert(s.len is src.len, "copy_from needs slices of equal length")
+    assert(s.len is src.len, "copy_from needs slices of equal length");
     @copy_elems(s, src)
 }
 
@@ -64,44 +64,44 @@ SMALL :: 16
 
 // Sorts `s` by insertion; stable.
 insertion_sort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
-    i: usize = 1
+    i: usize = 1;
     while i < s.len {
-        t := s[i]
-        j := i
+        t := s[i];
+        j := i;
         while j > 0 and less(&t, &s[j - 1]) {
-            s[j] = s[j - 1]
+            s[j] = s[j - 1];
             j -= 1
         }
-        s[j] = t
+        s[j] = t;
         i += 1
     }
 }
 
 // Restores the max-heap property below `root` in `s[0..end]`.
 sift_down :: fn(T: type, s: []T, root, end: usize, less: fn(a, b: ^const T) -> bool) {
-    r := root
+    r := root;
     while true {
-        child := 2 * r + 1
+        child := 2 * r + 1;
         if child >= end { break }
         if child + 1 < end and less(&s[child], &s[child + 1]) { child += 1 }
         if not less(&s[r], &s[child]) { break }
-        s.swap(r, child)
+        s.swap(r, child);
         r = child
     }
 }
 
 // Sorts `s` in O(n log n) time with no extra space.
 heap_sort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
-    n := s.len
-    i := n / 2
+    n := s.len;
+    i := n / 2;
     while i > 0 {
-        i -= 1
+        i -= 1;
         sift_down(s, i, n, less)
     }
-    end := n
+    end := n;
     while end > 1 {
-        end -= 1
-        s.swap(0, end)
+        end -= 1;
+        s.swap(0, end);
         sift_down(s, 0, end, less)
     }
 }
@@ -109,28 +109,28 @@ heap_sort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
 // Moves a median-of-three pivot of `s` (at least 3 elements) to `s[0]`, partitions the
 // rest around it and puts it between the two parts. Returns the pivot's final index.
 pivot_partition :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) -> usize {
-    n := s.len
-    a: usize = 0
-    b := n / 2
-    c := n - 1
+    n := s.len;
+    a: usize = 0;
+    b := n / 2;
+    c := n - 1;
     if less(&s[b], &s[a]) { s.swap(a, b) }
     if less(&s[c], &s[b]) {
-        s.swap(b, c)
+        s.swap(b, c);
         if less(&s[b], &s[a]) { s.swap(a, b) }
     }
-    s.swap(0, b)
+    s.swap(0, b);
     // Invariant: s[1..i] <= pivot and s[j..n] >= pivot.
-    i: usize = 1
-    j := n
+    i: usize = 1;
+    j := n;
     while true {
         while i < j and less(&s[i], &s[0]) { i += 1 }
         while i < j and less(&s[0], &s[j - 1]) { j -= 1 }
         if i >= j { break }
-        s.swap(i, j - 1)
-        i += 1
+        s.swap(i, j - 1);
+        i += 1;
         j -= 1
     }
-    s.swap(0, i - 1)
+    s.swap(0, i - 1);
     return i - 1
 }
 
@@ -139,62 +139,62 @@ pivot_partition :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) -> usiz
 // while the smaller part is sorted: each waiting range is at least twice the size
 // of the next, so no more than 64 ever wait, and the sort's stack use has a bound.
 introsort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
-    depth: usize = 0
-    m := s.len
+    depth: usize = 0;
+    m := s.len;
     while m > 1 {
-        m /= 2
+        m /= 2;
         depth += 2
     }
-    los: [64]usize = ---
-    his: [64]usize = ---
-    depths: [64]usize = ---
-    n: usize = 0
-    lo: usize = 0
-    hi := s.len
+    los: [64]usize = ---;
+    his: [64]usize = ---;
+    depths: [64]usize = ---;
+    n: usize = 0;
+    lo: usize = 0;
+    hi := s.len;
     while true {
         if hi - lo <= SMALL {
             insertion_sort(s[lo..hi], less)
         } else if depth is 0 {
             heap_sort(s[lo..hi], less)
         } else {
-            p := lo + pivot_partition(s[lo..hi], less)
-            depth -= 1
+            p := lo + pivot_partition(s[lo..hi], less);
+            depth -= 1;
             if p - lo < hi - (p + 1) {
-                los[n] = p + 1
-                his[n] = hi
+                los[n] = p + 1;
+                his[n] = hi;
                 hi = p
             } else {
-                los[n] = lo
-                his[n] = p
+                los[n] = lo;
+                his[n] = p;
                 lo = p + 1
             }
-            depths[n] = depth
-            n += 1
+            depths[n] = depth;
+            n += 1;
             continue
         }
         if n is 0 { break }
-        n -= 1
-        lo = los[n]
-        hi = his[n]
+        n -= 1;
+        lo = los[n];
+        hi = his[n];
         depth = depths[n]
     }
 }
 
 // Reverses `s[lo..hi]`.
 reverse_range :: fn(T: type, s: []T, lo, hi: usize) {
-    i := lo
-    j := hi
+    i := lo;
+    j := hi;
     while i + 1 < j {
-        j -= 1
-        s.swap(i, j)
+        j -= 1;
+        s.swap(i, j);
         i += 1
     }
 }
 
 // Exchanges the blocks `s[a..m]` and `s[m..b]`.
 rotate :: fn(T: type, s: []T, a, m, b: usize) {
-    reverse_range(s, a, m)
-    reverse_range(s, m, b)
+    reverse_range(s, a, m);
+    reverse_range(s, m, b);
     reverse_range(s, a, b)
 }
 
@@ -203,72 +203,72 @@ rotate :: fn(T: type, s: []T, a, m, b: usize) {
 // The second half's merge waits on a fixed stack while the first is done; each
 // half is at most half as long as its range, so no more than 64 ever wait.
 sym_merge :: fn(T: type, s: []T, a0, m0, b0: usize, less: fn(a, b: ^const T) -> bool) {
-    pa: [64]usize = ---
-    pm: [64]usize = ---
-    pb: [64]usize = ---
-    n: usize = 0
-    a := a0
-    m := m0
-    b := b0
+    pa: [64]usize = ---;
+    pm: [64]usize = ---;
+    pb: [64]usize = ---;
+    n: usize = 0;
+    a := a0;
+    m := m0;
+    b := b0;
     while true {
         if m - a is 1 {
             // Insert s[a] after the elements of s[m..b] that are less than it.
-            i := m
-            j := b
+            i := m;
+            j := b;
             while i < j {
-                h := i + (j - i) / 2
+                h := i + (j - i) / 2;
                 if less(&s[h], &s[a]) { i = h + 1 } else { j = h }
             }
-            k := a
+            k := a;
             while k + 1 < i {
-                s.swap(k, k + 1)
+                s.swap(k, k + 1);
                 k += 1
             }
         } else if b - m is 1 {
             // Insert s[m] before the elements of s[a..m] that are greater than it.
-            i := a
-            j := m
+            i := a;
+            j := m;
             while i < j {
-                h := i + (j - i) / 2
+                h := i + (j - i) / 2;
                 if not less(&s[m], &s[h]) { i = h + 1 } else { j = h }
             }
-            k := m
+            k := m;
             while k > i {
-                s.swap(k, k - 1)
+                s.swap(k, k - 1);
                 k -= 1
             }
         } else {
-            mid := a + (b - a) / 2
-            sum := mid + m
-            start := a
-            r := m
+            mid := a + (b - a) / 2;
+            sum := mid + m;
+            start := a;
+            r := m;
             if m > mid {
-                start = sum - b
+                start = sum - b;
                 r = mid
             }
-            p := sum - 1
+            p := sum - 1;
             while start < r {
-                c := start + (r - start) / 2
+                c := start + (r - start) / 2;
                 if not less(&s[p - c], &s[c]) { start = c + 1 } else { r = c }
             }
-            end := sum - start
+            end := sum - start;
             if start < m and m < end { rotate(s, start, m, end) }
             if mid < end and end < b {
-                pa[n] = mid
-                pm[n] = end
-                pb[n] = b
+                pa[n] = mid;
+                pm[n] = end;
+                pb[n] = b;
                 n += 1
             }
             if a < start and start < mid {
-                m = start
-                b = mid
+                m = start;
+                b = mid;
                 continue
             }
         }
         if n is 0 { break }
-        n -= 1
-        a = pa[n]
-        m = pm[n]
+        n -= 1;
+        a = pa[n];
+        m = pm[n];
         b = pb[n]
     }
 }
@@ -276,21 +276,21 @@ sym_merge :: fn(T: type, s: []T, a0, m0, b0: usize, less: fn(a, b: ^const T) -> 
 // Stable merge sort without extra space: sorted runs of SMALL elements, then
 // repeated in-place merges of adjacent runs.
 merge_sort :: fn(T: type, s: []T, less: fn(a, b: ^const T) -> bool) {
-    n := s.len
-    lo: usize = 0
+    n := s.len;
+    lo: usize = 0;
     while lo < n {
-        hi := lo + SMALL
+        hi := lo + SMALL;
         if hi > n { hi = n }
-        insertion_sort(s[lo..hi], less)
+        insertion_sort(s[lo..hi], less);
         lo = hi
     }
-    w: usize = SMALL
+    w: usize = SMALL;
     while w < n {
-        a: usize = 0
+        a: usize = 0;
         while a + w < n {
-            b := a + 2 * w
+            b := a + 2 * w;
             if b > n { b = n }
-            m := a + w
+            m := a + w;
             // Runs that are already in order need no merging.
             if less(&s[m], &s[m - 1]) { sym_merge(s, a, m, b, less) }
             a = b
@@ -314,22 +314,22 @@ pub select_nth_by :: fn(T: type, s: []T, n: usize, less: fn(a, b: ^const T) -> b
 // Quickselect that falls back to heapsort when a range has been partitioned too often,
 // so its time is O(n) on average and O(n log n) at worst.
 introselect :: fn(T: type, s: []T, n: usize, less: fn(a, b: ^const T) -> bool) {
-    assert(n < s.len, "select_nth needs an index less than the length")
-    depth: usize = 0
-    m := s.len
+    assert(n < s.len, "select_nth needs an index less than the length");
+    depth: usize = 0;
+    m := s.len;
     while m > 1 {
-        m /= 2
+        m /= 2;
         depth += 2
     }
-    lo: usize = 0
-    hi := s.len
+    lo: usize = 0;
+    hi := s.len;
     while hi - lo > SMALL {
         if depth is 0 {
-            heap_sort(s[lo..hi], less)
+            heap_sort(s[lo..hi], less);
             return
         }
-        p := lo + pivot_partition(s[lo..hi], less)
-        depth -= 1
+        p := lo + pivot_partition(s[lo..hi], less);
+        depth -= 1;
         if p is n { return }
         if n < p { hi = p } else { lo = p + 1 }
     }
@@ -344,14 +344,14 @@ pub reverse :: fn(T: type, s: []T) {
 /// Moves every element `k` places towards the front, the first `k` going to the end.
 /// `k` must not exceed `s.len` (checked).
 pub rotate_left :: fn(T: type, s: []T, k: usize) {
-    assert(k <= s.len, "rotate_left needs a count not greater than the length")
+    assert(k <= s.len, "rotate_left needs a count not greater than the length");
     rotate(s, 0, k, s.len)
 }
 
 /// Moves every element `k` places towards the end, the last `k` going to the front.
 /// `k` must not exceed `s.len` (checked).
 pub rotate_right :: fn(T: type, s: []T, k: usize) {
-    assert(k <= s.len, "rotate_right needs a count not greater than the length")
+    assert(k <= s.len, "rotate_right needs a count not greater than the length");
     rotate(s, 0, s.len - k, s.len)
 }
 
@@ -360,10 +360,10 @@ pub rotate_right :: fn(T: type, s: []T, k: usize) {
 /// sorted. The rest of `s` holds the other elements, in an unspecified order.
 pub dedup :: fn(T: type, s: []T) -> usize where Eq(T) {
     if s.len is 0 { return 0 }
-    n: usize = 1
+    n: usize = 1;
     for i in 1..s.len {
         if s[i] is not s[n - 1] {
-            s.swap(n, i)
+            s.swap(n, i);
             n += 1
         }
     }
@@ -373,14 +373,14 @@ pub dedup :: fn(T: type, s: []T) -> usize where Eq(T) {
 /// Moves the elements for which `pred` holds before the others and returns how many
 /// there are (not stable).
 pub partition :: fn(T: type, s: []T, pred: fn(x: ^const T) -> bool) -> usize {
-    i: usize = 0
-    j := s.len
+    i: usize = 0;
+    j := s.len;
     while true {
         while i < j and pred(&s[i]) { i += 1 }
         while i < j and not pred(&s[j - 1]) { j -= 1 }
         if i >= j { break }
-        s.swap(i, j - 1)
-        i += 1
+        s.swap(i, j - 1);
+        i += 1;
         j -= 1
     }
     return i
@@ -417,10 +417,10 @@ Bytes32 :: #simd [32]u8
 
 // The index of the first byte `c` in `s`.
 index_of_byte :: fn(s: []const u8, c: u8) -> ?usize {
-    i: usize = 0
-    want := Bytes32(fill: c)
+    i: usize = 0;
+    want := Bytes32(fill: c);
     while i + 32 <= s.len {
-        if k := Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
+        if k? := Bytes32.load(s[i..]).lanes_eq(want).first() { return i + k }
         i += 32
     }
     for j in i..s.len {
@@ -444,7 +444,7 @@ pub ends_with :: fn(T: type, s: []const T, p: []const T) -> bool where Eq(T) {
 /// The smallest element, or `null` if `s` is empty.
 pub min :: fn(T: type, s: []const T) -> ?T where Ord(T) {
     if s.len is 0 { return null }
-    m := s[0]
+    m := s[0];
     for x in s {
         if x < m { m = x }
     }
@@ -454,7 +454,7 @@ pub min :: fn(T: type, s: []const T) -> ?T where Ord(T) {
 /// The largest element, or `null` if `s` is empty.
 pub max :: fn(T: type, s: []const T) -> ?T where Ord(T) {
     if s.len is 0 { return null }
-    m := s[0]
+    m := s[0];
     for x in s {
         if x > m { m = x }
     }
@@ -464,10 +464,10 @@ pub max :: fn(T: type, s: []const T) -> ?T where Ord(T) {
 /// Searches the sorted `s` for `x`: whether it was found, and the index of the first
 /// element not less than `x` (where `x` would be inserted).
 pub binary_search :: fn(T: type, s: []const T, x: T) -> (found: bool, at: usize) where Ord(T) {
-    lo: usize = 0
-    hi := s.len
+    lo: usize = 0;
+    hi := s.len;
     while lo < hi {
-        mid := lo + (hi - lo) / 2
+        mid := lo + (hi - lo) / 2;
         if s[mid] < x { lo = mid + 1 } else { hi = mid }
     }
     return (found: lo < s.len and s[lo] is x, at: lo)
@@ -477,10 +477,10 @@ pub binary_search :: fn(T: type, s: []const T, x: T) -> (found: bool, at: usize)
 /// there is none). With `binary_search`, which gives the first one not less than `x`, it
 /// bounds the elements equal to `x`.
 pub upper_bound :: fn(T: type, s: []const T, x: T) -> usize where Ord(T) {
-    lo: usize = 0
-    hi := s.len
+    lo: usize = 0;
+    hi := s.len;
     while lo < hi {
-        mid := lo + (hi - lo) / 2
+        mid := lo + (hi - lo) / 2;
         if x < s[mid] { hi = mid } else { lo = mid + 1 }
     }
     return lo
@@ -488,39 +488,39 @@ pub upper_bound :: fn(T: type, s: []const T, x: T) -> usize where Ord(T) {
 
 /// Whether `s` is well-formed UTF-8.
 pub utf8_valid :: fn(s: []const u8) -> bool {
-    i: usize = 0
+    i: usize = 0;
     while i < s.len {
-        b := s[i]
-        n: usize = 0
-        lo: u8 = 0x80
-        hi: u8 = 0xbf
+        b := s[i];
+        n: usize = 0;
+        lo: u8 = 0x80;
+        hi: u8 = 0xbf;
         if b < 0x80 {
-            i += 1
+            i += 1;
             continue
         } else if b >= 0xc2 and b <= 0xdf {
             n = 1
         } else if b is 0xe0 {
-            n = 2
+            n = 2;
             lo = 0xa0
         } else if b >= 0xe1 and b <= 0xef {
-            n = 2
+            n = 2;
             if b is 0xed { hi = 0x9f }
         } else if b is 0xf0 {
-            n = 3
+            n = 3;
             lo = 0x90
         } else if b >= 0xf1 and b <= 0xf3 {
             n = 3
         } else if b is 0xf4 {
-            n = 3
+            n = 3;
             hi = 0x8f
         } else {
             return false
         }
         if i + n >= s.len { return false }
-        c := s[i + 1]
+        c := s[i + 1];
         if c < lo or c > hi { return false }
         for k in 2..n + 1 {
-            d := s[i + k]
+            d := s[i + k];
             if d < 0x80 or d > 0xbf { return false }
         }
         i += n + 1
@@ -530,8 +530,8 @@ pub utf8_valid :: fn(s: []const u8) -> bool {
 
 /// A position in a slice, for advancing through several sequences in lockstep (§13.4).
 pub Cursor :: struct(T: type) {
-    items: []const T
-    pos: usize
+    items: []const T,
+    pos: usize,
 }
 
 /// A cursor at the start of `s`.
@@ -540,8 +540,8 @@ pub cursor :: fn(T: type, s: []const T) -> Cursor(T) => Cursor(T)(items: s, pos:
 /// The next element, or `null` after the last.
 pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
     if c.pos >= c.items.len { return null }
-    x := c.items[c.pos]
-    c.pos += 1
+    x := c.items[c.pos];
+    c.pos += 1;
     return x
 }
 
@@ -551,32 +551,32 @@ pub next :: fn(T: type, c: ^Cursor(T)) -> ?T {
 // Writes each column's offset into `offsets`; the block's size and alignment, or `null`
 // if the size overflows.
 soa_extent :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, offsets: ^[K]usize) -> ?(size: usize, align: usize) {
-    off: usize = 0
-    align: usize = 1
+    off: usize = 0;
+    align: usize = 1;
     for k in 0..K {
-        a := aligns[k]
+        a := aligns[k];
         if a > align { align = a }
-        start := off +? (a - 1) else return null
-        off = start / a * a
-        offsets[k] = off
-        bytes := sizes[k] *? n else return null
-        off = off +? bytes else return null
+        start := off +? (a - 1) or return null;
+        off = start / a * a;
+        offsets[k] = off;
+        bytes := sizes[k] *? n or return null;
+        off = off +? bytes or return null
     }
     return (size: off, align: align)
 }
 
 /// The column pointers of `n` new elements (`T.make(n)` of a `#soa []S`).
 pub soa_alloc :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, site: SourceLocation = @caller_location()) -> [K]rawptr needs Alloc {
-    offsets := [K]usize(fill: 0)
-    ext := soa_extent(sizes, aligns, n, &offsets) else Alloc.exhausted(@max_value(usize), aligns[0])
-    ptrs := [K]rawptr(fill: aligns[0].to_ptr(rawptr)!)
+    offsets := [K]usize(fill: 0);
+    ext := soa_extent(sizes, aligns, n, &offsets) or Alloc.exhausted(@max_value(usize), aligns[0]);
+    ptrs := [K]rawptr(fill: aligns[0].to_ptr(rawptr)?);
     if ext.size is 0 {
-        for k in 0..K { ptrs[k] = aligns[k].to_ptr(rawptr)! }
+        for k in 0..K { ptrs[k] = aligns[k].to_ptr(rawptr)? }
         return ptrs
     }
-    a := Alloc.current()
-    raw := a.vt.alloc(a.data, ext.size, ext.align) else Alloc.exhausted(ext.size, ext.align)
-    tag(raw, a, site)
+    a := Alloc.current();
+    raw := a.vt.alloc(a.data, ext.size, ext.align) or Alloc.exhausted(ext.size, ext.align);
+    tag(raw, a, site);
     for k in 0..K { ptrs[k] = raw + offsets[k] }
     return ptrs
 }
@@ -584,11 +584,11 @@ pub soa_alloc :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, site: Sou
 /// Releases the block of a `#soa` slice of `n` elements whose first column is at `base`
 /// (`s.free()`).
 pub soa_free :: fn(const K: usize, sizes, aligns: [K]usize, n: usize, base: rawptr, site: SourceLocation = @caller_location()) needs Alloc {
-    offsets := [K]usize(fill: 0)
-    ext := soa_extent(sizes, aligns, n, &offsets) else return
+    offsets := [K]usize(fill: 0);
+    ext := soa_extent(sizes, aligns, n, &offsets) or return;
     if ext.size is 0 { return }
-    a := Alloc.current()
-    p := base.cast([^]u8)
-    @alloc_check(p, a.data, a.vt.cast(rawptr), site.file, site.line, site.column)
+    a := Alloc.current();
+    p := base.cast([^]u8);
+    @alloc_check(p, a.data, a.vt.cast(rawptr), site.file, site.line, site.column);
     a.vt.free(a.data, p, ext.size, ext.align)
 }

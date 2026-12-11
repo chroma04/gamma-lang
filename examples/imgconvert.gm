@@ -25,10 +25,10 @@ str :: import "std/str"
 
 /// What to do to the image. A size of 0 is not given.
 Plan :: struct {
-    gray: bool = false
-    width: usize = 0
-    height: usize = 0
-    percent: usize = 0
+    gray: bool = false,
+    width: usize = 0,
+    height: usize = 0,
+    percent: usize = 0,
 }
 
 /// The size the image of `w` × `h` pixels becomes under the plan (at least 1 × 1).
@@ -43,10 +43,10 @@ target_size :: fn(p: Plan, w, h: usize) -> (width: usize, height: usize) {
 /// Applies the plan to `img`, which it may replace.
 convert :: fn(img: ^image.Image, p: Plan) -> image.Error!() needs Alloc {
     if p.gray { img.grayscale() }
-    size := target_size(p, img.width, img.height)
+    size := target_size(p, img.width, img.height);
     if size.width is not img.width or size.height is not img.height {
-        scaled := try img.scale(size.width, size.height)
-        img.deinit()
+        scaled := try img.scale(size.width, size.height);
+        img.deinit();
         img^ = scaled
     }
     return
@@ -60,99 +60,100 @@ main :: fn() -> u8 needs Alloc + Fs + Out + Err + Env {
         cli.Opt(long: "width", value: "N", help: "scale to this width"),
         cli.Opt(long: "height", value: "N", help: "scale to this height"),
         cli.Opt(long: "scale", value: "PERCENT", help: "scale both sides by this percentage"),
-    )
-    plan := Plan()
-    names := list(string)
-    defer names.deinit()
+    );
+    plan := Plan();
+    names := list(string);
+    defer names.deinit();
     for a in cli.parse(Env.args()[1..], opts[..]) {
         good := match a {
             .Opt(o) => if o.index is 0 {
-                plan.gray = true
+                plan.gray = true;
                 true
-            } else if n := str.parse_int(usize, o.value) {
+            } else if n! := str.parse_int(usize, o.value) {
                 if o.index is 1 { plan.width = n } else if o.index is 2 { plan.height = n } else { plan.percent = n }
                 n > 0
             } else {
                 false
             }
             .Pos(p) => {
-                names.push(p)
+                names.push(p);
                 true
             }
-            _ => false
-        }
+            _ => false,
+        };
         if not good {
-            usage()
+            usage();
             return 2
         }
     }
     if names.len is not 2 {
-        usage()
+        usage();
         return 2
     }
-    input := names[0]
-    output := names[1]
-    format: ?image.Format = null
+    input := names[0];
+    output := names[1];
+    format: ?image.Format = null;
     if output is not "-" {
-        format = image.format_of(output) else {
-            eprint("imgconvert: {}: unknown extension (use .png, .ppm or .pgm)\n", output)
+        format = image.format_of(output) or {
+            eprint("imgconvert: {}: unknown extension (use .png, .ppm or .pgm)\n", output);
             return 2
         }
     }
-    data := fs.read_all(input) else e => {
-        eprint("imgconvert: {}: {}\n", input, io.describe(e))
+    data := fs.read_all(input) or e => {
+        eprint("imgconvert: {}: {}\n", input, io.describe(e));
         return 1
-    }
-    defer free(data)
-    img := image.read(data) else e => {
+    };
+    defer free(data);
+    img := image.read(data) or e => {
         match e {
-            .UnknownFormat => eprint("imgconvert: {}: not a PNG or Netpbm image\n", input)
-            .Malformed(at) => eprint("imgconvert: {}: corrupt image data at byte {}\n", input, at)
-            .Unsupported(at) => eprint("imgconvert: {}: unsupported PNG feature at byte {}\n", input, at)
-            .Compressed(_) => eprint("imgconvert: {}: corrupt compressed pixel data\n", input)
-            _ => eprint("imgconvert: {}: too large\n", input)
+            .UnknownFormat => eprint("imgconvert: {}: not a PNG or Netpbm image\n", input),
+            .Malformed(at) => eprint("imgconvert: {}: corrupt image data at byte {}\n", input, at),
+            .Unsupported(at) => eprint("imgconvert: {}: unsupported PNG feature at byte {}\n", input, at),
+            .Compressed(_) => eprint("imgconvert: {}: corrupt compressed pixel data\n", input),
+            _ => eprint("imgconvert: {}: too large\n", input),
         }
         return 1
-    }
-    defer img.deinit()
-    convert(&img, plan) else {
-        eprint("imgconvert: out of memory\n")
+    };
+    defer img.deinit();
+    convert(&img, plan) or {
+        eprint("imgconvert: out of memory\n");
         return 1
-    }
-    file := list(u8)
-    defer file.deinit()
-    written := if f := format { img.write(&file, f) } else { img.write_ppm(&file, plain: true) }
-    written
+    };
+    file := list(u8);
+    defer file.deinit();
+    written := if f? := format { img.write(&file, f) } else { img.write_ppm(&file, plain: true) };
+    written;
     if format is null {
-        Out.write(file.items)
+        Out.write(file.items);
         return 0
     }
-    fs.write_all(output, file.items) else e => {
-        eprint("imgconvert: {}: cannot write: {}\n", output, e)
+    fs.write_all(output, file.items) or e => {
+        eprint("imgconvert: {}: cannot write: {}\n", output, e);
         return 1
-    }
+    };
     return 0
 }
 
 test "target sizes keep the aspect ratio" {
-    expect_eq(target_size(Plan(width: 12), 24, 16), (width: 12, height: 8))
-    expect_eq(target_size(Plan(height: 4), 24, 16), (width: 6, height: 4))
-    expect_eq(target_size(Plan(percent: 150), 24, 16), (width: 36, height: 24))
-    expect_eq(target_size(Plan(percent: 1), 24, 16), (width: 1, height: 1))
+    expect_eq(target_size(Plan(width: 12), 24, 16), (width: 12, height: 8));
+    expect_eq(target_size(Plan(height: 4), 24, 16), (width: 6, height: 4));
+    expect_eq(target_size(Plan(percent: 150), 24, 16), (width: 36, height: 24));
+    expect_eq(target_size(Plan(percent: 1), 24, 16), (width: 1, height: 1));
     expect_eq(target_size(Plan(), 24, 16), (width: 24, height: 16))
 }
 
 test "convert a PPM to a gray, half-size PNG and back" {
-    img := ok(image.new(4, 2, image.rgb(200, 0, 0)))
-    defer img.deinit()
-    img.fill_rect(2, 0, 2, 2, image.rgb(0, 0, 200))
-    ppm := list(u8)
-    defer ppm.deinit()
-    img.write(&ppm, .Ppm)
-    loaded := ok(image.read(ppm.items))
-    defer loaded.deinit()
-    ok(convert(&loaded, Plan(gray: true, percent: 50)))
-    expect_eq(loaded.width, 2)
-    expect_eq(loaded.pixels[0], image.rgb(60, 60, 60))
+    img := ok(image.new(4, 2, image.rgb(200, 0, 0)));
+    defer img.deinit();
+    img.fill_rect(2, 0, 2, 2, image.rgb(0, 0, 200));
+    ppm := list(u8);
+    defer ppm.deinit();
+    img.write(&ppm, .Ppm);
+    loaded := ok(image.read(ppm.items));
+    defer loaded.deinit();
+    ok(convert(&loaded, Plan(gray: true, percent: 50)));
+    expect_eq(loaded.width, 2);
+    expect_eq(loaded.pixels[0], image.rgb(60, 60, 60));
     expect_eq(loaded.pixels[1], image.rgb(23, 23, 23))
 }
+// syntax: revised

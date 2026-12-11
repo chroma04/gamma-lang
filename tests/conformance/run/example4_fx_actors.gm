@@ -6,23 +6,23 @@ io :: import "std/io"
 // ---- Mailboxes ------------------------------------------------------------------
 
 Mailbox :: struct(T: type, N: usize) {
-    m: thread.Mutex
-    buf: [N]T
-    head: usize = 0
-    len: usize = 0
-    closed: bool = false
+    m: thread.Mutex,
+    buf: [N]T,
+    head: usize = 0,
+    len: usize = 0,
+    closed: bool = false,
 }
 
 post :: fn(T: type, const N: usize, mb: ^Mailbox(T, N), x: T) needs Sys {
     while true {
-        mb.m.lock()
+        mb.m.lock();
         if mb.len < N {
-            mb.buf[(mb.head + mb.len) % N] = x
-            mb.len += 1
-            mb.m.unlock()
+            mb.buf[(mb.head + mb.len) % N] = x;
+            mb.len += 1;
+            mb.m.unlock();
             return
         }
-        mb.m.unlock()
+        mb.m.unlock();
         thread.yield_now()
     }
 }
@@ -30,24 +30,24 @@ post :: fn(T: type, const N: usize, mb: ^Mailbox(T, N), x: T) needs Sys {
 // The next message, or null once the mailbox is closed and drained.
 take :: fn(T: type, const N: usize, mb: ^Mailbox(T, N)) -> ?T needs Sys {
     while true {
-        mb.m.lock()
+        mb.m.lock();
         if mb.len > 0 {
-            x := mb.buf[mb.head]
-            mb.head = (mb.head + 1) % N
-            mb.len -= 1
-            mb.m.unlock()
+            x := mb.buf[mb.head];
+            mb.head = (mb.head + 1) % N;
+            mb.len -= 1;
+            mb.m.unlock();
             return x
         }
-        done := mb.closed
-        mb.m.unlock()
+        done := mb.closed;
+        mb.m.unlock();
         if done { return null }
         thread.yield_now()
     }
 }
 
 shut :: fn(T: type, const N: usize, mb: ^Mailbox(T, N)) needs Sys {
-    mb.m.lock()
-    mb.closed = true
+    mb.m.lock();
+    mb.closed = true;
     mb.m.unlock()
 }
 
@@ -56,25 +56,25 @@ mailbox :: fn(T: type, const N: usize, zero: T) -> Mailbox(T, N) => Mailbox(T, N
 // ---- A Log effect handled separately by every actor --------------------------------
 
 Log :: effect {
-    log: fn(msg: string)
+    log: fn(msg: string),
 }
 
 // Each actor owns one of these: log lines are appended to its private buffer.
 ActorLog :: struct {
-    storage: [256]u8
-    len: usize = 0
+    storage: [256]u8,
+    len: usize = 0,
 }
 
 handler Log for ^ActorLog {
     log(self, msg) => {
         for c in bytes(msg) {
             if self.len < 255 {
-                self.storage[self.len] = c
+                self.storage[self.len] = c;
                 self.len += 1
             }
         }
         if self.len < 255 {
-            self.storage[self.len] = ';'
+            self.storage[self.len] = ';';
             self.len += 1
         }
     }
@@ -85,37 +85,37 @@ text :: fn(l: ^const ActorLog) -> string => l.storage[0..l.len]
 // ---- Stage 1: pipeline ----------------------------------------------------------
 
 Pipe :: struct {
-    a: Mailbox(i64, 4)
-    b: Mailbox(i64, 3)
-    count: i64
-    sum: i64
-    source_log: ActorLog
-    square_log: ActorLog
-    sum_log: ActorLog
+    a: Mailbox(i64, 4),
+    b: Mailbox(i64, 3),
+    count: i64,
+    sum: i64,
+    source_log: ActorLog,
+    square_log: ActorLog,
+    sum_log: ActorLog,
 }
 
 source_body :: fn(p: ^Pipe) needs Sys + Log {
     for i in 1..=200 {
         post(&p.a, i)
     }
-    shut(&p.a)
+    shut(&p.a);
     Log.log("source done")
 }
 
 square_body :: fn(p: ^Pipe) needs Sys + Log {
-    n: i64 = 0
-    while x := take(&p.a) {
-        post(&p.b, x * x)
+    n: i64 = 0;
+    while x? := take(&p.a) {
+        post(&p.b, x * x);
         n += 1
     }
-    shut(&p.b)
-    Log.log("squarer done")
+    shut(&p.b);
+    Log.log("squarer done");
     if n is 200 { Log.log("saw all 200") }
 }
 
 sum_body :: fn(p: ^Pipe) needs Sys + Log {
-    while x := take(&p.b) {
-        p.sum += x
+    while x? := take(&p.b) {
+        p.sum += x;
         p.count += 1
     }
     Log.log("summer done")
@@ -137,29 +137,29 @@ pipeline :: fn() -> IoError!() needs Out + Sys {
     p := Pipe(a: mailbox(T: i64, 4, 0), b: mailbox(T: i64, 3, 0), count: 0, sum: 0,
               source_log: ActorLog(storage: [256]u8(fill: 0)),
               square_log: ActorLog(storage: [256]u8(fill: 0)),
-              sum_log: ActorLog(storage: [256]u8(fill: 0)))
-    t1 := try thread.spawn(sum_main, &p)
-    t2 := try thread.spawn(square_main, &p)
-    t3 := try thread.spawn(source_main, &p)
-    t1.join()
-    t2.join()
-    t3.join()
-    print("pipeline: {} values, sum of squares {}\n", p.count, p.sum)
+              sum_log: ActorLog(storage: [256]u8(fill: 0)));
+    t1 := try thread.spawn(sum_main, &p);
+    t2 := try thread.spawn(square_main, &p);
+    t3 := try thread.spawn(source_main, &p);
+    t1.join();
+    t2.join();
+    t3.join();
+    print("pipeline: {} values, sum of squares {}\n", p.count, p.sum);
     print("  source: {}\n  squarer: {}\n  summer: {}\n", text(&p.source_log), text(&p.square_log), text(&p.sum_log))
 }
 
 // ---- Stage 2: fan-in ------------------------------------------------------------
 
 FanIn :: struct {
-    box: Mailbox(u64, 2)
-    producers_left: u32
-    total: u64
-    received: u32
+    box: Mailbox(u64, 2),
+    producers_left: u32,
+    total: u64,
+    received: u32,
 }
 
 ProducerArg :: struct {
-    f: ^FanIn
-    id: u64
+    f: ^FanIn,
+    id: u64,
 }
 
 producer_main :: fn(a: ^ProducerArg) needs Sys {
@@ -173,21 +173,21 @@ producer_main :: fn(a: ^ProducerArg) needs Sys {
 }
 
 consumer_main :: fn(f: ^FanIn) needs Sys {
-    while x := take(&f.box) {
-        f.total += x
+    while x? := take(&f.box) {
+        f.total += x;
         f.received += 1
     }
 }
 
 fan_in :: fn() -> IoError!() needs Out + Sys {
-    f := FanIn(box: mailbox(T: u64, 2, 0), producers_left: 3, total: 0, received: 0)
-    args := [3]ProducerArg(fill: ProducerArg(f: &f, id: 0))
+    f := FanIn(box: mailbox(T: u64, 2, 0), producers_left: 3, total: 0, received: 0);
+    args := [3]ProducerArg(fill: ProducerArg(f: &f, id: 0));
     for i in 0..3 { args[i] = ProducerArg(f: &f, id: u64(i) + 1) }
-    c := try thread.spawn(consumer_main, &f)
-    ts: [3]thread.Thread = ---
+    c := try thread.spawn(consumer_main, &f);
+    ts: [3]thread.Thread = ---;
     for i in 0..3 { ts[i] = try thread.spawn(producer_main, &args[i]) }
     for i in 0..3 { ts[i].join() }
-    c.join()
+    c.join();
     // 50 messages each from ids 1, 2 and 3: sum of (id*1000 + i) over i in 0..50.
     print("fan-in: {} messages, total {}\n", f.received, f.total)
 }
@@ -195,38 +195,38 @@ fan_in :: fn() -> IoError!() needs Out + Sys {
 // ---- Stage 3: request and reply -------------------------------------------------
 
 Reply :: struct {
-    ready: u32
-    value: u64
+    ready: u32,
+    value: u64,
 }
 
 Request :: struct {
-    n: u32
-    reply: ^Reply
+    n: u32,
+    reply: ^Reply,
 }
 
 Server :: struct {
-    inbox: Mailbox(?Request, 4)
-    served: u32
-    log: ActorLog
+    inbox: Mailbox(?Request, 4),
+    served: u32,
+    log: ActorLog,
 }
 
 fib :: fn(n: u32) -> u64 {
-    a: u64 = 0
-    b: u64 = 1
+    a: u64 = 0;
+    b: u64 = 1;
     for _ in 0..n {
-        t := a + b
-        a = b
+        t := a + b;
+        a = b;
         b = t
     }
     return a
 }
 
 server_body :: fn(s: ^Server) needs Sys + Log {
-    while req := take(&s.inbox) {
-        if r := req {
-            r.reply.value = fib(r.n)
+    while req? := take(&s.inbox) {
+        if r? := req {
+            r.reply.value = fib(r.n);
             // Publish the value before announcing it.
-            @atomic_store(&r.reply.ready, 1, .Release)
+            @atomic_store(&r.reply.ready, 1, .Release);
             s.served += 1
         }
     }
@@ -238,7 +238,7 @@ server_main :: fn(s: ^Server) needs Sys {
 }
 
 ask :: fn(s: ^Server, n: u32, reply: ^Reply) needs Sys {
-    reply.ready = 0
+    reply.ready = 0;
     s.inbox.post(Request(n: n, reply: reply))
 }
 
@@ -248,19 +248,20 @@ await :: fn(reply: ^Reply) -> u64 needs Sys {
 }
 
 request_reply :: fn() -> IoError!() needs Out + Sys {
-    s := Server(inbox: mailbox(T: ?Request, 4, null), served: 0, log: ActorLog(storage: [256]u8(fill: 0)))
-    t := try thread.spawn(server_main, &s)
-    replies := [6]Reply(fill: Reply(ready: 0, value: 0))
-    ns := [6]u32(10, 20, 30, 50, 70, 90)
+    s := Server(inbox: mailbox(T: ?Request, 4, null), served: 0, log: ActorLog(storage: [256]u8(fill: 0)));
+    t := try thread.spawn(server_main, &s);
+    replies := [6]Reply(fill: Reply(ready: 0, value: 0));
+    ns := [6]u32(10, 20, 30, 50, 70, 90);
     for i in 0..6 { ask(&s, ns[i], &replies[i]) }
     for i in 0..6 { print("fib({}) = {}\n", ns[i], await(&replies[i])) }
-    shut(&s.inbox)
-    t.join()
+    shut(&s.inbox);
+    t.join();
     print("server handled {} requests; log: {}\n", s.served, text(&s.log))
 }
 
 main :: fn() -> IoError!() needs Out + Sys {
-    try pipeline()
-    try fan_in()
+    try pipeline();
+    try fan_in();
     try request_reply()
 }
+// syntax: revised

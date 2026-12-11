@@ -11,15 +11,15 @@ pairs :: fn(n: u32) needs Yield((u32, u32)) {
 
 tri :: fn(d: u32) needs Yield(u32) {
     if d is 0 { yield(0); return }
-    yield(d)
-    tri(d - 1)
+    yield(d);
+    tri(d - 1);
     yield(d)
 }
 
 search :: fn(n: u32, target: u32) -> ?u32 needs Yield(u32) + Out {
-    defer print("(search done)\n")
+    defer print("(search done)\n");
     for x in count(n) {
-        yield(x)
+        yield(x);
         if x is target { return x }
     }
     return null
@@ -35,32 +35,32 @@ twice :: fn(f: fn() needs Yield(u32)) needs Yield(u32) {
 }
 
 main :: fn() needs Out {
-    acc := 0
+    acc := 0;
     for i in count(4) { acc = acc * 10 + i.to(i32) }
-    print("{}\n", acc)
+    print("{}\n", acc);
     for a, b in pairs(4) { print("({},{}) ", a, b) }
-    print("\n")
+    print("\n");
     for x in tri(3) { print("{} ", x) }
-    print("\n")
-    r := for x in search(10, 3) { if x is 2 { print("two\n") } }
-    print("{}\n", r)
-    seen := 0
-    r2 := for x in search(10, 3) { seen += 1; if x > 100 { break 99 } }
-    print("{} {}\n", r2, seen)
-    r3 := for x in search(2, 7) { _ = x }
-    print("{}\n", r3)
-    total := 0
-    run_with(fn(i) { total += i.to(i32) * 2 })
-    print("{}\n", total)
-    cc :: fn() needs Yield(u32) { count(2) }
+    print("\n");
+    r := for x in search(10, 3) { if x is 2 { print("two\n") } };
+    print("{}\n", r);
+    seen := 0;
+    r2 := for x in search(10, 3) { seen += 1; if x > 100 { break 99 } };
+    print("{} {}\n", r2, seen);
+    r3 := for x in search(2, 7) { _ = x };
+    print("{}\n", r3);
+    total := 0;
+    run_with(fn(i) { total += i.to(i32) * 2 });
+    print("{}\n", total);
+    cc :: fn() needs Yield(u32) { count(2) };
     for x in twice(cc) { print("{} ", x) }
-    print("\n")
+    print("\n");
     // same iterator, two different loop bodies in one function
-    s1 := 0
-    s2 := 0
+    s1 := 0;
+    s2 := 0;
     for x in count(5) { s1 += x.to(i32) }
     for x in count(5) { s2 += x.to(i32) * x.to(i32) }
-    print("{} {}\n", s1, s2)
+    print("{} {}\n", s1, s2);
     // nested loops over same iterator and labeled continue/break
     out: for x in count(5) {
         for y in count(5) {
@@ -69,12 +69,13 @@ main :: fn() needs Out {
             print("{}{} ", x, y)
         }
     }
-    print("\n")
+    print("\n");
     // loop in a loop condition
-    k := 0
+    k := 0;
     while k < 3 {
         for x in count(3) { if x is k { print("[{}]", x) } }
         k += 1
     }
     print("\n")
 }
+// syntax: revised

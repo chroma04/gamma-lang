@@ -2,7 +2,8 @@
 //! stderr
 // The `Alloc` handler of `main` traps when memory runs out (§15.2, §21.2).
 main :: fn() needs Alloc + Out {
-    print("before\n")
-    huge := make(u64, @max_value(usize) / 4)
+    print("before\n");
+    huge := make(u64, @max_value(usize) / 4);
     print("{}\n", huge.len)
 }
+// syntax: revised

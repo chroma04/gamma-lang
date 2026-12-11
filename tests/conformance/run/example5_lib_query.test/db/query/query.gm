@@ -1,8 +1,8 @@
 // A query description: stored predicates, an optional ordering and a row limit.
 pub Query :: struct(T: type) {
-    filters: List(^fn(row: ^const T) -> bool)
-    order: ?^fn(a, b: ^const T) -> bool = null
-    limit: ?usize = null
+    filters: List(^fn(row: ^const T) -> bool),
+    order: ?^fn(a, b: ^const T) -> bool = null,
+    limit: ?usize = null,
 }
 
 pub query :: fn(T: type) -> Query(T) needs Alloc {
@@ -34,3 +34,4 @@ pub ordering :: fn(T: type, q: ^const Query(T)) -> ?^fn(a, b: ^const T) -> bool 
 pub limit_of :: fn(T: type, q: ^const Query(T)) -> ?usize => q.limit
 
 pub predicate_count :: fn(T: type, q: ^const Query(T)) -> usize => q.filters.items.len
+// syntax: revised

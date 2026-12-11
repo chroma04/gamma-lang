@@ -4,12 +4,12 @@ hw :: foreign "c" {
 }
 
 Ask :: effect {
-    ask: ctl(question: u32) -> u32
+    ask: ctl(question: u32) -> u32,
 }
 
 quiz :: fn() -> u32 needs Ask {
-    a := Ask.ask(1)
-    b := Ask.ask(2)
+    a := Ask.ask(1);
+    b := Ask.ask(2);
     return a + b
 }
 
@@ -18,18 +18,19 @@ STACK_SIZE :: 16384
 
 #export("run_fibers")
 run_fibers :: fn() -> i32 needs Sys {
-    stack: [STACK_SIZE]u8 = ---
-    n := 0u32
+    stack: [STACK_SIZE]u8 = ---;
+    n := 0u32;
     answerer :: handler Ask {
         ask(question, k) => {
-            n += 1
-            hw.put(n.to(i32))
-            resume k, question + 0
+            n += 1;
+            hw.put(n.to(i32));
+            resume(k, question + 0)
         }
-    }
+    };
     total := with answerer on stack[..] {
         quiz()
-    }
-    hw.put(total.to(i32))
+    };
+    hw.put(total.to(i32));
     return total.to(i32) * 2
 }
+// syntax: revised

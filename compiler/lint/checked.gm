@@ -2,94 +2,94 @@
 // and types (unused locals, parameters and declarations, locals that never change,
 // comparisons whose result is known). `lint.gm` turns them
 // into diagnostics.
-
+// syntax: revised
 /// One fact `gamma lint` reports, located in the program's own files.
-pub Finding :: union {
+pub Finding :: enum {
     /// A local (`param`: a parameter of a named function) whose value is never read;
     /// `assigned` if it is assigned after its declaration.
-    UnusedLocal: (name: string, span: source.Span, param: bool, assigned: bool)
+    UnusedLocal(name: string, span: source.Span, param: bool, assigned: bool),
     /// A mutable local (`x := e`) that is never assigned, nor borrowed or sliced mutably.
-    NeverAssigned: (name: string, span: source.Span)
+    NeverAssigned(name: string, span: source.Span),
     /// A private top-level declaration that nothing refers to. `item` is the whole
     /// declaration; `what` says what it declares ("function", "import", …).
-    UnusedDecl: (name: string, span: source.Span, item: source.Span, what: string)
+    UnusedDecl(name: string, span: source.Span, item: source.Span, what: string),
     /// `x is true` and its variants: `span` is the comparison, `operand` the other side,
     /// and `same` whether the comparison means `operand` itself (rather than its negation).
-    BoolComparison: (span: source.Span, operand: source.Span, same: bool)
+    BoolComparison(span: source.Span, operand: source.Span, same: bool),
     /// A comparison of a value with itself; `always` is its result.
-    SelfComparison: (span: source.Span, always: bool)
+    SelfComparison(span: source.Span, always: bool),
     /// `x = x`: the whole assignment.
-    SelfAssignment: source.Span
+    SelfAssignment(source.Span),
     /// A `pub` or `pub(package)` function or constant that no other module names, in a
     /// package where it could be private: any `pub(package)` one, and a `pub` one of a
     /// program package (whose root module declares `main`, so other packages do not import
     /// it).
-    NeedlessPub: (name: string, span: source.Span, vis: ast.Visibility, what: string)
+    NeedlessPub(name: string, span: source.Span, vis: ast.Visibility, what: string),
     /// The address of local `name` (declared at `local`), taken at `span`, kept where it
     /// outlives the local: `why` is "stored", "passed to be stored" or "returned".
-    DanglingAddress: (span: source.Span, name: string, local: source.Span, why: string)
+    DanglingAddress(span: source.Span, name: string, local: source.Span, why: string),
     /// A bare name below the top of a `match` arm's pattern, in the position of an
     /// optional (or of a result, if `is_result`), whose absent value (or error) no arm
     /// names, so that it goes to the catch-all arm at `catch_all`.
-    PresentOnlyBinding: (span: source.Span, name: string, catch_all: source.Span, is_result: bool)
+    PresentOnlyBinding(span: source.Span, name: string, catch_all: source.Span, is_result: bool),
     /// Local `name` (declared at `local`) holds a copy of the place at `origin`, which keeps
     /// its elements in a buffer it resizes, and is changed at `span` as if it were the
     /// original.
-    MutatedCopy: (span: source.Span, name: string, local: source.Span, origin: source.Span)
+    MutatedCopy(span: source.Span, name: string, local: source.Span, origin: source.Span),
     /// Local `name`, bound to a pointer or slice into the items of the list written at
     /// `list`, is used at `span` after the call at `growth` that may have moved them.
     /// A use at `span` of local `name` after the call at `at` of function `call`, which may
     /// free or move what its argument `param` owns; `inferred` if the function's body says
     /// so rather than its contract.
-    StaleElementPointer: (span: source.Span, name: string, call: string, param: string, at: source.Span, inferred: bool)
+    StaleElementPointer(span: source.Span, name: string, call: string, param: string, at: source.Span, inferred: bool),
     /// A `pub` function declared at `item` (named at `span`) whose body may free or move
     /// what the parameters `params` own, without `#invalidates`.
-    MissingInvalidates: (name: string, span: source.Span, item: source.Span, params: string)
+    MissingInvalidates(name: string, span: source.Span, item: source.Span, params: string),
     /// A `pub` function whose result may point into memory reached through parameter
     /// `param`, without `#tied`.
-    MissingTied: (name: string, span: source.Span, item: source.Span, param: string)
+    MissingTied(name: string, span: source.Span, item: source.Span, param: string),
     /// The `.name` of a read of the slice a struct embeds, where the struct would do.
-    NeedlessEmbedded: source.Span
+    NeedlessEmbedded(source.Span),
     /// `usize(x)` as an index or slice bound (`span`), where `x` (at `arg`) has an
     /// unsigned type, which an index may have.
-    NeedlessIndexConversion: (span: source.Span, arg: source.Span)
+    NeedlessIndexConversion(span: source.Span, arg: source.Span),
     /// `T.V` (`span`) as a member of an inline `in` tuple whose element has the type `T`:
     /// `qual` is the `T.` that `.V` leaves out.
-    NeedlessQualifiedMember: (span: source.Span, qual: source.Span)
+    NeedlessQualifiedMember(span: source.Span, qual: source.Span),
 }
 
 /// How a local is changed (its uses by name are in `Sema.local_uses`).
 Use :: struct {
     /// The uses that are the whole place of an assignment.
-    writes: List(source.Span)
+    writes: List(source.Span),
     /// Assigned through a place rooted at it, or borrowed or sliced mutably.
-    mutated: bool
+    mutated: bool,
 }
 
 /// The frame and index of a local.
 LocalKey :: (u32, u32)
 
 Checked :: struct {
-    s: ^sema.Sema
+    s: ^sema.Sema,
     /// Whether the root module is the root of a package and declares `main`.
-    program: bool
+    program: bool,
     /// By the function whose frame holds the local.
-    uses: hash_map.HashMap(LocalKey, Use)
+    uses: hash_map.HashMap(LocalKey, Use),
     /// Declarations of functions called or named by another declaration, by declaration.
-    fn_uses: List(bool)
+    fn_uses: List(bool),
     /// Functions used as values (so their signature is not theirs to choose), by function.
-    as_value: List(bool)
+    as_value: List(bool),
     /// The locals that a statement or pattern binds. Checking allocates a local for each
     /// name of every alternative of `p1, p2 => …`, but binds those of the first only.
-    bound: hash_map.HashMap(LocalKey, bool)
-    out: List(Finding)
+    bound: hash_map.HashMap(LocalKey, bool),
+    out: List(Finding),
 }
 
 /// Finds what the rules about the checked program report in the files `scoped` holds
 /// (by file id).
 analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Finding) needs Alloc + Fs {
     // Constants are checked when first used; those that nothing used yet are checked now.
-    cn: usize = 0
+    cn: usize = 0;
     while cn < s.consts.len {
         if s.consts[cn].state is .Unchecked {
             _ = check.const_value(s, s.consts[cn].span, s.consts[cn].ty)
@@ -104,17 +104,17 @@ analyze :: fn(s: ^sema.Sema, program: bool, scoped: []const bool) -> List(Findin
         as_value: list(bool),
         bound: hash_map.hash_map(LocalKey, bool),
         out: list(Finding),
-    )
+    );
     for _ in 0..s.l.decls.len { c.fn_uses.push(false) }
     for _ in 0..s.fns.len { c.as_value.push(false) }
-    c.run_checks(scoped)
+    c.run_checks(scoped);
     return c.out
 }
 
 run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
-    s := c.s
-    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
-    fn_decl := list(?usize)
+    s := c.s;
+    file_ok :: fn(span: source.Span) -> bool => span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file];
+    fn_decl := list(?usize);
     for _ in 0..s.fns.len { fn_decl.push(null) }
     for i in 0..s.l.decls.len {
         if .Done(v) := s.state(i) {
@@ -125,82 +125,82 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     }
     // The function each literal or clause belongs to.
     for i in 0..s.defs.len {
-        f := i.to(u32)
+        f := i.to(u32);
         if s.fns[i].instance is not null { continue }
-        body := s.defs[i].body else continue
-        calls := list(u32)
-        c.visit(f, body, &calls)
-        outer := s.nested_owner.get(f) else f
-        me := fn_decl[outer]
+        body := s.defs[i].body or continue;
+        calls := list(u32);
+        c.visit(f, body, &calls);
+        outer := s.nested_owner.get(f) or f;
+        me := fn_decl[outer];
         for callee in calls {
-            g := sema.generic_of(s, callee)
-            if d := fn_decl[g] {
+            g := sema.generic_of(s, callee);
+            if d? := fn_decl[g] {
                 if me is not d { c.fn_uses[d] = true }
             }
         }
     }
     for k in 0..s.consts.len {
-        init := s.consts[k].init else continue
-        calls := list(u32)
-        c.visit(sema.NO_FN, init, &calls)
+        init := s.consts[k].init or continue;
+        calls := list(u32);
+        c.visit(sema.NO_FN, init, &calls);
         for callee in calls {
-            if d := fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
+            if d? := fn_decl[sema.generic_of(s, callee)] { c.fn_uses[d] = true }
         }
     }
     for f in s.export_fns { c.as_value[f] = true }
     // Uses that may be of dead values, and the contracts that bodies imply.
-    may := check.possible_dead_values(s)
+    may := check.possible_dead_values(s);
     for x in may.findings {
         if file_ok(x.span) { c.out.push(Finding.StaleElementPointer(x.span, x.name, x.call, x.param, x.at, x.inferred)) }
     }
     for i in 0..s.l.decls.len {
-        d := &s.l.decls[i]
+        d := &s.l.decls[i];
         if d.item.vis is not .Public or not file_ok(d.name.span) { continue }
-        .Done(v) := s.state(i) else continue
-        .Fn(f) := v else continue
+        .Done(v) := s.state(i) else continue;
+        .Fn(f) := v else continue;
         if usize(f) >= may.sums.len or s.fns[f].instance is not null { continue }
-        sum := &may.sums[f]
-        sig := &s.fns[f]
-        missing := list(string)
+        sum := &may.sums[f];
+        sig := &s.fns[f];
+        missing := list(string);
         for x in sum.inval {
-            name := check.dv_param_name(sig, x.arg)
+            name := check.dv_param_name(sig, x.arg);
             if name in missing { continue }
-            declared := false
+            declared := false;
             for j, q in enumerate(sig.params) {
                 if q.name is name and j < 64 and sig.invalidates & (u64(1) << j.wrap(u32)) is not 0 { declared = true }
             }
             if not declared { missing.push(name) }
         }
         if missing.len > 0 { c.out.push(Finding.MissingInvalidates(d.name.name, d.name.span, d.item.span, str.join(missing.items, ", "))) }
-        if t := sum.tied and not sum.tied_many and sig.tied is null {
+        if t? := sum.tied and not sum.tied_many and sig.tied is null {
             c.out.push(Finding.MissingTied(d.name.name, d.name.span, d.item.span, check.dv_param_name(sig, t)))
         }
     }
     // Locals and parameters.
     for i in 0..s.defs.len {
-        f := i.to(u32)
+        f := i.to(u32);
         if s.fns[i].instance is not null or s.defs[i].body is null or not file_ok(s.fns[i].span) { continue }
-        dangling := check.possible_dangling_addresses(s, i)
+        dangling := check.possible_dangling_addresses(s, i);
         for d in dangling {
             if not d.certain { c.out.push(Finding.DanglingAddress(d.span, d.name, d.local, d.why)) }
         }
-        mutated_copies(s, i, &c.out)
-        def := &s.defs[i]
-        own_params := def.kind is .Named and not c.as_value[i] and s.fns[i].name is not "main"
+        mutated_copies(s, i, &c.out);
+        def := &s.defs[i];
+        own_params := def.kind is .Named and not c.as_value[i] and s.fns[i].name is not "main";
         for j, l in enumerate(def.locals) {
-            lid := j.to(u32)
+            lid := j.to(u32);
             if l.span is source.DUMMY or l.name.starts_with("<") or l.name.starts_with("_") or not file_ok(l.span) { continue }
-            param := lid in def.params
+            param := lid in def.params;
             if param and not own_params { continue }
             if not param and not c.bound.contains((f, lid)) { continue }
-            writes: usize = 0
-            mutated := false
-            if u := c.uses.get_ptr((f, lid)) {
-                writes = u.writes.len
+            writes: usize = 0;
+            mutated := false;
+            if u? := c.uses.get_ptr((f, lid)) {
+                writes = u.writes.len;
                 mutated = u.mutated
             }
-            uses: usize = 0
-            if n := s.local_use_counts.get(l.span) { uses = usize(n) }
+            uses: usize = 0;
+            if n? := s.local_use_counts.get(l.span) { uses = usize(n) }
             if uses is writes {
                 c.out.push(Finding.UnusedLocal(l.name, l.span, param, writes > 0))
             } else if l.mutable and not param and not mutated and writes is 0 {
@@ -210,33 +210,33 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     }
     // Top-level declarations.
     for i in 0..s.l.decls.len {
-        d := &s.l.decls[i]
-        name := d.name.name
-        if what := c.needless_pub(i, scoped) {
+        d := &s.l.decls[i];
+        name := d.name.name;
+        if what? := c.needless_pub(i, scoped) {
             c.out.push(Finding.NeedlessPub(d.name.name, d.name.span, d.item.vis, what))
         }
         if d.item.vis is .Public or name is "main" or name.starts_with("_") or s.l.modules[d.module].is_prelude or not file_ok(d.name.span) or s.is_decl_used(i) or c.fn_uses[i] { continue }
-        .Binding(b) := d.item.kind else continue
-        skip := false
+        .Binding(b) := d.item.kind else continue;
+        skip := false;
         for a in d.item.attrs {
             if a.name.name in ("export", "trap_hook") { skip = true }
         }
         if skip { continue }
-        state := s.state(i)
+        state := s.state(i);
         if state is not .Done(_) { continue }
-        what := "constant"
+        what := "constant";
         match b.init.kind {
             .Fn(_) => { what = "function" }
             .Import(_) => { what = "import" }
             .Foreign(_) => { what = "foreign block" }
-            .Struct(_), .Union(_) => { what = "type" }
+            .Struct(_) => .Union(_) => { what = "type" }
             .Effect(_) => { what = "effect" }
-            .Attributed(_, inner) if inner.kind is .Struct(_) or inner.kind is .Union(_) => { what = "type" }
+            .Attributed(_, inner) where inner.kind is .Struct(_) or inner.kind is .Union(_) => { what = "type" }
             _ => {
                 if .Done(v) := state {
                     match v {
-                        .Type(_), .GenericType(_) => { what = "type alias" }
-                        .EffectSet(_), .EffectInst(_) => { what = "effect" }
+                        .Type(_) => .GenericType(_) => { what = "type alias" }
+                        .EffectSet(_) => .EffectInst(_) => { what = "effect" }
                         .Global(_) => { what = "global" }
                         .Module(_) => { what = "import" }
                         _ => {}
@@ -249,17 +249,17 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
     for span in s.needless_embedded { c.out.push(Finding.NeedlessEmbedded(span)) }
     for (span, arg) in s.needless_conversions { c.out.push(Finding.NeedlessIndexConversion(span, arg)) }
     for (span, qual) in s.needless_qualified { c.out.push(Finding.NeedlessQualifiedMember(span, qual)) }
-    kept := list(Finding)
+    kept := list(Finding);
     for f in c.out {
         keep := match f {
-            .BoolComparison(span, _, _) => file_ok(span)
-            .SelfComparison(span, _) => file_ok(span)
-            .SelfAssignment(span) => file_ok(span)
-            .NeedlessEmbedded(span) => file_ok(span)
-            .NeedlessIndexConversion(span, _) => file_ok(span)
-            .NeedlessQualifiedMember(span, _) => file_ok(span)
-            _ => true
-        }
+            .BoolComparison(span, _, _) => file_ok(span),
+            .SelfComparison(span, _) => file_ok(span),
+            .SelfAssignment(span) => file_ok(span),
+            .NeedlessEmbedded(span) => file_ok(span),
+            .NeedlessIndexConversion(span, _) => file_ok(span),
+            .NeedlessQualifiedMember(span, _) => file_ok(span),
+            _ => true,
+        };
         if keep { kept.push(f) }
     }
     c.out = kept
@@ -268,25 +268,25 @@ run_checks :: fn(c: ^Checked, scoped: []const bool) needs Alloc + Fs {
 /// For a `pub` or `pub(package)` function or constant `d` that could be private (see
 /// `Finding.NeedlessPub`), what it declares.
 needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string needs Alloc {
-    s := c.s
-    decl := &s.l.decls[d]
-    name := decl.name.name
+    s := c.s;
+    decl := &s.l.decls[d];
+    name := decl.name.name;
     candidate := match decl.item.vis {
-        .Private => false
-        .Package => true
-        .Public => c.program
-    }
-    span := decl.name.span
-    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file]
+        .Private => false,
+        .Package => true,
+        .Public => c.program,
+    };
+    span := decl.name.span;
+    file_ok := span is not source.DUMMY and span.file < scoped.len.to(u32) and scoped[span.file];
     if not candidate or name is "main" or s.l.modules[decl.module].is_prelude or not file_ok or s.is_used_outside(d) {
         return null
     }
     for a in decl.item.attrs {
         if a.name.name in ("export", "trap_hook") { return null }
     }
-    .Binding(b) := decl.item.kind else return null
-    state := s.state(d)
-    .Done(v) := state else return null
+    .Binding(b) := decl.item.kind else return null;
+    state := s.state(d);
+    .Done(v) := state else return null;
     if b.init.kind is .Fn(_) {
         if v is .Fn(_) { return "function" }
     }
@@ -298,12 +298,12 @@ needless_pub :: fn(c: ^const Checked, d: usize, scoped: []const bool) -> ?string
 /// elements (not through pointers or slices, which name other storage).
 root :: fn(c: ^const Checked, f: u32, e: ^const Expr) -> ?LocalKey {
     match e.kind {
-        .Local(l) => return (f, l)
+        .Local(l) => return (f, l),
         .Upvar(levels, local) => {
-            fr := sema.frame_up(c.s, f, levels) else return null
+            fr := sema.frame_up(c.s, f, levels) or return null;
             return (fr, local)
         }
-        .Field(base, _) => return c.root(f, base)
+        .Field(base, _) => return c.root(f, base),
         .Index(base, _, _) => if is_array(c.s, base.ty) { return c.root(f, base) }
         .Slice(sl) => if is_array(c.s, sl.base.ty) { return c.root(f, sl.base) }
         _ => {}
@@ -312,24 +312,24 @@ root :: fn(c: ^const Checked, f: u32, e: ^const Expr) -> ?LocalKey {
 }
 
 is_array :: fn(s: ^const sema.Sema, t: types.Ty) -> bool => match s.tys.kind(t) {
-    .Array(_, _, _), .ParamArray(_, _) => true
-    _ => false
+    .Array(_, _, _) => .ParamArray(_, _) => true,
+    _ => false,
 }
 
 mutate :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
-    if k := c.root(f, place) { c.use_of(k).mutated = true }
+    if k? := c.root(f, place) { c.use_of(k).mutated = true }
 }
 
 /// The record of how local `k` is changed.
 use_of :: fn(c: ^Checked, k: LocalKey) -> ^Use needs Alloc {
     if c.uses.get_ptr(k) is null { c.uses.put(k, Use(writes: list(source.Span), mutated: false)) }
-    return c.uses.get_ptr(k)!
+    return c.uses.get_ptr(k)?
 }
 
 /// Records the uses of locals in `e` (an expression of function `f`), and the functions it
 /// calls or names in `calls`.
 visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
-    tys := &c.s.tys
+    tys := &c.s.tys;
     match e.kind {
         .AddrOf(p) => if .Ptr(is_const, _) := tys.kind(e.ty) {
             if not is_const { c.mutate(f, p) }
@@ -338,11 +338,11 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
             if not is_const { c.mutate(f, sl.base) }
         }
         .Call(callee, _) => if .Fn(g) := callee { calls.push(g) }
-        .FnRef(g), .Closure(g) => {
-            calls.push(g)
+        .FnRef(g) => .Closure(g) => {
+            calls.push(g);
             c.as_value[sema.generic_of(c.s, g)] = true
         }
-        .Block(b) => c.block_stmts(f, b.stmts)
+        .Block(b) => c.block_stmts(f, b.stmts),
         .Match(_, arms) => {
             for a in arms { c.binds(f, a.pat) }
             if usize(f) < c.s.defs.len { present_only_bindings(&c.s.defs[f], arms, &c.out) }
@@ -357,13 +357,13 @@ visit :: fn(c: ^Checked, f: u32, e: ^Expr, calls: ^List(u32)) needs Alloc {
                 if .Match(pat, _) := cp { c.binds(f, pat) }
             }
         }
-        .Else(x) => if l := x.capture { c.bound.put((f, l), true) }
+        .Else(x) => if l? := x.capture { c.bound.put((f, l), true) }
         .Eq(lhs, rhs, negated) => {
-            lb := bool_lit(lhs)
-            rb := bool_lit(rhs)
+            lb := bool_lit(lhs);
+            rb := bool_lit(rhs);
             if (lb is not null) is not (rb is not null) {
-                b := lb else rb!
-                other := if lb is not null { rhs } else { lhs }
+                b := lb or rb?;
+                other := if lb is not null { rhs } else { lhs };
                 if tys.kind(other.ty) is .Bool and e.span is not source.DUMMY {
                     c.out.push(Finding.BoolComparison(e.span, other.span, b is not negated))
                 }
@@ -391,8 +391,8 @@ bool_lit :: fn(x: ^const Expr) -> ?bool {
 /// Records the locals that pattern `p` binds.
 binds :: fn(c: ^Checked, f: u32, p: ^tir.Pat) needs Alloc {
     match p.kind {
-        .Bind(l) => c.bound.put((f, l), true)
-        _ => tir.for_each_subpat(p, fn(q: ^tir.Pat) { c.binds(f, q) })
+        .Bind(l) => c.bound.put((f, l), true),
+        _ => tir.for_each_subpat(p, fn(q: ^tir.Pat) { c.binds(f, q) }),
     }
 }
 
@@ -400,21 +400,21 @@ binds :: fn(c: ^Checked, f: u32, p: ^tir.Pat) needs Alloc {
 block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
     for st in stmts {
         match st {
-            .Let(local, _) => c.bound.put((f, local), true)
+            .Let(local, _) => c.bound.put((f, local), true),
             .LetTuple(locals, _) => {
                 for l in locals {
-                    if id := l { c.bound.put((f, id), true) }
+                    if id? := l { c.bound.put((f, id), true) }
                 }
             }
             .Assign(place, value) => {
-                c.assigned(f, place)
+                c.assigned(f, place);
                 if c.same_value(place, value) and place.span is not source.DUMMY and value.span is not source.DUMMY {
                     c.out.push(Finding.SelfAssignment(source.to(place.span, value.span)))
                 }
             }
             .AssignTuple(places, _) => {
                 for p in places {
-                    if x := p { c.assigned(f, x) }
+                    if x? := p { c.assigned(f, x) }
                 }
             }
             _ => {}
@@ -423,11 +423,11 @@ block_stmts :: fn(c: ^Checked, f: u32, stmts: []const tir.Stmt) needs Alloc {
 }
 
 assigned :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
-    c.mutate(f, place)
+    c.mutate(f, place);
     if place.kind is .Local(_) or place.kind is .Upvar(_, _) {
-        if k := c.root(f, place) {
-            u := c.use_of(k)
-            seen := false
+        if k? := c.root(f, place) {
+            u := c.use_of(k);
+            seen := false;
             for w in u.writes {
                 if w is place.span { seen = true }
             }
@@ -439,11 +439,11 @@ assigned :: fn(c: ^Checked, f: u32, place: ^const Expr) needs Alloc {
 /// Whether `a` and `b` are the same path of locals, fields and constant indices, of a
 /// type whose values always equal themselves (no floats).
 same_value :: fn(c: ^const Checked, a: ^const Expr, b: ^const Expr) -> bool {
-    tys := &c.s.tys
-    t := a.ty
-    plain := tys.is_integer(t)
+    tys := &c.s.tys;
+    t := a.ty;
+    plain := tys.is_integer(t);
     match tys.kind(t) {
-        .Bool, .Ptr(_, _), .ManyPtr(_, _) => { plain = true }
+        .Bool => .Ptr(_, _) => .ManyPtr(_, _) => { plain = true }
         _ => {}
     }
     return plain and a.span is not b.span and path_eq(a, b)
@@ -481,7 +481,7 @@ path_eq :: fn(a: ^const Expr, b: ^const Expr) -> bool {
             }
             return false
         }
-        _ => return false
+        _ => return false,
     }
 }
 

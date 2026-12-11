@@ -8,27 +8,27 @@
 //! turns two tree walks into pull-style generators and merges them in lockstep.
 //!
 //! Run from the examples directory: `gamma run generators.gm` and `gamma test generators.gm`.
-
+// syntax: revised
 // ---- sources ------------------------------------------------------------------------
 
 fib :: fn() needs Yield(u64) {
-    a: u64 = 0
-    b: u64 = 1
+    a: u64 = 0;
+    b: u64 = 1;
     while true {
-        yield(a)
-        a, b = b, a + b
+        yield(a);
+        (a, b) = (b, a + b)
     }
 }
 
 // The primes below 100: the loop yields each one as soon as it is known.
 primes :: fn() needs Yield(u32) {
-    composite := [100]bool(fill: false)
+    composite := [100]bool(fill: false);
     for n in 2..100 {
         if composite[n] { continue }
-        yield(u32(n))
-        mut := n * n
+        yield(u32(n));
+        mut := n * n;
         while mut < 100 {
-            composite[mut] = true
+            composite[mut] = true;
             mut += n
         }
     }
@@ -38,10 +38,10 @@ primes :: fn() needs Yield(u32) {
 
 taking :: fn(T: type, n: usize, src: fn() needs Yield(T)) needs Yield(T) {
     if n is 0 { return }
-    count := 0
+    count := 0;
     for x in src() {
-        yield(x)
-        count += 1
+        yield(x);
+        count += 1;
         if count is n { break }
     }
 }
@@ -57,7 +57,7 @@ mapped :: fn(T, U: type, src: fn() needs Yield(T), f: fn(x: T) -> U) needs Yield
 }
 
 show :: fn(label: string, src: fn() needs Yield(u64)) needs Out {
-    print("{}:", label)
+    print("{}:", label);
     for x in src() { print(" {}", x) }
     print("\n")
 }
@@ -65,41 +65,41 @@ show :: fn(label: string, src: fn() needs Yield(u64)) needs Out {
 // ---- a binary tree and its in-order iterator ---------------------------------------------
 
 Node :: struct {
-    key: i32
-    left: ?^Node = null
-    right: ?^Node = null
+    key: i32,
+    left: ?^Node = null,
+    right: ?^Node = null,
 }
 
 insert :: fn(root: ^?^Node, key: i32) needs Alloc {
-    link := root
-    while n := link^ {
+    link := root;
+    while n? := link^ {
         link = if key < n.key { &n.left } else { &n.right }
     }
-    link^ = new(Node(key: key))
+    link^ = new(Node(key: key));
     return
 }
 
 // Recursion works: every level performs `yield` for the same handler.
 in_order :: fn(n: ?^const Node) needs Yield(i32) {
-    p := n else return
-    in_order(p.left)
-    yield(p.key)
+    p := n or return;
+    in_order(p.left);
+    yield(p.key);
     in_order(p.right)
 }
 
 free_tree :: fn(n: ?^Node) needs Alloc {
-    p := n else return
-    free_tree(p.left)
-    free_tree(p.right)
+    p := n or return;
+    free_tree(p.left);
+    free_tree(p.right);
     destroy(p)
 }
 
 // An iterator with cleanup: `break` in the caller's loop unwinds it and runs the `defer`.
 countdown :: fn(from: u32) needs Yield(u32) + Out {
-    defer print("countdown closed\n")
-    n := from
+    defer print("countdown closed\n");
+    n := from;
     while n > 0 {
-        yield(n)
+        yield(n);
         n -= 1
     }
 }
@@ -115,31 +115,31 @@ walk :: fn(root: ^?^Node) needs Yield(i32) {
 // Merges the keys of two trees in order: each walk runs on a fiber of its own and the
 // consumer pulls one key at a time from whichever has the smaller one.
 merge_walks :: fn(a, b: ^?^Node) needs Out {
-    stack_a: [32768]u8 = ---
-    stack_b: [32768]u8 = ---
-    main_stack: [32768]u8 = ---
-    ga := gen.generator(walk, a, stack_a[..])
-    gb := gen.generator(walk, b, stack_b[..])
+    stack_a: [32768]u8 = ---;
+    stack_b: [32768]u8 = ---;
+    main_stack: [32768]u8 = ---;
+    ga := gen.generator(walk, a, stack_a[..]);
+    gb := gen.generator(walk, b, stack_b[..]);
     gen.pull(main_stack[..], fn() {
-        x := ga.next()
-        y := gb.next()
-        print("merged:")
+        x := ga.next();
+        y := gb.next();
+        print("merged:");
         while true {
-            if xv := x {
-                if yv := y {
+            if xv? := x {
+                if yv? := y {
                     if xv <= yv {
-                        print(" {}", xv)
+                        print(" {}", xv);
                         x = ga.next()
                     } else {
-                        print(" {}", yv)
+                        print(" {}", yv);
                         y = gb.next()
                     }
                 } else {
-                    print(" {}", xv)
+                    print(" {}", xv);
                     x = ga.next()
                 }
-            } else if yv := y {
-                print(" {}", yv)
+            } else if yv? := y {
+                print(" {}", yv);
                 y = gb.next()
             } else {
                 break
@@ -152,108 +152,108 @@ merge_walks :: fn(a, b: ^?^Node) needs Out {
 // ---- a coroutine: the producer suspends at each `emit` until the consumer answers ---------
 
 Feed :: effect {
-    emit: ctl(line: string) -> bool // the reply says whether the consumer wants more
+    emit: ctl(line: string) -> bool, // the reply says whether the consumer wants more
 }
 
 producer :: fn() needs Feed + Out {
-    defer print("producer: closed\n")
-    lines := [_]string("alpha", "beta", "gamma", "delta", "epsilon")
+    defer print("producer: closed\n");
+    lines := [_]string("alpha", "beta", "gamma", "delta", "epsilon");
     for l in lines {
-        print("producer: sending {}\n", l)
+        print("producer: sending {}\n", l);
         if not Feed.emit(l) { return }
     }
     print("producer: out of lines\n")
 }
 
 // Runs the producer on its own stack; the consumer is the clause. It takes `limit` lines,
-// then either asks the producer to stop (`resume k, false`) or abandons it (`cancel k`),
+// then either asks the producer to stop (`resume(k, false)`) or abandons it (`cancel k`),
 // which unwinds the producer from where it is suspended.
 consume :: fn(limit: u32, polite: bool) -> u32 needs Out {
-    stack: [16384]u8 = ---
-    got := 0u32
+    stack: [16384]u8 = ---;
+    got := 0u32;
     sink :: handler Feed {
         emit(line, k) => {
-            got += 1
-            print("consumer: got {} ({})\n", line, got)
+            got += 1;
+            print("consumer: got {} ({})\n", line, got);
             if got is limit {
                 if polite {
-                    resume k, false
+                    resume(k, false)
                 } else {
-                    k.cancel()
+                    k.cancel();
                     break
                 }
             } else {
-                resume k, true
+                resume(k, true)
             }
         }
-    }
+    };
     with sink on stack[..] { producer() }
     return got
 }
 
 main :: fn() needs Out + Alloc {
-    show("fibonacci", fn() => taking(12, fib()))
-    show("even fibonacci", fn() => taking(6, filtered(fib(), fn(x: u64) -> bool => x % 2 is 0)))
-    show("squares of primes", fn() => taking(5, mapped(primes(), fn(p: u32) -> u64 => u64(p) * u64(p))))
+    show("fibonacci", fn() => taking(12, fib()));
+    show("even fibonacci", fn() => taking(6, filtered(fib(), fn(x: u64) -> bool => x % 2 is 0)));
+    show("squares of primes", fn() => taking(5, mapped(primes(), fn(p: u32) -> u64 => u64(p) * u64(p))));
 
-    count := 0
+    count := 0;
     for _ in primes() { count += 1 }
-    print("{} primes below 100\n", count)
+    print("{} primes below 100\n", count);
 
     // Build a tree from unsorted keys and walk it in order.
-    root: ?^Node = null
-    defer free_tree(root)
+    root: ?^Node = null;
+    defer free_tree(root);
     for k in [_]i32(50, 30, 70, 20, 40, 60, 80, 35, 65) { insert(&root, k) }
-    print("tree:")
+    print("tree:");
     for k in in_order(root) { print(" {}", k) }
-    print("\n")
+    print("\n");
 
     // Stop the walk at the first key above 45: the recursion unwinds in one step.
-    first := 0
+    first := 0;
     for k in in_order(root) {
         if k > 45 {
-            first = k
+            first = k;
             break
         }
     }
-    print("first key above 45: {}\n", first)
+    print("first key above 45: {}\n", first);
 
-    other: ?^Node = null
-    defer free_tree(other)
+    other: ?^Node = null;
+    defer free_tree(other);
     for k in [_]i32(10, 45, 62, 90) { insert(&other, k) }
-    merge_walks(&root, &other)
+    merge_walks(&root, &other);
 
     for n in countdown(10) {
         if n < 8 { break }
         print("n = {}\n", n)
     }
 
-    print("consumer took {}\n", consume(2, true))
-    print("consumer took {}\n", consume(3, false))
+    print("consumer took {}\n", consume(2, true));
+    print("consumer took {}\n", consume(3, false));
     return
 }
 
 test "fib starts 0 1 1 2 3 5" {
-    l := list(u64)
-    defer l.deinit()
-    l.collect(taking(6, fib()))
-    expect_eq(l.len, 6)
+    l := list(u64);
+    defer l.deinit();
+    l.collect(taking(6, fib()));
+    expect_eq(l.len, 6);
     expect(l[5] is 5)
 }
 
 test "primes" {
-    n := count(primes())
-    expect_eq(n, 25)
+    n := count(primes());
+    expect_eq(n, 25);
     expect_eq(nth(primes(), 9), 29)
 }
 
 test "tree walk is sorted" {
-    root: ?^Node = null
-    defer free_tree(root)
+    root: ?^Node = null;
+    defer free_tree(root);
     for k in [_]i32(5, 2, 8, 1, 9, 3) { insert(&root, k) }
-    l := list(i32)
-    defer l.deinit()
-    l.collect(in_order(root))
-    expect_eq(l.len, 6)
+    l := list(i32);
+    defer l.deinit();
+    l.collect(in_order(root));
+    expect_eq(l.len, 6);
     for i in 1..l.len { expect(l[i - 1] < l[i]) }
 }

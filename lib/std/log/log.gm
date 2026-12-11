@@ -19,24 +19,24 @@
 //!
 //! A handler decides in `begin` whether it wants a record of a given level. Only if it does
 //! is the message formatted, so a filtered-out record costs next to nothing.
-
+// syntax: revised
 time :: import "std/time"
 
 /// The importance of a record, from least to most. Levels compare with `<`.
-pub Level :: union { Debug, Info, Warn, Error }
+pub Level :: enum { Debug, Info, Warn, Error }
 
 /// Where records go. `log` calls `begin`; if that returns `true` it passes the message to
 /// `write` in pieces and ends the record with `end`.
 pub Log :: effect {
-    begin: fn(level: Level) -> bool
-    write: fn(bytes: []const u8)
-    end: fn()
+    begin: fn(level: Level) -> bool,
+    write: fn(bytes: []const u8),
+    end: fn(),
 }
 
 /// Writes a record of `level`, formatted from `template` and `args` as `print` does.
 pub log :: fn(A: type, level: Level, const template: string, args: ..A) needs Log {
     if Log.begin(level) {
-        @write(fn(b) => Log.write(b), template, ..args)
+        @write(fn(b) => Log.write(b), template, ..args);
         Log.end()
     }
 }
@@ -56,57 +56,57 @@ pub error :: fn(A: type, const template: string, args: ..A) needs Log => log(.Er
 // The upper-case name of a level, as written in a line.
 name :: fn(level: Level) -> string {
     return match level {
-        .Debug => "DEBUG"
-        .Info => "INFO"
-        .Warn => "WARN"
-        .Error => "ERROR"
+        .Debug => "DEBUG",
+        .Info => "INFO",
+        .Warn => "WARN",
+        .Error => "ERROR",
     }
 }
 
 /// A handler that prints records of level `min` and above to standard error, one per line:
 /// `INFO message`. It needs only the `Err` effect; use `StampedLog` to add the time.
 pub ErrLog :: struct {
-    pub min: Level = .Info
+    pub min: Level = .Info,
 }
 
 handler Log for ^ErrLog needs Err {
     begin(self, level) => {
         if level < self.min { return false }
-        Err.write(name(level))
-        Err.write(" ")
+        Err.write(name(level));
+        Err.write(" ");
         return true
     }
-    write(self, bytes) => Err.write(bytes)
-    end(self) => Err.write("\n")
+    write(self, bytes) => Err.write(bytes),
+    end(self) => Err.write("\n"),
 }
 
 /// Like `ErrLog`, but every line starts with the current UTC time from the `Clock` effect,
 /// to the second: `2026-10-12T04:38:42Z INFO message`.
 pub StampedLog :: struct {
-    pub min: Level = .Info
+    pub min: Level = .Info,
 }
 
 handler Log for ^StampedLog needs Err + Clock {
     begin(self, level) => {
         if level < self.min { return false }
-        now := time.from_unix(Clock.wall())
-        now.nanosecond = 0
-        buf: [time.RFC3339_LEN]u8 = ---
-        Err.write(time.format_rfc3339(now, buf[..]))
-        Err.write(" ")
-        Err.write(name(level))
-        Err.write(" ")
+        now := time.from_unix(Clock.wall());
+        now.nanosecond = 0;
+        buf: [time.RFC3339_LEN]u8 = ---;
+        Err.write(time.format_rfc3339(now, buf[..]));
+        Err.write(" ");
+        Err.write(name(level));
+        Err.write(" ");
         return true
     }
-    write(self, bytes) => Err.write(bytes)
-    end(self) => Err.write("\n")
+    write(self, bytes) => Err.write(bytes),
+    end(self) => Err.write("\n"),
 }
 
 /// A handler that appends records of level `min` and above to `list`, one line each, as
 /// `INFO message`. The list grows with the `Alloc` handler of the `with` that installs it.
 pub ListLog :: struct {
-    pub list: ^List(u8)
-    pub min: Level = .Debug
+    pub list: ^List(u8),
+    pub min: Level = .Debug,
 }
 
 add :: fn(l: ^ListLog, bytes: []const u8) needs Alloc => l.list.extend(bytes)
@@ -114,19 +114,19 @@ add :: fn(l: ^ListLog, bytes: []const u8) needs Alloc => l.list.extend(bytes)
 handler Log for ^ListLog needs Alloc {
     begin(self, level) => {
         if level < self.min { return false }
-        add(self, name(level))
-        add(self, " ")
+        add(self, name(level));
+        add(self, " ");
         return true
     }
-    write(self, bytes) => add(self, bytes)
-    end(self) => add(self, "\n")
+    write(self, bytes) => add(self, bytes),
+    end(self) => add(self, "\n"),
 }
 
 /// A handler that wants no records: nothing is formatted or written.
 pub Discard :: struct {}
 
 handler Log for ^Discard {
-    begin(self, level) => false
+    begin(self, level) => false,
     write(self, bytes) => {}
     end(self) => {}
 }

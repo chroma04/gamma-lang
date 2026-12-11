@@ -40,8 +40,8 @@ two with `is` compares all 128 bits.
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    Syntax: usize
+ParseError :: enum {
+    Syntax(usize)
 }
 ```
 

@@ -6,23 +6,24 @@ Gen :: effect { emit: ctl(x: u32) }
 Rec :: struct { words: [256]u64 }
 
 leaf :: fn(r: Rec, depth: u32) -> u32 needs Gen {
-    Gen.emit(depth)
+    Gen.emit(depth);
     return r.words[3].to(u32) + depth
 }
 
 descend :: fn(r: Rec, depth: u32) -> u32 needs Gen {
     if depth is 0 { return leaf(r, 0) }
-    s := r
-    s.words[3] += 1
+    s := r;
+    s.words[3] += 1;
     return descend(s, depth - 1) + 1
 }
 
 main :: fn() needs Out {
-    stack: [40000]u8 = ---
-    with (handler Gen { emit(x, k) => resume k }) on stack[..] {
-        r := Rec(words: [256]u64(fill: 5))
-        print("shallow {}\n", descend(r, 1))
+    stack: [40000]u8 = ---;
+    with (handler Gen { emit(x, k) => resume(k) }) on stack[..] {
+        r := Rec(words: [256]u64(fill: 5));
+        print("shallow {}\n", descend(r, 1));
         print("deep {}\n", descend(r, 50))
     }
     print("unreachable\n")
 }
+// syntax: revised

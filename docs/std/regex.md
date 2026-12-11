@@ -91,8 +91,8 @@ be released with `deinit`.
 ### `Error`
 
 ```gamma
-Error :: union {
-    Syntax: (at: usize, what: string)
+Error :: enum {
+    Syntax(at: usize, what: string)
     TooBig
 }
 ```

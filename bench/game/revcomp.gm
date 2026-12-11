@@ -4,7 +4,7 @@
 //! middle; otherwise each builds a part of the output beside the input.
 //!
 //!     gamma build --mode=fast revcomp.gm && ./revcomp < in.fa > out.fa
-
+// syntax: revised
 thread :: import "std/thread"
 str :: import "std/str"
 
@@ -15,12 +15,12 @@ CHUNK :: 1 << 20
 COMPLEMENT :: complement_table()
 
 complement_table :: fn() -> [256]u8 {
-    t := [256]u8(fill: 0)
-    pairs := "ATCGGCTAUAMKRYWWSSYRKMVBHDDHBVNN"
-    i: usize = 0
+    t := [256]u8(fill: 0);
+    pairs := "ATCGGCTAUAMKRYWWSSYRKMVBHDDHBVNN";
+    i: usize = 0;
     while i < pairs.len {
-        t[pairs[i]] = pairs[i + 1]
-        t[pairs[i] + ('a' - 'A')] = pairs[i + 1]
+        t[pairs[i]] = pairs[i + 1];
+        t[pairs[i] + ('a' - 'A')] = pairs[i + 1];
         i += 2
     }
     return t
@@ -29,28 +29,28 @@ complement_table :: fn() -> [256]u8 {
 /// A part of one sequence's output: the output lines `first..last` of the reverse
 /// complement of `seq`, the sequence's bases, written into `out`.
 Part :: struct {
-    seq: []const u8
-    out: []u8
-    first: usize
-    last: usize
+    seq: []const u8,
+    out: []u8,
+    first: usize,
+    last: usize,
 }
 
 write_lines :: fn(p: ^Part) needs Sys {
-    seq := p.seq
-    out := p.out
-    n := seq.len
-    o := p.first * (LINE + 1)
+    seq := p.seq;
+    out := p.out;
+    n := seq.len;
+    o := p.first * (LINE + 1);
     for k in p.first..p.last {
         // Output line k holds seq[n - 60k - 1], seq[n - 60k - 2], … down to index `stop`.
-        top := n - k * LINE
-        stop := top - top.min(LINE)
-        i := top
+        top := n - k * LINE;
+        stop := top - top.min(LINE);
+        i := top;
         while i > stop {
-            i -= 1
-            out[o] = COMPLEMENT[seq[i]]
+            i -= 1;
+            out[o] = COMPLEMENT[seq[i]];
             o += 1
         }
-        out[o] = '\n'
+        out[o] = '\n';
         o += 1
     }
 }
@@ -58,10 +58,10 @@ write_lines :: fn(p: ^Part) needs Sys {
 /// A part of one sequence reversed in place: the bases `from..to` of `body` (bases in
 /// lines of LINE and a line feed) swapped with their mirror images, both complemented.
 Swap :: struct {
-    body: []u8
-    n: usize
-    from: usize
-    to: usize
+    body: []u8,
+    n: usize,
+    from: usize,
+    to: usize,
 }
 
 // Where base `i` is in the body.
@@ -69,23 +69,23 @@ at :: fn(i: usize) -> usize => i + i / LINE
 
 swap_bases :: fn(p: ^Swap) needs Sys {
     if p.from >= p.to { return }
-    body := p.body
-    f := at(p.from)
-    e := at(p.n - 1 - p.from)
-    left := p.to - p.from
+    body := p.body;
+    f := at(p.from);
+    e := at(p.n - 1 - p.from);
+    left := p.to - p.from;
     while left > 0 {
         // A run that crosses no line feed at either end.
-        m := (LINE - f % (LINE + 1)).min(e % (LINE + 1) + 1).min(left)
-        front := body[f..f + m]
-        back := body[e + 1 - m..e + 1]
+        m := (LINE - f % (LINE + 1)).min(e % (LINE + 1) + 1).min(left);
+        front := body[f..f + m];
+        back := body[e + 1 - m..e + 1];
         for j in 0..m {
-            x := front[j]
-            front[j] = COMPLEMENT[back[m - 1 - j]]
+            x := front[j];
+            front[j] = COMPLEMENT[back[m - 1 - j]];
             back[m - 1 - j] = COMPLEMENT[x]
         }
-        left -= m
-        f += m
-        e -%= m
+        left -= m;
+        f += m;
+        e -%= m;
         if f % (LINE + 1) is LINE { f += 1 }
         if left > 0 and e % (LINE + 1) is LINE { e -= 1 }
     }
@@ -93,22 +93,22 @@ swap_bases :: fn(p: ^Swap) needs Sys {
 
 /// The number of bases in `body` if every line but the last holds `width` bases.
 uniform :: fn(body: []const u8, width: usize) -> ?usize {
-    lines := body.len / (width + 1)
+    lines := body.len / (width + 1);
     for r in 0..lines {
         if body[r * (width + 1) + width] is not '\n' { return null }
     }
-    rest := body[lines * (width + 1)..]
-    if k := rest.index_of('\n') and k + 1 is not rest.len { return null }
+    rest := body[lines * (width + 1)..];
+    if k? := rest.index_of('\n') and k + 1 is not rest.len { return null }
     return lines * width + (if rest.len > 0 and rest[rest.len - 1] is '\n' { rest.len - 1 } else { rest.len })
 }
 
 /// `body` without its line feeds, moved to its start.
 #noinline
 squeeze :: fn(body: []u8) -> []u8 {
-    n: usize = 0
+    n: usize = 0;
     for b in body {
         if b is not '\n' {
-            body[n] = b
+            body[n] = b;
             n += 1
         }
     }
@@ -118,77 +118,77 @@ squeeze :: fn(body: []u8) -> []u8 {
 /// Writes the header and reverse complement of the sequence `body` (lines with their line
 /// feeds), which is overwritten.
 reverse_complement :: fn(header: []const u8, body: []u8, parts: []Part, swaps: []Swap, threads: []thread.Thread) needs Out + Alloc + Sys {
-    k := threads.len
-    if n := uniform(body, LINE) {
+    k := threads.len;
+    if n? := uniform(body, LINE) {
         // Lines of LINE bases: the output's line feeds are where the input's are, so the
         // bases are reversed where they lie. The middle one of an odd count is
         // complemented by a swap with itself, which takes a thread of its own.
-        half := n / 2
+        half := n / 2;
         for t in 0..k {
-            swaps[t] = Swap(body: body, n: n, from: half * t / k, to: half * (t + 1) / k)
-            threads[t] = thread.spawn(swap_bases, &swaps[t]) else trap("cannot start a thread")
+            swaps[t] = Swap(body: body, n: n, from: half * t / k, to: half * (t + 1) / k);
+            threads[t] = thread.spawn(swap_bases, &swaps[t]) or trap("cannot start a thread")
         }
         for t in threads { t.join() }
         if n % 2 is 1 {
-            m := at(half)
+            m := at(half);
             body[m] = COMPLEMENT[body[m]]
         }
-        Out.write(header)
-        Out.write(body)
+        Out.write(header);
+        Out.write(body);
         if body.len > 0 and body[body.len - 1] is not '\n' { Out.write("\n") }
         return
     }
     // Lines of other widths: the bases are joined, and the output is built beside them.
-    seq := squeeze(body)
-    n := seq.len
-    lines := (n + LINE - 1) / LINE
-    out := make(u8, n + lines)
-    defer free(out)
+    seq := squeeze(body);
+    n := seq.len;
+    lines := (n + LINE - 1) / LINE;
+    out := make(u8, n + lines);
+    defer free(out);
     for t in 0..k {
-        parts[t] = Part(seq: seq, out: out, first: lines * t / k, last: lines * (t + 1) / k)
-        threads[t] = thread.spawn(write_lines, &parts[t]) else trap("cannot start a thread")
+        parts[t] = Part(seq: seq, out: out, first: lines * t / k, last: lines * (t + 1) / k);
+        threads[t] = thread.spawn(write_lines, &parts[t]) or trap("cannot start a thread")
     }
     for t in threads { t.join() }
-    Out.write(header)
+    Out.write(header);
     Out.write(out)
 }
 
 main :: fn() needs Out + In + Alloc + Sys {
-    k := usize(thread.cpu_count())
-    data := list(u8)
-    parts := make_fill(T: Part, k, Part(seq: data.items, out: data.items, first: 0, last: 0))
-    swaps := make_fill(T: Swap, k, Swap(body: data.items, n: 0, from: 0, to: 0))
-    threads := make(thread.Thread, k)
+    k := usize(thread.cpu_count());
+    data := list(u8);
+    parts := make_fill(T: Part, k, Part(seq: data.items, out: data.items, first: 0, last: 0));
+    swaps := make_fill(T: Swap, k, Swap(body: data.items, n: 0, from: 0, to: 0));
+    threads := make(thread.Thread, k);
     defer {
-        data.deinit()
-        free(parts)
-        free(swaps)
+        data.deinit();
+        free(parts);
+        free(swaps);
         free(threads)
     }
     // One record at a time: a header line starting with '>', then the sequence up to the
     // next '>'. The buffer is reused, so its pages are touched once for the largest record.
-    scanned: usize = 1
-    done := false
+    scanned: usize = 1;
+    done := false;
     while true {
-        next: ?usize = null
+        next: ?usize = null;
         while not done {
-            if t := str.find(data[scanned.min(data.len)..], ">") {
-                next = scanned + t
+            if t? := str.find(data[scanned.min(data.len)..], ">") {
+                next = scanned + t;
                 break
             }
-            scanned = data.len.max(1)
-            data.reserve(CHUNK)
-            n := In.read(data.ptr[data.len..data.len + CHUNK]) else trap("cannot read the input")
+            scanned = data.len.max(1);
+            data.reserve(CHUNK);
+            n := In.read(data.ptr[data.len..data.len + CHUNK]) or trap("cannot read the input");
             if n is 0 { done = true } else { data.items = data.ptr[0..data.len + n] }
         }
-        end := next else data.len
+        end := next or data.len;
         if end is 0 { return }
-        record := data[0..end]
-        eol := (str.find(record, "\n") else end - 1) + 1
-        reverse_complement(record[0..eol], record[eol..end], parts, swaps, threads)
-        rest := data.len - end
-        data[0..rest].copy_from(data[end..data.len])
-        data.truncate(rest)
+        record := data[0..end];
+        eol := (str.find(record, "\n") or end - 1) + 1;
+        reverse_complement(record[0..eol], record[eol..end], parts, swaps, threads);
+        rest := data.len - end;
+        data[0..rest].copy_from(data[end..data.len]);
+        data.truncate(rest);
         scanned = 1
     }
 }

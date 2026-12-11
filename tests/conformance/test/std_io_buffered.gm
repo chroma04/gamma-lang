@@ -12,11 +12,11 @@ size_of_file :: fn(path: string) -> IoError!u64 needs Fs {
 }
 
 slurp :: fn(path: string, buf: []u8) -> IoError!usize needs Fs {
-    f := try Fs.open(path, fs.OpenOptions())
-    defer f.close()
-    total: usize = 0
+    f := try Fs.open(path, fs.OpenOptions());
+    defer f.close();
+    total: usize = 0;
     while true {
-        n := try f.read(buf[total..])
+        n := try f.read(buf[total..]);
         if n is 0 { break }
         total += n
     }
@@ -24,135 +24,136 @@ slurp :: fn(path: string, buf: []u8) -> IoError!usize needs Fs {
 }
 
 test "output waits for flush" {
-    f := ok(Fs.open("out.txt", WRITE))
-    out := io.file_out(f)
+    f := ok(Fs.open("out.txt", WRITE));
+    out := io.file_out(f);
     with Out + Err: &out {
-        print("hello, ")
+        print("hello, ");
         print("{} and {}\n", 1, true)
     }
-    expect(ok(size_of_file("out.txt")) is 0, "nothing written yet")
-    ok(out.flush())
-    buf: [64]u8 = ---
-    n := ok(slurp("out.txt", buf[..]))
-    expect(buf[0..n] is "hello, 1 and true\n")
+    expect(ok(size_of_file("out.txt")) is 0, "nothing written yet");
+    ok(out.flush());
+    buf: [64]u8 = ---;
+    n := ok(slurp("out.txt", buf[..]));
+    expect(buf[0..n] is "hello, 1 and true\n");
     // Flushing again writes nothing more.
-    ok(out.flush())
-    expect(ok(size_of_file("out.txt")) is 18)
+    ok(out.flush());
+    expect(ok(size_of_file("out.txt")) is 18);
     f.close()
 }
 
 test "Out and Err share the buffer in order" {
-    f := ok(Fs.open("both.txt", WRITE))
-    out := io.file_out(f)
+    f := ok(Fs.open("both.txt", WRITE));
+    out := io.file_out(f);
     with Out + Err: &out {
-        print("one ")
-        eprint("two ")
+        print("one ");
+        eprint("two ");
         print("three")
     }
-    ok(out.flush())
-    buf: [32]u8 = ---
-    n := ok(slurp("both.txt", buf[..]))
-    expect(buf[0..n] is "one two three")
+    ok(out.flush());
+    buf: [32]u8 = ---;
+    n := ok(slurp("both.txt", buf[..]));
+    expect(buf[0..n] is "one two three");
     f.close()
 }
 
 test "a full buffer is written out" {
-    f := ok(Fs.open("big.txt", WRITE))
-    out := io.file_out(f)
-    chunk: [1000]u8 = ---
-    chunk[..].fill('a')
+    f := ok(Fs.open("big.txt", WRITE));
+    out := io.file_out(f);
+    chunk: [1000]u8 = ---;
+    chunk[..].fill('a');
     with Out + Err: &out {
         for _ in 0..4 { Out.write(chunk[..]) }
     }
     // 4000 bytes fit the 4096-byte buffer.
-    expect(ok(size_of_file("big.txt")) is 0)
-    more: [200]u8 = ---
-    more[..].fill('b')
+    expect(ok(size_of_file("big.txt")) is 0);
+    more: [200]u8 = ---;
+    more[..].fill('b');
     with Out + Err: &out { Out.write(more[..]) }
     // The 200 bytes would overflow it: the 4000 are written first, then they are buffered.
-    expect(ok(size_of_file("big.txt")) is 4000)
-    ok(out.flush())
-    expect(ok(size_of_file("big.txt")) is 4200)
-    check: [4200]u8 = ---
-    n := ok(slurp("big.txt", check[..]))
-    expect(n is 4200)
-    expect(check[3999] is 'a' and check[4000] is 'b' and check[4199] is 'b')
+    expect(ok(size_of_file("big.txt")) is 4000);
+    ok(out.flush());
+    expect(ok(size_of_file("big.txt")) is 4200);
+    check: [4200]u8 = ---;
+    n := ok(slurp("big.txt", check[..]));
+    expect(n is 4200);
+    expect(check[3999] is 'a' and check[4000] is 'b' and check[4199] is 'b');
     f.close()
 }
 
 test "a piece that exactly fills the buffer stays buffered" {
-    f := ok(Fs.open("exact.txt", WRITE))
-    out := io.file_out(f)
-    chunk: [4096]u8 = ---
-    chunk[..].fill('x')
+    f := ok(Fs.open("exact.txt", WRITE));
+    out := io.file_out(f);
+    chunk: [4096]u8 = ---;
+    chunk[..].fill('x');
     with Out + Err: &out { Out.write(chunk[..]) }
-    expect(ok(size_of_file("exact.txt")) is 0)
+    expect(ok(size_of_file("exact.txt")) is 0);
     with Out + Err: &out { Out.write("y") }
-    expect(ok(size_of_file("exact.txt")) is 4096)
-    ok(out.flush())
-    expect(ok(size_of_file("exact.txt")) is 4097)
+    expect(ok(size_of_file("exact.txt")) is 4096);
+    ok(out.flush());
+    expect(ok(size_of_file("exact.txt")) is 4097);
     f.close()
 }
 
 test "a piece larger than the buffer is written directly, after what precedes it" {
-    f := ok(Fs.open("huge.txt", WRITE))
-    out := io.file_out(f)
-    huge: [10000]u8 = ---
-    huge[..].fill('h')
+    f := ok(Fs.open("huge.txt", WRITE));
+    out := io.file_out(f);
+    huge: [10000]u8 = ---;
+    huge[..].fill('h');
     with Out + Err: &out {
-        Out.write("head:")
+        Out.write("head:");
         Out.write(huge[..])
     }
-    expect(ok(size_of_file("huge.txt")) is 10005, "written without flush")
+    expect(ok(size_of_file("huge.txt")) is 10005, "written without flush");
     with Out + Err: &out { Out.write(":tail") }
-    expect(ok(size_of_file("huge.txt")) is 10005)
-    ok(out.flush())
-    expect(ok(size_of_file("huge.txt")) is 10010)
-    check: [10010]u8 = ---
-    n := ok(slurp("huge.txt", check[..]))
-    expect(n is 10010)
-    expect(check[0..5] is "head:" and check[5] is 'h' and check[10004] is 'h')
-    expect(check[10005..10010] is ":tail")
+    expect(ok(size_of_file("huge.txt")) is 10005);
+    ok(out.flush());
+    expect(ok(size_of_file("huge.txt")) is 10010);
+    check: [10010]u8 = ---;
+    n := ok(slurp("huge.txt", check[..]));
+    expect(n is 10010);
+    expect(check[0..5] is "head:" and check[5] is 'h' and check[10004] is 'h');
+    expect(check[10005..10010] is ":tail");
     f.close()
 }
 
 test "the first error is kept and later output is dropped" {
-    w := ok(Fs.open("ro.txt", WRITE))
-    w.close()
+    w := ok(Fs.open("ro.txt", WRITE));
+    w.close();
     // A file opened for reading cannot be written.
-    f := ok(Fs.open("ro.txt", fs.OpenOptions()))
-    out := io.file_out(f)
+    f := ok(Fs.open("ro.txt", fs.OpenOptions()));
+    out := io.file_out(f);
     with Out + Err: &out { print("lost") }
-    expect(out.err is null, "no error until the buffer is written")
-    expect(out.flush() is !.Other(9))
-    expect(out.err is .Other(9))
+    expect(out.err is null, "no error until the buffer is written");
+    expect(out.flush() is !.Other(9));
+    expect(out.err is .Other(9));
     with Out + Err: &out { print("also lost") }
-    expect(out.flush() is !.Other(9))
+    expect(out.flush() is !.Other(9));
     f.close()
 }
 
 test "an error on a large piece is kept" {
-    f := ok(Fs.open("ro2.txt", WRITE))
-    f.close()
-    r := ok(Fs.open("ro2.txt", fs.OpenOptions()))
-    out := io.file_out(r)
-    huge: [5000]u8 = ---
-    huge[..].fill('q')
+    f := ok(Fs.open("ro2.txt", WRITE));
+    f.close();
+    r := ok(Fs.open("ro2.txt", fs.OpenOptions()));
+    out := io.file_out(r);
+    huge: [5000]u8 = ---;
+    huge[..].fill('q');
     with Out + Err: &out { Out.write(huge[..]) }
-    expect(out.err is .Other(9))
-    expect(out.flush() is !.Other(9))
+    expect(out.err is .Other(9));
+    expect(out.flush() is !.Other(9));
     r.close()
 }
 
 test "ListOut appends printed text" {
-    text := list(u8)
-    defer text.deinit()
-    lo := io.ListOut(list: &text)
+    text := list(u8);
+    defer text.deinit();
+    lo := io.ListOut(list: &text);
     with Out + Err: &lo {
-        print("{}-{}", 1, "two")
+        print("{}-{}", 1, "two");
         eprint("!")
     }
-    expect(text.items is "1-two!")
+    expect(text.items is "1-two!");
     with Out + Err: &lo { print(" more") }
     expect(text.items is "1-two! more")
 }
+// syntax: revised

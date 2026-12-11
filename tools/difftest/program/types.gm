@@ -1,12 +1,12 @@
 // The types of generated programs, and the state of the generator.
-
+// syntax: revised
 rng :: import "../rng"
 str :: import "std/str"
 
 /// An integer type.
 It :: struct {
-    bits: u32
-    signed: bool
+    bits: u32,
+    signed: bool,
 }
 
 INTS :: [8]It(
@@ -30,19 +30,19 @@ U32 :: It(bits: 32, signed: false)
 it_name :: fn(t: It) -> string {
     if t.signed {
         return match t.bits {
-            8 => "i8"
-            16 => "i16"
-            32 => "i32"
-            64 => "i64"
-            _ => "i128"
+            8 => "i8",
+            16 => "i16",
+            32 => "i32",
+            64 => "i64",
+            _ => "i128",
         }
     }
     return match t.bits {
-        8 => "u8"
-        16 => "u16"
-        32 => "u32"
-        64 => "u64"
-        _ => "u128"
+        8 => "u8",
+        16 => "u16",
+        32 => "u32",
+        64 => "u64",
+        _ => "u128",
     }
 }
 
@@ -58,72 +58,72 @@ widens_from :: fn(t: It, src: It) -> bool =>
     (t.signed is src.signed and src.bits <= t.bits) or (not src.signed and t.signed and src.bits < t.bits)
 
 /// The type of a generated expression.
-Ty :: union {
-    Int: It
-    Bool
+Ty :: enum {
+    Int(It),
+    Bool,
     /// The struct `P`.
-    Pt
-    Arr: (it: It, n: usize)
-    Opt: It
+    Pt,
+    Arr(it: It, n: usize),
+    Opt(It),
     /// `Er!T`.
-    Res: It
+    Res(It),
     /// The union `Sh`.
-    Sh
+    Sh,
     /// A tuple of two integers.
-    Tup: (a: It, b: It)
+    Tup(a: It, b: It),
     /// `f32` or `f64`, by width.
-    Flt: u32
-    Str
+    Flt(u32),
+    Str,
     /// The generic struct `Pair(T)`.
-    Gp: It
+    Gp(It),
 }
 
 ty_name :: fn(t: Ty) -> string needs Alloc => match t {
-    .Int(i) => it_name(i)
-    .Bool => "bool"
-    .Pt => "P"
-    .Arr(i, n) => str.format("[{}]{}", n, it_name(i))
-    .Opt(i) => str.format("?{}", it_name(i))
-    .Res(i) => str.format("Er!{}", it_name(i))
-    .Sh => "Sh"
-    .Tup(a, b) => str.format("({}, {})", it_name(a), it_name(b))
-    .Flt(b) => str.format("f{}", b)
-    .Str => "string"
-    .Gp(i) => str.format("Pair({})", it_name(i))
+    .Int(i) => it_name(i),
+    .Bool => "bool",
+    .Pt => "P",
+    .Arr(i, n) => str.format("[{}]{}", n, it_name(i)),
+    .Opt(i) => str.format("?{}", it_name(i)),
+    .Res(i) => str.format("Er!{}", it_name(i)),
+    .Sh => "Sh",
+    .Tup(a, b) => str.format("({}, {})", it_name(a), it_name(b)),
+    .Flt(b) => str.format("f{}", b),
+    .Str => "string",
+    .Gp(i) => str.format("Pair({})", it_name(i)),
 }
 
 /// A variable in scope.
 Var :: struct {
-    name: string
-    ty: Ty
+    name: string,
+    ty: Ty,
     /// Whether generated code may assign to it (loop counters and bindings may not).
-    assignable: bool
+    assignable: bool,
 }
 
 /// A generated function.
 Func :: struct {
-    name: string
-    params: []const Ty
-    ret: Ty
+    name: string,
+    params: []const Ty,
+    ret: Ty,
     /// Estimated work of one call.
-    cost: u64
+    cost: u64,
     /// The first parameter is a recursion depth.
-    recursive: bool
+    recursive: bool,
     /// Performs (so needs) the effect `Ev` / `Co`.
-    ev: bool
-    co: bool
+    ev: bool,
+    co: bool,
 }
 
 COST_LIMIT :: u64(6000)
 
 /// The optional language areas a program uses.
 Features :: struct {
-    generics: bool
-    strings: bool
-    effects: bool
-    fibers: bool
+    generics: bool,
+    strings: bool,
+    effects: bool,
+    fibers: bool,
     /// Pointer code over the heap, an arena and a list (`../memory`).
-    memory: bool = false
+    memory: bool = false,
 }
 
 /// Whether any area that adds expressions and statements to ordinary code is on.
@@ -132,36 +132,36 @@ feat_any :: fn(f: Features) -> bool => f.generics or f.strings or f.effects
 /// The generator: the random source, what the program declares and the state of the
 /// function being generated.
 Gen :: struct {
-    rng: rng.Rng
-    funcs: List(Func)
+    rng: rng.Rng,
+    funcs: List(Func),
     /// Percentage of arithmetic operations that are the plain, trapping kind.
-    trap_bias: usize
-    p_fields: [3]It
-    sh_circle: It
-    sh_rect: [2]It
-    er_bad: It
-    vars: List(Var)
-    counter: usize = 0
-    cost: u64 = 0
-    mult: u64 = 1
-    loops: usize = 0
-    block_depth: usize = 0
+    trap_bias: usize,
+    p_fields: [3]It,
+    sh_circle: It,
+    sh_rect: [2]It,
+    er_bad: It,
+    vars: List(Var),
+    counter: usize = 0,
+    cost: u64 = 0,
+    mult: u64 = 1,
+    loops: usize = 0,
+    block_depth: usize = 0,
     /// The return type of the function, or null in `main`.
-    ret: ?Ty = null
+    ret: ?Ty = null,
     /// Functions `0..callable` may be called.
-    callable: usize = 0
-    feat: Features
+    callable: usize = 0,
+    feat: Features,
     /// Operand types of the effects `Ev` and `Co`.
-    ev_t: [3]It
-    co_t: [2]It
+    ev_t: [3]It,
+    co_t: [2]It,
     /// Whether the code being generated may perform `Ev` / `Co` operations.
-    ev: bool = false
-    co: bool = false
-    in_main: bool = false
+    ev: bool = false,
+    co: bool = false,
+    in_main: bool = false,
     /// Element type of the channels of the fiber blocks.
-    fib_it: It
+    fib_it: It,
     /// The call of the pointer-code function, for `main`.
-    mem_call: string = ""
+    mem_call: string = "",
 }
 
 SPACES :: "                                                                                                                                                                                                                                                                "

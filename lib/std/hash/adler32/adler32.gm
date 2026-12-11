@@ -16,11 +16,11 @@
 //!
 //! Adler-32 is faster than CRC-32 but weaker on short inputs; use it where a format asks
 //! for it.
-
+// syntax: revised
 /// The running state of a checksum over the bytes given to `update` so far.
 pub Adler32 :: struct {
-    a: u32
-    b: u32
+    a: u32,
+    b: u32,
 }
 
 MOD :: u32(65521)
@@ -33,20 +33,20 @@ pub init :: fn() -> Adler32 => Adler32(a: 1, b: 0)
 
 /// Adds `data` to the checksum.
 pub update :: fn(s: ^Adler32, data: []const u8) {
-    a := s.a
-    b := s.b
-    i: usize = 0
+    a := s.a;
+    b := s.b;
+    i: usize = 0;
     while i < data.len {
-        end := if data.len - i > NMAX { i + NMAX } else { data.len }
+        end := if data.len - i > NMAX { i + NMAX } else { data.len };
         for x in data[i..end] {
-            a += u32(x)
+            a += u32(x);
             b += a
         }
-        a %= MOD
-        b %= MOD
+        a %= MOD;
+        b %= MOD;
         i = end
     }
-    s.a = a
+    s.a = a;
     s.b = b
 }
 
@@ -56,7 +56,7 @@ pub final :: fn(s: ^const Adler32) -> u32 => (s.b << 16) | s.a
 
 /// The checksum of `data`.
 pub checksum :: fn(data: []const u8) -> u32 {
-    s := init()
-    s.update(data)
+    s := init();
+    s.update(data);
     return s.final()
 }

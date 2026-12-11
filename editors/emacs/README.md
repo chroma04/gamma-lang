@@ -83,7 +83,7 @@ GAMMA_TS_GRAMMAR_DIR=/path/to/dir-with-libtree-sitter-gamma \
   -f ert-run-tests-batch-and-exit
 ```
 
-Besides highlighting and imenu, the tests re-indent every file under `examples/` and `lib/std/` and check that the result is unchanged, both for the files as they are and with all indentation removed first.
+Besides highlighting and imenu, the tests re-indent every file under `examples/`, `lib/std/` and `tests/conformance/lint/` and check that the result is unchanged, both for the files as they are and with all indentation removed first. Files in the revised syntax (marked `// syntax: revised`) are skipped, since the grammar reads the earlier syntax.
 
 To check the byte compiler and `checkdoc`:
 

@@ -1,6 +1,6 @@
 // A formatted argument that comes out empty is not passed to the `Out` handler: every
 // `write` chunk has at least one byte, on both back ends.
-
+// syntax: revised
 Recorder :: struct {
     lens: [16]usize,
     n: usize,
@@ -16,16 +16,16 @@ handler Out for ^Recorder {
 }
 
 main :: fn() needs Out {
-    r := Recorder(lens: [16]usize(fill: 0), n: 0)
-    empty := ""
+    r := Recorder(lens: [16]usize(fill: 0), n: 0);
+    empty := "";
     with &r {
-        print("a{}b", empty)
-        print("{}", empty)
-        print("{:<}|{:5}", empty, empty)
-        print("")
+        print("a{}b", empty);
+        print("{}", empty);
+        print("{:<}|{:5}", empty, empty);
+        print("");
         print("{}{}", 7, empty)
     }
-    print("{} chunks:", r.n)
+    print("{} chunks:", r.n);
     for i in 0..r.n {
         print(" {}", r.lens[i])
     }

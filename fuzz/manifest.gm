@@ -2,7 +2,7 @@
 //! (`gamma.lock`): both come from other people's repositories. Errors are fine; traps are
 //! bugs, and so is a lock entry accepted with a value that could name a path outside the
 //! package store.
-
+// syntax: revised
 c :: import "std/c"
 load :: import "gammac/load"
 pkg :: import "gammac/pkg"
@@ -11,19 +11,19 @@ harness :: import "./harness"
 
 body :: fn(input: string) needs Alloc {
     if not input.utf8_valid() { return }
-    _ = load.parse_manifest(input)
-    lock := pkg.parse_lock(input) else return
+    _ = load.parse_manifest(input);
+    lock := pkg.parse_lock(input) or return;
     for p in lock.packages.items {
         if harness.has_any(p.rev, "/\\.") { trap(str.format("accepted revision {}", p.rev)) }
-        if a := p.archive {
+        if a? := p.archive {
             if harness.has_any(a, "/\\") or str.contains(a, "..") { trap(str.format("accepted archive {}", a)) }
         }
     }
     // What is accepted renders and parses again.
-    text := pkg.render_lock(&lock)
-    again := pkg.parse_lock(text) else e => {
+    text := pkg.render_lock(&lock);
+    again := pkg.parse_lock(text) or e => {
         trap(str.format("a rendered lock does not parse: {}", e))
-    }
+    };
     if again.packages.items.len is not lock.packages.items.len { trap("a rendered lock has other packages") }
 }
 

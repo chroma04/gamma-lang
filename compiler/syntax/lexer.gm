@@ -5,7 +5,7 @@
 // two-word operators `is not` and `not in`. Lexical errors are reported to the
 // diagnostics and lexing continues, so the result is always a complete token stream
 // ending in `Eof`.
-
+// syntax: revised
 ascii :: import "std/ascii"
 diag :: import "../diag"
 source :: import "../source"
@@ -13,7 +13,7 @@ str :: import "std/str"
 
 /// Converts source text into tokens, applying the newline rules of §2.8.
 pub lex :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> LexOutput needs Alloc {
-    lx := new_lexer(file, src, diags)
+    lx := new_lexer(file, src, diags);
     return lx.run()
 }
 
@@ -23,45 +23,45 @@ pub lex :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> Lex
 /// (`name ::`, `pub`, `handler`, `test "…"` or an attribute). Without it, one missing `}`
 /// or `)` makes the rest of the file part of one declaration.
 pub lex_recovering :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> LexOutput needs Alloc {
-    first := diag.diagnostics()
-    lx := new_lexer(file, src, &first)
-    out := lx.run()
+    first := diag.diagnostics();
+    lx := new_lexer(file, src, &first);
+    out := lx.run();
     if not first.has_errors() {
         for d in first.list { diags.push(d) }
         return out
     }
-    again := new_lexer(file, src, diags)
-    again.recover = true
+    again := new_lexer(file, src, diags);
+    again.recover = true;
     return again.run()
 }
 
 /// The kind of an open bracket on the lexer's bracket stack.
-BracketKind :: union {
-    Paren
-    Bracket
-    Brace
+BracketKind :: enum {
+    Paren,
+    Bracket,
+    Brace,
     /// The `{` that opens a `match` body (§2.8).
-    MatchBrace
+    MatchBrace,
 }
 
 /// What a bracket looks like, whatever it opens: `MatchBrace` is a `Brace` to look at.
 /// Open brackets are counted per shape.
-Shape :: union { Paren, Bracket, Brace }
+Shape :: enum { Paren, Bracket, Brace }
 
 OPENER :: [Shape]Punct(Paren: .LParen, Bracket: .LBracket, Brace: .LBrace)
 CLOSER :: [Shape]Punct(Paren: .RParen, Bracket: .RBracket, Brace: .RBrace)
 
 shape :: fn(k: BracketKind) -> Shape => match k {
-    .Paren => .Paren
-    .Bracket => .Bracket
-    .Brace, .MatchBrace => .Brace
+    .Paren => .Paren,
+    .Bracket => .Bracket,
+    .Brace => .MatchBrace => .Brace,
 }
 
 /// The shape of the bracket that the closing `p` closes.
 closed_shape :: fn(p: Punct) -> Shape => match p {
-    .RParen => .Paren
-    .RBracket => .Bracket
-    _ => .Brace
+    .RParen => .Paren,
+    .RBracket => .Bracket,
+    _ => .Brace,
 }
 
 opener :: fn(k: BracketKind) -> Punct => OPENER[shape(k)]
@@ -70,38 +70,38 @@ closer :: fn(k: BracketKind) -> Punct => CLOSER[shape(k)]
 
 /// `p` if the token is a closing bracket.
 closing :: fn(k: TokenKind) -> ?Punct => match k {
-    .Punct(p) if p in (.RParen, .RBracket, .RBrace) => p
-    _ => null
+    .Punct(p) where p in (.RParen, .RBracket, .RBrace) => p,
+    _ => null,
 }
 
 Bracket :: struct {
-    kind: BracketKind
+    kind: BracketKind,
     /// Where the opening bracket is, for "unclosed" diagnostics.
-    span: source.Span
+    span: source.Span,
 }
 
 Lexer :: struct {
-    file: source.FileId
-    src: string
-    pos: usize
-    diags: ^diag.Diagnostics
-    tokens: List(Token)
-    docs: List(DocComment)
+    file: source.FileId,
+    src: string,
+    pos: usize,
+    diags: ^diag.Diagnostics,
+    tokens: List(Token),
+    docs: List(DocComment),
     /// Currently open brackets, innermost last.
-    brackets: List(Bracket)
+    brackets: List(Bracket),
     /// How many brackets of each shape are open.
-    open_counts: [Shape]usize
+    open_counts: [Shape]usize,
     /// Bracket depths at which a `match` keyword was seen and whose body `{` has not been
     /// opened yet; the innermost is last.
-    pending_matches: List(usize)
+    pending_matches: List(usize),
     /// The span of the first line terminator seen since the last token. Whether it
     /// becomes a `Newline` token is decided when the next token is known.
-    pending_newline: ?source.Span
-    joined_lines: List(u32)
+    pending_newline: ?source.Span,
+    joined_lines: List(u32),
     /// Close open brackets where a declaration starts in the first column.
-    recover: bool
+    recover: bool,
     /// The file is in the revised syntax (`SYNTAX_MARKER`).
-    revised: bool
+    revised: bool,
 }
 
 new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> Lexer needs Alloc {
@@ -124,36 +124,36 @@ new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> L
 
 run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     if lx.src.starts_with("\u{feff}") { lx.pos = 3 }
-    lx.revised = marks_revised(lx.src[lx.pos..])
+    lx.revised = marks_revised(lx.src[lx.pos..]);
     // Gamma source has about one token per four bytes: room for them up front saves
     // regrowing (and copying) the list a dozen times.
-    lx.tokens.reserve(lx.src.len / 4 + 16)
+    lx.tokens.reserve(lx.src.len / 4 + 16);
     while true {
-        lx.skip_trivia()
-        b := lx.peek() else break
+        lx.skip_trivia();
+        b := lx.peek() or break;
         lx.lex_token(b)
     }
-    end := lx.src.len
-    lx.flush_newline(.Eof, end)
+    end := lx.src.len;
+    lx.flush_newline(.Eof, end);
     for b in lx.brackets {
         lx.diags.report(b.span, str.format("unclosed `{}`", punct_text(opener(b.kind))))
     }
-    lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)))
+    lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)));
     return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines, revised: lx.revised)
 }
 
 /// Whether `SYNTAX_MARKER` is one of the line comments that begin `src`, or its last line.
 marks_revised :: fn(src: string) -> bool {
     if str.trim_end(src).ends_with(SYNTAX_MARKER) {
-        tail := str.trim_end(src)
-        before := tail[..tail.len - SYNTAX_MARKER.len]
+        tail := str.trim_end(src);
+        before := tail[..tail.len - SYNTAX_MARKER.len];
         if before.len is 0 or before.ends_with("\n") { return true }
     }
-    rest := src
+    rest := src;
     while true {
-        rest = str.trim_start(rest)
+        rest = str.trim_start(rest);
         if not rest.starts_with("//") { return false }
-        end: usize = 0
+        end: usize = 0;
         while end < rest.len and rest[end] is not '\n' { end += 1 }
         if str.trim_end(rest[..end]) is SYNTAX_MARKER { return true }
         rest = rest[end..]
@@ -181,23 +181,23 @@ current_char :: fn(lx: ^const Lexer) -> source.Char => source.decode(lx.src, lx.
 // ----- whitespace and comments -----
 
 skip_trivia :: fn(lx: ^Lexer) needs Alloc {
-    while b := lx.peek() {
+    while b? := lx.peek() {
         match b {
-            ' ', '\t' => { lx.pos += 1 }
+            ' ' => '\t' => { lx.pos += 1 }
             '\n' => {
-                lx.note_newline(lx.pos, lx.pos + 1)
+                lx.note_newline(lx.pos, lx.pos + 1);
                 lx.pos += 1
             }
             '\r' => {
                 if lx.peek_at(1) is '\n' {
-                    lx.note_newline(lx.pos, lx.pos + 2)
+                    lx.note_newline(lx.pos, lx.pos + 2);
                     lx.pos += 2
                 } else {
                     lx.lone_cr()
                 }
             }
             '/' => {
-                next := lx.peek_at(1)
+                next := lx.peek_at(1);
                 if next is '/' {
                     lx.line_comment()
                 } else if next is '*' {
@@ -206,7 +206,7 @@ skip_trivia :: fn(lx: ^Lexer) needs Alloc {
                     return
                 }
             }
-            _ => return
+            _ => return,
         }
     }
 }
@@ -215,23 +215,23 @@ CR_MESSAGE :: "a carriage return must be followed by a line feed"
 
 /// Reports a CR that is not part of a CR LF pair and skips it.
 lone_cr :: fn(lx: ^Lexer) needs Alloc {
-    lx.error(lx.pos, lx.pos + 1, CR_MESSAGE)
+    lx.error(lx.pos, lx.pos + 1, CR_MESSAGE);
     lx.pos += 1
 }
 
 note_newline :: fn(lx: ^Lexer, lo, hi: usize) needs Alloc {
     if lx.revised {
-        lx.joined_lines.push(lo.to(u32))
+        lx.joined_lines.push(lo.to(u32));
         return
     }
     if lx.pending_newline is null { lx.pending_newline = lx.span(lo, hi) }
 }
 
 line_comment :: fn(lx: ^Lexer) needs Alloc {
-    lo := lx.pos
-    is_doc := lx.peek_at(2) is '/' and lx.peek_at(3) is not '/'
-    i := lo + 2
-    while b := lx.byte(i) {
+    lo := lx.pos;
+    is_doc := lx.peek_at(2) is '/' and lx.peek_at(3) is not '/';
+    i := lo + 2;
+    while b? := lx.byte(i) {
         if b is '\n' { break }
         if b is '\r' {
             if lx.byte(i + 1) is '\n' { break }
@@ -240,12 +240,12 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
         i += 1
     }
     if is_doc {
-        text := lx.src[lo + 3..i]
+        text := lx.src[lo + 3..i];
         if text.starts_with(" ") { text = text[1..] }
-        next := i
+        next := i;
         if lx.byte(next) is '\r' { next += 1 }
         if lx.byte(next) is '\n' {
-            next += 1
+            next += 1;
             while lx.byte(next) in (' ', '\t') { next += 1 }
         }
         lx.docs.push(DocComment(span: lx.span(lo, i), text: text, next_lo: next.to(u32)))
@@ -255,29 +255,29 @@ line_comment :: fn(lx: ^Lexer) needs Alloc {
 
 /// Skips a (possibly nested) block comment starting at the lexer's position.
 block_comment :: fn(lx: ^Lexer) needs Alloc {
-    lo := lx.pos
-    i := lo + 2
-    depth := 1
+    lo := lx.pos;
+    i := lo + 2;
+    depth := 1;
     while depth > 0 {
-        b := lx.byte(i) else {
-            lx.error(lo, lo + 2, "unterminated block comment")
+        b := lx.byte(i) or {
+            lx.error(lo, lo + 2, "unterminated block comment");
             break
-        }
-        next := lx.byte(i + 1)
+        };
+        next := lx.byte(i + 1);
         if b is '/' and next is '*' {
-            depth += 1
+            depth += 1;
             i += 2
         } else if b is '*' and next is '/' {
-            depth -= 1
+            depth -= 1;
             i += 2
         } else if b is '\n' {
-            lx.note_newline(i, i + 1)
+            lx.note_newline(i, i + 1);
             i += 1
         } else if b is '\r' and next is '\n' {
-            lx.note_newline(i, i + 2)
+            lx.note_newline(i, i + 2);
             i += 2
         } else if b is '\r' {
-            lx.error(i, i + 1, CR_MESSAGE)
+            lx.error(i, i + 1, CR_MESSAGE);
             i += 1
         } else {
             i += 1
@@ -290,20 +290,20 @@ block_comment :: fn(lx: ^Lexer) needs Alloc {
 /// word `word` (not followed by an identifier character). Returns the position just
 /// after it. Used to form `is not` and `not in`.
 second_word_end :: fn(lx: ^const Lexer, from: usize, word: string) -> ?usize {
-    i := from
+    i := from;
     while true {
-        b := lx.byte(i) else break
+        b := lx.byte(i) or break;
         if b in (' ', '\t') {
             i += 1
         } else if b is '/' and lx.byte(i + 1) is '*' {
-            i = inline_comment_end(lx.src, i) else return null
+            i = inline_comment_end(lx.src, i) or return null
         } else {
             break
         }
     }
-    end := i + word.len
+    end := i + word.len;
     if not lx.src[i..].starts_with(word) { return null }
-    if c := lx.byte(end) {
+    if c? := lx.byte(end) {
         if source.is_ident_cont(c) { return null }
     }
     return end
@@ -312,36 +312,36 @@ second_word_end :: fn(lx: ^const Lexer, from: usize, word: string) -> ?usize {
 // ----- tokens -----
 
 lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
-    lo := lx.pos
+    lo := lx.pos;
     match b {
-        'a'..='z', 'A'..='Z', '_' => lx.lex_word()
-        '0'..='9' => lx.lex_number()
-        '"' => lx.lex_string(lo, .Regular)
-        '`' => lx.lex_raw_string()
-        '\'' => lx.lex_char()
+        'a'..='z' => 'A'..='Z' => '_' => lx.lex_word(),
+        '0'..='9' => lx.lex_number(),
+        '"' => lx.lex_string(lo, .Regular),
+        '`' => lx.lex_raw_string(),
+        '\'' => lx.lex_char(),
         ';' => {
-            lx.pos += 1
+            lx.pos += 1;
             if lx.revised {
                 lx.emit(.Punct(.Semi), lo, lx.pos)
             } else {
                 lx.emit_semicolon(lo)
             }
         }
-        '@', '#' => {
-            lx.pos += 1
-            next := lx.peek() else 0
+        '@' => '#' => {
+            lx.pos += 1;
+            next := lx.peek() or 0;
             if source.is_ident_start(next) {
-                name := lx.scan_ident()
-                kind: TokenKind = if b is '@' { .Intrinsic(name) } else { .Attribute(name) }
+                name := lx.scan_ident();
+                kind: TokenKind = if b is '@' { .Intrinsic(name) } else { .Attribute(name) };
                 lx.emit(kind, lo, lx.pos)
             } else {
                 lx.emit(.Punct(if b is '@' { .At } else { .Hash }), lo, lx.pos)
             }
         }
         // C's `==` and `!=`: report them, and read them as `is` and `is not`.
-        '=', '!' if lx.peek_at(1) is '=' => lx.c_equality(b)
+        '=' => '!' where lx.peek_at(1) is '=' => lx.c_equality(b),
         _ => {
-            if p := lx.scan_punct() {
+            if p? := lx.scan_punct() {
                 lx.emit(.Punct(p), lo, lx.pos)
             } else {
                 lx.unexpected_char()
@@ -353,21 +353,21 @@ lex_token :: fn(lx: ^Lexer, b: u8) needs Alloc {
 /// Lexes `==` or `!=` (the first byte is `b`) as `is` or `is not`, reporting it with a
 /// fix that writes the word.
 c_equality :: fn(lx: ^Lexer, b: u8) needs Alloc {
-    lo := lx.pos
-    lx.pos += 2
-    eq := b is '='
-    op := if eq { "is" } else { "is not" }
-    written := if eq { "==" } else { "!=" }
-    kind: TokenKind = if eq { .Keyword(.Is) } else { .Punct(.IsNot) }
+    lo := lx.pos;
+    lx.pos += 2;
+    eq := b is '=';
+    op := if eq { "is" } else { "is not" };
+    written := if eq { "==" } else { "!=" };
+    kind: TokenKind = if eq { .Keyword(.Is) } else { .Punct(.IsNot) };
     // The word needs a space on each side (`a==b` becomes `a is b`).
-    before := if lo > 0 and not is_ascii_space(lx.src[lo - 1]) { " " } else { "" }
-    after := ""
-    if c := lx.peek() {
+    before := if lo > 0 and not is_ascii_space(lx.src[lo - 1]) { " " } else { "" };
+    after := "";
+    if c? := lx.peek() {
         if not is_ascii_space(c) { after = " " }
     }
-    d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op))
-    d.add_fix(str.format("write `{}`", op), lx.span(lo, lx.pos), str.format("{}{}{}", before, op, after))
-    lx.diags.push(d)
+    d := diag.error(lx.span(lo, lx.pos), str.format("`{}` is not an operator; compare with `{}` (§7.6)", written, op));
+    d.add_fix(str.format("write `{}`", op), lx.span(lo, lx.pos), str.format("{}{}{}", before, op, after));
+    lx.diags.push(d);
     lx.emit(kind, lo, lx.pos)
 }
 
@@ -377,8 +377,8 @@ is_ascii_space :: fn(c: u8) -> bool => c in (' ', '\t', '\n', 0x0C, '\r')
 
 /// Consumes an identifier at the lexer's position and returns its text.
 scan_ident :: fn(lx: ^Lexer) -> string {
-    start := lx.pos
-    while c := lx.peek() {
+    start := lx.pos;
+    while c? := lx.peek() {
         if not source.is_ident_cont(c) { break }
         lx.pos += 1
     }
@@ -387,41 +387,41 @@ scan_ident :: fn(lx: ^Lexer) -> string {
 
 /// Lexes an identifier, keyword, `_`, or the start of a C string.
 lex_word :: fn(lx: ^Lexer) needs Alloc {
-    lo := lx.pos
-    text := lx.scan_ident()
+    lo := lx.pos;
+    text := lx.scan_ident();
     if text.len is 1 {
         if text[0] is 'c' and lx.peek() is '"' {
-            lx.lex_string(lo, .C)
+            lx.lex_string(lo, .C);
             return
         }
         if text[0] is '_' {
-            lx.emit(.Underscore, lo, lx.pos)
+            lx.emit(.Underscore, lo, lx.pos);
             return
         }
     }
-    kw := keyword_from(text) else {
-        lx.emit(.Ident(text), lo, lx.pos)
+    kw := keyword_from(text) or {
+        lx.emit(.Ident(text), lo, lx.pos);
         return
-    }
+    };
     if kw is .Enum and not lx.revised {
-        lx.emit(.Ident(text), lo, lx.pos)
+        lx.emit(.Ident(text), lo, lx.pos);
         return
     }
-    two_word: ?Punct = null
-    end: usize = 0
+    two_word: ?Punct = null;
+    end: usize = 0;
     if kw is .Is {
-        if e := lx.second_word_end(lx.pos, "not") {
-            two_word = .IsNot
+        if e? := lx.second_word_end(lx.pos, "not") {
+            two_word = .IsNot;
             end = e
         }
     } else if kw is .Not {
-        if e := lx.second_word_end(lx.pos, "in") {
-            two_word = .NotIn
+        if e? := lx.second_word_end(lx.pos, "in") {
+            two_word = .NotIn;
             end = e
         }
     }
-    if p := two_word {
-        lx.pos = end
+    if p? := two_word {
+        lx.pos = end;
         lx.emit(.Punct(p), lo, end)
     } else {
         lx.emit(.Keyword(kw), lo, lx.pos)
@@ -430,10 +430,10 @@ lex_word :: fn(lx: ^Lexer) needs Alloc {
 
 /// Reports a character that cannot start any token and skips it.
 unexpected_char :: fn(lx: ^Lexer) needs Alloc {
-    lo := lx.pos
-    c := lx.current_char()
-    lx.pos += c.len
-    message: string = ""
+    lo := lx.pos;
+    c := lx.current_char();
+    lx.pos += c.len;
+    message: string = "";
     if c.value >= 0x80 and is_unicode_space(c.value) {
         message = str.format("unexpected whitespace character U+{:04X}; only space and tab are whitespace", c.value)
     } else if c.value >= 0x80 {
@@ -458,91 +458,91 @@ is_unicode_space :: fn(c: u32) -> bool {
 /// Scans an operator or punctuation token by maximal munch (§2.6) and advances past it.
 /// Returns `null` (consuming nothing) if there is none.
 scan_punct :: fn(lx: ^Lexer) -> ?Punct {
-    first := lx.src[lx.pos]
-    a1 := lx.peek_at(1) else 0
-    a2 := lx.peek_at(2) else 0
-    a3 := lx.peek_at(3) else 0
-    p := Punct.Plus
-    len: usize = 1
+    first := lx.src[lx.pos];
+    a1 := lx.peek_at(1) or 0;
+    a2 := lx.peek_at(2) or 0;
+    a3 := lx.peek_at(3) or 0;
+    p := Punct.Plus;
+    len: usize = 1;
     match first {
-        '+', '-', '*' => {
-            fl := flavors(first)
+        '+' => '-' => '*' => {
+            fl := flavors(first);
             if first is '-' and a1 is '-' and a2 is '-' {
-                p, len = .Uninit, 3
+                (p, len) = (.Uninit, 3)
             } else if first is '-' and a1 is '>' {
-                p, len = .Arrow, 2
+                (p, len) = (.Arrow, 2)
             } else if a1 is '=' {
-                p, len = fl.assign, 2
+                (p, len) = (fl.assign, 2)
             } else if a1 is '%' and a2 is '=' {
-                p, len = fl.wrap_assign, 3
+                (p, len) = (fl.wrap_assign, 3)
             } else if a1 is '%' {
-                p, len = fl.wrap, 2
+                (p, len) = (fl.wrap, 2)
             } else if a1 is '|' and a2 is '=' {
-                p, len = fl.sat_assign, 3
+                (p, len) = (fl.sat_assign, 3)
             } else if a1 is '|' {
-                p, len = fl.sat, 2
+                (p, len) = (fl.sat, 2)
             } else if a1 is '?' {
-                p, len = fl.opt, 2
+                (p, len) = (fl.opt, 2)
             } else {
                 p = fl.plain
             }
         }
-        '/' => { p, len = one_or_two(a1 is '=', .SlashAssign, .Slash) }
-        '%' => { p, len = one_or_two(a1 is '=', .PercentAssign, .Percent) }
+        '/' => { (p, len) = one_or_two(a1 is '=', .SlashAssign, .Slash) }
+        '%' => { (p, len) = one_or_two(a1 is '=', .PercentAssign, .Percent) }
         '<' => {
             if a1 is '<' {
                 if a2 is '%' and a3 is '=' {
-                    p, len = .ShlWrapAssign, 4
+                    (p, len) = (.ShlWrapAssign, 4)
                 } else if a2 is '|' and a3 is '=' {
-                    p, len = .ShlSatAssign, 4
+                    (p, len) = (.ShlSatAssign, 4)
                 } else if a2 is '%' {
-                    p, len = .ShlWrap, 3
+                    (p, len) = (.ShlWrap, 3)
                 } else if a2 is '|' {
-                    p, len = .ShlSat, 3
+                    (p, len) = (.ShlSat, 3)
                 } else if a2 is '?' {
-                    p, len = .ShlOpt, 3
+                    (p, len) = (.ShlOpt, 3)
                 } else if a2 is '=' {
-                    p, len = .ShlAssign, 3
+                    (p, len) = (.ShlAssign, 3)
                 } else {
-                    p, len = .Shl, 2
+                    (p, len) = (.Shl, 2)
                 }
             } else if a1 is '=' {
-                p, len = .Le, 2
+                (p, len) = (.Le, 2)
             } else {
                 p = .Lt
             }
         }
         '>' => {
             if a1 is '>' and a2 is '=' {
-                p, len = .ShrAssign, 3
+                (p, len) = (.ShrAssign, 3)
             } else if a1 is '>' {
-                p, len = .Shr, 2
+                (p, len) = (.Shr, 2)
             } else if a1 is '=' {
-                p, len = .Ge, 2
+                (p, len) = (.Ge, 2)
             } else {
                 p = .Gt
             }
         }
-        '&' => { p, len = one_or_two(a1 is '=', .AmpAssign, .Amp) }
-        '|' => { p, len = one_or_two(a1 is '=', .PipeAssign, .Pipe) }
-        '~' => { p, len = one_or_two(a1 is '=', .TildeAssign, .Tilde) }
-        '=' => { p, len = one_or_two(a1 is '>', .FatArrow, .Assign) }
+        '&' => { (p, len) = one_or_two(a1 is '=', .AmpAssign, .Amp) }
+        '|' => { (p, len) = one_or_two(a1 is '=', .PipeAssign, .Pipe) }
+        '~' => { (p, len) = one_or_two(a1 is '=', .TildeAssign, .Tilde) }
+        '=' => { (p, len) = one_or_two(a1 is '>', .FatArrow, .Assign) }
         '.' => {
             if a1 is '.' and a2 is '.' {
-                p, len = .Ellipsis, 3
+                (p, len) = (.Ellipsis, 3)
             } else if a1 is '.' and a2 is '=' {
-                p, len = .DotDotEq, 3
+                (p, len) = (.DotDotEq, 3)
             } else if a1 is '.' {
-                p, len = .DotDot, 2
+                (p, len) = (.DotDot, 2)
             } else {
                 p = .Dot
             }
         }
         ':' => {
             if a1 is ':' {
-                p, len = .ColonColon, 2
+                (p, len) = (.ColonColon, 2)
             } else if a1 is '=' {
-                p, len = .ColonEq, 2
+                (p, len) = (.ColonEq, 2)
             } else {
                 p = .Colon
             }
@@ -557,9 +557,9 @@ scan_punct :: fn(lx: ^Lexer) -> ?Punct {
         ']' => { p = .RBracket }
         '{' => { p = .LBrace }
         '}' => { p = .RBrace }
-        _ => return null
+        _ => return null,
     }
-    lx.pos += len
+    lx.pos += len;
     return p
 }
 
@@ -568,32 +568,32 @@ one_or_two :: fn(two: bool, long, short: Punct) -> (Punct, usize) => if two { (l
 
 /// The flavors of one arithmetic operator.
 Flavors :: struct {
-    plain, assign, wrap, sat, opt, wrap_assign, sat_assign: Punct
+    plain, assign, wrap, sat, opt, wrap_assign, sat_assign: Punct,
 }
 
 flavors :: fn(c: u8) -> Flavors => match c {
     '+' => Flavors(
         plain: .Plus, assign: .PlusAssign, wrap: .PlusWrap, sat: .PlusSat, opt: .PlusOpt,
         wrap_assign: .PlusWrapAssign, sat_assign: .PlusSatAssign,
-    )
+    ),
     '-' => Flavors(
         plain: .Minus, assign: .MinusAssign, wrap: .MinusWrap, sat: .MinusSat, opt: .MinusOpt,
         wrap_assign: .MinusWrapAssign, sat_assign: .MinusSatAssign,
-    )
+    ),
     _ => Flavors(
         plain: .Star, assign: .StarAssign, wrap: .StarWrap, sat: .StarSat, opt: .StarOpt,
         wrap_assign: .StarWrapAssign, sat_assign: .StarSatAssign,
-    )
+    ),
 }
 
 // ----- emitting tokens and newlines -----
 
 /// Appends a token, first resolving any pending newline and updating the bracket stack.
 emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
-    here := lx.span(lo, hi)
-    if c := closing(kind) {
+    here := lx.span(lo, hi);
+    if c? := closing(kind) {
         if lx.open_counts[closed_shape(c)] is 0 {
-            lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c)))
+            lx.error(lo, hi, str.format("unmatched closing `{}`", punct_text(c)));
             return
         }
     }
@@ -602,17 +602,17 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
     }
     if lx.pending_newline is not null { lx.flush_newline(kind, hi) }
     match kind {
-        .Punct(.LParen) => lx.open_bracket(.Paren, here)
-        .Punct(.LBracket) => lx.open_bracket(.Bracket, here)
+        .Punct(.LParen) => lx.open_bracket(.Paren, here),
+        .Punct(.LBracket) => lx.open_bracket(.Bracket, here),
         .Punct(.LBrace) => {
-            depth := lx.brackets.len
-            n := lx.pending_matches.len
-            is_match_body := n > 0 and lx.pending_matches[n - 1] is depth
+            depth := lx.brackets.len;
+            n := lx.pending_matches.len;
+            is_match_body := n > 0 and lx.pending_matches[n - 1] is depth;
             if is_match_body { _ = lx.pending_matches.pop() }
             lx.open_bracket(if is_match_body { .MatchBrace } else { .Brace }, here)
         }
-        .Punct(p) if p in (.RParen, .RBracket, .RBrace) => lx.close_bracket(p, here)
-        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.len)
+        .Punct(p) where p in (.RParen, .RBracket, .RBrace) => lx.close_bracket(p, here),
+        .Keyword(.Match) => lx.pending_matches.push(lx.brackets.len),
         _ => {}
     }
     lx.tokens.push(Token(kind: kind, span: here))
@@ -622,75 +622,75 @@ emit :: fn(lx: ^Lexer, kind: TokenKind, lo, hi: usize) needs Alloc {
 /// the start of a top-level declaration.
 declaration_starts_at :: fn(lx: ^const Lexer, lo: usize, kind: TokenKind) -> bool {
     if lo is not 0 and lx.src[lo - 1] is not '\n' { return false }
-    i := lo
+    i := lo;
     while i < lx.src.len and source.is_ident_cont(lx.src[i]) { i += 1 }
-    word := lx.src[lo..i]
+    word := lx.src[lo..i];
     while i < lx.src.len and lx.src[i] in (' ', '\t') { i += 1 }
-    after := lx.src[i..]
+    after := lx.src[i..];
     return match kind {
-        .Attribute(_) => true
-        .Keyword(k) => k is Keyword.Pub
+        .Attribute(_) => true,
+        .Keyword(k) => k is Keyword.Pub,
         .Ident(_) => {
             after.starts_with("::") or (word in ("test", "bench") and after.starts_with("\""))
                 or (word is "handler" and after.len > 0 and (after[0] is '(' or source.is_ident_start(after[0])))
         }
-        _ => false
+        _ => false,
     }
 }
 
 /// Closes every open bracket before the declaration at `lo`, reporting each as unclosed.
 close_all_brackets :: fn(lx: ^Lexer, lo: usize) needs Alloc {
-    lx.pending_newline = null
-    here := lx.span(lo, lo)
-    while b := lx.brackets.pop() {
-        lx.open_counts[shape(b.kind)] -= 1
-        open := punct_text(opener(b.kind))
-        d := diag.error(b.span, str.format("unclosed `{}`", open))
-        d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open))
-        lx.diags.push(d)
+    lx.pending_newline = null;
+    here := lx.span(lo, lo);
+    while b? := lx.brackets.pop() {
+        lx.open_counts[shape(b.kind)] -= 1;
+        open := punct_text(opener(b.kind));
+        d := diag.error(b.span, str.format("unclosed `{}`", open));
+        d.add_label(here, str.format("a declaration starts here, so this `{}` was not closed", open));
+        lx.diags.push(d);
         lx.tokens.push(Token(kind: .Punct(closer(b.kind)), span: here))
     }
-    lx.pending_matches.clear()
+    lx.pending_matches.clear();
     lx.push_newline(here)
 }
 
 open_bracket :: fn(lx: ^Lexer, kind: BracketKind, at: source.Span) needs Alloc {
-    lx.open_counts[shape(kind)] += 1
+    lx.open_counts[shape(kind)] += 1;
     lx.brackets.push(Bracket(kind: kind, span: at))
 }
 
 /// Pops the bracket closed by `c`, which is known to be open. Brackets opened after it
 /// were never closed and are reported.
 close_bracket :: fn(lx: ^Lexer, c: Punct, at: source.Span) needs Alloc {
-    items := lx.brackets.items
-    i := items.len - 1
+    items := lx.brackets.items;
+    i := items.len - 1;
     while i > 0 and closer(items[i].kind) is not c { i -= 1 }
     for k in i + 1..items.len {
-        skipped := items[k]
-        lx.open_counts[shape(skipped.kind)] -= 1
-        open := punct_text(opener(skipped.kind))
-        d := diag.error(skipped.span, str.format("unclosed `{}`", open))
-        d.add_label(at, str.format("this `{}` does not match the open `{}`", punct_text(c), open))
+        skipped := items[k];
+        lx.open_counts[shape(skipped.kind)] -= 1;
+        open := punct_text(opener(skipped.kind));
+        d := diag.error(skipped.span, str.format("unclosed `{}`", open));
+        d.add_label(at, str.format("this `{}` does not match the open `{}`", punct_text(c), open));
         lx.diags.push(d)
     }
-    lx.open_counts[closed_shape(c)] -= 1
-    lx.brackets.truncate(i)
-    depth := i
+    lx.open_counts[closed_shape(c)] -= 1;
+    lx.brackets.truncate(i);
+    depth := i;
     while true {
-        n := lx.pending_matches.len
+        n := lx.pending_matches.len;
         if n is 0 or lx.pending_matches[n - 1] <= depth { break }
         _ = lx.pending_matches.pop()
     }
 }
 
 emit_semicolon :: fn(lx: ^Lexer, lo: usize) needs Alloc {
-    lx.flush_newline(.Newline, lo)
+    lx.flush_newline(.Newline, lo);
     lx.push_newline(lx.span(lo, lo + 1))
 }
 
 /// Appends a `Newline` unless it would be first or repeat the previous token.
 push_newline :: fn(lx: ^Lexer, at: source.Span) needs Alloc {
-    n := lx.tokens.len
+    n := lx.tokens.len;
     if n > 0 and lx.tokens[n - 1].kind is not .Newline {
         lx.tokens.push(Token(kind: .Newline, span: at))
     }
@@ -699,21 +699,21 @@ push_newline :: fn(lx: ^Lexer, at: source.Span) needs Alloc {
 /// Decides whether the pending line terminator (if any) is significant given the token
 /// about to be emitted, which ends at byte `next_hi` (§2.8).
 flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) needs Alloc {
-    at := lx.pending_newline else return
-    lx.pending_newline = null
-    depth := lx.brackets.len
-    innermost: ?BracketKind = if depth > 0 { lx.brackets[depth - 1].kind } else { null }
+    at := lx.pending_newline or return;
+    lx.pending_newline = null;
+    depth := lx.brackets.len;
+    innermost: ?BracketKind = if depth > 0 { lx.brackets[depth - 1].kind } else { null };
     if innermost is .Paren or innermost is .Bracket { return }
-    n := lx.tokens.len
+    n := lx.tokens.len;
     if n is 0 { return }
     if suppresses_newline_after(lx.tokens[n - 1].kind) {
-        lx.joined_lines.push(at.lo)
+        lx.joined_lines.push(at.lo);
         return
     }
     if innermost is not .MatchBrace {
         // A line `.V(x) := v else …` is a pattern binding, not a continuation.
         dot_name := next.is_punct(.Dot) and next_hi < lx.src.len and source.is_ident_start(lx.src[next_hi])
-            and not line_binds(lx.src[next_hi..])
+            and not line_binds(lx.src[next_hi..]);
         if dot_name or starts_continuation(next) { return }
     }
     lx.push_newline(at)
@@ -721,35 +721,35 @@ flush_newline :: fn(lx: ^Lexer, next: TokenKind, next_hi: usize) needs Alloc {
 
 /// Rule 1 of §2.8: a newline after this token is not significant.
 suppresses_newline_after :: fn(kind: TokenKind) -> bool => match kind {
-    .Keyword(k) => k in (.Is, .In, .And, .Or, .Else)
+    .Keyword(k) => k in (.Is, .In, .And, .Or, .Else),
     // Every operator except the postfix and sigil ones, `...`, `---` and closing brackets.
     .Punct(p) => p not in (
         .Question, .Bang, .Caret, .At, .Hash, .Ellipsis,
         .Uninit, .RParen, .RBracket, .RBrace,
-    )
-    _ => false
+    ),
+    _ => false,
 }
 
 /// Rule 2 of §2.8 (except for `.name`, which needs the following byte): a newline before
 /// this token is not significant.
 starts_continuation :: fn(kind: TokenKind) -> bool => match kind {
-    .Keyword(k) => k in (.Else, .And, .Or)
-    _ => false
+    .Keyword(k) => k in (.Else, .And, .Or),
+    _ => false,
 }
 
 /// The end of the (possibly nested) block comment starting at `lo` in `s`, or `null` if
 /// it is unterminated or contains a line terminator.
 inline_comment_end :: fn(s: string, lo: usize) -> ?usize {
-    i := lo + 2
-    depth := 1
+    i := lo + 2;
+    depth := 1;
     while depth > 0 {
-        b := s.get(i) else return null
-        next := s.get(i + 1)
+        b := s.get(i) or return null;
+        next := s.get(i + 1);
         if b is '/' and next is '*' {
-            depth += 1
+            depth += 1;
             i += 2
         } else if b is '*' and next is '/' {
-            depth -= 1
+            depth -= 1;
             i += 2
         } else if b in ('\n', '\r') {
             return null
@@ -762,7 +762,7 @@ inline_comment_end :: fn(s: string, lo: usize) -> ?usize {
 
 /// The number of backticks at `i` in `s`.
 backtick_run :: fn(s: string, i: usize) -> usize {
-    j := i
+    j := i;
     while j < s.len and s[j] is '`' { j += 1 }
     return j - i
 }
@@ -770,13 +770,13 @@ backtick_run :: fn(s: string, i: usize) -> usize {
 /// The end of the raw string starting at `lo` in `s`, or `null` if it does not end on
 /// this line.
 inline_raw_string_end :: fn(s: string, lo: usize) -> ?usize {
-    delim := backtick_run(s, lo)
-    i := lo + delim
+    delim := backtick_run(s, lo);
+    i := lo + delim;
     while true {
-        b := s.get(i) else return null
+        b := s.get(i) or return null;
         if b is '`' {
-            n := backtick_run(s, i)
-            i += n
+            n := backtick_run(s, i);
+            i += n;
             if n is delim { return i }
         } else if b in ('\n', '\r') {
             return null
@@ -790,33 +790,33 @@ inline_raw_string_end :: fn(s: string, lo: usize) -> ?usize {
 /// starting with `.name` a pattern binding (§2.8 rule 2). A literal or comment that goes
 /// on past the line ends the search: the line does not bind.
 pub line_binds :: fn(rest: string) -> bool {
-    depth := 0
-    i: usize = 0
+    depth := 0;
+    i: usize = 0;
     while i < rest.len {
-        c := rest[i]
+        c := rest[i];
         match c {
-            '\n' => return false
-            '(', '[', '{' => { depth += 1 }
-            ')', ']', '}' => {
-                depth -= 1
+            '\n' => return false,
+            '(' => '[' => '{' => { depth += 1 }
+            ')' => ']' => '}' => {
+                depth -= 1;
                 if depth < 0 { return false }
             }
-            '"', '\'' => {
-                i += 1
+            '"' => '\'' => {
+                i += 1;
                 while i < rest.len and rest[i] is not c and rest[i] is not '\n' {
                     i += if rest[i] is '\\' { 2 } else { 1 }
                 }
             }
-            '/' if rest.get(i + 1) is '/' => return false
-            '/' if rest.get(i + 1) is '*' => {
-                i = inline_comment_end(rest, i) else return false
+            '/' where rest.get(i + 1) is '/' => return false,
+            '/' where rest.get(i + 1) is '*' => {
+                i = inline_comment_end(rest, i) or return false;
                 continue
             }
             '`' => {
-                i = inline_raw_string_end(rest, i) else return false
+                i = inline_raw_string_end(rest, i) or return false;
                 continue
             }
-            ':' if depth is 0 and rest.get(i + 1) is '=' => return true
+            ':' where depth is 0 and rest.get(i + 1) is '=' => return true,
             _ => {}
         }
         i += 1

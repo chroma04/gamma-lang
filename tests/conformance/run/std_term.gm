@@ -14,12 +14,12 @@ lookup :: fn(v: Vars, name: string) -> ?string {
 }
 
 enabled_with :: fn(names, values: []const string, terminal: bool = true) -> bool needs Env {
-    v := Vars(names: names, values: values)
+    v := Vars(names: names, values: values);
     env :: handler Env {
-        args() => Env.args()
-        var(name) => lookup(v, name)
-        exit(code) => Env.exit(code)
-    }
+        args() => Env.args(),
+        var(name) => lookup(v, name),
+        exit(code) => Env.exit(code),
+    };
     return with env { term.color_enabled(terminal) }
 }
 
@@ -27,24 +27,24 @@ enabled_with :: fn(names, values: []const string, terminal: bool = true) -> bool
 // terminal, as when output is piped to another program.
 painters :: fn() needs Env + Err + Out {
     piped :: handler Out {
-        write(bytes) => Out.write(bytes)        // no `terminal` clause: not a terminal
-    }
+        write(bytes) => Out.write(bytes),        // no `terminal` clause: not a terminal
+    };
     tty :: handler Err {
-        write(bytes) => Err.write(bytes)
-        terminal() => TermSize(columns: 80, rows: 24)
-    }
+        write(bytes) => Err.write(bytes),
+        terminal() => TermSize(columns: 80, rows: 24),
+    };
     no_vars :: handler Env {
-        args() => Env.args()
-        var(name) => null
-        exit(code) => Env.exit(code)
-    }
+        args() => Env.args(),
+        var(name) => null,
+        exit(code) => Env.exit(code),
+    };
     with piped, tty, no_vars {
         print("piped out: {}, terminal err: {}\n", term.painter().enabled, term.error_painter().enabled)
     }
 }
 
 main :: fn() needs Alloc + Env + Err + Out {
-    buf: [term.SGR_MAX]u8 = ---
+    buf: [term.SGR_MAX]u8 = ---;
     styles := [_]term.Style(
         term.Style(),
         term.Style(bold: true),
@@ -53,40 +53,41 @@ main :: fn() needs Alloc + Env + Err + Out {
         term.Style(bg: .BrightWhite, underline: true, italic: true),
         term.Style(fg: .Index(208), bg: .Rgb(r: 1, g: 2, b: 3)),
         term.Style(dim: true, inverse: true, strike: true),
-    )
+    );
     for s in styles { print("{:q}\n", term.sgr(s, buf[..])) }
 
-    on := term.Painter(enabled: true)
-    off := term.Painter(enabled: false)
-    out := list(u8)
-    defer out.deinit()
-    on.write(&out, term.Style(fg: .Green), "{} ok", 3)
-    off.write(&out, term.Style(fg: .Green), " {} plain", 4)
-    on.write(&out, term.Style(), " unstyled")
-    term.write_sgr(&out, term.Style(bold: true))
-    print("{:q}\n", out.items)
+    on := term.Painter(enabled: true);
+    off := term.Painter(enabled: false);
+    out := list(u8);
+    defer out.deinit();
+    on.write(&out, term.Style(fg: .Green), "{} ok", 3);
+    off.write(&out, term.Style(fg: .Green), " {} plain", 4);
+    on.write(&out, term.Style(), " unstyled");
+    term.write_sgr(&out, term.Style(bold: true));
+    print("{:q}\n", out.items);
 
-    on.print(term.Style(fg: .Yellow), "warn {}", 1)
-    print("|")
-    off.print(term.Style(fg: .Yellow), "warn {}", 2)
-    print("|\n")
-    term.move_to(3, 14)
-    term.move_by(-2, 5)
-    term.move_by(1, -1)
-    term.move_by(0, 0)
-    print("{}{}{}{}{}\n", term.CLEAR_SCREEN, term.HOME, term.CLEAR_LINE, term.HIDE_CURSOR, term.SHOW_CURSOR)
+    on.print(term.Style(fg: .Yellow), "warn {}", 1);
+    print("|");
+    off.print(term.Style(fg: .Yellow), "warn {}", 2);
+    print("|\n");
+    term.move_to(3, 14);
+    term.move_by(-2, 5);
+    term.move_by(1, -1);
+    term.move_by(0, 0);
+    print("{}{}{}{}{}\n", term.CLEAR_SCREEN, term.HOME, term.CLEAR_LINE, term.HIDE_CURSOR, term.SHOW_CURSOR);
 
-    print("no variables: {}\n", enabled_with(empty_slice(string), empty_slice(string)))
-    print("not a terminal: {}\n", enabled_with([_]string("TERM")[..], [_]string("xterm")[..], terminal: false))
-    print("not a terminal, FORCE_COLOR: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("1")[..], terminal: false))
-    print("not a terminal, NO_COLOR: {}\n", enabled_with([_]string("NO_COLOR")[..], [_]string("1")[..], terminal: false))
-    print("TERM=xterm: {}\n", enabled_with([_]string("TERM")[..], [_]string("xterm")[..]))
-    print("TERM=dumb: {}\n", enabled_with([_]string("TERM")[..], [_]string("dumb")[..]))
-    print("NO_COLOR=1: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "1")[..]))
-    print("NO_COLOR empty: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "")[..]))
-    print("FORCE_COLOR=1: {}\n", enabled_with([_]string("NO_COLOR", "FORCE_COLOR")[..], [_]string("1", "1")[..]))
-    print("FORCE_COLOR=0: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("0")[..]))
-    print("CLICOLOR_FORCE: {}\n", enabled_with([_]string("TERM", "CLICOLOR_FORCE")[..], [_]string("dumb", "yes")[..]))
-    painters()
+    print("no variables: {}\n", enabled_with(empty_slice(string), empty_slice(string)));
+    print("not a terminal: {}\n", enabled_with([_]string("TERM")[..], [_]string("xterm")[..], terminal: false));
+    print("not a terminal, FORCE_COLOR: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("1")[..], terminal: false));
+    print("not a terminal, NO_COLOR: {}\n", enabled_with([_]string("NO_COLOR")[..], [_]string("1")[..], terminal: false));
+    print("TERM=xterm: {}\n", enabled_with([_]string("TERM")[..], [_]string("xterm")[..]));
+    print("TERM=dumb: {}\n", enabled_with([_]string("TERM")[..], [_]string("dumb")[..]));
+    print("NO_COLOR=1: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "1")[..]));
+    print("NO_COLOR empty: {}\n", enabled_with([_]string("TERM", "NO_COLOR")[..], [_]string("xterm", "")[..]));
+    print("FORCE_COLOR=1: {}\n", enabled_with([_]string("NO_COLOR", "FORCE_COLOR")[..], [_]string("1", "1")[..]));
+    print("FORCE_COLOR=0: {}\n", enabled_with([_]string("FORCE_COLOR")[..], [_]string("0")[..]));
+    print("CLICOLOR_FORCE: {}\n", enabled_with([_]string("TERM", "CLICOLOR_FORCE")[..], [_]string("dumb", "yes")[..]));
+    painters();
     return ()
 }
+// syntax: revised

@@ -3,26 +3,26 @@
 // checker, it evaluates the conditions programs use for this: the fields of `target`,
 // `@size_of` of an integer type, `bool` and integer literals, constants of the module
 // bound to such an expression, and `is`, `is not`, the orderings, `and`, `or` and `not`.
-
+// syntax: revised
 /// A compile-time value of a condition.
-Const :: union {
-    Bool: bool
-    Int: i64
+Const :: enum {
+    Bool(bool),
+    Int(i64),
     /// A variant of one of `target`'s enums, by name.
-    Variant: string
+    Variant(string),
 }
 
 /// The value of the condition of a top-level `when` of module `module`, or `null` (after
 /// reporting it) if it cannot be evaluated.
 pub when_cond :: fn(l: ^Loader, module: usize, cond: ^const ast.Expr) -> ?bool needs Alloc {
-    v := l.eval(module, cond, 0) else {
-        l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it handles `target`, `@size_of`, literals and constants")
+    v := l.eval(module, cond, 0) or {
+        l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it handles `target`, `@size_of`, literals and constants");
         return null
-    }
+    };
     .Bool(b) := v else {
-        l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it is not a `bool`")
+        l.diags.report(cond.span, "gamma cannot evaluate this `when` condition yet: it is not a `bool`");
         return null
-    }
+    };
     return b
 }
 
@@ -31,79 +31,79 @@ pub when_cond :: fn(l: ^Loader, module: usize, cond: ^const ast.Expr) -> ?bool n
 eval :: fn(l: ^Loader, module: usize, e: ^const ast.Expr, depth: u32) -> ?Const needs Alloc {
     if depth > 64 { return null }
     match e.kind {
-        .Bool(b) => return Const.Bool(b)
+        .Bool(b) => return Const.Bool(b),
         .Int(lit) => {
-            v := lit.value.to_u64() else return null
-            return Const.Int(i64(v.checked(u32) else return null))
+            v := lit.value.to_u64() or return null;
+            return Const.Int(i64(v.checked(u32) or return null))
         }
-        .Paren(x) => return l.eval(module, x, depth)
+        .Paren(x) => return l.eval(module, x, depth),
         .Unary(.Not, x) => {
-            .Bool(b) := l.eval(module, x, depth) else return null
+            .Bool(b) := l.eval(module, x, depth) else return null;
             return Const.Bool(not b)
         }
-        .DotIdent(id) => return Const.Variant(id.name)
+        .DotIdent(id) => return Const.Variant(id.name),
         .Field(base, name) => {
-            .Ident(m) := base.kind else return null
+            .Ident(m) := base.kind else return null;
             if m.name is not "target" or l.lookup(module, "target") is not null { return null }
             return l.target_field(name.name)
         }
         .Ident(id) => {
             // A constant of the module: `DEBUG :: true`.
-            d := l.lookup(module, id.name) else return null
-            .Binding(b) := l.decls[d].item.kind else return null
+            d := l.lookup(module, id.name) or return null;
+            .Binding(b) := l.decls[d].item.kind else return null;
             if b.kind is .Var or b.ty is not null { return null }
             return l.eval(module, b.init, depth + 1)
         }
         .Intrinsic(i) => {
             if i.name.name is not "size_of" { return null }
-            args := i.args else return null
+            args := i.args or return null;
             if args.len is not 1 { return null }
-            .Positional(arg) := args[0].kind else return null
-            .Ident(t) := arg.kind else return null
-            bytes := l.type_size(t.name) else return null
+            .Positional(arg) := args[0].kind else return null;
+            .Ident(t) := arg.kind else return null;
+            bytes := l.type_size(t.name) or return null;
             return Const.Int(bytes)
         }
         .Binary(op, lhs, rhs) => {
-            a := l.eval(module, lhs, depth) else return null
+            a := l.eval(module, lhs, depth) or return null;
             if op in (.And, .Or) {
                 // Both operands are evaluated, as the checker checks both.
-                .Bool(x) := a else return null
-                .Bool(y) := l.eval(module, rhs, depth) else return null
+                .Bool(x) := a else return null;
+                .Bool(y) := l.eval(module, rhs, depth) else return null;
                 return Const.Bool(if op is .And { x and y } else { x or y })
             }
-            b := l.eval(module, rhs, depth) else return null
+            b := l.eval(module, rhs, depth) or return null;
             return compare(op, a, b)
         }
-        _ => return null
+        _ => return null,
     }
 }
 
 /// `a op b` for a comparison operator.
 compare :: fn(op: ast.BinOp, a, b: Const) -> ?Const {
     match op {
-        .Is => return Const.Bool(a is b)
-        .IsNot => return Const.Bool(a is not b)
+        .Is => return Const.Bool(a is b),
+        .IsNot => return Const.Bool(a is not b),
         _ => {}
     }
-    .Int(x) := a else return null
-    .Int(y) := b else return null
+    .Int(x) := a else return null;
+    .Int(y) := b else return null;
     return match op {
-        .Lt => Const.Bool(x < y)
-        .Le => Const.Bool(x <= y)
-        .Gt => Const.Bool(x > y)
-        .Ge => Const.Bool(x >= y)
-        _ => null
+        .Lt => Const.Bool(x < y),
+        .Le => Const.Bool(x <= y),
+        .Gt => Const.Bool(x > y),
+        .Ge => Const.Bool(x >= y),
+        _ => null,
     }
 }
 
 /// The value of `target.<name>` for the target of the compilation, in its build mode.
 target_field :: fn(l: ^const Loader, name: string) -> ?Const => match name {
-    "os" => Const.Variant(l.target.os)
-    "arch" => Const.Variant(l.target.arch)
-    "endian" => Const.Variant(if l.target.little_endian { "Little" } else { "Big" })
-    "ptr_bits" => Const.Int(i64(l.target.ptr_bits()))
-    "mode" => Const.Variant(l.mode)
-    _ => null
+    "os" => Const.Variant(l.target.os),
+    "arch" => Const.Variant(l.target.arch),
+    "endian" => Const.Variant(if l.target.little_endian { "Little" } else { "Big" }),
+    "ptr_bits" => Const.Int(i64(l.target.ptr_bits())),
+    "mode" => Const.Variant(l.mode),
+    _ => null,
 }
 
 /// The size in bytes of an integer or float type named `name`.
@@ -112,10 +112,10 @@ type_size :: fn(l: ^const Loader, name: string) -> ?i64 {
     if name in ("f16", "f32", "f64") { return if name is "f16" { 2 } else if name is "f32" { 4 } else { 8 } }
     if name is "bool" { return 1 }
     if not is_reserved_type_name(name) or name.len < 2 or name[0] not in ('u', 'i') { return null }
-    bits: i64 = 0
+    bits: i64 = 0;
     for c in name[1..] { bits = bits * 10 + i64(c - '0') }
     // Integers are stored in 1, 2, 4, 8 or 16 bytes.
-    size: i64 = 1
+    size: i64 = 1;
     while size * 8 < bits { size *= 2 }
     return size
 }

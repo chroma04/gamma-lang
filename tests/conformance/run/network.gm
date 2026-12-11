@@ -5,7 +5,7 @@
 net :: import "std/net"
 
 send_all :: fn(s: net.Socket, bytes: []const u8) -> IoError!() needs Net {
-    done: usize = 0
+    done: usize = 0;
     while done < bytes.len {
         done += try s.send(bytes[done..bytes.len])
     }
@@ -13,27 +13,28 @@ send_all :: fn(s: net.Socket, bytes: []const u8) -> IoError!() needs Net {
 }
 
 main :: fn() -> IoError!() needs Out + Net {
-    l := try Net.listen("127.0.0.1", 0)
-    port := try l.local_port()
-    print("listening on a port: {}\n", port > 0)
+    l := try Net.listen("127.0.0.1", 0);
+    port := try l.local_port();
+    print("listening on a port: {}\n", port > 0);
 
-    client := try Net.connect("127.0.0.1", port)
-    server := try l.accept()
-    try send_all(client, "ping from the client")
-    buf: [64]u8 = ---
-    n := try server.recv(buf[..])
-    print("server got: {}\n", buf[0..n])
-    try send_all(server, "pong")
-    n = try client.recv(buf[..])
-    print("client got: {}\n", buf[0..n])
+    client := try Net.connect("127.0.0.1", port);
+    server := try l.accept();
+    try send_all(client, "ping from the client");
+    buf: [64]u8 = ---;
+    n := try server.recv(buf[..]);
+    print("server got: {}\n", buf[0..n]);
+    try send_all(server, "pong");
+    n = try client.recv(buf[..]);
+    print("client got: {}\n", buf[0..n]);
 
     // Closing one end: the other sees the end of the stream.
-    Net.close(client)
-    print("after close: {}\n", try server.recv(buf[..]))
-    Net.close(server)
-    Net.close_listener(l)
+    Net.close(client);
+    print("after close: {}\n", try server.recv(buf[..]));
+    Net.close(server);
+    Net.close_listener(l);
 
     // Nobody listens on the port any more.
     if !e := Net.connect("127.0.0.1", port) { print("refused: {}\n", e) }
     if !e := Net.connect("no-such-host.invalid", 80) { print("unknown host: {}\n", e.tag() > 0) }
 }
+// syntax: revised

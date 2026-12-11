@@ -2,11 +2,11 @@
 // declared again as a foreign function, with the same convention on both sides. Other
 // targets than x86-64 have only the C convention.
 Vec2 :: struct {
-    x: f64
-    y: f64
+    x: f64,
+    y: f64,
 }
 
-when target.arch is .X86_64 {
+when @target.arch is .X86_64 {
     #export("gm_test_cc_sum")
     #callconv(.Win64)
     win_sum :: fn(a: i32, x: f64, v: Vec2) -> f64 => f64(a) + x + v.x + v.y
@@ -35,7 +35,8 @@ when target.arch is .X86_64 {
 }
 
 main :: fn() needs Out {
-    v := Vec2(x: 2.0, y: 3.0)
-    print("{} {}\n", win_sum(1, 0.5, v), lib.gm_test_cc_sum(1, 0.5, v))
+    v := Vec2(x: 2.0, y: 3.0);
+    print("{} {}\n", win_sum(1, 0.5, v), lib.gm_test_cc_sum(1, 0.5, v));
     print("{} {}\n", sysv_sum(1, 0.5, v), lib.gm_test_cc_sysv(1, 0.5, v))
 }
+// syntax: revised

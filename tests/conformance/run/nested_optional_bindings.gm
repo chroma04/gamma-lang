@@ -1,7 +1,7 @@
 // A bare binding unwraps one level of an optional or result (§9.3, §10.1).
 hm :: import "std/collections/hash_map"
 
-E :: union { Bad }
+E :: enum { Bad }
 res :: fn(k: i32) -> E!?u16 {
     if k is 0 { return !.Bad }
     if k is 1 { return null }
@@ -9,32 +9,33 @@ res :: fn(k: i32) -> E!?u16 {
 }
 show :: fn(v: ??u8) needs Out {
     match v {
-        null => print("absent\n")
-        n => match n {
-            null => print("present null\n")
-            x => print("present {}\n", x)
+        null => print("absent\n"),
+        n? => match n {
+            null => print("present null\n"),
+            x? => print("present {}\n", x),
         }
     }
 }
 main :: fn() needs Out + Alloc {
-    m := hm.hash_map(string, ?u32)
-    defer m.deinit()
-    m.put("none", null)
-    m.put("five", 5)
+    m := hm.hash_map(string, ?u32);
+    defer m.deinit();
+    m.put("none", null);
+    m.put("five", 5);
     for k in [3]string("none", "five", "missing") {
-        if v := m.get(k) { print("{}: present {}\n", k, v) } else { print("{}: absent\n", k) }
+        if v? := m.get(k) { print("{}: present {}\n", k, v) } else { print("{}: absent\n", k) }
     }
-    show(null)
-    show(?u8(null))
-    show(3)
+    show(null);
+    show(?u8(null));
+    show(3);
     for k in 0..3 {
-        if v := res(k) {
-            if w := v { print("ok {}\n", w) } else { print("ok null\n") }
+        if v! := res(k) {
+            if w? := v { print("ok {}\n", w) } else { print("ok null\n") }
         } else {
             print("error\n")
         }
     }
-    a: ??u8 = 4
+    a: ??u8 = 4;
     if 4 := a { print("four\n") }
     return ()
 }
+// syntax: revised

@@ -5,7 +5,7 @@
 //! locals, functions and constants; implicit coercions (§6.4) are explicit `Coerce`
 //! nodes; operators are resolved to typed operations. Children are pointers into the
 //! compilation's arena, and the checker rewrites them in place when it finishes a body.
-
+// syntax: revised
 ast :: import "../ast"
 bigint :: import "../bigint"
 ratio :: import "../ratio"
@@ -15,553 +15,553 @@ types :: import "../types"
 Ty :: types.Ty
 
 pub Expr :: struct {
-    pub ty: Ty
-    pub kind: ExprKind
-    pub span: source.Span
+    pub ty: Ty,
+    pub kind: ExprKind,
+    pub span: source.Span,
 }
 
-pub ExprKind :: union {
+pub ExprKind :: enum {
     // Constants.
     /// An integer constant of integer type `ty`.
-    Int: bigint.Int
+    Int(bigint.Int),
     /// A float constant of float type `ty`, already rounded to that type.
-    Float: f64
+    Float(f64),
     /// A float literal whose type is still being inferred (or a type parameter).
-    UntypedFloat: ^const ratio.Rat
-    Bool: bool
-    Str: []const u8
-    CStr: []const u8
-    Null
-    Uninit
+    UntypedFloat(^const ratio.Rat),
+    Bool(bool),
+    Str([]const u8),
+    CStr([]const u8),
+    Null,
+    Uninit,
     /// A compile-time value parameter of a generic function, by its id (§16.5).
-    ValueParam: u32
+    ValueParam(u32),
     /// `@size_of(T)` or (`align`) `@align_of(T)` of a type that mentions a type parameter,
     /// known per instance (§16.1).
-    SizeOf: (of: Ty, align: bool)
+    SizeOf(of: Ty, align: bool),
     /// `@max_value(T)` or `@min_value(T)` of a type parameter.
-    IntLimit: (of: Ty, max: bool)
+    IntLimit(of: Ty, max: bool),
     /// `@type_name(T)` of a type that mentions a type parameter.
-    TypeName: Ty
+    TypeName(Ty),
     /// `T is U` (or `negated`, `T is not U`) where a side mentions a type parameter.
-    TypeIs: (a: Ty, b: Ty, negated: bool)
+    TypeIs(a: Ty, b: Ty, negated: bool),
     /// A constant in static memory: a typed top-level constant, or a default value
     /// (`<default>`), by its name and place.
-    Const: (name: string, span: source.Span)
+    Const(name: string, span: source.Span),
 
     // Places.
-    Local: u32
-    Upvar: (levels: u32, local: u32)
+    Local(u32),
+    Upvar(levels: u32, local: u32),
     /// A `#global` variable or a foreign variable (§19.3), by its name and declaration.
-    Global: (name: string, decl: usize)
-    Deref: ^Expr
+    Global(name: string, decl: usize),
+    Deref(^Expr),
     /// A struct field or tuple element, by index.
-    Field: (base: ^Expr, index: u32)
-    Index: (base: ^Expr, index: ^Expr, checked: bool)
+    Field(base: ^Expr, index: u32),
+    Index(base: ^Expr, index: ^Expr, checked: bool),
     /// `base[lo..hi]`, `base[lo..=hi]` and the open-ended forms.
-    Slice: SliceExpr
-    SliceLen: ^Expr
-    SlicePtr: ^Expr
+    Slice(SliceExpr),
+    SliceLen(^Expr),
+    SlicePtr(^Expr),
 
     // Values.
-    AddrOf: ^Expr
-    AddrOfTemp: ^Expr
+    AddrOf(^Expr),
+    AddrOfTemp(^Expr),
     /// A named function as a value, by its index.
-    FnRef: u32
+    FnRef(u32),
     /// A function literal that uses locals of the enclosing function: a second-class
     /// function value (§11.6).
-    Closure: u32
+    Closure(u32),
     /// A handler literal, by its index (§12.5).
-    HandlerRef: u32
-    Unary: (op: UnOp, operand: ^Expr)
-    Binary: (op: BinOp, lhs: ^Expr, rhs: ^Expr)
-    Logic: (is_and: bool, lhs: ^Expr, rhs: ^Expr)
-    Coerce: (kind: Coercion, expr: ^Expr)
-    Builtin: (op: Builtin, args: []Expr)
-    Call: (callee: Callee, args: []Expr)
+    HandlerRef(u32),
+    Unary(op: UnOp, operand: ^Expr),
+    Binary(op: BinOp, lhs: ^Expr, rhs: ^Expr),
+    Logic(is_and: bool, lhs: ^Expr, rhs: ^Expr),
+    Coerce(kind: Coercion, expr: ^Expr),
+    Builtin(op: Builtin, args: []Expr),
+    Call(callee: Callee, args: []Expr),
     /// A tuple or struct value: its fields in order.
-    Aggregate: []Expr
-    Array: []Expr
-    ArrayFill: ^Expr
-    Variant: VariantExpr
-    MakeErr: ^Expr
-    Unwrap: (expr: ^Expr, is_result: bool)
+    Aggregate([]Expr),
+    Array([]Expr),
+    ArrayFill(^Expr),
+    Variant(VariantExpr),
+    MakeErr(^Expr),
+    Unwrap(expr: ^Expr, is_result: bool),
     /// `x else d` and `x else e => d` (§10.4).
-    Else: ElseExpr
+    Else(ElseExpr),
     /// `try x` (§10.5).
-    Try: TryExpr
-    Eq: (lhs: ^Expr, rhs: ^Expr, negated: bool)
-    Match: (scrutinee: ^Expr, arms: []Arm)
+    Try(TryExpr),
+    Eq(lhs: ^Expr, rhs: ^Expr, negated: bool),
+    Match(scrutinee: ^Expr, arms: []Arm),
     /// `elem in container` over an array, slice or tuple, compared with `is` (§7.7).
-    In: (elem: ^Expr, container: ^Expr, negated: bool)
+    In(elem: ^Expr, container: ^Expr, negated: bool),
 
     // Control flow.
-    Block: ^Block
-    If: IfExpr
-    Loop: LoopExpr
-    Break: BreakExpr
-    Continue: Target
-    Return: (levels: u32, value: ^Expr)
-    Trap: ^Expr
+    Block(^Block),
+    If(IfExpr),
+    Loop(LoopExpr),
+    Break(BreakExpr),
+    Continue(Target),
+    Return(levels: u32, value: ^Expr),
+    Trap(^Expr),
     /// `resume k, v` (§14.3).
-    Resume: (cont: ^Expr, value: ^Expr)
+    Resume(cont: ^Expr, value: ^Expr),
     /// `k.cancel()` (§14.5).
-    Cancel: ^Expr
+    Cancel(^Expr),
     /// Formatted output (`print`): the template's literal pieces, a spec per placeholder
     /// and the values.
-    Write: ^WriteExpr
+    Write(^WriteExpr),
     /// A `Write` whose template is a compile-time `string` parameter of a generic
     /// function: each instance splits the template and its arguments (§16.1).
-    WriteDeferred: ^WriteDeferredExpr
+    WriteDeferred(^WriteDeferredExpr),
     /// A template given to a body that writes it (`WriteExpr.table`): a `rawptr`.
-    Template: ^TemplateTable
+    Template(^TemplateTable),
     /// An operation on a `#soa` value of a type parameter's elements, expanded in each
     /// instance, where the element's fields are known (§5.6.4). The operands are variables,
     /// places through a variable, or constants, so they may be used repeatedly.
-    SoaDeferred: (op: SoaOp, args: []Expr)
-    With: WithExpr
+    SoaDeferred(op: SoaOp, args: []Expr),
+    With(WithExpr),
 }
 
 pub VariantExpr :: struct {
-    pub variant: u32
-    pub payload: ?^Expr
+    pub variant: u32,
+    pub payload: ?^Expr,
 }
 
 pub ElseExpr :: struct {
-    pub lhs: ^Expr
+    pub lhs: ^Expr,
     /// The local that `else e =>` binds the error to.
-    pub capture: ?u32
-    pub rhs: ^Expr
+    pub capture: ?u32,
+    pub rhs: ^Expr,
 }
 
 pub TryExpr :: struct {
-    pub expr: ^Expr
+    pub expr: ^Expr,
     /// The variant of the function's error union that carries the error, if it is lifted
     /// (§10.6).
-    pub lift: ?u32
-    pub levels: u32
+    pub lift: ?u32,
+    pub levels: u32,
 }
 
 pub SliceExpr :: struct {
-    pub base: ^Expr
-    pub lo: ?^Expr
-    pub hi: ?^Expr
-    pub inclusive: bool
+    pub base: ^Expr,
+    pub lo: ?^Expr,
+    pub hi: ?^Expr,
+    pub inclusive: bool,
 }
 
 pub IfExpr :: struct {
-    pub cond: []CondPart
-    pub then: ^Expr
-    pub else_: ?^Expr
+    pub cond: []CondPart,
+    pub then: ^Expr,
+    pub else_: ?^Expr,
 }
 
 pub LoopExpr :: struct {
-    pub label: u32
-    pub cond: []CondPart
-    pub body: ^Block
-    pub step: ?^Expr
+    pub label: u32,
+    pub cond: []CondPart,
+    pub body: ^Block,
+    pub step: ?^Expr,
 }
 
 pub BreakExpr :: struct {
-    pub target: Target
-    pub value: ?^Expr
+    pub target: Target,
+    pub value: ?^Expr,
 }
 
 pub WriteExpr :: struct {
-    pub sink: WriteSink
-    pub pieces: []const []const u8
-    pub specs: []const FmtSpec
-    pub args: []Expr
+    pub sink: WriteSink,
+    pub pieces: []const []const u8,
+    pub specs: []const FmtSpec,
+    pub args: []Expr,
     /// A template known only when the write runs (`Template`, passed to the one body that
     /// the instances of a generic function share, whatever their template): `pieces` and
     /// `specs` are then empty and `args` are the values, each once, in order.
-    pub table: ?^Expr = null
+    pub table: ?^Expr = null,
 }
 
 /// A template split into its literal pieces, a spec per placeholder and the value each
 /// placeholder writes (§21.6.1): `pieces.len == specs.len + 1 == index.len + 1`.
 pub TemplateTable :: struct {
-    pub pieces: []const []const u8
-    pub specs: []const FmtSpec
-    pub index: []const u32
+    pub pieces: []const []const u8,
+    pub specs: []const FmtSpec,
+    pub index: []const u32,
 }
 
 /// The operations of `SoaDeferred`, with their operands.
-pub SoaOp :: union {
+pub SoaOp :: enum {
     /// `a[i]` read: `[a, i]`.
-    Get
+    Get,
     /// `a[i] = x`: `[a, i, x]`.
-    Set
+    Set,
     /// `a.len` of a slice: `[a]`.
-    Len
+    Len,
     /// `a[lo..hi]`: `[a]`, then `lo` and `hi` if written.
-    Slice: (lo: bool, hi: bool, inclusive: bool)
+    Slice(lo: bool, hi: bool, inclusive: bool),
     /// `#soa []S` to `#soa []const S`: `[a]`.
-    ToConst
+    ToConst,
     /// `T.make(n)`: `[n, site]`; the expression's type is `T`.
-    Make
+    Make,
     /// `s.free()`: `[s, site]`.
-    Free
+    Free,
     /// `a.copy_from(src)`: `[a, src]`, `src` a `#soa []const` slice.
-    CopyFrom
+    CopyFrom,
 }
 
 pub WriteDeferredExpr :: struct {
-    pub sink: WriteSink
-    pub template: ^Expr
+    pub sink: WriteSink,
+    pub template: ^Expr,
     /// The values: a tuple of one per placeholder, or a spread tuple whole.
-    pub args: ?^Expr
+    pub args: ?^Expr,
     /// Holds the arguments when they are a tuple of several values.
-    pub tmp: u32
+    pub tmp: u32,
 }
 
 /// Where a write goes: an operation taking `[]const u8` (`Out.write` for `print`).
-pub WriteSink :: union {
-    Perform: (effect_: types.EffectRef, op: u32)
+pub WriteSink :: enum {
+    Perform(effect_: types.EffectRef, op: u32),
     /// A second-class function taking `[]const u8` (`@write`).
-    Fn: ^Expr
+    Fn(^Expr),
 }
 
 /// The target of a `break` or `continue`.
-pub Target :: union {
+pub Target :: enum {
     /// A loop or `with` of the function `levels` frames up (0: the current one).
-    Label: (levels: u32, label: u32)
+    Label(levels: u32, label: u32),
     /// The `with` that installed the handler whose clause is running (§12.7.1).
-    InstallingWith
+    InstallingWith,
 }
 
 /// `[label:] with h1, h2, … { body }` (§12.7).
 pub WithExpr :: struct {
-    pub label: u32
-    pub handlers: []HandlerValue
-    pub on: ?^Expr
-    pub body: ^Expr
+    pub label: u32,
+    pub handlers: []HandlerValue,
+    pub on: ?^Expr,
+    pub body: ^Expr,
 }
 
 /// A handler a `with` installs.
-pub HandlerValue :: union {
+pub HandlerValue :: enum {
     /// A handler literal (a `HandlerRef`).
-    Literal: ^Expr
+    Literal(^Expr),
     /// A value whose type has handler declarations: their indices, and the value.
-    Decl: (decls: []u32, value: ^Expr)
+    Decl(decls: []u32, value: ^Expr),
 }
 
 /// A handler literal: its effect and, per operation, the function of its clause.
 pub HandlerLit :: struct {
-    pub effect_: types.EffectRef
-    pub clauses: []u32
+    pub effect_: types.EffectRef,
+    pub clauses: []u32,
 }
 
 pub Block :: struct {
-    pub stmts: []Stmt
+    pub stmts: []Stmt,
     /// The value of the block; `null` means `()` (or `never` if the last statement
     /// diverges).
-    pub tail: ?^Expr
-    pub span: source.Span
+    pub tail: ?^Expr,
+    pub span: source.Span,
 }
 
-pub Stmt :: union {
-    Let: (local: u32, init: ?^Expr)
+pub Stmt :: enum {
+    Let(local: u32, init: ?^Expr),
     /// Binds several locals from a tuple value (destructuring, §4.5); `null` discards.
-    LetTuple: (locals: []?u32, init: ^Expr)
-    Assign: (place: ^Expr, value: ^Expr)
+    LetTuple(locals: []?u32, init: ^Expr),
+    Assign(place: ^Expr, value: ^Expr),
     /// `a, b = (x, y)`: all values computed before any store (`null` for `_`).
-    AssignTuple: (places: []?^Expr, value: ^Expr)
-    Expr: ^Expr
+    AssignTuple(places: []?^Expr, value: ^Expr),
+    Expr(^Expr),
     /// `defer` or (`is_err`) `errdefer` (§8.8).
-    Defer: (is_err: bool, body: ^Expr)
+    Defer(is_err: bool, body: ^Expr),
 }
 
-pub CondPart :: union {
-    Bool: ^Expr
+pub CondPart :: enum {
+    Bool(^Expr),
     /// `pattern := value` (§8.2).
-    Match: (pat: ^Pat, value: ^Expr)
+    Match(pat: ^Pat, value: ^Expr),
 }
 
 /// An arm of a `match`: its pattern, its guard and its body.
 pub Arm :: struct {
-    pub pat: ^Pat
-    pub guard: ?^Expr
-    pub body: ^Expr
+    pub pat: ^Pat,
+    pub guard: ?^Expr,
+    pub body: ^Expr,
 }
 
 /// A checked pattern (§9) and the type of the value it matches.
 pub Pat :: struct {
-    pub ty: Ty
-    pub kind: PatKind
-    pub span: source.Span
+    pub ty: Ty,
+    pub kind: PatKind,
+    pub span: source.Span,
 }
 
-pub PatKind :: union {
-    Wild
+pub PatKind :: enum {
+    Wild,
     /// Binds the matched value to a local (a copy).
-    Bind: u32
+    Bind(u32),
     /// Matches a value `is`-equal to the constant (integers, bools, strings).
-    Const: ^Expr
-    Range: (lo: bigint.Int, hi: bigint.Int, inclusive: bool)
+    Const(^Expr),
+    Range(lo: bigint.Int, hi: bigint.Int, inclusive: bool),
     /// The absent optional.
-    Null
+    Null,
     /// A present optional whose value matches.
-    Some: ^Pat
+    Some(^Pat),
     /// A successful result whose value matches.
-    Ok: ^Pat
+    Ok(^Pat),
     /// A failed result whose error matches.
-    Err: ^Pat
+    Err(^Pat),
     /// A union value of the given variant, and the pattern of its payload if any.
-    Variant: (variant: u32, payload: ?^Pat)
+    Variant(variant: u32, payload: ?^Pat),
     /// Struct fields or tuple elements by index; unlisted ones are ignored.
-    Fields: []FieldPat
+    Fields([]FieldPat),
     /// Alternatives `p1, p2` of a match arm, tried in order; all bind the same locals.
-    Or: []^Pat
+    Or([]^Pat),
 }
 
 pub FieldPat :: struct {
-    pub index: u32
-    pub pat: ^Pat
+    pub index: u32,
+    pub pat: ^Pat,
 }
 
 /// A new pattern in the arena.
 pub mk_pat :: fn(ty: Ty, kind: PatKind, span: source.Span) -> ^Pat needs Alloc => new(Pat(ty: ty, kind: kind, span: span))
 
-pub Callee :: union {
+pub Callee :: enum {
     /// A direct call to a known function, by its index.
-    Fn: u32
+    Fn(u32),
     /// Performing operation `op` of an effect.
-    Perform: (effect_: types.EffectRef, op: u32)
+    Perform(effect_: types.EffectRef, op: u32),
     /// A call of a function value: a function pointer or a second-class function.
-    Indirect: ^Expr
+    Indirect(^Expr),
 }
 
-pub UnOp :: union { Neg, BitNot, Not }
+pub UnOp :: enum { Neg, BitNot, Not }
 
-pub BinOp :: union {
-    Add: ast.Flavor
-    Sub: ast.Flavor
-    Mul: ast.Flavor
-    Shl: ast.Flavor
-    Div
-    Rem
-    Shr
-    BitAnd
-    BitOr
-    BitXor
-    Lt
-    Le
-    Gt
-    Ge
+pub BinOp :: enum {
+    Add(ast.Flavor),
+    Sub(ast.Flavor),
+    Mul(ast.Flavor),
+    Shl(ast.Flavor),
+    Div,
+    Rem,
+    Shr,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Lt,
+    Le,
+    Gt,
+    Ge,
 }
 
 /// The operator of `op` as Gamma source writes it, without its flavor.
 pub binop_symbol :: fn(op: BinOp) -> string => match op {
-    .Add(_) => "+"
-    .Sub(_) => "-"
-    .Mul(_) => "*"
-    .Shl(_) => "<<"
-    .Div => "/"
-    .Rem => "%"
-    .Shr => ">>"
-    .BitAnd => "&"
-    .BitOr => "|"
-    .BitXor => "~"
-    .Lt => "<"
-    .Le => "<="
-    .Gt => ">"
-    .Ge => ">="
+    .Add(_) => "+",
+    .Sub(_) => "-",
+    .Mul(_) => "*",
+    .Shl(_) => "<<",
+    .Div => "/",
+    .Rem => "%",
+    .Shr => ">>",
+    .BitAnd => "&",
+    .BitOr => "|",
+    .BitXor => "~",
+    .Lt => "<",
+    .Le => "<=",
+    .Gt => ">",
+    .Ge => ">=",
 }
 
 /// Implicit coercions (§6.4), made explicit.
-pub Coercion :: union {
-    IntWiden
-    FloatWiden
-    WrapOptional
-    WrapOk
-    LiftErr: u32
+pub Coercion :: enum {
+    IntWiden,
+    FloatWiden,
+    WrapOptional,
+    WrapOk,
+    LiftErr(u32),
     /// A value of a union `E` as the union `F` that includes `E`'s variants by spread: the
     /// variant of the same name, with the same payload (§10.6).
-    Spread
+    Spread,
     /// `E!T` → `F!T` where `F` includes `E` by spread.
-    SpreadErr
-    FromNever
-    PtrToPtr
-    ArrayPtrToSlice
-    TupleRename
-    FnToPtr
-    FnPtrWiden
-    InOptional
+    SpreadErr,
+    FromNever,
+    PtrToPtr,
+    ArrayPtrToSlice,
+    TupleRename,
+    FnToPtr,
+    FnPtrWiden,
+    InOptional,
     /// From an unresolved literal type, decided once inference is done.
-    Unresolved
+    Unresolved,
 }
 
 /// The scalar builtins that apply to a vector lane by lane (`Builtin.LaneMap`).
-pub LaneOp :: union { Sqrt, Trunc, Round, Floor, Ceil, Sat }
+pub LaneOp :: enum { Sqrt, Trunc, Round, Floor, Ceil, Sat }
 
 /// The scalar builtin that `LaneMap(op)` applies to each lane.
 pub lane_scalar :: fn(op: LaneOp) -> Builtin => match op {
-    .Sqrt => .Sqrt
-    .Trunc => .Trunc
-    .Round => .Round
-    .Floor => .Floor
-    .Ceil => .Ceil
-    .Sat => .Sat
+    .Sqrt => .Sqrt,
+    .Trunc => .Trunc,
+    .Round => .Round,
+    .Floor => .Floor,
+    .Ceil => .Ceil,
+    .Sat => .Sat,
 }
 
 /// Explicit conversions and builtin operations.
-pub Builtin :: union {
+pub Builtin :: enum {
     /// `T(x)`: a lossless conversion (§6.5).
-    Convert
+    Convert,
     /// `x.trunc(T)`, `.round`, `.floor`, `.ceil`, `.checked` and `.sat` (§6.6). `Trunc` on
     /// an integer is `x.wrap(T)`, the low bits; `Narrow` is the integer `x.to(T)`, checked.
-    Trunc
-    Narrow
-    Round
-    Floor
-    Ceil
-    Checked
-    Sat
+    Trunc,
+    Narrow,
+    Round,
+    Floor,
+    Ceil,
+    Checked,
+    Sat,
     /// `x.bits(T)`: reinterpret bytes.
-    Bits
+    Bits,
     /// `p.cast(P)`.
-    Cast
+    Cast,
     /// `p.addr()`.
-    Addr
+    Addr,
     /// `p + n` and `p - n` on a many-pointer, moving by whole elements; `p - q` is the
     /// distance in elements, as an `isize`.
-    PtrAdd
-    PtrSub
-    PtrDiff
+    PtrAdd,
+    PtrSub,
+    PtrDiff,
     /// `n.to_ptr(P)`.
-    ToPtr
+    ToPtr,
     /// `u.tag()` and `U.from_tag(x)`.
-    Tag
-    FromTag
-    Min
-    Max
-    Clamp
-    Abs
-    AbsDiff
-    Pow: ast.Flavor
-    IsNan
-    IsInf
-    IsFinite
-    SignBit
-    Sqrt
+    Tag,
+    FromTag,
+    Min,
+    Max,
+    Clamp,
+    Abs,
+    AbsDiff,
+    Pow(ast.Flavor),
+    IsNan,
+    IsInf,
+    IsFinite,
+    SignBit,
+    Sqrt,
     /// The intrinsics `@fma`, `@clz`, `@ctz`, `@popcount`, `@bswap`, `@rotl`, `@rotr`,
     /// `@bitreverse` and `@black_box` (§20.3).
-    Fma
-    Clz
-    Ctz
-    Popcount
-    Bswap
-    Rotl
-    Rotr
-    Bitreverse
-    BlackBox
+    Fma,
+    Clz,
+    Ctz,
+    Popcount,
+    Bswap,
+    Rotl,
+    Rotr,
+    Bitreverse,
+    BlackBox,
     /// The methods of arrays and slices that return an element or a pointer to one.
-    Get
-    GetPtr
-    First
-    Last
+    Get,
+    GetPtr,
+    First,
+    Last,
     /// Lane-wise comparisons of two vectors (§5.6.2), giving a mask `#simd [N]bool`.
-    LaneEq
-    LaneNe
-    LaneLt
-    LaneLe
-    LaneGt
-    LaneGe
+    LaneEq,
+    LaneNe,
+    LaneLt,
+    LaneLe,
+    LaneGt,
+    LaneGe,
     /// `v.reduce_sum()`, `.reduce_min()` and `.reduce_max()`: the lanes combined in lane order.
-    ReduceSum
-    ReduceMin
-    ReduceMax
+    ReduceSum,
+    ReduceMin,
+    ReduceMax,
     /// `m.all()`, `m.any()` and `m.count()`.
-    MaskAll
-    MaskAny
-    MaskCount
+    MaskAll,
+    MaskAny,
+    MaskCount,
     /// `m.first()`: the index of the first set lane, or `null`.
-    MaskFirst
+    MaskFirst,
     /// `m.select(a, b)`: each lane from `a` where `m` is true, else from `b`.
-    Select
+    Select,
     /// `a.min(b)`, `a.max(b)` and `v.abs()`, lane by lane.
-    LaneMin
-    LaneMax
-    LaneAbs
+    LaneMin,
+    LaneMax,
+    LaneAbs,
     /// A vector of the same number of lanes of another type, lane by lane.
-    LaneConvert
+    LaneConvert,
     /// `v.sqrt()`, `v.trunc(T)`, `.round(T)`, `.floor(T)`, `.ceil(T)` and `.sat(T)`: the
     /// scalar builtin `lane_scalar(op)` on each lane.
-    LaneMap: LaneOp
+    LaneMap(LaneOp),
     /// `v.shuffle(i0, …)` and `v.shuffle(w, i0, …)`: the payload is the number of vector
     /// arguments (1 or 2); the arguments after them are `usize` constants.
-    Shuffle: u8
+    Shuffle(u8),
     /// `v.swizzle(idx)`: lane `i` is `v[idx[i]]`, or 0 where `idx[i]` is not below the
     /// lane count (`v` has byte lanes).
-    Swizzle
+    Swizzle,
     /// `V.load(xs)` and `v.store(dst)`.
-    VecLoad
-    VecStore
+    VecLoad,
+    VecStore,
     /// `p.cstr_len()`.
-    CstrLen
-    Assert
+    CstrLen,
+    Assert,
     /// `@hash(x, seed)`.
-    Hash
+    Hash,
     /// `@unreachable()`: traps when reached.
-    Unreachable
+    Unreachable,
     /// The atomic (§19.6) and volatile (§19.5) intrinsics.
-    AtomicLoad
-    AtomicStore
-    AtomicSwap
-    AtomicCas
-    AtomicRmw: RmwOp
-    Fence
-    VolatileLoad
-    VolatileStore
+    AtomicLoad,
+    AtomicStore,
+    AtomicSwap,
+    AtomicCas,
+    AtomicRmw(RmwOp),
+    Fence,
+    VolatileLoad,
+    VolatileStore,
     /// A system service behind a default handler of the core library (§12.9).
-    Sys: SysOp
+    Sys(SysOp),
     /// `@fiber(f, arg, stack)` in a `ctl` clause (§14.6): a new fiber of the clause's `with`.
-    Fiber
+    Fiber,
     /// The heap primitives behind the core library's allocator.
-    HeapAlloc
-    HeapFree
-    HeapRemap
-    AllocTag
-    AllocCheck
+    HeapAlloc,
+    HeapFree,
+    HeapRemap,
+    AllocTag,
+    AllocCheck,
     /// `@copy_elems(dst, src)` in the core library: copies the elements of the slice `src`
     /// into the slice `dst` of the same length; they may overlap.
-    CopyElems
+    CopyElems,
     /// `@asm(template, outputs, inputs, clobbers)` (§19.5).
-    Asm: (outputs: u32, inputs: u32)
+    Asm(outputs: u32, inputs: u32),
     /// `@static_assert` on a condition that depends on the parameters of the generic body
     /// it is in, checked for each instance; the index of its message (§17.7).
-    StaticAssert: u32
+    StaticAssert(u32),
     /// Counts one execution of the source line with this counter (`gamma test
     /// --coverage`).
-    Cover: u32
+    Cover(u32),
 }
 
 /// The operation of an atomic read-modify-write (§19.6).
-pub RmwOp :: union {
-    Add
-    Sub
-    And
-    Or
-    Xor
-    Max
-    Min
+pub RmwOp :: enum {
+    Add,
+    Sub,
+    And,
+    Or,
+    Xor,
+    Max,
+    Min,
 }
 
 /// A placeholder of a format template (§21.6.1).
 pub FmtSpec :: struct {
-    pub fill: u8
-    pub align: FmtAlign
-    pub plus: bool
-    pub alt: bool
-    pub zero: bool
-    pub width: u32
-    pub precision: ?u32
-    pub kind: FmtKind
+    pub fill: u8,
+    pub align: FmtAlign,
+    pub plus: bool,
+    pub alt: bool,
+    pub zero: bool,
+    pub width: u32,
+    pub precision: ?u32,
+    pub kind: FmtKind,
 }
 
-pub FmtAlign :: union { Auto, Left, Right, Center }
+pub FmtAlign :: enum { Auto, Left, Right, Center }
 
-pub FmtKind :: union { Display, Hex, HexUpper, Oct, Bin, Exp, Quote }
+pub FmtKind :: enum { Display, Hex, HexUpper, Oct, Bin, Exp, Quote }
 
 pub default_spec :: fn() -> FmtSpec => FmtSpec(fill: ' ', align: .Auto, plus: false, alt: false, zero: false, width: 0, precision: null, kind: .Display)
 
@@ -571,31 +571,31 @@ pub is_default_spec :: fn(s: ^const FmtSpec) -> bool {
 
 /// A local variable or parameter of a function.
 pub LocalDecl :: struct {
-    pub name: string
-    pub ty: Ty
-    pub mutable: bool
-    pub span: source.Span
+    pub name: string,
+    pub ty: Ty,
+    pub mutable: bool,
+    pub span: source.Span,
     /// What declared the name, for diagnostics.
-    pub origin: LocalOrigin = .Binding
+    pub origin: LocalOrigin = .Binding,
 }
 
 /// What declares a local: a binding statement, a parameter (of a function or a clause), or
 /// a pattern (`if x := e`, a `match` arm, a `for` variable, `else e =>`).
-pub LocalOrigin :: union { Binding, Param, Pattern }
+pub LocalOrigin :: enum { Binding, Param, Pattern }
 
-pub FnKind :: union { Named, Literal, Clause, Foreign }
+pub FnKind :: enum { Named, Literal, Clause, Foreign }
 
 /// The checked form of a function: its parameters (also locals), locals and body.
 pub FnDef :: struct {
-    pub kind: FnKind
-    pub params: []u32
-    pub locals: []LocalDecl
-    pub body: ?^Expr
+    pub kind: FnKind,
+    pub params: []u32,
+    pub locals: []LocalDecl,
+    pub body: ?^Expr,
     /// For a nested function that uses locals of the enclosing one: that function.
-    pub parent: ?u32 = null
+    pub parent: ?u32 = null,
     /// Whether it is a function literal, nested function or handler clause written in
     /// the body of another function.
-    pub nested: bool = false
+    pub nested: bool = false,
 }
 
 // ---------------------------------------------------------------------------------
@@ -612,55 +612,55 @@ pub untyped_float :: fn(r: ratio.Rat) -> ExprKind needs Alloc => .UntypedFloat(n
 /// conditions.
 pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
     match e.kind {
-        .Deref(a), .AddrOf(a), .AddrOfTemp(a), .MakeErr(a), .ArrayFill(a), .Trap(a), .SliceLen(a), .SlicePtr(a) => f(a)
+        .Deref(a) => .AddrOf(a) => .AddrOfTemp(a) => .MakeErr(a) => .ArrayFill(a) => .Trap(a) => .SliceLen(a) => .SlicePtr(a) => f(a),
         .Slice(sl) => {
-            f(sl.base)
-            if x := sl.lo { f(x) }
-            if x := sl.hi { f(x) }
+            f(sl.base);
+            if x? := sl.lo { f(x) }
+            if x? := sl.hi { f(x) }
         }
-        .Unary(_, a) => f(a)
-        .Coerce(_, a) => f(a)
-        .Unwrap(a, _) => f(a)
+        .Unary(_, a) => f(a),
+        .Coerce(_, a) => f(a),
+        .Unwrap(a, _) => f(a),
         .Else(x) => {
-            f(x.lhs)
+            f(x.lhs);
             f(x.rhs)
         }
-        .Try(x) => f(x.expr)
-        .Field(a, _) => f(a)
-        .Return(_, a) => f(a)
+        .Try(x) => f(x.expr),
+        .Field(a, _) => f(a),
+        .Return(_, a) => f(a),
         .Resume(k, v) => {
-            f(k)
+            f(k);
             f(v)
         }
-        .Cancel(k) => f(k)
+        .Cancel(k) => f(k),
         .Index(a, b, _) => {
-            f(a)
+            f(a);
             f(b)
         }
-        .Binary(_, a, b), .Logic(_, a, b) => {
-            f(a)
+        .Binary(_, a, b) => .Logic(_, a, b) => {
+            f(a);
             f(b)
         }
-        .Eq(a, b, _), .In(a, b, _) => {
-            f(a)
+        .Eq(a, b, _) => .In(a, b, _) => {
+            f(a);
             f(b)
         }
         .Match(s, arms) => {
-            f(s)
+            f(s);
             for a in arms {
-                pat_children(a.pat, f)
-                if g := a.guard { f(g) }
+                pat_children(a.pat, f);
+                if g? := a.guard { f(g) }
                 f(a.body)
             }
         }
         .With(w) => {
             for h in w.handlers {
                 match h {
-                    .Literal(x) => f(x)
-                    .Decl(_, x) => f(x)
+                    .Literal(x) => f(x),
+                    .Decl(_, x) => f(x),
                 }
             }
-            if x := w.on { f(x) }
+            if x? := w.on { f(x) }
             f(w.body)
         }
         .Builtin(_, args) => for i in 0..args.len { f(&args[i]) }
@@ -669,29 +669,29 @@ pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
             if .Indirect(c) := callee { f(c) }
             for i in 0..args.len { f(&args[i]) }
         }
-        .Aggregate(xs), .Array(xs) => for i in 0..xs.len { f(&xs[i]) }
-        .Variant(v) => if p := v.payload { f(p) }
-        .Block(b) => block_children(b, f)
+        .Aggregate(xs) => .Array(xs) => for i in 0..xs.len { f(&xs[i]) }
+        .Variant(v) => if p? := v.payload { f(p) }
+        .Block(b) => block_children(b, f),
         .If(x) => {
-            conds_children(x.cond, f)
-            f(x.then)
-            if e2 := x.else_ { f(e2) }
+            conds_children(x.cond, f);
+            f(x.then);
+            if e2? := x.else_ { f(e2) }
         }
         .Loop(x) => {
-            conds_children(x.cond, f)
-            block_children(x.body, f)
-            if st := x.step { f(st) }
+            conds_children(x.cond, f);
+            block_children(x.body, f);
+            if st? := x.step { f(st) }
         }
-        .Break(x) => if v := x.value { f(v) }
+        .Break(x) => if v? := x.value { f(v) }
         .Write(w) => {
             if .Fn(x) := w.sink { f(x) }
-            if t := w.table { f(t) }
+            if t? := w.table { f(t) }
             for i in 0..w.args.len { f(&w.args[i]) }
         }
         .WriteDeferred(w) => {
             if .Fn(x) := w.sink { f(x) }
-            f(w.template)
-            if a := w.args { f(a) }
+            f(w.template);
+            if a? := w.args { f(a) }
         }
         _ => {}
     }
@@ -700,10 +700,10 @@ pub for_each_child :: fn(e: ^Expr, f: fn(c: ^Expr)) {
 /// Whether `pred` holds for some direct sub-expression of `e`, as `for_each_child`
 /// visits them; `pred` is not called again once one is found.
 pub any_child :: fn(e: ^Expr, pred: fn(c: ^Expr) -> bool) -> bool {
-    found := false
+    found := false;
     for_each_child(e, fn(c: ^Expr) {
         if not found { found = pred(c) }
-    })
+    });
     return found
 }
 
@@ -711,30 +711,30 @@ block_children :: fn(b: ^Block, f: fn(c: ^Expr)) {
     for s in b.stmts {
         match s {
             .Let(_, null) => {}
-            .Let(_, x) => f(x)
-            .LetTuple(_, x) => f(x)
+            .Let(_, x?) => f(x),
+            .LetTuple(_, x) => f(x),
             .Assign(p, v) => {
-                f(p)
+                f(p);
                 f(v)
             }
             .AssignTuple(ps, v) => {
                 for p in ps {
-                    if x := p { f(x) }
+                    if x? := p { f(x) }
                 }
                 f(v)
             }
-            .Expr(x), .Defer(_, x) => f(x)
+            .Expr(x) => .Defer(_, x) => f(x),
         }
     }
-    if t := b.tail { f(t) }
+    if t? := b.tail { f(t) }
 }
 
 conds_children :: fn(cond: []CondPart, f: fn(c: ^Expr)) {
     for c in cond {
         match c {
-            .Bool(x) => f(x)
+            .Bool(x) => f(x),
             .Match(p, v) => {
-                pat_children(p, f)
+                pat_children(p, f);
                 f(v)
             }
         }
@@ -752,8 +752,8 @@ pat_children :: fn(p: ^Pat, f: fn(c: ^Expr)) {
 /// or-pattern.
 pub for_each_subpat :: fn(p: ^Pat, f: fn(q: ^Pat)) {
     match p.kind {
-        .Some(q), .Ok(q), .Err(q) => f(q)
-        .Variant(_, ?q) => if x := q { f(x) }
+        .Some(q) => .Ok(q) => .Err(q) => f(q),
+        .Variant(_, q) => if x? := q { f(x) }
         .Fields(fs) => for x in fs { f(x.pat) }
         .Or(ps) => for q in ps { f(q) }
         _ => {}
@@ -761,122 +761,122 @@ pub for_each_subpat :: fn(p: ^Pat, f: fn(q: ^Pat)) {
 }
 
 /// A system service behind a default handler of the core library (§12.9).
-pub SysOp :: union {
-    Read
-    ClockNow
-    ClockWall
-    Sleep
-    RandFill
-    FsOpen
-    FsClose
-    FsRead
-    FsWrite
-    FsSeek
-    FsStat
-    FsRemove
-    FsRename
-    FsMakeDir
-    FsRemoveDir
-    FsOpenDir
-    FsNextEntry
-    FsCloseDir
-    FsLstat
-    FsTruncate
-    FsSync
-    FsCwd
-    FsCanonical
-    FsReadLink
-    FsSymlink
-    FsSetMode
-    FsSetModified
-    NetConnect
-    NetListen
-    NetLocalPort
-    NetAccept
-    NetSend
-    NetRecv
-    NetClose
-    NetShutdown
-    NetSetTimeouts
-    NetPeer
-    ProcLaunch
-    ProcWriteIn
-    ProcCloseIn
-    ProcReadOut
-    ProcWait
-    ProcKill
-    ProcTryWait
-    EnvArgs
-    EnvVar
-    EnvExit
-    ThreadSpawn
-    ThreadJoin
-    ThreadDetach
-    ThreadYield
-    FutexWait
-    FutexWake
-    CpuCount
-    SysWrite
-    TermSize
+pub SysOp :: enum {
+    Read,
+    ClockNow,
+    ClockWall,
+    Sleep,
+    RandFill,
+    FsOpen,
+    FsClose,
+    FsRead,
+    FsWrite,
+    FsSeek,
+    FsStat,
+    FsRemove,
+    FsRename,
+    FsMakeDir,
+    FsRemoveDir,
+    FsOpenDir,
+    FsNextEntry,
+    FsCloseDir,
+    FsLstat,
+    FsTruncate,
+    FsSync,
+    FsCwd,
+    FsCanonical,
+    FsReadLink,
+    FsSymlink,
+    FsSetMode,
+    FsSetModified,
+    NetConnect,
+    NetListen,
+    NetLocalPort,
+    NetAccept,
+    NetSend,
+    NetRecv,
+    NetClose,
+    NetShutdown,
+    NetSetTimeouts,
+    NetPeer,
+    ProcLaunch,
+    ProcWriteIn,
+    ProcCloseIn,
+    ProcReadOut,
+    ProcWait,
+    ProcKill,
+    ProcTryWait,
+    EnvArgs,
+    EnvVar,
+    EnvExit,
+    ThreadSpawn,
+    ThreadJoin,
+    ThreadDetach,
+    ThreadYield,
+    FutexWait,
+    FutexWake,
+    CpuCount,
+    SysWrite,
+    TermSize,
 }
 
 /// The name of a system operation: the core library calls it as `@name(..)` and the C
 /// runtime implements it as `gm_name`.
 pub sys_name :: fn(op: SysOp) -> string => match op {
-    .Read => "sys_read"
-    .ClockNow => "clock_now"
-    .ClockWall => "clock_wall"
-    .Sleep => "clock_sleep"
-    .RandFill => "rand_fill"
-    .FsOpen => "fs_open"
-    .FsClose => "fs_close"
-    .FsRead => "fs_read"
-    .FsWrite => "fs_write"
-    .FsSeek => "fs_seek"
-    .FsStat => "fs_stat"
-    .FsRemove => "fs_remove"
-    .FsRename => "fs_rename"
-    .FsMakeDir => "fs_make_dir"
-    .FsRemoveDir => "fs_remove_dir"
-    .FsOpenDir => "fs_open_dir"
-    .FsNextEntry => "fs_next_entry"
-    .FsCloseDir => "fs_close_dir"
-    .FsLstat => "fs_lstat"
-    .FsTruncate => "fs_truncate"
-    .FsSync => "fs_sync"
-    .FsCwd => "fs_cwd"
-    .FsCanonical => "fs_canonical"
-    .FsReadLink => "fs_read_link"
-    .FsSymlink => "fs_symlink"
-    .FsSetMode => "fs_set_mode"
-    .FsSetModified => "fs_set_modified"
-    .NetConnect => "net_connect"
-    .NetListen => "net_listen"
-    .NetLocalPort => "net_local_port"
-    .NetAccept => "net_accept"
-    .NetSend => "net_send"
-    .NetRecv => "net_recv"
-    .NetClose => "net_close"
-    .NetShutdown => "net_shutdown"
-    .NetSetTimeouts => "net_set_timeouts"
-    .NetPeer => "net_peer"
-    .ProcLaunch => "proc_launch"
-    .ProcWriteIn => "proc_write_in"
-    .ProcCloseIn => "proc_close_in"
-    .ProcReadOut => "proc_read_out"
-    .ProcWait => "proc_wait"
-    .ProcKill => "proc_kill"
-    .ProcTryWait => "proc_try_wait"
-    .EnvArgs => "env_args"
-    .EnvVar => "env_var"
-    .EnvExit => "env_exit"
-    .ThreadSpawn => "thread_spawn"
-    .ThreadJoin => "thread_join"
-    .ThreadDetach => "thread_detach"
-    .ThreadYield => "thread_yield"
-    .FutexWait => "futex_wait"
-    .FutexWake => "futex_wake"
-    .CpuCount => "cpu_count"
-    .SysWrite => "sys_write"
-    .TermSize => "term_size"
+    .Read => "sys_read",
+    .ClockNow => "clock_now",
+    .ClockWall => "clock_wall",
+    .Sleep => "clock_sleep",
+    .RandFill => "rand_fill",
+    .FsOpen => "fs_open",
+    .FsClose => "fs_close",
+    .FsRead => "fs_read",
+    .FsWrite => "fs_write",
+    .FsSeek => "fs_seek",
+    .FsStat => "fs_stat",
+    .FsRemove => "fs_remove",
+    .FsRename => "fs_rename",
+    .FsMakeDir => "fs_make_dir",
+    .FsRemoveDir => "fs_remove_dir",
+    .FsOpenDir => "fs_open_dir",
+    .FsNextEntry => "fs_next_entry",
+    .FsCloseDir => "fs_close_dir",
+    .FsLstat => "fs_lstat",
+    .FsTruncate => "fs_truncate",
+    .FsSync => "fs_sync",
+    .FsCwd => "fs_cwd",
+    .FsCanonical => "fs_canonical",
+    .FsReadLink => "fs_read_link",
+    .FsSymlink => "fs_symlink",
+    .FsSetMode => "fs_set_mode",
+    .FsSetModified => "fs_set_modified",
+    .NetConnect => "net_connect",
+    .NetListen => "net_listen",
+    .NetLocalPort => "net_local_port",
+    .NetAccept => "net_accept",
+    .NetSend => "net_send",
+    .NetRecv => "net_recv",
+    .NetClose => "net_close",
+    .NetShutdown => "net_shutdown",
+    .NetSetTimeouts => "net_set_timeouts",
+    .NetPeer => "net_peer",
+    .ProcLaunch => "proc_launch",
+    .ProcWriteIn => "proc_write_in",
+    .ProcCloseIn => "proc_close_in",
+    .ProcReadOut => "proc_read_out",
+    .ProcWait => "proc_wait",
+    .ProcKill => "proc_kill",
+    .ProcTryWait => "proc_try_wait",
+    .EnvArgs => "env_args",
+    .EnvVar => "env_var",
+    .EnvExit => "env_exit",
+    .ThreadSpawn => "thread_spawn",
+    .ThreadJoin => "thread_join",
+    .ThreadDetach => "thread_detach",
+    .ThreadYield => "thread_yield",
+    .FutexWait => "futex_wait",
+    .FutexWake => "futex_wake",
+    .CpuCount => "cpu_count",
+    .SysWrite => "sys_write",
+    .TermSize => "term_size",
 }

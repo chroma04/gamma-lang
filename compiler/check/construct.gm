@@ -1,58 +1,58 @@
 // Constructing values: union variants, tuples and structs from call-style arguments, and
 // field defaults.
-
+// syntax: revised
 /// The type inside optional and result wrappers, where a variant shorthand's union type
 /// is found (`x: ?Shape = .Empty`).
 strip_wrappers :: fn(cx: ^FnCx, t0: Ty) -> Ty {
-    t := t0
+    t := t0;
     while true {
         match cx.s.tys.kind(t) {
             .Optional(i) => { t = i }
             .Result(_, ok) => { t = ok }
-            _ => return t
+            _ => return t,
         }
     }
 }
 
 /// `.V`, `.V(args)`, `U.V`, `U.V(args)` for a union type `u`.
 construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    vs := cx.s.union_variants(u) else {
-        cx.error(span, str.format("`.{}` needs a union type, but the expected type is `{}`", name.name, cx.show(u)))
+    vs := cx.s.union_variants(u) or {
+        cx.error(span, str.format("`.{}` needs a union type, but the expected type is `{}`", name.name, cx.show(u)));
         return error_expr(cx.s, span)
-    }
-    idx: ?usize = null
+    };
+    idx: ?usize = null;
     for i, v in enumerate(vs.variants) {
         if v.name is name.name {
-            idx = i
+            idx = i;
             break
         }
     }
-    i := idx else {
-        cx.error(name.span, str.format("`{}` has no variant `{}`", cx.show(u), name.name))
+    i := idx or {
+        cx.error(name.span, str.format("`{}` has no variant `{}`", cx.show(u), name.name));
         return error_expr(cx.s, span)
-    }
-    payload_ty := vs.variants[i].payload
-    payload: ?^Expr = null
-    if pt := payload_ty {
-        a := args else {
-            cx.error(span, str.format("variant `{}` needs a payload: `.{}(…)`", name.name, name.name))
+    };
+    payload_ty := vs.variants[i].payload;
+    payload: ?^Expr = null;
+    if pt? := payload_ty {
+        a := args or {
+            cx.error(span, str.format("variant `{}` needs a payload: `.{}(…)`", name.name, name.name));
             return error_expr(cx.s, span)
-        }
+        };
         // A tuple payload's elements are written directly (§5.11).
         if .Tuple(elems, names) := cx.s.tys.kind(pt) {
             if a.len is not 1 or elems.len is not 1 or a[0].kind is .Named(_) {
-                payload = cx.construct_tuple(pt, elems, names, a, span)
+                payload = cx.construct_tuple(pt, elems, names, a, span);
                 return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
             }
         }
         if a.len is not 1 or a[0].kind is not .Positional(_) {
-            cx.error(span, str.format("expected one payload value of type `{}`", cx.show(pt)))
+            cx.error(span, str.format("expected one payload value of type `{}`", cx.show(pt)));
             return error_expr(cx.s, span)
         }
-        .Positional(x) := a[0].kind else return error_expr(cx.s, span)
+        .Positional(x) := a[0].kind else return error_expr(cx.s, span);
         payload = cx.field_value(&x, pt)
     } else if args is not null {
-        cx.error(span, str.format("variant `{}` has no payload", name.name))
+        cx.error(span, str.format("variant `{}` has no payload", name.name));
         return error_expr(cx.s, span)
     }
     return tir.mk(u, .Variant(tir.VariantExpr(variant: i.to(u32), payload: payload)), span)
@@ -60,120 +60,120 @@ construct_variant :: fn(cx: ^FnCx, u: Ty, name: ast.Ident, args: ?[]const ast.Ar
 
 /// The named fields a spread of a value of type `vt` supplies to a construction.
 spread_source_fields :: fn(cx: ^FnCx, vt: Ty, e: ^const ast.Expr) -> ?[]SourceField needs Alloc {
-    out := list(SourceField)
+    out := list(SourceField);
     if .Tuple(elems, names) := cx.s.tys.kind(vt) and names.len > 0 {
         for i, n in enumerate(names) { out.push(SourceField(name: n, ty: elems[i])) }
         return out.items
     }
-    fs := cx.s.struct_fields(vt) else {
+    fs := cx.s.struct_fields(vt) or {
         if not cx.s.tys.is_error(vt) { cx.error(e.span, str.format("cannot spread a value of type `{}` into named arguments", cx.show(vt))) }
         return null
-    }
+    };
     for f in fs { out.push(SourceField(name: f.name, ty: f.ty)) }
     return out.items
 }
 
 SourceField :: struct {
-    name: string
-    ty: Ty
+    name: string,
+    ty: Ty,
 }
 
 /// Builds a tuple of type `ty` from call-style arguments (positional or named).
 construct_tuple :: fn(cx: ^FnCx, ty: Ty, elems: []const Ty, names: []const string, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    slots := list(?^Expr)
+    slots := list(?^Expr);
     for _ in elems { slots.push(null) }
-    next: usize = 0
+    next: usize = 0;
     // With spreads, every value goes through a temporary, in the order written.
-    spreading := false
+    spreading := false;
     for a in args {
         if a.kind is .Spread(_) { spreading = true }
     }
-    stmts := list(tir.Stmt)
+    stmts := list(tir.Stmt);
     // A spread that could not be expanded already explains the missing elements.
-    spread_failed := false
+    spread_failed := false;
     // `T(t)` with a tuple `t` is not a conversion: a tuple type takes one value per
     // element (§6.5), and `T(..t)` builds it from another tuple.
     if args.len is 1 and elems.len is not 1 and .Positional(e) := args[0].kind {
-        v := cx.expr(&e, null)
-        vt := cx.infer.resolve(cx.s, v.ty)
+        v := cx.expr(&e, null);
+        vt := cx.infer.resolve(cx.s, v.ty);
         what: ?string = match cx.s.tys.kind(vt) {
-            .Tuple(_) => "a tuple"
+            .Tuple(_) => "a tuple",
             .Array(_, _, kind) => if kind in (.Plain, .Simd) { "an array" } else { null }
-            _ => null
-        }
-        if w := what {
-            cx.error(span, str.format("`{}` takes one value per element, so {} is not converted to it; spread it: `{}(..x)` (§6.5)", cx.show(ty), w, cx.show(ty)))
+            _ => null,
+        };
+        if w? := what {
+            cx.error(span, str.format("`{}` takes one value per element, so {} is not converted to it; spread it: `{}(..x)` (§6.5)", cx.show(ty), w, cx.show(ty)));
             return error_expr(cx.s, span)
         }
         if elems.len > 0 {
-            slots[0] = cx.coerce(v, elems[0])
+            slots[0] = cx.coerce(v, elems[0]);
             next = 1
         }
     }
     for arg in args[next.min(args.len)..] {
-        parts := list(TuplePart)
+        parts := list(TuplePart);
         match arg.kind {
             .Positional(e) => {
                 if next >= elems.len {
-                    cx.error(e.span, str.format("too many values for `{}`", cx.show(ty)))
+                    cx.error(e.span, str.format("too many values for `{}`", cx.show(ty)));
                     continue
                 }
                 parts.push(TuplePart(name: null, value: cx.field_value(&e, elems[next]), at: e.span))
             }
             .Named(n, e) => {
-                i := names.index_of(n.name) else {
-                    cx.error(n.span, str.format("`{}` has no element named `{}`", cx.show(ty), n.name))
+                i := names.index_of(n.name) or {
+                    cx.error(n.span, str.format("`{}` has no element named `{}`", cx.show(ty), n.name));
                     continue
-                }
+                };
                 parts.push(TuplePart(name: n.name, value: cx.field_value(&e, elems[i]), at: n.span))
             }
             .Spread(e) => {
-                ps := cx.spread_parts(&e, &stmts) else {
-                    spread_failed = true
+                ps := cx.spread_parts(&e, &stmts) or {
+                    spread_failed = true;
                     continue
-                }
+                };
                 for p in ps { parts.push(TuplePart(name: p.name, value: p.value, at: e.span)) }
             }
         }
         for part in parts {
-            i: usize = 0
-            if n := part.name {
-                i = names.index_of(n) else {
-                    cx.error(part.at, str.format("`{}` has no element named `{}`", cx.show(ty), n))
+            i: usize = 0;
+            if n? := part.name {
+                i = names.index_of(n) or {
+                    cx.error(part.at, str.format("`{}` has no element named `{}`", cx.show(ty), n));
                     continue
                 }
             } else {
                 if next >= elems.len {
-                    cx.error(part.at, str.format("too many values for `{}`", cx.show(ty)))
+                    cx.error(part.at, str.format("too many values for `{}`", cx.show(ty)));
                     break
                 }
-                i = next
+                i = next;
                 next += 1
             }
             if slots[i] is not null { cx.error(part.at, str.format("element {} of `{}` is given twice", i, cx.show(ty))) }
-            v := cx.coerce(part.value, elems[i])
+            v := cx.coerce(part.value, elems[i]);
             slots[i] = if spreading { cx.bind_temp(v, &stmts) } else { v }
         }
     }
-    values := list(Expr)
+    values := list(Expr);
     for i in 0..elems.len {
-        if v := slots[i] {
+        if v? := slots[i] {
             values.push(v^)
         } else {
             if not spread_failed { cx.error(span, str.format("missing element {} of `{}`", i, cx.show(ty))) }
             values.push(error_expr(cx.s, span)^)
         }
     }
-    agg := tir.mk(ty, .Aggregate(values.items), span)
+    agg := tir.mk(ty, .Aggregate(values.items), span);
     if stmts.len is 0 { return agg }
     return block_typed(ty, stmts.items, agg, span)
 }
 
 /// A value for a tuple element, with its name if it is given by name, and where.
 TuplePart :: struct {
-    name: ?string
-    value: ^Expr
-    at: source.Span
+    name: ?string,
+    value: ^Expr,
+    at: source.Span,
 }
 
 /// A constructor field or argument value: `---` for plain data, else coerced.
@@ -182,35 +182,35 @@ field_value :: fn(cx: ^FnCx, e: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
         if not cx.is_plain_data(ty) { cx.error(e.span, uninit_message(cx.s, ty)) }
         return tir.mk(ty, .Uninit, e.span)
     }
-    v := cx.expr(e, ty)
+    v := cx.expr(e, ty);
     return cx.coerce(v, ty)
 }
 
 /// `S(field: value, …)`.
 construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Span) -> ^Expr needs Load {
-    .Adt(id, _) := cx.s.tys.kind(ty) else return error_expr(cx.s, span)
-    if info := cx.s.soa_info(ty) { return cx.soa_construct(ty, info, args, span) }
-    if h := cx.hidden_field(ty) {
-        cx.error(span, str.format("`{}` cannot be constructed outside its {}: its field `{}` is private (§3.3)", cx.show(ty), h.owner, h.name))
+    .Adt(id, _) := cx.s.tys.kind(ty) else return error_expr(cx.s, span);
+    if info? := cx.s.soa_info(ty) { return cx.soa_construct(ty, info, args, span) }
+    if h? := cx.hidden_field(ty) {
+        cx.error(span, str.format("`{}` cannot be constructed outside its {}: its field `{}` is private (§3.3)", cx.show(ty), h.owner, h.name));
         return error_expr(cx.s, span)
     }
     // The defaults of a struct's fields are evaluated while the struct is declared (§17.2),
     // so a default that reaches a construction of the struct needs the struct complete.
     if id in cx.s.adts_in_progress {
-        cx.error(span, str.format("dependency cycle: `{}` is constructed while the default of one of its fields is evaluated (§3.4)", cx.show(ty)))
+        cx.error(span, str.format("dependency cycle: `{}` is constructed while the default of one of its fields is evaluated (§3.4)", cx.show(ty)));
         return error_expr(cx.s, span)
     }
-    fields := cx.s.struct_fields(ty) else empty_slice(sema.FieldDef)
-    n := fields.len
-    stmts := list(tir.Stmt)
-    slots := list(?^Expr)
-    explicit := list(bool)
+    fields := cx.s.struct_fields(ty) or empty_slice(sema.FieldDef);
+    n := fields.len;
+    stmts := list(tir.Stmt);
+    slots := list(?^Expr);
+    explicit := list(bool);
     for _ in 0..n {
-        slots.push(null)
+        slots.push(null);
         explicit.push(false)
     }
-    written := list(usize)
-    bad_args := false
+    written := list(usize);
+    bad_args := false;
     for arg in args {
         match arg.kind {
             .Positional(e) => {
@@ -220,54 +220,54 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
                 bad_args = true
             }
             .Named(fname, e) => {
-                found: ?usize = null
+                found: ?usize = null;
                 for i, f in enumerate(fields) {
                     if f.name is fname.name {
-                        found = i
+                        found = i;
                         break
                     }
                 }
-                i := found else {
-                    cx.error(fname.span, str.format("`{}` has no field `{}`", cx.show(ty), fname.name))
-                    _ = cx.expr(&e, null)
+                i := found or {
+                    cx.error(fname.span, str.format("`{}` has no field `{}`", cx.show(ty), fname.name));
+                    _ = cx.expr(&e, null);
                     continue
-                }
+                };
                 if explicit[i] { cx.error(fname.span, str.format("field `{}` is given twice", fname.name)) }
-                explicit[i] = true
-                v := cx.field_value(&e, fields[i].ty)
-                written.push(i)
+                explicit[i] = true;
+                v := cx.field_value(&e, fields[i].ty);
+                written.push(i);
                 slots[i] = v
             }
             .Spread(e) => {
-                v := cx.expr(&e, null)
-                vt := cx.infer.resolve(cx.s, v.ty)
-                src := cx.spread_source_fields(vt, &e) else continue
+                v := cx.expr(&e, null);
+                vt := cx.infer.resolve(cx.s, v.ty);
+                src := cx.spread_source_fields(vt, &e) or continue;
                 // Values written before the spread are evaluated before it.
                 for w in written {
-                    if x := slots[w] { slots[w] = cx.bind_temp(x, &stmts) }
+                    if x? := slots[w] { slots[w] = cx.bind_temp(x, &stmts) }
                 }
-                written.clear()
-                base := cx.bind_temp(v, &stmts)
+                written.clear();
+                base := cx.bind_temp(v, &stmts);
                 for k, sf in enumerate(src) {
-                    found: ?usize = null
+                    found: ?usize = null;
                     for i, f in enumerate(fields) {
                         if f.name is sf.name {
-                            found = i
+                            found = i;
                             break
                         }
                     }
-                    i := found else {
-                        cx.error(e.span, str.format("`{}` has no field `{}` (supplied by this spread)", cx.show(ty), sf.name))
+                    i := found or {
+                        cx.error(e.span, str.format("`{}` has no field `{}` (supplied by this spread)", cx.show(ty), sf.name));
                         continue
-                    }
+                    };
                     if explicit[i] {
                         // A later explicit named argument overrides; an earlier one is a
                         // conflict.
-                        cx.error(e.span, str.format("field `{}` is supplied twice", sf.name))
+                        cx.error(e.span, str.format("field `{}` is supplied twice", sf.name));
                         continue
                     }
                     if slots[i] is not null { cx.error(e.span, str.format("field `{}` is supplied by two spreads", sf.name)) }
-                    proj := tir.mk(sf.ty, .Field(base, k.to(u32)), e.span)
+                    proj := tir.mk(sf.ty, .Field(base, k.to(u32)), e.span);
                     slots[i] = cx.coerce(proj, fields[i].ty)
                 }
             }
@@ -275,35 +275,35 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
     }
     // Arguments written out of field order are evaluated into temporaries first, so
     // evaluation follows the written order (§7.1).
-    out_of_order := false
+    out_of_order := false;
     for k in 1..written.len.max(1) {
         if written[k - 1] > written[k] { out_of_order = true }
     }
     if out_of_order {
         for w in written {
-            if v := slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
+            if v? := slots[w] { slots[w] = cx.bind_temp(v, &stmts) }
         }
     }
-    values := list(Expr)
+    values := list(Expr);
     for i in 0..n {
-        if v := slots[i] {
-            values.push(v^)
+        if v? := slots[i] {
+            values.push(v^);
             continue
         }
         // Padding fields `_` of a `#bits` struct are zero (§5.10.5).
         if fields[i].name is "_" and cx.s.bits_struct_ty(ty) is not null {
-            ft := fields[i].ty
-            values.push(if cx.s.tys.kind(ft) is .Bool { tir.mk(ft, .Bool(false), span)^ } else { tir.mk(ft, .Int(bigint.zero()), span)^ })
+            ft := fields[i].ty;
+            values.push(if cx.s.tys.kind(ft) is .Bool { tir.mk(ft, .Bool(false), span)^ } else { tir.mk(ft, .Int(bigint.zero()), span)^ });
             continue
         }
-        if d := cx.field_default(id, i, fields[i].ty) {
+        if d? := cx.field_default(id, i, fields[i].ty) {
             values.push(d^)
         } else {
             if not bad_args { cx.error(span, str.format("missing field `{}` (it has no default)", fields[i].name)) }
             values.push(error_expr(cx.s, span)^)
         }
     }
-    agg := tir.mk(ty, .Aggregate(values.items), span)
+    agg := tir.mk(ty, .Aggregate(values.items), span);
     if stmts.len is 0 { return agg }
     return block_typed(ty, stmts.items, agg, span)
 }
@@ -312,17 +312,17 @@ construct_struct :: fn(cx: ^FnCx, ty: Ty, args: []const ast.Arg, span: source.Sp
 /// used: the literal itself for a numeric, `bool` or `null` literal of the field's
 /// type, else the default's value in static memory.
 field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
-    defaults := cx.s.adts[id].defaults
+    defaults := cx.s.adts[id].defaults;
     if i >= defaults.len or not defaults[i] { return null }
-    d := cx.s.field_default_expr(id, i) else return null
+    d := cx.s.field_default_expr(id, i) or return null;
     // A default whose type mentions a type parameter of the struct is checked as an
     // expression of the declared field type, not of the instance's.
-    tid := cx.s.tys.template(id)
+    tid := cx.s.tys.template(id);
     if tid is not id {
         if .Struct(def) := cx.s.adts[tid].kind {
             if i < def.fields.len and cx.s.tys.has_param(def.fields[i].ty) {
-                v := check_const_expr(cx.s, cx.s.adts[id].module, d, def.fields[i].ty)
-                return v else error_expr(cx.s, d.span)
+                v := check_const_expr(cx.s, cx.s.adts[id].module, d, def.fields[i].ty);
+                return v or error_expr(cx.s, d.span)
             }
         }
     }
@@ -331,24 +331,24 @@ field_default :: fn(cx: ^FnCx, id: u32, i: usize, ty: Ty) -> ?^Expr needs Load {
 
 /// The value of the default `d` (written in `module`) of type `ty`.
 default_value :: fn(cx: ^FnCx, module: usize, d: ^const ast.Expr, ty: Ty) -> ^Expr needs Load {
-    tys := &cx.s.tys
-    e := d
+    tys := &cx.s.tys;
+    e := d;
     while .Paren(inner) := e.kind { e = inner }
-    negative := false
+    negative := false;
     if .Unary(.Neg, x) := e.kind and x.kind in (.Int(_), .Float(_)) {
-        negative = true
+        negative = true;
         e = x
     }
-    numeric := tys.is_integer(ty) or tys.kind(ty) is .Float(_)
+    numeric := tys.is_integer(ty) or tys.kind(ty) is .Float(_);
     match e.kind {
         .Int(lit) => if numeric and lit.suffix is null {
-            v := lit.value
+            v := lit.value;
             if negative { v = v.neg() }
             if tys.is_integer(ty) { return tir.mk(ty, .Int(v), d.span) }
             return cx.float_value(ratio.from_int(v), ty, d.span)
         }
         .Float(lit) => if tys.kind(ty) is .Float(_) and lit.suffix is null {
-            r := lit.value
+            r := lit.value;
             if negative {
                 if r.is_zero() {
                     if not default_const(cx.s, module, d, ty) { return error_expr(cx.s, d.span) }
@@ -368,8 +368,8 @@ default_value :: fn(cx: ^FnCx, module: usize, d: ^const ast.Expr, ty: Ty) -> ^Ex
 
 /// The float `r` rounded to float type `ty`.
 float_value :: fn(cx: ^FnCx, r: ratio.Rat, ty: Ty, span: source.Span) -> ^Expr needs Alloc {
-    .Float(bits) := cx.s.tys.kind(ty) else return error_expr(cx.s, span)
-    x := r.to_float(bits)
+    .Float(bits) := cx.s.tys.kind(ty) else return error_expr(cx.s, span);
+    x := r.to_float(bits);
     return tir.mk(ty, .Float(x), span)
 }
 
@@ -379,9 +379,9 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
     if v.kind in (.Int(_), .Float(_), .UntypedFloat(_), .Bool(_), .Str(_), .Null, .Uninit, .Const(_)) { return v }
     // A temporary the value points to (`&mk()` for a `^const T` parameter) must live for
     // the whole call, not just for the statement that binds the value.
-    cx.lift_temps(v, stmts)
-    t := cx.temp(v.ty, v.span)
-    stmts.push(.Let(t, v))
+    cx.lift_temps(v, stmts);
+    t := cx.temp(v.ty, v.span);
+    stmts.push(.Let(t, v));
     return tir.mk(v.ty, .Local(t), v.span)
 }
 
@@ -390,11 +390,11 @@ bind_temp :: fn(cx: ^FnCx, v: ^Expr, stmts: ^List(tir.Stmt)) -> ^Expr needs Load
 /// error with the fix and returns the error expression, or null if `name` is not a limit.
 integer_limit :: fn(cx: ^FnCx, t: Ty, base: ^const ast.Expr, name: ast.Ident, span: source.Span) -> ?^Expr needs Alloc {
     if not cx.s.tys.is_integer(t) { return null }
-    lower: string = if name.name in ("MAX", "max", "Max") { "max" } else if name.name in ("MIN", "min", "Min") { "min" } else { return null }
-    text := cx.s.l.sm.file(span.file).text[base.span.lo..base.span.hi]
-    word := if lower is "max" { "largest" } else { "smallest" }
-    d := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `@{}_value({})` (§5.2)", name.name, word, text, lower, text))
-    d.add_fix(str.format("write `@{}_value({})`", lower, text), span, str.format("@{}_value({})", lower, text))
-    cx.s.emit(d)
+    lower: string = if name.name in ("MAX", "max", "Max") { "max" } else if name.name in ("MIN", "min", "Min") { "min" } else { return null };
+    text := cx.s.l.sm.file(span.file).text[base.span.lo..base.span.hi];
+    word := if lower is "max" { "largest" } else { "smallest" };
+    d := diag.error(span, str.format("integer types have no member `{}`: the {} `{}` is `@{}_value({})` (§5.2)", name.name, word, text, lower, text));
+    d.add_fix(str.format("write `@{}_value({})`", lower, text), span, str.format("@{}_value({})", lower, text));
+    cx.s.emit(d);
     return error_expr(cx.s, span)
 }

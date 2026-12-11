@@ -3,24 +3,24 @@
 // is the machine gamma runs on unless `--target` or the C compiler says otherwise;
 // gamma's own platform code (paths, operating system errors) keeps using its own
 // `target`.
-
+// syntax: revised
 /// Properties of the compilation target that affect layout and arithmetic.
 pub Target :: struct {
     /// Pointer width in bytes (4 or 8).
-    pub ptr_bytes: u64
-    pub little_endian: bool
+    pub ptr_bytes: u64,
+    pub little_endian: bool,
     /// Alignment the C ABI gives `__int128` (16 on x86-64 and AArch64).
-    pub int128_align: u64
+    pub int128_align: u64,
     /// `Linux`, `MacOS`, `Windows`, `FreeBSD`, `Wasi` or `Freestanding`.
-    pub os: string
+    pub os: string,
     /// `X86_64`, `Aarch64`, `Riscv64`, `S390x`, `Wasm32` or `Other`.
-    pub arch: string
+    pub arch: string,
     /// The C compiler is Fil-C, whose pointers carry capabilities that are lost when a
     /// pointer travels as an integer: the C back end keeps pointers as C pointers, and
     /// Safe builds (§18.7) require it.
-    pub filc: bool
+    pub filc: bool,
     /// The C compiler has the `_Float16` type, which the C back end uses for `f16`.
-    pub f16: bool
+    pub f16: bool,
 }
 
 /// The target gamma itself runs on. Its layout properties are those gamma was built
@@ -29,7 +29,7 @@ pub Target :: struct {
 /// is the same for every 64-bit little-endian Unix-like host and makes, wherever it is
 /// compiled, a compiler for that host.
 pub host_target :: fn() -> Target {
-    os, arch := host_names()
+    (os, arch) := host_names();
     return Target(
         ptr_bytes: u64(target.ptr_bits / 8),
         little_endian: target.endian is .Little,
@@ -41,7 +41,7 @@ pub host_target :: fn() -> Target {
     )
 }
 
-when target.os is .Linux or target.os is .MacOS or target.os is .FreeBSD {
+when @target.os is .Linux or @target.os is .MacOS or @target.os is .FreeBSD {
     libc :: foreign "c" {
         uname :: fn(buf: [^]u8) -> i32 needs not
     }
@@ -51,26 +51,26 @@ when target.os is .Linux or target.os is .MacOS or target.os is .FreeBSD {
     host_names :: fn() -> (string, string) {
         // `struct utsname` is five or six fixed-size strings: 65 bytes each on Linux,
         // 256 on macOS and FreeBSD. `sysname` is the first and `machine` the fifth.
-        buf: [2048]u8 = ---
+        buf: [2048]u8 = ---;
         if libc.uname(buf[..].ptr) is not 0 { return built_names() }
-        sys := c_string(buf[0..256])
-        field: usize = if sys is "Linux" { 65 } else { 256 }
+        sys := c_string(buf[0..256]);
+        field: usize = if sys is "Linux" { 65 } else { 256 };
         os := match sys {
-            "Linux" => "Linux"
-            "Darwin" => "MacOS"
-            "FreeBSD" => "FreeBSD"
-            _ => return built_names()
-        }
+            "Linux" => "Linux",
+            "Darwin" => "MacOS",
+            "FreeBSD" => "FreeBSD",
+            _ => return built_names(),
+        };
         // The architecture comes from the system only where it is the one of a 64-bit
         // build: a 32-bit program on a 64-bit kernel keeps its own.
         if target.ptr_bits is not 64 { return (os, @variant_name(target.arch)) }
         arch := match c_string(buf[4 * field..5 * field]) {
-            "x86_64", "amd64" => "X86_64"
-            "aarch64", "arm64" => "Aarch64"
-            "riscv64" => "Riscv64"
-            "s390x" => "S390x"
-            _ => @variant_name(target.arch)
-        }
+            "x86_64" => "amd64" => "X86_64",
+            "aarch64" => "arm64" => "Aarch64",
+            "riscv64" => "Riscv64",
+            "s390x" => "S390x",
+            _ => @variant_name(target.arch),
+        };
         return (os, arch)
     }
 
@@ -95,7 +95,7 @@ pub ptr_bits :: fn(t: ^const Target) -> u32 => (t.ptr_bytes * 8).to(u32)
 pub max_object_size :: fn(t: ^const Target) -> u64 => (u64(1) << u64(t.ptr_bits() - 1)) - 1
 
 test "the host is the system gamma was built for" {
-    t := host_target()
-    expect_eq(t.os, @variant_name(target.os))
+    t := host_target();
+    expect_eq(t.os, @variant_name(target.os));
     expect_eq(t.arch, @variant_name(target.arch))
 }

@@ -6,8 +6,8 @@
 text :: import "std/text"
 
 Case :: struct {
-    text: string
-    lens: string
+    text: string,
+    lens: string,
 }
 
 CASES :: [_]Case(
@@ -1107,19 +1107,20 @@ CASES :: [_]Case(
 )
 
 main :: fn() needs Out {
-    failed: usize = 0
+    failed: usize = 0;
     for i, c in enumerate(CASES[..]) {
-        k: usize = 0
-        ok := true
+        k: usize = 0;
+        ok := true;
         for g in text.graphemes(c.text) {
             if k >= c.lens.len or g.len is not usize(c.lens[k]) { ok = false }
             k += 1
         }
         if k is not c.lens.len { ok = false }
         if not ok {
-            print("case {} failed\n", i)
+            print("case {} failed\n", i);
             failed += 1
         }
     }
     print("{} cases, {} failed\n", CASES.len, failed)
 }
+// syntax: revised

@@ -6,3 +6,4 @@ pub pmk :: fn(x: i32) -> i32 => x + 1
 // The default refers to a name private to this module.
 DEF :: 3
 pub P :: struct(T: type, N: usize = DEF) { pub b: [N]T }
+// syntax: revised

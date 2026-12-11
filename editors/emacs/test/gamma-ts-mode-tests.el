@@ -217,11 +217,21 @@ test \"adds\" {
 
 ;;; Indentation round trip over formatted sources
 
+(defun gamma-ts-tests--revised-p (file)
+  "Non-nil if FILE is marked as written in the revised syntax.
+The grammar reads the earlier syntax, so the round trip skips such files."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name file gamma-ts-tests--root))
+    (goto-char (point-min))
+    (re-search-forward "^// syntax: revised$" nil t)))
+
 (defun gamma-ts-tests--source-files ()
-  "Return the formatted Gamma sources in the repository."
+  "Return the formatted Gamma sources in the repository, in the earlier syntax."
   (let ((default-directory gamma-ts-tests--root))
-    (append (directory-files-recursively "examples" "\\.gm\\'")
-            (directory-files-recursively "lib/std" "\\.gm\\'"))))
+    (seq-remove #'gamma-ts-tests--revised-p
+                (append (directory-files-recursively "examples" "\\.gm\\'")
+                        (directory-files-recursively "lib/std" "\\.gm\\'")
+                        (directory-files-recursively "tests/conformance/lint" "\\.gm\\'")))))
 
 (defun gamma-ts-tests--reindent-diff (file &optional strip)
   "Re-indent FILE and return a list of (LINE EXPECTED GOT) for changed lines.

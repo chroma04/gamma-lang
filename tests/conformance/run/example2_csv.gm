@@ -17,86 +17,86 @@ Short,Row
 
 Row :: []const string
 
-CsvError :: union { Unterminated: usize }
+CsvError :: enum { Unterminated(usize) }
 
 // Splits `text` into records. Fields are copied into memory from the current allocator when they contain
 // quotes; plain fields are slices of `text`.
 parse_csv :: fn(text: string) -> CsvError!List(Row) needs Alloc {
-    rows := list(Row)
-    fields := list(string)
-    defer fields.deinit()
-    i: usize = 0
-    line_no: usize = 1
+    rows := list(Row);
+    fields := list(string);
+    defer fields.deinit();
+    i: usize = 0;
+    line_no: usize = 1;
     while i < text.len {
-        fields.clear()
+        fields.clear();
         // one record
         while true {
-            field: string = ""
+            field: string = "";
             if i < text.len and text[i] is '"' {
-                i += 1
-                buf := make(u8, text.len - i)
-                n: usize = 0
+                i += 1;
+                buf := make(u8, text.len - i);
+                n: usize = 0;
                 while true {
                     if i >= text.len { return !.Unterminated(line_no) }
-                    c := text[i]
-                    i += 1
+                    c := text[i];
+                    i += 1;
                     if c is '"' {
                         if i < text.len and text[i] is '"' {
-                            buf[n] = '"'
-                            n += 1
-                            i += 1
+                            buf[n] = '"';
+                            n += 1;
+                            i += 1;
                             continue
                         }
                         break
                     }
                     if c is '\n' { line_no += 1 }
-                    buf[n] = c
+                    buf[n] = c;
                     n += 1
                 }
                 field = buf[0..n]
             } else {
-                start := i
+                start := i;
                 while i < text.len and text[i] is not ',' and text[i] is not '\n' { i += 1 }
                 field = text[start..i]
             }
-            fields.push(field)
+            fields.push(field);
             if i >= text.len { break }
-            c := text[i]
-            i += 1
+            c := text[i];
+            i += 1;
             if c is '\n' {
-                line_no += 1
+                line_no += 1;
                 break
             }
         }
-        copy := make_fill(fields.items.len, "")
-        copy.copy_from(fields.items)
-        row: Row = copy
+        copy := make_fill(fields.items.len, "");
+        copy.copy_from(fields.items);
+        row: Row = copy;
         rows.push(row)
     }
     return rows
 }
 
 Stats :: struct {
-    count: u32 = 0
-    min: f64 = 0
-    max: f64 = 0
-    sum: f64 = 0
+    count: u32 = 0,
+    min: f64 = 0,
+    max: f64 = 0,
+    sum: f64 = 0,
 }
 
 // Parses a non-negative decimal number such as 125000.50.
 parse_num :: fn(s: string) -> ?f64 {
     if s.len is 0 { return null }
-    whole: f64 = 0
-    frac: f64 = 0
-    scale: f64 = 1
-    seen_dot := false
+    whole: f64 = 0;
+    frac: f64 = 0;
+    scale: f64 = 1;
+    seen_dot := false;
     for c in bytes(s) {
         if c is '.' and not seen_dot {
             seen_dot = true
         } else if c in '0'..='9' {
-            d := f64(c - '0')
+            d := f64(c - '0');
             if seen_dot {
-                scale /= 10
+                scale /= 10;
                 frac += d * scale
             } else {
                 whole = whole * 10 + d
@@ -109,61 +109,62 @@ parse_num :: fn(s: string) -> ?f64 {
 }
 
 column_stats :: fn(rows: []const Row, col: usize) -> Stats {
-    st := Stats()
+    st := Stats();
     for r in rows {
-        v := parse_num(r.get(col) else "") else continue
+        v := parse_num(r.get(col) or "") or continue;
         if st.count is 0 or v < st.min { st.min = v }
         if st.count is 0 or v > st.max { st.max = v }
-        st.sum += v
+        st.sum += v;
         st.count += 1
     }
     return st
 }
 
 money :: fn(x: f64, buf: []u8) -> string {
-    cents := (x * 100.0).round(i64)
-    whole := cents / 100
-    rem := cents % 100
-    tmp: [24]u8 = ---
-    w := fmt.grouped(whole, ',', tmp[..])
-    b := str.builder(buf)
-    b.write("${}.{}{}", w, rem / 10, rem % 10)
+    cents := (x * 100.0).round(i64);
+    whole := cents / 100;
+    rem := cents % 100;
+    tmp: [24]u8 = ---;
+    w := fmt.grouped(whole, ',', tmp[..]);
+    b := str.builder(buf);
+    b.write("${}.{}{}", w, rem / 10, rem % 10);
     return b.str()
 }
 
 main :: fn() -> CsvError!() needs Out + Alloc {
-    a := arena.new()
-    defer a.deinit()
-    rows := try with a.allocator() { parse_csv(DATA) }
-    header := rows.items[0]
-    body := rows.items[1..]
-    print("{} records, {} columns\n", body.len, header.len)
+    a := arena.new();
+    defer a.deinit();
+    rows := try with a.allocator() { parse_csv(DATA) };
+    header := rows.items[0];
+    body := rows.items[1..];
+    print("{} records, {} columns\n", body.len, header.len);
 
-    cell: [64]u8 = ---
-    sep := [48]u8(fill: 45)
-    rule: string = sep[0..24]
-    print("{}\n", fmt.pad_right(header[0], 24, ' ', cell[..]))
-    print("{}\n", rule)
+    cell: [64]u8 = ---;
+    sep := [48]u8(fill: 45);
+    rule: string = sep[0..24];
+    print("{}\n", fmt.pad_right(header[0], 24, ' ', cell[..]));
+    print("{}\n", rule);
     for r in body {
         if r.len < header.len {
-            print("skip short row ({} fields): {}\n", r.len, r[0])
+            print("skip short row ({} fields): {}\n", r.len, r[0]);
             continue
         }
-        sal := parse_num(r[2])
-        mbuf: [32]u8 = ---
-        text := if s := sal { money(s, mbuf[..]) } else { "n/a" }
-        line: [96]u8 = ---
-        b := str.builder(line[..])
-        b.write("{} | {} | {}", fmt.pad_right(r[0], 22, ' ', cell[0..32]), fmt.pad_right(r[1], 9, ' ', cell[32..64]), text)
-        print("{}\n", b.str())
+        sal := parse_num(r[2]);
+        mbuf: [32]u8 = ---;
+        text := if s? := sal { money(s, mbuf[..]) } else { "n/a" };
+        line: [96]u8 = ---;
+        b := str.builder(line[..]);
+        b.write("{} | {} | {}", fmt.pad_right(r[0], 22, ' ', cell[0..32]), fmt.pad_right(r[1], 9, ' ', cell[32..64]), text);
+        print("{}\n", b.str());
         if r[4].len > 0 { print("    note: {}\n", r[4]) }
     }
 
     for col in 2..4 {
-        st := column_stats(body, col)
-        mean := st.sum / f64(st.count)
-        fb: [400]u8 = ---
+        st := column_stats(body, col);
+        mean := st.sum / f64(st.count);
+        fb: [400]u8 = ---;
         print("{}: n={} min={} max={} mean={}\n", header[col], st.count, fmt.fixed(st.min, 2, fb[0..200]), fmt.fixed(st.max, 2, fb[200..]), mean.to(f32))
     }
     return ()
 }
+// syntax: revised

@@ -11,7 +11,7 @@
 // so the result is correctly rounded except in rare near-halfway cases (the
 // worst error measured is 0.4999 ulp); for results in the subnormal range the
 // double rounding costs at most one more half ulp of that range.
-
+// syntax: revised
 GAMMA_HI :: [41]f64(
     0x1.c5bf891b4ef6bp-1, 0x1.08ea88ee561b1p-5,
     0x1.a8c4dba620d57p-2, -0x1.b77ac1ca2eba5p-4,
@@ -62,10 +62,10 @@ GAMMA_LO :: [41]f64(
 
 // gamma(u) for u in [1, 2], given as t = u - 3/2 (a double-double).
 gamma_poly :: fn(t: (f64, f64)) -> (f64, f64) {
-    n: usize = 40
-    acc := (GAMMA_HI[n], GAMMA_LO[n])
+    n: usize = 40;
+    acc := (GAMMA_HI[n], GAMMA_LO[n]);
     while n > 0 {
-        n -= 1
+        n -= 1;
         acc = dd_add(dd_mul(acc, t), (GAMMA_HI[n], GAMMA_LO[n]))
     }
     return acc
@@ -74,7 +74,7 @@ gamma_poly :: fn(t: (f64, f64)) -> (f64, f64) {
 // Multiplies the double-double `p` by `f`, keeping |p| below 2**200 by
 // moving powers of 2**200 into the count `sc`.
 gamma_step :: fn(p: (f64, f64), f: (f64, f64), sc: i32) -> ((f64, f64), i32) {
-    q := dd_mul(p, f)
+    q := dd_mul(p, f);
     if abs(q.0) > 0x1.0p200 { return ((q.0 * 0x1.0p-200, q.1 * 0x1.0p-200), sc + 200) }
     return (q, sc)
 }
@@ -84,30 +84,30 @@ gamma_step :: fn(p: (f64, f64), f: (f64, f64), sc: i32) -> ((f64, f64), i32) {
 // exponent e is at most a few thousand in magnitude.
 gamma_dd :: fn(x: f64) -> ((f64, f64), i32) {
     // u = x + m exactly, as a double-double, with u in [1, 2).
-    mf := 1.0 - floor(x)
-    m := mf.trunc(i32)
-    u := two_sum(x, mf)
-    p := (1.0, 0.0)
-    sc: i32 = 0
+    mf := 1.0 - floor(x);
+    m := mf.trunc(i32);
+    u := two_sum(x, mf);
+    p := (1.0, 0.0);
+    sc: i32 = 0;
     if m > 0 {
-        k: i32 = 0
+        k: i32 = 0;
         while k < m {
-            r := gamma_step(p, two_sum(x, f64(k)), sc)
-            p = r.0
-            sc = r.1
+            r := gamma_step(p, two_sum(x, f64(k)), sc);
+            p = r.0;
+            sc = r.1;
             k += 1
         }
     } else {
         // x >= 2, so u is a double
-        j: i32 = 0
+        j: i32 = 0;
         while j < -m {
-            r := gamma_step(p, two_sum(u.0, f64(j)), sc)
-            p = r.0
-            sc = r.1
+            r := gamma_step(p, two_sum(u.0, f64(j)), sc);
+            p = r.0;
+            sc = r.1;
             j += 1
         }
     }
-    g := (1.0, 0.0)
+    g := (1.0, 0.0);
     if not (u.0 is 1.0 and u.1 is 0.0) {
         g = gamma_poly(fast_two_sum(u.0 - 1.5, u.1))
     }
@@ -130,13 +130,13 @@ pub tgamma :: fn(x: f64) -> f64 {
         // |x| < 2**-60: gamma(x) = 1/x - 0.5772..., which rounds to 1/x
         return 1.0 / x
     }
-    fl := floor(x)
+    fl := floor(x);
     if x < 0.0 and fl is x { return nan }
     if x >= 172.0 { return inf }
     if x <= -184.0 {
         if 2.0 * floor(0.5 * fl) is fl { return 0.0 }
         return NEG_ZERO
     }
-    r := gamma_dd(x)
+    r := gamma_dd(x);
     return scalbn(r.0.0, r.1)
 }

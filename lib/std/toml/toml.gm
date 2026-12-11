@@ -55,7 +55,7 @@
 //! plain entries first, then each sub-table under a `[header]` and each array of tables as
 //! `[[header]]` sections. Strings must be UTF-8 (an ill-formed byte is written as
 //! U+FFFD) and years between 0 and 9999.
-
+// syntax: revised
 arena :: import "std/arena"
 hm :: import "std/collections/hash_map"
 str :: import "std/str"
@@ -65,72 +65,72 @@ time :: import "std/time"
 /// A time of day, as in a date-time or a local time.
 pub Time :: struct {
     /// 0 to 23.
-    pub hour: u8
+    pub hour: u8,
     /// 0 to 59.
-    pub minute: u8
+    pub minute: u8,
     /// 0 to 59.
-    pub second: u8
+    pub second: u8,
     /// 0 to 999_999_999.
-    pub nanosecond: u32 = 0
+    pub nanosecond: u32 = 0,
 }
 
 /// One of TOML's four kinds of date-time: an offset date-time has all three parts, a
 /// local date-time no `offset`, a local date only `date` and a local time only `clock`.
 pub Datetime :: struct {
-    pub date: ?time.Date = null
-    pub clock: ?Time = null
+    pub date: ?time.Date = null,
+    pub clock: ?Time = null,
     /// Minutes east of UTC (`Z` is 0); `null` for a local date-time.
-    pub offset: ?i16 = null
+    pub offset: ?i16 = null,
 }
 
 /// One key of a table, with its value and the byte offset of the key in the document
 /// (for a table defined by a header, the offset of the header's last key).
 pub Entry :: struct {
-    pub key: string
-    pub value: Value
-    pub at: usize = 0
+    pub key: string,
+    pub value: Value,
+    pub at: usize = 0,
 }
 
 /// A TOML value.
-pub Value :: union {
-    String: string
-    Integer: i64
-    Float: f64
-    Bool: bool
-    Datetime: Datetime
-    Array: []Value
-    Table: []Entry
+pub Value :: enum {
+    String(string),
+    Integer(i64),
+    Float(f64),
+    Bool(bool),
+    Datetime(Datetime),
+    Array([]Value),
+    Table([]Entry),
 }
 
 /// A parsed document: its root table and the memory behind it.
 pub Document :: struct {
     /// Always a `.Table`.
-    pub root: Value
-    arena: arena.Arena
+    pub root: Value,
+    arena: arena.Arena,
 }
 
 /// Why parsing failed.
-pub Error :: union {
+pub Error :: enum {
     /// The document is not valid TOML at this byte offset; `what` says why.
-    Invalid: (at: usize, what: string)
+    Invalid(at: usize, what: string),
     /// Nesting deeper than the limit, at this byte offset.
-    TooDeep: usize
+    TooDeep(usize),
 }
 
 /// A line and a column, counting from 1; the column counts bytes.
 pub Position :: struct {
-    pub line: usize
-    pub column: usize
+    pub line: usize,
+    pub column: usize,
 }
 
 /// The line and column of byte `offset` in `text` (an offset past the end is the end).
 pub position :: fn(text: string, offset: usize) -> Position {
-    end := offset.min(text.len)
-    line: usize = 1
-    start: usize = 0
+    end := offset.min(text.len);
+    line: usize = 1;
+    start: usize = 0;
     for i in 0..end {
         if text[i] is '\n' {
-            line += 1
+            line += 1;
             start = i + 1
         }
     }
@@ -144,19 +144,19 @@ pub position :: fn(text: string, offset: usize) -> Position {
 // The key of a path that starts at `i`, and where the next one starts (`path.len` after
 // the last).
 path_key :: fn(path: string, i: usize) -> (key: string, next: usize) {
-    j := i
+    j := i;
     while j < path.len and (path[j] is ' ' or path[j] is '\t') { j += 1 }
-    start := j
-    key := ""
+    start := j;
+    key := "";
     if j < path.len and (path[j] is '"' or path[j] is '\'') {
-        q := path[j]
-        j += 1
+        q := path[j];
+        j += 1;
         while j < path.len and path[j] is not q {
             if path[j] is '\\' and q is '"' { trap("std/toml: a key in a path cannot contain escapes; use `as_table`") }
             j += 1
         }
         if j >= path.len { trap("std/toml: malformed key path") }
-        key = path[start + 1..j]
+        key = path[start + 1..j];
         j += 1
     } else {
         while j < path.len and is_bare(path[j]) { j += 1 }
@@ -176,114 +176,114 @@ path_key :: fn(path: string, i: usize) -> (key: string, next: usize) {
 /// `"site.'example.com'"` (quoted keys without escapes). A malformed path is a
 /// trap.
 pub entry :: fn(v: Value, path: string) -> ?Entry {
-    cur := v
-    i: usize = 0
+    cur := v;
+    i: usize = 0;
     while true {
-        k := path_key(path, i)
-        entries := as_table(cur) else return null
-        found: ?Entry = null
+        k := path_key(path, i);
+        entries := as_table(cur) or return null;
+        found: ?Entry = null;
         for e in entries {
             if e.key is k.key {
-                found = e
+                found = e;
                 break
             }
         }
-        e := found else return null
+        e := found or return null;
         if k.next >= path.len { return e }
-        cur = e.value
+        cur = e.value;
         i = k.next
     }
 }
 
 /// The value that `path` names in table `v` (as for `entry`), or `null`.
 pub get :: fn(v: Value, path: string) -> ?Value {
-    e := entry(v, path) else return null
+    e := entry(v, path) or return null;
     return e.value
 }
 
 /// The string at `path` in table `v`, or `null` if there is none or it is not a string.
-pub get_string :: fn(v: Value, path: string) -> ?string => as_string(get(v, path) else return null)
+pub get_string :: fn(v: Value, path: string) -> ?string => as_string(get(v, path) or return null)
 
 /// The integer at `path` in table `v`, or `null`.
-pub get_int :: fn(v: Value, path: string) -> ?i64 => as_int(get(v, path) else return null)
+pub get_int :: fn(v: Value, path: string) -> ?i64 => as_int(get(v, path) or return null)
 
 /// The float at `path` in table `v` (as `as_float` gives it), or `null`.
-pub get_float :: fn(v: Value, path: string) -> ?f64 => as_float(get(v, path) else return null)
+pub get_float :: fn(v: Value, path: string) -> ?f64 => as_float(get(v, path) or return null)
 
 /// The boolean at `path` in table `v`, or `null`.
-pub get_bool :: fn(v: Value, path: string) -> ?bool => as_bool(get(v, path) else return null)
+pub get_bool :: fn(v: Value, path: string) -> ?bool => as_bool(get(v, path) or return null)
 
 /// The date-time at `path` in table `v`, or `null`.
-pub get_datetime :: fn(v: Value, path: string) -> ?Datetime => as_datetime(get(v, path) else return null)
+pub get_datetime :: fn(v: Value, path: string) -> ?Datetime => as_datetime(get(v, path) or return null)
 
 /// The elements of the array at `path` in table `v`, or `null`.
-pub get_array :: fn(v: Value, path: string) -> ?[]Value => as_array(get(v, path) else return null)
+pub get_array :: fn(v: Value, path: string) -> ?[]Value => as_array(get(v, path) or return null)
 
 /// The entries of the table at `path` in table `v`, or `null`.
-pub get_table :: fn(v: Value, path: string) -> ?[]Entry => as_table(get(v, path) else return null)
+pub get_table :: fn(v: Value, path: string) -> ?[]Entry => as_table(get(v, path) or return null)
 
 /// Element `i` of an array, or `null` if `v` is not an array or `i` is out of range.
 pub at :: fn(v: Value, i: usize) -> ?Value {
     match v {
-        .Array(items) => return items.get(i)
-        _ => return null
+        .Array(items) => return items.get(i),
+        _ => return null,
     }
 }
 
 /// `v` if it is a string.
 pub as_string :: fn(v: Value) -> ?string => match v {
-    .String(s) => s
-    _ => null
+    .String(s) => s,
+    _ => null,
 }
 
 /// `v` if it is an integer.
 pub as_int :: fn(v: Value) -> ?i64 => match v {
-    .Integer(n) => n
-    _ => null
+    .Integer(n) => n,
+    _ => null,
 }
 
 /// `v` if it is a float, or an integer that a float represents exactly (`timeout = 5`
 /// where a float is expected).
 pub as_float :: fn(v: Value) -> ?f64 => match v {
-    .Float(x) => x
+    .Float(x) => x,
     .Integer(n) => if n >= -(1 << 53) and n <= 1 << 53 { n.to(f64) } else { null }
-    _ => null
+    _ => null,
 }
 
 /// `v` if it is a boolean.
 pub as_bool :: fn(v: Value) -> ?bool => match v {
-    .Bool(b) => b
-    _ => null
+    .Bool(b) => b,
+    _ => null,
 }
 
 /// `v` if it is a date-time (of any kind).
 pub as_datetime :: fn(v: Value) -> ?Datetime => match v {
-    .Datetime(d) => d
-    _ => null
+    .Datetime(d) => d,
+    _ => null,
 }
 
 /// The elements of `v` if it is an array.
 pub as_array :: fn(v: Value) -> ?[]Value => match v {
-    .Array(items) => items
-    _ => null
+    .Array(items) => items,
+    _ => null,
 }
 
 /// The entries of `v` if it is a table.
 pub as_table :: fn(v: Value) -> ?[]Entry => match v {
-    .Table(entries) => entries
-    _ => null
+    .Table(entries) => entries,
+    _ => null,
 }
 
 /// The moment an offset date-time names, in UTC; `null` for the local kinds, which name
 /// no moment, and for a moment that the offset moves out of the years 0 to 9999.
 pub utc :: fn(d: Datetime) -> ?time.DateTime {
-    date := d.date else return null
-    c := d.clock else return null
-    off := d.offset else return null
-    secs := i64(c.hour) * 3600 + i64(c.minute) * 60 + i64(c.second) - i64(off) * 60
-    days := secs / 86400 - (if secs % 86400 < 0 { 1 } else { 0 })
-    rest := secs - days * 86400
-    shifted := time.add_days(date, days)
+    date := d.date or return null;
+    c := d.clock or return null;
+    off := d.offset or return null;
+    secs := i64(c.hour) * 3600 + i64(c.minute) * 60 + i64(c.second) - i64(off) * 60;
+    days := secs / 86400 - (if secs % 86400 < 0 { 1 } else { 0 });
+    rest := secs - days * 86400;
+    shifted := time.add_days(date, days);
     if shifted.year < 0 or shifted.year > 9999 { return null }
     return time.DateTime(date: shifted, hour: (rest / 3600).to(u8), minute: (rest % 3600 / 60).to(u8), second: (rest % 60).to(u8), nanosecond: c.nanosecond)
 }
@@ -292,7 +292,7 @@ pub utc :: fn(d: Datetime) -> ?time.DateTime {
 /// afterwards.
 #invalidates(d)
 pub deinit :: fn(d: ^Document) {
-    d.arena.deinit()
+    d.arena.deinit();
     d.root = .Table(empty_slice(Entry))
 }
 
@@ -301,78 +301,78 @@ pub deinit :: fn(d: ^Document) {
 // ---------------------------------------------------------------------------------
 
 // How a table came to be, which decides how it may still be extended.
-Kind :: union {
+Kind :: enum {
     // Named by a header as a parent of another table (`a` in `[a.b]`): a header may
     // still define it, once.
-    Implicit
+    Implicit,
     // Defined by a header or as an element of an array of tables.
-    Header
+    Header,
     // Made by a dotted key (`a` in `a.b = 1`): more dotted keys may extend it, in the same
     // table, and headers may define tables below it.
-    Dotted
+    Dotted,
     // An inline table, or a table inside one: complete.
-    Inline
+    Inline,
 }
 
 Table :: struct {
-    id: u32
-    kind: Kind
-    entries: List(Slot)
+    id: u32,
+    kind: Kind,
+    entries: List(Slot),
 }
 
 Slot :: struct {
-    key: string
-    at: usize
-    node: Node
+    key: string,
+    at: usize,
+    node: Node,
 }
 
 Array :: struct {
-    items: List(Node)
+    items: List(Node),
     // Made by `[[header]]`; other arrays are values, which cannot be extended.
-    of_tables: bool
+    of_tables: bool,
 }
 
-Node :: union {
-    Leaf: Value
-    Table: ^Table
-    Array: ^Array
+Node :: enum {
+    Leaf(Value),
+    Table(^Table),
+    Array(^Array),
 }
 
 Key :: struct {
-    name: string
-    at: usize
+    name: string,
+    at: usize,
 }
 
 Parser :: struct {
-    text: string
-    pos: usize = 0
-    max_depth: usize
-    ids: u32 = 0
+    text: string,
+    pos: usize = 0,
+    max_depth: usize,
+    ids: u32 = 0,
     // The index of each key in its table's entries, by table id and key.
-    index: hm.HashMap((u32, string), u32)
+    index: hm.HashMap((u32, string), u32),
 }
 
 fail :: fn(at: usize, what: string) -> Error => .Invalid(at: at, what: what)
 
 new_table :: fn(p: ^Parser, kind: Kind) -> Error!^Table needs Alloc {
-    p.ids += 1
+    p.ids += 1;
     return new(Table(id: p.ids, kind: kind, entries: list(Slot)))
 }
 
 find :: fn(p: ^Parser, t: ^Table, key: string) -> ?^Slot {
-    i := p.index.get((t.id, key)) else return null
+    i := p.index.get((t.id, key)) or return null;
     return &t.entries[i]
 }
 
 add :: fn(p: ^Parser, t: ^Table, key: Key, node: Node) -> Error!() needs Alloc {
-    p.index.put((t.id, key.name), t.entries.len.to(u32))
-    t.entries.push(Slot(key: key.name, at: key.at, node: node))
+    p.index.put((t.id, key.name), t.entries.len.to(u32));
+    t.entries.push(Slot(key: key.name, at: key.at, node: node));
     return
 }
 
 // Marks `t` and every table inside it complete.
 seal :: fn(t: ^Table) {
-    t.kind = .Inline
+    t.kind = .Inline;
     for s in t.entries {
         if .Table(sub) := s.node { seal(sub) }
     }
@@ -384,24 +384,24 @@ seal :: fn(t: ^Table) {
 
 /// Parses the TOML document `text`.
 pub parse :: fn(text: string, max_depth: usize = 512) -> Error!Document needs Alloc {
-    a := arena.new()
-    res: Error!Value = .Bool(false)
+    a := arena.new();
+    res: Error!Value = .Bool(false);
     with a.allocator() {
-        p := Parser(text: text, max_depth: max_depth, index: hm.hash_map((u32, string), u32))
+        p := Parser(text: text, max_depth: max_depth, index: hm.hash_map((u32, string), u32));
         res = parse_document(&p)
     }
-    root := res else e => {
-        a.deinit()
+    root := res or e => {
+        a.deinit();
         return !e
-    }
+    };
     return Document(root: root, arena: a)
 }
 
 parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
-    root := try new_table(p, .Header)
-    current := root
+    root := try new_table(p, .Header);
+    current := root;
     while true {
-        try skip_blank(p)
+        try skip_blank(p);
         if p.pos >= p.text.len { break }
         if p.text[p.pos] is '[' {
             current = try header(p, root)
@@ -416,16 +416,16 @@ parse_document :: fn(p: ^Parser) -> Error!Value needs Alloc {
 // Turns the tree under construction into values.
 freeze :: fn(n: Node) -> Error!Value needs Alloc {
     match n {
-        .Leaf(v) => return v
+        .Leaf(v) => return v,
         .Table(t) => {
-            entries := list(Entry)
-            entries.reserve(t.entries.len)
+            entries := list(Entry);
+            entries.reserve(t.entries.len);
             for s in t.entries { entries.push(Entry(key: s.key, value: try freeze(s.node), at: s.at)) }
             return .Table(entries.items)
         }
         .Array(a) => {
-            items := list(Value)
-            items.reserve(a.items.len)
+            items := list(Value);
+            items.reserve(a.items.len);
             for x in a.items { items.push(try freeze(x)) }
             return .Array(items.items)
         }
@@ -441,34 +441,34 @@ skip_space :: fn(p: ^Parser) {
 // Skips a comment, if one starts here, up to its line break.
 skip_comment :: fn(p: ^Parser) -> Error!() {
     if peek(p) is not '#' { return }
-    t := p.text
-    i := p.pos + 1
+    t := p.text;
+    i := p.pos + 1;
     while i < t.len {
-        c := t[i]
+        c := t[i];
         if c is '\n' { break }
         if c is '\r' and i + 1 < t.len and t[i + 1] is '\n' { break }
         if (c < 0x20 and c is not '\t') or c is 0x7f { return !fail(i, "control character in a comment") }
         if c >= 0x80 {
-            n := utf8_len(t, i)
+            n := utf8_len(t, i);
             if n is 0 { return !fail(i, "invalid UTF-8") }
             i += n
         } else {
             i += 1
         }
     }
-    p.pos = i
+    p.pos = i;
     return
 }
 
 // Consumes a line break: true if there was one.
 newline :: fn(p: ^Parser) -> bool {
-    c := peek(p)
+    c := peek(p);
     if c is '\n' {
-        p.pos += 1
+        p.pos += 1;
         return true
     }
     if c is '\r' and p.pos + 1 < p.text.len and p.text[p.pos + 1] is '\n' {
-        p.pos += 2
+        p.pos += 2;
         return true
     }
     return false
@@ -477,8 +477,8 @@ newline :: fn(p: ^Parser) -> bool {
 // Skips blank lines, comments and the indentation before the next line's content.
 skip_blank :: fn(p: ^Parser) -> Error!() {
     while true {
-        skip_space(p)
-        try skip_comment(p)
+        skip_space(p);
+        try skip_comment(p);
         if not newline(p) { break }
     }
     return
@@ -486,8 +486,8 @@ skip_blank :: fn(p: ^Parser) -> Error!() {
 
 // After a key/value pair or a header: blanks, a comment, then the end of the line.
 end_of_line :: fn(p: ^Parser) -> Error!() {
-    skip_space(p)
-    try skip_comment(p)
+    skip_space(p);
+    try skip_comment(p);
     if p.pos >= p.text.len or newline(p) { return }
     return !fail(p.pos, "expected the end of the line")
 }
@@ -496,11 +496,11 @@ is_bare :: fn(c: u8) -> bool => (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z
 
 // A dotted key, as parts.
 key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
-    parts := list(Key)
+    parts := list(Key);
     while true {
         if parts.len >= p.max_depth { return !.TooDeep(p.pos) }
-        at := p.pos
-        c := peek(p)
+        at := p.pos;
+        c := peek(p);
         name := if c is '"' {
             if p.text[p.pos..].starts_with("\"\"\"") { return !fail(at, "a key cannot be a multi-line string") }
             try basic_string(p)
@@ -511,11 +511,11 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
             while p.pos < p.text.len and is_bare(p.text[p.pos]) { p.pos += 1 }
             if p.pos is at { return !fail(at, "expected a key") }
             p.text[at..p.pos]
-        }
-        parts.push(Key(name: name, at: at))
-        skip_space(p)
+        };
+        parts.push(Key(name: name, at: at));
+        skip_space(p);
         if peek(p) is not '.' { break }
-        p.pos += 1
+        p.pos += 1;
         skip_space(p)
     }
     return parts
@@ -523,51 +523,51 @@ key_path :: fn(p: ^Parser) -> Error!List(Key) needs Alloc {
 
 // `key = value`, added to `t`.
 key_value :: fn(p: ^Parser, t: ^Table, depth: usize) -> Error!() needs Alloc {
-    path := try key_path(p)
+    path := try key_path(p);
     if peek(p) is not '=' { return !fail(p.pos, "expected `=` after a key") }
-    p.pos += 1
-    skip_space(p)
-    node := try value(p, depth + path.len)
-    keys := path.items
-    target := t
+    p.pos += 1;
+    skip_space(p);
+    node := try value(p, depth + path.len);
+    keys := path.items;
+    target := t;
     for k in keys[0..keys.len - 1] {
-        if s := find(p, target, k.name) {
+        if s? := find(p, target, k.name) {
             match s.node {
                 .Table(sub) => {
                     if sub.kind is .Implicit { sub.kind = .Dotted }
                     if sub.kind is not .Dotted { return !fail(k.at, "a dotted key cannot extend a table defined elsewhere") }
                     target = sub
                 }
-                _ => return !fail(k.at, "the key is already defined as a value")
+                _ => return !fail(k.at, "the key is already defined as a value"),
             }
         } else {
-            sub := try new_table(p, .Dotted)
-            try add(p, target, k, .Table(sub))
+            sub := try new_table(p, .Dotted);
+            try add(p, target, k, .Table(sub));
             target = sub
         }
     }
-    last := keys[keys.len - 1]
+    last := keys[keys.len - 1];
     if find(p, target, last.name) is not null { return !fail(last.at, "duplicate key") }
-    try add(p, target, last, node)
+    try add(p, target, last, node);
     return
 }
 
 // `[a.b]` or `[[a.b]]`: the table that the following keys go into.
 header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
-    many := p.pos + 1 < p.text.len and p.text[p.pos + 1] is '['
-    p.pos += if many { 2 } else { 1 }
-    skip_space(p)
-    path := try key_path(p)
+    many := p.pos + 1 < p.text.len and p.text[p.pos + 1] is '[';
+    p.pos += if many { 2 } else { 1 };
+    skip_space(p);
+    path := try key_path(p);
     if peek(p) is not ']' { return !fail(p.pos, "expected `]` after a table name") }
-    p.pos += 1
+    p.pos += 1;
     if many {
         if peek(p) is not ']' { return !fail(p.pos, "expected `]]` after the name of an array of tables") }
         p.pos += 1
     }
-    keys := path.items
-    t := root
+    keys := path.items;
+    t := root;
     for k in keys[0..keys.len - 1] {
-        if s := find(p, t, k.name) {
+        if s? := find(p, t, k.name) {
             match s.node {
                 .Table(sub) => {
                     if sub.kind is .Inline { return !fail(k.at, "an inline table cannot be extended") }
@@ -576,72 +576,72 @@ header :: fn(p: ^Parser, root: ^Table) -> Error!^Table needs Alloc {
                 .Array(a) => {
                     if not a.of_tables { return !fail(k.at, "an array value cannot be extended") }
                     t = match a.items[a.items.len - 1] {
-                        .Table(sub) => sub
-                        _ => trap("an array of tables holds tables")
+                        .Table(sub) => sub,
+                        _ => trap("an array of tables holds tables"),
                     }
                 }
-                .Leaf(_) => return !fail(k.at, "the key is already defined as a value")
+                .Leaf(_) => return !fail(k.at, "the key is already defined as a value"),
             }
         } else {
-            sub := try new_table(p, .Implicit)
-            try add(p, t, k, .Table(sub))
+            sub := try new_table(p, .Implicit);
+            try add(p, t, k, .Table(sub));
             t = sub
         }
     }
-    last := keys[keys.len - 1]
-    existing := find(p, t, last.name)
+    last := keys[keys.len - 1];
+    existing := find(p, t, last.name);
     if many {
-        a := if s := existing {
+        a := if s? := existing {
             match s.node {
                 .Array(a) => {
                     if not a.of_tables { return !fail(last.at, "an array value cannot be extended") }
                     a
                 }
-                _ => return !fail(last.at, "the key is already defined")
+                _ => return !fail(last.at, "the key is already defined"),
             }
         } else {
-            a := new(Array(items: list(Node), of_tables: true))
-            try add(p, t, last, .Array(a))
+            a := new(Array(items: list(Node), of_tables: true));
+            try add(p, t, last, .Array(a));
             a
-        }
-        sub := try new_table(p, .Header)
-        a.items.push(.Table(sub))
+        };
+        sub := try new_table(p, .Header);
+        a.items.push(.Table(sub));
         return sub
     }
-    if s := existing {
+    if s? := existing {
         if .Table(sub) := s.node and sub.kind is .Implicit {
-            sub.kind = .Header
-            s.at = last.at
+            sub.kind = .Header;
+            s.at = last.at;
             return sub
         }
         return !fail(last.at, "the table is already defined")
     }
-    sub := try new_table(p, .Header)
-    try add(p, t, last, .Table(sub))
+    sub := try new_table(p, .Header);
+    try add(p, t, last, .Table(sub));
     return sub
 }
 
 value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
     if depth >= p.max_depth { return !.TooDeep(p.pos) }
-    t := p.text
-    rest := t[p.pos..]
-    c := peek(p)
+    t := p.text;
+    rest := t[p.pos..];
+    c := peek(p);
     if c is '"' {
-        s := if rest.starts_with("\"\"\"") { try multiline_basic(p) } else { try basic_string(p) }
+        s := if rest.starts_with("\"\"\"") { try multiline_basic(p) } else { try basic_string(p) };
         return .Leaf(.String(s))
     }
     if c is '\'' {
-        s := if rest.starts_with("'''") { try multiline_literal(p) } else { try literal_string(p) }
+        s := if rest.starts_with("'''") { try multiline_literal(p) } else { try literal_string(p) };
         return .Leaf(.String(s))
     }
     if c is '[' { return try array(p, depth) }
     if c is '{' { return try inline_table(p, depth) }
     if rest.starts_with("true") {
-        p.pos += 4
+        p.pos += 4;
         return .Leaf(.Bool(true))
     }
     if rest.starts_with("false") {
-        p.pos += 5
+        p.pos += 5;
         return .Leaf(.Bool(false))
     }
     if is_digit(c) and ((digits(t, p.pos, 4) is not null and t.get(p.pos + 4) is '-') or (digits(t, p.pos, 2) is not null and t.get(p.pos + 2) is ':')) {
@@ -653,42 +653,42 @@ value :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
 }
 
 array :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
-    p.pos += 1
-    a := new(Array(items: list(Node), of_tables: false))
+    p.pos += 1;
+    a := new(Array(items: list(Node), of_tables: false));
     while true {
-        try skip_blank(p)
+        try skip_blank(p);
         if peek(p) is ']' { break }
-        a.items.push(try value(p, depth + 1))
-        try skip_blank(p)
-        c := peek(p)
+        a.items.push(try value(p, depth + 1));
+        try skip_blank(p);
+        c := peek(p);
         if c is ',' {
             p.pos += 1
         } else if c is not ']' {
             return !fail(p.pos, "expected `,` or `]` in an array")
         }
     }
-    p.pos += 1
+    p.pos += 1;
     return .Array(a)
 }
 
 inline_table :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
-    p.pos += 1
-    t := try new_table(p, .Dotted)
-    skip_space(p)
+    p.pos += 1;
+    t := try new_table(p, .Dotted);
+    skip_space(p);
     if peek(p) is '}' {
         p.pos += 1
     } else {
         while true {
-            skip_space(p)
-            try key_value(p, t, depth + 1)
-            skip_space(p)
-            c := peek(p)
-            p.pos += 1
+            skip_space(p);
+            try key_value(p, t, depth + 1);
+            skip_space(p);
+            c := peek(p);
+            p.pos += 1;
             if c is '}' { break }
             if c is not ',' { return !fail(p.pos - 1, "expected `,` or `}` in an inline table") }
         }
     }
-    seal(t)
+    seal(t);
     return .Table(t)
 }
 
@@ -698,19 +698,19 @@ inline_table :: fn(p: ^Parser, depth: usize) -> Error!Node needs Alloc {
 
 // The length of the well-formed UTF-8 sequence at `i` (Unicode Table 3-7), or 0.
 utf8_len :: fn(t: string, i: usize) -> usize {
-    c := t[i]
+    c := t[i];
     if c < 0x80 { return 1 }
-    n: usize = 0
-    lo: u8 = 0x80
-    hi: u8 = 0xBF
+    n: usize = 0;
+    lo: u8 = 0x80;
+    hi: u8 = 0xBF;
     if c >= 0xC2 and c <= 0xDF {
         n = 2
     } else if c >= 0xE0 and c <= 0xEF {
-        n = 3
+        n = 3;
         if c is 0xE0 { lo = 0xA0 }
         if c is 0xED { hi = 0x9F }
     } else if c >= 0xF0 and c <= 0xF4 {
-        n = 4
+        n = 4;
         if c is 0xF0 { lo = 0x90 }
         if c is 0xF4 { hi = 0x8F }
     } else {
@@ -726,53 +726,53 @@ utf8_len :: fn(t: string, i: usize) -> usize {
 
 // Appends the character at `p.pos` of a string to `out`, checking it.
 string_char :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
-    t := p.text
-    c := t[p.pos]
+    t := p.text;
+    c := t[p.pos];
     if (c < 0x20 and c is not '\t') or c is 0x7f { return !fail(p.pos, "control characters must be escaped in a string") }
     if c < 0x80 {
-        out.push(c)
-        p.pos += 1
+        out.push(c);
+        p.pos += 1;
         return
     }
-    n := utf8_len(t, p.pos)
+    n := utf8_len(t, p.pos);
     if n is 0 { return !fail(p.pos, "invalid UTF-8") }
-    out.extend(t[p.pos..p.pos + n])
-    p.pos += n
+    out.extend(t[p.pos..p.pos + n]);
+    p.pos += n;
     return
 }
 
 // The escape sequence at `p.pos` (a backslash), appended to `out`.
 escape :: fn(p: ^Parser, out: ^List(u8)) -> Error!() needs Alloc {
-    t := p.text
-    at := p.pos
-    e := t.get(at + 1) else return !fail(at, "unterminated string")
+    t := p.text;
+    at := p.pos;
+    e := t.get(at + 1) or return !fail(at, "unterminated string");
     single: u8 = match e {
-        'b' => 8
-        't' => '\t'
-        'n' => '\n'
-        'f' => 12
-        'r' => '\r'
-        '"' => '"'
-        '\\' => '\\'
-        _ => 0
-    }
+        'b' => 8,
+        't' => '\t',
+        'n' => '\n',
+        'f' => 12,
+        'r' => '\r',
+        '"' => '"',
+        '\\' => '\\',
+        _ => 0,
+    };
     if single is not 0 {
-        out.push(single)
-        p.pos += 2
+        out.push(single);
+        p.pos += 2;
         return
     }
     if e is not 'u' and e is not 'U' { return !fail(at, "invalid escape sequence") }
-    n: usize = if e is 'u' { 4 } else { 8 }
-    cp: u32 = 0
+    n: usize = if e is 'u' { 4 } else { 8 };
+    cp: u32 = 0;
     for k in 0..n {
-        d := hex_value(t.get(at + 2 + k) else 'x')
+        d := hex_value(t.get(at + 2 + k) or 'x');
         if d is 255 { return !fail(at, "invalid escape sequence") }
         if cp > 0x10FFFF { return !fail(at, "the escape is not a Unicode scalar value") }
         cp = cp * 16 + d
     }
     if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) { return !fail(at, "the escape is not a Unicode scalar value") }
-    unicode.append_rune(out, cp)
-    p.pos = at + 2 + n
+    unicode.append_rune(out, cp);
+    p.pos = at + 2 + n;
     return
 }
 
@@ -784,38 +784,38 @@ hex_value :: fn(c: u8) -> u32 {
 }
 
 basic_string :: fn(p: ^Parser) -> Error!string needs Alloc {
-    start := p.pos
-    p.pos += 1
-    out := list(u8)
+    start := p.pos;
+    p.pos += 1;
+    out := list(u8);
     while true {
-        c := peek(p)
+        c := peek(p);
         if p.pos >= p.text.len or c is '\n' or c is '\r' { return !fail(start, "unterminated string") }
         if c is '"' { break }
         if c is '\\' { try escape(p, &out) } else { try string_char(p, &out) }
     }
-    p.pos += 1
+    p.pos += 1;
     return out.items
 }
 
 literal_string :: fn(p: ^Parser) -> Error!string needs Alloc {
-    start := p.pos
-    p.pos += 1
-    out := list(u8)
+    start := p.pos;
+    p.pos += 1;
+    out := list(u8);
     while true {
-        c := peek(p)
+        c := peek(p);
         if p.pos >= p.text.len or c is '\n' or c is '\r' { return !fail(start, "unterminated string") }
         if c is '\'' { break }
         try string_char(p, &out)
     }
-    p.pos += 1
+    p.pos += 1;
     return out.items
 }
 
 // The closing delimiter of a multi-line string, if `p.pos` is at one: three to five
 // quotes, of which those beyond three are content. Returns the number of content quotes.
 closing :: fn(p: ^Parser, q: u8) -> Error!?usize {
-    t := p.text
-    n: usize = 0
+    t := p.text;
+    n: usize = 0;
     while p.pos + n < t.len and t[p.pos + n] is q { n += 1 }
     if n < 3 { return null }
     if n > 5 { return !fail(p.pos + 5, "too many quotes at the end of a multi-line string") }
@@ -823,37 +823,37 @@ closing :: fn(p: ^Parser, q: u8) -> Error!?usize {
 }
 
 multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
-    start := p.pos
-    p.pos += 3
-    _ = newline(p)
-    out := list(u8)
+    start := p.pos;
+    p.pos += 3;
+    _ = newline(p);
+    out := list(u8);
     while true {
         if p.pos >= p.text.len { return !fail(start, "unterminated string") }
-        c := p.text[p.pos]
+        c := p.text[p.pos];
         if c is '"' {
-            if extra := try closing(p, '"') {
+            if extra? := try closing(p, '"') {
                 for _ in 0..extra { out.push('"') }
-                p.pos += 3 + extra
+                p.pos += 3 + extra;
                 break
             }
-            out.push('"')
+            out.push('"');
             p.pos += 1
         } else if newline(p) {
             out.push('\n')
         } else if c is '\\' {
             // A backslash at the end of a line removes the line break and the blanks
             // after it.
-            i := p.pos + 1
+            i := p.pos + 1;
             while i < p.text.len and (p.text[i] is ' ' or p.text[i] is '\t') { i += 1 }
-            p2 := p.pos
-            p.pos = i
+            p2 := p.pos;
+            p.pos = i;
             if newline(p) {
                 while true {
-                    skip_space(p)
+                    skip_space(p);
                     if not newline(p) { break }
                 }
             } else {
-                p.pos = p2
+                p.pos = p2;
                 try escape(p, &out)
             }
         } else {
@@ -864,20 +864,20 @@ multiline_basic :: fn(p: ^Parser) -> Error!string needs Alloc {
 }
 
 multiline_literal :: fn(p: ^Parser) -> Error!string needs Alloc {
-    start := p.pos
-    p.pos += 3
-    _ = newline(p)
-    out := list(u8)
+    start := p.pos;
+    p.pos += 3;
+    _ = newline(p);
+    out := list(u8);
     while true {
         if p.pos >= p.text.len { return !fail(start, "unterminated string") }
-        c := p.text[p.pos]
+        c := p.text[p.pos];
         if c is '\'' {
-            if extra := try closing(p, '\'') {
+            if extra? := try closing(p, '\'') {
                 for _ in 0..extra { out.push('\'') }
-                p.pos += 3 + extra
+                p.pos += 3 + extra;
                 break
             }
-            out.push('\'')
+            out.push('\'');
             p.pos += 1
         } else if newline(p) {
             out.push('\n')
@@ -897,9 +897,9 @@ is_digit :: fn(c: u8) -> bool => c >= '0' and c <= '9'
 // The `n` decimal digits at `at`, as a number, if there are `n` digits there.
 digits :: fn(t: string, at: usize, n: usize) -> ?u32 {
     if at + n > t.len { return null }
-    v: u32 = 0
+    v: u32 = 0;
     for k in 0..n {
-        c := t[at + k]
+        c := t[at + k];
         if not is_digit(c) { return null }
         v = v * 10 + u32(c - '0')
     }
@@ -909,95 +909,95 @@ digits :: fn(t: string, at: usize, n: usize) -> ?u32 {
 // Digits of base `base`, with single underscores between them, from `p.pos`. Returns
 // the number of digits.
 digit_run :: fn(p: ^Parser, base: u32) -> Error!usize {
-    t := p.text
-    n: usize = 0
+    t := p.text;
+    n: usize = 0;
     while p.pos < t.len {
-        c := t[p.pos]
+        c := t[p.pos];
         if c is '_' {
             if n is 0 or p.pos + 1 >= t.len or hex_value(t[p.pos + 1]) >= base { return !fail(p.pos, "an underscore must be between digits") }
-            p.pos += 1
+            p.pos += 1;
             continue
         }
         if hex_value(c) >= base { break }
-        n += 1
+        n += 1;
         p.pos += 1
     }
     return n
 }
 
 number :: fn(p: ^Parser) -> Error!Value {
-    t := p.text
-    start := p.pos
-    signed := t[p.pos] is '+' or t[p.pos] is '-'
+    t := p.text;
+    start := p.pos;
+    signed := t[p.pos] is '+' or t[p.pos] is '-';
     if signed { p.pos += 1 }
-    rest := t[p.pos..]
+    rest := t[p.pos..];
     if rest.starts_with("inf") or rest.starts_with("nan") {
-        p.pos += 3
-        x := str.parse_float(f64, t[start..p.pos]) else return !fail(start, "invalid float")
+        p.pos += 3;
+        x := str.parse_float(f64, t[start..p.pos]) or return !fail(start, "invalid float");
         return .Float(x)
     }
     if not signed and rest.len > 1 and rest[0] is '0' and (rest[1] is 'x' or rest[1] is 'o' or rest[1] is 'b') {
-        base: u32 = if rest[1] is 'x' { 16 } else if rest[1] is 'o' { 8 } else { 2 }
-        p.pos += 2
-        from := p.pos
+        base: u32 = if rest[1] is 'x' { 16 } else if rest[1] is 'o' { 8 } else { 2 };
+        p.pos += 2;
+        from := p.pos;
         if p.pos < t.len and t[p.pos] is '_' { return !fail(p.pos, "an underscore must be between digits") }
         if try digit_run(p, base) is 0 { return !fail(from, "expected a digit") }
-        v: i64 = 0
+        v: i64 = 0;
         for c in t[from..p.pos] {
             if c is '_' { continue }
-            v = (v *? i64(base) +? i64(hex_value(c))) else return !fail(start, "the integer does not fit in 64 bits")
+            v = (v *? i64(base) +? i64(hex_value(c))) or return !fail(start, "the integer does not fit in 64 bits")
         }
         return .Integer(v)
     }
     if not is_digit(peek(p)) { return !fail(p.pos, "expected a digit") }
-    int_start := p.pos
-    _ = try digit_run(p, 10)
+    int_start := p.pos;
+    _ = try digit_run(p, 10);
     if t[int_start] is '0' and p.pos - int_start > 1 { return !fail(int_start, "a number cannot have leading zeros") }
-    float := false
+    float := false;
     if peek(p) is '.' {
-        float = true
-        p.pos += 1
+        float = true;
+        p.pos += 1;
         if not is_digit(peek(p)) { return !fail(p.pos, "expected a digit after the decimal point") }
         _ = try digit_run(p, 10)
     }
     if peek(p) is 'e' or peek(p) is 'E' {
-        float = true
-        p.pos += 1
+        float = true;
+        p.pos += 1;
         if peek(p) is '+' or peek(p) is '-' { p.pos += 1 }
         if not is_digit(peek(p)) { return !fail(p.pos, "expected a digit in the exponent") }
         _ = try digit_run(p, 10)
     }
     if float {
-        x := str.parse_float(f64, t[start..p.pos]) else return !fail(start, "invalid float")
+        x := str.parse_float(f64, t[start..p.pos]) or return !fail(start, "invalid float");
         return .Float(x)
     }
-    negative := t[start] is '-'
-    v: i64 = 0
+    negative := t[start] is '-';
+    v: i64 = 0;
     for c in t[int_start..p.pos] {
         if c is '_' { continue }
-        d := i64(c - '0')
-        v = (if negative { v *? 10 -? d } else { v *? 10 +? d }) else return !fail(start, "the integer does not fit in 64 bits")
+        d := i64(c - '0');
+        v = (if negative { v *? 10 -? d } else { v *? 10 +? d }) or return !fail(start, "the integer does not fit in 64 bits")
     }
     return .Integer(v)
 }
 
 // `HH:MM:SS` with an optional fraction, at `p.pos`.
 clock :: fn(p: ^Parser) -> Error!Time {
-    t := p.text
-    at := p.pos
-    hour := digits(t, at, 2) else return !fail(at, "expected a time as HH:MM:SS")
-    minute := digits(t, at + 3, 2) else return !fail(at, "expected a time as HH:MM:SS")
-    second := digits(t, at + 6, 2) else return !fail(at, "expected a time as HH:MM:SS")
+    t := p.text;
+    at := p.pos;
+    hour := digits(t, at, 2) or return !fail(at, "expected a time as HH:MM:SS");
+    minute := digits(t, at + 3, 2) or return !fail(at, "expected a time as HH:MM:SS");
+    second := digits(t, at + 6, 2) or return !fail(at, "expected a time as HH:MM:SS");
     if t[at + 2] is not ':' or t[at + 5] is not ':' { return !fail(at, "expected a time as HH:MM:SS") }
     if hour > 23 or minute > 59 or second > 59 { return !fail(at, "the time is out of range") }
-    p.pos = at + 8
-    nanos: u32 = 0
+    p.pos = at + 8;
+    nanos: u32 = 0;
     if peek(p) is '.' {
-        p.pos += 1
-        n: usize = 0
+        p.pos += 1;
+        n: usize = 0;
         while is_digit(peek(p)) {
             if n < 9 { nanos = nanos * 10 + u32(t[p.pos] - '0') }
-            n += 1
+            n += 1;
             p.pos += 1
         }
         if n is 0 { return !fail(p.pos, "expected a digit after the decimal point") }
@@ -1007,36 +1007,36 @@ clock :: fn(p: ^Parser) -> Error!Time {
 }
 
 datetime :: fn(p: ^Parser) -> Error!Value {
-    t := p.text
-    at := p.pos
+    t := p.text;
+    at := p.pos;
     if t.get(at + 2) is ':' { return .Datetime(Datetime(clock: try clock(p))) }
-    year := digits(t, at, 4) else return !fail(at, "expected a date as YYYY-MM-DD")
-    month := digits(t, at + 5, 2) else return !fail(at, "expected a date as YYYY-MM-DD")
-    day := digits(t, at + 8, 2) else return !fail(at, "expected a date as YYYY-MM-DD")
+    year := digits(t, at, 4) or return !fail(at, "expected a date as YYYY-MM-DD");
+    month := digits(t, at + 5, 2) or return !fail(at, "expected a date as YYYY-MM-DD");
+    day := digits(t, at + 8, 2) or return !fail(at, "expected a date as YYYY-MM-DD");
     if t[at + 7] is not '-' { return !fail(at, "expected a date as YYYY-MM-DD") }
     if month < 1 or month > 12 or day < 1 { return !fail(at, "the date is not valid") }
-    date := time.Date(year: year.to(i32), month: month.to(u8), day: day.to(u8))
+    date := time.Date(year: year.to(i32), month: month.to(u8), day: day.to(u8));
     if not time.is_valid(date) { return !fail(at, "the date is not valid") }
-    p.pos = at + 10
-    sep := peek(p)
+    p.pos = at + 10;
+    sep := peek(p);
     if not (sep is 'T' or sep is 't' or (sep is ' ' and digits(t, p.pos + 1, 2) is not null and t.get(p.pos + 3) is ':')) {
         return .Datetime(Datetime(date: date))
     }
-    p.pos += 1
-    c := try clock(p)
-    z := peek(p)
+    p.pos += 1;
+    c := try clock(p);
+    z := peek(p);
     if z is 'Z' or z is 'z' {
-        p.pos += 1
+        p.pos += 1;
         return .Datetime(Datetime(date: date, clock: c, offset: 0))
     }
     if z is '+' or z is '-' {
-        o := p.pos
-        hours := digits(t, o + 1, 2) else return !fail(o, "expected an offset as +HH:MM")
-        minutes := digits(t, o + 4, 2) else return !fail(o, "expected an offset as +HH:MM")
+        o := p.pos;
+        hours := digits(t, o + 1, 2) or return !fail(o, "expected an offset as +HH:MM");
+        minutes := digits(t, o + 4, 2) or return !fail(o, "expected an offset as +HH:MM");
         if t[o + 3] is not ':' { return !fail(o, "expected an offset as +HH:MM") }
         if hours > 23 or minutes > 59 { return !fail(o, "the offset is out of range") }
-        off := (hours * 60 + minutes).to(i16)
-        p.pos = o + 6
+        off := (hours * 60 + minutes).to(i16);
+        p.pos = o + 6;
         return .Datetime(Datetime(date: date, clock: c, offset: if z is '-' { -off } else { off }))
     }
     return .Datetime(Datetime(date: date, clock: c))
@@ -1048,21 +1048,21 @@ datetime :: fn(p: ^Parser) -> Error!Value {
 
 // The keys from the root to a table, innermost first.
 Path :: struct {
-    key: string
-    parent: ?^const Path
+    key: string,
+    parent: ?^const Path,
 }
 
 /// Appends `table` to `out` as a TOML document.
 pub write :: fn(out: ^List(u8), table: []Entry) needs Alloc {
-    write_table(out, table, null)
+    write_table(out, table, null);
     return
 }
 
 // Whether `v` is written as a section of its own rather than after `key =`.
 is_section :: fn(v: Value) -> bool => match v {
-    .Table(_) => true
-    .Array(items) => items.len > 0 and all_tables(items)
-    _ => false
+    .Table(_) => true,
+    .Array(items) => items.len > 0 and all_tables(items),
+    _ => false,
 }
 
 all_tables :: fn(items: []Value) -> bool {
@@ -1075,29 +1075,29 @@ all_tables :: fn(items: []Value) -> bool {
 write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Alloc {
     for e in entries {
         if is_section(e.value) { continue }
-        write_key(out, e.key)
-        out.extend(" = ")
-        write_value(out, e.value)
+        write_key(out, e.key);
+        out.extend(" = ");
+        write_value(out, e.value);
         out.push('\n')
     }
     for e in entries {
-        here := Path(key: e.key, parent: path)
+        here := Path(key: e.key, parent: path);
         match e.value {
             .Table(sub) => {
                 if out.len > 0 { out.push('\n') }
-                out.push('[')
-                write_path(out, &here)
-                out.extend("]\n")
+                out.push('[');
+                write_path(out, &here);
+                out.extend("]\n");
                 write_table(out, sub, &here)
             }
             .Array(items) => {
                 if not is_section(e.value) { continue }
                 for x in items {
                     if out.len > 0 { out.push('\n') }
-                    out.extend("[[")
-                    write_path(out, &here)
-                    out.extend("]]\n")
-                    write_table(out, x.as_table() else empty_slice(Entry), &here)
+                    out.extend("[[");
+                    write_path(out, &here);
+                    out.extend("]]\n");
+                    write_table(out, x.as_table() or empty_slice(Entry), &here)
                 }
             }
             _ => {}
@@ -1107,16 +1107,16 @@ write_table :: fn(out: ^List(u8), entries: []Entry, path: ?^const Path) needs Al
 }
 
 write_path :: fn(out: ^List(u8), path: ^const Path) needs Alloc {
-    if parent := path.parent {
-        write_path(out, parent)
+    if parent? := path.parent {
+        write_path(out, parent);
         out.push('.')
     }
-    write_key(out, path.key)
+    write_key(out, path.key);
     return
 }
 
 write_key :: fn(out: ^List(u8), key: string) needs Alloc {
-    bare := key.len > 0
+    bare := key.len > 0;
     for c in key {
         if not is_bare(c) { bare = false }
     }
@@ -1125,58 +1125,58 @@ write_key :: fn(out: ^List(u8), key: string) needs Alloc {
 }
 
 write_string :: fn(out: ^List(u8), s: string) needs Alloc {
-    out.push('"')
-    i: usize = 0
+    out.push('"');
+    i: usize = 0;
     while i < s.len {
-        c := s[i]
+        c := s[i];
         if c >= 0x80 {
-            n := utf8_len(s, i)
+            n := utf8_len(s, i);
             if n is 0 {
-                out.extend("\u{fffd}")
+                out.extend("\u{fffd}");
                 i += 1
             } else {
-                out.extend(s[i..i + n])
+                out.extend(s[i..i + n]);
                 i += n
             }
             continue
         }
-        i += 1
+        i += 1;
         match c {
-            '"' => out.extend("\\\"")
-            '\\' => out.extend("\\\\")
-            '\n' => out.extend("\\n")
-            '\t' => out.extend("\\t")
-            '\r' => out.extend("\\r")
+            '"' => out.extend("\\\""),
+            '\\' => out.extend("\\\\"),
+            '\n' => out.extend("\\n"),
+            '\t' => out.extend("\\t"),
+            '\r' => out.extend("\\r"),
             _ => if c < 0x20 or c is 0x7f { out.write("\\u{:04x}", c) } else { out.push(c) }
         }
     }
-    out.push('"')
+    out.push('"');
     return
 }
 
 write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
     match v {
-        .String(s) => write_string(out, s)
-        .Integer(n) => out.write("{}", n)
+        .String(s) => write_string(out, s),
+        .Integer(n) => out.write("{}", n),
         .Float(x) => {
             if x.is_nan() {
                 out.extend("nan")
             } else if x.is_inf() {
                 out.extend(if x < 0.0 { "-inf" } else { "inf" })
             } else {
-                start := out.len
-                out.write("{}", x)
-                plain := true
+                start := out.len;
+                out.write("{}", x);
+                plain := true;
                 for c in out[start..] {
                     if c is '.' or c is 'e' { plain = false }
                 }
                 if plain { out.extend(".0") }
             }
         }
-        .Bool(b) => out.extend(if b { "true" } else { "false" })
-        .Datetime(d) => write_datetime(out, d)
+        .Bool(b) => out.extend(if b { "true" } else { "false" }),
+        .Datetime(d) => write_datetime(out, d),
         .Array(items) => {
-            out.push('[')
+            out.push('[');
             for i, x in enumerate(items) {
                 if i > 0 { out.extend(", ") }
                 write_value(out, x)
@@ -1185,14 +1185,14 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
         }
         .Table(entries) => {
             if entries.len is 0 {
-                out.extend("{}")
+                out.extend("{}");
                 return
             }
-            out.extend("{ ")
+            out.extend("{ ");
             for i, e in enumerate(entries) {
                 if i > 0 { out.extend(", ") }
-                write_key(out, e.key)
-                out.extend(" = ")
+                write_key(out, e.key);
+                out.extend(" = ");
                 write_value(out, e.value)
             }
             out.extend(" }")
@@ -1202,32 +1202,32 @@ write_value :: fn(out: ^List(u8), v: Value) needs Alloc {
 }
 
 write_datetime :: fn(out: ^List(u8), d: Datetime) needs Alloc {
-    if date := d.date {
-        out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day)
+    if date? := d.date {
+        out.write("{:04}-{:02}-{:02}", date.year, date.month, date.day);
         if d.clock is not null { out.push('T') }
     }
-    if c := d.clock {
-        out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second)
+    if c? := d.clock {
+        out.write("{:02}:{:02}:{:02}", c.hour, c.minute, c.second);
         if c.nanosecond > 0 {
-            frac := c.nanosecond
-            width: usize = 9
+            frac := c.nanosecond;
+            width: usize = 9;
             while frac % 10 is 0 {
-                frac /= 10
+                frac /= 10;
                 width -= 1
             }
-            out.push('.')
-            buf: [9]u8 = ---
+            out.push('.');
+            buf: [9]u8 = ---;
             for k in 0..width {
-                buf[width - 1 - k] = '0' + (frac % 10).to(u8)
+                buf[width - 1 - k] = '0' + (frac % 10).to(u8);
                 frac /= 10
             }
             out.extend(buf[0..width])
         }
-        if off := d.offset {
+        if off? := d.offset {
             if off is 0 {
                 out.push('Z')
             } else {
-                m := if off < 0 { -i32(off) } else { i32(off) }
+                m := if off < 0 { -i32(off) } else { i32(off) };
                 out.write("{}{:02}:{:02}", if off < 0 { "-" } else { "+" }, m / 60, m % 60)
             }
         }

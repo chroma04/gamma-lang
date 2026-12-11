@@ -2,9 +2,10 @@
 str :: import "std/str"
 
 main :: fn() needs Out {
-    store: [32]u8 = ---
-    b := str.builder(store[..])
-    b.write("literal")
-    b.write(" {}", 7)
+    store: [32]u8 = ---;
+    b := str.builder(store[..]);
+    b.write("literal");
+    b.write(" {}", 7);
     print("{}\n", b.str())
 }
+// syntax: revised

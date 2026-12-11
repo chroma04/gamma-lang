@@ -20,127 +20,128 @@ RAW_PANGRAMS :: [_]u8(
 
 // Text with repeats, and bytes from a xorshift generator (incompressible).
 sample :: fn(n: usize, noisy: bool) -> List(u8) needs Alloc {
-    out := list(u8)
-    words := [_]string("alpha ", "beta ", "gamma ", "delta\n", "epsilon ", "zeta ")
-    x: u32 = 2463534242
+    out := list(u8);
+    words := [_]string("alpha ", "beta ", "gamma ", "delta\n", "epsilon ", "zeta ");
+    x: u32 = 2463534242;
     while out.items.len < n {
-        x ~= x <<% 13
-        x ~= x >> 17
-        x ~= x <<% 5
+        x ~= x <<% 13;
+        x ~= x >> 17;
+        x ~= x <<% 5;
         if noisy {
             out.push(x.wrap(u8))
         } else {
             out.extend(words[usize(x % 6)])
         }
     }
-    out.truncate(n)
+    out.truncate(n);
     return out
 }
 
 roundtrip :: fn(name: string, data: []const u8) needs Alloc + Out {
-    print("{} ({} bytes):", name, data.len)
+    print("{} ({} bytes):", name, data.len);
     for level in [_]u8(0, 1, 4, 6, 9) {
-        packed := list(u8)
-        defer packed.deinit()
-        compress.deflate(data, &packed, level)
-        back := list(u8)
-        defer back.deinit()
-        used := compress.inflate(packed.items, &back)!
-        z := list(u8)
-        defer z.deinit()
-        compress.zlib_compress(data, &z, level)
-        zback := list(u8)
-        defer zback.deinit()
-        compress.zlib_decompress(z.items, &zback)!
-        good := back.items is data and used is packed.items.len and zback.items is data
+        packed := list(u8);
+        defer packed.deinit();
+        compress.deflate(data, &packed, level);
+        back := list(u8);
+        defer back.deinit();
+        used := compress.inflate(packed.items, &back)!;
+        z := list(u8);
+        defer z.deinit();
+        compress.zlib_compress(data, &z, level);
+        zback := list(u8);
+        defer zback.deinit();
+        compress.zlib_decompress(z.items, &zback)!;
+        good := back.items is data and used is packed.items.len and zback.items is data;
         print(" {}{}", packed.items.len, if good { "" } else { "!" })
     }
     print("\n")
 }
 
 main :: fn() needs Alloc + Out {
-    print("adler32 {:x} {:x} {:x}\n", adler32.checksum(""), adler32.checksum("Wikipedia"), adler32.checksum("abc"))
-    long := sample(20000, true)
-    defer long.deinit()
-    a := adler32.init()
-    a.update(long.items[0..7000])
-    a.update(long.items[7000..])
-    print("adler32 in pieces {}\n", a.final() is adler32.checksum(long.items))
+    print("adler32 {:x} {:x} {:x}\n", adler32.checksum(""), adler32.checksum("Wikipedia"), adler32.checksum("abc"));
+    long := sample(20000, true);
+    defer long.deinit();
+    a := adler32.init();
+    a.update(long.items[0..7000]);
+    a.update(long.items[7000..]);
+    print("adler32 in pieces {}\n", a.final() is adler32.checksum(long.items));
 
-    out := list(u8)
-    defer out.deinit()
-    compress.zlib_decompress(ZLIB_HELLO[..], &out)!
-    print("zlib: {:q}\n", out.items)
-    out.clear()
-    trailing := list(u8)
-    defer trailing.deinit()
-    trailing.extend(RAW_ABC[..])
-    trailing.extend("rest")
-    print("raw: used {} of {}", compress.inflate(trailing.items, &out)!, trailing.items.len)
-    print(" {:q}\n", out.items)
-    out.clear()
-    _ = compress.inflate(RAW_PANGRAMS[..], &out)!
-    print("dynamic: {:q}\n", out.items)
-    out.clear()
-    compress.gzip_decompress(GZIP_NAMED[..], &out)!
-    print("gzip with a name: {:q}\n", out.items)
+    out := list(u8);
+    defer out.deinit();
+    compress.zlib_decompress(ZLIB_HELLO[..], &out)!;
+    print("zlib: {:q}\n", out.items);
+    out.clear();
+    trailing := list(u8);
+    defer trailing.deinit();
+    trailing.extend(RAW_ABC[..]);
+    trailing.extend("rest");
+    print("raw: used {} of {}", compress.inflate(trailing.items, &out)!, trailing.items.len);
+    print(" {:q}\n", out.items);
+    out.clear();
+    _ = compress.inflate(RAW_PANGRAMS[..], &out)!;
+    print("dynamic: {:q}\n", out.items);
+    out.clear();
+    compress.gzip_decompress(GZIP_NAMED[..], &out)!;
+    print("gzip with a name: {:q}\n", out.items);
 
-    print("round trips, compressed sizes at levels 0 1 4 6 9\n")
-    roundtrip("empty", "")
-    roundtrip("one byte", "x")
-    zeros: [3000]u8 = [3000]u8(fill: 0)
-    roundtrip("zeros", zeros[..])
-    text := sample(30000, false)
-    defer text.deinit()
-    roundtrip("text", text.items)
-    noise := sample(70000, true)
-    defer noise.deinit()
-    roundtrip("noise", noise.items)
+    print("round trips, compressed sizes at levels 0 1 4 6 9\n");
+    roundtrip("empty", "");
+    roundtrip("one byte", "x");
+    zeros: [3000]u8 = [3000]u8(fill: 0);
+    roundtrip("zeros", zeros[..]);
+    text := sample(30000, false);
+    defer text.deinit();
+    roundtrip("text", text.items);
+    noise := sample(70000, true);
+    defer noise.deinit();
+    roundtrip("noise", noise.items);
 
     // Two members, then zero padding.
-    two := list(u8)
-    defer two.deinit()
-    compress.gzip_compress("first ", &two)
-    compress.gzip_compress(text.items[0..100], &two, 9)
-    two.extend([_]u8(0, 0, 0))
-    out.clear()
-    compress.gzip_decompress(two.items, &out)!
-    print("two members: {} {}\n", out.items.len, out.items[0..12])
+    two := list(u8);
+    defer two.deinit();
+    compress.gzip_compress("first ", &two);
+    compress.gzip_compress(text.items[0..100], &two, 9);
+    two.extend([_]u8(0, 0, 0));
+    out.clear();
+    compress.gzip_decompress(two.items, &out)!;
+    print("two members: {} {}\n", out.items.len, out.items[0..12]);
 
-    print("errors\n")
-    gz := list(u8)
-    defer gz.deinit()
-    compress.gzip_compress(text.items[0..2000], &gz)
-    print("  empty {}\n", compress.gzip_decompress("", &out))
-    print("  not gzip {}\n", compress.gzip_decompress("PK\x03\x04 not gzip", &out))
-    print("  truncated {}\n", compress.gzip_decompress(gz.items[0..gz.items.len / 2], &out))
-    print("  no trailer {}\n", compress.gzip_decompress(gz.items[0..gz.items.len - 3], &out))
-    bad := list(u8)
-    defer bad.deinit()
-    bad.extend(gz.items)
-    bad.items[bad.items.len - 6] ~= 1
-    print("  crc {}\n", compress.gzip_decompress(bad.items, &out))
-    bad.items[bad.items.len - 6] ~= 1
-    bad.items[bad.items.len - 1] ~= 1
-    print("  size {}\n", compress.gzip_decompress(bad.items, &out))
-    junk := list(u8)
-    defer junk.deinit()
-    junk.extend(GZIP_NAMED[..])
-    junk.extend("xyz")
-    print("  junk after a member {}\n", compress.gzip_decompress(junk.items, &out))
-    print("  reserved flag {}\n", compress.gzip_decompress([_]u8(0x1f, 0x8b, 8, 0x20, 0, 0, 0, 0, 0, 3, 3, 0), &out))
-    print("  too large {}\n", compress.gzip_decompress(gz.items, &out, 1999))
-    out.clear()
-    print("  exactly the limit {}\n", compress.gzip_decompress(gz.items, &out, 2000))
+    print("errors\n");
+    gz := list(u8);
+    defer gz.deinit();
+    compress.gzip_compress(text.items[0..2000], &gz);
+    print("  empty {}\n", compress.gzip_decompress("", &out));
+    print("  not gzip {}\n", compress.gzip_decompress("PK\x03\x04 not gzip", &out));
+    print("  truncated {}\n", compress.gzip_decompress(gz.items[0..gz.items.len / 2], &out));
+    print("  no trailer {}\n", compress.gzip_decompress(gz.items[0..gz.items.len - 3], &out));
+    bad := list(u8);
+    defer bad.deinit();
+    bad.extend(gz.items);
+    bad.items[bad.items.len - 6] ~= 1;
+    print("  crc {}\n", compress.gzip_decompress(bad.items, &out));
+    bad.items[bad.items.len - 6] ~= 1;
+    bad.items[bad.items.len - 1] ~= 1;
+    print("  size {}\n", compress.gzip_decompress(bad.items, &out));
+    junk := list(u8);
+    defer junk.deinit();
+    junk.extend(GZIP_NAMED[..]);
+    junk.extend("xyz");
+    print("  junk after a member {}\n", compress.gzip_decompress(junk.items, &out));
+    print("  reserved flag {}\n", compress.gzip_decompress([_]u8(0x1f, 0x8b, 8, 0x20, 0, 0, 0, 0, 0, 3, 3, 0), &out));
+    print("  too large {}\n", compress.gzip_decompress(gz.items, &out, 1999));
+    out.clear();
+    print("  exactly the limit {}\n", compress.gzip_decompress(gz.items, &out, 2000));
     // A stored block whose length check fails, block type 3, a distance before the start.
-    print("  stored length {}\n", compress.inflate([_]u8(1, 5, 0, 0, 0), &out))
-    print("  block type 3 {}\n", compress.inflate([_]u8(0xff), &out))
-    print("  distance {}\n", compress.inflate([_]u8(0x4b, 0x04, 0x42, 0x00), &out))
-    print("  zlib header {}\n", compress.zlib_decompress([_]u8(0x78, 0x9d, 3, 0), &out))
-    print("  zlib dictionary {}\n", compress.zlib_decompress([_]u8(0x78, 0xbb, 0, 0, 0, 1, 3, 0), &out))
-    zbad := list(u8)
-    defer zbad.deinit()
-    zbad.extend(ZLIB_HELLO[..])
-    zbad.items[zbad.items.len - 1] ~= 0x10
+    print("  stored length {}\n", compress.inflate([_]u8(1, 5, 0, 0, 0), &out));
+    print("  block type 3 {}\n", compress.inflate([_]u8(0xff), &out));
+    print("  distance {}\n", compress.inflate([_]u8(0x4b, 0x04, 0x42, 0x00), &out));
+    print("  zlib header {}\n", compress.zlib_decompress([_]u8(0x78, 0x9d, 3, 0), &out));
+    print("  zlib dictionary {}\n", compress.zlib_decompress([_]u8(0x78, 0xbb, 0, 0, 0, 1, 3, 0), &out));
+    zbad := list(u8);
+    defer zbad.deinit();
+    zbad.extend(ZLIB_HELLO[..]);
+    zbad.items[zbad.items.len - 1] ~= 0x10;
     print("  adler {}\n", compress.zlib_decompress(zbad.items, &out))
 }
+// syntax: revised

@@ -28,48 +28,48 @@
 //! also accepts malformed text (spaces, backslashes) and rewrites it. Host names are not
 //! normalized (lowercase them with `str.to_lower` to compare), and international domain
 //! names are taken as they are written.
-
+// syntax: revised
 ascii :: import "std/ascii"
 
 /// A parsed URL or relative reference. Components that the text does not have are
 /// `null`; `path` is always there, possibly empty.
 pub Url :: struct {
     /// `http` in `http://x`, without the colon.
-    pub scheme: ?string = null
+    pub scheme: ?string = null,
     /// The user information before `@` in the authority (`user:password`).
-    pub user: ?string = null
+    pub user: ?string = null,
     /// The host, for a URL with an authority (`//host`): a name, an IPv4 address, or an
     /// IPv6 address without its brackets (`::1` for `[::1]`). It may be empty (`file:///x`).
-    pub host: ?string = null
+    pub host: ?string = null,
     /// The port after the host, if one is written.
-    pub port: ?u16 = null
+    pub port: ?u16 = null,
     /// The path, `/a/b` or `a/b` or empty.
-    pub path: string = ""
+    pub path: string = "",
     /// The query after `?`, without the `?`.
-    pub query: ?string = null
+    pub query: ?string = null,
     /// The fragment after `#`, without the `#`.
-    pub fragment: ?string = null
+    pub fragment: ?string = null,
 }
 
 /// Why parsing failed, and where: the offset of the offending byte in the text.
-pub ParseError :: union {
+pub ParseError :: enum {
     /// A byte that may not appear there (a space, a control character, a non-ASCII byte,
     /// or one of `"<>\^`{|}`), or a bracket outside an IPv6 host.
-    BadChar: usize
+    BadChar(usize),
     /// A `%` not followed by two hexadecimal digits.
-    BadPercent: usize
+    BadPercent(usize),
     /// A scheme that does not start with a letter or holds a byte other than letters,
     /// digits, `+`, `-` and `.`; also a relative path whose first segment has a colon.
-    BadScheme: usize
+    BadScheme(usize),
     /// A port that is not a decimal number from 0 to 65535.
-    BadPort: usize
+    BadPort(usize),
     /// A bracketed host that is not closed.
-    BadHost: usize
+    BadHost(usize),
 }
 
 /// Why decoding failed: a `%` at this offset not followed by two hexadecimal digits.
-pub DecodeError :: union {
-    BadPercent: usize
+pub DecodeError :: enum {
+    BadPercent(usize),
 }
 
 is_alpha :: ascii.is_alpha
@@ -77,7 +77,7 @@ is_alpha :: ascii.is_alpha
 is_digit :: ascii.is_digit
 
 hex_value :: fn(c: u8) -> ?u8 {
-    d := ascii.digit_value(c) else return null
+    d := ascii.digit_value(c) or return null;
     return if d < 16 { d } else { null }
 }
 
@@ -87,14 +87,14 @@ forbidden :: fn(c: u8) -> bool => c <= ' ' or c >= 0x7f or c in "\"<>\\^`{|}"
 // Checks the bytes of `text[from..to]`: no forbidden byte, `%` followed by two hex digits,
 // and none of the bytes of `also` (which the part may not contain).
 check :: fn(text: string, from, to: usize, also: string) -> ParseError!() {
-    i := from
+    i := from;
     while i < to {
-        c := text[i]
+        c := text[i];
         if forbidden(c) or c in also or c is '[' or c is ']' { return !.BadChar(i) }
         if c is '%' {
             if i + 2 >= to { return !.BadPercent(i) }
             if hex_value(text[i + 1]) is null or hex_value(text[i + 2]) is null { return !.BadPercent(i) }
-            i += 3
+            i += 3;
             continue
         }
         i += 1
@@ -112,41 +112,41 @@ find_any :: fn(text: string, from: usize, stops: string) -> usize {
 
 // Parses the authority `text[from..to]` into `u`.
 authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
-    start := from
+    start := from;
     // The user information ends at the last `@`.
-    at: ?usize = null
+    at: ?usize = null;
     for i in from..to {
         if text[i] is '@' { at = i }
     }
-    if a := at {
-        try check(text, from, a, "")
-        u.user = text[from..a]
+    if a? := at {
+        try check(text, from, a, "");
+        u.user = text[from..a];
         start = a + 1
     }
-    host_end := to
+    host_end := to;
     if start < to and text[start] is '[' {
-        close := find_any(text[0..to], start, "]")
+        close := find_any(text[0..to], start, "]");
         if close >= to { return !.BadHost(start) }
         for i in start + 1..close {
-            c := text[i]
+            c := text[i];
             if not (is_alpha(c) or is_digit(c) or c is ':' or c is '.' or c is '%') { return !.BadChar(i) }
         }
-        u.host = text[start + 1..close]
-        host_end = close + 1
+        u.host = text[start + 1..close];
+        host_end = close + 1;
         if host_end < to and text[host_end] is not ':' { return !.BadChar(host_end) }
     } else {
-        host_end = find_any(text[0..to], start, ":")
-        try check(text, start, host_end, "@")
+        host_end = find_any(text[0..to], start, ":");
+        try check(text, start, host_end, "@");
         u.host = text[start..host_end]
     }
     if host_end < to {
         // `:` and the port; an empty port is allowed and means none.
-        port: u32 = 0
+        port: u32 = 0;
         if host_end + 1 is to { return }
         for i in host_end + 1..to {
-            c := text[i]
+            c := text[i];
             if not is_digit(c) { return !.BadPort(i) }
-            port = port * 10 + u32(c - '0')
+            port = port * 10 + u32(c - '0');
             if port > 65535 { return !.BadPort(host_end + 1) }
         }
         u.port = port.to(u16)
@@ -156,36 +156,36 @@ authority :: fn(u: ^Url, text: string, from, to: usize) -> ParseError!() {
 
 /// Parses a URL or a relative reference.
 pub parse :: fn(text: string) -> ParseError!Url {
-    u := Url()
-    pos: usize = 0
+    u := Url();
+    pos: usize = 0;
     // A scheme is a prefix ending in `:` before any `/`, `?` or `#`.
-    colon := find_any(text, 0, ":/?#")
+    colon := find_any(text, 0, ":/?#");
     if colon < text.len and text[colon] is ':' {
         if colon is 0 or not is_alpha(text[0]) { return !.BadScheme(0) }
         for i in 1..colon {
-            c := text[i]
+            c := text[i];
             if not (is_alpha(c) or is_digit(c) or c is '+' or c is '-' or c is '.') { return !.BadScheme(i) }
         }
-        u.scheme = text[0..colon]
+        u.scheme = text[0..colon];
         pos = colon + 1
     }
     if text[pos..].starts_with("//") {
-        end := find_any(text, pos + 2, "/?#")
-        try authority(&u, text, pos + 2, end)
+        end := find_any(text, pos + 2, "/?#");
+        try authority(&u, text, pos + 2, end);
         pos = end
     }
-    path_end := find_any(text, pos, "?#")
-    try check(text, pos, path_end, "")
-    u.path = text[pos..path_end]
-    pos = path_end
+    path_end := find_any(text, pos, "?#");
+    try check(text, pos, path_end, "");
+    u.path = text[pos..path_end];
+    pos = path_end;
     if pos < text.len and text[pos] is '?' {
-        end := find_any(text, pos + 1, "#")
-        try check(text, pos + 1, end, "")
-        u.query = text[pos + 1..end]
+        end := find_any(text, pos + 1, "#");
+        try check(text, pos + 1, end, "");
+        u.query = text[pos + 1..end];
         pos = end
     }
     if pos < text.len {
-        try check(text, pos + 1, text.len, "#")
+        try check(text, pos + 1, text.len, "#");
         u.fragment = text[pos + 1..]
     }
     return u
@@ -196,19 +196,19 @@ pub parse :: fn(text: string) -> ParseError!Url {
 /// HTML form data (`application/x-www-form-urlencoded`) and most query strings. The
 /// result may be any bytes; check it with `text.valid_utf8` if it must be text.
 pub decode :: fn(s: string, buf: []u8, form: bool = false) -> DecodeError![]u8 {
-    assert(buf.len >= s.len, "url.decode: buffer too small")
-    n: usize = 0
-    i: usize = 0
+    assert(buf.len >= s.len, "url.decode: buffer too small");
+    n: usize = 0;
+    i: usize = 0;
     while i < s.len {
-        c := s[i]
+        c := s[i];
         if c is '%' {
             if i + 2 >= s.len { return !.BadPercent(i) }
-            hi := hex_value(s[i + 1]) else return !.BadPercent(i)
-            lo := hex_value(s[i + 2]) else return !.BadPercent(i)
-            buf[n] = hi << 4 | lo
+            hi := hex_value(s[i + 1]) or return !.BadPercent(i);
+            lo := hex_value(s[i + 2]) or return !.BadPercent(i);
+            buf[n] = hi << 4 | lo;
             i += 3
         } else {
-            buf[n] = if form and c is '+' { ' ' } else { c }
+            buf[n] = if form and c is '+' { ' ' } else { c };
             i += 1
         }
         n += 1
@@ -217,29 +217,29 @@ pub decode :: fn(s: string, buf: []u8, form: bool = false) -> DecodeError![]u8 {
 }
 
 /// Which bytes `encode` leaves as they are.
-pub Encoding :: union {
+pub Encoding :: enum {
     /// Only the unreserved bytes (letters, digits, `-`, `.`, `_`, `~`): for a path segment,
     /// a query key or value, or anything else that must stay one component.
-    Component
+    Component,
     /// The unreserved bytes and `/`: for a whole path.
-    Path
+    Path,
     /// The unreserved bytes, with a space encoded as `+`: for HTML form data and query
     /// strings that `decode(…, form: true)` reads.
-    Form
+    Form,
 }
 
 /// Appends `s` to `out`, percent-encoding every byte that `how` does not keep (with
 /// capital hexadecimal digits, as the RFC recommends).
 pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Alloc {
-    digits :: "0123456789ABCDEF"
+    digits :: "0123456789ABCDEF";
     for c in s {
         if is_alpha(c) or is_digit(c) or c in "-._~" or (c is '/' and how is .Path) {
             out.push(c)
         } else if c is ' ' and how is .Form {
             out.push('+')
         } else {
-            out.push('%')
-            out.push(digits[c >> 4])
+            out.push('%');
+            out.push(digits[c >> 4]);
             out.push(digits[c & 15])
         }
     }
@@ -249,12 +249,12 @@ pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Al
 /// The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with
 /// `decode(…, form: true)`. A pair without `=` has an empty value; empty pairs are skipped.
 pub query_pairs :: fn(query: string) needs Yield((key: string, value: string)) {
-    start: usize = 0
+    start: usize = 0;
     while start <= query.len {
-        end := find_any(query, start, "&")
+        end := find_any(query, start, "&");
         if end > start {
-            part := query[start..end]
-            eq := find_any(part, 0, "=")
+            part := query[start..end];
+            eq := find_any(part, 0, "=");
             yield((key: part[0..eq], value: if eq < part.len { part[eq + 1..] } else { "" }))
         }
         start = end + 1
@@ -264,29 +264,29 @@ pub query_pairs :: fn(query: string) needs Yield((key: string, value: string)) {
 /// Appends the text of `u` to `out`, as RFC 3986 section 5.3 recomposes it. An IPv6 host
 /// gets its brackets back.
 pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
-    if s := u.scheme {
-        out.extend(s)
+    if s? := u.scheme {
+        out.extend(s);
         out.push(':')
     }
-    if h := u.host {
-        out.extend("//")
-        if user := u.user {
-            out.extend(user)
+    if h? := u.host {
+        out.extend("//");
+        if user? := u.user {
+            out.extend(user);
             out.push('@')
         }
-        ipv6 := find_any(h, 0, ":") < h.len
+        ipv6 := find_any(h, 0, ":") < h.len;
         if ipv6 { out.push('[') }
-        out.extend(h)
+        out.extend(h);
         if ipv6 { out.push(']') }
-        if p := u.port { out.write(":{}", p) }
+        if p? := u.port { out.write(":{}", p) }
     }
-    out.extend(u.path)
-    if q := u.query {
-        out.push('?')
+    out.extend(u.path);
+    if q? := u.query {
+        out.push('?');
         out.extend(q)
     }
-    if f := u.fragment {
-        out.push('#')
+    if f? := u.fragment {
+        out.push('#');
         out.extend(f)
     }
     return
@@ -294,10 +294,10 @@ pub write :: fn(out: ^List(u8), u: Url) needs Alloc {
 
 // Appends `path` to `out` with its `.` and `..` segments removed (RFC 3986 5.2.4).
 remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
-    base := out.len
-    i: usize = 0
+    base := out.len;
+    i: usize = 0;
     while i < path.len {
-        rest := path[i..]
+        rest := path[i..];
         if rest.starts_with("../") {
             i += 3
         } else if rest.starts_with("./") {
@@ -305,17 +305,17 @@ remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
         } else if rest.starts_with("/./") {
             i += 2
         } else if rest is "/." {
-            out.push('/')
+            out.push('/');
             i = path.len
         } else if rest.starts_with("/../") or rest is "/.." {
             // Drop the last segment written, and its `/`.
             while out.len > base {
-                c := out[out.len - 1]
-                out.truncate(out.len - 1)
+                c := out[out.len - 1];
+                out.truncate(out.len - 1);
                 if c is '/' { break }
             }
             if rest is "/.." {
-                out.push('/')
+                out.push('/');
                 i = path.len
             } else {
                 i += 3
@@ -324,8 +324,8 @@ remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
             i = path.len
         } else {
             // Move the first segment, with its leading `/` if any.
-            end := find_any(path, i + 1, "/")
-            out.extend(path[i..end])
+            end := find_any(path, i + 1, "/");
+            out.extend(path[i..end]);
             i = end
         }
     }
@@ -338,53 +338,53 @@ remove_dots :: fn(out: ^List(u8), path: string) needs Alloc {
 /// scheme. Dot segments are removed from the result's path. Working space comes from
 /// the current allocator.
 pub resolve :: fn(out: ^List(u8), base, ref: Url) needs Alloc {
-    t := Url()
-    merged := list(u8)
-    defer merged.deinit()
+    t := Url();
+    merged := list(u8);
+    defer merged.deinit();
     if ref.scheme is not null {
-        t = ref
-        t.path = ""
+        t = ref;
+        t.path = "";
         remove_dots(&merged, ref.path)
     } else {
-        t.scheme = base.scheme
+        t.scheme = base.scheme;
         if ref.host is not null {
-            t.user = ref.user
-            t.host = ref.host
-            t.port = ref.port
-            remove_dots(&merged, ref.path)
+            t.user = ref.user;
+            t.host = ref.host;
+            t.port = ref.port;
+            remove_dots(&merged, ref.path);
             t.query = ref.query
         } else {
-            t.user = base.user
-            t.host = base.host
-            t.port = base.port
+            t.user = base.user;
+            t.host = base.host;
+            t.port = base.port;
             if ref.path.len is 0 {
-                merged.extend(base.path)
+                merged.extend(base.path);
                 t.query = if ref.query is not null { ref.query } else { base.query }
             } else {
                 if ref.path.starts_with("/") {
                     remove_dots(&merged, ref.path)
                 } else {
                     // Merge: the base path up to its last `/`, then the reference.
-                    joined := list(u8)
-                    defer joined.deinit()
+                    joined := list(u8);
+                    defer joined.deinit();
                     if base.host is not null and base.path.len is 0 {
                         joined.push('/')
                     } else {
-                        cut: usize = 0
+                        cut: usize = 0;
                         for i in 0..base.path.len {
                             if base.path[i] is '/' { cut = i + 1 }
                         }
                         joined.extend(base.path[0..cut])
                     }
-                    joined.extend(ref.path)
+                    joined.extend(ref.path);
                     remove_dots(&merged, joined.items)
                 }
                 t.query = ref.query
             }
         }
     }
-    t.fragment = ref.fragment
-    t.path = merged.items
-    write(out, t)
+    t.fragment = ref.fragment;
+    t.path = merged.items;
+    write(out, t);
     return
 }

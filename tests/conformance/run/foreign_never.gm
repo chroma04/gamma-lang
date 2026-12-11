@@ -12,7 +12,8 @@ pick :: fn(n: i32) -> i32 needs Sys {
 }
 
 main :: fn() needs Out + Sys {
-    print("{}\n", pick(5))
-    _ = pick(0)
+    print("{}\n", pick(5));
+    _ = pick(0);
     print("not reached\n")
 }
+// syntax: revised

@@ -1,31 +1,31 @@
 // Implicit coercions (§6.4), made explicit as `Coerce` nodes.
-
+// syntax: revised
 /// `e` converted to `target`, or `e` after reporting a mismatch.
 coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
-    tys := &cx.s.tys
-    src := cx.infer.resolve(cx.s, e.ty)
-    target := cx.infer.resolve(cx.s, target0)
+    tys := &cx.s.tys;
+    src := cx.infer.resolve(cx.s, e.ty);
+    target := cx.infer.resolve(cx.s, target0);
     if src is target or tys.is_error(src) or tys.is_error(target) { return e }
     // An array where a `[]const T` is expected is a slice of the whole array (§6.4).
     if .Array(_, a, _) := tys.kind(src) and .Slice(c, b) := tys.kind(target) and c and tys.is_positional_array(src) and cx.infer.unify(tys, a, b) is not !_ {
         return cx.coerce(cx.array_as_slice(e, target), target)
     }
     if .Slice(sc, _) := tys.kind(src) and .Slice(tc, _) := tys.kind(target) and sc and not tc and is_held_temp(e) {
-        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)))
-        d.add_note("a slice of a temporary array is read-only; to pass the array for mutation, put it in a variable first (§7.2)")
-        cx.s.emit(d)
+        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
+        d.add_note("a slice of a temporary array is read-only; to pass the array for mutation, put it in a variable first (§7.2)");
+        cx.s.emit(d);
         return e
     }
-    if c := cx.soa_coerce(e, src, target) { return c }
+    if c? := cx.soa_coerce(e, src, target) { return c }
     // A struct embedding a slice, where a slice is expected: a read of the field (§5.10.3).
     if tys.kind(target) is .Slice(_) and tys.kind(src) in (.Adt(_), .Ptr(_)) {
-        if s := cx.using_slice(e) { return cx.coerce(s, target) }
+        if s? := cx.using_slice(e) { return cx.coerce(s, target) }
     }
     if tys.kind(src) is .Never { return tir.mk(target, .Coerce(.FromNever, e), e.span) }
     if tys.kind(src) is .Infer(_) {
         // Decided after inference: the literal's type becomes the target, or the target's
         // innermost wrapped type (§6.1).
-        cx.pending.push(PendingCoercion(source: src, target: target, span: e.span))
+        cx.pending.push(PendingCoercion(source: src, target: target, span: e.span));
         return tir.mk(target, .Coerce(.Unresolved, e), e.span)
     }
     // A tuple with unresolved elements, to the same tuple with or without names (§5.9).
@@ -33,8 +33,8 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         if (tys.has_infer(src) or tys.has_infer(target)) and a.len is b.len and na is not nb and (na.len is 0 or nb.len is 0) {
             for i in 0..a.len {
                 if cx.infer.unify(tys, a[i], b[i]) is !_ {
-                    found := cx.infer.resolve(cx.s, src)
-                    cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(found)))
+                    found := cx.infer.resolve(cx.s, src);
+                    cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(found)));
                     return e
                 }
             }
@@ -55,8 +55,8 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
             _ => {}
         }
         if cx.infer.unify(tys, src, target) is !_ {
-            s := cx.infer.resolve(cx.s, src)
-            t := cx.infer.resolve(cx.s, target)
+            s := cx.infer.resolve(cx.s, src);
+            t := cx.infer.resolve(cx.s, target);
             cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(t), cx.show(s)))
         }
         return e
@@ -68,7 +68,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
         match tys.kind(src) {
             .FnPtr(a) => if same_shape(&a, &b) {
                 if a.win64 {
-                    cx.error(e.span, str.format("`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)", cx.show(src)))
+                    cx.error(e.span, str.format("`{}` has a calling convention other than C, so it cannot be a second-class `fn` value (§19.2)", cx.show(src)));
                     return e
                 }
                 for x in a.effects.effects {
@@ -77,7 +77,7 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
                 return tir.mk(target, .Coerce(.FnToPtr, e), e.span)
             }
             .Fn(a) => if same_shape(&a, &b) {
-                subset := true
+                subset := true;
                 for x in a.effects.effects {
                     if not set_contains(&b.effects, &x) { subset = false }
                 }
@@ -89,17 +89,17 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     // `^Outer` → `^S` through `using` fields (§5.10.3); free, like the other pointer
     // coercions.
     if cx.embeds(src, target) { return tir.mk(target, .Coerce(.PtrToPtr, e), e.span) }
-    steps := cx.coercion_steps(src, target) else {
-        cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)))
+    steps := cx.coercion_steps(src, target) or {
+        cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
         return e
-    }
+    };
     return apply_steps(e, steps)
 }
 
 /// A coercion and the type it gives.
 Step :: struct {
-    kind: tir.Coercion
-    ty: Ty
+    kind: tir.Coercion,
+    ty: Ty,
 }
 
 /// The coercions converting `src` to `target`, if any: at most one base coercion followed
@@ -109,27 +109,27 @@ coercion_steps :: fn(cx: ^FnCx, src, target: Ty) -> ?[]Step needs Load => cx.ste
 /// `coercion_steps`, with the error-lifting step `E!T` → `F!T` only if `lift` (the final
 /// pass checks coercions already decided, whose error types are fixed).
 steps_for :: fn(cx: ^FnCx, src, target: Ty, lift: bool) -> ?[]Step needs Load {
-    out := list(Step)
+    out := list(Step);
     if cx.steps_into(src, target, lift, &out) { return out.items }
     return null
 }
 
 steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bool needs Load {
     if src is target { return true }
-    if k := base_coercion(cx.s, src, target) {
-        out.push(Step(kind: k, ty: target))
+    if k? := base_coercion(cx.s, src, target) {
+        out.push(Step(kind: k, ty: target));
         return true
     }
-    tys := &cx.s.tys
+    tys := &cx.s.tys;
     // Error lifting `E!T` → `F!T` (§10.6).
     if lift and .Result(e, o1) := tys.kind(src) and .Result(f, o2) := tys.kind(target) and o1 is o2 {
         match cx.lift_variant(e, f) {
             .Ok(i) => {
-                out.push(Step(kind: .LiftErr(i), ty: target))
+                out.push(Step(kind: .LiftErr(i), ty: target));
                 return true
             }
             .Spread => {
-                out.push(Step(kind: .SpreadErr, ty: target))
+                out.push(Step(kind: .SpreadErr, ty: target));
                 return true
             }
             .Err(_) => {}
@@ -138,41 +138,41 @@ steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bo
     match tys.kind(target) {
         .Optional(inner) => {
             if not cx.steps_into(src, inner, lift, out) { return false }
-            out.push(Step(kind: .WrapOptional, ty: target))
+            out.push(Step(kind: .WrapOptional, ty: target));
             return true
         }
         .Result(_, ok) => {
             if not cx.steps_into(src, ok, lift, out) { return false }
-            out.push(Step(kind: .WrapOk, ty: target))
+            out.push(Step(kind: .WrapOk, ty: target));
             return true
         }
-        _ => return false
+        _ => return false,
     }
 }
 
 apply_steps :: fn(e0: ^Expr, steps: []const Step) -> ^Expr needs Alloc {
-    e := e0
+    e := e0;
     for s in steps { e = tir.mk(s.ty, .Coerce(s.kind, e), e.span) }
     return e
 }
 
 /// A single non-wrapping coercion from `src` to `target` (§6.4), if one applies.
 base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
-    tys := &s.tys
+    tys := &s.tys;
     match tys.kind(src) {
-        .Never => return .FromNever
+        .Never => return .FromNever,
         .Int(sa, ba) => match tys.kind(target) {
             .Int(sb, bb) => {
-                ok := if sa is sb { bb >= ba } else if not sa { bb > ba } else { false }
+                ok := if sa is sb { bb >= ba } else if not sa { bb > ba } else { false };
                 return if ok { tir.Coercion.IntWiden } else { null }
             }
-            .Usize => return if not sa and ba <= 32 { tir.Coercion.IntWiden } else { null }
-            .Isize => return if (not sa and ba <= 31) or (sa and ba <= 32) { tir.Coercion.IntWiden } else { null }
+            .Usize => return if not sa and ba <= 32 { tir.Coercion.IntWiden } else { null },
+            .Isize => return if (not sa and ba <= 31) or (sa and ba <= 32) { tir.Coercion.IntWiden } else { null },
             _ => {}
         }
         .Float(a) => if .Float(b) := tys.kind(target) { return if b > a { tir.Coercion.FloatWiden } else { null } }
         .Tuple(a, na) => if .Tuple(b, nb) := tys.kind(target) {
-            same := a.len is b.len
+            same := a.len is b.len;
             if same {
                 for i in 0..a.len {
                     if a[i] is not b[i] { same = false }
@@ -186,7 +186,7 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
         }
         .Result(e1, a) => if .Result(e2, b) := tys.kind(target) and e1 is e2 and adds_const(s, a, b) { return .PtrToPtr }
         .FnPtr(a) => if .FnPtr(b) := tys.kind(target) {
-            same := a.params.len is b.params.len and a.ret is b.ret and a.win64 is b.win64
+            same := a.params.len is b.params.len and a.ret is b.ret and a.win64 is b.win64;
             if same {
                 for i in 0..a.params.len {
                     if a.params[i] is not b.params[i] { same = false }
@@ -213,7 +213,7 @@ base_coercion :: fn(s: ^Sema, src, target: Ty) -> ?tir.Coercion needs Alloc {
 /// optionals and results: the two have one representation, so the coercion also applies
 /// inside a `?` or `!` (§6.4), as `?[]u8` → `?string`.
 adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
-    tys := &s.tys
+    tys := &s.tys;
     match tys.kind(src) {
         .Ptr(sc, p) => if .Ptr(tc, q) := tys.kind(target) { return p is q and tc and not sc }
         .ManyPtr(sc, p) => if .ManyPtr(tc, q) := tys.kind(target) { return p is q and tc and not sc }
@@ -227,54 +227,54 @@ adds_const :: fn(s: ^Sema, src, target: Ty) -> bool {
 
 /// The pointer coercions of §5.5 (a sequence of them counts as one).
 pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
-    tys := &s.tys
-    sc := false
-    se: Ty = src
-    sk: u8 = 0
+    tys := &s.tys;
+    sc := false;
+    se: Ty = src;
+    sk: u8 = 0;
     match tys.kind(src) {
         .Ptr(c, p) => {
-            sc = c
-            se = p
+            sc = c;
+            se = p;
             sk = 0
         }
         .ManyPtr(c, p) => {
-            sc = c
-            se = p
+            sc = c;
+            se = p;
             sk = 1
         }
         .Slice(c, p) => {
-            sc = c
-            se = p
+            sc = c;
+            se = p;
             sk = 2
         }
-        _ => return false
+        _ => return false,
     }
     if tys.kind(target) is .Rawptr { return sk is not 2 }
-    tc := false
-    te: Ty = target
-    tk: u8 = 0
+    tc := false;
+    te: Ty = target;
+    tk: u8 = 0;
     match tys.kind(target) {
         .Ptr(c, p) => {
-            tc = c
-            te = p
+            tc = c;
+            te = p;
             tk = 0
         }
         .ManyPtr(c, p) => {
-            tc = c
-            te = p
+            tc = c;
+            te = p;
             tk = 1
         }
         .Slice(c, p) => {
-            tc = c
-            te = p
+            tc = c;
+            te = p;
             tk = 2
         }
-        _ => return false
+        _ => return false,
     }
     if sc and not tc { return false }
     if sk is tk { return se is te }
     // ^T → [^]T, and ^[N]T → [^]T or []T.
-    array_elem: ?Ty = null
+    array_elem: ?Ty = null;
     match tys.kind(se) {
         .Array(_, elem, _) => if src_array_ok(tys, se) { array_elem = elem }
         .ParamArray(_, elem) => { array_elem = elem }
@@ -288,7 +288,7 @@ pointer_coercion :: fn(s: ^Sema, src, target: Ty) -> bool {
 /// Whether a pointer to `t` may become a pointer to its first element: `t` is not an
 /// array indexed by an enum (§5.6.1).
 src_array_ok :: fn(tys: ^types.Types, t: Ty) -> bool {
-    .Array(_, _, kind) := tys.kind(t) else return true
+    .Array(_, _, kind) := tys.kind(t) else return true;
     return kind is not .Enum(_)
 }
 

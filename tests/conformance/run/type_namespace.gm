@@ -15,26 +15,27 @@ Stack.deinit :: fn(T: type, s: ^Stack(T)) { s.items = empty_slice(T) }
 // The module's own `deinit`, beside the two above.
 deinit :: fn(x: u8) -> u8 => x + 1
 
-Shape :: union { Circle: f32, Square: f32 }
+Shape :: enum { Circle(f32), Square(f32) }
 Shape.area :: fn(s: Shape) -> f32 => match s {
-    .Circle(r) => 3 * r * r
-    .Square(a) => a * a
+    .Circle(r) => 3 * r * r,
+    .Square(a) => a * a,
 }
 Shape.unit :: fn() -> Shape => .Square(1)
 
 UNIT_AREA :: Shape.unit().area()
 
 main :: fn() needs Out + Alloc {
-    q := Queue.new()
-    defer q.deinit()
-    q.items.push(5)
-    print("{} {}\n", q.len(), Queue.len(&q))
-    buf := [2]u16(1, 2)
-    s := Stack(u16)(items: buf[..])
-    print("{} {}\n", s.top(), Stack.top(s))
-    s.deinit()
-    print("{}\n", s.len)
-    print("{} {} {}\n", deinit(1), Shape.unit().area(), Shape.area(.Circle(1)))
-    area := Shape.area
+    q := Queue.new();
+    defer q.deinit();
+    q.items.push(5);
+    print("{} {}\n", q.len(), Queue.len(&q));
+    buf := [2]u16(1, 2);
+    s := Stack(u16)(items: buf[..]);
+    print("{} {}\n", s.top(), Stack.top(s));
+    s.deinit();
+    print("{}\n", s.len);
+    print("{} {} {}\n", deinit(1), Shape.unit().area(), Shape.area(.Circle(1)));
+    area := Shape.area;
     print("{} {}\n", area(.Square(3)), UNIT_AREA)
 }
+// syntax: revised

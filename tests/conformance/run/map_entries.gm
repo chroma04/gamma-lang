@@ -4,18 +4,18 @@ hm :: import "std/collections/hash_map"
 
 count_words :: fn(m: ^hm.HashMap(string, u32), text: string) needs Alloc {
     // `buf` is reused for every word, as a reader's buffer would be.
-    buf: [16]u8 = ---
-    start: usize = 0
+    buf: [16]u8 = ---;
+    start: usize = 0;
     for i in 0..=text.len {
         if i < text.len and text[i] is not ' ' { continue }
         if i > start {
-            n := i - start
-            buf[0..n].copy_from(text[start..i])
-            word := buf[0..n]
-            e := m.entry(word, 0)
+            n := i - start;
+            buf[0..n].copy_from(text[start..i]);
+            word := buf[0..n];
+            e := m.entry(word, 0);
             if not e.found {
-                copy := make(u8, n)
-                copy.copy_from(word)
+                copy := make(u8, n);
+                copy.copy_from(word);
                 e.key^ = copy
             }
             e.value^ += 1
@@ -26,21 +26,22 @@ count_words :: fn(m: ^hm.HashMap(string, u32), text: string) needs Alloc {
 }
 
 main :: fn() needs Out + Alloc {
-    m := hm.hash_map(string, u32)
-    count_words(&m, "the cat and the hat and the bat")
-    words := list(string)
-    words.collect(fn() => m.keys())
-    words.items.sort()
-    for w in words.items { print("{} {}\n", w, m.get(w) else 0) }
-    words.deinit()
-    total: u32 = 0
+    m := hm.hash_map(string, u32);
+    count_words(&m, "the cat and the hat and the bat");
+    words := list(string);
+    words.collect(fn() => m.keys());
+    words.items.sort();
+    for w in words.items { print("{} {}\n", w, m.get(w) or 0) }
+    words.deinit();
+    total: u32 = 0;
     for v in m.values() { total += v }
-    print("total {}\n", total)
-    if r := m.remove_entry("the") {
-        print("removed {} {}\n", r.key, r.value)
+    print("total {}\n", total);
+    if r? := m.remove_entry("the") {
+        print("removed {} {}\n", r.key, r.value);
         free(r.key)
     }
-    print("{}\n", m.remove_entry("dog"))
+    print("{}\n", m.remove_entry("dog"));
     for k in m.keys() { free(k) }
     m.deinit()
 }
+// syntax: revised

@@ -68,12 +68,12 @@ Fields:
 ### `ParseError`
 
 ```gamma
-ParseError :: union {
-    BadChar: usize
-    BadPercent: usize
-    BadScheme: usize
-    BadPort: usize
-    BadHost: usize
+ParseError :: enum {
+    BadChar(usize)
+    BadPercent(usize)
+    BadScheme(usize)
+    BadPort(usize)
+    BadHost(usize)
 }
 ```
 
@@ -92,8 +92,8 @@ Variants:
 ### `DecodeError`
 
 ```gamma
-DecodeError :: union {
-    BadPercent: usize
+DecodeError :: enum {
+    BadPercent(usize)
 }
 ```
 
@@ -102,7 +102,7 @@ Why decoding failed: a `%` at this offset not followed by two hexadecimal digits
 ### `Encoding`
 
 ```gamma
-Encoding :: union {
+Encoding :: enum {
     Component
     Path
     Form

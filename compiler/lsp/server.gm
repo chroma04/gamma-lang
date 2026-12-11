@@ -1,5 +1,5 @@
 //! The server loop: documents, scheduling of analyses, and request dispatch.
-
+// syntax: revised
 /// The effects of serving: the compiler's, and the messages out.
 Fx :: Alloc + Clock + Env + Err + Fs + Out + Proc + Rand
 
@@ -11,29 +11,29 @@ INVALID_PARAMS :: -32602
 REQUEST_FAILED :: -32803
 
 pub Doc :: struct {
-    uri: string
-    version: i64
-    text: string
+    uri: string,
+    version: i64,
+    text: string,
 }
 
 pub Server :: struct {
-    enc: Encoding
-    docs: hash_map.HashMap(string, Doc)
+    enc: Encoding,
+    docs: hash_map.HashMap(string, Doc),
     /// The latest analysis of each module directory that has an open document.
-    analyses: hash_map.HashMap(string, ^Analysis)
+    analyses: hash_map.HashMap(string, ^Analysis),
     /// Directories whose analysis is out of date.
-    stale: hash_map.HashMap(string, bool)
+    stale: hash_map.HashMap(string, bool),
     /// For each analyzed directory, the files it published diagnostics for.
-    published: hash_map.HashMap(string, List(string))
+    published: hash_map.HashMap(string, List(string)),
     /// The other modules of the packages of the open documents.
-    ws: Workspace
-    shutdown: bool
+    ws: Workspace,
+    shutdown: bool,
     /// Whether `initialize` has been received.
-    initialized: bool
+    initialized: bool,
     /// Whether the client lets the server register for file-watching events.
-    can_watch: bool
+    can_watch: bool,
     /// The number of requests sent to the client.
-    next_request: u64
+    next_request: u64,
 }
 
 server :: fn() -> Server needs Alloc + Fs {
@@ -51,15 +51,15 @@ server :: fn() -> Server needs Alloc + Fs {
     )
 }
 
-pub Flow :: union {
-    Continue
-    Exit: u8
+pub Flow :: enum {
+    Continue,
+    Exit(u8),
 }
 
 /// A request that failed: the JSON-RPC error code and message.
 ReqError :: struct {
-    code: i64
-    msg: string
+    code: i64,
+    msg: string,
 }
 
 fail :: fn(code: i64, msg: string) -> ReqError => ReqError(code: code, msg: msg)
@@ -68,29 +68,29 @@ fail :: fn(code: i64, msg: string) -> ReqError => ReqError(code: code, msg: msg)
 /// names, which carry them as published. A diagnostic with only one fix marks it
 /// preferred.
 code_actions :: fn(params: Value) -> Value needs Alloc {
-    only := as_array(path2(params, "context", "only"))
-    if kinds := only {
-        any := false
+    only := as_array(path2(params, "context", "only"));
+    if kinds? := only {
+        any := false;
         for k in kinds {
-            if s := as_str(k) {
+            if s? := as_str(k) {
                 if "quickfix".starts_with(s) { any = true }
             }
         }
         if not any { return array(empty_slice(Value)) }
     }
-    actions := list(Value)
-    diags := as_array(path2(params, "context", "diagnostics")) else empty_slice(Value)
+    actions := list(Value);
+    diags := as_array(path2(params, "context", "diagnostics")) or empty_slice(Value);
     for d in diags {
-        fixes := as_array(path2(d, "data", "fixes")) else continue
+        fixes := as_array(path2(d, "data", "fixes")) or continue;
         for fx in fixes {
-            o := obj()
-            o.put("title", field(fx, "title"))
-            o.put("kind", text("quickfix"))
-            o.put("diagnostics", array([1]Value(d)[..]))
-            o.put("isPreferred", bool_value(fixes.len is 1))
-            e := obj()
-            e.put("changes", field(fx, "changes"))
-            o.put("edit", e.value())
+            o := obj();
+            o.put("title", field(fx, "title"));
+            o.put("kind", text("quickfix"));
+            o.put("diagnostics", array([1]Value(d)[..]));
+            o.put("isPreferred", bool_value(fixes.len is 1));
+            e := obj();
+            e.put("changes", field(fx, "changes"));
+            o.put("edit", e.value());
             actions.push(o.value())
         }
     }
@@ -103,22 +103,22 @@ code_actions :: fn(params: Value) -> Value needs Alloc {
 run :: fn(srv: ^Server, inbox: ^Inbox) -> u8 needs Fx + Sys {
     while true {
         // Analyze when no newer message is waiting, so that a burst of edits costs one run.
-        msg: Incoming = .Bad("")
+        msg: Incoming = .Bad("");
         if srv.needs_analysis() {
             match inbox.try_take() {
                 .Got(m) => { msg = m }
                 .Empty => {
-                    srv.refresh()
+                    srv.refresh();
                     continue
                 }
-                .Closed => break
+                .Closed => break,
             }
         } else {
-            m := inbox.take() else break
+            m := inbox.take() or break;
             msg = m
         }
         match srv.handle_incoming(msg) {
-            .Exit(code) => return code
+            .Exit(code) => return code,
             .Continue => {}
         }
     }
@@ -129,16 +129,16 @@ run :: fn(srv: ^Server, inbox: ^Inbox) -> u8 needs Fx + Sys {
 handle_incoming :: fn(srv: ^Server, msg: Incoming) -> Flow needs Fx {
     match msg {
         .Bad(e) => {
-            respond_error(NULL, PARSE_ERROR, e)
+            respond_error(NULL, PARSE_ERROR, e);
             return .Continue
         }
         .Body(bytes) => {
-            doc := json.parse(bytes) else e => {
-                respond_error(NULL, PARSE_ERROR, parse_error_text(bytes, e))
+            doc := json.parse(bytes) or e => {
+                respond_error(NULL, PARSE_ERROR, parse_error_text(bytes, e));
                 return .Continue
-            }
-            flow := srv.handle(doc.root)
-            doc.deinit()
+            };
+            flow := srv.handle(doc.root);
+            doc.deinit();
             return flow
         }
     }
@@ -150,162 +150,162 @@ syntax_error :: fn(bytes: []const u8, offset: usize, at_end: bool) -> string nee
     // The states: `0` a value at the top, `e` the end; in an object `{` a key or `}`, `k`
     // a key, `:` the colon, `v` a value, `,` a comma or `}`; in an array `[` a value or `]`,
     // `a` a value, `;` a comma or `]`.
-    stack := list(u8)
-    stack.push('0')
-    i: usize = 0
-    word_start: usize = 0
-    word_end: usize = 0
-    open_string := false
+    stack := list(u8);
+    stack.push('0');
+    i: usize = 0;
+    word_start: usize = 0;
+    word_end: usize = 0;
+    open_string := false;
     while i < offset and i < bytes.len {
-        c := bytes[i]
+        c := bytes[i];
         if c is ' ' or c is '\t' or c is '\n' or c is '\r' {
-            i += 1
+            i += 1;
             continue
         }
-        top := stack.len - 1
-        st := stack[top]
-        value_start := st is '0' or st is 'v' or st is '[' or st is 'a'
-        done := false
+        top := stack.len - 1;
+        st := stack[top];
+        value_start := st is '0' or st is 'v' or st is '[' or st is 'a';
+        done := false;
         if (value_start or st is '{' or st is 'k') and c is '"' {
-            i += 1
+            i += 1;
             while i < bytes.len and bytes[i] is not '"' {
                 if bytes[i] is '\\' { i += 1 }
                 i += 1
             }
             if i >= bytes.len { open_string = true }
-            i += 1
-            done = true
+            i += 1;
+            done = true;
             stack[top] = if value_start { after_value(st) } else { ':' }
         } else if value_start and (c is '{' or c is '[') {
-            stack[top] = after_value(st)
-            stack.push(c)
-            stack[stack.len - 1] = if c is '{' { '{' } else { '[' }
-            i += 1
+            stack[top] = after_value(st);
+            stack.push(c);
+            stack[stack.len - 1] = if c is '{' { '{' } else { '[' };
+            i += 1;
             done = true
         } else if ((st is '{' or st is ',') and c is '}') or ((st is '[' or st is ';') and c is ']') {
-            stack.truncate(top)
-            i += 1
+            stack.truncate(top);
+            i += 1;
             done = true
         } else if value_start and not (c is ']' or c is '}' or c is ',' or c is ':') {
             // A number or a literal.
-            word_start = i
+            word_start = i;
             while i < bytes.len and ((bytes[i] >= 'a' and bytes[i] <= 'z') or (bytes[i] >= '0' and bytes[i] <= '9') or bytes[i] is '-' or bytes[i] is '+' or bytes[i] is '.' or bytes[i] is 'E') {
                 i += 1
             }
-            word_end = i
-            stack[top] = after_value(st)
+            word_end = i;
+            stack[top] = after_value(st);
             done = true
         } else if st is ':' and c is ':' {
-            stack[top] = 'v'
-            i += 1
+            stack[top] = 'v';
+            i += 1;
             done = true
         } else if st is ',' and c is ',' {
-            stack[top] = 'k'
-            i += 1
+            stack[top] = 'k';
+            i += 1;
             done = true
         } else if st is ';' and c is ',' {
-            stack[top] = 'a'
-            i += 1
+            stack[top] = 'a';
+            i += 1;
             done = true
         }
         if not done { break }
     }
-    st := stack[stack.len - 1]
+    st := stack[stack.len - 1];
     // A word that is not `true`, `false` or `null` ends at the error.
     if word_end is offset and word_end > word_start and bytes[word_start] >= 'a' and bytes[word_start] <= 'z' {
-        word := bytes[word_start..word_end]
+        word := bytes[word_start..word_end];
         if word is not "true" and word is not "false" and word is not "null" { return "expected ident" }
     }
     if at_end {
         if open_string { return "EOF while parsing a string" }
         return match st {
-            '{', 'k', ':', ',' => "EOF while parsing an object"
-            ';' => "EOF while parsing a list"
-            _ => "EOF while parsing a value"
+            '{' => 'k' => ':' => ',' => "EOF while parsing an object",
+            ';' => "EOF while parsing a list",
+            _ => "EOF while parsing a value",
         }
     }
     if offset < bytes.len and ((st is 'a' and bytes[offset] is ']') or (st is 'k' and bytes[offset] is '}')) { return "trailing comma" }
     return match st {
-        '{', 'k' => "key must be a string"
-        ':' => "expected `:`"
-        ',' => "expected `,` or `}`"
-        ';' => "expected `,` or `]`"
-        _ => "expected value"
+        '{' => 'k' => "key must be a string",
+        ':' => "expected `:`",
+        ',' => "expected `,` or `}`",
+        ';' => "expected `,` or `]`",
+        _ => "expected value",
     }
 }
 
 /// The state after a value in the state `st`.
 after_value :: fn(st: u8) -> u8 => match st {
-    'v' => ','
-    '[', 'a' => ';'
-    _ => 'e'
+    'v' => ',',
+    '[' => 'a' => ';',
+    _ => 'e',
 }
 
 /// The text of a JSON syntax error.
 parse_error_text :: fn(bytes: []const u8, e: json.ParseError) -> string needs Alloc {
-    offset: usize = 0
-    what := "expected value"
-    at_eof := false
+    offset: usize = 0;
+    what := "expected value";
+    at_eof := false;
     match e {
         .UnexpectedEnd(o) => {
-            offset = o
-            what = syntax_error(bytes, o, true)
+            offset = o;
+            what = syntax_error(bytes, o, true);
             at_eof = true
         }
         .UnexpectedByte(o) => {
-            offset = o
+            offset = o;
             what = syntax_error(bytes, o, false)
         }
         .InvalidNumber(o) => {
-            offset = o
+            offset = o;
             what = "invalid number"
         }
         .InvalidEscape(o) => {
-            offset = o
+            offset = o;
             what = "invalid escape"
         }
         .InvalidSurrogate(o) => {
-            offset = o
+            offset = o;
             what = "lone leading surrogate in hex escape"
         }
         .ControlCharacter(o) => {
-            offset = o
+            offset = o;
             what = "control character (\\u0000-\\u001F) found while parsing a string"
         }
         .InvalidUtf8(o) => {
-            offset = o
+            offset = o;
             what = "invalid unicode code point"
         }
         .TrailingData(o) => {
-            offset = o
+            offset = o;
             what = "trailing characters"
         }
         .TooDeep(o) => {
-            offset = o
+            offset = o;
             what = "recursion limit exceeded"
         }
     }
-    p := json.position(bytes, offset)
-    column := if at_eof and p.column > 0 { p.column - 1 } else { p.column }
+    p := json.position(bytes, offset);
+    column := if at_eof and p.column > 0 { p.column - 1 } else { p.column };
     return str.format("{} at line {} column {}", what, p.line, column)
 }
 
 handle :: fn(srv: ^Server, msg: Value) -> Flow needs Fx {
     // A response to a request of ours (there are none): ignore.
-    method := as_str(field(msg, "method")) else return .Continue
-    params := field(msg, "params")
-    id := json.get(msg, "id")
+    method := as_str(field(msg, "method")) or return .Continue;
+    params := field(msg, "params");
+    id := json.get(msg, "id");
     if not srv.initialized and method is not "initialize" {
         // Before `initialize`, requests fail and notifications (except `exit`) are dropped.
-        if i := id {
+        if i? := id {
             respond_error(i, SERVER_NOT_INITIALIZED, "the server is not initialized")
         } else if method is "exit" {
             return srv.notification(method, params)
         }
         return .Continue
     }
-    if i := id {
-        srv.request(i, method, params)
+    if i? := id {
+        srv.request(i, method, params);
         return .Continue
     }
     return srv.notification(method, params)
@@ -319,57 +319,57 @@ send :: fn(msg: Value) needs Alloc + Fs + Out {
 
 /// A JSON-RPC message under construction, with the version member in place.
 envelope :: fn() -> Obj needs Alloc {
-    o := obj()
-    o.put("jsonrpc", text("2.0"))
+    o := obj();
+    o.put("jsonrpc", text("2.0"));
     return o
 }
 
 respond :: fn(id: Value, result: Value) needs Alloc + Fs + Out {
-    o := envelope()
-    o.put("id", id)
-    o.put("result", result)
+    o := envelope();
+    o.put("id", id);
+    o.put("result", result);
     send(o.value())
 }
 
 respond_error :: fn(id: Value, code: i64, message: string) needs Alloc + Fs + Out {
-    e := obj()
-    e.put("code", int(code))
-    e.put("message", text(message))
-    o := envelope()
-    o.put("id", id)
-    o.put("error", e.value())
+    e := obj();
+    e.put("code", int(code));
+    e.put("message", text(message));
+    o := envelope();
+    o.put("id", id);
+    o.put("error", e.value());
     send(o.value())
 }
 
 notify :: fn(method: string, params: Value) needs Alloc + Fs + Out {
-    o := envelope()
-    o.put("method", text(method))
-    o.put("params", params)
+    o := envelope();
+    o.put("method", text(method));
+    o.put("params", params);
     send(o.value())
 }
 
 // --- notifications ---
 
 publish_empty :: fn(uri: string) needs Alloc + Fs + Out {
-    p := obj()
-    p.put("uri", text(uri))
-    p.put("diagnostics", array(empty_slice(Value)))
+    p := obj();
+    p.put("uri", text(uri));
+    p.put("diagnostics", array(empty_slice(Value)));
     notify("textDocument/publishDiagnostics", p.value())
 }
 
 notification :: fn(srv: ^Server, method: string, params: Value) -> Flow needs Fx {
     match method {
-        "exit" => return .Exit(if srv.shutdown { 0 } else { 1 })
-        "textDocument/didOpen" => srv.did_open(params)
-        "textDocument/didChange" => srv.did_change(params)
+        "exit" => return .Exit(if srv.shutdown { 0 } else { 1 }),
+        "textDocument/didOpen" => srv.did_open(params),
+        "textDocument/didChange" => srv.did_change(params),
         "textDocument/didSave" => {
-            if uri := as_str(path2(params, "textDocument", "uri")) {
-                if raw := uri_to_path(uri) { srv.invalidate(load.canonical_path(raw)) }
+            if uri? := as_str(path2(params, "textDocument", "uri")) {
+                if raw? := uri_to_path(uri) { srv.invalidate(load.canonical_path(raw)) }
             }
         }
-        "initialized" => srv.register_watchers()
-        "workspace/didChangeWatchedFiles" => srv.watched_files_changed(params)
-        "textDocument/didClose" => srv.did_close(params)
+        "initialized" => srv.register_watchers(),
+        "workspace/didChangeWatchedFiles" => srv.watched_files_changed(params),
+        "textDocument/didClose" => srv.did_close(params),
         _ => {}
     }
     return .Continue
@@ -377,29 +377,29 @@ notification :: fn(srv: ^Server, method: string, params: Value) -> Flow needs Fx
 
 /// `textDocument/didOpen`: the document is now held by the client.
 did_open :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
-    td := field(params, "textDocument")
-    uri := as_str(field(td, "uri")) else return
-    body := as_str(field(td, "text")) else return
-    raw := uri_to_path(uri) else return
+    td := field(params, "textDocument");
+    uri := as_str(field(td, "uri")) or return;
+    body := as_str(field(td, "text")) or return;
+    raw := uri_to_path(uri) or return;
     if not is_gm_file(raw) { return }
-    version := as_i64(field(td, "version")) else 0
-    path := load.canonical_path(raw)
-    srv.docs.put(path, Doc(uri: dupe(uri), version: version, text: dupe(body)))
+    version := as_i64(field(td, "version")) or 0;
+    path := load.canonical_path(raw);
+    srv.docs.put(path, Doc(uri: dupe(uri), version: version, text: dupe(body)));
     srv.invalidate(path)
 }
 
 /// `textDocument/didChange`, with full synchronization.
 did_change :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
-    td := field(params, "textDocument")
-    uri := as_str(field(td, "uri")) else return
-    raw := uri_to_path(uri) else return
-    path := load.canonical_path(raw)
-    d := srv.docs.get_ptr(path) else return
-    d.version = as_i64(field(td, "version")) else d.version
+    td := field(params, "textDocument");
+    uri := as_str(field(td, "uri")) or return;
+    raw := uri_to_path(uri) or return;
+    path := load.canonical_path(raw);
+    d := srv.docs.get_ptr(path) or return;
+    d.version = as_i64(field(td, "version")) or d.version;
     // The last change holds the whole text.
-    if changes := as_array(field(params, "contentChanges")) {
+    if changes? := as_array(field(params, "contentChanges")) {
         if changes.len > 0 {
-            if body := as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body) }
+            if body? := as_str(field(changes[changes.len - 1], "text")) { d.text = dupe(body) }
         }
     }
     srv.invalidate(path)
@@ -409,52 +409,52 @@ did_change :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
 /// manifests.
 register_watchers :: fn(srv: ^Server) needs Alloc + Fs + Out {
     if not srv.can_watch { return }
-    srv.next_request += 1
-    id := str.format("gamma-register-{}", srv.next_request)
-    w1 := obj()
-    w1.put("globPattern", text("**/*.gm"))
-    w2 := obj()
-    w2.put("globPattern", text("**/gamma.toml"))
-    ws := list(Value)
-    ws.push(w1.value())
-    ws.push(w2.value())
-    ro := obj()
-    ro.put("watchers", array(ws.items))
-    reg := obj()
-    reg.put("id", text("gamma-watched-files"))
-    reg.put("method", text("workspace/didChangeWatchedFiles"))
-    reg.put("registerOptions", ro.value())
-    p := obj()
-    p.put("registrations", array([1]Value(reg.value())[..]))
-    o := envelope()
-    o.put("id", text(id))
-    o.put("method", text("client/registerCapability"))
-    o.put("params", p.value())
+    srv.next_request += 1;
+    id := str.format("gamma-register-{}", srv.next_request);
+    w1 := obj();
+    w1.put("globPattern", text("**/*.gm"));
+    w2 := obj();
+    w2.put("globPattern", text("**/gamma.toml"));
+    ws := list(Value);
+    ws.push(w1.value());
+    ws.push(w2.value());
+    ro := obj();
+    ro.put("watchers", array(ws.items));
+    reg := obj();
+    reg.put("id", text("gamma-watched-files"));
+    reg.put("method", text("workspace/didChangeWatchedFiles"));
+    reg.put("registerOptions", ro.value());
+    p := obj();
+    p.put("registrations", array([1]Value(reg.value())[..]));
+    o := envelope();
+    o.put("id", text(id));
+    o.put("method", text("client/registerCapability"));
+    o.put("params", p.value());
     send(o.value())
 }
 
 /// `textDocument/didClose`: the document's diagnostics are cleared, and the analysis of
 /// its directory dropped once no document of it is open.
 did_close :: fn(srv: ^Server, params: Value) needs Fx {
-    uri := as_str(path2(params, "textDocument", "uri")) else return
-    raw := uri_to_path(uri) else return
-    path := load.canonical_path(raw)
+    uri := as_str(path2(params, "textDocument", "uri")) or return;
+    raw := uri_to_path(uri) or return;
+    path := load.canonical_path(raw);
     if not srv.docs.contains(path) { return }
-    _ = srv.docs.remove(path)
-    publish_empty(uri)
-    srv.invalidate(path)
-    dir := dir_of(path)
+    _ = srv.docs.remove(path);
+    publish_empty(uri);
+    srv.invalidate(path);
+    dir := dir_of(path);
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir { return }
     }
-    if a := srv.analyses.get(dir) { release(a) }
-    _ = srv.analyses.remove(dir)
-    _ = srv.stale.remove(dir)
+    if a? := srv.analyses.get(dir) { release(a) }
+    _ = srv.analyses.remove(dir);
+    _ = srv.stale.remove(dir);
     // Other files of the directory keep no diagnostics once nothing is open.
-    if old := srv.published.get(dir) {
-        _ = srv.published.remove(dir)
-        others := old
-        others.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
+    if old? := srv.published.get(dir) {
+        _ = srv.published.remove(dir);
+        others := old;
+        others.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
         for other in others {
             if other is not path { publish_empty(path_to_uri(other)) }
         }
@@ -462,32 +462,32 @@ did_close :: fn(srv: ^Server, params: Value) needs Fx {
 }
 
 test "syntax errors are worded like those of the compiler" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        expect(syntax_error("{not", 1, false) is "key must be a string")
-        expect(syntax_error("[1 2]", 3, false) is "expected `,` or `]`")
-        expect(syntax_error("[1,]", 3, false) is "trailing comma")
-        expect(syntax_error("{\"a\"", 4, true) is "EOF while parsing an object")
-        expect(syntax_error("\"abc", 4, true) is "EOF while parsing a string")
+        expect(syntax_error("{not", 1, false) is "key must be a string");
+        expect(syntax_error("[1 2]", 3, false) is "expected `,` or `]`");
+        expect(syntax_error("[1,]", 3, false) is "trailing comma");
+        expect(syntax_error("{\"a\"", 4, true) is "EOF while parsing an object");
+        expect(syntax_error("\"abc", 4, true) is "EOF while parsing a string");
         expect(syntax_error("[tru]", 4, false) is "expected ident")
     }
 }
 
 is_gm_file :: fn(p: string) -> bool needs Alloc {
-    name := load.file_name(p) else return false
+    name := load.file_name(p) or return false;
     return name.len > 3 and name.ends_with(".gm")
 }
 
 /// Marks the analyses that read the file at `path` as out of date.
 invalidate :: fn(srv: ^Server, path: string) needs Alloc {
-    dir := dir_of(path)
-    srv.stale.put(dir, true)
+    dir := dir_of(path);
+    srv.stale.put(dir, true);
     for kv in srv.analyses.entries() {
-        a := kv.value
+        a := kv.value;
         for fe in a.files.entries() {
             if dir_of(fe.key) is dir {
-                srv.stale.put(kv.key, true)
+                srv.stale.put(kv.key, true);
                 break
             }
         }
@@ -498,19 +498,19 @@ invalidate :: fn(srv: ^Server, path: string) needs Alloc {
 /// is analyzed again. A file created or deleted, or a manifest changed, may affect any
 /// module, so all analyses are redone.
 watched_files_changed :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
-    everything := false
-    changes := as_array(field(params, "changes")) else empty_slice(Value)
+    everything := false;
+    changes := as_array(field(params, "changes")) or empty_slice(Value);
     for change in changes {
-        uri := as_str(field(change, "uri")) else continue
-        raw := uri_to_path(uri) else continue
-        path := load.canonical_path(raw)
+        uri := as_str(field(change, "uri")) or continue;
+        raw := uri_to_path(uri) or continue;
+        path := load.canonical_path(raw);
         if is_gm_file(path) {
             // 1 is created, 2 changed, 3 deleted.
-            if (as_i64(field(change, "type")) else 0) is 2 {
-                srv.invalidate(path)
+            if (as_i64(field(change, "type")) or 0) is 2 {
+                srv.invalidate(path);
                 continue
             }
-        } else if (load.file_name(path) else "") is not "gamma.toml" {
+        } else if (load.file_name(path) or "") is not "gamma.toml" {
             continue
         }
         everything = true
@@ -524,10 +524,10 @@ watched_files_changed :: fn(srv: ^Server, params: Value) needs Alloc + Fs {
 // --- analysis ---
 
 open_dirs :: fn(srv: ^const Server) -> List(string) needs Alloc {
-    dirs := list(string)
+    dirs := list(string);
     for kv in srv.docs.entries() { dirs.push(dir_of(kv.key)) }
-    dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
-    dirs.truncate(dirs.items.dedup())
+    dirs.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
+    dirs.truncate(dirs.items.dedup());
     return dirs
 }
 
@@ -544,13 +544,13 @@ refresh :: fn(srv: ^Server) needs Fx {
 }
 
 overlays :: fn(srv: ^const Server) -> List(load.Overlay) needs Alloc {
-    out := list(load.Overlay)
+    out := list(load.Overlay);
     for kv in srv.docs.entries() { out.push(load.Overlay(path: kv.key, text: kv.value.text)) }
     return out
 }
 
 uri_map :: fn(srv: ^const Server) -> UriMap needs Alloc {
-    m := UriMap(uris: hash_map.hash_map(string, string))
+    m := UriMap(uris: hash_map.hash_map(string, string));
     for kv in srv.docs.entries() { m.uris.put(kv.key, kv.value.uri) }
     return m
 }
@@ -558,53 +558,53 @@ uri_map :: fn(srv: ^const Server) -> UriMap needs Alloc {
 /// Makes the analysis of `dir` current.
 ensure :: fn(srv: ^Server, dir: string) needs Fx {
     if srv.analyses.contains(dir) and not srv.stale.contains(dir) { return }
-    ovs := srv.overlays()
-    primary: ?string = null
+    ovs := srv.overlays();
+    primary: ?string = null;
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir {
-            if p := primary {
+            if p? := primary {
                 if path_less(kv.key, p) { primary = kv.key }
             } else {
                 primary = kv.key
             }
         }
     }
-    p := primary else return
-    a := check_module(dir, ovs.items, p)
-    _ = srv.stale.remove(dir)
-    srv.publish(dir, a)
-    if old := srv.analyses.get(dir) { release(old) }
+    p := primary or return;
+    a := check_module(dir, ovs.items, p);
+    _ = srv.stale.remove(dir);
+    srv.publish(dir, a);
+    if old? := srv.analyses.get(dir) { release(old) }
     srv.analyses.put(dir, a)
 }
 
 publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
-    uris := srv.uri_map()
-    diags := a.diagnostics(srv.enc, &uris)
-    targets := list(string)
+    uris := srv.uri_map();
+    diags := a.diagnostics(srv.enc, &uris);
+    targets := list(string);
     for d in diags { targets.push(d.path) }
     for kv in srv.docs.entries() {
         if dir_of(kv.key) is dir and kv.key not in targets { targets.push(kv.key) }
     }
-    if old := srv.published.get(dir) {
+    if old? := srv.published.get(dir) {
         for p in old {
             if p not in targets { targets.push(p) }
         }
     }
-    targets.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^))
+    targets.items.sort_by(fn(x, y: ^const string) -> bool => path_less(x^, y^));
     // A path twice (a diagnostic's file that also had a document) is one target.
-    targets.truncate(targets.items.dedup())
+    targets.truncate(targets.items.dedup());
     for path in targets {
-        items := empty_slice(Value)
+        items := empty_slice(Value);
         for d in diags {
             if d.path is path { items = d.items.items }
         }
-        params := obj()
-        params.put("uri", text(uri_of(&uris, path)))
-        params.put("diagnostics", array(items))
-        if d := srv.docs.get(path) { params.put("version", int(d.version)) }
+        params := obj();
+        params.put("uri", text(uri_of(&uris, path)));
+        params.put("diagnostics", array(items));
+        if d? := srv.docs.get(path) { params.put("version", int(d.version)) }
         notify("textDocument/publishDiagnostics", params.value())
     }
-    paths := list(string)
+    paths := list(string);
     for d in diags { paths.push(d.path) }
     srv.published.put(dir, paths)
 }
@@ -613,190 +613,190 @@ publish :: fn(srv: ^Server, dir: string, a: ^Analysis) needs Fx {
 
 request :: fn(srv: ^Server, id: Value, method: string, params: Value) needs Fx {
     if srv.shutdown and method is not "shutdown" {
-        respond_error(id, INVALID_REQUEST, "the server is shutting down")
+        respond_error(id, INVALID_REQUEST, "the server is shutting down");
         return
     }
     match method {
         "initialize" => {
-            srv.initialized = true
+            srv.initialized = true;
             respond(id, srv.initialize(params))
         }
         "shutdown" => {
-            srv.shutdown = true
+            srv.shutdown = true;
             respond(id, NULL)
         }
-        "textDocument/codeAction" => respond(id, code_actions(params))
-        "textDocument/hover", "textDocument/definition", "textDocument/references", "textDocument/prepareRename",
-        "textDocument/rename", "textDocument/completion", "textDocument/documentSymbol", "textDocument/signatureHelp",
+        "textDocument/codeAction" => respond(id, code_actions(params)),
+        "textDocument/hover" => "textDocument/definition" => "textDocument/references" => "textDocument/prepareRename" =>
+        "textDocument/rename" => "textDocument/completion" => "textDocument/documentSymbol" => "textDocument/signatureHelp" =>
         "textDocument/formatting" => {
-            r := srv.language_request(method, params) else e => {
-                respond_error(id, e.code, e.msg)
+            r := srv.language_request(method, params) or e => {
+                respond_error(id, e.code, e.msg);
                 return
-            }
+            };
             respond(id, r)
         }
         // An internal error on demand, to test the supervisor: only with the variable set.
-        "gamma/debugTrap" if Env.var("GAMMA_LSP_DEBUG_TRAP") is not null => trap("gamma/debugTrap")
-        _ => respond_error(id, METHOD_NOT_FOUND, str.format("method not found: {}", method))
+        "gamma/debugTrap" where Env.var("GAMMA_LSP_DEBUG_TRAP") is not null => trap("gamma/debugTrap"),
+        _ => respond_error(id, METHOD_NOT_FOUND, str.format("method not found: {}", method)),
     }
 }
 
 initialize :: fn(srv: ^Server, params: Value) -> Value needs Alloc {
-    encs := as_array(field(path2(params, "capabilities", "general"), "positionEncodings"))
-    if list_of := encs {
+    encs := as_array(field(path2(params, "capabilities", "general"), "positionEncodings"));
+    if list_of? := encs {
         for e in list_of {
-            if s := as_str(e) {
+            if s? := as_str(e) {
                 if s is "utf-8" { srv.enc = .Utf8 }
             }
         }
     }
-    reg := field(field(field(field(params, "capabilities"), "workspace"), "didChangeWatchedFiles"), "dynamicRegistration")
-    srv.can_watch = is_true(reg)
-    caps := obj()
-    caps.put("positionEncoding", text(encoding_name(srv.enc)))
-    sync := obj()
-    sync.put("openClose", bool_value(true))
-    sync.put("change", int(1))
-    save := obj()
-    save.put("includeText", bool_value(false))
-    sync.put("save", save.value())
-    caps.put("textDocumentSync", sync.value())
-    caps.put("hoverProvider", bool_value(true))
-    caps.put("definitionProvider", bool_value(true))
-    caps.put("referencesProvider", bool_value(true))
-    rename := obj()
-    rename.put("prepareProvider", bool_value(true))
-    caps.put("renameProvider", rename.value())
-    caps.put("documentSymbolProvider", bool_value(true))
-    caps.put("documentFormattingProvider", bool_value(true))
-    ca := obj()
-    ca.put("codeActionKinds", array([1]Value(text("quickfix"))[..]))
-    caps.put("codeActionProvider", ca.value())
-    comp := obj()
-    comp.put("triggerCharacters", array([1]Value(text("."))[..]))
-    comp.put("resolveProvider", bool_value(false))
-    caps.put("completionProvider", comp.value())
-    sig := obj()
-    sig.put("triggerCharacters", array([2]Value(text("("), text(","))[..]))
-    caps.put("signatureHelpProvider", sig.value())
-    info := obj()
-    info.put("name", text("gamma"))
-    info.put("version", text(VERSION))
-    result := obj()
-    result.put("capabilities", caps.value())
-    result.put("serverInfo", info.value())
+    reg := field(field(field(field(params, "capabilities"), "workspace"), "didChangeWatchedFiles"), "dynamicRegistration");
+    srv.can_watch = is_true(reg);
+    caps := obj();
+    caps.put("positionEncoding", text(encoding_name(srv.enc)));
+    sync := obj();
+    sync.put("openClose", bool_value(true));
+    sync.put("change", int(1));
+    save := obj();
+    save.put("includeText", bool_value(false));
+    sync.put("save", save.value());
+    caps.put("textDocumentSync", sync.value());
+    caps.put("hoverProvider", bool_value(true));
+    caps.put("definitionProvider", bool_value(true));
+    caps.put("referencesProvider", bool_value(true));
+    rename := obj();
+    rename.put("prepareProvider", bool_value(true));
+    caps.put("renameProvider", rename.value());
+    caps.put("documentSymbolProvider", bool_value(true));
+    caps.put("documentFormattingProvider", bool_value(true));
+    ca := obj();
+    ca.put("codeActionKinds", array([1]Value(text("quickfix"))[..]));
+    caps.put("codeActionProvider", ca.value());
+    comp := obj();
+    comp.put("triggerCharacters", array([1]Value(text("."))[..]));
+    comp.put("resolveProvider", bool_value(false));
+    caps.put("completionProvider", comp.value());
+    sig := obj();
+    sig.put("triggerCharacters", array([2]Value(text("("), text(","))[..]));
+    caps.put("signatureHelpProvider", sig.value());
+    info := obj();
+    info.put("name", text("gamma"));
+    info.put("version", text(VERSION));
+    result := obj();
+    result.put("capabilities", caps.value());
+    result.put("serverInfo", info.value());
     return result.value()
 }
 
 /// The document a request is about.
 target :: fn(params: Value) -> ReqError!string needs Alloc + Fs {
-    uri := as_str(path2(params, "textDocument", "uri")) else return !fail(INVALID_PARAMS, "missing textDocument.uri")
-    raw := uri_to_path(uri) else return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri))
+    uri := as_str(path2(params, "textDocument", "uri")) or return !fail(INVALID_PARAMS, "missing textDocument.uri");
+    raw := uri_to_path(uri) or return !fail(INVALID_PARAMS, str.format("unsupported URI {}", uri));
     return load.canonical_path(raw)
 }
 
 component :: fn(v: Value) -> u32 {
-    n := as_u64(v) else return 0
+    n := as_u64(v) or return 0;
     if n > 0xFFFF_FFFF { return 0xFFFF_FFFF }
     return n.to(u32)
 }
 
 language_request :: fn(srv: ^Server, method: string, params: Value) -> ReqError!Value needs Fx {
-    path := try target(params)
+    path := try target(params);
     if method is "textDocument/formatting" { return srv.formatting(path) }
     if not srv.docs.contains(path) { return NULL }
-    dir := dir_of(path)
-    srv.ensure(dir)
-    uris := srv.uri_map()
-    ovs := srv.overlays()
-    a := srv.analyses.get(dir) else return NULL
-    file := a.file_id(path) else return NULL
-    cx := Ctx(a: a, enc: srv.enc, uris: &uris)
-    pos := field(params, "position")
-    off := offset_at(&cx, file, component(field(pos, "line")), component(field(pos, "character")))
+    dir := dir_of(path);
+    srv.ensure(dir);
+    uris := srv.uri_map();
+    ovs := srv.overlays();
+    a := srv.analyses.get(dir) or return NULL;
+    file := a.file_id(path) or return NULL;
+    cx := Ctx(a: a, enc: srv.enc, uris: &uris);
+    pos := field(params, "position");
+    off := offset_at(&cx, file, component(field(pos, "line")), component(field(pos, "character")));
     match method {
-        "textDocument/hover" => return hover(&cx, file, off)
-        "textDocument/definition" => return definition(&cx, file, off)
-        "textDocument/references", "textDocument/prepareRename", "textDocument/rename" => {
-            rq := Request(a: a, ws: &srv.ws, dir: dir, overlays: ovs.items, enc: srv.enc, uris: &uris)
+        "textDocument/hover" => return hover(&cx, file, off),
+        "textDocument/definition" => return definition(&cx, file, off),
+        "textDocument/references" => "textDocument/prepareRename" => "textDocument/rename" => {
+            rq := Request(a: a, ws: &srv.ws, dir: dir, overlays: ovs.items, enc: srv.enc, uris: &uris);
             match method {
                 "textDocument/references" => {
-                    include := as_bool(path2(params, "context", "includeDeclaration")) else true
+                    include := as_bool(path2(params, "context", "includeDeclaration")) or true;
                     return references_all(&rq, file, off, include)
                 }
                 "textDocument/prepareRename" => {
-                    r := prepare_rename(&rq, file, off) else e => { return !fail(REQUEST_FAILED, e) }
+                    r := prepare_rename(&rq, file, off) or e => { return !fail(REQUEST_FAILED, e) };
                     return r
                 }
                 _ => {
-                    new := as_str(field(params, "newName")) else return !fail(INVALID_PARAMS, "missing newName")
-                    r := rename(&rq, file, off, new) else e => { return !fail(REQUEST_FAILED, e) }
+                    new := as_str(field(params, "newName")) or return !fail(INVALID_PARAMS, "missing newName");
+                    r := rename(&rq, file, off, new) or e => { return !fail(REQUEST_FAILED, e) };
                     return r
                 }
             }
         }
-        "textDocument/documentSymbol" => return document_symbols(&cx, file)
-        "textDocument/signatureHelp" => return signature_help(&cx, file, off)
-        "textDocument/completion" => return srv.completion(path, off)
-        _ => return NULL
+        "textDocument/documentSymbol" => return document_symbols(&cx, file),
+        "textDocument/signatureHelp" => return signature_help(&cx, file, off),
+        "textDocument/completion" => return srv.completion(path, off),
+        _ => return NULL,
     }
 }
 
 formatting :: fn(srv: ^Server, path: string) -> ReqError!Value needs Alloc {
-    d := srv.docs.get(path) else return NULL
+    d := srv.docs.get(path) or return NULL;
     // A document that does not parse is left alone.
-    sm := source.source_map()
-    diags := diag.diagnostics()
-    id := sm.add("<format>", d.text)
-    lexed := syntax.lex(id, d.text, &diags)
-    next_id: ast.NodeId = 0
-    _ = parse.parse_file(id, &lexed, &next_id, &diags)
+    sm := source.source_map();
+    diags := diag.diagnostics();
+    id := sm.add("<format>", d.text);
+    lexed := syntax.lex(id, d.text, &diags);
+    next_id: ast.NodeId = 0;
+    _ = parse.parse_file(id, &lexed, &next_id, &diags);
     if diags.has_errors() { return NULL }
     // Text that does not parse cannot be formatted: no edits.
-    new := fmt.format_source(d.text) else return NULL
+    new := fmt.format_source(d.text) or return NULL;
     if new is d.text { return array(empty_slice(Value)) }
     return full_edit(d.text, new, srv.enc)
 }
 
 completion :: fn(srv: ^Server, path: string, off_in: u32) -> Value needs Fx {
-    dir := dir_of(path)
-    uris := srv.uri_map()
-    a := srv.analyses.get(dir) else return NULL
-    file := a.file_id(path) else return NULL
-    t := a.source_text(file)
-    off := usize(off_in)
-    items := list(Value)
-    if mc := member_context(t, off) {
-        cx := Ctx(a: a, enc: srv.enc, uris: &uris)
-        if found := members(&cx, file, mc.start.wrap(u32), mc.dot.wrap(u32)) {
+    dir := dir_of(path);
+    uris := srv.uri_map();
+    a := srv.analyses.get(dir) or return NULL;
+    file := a.file_id(path) or return NULL;
+    t := a.source_text(file);
+    off := usize(off_in);
+    items := list(Value);
+    if mc? := member_context(t, off) {
+        cx := Ctx(a: a, enc: srv.enc, uris: &uris);
+        if found? := members(&cx, file, mc.start.wrap(u32), mc.dot.wrap(u32)) {
             items = found
         } else {
             // The text up to the dot did not check as a receiver: check it again without
             // the dot and what follows it up to the cursor.
-            patched := str.format("{}{}", t[0..mc.dot], t[off..])
-            ovs := srv.overlays()
-            replaced := false
+            patched := str.format("{}{}", t[0..mc.dot], t[off..]);
+            ovs := srv.overlays();
+            replaced := false;
             for i in 0..ovs.len {
                 if ovs[i].path is path {
-                    ovs[i].text = patched
+                    ovs[i].text = patched;
                     replaced = true
                 }
             }
             if not replaced { ovs.push(load.Overlay(path: path, text: patched)) }
-            b := check_module(dir, ovs.items, path)
-            if f := b.file_id(path) {
-                bcx := Ctx(a: b, enc: srv.enc, uris: &uris)
-                if found := members(&bcx, f, mc.start.wrap(u32), mc.dot.wrap(u32)) { items = found }
+            b := check_module(dir, ovs.items, path);
+            if f? := b.file_id(path) {
+                bcx := Ctx(a: b, enc: srv.enc, uris: &uris);
+                if found? := members(&bcx, f, mc.start.wrap(u32), mc.dot.wrap(u32)) { items = found }
             }
             release(b)
         }
     } else {
-        cx := Ctx(a: a, enc: srv.enc, uris: &uris)
+        cx := Ctx(a: a, enc: srv.enc, uris: &uris);
         items = names(&cx, file, off_in)
     }
-    o := obj()
-    o.put("isIncomplete", bool_value(false))
-    o.put("items", array(items.items))
+    o := obj();
+    o.put("isIncomplete", bool_value(false));
+    o.put("items", array(items.items));
     return o.value()
 }
 

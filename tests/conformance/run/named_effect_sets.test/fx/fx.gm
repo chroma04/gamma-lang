@@ -3,3 +3,4 @@ pub Console :: Out + Alloc
 
 /// The console and the clock.
 pub Timed :: Console + Clock
+// syntax: revised

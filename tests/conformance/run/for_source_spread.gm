@@ -4,9 +4,10 @@ r2 :: fn(a: u32, b: u32) needs Yield(u32) {
     for i in a..b { yield(i) }
 }
 main :: fn() needs Out {
-    args := (2u32, 5u32)
+    args := (2u32, 5u32);
     for v in r2(..args) { print("{} ", v) }
-    print("\n")
+    print("\n");
     for v in r2(b: 3, a: 1) { print("{} ", v) }
     print("\n")
 }
+// syntax: revised

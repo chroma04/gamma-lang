@@ -21,8 +21,14 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    Left for later: `?.` (by hand, 30), `fill:` → `..x`, named tuples → anonymous structs,
    `Mode(u)` → `Mode(..u)`, `@min/max_value` → `T.min/max`, `enumerate` names: the
    revised front end still reads the old forms, so they can wait for 089 gap 2.
-3. Migrate module by module (tests green after each): examples, tests, lib, compiler,
-   bench, docs code blocks, primer. Fill 089 gap 2 as the migration needs it.
+3. MOSTLY DONE s107: migrated (all `// syntax: revised`): compiler/, lib/core, lib/std,
+   examples/, tests/harness, tests/conformance run+test+safe, tests/lir, tests/freestanding,
+   tools/difftest, bench/, fuzz/, web/{gen,play,examples}; docs/std regenerated; seed
+   refreshed so it reads the revised syntax. Still old: tests/conformance/{check,lint,
+   parse,lex} (expected diagnostics carry columns and old-syntax wording: migrate with
+   the expectations, or rewrite when the old front end goes), tests/doc/fixture and
+   examples/data (text data), editors/* samples, code blocks in docs/guide and README
+   (the spec's are revised), primer. Fill 089 gap 2 as the migration needs it.
 4. Flip: revised by default, delete the old front end, the marker and the translator;
    refresh the seed; CHANGELOG Breaking entry.
 5. Editors (tree-sitter grammar, vscode, emacs, zed), LSP, docs/guide, primer,

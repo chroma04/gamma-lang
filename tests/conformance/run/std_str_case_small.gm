@@ -3,7 +3,8 @@
 str :: import "std/str"
 
 main :: fn() needs Out {
-    store: [3]u8 = ---
-    print("{}\n", str.to_lower("ABC", store[..]))
+    store: [3]u8 = ---;
+    print("{}\n", str.to_lower("ABC", store[..]));
     print("{}\n", str.to_lower("ABCD", store[..]))
 }
+// syntax: revised

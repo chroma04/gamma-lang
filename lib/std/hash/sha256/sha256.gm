@@ -15,7 +15,7 @@
 //!
 //! The state holds one block of input and never allocates. `final` pads and finishes a
 //! copy of the state, so the original can take more data.
-
+// syntax: revised
 /// The size of a digest in bytes.
 pub DIGEST_LEN :: 32
 
@@ -27,10 +27,10 @@ pub Digest :: [32]u8
 
 /// The running state of a hash over the bytes given to `update` so far.
 pub Sha256 :: struct {
-    h: [8]u32
-    block: [64]u8
-    filled: usize
-    total: u64
+    h: [8]u32,
+    block: [64]u8,
+    filled: usize,
+    total: u64,
 }
 
 K :: [64]u32(
@@ -53,75 +53,75 @@ pub init :: fn() -> Sha256 {
 
 // Mixes the 64 bytes of `b` into the state.
 compress :: fn(h: ^[8]u32, b: []const u8) {
-    w: [64]u32 = ---
+    w: [64]u32 = ---;
     for i in 0..16 {
-        hi := (b[4 * i].wrap(u32) << 24) | (b[4 * i + 1].wrap(u32) << 16)
-        lo := (b[4 * i + 2].wrap(u32) << 8) | b[4 * i + 3].wrap(u32)
+        hi := (b[4 * i].wrap(u32) << 24) | (b[4 * i + 1].wrap(u32) << 16);
+        lo := (b[4 * i + 2].wrap(u32) << 8) | b[4 * i + 3].wrap(u32);
         w[i] = hi | lo
     }
     for i in 16..64 {
-        x := w[i - 15]
-        y := w[i - 2]
-        s0 := @rotr(x, 7) ~ @rotr(x, 18) ~ (x >> 3)
-        s1 := @rotr(y, 17) ~ @rotr(y, 19) ~ (y >> 10)
+        x := w[i - 15];
+        y := w[i - 2];
+        s0 := @rotr(x, 7) ~ @rotr(x, 18) ~ (x >> 3);
+        s1 := @rotr(y, 17) ~ @rotr(y, 19) ~ (y >> 10);
         w[i] = w[i - 16] +% s0 +% w[i - 7] +% s1
     }
-    a := h[0]
-    bb := h[1]
-    c := h[2]
-    d := h[3]
-    e := h[4]
-    f := h[5]
-    g := h[6]
-    hh := h[7]
+    a := h[0];
+    bb := h[1];
+    c := h[2];
+    d := h[3];
+    e := h[4];
+    f := h[5];
+    g := h[6];
+    hh := h[7];
     for i in 0..64 {
-        s1 := @rotr(e, 6) ~ @rotr(e, 11) ~ @rotr(e, 25)
-        ch := (e & f) ~ (~e & g)
-        t1 := hh +% s1 +% ch +% K[i] +% w[i]
-        s0 := @rotr(a, 2) ~ @rotr(a, 13) ~ @rotr(a, 22)
-        maj := (a & bb) ~ (a & c) ~ (bb & c)
-        t2 := s0 +% maj
-        hh = g
-        g = f
-        f = e
-        e = d +% t1
-        d = c
-        c = bb
-        bb = a
+        s1 := @rotr(e, 6) ~ @rotr(e, 11) ~ @rotr(e, 25);
+        ch := (e & f) ~ (~e & g);
+        t1 := hh +% s1 +% ch +% K[i] +% w[i];
+        s0 := @rotr(a, 2) ~ @rotr(a, 13) ~ @rotr(a, 22);
+        maj := (a & bb) ~ (a & c) ~ (bb & c);
+        t2 := s0 +% maj;
+        hh = g;
+        g = f;
+        f = e;
+        e = d +% t1;
+        d = c;
+        c = bb;
+        bb = a;
         a = t1 +% t2
     }
-    h[0] +%= a
-    h[1] +%= bb
-    h[2] +%= c
-    h[3] +%= d
-    h[4] +%= e
-    h[5] +%= f
-    h[6] +%= g
+    h[0] +%= a;
+    h[1] +%= bb;
+    h[2] +%= c;
+    h[3] +%= d;
+    h[4] +%= e;
+    h[5] +%= f;
+    h[6] +%= g;
     h[7] +%= hh
 }
 
 /// Adds `data` to the hash. The total input may be up to 2^61 - 1 bytes.
 pub update :: fn(s: ^Sha256, data: []const u8) {
-    s.total += data.len.wrap(u64)
-    i: usize = 0
+    s.total += data.len.wrap(u64);
+    i: usize = 0;
     if s.filled > 0 {
-        take := 64 - s.filled
+        take := 64 - s.filled;
         if take > data.len { take = data.len }
-        s.block[s.filled..s.filled + take].copy_from(data[0..take])
-        s.filled += take
-        i = take
+        s.block[s.filled..s.filled + take].copy_from(data[0..take]);
+        s.filled += take;
+        i = take;
         if s.filled is 64 {
-            compress(&s.h, s.block[..])
+            compress(&s.h, s.block[..]);
             s.filled = 0
         }
     }
     while data.len - i >= 64 {
-        compress(&s.h, data[i..i + 64])
+        compress(&s.h, data[i..i + 64]);
         i += 64
     }
     if i < data.len {
-        rest := data.len - i
-        s.block[0..rest].copy_from(data[i..])
+        rest := data.len - i;
+        s.block[0..rest].copy_from(data[i..]);
         s.filled = rest
     }
 }
@@ -129,23 +129,23 @@ pub update :: fn(s: ^Sha256, data: []const u8) {
 /// The digest of everything given to `update`. The state is unchanged, so more data can
 /// still be added.
 pub final :: fn(s: ^const Sha256) -> Digest {
-    t := s^
-    bits := t.total << 3
-    t.block[t.filled] = 0x80
-    t.filled += 1
+    t := s^;
+    bits := t.total << 3;
+    t.block[t.filled] = 0x80;
+    t.filled += 1;
     if t.filled > 56 {
         for i in t.filled..64 { t.block[i] = 0 }
-        compress(&t.h, t.block[..])
+        compress(&t.h, t.block[..]);
         t.filled = 0
     }
     for i in t.filled..56 { t.block[i] = 0 }
     for i in 0..8 { t.block[56 + i] = (bits >> (56 - 8 * i.wrap(u32))).wrap(u8) }
-    compress(&t.h, t.block[..])
-    out: Digest = ---
+    compress(&t.h, t.block[..]);
+    out: Digest = ---;
     for i in 0..8 {
-        out[4 * i] = (t.h[i] >> 24).wrap(u8)
-        out[4 * i + 1] = (t.h[i] >> 16).wrap(u8)
-        out[4 * i + 2] = (t.h[i] >> 8).wrap(u8)
+        out[4 * i] = (t.h[i] >> 24).wrap(u8);
+        out[4 * i + 1] = (t.h[i] >> 16).wrap(u8);
+        out[4 * i + 2] = (t.h[i] >> 8).wrap(u8);
         out[4 * i + 3] = t.h[i].wrap(u8)
     }
     return out
@@ -153,7 +153,7 @@ pub final :: fn(s: ^const Sha256) -> Digest {
 
 /// The digest of `data`.
 pub sum :: fn(data: []const u8) -> Digest {
-    s := init()
-    s.update(data)
+    s := init();
+    s.update(data);
     return s.final()
 }

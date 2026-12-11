@@ -52,9 +52,9 @@ RGBA8_ADAM7 :: [_]u8(
 // letter of the nearest of a few colors.
 show :: fn(img: ^const image.Image) needs Out {
     for y in 0..img.height {
-        print("  ")
+        print("  ");
         for x in 0..img.width {
-            p := img.get(x, y)
+            p := img.get(x, y);
             c := if p.a is 0 {
                 "."
             } else if p.r > 200 and p.g > 200 and p.b > 200 {
@@ -67,7 +67,7 @@ show :: fn(img: ^const image.Image) needs Out {
                 "b"
             } else {
                 "#"
-            }
+            };
             print("{}", c)
         }
         print("\n")
@@ -75,118 +75,119 @@ show :: fn(img: ^const image.Image) needs Out {
 }
 
 dump :: fn(name: string, data: []const u8) needs Alloc + Out {
-    img := image.read(data) else e => {
-        print("{}: {}\n", name, e)
+    img := image.read(data) or e => {
+        print("{}: {}\n", name, e);
         return
-    }
-    defer img.deinit()
-    print("{}: {}x{}", name, img.width, img.height)
+    };
+    defer img.deinit();
+    print("{}: {}x{}", name, img.width, img.height);
     for p in img.pixels { print(" {}/{}/{}/{}", p.r, p.g, p.b, p.a) }
     print("\n")
 }
 
 main :: fn() needs Alloc + Out {
-    print("drawing\n")
-    img := image.new(16, 10, image.TRANSPARENT)!
-    defer img.deinit()
-    img.fill_rect(-3, -3, 6, 5, image.rgb(255, 0, 0))
-    img.rect(4, 1, 6, 4, image.rgb(0, 255, 0))
-    img.line(0, 9, 15, 5, image.rgb(0, 0, 255))
-    img.circle(12, 3, 3, image.WHITE)
-    img.fill_circle(2, 7, 1, image.rgb(90, 90, 90))
-    img.plot(100, 100, image.WHITE)
-    show(&img)
+    print("drawing\n");
+    img := image.new(16, 10, image.TRANSPARENT)!;
+    defer img.deinit();
+    img.fill_rect(-3, -3, 6, 5, image.rgb(255, 0, 0));
+    img.rect(4, 1, 6, 4, image.rgb(0, 255, 0));
+    img.line(0, 9, 15, 5, image.rgb(0, 0, 255));
+    img.circle(12, 3, 3, image.WHITE);
+    img.fill_circle(2, 7, 1, image.rgb(90, 90, 90));
+    img.plot(100, 100, image.WHITE);
+    show(&img);
 
-    print("blending\n")
-    bg := image.new(2, 1, image.rgb(0, 0, 200))!
-    defer bg.deinit()
-    bg.plot(0, 0, image.rgba(255, 0, 0, 128))
-    bg.set(1, 0, image.TRANSPARENT)
-    bg.plot(1, 0, image.rgba(255, 0, 0, 128))
-    print("  {} {}\n", bg.get(0, 0), bg.get(1, 0))
+    print("blending\n");
+    bg := image.new(2, 1, image.rgb(0, 0, 200))!;
+    defer bg.deinit();
+    bg.plot(0, 0, image.rgba(255, 0, 0, 128));
+    bg.set(1, 0, image.TRANSPARENT);
+    bg.plot(1, 0, image.rgba(255, 0, 0, 128));
+    print("  {} {}\n", bg.get(0, 0), bg.get(1, 0));
 
-    print("grayscale and scaling\n")
-    g := img.clone()!
-    defer g.deinit()
-    g.grayscale()
-    print("  luma of red {}, of green {}; red becomes {}\n", image.luma(image.rgb(255, 0, 0)), image.luma(image.rgb(0, 255, 0)), g.get(0, 0))
-    half := img.scale(8, 5)!
-    defer half.deinit()
-    show(&half)
-    grid := image.new(2, 2, image.BLACK)!
-    defer grid.deinit()
-    grid.set(1, 0, image.WHITE)
-    grid.set(0, 1, image.WHITE)
-    one := grid.scale(1, 1)!
-    defer one.deinit()
-    big := grid.scale(4, 3)!
-    defer big.deinit()
-    print("  2x2 checker to 1x1 {}, to 4x3:\n", one.get(0, 0))
-    show(&big)
+    print("grayscale and scaling\n");
+    g := img.clone()!;
+    defer g.deinit();
+    g.grayscale();
+    print("  luma of red {}, of green {}; red becomes {}\n", image.luma(image.rgb(255, 0, 0)), image.luma(image.rgb(0, 255, 0)), g.get(0, 0));
+    half := img.scale(8, 5)!;
+    defer half.deinit();
+    show(&half);
+    grid := image.new(2, 2, image.BLACK)!;
+    defer grid.deinit();
+    grid.set(1, 0, image.WHITE);
+    grid.set(0, 1, image.WHITE);
+    one := grid.scale(1, 1)!;
+    defer one.deinit();
+    big := grid.scale(4, 3)!;
+    defer big.deinit();
+    print("  2x2 checker to 1x1 {}, to 4x3:\n", one.get(0, 0));
+    show(&big);
 
-    print("PNG files built by hand\n")
-    dump("gray 2-bit", GRAY2[..])
-    dump("gray 4-bit interlaced", GRAY4_ADAM7[..])
-    dump("palette with tRNS", PALETTE2_TRNS[..])
-    dump("gray 16-bit with tRNS", GRAY16_TRNS[..])
-    dump("RGBA interlaced", RGBA8_ADAM7[..])
+    print("PNG files built by hand\n");
+    dump("gray 2-bit", GRAY2[..]);
+    dump("gray 4-bit interlaced", GRAY4_ADAM7[..]);
+    dump("palette with tRNS", PALETTE2_TRNS[..]);
+    dump("gray 16-bit with tRNS", GRAY16_TRNS[..]);
+    dump("RGBA interlaced", RGBA8_ADAM7[..]);
 
-    print("round trips\n")
+    print("round trips\n");
     for level in [_]u8(0, 6) {
-        png := list(u8)
-        defer png.deinit()
-        img.write_png(&png, level)
-        back := image.read(png.items)!
-        defer back.deinit()
+        png := list(u8);
+        defer png.deinit();
+        img.write_png(&png, level);
+        back := image.read(png.items)!;
+        defer back.deinit();
         print("  PNG RGBA level {}: {} bytes, same {}\n", level, png.items.len, back.pixels is img.pixels)
     }
-    opaque := image.new(5, 4, image.rgb(10, 20, 30))!
-    defer opaque.deinit()
-    opaque.line(0, 0, 4, 3, image.rgb(250, 200, 100))
-    png := list(u8)
-    defer png.deinit()
-    opaque.write_png(&png)
-    print("  PNG of an opaque image: color type {}\n", png.items[25])
-    ppm := list(u8)
-    defer ppm.deinit()
-    opaque.write_ppm(&ppm)
-    back := image.read(ppm.items)!
-    defer back.deinit()
-    print("  PPM: same {}\n", back.pixels is opaque.pixels)
-    ppm.clear()
-    opaque.write_ppm(&ppm, plain: true)
-    print("{}", string(ppm.items))
-    pgm := list(u8)
-    defer pgm.deinit()
-    opaque.write_pgm(&pgm, plain: true)
-    print("{}", string(pgm.items))
+    opaque := image.new(5, 4, image.rgb(10, 20, 30))!;
+    defer opaque.deinit();
+    opaque.line(0, 0, 4, 3, image.rgb(250, 200, 100));
+    png := list(u8);
+    defer png.deinit();
+    opaque.write_png(&png);
+    print("  PNG of an opaque image: color type {}\n", png.items[25]);
+    ppm := list(u8);
+    defer ppm.deinit();
+    opaque.write_ppm(&ppm);
+    back := image.read(ppm.items)!;
+    defer back.deinit();
+    print("  PPM: same {}\n", back.pixels is opaque.pixels);
+    ppm.clear();
+    opaque.write_ppm(&ppm, plain: true);
+    print("{}", string(ppm.items));
+    pgm := list(u8);
+    defer pgm.deinit();
+    opaque.write_pgm(&pgm, plain: true);
+    print("{}", string(pgm.items));
 
-    print("Netpbm files\n")
-    dump("plain PBM", "P1\n# a comment\n3 2\n0 1 0\n101")
-    dump("plain PGM, maxval 4", "P2 2 1 4\n0 4")
-    dump("raw PPM, 16-bit", "P6 1 1 65535\n\xff\xff\x80\x00\x00\x00")
-    dump("raw PBM", "P4\n10 1\n\xa5\x80")
+    print("Netpbm files\n");
+    dump("plain PBM", "P1\n# a comment\n3 2\n0 1 0\n101");
+    dump("plain PGM, maxval 4", "P2 2 1 4\n0 4");
+    dump("raw PPM, 16-bit", "P6 1 1 65535\n\xff\xff\x80\x00\x00\x00");
+    dump("raw PBM", "P4\n10 1\n\xa5\x80");
 
-    print("errors\n")
-    dump("empty", "")
-    dump("GIF", "GIF89a")
-    dump("short PPM", "P6 4 4 255\nabc")
-    dump("sample above maxval", "P2 1 1 3\n4")
-    dump("huge size", "P5 100000000 100000000 255\n\x00")
-    bad := list(u8)
-    defer bad.deinit()
-    bad.extend(GRAY2[..])
-    bad.items[30] ~= 1
-    dump("bad CRC", bad.items)
-    bad.clear()
-    bad.extend(GRAY2[0..33])
-    dump("truncated", bad.items)
-    bad.clear()
-    bad.extend(GRAY2[..])
+    print("errors\n");
+    dump("empty", "");
+    dump("GIF", "GIF89a");
+    dump("short PPM", "P6 4 4 255\nabc");
+    dump("sample above maxval", "P2 1 1 3\n4");
+    dump("huge size", "P5 100000000 100000000 255\n\x00");
+    bad := list(u8);
+    defer bad.deinit();
+    bad.extend(GRAY2[..]);
+    bad.items[30] ~= 1;
+    dump("bad CRC", bad.items);
+    bad.clear();
+    bad.extend(GRAY2[0..33]);
+    dump("truncated", bad.items);
+    bad.clear();
+    bad.extend(GRAY2[..]);
     // An unknown critical chunk ("ABCD", with a valid CRC) before IEND.
-    end := bad.items.len - 12
-    bad.truncate(end)
-    bad.extend([_]u8(0, 0, 0, 0, 'A', 'B', 'C', 'D', 0xdb, 0x17, 0x20, 0xa5))
-    bad.extend(GRAY2[end..])
+    end := bad.items.len - 12;
+    bad.truncate(end);
+    bad.extend([_]u8(0, 0, 0, 0, 'A', 'B', 'C', 'D', 0xdb, 0x17, 0x20, 0xa5));
+    bad.extend(GRAY2[end..]);
     dump("unknown critical chunk", bad.items)
 }
+// syntax: revised

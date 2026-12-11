@@ -18,7 +18,7 @@
 //!
 //! The module also has integer functions, generic over every integer type: `gcd`,
 //! `lcm`, `isqrt`, `ilog2`, `ilog10`, `div_floor` and `mod_floor`.
-
+// syntax: revised
 SIGN_MASK :: u64(0x8000_0000_0000_0000)
 ABS_MASK :: u64(0x7fff_ffff_ffff_ffff)
 FRAC_MASK :: u64(0x000f_ffff_ffff_ffff)
@@ -69,31 +69,31 @@ pub sqrt :: fn(x: f64) -> f64 => x.sqrt()
 /// `x` rounded toward zero to an integral value. The result keeps the sign of
 /// `x`, so `trunc(-0.5)` is -0. Infinities, NaNs and zeros are returned as is.
 pub trunc :: fn(x: f64) -> f64 {
-    b := x.bits(u64)
-    e := ((b >> 52) & 0x7ff).wrap(i32) - 1023
+    b := x.bits(u64);
+    e := ((b >> 52) & 0x7ff).wrap(i32) - 1023;
     if e >= 52 { return x }
     if e < 0 { return (b & SIGN_MASK).bits(f64) }
-    mask: u64 = FRAC_MASK >> e.wrap(u32)
+    mask: u64 = FRAC_MASK >> e.wrap(u32);
     return (b & ~mask).bits(f64)
 }
 
 /// The largest integral value not greater than `x`.
 pub floor :: fn(x: f64) -> f64 {
-    t := trunc(x)
+    t := trunc(x);
     if x < 0.0 and t is not x { return t - 1.0 }
     return t
 }
 
 /// The smallest integral value not less than `x`.
 pub ceil :: fn(x: f64) -> f64 {
-    t := trunc(x)
+    t := trunc(x);
     if x > 0.0 and t is not x { return t + 1.0 }
     return t
 }
 
 /// `x` rounded to the nearest integral value, halfway cases away from zero.
 pub round :: fn(x: f64) -> f64 {
-    t := trunc(x)
+    t := trunc(x);
     if abs(x - t) >= 0.5 { return t + copysign(1.0, x) }
     return t
 }
@@ -103,32 +103,32 @@ pub round :: fn(x: f64) -> f64 {
 /// zero. It is NaN if `x` is infinite or `y` is zero, and `x` if `y` is
 /// infinite.
 pub fmod :: fn(x: f64, y: f64) -> f64 {
-    ux := x.bits(u64)
-    uy := y.bits(u64)
-    ex := ((ux >> 52) & 0x7ff).wrap(i32)
-    ey := ((uy >> 52) & 0x7ff).wrap(i32)
-    sx := ux & SIGN_MASK
+    ux := x.bits(u64);
+    uy := y.bits(u64);
+    ex := ((ux >> 52) & 0x7ff).wrap(i32);
+    ey := ((uy >> 52) & 0x7ff).wrap(i32);
+    sx := ux & SIGN_MASK;
     if (uy <<% 1) is 0 or y.is_nan() or ex is 0x7ff { return nan }
     if (ux <<% 1) <= (uy <<% 1) {
         if (ux <<% 1) is (uy <<% 1) { return sx.bits(f64) }
         return x
     }
     // Significands as 53-bit integers with their exponents.
-    mx := ux & FRAC_MASK
+    mx := ux & FRAC_MASK;
     if ex is 0 {
-        ex = 1
+        ex = 1;
         while (mx & HIDDEN_BIT) is 0 {
-            mx <<= 1
+            mx <<= 1;
             ex -= 1
         }
     } else {
         mx |= HIDDEN_BIT
     }
-    my := uy & FRAC_MASK
+    my := uy & FRAC_MASK;
     if ey is 0 {
-        ey = 1
+        ey = 1;
         while (my & HIDDEN_BIT) is 0 {
-            my <<= 1
+            my <<= 1;
             ey -= 1
         }
     } else {
@@ -137,21 +137,21 @@ pub fmod :: fn(x: f64, y: f64) -> f64 {
     // Long division, one bit at a time.
     while ex > ey {
         if mx >= my {
-            mx -= my
+            mx -= my;
             if mx is 0 { return sx.bits(f64) }
         }
-        mx <<= 1
+        mx <<= 1;
         ex -= 1
     }
     if mx >= my {
-        mx -= my
+        mx -= my;
         if mx is 0 { return sx.bits(f64) }
     }
     while (mx & HIDDEN_BIT) is 0 {
-        mx <<= 1
+        mx <<= 1;
         ex -= 1
     }
-    r: u64 = 0
+    r: u64 = 0;
     if ex > 0 {
         r = (mx - HIDDEN_BIT) | (u64(ex.wrap(u32)) << 52)
     } else {

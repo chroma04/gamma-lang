@@ -4,19 +4,19 @@
 c :: import "std/c"
 
 DivT :: struct {
-    quot: c.c_int
-    rem: c.c_int
+    quot: c.c_int,
+    rem: c.c_int,
 }
 
 LDivT :: struct {
-    quot: c.c_long
-    rem: c.c_long
+    quot: c.c_long,
+    rem: c.c_long,
 }
 
 Big :: struct {
-    a: i64
-    b: i64
-    c: i64
+    a: i64,
+    b: i64,
+    c: i64,
 }
 
 libc :: foreign "c" {
@@ -42,25 +42,26 @@ apply2 :: fn(f: fn(n, d: c.c_int) -> DivT, n, d: c.c_int) -> DivT {
 }
 
 Ops :: struct {
-    op: ^fn(n, d: c.c_int) -> DivT
+    op: ^fn(n, d: c.c_int) -> DivT,
 }
 
 main :: fn() needs Out {
-    p: ^fn(n, d: c.c_int) -> DivT = libc.div
-    q := p(17, 5)
-    print("{} {}\n", q.quot, q.rem)
-    pl: ^fn(n, d: c.c_long) -> LDivT = libc.ldiv
-    ql := pl(17, 5)
-    print("{} {}\n", ql.quot, ql.rem)
-    r := apply(libc.div, 23, 4)
-    print("{} {}\n", r.quot, r.rem)
-    r = apply(my_div, 23, 4)
-    print("{} {}\n", r.quot, r.rem)
+    p: ^fn(n, d: c.c_int) -> DivT = libc.div;
+    q := p(17, 5);
+    print("{} {}\n", q.quot, q.rem);
+    pl: ^fn(n, d: c.c_long) -> LDivT = libc.ldiv;
+    ql := pl(17, 5);
+    print("{} {}\n", ql.quot, ql.rem);
+    r := apply(libc.div, 23, 4);
+    print("{} {}\n", r.quot, r.rem);
+    r = apply(my_div, 23, 4);
+    print("{} {}\n", r.quot, r.rem);
     for o in [2]Ops(Ops(op: libc.div), Ops(op: my_div)) {
-        r = apply2(o.op, 9, 2)
+        r = apply2(o.op, 9, 2);
         print("{} {}\n", r.quot, r.rem)
     }
-    s: ^fn(x: Big, y: DivT) -> Big = sum
-    b := s(Big(a: 1, b: 2, c: 3), DivT(quot: 10, rem: 20))
+    s: ^fn(x: Big, y: DivT) -> Big = sum;
+    b := s(Big(a: 1, b: 2, c: 3), DivT(quot: 10, rem: 20));
     print("{} {} {}\n", b.a, b.b, b.c)
 }
+// syntax: revised

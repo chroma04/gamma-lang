@@ -1,7 +1,7 @@
 // A `break` from a handler literal's clause, or to the label of its `with`, gives the `with` its
 // value; a value of the type the `with`'s optional or result wraps is wrapped, as a
 // `return` value is (§6.4, §12.7.1).
-E :: union { Bad }
+E :: enum { Bad }
 
 Stop :: effect { stop: esc() -> never }
 
@@ -14,7 +14,7 @@ work :: fn(n: i32) -> E!i32 needs Stop {
 run :: fn(n: i32) -> E!i32 {
     r := with (handler Stop { stop() => break 7 }) {
         work(n)
-    }
+    };
     return r
 }
 
@@ -28,11 +28,12 @@ guarded :: fn(n: i32) -> ?i32 {
     v := l: with (handler Stop { stop() => break 0 }) {
         if n is 0 { break l 100 }
         lookup(n)
-    }
+    };
     return v
 }
 
 main :: fn() needs Out {
-    print("{} {} {}\n", run(1), run(5), run(-1))
+    print("{} {} {}\n", run(1), run(5), run(-1));
     print("{} {} {} {}\n", guarded(1), guarded(5), guarded(-1), guarded(0))
 }
+// syntax: revised

@@ -16,7 +16,7 @@
 // copy the one external definition: a function's address is the same in every unit. A
 // split by source file does the same for the smallest functions of an optimized build,
 // in the units that call them.
-
+// syntax: revised
 arena :: import "std/arena"
 hash_map :: import "std/collections/hash_map"
 source :: import "../source"
@@ -25,34 +25,34 @@ str :: import "std/str"
 /// The generated code by role, as `generate` produces it in one unit.
 pub Parts :: struct {
     /// Text every unit needs as it is: support code, types, frames.
-    pub head: string = ""
+    pub head: string = "",
     /// Function declarations, one per line.
-    pub protos: string = ""
+    pub protos: string = "",
     /// Static data, one definition (or forward declaration) per line, and the `static
     /// inline` accessors, `extern` declarations and macros that go with it.
-    pub data: string = ""
+    pub data: string = "",
     /// Text only unit 0 holds, ahead of the data (the `gm_checks` flag).
-    pub once: string = ""
+    pub once: string = "",
     /// Function definitions.
-    pub funcs: string = ""
+    pub funcs: string = "",
     /// The entry code, which unit 0 holds after its share of the functions.
-    pub tail: string = ""
+    pub tail: string = "",
     /// The function definitions of `funcs` by the source file they come from (see `Owned`).
-    pub owned: []const Owned = empty_slice(Owned)
+    pub owned: []const Owned = empty_slice(Owned),
     /// For `split_by_file`, `head` in parts: the text every unit needs as it is, the
     /// type definitions and the frames, and the names of members that the declarations of a
     /// unit hold with any macro of the same name suspended.
-    pub support: string = ""
-    pub types: string = ""
-    pub frames: string = ""
-    pub members: []const string = empty_slice(string)
+    pub support: string = "",
+    pub types: string = "",
+    pub frames: string = "",
+    pub members: []const string = empty_slice(string),
 }
 
 /// The functions of one source file, `owner` (its path, with `#` and a group number for
 /// instances of its generic functions; `""` for code of no file).
 pub Owned :: struct {
-    pub owner: string
-    pub text: string
+    pub owner: string,
+    pub text: string,
 }
 
 /// The most units a build is split into.
@@ -70,7 +70,7 @@ OPTIMIZED_UNIT_BYTES :: 4 * 1024 * 1024
 /// else one per `OPTIMIZED_UNIT_BYTES` of function text, at most one per processor and
 /// `MAX_UNITS`.
 pub optimized_unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize) -> usize {
-    if n := forced { return n.clamp(1, MAX_UNITS) }
+    if n? := forced { return n.clamp(1, MAX_UNITS) }
     return (parts.funcs.len / OPTIMIZED_UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
 }
 
@@ -78,93 +78,93 @@ pub optimized_unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize)
 /// `GAMMA_C_UNITS`, which tests use to split small programs) if given, else one per
 /// `UNIT_BYTES` of function text, at most one per processor and `MAX_UNITS`.
 pub unit_count :: fn(parts: ^const Parts, cpus: usize, forced: ?usize) -> usize {
-    if n := forced { return n.clamp(1, MAX_UNITS) }
+    if n? := forced { return n.clamp(1, MAX_UNITS) }
     return (parts.funcs.len / UNIT_BYTES).clamp(1, cpus.clamp(1, MAX_UNITS))
 }
 
 /// The source of each unit of `parts` split `n` ways, or `null` if the code has a shape
 /// the split does not handle (it is then compiled as one unit).
 pub split :: fn(parts: ^const Parts, n: usize) -> ?[]string needs Alloc {
-    s := split_shared(parts, n) else return null
-    out := list(string)
+    s := split_shared(parts, n) or return null;
+    out := list(string);
     for u in s.units { out.push(str.format("{}{}", s.shared, u)) }
     return out.items
 }
 
 /// The units of a split: the text every unit starts with, and what each adds to it.
 pub Split :: struct {
-    pub shared: string
-    pub units: []string
+    pub shared: string,
+    pub units: []string,
 }
 
 /// As `split`, with the text the units share kept apart.
 split_shared :: fn(parts: ^const Parts, n: usize) -> ?Split needs Alloc {
-    all := items_of(parts.funcs) else return null
+    all := items_of(parts.funcs) or return null;
     // The inline functions, by name: their definitions are shared.
-    inline_names := hash_map.hash_map(string, ())
-    defer inline_names.deinit()
-    inline_defs := list(u8)
+    inline_names := hash_map.hash_map(string, ());
+    defer inline_names.deinit();
+    inline_defs := list(u8);
     for item in all {
-        if d := inline_definition(item, 0) {
-            inline_defs.extend(d.def)
+        if d? := inline_definition(item, 0) {
+            inline_defs.extend(d.def);
             inline_names.put(d.name, ())
         }
     }
-    decls := list(u8)
-    defs := list(u8)
+    decls := list(u8);
+    defs := list(u8);
     // Unit 0's `extern` declarations of the inline functions.
-    externs := list(u8)
+    externs := list(u8);
     for line in str.lines(parts.protos) {
-        if name := c_fn_name(line) and inline_names.get(name) is not null {
-            d := str.strip_prefix(line, "static ") else line
+        if name? := c_fn_name(line) and inline_names.get(name) is not null {
+            d := str.strip_prefix(line, "static ") or line;
             if not str.contains(d, "inline ") { d = str.format("inline {}", d) }
-            decls.extend(d)
-            decls.push('\n')
-            externs.write("extern {}\n", external(line) else line)
+            decls.extend(d);
+            decls.push('\n');
+            externs.write("extern {}\n", external(line) or line);
             continue
         }
-        decls.extend(external(line) else line)
+        decls.extend(external(line) or line);
         decls.push('\n')
     }
     for line in str.lines(parts.data) {
         if line.len is 0 or line.starts_with("#") or line.starts_with("extern ") or line.starts_with("static inline ") {
-            decls.extend(line)
-            decls.push('\n')
+            decls.extend(line);
+            decls.push('\n');
             continue
         }
-        def := str.strip_prefix(line, "static ") else return null
-        head: string = if eq := str.split_once(def, " = ") { eq.before } else { str.strip_suffix(def, ";") else return null }
-        decls.write("extern {};\n", head)
-        defs.extend(def)
+        def := str.strip_prefix(line, "static ") or return null;
+        head: string = if eq? := str.split_once(def, " = ") { eq.before } else { str.strip_suffix(def, ";") or return null };
+        decls.write("extern {};\n", head);
+        defs.extend(def);
         defs.push('\n')
     }
-    items := list(string)
+    items := list(string);
     for item in all {
         if inline_definition(item, 0) is not null { continue }
-        f := function(item) else return null
-        decls.extend(f.decl)
-        decls.push('\n')
+        f := function(item) or return null;
+        decls.extend(f.decl);
+        decls.push('\n');
         items.push(f.def)
     }
-    shared := str.format("{}{}{}", parts.head, decls.items, inline_defs.items)
-    total: usize = 0
+    shared := str.format("{}{}{}", parts.head, decls.items, inline_defs.items);
+    total: usize = 0;
     for item in items { total += item.len }
-    share := ((total + n.max(1) - 1) / n.max(1)).max(1)
-    units := list(List(u8))
-    first := list(u8)
-    first.write("{}{}{}", parts.once, defs.items, externs.items)
-    units.push(first)
-    size: usize = 0
+    share := ((total + n.max(1) - 1) / n.max(1)).max(1);
+    units := list(List(u8));
+    first := list(u8);
+    first.write("{}{}{}", parts.once, defs.items, externs.items);
+    units.push(first);
+    size: usize = 0;
     for item in items {
         if size >= share and units.len < n {
-            units.push(list(u8))
+            units.push(list(u8));
             size = 0
         }
-        size += item.len
+        size += item.len;
         units[units.len - 1].extend(item)
     }
-    units[0].extend(parts.tail)
-    out := list(string)
+    units[0].extend(parts.tail);
+    out := list(string);
     for u in units { out.push(u.items) }
     return Split(shared: shared, units: out.items)
 }
@@ -172,10 +172,10 @@ split_shared :: fn(parts: ^const Parts, n: usize) -> ?Split needs Alloc {
 /// The name of the function a declaration or definition line declares: the first `gm_`
 /// identifier followed by its parameters.
 c_fn_name :: fn(line: string) -> ?string {
-    i: usize = 0
+    i: usize = 0;
     while i + 3 <= line.len {
         if line[i..i + 3] is "gm_" and (i is 0 or not source.is_ident_cont(line[i - 1])) {
-            j := i
+            j := i;
             while j < line.len and source.is_ident_cont(line[j]) { j += 1 }
             if j < line.len and line[j] is '(' { return line[i..j] }
             i = j
@@ -203,7 +203,7 @@ SHARED_SMALL_BYTES :: 1600
 
 /// The bytes of `item` outside its `#line` directives.
 code_bytes :: fn(item: string) -> usize {
-    n: usize = 0
+    n: usize = 0;
     for line in str.lines(item) {
         if not line.starts_with("#") { n += line.len + 1 }
     }
@@ -213,18 +213,18 @@ code_bytes :: fn(item: string) -> usize {
 /// Function definition `item` as an inline definition (without `static`) and its name, if
 /// it is of an `#inline` function, or of a small function of at most `small_bytes`.
 inline_definition :: fn(item: string, small_bytes: usize) -> ?(def: string, name: string) needs Alloc {
-    start: usize = 0
+    start: usize = 0;
     while start < item.len and item[start] is '#' {
-        end := str.find(item[start..item.len], "\n") else break
+        end := str.find(item[start..item.len], "\n") or break;
         start += end + 1
     }
-    text := item[start..item.len]
-    first_end := str.find(text, "\n") else text.len
-    first := text[0..first_end]
+    text := item[start..item.len];
+    first_end := str.find(text, "\n") or text.len;
+    first := text[0..first_end];
     if not is_inline(first) {
         if small_bytes is 0 or not first.starts_with(SMALL_FN) or code_bytes(item) > small_bytes { return null }
     }
-    name := c_fn_name(first) else return null
+    name := c_fn_name(first) or return null;
     return (def: str.format("{}{}", item[0..start], text["static ".len..text.len]), name: name)
 }
 
@@ -233,12 +233,12 @@ inline_definition :: fn(item: string, small_bytes: usize) -> ?(def: string, name
 /// the other units to call (`function` gives the definition of a small function its hint
 /// back, and the functions that the units share are `inline_definition`s).
 external :: fn(line: string) -> ?string needs Alloc {
-    if r := str.strip_prefix(line, SMALL_FN) { return r }
-    rest: string = ""
-    if r := str.strip_prefix(line, "static ") {
+    if r? := str.strip_prefix(line, SMALL_FN) { return r }
+    rest: string = "";
+    if r? := str.strip_prefix(line, "static ") {
         rest = r
     } else {
-        r := str.strip_prefix(line, "GM_NOINLINE static ") else return null
+        r := str.strip_prefix(line, "GM_NOINLINE static ") or return null;
         rest = str.format("GM_NOINLINE {}", r)
     }
     return str.replace_alloc(rest, "__attribute__((always_inline)) inline ", "")
@@ -247,37 +247,37 @@ external :: fn(line: string) -> ?string needs Alloc {
 /// The declaration and the external definition of function definition `item`.
 function :: fn(item: string) -> ?(decl: string, def: string) needs Alloc {
     // `#line` directives may come first.
-    start: usize = 0
+    start: usize = 0;
     while start < item.len and item[start] is '#' {
-        end := str.find(item[start..item.len], "\n") else break
+        end := str.find(item[start..item.len], "\n") or break;
         start += end + 1
     }
-    pre := item[0..start]
-    text := item[start..item.len]
-    first_end := str.find(text, "\n") else text.len
-    first := text[0..first_end]
-    def := item
-    if ext := external(first) {
+    pre := item[0..start];
+    text := item[start..item.len];
+    first_end := str.find(text, "\n") or text.len;
+    first := text[0..first_end];
+    def := item;
+    if ext? := external(first) {
         def = str.format("{}{}{}", pre, ext, text[first_end..text.len])
     } else if first.starts_with("static ") or first.starts_with("GM_NOINLINE static ") {
         return null
     }
     // The header ends at the body's opening brace, outside the parentheses.
-    body := def[pre.len..def.len]
-    depth: i32 = 0
-    open: ?usize = null
+    body := def[pre.len..def.len];
+    depth: i32 = 0;
+    open: ?usize = null;
     for i, c in enumerate(body) {
         if c is '(' {
             depth += 1
         } else if c is ')' {
             depth -= 1
         } else if c is '{' and depth is 0 {
-            open = i
+            open = i;
             break
         }
     }
-    at := open else return null
-    header := str.trim_end(body[0..at])
+    at := open or return null;
+    header := str.trim_end(body[0..at]);
     for c in header {
         if c in ('\n', '"', '\'') { return null }
     }
@@ -293,11 +293,11 @@ function :: fn(item: string) -> ?(decl: string, def: string) needs Alloc {
 
 /// Whether `text` holds the identifier `word` (not as part of a longer one).
 has_word :: fn(text: string, word: string) -> bool {
-    from: usize = 0
+    from: usize = 0;
     while from < text.len {
-        i := str.find(text[from..text.len], word) else return false
-        at := from + i
-        end := at + word.len
+        i := str.find(text[from..text.len], word) or return false;
+        at := from + i;
+        end := at + word.len;
         if (at is 0 or not source.is_ident_cont(text[at - 1])) and (end >= text.len or not source.is_ident_cont(text[end])) { return true }
         from = at + 1
     }
@@ -307,24 +307,24 @@ has_word :: fn(text: string, word: string) -> bool {
 /// The top-level items of C text that holds only function definitions, each with the
 /// preprocessor lines and blank lines before it; `null` if it holds anything else.
 items_of :: fn(code: string) -> ?[]string needs Alloc {
-    items := list(string)
-    start: usize = 0
-    depth: i32 = 0
-    i: usize = 0
-    line_start := true
+    items := list(string);
+    start: usize = 0;
+    depth: i32 = 0;
+    i: usize = 0;
+    line_start := true;
     while i < code.len {
-        c := code[i]
+        c := code[i];
         if c is '#' and line_start {
             while i < code.len and code[i] is not '\n' { i += 1 }
             continue
         }
         if c is '"' or c is '\'' {
-            i += 1
+            i += 1;
             while i < code.len and code[i] is not c {
                 i += if code[i] is '\\' { 2 } else { 1 }
             }
         } else if c is '/' and i + 1 < code.len and code[i + 1] is '*' {
-            i += 2
+            i += 2;
             while i + 1 < code.len and not (code[i] is '*' and code[i + 1] is '/') { i += 1 }
             i += 1
         } else if c is '/' and i + 1 < code.len and code[i + 1] is '/' {
@@ -332,19 +332,19 @@ items_of :: fn(code: string) -> ?[]string needs Alloc {
         } else if c is '{' {
             depth += 1
         } else if c is '}' {
-            depth -= 1
+            depth -= 1;
             if depth < 0 { return null }
             if depth is 0 and (i + 1 >= code.len or code[i + 1] is '\n') {
-                i = (i + 2).min(code.len)
-                items.push(code[start..i])
-                start = i
-                line_start = true
+                i = (i + 2).min(code.len);
+                items.push(code[start..i]);
+                start = i;
+                line_start = true;
                 continue
             }
         } else if c is ';' and depth is 0 {
             return null
         }
-        line_start = c is '\n'
+        line_start = c is '\n';
         i += 1
     }
     // Only blank lines and directives may follow the last item.
@@ -363,11 +363,11 @@ items_of :: fn(code: string) -> ?[]string needs Alloc {
 /// unit's declarations: by `rank` (types, frames, prototypes, data, inline definitions),
 /// then by `depth` (how deeply a type nests others, which come first), then by name.
 Decl :: struct {
-    text: string
-    name: string
-    refs: []const string
-    rank: u8
-    depth: u32 = 0
+    text: string,
+    name: string,
+    refs: []const string,
+    rank: u8,
+    depth: u32 = 0,
 }
 
 /// The declarations of `text`, one per top-level item, with `rank`.
@@ -380,24 +380,24 @@ decls_of :: fn(out: ^List(Decl), text: string, rank: u8) needs Alloc {
 /// The top-level items of C declarations `text`: each preprocessor line, and each run of
 /// lines that ends at brace depth 0 with `;` or `}`.
 decl_items :: fn(text: string) -> []string needs Alloc {
-    items := list(string)
-    start: usize = 0
-    depth: i32 = 0
-    i: usize = 0
+    items := list(string);
+    start: usize = 0;
+    depth: i32 = 0;
+    i: usize = 0;
     for line in str.lines(text) {
-        end := i + line.len
+        end := i + line.len;
         if end < text.len { end += 1 }
         if depth is 0 and line.starts_with("#") {
-            items.push(text[start..end])
-            start = end
-            i = end
+            items.push(text[start..end]);
+            start = end;
+            i = end;
             continue
         }
-        depth += brace_balance(line)
-        t := str.trim_end(line)
+        depth += brace_balance(line);
+        t := str.trim_end(line);
         if depth <= 0 and (t.ends_with(";") or t.ends_with("}")) {
-            items.push(text[start..end])
-            start = end
+            items.push(text[start..end]);
+            start = end;
             depth = 0
         }
         i = end
@@ -408,12 +408,12 @@ decl_items :: fn(text: string) -> []string needs Alloc {
 
 /// Opening minus closing braces of `line`, outside string and character literals.
 brace_balance :: fn(line: string) -> i32 {
-    d: i32 = 0
-    i: usize = 0
+    d: i32 = 0;
+    i: usize = 0;
     while i < line.len {
-        c := line[i]
+        c := line[i];
         if c is '"' or c is '\'' {
-            i = skip_literal(line, i)
+            i = skip_literal(line, i);
             continue
         }
         if c is '{' { d += 1 } else if c is '}' { d -= 1 }
@@ -424,8 +424,8 @@ brace_balance :: fn(line: string) -> i32 {
 
 /// The index just after the string or character literal that starts at `i`.
 skip_literal :: fn(text: string, i: usize) -> usize {
-    q := text[i]
-    j := i + 1
+    q := text[i];
+    j := i + 1;
     while j < text.len and text[j] is not q {
         j += if text[j] is '\\' { 2 } else { 1 }
     }
@@ -437,25 +437,25 @@ ident_char :: fn(c: u8) -> bool => source.is_ident_cont(c)
 
 /// The `gm_` identifiers of `text`, outside literals, each once, in order.
 gm_names :: fn(text: string) -> []const string needs Alloc {
-    out := list(string)
-    seen := hash_map.hash_map(string, ())
-    defer seen.deinit()
-    i: usize = 0
+    out := list(string);
+    seen := hash_map.hash_map(string, ());
+    defer seen.deinit();
+    i: usize = 0;
     while i < text.len {
-        c := text[i]
+        c := text[i];
         if c is '"' or c is '\'' {
-            i = skip_literal(text, i)
+            i = skip_literal(text, i);
             continue
         }
         if ident_char(c) {
-            j := i
+            j := i;
             while j < text.len and ident_char(text[j]) { j += 1 }
-            id := text[i..j]
+            id := text[i..j];
             if id.starts_with("gm_") and not (c >= '0' and c <= '9') and seen.get(id) is null {
-                seen.put(id, ())
+                seen.put(id, ());
                 out.push(id)
             }
-            i = j
+            i = j;
             continue
         }
         i += 1
@@ -466,26 +466,26 @@ gm_names :: fn(text: string) -> []const string needs Alloc {
 /// The name declaration `item` declares: a macro's name, or the last `gm_` identifier
 /// outside brackets before an initializer. `""` for none.
 declared_name :: fn(item: string) -> string {
-    text := item
+    text := item;
     // `#line` directives may come first.
     while text.starts_with("#line") {
-        nl := str.find(text, "\n") else return ""
+        nl := str.find(text, "\n") or return "";
         text = text[nl + 1..text.len]
     }
     if text.starts_with("#define ") {
-        rest := text["#define ".len..text.len]
-        j: usize = 0
+        rest := text["#define ".len..text.len];
+        j: usize = 0;
         while j < rest.len and ident_char(rest[j]) { j += 1 }
         return rest[0..j]
     }
     if text.starts_with("#") { return "" }
-    name := ""
-    depth: i32 = 0
-    i: usize = 0
+    name := "";
+    depth: i32 = 0;
+    i: usize = 0;
     while i < text.len {
-        c := text[i]
+        c := text[i];
         if c is '"' or c is '\'' {
-            i = skip_literal(text, i)
+            i = skip_literal(text, i);
             continue
         }
         if c in ('(', '[', '{') {
@@ -495,10 +495,10 @@ declared_name :: fn(item: string) -> string {
         } else if c is '=' and depth is 0 {
             break
         } else if ident_char(c) {
-            j := i
+            j := i;
             while j < text.len and ident_char(text[j]) { j += 1 }
             if depth is 0 and text[i..j].starts_with("gm_") { name = text[i..j] }
-            i = j
+            i = j;
             continue
         }
         i += 1
@@ -525,99 +525,99 @@ RANK_INLINE :: u8(4)
 /// concerns. `null` if the code has a shape the split does not handle.
 pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
     if parts.owned.len is 0 and parts.funcs.len > 0 { return null }
-    decls := list(Decl)
-    decls_of(&decls, parts.types, RANK_TYPE)
-    decls_of(&decls, parts.frames, RANK_FRAME)
+    decls := list(Decl);
+    decls_of(&decls, parts.types, RANK_TYPE);
+    decls_of(&decls, parts.frames, RANK_FRAME);
     // The inline functions, by name, with the unit of their file: their definitions are
     // declarations every unit that calls them holds, and the unit of their file makes the
     // one external definition.
-    inline_names := hash_map.hash_map(string, usize)
-    defer inline_names.deinit()
-    bodies := list(List((name: string, def: string)))
+    inline_names := hash_map.hash_map(string, usize);
+    defer inline_names.deinit();
+    bodies := list(List((name: string, def: string)));
     for o in parts.owned {
-        fns := list((name: string, def: string))
-        all := items_of(o.text) else return null
+        fns := list((name: string, def: string));
+        all := items_of(o.text) or return null;
         for item in all {
-            if d := inline_definition(item, SHARED_SMALL_BYTES) {
-                inline_names.put(d.name, bodies.len)
-                decls.push(Decl(text: line_reset(d.def), name: d.name, refs: gm_names(d.def), rank: RANK_INLINE))
+            if d? := inline_definition(item, SHARED_SMALL_BYTES) {
+                inline_names.put(d.name, bodies.len);
+                decls.push(Decl(text: line_reset(d.def), name: d.name, refs: gm_names(d.def), rank: RANK_INLINE));
                 continue
             }
-            f := function(item) else return null
-            name := c_fn_name(f.decl) else return null
-            fns.push((name: name, def: line_reset(f.def)))
+            f := function(item) or return null;
+            name := c_fn_name(f.decl) or return null;
+            fns.push((name: name, def: line_reset(f.def)));
             decls.push(Decl(text: str.format("{}\n", f.decl), name: name, refs: gm_names(f.decl), rank: RANK_PROTO))
         }
         bodies.push(fns)
     }
-    externs := list(List((name: string, def: string)))
+    externs := list(List((name: string, def: string)));
     for _ in bodies { externs.push(list((name: string, def: string))) }
     for line in str.lines(parts.protos) {
         if line.len is 0 { continue }
-        if name := c_fn_name(line) and inline_names.get(name) is not null {
-            d := str.strip_prefix(line, "static ") else line
+        if name? := c_fn_name(line) and inline_names.get(name) is not null {
+            d := str.strip_prefix(line, "static ") or line;
             if not str.contains(d, "inline ") { d = str.format("inline {}", d) }
-            decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_PROTO))
-            k := inline_names.get(name) else @unreachable()
-            externs[k].push((name: name, def: str.format("extern {}\n", external(line) else line)))
+            decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_PROTO));
+            k := inline_names.get(name) or @unreachable();
+            externs[k].push((name: name, def: str.format("extern {}\n", external(line) or line)));
             continue
         }
-        d := external(line) else line
+        d := external(line) or line;
         decls.push(Decl(text: str.format("{}\n", d), name: declared_name(d), refs: gm_names(d), rank: RANK_PROTO))
     }
     // The definitions of the data, dealt into `DATA_GROUPS` units by name, so that new
     // data (a string literal) changes one of them.
-    groups := list(List(string))
+    groups := list(List(string));
     for _ in 0..DATA_GROUPS { groups.push(list(string)) }
     for line in str.lines(parts.data) {
         if line.len is 0 { continue }
         if line.starts_with("#") or line.starts_with("extern ") or line.starts_with("static inline ") {
-            decls.push(Decl(text: str.format("{}\n", line), name: declared_name(line), refs: gm_names(line), rank: RANK_DATA))
+            decls.push(Decl(text: str.format("{}\n", line), name: declared_name(line), refs: gm_names(line), rank: RANK_DATA));
             continue
         }
-        def := str.strip_prefix(line, "static ") else return null
-        head: string = if eq := str.split_once(def, " = ") { eq.before } else { str.strip_suffix(def, ";") else return null }
-        d := str.format("extern {};", head)
-        name := declared_name(d)
-        decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_DATA))
+        def := str.strip_prefix(line, "static ") or return null;
+        head: string = if eq? := str.split_once(def, " = ") { eq.before } else { str.strip_suffix(def, ";") or return null };
+        d := str.format("extern {};", head);
+        name := declared_name(d);
+        decls.push(Decl(text: str.format("{}\n", d), name: name, refs: gm_names(d), rank: RANK_DATA));
         groups[(hash64(name) % u64(DATA_GROUPS)).wrap(usize)].push(def)
     }
-    by_name := hash_map.hash_map(string, List(usize))
-    defer by_name.deinit()
-    nameless := list(usize)
+    by_name := hash_map.hash_map(string, List(usize));
+    defer by_name.deinit();
+    nameless := list(usize);
     for i, d in enumerate(decls.items) {
         if d.name.len is 0 {
-            nameless.push(i)
+            nameless.push(i);
             continue
         }
-        if l := by_name.get_ptr(d.name) {
+        if l? := by_name.get_ptr(d.name) {
             l.push(i)
         } else {
-            l := list(usize)
-            l.push(i)
+            l := list(usize);
+            l.push(i);
             by_name.put(d.name, l)
         }
     }
-    set_depths(decls.items, &by_name)
-    units := list(string)
-    first := str.format("{}{}", parts.once, parts.tail)
-    units.push(unit_text(decls.items, &by_name, nameless.items, first, parts.members))
+    set_depths(decls.items, &by_name);
+    units := list(string);
+    first := str.format("{}{}", parts.once, parts.tail);
+    units.push(unit_text(decls.items, &by_name, nameless.items, first, parts.members));
     for g in groups {
         if g.len is 0 { continue }
         // A tentative definition and the definition of a name may come in either order.
-        g.items.sort()
-        text := list(u8)
+        g.items.sort();
+        text := list(u8);
         for def in g { text.write("{}\n", def) }
         units.push(unit_text(decls.items, &by_name, nameless.items, text.items, parts.members))
     }
     for k, fns in enumerate(bodies.items) {
-        ext := externs[k]
+        ext := externs[k];
         if fns.len is 0 and ext.len is 0 { continue }
-        all := list((name: string, def: string))
-        all.extend(fns.items)
-        all.extend(ext.items)
-        all.items.sort_by(fn(a, b: ^const (name: string, def: string)) -> bool => a.name < b.name or (a.name is b.name and a.def < b.def))
-        body := list(u8)
+        all := list((name: string, def: string));
+        all.extend(fns.items);
+        all.extend(ext.items);
+        all.items.sort_by(fn(a, b: ^const (name: string, def: string)) -> bool => a.name < b.name or (a.name is b.name and a.def < b.def));
+        body := list(u8);
         for f in all { body.extend(f.def) }
         units.push(unit_text(decls.items, &by_name, nameless.items, body.items, parts.members))
     }
@@ -637,10 +637,10 @@ set_depths :: fn(decls: []Decl, by_name: ^hash_map.HashMap(string, List(usize)))
     // Types refer only to types declared before them, so one pass in order suffices.
     for i, d in enumerate(decls) {
         if d.rank is not RANK_TYPE { continue }
-        depth: u32 = 0
+        depth: u32 = 0;
         for r in d.refs {
             if r is d.name { continue }
-            l := by_name.get(r) else continue
+            l := by_name.get(r) or continue;
             for k in l {
                 if k < i and decls[k].rank is RANK_TYPE { depth = depth.max(decls[k].depth + 1) }
             }
@@ -652,47 +652,47 @@ set_depths :: fn(decls: []Decl, by_name: ^hash_map.HashMap(string, List(usize)))
 /// `body` preceded by the declarations it needs, in their order (see `Decl`), and by the
 /// guards of the members' names among them.
 unit_text :: fn(decls: []const Decl, by_name: ^hash_map.HashMap(string, List(usize)), nameless: []const usize, body: string, members: []const string) -> string needs Alloc {
-    taken := list(bool)
+    taken := list(bool);
     for _ in decls { taken.push(false) }
-    defined := hash_map.hash_map(string, ())
-    defer defined.deinit()
-    work := list(string)
-    work.extend(gm_names(body))
-    while w := work.pop() {
+    defined := hash_map.hash_map(string, ());
+    defer defined.deinit();
+    work := list(string);
+    work.extend(gm_names(body));
+    while w? := work.pop() {
         if defined.get(w) is not null { continue }
-        defined.put(w, ())
-        l := by_name.get(w) else continue
+        defined.put(w, ());
+        l := by_name.get(w) or continue;
         for k in l {
             if taken[k] { continue }
-            taken[k] = true
+            taken[k] = true;
             for r in decls[k].refs { if defined.get(r) is null { work.push(r) } }
         }
     }
     // A declaration of no name (a layout assertion) goes with what it refers to.
     for k in nameless {
-        refs := decls[k].refs
+        refs := decls[k].refs;
         if refs.len is 0 { continue }
-        all := true
+        all := true;
         for r in refs {
             if by_name.get(r) is not null and defined.get(r) is null { all = false }
         }
         if all { taken[k] = true }
     }
-    chosen := list(usize)
+    chosen := list(usize);
     for k, t in enumerate(taken.items) { if t { chosen.push(k) } }
-    chosen.items.sort_by(fn(a, b: ^const usize) -> bool => decl_before(&decls[a^], &decls[b^]))
-    text := list(u8)
-    seen := hash_map.hash_map(string, ())
-    defer seen.deinit()
+    chosen.items.sort_by(fn(a, b: ^const usize) -> bool => decl_before(&decls[a^], &decls[b^]));
+    text := list(u8);
+    seen := hash_map.hash_map(string, ());
+    defer seen.deinit();
     for k in chosen {
         // The same declaration may come from several places.
         if seen.get(decls[k].text) is not null { continue }
-        seen.put(decls[k].text, ())
+        seen.put(decls[k].text, ());
         text.extend(decls[k].text)
     }
-    used := list(string)
+    used := list(string);
     if members.len > 0 {
-        idents := ident_set(text.items)
+        idents := ident_set(text.items);
         for m in members { if idents.get(m) is not null { used.push(m) } }
     }
     return str.format("{}{}", guard(used.items, text.items), body)
@@ -703,8 +703,8 @@ decl_before :: fn(a, b: ^const Decl) -> bool {
     if a.rank is not b.rank { return a.rank < b.rank }
     if a.depth is not b.depth { return a.depth < b.depth }
     // An assertion (no name) after the type it checks.
-    an := sort_name(a)
-    bn := sort_name(b)
+    an := sort_name(a);
+    bn := sort_name(b);
     if an is not bn { return an < bn }
     if (a.name.len is 0) is not (b.name.len is 0) { return b.name.len is 0 }
     return a.text < b.text
@@ -719,13 +719,13 @@ sort_name :: fn(d: ^const Decl) -> string {
 
 /// The identifiers of `text`.
 ident_set :: fn(text: string) -> hash_map.HashMap(string, ()) needs Alloc {
-    set := hash_map.hash_map(string, ())
-    i: usize = 0
+    set := hash_map.hash_map(string, ());
+    i: usize = 0;
     while i < text.len {
         if ident_char(text[i]) {
-            j := i
+            j := i;
             while j < text.len and ident_char(text[j]) { j += 1 }
-            set.put(text[i..j], ())
+            set.put(text[i..j], ());
             i = j
         } else {
             i += 1
@@ -744,147 +744,147 @@ test_parts :: fn() -> Parts => Parts(
 )
 
 test "functions and data get external linkage" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        units := split(&p, 2) else {
-            expect(false)
+        p := test_parts();
+        units := split(&p, 2) or {
+            expect(false);
             return
-        }
-        expect_eq(units.len, 2)
+        };
+        expect_eq(units.len, 2);
         for u in units {
-            expect(str.contains(u, "int gm_f0(int a);\nGM_NOINLINE void gm_pf0(void);\n"))
-            expect(str.contains(u, "extern const uint8_t gm_s0[3];\nextern uint8_t gm_c0[8] __attribute__((aligned(8)));\n"))
-            expect(str.contains(u, "static inline int gm_ga0(void)"))
+            expect(str.contains(u, "int gm_f0(int a);\nGM_NOINLINE void gm_pf0(void);\n"));
+            expect(str.contains(u, "extern const uint8_t gm_s0[3];\nextern uint8_t gm_c0[8] __attribute__((aligned(8)));\n"));
+            expect(str.contains(u, "static inline int gm_ga0(void)"));
             expect(str.contains(u, "__attribute__((aligned(4))) void gm_f1(void);"))
         }
-        u0 := units[0]
-        expect(str.contains(u0, "int gm_checks = 1;\nconst uint8_t gm_s0[3] = \"a;\";\nuint8_t gm_c0[8]"))
-        expect(str.contains(u0, "#line 3 \"a.gm\"\nint gm_f0(int a) {\n"))
-        expect(u0.ends_with("int main(void) { return gm_f0(1); }\n"))
-        expect(not str.contains(units[1], "gm_checks") and not str.contains(units[1], "main"))
+        u0 := units[0];
+        expect(str.contains(u0, "int gm_checks = 1;\nconst uint8_t gm_s0[3] = \"a;\";\nuint8_t gm_c0[8]"));
+        expect(str.contains(u0, "#line 3 \"a.gm\"\nint gm_f0(int a) {\n"));
+        expect(u0.ends_with("int main(void) { return gm_f0(1); }\n"));
+        expect(not str.contains(units[1], "gm_checks") and not str.contains(units[1], "main"));
         expect(str.contains(units[1], "\n__attribute__((aligned(4))) void gm_f1(void) {\n"))
     }
 }
 
 test "inline functions are inline definitions in every unit, external in unit 0" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        p.protos = str.format("{}static __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a);\nstatic __attribute__((aligned(4))) int gm_f6(void);\n", p.protos)
-        p.funcs = str.format("{}#line 9 \"a.gm\"\nstatic __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a) {{\n    return a;\n}}\nstatic inline __attribute__((aligned(4))) int gm_f6(void) {{ return 6; }}\n", p.funcs)
+        p := test_parts();
+        p.protos = str.format("{}static __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a);\nstatic __attribute__((aligned(4))) int gm_f6(void);\n", p.protos);
+        p.funcs = str.format("{}#line 9 \"a.gm\"\nstatic __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a) {{\n    return a;\n}}\nstatic inline __attribute__((aligned(4))) int gm_f6(void) {{ return 6; }}\n", p.funcs);
         // A small function of an optimized build stays external.
-        units := split(&p, 2) else {
-            expect(false)
+        units := split(&p, 2) or {
+            expect(false);
             return
-        }
+        };
         for u in units {
-            expect(str.contains(u, "\n__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a);\n"))
-            expect(str.contains(u, "#line 9 \"a.gm\"\n__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a) {\n    return a;\n}\n"))
+            expect(str.contains(u, "\n__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a);\n"));
+            expect(str.contains(u, "#line 9 \"a.gm\"\n__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f5(int a) {\n    return a;\n}\n"));
             expect(str.contains(u, "\n__attribute__((aligned(4))) int gm_f6(void);\n"))
         }
-        expect(str.contains(units[0], "extern __attribute__((aligned(4))) int gm_f5(int a);\n"))
+        expect(str.contains(units[0], "extern __attribute__((aligned(4))) int gm_f5(int a);\n"));
         // ... with its inline hint on the definition only.
-        expect(str.contains(units[0], "\ninline __attribute__((aligned(4))) int gm_f6(void) { return 6; }\n") or str.contains(units[1], "\ninline __attribute__((aligned(4))) int gm_f6(void) { return 6; }\n"))
+        expect(str.contains(units[0], "\ninline __attribute__((aligned(4))) int gm_f6(void) { return 6; }\n") or str.contains(units[1], "\ninline __attribute__((aligned(4))) int gm_f6(void) { return 6; }\n"));
         expect(not str.contains(units[1], "extern __attribute__((aligned(4))) int gm_f5"))
     }
 }
 
 test "an inline hint is dropped from external declarations" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        expect_eq(external("static __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f2(int a);") else "", "__attribute__((aligned(4))) int gm_f2(int a);")
-        expect_eq(external("static __attribute__((noinline)) void gm_f3(void);") else "", "__attribute__((noinline)) void gm_f3(void);")
+        expect_eq(external("static __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f2(int a);") or "", "__attribute__((aligned(4))) int gm_f2(int a);");
+        expect_eq(external("static __attribute__((noinline)) void gm_f3(void);") or "", "__attribute__((noinline)) void gm_f3(void);");
         // A small function of an optimized build.
-        expect_eq(external("static inline __attribute__((aligned(4))) int gm_f4(int a) {") else "", "__attribute__((aligned(4))) int gm_f4(int a) {")
+        expect_eq(external("static inline __attribute__((aligned(4))) int gm_f4(int a) {") or "", "__attribute__((aligned(4))) int gm_f4(int a) {");
         // A helper for one type.
-        expect_eq(external("static inline bool gm_eq0(const uint8_t *a, const uint8_t *b) {") else "", "bool gm_eq0(const uint8_t *a, const uint8_t *b) {")
+        expect_eq(external("static inline bool gm_eq0(const uint8_t *a, const uint8_t *b) {") or "", "bool gm_eq0(const uint8_t *a, const uint8_t *b) {")
     }
 }
 
 test "optimized builds are split only when very large" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := Parts()
-        expect_eq(optimized_unit_count(&p, 4, null), 1)
-        expect_eq(optimized_unit_count(&p, 4, 3), 3)
-        big := list(u8)
-        str.repeat(&big, "x", OPTIMIZED_UNIT_BYTES * 2 + 1)
-        p.funcs = big.items
-        expect_eq(optimized_unit_count(&p, 4, null), 2)
+        p := Parts();
+        expect_eq(optimized_unit_count(&p, 4, null), 1);
+        expect_eq(optimized_unit_count(&p, 4, 3), 3);
+        big := list(u8);
+        str.repeat(&big, "x", OPTIMIZED_UNIT_BYTES * 2 + 1);
+        p.funcs = big.items;
+        expect_eq(optimized_unit_count(&p, 4, null), 2);
         expect_eq(optimized_unit_count(&p, 1, null), 1)
     }
 }
 
 test "a function named after `static` is split" {
-    expect(has_word("static int f(void)", "static"))
-    expect(not has_word("int gm_f_static_bytes_x(void)", "static"))
+    expect(has_word("static int f(void)", "static"));
+    expect(not has_word("int gm_f_static_bytes_x(void)", "static"));
     expect(has_word("int f(static)", "static"))
 }
 
 test "other shapes are not split" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        p.funcs = str.format("{}static int gm_x;\n", p.funcs)
-        expect(split(&p, 2) is null)
-        p = test_parts()
-        p.data = str.format("{}int gm_z;\n", p.data)
+        p := test_parts();
+        p.funcs = str.format("{}static int gm_x;\n", p.funcs);
+        expect(split(&p, 2) is null);
+        p = test_parts();
+        p.data = str.format("{}int gm_z;\n", p.data);
         expect(split(&p, 2) is null)
     }
 }
 
 test "macros of the data are shared" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        p.data = str.format("{}#define gm_g0 ((uint8_t *)&errno)\n", p.data)
-        units := split(&p, 2) else {
-            expect(false)
+        p := test_parts();
+        p.data = str.format("{}#define gm_g0 ((uint8_t *)&errno)\n", p.data);
+        units := split(&p, 2) or {
+            expect(false);
             return
-        }
+        };
         for u in units { expect(str.contains(u, "#define gm_g0 ((uint8_t *)&errno)\n")) }
     }
 }
 
 test "unit count" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        expect_eq(unit_count(&p, 4, null), 1)
-        expect_eq(unit_count(&p, 4, 3), 3)
-        expect_eq(unit_count(&p, 4, 20), MAX_UNITS)
-        big := list(u8)
-        str.repeat(&big, "x", 10 * UNIT_BYTES)
-        p.funcs = big.items
-        expect_eq(unit_count(&p, 4, null), 4)
+        p := test_parts();
+        expect_eq(unit_count(&p, 4, null), 1);
+        expect_eq(unit_count(&p, 4, 3), 3);
+        expect_eq(unit_count(&p, 4, 20), MAX_UNITS);
+        big := list(u8);
+        str.repeat(&big, "x", 10 * UNIT_BYTES);
+        p.funcs = big.items;
+        expect_eq(unit_count(&p, 4, null), 4);
         expect_eq(unit_count(&p, 64, null), MAX_UNITS)
     }
 }
 
 test "a split keeps the shared text apart" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := test_parts()
-        s := split_shared(&p, 2) else {
-            expect(false)
+        p := test_parts();
+        s := split_shared(&p, 2) or {
+            expect(false);
             return
-        }
-        units := split(&p, 2) else {
-            expect(false)
+        };
+        units := split(&p, 2) or {
+            expect(false);
             return
-        }
-        expect_eq(s.units.len, units.len)
+        };
+        expect_eq(s.units.len, units.len);
         for i, u in enumerate(s.units) {
-            expect(not str.contains(u, "int gm_f0(int a);\n"))
+            expect(not str.contains(u, "int gm_f0(int a);\n"));
             expect_eq(str.format("{}{}", s.shared, u), units[i])
         }
     }
@@ -893,9 +893,9 @@ test "a split keeps the shared text apart" {
 /// A program of two source files for `split_by_file`: `a.gm` uses type `gm_ta`, its frame,
 /// a string and an inline function of `b.gm`; `b.gm` uses type `gm_tb` and a descriptor.
 file_parts :: fn(protos: string, data: string) -> Parts needs Alloc {
-    owned := list(Owned)
-    owned.push(Owned(owner: "a.gm", text: "static void gm_f_f_x(gm_ta a) {\n    struct gm_fr_f_x F;\n    (void)gm_sa;\n    gm_f_i_z(1);\n}\n"))
-    owned.push(Owned(owner: "b.gm", text: "static int32_t gm_f_g_y(gm_tb b) {\n    return gm_format(&gm_tyb);\n}\n#line 1 \"b.gm\"\nstatic __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f_i_z(int a) {\n    return a;\n}\n"))
+    owned := list(Owned);
+    owned.push(Owned(owner: "a.gm", text: "static void gm_f_f_x(gm_ta a) {\n    struct gm_fr_f_x F;\n    (void)gm_sa;\n    gm_f_i_z(1);\n}\n"));
+    owned.push(Owned(owner: "b.gm", text: "static int32_t gm_f_g_y(gm_tb b) {\n    return gm_format(&gm_tyb);\n}\n#line 1 \"b.gm\"\nstatic __attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f_i_z(int a) {\n    return a;\n}\n"));
     return Parts(
         support: "#define GM_NOINLINE __attribute__((noinline))\n",
         types: "typedef struct { uint8_t b[8]; } gm_b8_8;\ntypedef struct { gm_b8_8 f0; } gm_ta;\n_Static_assert(sizeof(gm_ta) == 8, \"layout of `A`\");\ntypedef struct { int32_t f0; } gm_tb;\n",
@@ -913,99 +913,99 @@ FILE_PROTOS :: "static void gm_f_f_x(gm_ta a);\nstatic int32_t gm_f_g_y(gm_tb b)
 FILE_DATA :: "static const uint8_t gm_sa[4] = \"a{;\";\nstatic const gm_type gm_tyb;\nstatic const gm_type gm_tyb = {.size = 4};\n"
 
 test "a split by file declares in each unit what it uses" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := file_parts(FILE_PROTOS, FILE_DATA)
-        s := split_by_file(&p) else {
-            expect(false)
+        p := file_parts(FILE_PROTOS, FILE_DATA);
+        s := split_by_file(&p) or {
+            expect(false);
             return
-        }
-        expect_eq(s.shared, p.support)
+        };
+        expect_eq(s.shared, p.support);
         // Unit 0 (the entry code), the data, `a.gm` and `b.gm`.
-        u0 := s.units[0]
-        expect(u0.ends_with("int main(void) { gm_f_f_x((gm_ta){0}); return 0; }\n"))
-        expect(not str.contains(u0, "gm_f_i_z") and not str.contains(u0, "gm_tyb"))
-        data := list(u8)
+        u0 := s.units[0];
+        expect(u0.ends_with("int main(void) { gm_f_f_x((gm_ta){0}); return 0; }\n"));
+        expect(not str.contains(u0, "gm_f_i_z") and not str.contains(u0, "gm_tyb"));
+        data := list(u8);
         for u in s.units[1..s.units.len - 2] { data.extend(u) }
-        expect(str.contains(data.items, "\nconst uint8_t gm_sa[4] = \"a{;\";\n"))
-        expect(str.contains(data.items, "\nconst gm_type gm_tyb = {.size = 4};\n"))
-        expect(not str.contains(u0, "gm_tb"))
+        expect(str.contains(data.items, "\nconst uint8_t gm_sa[4] = \"a{;\";\n"));
+        expect(str.contains(data.items, "\nconst gm_type gm_tyb = {.size = 4};\n"));
+        expect(not str.contains(u0, "gm_tb"));
         // `a.gm`: its type and assertion, its frame, the string and the inline function.
-        ua := s.units[s.units.len - 2]
-        expect(str.contains(ua, "typedef struct { uint8_t b[8]; } gm_b8_8;\ntypedef struct { gm_b8_8 f0; } gm_ta;\n_Static_assert(sizeof(gm_ta) == 8"))
-        expect(str.contains(ua, "struct gm_fr_f_x {\n    gm_frame h;\n    gm_ta l0;\n};\n"))
-        expect(str.contains(ua, "extern const uint8_t gm_sa[4];\n"))
-        expect(str.contains(ua, "inline int gm_f_i_z(int a) {\n    return a;\n}\n"))
-        expect(not str.contains(ua, "extern __attribute__((aligned(4))) int gm_f_i_z"))
-        expect(str.contains(ua, "\nvoid gm_f_f_x(gm_ta a) {\n"))
-        expect(not str.contains(ua, "gm_tb") and not str.contains(ua, "main"))
+        ua := s.units[s.units.len - 2];
+        expect(str.contains(ua, "typedef struct { uint8_t b[8]; } gm_b8_8;\ntypedef struct { gm_b8_8 f0; } gm_ta;\n_Static_assert(sizeof(gm_ta) == 8"));
+        expect(str.contains(ua, "struct gm_fr_f_x {\n    gm_frame h;\n    gm_ta l0;\n};\n"));
+        expect(str.contains(ua, "extern const uint8_t gm_sa[4];\n"));
+        expect(str.contains(ua, "inline int gm_f_i_z(int a) {\n    return a;\n}\n"));
+        expect(not str.contains(ua, "extern __attribute__((aligned(4))) int gm_f_i_z"));
+        expect(str.contains(ua, "\nvoid gm_f_f_x(gm_ta a) {\n"));
+        expect(not str.contains(ua, "gm_tb") and not str.contains(ua, "main"));
         // `b.gm`: only what it uses, and the external definition of its inline function.
-        ub := s.units[s.units.len - 1]
-        expect(str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_i_z(int a);\n"))
-        expect(str.contains(ub, "__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f_i_z(int a) {\n"))
-        expect(str.contains(ub, "typedef struct { int32_t f0; } gm_tb;\n"))
-        expect(str.contains(ub, "extern const gm_type gm_tyb;\n"))
-        expect(str.contains(ub, "\nint32_t gm_f_g_y(gm_tb b) {\n"))
+        ub := s.units[s.units.len - 1];
+        expect(str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_i_z(int a);\n"));
+        expect(str.contains(ub, "__attribute__((aligned(4))) __attribute__((always_inline)) inline int gm_f_i_z(int a) {\n"));
+        expect(str.contains(ub, "typedef struct { int32_t f0; } gm_tb;\n"));
+        expect(str.contains(ub, "extern const gm_type gm_tyb;\n"));
+        expect(str.contains(ub, "\nint32_t gm_f_g_y(gm_tb b) {\n"));
         expect(not str.contains(ub, "gm_ta") and not str.contains(ub, "gm_fr_f_x") and not str.contains(ub, "gm_sa"))
     }
 }
 
 test "a split by file shares the small functions of an optimized build" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        small := "static inline __attribute__((aligned(4))) int gm_f_s_w(int a) {\n    return a + 1;\n}\n"
-        big := list(u8)
-        big.extend("static inline __attribute__((aligned(4))) int gm_f_l_v(int a) {\n")
+        small := "static inline __attribute__((aligned(4))) int gm_f_s_w(int a) {\n    return a + 1;\n}\n";
+        big := list(u8);
+        big.extend("static inline __attribute__((aligned(4))) int gm_f_l_v(int a) {\n");
         for _ in 0..SHARED_SMALL_BYTES / 16 + 1 { big.extend("    a = a * 3 + 1;\n") }
-        big.extend("    return a;\n}\n")
-        owned := list(Owned)
-        owned.push(Owned(owner: "a.gm", text: "static int gm_f_f_x(int a) {\n    return gm_f_s_w(a) + gm_f_l_v(a);\n}\n"))
-        owned.push(Owned(owner: "b.gm", text: str.format("{}{}", small, big.items)))
+        big.extend("    return a;\n}\n");
+        owned := list(Owned);
+        owned.push(Owned(owner: "a.gm", text: "static int gm_f_f_x(int a) {\n    return gm_f_s_w(a) + gm_f_l_v(a);\n}\n"));
+        owned.push(Owned(owner: "b.gm", text: str.format("{}{}", small, big.items)));
         p := Parts(
             protos: "static int gm_f_f_x(int a);\nstatic __attribute__((aligned(4))) int gm_f_s_w(int a);\nstatic __attribute__((aligned(4))) int gm_f_l_v(int a);\n",
             tail: "int main(void) { return gm_f_f_x(0); }\n",
             owned: owned.items,
-        )
-        s := split_by_file(&p) else {
-            expect(false)
+        );
+        s := split_by_file(&p) or {
+            expect(false);
             return
-        }
-        ua := s.units[s.units.len - 2]
-        ub := s.units[s.units.len - 1]
+        };
+        ua := s.units[s.units.len - 2];
+        ub := s.units[s.units.len - 1];
         // The unit of the caller holds the small function's inline definition and
         // declares the large one.
-        expect(str.contains(ua, "\ninline __attribute__((aligned(4))) int gm_f_s_w(int a) {\n    return a + 1;\n}\n"))
-        expect(str.contains(ua, "__attribute__((aligned(4))) int gm_f_l_v(int a);\n"))
-        expect(not str.contains(ua, "a = a * 3 + 1;"))
+        expect(str.contains(ua, "\ninline __attribute__((aligned(4))) int gm_f_s_w(int a) {\n    return a + 1;\n}\n"));
+        expect(str.contains(ua, "__attribute__((aligned(4))) int gm_f_l_v(int a);\n"));
+        expect(not str.contains(ua, "a = a * 3 + 1;"));
         // The unit of their file makes the external definition of both.
-        expect(str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_s_w(int a);\n"))
-        expect(str.contains(ub, "inline __attribute__((aligned(4))) int gm_f_l_v(int a) {\n"))
+        expect(str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_s_w(int a);\n"));
+        expect(str.contains(ub, "inline __attribute__((aligned(4))) int gm_f_l_v(int a) {\n"));
         expect(not str.contains(ub, "extern __attribute__((aligned(4))) int gm_f_l_v"))
     }
 }
 
 test "the units of a split by file do not depend on the order of the declarations" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        p := file_parts(FILE_PROTOS, FILE_DATA)
-        lines := list(string)
+        p := file_parts(FILE_PROTOS, FILE_DATA);
+        lines := list(string);
         for l in str.lines(FILE_PROTOS) { lines.insert(0, str.format("{}\n", l)) }
-        q := file_parts(str.join(lines.items, ""), str.format("static const uint8_t gm_sz[2] = \"z\";\n{}", FILE_DATA))
-        s := split_by_file(&p) else {
-            expect(false)
+        q := file_parts(str.join(lines.items, ""), str.format("static const uint8_t gm_sz[2] = \"z\";\n{}", FILE_DATA));
+        s := split_by_file(&p) or {
+            expect(false);
             return
-        }
-        t := split_by_file(&q) else {
-            expect(false)
+        };
+        t := split_by_file(&q) or {
+            expect(false);
             return
-        }
+        };
         // Only the unit of the new string's data changes (or is added).
-        changed: usize = 0
+        changed: usize = 0;
         for u in t.units {
-            found := false
+            found := false;
             for v in s.units { if u is v { found = true } }
             if not found { changed += 1 }
         }
@@ -1014,32 +1014,32 @@ test "the units of a split by file do not depend on the order of the declaration
 }
 
 test "definitions that map lines to the source end by mapping them back" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        expect_eq(line_reset("int f(void) {\n}\n"), "int f(void) {\n}\n")
-        with_line := "#line 3 \"a.gm\"\nint f(void) {\n}\n"
-        expect_eq(line_reset(with_line), str.format("{}{}\n", with_line, LINE_RESET))
+        expect_eq(line_reset("int f(void) {\n}\n"), "int f(void) {\n}\n");
+        with_line := "#line 3 \"a.gm\"\nint f(void) {\n}\n";
+        expect_eq(line_reset(with_line), str.format("{}{}\n", with_line, LINE_RESET));
         expect_eq(line_reset(line_reset(with_line)), line_reset(with_line))
     }
 }
 
 test "declarations and their names" {
-    a := arena.new()
-    defer a.deinit()
+    a := arena.new();
+    defer a.deinit();
     with a.allocator() {
-        expect_eq(declared_name("static const gm_type gm_ty1 = {.elem = &gm_ty2};"), "gm_ty1")
-        expect_eq(declared_name("static uint8_t gm_c1[8] __attribute__((aligned(8)));"), "gm_c1")
-        expect_eq(declared_name("extern uint8_t gm_g1[] __asm__(GM_SYM(\"x\"));"), "gm_g1")
-        expect_eq(declared_name("typedef struct { gm_t1 f0; } gm_t2;"), "gm_t2")
-        expect_eq(declared_name("#define gm_g2 ((uint8_t *)&errno)"), "gm_g2")
-        expect_eq(declared_name("_Static_assert(sizeof(gm_t2) == 8, \"x\");"), "")
-        expect_eq(declared_name("static void gm_f_a_b(gm_node *cx, gm_t1 x);"), "gm_f_a_b")
-        items := decl_items("static const uint8_t gm_s1[3] = \"};\";\nstruct gm_fr1 {\n    gm_frame h;\n};\n#define gm_x 1\n")
-        expect_eq(items.len, 3)
-        expect_eq(items[1], "struct gm_fr1 {\n    gm_frame h;\n};\n")
-        names := gm_names("gm_f1(gm_t2 x, \"gm_s9\", 'g') + gm_t2")
-        expect_eq(names.len, 2)
+        expect_eq(declared_name("static const gm_type gm_ty1 = {.elem = &gm_ty2};"), "gm_ty1");
+        expect_eq(declared_name("static uint8_t gm_c1[8] __attribute__((aligned(8)));"), "gm_c1");
+        expect_eq(declared_name("extern uint8_t gm_g1[] __asm__(GM_SYM(\"x\"));"), "gm_g1");
+        expect_eq(declared_name("typedef struct { gm_t1 f0; } gm_t2;"), "gm_t2");
+        expect_eq(declared_name("#define gm_g2 ((uint8_t *)&errno)"), "gm_g2");
+        expect_eq(declared_name("_Static_assert(sizeof(gm_t2) == 8, \"x\");"), "");
+        expect_eq(declared_name("static void gm_f_a_b(gm_node *cx, gm_t1 x);"), "gm_f_a_b");
+        items := decl_items("static const uint8_t gm_s1[3] = \"};\";\nstruct gm_fr1 {\n    gm_frame h;\n};\n#define gm_x 1\n");
+        expect_eq(items.len, 3);
+        expect_eq(items[1], "struct gm_fr1 {\n    gm_frame h;\n};\n");
+        names := gm_names("gm_f1(gm_t2 x, \"gm_s9\", 'g') + gm_t2");
+        expect_eq(names.len, 2);
         expect_eq(names[0], "gm_f1")
     }
 }

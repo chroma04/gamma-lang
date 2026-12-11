@@ -1,31 +1,31 @@
 // Running programs: commands, their output, and the time limit.
-
+// syntax: revised
 process :: import "std/process"
 str :: import "std/str"
 
 /// What a command reads as its standard input.
-pub Input :: union {
+pub Input :: enum {
     /// Nothing: the null device.
-    Null
+    Null,
     /// These bytes, through a pipe.
-    Bytes: []const u8
+    Bytes([]const u8),
 }
 
 /// A program to run, with its arguments, changes to its environment (`NAME=value`, or
 /// `NAME` to remove one), working directory and input.
 pub Command :: struct {
-    pub argv: List(string)
-    pub env: List(string)
-    pub dir: ?string = null
-    pub input: Input = .Null
+    pub argv: List(string),
+    pub env: List(string),
+    pub dir: ?string = null,
+    pub input: Input = .Null,
     /// Seconds the program may run, if not the time limit of the tests.
-    pub timeout_s: ?u64 = null
+    pub timeout_s: ?u64 = null,
 }
 
 /// A command running `program`.
 pub command :: fn(program: string) -> Command needs Alloc {
-    c := Command(argv: list(string), env: list(string))
-    c.argv.push(program)
+    c := Command(argv: list(string), env: list(string));
+    c.argv.push(program);
     return c
 }
 
@@ -35,18 +35,18 @@ pub gamma :: fn(t: ^const T, args: []const string) -> Command needs Alloc => gam
 
 /// Like `gamma`, run in the directory `dir`.
 pub gamma_in :: fn(t: ^const T, dir: string, args: []const string) -> Command needs Alloc {
-    c := gamma(t, args)
-    c.dir = dir
+    c := gamma(t, args);
+    c.dir = dir;
     return c
 }
 
 /// Like `gamma`, for the compiler `exe` (one that a test built).
 pub gamma_at :: fn(t: ^const T, exe: string, args: []const string) -> Command needs Alloc {
-    c := command(exe)
-    c.argv.extend(args)
-    c.set("GAMMA_STD", t.repo("lib/std"))
-    c.set("GAMMA_RUNTIME", t.repo("runtime"))
-    c.set("GAMMA_CACHE_DIR", t.cfg.cache)
+    c := command(exe);
+    c.argv.extend(args);
+    c.set("GAMMA_STD", t.repo("lib/std"));
+    c.set("GAMMA_RUNTIME", t.repo("runtime"));
+    c.set("GAMMA_CACHE_DIR", t.cfg.cache);
     return c
 }
 
@@ -67,15 +67,15 @@ pub stdin :: fn(c: ^Command, bytes: []const u8) { c.input = .Bytes(bytes) }
 
 /// How a program ended, and what it wrote.
 pub Output :: struct {
-    pub status: process.ExitStatus
-    pub out: string
-    pub err: string
+    pub status: process.ExitStatus,
+    pub out: string,
+    pub err: string,
 }
 
 /// The program's exit code, or null if a signal ended it.
 pub code :: fn(o: ^const Output) -> ?u32 => match o.status {
-    .Exited(c) => c
-    .Signaled(_) => null
+    .Exited(c) => c,
+    .Signaled(_) => null,
 }
 
 /// True if the program ended with exit code 0.
@@ -88,8 +88,8 @@ pub show :: fn(c: ^const Command) -> string needs Alloc => str.join(c.argv.items
 /// than the time limit is killed, together with everything it started, and fails the test,
 /// as does one that cannot be started.
 pub run :: fn(t: ^T, c: Command) -> Fail!Output needs Alloc + Clock + Proc + Sys {
-    o := try run_unless_missing(t, c, false)
-    return o!
+    o := try run_unless_missing(t, c, false);
+    return o?
 }
 
 /// Like `run`, but returns null instead of failing when the program cannot be started (it
@@ -102,13 +102,13 @@ run_unless_missing :: fn(t: ^T, c: Command, missing_ok: bool) -> Fail!?Output ne
         dir: c.dir,
         env: c.env.items,
         group: true,
-    )
-    limit := c.timeout_s else t.cfg.timeout_s
-    input: ?[]const u8 = if .Bytes(b) := c.input { b } else { null }
-    o := process.output_within(c.argv.items, Duration(ns: limit * 1_000_000_000), opts, input) else e => {
+    );
+    limit := c.timeout_s or t.cfg.timeout_s;
+    input: ?[]const u8 = if .Bytes(b) := c.input { b } else { null };
+    o := process.output_within(c.argv.items, Duration(ns: limit * 1_000_000_000), opts, input) or e => {
         if missing_ok { return null }
         return !t.fail("cannot run `{}`: {}", c.show(), e)
-    }
+    };
     if o.timed_out {
         return !t.fail("`{}` did not finish within {} s (GAMMA_TEST_TIMEOUT); output so far:\n{}\n{}", c.show(), limit, string(o.out.items), string(o.err.items))
     }
@@ -117,7 +117,7 @@ run_unless_missing :: fn(t: ^T, c: Command, missing_ok: bool) -> Fail!?Output ne
 
 /// Like `run`, and fails the test unless the program succeeds.
 pub run_ok :: fn(t: ^T, c: Command) -> Fail!Output needs Alloc + Clock + Proc + Sys {
-    o := try t.run(c)
+    o := try t.run(c);
     if not o.success() {
         return !t.fail("`{}` ended with {}\nstdout:\n{}\nstderr:\n{}", c.show(), o.status, o.out, o.err)
     }
@@ -127,11 +127,11 @@ pub run_ok :: fn(t: ^T, c: Command) -> Fail!Output needs Alloc + Clock + Proc + 
 /// Puts the time limit of the tests on the running program `child` (see `process.watch`),
 /// and fails the test if the watchdog cannot be started.
 pub watchdog :: fn(t: ^T, child: process.Child) -> Fail!process.Watchdog needs Alloc + Proc + Sys {
-    return process.watch(child, Duration(ns: t.cfg.timeout_s * 1_000_000_000)) else e => !t.fail("cannot start a watchdog: {}", e)
+    return process.watch(child, Duration(ns: t.cfg.timeout_s * 1_000_000_000)) or e => !t.fail("cannot start a watchdog: {}", e)
 }
 
 /// True if `program --version` runs and succeeds: the program is installed.
 pub runs :: fn(program: string) -> bool needs Alloc + Proc {
-    out := process.output([_]string(program, "--version"), process.SpawnOptions(stdin: .Null)) else return false
+    out := process.output([_]string(program, "--version"), process.SpawnOptions(stdin: .Null)) or return false;
     return process.success(out.status)
 }
