@@ -34,9 +34,9 @@ rather than NaN; a NaN in the data gives NaN results.
 
 ```gamma
 Summary :: struct {
-    pub count: u64 = 0
-    pub min: f64 = 0
-    pub max: f64 = 0
+    pub count: u64 = 0,
+    pub min: f64 = 0,
+    pub max: f64 = 0,
     // private fields omitted
 }
 ```
@@ -52,8 +52,8 @@ Fields:
 
 ```gamma
 Line :: struct {
-    pub slope: f64
-    pub intercept: f64
+    pub slope: f64,
+    pub intercept: f64,
 }
 ```
 

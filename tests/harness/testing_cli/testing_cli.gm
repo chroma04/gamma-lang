@@ -80,10 +80,10 @@ expect_hits :: fn(t: ^kit.T, info: string, line: usize, count: u32) -> kit.Fail!
 
 MAIN :: `
 sum :: fn(n: u64) -> u64 {
-    s: u64 = 0
-    i: u64 = 0
+    s: u64 = 0;
+    i: u64 = 0;
     while i < n {
-        s += i
+        s += i;
         i += 1
     }
     return s
@@ -98,7 +98,7 @@ main :: fn() needs Out {
 }
 
 test "sum" {
-    print("hello from the test\n")
+    print("hello from the test\n");
     expect_eq(sum(10), 45)
 }
 
@@ -208,7 +208,7 @@ unwritable_tracefile :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 COVERAGE_C :: `count :: fn(n: u64) -> u64 {
-    s: u64 = 0
+    s: u64 = 0;
     for i in 0..n {
         s += i
     }
@@ -221,13 +221,13 @@ never_called :: fn() -> u64 {
 
 // The bodies of function literals and of loops over iterators are counted too.
 letters :: fn() -> u64 {
-    s: u64 = 0
+    s: u64 = 0;
     for b in bytes("abc") {
         s += u64(b)
     }
     add_one := fn(x: u64) -> u64 {
         return x + 1
-    }
+    };
     return add_one(s)
 }
 
@@ -242,14 +242,14 @@ test "large" {
 }
 
 test "traps" {
-    x := count(2)
+    x := count(2);
     assert(x is 0, "x is {}")
 }
 
 test "literals" {
     in_test := fn(x: u64) -> u64 {
         return x * 2
-    }
+    };
     expect_eq(in_test(letters()), 590)
 }
 `
@@ -357,7 +357,7 @@ test "quick" {
 }
 
 test "never ends" {
-    n: u64 = 0
+    n: u64 = 0;
     while @black_box(true) {
         n += 1
     }
@@ -415,8 +415,8 @@ test "fails" {
 }
 
 test "traps" {
-    xs := [_]i32(1, 2)
-    i := 5
+    xs := [_]i32(1, 2);
+    i := 5;
     _ = xs[i]
 }
 `

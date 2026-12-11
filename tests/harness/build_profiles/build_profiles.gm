@@ -165,9 +165,9 @@ test "the C source is linked" {
 
 MODE_MAIN :: `
 mode_name :: fn() -> string {
-    when target.mode is .Debug { return "debug" }
-        else when target.mode is .Checked { return "checked" }
-        else when target.mode is .Safe { return "safe" }
+    when @target.mode is .Debug { return "debug" }
+        else when @target.mode is .Checked { return "checked" }
+        else when @target.mode is .Safe { return "safe" }
         else { return "fast" }
 }
 
@@ -225,17 +225,17 @@ lib :: foreign "c" {
 
 // Each thread starts from the C initializer, whatever the others did.
 other :: fn(out: ^c.c_int) needs Sys {
-    _ = lib.tls_bump()
-    lib.tls_count = lib.tls_count + 100
+    _ = lib.tls_bump();
+    lib.tls_count = lib.tls_count + 100;
     out^ = lib.tls_count
 }
 
 main :: fn() needs Out + Sys {
-    lib.tls_count = 40
-    n := lib.tls_bump()
-    seen: c.c_int = 0
-    th := thread.spawn(other, &seen)!
-    thread.join(th)
+    lib.tls_count = 40;
+    n := lib.tls_bump();
+    seen: c.c_int = 0;
+    th := thread.spawn(other, &seen)!;
+    thread.join(th);
     print("{} {} {}\n", n, lib.tls_count, seen)
 }
 `

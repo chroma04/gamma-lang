@@ -136,12 +136,12 @@ sleeping tasks in a heap by deadline (see `sleep`). Its tasks may perform the ef
 
 ```gamma
 Sched :: effect(E: effects) {
-    yield_now: ctl()
-    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8)
-    exit: ctl() -> never
-    join: ctl()
-    park: ctl(w: ^Waiters)
-    sleep_raw: ctl(deadline: Instant) -> bool
+    yield_now: ctl(),
+    spawn_raw: ctl(entry: ^fn(arg: rawptr) -> never needs Sched(E) + E, arg: rawptr, stack: []u8),
+    exit: ctl() -> never,
+    join: ctl(),
+    park: ctl(w: ^Waiters),
+    sleep_raw: ctl(deadline: Instant) -> bool,
 }
 ```
 

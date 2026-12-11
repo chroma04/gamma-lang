@@ -43,7 +43,7 @@ main :: fn() {}                                 // `connect_v6` is checked, not 
 
 ```gamma
 Ipv4 :: struct {
-    pub octets: [4]u8
+    pub octets: [4]u8,
 }
 ```
 
@@ -57,7 +57,7 @@ Fields:
 
 ```gamma
 Ipv6 :: struct {
-    pub octets: [16]u8
+    pub octets: [16]u8,
 }
 ```
 
@@ -73,8 +73,8 @@ Fields:
 
 ```gamma
 IpAddr :: enum {
-    V4(Ipv4)
-    V6(Ipv6)
+    V4(Ipv4),
+    V6(Ipv6),
 }
 ```
 
@@ -84,8 +84,8 @@ An address of either family.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
-    Range(usize)
+    Syntax(usize),
+    Range(usize),
 }
 ```
 

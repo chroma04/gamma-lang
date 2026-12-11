@@ -34,7 +34,7 @@ slice of `items` or of one of its columns is valid only until the list next grow
 
 ```gamma
 SoaList :: struct(S: type) {
-    pub items: #soa []S
+    pub items: #soa []S,
     // private fields omitted
 }
 ```

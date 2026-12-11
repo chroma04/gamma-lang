@@ -118,8 +118,6 @@ pub Setup :: struct {
     pub profile: ?string,
     /// The machine the program is checked for (`--target`; else the host).
     pub target: load.Target,
-    /// `gamma migrate --allow-errors`: translate a program that does not check.
-    pub allow_errors: bool = false,
 }
 
 /// The directory of the files that `gamma fix` may change and `gamma lint` reports on:

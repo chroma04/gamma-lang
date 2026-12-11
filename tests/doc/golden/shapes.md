@@ -19,8 +19,8 @@ Markdown in comments is passed through: *emphasis*, **strong**, `code` and
 
 ```gamma
 Options :: struct {
-    pub a: bool = false
-    pub b: bool = false
+    pub a: bool = false,
+    pub b: bool = false,
 }
 ```
 
@@ -38,8 +38,8 @@ Options in a table:
 
 ```gamma
 Point :: struct {
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
     // private fields omitted
 }
 ```
@@ -57,7 +57,7 @@ Fields:
 
 ```gamma
 Pair :: struct(T: type) where Eq(T) {
-    pub first, second: T
+    pub first, second: T,
 }
 ```
 
@@ -67,7 +67,7 @@ A pair of values of one type.
 
 ```gamma
 Counter :: struct {
-    pub n: u32 = 0
+    pub n: u32 = 0,
 }
 ```
 
@@ -78,27 +78,26 @@ Counts the shapes it hears about.
 ### `Slot`
 
 ```gamma
-#c_union
 Slot :: union {
-    Empty
-    Int: i64
-    Float: f64
+    empty: (),
+    int: i64,
+    float: f64,
 }
 ```
 
 Where a value is stored.
 
-Variants:
+Fields:
 
-- `Empty`: Nothing at all.
-- `Int`: A whole number.
+- `empty`: Nothing at all.
+- `int`: A whole number.
 
 ### `Shape`
 
 ```gamma
-Shape :: union(u8) {
-    Circle: f64
-    Square: f64
+Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
 }
 ```
 
@@ -139,9 +138,9 @@ A list of points.
 
 ```gamma
 Events :: effect {
-    created: fn(s: ^const Shape)
-    abort: esc(reason: string) -> never
-    name: ctl(s: ^const Shape) -> string
+    created: fn(s: ^const Shape),
+    abort: esc(reason: string) -> never,
+    name: ctl(s: ^const Shape) -> string,
 }
 ```
 
@@ -198,7 +197,7 @@ A long table is not shown, only its type.
 ### `UNIT`
 
 ```gamma
-// when target.os is .Windows
+// when @target.os is .Windows
 UNIT :: "inch"
 ```
 

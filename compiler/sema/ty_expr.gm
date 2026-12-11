@@ -1008,23 +1008,13 @@ anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span:
 }
 
 /// `(a: T, b: U)` written as a type: a tuple has no names, and the type of its named
-/// counterpart is spelled `struct { a: T, b: U }` (§5.9). In the revised syntax this is
-/// an error whose fix rewrites the parentheses; in the old syntax, the edit for `gamma
-/// migrate`. The edits touch only the parentheses, so nested ones apply together.
+/// counterpart is spelled `struct { a: T, b: U }` (§5.9): an error whose fix rewrites the
+/// parentheses. The edits touch only the parentheses, so nested ones apply together.
 named_tuple_type :: fn(s: ^Sema, span: source.Span) needs Alloc {
     text := s.l.sm.file(span.file).text;
     if span.hi <= span.lo or text[span.lo] is not '(' or text[span.hi - 1] is not ')' { return }
     open := diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: span.lo + 1), text: "struct { ");
     close := diag.Edit(span: source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), text: " }");
-    if not s.l.sm.is_revised(span.file) {
-        edits := s.migration or return;
-        for e in edits {
-            if e.span is open.span { return }
-        }
-        edits.push(open);
-        edits.push(close);
-        return
-    }
     d := diag.error(span, "a tuple has no names: write the anonymous struct `struct { … }` (§5.9)");
     d.add_fix_edits("write `struct { … }`", [_]diag.Edit(open, close));
     s.emit(d)

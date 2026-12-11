@@ -2,9 +2,9 @@
 // 10.5: unparenthesized `try x else d` is an error.
 
 f :: fn() {
-    a := try parse(s) else 0 //~ ERROR `try x else d` is ambiguous
-    b := try parse(s) else e => 0 //~ ERROR `try x else d` is ambiguous
-    c := try (parse(s) else 0)
-    d := (try parse(s)) else 0
+    a := try parse(s) or 0; //~ ERROR `try x or y` is ambiguous: write `try (x or y)` or `(try x) or y` (§10.5)
+    b := try parse(s) or e => 0; //~ ERROR `try x or y` is ambiguous: write `try (x or y)` or `(try x) or y` (§10.5)
+    c := try (parse(s) or 0);
+    d := (try parse(s)) or 0;
     e := try parse(s)
 }

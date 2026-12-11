@@ -383,22 +383,6 @@ check_bodies :: fn(s: ^Sema) needs Load {
     }
 }
 
-/// Resolves every declaration of the core library, which are otherwise resolved when
-/// something names them, and checks every pending body: `gamma migrate` translates the
-/// core library, and needs the edits its bodies record.
-pub check_core_library :: fn(s: ^Sema) needs Load {
-    for m in 0..s.l.modules.len {
-        if not s.l.modules[m].is_prelude { continue }
-        for i in 0..s.l.modules[m].scope.len {
-            _ = s.resolve_decl(s.l.modules[m].scope[i].decl)
-        }
-    }
-    while s.pending_bodies.len > 0 {
-        body := s.pending_bodies.remove(s.pending_bodies.len - 1);
-        check_fn_body(s, body.fn_id, body.module, body.lit)
-    }
-}
-
 /// Checks the body of a top-level function and stores it.
 check_fn_body :: fn(s: ^Sema, fn_id: u32, module: usize, lit: ^const ast.FnLit) needs Load {
     sig := s.fns[fn_id];

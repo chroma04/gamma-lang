@@ -77,10 +77,7 @@ unwrap :: fn(cx: ^FnCx, inner: ^const ast.Expr, span: source.Span) -> ^Expr need
     }
     match cx.s.tys.kind(t) {
         .Result(_, ok) => return tir.mk(ok, .Unwrap(v, true), span),
-        .Optional(x) => {
-            if span.hi > span.lo { cx.migrate(source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), "?") }
-            return tir.mk(x, .Unwrap(v, false), span)
-        }
+        .Optional(x) => return tir.mk(x, .Unwrap(v, false), span),
         .Error => return error_expr(cx.s, span),
         _ => {
             d := diag.error(span, str.format("`!` unwraps an optional or a result, but this is `{}`", cx.show(t)));

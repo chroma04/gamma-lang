@@ -143,10 +143,10 @@ The scope of a `pull`: the handler of `Pull(T, E)`. Use `pull`, or `driver` with
 
 ```gamma
 Pull :: effect(T: type, E: effects) {
-    next_raw: ctl(g: ^Generator(T, E)) -> ?T
-    give: ctl(g: ^Generator(T, E), x: T)
-    done: ctl(g: ^Generator(T, E)) -> never
-    finish: ctl()
+    next_raw: ctl(g: ^Generator(T, E)) -> ?T,
+    give: ctl(g: ^Generator(T, E), x: T),
+    done: ctl(g: ^Generator(T, E)) -> never,
+    finish: ctl(),
 }
 ```
 

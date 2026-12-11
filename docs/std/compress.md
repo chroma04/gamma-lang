@@ -48,11 +48,11 @@ headers, which decompression skips and compression leaves empty.
 
 ```gamma
 Error :: enum {
-    Truncated
-    Malformed(usize)
-    BadHeader(usize)
-    Checksum
-    TooLarge
+    Truncated,
+    Malformed(usize),
+    BadHeader(usize),
+    Checksum,
+    TooLarge,
 }
 ```
 

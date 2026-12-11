@@ -307,11 +307,6 @@ pub LexOutput :: struct {
     pub revised: bool = false,
 }
 
-/// The comment that selects the revised syntax for a file, on a line of its own among
-/// the comments that begin the file or as its last line. The compiler reads both
-/// syntaxes while the sources move from one to the other.
-SYNTAX_MARKER :: "// syntax: revised"
-
 is_punct :: fn(k: TokenKind, p: Punct) -> bool => match k {
     .Punct(q) => q is p,
     _ => false,

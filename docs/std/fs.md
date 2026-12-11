@@ -10,8 +10,8 @@ Whole-file operations over the `Fs` effect (§21.7).
 
 ```gamma
 Entry :: struct {
-    pub name: string
-    pub kind: FileKind
+    pub name: string,
+    pub kind: FileKind,
 }
 ```
 
@@ -22,9 +22,9 @@ is.
 
 ```gamma
 WalkEntry :: struct {
-    pub path: string
-    pub kind: FileKind
-    pub depth: u32
+    pub path: string,
+    pub kind: FileKind,
+    pub depth: u32,
 }
 ```
 

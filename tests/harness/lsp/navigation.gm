@@ -58,7 +58,7 @@ hover_definition_references_and_symbols :: fn(t: ^kit.T) -> kit.Fail!() needs ki
 definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-definition_in_an_imported_module");
     util := try put(t, dir, "util/util.gm", "/// Twice.\npub double :: fn(n: i32) -> i32 => n * 2\n");
-    text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2)\n    _ = x\n}\n";
+    text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2);\n    _ = x\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -78,7 +78,7 @@ definition_in_an_imported_module :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 
 definition_in_the_standard_library :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-definition_in_the_standard_library");
-    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \")\n    _ = n\n}\n";
+    text := "str :: import \"std/str\"\n\nmain :: fn() {\n    n := str.trim(\" a \");\n    _ = n\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();
@@ -110,16 +110,16 @@ find_label :: fn(items: []json.Value, label: string) -> json.Value {
 completion_of_names_and_members :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-completion_of_names_and_members");
     text :: `Point :: struct {
-    x: i32
-    y: i32
+    x: i32,
+    y: i32,
 }
 
 shift :: fn(p: Point) -> i32 => p.x
 
 main :: fn() {
-    pt := Point(x: 1, y: 2)
-    count := 3
-    _ = pt
+    pt := Point(x: 1, y: 2);
+    count := 3;
+    _ = pt;
     _ = count
 }
 `;
@@ -144,7 +144,7 @@ main :: fn() {
     try expect_int(t, "the kind of match", field(find_label(items, "match"), "kind"), 14);
 
     // Members after a dot: the buffer `pt.` does not check, so the server re-checks without it.
-    with_dot := str.replace_alloc(text, "    _ = pt\n", "    pt.\n");
+    with_dot := str.replace_alloc(text, "    _ = pt;\n", "    pt.;\n");
     try l.change(path, 2, with_dot);
     r = try l.result("textDocument/completion", at(path, 10, 7));
     try t.expect_text("the labels", "x,y,shift", names_of(elements(field(r, "items")), "label"));
@@ -182,9 +182,9 @@ bump :: fn(c: ^Counter, by: i32 = 1) {
 }
 
 main :: fn() {
-    x := add(1, 2)
-    c := Counter(n: 0)
-    c.bump(by: 2)
+    x := add(1, 2);
+    c := Counter(n: 0);
+    c.bump(by: 2);
     _ = x
 }
 `;
@@ -214,7 +214,7 @@ main :: fn() {
 
 formatting_returns_a_whole_document_edit :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-formatting");
-    messy := "main :: fn() {\n  x   :=   1\n    _ = x\n}\n";
+    messy := "main :: fn() {\n  x   :=   1;\n    _ = x\n}\n";
     path := try put(t, dir, "main.gm", messy);
     // What `gamma fmt` makes of the text.
     fmt := t.gamma([_]string("fmt", "-"));

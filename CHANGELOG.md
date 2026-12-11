@@ -8,6 +8,26 @@ Versions and what each kind of change means are described in
 
 ### Breaking
 
+- **The syntax is revised (Appendix A.7).** Newlines are whitespace: `;` separates
+  statements and `,` separates fields, variants, effect operations, match arms and
+  handler clauses. `or` and `and` work on optionals and results (`x or 0`,
+  `x or e => d`, `x and v => d`, case blocks) and replace the fallback `else`; mixing
+  them without parentheses is an error. `x?` unwraps an optional and `x!` a result, with
+  the patterns `p?` and `p!`; a bare name in a pattern binds the value as it is. Also
+  new: `if c => a else b`, condition sequences `if (s; c)` and `while (s; c)`, `enum`
+  with `V(T)` payloads for tagged unions (`union` is the untagged one), stacked match
+  alternatives and `where` guards, `resume(k, v)`, `@target` and parentheses around
+  destructuring (`(a, b) := e`). Optional chains `?.` are gone; `and` reaches into an
+  optional. The compiler, the libraries, the examples, the tools, the tests and the
+  documentation are written in it, and the editor support reads it: the tree-sitter
+  grammar has `or_expression`, `case_block`, `enum_type` with `variant_payload`, the
+  untagged `union_type`, `arrow_if_expression`, `condition_sequence` and
+  `while_expression` (formerly `while_statement`), and no longer has `else_expression`.
+- **Error recovery follows the separators.** After a syntax error the parser resumes at
+  the next `;`, or at the next `,` of the list it is in, skipping balanced brackets, so
+  an error inside parentheses reports once. `try x or y` is an error with two fixes,
+  `try (x or y)` and `(try x) or y`. `gamma doc` writes the separators in the
+  declarations it shows.
 - **`enumerate(xs)` yields `(usize, T)`,** as the spec says (§21.1), instead of the named
   `(i: usize, x: T)`: `for i, x in enumerate(xs)` is unchanged, and a single binding
   reads `p.0` and `p.1` instead of `p.i` and `p.x`.
@@ -53,41 +73,15 @@ Versions and what each kind of change means are described in
 
 ### Added
 
-- **The compiler reads the revised syntax, file by file.** The spec now describes a
-  revised syntax: newlines are whitespace, `;` sequences and `,` lists, `or` and `and` on
-  optionals and results (`x or 0`, `x or e => d`, `x and v => d`, case blocks), `x?` and
-  the patterns `p?` and `p!`, `if c => a else b`, condition sequences `if (s; c)`, `enum`
-  with `V(T)` payloads and the untagged `union`, stacked match alternatives and `where`
-  guards, `resume(k, v)` and `@target`. A file whose leading comments include the line
-  `// syntax: revised`, or whose last line it is, is read in it; every other file is read
-  as before, while the sources move over. Anonymous structs, type functions and integer
-  members are not read yet.
-- **`gamma migrate PATH` rewrites a program into the revised syntax.** It checks the
-  program first, since some rewrites depend on types (a binding condition `if x := f()`
-  becomes `x?` or `x!`), then edits each file under `PATH` in place, keeping comments and
-  layout, and marks it. Optional chains `x?.f` are reported for a hand translation.
-  Given the core library's directory, it translates the core library.
-- **The repository is in the revised syntax:** the compiler, the core and standard
-  libraries, the examples, the tools, the benchmarks, the fuzz targets and the tests
-  that run programs, and the checker's and linter's conformance tests and most of the
-  parser's. Tests of rules that only the earlier syntax has, and the lexer's tests, stay
-  in it. `gamma migrate --allow-errors` translates a program that does not check, such
-  as a test of diagnostics. `gamma migrate` writes a tagged union's tag type as
-  `enum u8 { … }`, without parentheses.
-- **The documentation's examples are in the revised syntax:** the guide, the primer
-  (with its cheat sheets), the README, `docs/std.md`, the contribution guide and the
-  examples in the libraries' documentation comments, which `docs/std/` is generated from.
-  The guide's section on `?.` now shows `and` reaching into an optional.
 - **Integer limits are members (§5.2):** `u8.max`, `i16.min`, also through an alias, are
   constants of the type. `usize`, `isize` and type parameters have none (their limits are
   `@min_value(T)` and `@max_value(T)`), and `u8.MAX` is an error whose fix is `u8.max`.
-  `gamma migrate` writes `@max_value(u8)` as `u8.max`.
 - **Fills and bits are spreads (§7.11):** `[256]u8(..0)`, `[Dir]u32(..0)`, `F4(..1.0)` and
   `#soa [N]S(..s)` give every element one value, which is checked once; a tuple or array
   that is not an element spreads as before (`[2]i32(..(3, 4))`). `Mode(..u)` makes a
-  plain `#bits(U)` struct from a `U`. In the revised syntax `Mode(u)` and `fill: x` are
-  errors whose fixes write the spread; `gamma migrate` translates both.
-- **Anonymous structs (§5.10):** in the revised syntax a `struct { … }` written anywhere
+  plain `#bits(U)` struct from a `U`. `Mode(u)` and `fill: x` are errors whose fixes
+  write the spread.
+- **Anonymous structs (§5.10):** a `struct { … }` written anywhere
   but as the whole initializer of a binding is anonymous and structural: it is the type of
   the anonymous struct literal with its fields, `divmod :: fn(n, d: u32) -> struct { q,
   r: u32 } => (q: n / d, r: n % d)`. Its fields take no `pub`, defaults, `using` or
@@ -96,9 +90,8 @@ Versions and what each kind of change means are described in
   that expected the anonymous struct says so. An anonymous struct literal where a struct
   is expected constructs it (`p: ?P = (x: 1, y: 2)`, `[_]QR((q: 1, r: 2))`), and
   `struct { a: u8, b: bool }(a: 7, b: true)` constructs an anonymous struct. A tuple
-  has no names (§5.9): in the revised syntax `(a: T, b: U)` as a type is an error, except
-  as a variant's payload, and its fix writes `struct { a: T, b: U }`; `gamma migrate`
-  translates it too. The repository is rewritten so.
+  has no names (§5.9): `(a: T, b: U)` as a type is an error, except as a variant's
+  payload, and its fix writes `struct { a: T, b: U }`.
 - **Type functions (§16.4):** `Pair :: fn(T: type) -> type => struct { first, second: T }`
   declares the generic type `struct(T: type) { … }`, with its namespace and methods; a
   type function with any other body is a generic alias, expanded where it is applied:
@@ -109,15 +102,9 @@ Versions and what each kind of change means are described in
   `Small!i32` and `Big!i32`, where `Small` lifts into `Big`, is a `Big!i32`, whichever
   side the lifting error is on; two error types neither of which lifts into the other
   are an error. A capture's body continues the chain of its `and` or `or`, so the other
-  word in it is mixing, which is an error: `x or e => (a and b)`. In the revised syntax
-  messages write fallbacks with `or` and tagged unions as `enum`.
-- **The editor support reads the revised syntax.** The tree-sitter grammar and its
-  queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
-  revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with
-  `variant_payload`, the untagged `union_type`, `arrow_if_expression`,
-  `condition_sequence` and `while_expression` (formerly `while_statement`), and no longer
-  has `else_expression`. Files in the earlier syntax no longer parse cleanly.
-- In the revised syntax, `name:` before `while`, `for` or `with` is a label in an item
+  word in it is mixing, which is an error: `x or e => (a and b)`. Messages
+  write fallbacks with `or` and tagged unions as `enum`.
+- `name:` before `while`, `for` or `with` is a label in an item
   of a parenthesized list too, so `(l: for x in xs { … })` is a labeled loop, not a named
   element (Appendix A.7). `and` or `or` with a left operand that is neither a `bool`, an
   optional nor a result is one error that says so.

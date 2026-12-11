@@ -32,14 +32,14 @@ terminal, for output that fits it.
 
 ```gamma
 Style :: struct {
-    pub fg: ?Color = null
-    pub bg: ?Color = null
-    pub bold: bool = false
-    pub dim: bool = false
-    pub italic: bool = false
-    pub underline: bool = false
-    pub inverse: bool = false
-    pub strike: bool = false
+    pub fg: ?Color = null,
+    pub bg: ?Color = null,
+    pub bold: bool = false,
+    pub dim: bool = false,
+    pub italic: bool = false,
+    pub underline: bool = false,
+    pub inverse: bool = false,
+    pub strike: bool = false,
 }
 ```
 
@@ -50,7 +50,7 @@ text.
 
 ```gamma
 Painter :: struct {
-    pub enabled: bool
+    pub enabled: bool,
 }
 ```
 
@@ -62,24 +62,24 @@ Prints styled text, or plain text when disabled.
 
 ```gamma
 Color :: enum {
-    Black
-    Red
-    Green
-    Yellow
-    Blue
-    Magenta
-    Cyan
-    White
-    BrightBlack
-    BrightRed
-    BrightGreen
-    BrightYellow
-    BrightBlue
-    BrightMagenta
-    BrightCyan
-    BrightWhite
-    Index(u8)
-    Rgb(r: u8, g: u8, b: u8)
+    Black,
+    Red,
+    Green,
+    Yellow,
+    Blue,
+    Magenta,
+    Cyan,
+    White,
+    BrightBlack,
+    BrightRed,
+    BrightGreen,
+    BrightYellow,
+    BrightBlue,
+    BrightMagenta,
+    BrightCyan,
+    BrightWhite,
+    Index(u8),
+    Rgb(r: u8, g: u8, b: u8),
 }
 ```
 

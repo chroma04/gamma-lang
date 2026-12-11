@@ -86,14 +86,14 @@ test "braces" {
 
 test "types" {
     check("x : ? T\n", "x: ?T\n");
-    check("x : ^ T\ny: [ ] u8\nz:[ 4 ]u8\n", "x: ^T\ny: []u8\nz: [4]u8\n");
-    check("p : [ ^ ] u8\nq : [] const u8\nr : ^ const T\n", "p: [^]u8\nq: []const u8\nr: ^const T\n");
-    check("p : ? [ ^ ] u8\nq : [] ? u8\n", "p: ?[^]u8\nq: []?u8\n");
-    check("r : IoError ! usize\ns : E ! ? ^ T\n", "r: IoError!usize\ns: E!?^T\n");
+    check("x : ^ T;\ny: [ ] u8;\nz:[ 4 ]u8\n", "x: ^T;\ny: []u8;\nz: [4]u8\n");
+    check("p : [ ^ ] u8;\nq : [] const u8;\nr : ^ const T\n", "p: [^]u8;\nq: []const u8;\nr: ^const T\n");
+    check("p : ? [ ^ ] u8;\nq : [] ? u8\n", "p: ?[^]u8;\nq: []?u8\n");
+    check("r : IoError ! usize;\ns : E ! ? ^ T\n", "r: IoError!usize;\ns: E!?^T\n");
     check("f :: fn ( ) -> IoError ! ( ) { }\n", "f :: fn() -> IoError!() {}\n");
     check("g :: fn ( ) -> E ! [ ] u8 { }\n", "g :: fn() -> E![]u8 {}\n");
     check("h :: fn ( p : ^ fn ( a : i32 ) needs Out ) { }\n", "h :: fn(p: ^fn(a: i32) needs Out) {}\n");
-    check("x = f ( ) !\ny = z ^ . w\n", "x = f()!\ny = z^.w\n")
+    check("x = f ( ) !;\ny = z ^ . w\n", "x = f()!;\ny = z^.w\n")
 }
 
 test "effect sets are tight" {

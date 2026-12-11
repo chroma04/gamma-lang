@@ -39,13 +39,13 @@ names are taken as they are written.
 
 ```gamma
 Url :: struct {
-    pub scheme: ?string = null
-    pub user: ?string = null
-    pub host: ?string = null
-    pub port: ?u16 = null
-    pub path: string = ""
-    pub query: ?string = null
-    pub fragment: ?string = null
+    pub scheme: ?string = null,
+    pub user: ?string = null,
+    pub host: ?string = null,
+    pub port: ?u16 = null,
+    pub path: string = "",
+    pub query: ?string = null,
+    pub fragment: ?string = null,
 }
 ```
 
@@ -69,11 +69,11 @@ Fields:
 
 ```gamma
 ParseError :: enum {
-    BadChar(usize)
-    BadPercent(usize)
-    BadScheme(usize)
-    BadPort(usize)
-    BadHost(usize)
+    BadChar(usize),
+    BadPercent(usize),
+    BadScheme(usize),
+    BadPort(usize),
+    BadHost(usize),
 }
 ```
 
@@ -93,7 +93,7 @@ Variants:
 
 ```gamma
 DecodeError :: enum {
-    BadPercent(usize)
+    BadPercent(usize),
 }
 ```
 
@@ -103,9 +103,9 @@ Why decoding failed: a `%` at this offset not followed by two hexadecimal digits
 
 ```gamma
 Encoding :: enum {
-    Component
-    Path
-    Form
+    Component,
+    Path,
+    Form,
 }
 ```
 

@@ -83,7 +83,7 @@ pub add :: fn(sm: ^SourceMap, path_as_given, text: string) -> FileId needs Alloc
 
 /// Whether the file with id `id` is in the revised syntax; `false` for an id that names
 /// no file, such as that of `DUMMY`.
-pub is_revised :: fn(sm: ^const SourceMap, id: FileId) -> bool => usize(id) < sm.files.len and sm.files[id].revised
+pub is_revised :: fn(sm: ^const SourceMap, id: FileId) -> bool => usize(id) >= sm.files.len or sm.files[id].revised
 
 /// The file with id `id`.
 pub file :: fn(sm: ^const SourceMap, id: FileId) -> ^const SourceFile => &sm.files[id]

@@ -11,21 +11,21 @@ RESERVED :: u64(8192 + 1024)
 
 STACK_PROGRAM :: `
 leaf :: fn(x: u64) -> u64 {
-    buf: [512]u64 = ---
+    buf: [512]u64 = ---;
     for i in 0..512 { buf[i] = x +% u64(i) }
-    s: u64 = 0
+    s: u64 = 0;
     for v in buf { s +%= v }
     return s
 }
 
 middle :: fn(x: u64) -> u64 {
-    a: [256]u64 = ---
+    a: [256]u64 = ---;
     for i in 0..256 { a[i] = leaf(x +% u64(i)) }
     return a[3] +% a[7]
 }
 
 outer :: fn(x: u64) -> u64 {
-    a: [1024]u64 = ---
+    a: [1024]u64 = ---;
     for i in 0..1024 { a[i] = middle(x +% u64(i)) }
     return a[3] +% a[1000]
 }

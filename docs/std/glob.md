@@ -58,8 +58,8 @@ directories, so a cycle of links cannot make it loop; other components do.
 
 ```gamma
 Entry :: struct {
-    pub path: string
-    pub kind: fs.FileKind
+    pub path: string,
+    pub kind: fs.FileKind,
 }
 ```
 

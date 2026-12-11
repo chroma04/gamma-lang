@@ -48,10 +48,10 @@ other formats (JPEG, GIF, WebP).
 
 ```gamma
 Color :: struct {
-    pub r: u8
-    pub g: u8
-    pub b: u8
-    pub a: u8 = 255
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+    pub a: u8 = 255,
 }
 ```
 
@@ -61,9 +61,9 @@ One pixel: red, green, blue and alpha, from 0 to 255.
 
 ```gamma
 Image :: struct {
-    pub width: usize
-    pub height: usize
-    pub pixels: []Color
+    pub width: usize,
+    pub height: usize,
+    pub pixels: []Color,
     // private fields omitted
 }
 ```
@@ -81,11 +81,11 @@ Fields:
 
 ```gamma
 Error :: enum {
-    UnknownFormat
-    Malformed(usize)
-    Unsupported(usize)
-    Compressed(compress.Error)
-    TooLarge
+    UnknownFormat,
+    Malformed(usize),
+    Unsupported(usize),
+    Compressed(compress.Error),
+    TooLarge,
 }
 ```
 
@@ -106,9 +106,9 @@ Variants:
 
 ```gamma
 Format :: enum {
-    Png
-    Ppm
-    Pgm
+    Png,
+    Ppm,
+    Pgm,
 }
 ```
 

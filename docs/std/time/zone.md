@@ -52,9 +52,9 @@ empty.
 
 ```gamma
 Offset :: struct {
-    pub seconds: i32
-    pub is_dst: bool
-    pub abbreviation: string
+    pub seconds: i32,
+    pub is_dst: bool,
+    pub abbreviation: string,
 }
 ```
 
@@ -72,8 +72,8 @@ Fields:
 
 ```gamma
 LocalTime :: struct {
-    pub time: time.DateTime
-    pub offset: Offset
+    pub time: time.DateTime,
+    pub offset: Offset,
 }
 ```
 
@@ -96,8 +96,8 @@ The rules of a time zone. Make one with `load`, `local`, `parse`, `from_tz_strin
 
 ```gamma
 ZoneError :: enum {
-    Io(IoError)
-    Invalid(usize)
+    Io(IoError),
+    Invalid(usize),
 }
 ```
 
@@ -113,9 +113,9 @@ Variants:
 
 ```gamma
 Resolved :: enum {
-    Unique(i64)
-    Ambiguous(earlier: i64, later: i64)
-    Missing(before: i64, after: i64)
+    Unique(i64),
+    Ambiguous(earlier: i64, later: i64),
+    Missing(before: i64, after: i64),
 }
 ```
 

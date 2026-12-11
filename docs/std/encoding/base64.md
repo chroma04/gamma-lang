@@ -27,8 +27,8 @@ effects. `encoded_len` and `decoded_len_max` give the buffer sizes that always s
 
 ```gamma
 Options :: struct {
-    pub alphabet: Alphabet = .Standard
-    pub pad: bool = true
+    pub alphabet: Alphabet = .Standard,
+    pub pad: bool = true,
 }
 ```
 
@@ -45,8 +45,8 @@ Fields:
 
 ```gamma
 Alphabet :: enum {
-    Standard
-    Url
+    Standard,
+    Url,
 }
 ```
 
@@ -57,9 +57,9 @@ Which 64 characters stand for the values: the standard alphabet uses `+` and `/`
 
 ```gamma
 DecodeError :: enum {
-    InvalidByte(usize)
-    InvalidLength
-    InvalidPadding(usize)
+    InvalidByte(usize),
+    InvalidLength,
+    InvalidPadding(usize),
 }
 ```
 
@@ -78,7 +78,7 @@ Variants:
 
 ```gamma
 AppendError :: enum {
-    Decode(DecodeError)
+    Decode(DecodeError),
 }
 ```
 

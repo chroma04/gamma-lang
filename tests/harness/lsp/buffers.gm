@@ -64,7 +64,7 @@ publishes_for :: fn(m: json.Value, path: string) -> bool needs Alloc {
 an_unsaved_import_target_is_seen_by_its_importer :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     dir := try t.scratch("lsp-an_unsaved_import_target");
     util := try put(t, dir, "util/util.gm", "pub double :: fn(n: i32) -> i32 => n * 2\n");
-    text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2)\n    _ = x\n}\n";
+    text := "util :: import \"./util\"\n\nmain :: fn() {\n    x := util.double(2);\n    _ = x\n}\n";
     main := try put(t, dir, "main.gm", text);
     l := try start(t);
     defer l.stop();

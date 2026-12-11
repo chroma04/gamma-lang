@@ -26,8 +26,8 @@ run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Outpu
 /// A program with one mistake of each kind that has a single fix.
 BROKEN :: `limit := 0X10
 
-Sh :: union {
-    Circle: i32,
+Sh :: enum {
+    Circle(i32),
     Dot,
 }
 
@@ -41,9 +41,9 @@ area :: fn(s: Sh) -> i32 {
 twice :: fn(x: i32) -> i32 => x * 2
 
 main :: fn() needs Out {
-    xs := [3]i32(1, 2, 3)
-    s := xs[..]
-    twice(4)
+    xs := [3]i32(1, 2, 3);
+    s := xs[..];
+    twice(4);
     if s.len() > 2 && limit > 1 {
         print("{}\n", area(.Dot))
     }
@@ -53,24 +53,24 @@ main :: fn() needs Out {
 
 FIXED :: `limit :: 0x10
 
-Sh :: union {
-    Circle: i32,
+Sh :: enum {
+    Circle(i32),
     Dot,
 }
 
 area :: fn(s: Sh) -> i32 {
     return match s {
-        .Circle(_) => 1
-        _ => 0
+        .Circle(_) => 1,
+        _ => 0,
     }
 }
 
 twice :: fn(x: i32) -> i32 => x * 2
 
 main :: fn() needs Out {
-    xs := [3]i32(1, 2, 3)
-    s := xs[..]
-    _ = twice(4)
+    xs := [3]i32(1, 2, 3);
+    s := xs[..];
+    _ = twice(4);
     if s.len > 2 and limit > 1 {
         print("{}\n", area(.Dot))
     }
@@ -84,7 +84,7 @@ fix_applies_every_single_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try t.write(main_gm, BROKEN);
     out := try run_in(t, d, [_]string("fix", "main.gm"));
     try t.check(out.success(), "{}", out.err);
-    try t.expect_text("stderr", "gamma: applied 9 fixes in 1 file\n", out.err);
+    try t.expect_text("stderr", "gamma: applied 7 fixes in 1 file\n", out.err);
     try t.expect_text("the fixed program", FIXED, try t.read(main_gm));
     // Nothing is left to do.
     again := try run_in(t, d, [_]string("fix", "main.gm"));
@@ -95,11 +95,11 @@ fix_applies_every_single_fix :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 fix_leaves_ambiguous_diagnostics :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    text := "g :: fn() -> ?i32 => 1\n\nh :: fn() -> ?i32 {\n    x := try g() else 0\n    return x\n}\n\nmain :: fn() {\n    _ = h()\n}\n";
+    text := "g :: fn() -> ?i32 => 1\n\nh :: fn() -> ?i32 {\n    x := try g() or 0;\n    return x\n}\n\nmain :: fn() {\n    _ = h()\n}\n";
     try t.write(main_gm, text);
     out := try run_in(t, d, [_]string("fix", "main.gm"));
     try t.check(not out.success(), "an ambiguous diagnostic was not reported");
-    try t.expect_contains("stderr", out.err, "`try x else d` is ambiguous");
+    try t.expect_contains("stderr", out.err, "`try x or y` is ambiguous");
     try t.check(not str.contains(out.err, "applied"), "{}", out.err);
     try t.expect_text("the program", text, try t.read(main_gm));
     return
@@ -180,7 +180,7 @@ json_diagnostics_have_locations_and_fixes :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try t.check(int_is(edit, "offset", 26), "edit offset:\n{}", out.err);
     try t.check(int_is(edit, "end_column", 14), "edit end_column:\n{}", out.err);
     // The sections a message cites, for tools to look up with `gamma spec`.
-    try t.write(kit.join(d, "cites.gm"), "main :: fn() {\n    a := 1\n    _ = a == 2\n}\n");
+    try t.write(kit.join(d, "cites.gm"), "main :: fn() {\n    a := 1;\n    _ = a == 2\n}\n");
     cites := try run_in(t, d, [_]string("check", "--diag-format=json", "cites.gm"));
     c := try first_json(t, cites.err);
     spec := member(c, "spec") or return !t.fail("no spec:\n{}", cites.err);
@@ -212,8 +212,15 @@ fix_forwarding_clause :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try fixes_to(
         t,
         "forward",
+        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current(),\n}\n\nmain :: fn() {}\n",
+        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current(),\n    exhausted(self, size, align) => Alloc.exhausted(size, align),\n}\n\nmain :: fn() {}\n",
+    );
+    // The last clause gets the `,` that separates it from the new one.
+    try fixes_to(
+        t,
+        "forward_comma",
         "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n}\n\nmain :: fn() {}\n",
-        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current()\n    exhausted(self, size, align) => Alloc.exhausted(size, align)\n}\n\nmain :: fn() {}\n",
+        "Counting :: struct { n: usize }\n\nhandler Alloc for ^Counting needs Alloc {\n    current(self) => Alloc.current(),\n    exhausted(self, size, align) => Alloc.exhausted(size, align),\n}\n\nmain :: fn() {}\n",
     );
     return
 }
@@ -222,8 +229,8 @@ fix_stray_braces_chained_comparisons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
     try fixes_to(
         t,
         "syntax2",
-        "main :: fn() needs Out {\n    a := 1\n    b := 2\n    c := 3\n    if a < b <= c {\n        print(\"100}\\n\")\n    }\n    if a = 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
-        "main :: fn() needs Out {\n    a := 1\n    b := 2\n    c := 3\n    if a < b and b <= c {\n        print(\"100}}\\n\")\n    }\n    if a is 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
+        "main :: fn() needs Out {\n    a := 1;\n    b := 2;\n    c := 3;\n    if a < b <= c {\n        print(\"100}\\n\")\n    }\n    if a = 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
+        "main :: fn() needs Out {\n    a := 1;\n    b := 2;\n    c := 3;\n    if a < b and b <= c {\n        print(\"100}}\\n\")\n    }\n    if a is 1 {\n        print(\"{}\\n\", a)\n    }\n}\n",
     );
     return
 }
@@ -231,7 +238,7 @@ fix_stray_braces_chained_comparisons :: fn(t: ^kit.T) -> kit.Fail!() needs kit.R
 json_fixes_of_try_in_a_test_and_a_stray_brace :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    src := "main :: fn() {}\n\nf :: fn() -> i32!i32 => 1\n\ntest \"t\" {\n    x := try f()\n    expect(x is 1)\n}\n";
+    src := "main :: fn() {}\n\nf :: fn() -> i32!i32 => 1\n\ntest \"t\" {\n    x := try f();\n    expect(x is 1)\n}\n";
     try t.write(main_gm, src);
     out := try run_in(t, d, [_]string("test", "--diag-format=json", "main.gm"));
     try t.check(not out.success(), "a test with a misused `try` passed");
@@ -265,8 +272,8 @@ fix_c_style_equality_operators :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try fixes_to(
         t,
         "equality",
-        "main :: fn() {\n    a := 1\n    if a==1 or a != 2 {\n    }\n}\n",
-        "main :: fn() {\n    a := 1\n    if a is 1 or a is not 2 {\n    }\n}\n",
+        "main :: fn() {\n    a := 1;\n    if a==1 or a != 2 {\n    }\n}\n",
+        "main :: fn() {\n    a := 1;\n    if a is 1 or a is not 2 {\n    }\n}\n",
     );
     return
 }
@@ -275,7 +282,7 @@ chained_comparisons_are_left_alone :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run
     for cond in [_]string("a < f() < c", "not a < b < c", "a < b < c < a", "a is b < c") {
         d := try t.scratch(t.name);
         main_gm := kit.join(d, "main.gm");
-        template := "f :: fn() -> i32 => 2\n\nmain :: fn() {\n    a := 1\n    b := 2\n    c := 3\n    if COND {\n    }\n}\n";
+        template := "f :: fn() -> i32 => 2\n\nmain :: fn() {\n    a := 1;\n    b := 2;\n    c := 3;\n    if COND {\n    }\n}\n";
         text := str.replace_alloc(template, "COND", cond);
         try t.write(main_gm, text);
         out := try run_in(t, d, [_]string("fix", "main.gm"));
@@ -290,29 +297,29 @@ fix_adds_the_import_and_the_module_prefix :: fn(t: ^kit.T) -> kit.Fail!() needs 
     try fixes_to(
         t,
         "import_none",
-        "main :: fn() needs Fs {\n    f: ?File = null\n    _ = f\n}\n",
-        "fs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null\n    _ = f\n}\n",
+        "main :: fn() needs Fs {\n    f: ?File = null;\n    _ = f\n}\n",
+        "fs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null;\n    _ = f\n}\n",
     );
     // Below the comments that document the file.
     try fixes_to(
         t,
         "import_doc",
-        "//! A tool.\n//! It opens files.\n\nmain :: fn() needs Fs {\n    f: ?File = null\n    _ = f\n}\n",
-        "//! A tool.\n//! It opens files.\n\nfs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null\n    _ = f\n}\n",
+        "//! A tool.\n//! It opens files.\n\nmain :: fn() needs Fs {\n    f: ?File = null;\n    _ = f\n}\n",
+        "//! A tool.\n//! It opens files.\n\nfs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null;\n    _ = f\n}\n",
     );
     // After the last import; several uses share the one import.
     try fixes_to(
         t,
         "import_after",
-        "io :: import \"std/io\"\n\nmain :: fn() needs Fs {\n    f: ?File = null\n    g: ?File = null\n    _ = f\n    _ = g\n}\n",
-        "io :: import \"std/io\"\nfs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null\n    g: ?fs.File = null\n    _ = f\n    _ = g\n}\n",
+        "io :: import \"std/io\"\n\nmain :: fn() needs Fs {\n    f: ?File = null;\n    g: ?File = null;\n    _ = f;\n    _ = g\n}\n",
+        "io :: import \"std/io\"\nfs :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?fs.File = null;\n    g: ?fs.File = null;\n    _ = f;\n    _ = g\n}\n",
     );
     // Already imported: only the prefix is added.
     try fixes_to(
         t,
         "import_have",
-        "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?File = null\n    _ = f\n}\n",
-        "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?files.File = null\n    _ = f\n}\n",
+        "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?File = null;\n    _ = f\n}\n",
+        "files :: import \"std/fs\"\n\nmain :: fn() needs Fs {\n    f: ?files.File = null;\n    _ = f\n}\n",
     );
     return
 }
@@ -321,8 +328,8 @@ fix_qualifies_effect_operations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     try fixes_to(
         t,
         "ops",
-        "main :: fn() needs Fs {\n    make_dir(\"target/gamma-fix-ops\") else ()\n}\n",
-        "main :: fn() needs Fs {\n    Fs.make_dir(\"target/gamma-fix-ops\") else ()\n}\n",
+        "main :: fn() needs Fs {\n    make_dir(\"target/gamma-fix-ops\") or ()\n}\n",
+        "main :: fn() needs Fs {\n    Fs.make_dir(\"target/gamma-fix-ops\") or ()\n}\n",
     );
     return
 }
@@ -332,8 +339,8 @@ fix_qualifies_effect_operations :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 fix_adds_undeclared_effects :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
     main_gm := kit.join(d, "main.gm");
-    broken := "Log :: effect {\n    log: fn(msg: string)\n}\n\ngreet :: fn(name: string) {\n    print(\"hi {}\\n\", name)\n}\n\nwarn :: fn() -> i32 needs Out {\n    eprint(\"careful\\n\")\n    Log.log(\"tick\")\n    return 2\n}\n\nmain :: fn() {\n    greet(\"a\")\n    _ = warn()\n}\n";
-    fixed := "Log :: effect {\n    log: fn(msg: string)\n}\n\ngreet :: fn(name: string) needs Out {\n    print(\"hi {}\\n\", name)\n}\n\nwarn :: fn() -> i32 needs Out + Err + Log {\n    eprint(\"careful\\n\")\n    Log.log(\"tick\")\n    return 2\n}\n\nmain :: fn() needs Out + Err {\n    greet(\"a\")\n    _ = warn()\n}\n";
+    broken := "Log :: effect {\n    log: fn(msg: string),\n}\n\ngreet :: fn(name: string) {\n    print(\"hi {}\\n\", name)\n}\n\nwarn :: fn() -> i32 needs Out {\n    eprint(\"careful\\n\");\n    Log.log(\"tick\");\n    return 2\n}\n\nmain :: fn() {\n    greet(\"a\");\n    _ = warn()\n}\n";
+    fixed := "Log :: effect {\n    log: fn(msg: string),\n}\n\ngreet :: fn(name: string) needs Out {\n    print(\"hi {}\\n\", name)\n}\n\nwarn :: fn() -> i32 needs Out + Err + Log {\n    eprint(\"careful\\n\");\n    Log.log(\"tick\");\n    return 2\n}\n\nmain :: fn() needs Out + Err {\n    greet(\"a\");\n    _ = warn()\n}\n";
     try t.write(main_gm, broken);
     out := try run_in(t, d, [_]string("fix", "main.gm"));
     try t.check(not out.success(), "the effect `Log` that main cannot have was not reported");
@@ -347,7 +354,7 @@ fix_adds_undeclared_effects :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 /// not guess.
 effects_not_named_as_written :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     d := try t.scratch(t.name);
-    try t.write(kit.join(d, "lg/lg.gm"), "pub Log :: effect {\n    log: fn(msg: string)\n}\n");
+    try t.write(kit.join(d, "lg/lg.gm"), "pub Log :: effect {\n    log: fn(msg: string),\n}\n");
     try t.write(kit.join(d, "main.gm"), "lg :: import \"./lg\"\n\nmain :: fn() {\n    lg.Log.log(\"x\")\n}\n");
     out := try run_in(t, d, [_]string("check", "--diag-format=json", "main.gm"));
     try t.check(not out.success(), "the program was accepted");

@@ -58,7 +58,7 @@ write_program :: fn(t: ^kit.T, name, src: string) -> kit.Fail!string needs kit.R
 
 /// Runs a program whose `main` prints a sum of `n` terms `term` with the interpreter.
 run_sum :: fn(t: ^kit.T, name: string, n: usize, term: string) -> kit.Fail!string needs kit.Run {
-    src := cat([_]string("main :: fn() needs Out {\n    y := 1\n    x := ", joined(term, " + ", n), "\n    print(\"{} {}\\n\", x, y)\n}\n"));
+    src := cat([_]string("main :: fn() needs Out {\n    y := 1;\n    x := ", joined(term, " + ", n), ";\n    print(\"{} {}\\n\", x, y)\n}\n"));
     path := try write_program(t, name, src);
     out := try t.run_ok(t.gamma([_]string("run", "--backend=interp", path)));
     return out.out
@@ -104,7 +104,7 @@ check_error :: fn(t: ^kit.T, command, name, src, message: string) -> kit.Fail!()
     return t.check(str.contains(r.err, message), "missing `{}` in:\n{}", message, r.err)
 }
 
-NODE :: "N :: struct {\n    c: ^N\n    v: i32\n}\n"
+NODE :: "N :: struct {\n    c: ^N,\n    v: i32,\n}\n"
 
 long_field_chain :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return check_ok(t, "field_chain", chain_program(NODE, "a: N", "a", ".c", 20000))
@@ -136,7 +136,7 @@ long_ill_typed_chains_are_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
         IllTyped(name: "bad_call", link: "(1)", message: "cannot call"),
         IllTyped(name: "bad_deref", link: "^", message: "dereferences a pointer"),
         IllTyped(name: "bad_unwrap", link: "!", message: "unwraps an optional or a result"),
-        IllTyped(name: "bad_chain", link: "?.c", message: "needs an optional"),
+        IllTyped(name: "bad_chain", link: "?", message: "unwraps an optional"),
     );
     for c in cases {
         try check_error(t, "check", c.name, chain_program("", "a: i32", "a", c.link, 50000), c.message)
@@ -199,23 +199,23 @@ same_output :: fn(t: ^kit.T, name, src, expected: string) -> kit.Fail!() needs k
 }
 
 main_with :: fn(prelude, body: string) -> string needs Alloc {
-    return cat([_]string(prelude, "main :: fn() needs Out {\n    a := -5\n    y := 1\n", body, "    print(\"{}\\n\", x)\n}\n"))
+    return cat([_]string(prelude, "main :: fn() needs Out {\n    a := -5;\n    y := 1;\n", body, "    print(\"{}\\n\", x)\n}\n"))
 }
 
 native_long_method_chain :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // The longest chain the parser accepts: 100,000 links (`.abs` and `()` count one each).
-    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 50_000), "\n")));
+    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 50_000), ";\n")));
     return same_output(t, "native_abs", src, "5\n")
 }
 
 native_long_sum :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     sum := joined("y", " + ", 40_000);
-    return same_output(t, "native_sum", main_with("", cat([_]string("    x := ", sum, "\n"))), "40000\n")
+    return same_output(t, "native_sum", main_with("", cat([_]string("    x := ", sum, ";\n"))), "40000\n")
 }
 
 native_long_user_method_chain :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     prelude :: "N :: struct { v: i32 }\nf :: fn(n: N) -> N { return N(v: n.v + 1) }\n";
-    src := main_with(prelude, cat([_]string("    n := N(v: 1)\n    x := n", repeat(".f()", 5_000), ".v\n")));
+    src := main_with(prelude, cat([_]string("    n := N(v: 1);\n    x := n", repeat(".f()", 5_000), ".v;\n")));
     return same_output(t, "native_user_chain", src, "5001\n")
 }
 
@@ -238,35 +238,35 @@ counted :: fn(n: usize) -> string needs Alloc {
 
 native_chain_keeps_evaluation_order :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // Each term has a visible effect; the order of the output is the order of evaluation.
-    prelude :: "f :: fn(k: i64) -> i64 needs Out {\n    print(\"{} \", k)\n    return k\n}\n";
+    prelude :: "f :: fn(k: i64) -> i64 needs Out {\n    print(\"{} \", k);\n    return k\n}\n";
     n: usize = 600;
     expected := str.format("{}{}\n", counted(n), n * (n + 1) / 2);
-    body := cat([_]string("    x := ", calls("f", n, " + "), "\n"));
+    body := cat([_]string("    x := ", calls("f", n, " + "), ";\n"));
     return same_output(t, "native_order", main_with(prelude, body), expected)
 }
 
 native_chain_short_circuits :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // The right operands of `and` are evaluated only while the chain so far is true.
-    and_prelude :: "t :: fn(k: i64) -> bool needs Out {\n    print(\"{} \", k)\n    return k < 400\n}\n";
-    chain := cat([_]string("    x := ", calls("t", 600, " and "), "\n"));
+    and_prelude :: "t :: fn(k: i64) -> bool needs Out {\n    print(\"{} \", k);\n    return k < 400\n}\n";
+    chain := cat([_]string("    x := ", calls("t", 600, " and "), ";\n"));
     try same_output(t, "native_and", main_with(and_prelude, chain), cat([_]string(counted(400), "false\n")));
     // `or` stops at the first true operand.
-    or_prelude :: "t :: fn(k: i64) -> bool needs Out {\n    print(\"{} \", k)\n    return k >= 300\n}\n";
-    chain = cat([_]string("    x := ", calls("t", 600, " or "), "\n"));
+    or_prelude :: "t :: fn(k: i64) -> bool needs Out {\n    print(\"{} \", k);\n    return k >= 300\n}\n";
+    chain = cat([_]string("    x := ", calls("t", 600, " or "), ";\n"));
     return same_output(t, "native_or", main_with(or_prelude, chain), cat([_]string(counted(300), "true\n")))
 }
 
 native_chain_changes_type :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     // A comparison ends a sum: the chain's accumulator changes from a number to a bool.
     sum := joined("y", " + ", 500);
-    return same_output(t, "native_type", main_with("", cat([_]string("    x := ", sum, " > 499\n"))), "true\n")
+    return same_output(t, "native_type", main_with("", cat([_]string("    x := ", sum, " > 499;\n"))), "true\n")
 }
 
 native_chain_traps_where_the_interpreter_does :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip("no C compiler") }
     // 300 terms of 1 overflow an `i8` at the 128th.
     sum := joined("z", " + ", 300);
-    src := main_with("", cat([_]string("    z: i8 = 1\n    x := ", sum, "\n")));
+    src := main_with("", cat([_]string("    z: i8 = 1;\n    x := ", sum, ";\n")));
     r := try run_both(t, "native_trap", src);
     try t.check(r.interp.code is r.native.code, "exit codes: native {}, interpreter {}", r.native.code, r.interp.code);
     try t.check(r.interp.code is not 0, "the interpreter did not trap");
@@ -278,7 +278,7 @@ native_long_function_is_marked_for_clang :: fn(t: ^kit.T) -> kit.Fail!() needs k
     // chain of checked operations, so a function this long is marked `GM_LONG_FN`, which
     // compiles it without optimization there (see `runtime/gm_rt.h`).
     if not t.cfg.c { return !t.skip("no C compiler") }
-    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 3_000), "\n")));
+    src := main_with("", cat([_]string("    x := a", repeat(".abs()", 3_000), ";\n")));
     path := try write_program(t, "long_fn", src);
     exe := kit.join(path_lib.dir_name(path), "long_fn");
     c := t.gamma([_]string("build", path, "-o", exe));

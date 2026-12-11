@@ -34,7 +34,7 @@ pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
     }
 }
 
-PROGRAM :: "main :: fn() needs Out {\n    total := 0\n    for i in 0..10 {\n        total += i\n    }\n    print(\"{}\\n\", total)\n}\n"
+PROGRAM :: "main :: fn() needs Out {\n    total := 0;\n    for i in 0..10 {\n        total += i\n    }\n    print(\"{}\\n\", total)\n}\n"
 
 SKIP_NO_CC :: "no C compiler"
 
@@ -170,7 +170,7 @@ safe_builds_with_fil_c :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     target := driver.target(&tc) or e => return !t.skip("the C compiler does not run: {}", e);
     if not target.filc { return !t.skip("no Fil-C") }
     s := try setup(t, "filc");
-    try t.write(s.src, "main :: fn() needs Out {\n    when target.mode is .Safe { print(\"safe\\n\") } else { print(\"other\\n\") }\n}\n");
+    try t.write(s.src, "main :: fn() needs Out {\n    when @target.mode is .Safe { print(\"safe\\n\") } else { print(\"other\\n\") }\n}\n");
     exe := kit.join(s.dir, "a");
     c := t.gamma([_]string("build", "--mode=safe", "-o", exe, s.src));
     c.set("GAMMA_CACHE_DIR", kit.join(s.dir, "cache"));
@@ -270,7 +270,7 @@ c_function :: fn(gen: string, name: string) -> ?string needs Alloc {
     return null
 }
 
-PLACE_PROGRAM :: "Big :: struct { a: i64, b: i64, c: i64, d: i64, e: i64 }\nmk_big :: fn(n: i64) -> ?Big {\n    if n < 0 { return null }\n    return Big(a: n, b: n + 1, c: n + 2, d: n + 3, e: n + 4)\n}\npass_big :: fn(n: i64) -> ?Big needs Out {\n    defer print(\"pass\\n\")\n    return mk_big(n)\n}\nmain :: fn() needs Out {\n    b := pass_big(3) else return\n    x := if b.a > 1 { mk_big(b.e) } else { mk_big(0) }\n    print(\"{} {}\\n\", b.e, x?.a)\n}\n"
+PLACE_PROGRAM :: "Big :: struct { a: i64, b: i64, c: i64, d: i64, e: i64 }\nmk_big :: fn(n: i64) -> ?Big {\n    if n < 0 { return null }\n    return Big(a: n, b: n + 1, c: n + 2, d: n + 3, e: n + 4)\n}\npass_big :: fn(n: i64) -> ?Big needs Out {\n    defer print(\"pass\\n\");\n    return mk_big(n)\n}\nmain :: fn() needs Out {\n    b := pass_big(3) or return;\n    x := if b.a > 1 { mk_big(b.e) } else { mk_big(0) };\n    print(\"{} {}\\n\", b.e, x and v => v.a)\n}\n"
 
 results_built_in_place :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
@@ -284,7 +284,7 @@ results_built_in_place :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return
 }
 
-FORWARD_PROGRAM :: "say :: fn(A: type, const template: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, const template: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1)\n    shout(\"b {}\\n\", 2)\n    shout(\"c {}!\\n\", 3)\n}\n"
+FORWARD_PROGRAM :: "say :: fn(A: type, const template: string, args: ..A) needs Out => print(template, ..args)\nshout :: fn(A: type, const template: string, args: ..A) needs Out => say(template, ..args)\nmain :: fn() needs Out {\n    shout(\"a {}\\n\", 1);\n    shout(\"b {}\\n\", 2);\n    shout(\"c {}!\\n\", 3)\n}\n"
 
 forwarded_templates_share :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if not t.cfg.c { return !t.skip(SKIP_NO_CC) }
@@ -604,29 +604,29 @@ PING :: `
 thread :: import "std/thread"
 
 Shared :: struct {
-    ch: thread.Channel(u8)
-    reading: u32
+    ch: thread.Channel(u8),
+    reading: u32,
 }
 
 reader :: fn(s: ^Shared) needs Sys {
     thread.defaults(fn() needs In {
-        @atomic_store(&s.reading, 1, .Release)
-        buf: [1]u8 = ---
-        n := In.read(buf[..]) else 0
+        @atomic_store(&s.reading, 1, .Release);
+        buf: [1]u8 = ---;
+        n := In.read(buf[..]) or 0;
         _ = s.ch.send(if n is 1 { buf[0] } else { 0 })
     })
 }
 
 main :: fn() needs Out + Alloc + Clock + Sys {
-    s := Shared(ch: thread.channel(u8, 1), reading: 0)
-    t := thread.spawn(reader, &s)!
+    s := Shared(ch: thread.channel(u8, 1), reading: 0);
+    t := thread.spawn(reader, &s)!;
     // Print only once the reader waits on its input, so that its read does not flush.
     while @atomic_load(&s.reading, .Acquire) is 0 { thread.yield_now() }
-    start := Clock.now()
+    start := Clock.now();
     while Clock.now().since(start).ns < 20_000_000 { thread.yield_now() }
-    print("ping\n")
-    b := s.ch.recv() else 0
-    print("got {}\n", b)
+    print("ping\n");
+    b := s.ch.recv() or 0;
+    print("got {}\n", b);
     thread.join(t)
 }
 `

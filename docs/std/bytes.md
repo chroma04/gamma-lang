@@ -40,8 +40,8 @@ allocates except `append_int`, which grows the list you pass.
 
 ```gamma
 Reader :: struct {
-    pub data: []const u8
-    pub pos: usize = 0
+    pub data: []const u8,
+    pub pos: usize = 0,
 }
 ```
 
@@ -54,8 +54,8 @@ returns `null` when fewer bytes remain than it needs, and then leaves `pos` as i
 
 ```gamma
 Endian :: enum {
-    Little
-    Big
+    Little,
+    Big,
 }
 ```
 

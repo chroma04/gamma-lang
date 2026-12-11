@@ -66,8 +66,8 @@ c := shapes.circle(2.0)</code></pre>
 <h2>Structs</h2>
 <h3 id="Options"><code>Options</code></h3>
 <pre><code>Options :: struct {
-    pub a: bool = false
-    pub b: bool = false
+    pub a: bool = false,
+    pub b: bool = false,
 }</code></pre>
 <p>Options in a table:</p>
 <table>
@@ -83,8 +83,8 @@ c := shapes.circle(2.0)</code></pre>
 </ol>
 <h3 id="Point"><code>Point</code></h3>
 <pre><code>Point :: struct {
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
     // private fields omitted
 }</code></pre>
 <p>A point in the plane.</p>
@@ -98,34 +98,33 @@ c := shapes.circle(2.0)</code></pre>
 </dl>
 <h3 id="Pair"><code>Pair</code></h3>
 <pre><code>Pair :: struct(T: type) where Eq(T) {
-    pub first, second: T
+    pub first, second: T,
 }</code></pre>
 <p>A pair of values of one type.</p>
 <h3 id="Counter"><code>Counter</code></h3>
 <pre><code>Counter :: struct {
-    pub n: u32 = 0
+    pub n: u32 = 0,
 }</code></pre>
 <p>Counts the shapes it hears about.</p>
 <h2>Unions</h2>
 <h3 id="Slot"><code>Slot</code></h3>
-<pre><code>#c_union
-Slot :: union {
-    Empty
-    Int: i64
-    Float: f64
+<pre><code>Slot :: union {
+    empty: (),
+    int: i64,
+    float: f64,
 }</code></pre>
 <p>Where a value is stored.</p>
-<p>Variants:</p>
+<p>Fields:</p>
 <dl class="members">
-<dt><code>Empty</code></dt>
+<dt><code>empty</code></dt>
 <dd>Nothing at all.</dd>
-<dt><code>Int</code></dt>
+<dt><code>int</code></dt>
 <dd>A whole number.</dd>
 </dl>
 <h3 id="Shape"><code>Shape</code></h3>
-<pre><code>Shape :: union(u8) {
-    Circle: f64
-    Square: f64
+<pre><code>Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
 }</code></pre>
 <p>A shape. Each variant holds its size.</p>
 <ul>
@@ -145,9 +144,9 @@ Slot :: union {
 <h2>Effects</h2>
 <h3 id="Events"><code>Events</code></h3>
 <pre><code>Events :: effect {
-    created: fn(s: ^const Shape)
-    abort: esc(reason: string) -&gt; never
-    name: ctl(s: ^const Shape) -&gt; string
+    created: fn(s: ^const Shape),
+    abort: esc(reason: string) -&gt; never,
+    name: ctl(s: ^const Shape) -&gt; string,
 }</code></pre>
 <p>Reports what happens to shapes.</p>
 <p>Operations:</p>
@@ -176,7 +175,7 @@ Slot :: union {
 <pre><code>TABLE :: [25]u32(...)</code></pre>
 <p>A long table is not shown, only its type.</p>
 <h3 id="UNIT"><code>UNIT</code></h3>
-<pre><code>// when target.os is .Windows
+<pre><code>// when @target.os is .Windows
 UNIT :: &quot;inch&quot;</code></pre>
 <h3 id="UNIT-2"><code>UNIT</code></h3>
 <pre><code>// otherwise

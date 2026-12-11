@@ -103,7 +103,7 @@ types_and_constants :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 multi_line_input :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     return expect_session(
         t,
-        "total :: fn(n: i32) -> i32 {\n    s := 0\n    for i in 0..n {\n        s += i\n    }\n    return s\n}\ntotal(5)\n(1 +\n 2)\n",
+        "total :: fn(n: i32) -> i32 {\n    s := 0;\n    for i in 0..n {\n        s += i\n    }\n    return s\n}\ntotal(5)\n(1 +\n 2)\n",
         "10\n3\n",
         "",
     )
@@ -155,7 +155,7 @@ std_modules_can_be_imported :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 effects_of_definitions_are_noted :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
-    o := try repl(t, "get :: fn() -> i32 needs Out {\n    print(\"once\\n\")\n    return 7\n}\nv := get()\nv + 1\nv + 2\n");
+    o := try repl(t, "get :: fn() -> i32 needs Out {\n    print(\"once\\n\");\n    return 7\n}\nv := get()\nv + 1\nv + 2\n");
     // `v` is evaluated again before each later input, but only the first run is visible.
     try t.expect_text("stdout", "once\n8\n9\n", o.out);
     try t.expect_contains("stderr", o.err, "note: v will be evaluated again");

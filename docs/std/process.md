@@ -37,10 +37,10 @@ limit on a child that the caller drives itself.
 
 ```gamma
 Output :: struct {
-    pub status: ExitStatus
-    pub out: List(u8)
-    pub err: List(u8)
-    pub timed_out: bool = false
+    pub status: ExitStatus,
+    pub out: List(u8),
+    pub err: List(u8),
+    pub timed_out: bool = false,
 }
 ```
 

@@ -162,7 +162,7 @@ trap_calls_the_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 trap_without_a_hook :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     s := try setup(t, "trap_without_a_hook");
     src := kit.join(s.dir, "nohook.gm");
-    try t.write(src, "#export(\"crash\")\ncrash :: fn(i: usize) -> u8 {\n    xs := [4]u8(1, 2, 3, 4)\n    return xs[i]\n}\n");
+    try t.write(src, "#export(\"crash\")\ncrash :: fn(i: usize) -> u8 {\n    xs := [4]u8(1, 2, 3, 4);\n    return xs[i]\n}\n");
     obj := kit.join(s.dir, "nohook.o");
     _ = try t.run_ok(gamma(t, [_]string("build", str.format("--target={}", s.triple), src, "-o", obj)));
     try assert_needs_only(t, obj, empty_slice(string));

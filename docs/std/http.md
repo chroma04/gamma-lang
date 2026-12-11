@@ -57,8 +57,8 @@ up to a limit. Bodies may be sent with `Content-Length` or chunked; the library 
 
 ```gamma
 Header :: struct {
-    pub name: string
-    pub value: string
+    pub name: string,
+    pub value: string,
 }
 ```
 
@@ -68,7 +68,7 @@ A header field: a name (compared without regard to case) and its value.
 
 ```gamma
 Headers :: struct {
-    pub items: []const Header
+    pub items: []const Header,
 }
 ```
 
@@ -78,8 +78,8 @@ The header fields of a message, in the order they arrived.
 
 ```gamma
 Limits :: struct {
-    pub head: usize = 64 * 1024
-    pub body: usize = 16 * 1024 * 1024
+    pub head: usize = 64 * 1024,
+    pub body: usize = 16 * 1024 * 1024,
 }
 ```
 
@@ -94,10 +94,10 @@ Fields:
 
 ```gamma
 Reply :: struct {
-    pub status: u16
-    pub reason: string
-    pub headers: Headers
-    pub body: []const u8
+    pub status: u16,
+    pub reason: string,
+    pub headers: Headers,
+    pub body: []const u8,
     // private fields omitted
 }
 ```
@@ -113,12 +113,12 @@ Fields:
 
 ```gamma
 Request :: struct {
-    pub method: string
-    pub target: string
-    pub path: string
-    pub query: ?string
-    pub headers: Headers
-    pub body: []const u8
+    pub method: string,
+    pub target: string,
+    pub path: string,
+    pub query: ?string,
+    pub headers: Headers,
+    pub body: []const u8,
 }
 ```
 
@@ -135,8 +135,8 @@ Fields:
 
 ```gamma
 Response :: struct {
-    pub status: u16 = 200
-    pub body: List(u8)
+    pub status: u16 = 200,
+    pub body: List(u8),
     // private fields omitted
 }
 ```
@@ -156,12 +156,12 @@ Fields:
 
 ```gamma
 Error :: enum {
-    Io(IoError)
-    Url(url.ParseError)
-    UnsupportedUrl
-    BadMessage(string)
-    Unsupported(string)
-    TooLarge
+    Io(IoError),
+    Url(url.ParseError),
+    UnsupportedUrl,
+    BadMessage(string),
+    Unsupported(string),
+    TooLarge,
 }
 ```
 

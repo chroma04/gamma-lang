@@ -30,7 +30,7 @@ is the message formatted, so a filtered-out record costs next to nothing.
 
 ```gamma
 ErrLog :: struct {
-    pub min: Level = .Info
+    pub min: Level = .Info,
 }
 ```
 
@@ -41,7 +41,7 @@ A handler that prints records of level `min` and above to standard error, one pe
 
 ```gamma
 StampedLog :: struct {
-    pub min: Level = .Info
+    pub min: Level = .Info,
 }
 ```
 
@@ -52,8 +52,8 @@ to the second: `2026-10-12T04:38:42Z INFO message`.
 
 ```gamma
 ListLog :: struct {
-    pub list: ^List(u8)
-    pub min: Level = .Debug
+    pub list: ^List(u8),
+    pub min: Level = .Debug,
 }
 ```
 
@@ -74,10 +74,10 @@ A handler that wants no records: nothing is formatted or written.
 
 ```gamma
 Level :: enum {
-    Debug
-    Info
-    Warn
-    Error
+    Debug,
+    Info,
+    Warn,
+    Error,
 }
 ```
 
@@ -89,9 +89,9 @@ The importance of a record, from least to most. Levels compare with `<`.
 
 ```gamma
 Log :: effect {
-    begin: fn(level: Level) -> bool
-    write: fn(bytes: []const u8)
-    end: fn()
+    begin: fn(level: Level) -> bool,
+    write: fn(bytes: []const u8),
+    end: fn(),
 }
 ```
 

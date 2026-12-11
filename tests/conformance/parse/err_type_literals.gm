@@ -2,25 +2,25 @@
 // Malformed struct, union and effect literals recover field by field.
 
 S :: struct {
-    a: i32
-    b //~ ERROR expected `:` and a type after the field name, found newline
-    c: u8
+    a: i32,
+    b
+    c: u8, //~ ERROR expected `:` and a type after the field name, found identifier `c`
     d: = 3 //~ ERROR expected a type, found `=`
-    e: bool
-    f: i32, g: i32              // fields may also be separated by commas
+    e: bool,
+    f: i32, g: i32,              // fields may also be separated by commas
 }
 
-U :: union {
-    A: i32
-    B C //~ ERROR expected `,` or a newline after the variant, found identifier `C`
-    D =
-} //~ ERROR expected an expression, found `}`
+U :: enum {
+    A(i32),
+    B, C
+    D = //~ ERROR expected `,` after the variant, found identifier `D`
+}
 
 E :: effect {
-    a: fn(x: i32)
+    a: fn(x: i32),
     b: sleep(x: i32) //~ ERROR expected `fn`, `esc` or `ctl`, found identifier `sleep`
-    c: ctl()
+    c: ctl(),
 }
 
-P :: struct(const N: usize) { } //~ ERROR parameters of a type are always compile-time
-Q :: struct(T) { } //~ ERROR type parameters must be named and typed
+P :: struct(const N: usize) { } //~ ERROR parameters of a type are always compile-time; declare them `N: T`, without `const`
+Q :: struct(T) { } //~ ERROR type parameters must be named and typed, like `T: type`

@@ -118,13 +118,12 @@ new_lexer :: fn(file: source.FileId, src: string, diags: ^diag.Diagnostics) -> L
         pending_newline: null,
         joined_lines: list(u32),
         recover: false,
-        revised: false,
+        revised: true,
     )
 }
 
 run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     if lx.src.starts_with("\u{feff}") { lx.pos = 3 }
-    lx.revised = marks_revised(lx.src[lx.pos..]);
     // Gamma source has about one token per four bytes: room for them up front saves
     // regrowing (and copying) the list a dozen times.
     lx.tokens.reserve(lx.src.len / 4 + 16);
@@ -140,24 +139,6 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     }
     lx.tokens.push(Token(kind: .Eof, span: lx.span(end, end)));
     return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines, revised: lx.revised)
-}
-
-/// Whether `SYNTAX_MARKER` is one of the line comments that begin `src`, or its last line.
-marks_revised :: fn(src: string) -> bool {
-    if str.trim_end(src).ends_with(SYNTAX_MARKER) {
-        tail := str.trim_end(src);
-        before := tail[..tail.len - SYNTAX_MARKER.len];
-        if before.len is 0 or before.ends_with("\n") { return true }
-    }
-    rest := src;
-    while true {
-        rest = str.trim_start(rest);
-        if not rest.starts_with("//") { return false }
-        end: usize = 0;
-        while end < rest.len and rest[end] is not '\n' { end += 1 }
-        if str.trim_end(rest[..end]) is SYNTAX_MARKER { return true }
-        rest = rest[end..]
-    }
 }
 
 // ----- helpers -----

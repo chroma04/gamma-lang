@@ -12,7 +12,6 @@ pub OptionId :: enum {
     DiagFormat,
     Quiet,
     Recover,
-    AllowErrors,
     Dump,
     Mode,
     Target,
@@ -96,12 +95,6 @@ OPTIONS :: [_]OptionSpec(
         names: "--recover",
         commands: "lex parse",
         help: "lex with the layout recovery tools use after errors",
-    ),
-    OptionSpec(
-        id: .AllowErrors,
-        names: "--allow-errors",
-        commands: "migrate",
-        help: "translate a program that does not check, such as a test of its diagnostics",
     ),
     OptionSpec(id: .Dump, names: "--dump", commands: "parse", help: "print the syntax tree"),
     OptionSpec(

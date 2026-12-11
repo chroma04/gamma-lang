@@ -9,8 +9,8 @@ c :: 3
 x := foo(1,, 2) //~ ERROR expected an expression, found `,`
 pub when X { } //~ ERROR `pub` cannot be applied to a `when` block
 d :: 4
-test "t" //~ ERROR expected `{` to begin a block, found newline
-e :: 5
+test "t"
+e :: 5 //~ ERROR expected `{` to begin a block, found identifier `e`
 handler Log { } //~ ERROR expected `for` after the effect of a handler declaration, found `{`
 f :: 6
 pub @static_assert(true, "x") //~ ERROR `pub` cannot be applied to an intrinsic call

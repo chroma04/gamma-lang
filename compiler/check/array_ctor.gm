@@ -255,15 +255,10 @@ construct_array :: fn(cx: ^FnCx, ty: ?Ty, len: ?u64, elem: Ty, args: []const ast
 /// "1 is" or "3 are", for a count of given values.
 given :: fn(n: usize) -> string needs Alloc => if n is 1 { "1 is" } else { str.format("{} are", n) }
 
-/// The fill `fill: x` of an array, which the revised syntax writes `..x` (§7.11): an
-/// error with the fix in a revised file, else an edit for `gamma migrate`.
+/// The fill `fill: x` of an array, which is written `..x` (§7.11): an error with the fix.
 fill_spelling :: fn(cx: ^FnCx, name: ast.Ident, x: ^const ast.Expr) needs Alloc {
     at := source.Span(file: name.span.file, lo: name.span.lo, hi: x.span.lo);
-    if cx.revised(at) {
-        d := diag.error(name.span, "an array is filled by spreading the value over it: `..x`, not `fill: x` (§7.11)");
-        d.add_fix("spread the value", at, "..");
-        cx.s.emit(d)
-    } else {
-        cx.migrate(at, "..")
-    }
+    d := diag.error(name.span, "an array is filled by spreading the value over it: `..x`, not `fill: x` (§7.11)");
+    d.add_fix("spread the value", at, "..");
+    cx.s.emit(d)
 }

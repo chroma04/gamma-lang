@@ -29,24 +29,50 @@ after_brace :: fn(p: ^const Parser) -> bool => p.pos > 0 and p.toks[p.pos - 1].k
 
 /// Skips the rest of a malformed element or member: through the next `;` or `,` outside
 /// brackets, or to an unmatched closing bracket (not consumed) or the end of the file.
-recover_revised :: fn(p: ^Parser) {
-    depth: usize = 0;
+recover_revised :: fn(p: ^Parser) { p.recover_revised_from(p.pos, true) }
+
+/// Like `recover_revised`, for an element that began at token `start`: the brackets it
+/// opened and left open are skipped to their ends first, so that an error inside them
+/// does not resume at a `,` or `;` among their contents. Without `comma`, only a `;` ends
+/// the element, as in a block.
+recover_revised_from :: fn(p: ^Parser, start: usize, comma: bool) {
+    // Open brackets of each kind: `(`, `[`, `{`. A closer that matches none of them
+    // belongs to an enclosing construct, and recovery stops before it.
+    open := [3]usize(..0);
+    for t in p.toks[start.min(p.pos)..p.pos] {
+        if k? := opener_kind(t.kind) { open[k] += 1 }
+        if k? := closer_kind(t.kind) { open[k] -|= 1 }
+    }
     while true {
-        match p.kind() {
-            .Eof => return,
-            .Punct(.LBrace) => .Punct(.LParen) => .Punct(.LBracket) => { depth += 1 }
-            .Punct(.RBrace) => .Punct(.RParen) => .Punct(.RBracket) => {
-                if depth is 0 { return }
-                depth -= 1
-            }
-            .Punct(.Semi) => .Punct(.Comma) => if depth is 0 {
-                _ = p.bump();
-                return
-            }
-            _ => {}
+        kind := p.kind();
+        if kind is .Eof { return }
+        if k? := opener_kind(kind) {
+            open[k] += 1
+        } else if k? := closer_kind(kind) {
+            if open[k] is 0 { return }
+            open[k] -= 1
+        } else if open[0] + open[1] + open[2] is 0 and (kind is .Punct(.Semi) or (comma and kind is .Punct(.Comma))) {
+            _ = p.bump();
+            return
         }
         _ = p.bump()
     }
+}
+
+/// 0, 1 or 2 for `(`, `[` or `{`.
+opener_kind :: fn(k: syntax.TokenKind) -> ?usize => match k {
+    .Punct(.LParen) => 0,
+    .Punct(.LBracket) => 1,
+    .Punct(.LBrace) => 2,
+    _ => null,
+}
+
+/// 0, 1 or 2 for `)`, `]` or `}`.
+closer_kind :: fn(k: syntax.TokenKind) -> ?usize => match k {
+    .Punct(.RParen) => 0,
+    .Punct(.RBracket) => 1,
+    .Punct(.RBrace) => 2,
+    _ => null,
 }
 
 /// Skips a malformed top-level declaration: to the next token in the first column of its
@@ -101,10 +127,10 @@ parse_seq_until :: fn(p: ^Parser, close: syntax.Punct) -> []ast.Stmt needs Alloc
             stmts.push(s);
             if not p.eat(.Semi) and not p.at(close) and not (block_like and p.after_brace()) {
                 p.missing_semi(close);
-                p.recover_revised()
+                p.recover_revised_from(p.pos, close is not .RBrace)
             }
         } else {
-            p.recover_revised();
+            p.recover_revised_from(before, close is not .RBrace);
             at := p.span_from(start);
             stmts.push(ast.Stmt(id: p.next_id(), kind: .Expr(box(p.error_expr(at))), span: at))
         }
@@ -276,6 +302,11 @@ parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     }
     value := try p.parse_expr();
     if ty is null and p.eat_kw(.Else) {
+        if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
+            p.report(p.span(), "the `else` of a pattern binding cannot capture an error; match the error with `!e` in a `match`");
+            _ = p.bump();
+            _ = p.bump()
+        }
         fallback := try p.parse_body();
         return ast.StmtKind.LetElse(pat: pat, value: box(value), fallback: box(fallback))
     }
@@ -361,10 +392,10 @@ parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
         } else if chain is not op {
             p.report(p.span(), "cannot mix `and` and `or` without parentheses")
         }
-        if lhs.kind is .Unary(.Try, _) {
-            d := diag.error(lhs.span.to(p.span()), str.format("`try x {} y` is ambiguous: write `try (x {} y)` or `(try x) {} y` (§10.5)", word, word, word));
-            d.add_fix_edits(str.format("write `(try x) {} y`", word), parens(p.file, lhs.span.lo, lhs.span.hi)[..]);
-            p.report_diag(d)
+        // `try x or y`: reported once `y` is parsed, with a fix for each reading.
+        try_x: ?AmbiguousTry = null;
+        if .Unary(.Try, operand) := lhs.kind {
+            try_x = AmbiguousTry(at: lhs.span.to(p.span()), try_hi: lhs.span.hi, operand_lo: operand.span.lo, word: word)
         }
         _ = p.bump();
         if p.nth_is_name(0) and p.nth_is(1, .FatArrow) {
@@ -376,6 +407,7 @@ parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
             p.capture_chain = null;
             whole := lhs.span.to(body.span);
             lhs = p.mk_expr(.Else(ast.ElseExpr(lhs: box(lhs), capture: name, rhs: box(body), chain: op is .And)), whole);
+            p.report_ambiguous_try(try_x, lhs.span.hi);
             continue
         }
         if p.at(.LBrace) and not p.restr.no_brace {
@@ -385,12 +417,34 @@ parse_logic_revised :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
                 rhs := try p.parse_block_expr();
                 lhs = p.binary(op, lhs, rhs)
             }
+            p.report_ambiguous_try(try_x, lhs.span.hi);
             continue
         }
         rhs := try p.parse_not();
-        lhs = p.binary(op, lhs, rhs)
+        lhs = p.binary(op, lhs, rhs);
+        p.report_ambiguous_try(try_x, lhs.span.hi)
     }
     return lhs
+}
+
+/// `try x or y` (or `and`) before `y` is parsed: where it is and the offsets its fixes
+/// need.
+AmbiguousTry :: struct {
+    at: source.Span,
+    try_hi: u32,
+    operand_lo: u32,
+    word: string,
+}
+
+/// Reports `try x or y`, whose `try` could apply to either side, now that `y` ends at
+/// `end`: one fix for each reading, so that neither is applied on its own.
+report_ambiguous_try :: fn(p: ^Parser, a: ?AmbiguousTry, end: u32) needs Alloc {
+    t := a or return;
+    w := t.word;
+    d := diag.error(t.at, str.format("`try x {} y` is ambiguous: write `try (x {} y)` or `(try x) {} y` (§10.5)", w, w, w));
+    d.add_fix_edits(str.format("write `try (x {} y)`", w), parens(p.file, t.operand_lo, end)[..]);
+    d.add_fix_edits(str.format("write `(try x) {} y`", w), parens(p.file, t.at.lo, t.try_hi)[..]);
+    p.report_diag(d)
 }
 
 /// Whether the `{` here begins a case block: its first element is a pattern followed by

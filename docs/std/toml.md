@@ -66,10 +66,10 @@ U+FFFD) and years between 0 and 9999.
 
 ```gamma
 Time :: struct {
-    pub hour: u8
-    pub minute: u8
-    pub second: u8
-    pub nanosecond: u32 = 0
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub nanosecond: u32 = 0,
 }
 ```
 
@@ -86,9 +86,9 @@ Fields:
 
 ```gamma
 Datetime :: struct {
-    pub date: ?time.Date = null
-    pub clock: ?Time = null
-    pub offset: ?i16 = null
+    pub date: ?time.Date = null,
+    pub clock: ?Time = null,
+    pub offset: ?i16 = null,
 }
 ```
 
@@ -103,9 +103,9 @@ Fields:
 
 ```gamma
 Entry :: struct {
-    pub key: string
-    pub value: Value
-    pub at: usize = 0
+    pub key: string,
+    pub value: Value,
+    pub at: usize = 0,
 }
 ```
 
@@ -116,7 +116,7 @@ One key of a table, with its value and the byte offset of the key in the documen
 
 ```gamma
 Document :: struct {
-    pub root: Value
+    pub root: Value,
     // private fields omitted
 }
 ```
@@ -131,8 +131,8 @@ Fields:
 
 ```gamma
 Position :: struct {
-    pub line: usize
-    pub column: usize
+    pub line: usize,
+    pub column: usize,
 }
 ```
 
@@ -144,13 +144,13 @@ A line and a column, counting from 1; the column counts bytes.
 
 ```gamma
 Value :: enum {
-    String(string)
-    Integer(i64)
-    Float(f64)
-    Bool(bool)
-    Datetime(Datetime)
-    Array([]Value)
-    Table([]Entry)
+    String(string),
+    Integer(i64),
+    Float(f64),
+    Bool(bool),
+    Datetime(Datetime),
+    Array([]Value),
+    Table([]Entry),
 }
 ```
 
@@ -160,8 +160,8 @@ A TOML value.
 
 ```gamma
 Error :: enum {
-    Invalid(at: usize, what: string)
-    TooDeep(usize)
+    Invalid(at: usize, what: string),
+    TooDeep(usize),
 }
 ```
 

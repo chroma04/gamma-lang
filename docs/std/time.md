@@ -29,9 +29,9 @@ test "dates and times" {
 
 ```gamma
 Date :: struct {
-    pub year: i32
-    pub month: u8
-    pub day: u8
+    pub year: i32,
+    pub month: u8,
+    pub day: u8,
 }
 ```
 
@@ -47,11 +47,11 @@ Fields:
 
 ```gamma
 DateTime :: struct {
-    pub date: Date
-    pub hour: u8
-    pub minute: u8
-    pub second: u8
-    pub nanosecond: u32
+    pub date: Date,
+    pub hour: u8,
+    pub minute: u8,
+    pub second: u8,
+    pub nanosecond: u32,
 }
 ```
 
@@ -70,13 +70,13 @@ Fields:
 
 ```gamma
 Weekday :: enum {
-    Monday
-    Tuesday
-    Wednesday
-    Thursday
-    Friday
-    Saturday
-    Sunday
+    Monday,
+    Tuesday,
+    Wednesday,
+    Thursday,
+    Friday,
+    Saturday,
+    Sunday,
 }
 ```
 
@@ -86,8 +86,8 @@ A day of the week.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
-    Range(usize)
+    Syntax(usize),
+    Range(usize),
 }
 ```
 

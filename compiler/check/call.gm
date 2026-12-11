@@ -412,22 +412,17 @@ conversion :: fn(cx: ^FnCx, t: Ty, args: []const ast.Arg, span: source.Span) -> 
         match cx.s.adts[id].kind {
             .Struct(def) => {
                 // `Mode(..u)`: a `#bits` struct from its underlying integer (§5.10.5,
-                // §7.11), which the earlier syntax writes `Mode(u)`.
+                // §7.11); `Mode(u)` is reported with its replacement.
                 if def.bits is not null and args.len is 1 and .Spread(x) := args[0].kind {
                     if b? := cx.bits_spread(t, &x, span) { return b }
                     return cx.construct_struct(t, args, span)
                 }
                 one_positional := args.len is 1 and args[0].kind is .Positional(_);
                 if not (one_positional and def.bits is not null) { return cx.construct_struct(t, args, span) }
-                if cx.revised(span) {
-                    a := args[0].span;
-                    d := diag.error(a, str.format("a struct is constructed, never converted: `{}(..u)` spreads the bits of `u` (§7.11)", cx.show(t)));
-                    d.add_fix("spread the integer", source.Span(file: a.file, lo: a.lo, hi: a.lo), "..");
-                    cx.s.emit(d)
-                } else {
-                    a := args[0].span;
-                    cx.migrate(source.Span(file: a.file, lo: a.lo, hi: a.lo), "..")
-                }
+                a := args[0].span;
+                d := diag.error(a, str.format("a struct is constructed, never converted: `{}(..u)` spreads the bits of `u` (§7.11)", cx.show(t)));
+                d.add_fix("spread the integer", source.Span(file: a.file, lo: a.lo, hi: a.lo), "..");
+                cx.s.emit(d)
             }
             // A `#c_union` is built from exactly one of its fields (§5.11.1).
             .CUnion(fields) => {

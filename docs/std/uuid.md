@@ -28,7 +28,7 @@ and allocates nothing.
 
 ```gamma
 Uuid :: struct {
-    pub bytes: [16]u8
+    pub bytes: [16]u8,
 }
 ```
 
@@ -41,7 +41,7 @@ two with `is` compares all 128 bits.
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
+    Syntax(usize),
 }
 ```
 

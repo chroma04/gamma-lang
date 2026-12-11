@@ -42,8 +42,8 @@ Fields are bytes as they appear in the file: no trimming, no type conversion (us
 
 ```gamma
 Options :: struct {
-    pub delimiter: u8 = ','
-    pub crlf: bool = true
+    pub delimiter: u8 = ',',
+    pub crlf: bool = true,
 }
 ```
 
@@ -60,9 +60,9 @@ Fields:
 
 ```gamma
 Position :: struct {
-    pub line: usize
-    pub column: usize
-    pub offset: usize
+    pub line: usize,
+    pub column: usize,
+    pub offset: usize,
 }
 ```
 
@@ -96,9 +96,9 @@ Writes records, field by field or a whole record at a time, appending to a list.
 
 ```gamma
 Error :: enum {
-    QuoteInField(Position)
-    AfterQuote(Position)
-    UnterminatedQuote(Position)
+    QuoteInField(Position),
+    AfterQuote(Position),
+    UnterminatedQuote(Position),
 }
 ```
 

@@ -10,7 +10,7 @@ Gamma has three kinds of editor support, plus extensions that package them for V
 | Zed extension | The tree-sitter grammar's highlighting, outline and indentation in Zed, and the language server. | `editors/zed/` |
 | Language server | Diagnostics, hover, go to definition, find references, rename, completion, signature help, document symbols and formatting, for any editor with an LSP client. | `gamma lsp` |
 
-Source files use the extension `.gm`. The grammars read the revised syntax (spec Appendix A.7); a file in the earlier syntax still highlights, but its tree-sitter tree has errors. `gamma migrate` translates such a file.
+Source files use the extension `.gm`. The grammars follow the syntax of spec Appendix A.7.
 
 The Neovim setup below has been checked with Neovim 0.11.4 (tree-sitter highlighting,
 and diagnostics, hover and go to definition from the language server), and the Helix

@@ -4,25 +4,25 @@ json :: import "std/json"
 kit :: import "../kit"
 str :: import "std/str"
 
-UTIL :: `pub Shape :: union {
-    Circle: i32
-    Square: i32
+UTIL :: `pub Shape :: enum {
+    Circle(i32),
+    Square(i32),
 }
 
 pub LIMIT :: 10
 
 pub Point :: struct {
-    pub x: i32
-    pub y: i32
+    pub x: i32,
+    pub y: i32,
 }
 
 pub double :: fn(n: i32) -> i32 => n * 2
 
 pub area :: fn(s: Shape, scale: i32) -> i32 {
-    big := LIMIT * scale
+    big := LIMIT * scale;
     return match s {
-        .Circle(r) => r * big
-        .Square(side) => side * scale
+        .Circle(r) => r * big,
+        .Square(side) => side * scale,
     }
 }
 `
@@ -30,9 +30,9 @@ pub area :: fn(s: Shape, scale: i32) -> i32 {
 MAIN :: `util :: import "./util"
 
 main :: fn() {
-    p := util.Point(x: 1, y: 2)
-    d := util.double(p.x)
-    a := util.area(util.Shape.Circle(3), util.LIMIT)
+    p := util.Point(x: 1, y: 2);
+    d := util.double(p.x);
+    a := util.area(util.Shape.Circle(3), util.LIMIT);
     _ = d + a + p.y
 }
 `
@@ -40,7 +40,7 @@ main :: fn() {
 APP :: `util :: import "../util"
 
 other :: fn() -> i32 {
-    q := util.Point(x: 5, y: 6)
+    q := util.Point(x: 5, y: 6);
     return util.double(q.y)
 }
 `

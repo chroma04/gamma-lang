@@ -4,9 +4,9 @@
   (item
     (binding const b2 (bang (ident E) (optional-type (ptr-type (ident T))))))
   (item
-    (binding const b3 (index (unwrap (ident x)) (ident i))))
+    (binding const b3 (paren (index (unwrap (ident x)) (ident i)))))
   (item
-    (binding const b4 (opt-chain (field (opt-link (unwrap (ident x))) f))))
+    (binding const b4 (field (unwrap (unwrap (ident x))) f)))
   (item
     (binding const b5 (field (unwrap (ident x)) f)))
   (item

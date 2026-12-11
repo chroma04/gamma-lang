@@ -29,7 +29,9 @@ members :: fn(p: ^Parser, what: string, body: fn() -> Abort!() needs Alloc) need
             break
         }
         before := p.pos;
-        if body() is !_ { p.recover_to_stmt_end() }
+        if body() is !_ {
+            if p.revised { p.recover_revised_from(before, true) } else { p.recover_to_stmt_end() }
+        }
         if p.pos is before { _ = p.bump() }
     }
 }

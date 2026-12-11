@@ -30,7 +30,7 @@ Point :: struct { x, y: i64 }
 Stat :: struct { st_mtime, linux: i64 }
 
 sum :: fn(n: i64) -> i64 {
-    total := 0
+    total := 0;
     for i in 0..n {
         total += i
     }
@@ -38,26 +38,26 @@ sum :: fn(n: i64) -> i64 {
 }
 
 main :: fn() needs Out {
-    p := Point(x: 3, y: 4)
-    stdout := sum(10)
-    s := Stat(st_mtime: 1, linux: 2)
+    p := Point(x: 3, y: 4);
+    stdout := sum(10);
+    s := Stat(st_mtime: 1, linux: 2);
     print("{} {} {}\n", p.x + p.y, stdout, s.st_mtime + s.linux)
 }
 `
 
 /// Values of the kinds whose debugger views are tested. `main` stops at line 33.
 VIEWS :: `
-Shape :: union {
-    Circle: f64,
-    Rect: (w: i64, h: i64),
+Shape :: enum {
+    Circle(f64),
+    Rect(w: i64, h: i64),
     Empty,
 }
 
-Dir :: union { N, E, S, W }
+Dir :: enum { N, E, S, W }
 
 Node :: struct { value: i64, next: ?^Node, tags: []const u8 }
 
-Error :: union { Missing, Bad: i64 }
+Error :: enum { Missing, Bad(i64) }
 
 parse :: fn(x: i64) -> Error!i64 {
     if x < 0 {
@@ -67,18 +67,18 @@ parse :: fn(x: i64) -> Error!i64 {
 }
 
 main :: fn() needs Out {
-    pair := (1, true)
-    rect := Shape.Rect(w: 2, h: 3)
-    circle := Shape.Circle(1.5)
-    dir := Dir.S
-    xs := [3]i64(10, 20, 30)
-    slice := xs[0..3]
-    word := "hello"
-    some: ?i64 = 5
-    none: ?i64 = null
-    last := Node(value: 2, next: null, tags: "b")
-    first := Node(value: 1, next: &last, tags: "a")
-    ok, bad := (parse(4), parse(-1))
+    pair := (1, true);
+    rect := Shape.Rect(w: 2, h: 3);
+    circle := Shape.Circle(1.5);
+    dir := Dir.S;
+    xs := [3]i64(10, 20, 30);
+    slice := xs[0..3];
+    word := "hello";
+    some: ?i64 = 5;
+    none: ?i64 = null;
+    last := Node(value: 2, next: null, tags: "b");
+    first := Node(value: 1, next: &last, tags: "a");
+    (ok, bad) := (parse(4), parse(-1));
     print("{} {} {}\n", pair.0, slice.len, first.value)
 }
 `

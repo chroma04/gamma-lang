@@ -1,34 +1,33 @@
 //! shapes: A second file of the module.
 /// Options in a table:
 Options :: struct {
-    pub a: bool = false
-    pub b: bool = false
+    pub a: bool = false,
+    pub b: bool = false,
 }
 /// A point in the plane.
 Point :: struct {
-    pub x: f64 = 0.0
-    pub y: f64 = 0.0
+    pub x: f64 = 0.0,
+    pub y: f64 = 0.0,
     // private fields omitted
 }
 /// A pair of values of one type.
 Pair :: struct(T: type) where Eq(T) {
-    pub first, second: T
+    pub first, second: T,
 }
 /// Counts the shapes it hears about.
 Counter :: struct {
-    pub n: u32 = 0
+    pub n: u32 = 0,
 }
 /// Where a value is stored.
-#c_union
 Slot :: union {
-    Empty
-    Int: i64
-    Float: f64
+    empty: (),
+    int: i64,
+    float: f64,
 }
 /// A shape.
-Shape :: union(u8) {
-    Circle: f64
-    Square: f64
+Shape :: enum u8 {
+    Circle(f64),
+    Square(f64),
 }
 /// A pointer to a point.
 PointRef :: ^Point
@@ -38,9 +37,9 @@ Measure :: fn(s: ^const Shape) -> f64
 Points :: List(Point)
 /// Reports what happens to shapes.
 Events :: effect {
-    created: fn(s: ^const Shape)
-    abort: esc(reason: string) -> never
-    name: ctl(s: ^const Shape) -> string
+    created: fn(s: ^const Shape),
+    abort: esc(reason: string) -> never,
+    name: ctl(s: ^const Shape) -> string,
 }
 /// Counts creations.
 handler Events for ^Counter
@@ -51,7 +50,7 @@ PI_APPROX :: 355.0 / 113.0
 NO_DOC :: i32(7)
 /// A long table is not shown, only its type.
 TABLE :: [25]u32(...)
-// when target.os is .Windows
+// when @target.os is .Windows
 UNIT :: "inch"
 // otherwise
 /// Meters, except on Windows.

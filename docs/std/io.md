@@ -49,7 +49,7 @@ of 4096 bytes kept inside the `Reader`; `reader_with` reads through a buffer you
 
 ```gamma
 FileIn :: struct {
-    pub f: fs.File
+    pub f: fs.File,
 }
 ```
 
@@ -59,8 +59,8 @@ A handler for `In` that reads the file `f`.
 
 ```gamma
 FileOut :: struct {
-    pub f: fs.File
-    pub err: ?IoError = null
+    pub f: fs.File,
+    pub err: ?IoError = null,
     // private fields omitted
 }
 ```
@@ -92,8 +92,8 @@ main :: fn() -> IoError!() needs Fs {
 
 ```gamma
 StringIn :: struct {
-    pub data: string
-    pub pos: usize = 0
+    pub data: string,
+    pub pos: usize = 0,
 }
 ```
 
@@ -103,8 +103,8 @@ A handler for `In` that reads the string `data`.
 
 ```gamma
 Capture :: struct {
-    pub buf: []u8
-    pub len: usize = 0
+    pub buf: []u8,
+    pub len: usize = 0,
 }
 ```
 
@@ -115,7 +115,7 @@ rest is dropped). `text()` gives what was written.
 
 ```gamma
 ListOut :: struct {
-    pub list: ^List(u8)
+    pub list: ^List(u8),
 }
 ```
 

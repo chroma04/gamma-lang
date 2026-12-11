@@ -68,8 +68,8 @@ never allocates and takes the regex by pointer: one regex serves one thread at a
 
 ```gamma
 Match :: struct {
-    pub start: usize
-    pub end: usize
+    pub start: usize,
+    pub end: usize,
 }
 ```
 
@@ -92,8 +92,8 @@ be released with `deinit`.
 
 ```gamma
 Error :: enum {
-    Syntax(at: usize, what: string)
-    TooBig
+    Syntax(at: usize, what: string),
+    TooBig,
 }
 ```
 

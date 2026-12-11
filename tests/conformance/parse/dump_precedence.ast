@@ -32,9 +32,9 @@
   (item
     (binding const a14 (binary or (binary or (ident a) (ident b)) (ident c))))
   (item
-    (binding const a15 (else (ident x) (else (ident y) (ident z)))))
+    (binding const a15 (binary or (binary or (ident x) (ident y)) (ident z))))
   (item
-    (binding const a16 (else (binary and (ident a) (ident b)) (ident c))))
+    (binding const a16 (binary or (paren (binary and (ident a) (ident b))) (ident c))))
   (item
     (binding const a17 (unwrap (index (field (field (deref (ident p)) f) g) (int 0)))))
   (item

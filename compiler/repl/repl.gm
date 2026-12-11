@@ -163,10 +163,11 @@ compile :: fn(r: ^Repl, new_decls: ?string, replaced: []const string, replay: []
     for t in replay {
         src.extend("    ");
         src.extend(t);
+        if not str.trim_end(t).ends_with(";") { src.push(';') }
         src.push('\n')
     }
     if sentinel and replay.len > 0 {
-        src.write("    print(\"{}\")\n    eprint(\"{}\")\n", SENTINEL, SENTINEL)
+        src.write("    print(\"{}\");\n    eprint(\"{}\");\n", SENTINEL, SENTINEL)
     }
     if t? := tail {
         src.extend(t.prefix);
@@ -292,7 +293,7 @@ statements :: fn(r: ^Repl, text: string, info: StmtInfo) -> bool needs Host {
     if c_raw.prog is not null {
         // The raw reading is the one to run.
     } else if info.single_expr {
-        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: "\n    print(\"{}\\n\", __repl_v)\n");
+        tail := Tail(prefix: "    __repl_v := ", input: body, suffix: ";\n    print(\"{}\\n\", __repl_v)\n");
         c_val := r.compile(null, empty_slice(string), replay.items, tail, ALL_EFFECTS, true);
         if c_val.prog is not null {
             chosen = c_val;

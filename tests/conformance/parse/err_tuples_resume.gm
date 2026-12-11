@@ -2,12 +2,12 @@
 // Tuples are all-named or all-unnamed; `resume` takes one value.
 
 f :: fn() {
-    a := (x: 1, 2) //~ ERROR tuple elements must be either all named or all unnamed
-    b := (1, y: 2) //~ ERROR tuple elements must be either all named or all unnamed
-    c := (x: 1, y: 2)
-    d := (1, 2)
-    resume k
-    resume k, 1, 2 //~ ERROR `resume` takes one value
-    resume k, 5
-    resume k, (1, 2)
+    a := (x: 1, 2); //~ ERROR tuple elements must be either all named or all unnamed
+    b := (1, y: 2); //~ ERROR tuple elements must be either all named or all unnamed
+    c := (x: 1, y: 2);
+    d := (1, 2);
+    resume(k);
+    resume k, 1, 2; //~ ERROR expected `(` after `resume`: `resume(k, v)`, found identifier `k`
+    resume(k, 5);
+    resume(k, (1, 2))
 }

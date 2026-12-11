@@ -57,7 +57,7 @@ An integer of any size. Make one with `new`, `from_i64` (and its siblings) or
 
 ```gamma
 ParseError :: enum {
-    Syntax(usize)
+    Syntax(usize),
 }
 ```
 

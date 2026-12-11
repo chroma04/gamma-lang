@@ -50,10 +50,10 @@ bundle (`-ofile`) or else the next argument (`-o file`).
 
 ```gamma
 Opt :: struct {
-    pub short: u8 = 0
-    pub long: string = ""
-    pub value: string = ""
-    pub help: string = ""
+    pub short: u8 = 0,
+    pub long: string = "",
+    pub value: string = "",
+    pub help: string = "",
 }
 ```
 
@@ -71,8 +71,8 @@ Fields:
 
 ```gamma
 Command :: struct {
-    pub name: string
-    pub help: string = ""
+    pub name: string,
+    pub help: string = "",
 }
 ```
 
@@ -87,11 +87,11 @@ option table.
 
 ```gamma
 Arg :: enum {
-    Opt(index: usize, value: string)
-    Pos(string)
-    Unknown(string)
-    MissingValue(usize)
-    UnexpectedValue(usize)
+    Opt(index: usize, value: string),
+    Pos(string),
+    Unknown(string),
+    MissingValue(usize),
+    UnexpectedValue(usize),
 }
 ```
 

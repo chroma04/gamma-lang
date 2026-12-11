@@ -110,7 +110,6 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lint/` | the lint rules and their levels |
 | `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
-| `compiler/migrate/` | `gamma migrate`, which rewrites files from the earlier syntax into the revised one: the edits found by walking the syntax tree (`walk.gm`) and the command (`migrate.gm`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
 | `compiler/lsp/` | the language server behind `gamma lsp` |
@@ -172,50 +171,19 @@ is recognized because the parser tracks the labels of the enclosing loops.
 Every node carries a `NodeId`, unique within a compilation, so later stages can attach types
 and other facts in side tables instead of mutating the tree.
 
-### The revised syntax
+### How the syntax maps onto the tree
 
-The spec describes a revised syntax (newlines are whitespace, `;` sequences, `,` lists,
-`or`/`and` on optionals and results, `x?` and the shape patterns `p?` and `p!`, `enum`),
-and the sources are moving to it. Until they all have, the compiler reads both: a file
-whose leading comments include the line `// syntax: revised` (`syntax.SYNTAX_MARKER`), or
-whose last line it is, is read in the revised syntax, every other file in the earlier one.
+The tree is shaped by what later stages need, not by the surface syntax, so some forms
+are lowered as they are parsed (spec Appendix A.7 gives the grammar):
 
-- The lexer, in a revised file, emits no `Newline` tokens, lexes `;` as the token `Semi`
-  and `enum` as a keyword, and records every line break in `joined_lines`.
-- The parser branches on `Parser.revised` where the grammars differ; what only the revised
-  grammar has is in `parse/revised.gm`. It builds the tree of the earlier syntax: the
-  elements of a sequence are the statements of a block, a branch `=> e` is a block holding
-  `e`, a condition sequence `if (s; c)` is a block around the `if` (and `while (s; c) body`
-  is `while true { s; if c body else break }`), `enum` is the tagged `union`, an untagged
-  `union` is a `#c_union` one, captures and case blocks after `or`/`and` are `Else` nodes
-  (`chain` for `and`), and a bare name in a pattern is the `Whole` binding.
-- The checker asks `SourceMap.is_revised` of a node's file for the rules that differ: a
-  bare name binds any value as it is, `x?` and `x!` unwrap only optionals and only results,
-  `a or b` and `a and b` on optionals and results are a fallback and a chain
-  (`check/optionals.gm`), and a function's block body returns its last value.
-- `gamma fmt` formats both, since it works on tokens and keeps line breaks.
-- `gamma migrate PATH` (`compiler/migrate/`) moves a program over. It checks the program
-  in the earlier syntax with `Sema.migration` set, so that the checker records the edits
-  only types decide: a bare binding that unwraps an optional or a result becomes `x?` or
-  `x!`, and `x!` on an optional becomes `x?`. It then parses each file under `PATH` again
-  and walks its tree for the rest: separators, `or` for the fallback `else`, `enum` with
-  `V(T)` payloads, the untagged `union`, stacked alternatives and `where` guards,
-  `resume(k, v)`, `@target`, parentheses around destructuring and around a block-like left
-  operand, and `x` for `?x`. The edits replace spans, so comments and layout stay, and the
-  marker takes the blank line after the leading comments, or else the last line, so that
-  no line moves. Optional chains `?.` are left for a hand translation and reported.
-  `a else b else c` becomes `a or b or c`, which groups the other way and means the same.
-  The program is checked for one target and build mode, so a binding inside a `when`
-  branch taken only elsewhere is not translated by type; checking the result for each
-  target and mode (`gamma check --target=… --mode=…`) finds one. Given the core library's
-  directory, it checks the core library as a program of its own, with every declaration
-  resolved (`check.check_core_library`), and maps its `<core>/` file names back to files.
-  `--allow-errors` translates a program that does not check (a test of diagnostics);
-  what the checker could not type keeps its bindings as written.
-- The compiler, the core and standard libraries, the examples, the tools and most tests
-  are in the revised syntax. Tests of rules only the earlier syntax has (its error
-  recovery, `?.`, the fallback `else`, newline tokens), the lexer's tests, and the data
-  and fixtures read as text, stay in the earlier one.
+- The lexer emits no newline tokens; it records every line break in `joined_lines`, which
+  diagnostics and `gamma fmt` use. `;` is the token `Semi`.
+- The elements of a sequence are the statements of a block, and a branch `=> e` is a
+  block holding `e`. A condition sequence `if (s; c)` is a block around the `if`, and
+  `while (s; c) body` is `while true { s; if c body else break }`.
+- `enum` is the tagged union, and an untagged `union` carries the attribute `#c_union`.
+- The captures and case blocks after `or` and `and` are `Else` nodes (`chain` for `and`),
+  and a bare name in a pattern is the `Whole` binding.
 
 ## Diagnostics
 
