@@ -258,7 +258,7 @@ the year has no such day.
 ### `iso_week`
 
 ```gamma
-iso_week :: fn(d: Date) -> (year: i32, week: u8)
+iso_week :: fn(d: Date) -> struct { year: i32, week: u8 }
 ```
 
 The ISO 8601 week-numbering year and week of `d`. Weeks start on Monday and week 1

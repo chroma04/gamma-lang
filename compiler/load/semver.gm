@@ -88,7 +88,7 @@ sem_numeric :: fn(input: string, pos: SemPos) -> string!SemStep needs Alloc {
 }
 
 /// The text after a wildcard `*`, `x` or `X` at the start of `input`.
-sem_wildcard :: fn(input: string) -> ?(ch: u8, rest: string) {
+sem_wildcard :: fn(input: string) -> ?struct { ch: u8, rest: string } {
     c := input.get(0) or return null;
     if c in ('*', 'x', 'X') { return (ch: c, rest: input[1..]) }
     return null
@@ -102,7 +102,7 @@ sem_dot :: fn(input: string, pos: SemPos) -> string!string needs Alloc {
 
 /// A pre-release or build identifier: dot-separated segments of `[0-9A-Za-z-]`. Returns
 /// the identifier (possibly empty) and the rest.
-sem_identifier :: fn(input: string, pos: SemPos) -> string!(ident: string, rest: string) needs Alloc {
+sem_identifier :: fn(input: string, pos: SemPos) -> string! struct { ident: string, rest: string } needs Alloc {
     acc: usize = 0;
     seg: usize = 0;
     nondigit := false;

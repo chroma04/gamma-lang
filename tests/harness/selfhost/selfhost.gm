@@ -79,7 +79,7 @@ fuzz_targets_type_check :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
 }
 
 /// The first line where `actual` differs from `expected`: its number, and the two lines.
-first_difference :: fn(expected, actual: string) -> ?(line: usize, expected: string, actual: string) needs Alloc {
+first_difference :: fn(expected, actual: string) -> ?struct { line: usize, expected: string, actual: string } needs Alloc {
     e := kit.split_lines(expected);
     a := kit.split_lines(actual);
     i: usize = 0;

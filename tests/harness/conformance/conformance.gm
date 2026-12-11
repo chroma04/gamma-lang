@@ -290,7 +290,7 @@ Reported :: struct {
 parse_reported :: fn(stderr: string, files: []const string) -> List(Reported) needs Alloc {
     out := list(Reported);
     for line in str.lines(stderr) {
-        located: ?(file: string, rest: string) = null;
+        located: ?struct { file: string, rest: string } = null;
         for f in files {
             // Diagnostics name files with `/` on every system.
             prefix := str.format("{}:", forward_slashes(f));
@@ -343,7 +343,7 @@ normalize_stderr :: fn(t: ^const kit.T, stderr: string) -> string needs Alloc {
     back := str.replace_alloc(native, "/", "\\");
     out := list(u8);
     for line in lines_with_breaks(text) {
-        found: ?(at: usize, len: usize) = null;
+        found: ?struct { at: usize, len: usize } = null;
         for d in [_]string(native, forward, back) {
             if i? := str.find(line, d) {
                 found = (at: i, len: d.len);

@@ -162,5 +162,6 @@ Sessions are numbered sNN; PR numbers are chroma04/gamma-lang pull requests.
   gap 2 part: `u8.max`, `A(..x)` fills, `B(..u)` bits (seed refreshed between accepting
   `..x` and requiring it in compiler/lib).
 - s110 (2026-12-11): anonymous `struct {…}` types in revised files (structural, = named
-  tuple) + coercion to a matching named struct; seed refreshed; then named tuple types
-  `(a: T)` became an error (§5.9) with a fix, applied repo-wide.
+  tuple) + coercion to a matching named struct + literal construction; seed refreshed;
+  then named tuple types `(a: T)` became an error (§5.9) with a fix, applied repo-wide
+  (132 files), and `gamma migrate` translates them.

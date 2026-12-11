@@ -534,7 +534,7 @@ ctl_perform :: fn(m: ^Machine, span: source.Span, n: u32, op: u32, args: []const
 
 /// Consumes continuation `k` in a clause running in frame `fr` (§14.2): checks it and
 /// returns its fiber and the `with` that drives it.
-consume :: fn(m: ^Machine, span: source.Span, fr: ^Frame, k: []const u8) -> Flow!(fiber: u32, key: WithKey) needs Alloc {
+consume :: fn(m: ^Machine, span: source.Span, fr: ^Frame, k: []const u8) -> Flow! struct { fiber: u32, key: WithKey } needs Alloc {
     id := m.word(k, 0);
     epoch := m.word(k, 1);
     inst := fr.installing or return !m.trap(span, "internal error: a continuation consumed outside a clause");

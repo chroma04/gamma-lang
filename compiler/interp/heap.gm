@@ -149,7 +149,7 @@ memory_builtin :: fn(m: ^Machine, span: source.Span, op: tir.Builtin, args: []^N
 }
 
 /// `file:line:column` of an allocation tag, the file name read from the program's memory.
-tag_site :: fn(m: ^Machine, span: source.Span, file: (ptr: u64, len: u64), line: u64, column: u64) -> Flow!string needs Alloc {
+tag_site :: fn(m: ^Machine, span: source.Span, file: struct { ptr: u64, len: u64 }, line: u64, column: u64) -> Flow!string needs Alloc {
     name := if file.len is 0 { "" } else { m.mem.read(file.ptr, file.len, 1) or e => return !m.mem_trap(span, e) };
     return str.format("{}:{}:{}", name, line, column)
 }

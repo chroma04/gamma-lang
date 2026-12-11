@@ -485,7 +485,7 @@ pub each_ptr :: fn(T: type, xs: []T) needs Yield(^T) {
 }
 
 /// Each element with its index.
-pub enumerate :: fn(T: type, xs: []const T) needs Yield((i: usize, x: T)) {
+pub enumerate :: fn(T: type, xs: []const T) needs Yield(struct { i: usize, x: T }) {
     i: usize = 0;
     for x in xs {
         yield((i: i, x: x));
@@ -894,7 +894,7 @@ leaked :: fn(t: ^TestTracker) -> u8 needs Err {
     if t.live is 0 { return 0 }
     eprint("leaked {} bytes\n", t.live);
     // Sorted by site, so the report does not depend on addresses.
-    sites := with trapping(t.inner) { list((file: string, line: u32, column: u32, size: usize)) };
+    sites := with trapping(t.inner) { list(struct { file: string, line: u32, column: u32, size: usize }) };
     defer sites.deinit();
     for b in t.blocks.values() {
         s := b.site or SourceLocation(file: "", line: 0, column: 0, function: "");

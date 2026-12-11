@@ -6,7 +6,7 @@ P :: struct { x: i32, y: i32 }
 divmod :: fn(n, d: u32) -> struct { q, r: u32 } => (q: n / d, r: n % d)
 
 // The same fields in the same order make the same type, however it is spelled.
-swap :: fn(p: (x: i32, y: i32)) -> struct { x, y: i32 } => (x: p.y, y: p.x)
+swap :: fn(p: struct { x: i32, y: i32 }) -> struct { x, y: i32 } => (x: p.y, y: p.x)
 
 // Coerced at compile time as well.
 quarter :: fn(n: u32) -> QR => divmod(n, 4)
@@ -36,6 +36,12 @@ main :: fn() needs Out {
         .Rect(rect) => rect.w * rect.h,
     };
     print("{}\n", area);
-    print("{} {}\n", K.q, K.r)
+    print("{} {}\n", K.q, K.r);
+    // An anonymous struct literal where a struct is expected constructs it, and a
+    // `struct { … }` type constructs its values like any other type (§5.10.1).
+    named: ?P = (y: 5, x: 6);
+    rows := [_]QR((q: 1, r: 2), (r: 3, q: 4));
+    pair := struct { a: u8, b: bool }(b: true, a: 7);
+    print("{} {} {} {}\n", named, rows, pair.a, pair.b)
 }
 // syntax: revised

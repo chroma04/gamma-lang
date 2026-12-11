@@ -12,8 +12,8 @@ main :: fn() needs Out {
     print("{} {} {} {} {}\n", a, b, c, s, o);
     print("{}\n", a.len + b.len + c.len);
 
-    // Local aliases of tuple types.
-    Row :: (city: string, n: u32);
+    // A local struct and a local alias of a tuple type.
+    Row :: struct { city: string, n: u32 };
     Pair :: (i32, Suit);
     r: Row = (city: "x", n: 1);
     p: Pair = (2, .Diamonds);

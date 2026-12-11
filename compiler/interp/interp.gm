@@ -111,7 +111,7 @@ Frame :: struct {
     /// The deferred statements of its running blocks, innermost last.
     defers: List(Deferred),
     /// For a handler clause: the frame and label of the `with` that installed it.
-    installing: ?(frame: ^Frame, label: u32),
+    installing: ?struct { frame: ^Frame, label: u32 },
     /// True for the clauses of handler literals, which lexically belong to `env`'s
     /// function.
     is_clause_lit: bool,
@@ -236,7 +236,7 @@ pub Machine :: struct {
     strings: hash_map.HashMap(usize, u64),
     cstrings: hash_map.HashMap(usize, u64),
     /// The allocations of constants, by the address of their cell.
-    cells: hash_map.HashMap(usize, (addr: u64, ty: Ty)),
+    cells: hash_map.HashMap(usize, struct { addr: u64, ty: Ty }),
     /// The allocations of `#global`s, by index (0: not yet made).
     globals: List(u64),
     /// The instances of `#thread_local` variables, by index and thread.
@@ -310,7 +310,7 @@ host_write :: fn(m: ^Machine, to: HostStream, data: []const u8) needs Alloc + Er
 AllocTag :: struct {
     owner: u64,
     vt: u64,
-    file: (ptr: u64, len: u64),
+    file: struct { ptr: u64, len: u64 },
     line: u64,
     column: u64,
 }
@@ -345,7 +345,7 @@ machine :: fn(p: ^Prog, mode: Mode, args: []const string) -> Machine needs Alloc
         stack_floor: 0,
         strings: hash_map.hash_map(usize, u64),
         cstrings: hash_map.hash_map(usize, u64),
-        cells: hash_map.hash_map(usize, (addr: u64, ty: Ty)),
+        cells: hash_map.hash_map(usize, struct { addr: u64, ty: Ty }),
         globals: list(u64),
         thread_globals: hash_map.hash_map((usize, u32), u64),
         args: args,

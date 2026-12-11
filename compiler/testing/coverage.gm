@@ -35,7 +35,7 @@ under :: fn(p, dir: string) -> bool {
 
 /// The source lines that carry a counter: the line of counter `i` is `points[i]`.
 CoverMap :: struct {
-    points: List((file: source.FileId, line: u32)),
+    points: List(struct { file: source.FileId, line: u32 }),
 }
 
 /// What instrumenting needs while it walks the bodies.
@@ -52,7 +52,7 @@ Instrument :: struct {
 /// Inserts counters into the functions of the checked program whose source is a file of
 /// `scope`, and records how many there are for the code generator.
 instrument :: fn(s: ^sema.Sema, scope: ^const Scope) -> CoverMap needs Alloc + Fs {
-    cx := Instrument(s: s, scope: scope, ids: hash_map.hash_map((source.FileId, u32), u32), in_scope: hash_map.hash_map(source.FileId, bool), map: CoverMap(points: list((file: source.FileId, line: u32))));
+    cx := Instrument(s: s, scope: scope, ids: hash_map.hash_map((source.FileId, u32), u32), in_scope: hash_map.hash_map(source.FileId, bool), map: CoverMap(points: list(struct { file: source.FileId, line: u32 })));
     counted := counted_fns(s);
     for f in 0..s.fns.len {
         if not counted[f] { continue }
@@ -246,7 +246,7 @@ coverage_report :: fn(s: ^sema.Sema, scope: ^const Scope, map: ^const CoverMap, 
         }
     }
     // The files, as the ranges of their lines.
-    files := list((lo: usize, hi: usize));
+    files := list(struct { lo: usize, hi: usize });
     for i, h in enumerate(lines.items) {
         if i is 0 or lines[i - 1].path is not h.path { files.push((lo: i, hi: i + 1)) } else { files[files.len - 1].hi = i + 1 }
     }

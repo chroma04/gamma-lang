@@ -179,7 +179,7 @@ pub from_ordinal :: fn(year: i32, day: u16) -> ?Date {
 /// is the one with the year's first Thursday (the one with January 4), so the first days
 /// of January can belong to week 52 or 53 of the previous year, and the last days of
 /// December to week 1 of the next: 2005-01-01 is in week 53 of 2004. `week` is 1 to 53.
-pub iso_week :: fn(d: Date) -> (year: i32, week: u8) {
+pub iso_week :: fn(d: Date) -> struct { year: i32, week: u8 } {
     days := days_from_civil(d);
     // The Thursday of d's week names the year.
     thursday := days - floor_mod(days + 3, 7) + 3;

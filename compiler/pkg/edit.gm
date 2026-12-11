@@ -8,7 +8,7 @@ toml :: import "std/toml"
 /// A dependency to add.
 pub NewDep :: enum {
     Path(string),
-    Git(url: string, reference: ?(key: string, value: string), subdir: ?string),
+    Git(url: string, reference: ?struct { key: string, value: string }, subdir: ?string),
     Url(url: string, sha256: ?string, subdir: ?string),
 }
 
@@ -100,7 +100,7 @@ entry_lines :: fn(lines: []const string, at: usize) -> usize {
 
 /// The range of lines `[header + 1, end)` of the table `[name]`, with the index of its
 /// header.
-table_range :: fn(lines: []const string, name: string) -> ?(header: usize, end: usize) needs Alloc {
+table_range :: fn(lines: []const string, name: string) -> ?struct { header: usize, end: usize } needs Alloc {
     for i, l in enumerate(lines) {
         if h? := header_of(l) {
             if h is name {

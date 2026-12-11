@@ -152,7 +152,7 @@ capital hexadecimal digits, as the RFC recommends).
 ### `query_pairs`
 
 ```gamma
-query_pairs :: fn(query: string) needs Yield((key: string, value: string))
+query_pairs :: fn(query: string) needs Yield(struct { key: string, value: string })
 ```
 
 The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with

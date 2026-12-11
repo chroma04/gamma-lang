@@ -97,6 +97,12 @@ call :: fn(cx: ^FnCx, callee: ^const ast.Expr, args: []const ast.Arg, expect: ?T
             }
             return cx.call_value(cx.expr(callee, null), args, span)
         }
+        .Struct(_) => {
+            // `struct { x, y: i32 }(x: 1, y: 2)` constructs an anonymous struct (§5.10.1).
+            t := cx.resolve_ty(callee);
+            if cx.s.tys.is_error(t) { return error_expr(cx.s, span) }
+            return cx.conversion(t, args, span)
+        }
         _ => return cx.call_value(cx.expr(callee, null), args, span),
     }
 }
@@ -281,7 +287,7 @@ bind_args :: fn(cx: ^FnCx, params: []const sema.ParamInfo, callee_module: usize,
 /// Whether some of the arguments `args` is a spread, and whether they are to be evaluated
 /// into temporaries in the order written: that is so with a spread, or when they are
 /// written out of parameter order.
-argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> (has_spread: bool, spreading: bool) needs Alloc {
+argument_order :: fn(params: []const sema.ParamInfo, args: []const ast.Arg) -> struct { has_spread: bool, spreading: bool } needs Alloc {
     has_spread := false;
     order := list(usize);
     for a in args {

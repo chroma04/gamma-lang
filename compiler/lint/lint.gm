@@ -94,7 +94,7 @@ pub Site :: enum {
     /// A name of a destructuring binding: written `_` instead, it discards.
     Replace(at: source.Span, to: string),
     /// A pattern binding, and the edit that discards it, if one can.
-    Pattern(fix: ?(at: source.Span, to: string)),
+    Pattern(fix: ?struct { at: source.Span, to: string }),
 }
 
 /// What linting found.

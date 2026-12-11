@@ -7,7 +7,7 @@ fs :: import "std/fs"
 glob :: import "std/glob"
 
 test "wildcards and sets" {
-    cases := [_](pattern: string, path: string, want: bool)(
+    cases := [_]struct { pattern: string, path: string, want: bool }(
         (pattern: "*.gm", path: "main.gm", want: true),
         (pattern: "*.gm", path: "main.gmx", want: false),
         (pattern: "*.gm", path: "src/main.gm", want: false),
@@ -92,7 +92,7 @@ make_tree :: fn() needs Fs + Test {
 
 test "finding files" {
     make_tree();
-    cases := [_](pattern: string, want: string)(
+    cases := [_]struct { pattern: string, want: string }(
         (pattern: "p/src/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\n"),
         (pattern: "p/**/*.gm", want: "p/src/a*b.gm\np/src/b.gm\np/src/main.gm\np/src/util/str.gm\n"),
         (pattern: "p/*/*.md", want: "p/docs/guide.md\n"),

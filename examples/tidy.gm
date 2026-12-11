@@ -315,7 +315,7 @@ test "defaults fill in what the file leaves out" {
 test "bad settings are reported where they are" {
     msg := list(u8);
     defer msg.deinit();
-    cases := [_](text: string, want: string)(
+    cases := [_] struct { text: string, want: string }(
         (text: "max_lien = 72", want: "1:1: unknown setting"),
         (text: "\ntabs = \"no\"", want: "2:1: this setting must be `true` or `false`"),
         (text: "[[override]]\nmax_line = 1", want: "1:3: an `[[override]]` needs a `suffix`"),

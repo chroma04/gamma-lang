@@ -63,7 +63,7 @@ pub Entry :: struct {
 // ---------------------------------------------------------------------------------
 
 // The character at `s[i..]` and its length (an ill-formed byte is one character).
-char_at :: fn(s: string, i: usize) -> (rune: u32, len: usize) {
+char_at :: fn(s: string, i: usize) -> struct { rune: u32, len: usize } {
     if s[i] < 0x80 { return (rune: u32(s[i]), len: 1) }
     if d? := unicode.decode_rune(s[i..]) { return (rune: d.rune, len: d.len) }
     return (rune: 0xFFFD, len: 1)
@@ -114,7 +114,7 @@ in_set :: fn(p: string, i: usize, end: usize, c: u32) -> bool {
 
 // The index of the first `{` of `p` that has a closing `}`, its alternatives' bounds
 // being found by `alternatives`; null if there is none.
-first_brace :: fn(p: string) -> ?(open: usize, close: usize) {
+first_brace :: fn(p: string) -> ?struct { open: usize, close: usize } {
     i: usize = 0;
     while i < p.len {
         c := p[i];
@@ -289,7 +289,7 @@ has_wildcard :: fn(p: string) -> bool {
 // ---------------------------------------------------------------------------------
 
 // The component of `t` starting at `i` (after skipping slashes), and the index after it.
-next_part :: fn(t: string, i: usize) -> ?(part: string, next: usize) {
+next_part :: fn(t: string, i: usize) -> ?struct { part: string, next: usize } {
     j := i;
     while j < t.len and t[j] is '/' { j += 1 }
     if j >= t.len { return null }

@@ -404,7 +404,11 @@ union_kind :: fn(s: ^Sema, module: usize, id: u32, u: ^const ast.UnionLit, attrs
             }
         }
         payload: ?Ty = null;
-        if p? := v.payload { payload = s.resolve_type(module, p) }
+        if p? := v.payload {
+            s.in_payload = true;
+            payload = s.resolve_type(module, p);
+            s.in_payload = false
+        }
         tag := next;
         if val? := v.value {
             if explicit_tag is null { s.error(val.span, "explicit tag values need an explicit tag type: `union(u8) { … }`") }
@@ -543,7 +547,7 @@ pub c_union_fields :: fn(s: ^const Sema, ty: Ty) -> ?[]FieldDef {
 }
 
 /// The variants and tag type of a tagged union type, if `ty` is one.
-pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?(variants: []VariantDef, tag: Ty) {
+pub union_variants :: fn(s: ^const Sema, ty: Ty) -> ?struct { variants: []VariantDef, tag: Ty } {
     .Adt(id, _) := s.tys.kind(ty) else return null;
     .Union(tag, variants) := s.adts[id].kind else return null;
     return (variants: variants, tag: tag)

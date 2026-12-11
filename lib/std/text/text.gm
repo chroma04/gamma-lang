@@ -59,7 +59,7 @@ class_of :: fn(r: rune) -> u8 {
 
 // The code point at byte `i` of `s` (with `i < s.len`) and the number of bytes it
 // takes. A maximal ill-formed subsequence is U+FFFD and takes its own length.
-decode :: fn(s: string, i: usize) -> (r: rune, len: usize) {
+decode :: fn(s: string, i: usize) -> struct { r: rune, len: usize } {
     b := s[i];
     if b < 0x80 { return (r: rune(b), len: 1) }
     // The number of continuation bytes, and the range of the first of them.
@@ -259,7 +259,7 @@ pub fields :: fn(s: string) needs Yield(string) {
 /// `s` is empty or does not start with a well-formed UTF-8 sequence (a stray
 /// continuation byte, a truncated or overlong sequence, a surrogate, or a value above
 /// U+10FFFF). Unlike `runes`, ill-formed input is reported, not replaced.
-pub decode_rune :: fn(s: string) -> ?(rune: u32, len: usize) {
+pub decode_rune :: fn(s: string) -> ?struct { rune: u32, len: usize } {
     if s.len is 0 { return null }
     d := decode(s, 0);
     // `decode` gives U+FFFD for ill-formed input, always with fewer than 3 bytes unless

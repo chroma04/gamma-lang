@@ -109,7 +109,7 @@ execute :: fn(code: []const Instr, cfg: Config, log_steps: ^u32) -> Outcome {
     reader :: handler Reader {
         config() => cfg,
     };
-    failure: ?(code: u32, msg: string) = null;
+    failure: ?struct { code: u32, msg: string } = null;
     catcher :: handler Fail {
         fail(c, m) => {
             failure = (code: c, msg: m);

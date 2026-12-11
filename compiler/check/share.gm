@@ -135,14 +135,14 @@ forward_call :: fn(s: ^Sema, mc: ^MonoCx, c: u32, args: []Expr) -> ?tir.ExprKind
     if tps.len is 0 { return null }
     generics := s.fns[t].generics;
     marker := sema.template_marker(s);
-    hidden := list((param: u32, table: u32, text: u32));
+    hidden := list(struct { param: u32, table: u32, text: u32 });
     erased := list(Ty);
     for i, a in enumerate(inst.args) {
         if generics[i] not in tps {
             erased.push(s.subst(a, mc.map));
             continue
         }
-        found: ?(param: u32, table: u32, text: u32) = null;
+        found: ?struct { param: u32, table: u32, text: u32 } = null;
         for x in mc.erased {
             sub := [1]sema.Subst(sema.Subst(param: x.param, ty: marker));
             if s.subst(a, sub[..]) is marker { found = x }
@@ -180,7 +180,7 @@ share_instance :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32) -> bool 
     f := req.generic;
     generics := s.fns[f].generics;
     erased := list(Ty);
-    texts := list((param: u32, text: []const u8));
+    texts := list(struct { param: u32, text: []const u8 });
     for i, g in enumerate(generics) {
         if g in tps {
             .Value(.Str(text)) := s.tys.kind(req.args[i]) else return false;
@@ -270,9 +270,9 @@ make_shared :: fn(s: ^Sema, req: sema.MonoRequest, tps: []const u32, erased: []c
     locals := list(tir.LocalDecl);
     outer := s.mono_depth;
     s.mono_depth = req.depth;
-    hidden := list((param: u32, table: u32, text: u32));
-    sites := list((param: u32, args: ?Ty));
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice((param: u32, table: u32, text: u32)), sites: &sites);
+    hidden := list(struct { param: u32, table: u32, text: u32 });
+    sites := list(struct { param: u32, args: ?Ty });
+    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: &sites);
     // The functions written in the body belong to the shared one.
     mc.fn_map.push(FnPair(from: f, to: id));
     for l in def.locals {

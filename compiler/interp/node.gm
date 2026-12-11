@@ -64,7 +64,7 @@ is_float_op :: fn(op: tir.BinOp) -> bool => match op {
 
 /// The operator and flavor of `+`, `-` or `*`, checked or wrapping, for `Arith64` and
 /// `Arith32`.
-arith_kind :: fn(op: tir.BinOp) -> ?(op: u8, wrap: bool) => match op {
+arith_kind :: fn(op: tir.BinOp) -> ?struct { op: u8, wrap: bool } => match op {
     .Add(fl) => if fl in (.Checked, .Wrap) { (op: 0, wrap: fl is .Wrap) } else { null }
     .Sub(fl) => if fl in (.Checked, .Wrap) { (op: 1, wrap: fl is .Wrap) } else { null }
     .Mul(fl) => if fl in (.Checked, .Wrap) { (op: 2, wrap: fl is .Wrap) } else { null }

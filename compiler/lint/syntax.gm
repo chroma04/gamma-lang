@@ -268,7 +268,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
             w.check_name(id, .Snake, "local");
             // An unused `?x` is `_`; at the top it could not be `_` (a condition that
             // always succeeds), and in a struct pattern it names the field.
-            fix: ?(at: source.Span, to: string) = null;
+            fix: ?struct { at: source.Span, to: string } = null;
             if ctx is .Nested { fix = (at: p.span, to: "_") }
             w.facts.sites.put(id.span, Site.Pattern(fix: fix))
         }
@@ -299,7 +299,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
 capture :: fn(w: ^Walk, name: ast.Ident, removable: bool) needs Alloc {
     w.check_name(name, .Snake, "local");
     src := w.sm.file(name.span.file).text[name.span.hi..];
-    fix: ?(at: source.Span, to: string) = null;
+    fix: ?struct { at: source.Span, to: string } = null;
     trimmed := str.trim_start(src);
     if removable and trimmed.starts_with("=>") {
         rest := trimmed[2..];

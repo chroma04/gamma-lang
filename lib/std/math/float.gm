@@ -5,7 +5,7 @@
 /// `|frac|` in [0.5, 1) and the sign of `x`. Zeros, infinities and NaNs are
 /// returned unchanged as `frac`, with `exp` 0. Subnormal numbers are
 /// normalized, so `exp` reaches -1073.
-pub frexp :: fn(x: f64) -> (frac: f64, exp: i32) {
+pub frexp :: fn(x: f64) -> struct { frac: f64, exp: i32 } {
     bits := x.bits(u64);
     if (bits <<% 1) is 0 { return (x, 0) }
     e := ((bits >> 52) & 0x7ff).wrap(i32);

@@ -213,7 +213,7 @@ fmt_float_bits :: fn(m: ^const Machine, bits: u16, b: []const u8) -> f64 {
 /// Splits the text of a float in scientific form (`d`, `d.ddd`, then `e` and an optionally
 /// signed exponent) into its digits, written to `dig`, and the exponent. Gives the number
 /// of digits.
-fmt_split_exp :: fn(text: string, dig: []u8) -> (n: usize, exp: i32) {
+fmt_split_exp :: fn(text: string, dig: []u8) -> struct { n: usize, exp: i32 } {
     n: usize = 0;
     i: usize = 0;
     while i < text.len and text[i] is not 'e' {
@@ -237,7 +237,7 @@ fmt_split_exp :: fn(text: string, dig: []u8) -> (n: usize, exp: i32) {
 /// The shortest decimal digits that read back as `x` (finite, positive) in a float of
 /// `bits` width, written to `dig` (at least 24 bytes); gives their number and the
 /// decimal exponent of the first.
-fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
+fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> struct { n: usize, exp: i32 } needs Alloc {
     if bits is 16 { return fmt_shortest16(x, dig) }
     text := if bits is 32 { str.format("{:e}", x.to(f32)) } else { str.format("{:e}", x) };
     r := fmt_split_exp(text, dig);
@@ -247,7 +247,7 @@ fmt_shortest :: fn(x: f64, bits: u16, dig: []u8) -> (n: usize, exp: i32) needs A
 
 /// `fmt_shortest` for binary16: the fewest digits whose correctly rounded decimal lies in
 /// the rounding interval of `x`.
-fmt_shortest16 :: fn(x: f64, dig: []u8) -> (n: usize, exp: i32) needs Alloc {
+fmt_shortest16 :: fn(x: f64, dig: []u8) -> struct { n: usize, exp: i32 } needs Alloc {
     h := x.bits(u64);
     // x = c * 2^q exactly, in binary16's terms.
     be := ((h >> 52) & 0x7ff).wrap(i32) - 1023; // the exponent of x

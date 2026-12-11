@@ -248,7 +248,7 @@ pub encode :: fn(out: ^List(u8), s: string, how: Encoding = .Component) needs Al
 
 /// The `key=value` pairs of a query (`a=1&b=&c`), still encoded: decode each part with
 /// `decode(…, form: true)`. A pair without `=` has an empty value; empty pairs are skipped.
-pub query_pairs :: fn(query: string) needs Yield((key: string, value: string)) {
+pub query_pairs :: fn(query: string) needs Yield(struct { key: string, value: string }) {
     start: usize = 0;
     while start <= query.len {
         end := find_any(query, start, "&");

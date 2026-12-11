@@ -86,7 +86,12 @@ Versions and what each kind of change means are described in
   r: u32 } => (q: n / d, r: n % d)`. Its fields take no `pub`, defaults, `using` or
   attributes, and it is not generic. A value of it coerces to a named struct with the
   same fields in the same order, all visible; `(..p)` goes the other way, and an error
-  that expected the anonymous struct says so.
+  that expected the anonymous struct says so. An anonymous struct literal where a struct
+  is expected constructs it (`p: ?P = (x: 1, y: 2)`, `[_]QR((q: 1, r: 2))`), and
+  `struct { a: u8, b: bool }(a: 7, b: true)` constructs an anonymous struct. A tuple
+  has no names (§5.9): in the revised syntax `(a: T, b: U)` as a type is an error, except
+  as a variant's payload, and its fix writes `struct { a: T, b: U }`; `gamma migrate`
+  translates it too. The repository is rewritten so.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with

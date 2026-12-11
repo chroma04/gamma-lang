@@ -322,7 +322,7 @@ print_stmt :: fn(p: ^Printer, s: ^const Stmt, level: usize) needs Alloc {
 }
 
 /// The function `name`, after `prefix` (whose lines count).
-print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []const bool, ids: usize) -> (text: string, lines: []u32) needs Alloc {
+print_function :: fn(prefix: string, name: string, body: []const Stmt, keep: []const bool, ids: usize) -> struct { text: string, lines: []u32 } needs Alloc {
     p := Printer(out: list(u8), keep: keep, lines: make_fill(ids, u32(0)));
     p.out.extend(prefix);
     p.out.write("{} :: fn(c0: bool, c1: bool, n: usize) needs Alloc + Out {{\n", name);

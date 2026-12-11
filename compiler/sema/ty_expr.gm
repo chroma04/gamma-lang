@@ -1,7 +1,7 @@
 // Evaluating type expressions to types (§5, §A.2).
 // syntax: revised
 /// Integer type names `u1` to `u128` and `i1` to `i128`: the signedness and the width.
-int_type_name :: fn(name: string) -> ?(signed: bool, bits: u16) {
+int_type_name :: fn(name: string) -> ?struct { signed: bool, bits: u16 } {
     if name.len < 2 or name[0] not in ('u', 'i') or name[1] is '0' or name.len > 4 { return null }
     bits: u32 = 0;
     for c in name[1..] {
@@ -65,7 +65,7 @@ pub push_type_alias :: fn(s: ^Sema, name: string, ty: Ty) needs Alloc {
 
 /// How much of the names that a declaration or body adds to the scope of its type and
 /// compile-time expressions is in scope.
-pub ScopeMark :: (types: usize, values: usize, fns: usize, consts: usize)
+pub ScopeMark :: struct { types: usize, values: usize, fns: usize, consts: usize }
 
 pub scope_mark :: fn(s: ^const Sema) -> ScopeMark => (
     types: s.type_params.len,
@@ -355,11 +355,14 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
         }
         .Paren(inner) => return s.resolve_type(module, inner),
         .Tuple(elems) => {
+            payload := s.in_payload;
+            s.in_payload = false;
             if ast.has_spread(elems) {
                 s.error(e.span, "a tuple type cannot contain a spread");
                 return tys.error()
             }
             named := elems.len > 0 and elems[0].name is not null;
+            if named and not payload { s.named_tuple_type(e.span) }
             ts := list(Ty);
             for el in elems { ts.push(s.component_type(module, &el.value)) }
             names := list(string);
@@ -984,4 +987,27 @@ anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span:
         }
     }
     return tys.intern(.Tuple(ts.items, names.items))
+}
+
+/// `(a: T, b: U)` written as a type: a tuple has no names, and the type of its named
+/// counterpart is spelled `struct { a: T, b: U }` (§5.9). In the revised syntax this is
+/// an error whose fix rewrites the parentheses; in the old syntax, the edit for `gamma
+/// migrate`. The edits touch only the parentheses, so nested ones apply together.
+named_tuple_type :: fn(s: ^Sema, span: source.Span) needs Alloc {
+    text := s.l.sm.file(span.file).text;
+    if span.hi <= span.lo or text[span.lo] is not '(' or text[span.hi - 1] is not ')' { return }
+    open := diag.Edit(span: source.Span(file: span.file, lo: span.lo, hi: span.lo + 1), text: "struct { ");
+    close := diag.Edit(span: source.Span(file: span.file, lo: span.hi - 1, hi: span.hi), text: " }");
+    if not s.l.sm.is_revised(span.file) {
+        edits := s.migration or return;
+        for e in edits {
+            if e.span is open.span { return }
+        }
+        edits.push(open);
+        edits.push(close);
+        return
+    }
+    d := diag.error(span, "a tuple has no names: write the anonymous struct `struct { … }` (§5.9)");
+    d.add_fix_edits("write `struct { … }`", [_]diag.Edit(open, close));
+    s.emit(d)
 }

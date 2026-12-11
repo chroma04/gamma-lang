@@ -29,7 +29,7 @@ label_dst_in :: fn(fr: ^Frame, code: ^const Code, label: u32) -> ?[]u8 {
 }
 
 /// The frame and label a `break` or `continue` to `t` goes to.
-resolve_target :: fn(m: ^Machine, a: Act, t: tir.Target, span: source.Span) -> Flow!(frame: ^Frame, label: u32) needs Alloc {
+resolve_target :: fn(m: ^Machine, a: Act, t: tir.Target, span: source.Span) -> Flow! struct { frame: ^Frame, label: u32 } needs Alloc {
     match t {
         .Label(levels, label) => {
             fr := frame_up(a.fr, levels) or return !m.trap(span, "internal error: a jump target in a missing frame");

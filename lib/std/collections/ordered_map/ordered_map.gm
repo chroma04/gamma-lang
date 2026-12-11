@@ -112,7 +112,7 @@ pub len :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> usize => m.count
 pub is_empty :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> bool => m.count is 0
 
 // The node and index holding `k`.
-locate :: fn(K, V: type, m: ^const OrderedMap(K, V), k: ^const K) -> ?(node: ^Node(K, V), at: usize) {
+locate :: fn(K, V: type, m: ^const OrderedMap(K, V), k: ^const K) -> ?struct { node: ^Node(K, V), at: usize } {
     cur := m.root;
     while x? := cur {
         i := lower_bound(m.less, x, k);
@@ -312,7 +312,7 @@ borrow_from_right :: fn(K, V: type, x: ^Node(K, V), i: usize) {
 
 // Removes `k` from the subtree at `x`, which has more than the minimum number of keys
 // unless it is the root. Returns the stored key and value.
-remove_from :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, alloc: Allocator, x: ^Node(K, V), k: ^const K) -> ?(key: K, value: V) {
+remove_from :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, alloc: Allocator, x: ^Node(K, V), k: ^const K) -> ?struct { key: K, value: V } {
     i := lower_bound(less, x, k);
     found := matches(less, x, i, k);
     if x.leaf {
@@ -377,7 +377,7 @@ remove_from :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, alloc: Allocato
 }
 
 // Removes `k` and returns the stored key and value.
-take :: fn(K, V: type, m: ^OrderedMap(K, V), k: ^const K) -> ?(key: K, value: V) {
+take :: fn(K, V: type, m: ^OrderedMap(K, V), k: ^const K) -> ?struct { key: K, value: V } {
     root := m.root or return null;
     r := remove_from(m.less, m.alloc, root, k);
     if root.count is 0 {
@@ -399,26 +399,26 @@ pub remove :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?V {
 
 /// Removes `k`, returning the stored key and its value if it was present.
 #invalidates(m)
-pub remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?(key: K, value: V) {
+pub remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?struct { key: K, value: V } {
     return take(m, &k)
 }
 
 /// The entry with the smallest key.
-pub first :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V) {
+pub first :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?struct { key: K, value: V } {
     root := m.root or return null;
     x := leftmost(root);
     return (key: x.keys[0], value: x.vals[0])
 }
 
 /// The entry with the largest key.
-pub last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V) {
+pub last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?struct { key: K, value: V } {
     root := m.root or return null;
     x := rightmost(root);
     return (key: x.keys[x.count - 1], value: x.vals[x.count - 1])
 }
 
 // Yields the entries of the subtree at `x` in key order.
-walk :: fn(K, V: type, x: ^const Node(K, V)) needs Yield((key: K, value: V)) {
+walk :: fn(K, V: type, x: ^const Node(K, V)) needs Yield(struct { key: K, value: V }) {
     for i in 0..x.count {
         if not x.leaf {
             if c? := x.kids[i] { walk(c) }
@@ -431,7 +431,7 @@ walk :: fn(K, V: type, x: ^const Node(K, V)) needs Yield((key: K, value: V)) {
 }
 
 /// The entries in key order. The map must not change during the iteration.
-pub entries :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield((key: K, value: V)) {
+pub entries :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield(struct { key: K, value: V }) {
     if root? := m.root { walk(root) }
 }
 
@@ -447,7 +447,7 @@ pub values :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield(V) {
 
 // Yields the entries of the subtree at `x` with `lo <= key < hi` (a missing bound is no
 // bound); returns false once a key at or past `hi` was seen, which ends the iteration.
-walk_range :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K, V), lo, hi: ?K) -> bool needs Yield((key: K, value: V)) {
+walk_range :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K, V), lo, hi: ?K) -> bool needs Yield(struct { key: K, value: V }) {
     i: usize = 0;
     if l? := lo { i = lower_bound(less, x, &l) }
     for j in i..x.count {
@@ -470,7 +470,7 @@ walk_range :: fn(K, V: type, less: ^fn(a, b: ^const K) -> bool, x: ^const Node(K
 /// The entries with `lo <= key < hi`, in key order. A bound that is `null` is left open:
 /// `range(5, null)` yields the keys from 5 on. The map must not change during the
 /// iteration.
-pub range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield((key: K, value: V)) {
+pub range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield(struct { key: K, value: V }) {
     root := m.root or return;
     _ = walk_range(m.less, root, lo, hi)
 }

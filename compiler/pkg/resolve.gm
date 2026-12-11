@@ -229,10 +229,10 @@ read_manifest :: fn(dir: string) -> string!load.Manifest needs Alloc + Fs {
 /// Values by package source, in the order their keys were first put (a resolution
 /// handles a few packages, so lookups are linear).
 KeyMap :: struct(V: type) {
-    entries: List((key: Key, value: V)),
+    entries: List(struct { key: Key, value: V }),
 }
 
-key_map :: fn(V: type) -> KeyMap(V) needs Alloc => KeyMap(V)(entries: list((key: Key, value: V)))
+key_map :: fn(V: type) -> KeyMap(V) needs Alloc => KeyMap(V)(entries: list(struct { key: Key, value: V }))
 
 /// The value for `key`, if there is one.
 get :: fn(V: type, m: ^const KeyMap(V), key: Key) -> ?V {
@@ -346,7 +346,7 @@ locked_entry :: fn(r: ^const Resolver, key: Key) -> ?LockedPackage {
 
 /// Resolves the graph of the root package. Returns the resolution and the lock it implies,
 /// or `null` if there are no git or archive dependencies.
-run_resolver :: fn(r: ^Resolver) -> string!?(res: load.Resolution, lock: Lock) needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
+run_resolver :: fn(r: ^Resolver) -> string!? struct { res: load.Resolution, lock: Lock } needs Alloc + Clock + Env + Err + Fs + Proc + Rand {
     root := canonicalize(r.root) or return !str.format("cannot read {}: No such file or directory (os error 2)", r.root);
     manifest := try read_manifest(root);
     while true {

@@ -4,7 +4,7 @@ io :: import "std/io"
 fs :: import "std/fs"
 
 // Counts the lines; a line that is too long for the reader is reported and skipped.
-count :: fn() -> IoError!(lines: u32, longest: usize) needs In + Out {
+count :: fn() -> IoError!struct { lines: u32, longest: usize } needs In + Out {
     r := io.reader();
     lines: u32 = 0;
     longest: usize = 0;

@@ -218,7 +218,7 @@ add :: fn(args: []const string) -> Failure!() needs Alloc + Clock + Env + Err + 
     } else if url? := value_of(&p, "git") {
         if problem? := load.url_problem(url) { return !Failure.Usage(problem) }
         if refs.len > 1 { return !Failure.Usage("use only one of `--tag`, `--branch`, `--rev`, `--version`") }
-        reference: ?(key: string, value: string) = null;
+        reference: ?struct { key: string, value: string } = null;
         if refs.len is 1 {
             k := refs[0];
             v := value_of(&p, k)?;

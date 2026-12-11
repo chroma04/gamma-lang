@@ -198,7 +198,7 @@ pub PendingClause :: struct {
     /// a clause-less entry with `default` set.
     pub clause: ?^const ast.Clause,
     /// The default result and the module of its effect, for a clause the handler omits.
-    pub default: ?(value: ^const ast.Expr, module: usize) = null,
+    pub default: ?struct { value: ^const ast.Expr, module: usize } = null,
     pub fn_id: u32,
     pub kind: ast.OpKind,
     pub effect_: EffectRef,
@@ -471,6 +471,9 @@ pub Sema :: struct {
     constraint_defer: u32,
     deferred: List(Deferred),
     adt_inst_depth: u32,
+    /// The type being resolved is a variant's payload, where named elements declare an
+    /// anonymous struct: `V(a, b: T)` (§5.11).
+    in_payload: bool = false,
     adt_new_instances: List(Instance),
     adt_inst_overflowed: bool,
     method_candidates: List(MethodCandidate),
@@ -504,11 +507,11 @@ pub Sema :: struct {
     pub type_of_hook: ?^fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty needs Alloc + Fs = null,
     /// The array lengths computed from compile-time parameters, with where they are
     /// written, checked for each instantiation (§16.5).
-    pub len_exprs: List((t: Ty, span: source.Span)),
+    pub len_exprs: List(struct { t: Ty, span: source.Span }),
     /// The messages of the static assertions checked for each instance (§17.7).
     pub deferred_asserts: List(?[]u8),
     /// The generic nested functions, declared like top-level ones, by id with their name.
-    pub nested_generic: List((fn_id: u32, name: ast.Ident)),
+    pub nested_generic: List(struct { fn_id: u32, name: ast.Ident }),
     /// The step budget of compile-time evaluations in the declaration being resolved
     /// (§17.3).
     pub fuel: u64 = STEP_BUDGET,
@@ -610,9 +613,9 @@ pub sema :: fn(l: ^load.Loader) -> Sema needs Alloc {
         const_ids: hash_map.hash_map((source.Span, Ty), u32),
         inst_defs: hash_map.hash_map(u32, tir.FnDef),
         checking: list(u32),
-        len_exprs: list((t: Ty, span: source.Span)),
+        len_exprs: list(struct { t: Ty, span: source.Span }),
         deferred_asserts: list(?[]u8),
-        nested_generic: list((fn_id: u32, name: ast.Ident)),
+        nested_generic: list(struct { fn_id: u32, name: ast.Ident }),
         soa: hash_map.hash_map(u32, SoaInfo),
         soa_types: list(SoaMade),
         soa_templates: list(SoaTemplate),
@@ -754,7 +757,7 @@ prelude_instance_arg :: fn(s: ^Sema, t: Ty, name: string) -> ?Ty needs Load {
 }
 
 /// If `t` is `Range(T)` or `RangeIncl(T)`: whether it is inclusive, and `T`.
-pub range_of :: fn(s: ^Sema, t: Ty) -> ?(inclusive: bool, elem: Ty) needs Load {
+pub range_of :: fn(s: ^Sema, t: Ty) -> ?struct { inclusive: bool, elem: Ty } needs Load {
     if e? := s.prelude_instance_arg(t, "Range") { return (inclusive: false, elem: e) }
     if e? := s.prelude_instance_arg(t, "RangeIncl") { return (inclusive: true, elem: e) }
     return null
@@ -895,8 +898,8 @@ compute_decl :: fn(s: ^Sema, id: usize) -> DeclValue needs Load {
     inline := false;
     hint_set := FnHint(fn_id: 0, inline: null, cold: false, fast_math: false);
     align_attr: ?ast.Attribute = null;
-    export: ?(sym: string, span: source.Span) = null;
-    callconv: ?(win64: bool, span: source.Span) = null;
+    export: ?struct { sym: string, span: source.Span } = null;
+    callconv: ?struct { win64: bool, span: source.Span } = null;
     trap_hook: ?source.Span = null;
     contracts := list(ast.Attribute);
     for attr in item.attrs {
@@ -1426,8 +1429,8 @@ push_field_tys :: fn(fields: []const FieldDef, vis: ast.Visibility, tys: ^List(M
 
 /// The first type in `t` that a declaration less visible than `need` names, with that
 /// declaration's visibility.
-hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?(ty: Ty, vis: ast.Visibility) {
-    found: ?(ty: Ty, vis: ast.Visibility) = null;
+hidden_part :: fn(s: ^const Sema, t: Ty, need: ast.Visibility) -> ?struct { ty: Ty, vis: ast.Visibility } {
+    found: ?struct { ty: Ty, vis: ast.Visibility } = null;
     s.walk(t, fn(x: Ty) {
         if found is null {
             if .Adt(id, _) := s.tys.kind(x) {

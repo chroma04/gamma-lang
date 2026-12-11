@@ -84,7 +84,7 @@ pub run :: fn(s: ^sema.Sema, input: string, opts: driver.Options) -> u8 needs Al
         run_native(s, opts, cases, chosen.items, bench, &report, null) or return 1;
         return finish(&report)
     }
-    cover := Cover(scope: scope(input), map: CoverMap(points: list((file: source.FileId, line: u32))), counts: list(u32));
+    cover := Cover(scope: scope(input), map: CoverMap(points: list(struct { file: source.FileId, line: u32 })), counts: list(u32));
     status: u8 = 1;
     if run_native(s, opts, cases, chosen.items, bench, &report, &cover) is not null { status = finish(&report) }
     if not coverage_report(s, &cover.scope, &cover.map, cover.counts.items, opts.coverage_file) { return 1 }

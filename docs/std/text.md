@@ -102,7 +102,7 @@ and the rest. Ill-formed bytes are not whitespace and belong to the fields.
 ### `decode_rune`
 
 ```gamma
-decode_rune :: fn(s: string) -> ?(rune: u32, len: usize)
+decode_rune :: fn(s: string) -> ?struct { rune: u32, len: usize }
 ```
 
 The first Unicode scalar value of `s` and the number of bytes it takes, or `null` if

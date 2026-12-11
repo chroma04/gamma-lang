@@ -135,7 +135,7 @@ Removes `k`, returning its value if it was present.
 
 ```gamma
 #invalidates(m)
-remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?(key: K, value: V)
+remove_entry :: fn(K, V: type, m: ^OrderedMap(K, V), k: K) -> ?struct { key: K, value: V }
 ```
 
 Removes `k`, returning the stored key and its value if it was present.
@@ -143,7 +143,7 @@ Removes `k`, returning the stored key and its value if it was present.
 ### `first`
 
 ```gamma
-first :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V)
+first :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?struct { key: K, value: V }
 ```
 
 The entry with the smallest key.
@@ -151,7 +151,7 @@ The entry with the smallest key.
 ### `last`
 
 ```gamma
-last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?(key: K, value: V)
+last :: fn(K, V: type, m: ^const OrderedMap(K, V)) -> ?struct { key: K, value: V }
 ```
 
 The entry with the largest key.
@@ -159,7 +159,7 @@ The entry with the largest key.
 ### `entries`
 
 ```gamma
-entries :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield((key: K, value: V))
+entries :: fn(K, V: type, m: ^const OrderedMap(K, V)) needs Yield(struct { key: K, value: V })
 ```
 
 The entries in key order. The map must not change during the iteration.
@@ -183,7 +183,7 @@ The values, in the order of their keys.
 ### `range`
 
 ```gamma
-range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield((key: K, value: V))
+range :: fn(K, V: type, m: ^const OrderedMap(K, V), lo, hi: ?K) needs Yield(struct { key: K, value: V })
 ```
 
 The entries with `lo <= key < hi`, in key order. A bound that is `null` is left open:

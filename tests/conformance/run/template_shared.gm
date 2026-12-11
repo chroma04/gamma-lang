@@ -6,7 +6,7 @@
 str :: import "std/str"
 
 /// Counts the bytes a template writes, beside the template's own length.
-measure :: fn(A: type, const template: string, args: ..A) -> (written: usize, len: usize) {
+measure :: fn(A: type, const template: string, args: ..A) -> struct { written: usize, len: usize } {
     n: usize = 0;
     @write(fn(b) { n += b.len }, template, ..args);
     return (written: n, len: template.len)

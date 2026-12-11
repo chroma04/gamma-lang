@@ -140,7 +140,7 @@ shl1 :: fn(const N: usize, a: ^Big(N), bit: u32) {
 }
 
 // Binary long division: (quotient, remainder).
-divmod :: fn(const N: usize, a, b: ^const Big(N)) -> (q: Big(N), r: Big(N)) {
+divmod :: fn(const N: usize, a, b: ^const Big(N)) -> struct { q: Big(N), r: Big(N) } {
     assert(b.len > 0, "divide by zero");
     q := big_zero(N);
     r := big_zero(N);

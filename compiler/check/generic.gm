@@ -470,7 +470,7 @@ check_generic_constraints :: fn(cx: ^FnCx, sig: ^const sema.FnSig, targs: []cons
 /// The run-time arguments of a call of generic function `sig`, in parameter order,
 /// coerced to the parameter types under `map` or defaulted, and the position in the
 /// result of each parameter's argument.
-coerce_generic_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, values: []const ?^Expr, map: []const Subst, span: source.Span) -> (out: List(Expr), slot: List(usize)) needs Load {
+coerce_generic_args :: fn(cx: ^FnCx, sig: ^const sema.FnSig, values: []const ?^Expr, map: []const Subst, span: source.Span) -> struct { out: List(Expr), slot: List(usize) } needs Load {
     out := list(Expr);
     // The position in `out` of each parameter's argument.
     slot := list(usize);

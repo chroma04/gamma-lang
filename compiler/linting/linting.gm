@@ -64,7 +64,7 @@ State :: struct {
     files: List(string),
     /// The text of the files the last round of fixes changed, to undo it if it breaks the
     /// program.
-    undo: List((path: string, text: string)),
+    undo: List(struct { path: string, text: string }),
     /// The warnings the last round fixed, and how many fixes that was.
     last: List(string),
     last_n: usize,
@@ -96,7 +96,7 @@ pub command :: fn(path: string, o: ^const lint.Options, setup: fix.Setup) -> u8 
         outer: Alloc.current(),
         fixes: 0,
         files: list(string),
-        undo: list((path: string, text: string)),
+        undo: list(struct { path: string, text: string }),
         last: list(string),
         last_n: 0,
         careful: false,

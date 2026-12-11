@@ -40,7 +40,7 @@ SKIP_NO_CC :: "no C compiler"
 
 /// A fresh directory for the test `name`, holding the program; returns the directory and
 /// the source file.
-setup :: fn(t: ^kit.T, name: string) -> kit.Fail!(dir: string, src: string) needs kit.Run {
+setup :: fn(t: ^kit.T, name: string) -> kit.Fail! struct { dir: string, src: string } needs kit.Run {
     dir := try t.scratch(str.format("native_build-{}", name));
     src := kit.join(dir, "sum.gm");
     try t.write(src, PROGRAM);

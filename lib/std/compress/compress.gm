@@ -543,7 +543,7 @@ insert :: fn(d: ^Deflater, i: usize) {
 
 // The longest match for position `i` that is longer than `shorter`: (length, distance),
 // or length 0.
-longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> (len: usize, dist: usize) {
+longest :: fn(d: ^const Deflater, i: usize, shorter: usize) -> struct { len: usize, dist: usize } {
     b := d.data;
     if i + 3 > b.len { return (len: 0, dist: 0) }
     most := if b.len - i < 258 { b.len - i } else { 258 };

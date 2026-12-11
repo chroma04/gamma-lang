@@ -136,7 +136,7 @@ int_shl :: fn(signed: bool, bits: u32, a: u128, n: u32) -> Arith {
 }
 
 /// The result `r` of `+ - * <<` on integers of type `t`, as the flavor `fl` says.
-finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty, info: (signed: bool, bits: u32), sym: string, res_ty: Ty, dst: []u8) -> Flow!() needs Alloc {
+finish_int :: fn(m: ^Machine, span: source.Span, fl: ast.Flavor, r: Arith, t: Ty, info: struct { signed: bool, bits: u32 }, sym: string, res_ty: Ty, dst: []u8) -> Flow!() needs Alloc {
     low := num_ext(info.signed, info.bits, r.low);
     match fl {
         .Opt => {

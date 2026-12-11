@@ -74,7 +74,7 @@ produce_instance :: fn(s: ^Sema, req: sema.MonoRequest) needs Load {
     s.mono_depth = req.depth;
     s.check_len_exprs(map.items, req.span);
     locals := list(tir.LocalDecl);
-    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice((param: u32, table: u32, text: u32)), sites: null);
+    mc := MonoCx(map: map.items, fn_map: list(FnPair), handler_map: list(FnPair), span: req.span, copying: false, locals: &locals, erased: empty_slice(struct { param: u32, table: u32, text: u32 }), sites: null);
     mc.fn_map.push(FnPair(from: req.generic, to: req.instance));
     for l in def.locals {
         x := l;
@@ -107,8 +107,8 @@ MonoCx :: struct {
     locals: ^List(tir.LocalDecl),
     /// In a body shared whatever the templates (`check/share.gm`): the template
     /// parameters, the hidden parameters that hold them, and the writes made so far.
-    erased: []const (param: u32, table: u32, text: u32),
-    sites: ?^List((param: u32, args: ?Ty)),
+    erased: []const struct { param: u32, table: u32, text: u32 },
+    sites: ?^List(struct { param: u32, args: ?Ty }),
 }
 
 FnPair :: struct {

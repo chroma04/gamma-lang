@@ -398,7 +398,7 @@ open_ev :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> string needs Al
 
 /// Declares a stack and the handler for `Co`: it answers questions, and sometimes
 /// cancels the suspended code and leaves the `with` instead of resuming it.
-open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> (hd: string, stack: string) needs Alloc {
+open_co :: fn(g: ^Gen, out: ^List(u8), level: usize, rty: Ty) -> struct { hd: string, stack: string } needs Alloc {
     ind := indent(level);
     stk := g.fresh("stk");
     n := g.fresh("nn");

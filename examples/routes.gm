@@ -99,7 +99,7 @@ shortest :: fn(m: ^const Map, start: u32) -> Paths needs Alloc {
     none: ?u64 = null;
     p := Paths(dist: make_fill(n, none), prev: make_fill(n, start));
     p.dist[start] = 0;
-    queue := hp.heap((dist: u64, at: u32));
+    queue := hp.heap(struct { dist: u64, at: u32 });
     defer queue.deinit();
     queue.push((dist: 0, at: start));
     while next? := queue.pop() {

@@ -99,7 +99,7 @@ show :: fn(v: json.Value, indent: usize) -> json.WriteError!() needs Out + Alloc
 }
 
 /// A short name and the byte offset of a JSON syntax error.
-describe_parse_error :: fn(e: json.ParseError) -> (what: string, at: usize) => match e {
+describe_parse_error :: fn(e: json.ParseError) -> struct { what: string, at: usize } => match e {
     .UnexpectedEnd(at) => (what: "unexpected end of input", at: at),
     .UnexpectedByte(at) => (what: "unexpected character", at: at),
     .InvalidNumber(at) => (what: "invalid number", at: at),

@@ -127,7 +127,8 @@ run_in_lane :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
     if d? := exp.endian { if d is not ln.endian { return !t.skip("for endian: {}", d) } }
     if d? := exp.os { if d is not ln.os { return !t.skip("for os: {}", d) } }
     if d? := exp.ptr_bits { if d is not ln.ptr_bits { return !t.skip("for ptr_bits: {}", d) } }
-    for need in [_](name: string, wanted: bool)((name: "f16", wanted: exp.needs_f16), (name: "threads", wanted: exp.needs_threads), (name: "sockets", wanted: exp.needs_sockets)) {
+    needs := [_] struct { name: string, wanted: bool }((name: "f16", wanted: exp.needs_f16), (name: "threads", wanted: exp.needs_threads), (name: "sockets", wanted: exp.needs_sockets));
+    for need in needs {
         if need.wanted and need.name in ln.lacks { return !t.skip("needs {}", need.name) }
     }
     mode := exp.mode or "debug";

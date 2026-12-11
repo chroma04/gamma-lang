@@ -111,7 +111,7 @@ fn_contracts :: fn(s: ^sema.Sema, f: u32) -> string needs Alloc {
 
 /// The operation `index` of the effect declared by declaration `ed`, as a declaration
 /// shows it: `Eff.op :: fn(a: T) -> R`.
-op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover) needs Alloc {
+op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> struct { kind: Kind, hover: Hover } needs Alloc {
     decl := &s.l.decls[ed];
     name := "";
     if .Binding(b) := decl.item.kind {
@@ -140,7 +140,7 @@ op_info :: fn(s: ^sema.Sema, ed: usize, index: u32) -> (kind: Kind, hover: Hover
 }
 
 /// The kind and hover text of declaration `d`.
-decl_info :: fn(s: ^sema.Sema, d: usize) -> (kind: Kind, hover: Hover) needs Alloc {
+decl_info :: fn(s: ^sema.Sema, d: usize) -> struct { kind: Kind, hover: Hover } needs Alloc {
     decl := &s.l.decls[d];
     name := decl.name.name;
     doc := decl.item.doc;

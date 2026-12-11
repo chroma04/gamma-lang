@@ -48,7 +48,7 @@ main :: fn() needs Out + Alloc {
         }
     }
     print("--- errors ---\n");
-    bad := [_](label: string, text: string)(
+    bad := [_]struct { label: string, text: string }(
         ("empty", ""),
         ("trailing", "[1, 2] x"),
         ("missing colon", `{"a" 1}`),

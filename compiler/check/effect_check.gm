@@ -23,7 +23,7 @@ check_effects :: fn(cx: ^FnCx) needs Load {
 /// `declared`, does not declare, and whether it is the plain message, which only says to
 /// add the effect. A call of an iterator from a function with no `Yield` of its own was
 /// most likely meant as the source of a `for` loop.
-undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, declared: ^const EffectSet) -> (msg: string, plain: bool) needs Alloc {
+undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, declared: ^const EffectSet) -> struct { msg: string, plain: bool } needs Alloc {
     name := cx.s.tys.show_ref(e);
     if y? := cx.s.yield_effect {
         if e.eff is y and span in cx.iterator_calls {
@@ -66,7 +66,7 @@ undeclared_message :: fn(cx: ^FnCx, e: ^const EffectRef, span: source.Span, decl
 
 /// The edit that adds effect `e` to the signature of the function being checked, if it
 /// is a top-level function and `e` is written as its bare name there.
-needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?(span: source.Span, text: string) needs Load {
+needs_fix :: fn(cx: ^FnCx, e: ^const EffectRef) -> ?struct { span: source.Span, text: string } needs Load {
     at := cx.needs_at or return null;
     name := cx.s.tys.effect_name(e.eff);
     d := cx.s.lookup_module_name(cx.module, name) or return null;

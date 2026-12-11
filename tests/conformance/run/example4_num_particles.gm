@@ -81,7 +81,7 @@ kinetic :: fn(b: ^const Bodies) -> f32 {
     return e
 }
 
-momentum :: fn(b: ^const Bodies) -> (px: f32, py: f32) {
+momentum :: fn(b: ^const Bodies) -> struct { px: f32, py: f32 } {
     px: f32 = 0.0;
     py: f32 = 0.0;
     for i in live(b) {

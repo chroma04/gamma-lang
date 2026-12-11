@@ -212,7 +212,7 @@ code_bytes :: fn(item: string) -> usize {
 
 /// Function definition `item` as an inline definition (without `static`) and its name, if
 /// it is of an `#inline` function, or of a small function of at most `small_bytes`.
-inline_definition :: fn(item: string, small_bytes: usize) -> ?(def: string, name: string) needs Alloc {
+inline_definition :: fn(item: string, small_bytes: usize) -> ?struct { def: string, name: string } needs Alloc {
     start: usize = 0;
     while start < item.len and item[start] is '#' {
         end := str.find(item[start..item.len], "\n") or break;
@@ -245,7 +245,7 @@ external :: fn(line: string) -> ?string needs Alloc {
 }
 
 /// The declaration and the external definition of function definition `item`.
-function :: fn(item: string) -> ?(decl: string, def: string) needs Alloc {
+function :: fn(item: string) -> ?struct { decl: string, def: string } needs Alloc {
     // `#line` directives may come first.
     start: usize = 0;
     while start < item.len and item[start] is '#' {
@@ -533,9 +533,9 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
     // one external definition.
     inline_names := hash_map.hash_map(string, usize);
     defer inline_names.deinit();
-    bodies := list(List((name: string, def: string)));
+    bodies := list(List(struct { name: string, def: string }));
     for o in parts.owned {
-        fns := list((name: string, def: string));
+        fns := list(struct { name: string, def: string });
         all := items_of(o.text) or return null;
         for item in all {
             if d? := inline_definition(item, SHARED_SMALL_BYTES) {
@@ -550,8 +550,8 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
         }
         bodies.push(fns)
     }
-    externs := list(List((name: string, def: string)));
-    for _ in bodies { externs.push(list((name: string, def: string))) }
+    externs := list(List(struct { name: string, def: string }));
+    for _ in bodies { externs.push(list(struct { name: string, def: string })) }
     for line in str.lines(parts.protos) {
         if line.len is 0 { continue }
         if name? := c_fn_name(line) and inline_names.get(name) is not null {
@@ -613,10 +613,10 @@ pub split_by_file :: fn(parts: ^const Parts) -> ?Split needs Alloc {
     for k, fns in enumerate(bodies.items) {
         ext := externs[k];
         if fns.len is 0 and ext.len is 0 { continue }
-        all := list((name: string, def: string));
+        all := list(struct { name: string, def: string });
         all.extend(fns.items);
         all.extend(ext.items);
-        all.items.sort_by(fn(a, b: ^const (name: string, def: string)) -> bool => a.name < b.name or (a.name is b.name and a.def < b.def));
+        all.items.sort_by(fn(a, b: ^const struct { name: string, def: string }) -> bool => a.name < b.name or (a.name is b.name and a.def < b.def));
         body := list(u8);
         for f in all { body.extend(f.def) }
         units.push(unit_text(decls.items, &by_name, nameless.items, body.items, parts.members))

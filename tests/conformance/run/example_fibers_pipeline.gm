@@ -57,7 +57,7 @@ filter_stage :: fn(limit: i64) needs Out2 {
     }
 }
 
-pipeline :: fn(limit: i64) -> (count: u32, sum: i64) {
+pipeline :: fn(limit: i64) -> struct { count: u32, sum: i64 } {
     stack: [3 * STACK]u8 = ---;     // the filter stage's own stack lives on this one
     count: u32 = 0;
     sum: i64 = 0;

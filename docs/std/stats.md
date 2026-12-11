@@ -140,7 +140,7 @@ from the population's.
 ### `confidence_interval`
 
 ```gamma
-confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?(lo: f64, hi: f64)
+confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?struct { lo: f64, hi: f64 }
 ```
 
 The interval that holds the population mean with probability `level` (0.95 by default),
@@ -182,7 +182,7 @@ the two middle values; `null` if it is empty.
 ### `histogram`
 
 ```gamma
-histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> (below: u64, above: u64)
+histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> struct { below: u64, above: u64 }
 ```
 
 Counts the values of `xs` in `counts.len` equal bins spanning `[lo, hi)`: a value `x`

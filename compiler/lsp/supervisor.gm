@@ -45,7 +45,7 @@ next_event :: fn(q: ^Events) -> Event needs Sys {
 }
 
 /// The thread that hands the client's messages, which `reader` reads, to the supervisor.
-forward_client :: fn(p: ^(box: ^Inbox, q: ^Events)) needs Sys {
+forward_client :: fn(p: ^struct { box: ^Inbox, q: ^Events }) needs Sys {
     with trapping(heap_allocator()) {
         while true {
             m := p.box.take() or break;

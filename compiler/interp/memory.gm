@@ -184,7 +184,7 @@ page_of :: fn(m: ^const Memory, addr: u64) -> ?^Page {
 }
 
 /// The slot of the allocation containing `addr` (or ending at it) and its base address.
-locate :: fn(m: ^const Memory, addr: u64) -> ?(slot: ^Slot, base: u64) {
+locate :: fn(m: ^const Memory, addr: u64) -> ?struct { slot: ^Slot, base: u64 } {
     pg := m.page_of(addr) or return null;
     ss := pg.slots or return null;
     i := (addr - pg.base) >> pg.shift;
@@ -334,7 +334,7 @@ mem_deinit :: fn(m: ^Memory) needs Alloc {
 
 /// The allocation containing `addr` (a one-past-the-end address belongs to the allocation
 /// it ends): its base, size, kind and whether it is live.
-describe :: fn(m: ^const Memory, addr: u64) -> ?(base: u64, size: u64, kind: AllocKind, live: bool) {
+describe :: fn(m: ^const Memory, addr: u64) -> ?struct { base: u64, size: u64, kind: AllocKind, live: bool } {
     at := m.locate(addr) or return null;
     return (base: at.base, size: at.slot.size, kind: at.slot.kind, live: at.slot.live)
 }

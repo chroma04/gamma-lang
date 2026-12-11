@@ -67,7 +67,7 @@ line_end :: fn(ix: ^const LineIndex, line: usize) -> usize {
 }
 
 /// The position of byte `offset` (rounded down to a character boundary).
-position :: fn(ix: ^const LineIndex, offset_in: usize, enc: Encoding) -> (line: u32, character: u32) {
+position :: fn(ix: ^const LineIndex, offset_in: usize, enc: Encoding) -> struct { line: u32, character: u32 } {
     offset := offset_in.min(ix.text.len);
     while not is_char_boundary(ix.text, offset) { offset -= 1 }
     // The last line that starts at or before `offset`.

@@ -144,7 +144,7 @@ pub Gen :: struct {
     pub lir_cx: ?^lir.Ctx = null,
     pub lir_parents: List(bool),
     /// The function `lir_of` lowered last, and its LIR.
-    pub lir_last: ?(f: u32, func: lir.Func) = null,
+    pub lir_last: ?struct { f: u32, func: lir.Func } = null,
 }
 
 /// What the back end produces.

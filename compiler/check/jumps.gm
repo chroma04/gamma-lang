@@ -31,7 +31,7 @@ bare_return_value :: fn(cx: ^FnCx, ret: Ty, span: source.Span) -> ^Expr needs Lo
 
 /// The function a `return` leaves, `levels` frames up, and its return type: a `return`
 /// in a handler clause leaves the function the clause is written in (§12.7.1).
-return_target :: fn(cx: ^const FnCx) -> (levels: u32, ret: Ty) {
+return_target :: fn(cx: ^const FnCx) -> struct { levels: u32, ret: Ty } {
     if cx.clause is null { return (levels: 0, ret: cx.ret) }
     levels: u32 = 0;
     k := cx.outer.len;

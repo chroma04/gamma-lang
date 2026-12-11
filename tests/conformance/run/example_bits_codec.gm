@@ -80,7 +80,7 @@ put_varint :: fn(v: u64, out: []u8) -> usize {
     }
 }
 
-get_varint :: fn(buf: []const u8) -> ?(value: u64, used: usize) {
+get_varint :: fn(buf: []const u8) -> ?struct { value: u64, used: usize } {
     v: u64 = 0;
     shift: u32 = 0;
     for i in 0..buf.len {

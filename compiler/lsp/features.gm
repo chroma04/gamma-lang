@@ -182,7 +182,7 @@ members :: fn(cx: ^const Ctx, file: source.FileId, lo, hi: u32) -> ?List(Value) 
 
 /// For a completion request after `receiver.prefix`, the offsets where the receiver
 /// starts and the dot is.
-member_context :: fn(t: string, off: usize) -> ?(start: usize, dot: usize) {
+member_context :: fn(t: string, off: usize) -> ?struct { start: usize, dot: usize } {
     b := t;
     p := off.min(b.len);
     while p > 0 and source.is_ident_cont(b[p - 1]) { p -= 1 }

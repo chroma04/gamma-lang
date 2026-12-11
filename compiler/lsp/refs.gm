@@ -124,7 +124,7 @@ is_word_byte :: fn(c: u8) -> bool => c >= 0x80 or source.is_ident_cont(c)
 
 /// The range of `name` in `text[lo..hi]` (the whole of it, or the last whole word, as in
 /// the span of `a.name`).
-narrow :: fn(t: string, lo, hi: u32, name: string) -> ?(lo: u32, hi: u32) {
+narrow :: fn(t: string, lo, hi: u32, name: string) -> ?struct { lo: u32, hi: u32 } {
     if usize(lo) > usize(hi) or usize(hi) > t.len or not is_char_boundary(t, usize(lo)) or not is_char_boundary(t, usize(hi)) { return null }
     slice := t[lo..hi];
     if slice is name { return (lo: lo, hi: hi) }

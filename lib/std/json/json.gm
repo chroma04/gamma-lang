@@ -272,7 +272,7 @@ pub to_i64 :: fn(n: Number) -> ?i64 {
 /// literal, so `0.1` and `1e3` are exact and `0.1000000000000000000001`,
 /// `9007199254740993` and `1e400` (which is infinite) are not. A literal that is zero
 /// gives 0 or -0 and is exact.
-pub to_f64 :: fn(n: Number) -> (value: f64, exact: bool) {
+pub to_f64 :: fn(n: Number) -> struct { value: f64, exact: bool } {
     x := str.parse_float(f64, n.text) or return (value: 0.0, exact: false);
     p := split(n.text);
     nm := normalize(n.text, p);
@@ -487,7 +487,7 @@ NON_ASCII :: B16(..0x80)
 // Reads the string whose opening quote is at `p.pos`, checking it. Returns the offset of
 // the closing quote and the decoded length. When `buf` is not empty the decoded bytes are
 // stored in it (it holds at least that length: this is the second pass).
-read_string :: fn(p: ^Parser, buf: []u8) -> ParseError!(end: usize, len: usize) {
+read_string :: fn(p: ^Parser, buf: []u8) -> ParseError! struct { end: usize, len: usize } {
     t := p.text;
     i := p.pos + 1;
     n: usize = 0;

@@ -249,7 +249,7 @@ wr_uint :: fn(m: ^const Machine, b: []u8, v: u128) {
 
 /// The value of the integer in `b` whose type has signedness and width `info`, sign-extended
 /// to 128 bits if it is signed: as `get_int`.
-rd_int :: fn(m: ^const Machine, info: (signed: bool, bits: u32), b: []const u8) -> u128 {
+rd_int :: fn(m: ^const Machine, info: struct { signed: bool, bits: u32 }, b: []const u8) -> u128 {
     v := rd_uint(m, b);
     if info.bits >= 128 { return v }
     if info.signed and (v >> u128(info.bits - 1)) & 1 is 1 { return v | ~num_mask(info.bits) }

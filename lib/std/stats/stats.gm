@@ -118,7 +118,7 @@ pub std_error :: fn(s: Summary) -> ?f64 {
 /// / 2)`. It needs two values or more, and is accurate when there are many (some 30 or more)
 /// or the values are normally distributed with a known spread. `level` must be strictly
 /// between 0 and 1.
-pub confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?(lo: f64, hi: f64) {
+pub confidence_interval :: fn(s: Summary, level: f64 = 0.95) -> ?struct { lo: f64, hi: f64 } {
     assert(level > 0 and level < 1, "stats.confidence_interval: level must be in (0, 1)");
     se := std_error(s) or return null;
     z := normal_quantile((1 + level) / 2);
@@ -165,7 +165,7 @@ pub median :: fn(sorted: []const f64) -> ?f64 => quantile(sorted, 0.5)
 /// goes to bin `(x - lo) / (hi - lo) · counts.len`, rounded down. `counts` is cleared
 /// first. Values outside the range, and NaNs, are not binned; their numbers are returned.
 /// `lo` must be below `hi`, and `counts` not empty.
-pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> (below: u64, above: u64) {
+pub histogram :: fn(xs: []const f64, lo, hi: f64, counts: []u64) -> struct { below: u64, above: u64 } {
     assert(lo < hi and counts.len > 0, "stats.histogram: empty range or no bins");
     counts.fill(0);
     below: u64 = 0;

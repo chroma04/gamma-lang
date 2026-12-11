@@ -18,7 +18,7 @@ align :: fn(m: ^Machine, t: Ty) -> u64 needs Alloc => m.lay.align_of(t)
 offsets :: fn(m: ^Machine, t: Ty) -> []const u64 needs Alloc => m.lay.layout_of(t).offsets
 
 /// The signedness and width of the integer type `t`.
-int_info :: fn(m: ^const Machine, t: Ty) -> ?(signed: bool, bits: u32) => match m.s.tys.kind(t) {
+int_info :: fn(m: ^const Machine, t: Ty) -> ?struct { signed: bool, bits: u32 } => match m.s.tys.kind(t) {
     .Int(signed, bits) => (signed: signed, bits: u32(bits)),
     .Usize => (signed: false, bits: (m.ptr_bytes * 8).to(u32)),
     .Isize => (signed: true, bits: (m.ptr_bytes * 8).to(u32)),
@@ -106,7 +106,7 @@ ptr_of :: fn(m: ^const Machine, b: []const u8) -> u64 => m.get_u64(b[0..us(m.ptr
 put_ptr :: fn(m: ^const Machine, b: []u8, addr: u64) => m.put_u64(b[0..us(m.ptr_bytes)], addr)
 
 /// The pointer and length of the slice in `b`.
-slice_parts :: fn(m: ^const Machine, b: []const u8) -> (ptr: u64, len: u64) {
+slice_parts :: fn(m: ^const Machine, b: []const u8) -> struct { ptr: u64, len: u64 } {
     p := us(m.ptr_bytes);
     return (ptr: m.get_u64(b[0..p]), len: m.get_u64(b[p..2 * p]))
 }
@@ -166,7 +166,7 @@ make_some :: fn(m: ^Machine, t: Ty, dst: []u8, payload: []const u8) needs Alloc 
     dst[us(offs[1])] = 1
 }
 
-res_types :: fn(m: ^const Machine, t: Ty) -> (err: Ty, ok: Ty) {
+res_types :: fn(m: ^const Machine, t: Ty) -> struct { err: Ty, ok: Ty } {
     .Result(err, ok) := m.kind(t) else return (err: t, ok: t);
     return (err: err, ok: ok)
 }
@@ -191,7 +191,7 @@ make_res :: fn(m: ^Machine, t: Ty, dst: []u8, is_err: bool, payload: []const u8)
 }
 
 /// The tag type and variants of the union `t`.
-union_def :: fn(m: ^const Machine, t: Ty) -> ?(tag: Ty, variants: []sema.VariantDef) {
+union_def :: fn(m: ^const Machine, t: Ty) -> ?struct { tag: Ty, variants: []sema.VariantDef } {
     .Adt(id, _) := m.kind(t) else return null;
     .Union(tag, variants) := m.s.adts[us(id)].kind else return null;
     return (tag: tag, variants: variants)
@@ -258,7 +258,7 @@ make_variant :: fn(m: ^Machine, t: Ty, dst: []u8, variant: u32, payload: []const
 }
 
 /// The type and byte offset of field `i` of a struct, tuple or `#c_union` (not `#bits`).
-field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> (ty: Ty, off: u64) needs Alloc {
+field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> struct { ty: Ty, off: u64 } needs Alloc {
     match m.kind(t) {
         .Tuple(elems, _) => return (ty: elems[us(i)], off: m.offsets(t)[us(i)]),
         .Adt(id, _) => match m.s.adts[us(id)].kind {
@@ -274,7 +274,7 @@ field_layout :: fn(m: ^Machine, t: Ty, i: u32) -> (ty: Ty, off: u64) needs Alloc
 bit_width :: fn(m: ^Machine, t: Ty) -> u32 needs Alloc => m.s.field_bits(t)
 
 /// The bit offset and type of field `i` of the `#bits` struct `t`.
-bits_field :: fn(m: ^Machine, t: Ty, i: u32) -> (off: u32, ty: Ty) needs Alloc {
+bits_field :: fn(m: ^Machine, t: Ty, i: u32) -> struct { off: u32, ty: Ty } needs Alloc {
     bl := m.s.bits_layout(t) or return (off: 0, ty: t);
     f := bl.fields[us(i)];
     return (off: f.off, ty: f.ty)

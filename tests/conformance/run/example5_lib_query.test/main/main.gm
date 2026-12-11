@@ -98,7 +98,7 @@ main :: fn() needs Out + Alloc {
         old.filter(over_90);
         groups := db.group_by(&staff, &old, emp_dept, emp_salary);
         defer groups.deinit();
-        out := list((dept: u32, n: u32, total: i64));
+        out := list(struct { dept: u32, n: u32, total: i64 });
         defer out.deinit();
         for g in groups.entries() { out.push((dept: g.key, n: g.value.n, total: g.value.total)) }
         out.items.sort_by_key(fn(x) => x.dept);

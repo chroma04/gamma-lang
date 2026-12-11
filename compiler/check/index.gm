@@ -125,7 +125,7 @@ TEMP_ARRAY :: "<temporary array>"
 
 /// Holds the temporary array `v` in a new hidden local of the enclosing block (§15.1):
 /// the assignment that fills it, where `v` was, and the local.
-hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> (hold: tir.Stmt, local: ^Expr) needs Alloc {
+hold_temp_array :: fn(cx: ^FnCx, v: ^Expr) -> struct { hold: tir.Stmt, local: ^Expr } needs Alloc {
     t := cx.new_local(TEMP_ARRAY, v.ty, false, v.span);
     cx.block_temps.push(t);
     local := tir.mk(v.ty, .Local(t), v.span);

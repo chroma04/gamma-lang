@@ -200,7 +200,7 @@ dijkstra :: fn(g: ^const Csr, src: u32) -> [N_NODES]u32 {
     return dist
 }
 
-kruskal :: fn() -> (weight: u32, picked: usize) {
+kruskal :: fn() -> struct { weight: u32, picked: usize } {
     sorted := EDGES;
     sorted.sort_by_key(fn(e) => (e.w, e.a, e.b));
     d := dsu(N_NODES);
