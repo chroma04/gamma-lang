@@ -368,7 +368,8 @@ parse_needs_opt :: fn(p: ^Parser, is_foreign: bool) -> Abort!?[]ast.Expr needs A
         if not is_foreign {
             return !p.fail(at, "`needs not` is only for foreign functions (§19.2); a Gamma function without `needs` already needs nothing")
         }
-        if p.kind() is .Ident(_) {
+        // In the revised syntax the next declaration may follow: `name :: fn…`.
+        if p.kind() is .Ident(_) and not (p.revised and p.nth(1) is .Punct(.ColonColon)) {
             return !p.fail(p.span(), "`needs not` ends the signature: it means the empty effect set, not \"everything but\" (§19.2)")
         }
         return empty_slice(ast.Expr)

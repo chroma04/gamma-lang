@@ -110,6 +110,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/lint/` | the lint rules and their levels |
 | `compiler/linting/` | the `gamma lint` command line and its `--fix` rounds |
 | `compiler/fix/` | choosing and applying the fixes that diagnostics carry (`gamma fix`) |
+| `compiler/migrate/` | `gamma migrate`, which rewrites files from the earlier syntax into the revised one: the edits found by walking the syntax tree (`walk.gm`) and the command (`migrate.gm`) |
 | `compiler/repl/` | the REPL behind `gamma repl` |
 | `compiler/ide/` | the editor index: references, hover text, scopes and outlines of one module |
 | `compiler/lsp/` | the language server behind `gamma lsp` |
@@ -176,8 +177,8 @@ and other facts in side tables instead of mutating the tree.
 The spec describes a revised syntax (newlines are whitespace, `;` sequences, `,` lists,
 `or`/`and` on optionals and results, `x?` and the shape patterns `p?` and `p!`, `enum`),
 and the sources are moving to it. Until they all have, the compiler reads both: a file
-whose leading comments include the line `// syntax: revised` (`syntax.SYNTAX_MARKER`) is
-read in the revised syntax, every other file in the earlier one.
+whose leading comments include the line `// syntax: revised` (`syntax.SYNTAX_MARKER`), or
+whose last line it is, is read in the revised syntax, every other file in the earlier one.
 
 - The lexer, in a revised file, emits no `Newline` tokens, lexes `;` as the token `Semi`
   and `enum` as a keyword, and records every line break in `joined_lines`.
@@ -193,6 +194,17 @@ read in the revised syntax, every other file in the earlier one.
   `a or b` and `a and b` on optionals and results are a fallback and a chain
   (`check/optionals.gm`), and a function's block body returns its last value.
 - `gamma fmt` formats both, since it works on tokens and keeps line breaks.
+- `gamma migrate PATH` (`compiler/migrate/`) moves a program over. It checks the program
+  in the earlier syntax with `Sema.migration` set, so that the checker records the edits
+  only types decide: a bare binding that unwraps an optional or a result becomes `x?` or
+  `x!`, and `x!` on an optional becomes `x?`. It then parses each file under `PATH` again
+  and walks its tree for the rest: separators, `or` for the fallback `else`, `enum` with
+  `V(T)` payloads, the untagged `union`, stacked alternatives and `where` guards,
+  `resume(k, v)`, `@target`, parentheses around destructuring and around a block-like left
+  operand, and `x` for `?x`. The edits replace spans, so comments and layout stay, and the
+  marker takes the blank line after the leading comments, or else the last line, so that
+  no line moves. Optional chains `?.` are left for a hand translation and reported.
+  `a else b else c` becomes `a or b or c`, which groups the other way and means the same.
 
 ## Diagnostics
 

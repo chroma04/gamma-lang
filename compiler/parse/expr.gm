@@ -434,6 +434,9 @@ parse_postfix_ops :: fn(p: ^Parser, base: ast.Expr, allow_bang: bool) -> Abort!a
             }
         }
         match k {
+            // Under a prefix type operator the unwrap is left for after it, like `!`:
+            // `?i32(3)?` unwraps the optional made (A.7 rule 12).
+            .Punct(.Question) if p.revised and not allow_bang => break
             .Punct(.Question) if p.revised => {
                 _ = p.bump()
                 e = p.mk_expr(.Unwrap(box(e)), p.span_from(start))
@@ -500,7 +503,7 @@ parse_dot_suffix :: fn(p: ^Parser, base: ast.Expr) -> Abort!ast.Expr needs Alloc
 /// `e!` followed by a type is an error-union `Bang`; otherwise an unwrap (A.7 rule 3).
 parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     start := lhs.span.lo
-    if can_begin_type(p.nth(1)) {
+    if can_begin_type(p.nth(1)) and not p.declaration_at(1) {
         rhs := p.speculate(fn() -> Abort!ast.Expr needs Alloc {
             _ = p.bump()
             return p.parse_type()
@@ -512,6 +515,17 @@ parse_bang :: fn(p: ^Parser, lhs: ast.Expr) -> Abort!ast.Expr needs Alloc {
     }
     _ = p.bump()
     return p.mk_expr(.Unwrap(box(lhs)), p.span_from(start))
+}
+
+/// In the revised syntax, whether a declaration begins at the token `n` ahead, so that a
+/// `!` before it ends the initializer of the declaration before (A.7 rules 3 and 13):
+/// a name and `::`, `:=` or `:`, or `test`, `bench` or `handler` and what they declare.
+declaration_at :: fn(p: ^const Parser, n: usize) -> bool {
+    if not p.revised { return false }
+    .Ident(name) := p.nth(n) else return false
+    next := p.nth(n + 1)
+    if next in (.Punct(.ColonColon), .Punct(.ColonEq), .Punct(.Colon)) { return true }
+    return (name in ("test", "bench") and next is .Str(_)) or (name is "handler" and next is .Ident(_))
 }
 
 /// `a[i]`, `a[lo..hi]`, `a[lo..=hi]`, `a[lo..]`, `a[..hi]`, `a[..]`.

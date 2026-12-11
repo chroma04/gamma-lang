@@ -56,10 +56,13 @@ Versions and what each kind of change means are described in
   the patterns `p?` and `p!`, `if c => a else b`, condition sequences `if (s; c)`, `enum`
   with `V(T)` payloads and the untagged `union`, stacked match alternatives and `where`
   guards, `resume(k, v)` and `@target`. A file whose leading comments include the line
-  `// syntax: revised` is read in it; every other file is read as before, while the
-  sources move over. Anonymous structs, type functions and integer members are not read
-  yet.
-
+  `// syntax: revised`, or whose last line it is, is read in it; every other file is read
+  as before, while the sources move over. Anonymous structs, type functions and integer
+  members are not read yet.
+- **`gamma migrate PATH` rewrites a program into the revised syntax.** It checks the
+  program first, since some rewrites depend on types (a binding condition `if x := f()`
+  becomes `x?` or `x!`), then edits each file under `PATH` in place, keeping comments and
+  layout, and marks it. Optional chains `x?.f` are reported for a hand translation.
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
 - `gamma fix` adds a missing clause of a handler declaration that needs the effect it

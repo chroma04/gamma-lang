@@ -69,10 +69,12 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         bare := p.kind is .Bind(_)
         match tys.kind(ty) {
             .Optional(inner) => if p.kind is not .Null and p.kind is not .Wildcard {
+                if bare { cx.migrate(source.Span(file: p.span.file, lo: p.span.hi, hi: p.span.hi), "?") }
                 ip := if bare { cx.pattern_here(p, inner, ctx, binds) } else { cx.pattern(p, inner, ctx, binds) }
                 return tir.mk_pat(ty, .Some(ip), p.span)
             }
             .Result(_, ok) => if p.kind is not .Err(_) and p.kind is not .Wildcard {
+                if bare { cx.migrate(source.Span(file: p.span.file, lo: p.span.hi, hi: p.span.hi), "!") }
                 ip := if bare { cx.pattern_here(p, ok, ctx, binds) } else { cx.pattern(p, ok, ctx, binds) }
                 return tir.mk_pat(ty, .Ok(ip), p.span)
             }
@@ -113,6 +115,17 @@ shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds
 
 /// Whether the code at `span` is in the revised syntax (`syntax.SYNTAX_MARKER`).
 revised :: fn(cx: ^const FnCx, span: source.Span) -> bool => cx.s.l.sm.is_revised(span.file)
+
+/// Records for `gamma migrate` that the text at `span`, in a file in the old syntax,
+/// becomes `text` in the revised syntax, where only types decide it.
+migrate :: fn(cx: ^FnCx, span: source.Span, text: string) needs Alloc {
+    edits := cx.s.migration else return
+    if span is source.DUMMY or cx.revised(span) { return }
+    for e in edits {
+        if e.span is span { return }
+    }
+    edits.push(diag.Edit(span: span, text: text))
+}
 
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
 bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {

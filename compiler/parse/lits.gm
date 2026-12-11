@@ -54,9 +54,11 @@ parse_struct_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_struct_members :: fn(p: ^Parser) -> []ast.StructMember needs Alloc {
     out := list(ast.StructMember)
     p.members("struct body", fn() -> Abort!() needs Alloc {
-        out.push(try p.parse_struct_member())
+        m := try p.parse_struct_member()
+        out.push(m)
         if p.revised {
-            p.end_member(.Comma, false, "the field")
+            // A `when` member is block-like (§2.8).
+            p.end_member(.Comma, m is .When(_), "the field")
         } else if not p.eat(.Comma) {
             p.expect_terminator("the field")
         }

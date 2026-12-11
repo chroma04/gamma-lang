@@ -1,6 +1,6 @@
 # Gamma: agent memory INDEX (read first)
 
-## State (2026-12-11, s105)
+## State (2026-12-11, s106)
 - `main` = PRs #1–#159 merged. 0.5.0 prepared in s97 (CHANGELOG section dated 2026-12-04,
   versions bumped; tag `v0.5.0` after merge, see docs/versioning.md "Cutting a release").
   Release recipe: docs/versioning.md;
@@ -35,11 +35,13 @@
   s104 syntax redesign (088, user-designed): spec revised, merged (PR #165).
   s105 dual front end (089): files marked `// syntax: revised` are read in the new syntax
   (lexer/parser mapped onto the old AST + checker rules); all sources still old syntax.
+  s106 translator `gamma migrate PATH` (compiler/migrate/, 089): validated on compiler,
+  std, examples, conformance (same trees/TIR/output); 6 revised-parser gaps fixed.
 - Gotcha: `gamma build`/bootstrap default to Debug = gcc -Og (perf numbers in 068/069/072).
 
 ## Next steps
-- FIRST: the syntax migration, roadmap/next.md §S (088, 089): next is the translator
-  `gamma migrate` (step 2), then module-by-module migration. Check the s105 PR first.
+- FIRST: the syntax migration, roadmap/next.md §S (088, 089): next is step 3, migrating
+  the repo with `gamma migrate`, module by module. Check PR #166 (s105+s106) first.
 - Memory safety: phases 1-3 done; phase 4 only with evidence (roadmap/next.md §0, 084);
   oracle covers §15.6/§15.7: extend it with the rules (085).
 - decisions/082 "Status": all user-approved items done in PRs #153 (merged) and #154
@@ -68,7 +70,7 @@
                   platforms.md (clang, aarch64, s390x, Windows, WASI, Fil-C) ·
                   codegen.md (generated C, runtime, host stack) ·
                   parallel-agents.md (worktree workers: stale bases, limits)
-- history.md      compact project history, s1–s105
+- history.md      compact project history, s1–s106
 
 ## Conventions in Gamma code (quick reminders; the guide is the reference)
 - Effects: `fn() -> T needs Alloc + Out`; effect-set args `Sched(Out + Clock)`; pure

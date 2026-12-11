@@ -1,0 +1,221 @@
+//! Tests of `gamma migrate`, which rewrites programs from the earlier syntax into the
+//! revised one.
+
+kit :: import "../kit"
+str :: import "std/str"
+
+pub tests :: fn(cfg: ^const kit.Config, out: ^List(kit.Test)) needs Alloc {
+    out.push(kit.Test(name: "migrate_rewrites_a_program_and_keeps_its_meaning", run: migrate_rewrites_a_program))
+    out.push(kit.Test(name: "migrate_rewrites_only_the_files_under_its_input", run: migrate_only_files_under_input))
+    out.push(kit.Test(name: "migrate_leaves_optional_chains_for_a_hand_translation", run: migrate_leaves_optional_chains))
+    out.push(kit.Test(name: "migrate_refuses_a_program_with_errors", run: migrate_refuses_errors))
+}
+
+/// Runs `gamma` with `args` in `dir`.
+run_in :: fn(t: ^kit.T, dir: string, args: []const string) -> kit.Fail!kit.Output needs kit.Run => t.run(t.gamma_in(dir, args))
+
+/// A program in the earlier syntax with one of each construct that the revised syntax
+/// writes differently.
+EARLIER :: `// Every construct that changes.
+
+Shape :: union {
+    Circle: f64
+    Rect: (w: f64, h: f64)
+    Empty
+}
+
+Raw :: #c_union union { i: u32, f: f32 }
+
+Ask :: effect { ask: ctl(n: i32) -> i32 }
+
+Word :: struct {
+    text: string
+    when target.endian is .Little { little: bool = true } else { big: bool = true }
+}
+
+area :: fn(s: Shape) -> f64 => match s {
+    .Circle(r) => 3.0 * r * r
+    .Rect(w, h) if w is h => w * w
+    .Rect(w, h) => w * h
+    .Empty => 0.0
+}
+
+kind :: fn(n: i32) -> string => match n {
+    0, 1 => "small"
+    _ => "large"
+}
+
+find :: fn(xs: []const i32, x: i32) -> ?usize {
+    for i, v in enumerate(xs) {
+        if v is x { return i }
+    }
+    return null
+}
+
+half :: fn(n: i32) -> string!i32 {
+    if n % 2 is 1 { return !"odd" }
+    return n / 2
+}
+
+first :: fn(xs: []const ?i32) -> i32 {
+    for x in xs {
+        match x {
+            ?v if v is null => {}
+            n => return n
+            _ => {}
+        }
+    }
+    return -1
+}
+
+main :: fn() needs Out {
+    print("{} {}\n", area(.Rect(w: 2.0, h: 3.0)), kind(1))
+    xs := [_]i32(4, 5, 6)
+    if i := find(xs[..], 5) { print("at {}\n", i) }
+    if h := half(8) { print("half {}\n", h) } else e => print("{}\n", e)
+    a := find(xs[..], 9) else 99
+    b := half(3) else e => -1
+    print("{} {} {}\n", a, b, find(xs[..], 6)!)
+    p, q := (1, 2)
+    p, q = q, p
+    ys := [_]?i32(null, 7)
+    print("{} {} {}\n", p, q, first(ys[..]))
+    r := Raw(i: 1)
+    _ = r
+    w := Word(text: "w")
+    print("{}\n", w.text)
+    stack: [65536]u8 = ---
+    got := with (handler Ask { ask(n, k) => resume k, n * 2 }) on stack[..] { Ask.ask(21) } is 42
+    print("{}\n", got)
+}
+`
+
+REVISED :: `// Every construct that changes.
+// syntax: revised
+Shape :: enum {
+    Circle(f64),
+    Rect(w: f64, h: f64),
+    Empty,
+}
+
+Raw :: union { i: u32, f: f32 }
+
+Ask :: effect { ask: ctl(n: i32) -> i32 }
+
+Word :: struct {
+    text: string,
+    when @target.endian is .Little { little: bool = true } else { big: bool = true }
+}
+
+area :: fn(s: Shape) -> f64 => match s {
+    .Circle(r) => 3.0 * r * r,
+    .Rect(w, h) where w is h => w * w,
+    .Rect(w, h) => w * h,
+    .Empty => 0.0,
+}
+
+kind :: fn(n: i32) -> string => match n {
+    0 => 1 => "small",
+    _ => "large",
+}
+
+find :: fn(xs: []const i32, x: i32) -> ?usize {
+    for i, v in enumerate(xs) {
+        if v is x { return i }
+    }
+    return null
+}
+
+half :: fn(n: i32) -> string!i32 {
+    if n % 2 is 1 { return !"odd" }
+    return n / 2
+}
+
+first :: fn(xs: []const ?i32) -> i32 {
+    for x in xs {
+        match x {
+            v where v is null => {}
+            n? => return n,
+            _ => {}
+        }
+    }
+    return -1
+}
+
+main :: fn() needs Out {
+    print("{} {}\n", area(.Rect(w: 2.0, h: 3.0)), kind(1));
+    xs := [_]i32(4, 5, 6);
+    if i? := find(xs[..], 5) { print("at {}\n", i) }
+    if h! := half(8) { print("half {}\n", h) } else e => print("{}\n", e);
+    a := find(xs[..], 9) or 99;
+    b := half(3) or e => -1;
+    print("{} {} {}\n", a, b, find(xs[..], 6)?);
+    (p, q) := (1, 2);
+    (p, q) = (q, p);
+    ys := [_]?i32(null, 7);
+    print("{} {} {}\n", p, q, first(ys[..]));
+    r := Raw(i: 1);
+    _ = r;
+    w := Word(text: "w");
+    print("{}\n", w.text);
+    stack: [65536]u8 = ---;
+    got := (with (handler Ask { ask(n, k) => resume(k, n * 2) }) on stack[..] { Ask.ask(21) }) is 42;
+    print("{}\n", got)
+}
+`
+
+migrate_rewrites_a_program :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    d := try t.scratch(t.name)
+    main_gm := kit.join(d, "main.gm")
+    try t.write(main_gm, EARLIER)
+    before := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"))
+    try t.check(before.success(), "{}", before.err)
+    out := try run_in(t, d, [_]string("migrate", "main.gm"))
+    try t.check(out.success(), "{}", out.err)
+    try t.expect_text("stderr", "gamma: migrated 1 file\n", out.err)
+    try t.expect_text("the migrated program", REVISED, try t.read(main_gm))
+    // It prints what it printed before.
+    after := try run_in(t, d, [_]string("run", "--backend=interp", "main.gm"))
+    try t.check(after.success(), "{}", after.err)
+    try t.expect_text("the output", before.out, after.out)
+    // A migrated file is left alone.
+    again := try run_in(t, d, [_]string("migrate", "main.gm"))
+    try t.check(again.success(), "{}", again.err)
+    try t.expect_text("stderr", "gamma: migrated 0 files\n", again.err)
+    return
+}
+
+migrate_only_files_under_input :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    d := try t.scratch(t.name)
+    try t.write(kit.join(d, "main.gm"), "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2)\n    print(\"{}\\n\", x)\n}\n")
+    util := "pub twice :: fn(n: i32) -> i32 {\n    m := n\n    return m * 2\n}\n"
+    try t.write(kit.join(d, "util/util.gm"), util)
+    out := try run_in(t, d, [_]string("migrate", "main.gm"))
+    try t.check(out.success(), "{}", out.err)
+    try t.expect_text("the migrated file", "util :: import \"./util\"\n\nmain :: fn() needs Out {\n    x := util.twice(2);\n    print(\"{}\\n\", x)\n}\n// syntax: revised\n", try t.read(kit.join(d, "main.gm")))
+    try t.expect_text("the imported module", util, try t.read(kit.join(d, "util/util.gm")))
+    return
+}
+
+migrate_leaves_optional_chains :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    d := try t.scratch(t.name)
+    main_gm := kit.join(d, "main.gm")
+    try t.write(main_gm, "P :: struct { n: i32 }\n\nget :: fn(p: ?P) -> ?i32 => p?.n\n\nmain :: fn() needs Out { print(\"{}\\n\", get(null) else 0) }\n")
+    out := try run_in(t, d, [_]string("migrate", "main.gm"))
+    try t.check(not out.success(), "migrating an optional chain succeeded")
+    try t.check(str.contains(out.err, "left as it is: an optional chain"), "{}", out.err)
+    try t.check(str.contains(out.err, "with 1 construct to translate by hand"), "{}", out.err)
+    return
+}
+
+migrate_refuses_errors :: fn(t: ^kit.T) -> kit.Fail!() needs kit.Run {
+    d := try t.scratch(t.name)
+    main_gm := kit.join(d, "main.gm")
+    text := "main :: fn() {\n    x: i32 = \"no\"\n}\n"
+    try t.write(main_gm, text)
+    out := try run_in(t, d, [_]string("migrate", "main.gm"))
+    try t.check(not out.success(), "migrating a program with errors succeeded")
+    try t.check(str.contains(out.err, "does not check; migrate a program without errors"), "{}", out.err)
+    try t.expect_text("the file", text, try t.read(main_gm))
+    return
+}

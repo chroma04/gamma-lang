@@ -180,9 +180,9 @@ parse_elem :: fn(p: ^Parser) -> Abort!ast.Stmt needs Alloc {
 
 parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
     match p.kind() {
-        .Attribute(_) => {
+        // `#inline f :: fn…`; otherwise an attributed value such as `#simd [4]f32(…)`.
+        .Attribute(_) => if p.attributed_binding_ahead() {
             attrs := try p.parse_attrs()
-            if not p.binding_ahead() { return !p.expected("a declaration after the attribute") }
             return .Binding(attrs: attrs, binding: try p.parse_binding())
         }
         .Keyword(.Defer), .Keyword(.Errdefer) => {
@@ -228,26 +228,58 @@ parse_elem_kind :: fn(p: ^Parser) -> Abort!ast.StmtKind needs Alloc {
     return .Expr(box(lhs))
 }
 
-/// `pattern := e`, `pattern :: e` or `pattern := e else d` with a pattern that is not a
-/// plain name (§4.5), or `null` (consuming nothing) if none starts here.
+/// Whether the attributes here are followed by a binding.
+attributed_binding_ahead :: fn(p: ^Parser) -> bool {
+    save := p.pos
+    defer p.pos = save
+    while p.kind() is .Attribute(_) {
+        p.pos += 1
+        if p.at(.LParen) {
+            depth: usize = 0
+            while p.kind() is not .Eof {
+                if p.at(.LParen) { depth += 1 }
+                if p.at(.RParen) { depth -= 1 }
+                p.pos += 1
+                if depth is 0 { break }
+            }
+        }
+    }
+    return p.binding_ahead()
+}
+
+/// `pattern := e`, `pattern :: e`, `pattern: T = e`, `pattern: T : e` or `pattern := e
+/// else d` with a pattern that is not a plain name (§4.5), or `null` (consuming nothing)
+/// if none starts here.
 parse_pattern_binding :: fn(p: ^Parser) -> Abort!?ast.StmtKind needs Alloc {
     if not p.pattern_binds_ahead() { return null }
     pat := p.speculate(fn() -> Abort!ast.Pattern needs Alloc {
         pat := try p.parse_pattern()
-        if p.at(.ColonEq) or p.at(.ColonColon) { return pat }
+        if p.at(.ColonEq) or p.at(.ColonColon) or p.at(.Colon) { return pat }
         return !Abort()
     }) else return null
     start := pat.span.lo
-    is_const := p.bump().kind is .Punct(.ColonColon)
+    ty: ?^ast.Expr = null
+    is_const := false
+    if p.eat(.Colon) {
+        // `(q, r): (u32, u32) = …`: the whole binding annotated.
+        ty = box(try p.parse_type())
+        if p.eat(.Colon) {
+            is_const = true
+        } else {
+            _ = try p.expect(.Assign, "or `:` and an initializer after the type")
+        }
+    } else {
+        is_const = p.bump().kind is .Punct(.ColonColon)
+    }
     value := try p.parse_expr()
-    if p.eat_kw(.Else) {
+    if ty is null and p.eat_kw(.Else) {
         fallback := try p.parse_body()
         return ast.StmtKind.LetElse(pat: pat, value: box(value), fallback: box(fallback))
     }
     // `(a, b) := e`: destructuring into names.
     if names := plain_names(&pat) {
         kind: ast.BindingKind = if is_const { .Const } else { .Var }
-        b := ast.Binding(id: p.next_id(), names: names, ty: null, kind: kind, init: box(value), span: p.span_from(start))
+        b := ast.Binding(id: p.next_id(), names: names, ty: ty, kind: kind, init: box(value), span: p.span_from(start))
         return ast.StmtKind.Binding(attrs: empty_slice(ast.Attribute), binding: b)
     }
     p.report(pat.span, "a binding with a pattern that can fail needs `else` to leave the sequence: `.V(x) := e else return …` (§4.5)")
@@ -283,7 +315,7 @@ pattern_binds_ahead :: fn(p: ^const Parser) -> bool {
                     depth -= 1
                 }
                 .LBrace, .RBrace => return false
-                .ColonEq, .ColonColon => if depth is 0 { return true }
+                .ColonEq, .ColonColon, .Colon => if depth is 0 { return true }
                 .Semi, .Comma, .FatArrow, .Assign => if depth is 0 { return false }
                 _ => {}
             }
@@ -562,8 +594,9 @@ parse_enum_lit :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 parse_enum_members :: fn(p: ^Parser) -> []ast.UnionMember needs Alloc {
     out := list(ast.UnionMember)
     p.members("enum body", fn() -> Abort!() needs Alloc {
-        out.push(try p.parse_enum_member())
-        p.end_member(.Comma, false, "the variant")
+        m := try p.parse_enum_member()
+        out.push(m)
+        p.end_member(.Comma, m is .When(_), "the variant")
         return
     })
     return out.items

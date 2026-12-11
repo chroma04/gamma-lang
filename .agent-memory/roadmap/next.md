@@ -17,15 +17,10 @@ front end (decisions/089), so the move is gradual and `main` always builds.
 1. DONE s105: revised lexer/parser behind `// syntax: revised`, mapped onto the old AST;
    checker rules for shape patterns, `x?`/`x!`, `or`/`and`, block-body values; fmt
    spacing for `;`; tests in tests/conformance/revised/. Gaps: 089 "Not done yet" 2-3.
-2. Translator (temporary `gamma migrate FILE|DIR`): OLD parser + checker, token edits by
-   span (keeps comments/layout), adds the marker. Rewrites are type-directed: bare
-   binding conditions → `x?` or `x!` by scrutinee type, `x!` on optionals → `x?`, `?x` →
-   `x`, `else` fallback → `or`, `else e =>` → `or e =>`, `x else {…}` → `x or {…}`, `?.`
-   → `and v => …`, tagged `union` → `enum` with `V(T)` payloads, `#c_union` → `union`,
-   named tuples → anonymous structs, `fill:` → `..x`, `Mode(u)` bits → `Mode(..u)`, arm
-   alternatives → stacked `=>`, guards `if` → `where`, separators everywhere, `resume k,
-   v` → `resume(k, v)`, `target.` → `@target.`, destructuring parens, `enumerate`
-   pattern names. Counts: 088 "Migration facts".
+2. DONE s106: translator `gamma migrate PATH` (compiler/migrate/; 089 "Translator").
+   Left for later: `?.` (by hand, 30), `fill:` → `..x`, named tuples → anonymous structs,
+   `Mode(u)` → `Mode(..u)`, `@min/max_value` → `T.min/max`, `enumerate` names: the
+   revised front end still reads the old forms, so they can wait for 089 gap 2.
 3. Migrate module by module (tests green after each): examples, tests, lib, compiler,
    bench, docs code blocks, primer. Fill 089 gap 2 as the migration needs it.
 4. Flip: revised by default, delete the old front end, the marker and the translator;

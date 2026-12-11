@@ -142,8 +142,13 @@ run :: fn(lx: ^Lexer) -> LexOutput needs Alloc {
     return LexOutput(tokens: lx.tokens, docs: lx.docs, joined_lines: lx.joined_lines, revised: lx.revised)
 }
 
-/// Whether `SYNTAX_MARKER` is one of the line comments that begin `src`.
+/// Whether `SYNTAX_MARKER` is one of the line comments that begin `src`, or its last line.
 marks_revised :: fn(src: string) -> bool {
+    if str.trim_end(src).ends_with(SYNTAX_MARKER) {
+        tail := str.trim_end(src)
+        before := tail[..tail.len - SYNTAX_MARKER.len]
+        if before.len is 0 or before.ends_with("\n") { return true }
+    }
     rest := src
     while true {
         rest = str.trim_start(rest)

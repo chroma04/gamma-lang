@@ -23,8 +23,8 @@ Status words: CURRENT (holds today), PARTLY (read with the later one), HISTORY (
 - 087 s103 pain-point sweep: each open pain point redesigned or rejected; `const N: usize` parameters (Breaking)
 - 088 s104 syntax redesign (user-designed): `;` sequences/`,` lists, newlines whitespace, `enum` + untagged `union`, `or`/`and` on optionals/results, `x?`/`x!`, patterns `p?`/`p!`, anonymous structs, type functions, `resume(k, v)`, `@target` (SPEC MERGED #165; implementation = roadmap/next.md "S")
 - 089 s105 dual front end for the syntax move: `// syntax: revised` marker per file,
-  revised grammar mapped onto the OLD AST, checker asks `sm.is_revised(file)`; what is
-  done, what maps how, what is still missing (CURRENT)
+  revised grammar mapped onto the OLD AST, checker asks `sm.is_revised(file)`; s106 the
+  translator `gamma migrate` and how it was validated; what is still missing (CURRENT)
 - 082 s93 whole-language review: ranked proposals with counts (ACCEPTED in part; done in PRs #153, #154; item 9 and spec split not done by evidence; drops await the user)
 
 ## Compiler architecture
