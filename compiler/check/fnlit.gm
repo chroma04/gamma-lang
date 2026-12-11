@@ -195,6 +195,7 @@ literal_body :: fn(cx: ^FnCx, body: ^const ast.FnBody, ret: Ty, infer_ret: bool)
             return cx.coerce(cx.expr(e, ret), ret)
         }
         .Block(b) => {
+            if not cx.open_ret { return cx.block_body(&b) }
             block := cx.block(&b, false)
             // The return type is that of the `return`s: `()` if none has a value.
             if cx.open_ret {

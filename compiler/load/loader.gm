@@ -343,6 +343,7 @@ parse_text :: fn(l: ^Loader, name, text: string) -> ast.File needs Alloc {
     id := l.sm.add(name, text)
     lexed := if l.recover { syntax.lex_recovering(id, text, l.diags) } else { syntax.lex(id, text, l.diags) }
     tree := parse.parse_file(id, &lexed, l.ids, l.diags)
+    l.sm.files[id].revised = lexed.revised
     if keep := l.parsed { keep.push(Parsed(file: id, tokens: lexed.tokens.items, tree: tree)) }
     return tree
 }

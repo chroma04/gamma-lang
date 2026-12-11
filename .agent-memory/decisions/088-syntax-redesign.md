@@ -1,8 +1,8 @@
 # 088 Syntax redesign (s104, 2026-12-11): `;` sequences, `enum`, `or`/`and`, `x?`
 User-designed (an ephemeral SYNTAX.md shared in chat, not in the repo; do NOT copy its
 presentation or examples anywhere). Reviewed with the user in s104; every item below is
-their answer or a gap I closed and recorded. Status: SPEC WRITTEN (s104, PR on branch
-claude/confident-darwin-0qalws; not implemented); implementation = roadmap/next.md "Syntax migration".
+their answer or a gap I closed and recorded. Status: SPEC MERGED (PR #165, s104);
+implementation IN PROGRESS: dual front end (089, s105); plan = roadmap/next.md §S.
 
 ## User decisions (settled; do not re-litigate)
 - Newlines are whitespace everywhere (§2.8 rules deleted). `;` is a binary SEQUENCE
@@ -112,4 +112,5 @@ fallback ~4,900, fallback blocks `else {` ~360, `else e =>` 551, `?.` 30, if-bin
 alternatives ~584, guards ~83, `fill:` 484, `for a, b in` 419, `#c_union` 45,
 `@min/max_value` 74, `resume` 190. Translation is TYPE-directed in places (bare pattern
 → `x?` vs `x!`; `x!` on optionals → `x?`; bool vs optional `and`), so the translator
-must be old front end + checker + new printer. Plan: roadmap/next.md.
+must be old front end + checker + new printer. Plan: roadmap/next.md §S; the per-file
+dual front end that makes the move gradual: 089.

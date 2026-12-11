@@ -90,7 +90,7 @@ package manifest and `compiler/main.gm` the root module.
 | `compiler/diag/` | diagnostics, their fixes, and their `human`, `short` and `json` renderings |
 | `compiler/syntax/` | tokens, the lexer, the exact values of literals, the token dump of `gamma lex` |
 | `compiler/ast/` | the syntax tree and its stable text dump (`gamma parse --dump`) |
-| `compiler/parse/` | the parser: `parser.gm` (state and error recovery), `expr.gm`, `stmt.gm` (blocks, statements, control flow), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals) |
+| `compiler/parse/` | the parser: `parser.gm` (state and error recovery), `expr.gm`, `stmt.gm` (blocks, statements, control flow), `items.gm` (declarations), `types.gm`, `pattern.gm`, `lits.gm` (type, handler and foreign literals), `revised.gm` (the revised syntax, below) |
 | `compiler/bigint/`, `compiler/ratio/` | arbitrary-precision integers and exact rationals, for the values of literals and of integer and float constants |
 | `compiler/types/` | semantic types (hash-consed `Ty`), their display in messages, vector types |
 | `compiler/load/` | loading the root module and every module its imports name; packages from `gamma.toml` (`manifest.gm`, `toml.gm`, `semver.gm`); top-level `when` (`when.gm`); the core library (`core.gm`); the compilation target (`target.gm`); the path of the running executable (`exe.gm`); file paths (`paths.gm`) |
@@ -170,6 +170,29 @@ is recognized because the parser tracks the labels of the enclosing loops.
 
 Every node carries a `NodeId`, unique within a compilation, so later stages can attach types
 and other facts in side tables instead of mutating the tree.
+
+### The revised syntax
+
+The spec describes a revised syntax (newlines are whitespace, `;` sequences, `,` lists,
+`or`/`and` on optionals and results, `x?` and the shape patterns `p?` and `p!`, `enum`),
+and the sources are moving to it. Until they all have, the compiler reads both: a file
+whose leading comments include the line `// syntax: revised` (`syntax.SYNTAX_MARKER`) is
+read in the revised syntax, every other file in the earlier one.
+
+- The lexer, in a revised file, emits no `Newline` tokens, lexes `;` as the token `Semi`
+  and `enum` as a keyword, and records every line break in `joined_lines`.
+- The parser branches on `Parser.revised` where the grammars differ; what only the revised
+  grammar has is in `parse/revised.gm`. It builds the tree of the earlier syntax: the
+  elements of a sequence are the statements of a block, a branch `=> e` is a block holding
+  `e`, a condition sequence `if (s; c)` is a block around the `if` (and `while (s; c) body`
+  is `while true { s; if c body else break }`), `enum` is the tagged `union`, an untagged
+  `union` is a `#c_union` one, captures and case blocks after `or`/`and` are `Else` nodes
+  (`chain` for `and`), and a bare name in a pattern is the `Whole` binding.
+- The checker asks `SourceMap.is_revised` of a node's file for the rules that differ: a
+  bare name binds any value as it is, `x?` and `x!` unwrap only optionals and only results,
+  `a or b` and `a and b` on optionals and results are a fallback and a chain
+  (`check/optionals.gm`), and a function's block body returns its last value.
+- `gamma fmt` formats both, since it works on tokens and keeps line breaks.
 
 ## Diagnostics
 

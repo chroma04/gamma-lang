@@ -718,6 +718,8 @@ dump_pattern :: fn(p: ^const Pattern) -> Sx needs Alloc {
             return node("range", v)
         }
         .Err(inner) => return node1("err", dump_pattern(inner))
+        .Present(inner) => return node1("present", dump_pattern(inner))
+        .Success(inner) => return node1("success", dump_pattern(inner))
         .Path(pp) => {
             v.push(dump_expr(pp.path))
             if xs := pp.args {

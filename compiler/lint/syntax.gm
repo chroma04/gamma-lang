@@ -273,6 +273,7 @@ pattern :: fn(w: ^Walk, p: ^const ast.Pattern, ctx: PatSite) needs Alloc {
             w.facts.sites.put(id.span, Site.Pattern(fix: fix))
         }
         .Err(inner) => w.pattern(inner, .Nested)
+        .Present(inner), .Success(inner) => w.pattern(inner, ctx)
         .Path(pp) => {
             // `S(x)` names the field `x` (§9.1); `.V(x)` and `T.V(x)` bind the payload.
             structish := pp.path.kind is .Ident(_)

@@ -86,6 +86,10 @@ Parser :: struct {
     /// Keywords already reported as misused names; later uses of the same word in an
     /// expression are read as that name, so one mistake gives one error.
     kw_names: List(syntax.Keyword)
+    /// The file is in the revised syntax (`syntax.SYNTAX_MARKER`, revised.gm).
+    revised: bool
+    /// Whether the body of the handler clause last parsed began with a block-like form.
+    item_block_like: bool = false
 }
 
 /// Parses one lexed file into a syntax tree, reporting syntax errors to `diags`. `ids`
@@ -109,6 +113,7 @@ pub parse_file :: fn(file: source.FileId, lexed: ^const syntax.LexOutput, ids: ^
         spec_waste: 0,
         spec_limit: toks.len * 50 + 1000,
         kw_names: list(syntax.Keyword),
+        revised: lexed.revised,
     )
     items := p.parse_file_items()
     end := if t := toks.last() { t.span.hi } else { 0 }
@@ -295,8 +300,10 @@ expect_kw :: fn(p: ^Parser, k: syntax.Keyword, ctx: string) -> Abort!source.Span
 }
 
 /// Skips to the end of the current statement or declaration: stops before a newline or
-/// an unmatched `}` (neither is consumed), or at the end of the file.
+/// an unmatched `}` (neither is consumed), or at the end of the file. In the revised
+/// syntax, see `recover_revised`.
 recover_to_stmt_end :: fn(p: ^Parser) {
+    if p.revised { return p.recover_revised() }
     depth: usize = 0
     while true {
         match p.kind() {
@@ -399,6 +406,7 @@ binds_ahead :: fn(p: ^const Parser) -> bool {
             .Eof => return false
             _ => {}
         }
+        if depth is 0 and p.revised and p.toks[i].kind in (.Punct(.Semi), .Punct(.Comma), .Punct(.FatArrow)) { return false }
         i += 1
     }
     return false
@@ -469,7 +477,9 @@ parse_file_items :: fn(p: ^Parser) -> []ast.Item needs Alloc {
         }
         if item := p.parse_item() {
             items.push(item)
-            p.expect_terminator("the declaration")
+            p.end_member(null, false, "the declaration")
+        } else if p.revised {
+            p.recover_to_declaration()
         } else {
             p.recover_to_stmt_end()
         }

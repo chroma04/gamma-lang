@@ -50,6 +50,16 @@ Versions and what each kind of change means are described in
 
 ### Added
 
+- **The compiler reads the revised syntax, file by file.** The spec now describes a
+  revised syntax: newlines are whitespace, `;` sequences and `,` lists, `or` and `and` on
+  optionals and results (`x or 0`, `x or e => d`, `x and v => d`, case blocks), `x?` and
+  the patterns `p?` and `p!`, `if c => a else b`, condition sequences `if (s; c)`, `enum`
+  with `V(T)` payloads and the untagged `union`, stacked match alternatives and `where`
+  guards, `resume(k, v)` and `@target`. A file whose leading comments include the line
+  `// syntax: revised` is read in it; every other file is read as before, while the
+  sources move over. Anonymous structs, type functions and integer members are not read
+  yet.
+
 - **Mask `first()`** (§5.6.2): `m.first()` gives the index of a mask's lowest set lane,
   or `null`.
 - `gamma fix` adds a missing clause of a handler declaration that needs the effect it

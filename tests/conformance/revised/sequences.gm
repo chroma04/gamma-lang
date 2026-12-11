@@ -1,0 +1,76 @@
+// syntax: revised
+// Sequences, blocks and control flow in the revised syntax (§2.8, §8): `;` joins the
+// elements of a sequence, a block has the value of its last element, a function's block
+// body returns it, and conditions may be preceded by a parenthesized sequence.
+
+/// The last element of a block body is the function's result (§11.1).
+square :: fn(n: i32) -> i32 {
+    m := n;
+    m * m
+}
+
+/// A `=>` body extends over assignments (§7.3).
+max :: fn(a, b: i32) -> i32 => if a > b => a else b
+
+sum_to :: fn(n: i32) -> i32 {
+    total := 0;
+    for i in 1..=n { total += i }
+    total
+}
+
+grade :: fn(score: i32) -> string {
+    if score >= 90 => return "A";
+    if score >= 80 { "B" } else if score >= 70 { "C" } else { "D" }
+}
+
+main :: fn() needs Out {
+    print("{} {} {}\n", square(7), max(3, 8), sum_to(10));
+    print("{} {} {}\n", grade(95), grade(85), grade(10));
+    // A block and a parenthesized sequence have the value of their last element.
+    v := {
+        t := 3;
+        t * t
+    };
+    s := (q := 2; q * q * q);
+    print("{} {}\n", v, s);
+    // An `if` without `else` runs its branch or nothing.
+    hits := 0;
+    for i in 0..10 {
+        if i % 3 is 0 => hits += 1
+    }
+    print("hits {}\n", hits);
+    // A condition sequence runs before each test of a `while` (§8.3).
+    k := 0;
+    total := 0;
+    while (k += 1; k <= 4) { total += k }
+    print("total {}\n", total);
+    // Its names are in scope in every branch of an `if`, not after it (§8.2).
+    if (n := square(3); n > 100) {
+        print("big {}\n", n)
+    } else if n > 5 {
+        print("medium {}\n", n)
+    } else {
+        print("small {}\n", n)
+    }
+    // Labels, `break` and `continue`.
+    outer: for i in 0..3 {
+        for j in 0..3 {
+            if j is 2 => continue outer;
+            if i is 2 => break outer;
+            print("{}{} ", i, j)
+        }
+    }
+    print("\n");
+    // `defer` runs when the sequence it is part of ends.
+    {
+        defer print("deferred\n");
+        print("in block\n")
+    }
+    // Lists separate items with `,`; a sequence may be an argument.
+    print("{} {}\n", (a := 1; a + 1), 3);
+    // A parenthesized list of places is assigned at once.
+    x := 1;
+    y := 2;
+    (x, y) = (y, x);
+    print("{} {}\n", x, y)
+}

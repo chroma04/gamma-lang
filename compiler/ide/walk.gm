@@ -773,6 +773,20 @@ pattern :: fn(w: ^Walker, p: ^const ast.Pattern, ty: ?Ty, from: u32) needs Alloc
             }
             w.pattern(inner, err, from)
         }
+        .Present(inner) => {
+            inner_ty: ?Ty = null
+            if t := ty {
+                if .Optional(x) := w.s.tys.kind(t) { inner_ty = x }
+            }
+            w.pattern(inner, inner_ty, from)
+        }
+        .Success(inner) => {
+            ok_ty: ?Ty = null
+            if t := ty {
+                if .Result(_, x) := w.s.tys.kind(t) { ok_ty = x }
+            }
+            w.pattern(inner, ok_ty, from)
+        }
         .Path(pp) => {
             // The type being matched: from the path (`T.V`, `S(…)`) or the context (`.V`).
             owner := ty

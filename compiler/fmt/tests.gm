@@ -228,3 +228,16 @@ test "characters outside ASCII count as one column" {
 test "a dot after an integer keeps its spacing, so that it does not become a float" {
     check("f :: fn() {\n    a := 0x1. p\n    b := 1. e5\n    c := t.0.1\n    d := 1 .max(2)\n    e := 0xFF.abs()\n}\n", "f :: fn() {\n    a := 0x1. p\n    b := 1. e5\n    c := t.0.1\n    d := 1 .max(2)\n    e := 0xFF.abs()\n}\n")
 }
+
+test "the revised syntax: `;` is tight before, spaced after" {
+    check("// syntax: revised\nf :: fn() { a := 1 ;b := 2 ; a + b }\n", "// syntax: revised\nf :: fn() { a := 1; b := 2; a + b }\n")
+}
+
+test "the revised syntax: arms of a case block are not continuations" {
+    check("// syntax: revised\nf :: fn() {\n    x := r or {\n        .A => 0,\n            .B => 1,\n    };\n}\n", "// syntax: revised\nf :: fn() {\n    x := r or {\n        .A => 0,\n        .B => 1,\n    };\n}\n")
+}
+
+test "the revised syntax: a typed constant and `resume(k, v)`" {
+    check("// syntax: revised\nN: u32: 10\nM: [2]u8 :x\n", "// syntax: revised\nN: u32 : 10\nM: [2]u8 : x\n")
+    check("// syntax: revised\nf :: fn(a: i32) -> (q: i32, r: i32) => resume (k, v)\n", "// syntax: revised\nf :: fn(a: i32) -> (q: i32, r: i32) => resume(k, v)\n")
+}

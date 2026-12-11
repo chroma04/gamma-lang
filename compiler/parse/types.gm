@@ -236,6 +236,11 @@ parse_fn_expr :: fn(p: ^Parser) -> Abort!ast.Expr needs Alloc {
 
 parse_fn_body :: fn(p: ^Parser) -> Abort!ast.FnBody needs Alloc {
     if not p.eat(.FatArrow) { return ast.FnBody.Block(try p.parse_block()) }
+    if p.revised {
+        body := try p.parse_body()
+        if .Block(b) := body.kind { return ast.FnBody.Block(b) }
+        return ast.FnBody.Expr(box(body))
+    }
     if p.at(.LBrace) {
         p.report(p.span(), "`=>` takes an expression; a block body is written without it: `fn(…) -> R { … }`")
         return ast.FnBody.Block(try p.parse_block())

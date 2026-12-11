@@ -29,7 +29,7 @@ bind_unchecked :: fn(cx: ^FnCx, p: ^const ast.Pattern, ctx: PatCtx, binds: ^List
             cx.locals[id].origin = .Pattern
             binds.push(PatBind(name: name.name, local: id, span: name.span))
         }
-        .Err(inner) => cx.bind_unchecked(inner, ctx, binds)
+        .Err(inner), .Present(inner), .Success(inner) => cx.bind_unchecked(inner, ctx, binds)
         .Path(pp) => if args := pp.args {
             for i in 0..args.len { cx.bind_unchecked(&args[i].pat, ctx, binds) }
         }
@@ -54,13 +54,15 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
         cx.bind_unchecked(p, ctx, binds)
         return tir.mk_pat(ty, .Wild, p.span)
     }
-    // `?x` binds an optional or a result as it is (§9.3).
+    // `?x` binds an optional or a result as it is (§9.3); in the revised syntax a bare
+    // name binds any value so.
     if .Whole(name) := p.kind {
-        if tys.kind(ty) not in (.Optional(_), .Result(_)) {
+        if tys.kind(ty) not in (.Optional(_), .Result(_)) and not cx.revised(p.span) {
             cx.error(p.span, str.format("`?{}` binds an optional or a result as it is, but this is `{}`; write `{}`", name.name, cx.show(ty), name.name))
         }
         return cx.bind_pattern(name, ty, ctx, binds, p.span)
     }
+    if r := cx.shape_pattern(p, ty, ctx, binds) { return r }
     // Implicit unwrapping of optionals and results in refutable contexts (§9.3). A bare
     // binding unwraps one level: against `??T` it binds the present `?T`.
     if ctx is not .Irrefutable {
@@ -79,6 +81,38 @@ pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds: ^Li
     }
     return cx.pattern_here(p, ty, ctx, binds)
 }
+
+/// `p?` against an optional or `p!` against a result (§9.3): one level unwrapped, and `p`
+/// matched against what it holds. `null` if `p` is not a shape pattern.
+shape_pattern :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty: Ty, ctx: PatCtx, binds: ^List(PatBind)) -> ?^Pat needs Load {
+    tys := &cx.s.tys
+    match p.kind {
+        .Present(inner) => {
+            .Optional(t) := tys.kind(ty) else {
+                d := diag.error(p.span, str.format("`p?` matches a present optional, but this is `{}`", cx.show(ty)))
+                if tys.kind(ty) is .Result(_) { d.add_fix("write `!`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "!") }
+                cx.s.emit(d)
+                cx.bind_unchecked(inner, ctx, binds)
+                return tir.mk_pat(ty, .Wild, p.span)
+            }
+            return tir.mk_pat(ty, .Some(cx.pattern(inner, t, ctx, binds)), p.span)
+        }
+        .Success(inner) => {
+            .Result(_, ok) := tys.kind(ty) else {
+                d := diag.error(p.span, str.format("`p!` matches a successful result, but this is `{}`", cx.show(ty)))
+                if tys.kind(ty) is .Optional(_) { d.add_fix("write `?`", source.Span(file: p.span.file, lo: p.span.hi - 1, hi: p.span.hi), "?") }
+                cx.s.emit(d)
+                cx.bind_unchecked(inner, ctx, binds)
+                return tir.mk_pat(ty, .Wild, p.span)
+            }
+            return tir.mk_pat(ty, .Ok(cx.pattern(inner, ok, ctx, binds)), p.span)
+        }
+        _ => return null
+    }
+}
+
+/// Whether the code at `span` is in the revised syntax (`syntax.SYNTAX_MARKER`).
+revised :: fn(cx: ^const FnCx, span: source.Span) -> bool => cx.s.l.sm.is_revised(span.file)
 
 /// The binding of `name` to a value of type `ty`, by the pattern at `span`.
 bind_pattern :: fn(cx: ^FnCx, name: ast.Ident, ty: Ty, ctx: PatCtx, binds: ^List(PatBind), span: source.Span) -> ^Pat needs Load {
@@ -109,6 +143,7 @@ pattern_here :: fn(cx: ^FnCx, p: ^const ast.Pattern, ty0: Ty, ctx: PatCtx, binds
     match p.kind {
         .Wildcard => return wild
         .Bind(name), .Whole(name) => return cx.bind_pattern(name, ty, ctx, binds, span)
+        .Present(_), .Success(_) => return cx.shape_pattern(p, ty, ctx, binds) else wild
         .Null => {
             if tys.kind(ty) is not .Optional(_) {
                 cx.error(span, str.format("`null` matches only optionals, but this is `{}`", cx.show(ty)))
@@ -348,7 +383,14 @@ struct_pattern :: fn(cx: ^FnCx, path: ^const ast.Expr, t0: ?Ty, args0: ?[]ast.Pa
     // A bare name `x` in a struct pattern is shorthand for `x: x`.
     args := list(ast.PatArg)
     for a in args0 else empty_slice(ast.PatArg) {
-        if a.name is null and .Bind(n) := a.pat.kind {
+        shorthand: ?ast.Ident = null
+        if a.name is null {
+            shorthand = match a.pat.kind {
+                .Bind(n), .Whole(n) => n
+                _ => null
+            }
+        }
+        if n := shorthand {
             args.push(ast.PatArg(name: n, pat: a.pat, span: a.span))
         } else {
             args.push(a)
