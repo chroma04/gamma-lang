@@ -68,10 +68,21 @@ sources move gradually (module by module, the test suite as oracle at each step)
    becomes `x?.f` (unwrap then field; no optional chain).
 2. Missing revised semantics: `and` chaining of results with different error types
    (lifting), `and`/`or` mixing check inside capture bodies, `defer` scoped to its
-   sequence (now: to the block, same in practice), anonymous `struct {…}` types and
-   coercion, type functions/generic aliases, `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node (node id reused:
-   watch for issues). The translator leaves named tuple types as they are (anonymous
-   structs first).
+   sequence (now: to the block, same in practice), type functions/generic aliases,
+   `enumerate` names (unclear: see 088), payload groups `V(a, b: T)` share one type node
+   (node id reused: watch for issues).
+   ANONYMOUS STRUCTS (s110): phase 1 shipped: revised-file `struct {…}` not a binding's
+   whole initializer → `sema/ty_expr.gm anonymous_struct` = interned named `.Tuple`
+   (errors: params/where, `when`, pub/using/default/attrs, dup field). Coercion anon →
+   named struct: `check/coerce.gm anonymous_fits` (same names/types/order, no hidden
+   field, same layout) → `.TupleRename` step; the reverse mismatch gets a "spread it"
+   note. Tests: check/run `anonymous_structs`. Phase 2: refresh seed. Phase 3: §5.9 says
+   `(x: f32, y: f32)` is NOT a type: error + fix `struct { x: f32, … }` in revised files,
+   except variant payloads (`Sema.in_payload` flag set in `sema/adt.gm` around the
+   payload's resolve_type, cleared by the `.Tuple` arm); then `gamma fix` the ~137
+   revised files that use named tuple types (compiler/lib/tests), and teach `gamma
+   migrate` (walk.gm: type positions) the same rewrite. The phase-3 code is drafted:
+   the `named_tuple_type` fn (diag + `add_fix`, text from `sm.file(f).text[span]`).
    DONE s109 (all files, not syntax-gated): `u8.max`/`T.min` members (check/construct.gm
    `integer_limit`; type params reach it via `type_of_name`); lone-spread fill
    `A(..x)` (`spread_fill`: fill iff x coerces to the element, else tuple/array spreads)

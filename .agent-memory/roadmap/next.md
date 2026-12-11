@@ -34,10 +34,11 @@ front end (decisions/089), so the move is gradual and `main` always builds.
    only where the diff was bind→bind-whole/paren (review before `BLESS=1`).
    Editors: DONE s109 (tree-sitter grammar, queries, Emacs, Zed, vscode read the revised
    syntax; parse-corpus skips unmarked files; CI migrates difftest programs first).
-4. NEXT: rest of 089 gap 2: anonymous structs + coercion (then migrate named tuples),
-   type functions/generic aliases, `and` lifting, mixing check in captures,
-   `enumerate` names. Done s109: integer members, fills and bits
-   spreads (and their translations).
+4. NEXT: rest of 089 gap 2: anonymous structs phases 2-3 (089: seed refresh, then
+   named tuple types → `struct {…}` error + `gamma fix` + migrate), type
+   functions/generic aliases, `and` lifting, mixing check in captures, `enumerate`
+   names. Done s109: integer members, fills and bits spreads (and their translations).
+   Done s110: anonymous `struct {…}` types + coercion to named structs (phase 1).
 5. Flip: revised by default, delete the old front end, the marker and the translator;
    delete/rewrite the old-only tests in step 3; difftest emits the revised syntax (then
    drop the `gamma migrate` line in ci.yml's "Tree-sitter grammar on generated programs"

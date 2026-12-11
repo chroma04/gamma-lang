@@ -80,6 +80,13 @@ Versions and what each kind of change means are described in
   that is not an element spreads as before (`[2]i32(..(3, 4))`). `Mode(..u)` makes a
   plain `#bits(U)` struct from a `U`. In the revised syntax `Mode(u)` and `fill: x` are
   errors whose fixes write the spread; `gamma migrate` translates both.
+- **Anonymous structs (§5.10):** in the revised syntax a `struct { … }` written anywhere
+  but as the whole initializer of a binding is anonymous and structural: it is the type of
+  the anonymous struct literal with its fields, `divmod :: fn(n, d: u32) -> struct { q,
+  r: u32 } => (q: n / d, r: n % d)`. Its fields take no `pub`, defaults, `using` or
+  attributes, and it is not generic. A value of it coerces to a named struct with the
+  same fields in the same order, all visible; `(..p)` goes the other way, and an error
+  that expected the anonymous struct says so.
 - **The editor support reads the revised syntax.** The tree-sitter grammar and its
   queries, the Emacs mode, the Zed extension's queries and the VS Code grammar follow the
   revised syntax: the grammar has `or_expression`, `case_block`, `enum_type` with

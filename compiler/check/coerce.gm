@@ -90,7 +90,9 @@ coerce :: fn(cx: ^FnCx, e: ^Expr, target0: Ty) -> ^Expr needs Load {
     // coercions.
     if cx.embeds(src, target) { return tir.mk(target, .Coerce(.PtrToPtr, e), e.span) }
     steps := cx.coercion_steps(src, target) or {
-        cx.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
+        d := diag.error(e.span, str.format("expected `{}`, found `{}`", cx.show(target), cx.show(src)));
+        if cx.anonymous_fits(target, src) { d.add_note("a named struct does not become an anonymous one; spread it: `(..x)` (§5.10)") }
+        cx.s.emit(d);
         return e
     };
     return apply_steps(e, steps)
@@ -116,6 +118,10 @@ steps_for :: fn(cx: ^FnCx, src, target: Ty, lift: bool) -> ?[]Step needs Load {
 
 steps_into :: fn(cx: ^FnCx, src, target: Ty, lift: bool, out: ^List(Step)) -> bool needs Load {
     if src is target { return true }
+    if cx.anonymous_fits(src, target) {
+        out.push(Step(kind: .TupleRename, ty: target));
+        return true
+    }
     if k? := base_coercion(cx.s, src, target) {
         out.push(Step(kind: k, ty: target));
         return true
@@ -299,4 +305,21 @@ same_shape :: fn(a, b: ^const types.FnTy) -> bool {
         if a.params[i] is not b.params[i] { return false }
     }
     return true
+}
+
+/// Whether `src` is an anonymous struct (a tuple of named elements) and `target` a named
+/// struct with the same fields, in the same order and all visible here (§6.4), and the
+/// same layout, so that the value is reused as it is.
+anonymous_fits :: fn(cx: ^FnCx, src, target: Ty) -> bool needs Load {
+    tys := &cx.s.tys;
+    .Tuple(elems, names) := tys.kind(src) else return false;
+    if names.len is 0 or tys.kind(target) is not .Adt(_) { return false }
+    fields := cx.s.struct_fields(target) or return false;
+    if fields.len is not elems.len or cx.hidden_field(target) is not null { return false }
+    for i, f in enumerate(fields) {
+        if f.name is not names[i] or f.ty is not elems[i] { return false }
+    }
+    a := cx.s.layout(src);
+    b := cx.s.layout(target);
+    return a.size is b.size and a.align is b.align and a.offsets is b.offsets
 }

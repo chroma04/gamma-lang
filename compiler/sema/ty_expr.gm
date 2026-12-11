@@ -487,7 +487,12 @@ resolve_type_unchecked :: fn(s: ^Sema, module: usize, e: ^const ast.Expr) -> Ty 
             name := if inner.kind is .Union(_) { "union" } else { "struct" };
             return s.declare_adt(module, null, name, e)
         }
-        .Struct(_) => return s.declare_adt(module, null, "struct", e),
+        .Struct(lit) => {
+            // In the revised syntax a `struct` that is not the whole initializer of a
+            // binding is anonymous and structural (§5.10.1).
+            if s.l.sm.is_revised(e.span.file) { return s.anonymous_struct(module, lit, e.span) }
+            return s.declare_adt(module, null, "struct", e)
+        }
         .Union(_) => return s.declare_adt(module, null, "union", e),
         .Intrinsic(i) => {
             if i.name.name is "type_of" {
@@ -942,4 +947,41 @@ unknown_type :: fn(s: ^Sema, module: usize, name: string, span: source.Span) nee
         }
     }
     s.emit(d)
+}
+
+/// An anonymous `struct { … }` (§5.10.1): the structural type of its fields, in order,
+/// which a tuple of named elements also has. It takes no parameters, conditional fields,
+/// `pub`, `using`, defaults or attributes.
+anonymous_struct :: fn(s: ^Sema, module: usize, lit: ^const ast.StructLit, span: source.Span) -> Ty needs Load {
+    tys := &s.tys;
+    if lit.params is not null or lit.where_.len > 0 {
+        s.error(span, "an anonymous struct cannot be generic; bind it to a name: `S :: struct(T: type) { … }` (§5.10.1)");
+        return tys.error()
+    }
+    ts := list(Ty);
+    names := list(string);
+    for m in lit.members {
+        match m {
+            .When(w) => {
+                s.error(w.span, "an anonymous struct has no conditional fields; bind it to a name (§5.10.1)");
+                return tys.error()
+            }
+            .Field(f) => {
+                if f.attrs.len > 0 or f.vis is not .Private or f.is_using or f.default is not null {
+                    s.error(f.span, "the fields of an anonymous struct take no `pub`, `using`, default or attribute; bind the struct to a name for them (§5.10.1)");
+                    return tys.error()
+                }
+                t := s.component_type(module, f.ty);
+                for n in f.names {
+                    if n.name in names {
+                        s.error(n.span, str.format("duplicate field `{}`", n.name));
+                        return tys.error()
+                    }
+                    names.push(n.name);
+                    ts.push(t)
+                }
+            }
+        }
+    }
+    return tys.intern(.Tuple(ts.items, names.items))
 }
